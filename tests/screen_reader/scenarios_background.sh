@@ -58,6 +58,9 @@ play_on_sink() {
   press colon; typeit "go library"; press Return; press Home; press Return; press Return; record "a song plays on the sink"
   spoken "the song plays" 'playing: '
   sleep 8
+  # the song must really run on that sink (a stream on it): a title that only says "Playing" while the output is awaited proves nothing
+  local sk=${1:-${BENCH_OUTPUT:-pipewire:bench}}; sk=${sk#pipewire:}; local ix; ix=$(pactl list short sinks | awk -v s="$sk" '$2==s{print $1}')
+  pactl list short sink-inputs | awk -v i="$ix" '$2==i' | grep -q .; _result "the song runs on the sink ($sk has a stream)" $? "" "no stream on sink $sk (index $ix); inputs: $(pactl list short sink-inputs | tr '\n' '|')"
 }
 if [ -n "${BENCH_SINK_OFF:-}" ]; then
   [ -n "${BENCH_PIPEWIRE:-}" ] && sink2_on
