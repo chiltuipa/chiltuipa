@@ -66,11 +66,11 @@ part_a() {
     seen "A3 compilation opens as one album page with its three songs" "3  Candle" 10
     wait_for "Carl One" 1; check "A3 the album page shows each song's own artist" $? "page rows show titles only, no artist"
     key Enter
-    seen "A3 song 1 plays with its own artist, not the album artist" "▶ Frost  Carl One" 20
+    seen "A3 song 1 plays with its own artist, not the album artist" "Carl One · Winter Mix" 20
     key C-Right
-    seen "A3 song 2 plays with its own artist" "▶ Snowfall  Dora Two" 10
+    seen "A3 song 2 plays with its own artist" "Dora Two · Winter Mix" 10
     key C-Right
-    seen "A3 song 3 plays with its own artist" "▶ Candle  Edda Three" 10
+    seen "A3 song 3 plays with its own artist" "Edda Three · Winter Mix" 10
     key Space; sleep 0.3
     key Escape; sleep 0.4
     # --- search, play ---
