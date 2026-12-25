@@ -52,15 +52,18 @@ fi
 sink_on() { pactl load-module module-null-sink sink_name=bench sink_properties=device.description=Bench > /run/bench/sink.id; }
 # B4b gets a sink of its own that was never away: the order to start on a sink that came back is a different question
 sink2_on() { pactl load-module module-null-sink sink_name=bench2 sink_properties=device.description=Bench2 > /run/bench/sink2.id; }
+# a stream on the sink: a title that says "Playing" while the output is awaited proves nothing
+stream_on() { # stream_on OUTPUT NAME
+  local sk=${1#pipewire:} ix; ix=$(pactl list short sinks | awk -v s="$sk" '$2==s{print $1}')
+  pactl list short sink-inputs | awk -v i="$ix" '$2==i' | grep -q .; _result "$2 ($sk has a stream)" $? "" "no stream on sink $sk (index $ix); inputs: $(pactl list short sink-inputs | tr '\n' '|')"
+}
 play_on_sink() {
   run_line "/opt/chiltuipa player --stop"; settle 3 20
   run_line "/opt/chiltuipa --art off --output ${1:-${BENCH_OUTPUT:-pipewire:bench}} --log /run/bench/b4.log"; settle 3 20
   press colon; typeit "go library"; press Return; press Home; press Return; press Return; record "a song plays on the sink"
   spoken "the song plays" 'playing: '
   sleep 8
-  # the song must really run on that sink (a stream on it): a title that only says "Playing" while the output is awaited proves nothing
-  local sk=${1:-${BENCH_OUTPUT:-pipewire:bench}}; sk=${sk#pipewire:}; local ix; ix=$(pactl list short sinks | awk -v s="$sk" '$2==s{print $1}')
-  pactl list short sink-inputs | awk -v i="$ix" '$2==i' | grep -q .; _result "the song runs on the sink ($sk has a stream)" $? "" "no stream on sink $sk (index $ix); inputs: $(pactl list short sink-inputs | tr '\n' '|')"
+  stream_on "${1:-${BENCH_OUTPUT:-pipewire:bench}}" "the song runs on the sink"
 }
 if [ -n "${BENCH_SINK_OFF:-}" ]; then
   [ -n "${BENCH_PIPEWIRE:-}" ] && sink2_on
@@ -76,10 +79,13 @@ if [ -n "${BENCH_SINK_OFF:-}" ]; then
   # the window of B4a is still the program on this terminal: leave it, or the next command line would be typed into it
   press colon; typeit "q"; press Return; settle 3 20; run_line "/opt/chiltuipa player --stop"; settle 3 20
   if [ -n "${BENCH_PIPEWIRE:-}" ] && [ -z "${BENCH_SINK_OFF_ORIG:-}" ]; then
-    play_on_sink pipewire:bench2; SINK_OFF_B='pactl unload-module $(head -n1 /run/bench/sink2.id)'
+    B4B_SINK=pipewire:bench2; play_on_sink pipewire:bench2; SINK_OFF_B='pactl unload-module $(head -n1 /run/bench/sink2.id)'
   else sink_on; sleep 3; play_on_sink; SINK_OFF_B="$BENCH_SINK_OFF"; fi
-  press colon; typeit "detach"; press Return; settle 3 20
+  press colon; typeit "detach"; press Return; settle 3 20; sleep 3
+  stream_on "${B4B_SINK:-pipewire:bench}" "the music goes on on the sink after :detach"
+  note "player log after :detach: $(tail -n 8 /run/bench/home/.local/state/chiltuipa/player.log 2>/dev/null | cut -c1-220 | tr '\n' '|')"
   bash -c "$SINK_OFF_B"; sleep 12
+  note "player log after the sink went: $(tail -n 12 /run/bench/home/.local/state/chiltuipa/player.log 2>/dev/null | cut -c1-220 | tr '\n' '|')"
   run_line "/opt/chiltuipa --art off"; settle 4 30; collect; record "a window while the output is gone"
   spoken "B4b the output that went away is named, with the place (window came back)" 'The output .* is gone\. Paused at [0-9]+:[0-9]{2}\.'
   said_once "B4b and said once" 'is gone\. Paused at'
