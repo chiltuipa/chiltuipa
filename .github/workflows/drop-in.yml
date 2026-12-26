@@ -1,5 +1,5 @@
 # The proof that what we add drops into Chilpa: our crates are copied into a clean
-# checkout of Chilpa at the pinned commit (with setup.sh, the way a user does it),
+# checkout of Chilpa at the pinned commit (with scripts/setup.sh, the way a user does it),
 # added to its workspace, built and tested there, and Chilpa's own lints and
 # cargo deny rules run on the result. Then each crate runs on its own, so one can
 # be taken without the others. The other direction (our repo against newer
@@ -8,7 +8,7 @@ name: drop-in
 
 # It reports on every pull request, so that the check "drop-in" can be required. The job
 # "list the crates" decides whether the crates are built: only when the pull request changes
-# something they use (the crates, the patches, setup.sh, the manifests, these scripts and this file);
+# something they use (the crates, the patches, scripts/setup.sh, the manifests, these scripts and this file);
 # otherwise the crate jobs are skipped and "drop-in" is green.
 on:
   # No paths filter here: the check "drop-in" is required, so it must report on every pull request.
@@ -57,7 +57,7 @@ jobs:
         run: |
           set -eu
           if [ "$EVENT" != pull_request ]; then echo "relevant=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --no-renames --name-only HEAD^1 HEAD | grep -Eq '^(crates/|chiltuipa/|chilpa-|patches/|setup\.sh$|Cargo\.toml$|Cargo\.lock$|\.github/drop-in-known\.txt$|\.github/scripts/drop-in(-lock)?\.sh$|\.github/scripts/(lost-texts|tests/lost-texts-test)\.sh$|\.github/workflows/drop-in\.yml$)'; then
+          if git diff --no-renames --name-only HEAD^1 HEAD | grep -Eq '^(crates/|scripts/patches/|scripts/setup\.sh$|Cargo\.toml$|Cargo\.lock$|\.github/drop-in-known\.txt$|\.github/scripts/drop-in(-lock)?\.sh$|\.github/scripts/(lost-texts|tests/lost-texts-test)\.sh$|\.github/workflows/drop-in\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
@@ -78,15 +78,15 @@ jobs:
           added=$(comm -13 "$RUNNER_TEMP/known-base.txt" "$RUNNER_TEMP/known-now.txt")
           test -z "$added" || { echo "known faults added by this pull request:"; echo "$added"; exit 1; }
       # The lock part of the patches is generated: a new dependency makes it stale.
-      - name: patches/0002-lock.patch is current
+      - name: scripts/patches/0002-lock.patch is current
         run: .github/scripts/drop-in-lock.sh --check
       - name: the lost-texts check passes its own tests
         run: .github/scripts/tests/lost-texts-test.sh
-      # crates/* and the old root names (chiltuipa, chilpa-*), so this works before and after the move.
+      # The crates are the directories of crates/.
       - id: list
         run: |
           set -eu
-          # "all" is every crate together, as setup.sh puts them; then each one on its own.
+          # "all" is every crate together, as scripts/setup.sh puts them; then each one on its own.
           echo "crates=$(.github/scripts/drop-in.sh --list | jq -R . | jq -sc '["all"] + .')" >> "$GITHUB_OUTPUT"
 
   # One result for all variants: green only when every variant is, or when none was needed

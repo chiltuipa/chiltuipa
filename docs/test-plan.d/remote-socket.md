@@ -1,5 +1,5 @@
 order: 321
 risk: Another user reaches the socket of the player, a start race gives two players or a half-made socket, a stale socket stops the next start, or a window that leaves mid-snapshot or never reads holds the player up
 test: `chilpa-remote` transport: directory and socket modes, symlink, foreign-owner and wrong-mode refusals that leave the directory as found, a socket seen only whole and at 0600 while it is renamed into place, a stale socket and leftover temporary names after a crash, the peer uid with an injected uid, 8 windows at once (100 rounds, one player each), the writer thread: chunked snapshot built on its own thread, a window that leaves in the middle of a 50 000-entry snapshot, a window that does not read (fresh snapshot after the gap, sender never waits), and fuzz targets `remote_stream` and `remote_socket_path`
-where: `cargo test -p chilpa-remote --locked` (`CHILPA_REMOTE_RACE_ROUNDS` sets the rounds); `cd chilpa-remote/fuzz && cargo +nightly fuzz run remote_stream`
+where: `cargo test -p chilpa-remote --locked` (`CHILPA_REMOTE_RACE_ROUNDS` sets the rounds); `cd crates/chilpa-remote/fuzz && cargo +nightly fuzz run remote_stream`
 state: exists (the player that uses it is planned)

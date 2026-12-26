@@ -1,7 +1,7 @@
 #!/bin/bash
 # Measures what chiltuipa's sound path calculates, with audioproof, and compares it with the
 # stored limits in tools/sound/limits/. No sound card: the engine plays to its file output
-# through the example `sound_device` (chiltuipa/examples/sound_device.rs).
+# through the example `sound_device` (crates/chiltuipa/examples/sound_device.rs).
 #
 #   measure.sh pr     DSD64 to PCM (audioproof quick, class A, one realisation of the signals)
 #                     and the volume at 50 % and 23 %

@@ -274,7 +274,7 @@ fn q_in_a_window_of_the_player_ends_the_player_and_detach_does_not() {
     let h = home();
     let Outcome::Player(_) = h.start(&[], Limits::DEFAULT) else { panic!("no player") };
     // Nothing plays here, so the window is started to keep playing: then the idle player stays with `:detach` as well
-    // (a playing or paused one is in tests/daily/headless.sh, H4 and H16).
+    // (a playing or paused one is in tools/tests/daily/headless.sh, H4 and H16).
     let pane = Pane::run(&h, "", "--keep-playing");
     pane.wait("Connected to the player");
     pane.type_line(":detach");

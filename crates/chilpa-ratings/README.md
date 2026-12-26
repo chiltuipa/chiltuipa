@@ -6,4 +6,4 @@ The scale of a rating and what a number key does to it. A core crate in Chilpa's
 - Keys: `1` to `5` set, `0` clears, the same number again clears. Other characters are not rating keys.
 - Forms: `compact()` ("3★") for lists and `row()` ("★★★☆☆") for places with room.
 
-The terminal part is `chiltuipa/src/app/rating.rs`.
+The terminal part is `crates/chiltuipa/src/app/rating.rs`.

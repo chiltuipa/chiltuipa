@@ -1,7 +1,7 @@
 # Dependencies
 
 This page describes the root workspace: `Cargo.toml`, `Cargo.lock` and `deny.toml` at the
-repository root. `setup.sh` and `patches/` do the same job inside a Chilpa clone and are still
+repository root. `scripts/setup.sh` and `scripts/patches/` do the same job inside a Chilpa clone and are still
 used by the packaging. The CI job `pin agrees` checks that the commit named below is the same in
 every place that names it (see [Moving the pin](#moving-the-pin)).
 
@@ -14,7 +14,7 @@ check:
 
     chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
 
-Two more crates of the same commit are named, `chilpa-i18n` and `chilpa-stream`: the first for the texts, the second for the one value that holds the listener's network choices (`network::Policy`), which `chiltuipa/src/services.rs` uses to keep the program away from Chilpa's own online services. They are the crates `chilpa-api` already builds, at the same `rev`.
+Two more crates of the same commit are named, `chilpa-i18n` and `chilpa-stream`: the first for the texts, the second for the one value that holds the listener's network choices (`network::Policy`), which `crates/chiltuipa/src/services.rs` uses to keep the program away from Chilpa's own online services. They are the crates `chilpa-api` already builds, at the same `rev`.
 
 Chiltuipa's default feature `bundled-opus` builds Chilpa's Opus decoder from source, as Chilpa's own crates do, so no system libopus is needed; a packager who wants the system's builds with `--no-default-features`.
 
@@ -48,15 +48,15 @@ still applies, so all of these move together:
 1. Choose the Chilpa commit. Read what changed in `chilpa-api` since the old one.
 2. Change the `rev` in the root `Cargo.toml`: on the `chilpa-api`, `chilpa-i18n` and `chilpa-stream` lines and on each of the five
    `[patch.crates-io]` lines (eight in all), and the `version` if it changed.
-3. Change the commit in `setup.sh` (`git checkout --quiet <rev>`).
+3. Change the commit in `scripts/setup.sh` (`git checkout --quiet <rev>`).
 4. Update the lock file from Chilpa's lock at the new commit, then run `cargo update` only for
    the crates `cargo deny` names. The `chilpa-api` entry in `Cargo.lock` must read
    `chilpa?rev=<rev>#<rev>`.
-5. Check that the patch in `patches/` still applies to the new commit
+5. Check that the patch in `scripts/patches/` still applies to the new commit
    (`git apply --check` in a Chilpa clone at that commit); refresh it if not.
 6. Remove from `deny.toml` every advisory the new lock no longer has.
 7. Update the commit named in the README's last lines (the line ``Chilpa commit `<rev>` ``).
-7a. The number of the library version in `chiltuipa/src/overlay.rs` (`SCHEMA_WE_NEED`) is Chilpa's `chilpa_library::schema::VERSION` at the new commit (`crates/chilpa-library/src/schema.rs`); the job `pin agrees` fails when they differ. chiltuipa does not depend on `chilpa-library` directly (the drop-in rule), so the number is kept here and checked there.
+7a. The number of the library version in `crates/chiltuipa/src/overlay.rs` (`SCHEMA_WE_NEED`) is Chilpa's `chilpa_library::schema::VERSION` at the new commit (`crates/chilpa-library/src/schema.rs`); the job `pin agrees` fails when they differ. chiltuipa does not depend on `chilpa-library` directly (the drop-in rule), so the number is kept here and checked there.
 8. Build, run `cargo test --locked` and `cargo deny check`, and run the packaging proof.
 9. One pull request, with the old and new commit in the description.
 
@@ -81,15 +81,15 @@ The player host depends on `chilpa-remote` (this repository) and on nothing else
 
 ## `chilpa-tui-player` and `chilpa-remote`, for `chiltuipa`
 
-The engine of the player (`chiltuipa/src/player`) puts Chilpa's facade behind the host's `Engine` trait, so `chiltuipa` now depends on the two crates of this repository. They are workspace paths: nothing is downloaded, nothing of Chilpa's lock changes except the two lines in the `chiltuipa` entry of the patch (and of this repository's lock). The test of the engine uses the crates `chiltuipa` has already.
+The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade behind the host's `Engine` trait, so `chiltuipa` now depends on the two crates of this repository. They are workspace paths: nothing is downloaded, nothing of Chilpa's lock changes except the two lines in the `chiltuipa` entry of the patch (and of this repository's lock). The test of the engine uses the crates `chiltuipa` has already.
 
 ## `proptest`, for the tests of `chilpa-copies`, `chilpa-playlists`, `chilpa-ratings`, `chilpa-mouse`, `chilpa-timers` and `chilpa-remote`
 
-`chilpa-copies`, `chilpa-playlists`, `chilpa-ratings` and `chilpa-mouse` have no dependency, but their property tests use `proptest` 1 (a dev-dependency). Chilpa's `Cargo.lock` does not hold it. It enters this repository's `Cargo.lock` with the crates it needs that Chilpa does not lock (see the `Cargo.lock` diff of the pull request), and the patch in `patches/` adds the same packages to Chilpa's lock in the copy-into-Chilpa build. It is kept in the patch because the crate's tests must run there as well (the drop-in job runs `cargo test` for the crate). It is a dev-dependency only: it is not linked into any program. If Chilpa refuses it, the property tests go and the crate stays; the other tests do not need it. The licences are MIT or Apache-2.0, checked by `cargo deny` in CI.
+`chilpa-copies`, `chilpa-playlists`, `chilpa-ratings` and `chilpa-mouse` have no dependency, but their property tests use `proptest` 1 (a dev-dependency). Chilpa's `Cargo.lock` does not hold it. It enters this repository's `Cargo.lock` with the crates it needs that Chilpa does not lock (see the `Cargo.lock` diff of the pull request), and the patch in `scripts/patches/` adds the same packages to Chilpa's lock in the copy-into-Chilpa build. It is kept in the patch because the crate's tests must run there as well (the drop-in job runs `cargo test` for the crate). It is a dev-dependency only: it is not linked into any program. If Chilpa refuses it, the property tests go and the crate stays; the other tests do not need it. The licences are MIT or Apache-2.0, checked by `cargo deny` in CI.
 
 `chilpa-mix` has no dependency; it uses `proptest` as a dev-dependency only, as `chilpa-copies` does, so it adds nothing to the patch but its own lock entry.
 
-`chilpa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-copies`. Its fuzz targets (`chilpa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
+`chilpa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-copies`. Its fuzz targets (`crates/chilpa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
 
 ## `chilpa-i18n`, for the settings page
 
@@ -97,4 +97,4 @@ The engine of the player (`chiltuipa/src/player`) puts Chilpa's facade behind th
 
 ## `url`, for `chilpa-open`
 
-`chilpa-open` reads a pasted or launched music link with `url` 2, the crate Chilpa's own `Cargo.lock` holds (2.5.8 there; this repository's lock may be newer), so the patch adds only the `chilpa-open` entry. The parser also gives the link back in plain ASCII, which is why it is used and not a hand-written check. Its fuzz target (`chilpa-open/fuzz/`) uses `libfuzzer-sys` in a workspace of its own, like the one of `chilpa-remote`.
+`chilpa-open` reads a pasted or launched music link with `url` 2, the crate Chilpa's own `Cargo.lock` holds (2.5.8 there; this repository's lock may be newer), so the patch adds only the `chilpa-open` entry. The parser also gives the link back in plain ASCII, which is why it is used and not a hand-written check. Its fuzz target (`crates/chilpa-open/fuzz/`) uses `libfuzzer-sys` in a workspace of its own, like the one of `chilpa-remote`.

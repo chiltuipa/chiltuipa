@@ -17,7 +17,7 @@ There is no plugin-shelf call and no "Home" call that returns the page whole, so
 - `Section::request(default_rows) -> Request`: the call to make, with the limit (the size chosen, or the default).
 - `Start` (home or albums): the page the program opens on, kept in chiltuipa's own settings file.
 
-Everything here is called by the page (`chiltuipa/src/app/screens/home.rs`), the config and the `:start` command. What the page does not need yet (writing the choice, moving a section, cards and views, rows as plain cards, recent playlists) is not in the crate; it comes with the slice that uses it.
+Everything here is called by the page (`crates/chiltuipa/src/app/screens/home.rs`), the config and the `:start` command. What the page does not need yet (writing the choice, moving a section, cards and views, rows as plain cards, recent playlists) is not in the crate; it comes with the slice that uses it.
 
 ## Where the choice comes from
 
@@ -36,5 +36,5 @@ The choice is Chilpa's: chiltuipa starts from the line `ui.home.sections` in Chi
 
 ## Rows
 
-- The layout of shelves in cells and the choice of view are terminal arithmetic: they are in `chiltuipa/src/shelf_layout.rs` and `views.rs`, not here.
+- The layout of shelves in cells and the choice of view are terminal arithmetic: they are in `crates/chiltuipa/src/shelf_layout.rs` and `views.rs`, not here.
 - `rows.rs`: albums, tracks and playlists as plain cards, `playlists` reads the facade's JSON, `compose` keeps the enabled non-empty sections in order.

@@ -29,7 +29,7 @@ if [ -d "$work/chilpa/.git" ]; then
 else
     git clone --quiet "$chilpa_url" "$work/chilpa"
 fi
-"$repo/setup.sh" "$work/chilpa"
+"$repo/scripts/setup.sh" "$work/chilpa"
 
 # An image is built when it is missing or its Containerfile has changed (a cached or loaded one is kept).
 image() { # name Containerfile

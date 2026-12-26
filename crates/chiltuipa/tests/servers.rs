@@ -232,7 +232,7 @@ fn a_click_on_a_tab_does_not_end_the_typing() {
 }
 
 /// Many keyboards write `@`, `{`, `€` with AltGr. Some terminals send the bare character, others the character with
-/// Ctrl and Alt held; both are text in every field, and Ctrl or Alt alone is not. (`tests/daily` types a password so.)
+/// Ctrl and Alt held; both are text in every field, and Ctrl or Alt alone is not. (`tools/tests/daily` types a password so.)
 #[test]
 fn altgr_characters_are_text_in_every_field_however_they_are_reported() {
     let _turn = turn();

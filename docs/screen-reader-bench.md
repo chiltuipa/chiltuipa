@@ -1,6 +1,6 @@
 # Screen reader bench
 
-A machine test of what a screen reader says while chiltuipa is used. It is the first test for [#26](https://github.com/chiltuipa/chiltuipa/issues/26) ("readable with a screen reader in the terminal"). It lives in `tests/screen_reader/` and is not part of `cargo test`.
+A machine test of what a screen reader says while chiltuipa is used. It is the first test for [#26](https://github.com/chiltuipa/chiltuipa/issues/26) ("readable with a screen reader in the terminal"). It lives in `tools/tests/screen_reader/` and is not part of `cargo test`.
 
 ## What it is
 
@@ -18,15 +18,15 @@ Files: `run.sh` (host entry, builds the image, runs everything, writes `report.m
 
 ## Run it
 
-    tests/screen_reader/run.sh
+    tools/tests/screen_reader/run.sh
 
-It builds chiltuipa in the builder image from `container/Containerfile`, or uses `CHILTUIPA_BIN` (a binary built on Fedora 45) with `CHILTUIPA_LIBRARY_BIN` (the `library` example). The report is `target/screen-reader/report.md`; the raw speech is `speech.log` next to it. About 15 minutes. The nightly job is `.github/workflows/screen-reader.yml`.
+It builds chiltuipa in the builder image from `packaging/containers/ci.Containerfile`, or uses `CHILTUIPA_BIN` (a binary built on Fedora 45) with `CHILTUIPA_LIBRARY_BIN` (the `library` example). The report is `target/screen-reader/report.md`; the raw speech is `speech.log` next to it. About 15 minutes. The nightly job is `.github/workflows/screen-reader.yml`.
 
 The scenario "Sources in a search" (`sources.sh`, #244) runs only with `BENCH_SOURCES=1` (after the others) or `BENCH_SOURCES=only`: two source plugins answer a search, and with `:source icon`, `word` and `off` each row must name its source exactly once and nothing of a sign may be spoken. Chilpa runs plugins in a sandbox and never as root, so for this scenario the container runs as a plain user and may make namespaces. The image is tagged with the hash of the Containerfile, so a changed Containerfile builds a new image by itself.
 
 A check marked `BUG=#N` in `scenarios.sh` is a known bug that is expected to fail. If it starts to pass the run fails, so the marker is removed with the fix. Any other failure fails the run. Two markers exist: `BUG=#210` ("End of list" said twice after the arrow keys) and `BUG=~#210` (the lyrics page sentence, "observed only": it may pass or fail by timing and never fails the run). Use `~` for a fault that comes and goes.
 
-Two runs show that the checks still see something, and both must fail: `BENCH_READER=off tests/screen_reader/run.sh` (chiltuipa without its screen reader mode) and `BENCH_CMD="sleep 9999" tests/screen_reader/run.sh` (a program that shows nothing).
+Two runs show that the checks still see something, and both must fail: `BENCH_READER=off tools/tests/screen_reader/run.sh` (chiltuipa without its screen reader mode) and `BENCH_CMD="sleep 9999" tools/tests/screen_reader/run.sh` (a program that shows nothing).
 
 ## What it checks
 
@@ -34,7 +34,7 @@ The home page, the album list, an album page, search, the queue and its editing,
 
 ## How Orca decides what to speak
 
-Read in the source of Orca 51 (`scripts/terminal`, `ax_utilities_event.py`) and seen in its log; the screen reader mode (`chiltuipa/src/reader.rs`) is built on it:
+Read in the source of Orca 51 (`scripts/terminal`, `ax_utilities_event.py`) and seen in its log; the screen reader mode (`crates/chiltuipa/src/reader.rs`) is built on it:
 
 - The terminal reports one span of new text, from the first to the last character that differs. A sentence that shares letters with the one before arrives without them: "laying" where "Paused" becomes "Playing".
 - After Up and Down the line the cursor went to is spoken.

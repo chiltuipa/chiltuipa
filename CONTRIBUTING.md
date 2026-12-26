@@ -17,7 +17,7 @@ Chiltuipa is an independent project, not part of Chilpa. Faults in Chilpa itself
 - One topic per pull request. A fix and a clean-up are two pull requests.
 - Say in the pull request how AI was used, if it was: which tool or model, and for what. Code
   written with AI agents is welcome and is held to the same rules as any other. The project
-  itself is built with AI agents, and [MODELS.md](MODELS.md) lists which model did what.
+  itself is built with AI agents, and [docs/models.md](docs/models.md) lists which model did what.
 - Start from a user scenario: what someone sees or does, and what should happen. The pull
   request template asks for it, and for the tests that show it.
 - Every change has tests, or says why it has none. [docs/test-plan.md](docs/test-plan.md) says
@@ -30,7 +30,7 @@ Chiltuipa is an independent project, not part of Chilpa. Faults in Chilpa itself
   (anything that reads from outside, the terminal, files, `unsafe`, dependencies) and a general
   review (correctness, tests, readability, docs).
 - `pre-launch` and `main` are protected: changes arrive only through a pull request, and the
-  required checks must be green on the pull request: the 18 that [TESTING.md](TESTING.md) marks
+  required checks must be green on the pull request: the 18 that [docs/testing.md](docs/testing.md) marks
   "required", among them `clippy + docs`, `test (x86-64)`, `drop-in` and the two review
   statuses `review/security` and `review/general`. See Branches below for which one to target.
 
@@ -54,7 +54,7 @@ The branches follow [Chilpa's workflow](https://github.com/vicrodh/chilpa/blob/m
 
 ## Building
 
-The repository root is a Cargo workspace with one member, `chiltuipa/`. Chilpa's `chilpa-api` is
+The repository root is a Cargo workspace with its crates in `crates/`. Chilpa's `chilpa-api` is
 a git dependency at a pinned commit ([docs/dependencies.md](docs/dependencies.md)); Cargo fetches
 it, and Chilpa's own lock file is the start of `Cargo.lock`.
 

@@ -1,5 +1,5 @@
 [workspace]
-members = ["chilpa-rank", "chiltuipa", "chilpa-copies", "chilpa-ban", "chilpa-media", "chilpa-playlists", "chilpa-mix", "chilpa-silent", "chilpa-ratings", "chilpa-remote", "chilpa-mouse", "chilpa-outputs", "chilpa-tui-outputs", "chilpa-settings", "chilpa-tui-settings", "chilpa-lyricview", "chilpa-plugins", "chilpa-tui-plugins", "chilpa-home", "chilpa-open", "chilpa-info", "chilpa-serverlist", "chilpa-tui-serverlist", "chilpa-timers", "chilpa-tui-player"]
+members = ["crates/chilpa-rank", "crates/chiltuipa", "crates/chilpa-copies", "crates/chilpa-ban", "crates/chilpa-media", "crates/chilpa-playlists", "crates/chilpa-mix", "crates/chilpa-silent", "crates/chilpa-ratings", "crates/chilpa-remote", "crates/chilpa-mouse", "crates/chilpa-outputs", "crates/chilpa-tui-outputs", "crates/chilpa-settings", "crates/chilpa-tui-settings", "crates/chilpa-lyricview", "crates/chilpa-plugins", "crates/chilpa-tui-plugins", "crates/chilpa-home", "crates/chilpa-open", "crates/chilpa-info", "crates/chilpa-serverlist", "crates/chilpa-tui-serverlist", "crates/chilpa-timers", "crates/chilpa-tui-player"]
 resolver = "2"
 
 [workspace.package]

@@ -97,9 +97,9 @@ export RUSTFLAGS="--remap-path-prefix=%{_builddir}=."
 # Fedora does not package cargo-about; the licence list of the crates linked is made here.
 cargo install cargo-about --version 0.9.3 --locked --features cli --root %{_builddir}/tools
 cargo build --release --locked -p chiltuipa -j %{_smp_build_ncpus}
-%{_builddir}/tools/bin/cargo-about generate --locked --manifest-path chiltuipa/Cargo.toml \
+%{_builddir}/tools/bin/cargo-about generate --locked --manifest-path crates/chiltuipa/Cargo.toml \
   -c packaging/licenses/about.toml packaging/licenses/about.hbs -o THIRD-PARTY-LICENSES.txt
-%{_builddir}/tools/bin/cargo-about generate --locked --manifest-path chiltuipa/Cargo.toml \
+%{_builddir}/tools/bin/cargo-about generate --locked --manifest-path crates/chiltuipa/Cargo.toml \
   -c packaging/licenses/about.toml --format json 2>/dev/null \
   | jq -r '[.licenses[].id] + ["MIT"] | unique | join(" AND ")' > expression.txt
 if [ "$(cat expression.txt)" != "%{crate_licenses_default}" ]; then

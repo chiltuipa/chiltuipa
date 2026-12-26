@@ -1,10 +1,10 @@
 # Testing
 
-A change is merged only when the 18 required checks of `main` and `pre-launch` are green on its exact commit (16 are the workflow checks marked "required" below, two are the review statuses `review/security` and `review/general`). A release is a commit that passed those checks and `ci`, and that also had the screen reader bench, the package proofs and a release candidate, run by hand ([releasing](docs/releasing.md)).
+A change is merged only when the 18 required checks of `main` and `pre-launch` are green on its exact commit (16 are the workflow checks marked "required" below, two are the review statuses `review/security` and `review/general`). A release is a commit that passed those checks and `ci`, and that also had the screen reader bench, the package proofs and a release candidate, run by hand ([releasing](releasing.md)).
 
 The two review statuses come from two independent review agents, one for security and one for everything else. They see only the code, not the author's opinion, and each approves one exact commit.
 
-This page says what each check proves, in plain words, and what it does not. The exact list per risk is [docs/test-plan.md](docs/test-plan.md). The code was written by AI agents; see [MODELS.md](MODELS.md).
+This page says what each check proves, in plain words, and what it does not. The exact list per risk is [docs/test-plan.md](test-plan.md). The code was written by AI agents; see [docs/models.md](models.md).
 
 ## Every workflow
 
@@ -36,7 +36,7 @@ This page says what each check proves, in plain words, and what it does not. The
 
 **Can it damage my library or my music files?** The real engine is killed with SIGKILL at random moments of a scan; the database must pass SQLite's `integrity_check`, open, and scan again (`tests/library_safety.rs`, 10 kills; the test fails if too few kills landed inside the scan). The SHA-256 of every music file and the list of files must be the same after a scan and a play session. A rating is kept out of the music file (the file is compared byte for byte). A library of another version, an empty, a cut or a version-0 one is refused with its bytes unchanged (`overlay` tests). Limit: an unreadable folder, a file removed during play, a power cut and a full disk are not tested. The checks are `sound`'s, which does not stop a merge.
 
-**Does it work with a screen reader?** A container runs Orca 51 with a virtual display, a VTE terminal and speech written to a text file. Keys are sent for real, and the spoken text and the terminal cursor are checked page by page: the page name, the row under the cursor after `j`, `k` and the arrows, errors and hints as sentences, nothing spoken when nothing is pressed (`tests/screen_reader/run.sh`, [how it works](docs/screen-reader-bench.md)). Unit tests of what is written for each key run in `ci` (`tests/reader.rs`). Limit: only Orca 51 in a VTE terminal; no braille; the text of the speech, not its sound; no blind user has tried it. One known fault is marked in the bench ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)).
+**Does it work with a screen reader?** A container runs Orca 51 with a virtual display, a VTE terminal and speech written to a text file. Keys are sent for real, and the spoken text and the terminal cursor are checked page by page: the page name, the row under the cursor after `j`, `k` and the arrows, errors and hints as sentences, nothing spoken when nothing is pressed (`tools/tests/screen_reader/run.sh`, [how it works](screen-reader-bench.md)). Unit tests of what is written for each key run in `ci` (`tests/reader.rs`). Limit: only Orca 51 in a VTE terminal; no braille; the text of the speech, not its sound; no blind user has tried it. One known fault is marked in the bench ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)).
 
 **Does it work beside desktop Chilpa?** Two programs on one data folder: links and write logs beside each other, a second chiltuipa refused by the profile lock, a killed lock holder (`overlay` tests, `tests/overlay.rs`, in `ci`). The run of both programs with kills, ratings, queue, locks and the schema refusal is done by hand with the real desktop Chilpa and is not in any workflow. Limit: no workflow starts desktop Chilpa.
 
@@ -56,19 +56,19 @@ Worst first:
 - Anything but Linux on x86_64 for the packages. macOS and Windows: no tests. ARM64 runs only `sound`, on pushes.
 - Screen readers other than Orca 51, braille, other terminals than VTE for speech, and real users.
 - Music servers and plugins that stream: the tests use a synthetic local library; no server is contacted.
-- Libraries of 100,000 tracks beyond the grouping of albums (`chilpa-copies`) and one measurement by hand (see [known limits](docs/known-limits.md)), long play (leaks), memory checks, fuzzing on a schedule, many terminals, and unreadable folders or full disks (next, in progress: [#30](https://github.com/chiltuipa/chiltuipa/issues/30)).
+- Libraries of 100,000 tracks beyond the grouping of albums (`chilpa-copies`) and one measurement by hand (see [known limits](known-limits.md)), long play (leaks), memory checks, fuzzing on a schedule, many terminals, and unreadable folders or full disks (next, in progress: [#30](https://github.com/chiltuipa/chiltuipa/issues/30)).
 - Chilpa itself. Its faults are Chilpa's.
 - A change can be merged while a check marked "no" under Merge is red. `roadmap` is one of them.
 
 ## Run it yourself
 
-Each command was run on a clean checkout of this commit, in the builder image (`container/Containerfile`). `cargo test` needs the libraries of `.github/scripts/install-deps.sh`, `tmux` and `sqlite3`, and about 12 GB of memory to link the test programs (the link failed with 6 GB). The bench passed 178 checks with 1 known fault.
+Each command was run on a clean checkout of this commit, in the builder image (`packaging/containers/ci.Containerfile`). `cargo test` needs the libraries of `.github/scripts/install-deps.sh`, `tmux` and `sqlite3`, and about 12 GB of memory to link the test programs (the link failed with 6 GB). The bench passed 178 checks with 1 known fault.
 
     cargo test --locked                                                      # the suite of ci
     cargo test --locked --test sound_path --test library_safety -- --ignored --test-threads=1   # sound and library safety
     cargo test --locked -p chiltuipa --test deep_pure --test deep_app --test deep_cli   # odd input
-    tests/screen_reader/run.sh                                               # Orca, about 20 minutes, needs podman
+    tools/tests/screen_reader/run.sh                                               # Orca, about 20 minutes, needs podman
     .github/scripts/tests/testing-md-check-test.sh                           # the check of this page
     .github/scripts/tests/lost-texts-test.sh                                 # the drop-in's check that no text of Chilpa's is lost
 
-The full list per risk, with the state of each test, is [docs/test-plan.md](docs/test-plan.md).
+The full list per risk, with the state of each test, is [docs/test-plan.md](test-plan.md).

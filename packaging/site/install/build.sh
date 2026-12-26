@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the install page from the answer of GitHub's API for a release.
-#   site/install/build.sh RELEASE.json OUTPUT-FOLDER
+#   packaging/site/install/build.sh RELEASE.json OUTPUT-FOLDER
 # RELEASE.json is `gh api repos/OWNER/REPO/releases/latest`. Version, date, file names, sizes and checksums
 # all come from it; nothing about a version is in this folder. A file that the release lacks drops the
 # line of its block (the block says the file is missing) and the script ends with status 3 AFTER writing

@@ -10,7 +10,7 @@ What a mouse does in a terminal window, from where things were drawn. Plain data
 
 ## What it does not cover
 
-- Reading the bytes of the terminal (crossterm does), switching mouse reporting on and off, drawing, and the actions themselves: that is `chiltuipa/src/app/mouse.rs` and `main.rs`.
+- Reading the bytes of the terminal (crossterm does), switching mouse reporting on and off, drawing, and the actions themselves: that is `crates/chiltuipa/src/app/mouse.rs` and `main.rs`.
 - Right click, the album grid, the lyrics, the buttons of the player and the volume: not yet (see the issue). A press with Shift, Ctrl or Alt held is never answered: terminals use those for their own text selection.
 - Dragging (a press is the whole gesture for the progress line).
 

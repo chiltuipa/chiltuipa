@@ -1,9 +1,9 @@
 #!/bin/bash
-# TESTING.md and the workflow files agree: every file in .github/workflows is named in TESTING.md,
-# and TESTING.md names no workflow that does not exist. A workflow is named by its link to the
-# runs, "actions/workflows/NAME.yml". Usage: testing-md-check.sh [TESTING.md [WORKFLOW_DIR]]
+# docs/testing.md and the workflow files agree: every file in .github/workflows is named in docs/testing.md,
+# and docs/testing.md names no workflow that does not exist. A workflow is named by its link to the
+# runs, "actions/workflows/NAME.yml". Usage: testing-md-check.sh [docs/testing.md [WORKFLOW_DIR]]
 set -euo pipefail
-doc=${1:-TESTING.md}
+doc=${1:-docs/testing.md}
 dir=${2:-.github/workflows}
 
 [ -f "$doc" ] || { echo "::error::$doc does not exist"; exit 1; }

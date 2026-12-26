@@ -35,7 +35,7 @@ jobs:
           save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       # deep_pure: the pure modules; deep_app: hostile tags, random keys and command
       # lines on a real facade, random covers; deep_cli: the program's arguments.
-      # A failing case is written next to the test file (chiltuipa/tests/*.proptest-regressions) and uploaded below; commit that
+      # A failing case is written next to the test file (crates/chiltuipa/tests/*.proptest-regressions) and uploaded below; commit that
       # file to pin it. The faults they found are also plain tests (pinned_*), so no random run
       # decides whether they are back.
       - run: cargo test --locked -p chiltuipa --test deep_pure --test deep_app --test deep_cli
@@ -43,6 +43,6 @@ jobs:
         if: failure()
         with:
           name: property-test-log
-          path: chiltuipa/tests/*.proptest-regressions
+          path: crates/chiltuipa/tests/*.proptest-regressions
           if-no-files-found: ignore
           retention-days: 14

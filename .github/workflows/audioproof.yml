@@ -1,6 +1,6 @@
 # Measures the sound chiltuipa plays where the sound is calculated, with audioproof
 # (https://github.com/dsd-toolbox/audioproof): DSD64 to PCM and the volume below 100 %.
-# The engine plays to its file output through chiltuipa/examples/sound_device.rs, no sound
+# The engine plays to its file output through crates/chiltuipa/examples/sound_device.rs, no sound
 # card. A figure that is worse than its stored limit stops the change. The limits are the
 # files in tools/sound/limits (https://github.com/chiltuipa/chiltuipa/tree/main/tools/sound/limits);
 # the figures of the latest runs are on this workflow's page
@@ -21,13 +21,13 @@ on:
   pull_request:
     paths:
       - "tools/sound/**"
-      - "chiltuipa/examples/sound_device.rs"
-      - "chiltuipa/tests/sound_path.rs"
-      - "chiltuipa/tests/flac/**"
+      - "crates/chiltuipa/examples/sound_device.rs"
+      - "crates/chiltuipa/tests/sound_path.rs"
+      - "crates/chiltuipa/tests/flac/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "chiltuipa/Cargo.toml"
-      - "patches/**"
+      - "crates/chiltuipa/Cargo.toml"
+      - "scripts/patches/**"
       - ".github/workflows/audioproof.yml"
       - ".github/scripts/install-deps.sh"
   push:

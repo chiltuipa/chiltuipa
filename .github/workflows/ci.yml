@@ -129,7 +129,7 @@ jobs:
         with:
           tool: cargo-fuzz@0.13.2
       - name: info_parse for 30 seconds
-        working-directory: chilpa-info
+        working-directory: crates/chilpa-info
         run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu info_parse -- -max_total_time=30
 
   deny:
@@ -182,21 +182,21 @@ jobs:
         with:
           persist-credentials: false
       # The same Chilpa commit is named in Cargo.toml (the three dependencies and the five
-      # patched crates), setup.sh and README.md, and the lock names it (at least its first eight characters here).
+      # patched crates), scripts/setup.sh and README.md, and the lock names it (at least its first eight characters here).
       - name: one commit everywhere
         run: |
           set -eu
           rev=$(sed -n 's/^chilpa-api = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
           test -n "$rev"
           test "$(grep -c "rev = \"$rev\"" Cargo.toml)" = 8
-          grep -q "git checkout --quiet $rev" setup.sh
+          grep -q "git checkout --quiet $rev" scripts/setup.sh
           grep -q "Chilpa commit \`$rev\`" README.md
           grep -q "chilpa?rev=$rev#$rev" Cargo.lock
           # The library version this program accepts is the one Chilpa has at that commit.
           git clone --quiet --filter=blob:none --no-checkout https://github.com/vicrodh/chilpa.git "$RUNNER_TEMP/schema"
           schema=$(git -C "$RUNNER_TEMP/schema" show "$rev:crates/chilpa-library/src/schema.rs" | sed -n 's/^pub const VERSION: i64 = \([0-9]*\);.*/\1/p')
           test -n "$schema"
-          grep -q "pub const SCHEMA_WE_NEED: u32 = $schema;" chiltuipa/src/overlay.rs
+          grep -q "pub const SCHEMA_WE_NEED: u32 = $schema;" crates/chiltuipa/src/overlay.rs
           # The patch for the copy-into-Chilpa build still applies to that commit.
           git clone --quiet https://github.com/vicrodh/chilpa.git "$RUNNER_TEMP/chilpa"
           git -C "$RUNNER_TEMP/chilpa" checkout --quiet "$rev"
