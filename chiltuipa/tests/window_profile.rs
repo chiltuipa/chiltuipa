@@ -4,7 +4,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use std::path::Path;
 
 const FILES: [&str; 4] = ["listenlist.json", "queue.json", "sounding.json", "positions.json"];
@@ -40,7 +39,7 @@ fn a_window_opened_browsed_searched_and_closed_leaves_the_players_files_byte_ide
     chiltuipa::overlay::enter_window().unwrap();
     assert_eq!(std::fs::read_to_string(&window).unwrap(), text);
 
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     let albums = api.albums(100, 0);
     assert!(!albums.is_empty(), "the library is read");

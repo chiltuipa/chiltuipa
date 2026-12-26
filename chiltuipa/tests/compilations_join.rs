@@ -3,7 +3,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chiltuipa::app::{App, Item};
 use common::{settle, terminal, torn_discs, turn_with};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -15,7 +14,7 @@ fn key(app: &mut App, code: KeyCode) {
 /// A program whose reading of compilations is slowed to `slice` song rows a tick, stopped at the
 /// first tick that shows a list.
 fn slow(slice: usize) -> App {
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.clear_queue();
     let mut app = App::new(api, terminal(true, false), true);
     app.hunt_slice = slice;

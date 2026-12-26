@@ -171,7 +171,7 @@ fn row(app: &mut App, title: &str) {
 /// The number of every record, read before anything is banned.
 fn records() -> &'static Vec<(String, i64)> {
     static ALL: OnceLock<Vec<(String, i64)>> = OnceLock::new();
-    ALL.get_or_init(|| chilpa_api::Chilpa::new().albums(100, 0).into_iter().map(|a| (a.title, a.id)).collect())
+    ALL.get_or_init(|| chiltuipa::services::new_facade().albums(100, 0).into_iter().map(|a| (a.title, a.id)).collect())
 }
 
 

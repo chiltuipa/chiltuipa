@@ -6,7 +6,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chilpa_remote::state::Mode;
 use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
 use chiltuipa::app::{App, Playback};
@@ -55,7 +54,7 @@ impl Rig {
         let paths = SocketPaths::new(Some(&runtime.0), "test").unwrap();
         let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
         let host = Host::start(listener, || {
-            let mut api = Chilpa::new();
+            let mut api = chiltuipa::services::new_facade();
             api.use_output("file:capture", false);
             FacadeEngine::new(api)
         }, Config::new(build, 9)).unwrap();
@@ -77,7 +76,7 @@ impl Drop for Rig {
 }
 
 fn window(player: RemotePlayer) -> App {
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     api.clear_queue();
     let mut app = App::with_playback(api, common::terminal(false, false), true, Playback::remote(player));

@@ -93,7 +93,8 @@ fn again_gives_other_songs_and_a_mix_can_be_saved_in_order() {
     let page = settle(&mut app, 100, 24);
     shows(&page, &["Songs that fit", "Another list from the same song"]);
     let second = titles(&mut app);
-    assert!(!second.is_empty() && second.iter().all(|t| !first[1..].contains(t) || t == &first[0]), "{first:?} then {second:?}");
+    // A draw: a small library has nothing else to give, so the songs may be the same ones; all still fit.
+    assert!(!second.is_empty() && second.iter().all(|t| t.starts_with("Jazz")), "{first:?} then {second:?}");
     // The command does the same.
     press(&mut app, ":mix again\n");
     settle(&mut app, 100, 24);
@@ -364,8 +365,64 @@ fn similar_artists_that_chilpa_keeps_come_first_without_asking_anybody() {
     press(&mut app, ":swarm similar on\n");
     assert!(app.notice.contains("the names of the song's artist and of up to five like it go to"), "{}", app.notice);
     start(&mut app, 25);
-    assert_eq!(titles(&mut app), list);
+    // The same songs (fewer than asked for fit); a draw may put them in another order.
+    let (mut now, mut before) = (titles(&mut app), list.clone());
+    now.sort();
+    before.sort();
+    assert_eq!(now, before);
     assert!(!app.notice.contains(":swarm similar on"), "{}", app.notice);
     press(&mut app, ":swarm similar off\n");
     assert!(app.notice.contains("not asked for"), "{}", app.notice);
+}
+
+#[test]
+fn every_start_is_a_new_draw_and_each_list_still_fits() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    let mut lists = std::collections::HashSet::new();
+    for _ in 0..6 {
+        press(&mut app, "R");
+        settle(&mut app, 100, 24);
+        let list = titles(&mut app);
+        assert!(list.len() > 4 && list.iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+        lists.insert(list);
+        press(&mut app, "\u{1b}");
+        settle(&mut app, 100, 24);
+    }
+    assert!(lists.len() > 1, "six starts from one song gave one list: {lists:?}");
+}
+
+#[test]
+fn the_menu_of_a_song_starts_a_swarm_with_its_key_beside_it_and_keeps_one_as_a_playlist() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "o");
+    let menu = settle(&mut app, 100, 24);
+    // What is inside the frame of the menu on the line that has the words.
+    let inside = |menu: &str, words: &str| -> String {
+        let line = menu.lines().find(|l| l.contains(words)).unwrap_or_else(|| panic!("no {words} on\n{menu}"));
+        let parts: Vec<&str> = line.split('│').collect();
+        parts.iter().find(|p| p.contains(words)).unwrap().trim_end().to_string()
+    };
+    assert!(inside(&menu, "Song Swarm").ends_with(" R"), "the key stands beside the name: {:?}", inside(&menu, "Song Swarm"));
+    assert!(inside(&menu, "Play now").ends_with("↵"), "{menu}");
+    assert!(!menu.contains("Keep as playlist"), "nothing to keep before a swarm\n{menu}");
+    // The entry is right below "Play now".
+    press(&mut app, "j\n");
+    shows(&settle(&mut app, 100, 24), &["Songs that fit Jazz song 1"]);
+    // On the page of the swarm the menu offers to keep it, and does.
+    press(&mut app, "o");
+    let menu = settle(&mut app, 100, 24);
+    assert!(inside(&menu, "Keep as playlist").ends_with(" W"), "{menu}");
+    let shown = titles(&mut app);
+    let at = menu.lines().filter(|l| l.contains('│')).position(|l| l.contains("Keep as playlist")).unwrap();
+    press(&mut app, &"j".repeat(at));
+    press(&mut app, "\n");
+    shows(&settle(&mut app, 100, 24), &["Make a playlist named Like Jazz song"]);
+    press(&mut app, "\n");
+    shows(&settle(&mut app, 100, 24), &[&format!("Added {} tracks to Like Jazz song", shown.len())]);
 }

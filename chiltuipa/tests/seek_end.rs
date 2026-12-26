@@ -31,7 +31,7 @@ fn many_seeks_near_the_end_of_a_24_192_track_leave_the_player_answering() {
     }
     std::env::set_var("CHILPA_DEV", "1");
     std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     assert!(api.start_scan(&music), "{}", api.now_playing().error);
     assert!(pump(&mut api, |a| !a.scan_status().running, Duration::from_secs(60)));
     let album = api.albums(10, 0).into_iter().next().expect("an album");

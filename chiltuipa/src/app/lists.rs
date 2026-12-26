@@ -245,8 +245,10 @@ impl App {
             .collect();
         let mut entries = entries;
         entries.push(("info".to_string(), self.api.t("Information")));
+        self.add_swarm_entries(&mut entries);
         if !entries.is_empty() {
-            self.menu = Some(Menu { entries, cursor: 0, key, row: Some(row), item: None });
+            let keys = self.menu_keys(&entries);
+            self.menu = Some(Menu { entries, keys, cursor: 0, key, row: Some(row), item: None });
         }
     }
 
@@ -278,6 +280,8 @@ impl App {
                     "next" => { self.add_songs(song, Place::Next); }
                     "later" => { self.add_songs(song, Place::Later); }
                     "info" => self.open_info(Some(path.clone())),
+                    "swarm" => self.mix_key(),
+                    "keep" => self.mix_keep_key(),
                     "album" => self.go(route(Screen::Album, row.album_id, "")),
                     "artist" => self.go(route(Screen::Artist, 0, &row.artist)),
                     "pick" => self.pick_playlist(),

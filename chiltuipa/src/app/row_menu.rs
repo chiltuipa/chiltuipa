@@ -29,7 +29,8 @@ impl App {
         let entries = self.row_menu_entries(item.as_ref());
         match item {
             Some(item) if !entries.is_empty() => {
-                self.menu = Some(Menu { entries, cursor: 0, key: String::new(), row: None, item: Some(item) });
+                let keys = self.menu_keys(&entries);
+                self.menu = Some(Menu { entries, keys, cursor: 0, key: String::new(), row: None, item: Some(item) });
             }
             _ => self.notice = self.api.t("This row has no menu"),
         }
@@ -93,7 +94,46 @@ impl App {
             }
             _ => {}
         }
+        // A Song Swarm from a record or a playlist; an artist has its own entry above, a service's row none.
+        if matches!(item, Some(Item::Album(_) | Item::Found { .. } | Item::Playlist { .. })) {
+            self.add_swarm_entries(&mut entries);
+        } else if matches!(item, Some(Item::Artist(_))) && self.keeping_possible() {
+            entries.push(("keep".into(), self.api.t("Keep as playlist")));
+        }
         entries
+    }
+
+    /// "Song Swarm" below "Play now", and "Keep as playlist" while a swarm is open or plays.
+    pub(super) fn add_swarm_entries(&mut self, entries: &mut Vec<(String, String)>) {
+        if !entries.iter().any(|(act, _)| act == "swarm") {
+            let at = entries.iter().position(|(act, _)| act == "play").map_or(0, |at| at + 1);
+            entries.insert(at.min(entries.len()), ("swarm".into(), self.api.t("Song Swarm")));
+        }
+        if self.keeping_possible() {
+            let at = entries.iter().position(|(act, _)| act == "swarm").map_or(entries.len(), |at| at + 1);
+            entries.insert(at, ("keep".into(), self.api.t("Keep as playlist")));
+        }
+    }
+
+    /// The key of each entry, as the facade has it now where the listener can change it.
+    pub(super) fn menu_keys(&mut self, entries: &[(String, String)]) -> Vec<String> {
+        let shown = |app: &mut App, action: &str, own: &str| {
+            let key = app.api.shortcut_shown(action);
+            if key.is_empty() { own.to_string() } else if key.chars().count() == 1 { key.to_lowercase() } else { key.replace(" + ", "+") }
+        };
+        entries
+            .iter()
+            .map(|(act, _)| match act.as_str() {
+                "play" => shown(self, "list.play", "Enter"),
+                "queue" => shown(self, "list.queue", ""),
+                "swarm" => "R".into(),
+                "keep" => "W".into(),
+                "pick" => "P".into(),
+                "block" => "B".into(),
+                "delete" => "D".into(),
+                _ => String::new(),
+            })
+            .collect()
     }
 
     /// Does what the entry says on the row, which the cursor is on.
@@ -109,7 +149,8 @@ impl App {
                     went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&artist.name]))
                 };
             }
-            (Item::Artist(_), "swarm") => self.mix_key(),
+            (_, "swarm") => self.mix_key(),
+            (_, "keep") => self.mix_keep_key(),
             (_, "block") => self.block_key(false),
             (Item::Source { row, .. }, _) => self.found_menu_do(row, act),
             (_, "play") => {

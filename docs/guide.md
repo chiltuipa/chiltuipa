@@ -51,7 +51,7 @@ Some things cannot be done from chiltuipa yet and need desktop Chilpa once, such
 
 ## Update
 
-**Update desktop Chilpa and chiltuipa together.** chiltuipa 0.4.1 is built on Chilpa 0.1.6, and Chilpa 0.1.6 keeps its library in a new format (library version 72). The two programs share one library, so they have to speak the same version: with desktop Chilpa 0.1.5 or older, 0.3.0 asks first (below); once the library is version 72, Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
+**Update desktop Chilpa and chiltuipa together.** chiltuipa 0.4.2 is built on Chilpa 0.1.6, and Chilpa 0.1.6 keeps its library in a new format (library version 72). The two programs share one library, so they have to speak the same version: with desktop Chilpa 0.1.5 or older, 0.3.0 asks first (below); once the library is version 72, Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
 
 **What the library question means.** If your library is still from an older Chilpa (chiltuipa 0.2.0 and Chilpa 0.1.5 make version 60), chiltuipa 0.3.0 does not start and changes nothing: it says so and offers two ways on.
 
@@ -139,7 +139,7 @@ The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the 
 
 ### What chiltuipa does not ask online
 
-Chilpa runs two online services, `api.chilpa.app` (Last.fm, artist texts and pictures, the Discogs sign-in and backup) and `lyrics.chilpa.app` (lyrics for a song that has none of its own). They are for Chilpa's own builds: they refuse a build without their key, and every refused request still counts against a daily limit meant for others. So chiltuipa never asks them, in the window, in the player without a window and in one-shot commands. In Settings the two switches ("Chilpa proxy", "Chilpa lyrics API") show as Off with the reason and cannot be changed there; your settings file is not changed, so a desktop Chilpa beside chiltuipa keeps its own.
+Chilpa runs two online services, `api.chilpa.app` (Last.fm, artist texts and pictures, the Discogs sign-in and backup) and `lyrics.chilpa.app` (lyrics for a song that has none of its own). They are for Chilpa's own builds: they refuse a build without their key, and every refused request still counts against a daily limit meant for others. So chiltuipa never asks them, in the window, in the player without a window and in one-shot commands. In Settings the two switches ("Chilpa proxy", "Chilpa lyrics API") show as Off with the reason and cannot be changed there; `:set integrations.proxy.enabled ...` and `:set integrations.lyrics.service ...` say why and write nothing; your settings file is not changed, so a desktop Chilpa beside chiltuipa keeps its own.
 
 What goes on as before: lyrics in the file's tags, in a `.lrc` beside it, in an offline copy or on your music server; MusicBrainz and cover art; your own Discogs account, plugins and music servers; offline mode. What stops: lyrics found online (the lyrics page says so), Connect for Last.fm (it says so; a Last.fm account made in Chilpa sends nothing from here), and the artist texts and pictures that come through Chilpa's proxy. If you run a lyrics service of your own, name it in `CHILPA_LYRICS_SERVICE` before you start chiltuipa: it is used, and the switch is then yours.
 
@@ -340,7 +340,7 @@ Chilpa keeps a list of artists, records and genres it never shows or plays, the 
 
 Each entry does what the key of the same name does, through the same checks: a banned or blocked song is left out and the line says so, a music server is asked first, and with a player in the background the songs go to the player. Not every list has every entry: what cannot work on a row is not in its menu.
 
-Type `:`. Tab completes. `:help` lists every command; `:help seek` explains one. These ran without an error in my test:
+Type `:`. Tab completes. A short beginning runs the one command that begins so (`:det` is `:detach`, which closes only the window and leaves the music playing, on one Enter); when several begin so they are named and nothing runs. A short beginning of a command that ends the program, blocks, starts or replaces what plays, or switches a stored setting (`:sw` for `:swarm`, `:li` for `:like`) is only completed in the line, and the second Enter runs it. `:help` lists every command; `:help seek` explains one. These ran without an error in my test:
 
 | Command | What it does |
 | --- | --- |

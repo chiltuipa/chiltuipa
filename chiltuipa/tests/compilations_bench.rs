@@ -11,7 +11,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chiltuipa::app::App;
 use common::terminal;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -84,7 +83,7 @@ fn the_compilations_of_a_big_server_are_found_in_small_slices() {
     for (name, value) in [("CHILPA_DEV", "1"), ("CHILPA_CAPTURE_REALTIME", "1"), ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")] {
         std::env::set_var(name, value);
     }
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     if api.servers().is_empty() {
         api.start_servers();
         api.setup_server("subsonic");
@@ -112,7 +111,7 @@ fn the_compilations_of_a_big_server_are_found_in_small_slices() {
     api.use_output("file:capture", false);
     api.clear_queue();
     drop(api);
-    let api = Chilpa::new();
+    let api = chiltuipa::services::new_facade();
     let start = Instant::now();
     let mut ticks: Vec<(u128, Duration)> = Vec::new();
     let mut app = App::new(api, terminal(true, false), true);

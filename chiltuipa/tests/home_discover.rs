@@ -311,7 +311,7 @@ fn a_discover_that_arrives_late_moves_nothing_under_a_listener_who_has_not_moved
     config("");
     let _ = std::fs::remove_file(cache());
     // Not settled: the frames from the first one on are the ones a listener sees.
-    let api = chilpa_api::Chilpa::new();
+    let api = chiltuipa::services::new_facade();
     // Discover is held back until a frame with rows was seen, so that it is certain to arrive late: from before the
     // program is made, or a slow machine lets its first job finish before the hold (#313).
     App::discover_hold_from_start(true);
@@ -355,7 +355,7 @@ fn a_screen_reader_never_hears_the_waiting_place_and_starts_on_the_first_real_ti
     let _turn = turn_with(more);
     config("");
     let _ = std::fs::remove_file(cache());
-    let api = chilpa_api::Chilpa::new();
+    let api = chiltuipa::services::new_facade();
     // Discover comes second, for certain: its tile takes the choice after another one was said.
     App::discover_hold_from_start(true);
     let mut app = App::new(api, common::terminal(true, false), true);
@@ -367,7 +367,7 @@ fn a_screen_reader_never_hears_the_waiting_place_and_starts_on_the_first_real_ti
     loop {
         step(&mut app, &mut screen);
         let text = common::text(screen.backend());
-        assert!(!text.contains("Putting the list together"), "the waiting place is spoken:\n{text}");
+        assert!(!text.contains("Building Discover from your library"), "the waiting place is spoken:\n{text}");
         let at = app.page().cursor;
         let under = under_cursor(&mut app);
         if first.is_none() {
@@ -403,7 +403,7 @@ fn the_cursor_is_never_on_the_waiting_place_of_discover() {
     let _turn = turn_with(more);
     config("");
     let _ = std::fs::remove_file(cache());
-    let api = chilpa_api::Chilpa::new();
+    let api = chiltuipa::services::new_facade();
     let mut app = App::new(api, common::terminal(true, true), true);
     let mut screen = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 40)).unwrap();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
@@ -430,7 +430,7 @@ fn a_place_that_waits_for_ever_says_so_after_a_few_seconds_and_goes_when_the_wor
         let Rows::Mixed(items) = &app.page().rows else { panic!() };
         items.iter().filter_map(|i| if let Item::Waiting(t) = i { Some(t.clone()) } else { None }).collect()
     };
-    assert_eq!(rows(&mut app), ["Putting the list together"], "a short wait is the ordinary place");
+    assert_eq!(rows(&mut app), ["Building Discover from your library"], "a short wait is the ordinary place");
     app.discover_stall(6);
     let late = rows(&mut app);
     assert_eq!(late, ["Nothing for Discover yet; it comes by itself"], "a long wait says so, in the same row");

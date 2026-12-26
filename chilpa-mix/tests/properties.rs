@@ -63,6 +63,9 @@ fn opts() -> impl Strategy<Value = Options> {
                 min_hours_since_played: h,
                 min_score,
                 skip: vec![3, 4],
+                draw: (variation % 2 == 1).then_some(variation * 7),
+                recent: vec![chilpa_mix::Recent { id: 6, days: variation as u32, same_song: true }],
+                fresh: variation as usize,
             },
         )
 }
@@ -70,7 +73,7 @@ fn opts() -> impl Strategy<Value = Options> {
 proptest! {
     #[test]
     fn holds_for_any_library(lib in prop::collection::vec(track(), 0..60), seed in 0i64..45, o in opts(), co in prop::collection::btree_map(0i64..40, 0u32..5, 0..5)) {
-        let ctx = Context { played_together: co, alike: vec![Alike { artist: "a".into(), names: vec!["b".into(), "C".into()], source: "x".into() }], playlists: vec![Playlist { name: "l".into(), songs: vec![1, 2, 99] }], sounds_like: vec![2, 5] };
+        let ctx = Context { played_together: co, alike: vec![Alike { artist: "a".into(), names: vec!["b".into(), "C".into()], source: "x".into() }], playlists: vec![Playlist { name: "l".into(), songs: vec![1, 2, 99] }], sounds_like: vec![2, 5], nearness: [(7, 900), (8, 5000)].into() };
         let r = mix(seed, &lib, &ctx, &o);
         let Ok(m) = r else {
             prop_assert!(!lib.iter().any(|t| t.id == seed));

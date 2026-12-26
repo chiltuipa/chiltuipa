@@ -225,7 +225,7 @@ fn in_the_program_a_smart_playlist_is_listed_opened_ordered_and_played() {
     let turn = turn();
     let root = turn.clone();
     {
-        let mut api = chilpa_api::Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         let said = api.save_smart_list(0, "Anna only", "", &by_artist("Anna Bell"));
         assert!(said.contains("\"error\":\"\""), "{said}");
         api.create_playlist("Evening");
@@ -284,7 +284,7 @@ fn a_playlist_of_a_hundred_thousand_songs_opens_orders_and_plays() {
     if std::env::var("CHILTUIPA_BIG").is_err() {
         return;
     }
-    let mut api = chilpa_api::Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     for old in api.cached_playlists() {
         api.delete_playlist(old.id);

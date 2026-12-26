@@ -6,7 +6,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chilpa_remote::state::{Mode, Model, Repeat};
 use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
 use chilpa_remote::*;
@@ -53,7 +52,7 @@ impl Rig {
         let paths = SocketPaths::new(Some(&runtime.0), "test").unwrap();
         let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
         let host = Host::start(listener, || {
-            let mut api = Chilpa::new();
+            let mut api = chiltuipa::services::new_facade();
             api.use_output("file:capture", false);
             FacadeEngine::new(api)
         }, Config::new("test", 9)).unwrap();
@@ -89,7 +88,7 @@ fn until(p: &RemotePlayer, what: &str, done: impl Fn(&Model) -> bool) -> std::sy
 
 /// The library ids of the six generated tracks.
 fn ids() -> Vec<String> {
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     let mut ids: Vec<u64> = api.albums(100, 0).iter().flat_map(|a| api.album_tracks(a.id)).map(|t| t.id as u64).collect();
     ids.sort_unstable();
     assert_eq!(ids.len(), 6);

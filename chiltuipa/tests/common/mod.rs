@@ -2,7 +2,6 @@
 //! and put back as scanned at the start of every test.
 #![allow(dead_code)]
 
-use chilpa_api::Chilpa;
 use chiltuipa::app::App;
 use chiltuipa::art::Kind;
 use chiltuipa::cells::{Depth, Shapes};
@@ -37,7 +36,7 @@ pub fn turn_with(more: fn(&Path)) -> MutexGuard<'static, PathBuf> {
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
         library(&root.join("music"));
         more(&root.join("music"));
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         assert!(api.start_scan(&root.join("music")), "{}", api.now_playing().error);
         while api.scan_status().running {
             api.poll();
@@ -192,7 +191,7 @@ pub fn terminal(color: bool, art: bool) -> Terminal {
 }
 
 pub fn app(color: bool, art: bool) -> App {
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     // The queue of the test before is kept, as it should be.
     api.clear_queue();
     let mut app = App::new(api, terminal(color, art), true);

@@ -11,6 +11,8 @@ use chilpa_api::navigation::{Route, Screen, Tabs};
 use chilpa_api::{Chilpa, Filter, Marks, QueryWorker, Repeat, VolumeView};
 mod actions;
 mod command;
+#[doc(hidden)]
+pub mod short_command;
 mod discover;
 mod compilations;
 mod focus;
@@ -28,6 +30,8 @@ mod lists;
 mod lyricpage;
 mod mix;
 mod mix_alike;
+mod mix_service;
+mod mix_recent;
 mod mouse;
 mod outputs;
 mod pagemouse;

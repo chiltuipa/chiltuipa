@@ -60,7 +60,7 @@ fn round_trip(api: &mut Chilpa, keymap: &str) -> (usize, Vec<String>) {
 #[test]
 fn every_action_with_a_key_is_reached_in_each_keymap() {
     let _turn = turn();
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     for (keymap, at_least) in [("vi", 50), ("letters", 40), ("default", 40)] {
         let (count, lost) = round_trip(&mut api, keymap);
         assert!(count >= at_least, "{keymap}: only {count} actions have a key");
@@ -72,7 +72,7 @@ fn every_action_with_a_key_is_reached_in_each_keymap() {
 #[test]
 fn what_a_terminal_without_a_keyboard_protocol_loses_is_known() {
     let _turn = turn();
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     let mut lost = |keymap: &str| {
         api.keys_command("keymap", keymap);
         let mut ids: Vec<String> = key_rows(&api.keys_json()).into_iter().filter(|row| !plain_terminal_sends(&row.shown)).map(|row| row.id).collect();
@@ -95,13 +95,13 @@ fn what_a_terminal_without_a_keyboard_protocol_loses_is_known() {
 #[test]
 fn vi_is_only_the_default_and_leaves_no_choice_behind() {
     let _turn = turn();
-    Chilpa::new().remember_preference("ui.keys.keymap", "");
-    let mut app = chiltuipa::app::App::new(Chilpa::new(), common::terminal(true, false), true);
+    chiltuipa::services::new_facade().remember_preference("ui.keys.keymap", "");
+    let mut app = chiltuipa::app::App::new(chiltuipa::services::new_facade(), common::terminal(true, false), true);
     assert_eq!(app.api.shortcut_shown("list.down"), "J");
     assert_eq!(app.api.preference("ui.keys.keymap").as_deref(), Some(""), "the desktop's own default stands");
     drop(app);
-    Chilpa::new().keys_command("keymap", "letters");
-    app = chiltuipa::app::App::new(Chilpa::new(), common::terminal(true, false), true);
+    chiltuipa::services::new_facade().keys_command("keymap", "letters");
+    app = chiltuipa::app::App::new(chiltuipa::services::new_facade(), common::terminal(true, false), true);
     assert_eq!(app.api.shortcut_shown("list.down"), "", "the listener's own choice is kept");
     app.api.keys_command("keymap", "vi");
 }

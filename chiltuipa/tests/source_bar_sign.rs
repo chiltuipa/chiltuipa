@@ -13,7 +13,7 @@ const S: &str = "\u{FF33}";
 const SONG: &str = "remote:subsonic/3f9c2a7be41d8056/77";
 
 fn srv(enabled: bool, id: i64, name: &str, product: &str) -> Srv {
-    Srv { enabled, id, provider: "subsonic".into(), name: name.into(), icon: "server".into(), product: product.into() }
+    Srv { enabled, id, provider: "subsonic".into(), name: name.into(), icon: "server".into(), product: product.into(), address: String::new() }
 }
 
 fn bar(servers: Vec<Srv>) -> String {

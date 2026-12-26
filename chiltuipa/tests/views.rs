@@ -115,8 +115,8 @@ fn the_menu_of_a_track_queues_it() {
     press(&mut app, "gtgt");
     settle(&mut app, 80, 24);
     press(&mut app, "o");
-    shows(&settle(&mut app, 80, 24), &["Play now", "Add to queue", "Play next", "Go to album"]);
-    press(&mut app, "j\n");
+    shows(&settle(&mut app, 80, 24), &["Play now", "Song Swarm", "Add to queue", "Play next", "Go to album"]);
+    press(&mut app, "jj\n");
     settle(&mut app, 80, 24);
     assert!(app.menu.is_none());
     press(&mut app, "q");

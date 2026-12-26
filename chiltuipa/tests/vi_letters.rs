@@ -91,7 +91,7 @@ fn while_text_is_typed_the_letters_are_letters() {
 fn a_letter_the_listener_bound_by_hand_keeps_that_meaning() {
     let _turn = turn();
     // Set in Chilpa's keymap editor (the desktop's) before this program starts: `j` is Go Back.
-    let mut api = chilpa_api::Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.remember_preference("ui.keys.own", r#"{"nav.back":"j"}"#);
     drop(api);
     chilpa_api::settle_preferences(std::time::Duration::from_secs(5));

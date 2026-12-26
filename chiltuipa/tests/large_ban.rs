@@ -3,7 +3,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chiltuipa::app::App;
 use common::{level, terminal, turn_with};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -37,7 +36,7 @@ fn large() {
     let mut screen = ratatui::Terminal::new(TestBackend::new(110, 30)).unwrap();
     for banned in [0usize, 5] {
         println!("== {banned} banned artists");
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         api.clear_queue();
         for n in 0..banned {
             assert_eq!(api.blacklist_toggle_artist(&format!("Artist {:04}", 100 + n * 7), ""), Some(true));

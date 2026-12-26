@@ -183,7 +183,7 @@ impl App {
         }
         let theme = if let Some((seed, variation, recent)) = saved.swarm {
             let mut theme = Theme::swarm_only(seed, saved.line);
-            theme.swarm = Some(Swarm { seed, variation, fresh: false, recent: VecDeque::from(recent), empty: 0 });
+            theme.swarm = Some(Swarm { seed, variation, fresh: false, recent: VecDeque::from(recent), empty: 0, blocked: 0 });
             theme
         } else if let Some(words) = saved.words {
             match super::understand(&mut self.api, &words) {

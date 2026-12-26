@@ -393,7 +393,7 @@ fn screen(wire: &Wire, width: u16, height: u16) -> Screen {
 fn kitty_app() -> chiltuipa::app::App {
     let mut terminal = common::terminal(true, false);
     terminal.art = kitty();
-    let mut api = chilpa_api::Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.clear_queue();
     chiltuipa::app::App::new(api, terminal, true)
 }

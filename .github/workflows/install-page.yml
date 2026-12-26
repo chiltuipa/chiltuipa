@@ -1,6 +1,6 @@
 name: install page
 
-# The page https://chiltuipa.github.io/chiltuipa/install/ is made from the newest GitHub release by
+# The page https://chiltuipa.com/install/ is made from the newest GitHub release by
 # site/install/build.sh: version, date, file names, sizes and checksums are read from the release, never
 # written by hand. It is built again when a release is published and once a day. Nothing from a pull
 # request is published: the pull request only runs the test job, which builds the page from stored answers.

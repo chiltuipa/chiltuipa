@@ -7,7 +7,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chilpa_remote::convert::update_from_wire;
 use chilpa_remote::mirror::Mirror;
 use chilpa_remote::unix::{connect_retry, Listener, Policy, SocketPaths};
@@ -215,7 +214,7 @@ impl Win {
 /// The library ids of the six generated tracks.
 fn ids() -> Vec<u64> {
     let _turn = common::turn();
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     let mut ids: Vec<u64> = api.albums(100, 0).iter().flat_map(|a| api.album_tracks(a.id)).map(|t| t.id as u64).collect();
     ids.sort_unstable();
     assert_eq!(ids.len(), 6);

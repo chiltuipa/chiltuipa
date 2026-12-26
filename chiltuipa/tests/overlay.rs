@@ -4,7 +4,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use std::time::Duration;
 
 #[test]
@@ -18,7 +17,7 @@ fn the_library_is_the_real_file_and_only_the_settings_are_its_own() {
     std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
     common::library(&root.join("music"));
     {
-        let mut chilpa = Chilpa::new();
+        let mut chilpa = chiltuipa::services::new_facade();
         assert!(chilpa.start_scan(&root.join("music")));
         while chilpa.scan_status().running {
             chilpa.poll();

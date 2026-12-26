@@ -714,7 +714,9 @@ fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 
 fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
     let Some(menu) = &app.menu else { return };
-    let width = (menu.entries.iter().map(|(_, text)| text.width()).max().unwrap_or(0) as u16 + 4).min(area.width);
+    let key_width = menu.keys.iter().map(|k| k.width()).max().unwrap_or(0);
+    let gap = if key_width > 0 { 2 } else { 0 };
+    let width = (menu.entries.iter().map(|(_, text)| text.width()).max().unwrap_or(0) as u16 + 4 + (key_width + gap) as u16).min(area.width);
     let height = (menu.entries.len() as u16 + 2).min(area.height);
     // At the edge in the screen reader mode, where a row starts.
     let left = if app.reader.on { 0 } else { (area.width - width) / 2 };
@@ -727,7 +729,18 @@ fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
         focus(frame, Rect { y: inside.y + menu.cursor as u16, height: 1, ..inside });
     }
     let lines: Vec<Line> = menu.entries.iter().enumerate()
-        .map(|(i, (_, text))| Line::styled(fit(&format!(" {text}"), inside.width.into()), if i == menu.cursor { look.chosen } else { Style::new() })).collect();
+        .map(|(i, (_, text))| {
+            // The key stands at the right edge, after the words: a screen reader reads the name and then the key.
+            let key = menu.keys.get(i).map_or("", String::as_str);
+            let room = usize::from(inside.width).saturating_sub(key.width() + 1);
+            let line = if key.is_empty() {
+                format!(" {text}")
+            } else {
+                let left = fit(&format!(" {text}"), room.saturating_sub(1).max(1));
+                format!("{left}{} {key}", " ".repeat(room.saturating_sub(1).saturating_sub(left.width())))
+            };
+            Line::styled(fit(&line, inside.width.into()), if i == menu.cursor { look.chosen } else { Style::new() })
+        }).collect();
     frame.render_widget(Paragraph::new(lines), inside);
 }
 
@@ -737,6 +750,8 @@ fn command(frame: &mut Frame, app: &App, look: &Look, area: Rect, over: Rect) {
     let mut spans = vec![Span::styled(":", look.accent), Span::raw(line.text.clone())];
     if !line.error.is_empty() {
         spans.push(Span::styled(format!("  {}", line.error), look.bad));
+    } else if !line.hint.is_empty() {
+        spans.push(Span::styled(format!("  {}", line.hint), look.dim));
     }
     frame.render_widget(Line::from(spans), area);
     frame.set_cursor_position((area.x + 1 + before.min(area.width.saturating_sub(2)), area.y));

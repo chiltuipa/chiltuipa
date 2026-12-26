@@ -114,6 +114,8 @@ pub struct CommandLine {
     pub text: String,
     pub at: usize,
     pub error: String,
+    /// The commands that begin as typed, when several do and Enter ran none of them.
+    pub hint: String,
     pub choices: Vec<String>,
     pub choice: Option<usize>,
     pub(super) history: Vec<String>,
@@ -123,6 +125,8 @@ pub struct CommandLine {
 
 pub struct Menu {
     pub entries: Vec<(String, String)>,
+    /// The key of each entry, shown beside it (empty for none): the menu teaches the keys.
+    pub keys: Vec<String>,
     pub cursor: usize,
     /// The row's key in a queue; empty on every other list.
     pub(super) key: String,

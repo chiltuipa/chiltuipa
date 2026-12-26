@@ -34,6 +34,9 @@ pub struct Candidate {
     pub secs: u32,
     /// How good the file is, from [`grade`]; 0 when the row does not say.
     pub grade: u64,
+    /// How much the library holds of it (albums and songs of an artist); 0 when the row does not say. Of equal
+    /// worth, the one with more goes first.
+    pub weight: u32,
 }
 
 /// The place of each result, as positions in the list that was given: the best one, and the groups in the
@@ -212,9 +215,15 @@ fn level(word: &str, pool: &[String]) -> u8 {
     if pool.iter().any(|p| p == word) { 2 } else if pool.iter().any(|p| near(word, p)) { 1 } else { 0 }
 }
 
-/// The least level of the words, when all of them are in the pool.
+/// Words that cost nothing when they are left out of a name or typed and not in it.
+const SMALL: [&str; 5] = ["in", "the", "of", "a", "and"];
+
+/// The least level of the words, when all of them are in the pool. A small word that is not in the pool is not
+/// counted, unless the words are all small ("the the").
 fn all(words: &[String], pool: &[String]) -> u8 {
-    words.iter().map(|w| level(w, pool)).min().unwrap_or(0)
+    let small = |w: &String| SMALL.contains(&w.as_str()) && !pool.contains(w);
+    let skip = !words.iter().all(|w| SMALL.contains(&w.as_str()));
+    words.iter().filter(|w| !(skip && small(w))).map(|w| level(w, pool)).min().unwrap_or(0)
 }
 
 /// How well the words are the whole of the name: both ways, so "queen" is not "mississippi queen".
@@ -275,12 +284,15 @@ pub fn score(query: &str, c: &Candidate) -> i32 {
         let named = by.iter().any(|b| level(b, &typed) > 0);
         let pool: Vec<String> = base.iter().chain(&by).cloned().collect();
         let together = if named && typed.len() > base.len() && !base.is_empty() { all(&typed, &pool).min(all(&base, &typed)) } else { 0 };
+        // One word of the title that was not typed ("John L's" for the artist "John Lee Hooker": the library's index
+        // cuts the name) does not break it: a little below the title typed whole.
+        let partly = if together == 0 && named && typed.len() > base.len() && base.len() >= 3 && base.iter().filter(|w| level(w, &typed) == 0).count() == 1 { match all(&typed, &pool) { 2 => 95, 1 => 85, _ => 0 } } else { 0 };
         let exact = same(&typed, &title).max(same(&typed, &base));
         let whole = same(&typed, &title) == 2;
         let rest = |full: i32| if song { full } else { full - 8 };
         // An album whose whole title was typed (77) is above a song that is that title only once what is
         // added in brackets is dropped (75), and below a song of exactly that title (80).
-        worth = match together { 2 => rest(120), 1 => rest(100), _ => 0 }.max(match exact {
+        worth = match together { 2 => rest(120), 1 => rest(100), _ => 0 }.max(if partly > 0 { rest(partly) } else { 0 }).max(match exact {
             2 if whole => if song { 80 } else { 77 },
             2 => rest(75),
             1 => rest(72),
@@ -431,7 +443,7 @@ pub fn arrange_by(found: &[Candidate], worth_of: impl Fn(usize) -> i32) -> Order
         }
     }
     let mut by_worth: Vec<usize> = (0..found.len()).collect();
-    by_worth.sort_by_key(|&i| (std::cmp::Reverse(worth[i]), std::cmp::Reverse(many[i].then_some((found[i].library, found[i].grade)))));
+    by_worth.sort_by_key(|&i| (std::cmp::Reverse(worth[i]), std::cmp::Reverse(many[i].then_some((found[i].library, found[i].grade))), std::cmp::Reverse(found[i].weight)));
     let best = by_worth.first().copied().filter(|&i| worth[i] >= BEST);
     let mut groups: [Vec<usize>; 4] = Default::default();
     for i in by_worth.into_iter().filter(|&i| Some(i) != best) {
@@ -464,6 +476,18 @@ mod tests {
             let order = arrange(typed, &found);
             assert_eq!(order.best, Some(1), "{typed}");
             assert_eq!(order.groups[1][0], 2, "{typed}: the live one next, the band last");
+        }
+    }
+
+    #[test]
+    fn artist_and_title_typed_together_in_any_order_are_a_full_hit_when_the_title_has_one_word_more() {
+        // The library's index cuts "John L's": the title the listener types has no word for the "L's".
+        let mut own = song("John L's House Rent Boogie", "John Lee Hooker");
+        own.library = true;
+        let other = [song("Boogie Chillen", "John Lee Hooker"), song("House Rent Boogie", "Tribute Band"), own];
+        for typed in ["john lee hooker house rent boogie", "house rent boogie john lee hooker", "hooker john lee boogie rent house"] {
+            assert!(score(typed, &other[2]) >= 80, "{typed}: {}", score(typed, &other[2]));
+            assert_eq!(arrange(typed, &other).best, Some(2), "{typed}");
         }
     }
 

@@ -47,6 +47,9 @@ const TASTE: usize = 10;
 const LATELY: usize = 100;
 /// Records read for the score, at most.
 const CANDIDATES: usize = 3_000;
+/// Questions asked again after a change of the blacklist, a moment apart.
+const SETTLE_CHECKS: u8 = 3;
+const SETTLE_EVERY: std::time::Duration = std::time::Duration::from_millis(150);
 /// Records read in one tick.
 const CHUNK: usize = 250;
 const MOST_GENRES: usize = 60;
@@ -114,6 +117,11 @@ pub struct Discover {
     check_blocks: String,
     /// The blacklist changed while a check was on its way.
     recheck: bool,
+    /// Checks still to be asked after a change of the blacklist: a library read right then may not have the change
+    /// yet, and the check that read it would otherwise be the last (#317).
+    settle: u8,
+    /// When the next of them is asked.
+    settle_at: Option<std::time::Instant>,
     /// When the blacklist was last looked at by the tick.
     block_looked: Option<std::time::Instant>,
     /// Jobs given to the query thread (checks and listings), for the tests.
@@ -139,7 +147,7 @@ pub struct Discover {
 
 impl Default for Discover {
     fn default() -> Discover {
-        Discover { day: None, found: Vec::new(), phase: Phase::Idle, failed: None, allow: Arc::new(Everything), visible: HashSet::new(), check: None, late: false, vetted: false, rest_until: None, pace: PACE, remake: REMAKE, unkept_at: None, closed: false, asked: None, asked_read: false, row_shown: false, block_seen: String::new(), check_blocks: String::new(), recheck: false, block_looked: None, jobs: 0, job_since: None, limit: JOB_LIMIT, giveups: 0, fallback: false, dead: false, hang: Arc::new(std::sync::atomic::AtomicBool::new(HELD_FROM_START.load(std::sync::atomic::Ordering::SeqCst))), again_after: false, worker: None }
+        Discover { day: None, found: Vec::new(), phase: Phase::Idle, failed: None, allow: Arc::new(Everything), visible: HashSet::new(), check: None, late: false, vetted: false, rest_until: None, pace: PACE, remake: REMAKE, unkept_at: None, closed: false, asked: None, asked_read: false, row_shown: false, block_seen: String::new(), check_blocks: String::new(), recheck: false, settle: 0, settle_at: None, block_looked: None, jobs: 0, job_since: None, limit: JOB_LIMIT, giveups: 0, fallback: false, dead: false, hang: Arc::new(std::sync::atomic::AtomicBool::new(HELD_FROM_START.load(std::sync::atomic::Ordering::SeqCst))), again_after: false, worker: None }
     }
 }
 
@@ -390,6 +398,7 @@ impl App {
         if blocks != self.discover.block_seen {
             self.discover.block_seen = blocks;
             self.discover.rest_until = None;
+            self.discover.settle = SETTLE_CHECKS;
         }
         if !self.config.home_discover || !matches!(self.discover.phase, Phase::Idle) || self.discover.check.is_some() || self.discover.dead || self.discover.failed.is_some_and(|at| at.elapsed().as_secs() < 60) {
             return;
@@ -526,6 +535,10 @@ impl App {
                         self.home.dirty = true;
                         new = true;
                     }
+                    if self.discover.settle > 0 {
+                        self.discover.settle -= 1;
+                        self.discover.settle_at = Some(std::time::Instant::now() + SETTLE_EVERY);
+                    }
                     // The blacklist changed while the question was on its way: ask again at once.
                     if self.discover.block_seen != self.discover.check_blocks || std::mem::take(&mut self.discover.recheck) {
                         self.discover.rest_until = None;
@@ -544,6 +557,12 @@ impl App {
             if !self.discover.block_seen.is_empty() && self.api.blacklist_summary_json() != self.discover.block_seen {
                 self.discover_want(false);
             }
+        }
+        // The library may have been read before the change of the blacklist was written there: a few more questions.
+        if self.discover.settle_at.is_some_and(|at| at <= std::time::Instant::now()) && !self.discover.busy() {
+            self.discover.settle_at = None;
+            self.discover.rest_until = None;
+            self.discover_want(false);
         }
         if self.discover.busy() && self.discover.job_since.is_some_and(|at| at.elapsed() >= self.discover.limit) {
             self.discover_give_up();
@@ -787,7 +806,7 @@ impl App {
         // reader mode) have no place to keep, and nothing is put into what is being read.
         self.discover.row_shown = self.discover.waiting_row();
         if self.discover.row_shown && !self.reader.on {
-            return vec![Item::Heading(self.api.t("Discover")), Item::Waiting(if self.discover.late { self.api.t("Nothing for Discover yet; it comes by itself") } else { self.api.t("Putting the list together") })];
+            return vec![Item::Heading(self.api.t("Discover")), Item::Waiting(if self.discover.late { self.api.t("Nothing for Discover yet; it comes by itself") } else { self.api.t("Building Discover from your library") })];
         }
         if !self.discover.showable() {
             return Vec::new();

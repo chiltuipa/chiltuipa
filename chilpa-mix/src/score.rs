@@ -23,6 +23,9 @@ const GENRE_NAMED: f32 = 30.0;
 const SURE: f32 = 0.4;
 const SAME_ARTIST: f32 = 300.0;
 const SOUNDS: f32 = 600.0;
+/// The most a nearness from outside says, and the points of the nearest.
+const NEARNESS_MOST: u32 = 1000;
+const NEARNESS: f32 = 600.0;
 const PLAYLIST: f32 = 500.0;
 /// A longer playlist says nothing about who fits whom.
 const PLAYLIST_SONGS: usize = 300;
@@ -37,7 +40,7 @@ const TOGETHER_MAX_TIMES: u32 = 3;
 const MANY_ALBUMS: f32 = 80.0;
 const ALBUMS_FULL: f32 = 3.46;
 /// For a song played 31 times or more, less for fewer.
-const PLAYED: f32 = 150.0;
+pub const PLAYED: f32 = 150.0;
 const PLAYED_FULL: f32 = 5.0;
 const LIKED: f32 = 150.0;
 const RATED_HIGH: f32 = 100.0;
@@ -66,6 +69,8 @@ pub struct Seed<'a> {
     /// The songs of these lists.
     listed_songs: HashSet<i64>,
     sounds: HashMap<i64, usize>,
+    /// Nearness from outside, by song.
+    near_by: HashMap<i64, u32>,
 }
 
 impl<'a> Seed<'a> {
@@ -111,6 +116,7 @@ impl<'a> Seed<'a> {
             listed,
             listed_songs,
             sounds: ctx.sounds_like.iter().enumerate().map(|(at, &id)| (id, at)).collect(),
+            near_by: ctx.nearness.iter().map(|(&id, &n)| (id, n.min(NEARNESS_MOST))).collect(),
         }
     }
 
@@ -192,6 +198,9 @@ impl<'a> Seed<'a> {
         }
         if let Some(&place) = self.sounds.get(&r.id) {
             add(SOUNDS / (1.0 + place as f32 / 50.0), Part::Sounds);
+        }
+        if let Some(&n) = self.near_by.get(&r.id).filter(|&&n| n > 0) {
+            add(NEARNESS * n as f32 / NEARNESS_MOST as f32, Part::Sounds);
         }
         if let Some(&n) = self.ctx.played_together.get(&r.id).filter(|&&n| n > 0) {
             add(TOGETHER_EACH * n.min(TOGETHER_MAX_TIMES) as f32, Part::Together(n));

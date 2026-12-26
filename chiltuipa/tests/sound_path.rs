@@ -17,7 +17,6 @@
 
 mod flac;
 
-use chilpa_api::Chilpa;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -69,7 +68,7 @@ struct Seen {
 fn play(room: &Room, files: &[PathBuf], gapless: bool) -> (Vec<u8>, Seen) {
     // A capture left by an earlier play must not be able to stand in for this one.
     let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.set_gapless(gapless);
     let paths: Vec<String> = files.iter().map(|p| p.display().to_string()).collect();
     assert_eq!(api.play_tracks(&paths, "file:capture", false).len(), files.len());

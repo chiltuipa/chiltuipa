@@ -242,7 +242,7 @@ fn kitty_app() -> (App, Screen) {
     let mut picker = Picker::from_fontsize(ratatui_image::FontSize::new(13, 30));
     picker.set_protocol_type(ProtocolType::Kitty);
     let terminal = chiltuipa::term::Terminal { name: "test".into(), tmux: false, colors: Some(chiltuipa::cells::Depth::True), text: None, dark: true, art: Kind::Pictures(Box::new(picker)) };
-    let mut api = chilpa_api::Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.clear_queue();
     let app = App::new(api, terminal, true);
     let sink = Sink::default();

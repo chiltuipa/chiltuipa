@@ -49,7 +49,7 @@ fn none_of(api: &Chilpa, blocked: &[String], call: &str) {
 #[test]
 fn nothing_the_blacklist_hides_is_started_or_queued_by_any_call_we_use() {
     let _turn = turn();
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     let (blocked, open) = blocked_paths(&mut api);
     assert!(!blocked.is_empty() && !open.is_empty());
@@ -91,7 +91,7 @@ fn nothing_the_blacklist_hides_is_started_or_queued_by_any_call_we_use() {
 #[test]
 fn without_the_blacklist_the_same_call_queues_the_songs() {
     let _turn = turn();
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     let (blocked, _) = blocked_paths(&mut api);
     api.play_from(&blocked, 0);

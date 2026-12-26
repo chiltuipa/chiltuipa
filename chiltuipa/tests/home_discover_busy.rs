@@ -53,7 +53,7 @@ fn changing(played: bool, within: u64, seconds: u64) -> App {
     let turn = turn_with(more);
     config("");
     let music = turn.join("music");
-    let api = chilpa_api::Chilpa::new();
+    let api = chiltuipa::services::new_facade();
     let mut app = App::new(api, common::terminal(true, true), true);
     if played {
         let id = app.api.albums(1000, 0).into_iter().find(|a| a.title == "Fugue Album 8").expect("a record").id;

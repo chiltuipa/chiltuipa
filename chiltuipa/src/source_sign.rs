@@ -104,7 +104,32 @@ pub fn service_of(name: &str, id: &str, icon: &str) -> Option<(&'static str, Rgb
 
 /// A server as the sign needs it.
 #[derive(Clone, Debug)]
-pub struct Srv { pub enabled: bool, pub id: i64, pub provider: String, pub name: String, pub icon: String, pub product: String }
+pub struct Srv { pub enabled: bool, pub id: i64, pub provider: String, pub name: String, pub icon: String, pub product: String, pub address: String }
+
+/// A name that is an address: a host ("nas.example"), a host and port, an IP number or a URL. A name the listener
+/// gave has blanks in it or no dot.
+pub fn looks_like_address(name: &str) -> bool {
+    let name = name.trim();
+    if name.is_empty() || name.chars().any(char::is_whitespace) { return false; }
+    let host = name.split("://").last().unwrap_or(name);
+    let host = host.split('/').next().unwrap_or(host);
+    let (bare, port) = host.rsplit_once(':').map_or((host, ""), |(h, p)| (h, p));
+    let port_ok = port.is_empty() || port.chars().all(|c| c.is_ascii_digit());
+    let dotted = bare.contains('.') && bare.rsplit('.').next().is_some_and(|tld| !tld.is_empty() && tld.chars().all(|c| c.is_ascii_alphanumeric()));
+    name.contains("//") || (port_ok && (dotted || (!port.is_empty() && !bare.is_empty())) )
+}
+
+/// What a server is called: the name its listener gave it; without one (empty, or only its address) its product
+/// ("Navidrome"), else its kind of server. Never the address, which is for the settings alone.
+fn called(s: &Srv) -> String {
+    let host = |a: &str| a.split("//").last().unwrap_or(a).split('/').next().unwrap_or_default().to_lowercase();
+    let address = !s.address.is_empty() && host(&s.address) == host(&s.name);
+    if !s.name.trim().is_empty() && !address && !looks_like_address(&s.name) { return s.name.clone(); }
+    if let Some((product, _)) = service(&s.product, "") { return product.to_string(); }
+    if let Some(first) = s.product.split_whitespace().next().filter(|w| w.chars().all(char::is_alphanumeric)) { return first.to_string(); }
+    let mut kind = s.provider.chars();
+    kind.next().map(|c| c.to_uppercase().chain(kind).collect()).unwrap_or_default()
+}
 
 /// One server, one origin, whichever way it came in: a search row and an album page know it by its source key
 /// ("subsonic:3") and a label, the player bar by the name it was given, a playlist by its provider alone.
@@ -117,10 +142,24 @@ pub fn canonical(servers: &[Srv], from: Origin) -> Origin {
         .or_else(|| servers.iter().find(|s| !name.is_empty() && s.name == *name))
         .or_else(|| by_provider(id))
         .or_else(|| by_provider(name));
-    let Some(s) = found else { return from };
+    let Some(s) = found else {
+        // No server of the list: an address is still no name; the product its icon says is.
+        return match service_of("", id, icon).filter(|_| looks_like_address(name)) {
+            Some((product, _)) => Origin::Named { name: product.to_string(), id: id.clone(), icon: icon.clone() },
+            None => from,
+        };
+    };
     let icon = service(&s.product, "").filter(|(called, _)| *called != "Subsonic").map(|(called, _)| called.to_lowercase())
         .or_else(|| icon_word(&s.icon).map(String::from)).unwrap_or_else(|| icon.clone());
-    Origin::Named { name: s.name.clone(), id: format!("{}:{}", s.provider, s.id), icon }
+    Origin::Named { name: shown_name(servers, s), id: format!("{}:{}", s.provider, s.id), icon }
+}
+
+/// The name a server is shown by; two servers that come out alike are numbered in the order of their ids.
+fn shown_name(servers: &[Srv], s: &Srv) -> String {
+    let own = called(s);
+    let mut alike: Vec<i64> = servers.iter().filter(|o| called(o) == own).map(|o| o.id).collect();
+    alike.sort_unstable();
+    match alike.iter().position(|id| *id == s.id) { Some(n) if n > 0 => format!("{own} {}", n + 1), _ => own }
 }
 
 /// `colour` made darker or lighter until it stands out from `back` by `need`; a grey is black or white.
@@ -315,7 +354,7 @@ mod tests {
     /// Navidrome seen four ways is one server and has one sign.
     #[test]
     fn one_server_has_one_sign_on_every_page_and_two_servers_have_two() {
-        let srv = |id, name: &str, product: &str| Srv { enabled: true, id, provider: "subsonic".into(), name: name.into(), icon: "server".into(), product: product.into() };
+        let srv = |id, name: &str, product: &str| Srv { enabled: true, id, provider: "subsonic".into(), name: name.into(), icon: "server".into(), product: product.into(), address: String::new() };
         let servers = [srv(3, "Home", "Navidrome 0.66.0"), srv(4, "Holiday", "Navidrome 0.66.0"), srv(5, "Shelf", "")];
         let from = |name: &str, id: &str, icon: &str| Origin::Named { name: name.into(), id: id.into(), icon: icon.into() };
         let mut signs = Signs::default();
@@ -333,6 +372,15 @@ mod tests {
         assert_eq!(sign(from("Holiday", "subsonic", "")).chars().count(), 2, "a second Navidrome keeps a sign of its own");
         assert_ne!(sign(from("Holiday", "subsonic", "")), signs_of[0]);
         assert_ne!(sign(from("Shelf", "subsonic:5", "")), signs_of[0]);
+        // The address of a server is no name: the listener's name, else the product, never the host.
+        let named = [Srv { address: "https://nas.example:4533".into(), ..srv(7, "nas.example", "Navidrome 0.66.0") }, Srv { address: "http://10.1.2.3:4040".into(), ..srv(8, "10.1.2.3:4040", "Navidrome 0.66.0") }, srv(9, "Garage", "Navidrome 0.66.0"), srv(10, "", "Gonic 0.16"), srv(11, "files.example.org", "")];
+        let shown = |id: &str| match canonical(&named, from("x", id, "")) { Origin::Named { name, .. } => name, o => panic!("{o:?}") };
+        assert_eq!([shown("subsonic:7"), shown("subsonic:8"), shown("subsonic:9"), shown("subsonic:10"), shown("subsonic:11")], ["Navidrome", "Navidrome 2", "Garage", "Gonic", "Subsonic"]);
+        for name in ["nas.example", "10.1.2.3", "10.1.2.3:4040", "https://nas.example/music", "localhost:4533", "files.example.org"] { assert!(looks_like_address(name), "{name}"); }
+        for name in ["Home", "My Navidrome", "Mr. Smith's music", "Music.", "Navidrome"] { assert!(!looks_like_address(name), "{name}"); }
+        // A row whose server is not in the list: the product its icon says, not the address.
+        assert_eq!(canonical(&[], from("nas.example", "subsonic:3", "navidrome")), from("Navidrome", "subsonic:3", "navidrome"));
+        assert_eq!(canonical(&[], from("Home", "subsonic:3", "navidrome")), from("Home", "subsonic:3", "navidrome"));
         // Alone with its provider, a playlist finds its server.
         let alone = [srv(3, "Home", "Navidrome 0.66.0")];
         assert_eq!(canonical(&alone, from("subsonic", "subsonic", "")), canonical(&alone, from("nas.example", "subsonic:3", "")));

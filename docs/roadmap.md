@@ -18,9 +18,21 @@ Chilpa, then another machine. Its steps are marked "Protocol step".
 
 ## Now
 
-Planned for 0.4.2. What Chilpa already has or is building we use through its own calls; ours is only the layer on top. The 0.3.1 that was planned before is part of 0.4.0 (see Done).
+Planned for 0.4.3. What Chilpa already has or is building we use through its own calls; ours is only the layer on top.
 
-- [ ] One question when you quit while music plays ([#298](https://github.com/chiltuipa/chiltuipa/issues/298))
+- [ ] Right click opens the menu at the pointer, and text can be copied as everywhere else ([#302](https://github.com/chiltuipa/chiltuipa/issues/302))
+- [ ] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328))
+- [ ] Covers that lie in a folder beside the music, such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300))
+- [ ] An artist's page with songs and quality in place of the name on every row ([#307](https://github.com/chiltuipa/chiltuipa/issues/307))
+- [ ] An artist's real albums first, a service's grey-market collections below them ([#323](https://github.com/chiltuipa/chiltuipa/issues/323))
+- [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299))
+- [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310))
+- [ ] Song Swarm reads the similar artists a desktop Chilpa has kept ([#321](https://github.com/chiltuipa/chiltuipa/issues/321))
+- [ ] The line about the chosen record covers nothing on the home page ([#301](https://github.com/chiltuipa/chiltuipa/issues/301))
+
+And soon:
+
+- [ ] Lyrics from the internet again, from a service of our own ([#319](https://github.com/chiltuipa/chiltuipa/issues/319))
 - [ ] Radio in the background, started from a window of the player (part of [#292](https://github.com/chiltuipa/chiltuipa/issues/292))
 - [ ] An icon in the panel ([#297](https://github.com/chiltuipa/chiltuipa/issues/297))
 - [ ] Waiting for a server that is away ([#294](https://github.com/chiltuipa/chiltuipa/issues/294))
@@ -42,7 +54,7 @@ Planned for 0.4.2. What Chilpa already has or is building we use through its own
 - [ ] Keep the background player playing after logout, if you ask for it ([#256](https://github.com/chiltuipa/chiltuipa/issues/256))
 - [ ] Loudness for mixes in `--play`: waits for a call of Chilpa that does not change the shared setting ([#241](https://github.com/chiltuipa/chiltuipa/issues/241))
 - [ ] Choose the output on real devices, such as USB DACs, with exclusive use and native DSD, and show proof of what reaches it; the outputs page (`:outputs`) has been there since 0.2.0, real devices have not been tried ([#17](https://github.com/chiltuipa/chiltuipa/issues/17), [#18](https://github.com/chiltuipa/chiltuipa/issues/18))
-- [ ] Song Swarm from streaming services and by the sound of the songs, and without the songs heard a short while ago; the page, the reasons and the endless list (Chilpa's infinite play) are there since 0.3.0 ([#143](https://github.com/chiltuipa/chiltuipa/issues/143))
+- [ ] Song Swarm by the sound of the songs, with an open model that everybody may have, and a taste learned from your own music on your own machine ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)); from streaming services too; the page, the reasons and the endless list (Chilpa's infinite play) are there since 0.3.0 ([#143](https://github.com/chiltuipa/chiltuipa/issues/143))
 - [ ] Protocol step 2: control from the shell and a line for status bars, such as `chiltuipa toggle` and `chiltuipa status --json`; waits for Chilpa's control API, which chiltuipa then follows ([#232](https://github.com/chiltuipa/chiltuipa/issues/232))
 
 ## Later
@@ -118,6 +130,13 @@ Finished lines, each with the version it came in.
 - [x] A manual page and shell completion ([#32](https://github.com/chiltuipa/chiltuipa/issues/32)) (since 0.3.0)
 - [x] Runs of silent filler tracks are folded on a record's page ([#116](https://github.com/chiltuipa/chiltuipa/issues/116)) (since 0.3.0)
 - [x] An album or playlist that a plugin found shows its songs when they come, or says why not; artists found by a plugin are not shown yet (part of [#242](https://github.com/chiltuipa/chiltuipa/issues/242)) (since 0.3.0)
+- [x] `:q` ends the music, `:detach` leaves it on, the same in every window ([#298](https://github.com/chiltuipa/chiltuipa/issues/298)) (since 0.4.0)
+- [x] Song Swarm: another list each time that still fits, in the menu of `o`, and a list you like is kept as a playlist ([#311](https://github.com/chiltuipa/chiltuipa/issues/311), [#314](https://github.com/chiltuipa/chiltuipa/issues/314)) (since 0.4.2)
+- [x] Search: `album ...` puts the album first, and the words may stand at the end too ([#308](https://github.com/chiltuipa/chiltuipa/issues/308)) (since 0.4.2)
+- [x] A shortened command runs when only one fits, such as `:det` ([#315](https://github.com/chiltuipa/chiltuipa/issues/315)) (since 0.4.2)
+- [x] A record you block leaves Discover at once ([#317](https://github.com/chiltuipa/chiltuipa/issues/317)) (since 0.4.2)
+- [x] A song of your library is never pushed off the search page by a streaming service ([#324](https://github.com/chiltuipa/chiltuipa/issues/324)) (since 0.4.2)
+- [x] Song Swarm from a song of a streaming service ([#325](https://github.com/chiltuipa/chiltuipa/issues/325)) (since 0.4.2)
 - [x] Nothing is sent to Chilpa's own online services ([#319](https://github.com/chiltuipa/chiltuipa/issues/319)) (since 0.4.1)
 - [x] Every search result names where it comes from, in a column of its own (part of [#244](https://github.com/chiltuipa/chiltuipa/issues/244)) (since 0.4.0)
 - [x] `h`, `j`, `k` and `l` do what the arrow keys do on every page (part of [#243](https://github.com/chiltuipa/chiltuipa/issues/243)) (since 0.4.0)

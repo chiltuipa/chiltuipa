@@ -70,7 +70,7 @@ fn a_record_has_a_menu_on_every_list_that_shows_it_and_each_entry_works() {
     let line = settle(&mut app, 129, 29);
     assert!(line.contains("o menu"), "the key line names the menu on a record\n{line}");
     let names = entries(&mut app);
-    assert_eq!(names, ["Open", "Play now", "Play next", "Play later", "Add to queue", "Add to playlist…", "Go to artist", "Block this album"]);
+    assert_eq!(names, ["Open", "Play now", "Song Swarm", "Play next", "Play later", "Add to queue", "Add to playlist…", "Go to artist", "Block this album"]);
     choose(&mut app, "Add to queue");
     assert_eq!(queued(&app), 3, "the three songs of the record");
     assert!(app.menu.is_none());
@@ -176,7 +176,7 @@ fn a_playlist_plays_queues_opens_and_deletes_after_the_question() {
     let mut app = app(false, false);
     playlists(&mut app);
     row(&mut app, |i| matches!(i, Item::Playlist { name, .. } if name == "Evening"));
-    assert_eq!(entries(&mut app), ["Open", "Play now", "Add to queue", "Delete"]);
+    assert_eq!(entries(&mut app), ["Open", "Play now", "Song Swarm", "Add to queue", "Delete"]);
     choose(&mut app, "Add to queue");
     assert_eq!(queued(&app), 2);
     entries(&mut app);

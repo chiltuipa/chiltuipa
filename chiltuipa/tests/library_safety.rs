@@ -138,7 +138,7 @@ fn a_scan_and_a_play_session_leave_the_music_and_the_database_whole() {
     assert!(before.len() > 10);
     let data = room.dir.join("data");
     {
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         scan(&mut api, &music);
         let albums = api.albums(100, 0);
         assert_eq!(albums.len(), 2, "both albums were found");
@@ -333,7 +333,7 @@ fn a_kill_during_a_scan_leaves_a_profile_that_opens() {
     let base = room.dir.join("base");
     {
         profile(&base);
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         scan(&mut api, &music);
         assert_eq!(api.albums(1000, 0).len(), 20);
     }
@@ -389,7 +389,7 @@ fn a_kill_during_a_scan_leaves_a_profile_that_opens() {
         let before_open = snapshot(&mine);
         std::panic::catch_unwind(|| integrity(&data)).unwrap_or_else(|_| panic!("integrity_check failed after the kill: {context}"));
         profile(&mine);
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         let found = api.albums(1000, 0).len();
         eprintln!("run {run}: killed at {at} ms of a {scan_ms} ms scan, {}; {found} albums read after the kill", if !killed { "child had ended by itself" } else if scan_ended { "scan had ended" } else { "scan was running" });
         assert!(found >= 20, "the library reads {found} albums, 20 were there before: {context}");
@@ -437,7 +437,7 @@ fn the_integrity_check_fails_on_a_damaged_database() {
     let music = room.dir.join("music");
     common::library(&music);
     {
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         scan(&mut api, &music);
     }
     let data = room.dir.join("data");

@@ -6,6 +6,54 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-26
+
+The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.2); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.1, 0.4.0 or 0.3.0.
+
+### Added
+
+- The crate `chilpa-mix` can draw a Song Swarm instead of taking the best list: from the 100 to 150 songs that fit best, by weight, none worth less than the least of the best list; what the last swarms had steps back for some days (the ones from the same song most); one or two songs never played come in with "Never played" as the reason; the first song is a close one; the rules on artists, albums, versions and blocked artists apply after the draw. The caller gives the seed of the dice and the list of recent songs, so the crate still has no clock and no input or output. One more source of nearness (a song's sound) can be given from outside (#311).
+  order: 63
+  risk: A drawn list has songs that fit worse than before, the same list comes twice, or a blocked artist or too many songs of one artist get in
+  test: `chilpa-mix/tests/draw.rs` (same seed same list, twenty seeds differ, floor, rules, step back, never played, first song, small library, nearness, property test), `chilpa-mix/tests/properties.rs`
+  where: `cargo test -p chilpa-mix --locked`
+  state: exists
+- The menu of a row (`o`) has "Song Swarm" below "Play now": on a song, a record, an artist or a playlist; the key stands beside every entry that has one, so the menu teaches the keys (a screen reader reads the name, then the key). "Keep as playlist" is in the menu while a Song Swarm page is open or an endless one plays (#314).
+  order: 65
+  risk: An entry is missing or does nothing, the key beside it is wrong after the listener rebinds it, or a screen reader reads the menu worse
+  test: `chiltuipa/tests/mix.rs` (the menu of a song: entry, keys, keep), `chiltuipa/tests/row_menu.rs`
+  where: `cargo test --locked -p chiltuipa --test row_menu --test mix`
+  state: exists
+- A shortened command runs when only one fits: `:det` is `:detach`. The notice says which one ran (`:detach`). When several begin so (`:pl`), nothing runs, no error is shown, and they are named behind the line (and said by a screen reader as the notice); Tab and Shift+Tab go through them and the typed text stays. A whole word always wins (`:q`, `:set`). `:det` runs `:detach` on one Enter: it closes only the window and the music plays on. A command that ends the program (`:quit`, `:restart`), closes a tab (`:tabclose`), blocks, starts or replaces what plays (`:swarm`, `:mix`, `:infinite`, `:open`, `:add`) or switches a stored thing (`:like`, `:mouse`, `:strictban`, `:theme`) is only completed in the line from a short form and runs with the second Enter. Not yet: the dim rest of the word behind the cursor, and the completion of words that follow a command (#315).
+  order: 66
+  risk: A short word runs a command the listener did not mean, or an exact command stops working because a longer one begins with it
+  test: `chiltuipa/tests/short_commands.rs` (four tests, seen red without the change), unit tests of `short_command.rs`
+  where: `cargo test --locked`
+  state: exists
+- Song Swarm from a song of a streaming service: `R` on a service's song (search page, a service's record page) or while one plays no longer says "Only a song of the library can start a Song Swarm". The same song in your library (artist and title, without what stands in brackets) is the seed; if the library has only the artist, the list starts from the artist's songs and says so; with neither, one sentence says what is missing. Nothing is asked of the service. Not yet: similar artists that Chilpa or a music server know for an artist the library lacks, and the service's song at the head of the list (#325).
+
+### Changed
+
+- Search words (#308): `album`, `artist`, `song`, `playlist` work at the end of the line too (`wyclef jean artist`); the kind asked for stands first, its best row is the top result, and what the line finds nothing of (the word "artist" matching "Various Artists") is left out. Small words (in, the, of, a, and) that are in the name and not typed, or typed and not in the name, cost nothing. Of two artists that fit equally the one with more in the library goes first. A music server is shown by the name the listener gave it, else by its product ("Navidrome"), never by its address, on the search row, the album page and the queue. A title that begins with such a word ("Album of the Year", "Artist Unknown") is still found by its name.
+  order: 65
+  risk: The wrong row is the top result, a title that begins with a keyword is no longer found, or a server of the listener shows under a wrong name
+  test: `chilpa-rank/tests/search_words.rs` (table of 28 lines and four more tests), `found.rs` compose test, `source_sign.rs` unit test, the existing `search_*` tests
+  where: `cargo test --locked`
+  state: exists
+- Song Swarm gives another list each time you start it from the same song, and each list still fits: it is drawn from the best 100 to 150 songs by weight, none worth less than before. What the last swarms had steps back for some days, the ones from the same song most (kept in `swarm-recent.json` beside the other state, owner only, at most 40 lists of 21 days). One or two songs you never played come in with "Never played" as the reason; the first song is a close one. `X` and `:swarm again` draw again; the endless Song Swarm of `--swarm` and `:play` draws every list. `:swarm keep` (as `:swarm save`) keeps the list as a playlist. A Song Swarm whose first list was all blocked now starts the player with the next one (#311).
+  order: 64
+  risk: A list fits worse than before, the same list comes again at once, or the file of recent swarms grows or is readable by others
+  test: `chiltuipa/tests/mix.rs` (every start is a new draw, the lists fit, blacklist, kept similar artists), `app/mix_recent.rs` unit tests (days, bounds, 0600, junk), `chilpa-mix/tests/draw.rs`
+  where: `cargo test --locked -p chiltuipa --test mix`
+  state: exists
+- The waiting line under Discover says "Building Discover from your library".
+- `:set integrations.proxy.enabled` and `:set integrations.lyrics.service` say that this program keeps Chilpa's online services off, and write nothing into the shared settings file (#319).
+
+### Fixed
+
+- A record blocked on the Discover shelf stays off it also on a busy machine: after a change of the blacklist the library is asked again a few times, as a read made right then may not have the change yet (#317).
+- Search: a song of your library that holds the words typed is no longer pushed off the page by a service's songs. When the best result is a service's song and your library has a song of the same artist that holds all the words ("John L's House Rent Boogie" for "House Rent Boogie"), yours is the top result; a service never fills all five places of a group while the library has a row that fits; and artist and title typed together find the song though its title has one word more than typed ("john lee hooker house rent boogie") and no longer say "Nothing for" (#324).
+
 ## [0.4.1] - 2026-12-26
 
 One change, made the same day Chilpa asked for it. The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.1); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.0 or 0.3.0.

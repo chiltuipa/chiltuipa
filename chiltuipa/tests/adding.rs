@@ -2,7 +2,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -19,7 +18,7 @@ fn every_folder_is_added_one_after_the_other() {
     }
     std::env::set_var("CHILPA_DEV", "1");
     std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     let mut adding: VecDeque<_> = [root.join("first"), root.join("second")].into();
     let until = Instant::now() + Duration::from_secs(60);
     while !adding.is_empty() || api.scan_status().running {

@@ -59,7 +59,7 @@ impl Rig {
         let paths = SocketPaths::new(Some(&runtime.0), "test").unwrap();
         let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
         let host = Host::start(listener, || {
-            let mut api = Chilpa::new();
+            let mut api = chiltuipa::services::new_facade();
             api.use_output("file:capture", false);
             // The player of the real program loads its plugins itself.
             api.load_plugins();
@@ -83,7 +83,7 @@ impl Drop for Rig {
 }
 
 fn window(player: RemotePlayer) -> App {
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     api.clear_queue();
     let mut app = App::with_playback(api, common::terminal(false, false), true, Playback::remote(player));
@@ -192,7 +192,8 @@ fn enter_on_a_song_plays_the_album_in_the_player() {
     app.run("list.down", &Value::Null);
     app.run("list.menu", &Value::Null);
     let acts: Vec<String> = app.menu.as_ref().unwrap().entries.iter().map(|(a, _)| a.clone()).collect();
-    assert_eq!(acts, ["listen:play", "listen:remove", "listen:up", "listen:down", "info"]);
+    assert_eq!(acts, ["swarm", "listen:play", "listen:remove", "listen:up", "listen:down", "info"]);
+    app.run("list.down", &Value::Null);
     app.run("list.down", &Value::Null);
     app.run("list.play", &Value::Null);
     wait_for("removed", || watcher.model().queue.len() == before - 1);
@@ -301,7 +302,7 @@ fn a_player_of_another_build_is_joined_and_the_window_says_so_and_names_restart(
     let paths = SocketPaths::new(Some(&runtime.0), "test").unwrap();
     let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
     let host = Host::start(listener, || {
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         api.use_output("file:capture", false);
         FacadeEngine::new(api)
     }, Config::new("0.0.1-older", 9)).unwrap();
@@ -802,7 +803,7 @@ done
         plugin();
         // The plugin is approved before the player starts, as it is for a player that was started afterwards.
         {
-            let mut api = Chilpa::new();
+            let mut api = chiltuipa::services::new_facade();
             api.load_plugins();
             api.approve_plugin(ID);
         }

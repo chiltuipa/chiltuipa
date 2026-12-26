@@ -40,6 +40,9 @@ fn music(root: &Path) {
         std::fs::create_dir_all(&folder).unwrap();
         common::long_wav(&folder.join(format!("Glow {n:02}.wav")), &[("TIT2", &format!("Glow {n:02}")), ("TPE1", &format!("Glow Artist {n}")), ("TPE2", &format!("Glow Artist {n}")), ("TALB", "Glows"), ("TRCK", "1"), ("TCON", "Soul")]);
     }
+    // The one song of a Song Swarm test whose guest is blocked: the list holds nothing else that is left.
+    song("Solo Seed", "Alone", "Lone Cut (feat. Gate Guest)", "Polka");
+    song("Gate Guest", "Guests", "Guest Own", "Polka");
     song("Anne Lace", "Queen Anne", "Tea", "Folk");
     for title in ["Christmas Eve", "Christmas Star", "Christmas Bells"] {
         song("Carol Choir", "Winter", title, "");
@@ -240,7 +243,7 @@ fn real_library_numbers() {
     // the search finds, before the words are read.
     if let Some(spec) = std::env::var("CHILTUIPA_REAL_LIST").ok().filter(|s| !s.is_empty()) {
         let (name, search) = spec.split_once('|').expect("name|search");
-        let mut api = chilpa_api::Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         let _ = api.stats();
         let paths: Vec<String> = api.reader().unwrap().find(search, 100).tracks.iter().map(|t| t.path.clone()).collect();
         let id = api.create_playlist(name).expect("a playlist");
@@ -248,7 +251,7 @@ fn real_library_numbers() {
         chilpa_api::settle_preferences(std::time::Duration::from_secs(10));
     }
     for typed in words.split('|') {
-        let mut api = chilpa_api::Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         api.use_output("file:capture", false);
         let _ = api.stats();
         let started = Instant::now();
@@ -345,4 +348,22 @@ fn a_genre_and_words_with_no_song_in_both_play_the_words_alone_and_say_so_in_one
     assert_eq!(app.notice, "Nothing is both Folk and \"frost\". Playing \"frost\": 16 songs");
     wait(&mut app, "it plays", |app| app.now.playing);
     assert!(!app.now.path.contains("Tea"), "{}", app.now.path);
+}
+
+#[test]
+fn an_endless_swarm_whose_lists_are_all_blocked_stops_after_a_few_empty_lists() {
+    let _turn = turn_with(music);
+    let mut app = app(true, false);
+    press(&mut app, ":swarm lone cut\n");
+    // Every other artist is blocked, and the seed names a blocked guest: the only song a list can hold is left out.
+    for artist in ["Gate Guest", "Rhyme Co", "Beat Crew", "Jazz Quintet", "Mountain", "Frost Band", "Ember Band", "Anne Lace", "Carol Choir", "Glow Artist 1", "Glow Artist 2", "Glow Artist 3", "Glow Artist 4", "Glow Artist 5", "Glow Artist 6", "Glow Artist 7", "Glow Artist 8"] {
+        app.api.blacklist_toggle_artist(artist, "");
+    }
+    for _ in 0..400 {
+        app.tick();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    let draws = app.swarm_draws();
+    assert!(draws <= 6, "a swarm with nothing to play draws without end: {draws} lists in 400 ticks");
+    assert_eq!(app.notice, "The Song Swarm has no more songs that fit", "the listener is told in one sentence");
 }

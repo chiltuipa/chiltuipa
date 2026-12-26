@@ -4,7 +4,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chiltuipa::app::App;
 use common::{terminal, turn};
 use std::time::{Duration, Instant};
@@ -14,7 +13,7 @@ use std::time::{Duration, Instant};
 fn the_list_is_not_read_again_while_it_stays() {
     let _turn = turn();
     for count in [5usize, 500, 5_000] {
-        let mut api = Chilpa::new();
+        let mut api = chiltuipa::services::new_facade();
         api.clear_queue();
         let made = Instant::now();
         for n in 0..count {

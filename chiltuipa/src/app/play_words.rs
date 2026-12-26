@@ -103,7 +103,12 @@ struct Swarm {
     recent: VecDeque<String>,
     /// Lists in a row that had nothing new.
     empty: u8,
+    /// Lists in a row of which every song was left out (blocked): a few of them end the endless play.
+    blocked: u8,
 }
+
+/// Lists in a row that are all blocked, after which an endless Song Swarm stops and says so.
+const BLOCKED_LISTS: u8 = 3;
 
 impl Theme {
     /// A Song Swarm and nothing before it: its first list starts the player.
@@ -119,7 +124,7 @@ impl Theme {
             stale: false,
             large: false,
             first: None,
-            swarm: Some(Swarm { seed, variation: 0, fresh: true, recent: VecDeque::new(), empty: 0 }),
+            swarm: Some(Swarm { seed, variation: super::mix_recent::fresh_seed(), fresh: true, recent: VecDeque::new(), empty: 0, blocked: 0 }),
             credits: HashMap::new(),
         }
     }
@@ -139,6 +144,8 @@ pub struct PlayWords {
     sent: usize,
     /// A window that came back looked at what was left for it (once).
     looked: bool,
+    /// Lists the endless Song Swarm drew, counted (a test watches that a swarm with nothing to play does not draw for ever).
+    draws: u32,
 }
 
 fn time(api: &Chilpa, ms: u64) -> String {
@@ -361,7 +368,7 @@ fn theme_from(api: &mut Chilpa, reader: &Reader, made: Made) -> Outcome {
         stale: false,
         large: all > songs_read,
         first,
-        swarm: seed.map(|(id, _)| Swarm { seed: id, variation: 0, fresh: false, recent: VecDeque::new(), empty: 0 }),
+        swarm: seed.map(|(id, _)| Swarm { seed: id, variation: super::mix_recent::fresh_seed(), fresh: false, recent: VecDeque::new(), empty: 0, blocked: 0 }),
         credits,
     }))
 }
@@ -681,6 +688,31 @@ impl App {
         false
     }
 
+    /// How many lists the endless Song Swarms of this window drew so far.
+    pub fn swarm_draws(&self) -> u32 {
+        self.play.draws
+    }
+
+    /// Whether an endless Song Swarm plays.
+    pub(super) fn swarm_plays(&self) -> bool {
+        self.play.theme.as_ref().is_some_and(|t| t.swarm.is_some())
+    }
+
+    /// "Keep as playlist" of an endless Song Swarm: the last songs it gave, as they came.
+    pub(super) fn swarm_keep(&mut self) -> Result<(), String> {
+        let Some((seed, paths)) = self.play.theme.as_ref().and_then(|t| t.swarm.as_ref()).map(|s| (s.seed, s.recent.iter().rev().take(SWARM_LEN).rev().cloned().collect::<Vec<String>>())) else {
+            return Err(self.api.t("There is no Song Swarm to save"));
+        };
+        let ids: Vec<i64> = paths.iter().filter_map(|path| self.playing_id(path)).filter(|id| *id > 0).collect();
+        if ids.is_empty() {
+            return Err(self.api.t("There is no Song Swarm to save"));
+        }
+        let title = self.api.track_rows(&[seed]).into_iter().flatten().next().map(|row| row.title).unwrap_or_default();
+        let name = self.api.tf("Like {}", "Like {}", 1, &[&crate::reader::clean(&title)]);
+        self.pick_playlist_for(ids, &name);
+        Ok(())
+    }
+
     /// The next list of the endless Song Swarm, when its library is read; the first one starts the player. The songs
     /// of the last hundred are left out, so it never plays what it just played.
     fn swarm_refill(&mut self) {
@@ -694,9 +726,10 @@ impl App {
                 return;
             }
         };
+        self.play.draws += 1;
         let Some(theme) = &mut self.play.theme else { return };
         let Some(swarm) = &mut theme.swarm else { return };
-        swarm.variation += 1;
+        swarm.variation = swarm.variation.wrapping_add(1).max(1);
         let mut new: Vec<String> = songs.into_iter().map(|(path, _)| path).filter(|path| !swarm.recent.contains(path)).collect();
         if new.is_empty() {
             swarm.empty += 1;
@@ -724,7 +757,8 @@ impl App {
             }
         }
         swarm.empty = 0;
-        let fresh = std::mem::replace(&mut swarm.fresh, false);
+        // Cleared only when something starts: a first list that is all blocked leaves the player to the next one.
+        let fresh = swarm.fresh;
         swarm.recent.extend(new.iter().cloned());
         while swarm.recent.len() > RECENT {
             swarm.recent.pop_front();
@@ -733,7 +767,18 @@ impl App {
         theme.given.extend(new.iter().cloned());
         let new = self.sieve_paths(new);
         if new.is_empty() {
+            // Every song of the list is blocked: a few such lists in a row end it, so that it does not draw for ever.
+            let Some(swarm) = self.play.theme.as_mut().and_then(|t| t.swarm.as_mut()) else { return };
+            swarm.blocked += 1;
+            if swarm.blocked >= BLOCKED_LISTS {
+                self.play.theme = None;
+                self.notice = self.api.t("The Song Swarm has no more songs that fit");
+            }
             return;
+        }
+        if let Some(swarm) = self.play.theme.as_mut().and_then(|t| t.swarm.as_mut()) {
+            swarm.fresh = false;
+            swarm.blocked = 0;
         }
         if fresh {
             self.start_paths(&new);

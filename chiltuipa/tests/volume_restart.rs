@@ -6,7 +6,6 @@
 
 mod common;
 
-use chilpa_api::Chilpa;
 use chiltuipa::app::App;
 use common::{settle, terminal, wait};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -28,7 +27,7 @@ fn turn() -> (MutexGuard<'static, Folders>, ()) {
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
         common::library(&root.join("music"));
         {
-            let mut api = Chilpa::new();
+            let mut api = chiltuipa::services::new_facade();
             assert!(api.start_scan(&root.join("music")));
             while api.scan_status().running {
                 api.poll();
@@ -48,7 +47,7 @@ fn turn() -> (MutexGuard<'static, Folders>, ()) {
 fn start(folders: &Folders) -> App {
     settled();
     chiltuipa::overlay::sync(&folders.real, &folders.own).unwrap();
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.clear_queue();
     let mut app = App::new(api, terminal(true, false), true);
     settle(&mut app, 80, 24);

@@ -14,6 +14,7 @@
 //! [`Options::variation`].
 
 mod discover;
+mod draw;
 mod index;
 mod key;
 mod score;
@@ -99,6 +100,9 @@ pub struct Context {
     /// Songs that sound like the seed, the nearest first. Nobody fills it yet: it is the place for
     /// an answer from Chilpa's analysis, when its interface gives one.
     pub sounds_like: Vec<i64>,
+    /// One more source of nearness, given from outside (an analysis of the sound, for example): song id to how
+    /// near it is to the seed, 1 to 1000. Absent, empty or without the song: the points are as without it.
+    pub nearness: BTreeMap<i64, u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,6 +127,25 @@ pub struct Options {
     pub min_score: u32,
     /// Songs to leave out, for example those of the list the listener just saw.
     pub skip: Vec<i64>,
+    /// A seed for a draw: the list is drawn by weight from the songs that fit best, see [`Options::recent`]. `None`
+    /// is the best list (and `variation` another one). The same seed gives the same list; the program owns the
+    /// clock and the dice, this crate has none.
+    pub draw: Option<u64>,
+    /// What the last swarms had, for a draw: those songs step back, for some days.
+    pub recent: Vec<Recent>,
+    /// A draw puts in this many songs the listener never played (with that as the reason), when it has the
+    /// play history at all and some fit.
+    pub fresh: usize,
+}
+
+/// A song of an earlier swarm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recent {
+    pub id: i64,
+    /// How long ago it was in a list, in days.
+    pub days: u32,
+    /// The list was one from the same song as this one: it steps back more.
+    pub same_song: bool,
 }
 
 impl Default for Options {
@@ -137,6 +160,9 @@ impl Default for Options {
             min_hours_since_played: 6,
             min_score: score::MIN_SCORE,
             skip: Vec::new(),
+            draw: None,
+            recent: Vec::new(),
+            fresh: 2,
         }
     }
 }
@@ -272,19 +298,30 @@ impl Library {
         };
         scored.sort_unstable_by(best);
 
-        let mut limits = Limits::new(start, opts);
         let with_seed = usize::from(opts.include_seed && len > 0 && allowed(start));
-        let mut chosen: Vec<&Row> = Vec::new();
         let room = len - with_seed;
-        for more in 0..=usize::from(opts.loosen) {
-            limits.more = more;
-            scored.retain(|&(_, _, r)| {
-                let take = chosen.len() < room && limits.take(r);
-                if take {
-                    chosen.push(r);
-                }
-                !take
-            });
+        let order: Vec<&Row> = scored.iter().map(|s| s.2).collect();
+        let mut chosen = choose(start, opts, room, &[], &order);
+        let mut never: HashSet<i64> = HashSet::new();
+        if let Some(roll) = opts.draw {
+            // The least worth of the best list is the floor of the draw.
+            let points_of = |r: &Row| scoring.score(r, opts.min_score).unwrap_or(0);
+            let floor = chosen.iter().map(|r| points_of(r)).min().unwrap_or(0);
+            let pointed: Vec<(u32, &Row)> = order.iter().map(|&r| (points_of(r), r)).collect();
+            let drawn = draw::draw(&pointed, draw::Bar { floor, credit: score::PLAYED as u32, caps: (opts.max_per_artist, opts.max_per_album) }, len, roll, &opts.recent, opts.fresh.min(room));
+            let rank: HashMap<i64, usize> = drawn.order.iter().enumerate().map(|(at, r)| (r.id, at)).collect();
+            chosen = choose(start, opts, room, &drawn.fresh, &drawn.order);
+            never = drawn.fresh.iter().filter(|r| chosen.iter().any(|c| c.id == r.id)).map(|r| r.id).collect();
+            // The first is a close one: the most points; the others as they were drawn.
+            // (One of the seed's artist would be moved away again by the rule on artists in a row.)
+            let other = |i: &usize| chosen[*i].artist() != start.artist();
+            let pool: Vec<usize> = if (0..chosen.len()).any(|i| other(&i)) { (0..chosen.len()).filter(other).collect() } else { (0..chosen.len()).collect() };
+            let at = pool.into_iter().max_by_key(|&i| (points_of(chosen[i]), std::cmp::Reverse(rank[&chosen[i].id])));
+            if let Some(at) = at {
+                let first = chosen.remove(at);
+                chosen.sort_by_key(|r| rank[&r.id]);
+                chosen.insert(0, first);
+            }
         }
         let mut picks = Vec::with_capacity(chosen.len() + with_seed);
         if with_seed == 1 {
@@ -295,7 +332,13 @@ impl Library {
         picks.extend(
             spread(start.artist(), chosen)
                 .into_iter()
-                .map(|r| pick(r.id, points(r), scoring.why(r))),
+                .map(|r| {
+                    let mut why = scoring.why(r);
+                    if never.contains(&r.id) {
+                        why.push(Why::NeverPlayed);
+                    }
+                    pick(r.id, points(r), why)
+                }),
         );
         Ok(Mix {
             picks,
@@ -309,6 +352,30 @@ impl Library {
         let names: Vec<&str> = r.artists.iter().map(|&a| self.artist_names.shown[a as usize].as_str()).collect();
         allow.may_be_chosen(r.id, &names)
     }
+}
+
+/// The songs of `order`, best first, that the limits let in: first `first` (as many as there are), then the rest, and when too few
+/// come, the limits are one more.
+fn choose<'a>(start: &Row, opts: &Options, room: usize, first: &[&'a Row], order: &[&'a Row]) -> Vec<&'a Row> {
+    let mut limits = Limits::new(start, opts);
+    let mut chosen: Vec<&Row> = Vec::new();
+    let mut have: HashSet<i64> = HashSet::new();
+    for r in first {
+        if chosen.len() < room && limits.take(r) {
+            have.insert(r.id);
+            chosen.push(r);
+        }
+    }
+    for more in 0..=usize::from(opts.loosen) {
+        limits.more = more;
+        for &r in order {
+            if chosen.len() < room && !have.contains(&r.id) && limits.take(r) {
+                have.insert(r.id);
+                chosen.push(r);
+            }
+        }
+    }
+    chosen
 }
 
 /// How often an artist, an album and a song may still come.

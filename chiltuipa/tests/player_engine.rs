@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 /// A facade on the profile of this test, with the output the profile already has chosen.
 fn engine() -> FacadeEngine {
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     FacadeEngine::new(api)
 }
@@ -320,7 +320,7 @@ fn mute_sleep_set_and_save_as_do_what_a_window_of_its_own_does() {
 #[test]
 fn apply_setting_knows_the_players_keys_and_no_others() {
     let _turn = common::turn();
-    let mut api = Chilpa::new();
+    let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     assert!(chiltuipa::player::engine::apply_setting(&mut api, "playback.normalize", "false"));
     assert!(!chiltuipa::player::engine::apply_setting(&mut api, "appearance.theme", "dark"));

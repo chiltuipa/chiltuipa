@@ -48,7 +48,7 @@ impl App {
     pub(crate) fn server_origin(&mut self, from: Origin) -> Origin {
         if matches!(from, Origin::Library) { return from; }
         if self.signs.servers.as_ref().is_none_or(|(at, l)| at.elapsed() > FRESH || (l.is_empty() && at.elapsed() > std::time::Duration::from_secs(1))) {
-            let list = self.api.servers().into_iter().map(|s| crate::source_sign::Srv { enabled: s.enabled, id: s.id, provider: s.provider, name: s.name, icon: s.icon, product: s.product }).collect();
+            let list = self.api.servers().into_iter().map(|s| crate::source_sign::Srv { enabled: s.enabled, id: s.id, provider: s.provider, name: s.name, icon: s.icon, product: s.product, address: s.address }).collect();
             self.signs.servers = Some((std::time::Instant::now(), list));
         }
         crate::source_sign::canonical(self.signs.servers.as_ref().map_or(&[], |(_, l)| l), from)

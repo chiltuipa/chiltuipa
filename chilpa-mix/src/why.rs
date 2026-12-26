@@ -30,6 +30,8 @@ pub enum Why {
     SameLabel(String),
     Liked,
     Rated(u8),
+    /// A draw put it in because the listener never played it.
+    NeverPlayed,
 }
 
 impl Why {
@@ -53,6 +55,7 @@ impl Why {
             Why::SameLabel(l) => format!("same label ({l})"),
             Why::Liked => "you liked it".into(),
             Why::Rated(r) => format!("you rated it {r} of 5"),
+            Why::NeverPlayed => "never played".into(),
         }
     }
 }
