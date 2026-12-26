@@ -37,7 +37,7 @@ And soon:
 - [ ] An icon in the panel ([#297](https://github.com/chiltuipa/chiltuipa/issues/297))
 - [ ] Waiting for a server that is away ([#294](https://github.com/chiltuipa/chiltuipa/issues/294))
 - [ ] Rows of the home page ([#295](https://github.com/chiltuipa/chiltuipa/issues/295))
-- [x] macOS and Windows: on the release page of 0.4.2, the macOS program signed by Apple ([#221](https://github.com/chiltuipa/chiltuipa/issues/221), [#224](https://github.com/chiltuipa/chiltuipa/issues/224))
+- [x] macOS and Windows (since 0.4.2): on the release page, the macOS program signed by Apple ([#221](https://github.com/chiltuipa/chiltuipa/issues/221), [#224](https://github.com/chiltuipa/chiltuipa/issues/224))
 - [ ] Linux on ARM ([#29](https://github.com/chiltuipa/chiltuipa/issues/29))
 - [ ] Import playlist files (.m3u8) ([#287](https://github.com/chiltuipa/chiltuipa/issues/287))
 - [ ] Keys that you can change ([#46](https://github.com/chiltuipa/chiltuipa/issues/46))
