@@ -372,6 +372,7 @@ jobs:
         run: |
           . packaging/version.sh
           echo "version $PKG_VERSION ($PKG_COMMIT)"
+          export CHILTUIPA_VERSION="$PKG_VERSION" CHILTUIPA_COMMIT="$PKG_COMMIT"
           cargo build --locked --release -p chiltuipa
       - name: one start and the archive
         run: |

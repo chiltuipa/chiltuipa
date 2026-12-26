@@ -36,6 +36,7 @@ jobs:
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
       - run: |
           . packaging/version.sh
+          export CHILTUIPA_VERSION="$PKG_VERSION" CHILTUIPA_COMMIT="$PKG_COMMIT"
           cargo build --locked --release -p chiltuipa
           target/release/chiltuipa --version
           mkdir -p out && cp target/release/chiltuipa LICENSE out/ && cp packaging/test-build/START-macos.txt out/START.txt
