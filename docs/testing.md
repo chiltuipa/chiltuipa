@@ -42,7 +42,7 @@ This page says what each check proves, in plain words, and what it does not. The
 
 **Do our crates fit into Chilpa?** Every crate is put into a clean Chilpa checkout at the pinned commit, built and tested there with Chilpa's lints and `cargo deny`, and a check shows that only the allowed files changed (`drop-in`). `ci` checks that one commit of Chilpa is named everywhere and that our patch still applies to it. Limit: it runs Chilpa's lint, not Chilpa's whole test suite.
 
-**Do the packages install, update and go away cleanly?** On fresh Fedora, Debian and Ubuntu, each package is installed, started, plays one track and is removed, and what is left is listed (`packaging/proof/prove.sh`, `prove-flatpak.sh`). The order of versions is proved with the package managers (`packaging/prove-versions.sh`, including a real `dnf upgrade`). `ci` runs the test of the version script. Limit: the proofs run by hand before a release, not in a workflow; x86_64 only; macOS and Windows are not built.
+**Do the packages install, update and go away cleanly?** On fresh Fedora, Debian and Ubuntu, each package is installed, started, plays one track and is removed, and what is left is listed (`packaging/proof/prove.sh`, `prove-flatpak.sh`). The order of versions is proved with the package managers (`packaging/prove-versions.sh`, including a real `dnf upgrade`). `ci` runs the test of the version script. Limit: the proofs run by hand before a release, not in a workflow; x86_64 only for Linux. The macOS and Windows programs are built, signed (macOS) and started in a real terminal on GitHub's machines, and play a song to a file bit for bit.
 
 **What happens with broken or hostile input?** Tag text, file names, key sequences, pasted text, terminal answers, cover pictures, config files and command lines end in a refusal or a drawing inside its room, never a panic (`deep`, `nightly`). Escape sequences and direction marks in titles, notices and playlist names do not get into the drawn window as control characters, and a key typed ahead cannot answer a question (`tests/questions.rs`, `tests/typed_keys.rs`). `chilpa-remote` has golden files, limits at the cap and one past it, and five fuzz targets. Limit: fuzz targets run by hand; no scheduled fuzzing, sanitizers or Miri yet.
 
@@ -53,7 +53,7 @@ This page says what each check proves, in plain words, and what it does not. The
 Worst first:
 
 - Real sound devices. It has played on one laptop through PipeWire. Exclusive output, DACs, native DSD and loudspeakers were not tested; the tests play to a file.
-- Anything but Linux on x86_64 for the packages. macOS and Windows: no tests. ARM64 runs only `sound`, on pushes.
+- macOS and Windows: started and played to a file on GitHub's machines, and on a MacBook's speakers by hand; no workflow plays to a real device there. ARM64 runs only `sound`, on pushes.
 - Screen readers other than Orca 51, braille, other terminals than VTE for speech, and real users.
 - Music servers and plugins that stream: the tests use a synthetic local library; no server is contacted.
 - Libraries of 100,000 tracks beyond the grouping of albums (`chilpa-copies`) and one measurement by hand (see [known limits](known-limits.md)), long play (leaks), memory checks, fuzzing on a schedule, many terminals, and unreadable folders or full disks (next, in progress: [#30](https://github.com/chiltuipa/chiltuipa/issues/30)).

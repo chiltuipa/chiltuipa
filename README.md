@@ -6,7 +6,7 @@
 
 **Chilpa in your terminal, and headless: your library, your music servers and your plugins, with vi keys and real album covers.**
 
-**Headless:** `:headless` or `:detach` closes the window and the music plays on. `chiltuipa` opens it again, with the song, the queue and the position. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows are next.)
+**Headless:** `:headless` or `:detach` closes the window and the music plays on. `chiltuipa` opens it again, with the song, the queue and the position. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
 
 chiltuipa is a terminal frontend for [Chilpa](https://github.com/vicrodh/chilpa), the music player. It is an independent project, not part of Chilpa, and it runs on its own: Chilpa does not have to be installed. If you have it, your library and settings are simply there.
 
@@ -31,7 +31,7 @@ The pictures use `:theme red`.
 
 **One page for every system, always the newest release: <https://chiltuipa.com>.**
 
-Fedora 44 and 45 (x86_64) use the COPR repository, so `sudo dnf update` keeps chiltuipa current:
+Fedora 44 and 45 use the COPR repository, so `sudo dnf update` keeps chiltuipa current:
 
     sudo dnf copr enable aclater/chiltuipa
     sudo dnf install chiltuipa
@@ -45,8 +45,10 @@ Other systems have a package made for them on the [release page](https://github.
 | RHEL, AlmaLinux, Rocky 10 and 9 | `.rpm` (the `rhel9` one for 9), `sudo dnf install ./FILE` |
 | openSUSE Leap, Tumbleweed | `.rpm`, `sudo zypper install --allow-unsigned-rpm ./FILE` |
 | Arch Linux, Manjaro | `.pkg.tar.zst`, `sudo pacman -U ./FILE` |
+| macOS 15 or newer (Apple silicon) | `macos-arm64.tar.gz`, signed and notarised by Apple |
+| Windows 11 | `windows-x86_64.zip`, unpack and run `chiltuipa.exe` in Windows Terminal |
 
-If nothing fits there are an AppImage, a Flatpak file and a plain archive; all of them are x86_64 only. The exact file names, the details of each and the Flatpak permissions are in [docs/install.md](docs/install.md).
+If no Linux package fits there are an AppImage, a Flatpak file and a plain archive (x86_64). The exact file names, the details of each and the Flatpak permissions are in [docs/install.md](docs/install.md).
 
 **Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.4.2 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
 
@@ -62,7 +64,7 @@ All keys, the mouse and the options are in the [guide](docs/guide.md#the-keys-al
 
 ## What is missing
 
-Genres and years as pages, other languages, real sound cards with exclusive use and native DSD, Sonos and Roon, systems other than Linux on x86_64, and the right click of the mouse are not there yet. The whole list is in [docs/known-limits.md](docs/known-limits.md).
+Genres and years as pages, other languages, real sound cards with exclusive use and native DSD, Sonos and Roon, Linux on ARM, and the right click of the mouse are not there yet. The whole list is in [docs/known-limits.md](docs/known-limits.md).
 
 ## More
 
