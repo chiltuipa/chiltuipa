@@ -20,15 +20,21 @@ Chilpa, then another machine. Its steps are marked "Protocol step".
 
 Planned for 0.4.3. What Chilpa already has or is building we use through its own calls; ours is only the layer on top.
 
-- [ ] Right click opens the menu at the pointer, and text can be copied as everywhere else ([#302](https://github.com/chiltuipa/chiltuipa/issues/302))
-- [ ] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328))
+- [ ] Play to a TV or a speaker in the network (Chromecast, DLNA), as the desktop Chilpa does ([#335](https://github.com/chiltuipa/chiltuipa/issues/335))
+- [ ] Signs for the pages, a bee for Song Swarm, and `:icons off` for all of them ([#333](https://github.com/chiltuipa/chiltuipa/issues/333))
 - [ ] Covers that lie in a folder beside the music, such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300))
+- [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299))
+
+After it, in 0.4.4:
+
+- [ ] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328))
+- [ ] Right click opens the menu at the pointer, and text can be copied as everywhere else ([#302](https://github.com/chiltuipa/chiltuipa/issues/302))
 - [ ] An artist's page with songs and quality in place of the name on every row ([#307](https://github.com/chiltuipa/chiltuipa/issues/307))
 - [ ] An artist's real albums first, a service's grey-market collections below them ([#323](https://github.com/chiltuipa/chiltuipa/issues/323))
-- [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299))
 - [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310))
 - [ ] Song Swarm reads the similar artists a desktop Chilpa has kept ([#321](https://github.com/chiltuipa/chiltuipa/issues/321))
 - [ ] The line about the chosen record covers nothing on the home page ([#301](https://github.com/chiltuipa/chiltuipa/issues/301))
+- [ ] DSD to PCM with less work for the processor, for small computers ([#334](https://github.com/chiltuipa/chiltuipa/issues/334))
 
 And soon:
 
