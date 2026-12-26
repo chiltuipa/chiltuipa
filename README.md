@@ -22,7 +22,7 @@ The pictures use `:theme red`.
 
 - **Home** with shelves of covers and Discover; **search** that puts the best result first and shows where each result comes from.
 - **Sources:** your own library, music servers, streaming services through Chilpa's plugins, and radio.
-- **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Real USB converters, exclusive use and native DSD have not been tried yet.
+- **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Real USB converters, exclusive use and native DSD have not been tested yet.
 - **Blocking artists**, so they are never heard, and **Song Swarm**: 25 songs that fit the one under the cursor, each with the reason.
 - **Playlists, ratings, lyrics, a sleep timer**, and covers in the terminal (kitty, sixel, or coloured blocks).
 - **A screen reader** (tested with Orca) and **the mouse**; everything also works from the keyboard alone and without colour.

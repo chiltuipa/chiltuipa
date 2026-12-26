@@ -1,6 +1,6 @@
 chiltuipa test build for Windows 11 (x86-64)
 
-This is a test build: it is not signed, and nothing about it is published as a release.
+This is a test build: it is not signed, and it is published as a pre-release for testing.
 Check the file against SHA256SUMS.txt if you like (PowerShell: Get-FileHash chiltuipa-windows-x86_64.zip).
 
 Start it
@@ -15,9 +15,9 @@ Use Windows Terminal or the console of Windows 11; an old console window has no 
 What it needs: nothing else. It uses Chilpa's library if Chilpa ran on this PC (under %APPDATA%); otherwise it makes
 its own. The log is in %LOCALAPPDATA%\chiltuipa.
 
-What is tried: the program starts in a console, plays a song to a file bit for bit, ends cleanly, and
+What is tested: the program starts in a console, plays a song to a file bit for bit, ends cleanly, and
 closing the window ends it; the whole test suite passes on GitHub's Windows machines.
-What is NOT tried: a real sound device, NVDA, plugins, Windows on ARM.
+What is NOT tested: a real sound device, NVDA, plugins, Windows on ARM.
 What is not there: media keys and lock screen controls; the music does not keep playing after the window
 closes (:detach, --keep-playing and "chiltuipa player" say so); the program cannot tell that a screen reader runs
 (start it with --screen-reader on).

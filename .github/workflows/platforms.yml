@@ -1,4 +1,4 @@
-# How far the program is from macOS and Windows: real builds, only on the branch agent/platforms-041.
+# How far the program is from macOS and Windows: real builds, only on the branch agent/platforms-042.
 # The words in brackets in the subject of the last commit say which jobs run: [mac] [intel] [win] [arm]
 # [arm-packages] [brew] [linux]. A newer push replaces a job of the same kind only. Nothing is published; the
 # artifacts are logs, and packages for one day where a later job needs them.
@@ -6,7 +6,7 @@ name: platforms
 
 on:
   push:
-    branches: [agent/platforms-041]
+    branches: [agent/platforms-042]
 
 permissions:
   contents: read

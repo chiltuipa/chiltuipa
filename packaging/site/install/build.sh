@@ -80,33 +80,33 @@ native() { # key regex install-command-format
 }
 
 block fedora "Fedora"
-printf '<p>Tried on Fedora 44 and 45. The COPR repository follows every release, so <code>sudo dnf update</code> keeps chiltuipa current.</p>\n'
+printf '<p>Tested on Fedora 44 and 45. The COPR repository follows every release, so <code>sudo dnf update</code> keeps chiltuipa current.</p>\n'
 printf 'sudo dnf copr enable %s\nsudo dnf install chiltuipa\n' "$COPR" | code
 printf '<p>Or the file from this release, for Fedora 45 (the COPR has the builds for Fedora 44 and 45). The rpm adds the package source, so that updates come with your system'"'"'s; <code>sudo dnf copr disable %s</code> switches it off.</p>\n' "$COPR"
 native rpmfedora '^chiltuipa-[0-9][0-9.~-]*-1\.x86_64\.rpm$' 'sudo dnf install ./%s'
 endblock
 
 block debian "Debian, Ubuntu, Linux Mint"
-printf '<p>Tried on Debian 12, Debian 13, Ubuntu 24.04 and Linux Mint 22 (in the container image of each). Debian 12 and newer, Ubuntu 24.04 and newer, Mint 22 and newer:</p>\n'
+printf '<p>Tested on Debian 12, Debian 13, Ubuntu 24.04 and Linux Mint 22 (in the container image of each). Debian 12 and newer, Ubuntu 24.04 and newer, Mint 22 and newer:</p>\n'
 native deb '^chiltuipa_[0-9][0-9.~+-]*_amd64\.deb$' 'sudo apt install ./%s'
-printf '<p>Ubuntu 22.04 and Linux Mint 21 have a PipeWire and an SQLite that are too old for that file (apt says so and installs nothing). This one brings its own, in a folder only chiltuipa uses, and replaces nothing of your system; those two libraries are updated with our releases, not with your system. Tried on Ubuntu 22.04 and Linux Mint 21 (in the container image of each).</p>\n'
+printf '<p>Ubuntu 22.04 and Linux Mint 21 have a PipeWire and an SQLite that are too old for that file (apt says so and installs nothing). This one brings its own, in a folder only chiltuipa uses, and replaces nothing of your system; those two libraries are updated with our releases, not with your system. Tested on Ubuntu 22.04 and Linux Mint 21 (in the container image of each).</p>\n'
 native deb2204 '^chiltuipa_.*_ubuntu22\.04_amd64\.deb$' 'sudo apt install ./%s'
 endblock
 
 block rhel "RHEL, AlmaLinux, Rocky Linux"
-printf '<p>Version 10: tried on AlmaLinux 10 and Rocky Linux 10. RHEL itself was not tried: AlmaLinux and Rocky are built from the same sources and stand in for it.</p>\n'
+printf '<p>Version 10: tested on AlmaLinux 10 and Rocky Linux 10. RHEL itself was not tested: AlmaLinux and Rocky are built from the same sources and stand in for it.</p>\n'
 native rpmgeneric '^chiltuipa-.*\.generic\.x86_64\.rpm$' 'sudo dnf install ./%s'
-printf '<p>Version 9 has an SQLite that is too old. This file brings its own, in a folder only chiltuipa uses, and replaces nothing of your system; that library is updated with our releases, not with your system. Tried on AlmaLinux 9 and Rocky Linux 9, not on RHEL itself.</p>\n'
+printf '<p>Version 9 has an SQLite that is too old. This file brings its own, in a folder only chiltuipa uses, and replaces nothing of your system; that library is updated with our releases, not with your system. Tested on AlmaLinux 9 and Rocky Linux 9, not on RHEL itself.</p>\n'
 native rpmrhel9 '^chiltuipa-.*\.rhel9\.x86_64\.rpm$' 'sudo dnf install ./%s'
 endblock
 
 block opensuse "openSUSE Leap and Tumbleweed"
-printf '<p>Tried on Leap 15.6 and Tumbleweed.</p>\n'
+printf '<p>Tested on Leap 15.6 and Tumbleweed.</p>\n'
 native rpmgeneric '^chiltuipa-.*\.generic\.x86_64\.rpm$' 'sudo zypper install --allow-unsigned-rpm ./%s'
 endblock
 
 block arch "Arch Linux, Manjaro"
-printf '<p>Tried on Arch Linux and Manjaro (in the container image of each).</p>\n'
+printf '<p>Tested on Arch Linux and Manjaro (in the container image of each).</p>\n'
 if [ "$AUR" = 1 ]; then
     printf '<p>From the AUR (build from the release archive):</p>\n'
     printf 'yay -S chiltuipa-bin\n' | code

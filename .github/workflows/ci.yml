@@ -200,7 +200,7 @@ jobs:
           # The patch for the copy-into-Chilpa build still applies to that commit.
           git clone --quiet https://github.com/vicrodh/chilpa.git "$RUNNER_TEMP/chilpa"
           git -C "$RUNNER_TEMP/chilpa" checkout --quiet "$rev"
-          git -C "$RUNNER_TEMP/chilpa" apply --check "$PWD"/patches/*.patch
+          git -C "$RUNNER_TEMP/chilpa" apply --check "$PWD"/scripts/patches/*.patch
           # Every crate Chilpa patches (except the Qt-only one) is patched here too.
           names=$(sed -n '/^\[patch.crates-io\]/,/^\[/p' "$RUNNER_TEMP/chilpa/Cargo.toml" | sed -n 's/^\([a-z0-9_-]*\) = {.*/\1/p')
           test -n "$names"

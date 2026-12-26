@@ -1,6 +1,6 @@
 chiltuipa test build for macOS (Apple silicon, macOS 15 or newer)
 
-This is a test build: it is not signed and not notarized, and nothing about it is published as a release.
+This is a test build: it is not signed and not notarized, and it is published as a pre-release for testing.
 
 Start it
 1. Open the Terminal program and go to the folder you unpacked this into.
@@ -14,9 +14,9 @@ What it needs: nothing else. It uses Chilpa's library if Chilpa ran on this Mac 
 ~/Library/Application Support); otherwise it makes its own.
 macOS may ask once for access to the keychain when Chilpa's key is wanted; that is expected for an unsigned program.
 
-What is tried: the program starts, plays a song to a file bit for bit, and ends cleanly in a terminal, and
+What is tested: the program starts, plays a song to a file bit for bit, and ends cleanly in a terminal, and
 closing the window ends it; the whole test suite passes on GitHub's Mac machines.
-What is NOT tried: a real sound device, VoiceOver, plugins, Intel Macs.
+What is NOT tested: a real sound device, VoiceOver, plugins, Intel Macs.
 What is not there: media keys and lock screen controls; the music does not keep playing after the window
 closes (:detach, --keep-playing and "chiltuipa player" say so); the program cannot tell that VoiceOver runs
 (start it with --screen-reader on).

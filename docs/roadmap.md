@@ -53,7 +53,7 @@ And soon:
 - [ ] Replaced or deleted files: say what to do, and choose when a folder is read again ([#248](https://github.com/chiltuipa/chiltuipa/issues/248))
 - [ ] Keep the background player playing after logout, if you ask for it ([#256](https://github.com/chiltuipa/chiltuipa/issues/256))
 - [ ] Loudness for mixes in `--play`: waits for a call of Chilpa that does not change the shared setting ([#241](https://github.com/chiltuipa/chiltuipa/issues/241))
-- [ ] Choose the output on real devices, such as USB DACs, with exclusive use and native DSD, and show proof of what reaches it; the outputs page (`:outputs`) has been there since 0.2.0, real devices have not been tried ([#17](https://github.com/chiltuipa/chiltuipa/issues/17), [#18](https://github.com/chiltuipa/chiltuipa/issues/18))
+- [ ] Choose the output on real devices, such as USB DACs, with exclusive use and native DSD, and show proof of what reaches it; the outputs page (`:outputs`) has been there since 0.2.0, real devices have not been tested ([#17](https://github.com/chiltuipa/chiltuipa/issues/17), [#18](https://github.com/chiltuipa/chiltuipa/issues/18))
 - [ ] Song Swarm by the sound of the songs, with an open model that everybody may have, and a taste learned from your own music on your own machine ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)); from streaming services too; the page, the reasons and the endless list (Chilpa's infinite play) are there since 0.3.0 ([#143](https://github.com/chiltuipa/chiltuipa/issues/143))
 - [ ] Protocol step 2: control from the shell and a line for status bars, such as `chiltuipa toggle` and `chiltuipa status --json`; waits for Chilpa's control API, which chiltuipa then follows ([#232](https://github.com/chiltuipa/chiltuipa/issues/232))
 
@@ -82,7 +82,7 @@ And soon:
 - [ ] Your own themes and a few icons ([#25](https://github.com/chiltuipa/chiltuipa/issues/25))
 - [ ] Tests for Backspace, Ctrl+H and the Esc delay, and a key line and help that come from one key table ([#2](https://github.com/chiltuipa/chiltuipa/issues/2), [#3](https://github.com/chiltuipa/chiltuipa/issues/3), [#4](https://github.com/chiltuipa/chiltuipa/issues/4))
 - [ ] Say who paused the music, and start it again by itself when the sound moves to a Bluetooth headset; the call and the status line do not exist yet ([#35](https://github.com/chiltuipa/chiltuipa/issues/35))
-- [ ] A compilation from every kind of music server as one album: found without a size limit since 0.3.0, not tried on every kind of server ([#117](https://github.com/chiltuipa/chiltuipa/issues/117))
+- [ ] A compilation from every kind of music server as one album: found without a size limit since 0.3.0, not tested on every kind of server ([#117](https://github.com/chiltuipa/chiltuipa/issues/117))
 - [ ] Choose an own setup or one in sync with Chilpa's ([#8](https://github.com/chiltuipa/chiltuipa/issues/8))
 - [ ] Other languages ([#27](https://github.com/chiltuipa/chiltuipa/issues/27))
 

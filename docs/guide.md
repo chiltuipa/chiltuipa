@@ -2,7 +2,7 @@
 
 chiltuipa is an independent project, not part of Chilpa. This guide says what works today, how to do it, and where something has to be done in desktop Chilpa for now.
 
-How it was checked: every command below was run in a fresh Fedora 45 container with the rpm of the release, and the Flatpak was installed and started in a container. There was no sound device and no real account there. Things not tried say **not tried**, and things only a user has told us say **reported**. Where chiltuipa cannot do something yet, the open issue is linked, and [known limits](known-limits.md) lists them together.
+How it was checked: every command below was run in a fresh Fedora 45 container with the rpm of the release, and the Flatpak was installed and started in a container. There was no sound device and no real account there. Things not tested say **not tested**, and things only a user has told us say **reported**. Where chiltuipa cannot do something yet, the open issue is linked, and [known limits](known-limits.md) lists them together.
 
 ## Contents
 
@@ -99,7 +99,7 @@ or inside the program, type `:` and then:
 
     :add ~/Music
 
-The folder is remembered and read. Albums appear as they are found. Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`; the Flatpak may read only your Music folder, other folders need `flatpak override --user --filesystem=/path/to/folder:ro io.github.chiltuipa.Chiltuipa` (from the packaging notes, **not tried**).
+The folder is remembered and read. Albums appear as they are found. Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`; the Flatpak may read only your Music folder, other folders need `flatpak override --user --filesystem=/path/to/folder:ro io.github.chiltuipa.Chiltuipa` (from the packaging notes, **not tested**).
 
 **Several folders:** add them one at a time. Two `--add` in one start do not work: only the first is added, the second is refused with "a scan is already running" ([#44](https://github.com/chiltuipa/chiltuipa/issues/44)). Inside the program, wait until "Reading ..." is gone, then `:add` the next one. Adding one folder in one start and the next folder in the next start works. The same works on the folders page (`T`): `a` adds a folder.
 
@@ -111,7 +111,7 @@ A folder that does not exist, or a file instead of a folder, gives an error at t
 
 **Remove a folder from the library:** press `T`, go to the folder and press `d`; chiltuipa asks, `y` takes it out. Your files are not touched, and Chilpa keeps your ratings and plays of its songs: they are back when you add the folder again.
 
-**Network shares (NFS, SMB, a NAS):** mount the share first, with your system's own tools, and add the mounted folder. If the share is away when you start, the albums stay listed and nothing is deleted (tried: a folder was moved away, the albums were still there); the same holds when you read the library again while only the empty mount point is there (from Chilpa's code, **not tried**). Adding a path that is not there gives "No such file or directory". Playing a track whose share is away: **not tried**. Flatpak: the share's mount point needs the folder override above.
+**Network shares (NFS, SMB, a NAS):** mount the share first, with your system's own tools, and add the mounted folder. If the share is away when you start, the albums stay listed and nothing is deleted (tested: a folder was moved away, the albums were still there); the same holds when you read the library again while only the empty mount point is there (from Chilpa's code, **not tested**). Adding a path that is not there gives "No such file or directory". Playing a track whose share is away: **not tested**. Flatpak: the share's mount point needs the folder override above.
 
 ## Change a setting
 
@@ -145,21 +145,21 @@ What goes on as before: lyrics in the file's tags, in a `.lrc` beside it, in an 
 
 ## Useful settings
 
-Tried in the container, accepted and written to the settings file, except where noted. Defaults are from Chilpa's code.
+Tested in the container, accepted and written to the settings file, except where noted. Defaults are from Chilpa's code.
 
 | Key | Values | Default | What it does |
 | --- | --- | --- | --- |
 | `audio.backend` | a sound stack, for example `alsa` | the system's | Where the samples go; switches to the first output of that stack. Only stacks your system has are accepted. |
 | `audio.device` | an id from `chiltuipa --outputs` | the system's | The output. It must be an output of the stack in use; change `audio.backend` first or start with `--output`. |
 | `audio.exclusive` | `true`, `false` | `false` | Only chiltuipa plays on the output; other programs wait. A card used directly through ALSA is always alone. |
-| `audio.dsdMode` | `native`, `dop`, `pcm` | depends on the output | How DSD is played. Which values are allowed depends on the output: `dop` was accepted on a card used directly through ALSA. Real DAC: [#18](https://github.com/chiltuipa/chiltuipa/issues/18), **not tried**. |
+| `audio.dsdMode` | `native`, `dop`, `pcm` | depends on the output | How DSD is played. Which values are allowed depends on the output: `dop` was accepted on a card used directly through ALSA. Real DAC: [#18](https://github.com/chiltuipa/chiltuipa/issues/18), **not tested**. |
 | `audio.alsaPlugin` | `hw`, `plughw`, `pcm` | | For ALSA cards: `hw` plays the samples untouched or refuses them, `plughw` converts what the card refuses, `pcm` is shared. Changing it changed the output to the `alsaplug:` id. |
 | `playback.gapless` | `true`, `false` | `true` | One track straight into the next. |
 | `playback.normalize` | `true`, `false` | `false` | Level the loudness across tracks. Chilpa says this breaks strict bit-perfect. |
-| `playback.keepQueue` | `true`, `false` | `true` | Reopen the queue where you left it. **Not tried.** |
+| `playback.keepQueue` | `true`, `false` | `true` | Reopen the queue where you left it. **Not tested.** |
 | `keymap` | `vi`, `letters`, `default` | `vi` in chiltuipa | The keymap; see [Keys](#keys). |
 
-In the program, Tab after `:set ` is meant to list every key Chilpa knows (**not tried**). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply (from the code, **not tried**).
+In the program, Tab after `:set ` is meant to list every key Chilpa knows (**not tested**). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply (from the code, **not tested**).
 
 ## Choose the sound output
 
@@ -194,8 +194,8 @@ While a track plays, the lines above the keys look like this (a FLAC file played
     ● Unchanged samples  FLAC · 16-bit / 44.1 kHz → 44100 Hz · 16 bits · stereo
     volume 100% · 2/3  Write to a file · File · direct
 
-- Third line: what Chilpa reports about the samples. `Unchanged samples` (bit-perfect) means the engine sends exactly what is in the file. With the volume under 100% it says `Processing active: Volume`, because the volume changes the samples (tried).
-- `Path unverified` is Chilpa's wording for: Chilpa changes nothing, but it cannot prove what happens after it hands the samples over, for example through a sound server. **Not tried** (no sound server in my container).
+- Third line: what Chilpa reports about the samples. `Unchanged samples` (bit-perfect) means the engine sends exactly what is in the file. With the volume under 100% it says `Processing active: Volume`, because the volume changes the samples (tested).
+- `Path unverified` is Chilpa's wording for: Chilpa changes nothing, but it cannot prove what happens after it hands the samples over, for example through a sound server. **Not tested** (no sound server in my container).
 - Fourth line: volume, position in the queue, then the output name, the sound stack and `direct` or `shared`. `direct` means the output is not shared with other programs, `shared` means other programs can use it too. A direct ALSA card shows `volume fixed`: the volume is the card's, Chilpa does not scale the samples. The volume is remembered between starts (the same setting as Chilpa's own); a stored value that is no number from 0 to 100 becomes 30 %.
 
 ## Plugins
@@ -216,7 +216,7 @@ A plugin adds a source (radio, podcasts, a streaming service) or a feature (an e
 | Turn off, remove | yes | `:plugins`: `Enter` turns it off, `u` removes it after a second question |
 | Use | yes | Search with `/`; results are under "Sources" |
 
-The steps in desktop Chilpa are from Chilpa's documentation and **not tried**; I had no desktop Chilpa in the container.
+The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; I had no desktop Chilpa in the container.
 
 **Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
 
@@ -224,25 +224,25 @@ The steps in desktop Chilpa are from Chilpa's documentation and **not tried**; I
 
 | Kind | Plays in chiltuipa |
 | --- | --- |
-| Local library | yes (tried) |
+| Local library | yes (tested) |
 | Radio plugin | yes (reported by a user) |
 | Music server tracks | yes (reported by a user), see [music servers](#music-servers) |
-| Streaming plugins such as Qobuz and Spotify | they play since 0.1.176 ([#33](https://github.com/chiltuipa/chiltuipa/issues/33)): **not tried** with a real account, as I have none in the container; tell us if one fails |
-| Podcasts, playlist importer, DSP, Mood, Nest | not tried |
+| Streaming plugins such as Qobuz and Spotify | they play since 0.1.176 ([#33](https://github.com/chiltuipa/chiltuipa/issues/33)): **not tested** with a real account, as I have none in the container; tell us if one fails |
+| Podcasts, playlist importer, DSP, Mood, Nest | not tested |
 
-Plugins that run as separate programs need `bubblewrap` and user namespaces, as in desktop Chilpa; chiltuipa does not install them. The Flatpak has the network permission, so servers, radio and online plugins can work in it. Plugins that run as separate programs also need bubblewrap inside the Flatpak (**not tried**).
+Plugins that run as separate programs need `bubblewrap` and user namespaces, as in desktop Chilpa; chiltuipa does not install them. The Flatpak has the network permission, so servers, radio and online plugins can work in it. Plugins that run as separate programs also need bubblewrap inside the Flatpak (**not tested**).
 
 ## Music servers
 
 Navidrome, Jellyfin, Plex and Subsonic servers (and DLNA) are Chilpa sources. Their albums show in chiltuipa's library next to your files and play like them (reported by a user, with desktop and chiltuipa on one rpm setup).
 
-**Add one:** `:servers`, then `a`, then `1` for Navidrome or another OpenSubsonic server, `2` for Jellyfin, `3` for Plex; type or paste the address, then user and password (each once it is asked for; what is typed while the server is being asked is dropped and the page says so; when the user name was among it, the cursor waits in the password field), and choose the libraries. On the list `s` syncs a server, `d` turns it off or on, and `x` removes it after a question that says what leaves the library with it (`y` removes, any other key keeps it). Tried with a Navidrome; Jellyfin and Plex are **not tried**. DLNA servers and offline copies of albums cannot be set up here yet ([#19](https://github.com/chiltuipa/chiltuipa/issues/19)); use desktop Chilpa: Settings, Servers.
+**Add one:** `:servers`, then `a`, then `1` for Navidrome or another OpenSubsonic server, `2` for Jellyfin, `3` for Plex; type or paste the address, then user and password (each once it is asked for; what is typed while the server is being asked is dropped and the page says so; when the user name was among it, the cursor waits in the password field), and choose the libraries. On the list `s` syncs a server, `d` turns it off or on, and `x` removes it after a question that says what leaves the library with it (`y` removes, any other key keeps it). Tested with a Navidrome; Jellyfin and Plex are **not tested**. DLNA servers and offline copies of albums cannot be set up here yet ([#19](https://github.com/chiltuipa/chiltuipa/issues/19)); use desktop Chilpa: Settings, Servers.
 
 **Where the password goes:** into the system's key store (libsecret on Linux), not into a file. Where no key store is running (as in my container, where the log said so), Chilpa derives the key from the machine instead, so stored passwords cannot be copied to another computer. After you restore a backup on another machine, you sign in to each server again.
 
-**Sync:** Chilpa copies a server's catalogue into the library. A sync that was cut short removes nothing (from Chilpa's code, **not tried**). Whether chiltuipa starts a sync by itself: **not tried**; start it with `s` on `:servers`.
+**Sync:** Chilpa copies a server's catalogue into the library. A sync that was cut short removes nothing (from Chilpa's code, **not tested**). Whether chiltuipa starts a sync by itself: **not tested**; start it with `s` on `:servers`.
 
-**Server away:** **not tried** with chiltuipa; this is part of [#10](https://github.com/chiltuipa/chiltuipa/issues/10).
+**Server away:** **not tested** with chiltuipa; this is part of [#10](https://github.com/chiltuipa/chiltuipa/issues/10).
 
 ## Keys
 
@@ -260,12 +260,12 @@ This is chiltuipa's own setting; desktop Chilpa keeps the one it has.
 
 **Change a single key:** not from chiltuipa yet ([#46](https://github.com/chiltuipa/chiltuipa/issues/46)). Two ways that work:
 
-1. Desktop Chilpa's keyboard settings (**not tried**).
-2. With chiltuipa and Chilpa closed, edit the line `ui.keys.own` in `~/.config/chilpa/settings.conf`. I set it to the following and `?` then showed `P` for Play / Pause (tried):
+1. Desktop Chilpa's keyboard settings (**not tested**).
+2. With chiltuipa and Chilpa closed, edit the line `ui.keys.own` in `~/.config/chilpa/settings.conf`. I set it to the following and `?` then showed `P` for Play / Pause (tested):
 
         ui.keys.own = {"playback.toggle":"p"}
 
-   Other ids, from Chilpa's code (only the one above was tried): `playback.next`, `playback.prev`, `playback.mute`, `playback.shuffle`, `playback.repeat`, `playback.favorite`, `nav.search`, `ui.queue`, `ui.showShortcuts`, `nav.quit`. Keys are written like `p`, `Space`, `Shift+S`, `Ctrl+q`, `Ctrl+ArrowRight`, `Escape`.
+   Other ids, from Chilpa's code (only the one above was tested): `playback.next`, `playback.prev`, `playback.mute`, `playback.shuffle`, `playback.repeat`, `playback.favorite`, `nav.search`, `ui.queue`, `ui.showShortcuts`, `nav.quit`. Keys are written like `p`, `Space`, `Shift+S`, `Ctrl+q`, `Ctrl+ArrowRight`, `Escape`.
 
 ### The keys, all of them
 
@@ -410,7 +410,7 @@ Who sounds alike is read from what Chilpa keeps of its artist pages. Many librar
 
 What the blacklist of Chilpa hides is in no Song Swarm.
 
-What it cannot do yet: songs you heard in the last hours are not left out, because Chilpa does not tell chiltuipa when a song was played. What you played together is not used. It takes songs from your library only, servers included, not from streaming services. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tried in the tests).
+What it cannot do yet: songs you heard in the last hours are not left out, because Chilpa does not tell chiltuipa when a song was played. What you played together is not used. It takes songs from your library only, servers included, not from streaming services. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests).
 
 ### Play a kind of music without end
 
@@ -469,10 +469,10 @@ chiltuipa asks your terminal what it can show and picks the best way. `chiltuipa
 | kitty | kitty protocol, full resolution | yes, also inside tmux (reported by the project's own checks) |
 | xterm (sixel) | sixel, full resolution | yes (reported) |
 | GNOME Terminal, Ptyxis, other VTE 0.84 | block characters in 24-bit colour | yes (reported) |
-| iTerm2, WezTerm | iTerm2 protocol | not tried |
-| others | sixel or kitty if they answer, else block characters | not tried |
+| iTerm2, WezTerm | iTerm2 protocol | not tested |
+| others | sixel or kitty if they answer, else block characters | not tested |
 
-**tmux:** pictures work in kitty inside tmux; chiltuipa turns tmux's `allow-passthrough` on for its pane. Other terminals inside tmux get the block characters. **ssh:** the answer from your terminal travels with the session, so the same picture is chosen. Over ssh chiltuipa packs the picture data (from the code, it looks for `SSH_CONNECTION`). **Not tried** over a real ssh connection.
+**tmux:** pictures work in kitty inside tmux; chiltuipa turns tmux's `allow-passthrough` on for its pane. Other terminals inside tmux get the block characters. **ssh:** the answer from your terminal travels with the session, so the same picture is chosen. Over ssh chiltuipa packs the picture data (from the code, it looks for `SSH_CONNECTION`). **Not tested** over a real ssh connection.
 
 `NO_COLOR=1 chiltuipa` shows no colour.
 
@@ -519,7 +519,7 @@ Run it in a terminal window, not from a script or a pipe. `chiltuipa --outputs`,
 
 ### No covers, or wrong colours
 
-Run `chiltuipa --probe`. If it says `no art`, pictures are off: you gave `--art off`, or `NO_COLOR` is set, or `TERM` is `dumb` or a `vt` terminal. Otherwise try `--art cells`. A track without a cover in its file shows "no cover" (tried). If the colours are wrong, `NO_COLOR=1` takes them away; setting `COLORTERM=truecolor` helps terminals that do not say they have 24-bit colour. Themes are [#25](https://github.com/chiltuipa/chiltuipa/issues/25).
+Run `chiltuipa --probe`. If it says `no art`, pictures are off: you gave `--art off`, or `NO_COLOR` is set, or `TERM` is `dumb` or a `vt` terminal. Otherwise try `--art cells`. A track without a cover in its file shows "no cover" (tested). If the colours are wrong, `NO_COLOR=1` takes them away; setting `COLORTERM=truecolor` helps terminals that do not say they have 24-bit colour. Themes are [#25](https://github.com/chiltuipa/chiltuipa/issues/25).
 
 ### Plugin results do not play
 
@@ -553,7 +553,7 @@ Without `--delete-data` this leaves the old profile, `~/.var/app/io.github.aclat
 
     cp -a ~/.var/app/io.github.aclater.Chiltuipa/. ~/.var/app/io.github.chiltuipa.Chiltuipa/
 
-(**not tried** with real data; the profile folder is named by Flatpak after the ID.) The rpm and deb keep the same package name, so an update replaces the old one and the settings in `~/.config` and `~/.local/share` do not move. The command is still `chiltuipa`.
+(**not tested** with real data; the profile folder is named by Flatpak after the ID.) The rpm and deb keep the same package name, so an update replaces the old one and the settings in `~/.config` and `~/.local/share` do not move. The command is still `chiltuipa`.
 
 ## Back up
 
@@ -567,7 +567,7 @@ If you use only the Flatpak:
 
 Stored passwords are not in the archive (they are in the system's key store). The library can be made again by adding your folders; what you cannot make again is the listening history, ratings, queue and approvals, which are in the archive.
 
-Restore (backup, removal and restore were tried with the rpm): unpack in the same place with `tar xzf chilpa-backup.tar.gz -C ~` while the programs are closed.
+Restore (backup, removal and restore were tested with the rpm): unpack in the same place with `tar xzf chilpa-backup.tar.gz -C ~` while the programs are closed.
 
 ## Remove everything
 
@@ -581,13 +581,13 @@ Remove the program:
 
     rm -r ~/.config/chilpa ~/.config/chiltuipa ~/.local/share/chilpa ~/.cache/chilpa ~/.local/state/chiltuipa
 
-**This also removes the setup of desktop Chilpa**, if you use it with the same profile: library, settings, plugins, servers. Make a [backup](#back-up) first if in doubt. Passwords of music servers stay in the system's key store; delete them there with your key manager (for example "Passwords and Keys" in GNOME), **not tried**.
+**This also removes the setup of desktop Chilpa**, if you use it with the same profile: library, settings, plugins, servers. Make a [backup](#back-up) first if in doubt. Passwords of music servers stay in the system's key store; delete them there with your key manager (for example "Passwords and Keys" in GNOME), **not tested**.
 
 Flatpak, program and profile together:
 
     flatpak uninstall --user --delete-data io.github.chiltuipa.Chiltuipa
 
-(**not tried**; without `--delete-data` the profile folder stays).
+(**not tested**; without `--delete-data` the profile folder stays).
 
 ## With a screen reader
 
@@ -616,11 +616,11 @@ First steps: Down and Up, or `j` and `k`, move; Enter opens or plays; Esc goes b
 
 Only terminals that hand their text to the desktop's accessibility service (AT-SPI) can be read by Orca. What is known, and how:
 
-- **Xfce Terminal** (VTE): tried, with Orca 51 in the machine test ([screen reader bench](screen-reader-bench.md)). GNOME Terminal and Ptyxis also use VTE and are likely to work, but are not tried.
-- **Ghostty**: the Linux (GTK) version has a first step: the change "gtk: implement GtkAccessibleText for the terminal surface" ([pull request 13779](https://github.com/ghostty-org/ghostty/pull/13779), merged on 30 November 2026) lets Orca read the visible text and the cursor (GTK 4.14 or newer; two of the calls need GTK 4.16). The release v1.4.0, made on 27 October 2026, is older than that change. Not tried.
-- **Alacritty**: its maintainers wrote in 2022 that it does not support screen readers ([issue 5933](https://github.com/alacritty/alacritty/issues/5933), about Windows); in April 2024 one of them said AccessKit might be added later, behind a feature or option. Nothing later found. Not tried.
-- **kitty, foot, xterm**: not tried, and no statement of their projects was found that they give their text to AT-SPI. Treat them as not working until you or their documentation say otherwise.
+- **Xfce Terminal** (VTE): tested, with Orca 51 in the machine test ([screen reader bench](screen-reader-bench.md)). GNOME Terminal and Ptyxis also use VTE and are likely to work, but are not tested.
+- **Ghostty**: the Linux (GTK) version has a first step: the change "gtk: implement GtkAccessibleText for the terminal surface" ([pull request 13779](https://github.com/ghostty-org/ghostty/pull/13779), merged on 30 November 2026) lets Orca read the visible text and the cursor (GTK 4.14 or newer; two of the calls need GTK 4.16). The release v1.4.0, made on 27 October 2026, is older than that change. Not tested.
+- **Alacritty**: its maintainers wrote in 2022 that it does not support screen readers ([issue 5933](https://github.com/alacritty/alacritty/issues/5933), about Windows); in April 2024 one of them said AccessKit might be added later, behind a feature or option. Nothing later found. Not tested.
+- **kitty, foot, xterm**: not tested, and no statement of their projects was found that they give their text to AT-SPI. Treat them as not working until you or their documentation say otherwise.
 
 Chiltuipa is built to be usable without seeing colours, with the keyboard alone and with a screen reader, as part of every feature and not as an extra at the end. It is tested with Orca; WCAG 2.1 AA (which also covers Section 508) is the measure where it fits a terminal. Everything works from the keyboard alone, in three sets of keys, and without any colour (`NO_COLOR`), which a test checks. A machine test runs a real screen reader, Orca, on every page and checks what is spoken ([screen reader bench](screen-reader-bench.md)); what is known to be missing is in the [known limits](known-limits.md#screen-readers).
 
-Only Orca in one terminal (VTE) was tried; braille displays and other screen readers were not. If you use one of these with a screen reader, please say what happened [in the accessibility issue](https://github.com/chiltuipa/chiltuipa/issues/26).
+Only Orca in one terminal (VTE) was tested; braille displays and other screen readers were not. If you use one of these with a screen reader, please say what happened [in the accessibility issue](https://github.com/chiltuipa/chiltuipa/issues/26).

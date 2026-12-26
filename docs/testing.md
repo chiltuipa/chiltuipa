@@ -36,7 +36,7 @@ This page says what each check proves, in plain words, and what it does not. The
 
 **Can it damage my library or my music files?** The real engine is killed with SIGKILL at random moments of a scan; the database must pass SQLite's `integrity_check`, open, and scan again (`tests/library_safety.rs`, 10 kills; the test fails if too few kills landed inside the scan). The SHA-256 of every music file and the list of files must be the same after a scan and a play session. A rating is kept out of the music file (the file is compared byte for byte). A library of another version, an empty, a cut or a version-0 one is refused with its bytes unchanged (`overlay` tests). Limit: an unreadable folder, a file removed during play, a power cut and a full disk are not tested. The checks are `sound`'s, which does not stop a merge.
 
-**Does it work with a screen reader?** A container runs Orca 51 with a virtual display, a VTE terminal and speech written to a text file. Keys are sent for real, and the spoken text and the terminal cursor are checked page by page: the page name, the row under the cursor after `j`, `k` and the arrows, errors and hints as sentences, nothing spoken when nothing is pressed (`tools/tests/screen_reader/run.sh`, [how it works](screen-reader-bench.md)). Unit tests of what is written for each key run in `ci` (`tests/reader.rs`). Limit: only Orca 51 in a VTE terminal; no braille; the text of the speech, not its sound; no blind user has tried it. One known fault is marked in the bench ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)).
+**Does it work with a screen reader?** A container runs Orca 51 with a virtual display, a VTE terminal and speech written to a text file. Keys are sent for real, and the spoken text and the terminal cursor are checked page by page: the page name, the row under the cursor after `j`, `k` and the arrows, errors and hints as sentences, nothing spoken when nothing is pressed (`tools/tests/screen_reader/run.sh`, [how it works](screen-reader-bench.md)). Unit tests of what is written for each key run in `ci` (`tests/reader.rs`). Limit: only Orca 51 in a VTE terminal; no braille; the text of the speech, not its sound; no blind user has tested it. One known fault is marked in the bench ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)).
 
 **Does it work beside desktop Chilpa?** Two programs on one data folder: links and write logs beside each other, a second chiltuipa refused by the profile lock, a killed lock holder (`overlay` tests, `tests/overlay.rs`, in `ci`). The run of both programs with kills, ratings, queue, locks and the schema refusal is done by hand with the real desktop Chilpa and is not in any workflow. Limit: no workflow starts desktop Chilpa.
 
@@ -52,7 +52,7 @@ This page says what each check proves, in plain words, and what it does not. The
 
 Worst first:
 
-- Real sound devices. It has played on one laptop through PipeWire. Exclusive output, DACs, native DSD and loudspeakers were not tried; the tests play to a file.
+- Real sound devices. It has played on one laptop through PipeWire. Exclusive output, DACs, native DSD and loudspeakers were not tested; the tests play to a file.
 - Anything but Linux on x86_64 for the packages. macOS and Windows: no tests. ARM64 runs only `sound`, on pushes.
 - Screen readers other than Orca 51, braille, other terminals than VTE for speech, and real users.
 - Music servers and plugins that stream: the tests use a synthetic local library; no server is contacted.

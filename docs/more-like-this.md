@@ -131,7 +131,7 @@ So sound helps where a song has no genre, and adds nothing where it has one. In 
 
 ## What it does not do
 
-It cannot tell a genre the tags do not name. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tried in the tests). It does not listen to the sound, and it reads no files and asks no server or database itself. Nothing is stored but the switch. It keeps no list of songs or artists that must never come, but asks one, if the caller has it (`Allow`).
+It cannot tell a genre the tags do not name. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests). It does not listen to the sound, and it reads no files and asks no server or database itself. Nothing is stored but the switch. It keeps no list of songs or artists that must never come, but asks one, if the caller has it (`Allow`).
 
 What the crate can use and the page does not give it yet: when a song was last played (the interface of Chilpa does not pass it on, so songs of the last 6 hours are **not** left out), what was played in the same session, the label and the album artist. What sounds alike by Chilpa's analysis (`similar_to`) has a place in it too (`Context::sounds_like`): in 0.1.6 only Chilpa's infinite play can ask for it, its interface has no call that gives the songs.
 
