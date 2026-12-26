@@ -1,5 +1,5 @@
 //! Every text of ours that goes through Chilpa's catalogue (`t`, `t_args`, `tn`, `tf`, `mark` with a literal) is in a
-//! catalogue: in Chilpa's own, or in the entries this crate adds (`patches/0001`, made by Chilpa's extract tool).
+//! catalogue: in Chilpa's own, or in the entries this crate adds (`scripts/patches/0001`, made by Chilpa's extract tool).
 //! A text that is in none shows in English in every language and is a text the extract tool has not seen.
 //! The tool finds only a literal right inside the call, so a text kept in a constant or passed on is not found; this
 //! test finds the same texts the same way.
@@ -118,7 +118,7 @@ fn every_text_of_ours_is_in_a_catalogue() {
     let mut known = BTreeSet::new();
     let base = chilpas_catalogue().expect("Chilpa's own catalogue (crates/chilpa-i18n/translations/en) is nowhere to be found");
     catalogue(&std::fs::read_to_string(base).unwrap(), "", &mut known);
-    let patch = std::fs::read_dir(top.join("patches")).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("0001-"));
+    let patch = std::fs::read_dir(top.join("../scripts/patches")).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("0001-"));
     // In Chilpa's own tree the entries are in the catalogue beside; here they are in the patch that adds them.
     if let Some(patch) = patch {
         catalogue(&std::fs::read_to_string(patch.path()).unwrap(), "+", &mut known);

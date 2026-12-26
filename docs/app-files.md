@@ -1,4 +1,4 @@
-# Which files of `chiltuipa/src/app/` each lane may touch
+# Which files of `crates/chiltuipa/src/app/` each lane may touch
 
 `app.rs` is split into `app/` (the largest file is 311 lines; `mod.rs` 239). After the split, features go into the file of their seam, so lanes stop editing the same lines. New behaviour of any size goes into a new file or crate with a one-line registration here; no file may pass 1500 lines.
 

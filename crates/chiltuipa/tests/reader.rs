@@ -1,5 +1,5 @@
 //! The screen reader mode (#99, #100, #102, #103): what stands on the screen for a screen reader after a key.
-//! What Orca then speaks is the bench's part (`tests/screen_reader`).
+//! What Orca then speaks is the bench's part (`tools/tests/screen_reader`).
 
 mod common;
 

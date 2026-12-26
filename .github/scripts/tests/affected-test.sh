@@ -17,19 +17,19 @@ check() {
 check "docs only skips"                  pull_request all false docs/guide.md changelog/1-a.md README.md
 check "not affected says so"             pull_request all false docs/guide.md
 grep -q "not affected" "$work/log" || { echo "FAIL: log has no 'not affected'"; failures=$((failures + 1)); }
-check "lower crate runs itself"          pull_request chilpa-media true chilpa-media/src/lib.rs
-check "lower crate runs the dependent"   pull_request chiltuipa true chilpa-media/src/lib.rs
-check "unrelated crate skips"            pull_request chilpa-remote false chilpa-media/src/lib.rs
-check "dependent change skips the lower" pull_request chilpa-media false chiltuipa/src/main.rs
-check "all variant runs on any crate"    pull_request all true chilpa-remote/src/lib.rs
+check "lower crate runs itself"          pull_request chilpa-media true crates/chilpa-media/src/lib.rs
+check "lower crate runs the dependent"   pull_request chiltuipa true crates/chilpa-media/src/lib.rs
+check "unrelated crate skips"            pull_request chilpa-remote false crates/chilpa-media/src/lib.rs
+check "dependent change skips the lower" pull_request chilpa-media false crates/chiltuipa/src/main.rs
+check "all variant runs on any crate"    pull_request all true crates/chilpa-remote/src/lib.rs
 check "lock file runs everything"        pull_request chilpa-remote true Cargo.lock
 check "root manifest runs everything"    pull_request chilpa-remote true Cargo.toml
 check "workflow runs everything"         pull_request chilpa-remote true .github/workflows/ci.yml
 check "script runs everything"           pull_request chilpa-remote true .github/scripts/affected.sh
-check "patches run everything"           pull_request chilpa-remote true patches/a.patch
+check "patches run everything"           pull_request chilpa-remote true scripts/patches/a.patch
 check "deny.toml runs everything"        pull_request chilpa-remote true deny.toml
-check "setup.sh runs everything"         pull_request chilpa-remote true setup.sh
-check "nested md in a crate is a crate"  pull_request chilpa-remote true chilpa-remote/README.md
+check "scripts/setup.sh runs everything"         pull_request chilpa-remote true scripts/setup.sh
+check "nested md in a crate is a crate"  pull_request chilpa-remote true crates/chilpa-remote/README.md
 check "push runs everything"             push chilpa-remote true docs/guide.md
 check "schedule runs everything"         schedule chilpa-remote true docs/guide.md
 check "empty file list runs everything"  pull_request chilpa-remote true ""

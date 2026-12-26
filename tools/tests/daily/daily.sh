@@ -1,7 +1,7 @@
 #!/bin/bash
 # The daily things in the real program, and a music server that goes away and comes back (#156, #10).
 #
-#   tests/daily/daily.sh -b /path/to/chiltuipa [-a /path/to/add_server] [-o OUTDIR] [-p A|B|C|D|E|ABCDE] [-m MUTANT]
+#   tools/tests/daily/daily.sh -b /path/to/chiltuipa [-a /path/to/add_server] [-o OUTDIR] [-p A|B|C|D|E|ABCDE] [-m MUTANT]
 #
 # -b  the program under test: a build, or the one installed by a package (/usr/bin/chiltuipa).
 # -a  `add_server` (cargo build --release -p chiltuipa --example add_server; a helper for part B, which wants the

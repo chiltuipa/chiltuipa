@@ -1,6 +1,6 @@
 #!/bin/bash
 # Music in the background (#38). Runs INSIDE the container, with a shell in the terminal:
-#   BENCH_CMD="bash --norc" BENCH_SCENARIOS=scenarios_background.sh tests/screen_reader/run.sh
+#   BENCH_CMD="bash --norc" BENCH_SCENARIOS=scenarios_background.sh tools/tests/screen_reader/run.sh
 # Scenarios, by name:
 #   B1 leave: `:detach` gives the terminal back; the shell prompt and the sentence that the music goes on are spoken.
 #   B2 come back: `chiltuipa` in the same terminal says that it is connected to the player, the first row is spoken,
@@ -39,7 +39,7 @@ cursor_on "the cursor is on the selected row" 'Morning Field|Stones'
 press colon; typeit "detach"; press Return; record ":detach leaves the music running"
 
 section "B3 a player that does not answer"
-note "see tests/daily/headless.sh section 11 (screen text); the spoken form is not run here"
+note "see tools/tests/daily/headless.sh section 11 (screen text); the spoken form is not run here"
 
 section "B4 the output went away"
 # PipeWire with the null sink "bench" (BENCH_PIPEWIRE=1, started by session.sh; a second sink "keep" stays as the default).

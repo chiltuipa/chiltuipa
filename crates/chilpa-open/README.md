@@ -12,4 +12,4 @@ touches no network.
 - **Limits:** a link is `https` only, with a host, no name or password, at most 2048 bytes; at most
   500 paths of at most 4096 bytes, with no control character (a line break would split a path in
   the text Chilpa takes).
-- **Tests:** `cargo test -p chilpa-open --locked`; fuzz: `cd chilpa-open/fuzz && cargo +nightly fuzz run open_text`.
+- **Tests:** `cargo test -p chilpa-open --locked`; fuzz: `cd crates/chilpa-open/fuzz && cargo +nightly fuzz run open_text`.

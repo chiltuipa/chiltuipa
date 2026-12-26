@@ -80,7 +80,7 @@ fn a_tick_while_reading_a_big_library_stays_short() {
             _ => 0,
         };
         println!("mix {want} on {rows} rows gave {got} songs");
-        // The generated library has 16 artists and 8 albums, so the caps on one artist and one album end a list at 24 songs, whatever length was asked; the 100,000 songs of many artists in chilpa-mix/tests/scale.rs give exactly 25, 50 and 100.
+        // The generated library has 16 artists and 8 albums, so the caps on one artist and one album end a list at 24 songs, whatever length was asked; the 100,000 songs of many artists in crates/chilpa-mix/tests/scale.rs give exactly 25, 50 and 100.
         assert!(got >= 20 && got <= want, "asked {want}, got {got}");
     }
 }

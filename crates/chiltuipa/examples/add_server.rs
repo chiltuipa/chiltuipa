@@ -1,5 +1,5 @@
 //! Adds an OpenSubsonic server to the profile in the environment and waits for
-//! its first sync, before the program starts. Used by the daily-things test (`tests/daily/daily.sh`, part B), not by the program.
+//! its first sync, before the program starts. Used by the daily-things test (`tools/tests/daily/daily.sh`, part B), not by the program.
 //!
 //! `add_server ADDRESS USER PASSWORD LABEL`
 use chilpa_api::Chilpa;

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test of testing-md-check.sh on small examples: it must pass when TESTING.md and the workflow
+# Test of testing-md-check.sh on small examples: it must pass when docs/testing.md and the workflow
 # files agree, and fail when a workflow is not named, when a name has no file, and when there is
 # nothing to check.
 set -uo pipefail
@@ -36,10 +36,10 @@ case_ "a bare file name in the text is not a naming" 1 'only a.yml is mentioned'
 case_ "no workflow files at all" 1 "$doc_ab"
 case_ "a name twice is fine" 0 "$doc_ab $doc_ab" a.yml b.yml
 
-bash "$check" "$tmp/missing.md" "$tmp/w" > "$tmp/out" 2>&1 && { echo "FAIL: missing TESTING.md passed"; fail=1; } || echo "ok:   missing TESTING.md"
+bash "$check" "$tmp/missing.md" "$tmp/w" > "$tmp/out" 2>&1 && { echo "FAIL: missing docs/testing.md passed"; fail=1; } || echo "ok:   missing docs/testing.md"
 
 # The real files of this repository agree, as the job runs it.
-if [ -f "$here/../../TESTING.md" ]; then
+if [ -f "$here/../../docs/testing.md" ]; then
     (cd "$here/../.." && bash "$check") > "$tmp/out" 2>&1 && echo "ok:   this repository" || { echo "FAIL: this repository"; cat "$tmp/out"; fail=1; }
 fi
 exit "$fail"

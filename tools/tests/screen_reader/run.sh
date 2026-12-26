@@ -1,6 +1,6 @@
 #!/bin/bash
 # Screen reader bench. Opt in: not part of cargo test.
-#   tests/screen_reader/run.sh            builds the image if missing, runs everything, prints the report path
+#   tools/tests/screen_reader/run.sh            builds the image if missing, runs everything, prints the report path
 # Needs podman (rootless is enough). The container has no network.
 # Environment: CHILTUIPA_BIN  path of a chiltuipa binary built for Fedora 45 (default: cargo build in the builder image)
 #              BENCH_ART      art mode the program starts with (default off; "auto" shows the cover mosaic)
@@ -12,7 +12,7 @@
 #              BENCH_KEEP=1   leave the container running for debugging
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../.." && pwd)
+root=$(cd "$here/../../.." && pwd)
 out=${BENCH_OUT:-$root/target/screen-reader}
 mkdir -p "$out"
 # The tag follows the Containerfile, so a host with an older image builds (or is sent) the new one.
@@ -20,7 +20,7 @@ image=chiltuipa-srbench:$(sha256sum "$here/Containerfile" | cut -c1-10)
 podman image exists "$image" || podman build -q -t "$image" -f "$here/Containerfile" "$here"
 bin=${CHILTUIPA_BIN:-}
 if [ -z "$bin" ]; then
-  podman image exists chiltuipa-builder || podman build -q -t chiltuipa-builder -f "$root/container/Containerfile" "$root/container"
+  podman image exists chiltuipa-builder || podman build -q -t chiltuipa-builder -f "$root/packaging/containers/ci.Containerfile" "$root/packaging/containers"
   podman run --rm -v "$root:/src:z" -v "$out/cargo:/target:z" -e CARGO_TARGET_DIR=/target -w /src chiltuipa-builder \
     cargo build --locked -p chiltuipa --bin chiltuipa --example library
   bin=$out/cargo/debug/chiltuipa

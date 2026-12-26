@@ -54,7 +54,7 @@ jobs:
           run=true
           if [ "$LANGUAGE" = rust ] && [ "$EVENT" = pull_request ]; then
             files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files" --jq '.[].filename') || files=""
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eq '\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain|^\.cargo/|^\.github/(workflows|codeql)/|^patches/|^deny\.toml$'; then
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eq '\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain|^\.cargo/|^\.github/(workflows|codeql)/|^scripts/patches/|^deny\.toml$'; then
               run=false
             fi
           fi

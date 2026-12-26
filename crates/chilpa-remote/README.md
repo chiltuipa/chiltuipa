@@ -25,7 +25,7 @@ terminal and no Chilpa; the Unix socket transport and the per-client writer thre
   an existing command: an older player would ignore it and do the wider thing. It is a NEW command (an older
   player answers `unsupported`, does nothing, and the window says so: "The player cannot do that yet"), or the
   command names the minor it needs and is refused below it. Tested by `a_command_from_the_future_does_nothing_and_is_answered_unsupported`
-  (`chilpa-tui-player/tests/host.rs`). The socket path and the lock file are fixed from the first release; the lock on
+  (`crates/chilpa-tui-player/tests/host.rs`). The socket path and the lock file are fixed from the first release; the lock on
   the library and the output does not depend on the protocol's version.
 - **Frozen from the first release:** the frame, `Hello`, `Welcome`, `Refused` and `Shutdown`, so
   that any version can end any other one. `Shutdown` is also accepted as the first message of a
@@ -38,7 +38,7 @@ terminal and no Chilpa; the Unix socket transport and the per-client writer thre
   tags), `tests/golden.rs` with the files in `tests/fixtures/v1`, and `tests/snapshot.rs` (50 000
   queue entries as a snapshot, with the time printed; run it with `--release -- --nocapture`).
 - **Fuzz:** `fuzz/` (own workspace): `remote_frame`, `remote_message`, `remote_cover` (and the ones named below), seeded from the
-  fixtures. `cd chilpa-remote/fuzz && cargo +nightly fuzz run remote_message`.
+  fixtures. `cd crates/chilpa-remote/fuzz && cargo +nightly fuzz run remote_message`.
 
 - **Transport (`unix`, Unix only):** `$XDG_RUNTIME_DIR/chiltuipa/<profile>/player.sock`. Directories
   0700, socket 0600, the peer's uid checked on every accept (`SO_PEERCRED`, `getpeereid`). A

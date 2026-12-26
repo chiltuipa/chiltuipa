@@ -1,6 +1,6 @@
 # Nothing a test or a bench runs may reach the internet, and none may reach Chilpa's own online services (#319):
 # every HTTPS request of a program that cargo starts goes to a proxy that is not there. The program itself also
-# keeps away from them (chiltuipa/src/services.rs). A test that wants a proxy sets its own. Loopback goes direct.
+# keeps away from them (crates/chiltuipa/src/services.rs). A test that wants a proxy sets its own. Loopback goes direct.
 # Cargo's own downloads do not read this table.
 [env]
 HTTPS_PROXY = "http://127.0.0.1:9"
