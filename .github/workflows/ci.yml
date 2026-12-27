@@ -97,6 +97,61 @@ jobs:
           if [ "$ALL" != true ]; then for c in $CRATES; do args+=(-p "$c"); done; fi
           cargo test --locked --no-fail-fast "${args[@]}"
 
+  # Build and unit-test -p chiltuipa the way the packages build it (packaging/build.sh): in Chilpa's
+  # tree at the pin with our crates put in by scripts/setup.sh, inside the AlmaLinux 9 image of the
+  # packages (old.Containerfile, which has the Opus library but not its development files). In this
+  # repository's workspace chilpa-api brings its default `bundled-opus` and Opus is always built from
+  # source; in Chilpa's it has no default features and only our crates' `bundled-opus` defaults turn it
+  # on. So a lost default fails here when chiltuipa is linked (no -lopus), not in a release (#237).
+  package-build:
+    name: package build (chiltuipa)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read  # list the files a pull request changes (affected.sh)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Does this job apply
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: .github/scripts/affected.sh --for chiltuipa
+      # The same steps as packaging/build.sh: a clone of Chilpa, then scripts/setup.sh checks out the
+      # pin, applies scripts/patches and copies our crates in.
+      - name: Chilpa's tree at the pin, with our crates in it
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          git clone --quiet https://github.com/vicrodh/chilpa.git "$RUNNER_TEMP/chilpa"
+          scripts/setup.sh "$RUNNER_TEMP/chilpa"
+      # No --build-arg: the packages are built with the Rust the Containerfile names.
+      - name: Build package container (old.Containerfile)
+        if: steps.scope.outputs.run == 'true'
+        run: docker build -t chiltuipa-old -f packaging/containers/old.Containerfile packaging/containers
+      # CARGO_PROFILE_DEV_DEBUG=none: Chilpa's tree builds with full debug information, which is more
+      # than the runner's disk holds (as in drop-in.yml). It does not change what is linked.
+      - name: Build and unit-test -p chiltuipa in the package container
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pkg-target" "$RUNNER_TEMP/pkg-cargo-registry" "$RUNNER_TEMP/pkg-cargo-git"
+          docker run --rm \
+            --security-opt no-new-privileges \
+            -v "$RUNNER_TEMP/chilpa:/src:ro" \
+            -v "$RUNNER_TEMP/pkg-target:/target" \
+            -v "$RUNNER_TEMP/pkg-cargo-registry:/opt/cargo/registry" \
+            -v "$RUNNER_TEMP/pkg-cargo-git:/opt/cargo/git" \
+            -e CARGO_TARGET_DIR=/target \
+            -e CARGO_INCREMENTAL=0 \
+            -e CARGO_PROFILE_DEV_DEBUG=none \
+            -e CARGO_TERM_COLOR=always \
+            -w /src \
+            chiltuipa-old \
+            sh -ec 'cargo build --locked -p chiltuipa && cargo test --locked -p chiltuipa --lib'
+
   msrv:
     name: minimum Rust version
     runs-on: ubuntu-24.04
