@@ -111,12 +111,64 @@ pub fn lastfm_words() -> String {
     chilpa_i18n::t("Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent.")
 }
 
-/// A facade for unit tests that writes to a file, never to a device. Here because only
-/// `app/playback.rs` may choose an output inside `app/`.
+/// An isolated profile directory held for the lifetime of a unit test.
+/// `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` take precedence in
+/// `chilpa-dirs`, `config`, `radio` and `discover` on Linux, macOS and Windows.
+/// Callers are serialized because environment variables are process-wide.
 #[cfg(test)]
-pub(crate) fn capture_facade() -> chilpa_api::Chilpa {
+pub(crate) struct TestProfile {
+    dir: std::path::PathBuf,
+    saved: [(&'static str, Option<std::ffi::OsString>); 3],
+    _turn: std::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(test)]
+impl TestProfile {
+    fn new() -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Mutex;
+        static TURN: Mutex<()> = Mutex::new(());
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("chiltuipa-capture-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vars = [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")];
+        let saved = vars.map(|(var, _)| (var, std::env::var_os(var)));
+        let profile = Self { dir, saved, _turn: turn };
+        for (var, folder) in vars {
+            let path = profile.dir.join(folder);
+            std::fs::create_dir_all(&path).unwrap();
+            std::env::set_var(var, path);
+        }
+        profile
+    }
+}
+
+#[cfg(test)]
+impl Drop for TestProfile {
+    fn drop(&mut self) {
+        // Chilpa writes kept settings from a thread of its own: let it finish
+        // before removing the folder or putting the old environment back.
+        chilpa_api::settle_preferences(std::time::Duration::from_secs(10));
+        let _ = std::fs::remove_dir_all(&self.dir);
+        for (var, old) in &mut self.saved {
+            match old.take() {
+                Some(value) => std::env::set_var(var, value),
+                None => std::env::remove_var(var),
+            }
+        }
+    }
+}
+
+/// A facade for unit tests with its own temporary profile that writes to a
+/// file, never to a device. Keep the returned guard alive until after the
+/// facade is dropped. Here because only `app/playback.rs` may choose an output
+/// inside `app/`.
+#[cfg(test)]
+pub(crate) fn capture_facade() -> (chilpa_api::Chilpa, TestProfile) {
+    let profile = TestProfile::new();
     let mut api = chilpa_api::Chilpa::with_listed(Vec::new(), Vec::new());
     api.use_output("file:capture", false);
-    api
+    (api, profile)
 }
 

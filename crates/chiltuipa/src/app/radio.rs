@@ -742,8 +742,8 @@ mod tests {
     use crate::station::ActiveRadio;
     use std::time::{Duration, Instant};
 
-    fn test_app() -> App {
-        let api = crate::services::capture_facade();
+    fn test_app() -> (crate::services::TestProfile, App) {
+        let (api, profile) = crate::services::capture_facade();
         let term = crate::term::Terminal {
             name: "test".into(),
             tmux: false,
@@ -752,12 +752,12 @@ mod tests {
             dark: true,
             art: crate::art::Kind::Off,
         };
-        App::new(api, term, false)
+        (profile, App::new(api, term, false))
     }
 
     #[test]
     fn reconnect_exhausts_after_three_retries_and_survives_connect_timeout() {
-        let mut app = test_app();
+        let (_profile, mut app) = test_app();
         let url = "https://retry.example/live".to_string();
         app.radio.active = Some(ActiveRadio {
             station: Station::new("Retry FM", &url, "", "").unwrap(),
@@ -817,7 +817,7 @@ mod tests {
 
     #[test]
     fn the_tries_start_again_only_after_some_seconds_of_sound() {
-        let mut app = test_app();
+        let (_profile, mut app) = test_app();
         app.radio_play_address("https://retry.example/live", Some("Retry FM".into())).unwrap();
         app.radio.resolving = false;
         app.radio.active.as_mut().unwrap().reconnect.attempts = 2;
@@ -832,7 +832,7 @@ mod tests {
 
     #[test]
     fn stale_resolve_reply_does_not_clear_newer_station_resolving() {
-        let mut app = test_app();
+        let (_profile, mut app) = test_app();
         app.radio_play_address("https://one.example/live", Some("One".into())).unwrap();
         app.radio_play_address("https://two.example/live", Some("Two".into())).unwrap();
 
@@ -851,7 +851,7 @@ mod tests {
 
     #[test]
     fn detach_hands_the_relay_over_so_it_outlives_the_window() {
-        let mut app = test_app();
+        let (_profile, mut app) = test_app();
         // A public address: nothing is asked of it until a client asks the relay.
         let url = "https://radio.example/live".to_string();
         let relay = radio::PlayRelay::start(&url, &url, false).unwrap();
@@ -865,7 +865,7 @@ mod tests {
 
     #[test]
     fn radio_paste_respects_utf8_byte_and_char_caps() {
-        let mut app = test_app();
+        let (_profile, mut app) = test_app();
         app.open_radio();
         app.radio_page.as_mut().unwrap().mode = RadioMode::AddUrl { text: String::new(), at: 0 };
         let emoji = "🦀".repeat(chilpa_open::MAX_LINK);
