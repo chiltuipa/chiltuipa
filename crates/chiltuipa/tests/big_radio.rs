@@ -218,7 +218,9 @@ fn kitty_big_radio_commands_are_whole_and_leave_no_cells_on_leave_or_resize() {
                     rest = &seq[end + 1..];
                 } else {
                     assert!(!c.is_control(), "stray control char {c:?}");
-                    if ratatui::text::Span::raw(c.to_string()).width() > 0 || c == PIECE {
+                    // A wide sign (the small radio in the player bar) covers two cells, as in a terminal.
+                    let wide = if c == PIECE { 1 } else { ratatui::text::Span::raw(c.to_string()).width() as u16 };
+                    for _ in 0..wide {
                         self.cells.insert(self.at, c);
                         self.at.1 += 1;
                     }
