@@ -142,8 +142,8 @@ jobs:
           codesign --display --verbose=4 "$f" 2>&1 | grep -E '^(Authority|CodeDirectory|Signature|TeamIdentifier|Timestamp)'
           # This machine has System Integrity Protection off, so it would not kill a program without it (#373).
           codesign --display --entitlements - --xml "$f" 2> /dev/null > "$RUNNER_TEMP/signed.plist"
-          [[ "$(plutil -extract com\\.apple\\.security\\.cs\\.allow-unsigned-executable-memory raw "$RUNNER_TEMP/signed.plist")" == true ]] \
-            || { echo "::error::the program lacks the entitlement that plugins need"; exit 1; }
+          diff <(plutil -convert xml1 -o - "$RUNNER_TEMP/entitlements.plist") <(plutil -convert xml1 -o - "$RUNNER_TEMP/signed.plist") \
+            || { echo "::error::the program is not signed with exactly packaging/macos/entitlements.plist, which plugins need"; exit 1; }
           "$f" --version
           if [[ "$SIGN" == true ]]; then
             for i in 1 2 3 4 5 6; do codesign --verify --strict --check-notarization -R='notarized' --verbose=2 "$f" && break; [[ $i == 6 ]] && exit 1; sleep 20; done
