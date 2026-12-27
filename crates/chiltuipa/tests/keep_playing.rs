@@ -1,6 +1,8 @@
 //! The start and the stop of the player from a window (`player/start.rs`), with real processes:
 //! folders of their own, the file output (no sound), no session bus. Players a test started are
 //! ended through their socket and, failing that, by the PID the kernel names for it.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

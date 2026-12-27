@@ -94,8 +94,10 @@ fn wide_and_long_lines_fit_the_screen() {
     wait(&mut app, "the last line is sung", |app| app.lyric_at == 3);
     let screen = settle(&mut app, 60, 20);
     assert!(screen.contains("> 00:09"), "{screen}");
+    // The page asks the real terminal how wide it is; a test on Windows has one, of any width.
+    let columns = if cfg!(windows) { crossterm::terminal::size().map_or(60, |(w, _)| usize::from(w)).max(60) } else { 60 };
     for (key, said) in &app.sheet.as_ref().unwrap().lines {
-        assert!(key.width() + said.width() <= 60, "{key} {said}");
+        assert!(key.width() + said.width() <= columns, "{key} {said}");
     }
     assert!(app.sheet.as_ref().unwrap().lines.iter().any(|(_, s)| s.contains('夜')));
 }

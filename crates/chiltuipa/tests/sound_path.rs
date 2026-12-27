@@ -39,7 +39,10 @@ fn room(name: &str) -> Room {
         std::env::set_var(var, dir.join(folder));
     }
     // The capture is written to the temporary folder.
-    std::env::set_var("TMPDIR", &dir);
+    // Windows has two names of its own for it.
+    for name in ["TMPDIR", "TMP", "TEMP"] {
+        std::env::set_var(name, &dir);
+    }
     std::env::set_var("CHILPA_DEV", "1");
     std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
     std::env::remove_var("CHILPA_CAPTURE_REALTIME");
@@ -277,6 +280,10 @@ fn dsf_reaches_the_file_output_as_announced_pcm() {
     let (b, _) = play(&room, &[noisy], false);
     assert_eq!(a.len(), first.len());
     assert!(a == b, "two conversions of the same DSD differ");
+    // For a comparison between machines: the same bits go in everywhere.
+    if let Some(keep) = std::env::var_os("CHILTUIPA_KEEP_SOUND") {
+        std::fs::write(keep, &a).unwrap();
+    }
     // A stream of random bits is not silence: a conversion that returned zeros would
     // pass the checks above; this one does not.
     let peak = a.chunks(width).skip(2 * 8_820).map(sample).map(i64::abs).max().unwrap();

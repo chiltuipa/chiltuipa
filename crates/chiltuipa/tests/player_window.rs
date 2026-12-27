@@ -2,6 +2,8 @@
 //! player sends is drawn without control characters. Real host and facade (temporary profile,
 //! generated WAV files, the file output: no sound), and a scripted player for what a real one
 //! does not send.
+#![cfg(unix)]
+
 
 mod common;
 
@@ -795,6 +797,7 @@ done
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
     fn a_record_a_source_found_opens_in_a_window_of_a_player_and_a_song_of_it_plays_or_says_why_not() {
         let _turn = common::turn();
         plugin();

@@ -8,7 +8,10 @@
 //! [`State::Lost`], never a panic. Dropping it closes the stream and joins both threads within a
 //! second without waiting for either.
 
+// Windows has no player process: only what a window needs to say that is compiled there.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 use std::collections::{HashSet, VecDeque};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -19,6 +22,7 @@ use chilpa_remote::convert::update_from_wire;
 use chilpa_remote::frame::{encode_frame, read_frame, MAX_FRAME, MAX_LIST, MAX_STRING};
 use chilpa_remote::mirror::Mirror;
 use chilpa_remote::state::{Mode, Model};
+#[cfg(unix)]
 use chilpa_remote::unix::{connect_retry, Policy, SocketPaths, TransportError};
 use chilpa_remote::{ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Topic};
 
@@ -87,6 +91,7 @@ pub enum Why {
     /// No socket, or one that nobody listens on.
     NoPlayer,
     /// The socket could not be used (not ours, wrong folder, path too long).
+    #[cfg(unix)]
     Transport(TransportError),
     /// The player turned this window away; it says which version and build it is.
     Refused { reason: RefuseReason, protocol: chilpa_remote::Version, build: String },
@@ -108,6 +113,7 @@ impl Why {
     pub fn text(&self) -> String {
         match self {
             Why::NoPlayer => chilpa_i18n::t("The player is not running"),
+            #[cfg(unix)]
             Why::Transport(_) => chilpa_i18n::t("The player's socket cannot be used"),
             Why::Refused { .. } => chilpa_i18n::t("The player does not accept this window"),
             Why::Shutdown { .. } => chilpa_i18n::t("The player has stopped"),
@@ -246,6 +252,7 @@ impl Shared {
 }
 
 /// The player, seen from a window.
+#[cfg(unix)]
 pub struct RemotePlayer {
     shared: Arc<Shared>,
     stream: UnixStream,
@@ -254,6 +261,7 @@ pub struct RemotePlayer {
     build: String,
 }
 
+#[cfg(unix)]
 impl RemotePlayer {
     /// Connects to the player of this profile, says `Hello` and takes the first complete snapshot,
     /// all within `wait`. The one call that may block.
@@ -473,6 +481,7 @@ impl RemotePlayer {
     }
 }
 
+#[cfg(unix)]
 impl Drop for RemotePlayer {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
@@ -490,11 +499,13 @@ impl Drop for RemotePlayer {
     }
 }
 
+#[cfg(unix)]
 fn send_now(stream: &mut UnixStream, msg: &Message) -> Result<(), Why> {
     chilpa_remote::write_frame(stream, msg).map_err(|_| Why::Closed)
 }
 
 /// The next message within the time left; a timeout is `Slow`, an end of the stream `Closed`.
+#[cfg(unix)]
 fn next(stream: &mut UnixStream, left: Duration, end: Instant) -> Result<Message, Why> {
     if Instant::now() >= end {
         return Err(Why::Slow);
@@ -509,6 +520,7 @@ fn next(stream: &mut UnixStream, left: Duration, end: Instant) -> Result<Message
     }
 }
 
+#[cfg(unix)]
 fn ask_snapshot(shared: &Shared) -> bool {
     let Ok(bytes) = encode_frame(&Message::Subscribe { topics: vec![Topic::Playback, Topic::Queue, Topic::Library] }) else {
         return false;
@@ -522,6 +534,7 @@ fn ask_snapshot(shared: &Shared) -> bool {
     true
 }
 
+#[cfg(unix)]
 fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<Shared>) {
     // True once a new snapshot is asked for and has not begun yet.
     let mut asked = false;
@@ -605,6 +618,7 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
 }
 
 /// Asks the player every 2 seconds and says when it has been silent for 5 seconds of the window's own time.
+#[cfg(unix)]
 fn ping_loop(shared: Arc<Shared>) {
     while !shared.stop.load(Ordering::Acquire) {
         std::thread::sleep(PINGER_STEP);
@@ -628,6 +642,7 @@ fn ping_loop(shared: Arc<Shared>) {
     }
 }
 
+#[cfg(unix)]
 fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
     use std::io::Write;
     loop {
@@ -650,6 +665,54 @@ fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
             let _ = stream.shutdown(std::net::Shutdown::Both);
             return;
         }
+    }
+}
+
+/// Where there is no player process (Windows), no window has one, and this cannot be made: it stands in the types of
+/// the window and says so by never existing.
+#[cfg(not(unix))]
+pub struct RemotePlayer(std::convert::Infallible);
+
+#[cfg(not(unix))]
+impl RemotePlayer {
+    pub fn build(&self) -> &str {
+        match self.0 {}
+    }
+    pub fn model(&self) -> Arc<Model> {
+        match self.0 {}
+    }
+    pub fn rev(&self) -> u64 {
+        match self.0 {}
+    }
+    pub fn position(&self) -> u64 {
+        match self.0 {}
+    }
+    pub fn silent(&self) -> bool {
+        match self.0 {}
+    }
+    pub fn state(&self) -> State {
+        match self.0 {}
+    }
+    pub fn waiting(&self) -> usize {
+        match self.0 {}
+    }
+    pub fn answers(&self) -> Vec<Failure> {
+        match self.0 {}
+    }
+    pub fn sentences(&self) -> Vec<String> {
+        match self.0 {}
+    }
+    pub fn send(&self, _: Cmd) -> Result<(), Refused> {
+        match self.0 {}
+    }
+    pub fn send_all(&self, _: Vec<Cmd>) -> Result<(), Refused> {
+        match self.0 {}
+    }
+    pub fn shutdown(&self, _: bool) {
+        match self.0 {}
+    }
+    pub fn play(&self, _: &[String], _: usize) -> Result<Played, Refused> {
+        match self.0 {}
     }
 }
 

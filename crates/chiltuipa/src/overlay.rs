@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::os::unix::fs::symlink;
+use crate::platform::{self, link_folder, private_dirs, private_file, unlink_folder};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -66,7 +66,7 @@ pub fn enter_waiting() -> Result<ProfileLock, String> {
 }
 
 fn enter_when(wait: bool) -> Result<ProfileLock, String> {
-    let (data, config) = (base("XDG_DATA_HOME", ".local/share").map_err(|e| e.to_string())?, base("XDG_CONFIG_HOME", ".config").map_err(|e| e.to_string())?);
+    let (data, config) = (base("XDG_DATA_HOME", platform::data_base).map_err(|e| e.to_string())?, base("XDG_CONFIG_HOME", platform::config_base).map_err(|e| e.to_string())?);
     let root = data.join("chiltuipa").join("profile");
     // The lock first: a second program on this profile must not touch it.
     let lock = if wait { lock_when_free(&root)? } else { lock_at(&root)? };
@@ -105,17 +105,14 @@ pub fn enter_window_once() -> Result<(), String> {
 /// `set_keep_queue(false)`, which would delete those files. The profile lock is the player's alone: not taken here.
 pub fn enter_window() -> Result<(), String> {
     let made = |e: io::Error| chilpa_i18n::t_args("chiltuipa: the window's settings could not be made: {}", &[&e.to_string()]);
-    let (data, config) = (base("XDG_DATA_HOME", ".local/share").map_err(made)?, base("XDG_CONFIG_HOME", ".config").map_err(made)?);
+    let (data, config) = (base("XDG_DATA_HOME", platform::data_base).map_err(made)?, base("XDG_CONFIG_HOME", platform::config_base).map_err(made)?);
     let player = data.join("chiltuipa").join("profile");
     let root = player.join("window");
     let own = root.join("config").join(NAME);
     private_dirs(&own).map_err(made)?;
     let guard = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("syncing")).map_err(made)?;
-    use std::os::fd::AsRawFd;
-    // SAFETY: flock on a file descriptor this process owns; it waits for another window that is syncing.
-    if unsafe { libc::flock(guard.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        return Err(made(io::Error::last_os_error()));
-    }
+    // The system's own lock on a file; it waits for another window that is syncing.
+    guard.lock().map_err(made)?;
     sync(&config.join(NAME), &own).map_err(made)?;
     settings(&player.join("config").join(NAME).join("settings.conf"), &own.join("settings.conf")).map_err(made)?;
     force_line(&own.join("settings.conf"), KEEP_QUEUE, "false").map_err(made)?;
@@ -139,13 +136,12 @@ pub fn leave_window(api: chilpa_api::Chilpa, code: i32) -> ! {
 /// Makes `key = value` the only line for that key in a settings file, written through a new file.
 fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     let old = std::fs::read_to_string(file).unwrap_or_default();
     let mut text: String = old.lines().filter(|l| !(l.contains('=') && key_of(l) == key)).map(|l| format!("{l}\n")).collect();
     text.push_str(&format!("{key} = {value}\n"));
     if text != old {
         let new = file.with_extension("conf.new");
-        let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new)?;
+        let mut out = private_file(&new)?;
         out.write_all(text.as_bytes())?;
         out.sync_all()?;
         std::fs::rename(new, file)?;
@@ -160,6 +156,7 @@ fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
 #[allow(dead_code)] // held for its Drop only
 pub struct ProfileLock(std::sync::Arc<std::fs::File>);
 
+#[cfg(unix)]
 impl chilpa_remote::unix::HoldsProfileLock for ProfileLock {}
 
 /// What a second chiltuipa on one profile is told; it says nothing of Chilpa or a window.
@@ -182,31 +179,22 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
     }
 }
 
-/// The lock on one profile folder: a flock, which needs no session bus and
+/// The lock on one profile folder: the system's own lock on a file (a flock on Unix), which needs no session bus and
 /// goes with the process, however it ends.
 pub fn lock_at(root: &Path) -> Result<ProfileLock, String> {
     private_dirs(root).map_err(|why| chilpa_i18n::t_args("chiltuipa: {} cannot be made: {}", &[&root.display().to_string(), &why.to_string()]))?;
     let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("running"))
         .map_err(|why| chilpa_i18n::t_args("chiltuipa: its lock cannot be opened: {}", &[&why.to_string()]))?;
-    use std::os::fd::AsRawFd;
-    // SAFETY: flock on a file descriptor this process owns.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+    if file.try_lock().is_err() {
         return Err(already_running());
     }
     Ok(ProfileLock(std::sync::Arc::new(file)))
 }
 
-/// Folders only the user can read, as the profile holds sign-in settings.
-fn private_dirs(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path)
-}
-
-fn base(variable: &str, under_home: &str) -> io::Result<PathBuf> {
+fn base(variable: &str, usual: fn() -> Option<PathBuf>) -> io::Result<PathBuf> {
     match std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute()) {
         Some(path) => Ok(path),
-        None => std::env::var_os("HOME").map(|home| PathBuf::from(home).join(under_home))
-            .ok_or_else(|| io::Error::other("neither the XDG folder nor HOME is set")),
+        None => usual().ok_or_else(|| io::Error::other("neither the XDG folder nor HOME is set")),
     }
 }
 
@@ -223,12 +211,12 @@ pub fn sync(real: &Path, own: &Path) -> io::Result<()> {
             match std::fs::symlink_metadata(&here) {
                 Ok(meta) if meta.file_type().is_symlink() => {
                     if std::fs::read_link(&here)? != target {
-                        std::fs::remove_file(&here)?;
-                        symlink(&target, &here)?;
+                        unlink_folder(&here)?;
+                        link_folder(&target, &here)?;
                     }
                 }
                 Ok(_) => eprintln!("chiltuipa: {} exists in both profiles and is not shared", here.display()),
-                Err(_) => symlink(&target, &here)?,
+                Err(_) => link_folder(&target, &here)?,
             }
         }
     }
@@ -260,7 +248,6 @@ fn own_setting(key: &str) -> bool {
 /// one here (see `FOLLOWED_SETTING`).
 fn settings(real: &Path, own: &Path) -> io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
     let (theirs, ours) = (read(real), read(own));
     let mine: BTreeMap<&str, &str> = ours.lines().filter(|l| l.contains('=') && own_setting(key_of(l))).map(|l| (key_of(l), l)).collect();
@@ -318,7 +305,7 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
     if text != ours {
         // Written through a new file, as Chilpa writes its own, for the user alone.
         let new = own.with_extension("conf.new");
-        let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new)?;
+        let mut file = private_file(&new)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         std::fs::rename(new, own)?;
@@ -361,6 +348,7 @@ mod tests {
         assert!(root.join("own/chilpa").is_dir());
     }
 
+    #[cfg(unix)]
     #[test]
     fn comments_stay_the_file_is_private_and_the_profile_folders_are_closed_to_others() {
         use std::os::unix::fs::PermissionsExt;
@@ -513,7 +501,7 @@ pub fn stored_schema(library: &Path) -> Option<u32> {
 
 /// Chilpa's library file, when one exists in the data folder already.
 pub fn existing_library() -> Option<PathBuf> {
-    let file = base("XDG_DATA_HOME", ".local/share").ok()?.join(NAME).join("library.db");
+    let file = base("XDG_DATA_HOME", platform::data_base).ok()?.join(NAME).join("library.db");
     file.is_file().then_some(file)
 }
 
@@ -569,11 +557,8 @@ pub fn before_upgrade(library: &std::path::Path) -> std::path::PathBuf {
 /// Whether a desktop Chilpa of this user is running here (by the name of its
 /// process). One in another sandbox is not seen.
 pub fn chilpa_running() -> bool {
-    let Ok(dir) = std::fs::read_dir("/proc") else { return false };
-    dir.flatten().any(|e| {
-        e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())
-            && std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| matches!(c.trim(), "chilpa-qt" | "chilpa"))
-    })
+    // Unknown counts as running: this is asked before the library is upgraded.
+    platform::programs().is_none_or(|names| names.iter().any(|name| matches!(name.to_lowercase().as_str(), "chilpa-qt" | "chilpa")))
 }
 
 #[cfg(test)]

@@ -87,6 +87,16 @@ fn the_words_become_one_line_one_smart_playlist_and_music_that_plays() {
 }
 
 #[test]
+fn the_initial_theme_line_stays_while_the_first_song_starts_even_if_swarm_refills_empty() {
+    let _turn = turn_with(music);
+    let mut app = app(true, false);
+    press(&mut app, ":play hip hop christmas\n");
+    wait(&mut app, "it plays", |app| app.now.playing);
+    wait(&mut app, "the swarm refills", |app| app.swarm_draws() >= 2);
+    assert!(app.notice.starts_with("Hip-Hop + \"christmas\": 3 songs, then a Song Swarm from \""), "{}", app.notice);
+}
+
+#[test]
 fn every_spelling_of_a_genre_is_the_same_music() {
     let _turn = turn_with(music);
     let mut app = app(true, false);
@@ -186,6 +196,7 @@ fn files_named_like_options_stay_files_and_wrong_use_is_refused_before_anything_
 
 /// The program in a pseudo-terminal, as the listener meets it (screens print with `--nocapture`).
 #[test]
+#[cfg_attr(windows, ignore = "needs tmux")]
 fn in_the_program_the_words_play_the_question_waits_and_nothing_that_fits_ends_with_an_error_code() {
     use std::process::Command;
     use std::time::{Duration, Instant};

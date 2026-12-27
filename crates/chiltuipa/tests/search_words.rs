@@ -4,6 +4,8 @@
 //! behaves as the real ones do: it finds the song only for the right spelling, it answers with records by
 //! cover bands before the songs, it knows no "song" or "artist" in a title, and the words of a keyword it
 //! was sent come back as nothing.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

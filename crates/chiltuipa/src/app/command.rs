@@ -247,6 +247,10 @@ impl App {
                     self.quit = true;
                     self.window_only = true;
                 } else {
+                    // Where music cannot play on without a window, the window says so and stays as it is.
+                    if !crate::player::AVAILABLE {
+                        return Some(Err(crate::player::unavailable()));
+                    }
                     self.ban_leaving();
                     self.detach = true;
                 }
@@ -345,11 +349,11 @@ impl App {
             return Err("add needs a folder, for example :add ~/Music".into());
         }
         let typed = typed.trim_matches(['"', '\'']);
-        let path = match (typed.strip_prefix("~/"), std::env::var_os("HOME")) {
-            (Some(rest), Some(home)) => std::path::PathBuf::from(home).join(rest),
+        let path = match (typed.strip_prefix("~/").or_else(|| typed.strip_prefix("~\\").filter(|_| cfg!(windows))), crate::platform::home()) {
+            (Some(rest), Some(home)) => home.join(rest),
             _ => std::path::PathBuf::from(typed),
         };
-        let path = path.canonicalize().map_err(|why| folder_sentence(typed, &why))?;
+        let path = crate::platform::real_path(&path).map_err(|why| folder_sentence(typed, &why))?;
         if !path.is_dir() {
             return Err(format!("{} is not a folder", path.display()));
         }
@@ -385,7 +389,7 @@ mod said {
     fn a_folder_that_cannot_be_opened_is_told_in_words() {
         assert_eq!(folder_sentence("/nonexistent", &Error::from(ErrorKind::NotFound)), "/nonexistent does not exist");
         assert_eq!(folder_sentence("/root", &Error::from(ErrorKind::PermissionDenied)), "/root cannot be opened: permission denied");
-        assert_eq!(folder_sentence("/x", &Error::from_raw_os_error(5)), "/x cannot be opened");
+        assert_eq!(folder_sentence("/x", &Error::from_raw_os_error(if cfg!(windows) { 1117 } else { 5 })), "/x cannot be opened");
         for kind in [ErrorKind::NotFound, ErrorKind::PermissionDenied, ErrorKind::Other] {
             assert!(!folder_sentence("/x", &Error::from(kind)).contains("os error"));
         }

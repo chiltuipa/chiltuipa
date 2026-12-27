@@ -83,6 +83,7 @@ pub struct Theme {
     deck: Deck,
     given: HashSet<String>,
     started: bool,
+    started_at: Option<std::time::Instant>,
     stale: bool,
     /// The rules match more songs than were read.
     large: bool,
@@ -121,6 +122,7 @@ impl Theme {
             deck: Deck::new(1, Vec::new()),
             given: HashSet::new(),
             started: false,
+            started_at: None,
             stale: false,
             large: false,
             first: None,
@@ -365,6 +367,7 @@ fn theme_from(api: &mut Chilpa, reader: &Reader, made: Made) -> Outcome {
         deck,
         given: HashSet::new(),
         started: false,
+        started_at: None,
         stale: false,
         large: all > songs_read,
         first,
@@ -649,6 +652,9 @@ impl App {
         }
         if !theme.started {
             theme.started = theme.given.contains(&self.now.path);
+            if theme.started {
+                theme.started_at = Some(std::time::Instant::now());
+            }
             return false;
         }
         // Another song, or nothing left to play: the endless play is over.
@@ -752,7 +758,9 @@ impl App {
                     swarm.recent.remove(at);
                 }
             }
-            if self.play.asking.is_none() {
+            let keep_theme_line = self.notice == theme.line
+                && theme.started_at.is_none_or(|t| t.elapsed() < std::time::Duration::from_secs(5));
+            if self.play.asking.is_none() && !keep_theme_line {
                 self.notice = self.api.t("No new songs fit: the songs come round again");
             }
         }

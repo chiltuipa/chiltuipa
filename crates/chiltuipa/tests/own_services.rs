@@ -4,6 +4,8 @@
 //! connect and refuses. So the test sees each request to the two hosts, and none reaches the internet. It looks at
 //! the window with a song that has no lyrics playing, the lyrics page, the information page and an artist page; at
 //! a background player started as the real program starts it; and at a one-shot command.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

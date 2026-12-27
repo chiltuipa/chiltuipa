@@ -346,6 +346,7 @@ fn keep_similar(root: &std::path::Path, artist: &str, names: &[&str]) {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
 fn similar_artists_that_chilpa_keeps_come_first_without_asking_anybody() {
     let root = turn_with(common::styles);
     // Folk and techno: nothing in the tags would bring them to a jazz song.

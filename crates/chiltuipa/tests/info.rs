@@ -129,7 +129,7 @@ fn a_file_that_is_gone_is_said_and_the_page_still_opens() {
     wait(&mut app, "the File row of Lark", |app| lines(app).iter().any(|(k, _)| k.trim() == "File"));
     let file_row = lines(&app).into_iter().find(|(k, _)| k.trim() == "File").expect("a File row");
     // The note comes first, so a long path cannot cut it off.
-    assert!(file_row.1.starts_with("Not found on disk: /"), "{file_row:?}");
+    assert!(file_row.1.starts_with("Not found on disk: "), "{file_row:?}");
 }
 
 #[test]

@@ -40,6 +40,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Signs for the pages ([#333](https://github.com/chiltuipa/chiltuipa/issues/333))
 - [ ] A beta stream: a build of `main` each night, Fedora first ([#359](https://github.com/chiltuipa/chiltuipa/issues/359))
 - [ ] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344))
+- [ ] Every theme of Chilpa, a list to choose from, and Turbo, a look after the blue DOS programs of 1992 ([#25](https://github.com/chiltuipa/chiltuipa/issues/25))
 
 ## Then: 0.4.5, covers and slow servers
 
@@ -51,6 +52,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310))
 - [ ] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248))
 - [ ] Fast with large libraries ([#28](https://github.com/chiltuipa/chiltuipa/issues/28))
+- [ ] Play to a TV or a speaker in the network: `:cast` ([#335](https://github.com/chiltuipa/chiltuipa/issues/335))
 
 ## 0.5.0, the player everywhere
 
@@ -59,7 +61,6 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Control from the shell and a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232))
 - [ ] Mouse: menu at the pointer, copying, the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302))
 - [ ] Chiltuipa and Chilpa on one computer, own setup or shared ([#9](https://github.com/chiltuipa/chiltuipa/issues/9))
-- [ ] Play to a TV or a speaker in the network: `:cast` ([#335](https://github.com/chiltuipa/chiltuipa/issues/335))
 - [ ] A short animation at the first start of a new version, a new one for every larger release ([#306](https://github.com/chiltuipa/chiltuipa/issues/306))
 - [ ] Usable for everybody: the rest of the screen reader mode ([#26](https://github.com/chiltuipa/chiltuipa/issues/26))
 - [ ] A tag builds, proves and publishes all packages ([#214](https://github.com/chiltuipa/chiltuipa/issues/214))
@@ -100,7 +101,6 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Blocking of songs and versions ([#215](https://github.com/chiltuipa/chiltuipa/issues/215))
 - [ ] Hand files and links to a chiltuipa that is already running ([#23](https://github.com/chiltuipa/chiltuipa/issues/23))
 - [ ] A small view of the player ([#24](https://github.com/chiltuipa/chiltuipa/issues/24))
-- [ ] Your own themes, and Chilpa's colours ([#25](https://github.com/chiltuipa/chiltuipa/issues/25))
 - [ ] Other languages ([#27](https://github.com/chiltuipa/chiltuipa/issues/27))
 - [ ] Linux on ARM, a package source for Debian and Ubuntu ([#29](https://github.com/chiltuipa/chiltuipa/issues/29))
 - [ ] A picture of the music, bars and waves ([#234](https://github.com/chiltuipa/chiltuipa/issues/234))

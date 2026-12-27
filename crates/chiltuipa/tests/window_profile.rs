@@ -31,7 +31,7 @@ fn a_window_opened_browsed_searched_and_closed_leaves_the_players_files_byte_ide
 
     chiltuipa::overlay::enter_window().unwrap();
     let window = Path::new(&std::env::var_os("XDG_CONFIG_HOME").unwrap()).join("chilpa/settings.conf");
-    assert!(window.to_string_lossy().contains("profile/window/config"), "the window's settings are not in its own profile: {window:?}");
+    assert!(window.to_string_lossy().replace('\\', "/").contains("profile/window/config"), "the window's settings are not in its own profile: {window:?}");
     let text = std::fs::read_to_string(&window).unwrap();
     assert_eq!(text.lines().filter(|l| l.starts_with("playback.keepQueue")).collect::<Vec<_>>(), ["playback.keepQueue = false"], "{text}");
     assert!(text.contains("language = en"), "the player's settings come along");

@@ -2,7 +2,8 @@
 //! never by following a link somebody else planted.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::io::{Error, ErrorKind, Result};
+use std::path::{Path, PathBuf};
 
 /// The log's place for one user: the state folder, else the runtime folder.
 /// None when neither is known; the program then does not log, and does not
@@ -15,12 +16,30 @@ pub fn default_path(state: Option<OsString>, home: Option<OsString>, runtime: Op
 
 /// The log's place from the environment.
 pub fn default_from_env() -> Option<PathBuf> {
+    if std::env::var_os("XDG_STATE_HOME").is_none() {
+        if let Some(file) = crate::platform::log_file() {
+            return Some(file);
+        }
+    }
     default_path(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"), std::env::var_os("XDG_RUNTIME_DIR"))
 }
 
-/// Only where there are links and owners to check; elsewhere nothing is logged (main.rs).
+/// The log with a folder of its own is in the default place, which is absolute. A relative one would
+/// be under the folder the program was started from, which other people may be able to write to.
+pub(crate) fn absolute_if_own(path: &Path, own_folder: bool) -> Result<()> {
+    if own_folder && !path.is_absolute() {
+        return Err(Error::new(ErrorKind::InvalidInput, "the path of the default log is not absolute"));
+    }
+    Ok(())
+}
+
+/// Opens the log for appending: a regular file of this user, private to this user, and with
+/// `own_folder` (the default place) in a folder that is too. Links, pipes and devices are refused.
+/// Windows says these things in its own way (platform/windows.rs).
 #[cfg(unix)]
 pub use unix::open;
+#[cfg(windows)]
+pub use crate::platform::open_log as open;
 
 #[cfg(unix)]
 mod unix {
@@ -44,6 +63,7 @@ mod unix {
     /// last component of the path is protected; the folders on the way are the
     /// user's choice.
     pub fn open(path: &Path, own_folder: bool) -> Result<File> {
+        super::absolute_if_own(path, own_folder)?;
         // SAFETY: no arguments, cannot fail.
         let me = unsafe { libc::geteuid() };
         let folder = path.parent().filter(|folder| !folder.as_os_str().is_empty());
@@ -111,7 +131,7 @@ mod unix {
 
         #[test]
         fn a_file_of_another_owner_is_refused_and_a_pipe_too() {
-            let file = File::open("/proc/self/exe").unwrap();
+            let file = File::open(std::env::current_exe().unwrap()).unwrap();
             let owner = file.metadata().unwrap().uid();
             assert!(check(&file, owner).is_ok());
             assert!(check(&file, owner.wrapping_add(1)).unwrap_err().to_string().contains("somebody else"));
@@ -129,6 +149,7 @@ mod tests {
         Some(text.into())
     }
 
+    #[cfg(unix)]
     #[test]
     fn it_prefers_the_state_folder_then_home_then_the_runtime_folder() {
         assert_eq!(default_path(os("/s"), os("/h"), os("/r")), Some("/s/chiltuipa/chiltuipa.log".into()));

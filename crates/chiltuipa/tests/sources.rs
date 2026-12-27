@@ -1,5 +1,8 @@
 //! A source that speaks the native protocol plays through the rows the
 //! window of Chilpa reads, and the plugin is asked to resolve the song.
+// The fixture is a shell script. The sandbox on macOS lets a plugin start its own program and no other,
+// so a script cannot be a plugin there.
+#![cfg(target_os = "linux")]
 
 mod common;
 

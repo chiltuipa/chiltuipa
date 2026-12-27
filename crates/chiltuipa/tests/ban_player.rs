@@ -4,6 +4,8 @@
 //! The player here is a real host with a real facade (temporary profile, generated songs, the file output); the window
 //! is a client of it. A song that is banned must not be in the player's queue after the window has done what it does
 //! (a start, a ban while songs wait, leaving), and what plays is never one of them.
+#![cfg(unix)]
+
 
 mod common;
 

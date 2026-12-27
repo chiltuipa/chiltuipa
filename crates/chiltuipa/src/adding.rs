@@ -11,7 +11,7 @@ pub fn next(api: &mut Chilpa, adding: &mut VecDeque<PathBuf>) -> bool {
         return false;
     }
     let Some(folder) = adding.pop_front() else { return false };
-    let folder = folder.canonicalize().unwrap_or(folder);
+    let folder = crate::platform::real_path(&folder).unwrap_or(folder);
     if !api.start_scan(&folder) {
         eprintln!("chiltuipa: {} was not added: {}", folder.display(), api.now_playing().error);
     }

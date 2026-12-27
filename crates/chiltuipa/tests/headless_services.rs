@@ -1,4 +1,6 @@
 //! Songs of services in a window of a background player (#292).
+#![cfg(unix)]
+
 
 mod common;
 
@@ -225,6 +227,7 @@ fn onto(app: &mut App, title: &str) {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_song_of_a_service_found_in_the_search_plays_in_the_player_with_its_title() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -240,6 +243,7 @@ fn a_song_of_a_service_found_in_the_search_plays_in_the_player_with_its_title() 
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_record_of_a_service_plays_from_its_page_and_the_list_follows() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -259,6 +263,7 @@ fn a_record_of_a_service_plays_from_its_page_and_the_list_follows() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_song_of_a_records_page_is_queued_in_the_player_with_its_title() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -275,6 +280,7 @@ fn card(id: &str, collection: bool) -> FoundCard {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_station_of_a_service_without_a_length_plays_with_its_title() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -288,6 +294,7 @@ fn a_station_of_a_service_without_a_length_plays_with_its_title() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_record_sent_to_the_player_plays_its_songs_and_what_is_not_allowed_is_refused() {
     let _turn = common::turn();
     let Some((_rig, app, watcher)) = searched(false) else { return };
@@ -371,6 +378,7 @@ fn banned() -> Option<(Rig, App, RemotePlayer)> {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_banned_song_of_a_service_is_not_started_by_enter_and_what_plays_goes_on() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };
@@ -381,6 +389,7 @@ fn a_banned_song_of_a_service_is_not_started_by_enter_and_what_plays_goes_on() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_banned_song_of_a_service_is_not_queued() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };
@@ -390,6 +399,7 @@ fn a_banned_song_of_a_service_is_not_queued() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_banned_song_of_a_service_is_not_put_next() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };
@@ -399,6 +409,7 @@ fn a_banned_song_of_a_service_is_not_put_next() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_record_of_a_banned_artist_goes_over_its_page_and_no_song_of_it_plays() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };

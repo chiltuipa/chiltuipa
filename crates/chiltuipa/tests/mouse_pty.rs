@@ -1,6 +1,7 @@
 //! The program in a pseudo-terminal, which tmux is: real SGR mouse reports go in as bytes, the
 //! screen and the terminal's own mouse mode come out. tmux reports the mouse modes of the pane
 //! (`mouse_any_flag` and the others), so "the terminal is put back" is read from the terminal.
+#![cfg(unix)]
 
 mod common;
 
