@@ -41,7 +41,7 @@ If music plays in the background while you update, that player keeps the old ver
 
 `dnf copr enable` asks you to confirm, because COPR is not part of Fedora. The packages are signed: the repository file sets `gpgcheck=1` with the key of the COPR project, and dnf may ask you to confirm that key at the first install.
 
-The other systems download the file of their system, see the [install page](install.md).
+macOS installs with Homebrew, `brew install chiltuipa/tap/chiltuipa`, or from the signed archive. The other systems download the file of their system, see the [install page](install.md).
 
 If you do have desktop Chilpa and you installed chiltuipa from the rpm, deb or archive, both use the same setup: library, plugins, music servers and stored passwords; the tab and key settings are each program's own. Both can run at the same time (see [running next to desktop Chilpa](#running-next-to-desktop-chilpa)).
 
@@ -587,8 +587,10 @@ Remove the program:
     sudo dnf remove chiltuipa
     sudo apt remove chiltuipa
     flatpak uninstall --user io.github.chiltuipa.Chiltuipa
+    brew uninstall chiltuipa
+    sudo rm /usr/local/bin/chiltuipa
 
-(each for its own system). Removing the package leaves your setup in place; I checked this with the rpm. To remove the setup too, close everything and run:
+(each for its own system; the last one is for macOS without Homebrew). Removing the package leaves your setup in place; I checked this with the rpm. To remove the setup too, close everything and run:
 
     rm -r ~/.config/chilpa ~/.config/chiltuipa ~/.local/share/chilpa ~/.cache/chilpa ~/.local/state/chiltuipa
 
