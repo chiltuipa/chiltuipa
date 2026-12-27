@@ -115,10 +115,12 @@ native pacman '^chiltuipa-bin-.*-x86_64\.pkg\.tar\.zst$' 'sudo pacman -U ./%s'
 endblock
 
 block macos "macOS"
-printf '<p>macOS 15 or newer on Apple silicon. Signed and notarised by Apple. With <a href="https://brew.sh">Homebrew</a>, in Terminal:</p>\n'
-printf 'brew install chiltuipa/tap/chiltuipa\n' | code
-printf '<p>Without Homebrew:</p>\n'
+printf '<p>macOS 15 or newer on Apple silicon. Signed and notarised by Apple.</p>\n'
 if asset macos '^chiltuipa-.*-macos-arm64\.tar\.gz$'; then
+    # The tap's formula is made from this same file, so without it there is nothing to offer from Homebrew either.
+    printf '<p>With <a href="https://brew.sh">Homebrew</a>, in Terminal:</p>\n'
+    printf 'brew install chiltuipa/tap/chiltuipa\n' | code
+    printf '<p>Without Homebrew:</p>\n'
     { printf 'curl -fLO %s\necho "%s  %s" | shasum -a 256 -c -\ntar -xzf %s\nsudo mkdir -p /usr/local/bin\nsudo install -m 755 chiltuipa/chiltuipa /usr/local/bin/chiltuipa\n' "$a_url" "$a_sha" "$a_name" "$a_name"; } | code; fileinfo
 else gone "macOS"; fi
 endblock
