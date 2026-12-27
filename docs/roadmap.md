@@ -29,7 +29,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 - [x] macOS: plugins no longer end the program (part of [#373](https://github.com/chiltuipa/chiltuipa/issues/373)) (since 0.4.4)
 - [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.4)
-- [ ] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187)) · small
+- [x] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187)) (since 0.4.4)
 - [ ] Radio: volume keys on its page, a search that ignores capitals, the immersive view with a big radio and a change of station ([#362](https://github.com/chiltuipa/chiltuipa/issues/362)) · medium
 - [ ] Radio: more stations play (HLS, such as KBS and Voice of Korea), and what cannot be played is not shown ([#372](https://github.com/chiltuipa/chiltuipa/issues/372)) · medium
 - [ ] The keys that work everywhere work on every page ([#377](https://github.com/chiltuipa/chiltuipa/issues/377)) · small

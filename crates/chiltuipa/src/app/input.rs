@@ -98,7 +98,11 @@ impl App {
             }
         }
         self.chord = pressed == Pressed::Taken;
+        let follow_key = self.lyrics_paused() && !chord && self.menu.is_none() && event.code == KeyCode::Char('f') && plain && !self.bound_by_hand('f');
         match pressed {
+            Pressed::Run("list.favorite") if follow_key => {
+                let _ = self.lyrics_follow();
+            }
             Pressed::Run(action) if !chord && self.shelf_action(action) => {}
             Pressed::Run(action) => {
                 self.notice.clear();
@@ -107,6 +111,9 @@ impl App {
                 }
             }
             Pressed::Taken => {}
+            Pressed::Pass if follow_key => {
+                let _ = self.lyrics_follow();
+            }
             Pressed::Pass if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL => {
                 // The key itself is nobody's: a second one within two
                 // seconds leaves, as in any program that takes it.
@@ -193,7 +200,7 @@ impl App {
     }
 
     /// Whether the listener gave this letter to an action in the keymap editor.
-    fn bound_by_hand(&self, letter: char) -> bool {
+    pub(super) fn bound_by_hand(&self, letter: char) -> bool {
         let own = self.api.preference("ui.keys.own").and_then(|text| serde_json::from_str::<std::collections::HashMap<String, Value>>(&text).ok()).unwrap_or_default();
         own.values().any(|key| key.as_str() == Some(letter.to_string().as_str()))
     }
