@@ -56,8 +56,10 @@ fn install() {
     let root = chilpa_api::Chilpa::plugins_dir();
     for id in ["app.example.first", "app.example.second"] {
         std::fs::create_dir_all(root.join(id)).unwrap();
-        let manifest = format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}}]}}"#);
+        let manifest = format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0","api_version":1,"kind":"source","capabilities":[{{"type":"register_source"}}]}}"#);
         std::fs::write(root.join(id).join("manifest.json"), manifest).unwrap();
+        // WebAssembly, so that every system can ask for it: a program as a plugin is refused by some.
+        std::fs::write(root.join(id).join("plugin.wasm"), b"\0asm\x01\0\0\0").unwrap();
     }
 }
 

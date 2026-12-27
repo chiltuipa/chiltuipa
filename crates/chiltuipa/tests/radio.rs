@@ -875,9 +875,10 @@ fn dead_address() -> String {
 }
 
 /// The saved queue of the program.
+/// The saved queue as Chilpa wrote it, with the paths of Windows as they are and not as JSON writes them.
 fn saved_queue() -> String {
     let data = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("chilpa");
-    ["listenlist.json", "queue.json"].iter().map(|name| std::fs::read_to_string(data.join(name)).unwrap_or_default()).collect()
+    ["listenlist.json", "queue.json"].iter().map(|name| std::fs::read_to_string(data.join(name)).unwrap_or_default().replace(r"\\", r"\")).collect()
 }
 
 #[test]

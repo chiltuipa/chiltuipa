@@ -188,7 +188,7 @@ impl App {
 
     fn plugins_handle(&mut self, page: &mut Model, request: Request) {
         // Chilpa drops a command that comes while another one runs, so what must not get lost waits for its turn.
-        if (self.plugins_catalog.waiting.is_some() && holds_for_catalog(&request)) || (page.busy() && one_at_a_time(&request)) {
+        if (self.plugins_catalog.waiting.is_some() && holds_for_catalog(&request)) || ((page.busy() || !self.plugins_catalog.held.is_empty()) && one_at_a_time(&request)) {
             if let Request::InstallLocal { path, permission_revision: None } = &request {
                 if file_url_of(path).is_none() {
                     page.notice = chilpa_i18n::t("Choose a local ZIP file.");
@@ -600,9 +600,11 @@ impl App {
             return;
         };
         // One at a time: Chilpa is busy with it from now on and would drop the next one.
-        let request = self.plugins_catalog.held.remove(0);
-        page.set_held(self.plugins_catalog.held.iter().any(page_waits_for));
+        let mut rest = std::mem::take(&mut self.plugins_catalog.held);
+        let request = rest.remove(0);
+        page.set_held(rest.iter().any(page_waits_for));
         self.plugins_handle(&mut page, request);
+        self.plugins_catalog.held = rest;
         self.plugins = Some(page);
     }
 }

@@ -337,7 +337,8 @@ fn zip_install_warns_and_shows_permissions() {
         screen.contains("ZIP") && screen.contains("trust"),
         "missing ZIP warning: {screen}"
     );
-    type_in(&mut app, "file://example.invalid/plugin.zip");
+    // On Windows a name of another machine is a share there, so a path that is no address at all stands for it.
+    type_in(&mut app, if cfg!(windows) { "file://" } else { "file://example.invalid/plugin.zip" });
     press(&mut app, KeyCode::Enter);
     let bad = settle(&mut app, 100, 30);
     assert!(

@@ -31,7 +31,7 @@ fn empty_profile() -> (std::sync::MutexGuard<'static, ()>, PathBuf, App) {
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let root = std::env::temp_dir().join(format!("chiltuipa-test-{}-empty", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("TMPDIR", "tmp")] {
+    for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("TMPDIR", "tmp"), ("TMP", "tmp"), ("TEMP", "tmp")] {
         std::env::set_var(name, root.join(folder));
         std::fs::create_dir_all(root.join(folder)).unwrap();
     }
@@ -81,6 +81,7 @@ fn wait_capture(app: &mut App, root: &Path) {
     assert!(std::fs::metadata(&capture).map(|m| m.len()).unwrap_or(0) > 0, "nothing was written to the capture file");
 }
 
+#[cfg(target_os = "linux")] // only the plugin plays from it
 /// Serves one file over HTTP, with the ranges a player asks for.
 fn serve(file: PathBuf) -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -95,6 +96,7 @@ fn serve(file: PathBuf) -> String {
     url
 }
 
+#[cfg(target_os = "linux")]
 fn answer_file(stream: std::net::TcpStream, body: &[u8]) {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let (mut head, mut range) = (String::new(), None);
@@ -176,6 +178,7 @@ fn answer_subsonic(stream: std::net::TcpStream, wav: &[u8]) {
     let _ = stream.write_all(reply.as_bytes());
 }
 
+#[cfg(target_os = "linux")]
 const PLUGIN: &str = "com.test.search";
 
 #[cfg(target_os = "linux")] // a program as a plugin runs only on Linux: Chilpa's sandbox, and bash

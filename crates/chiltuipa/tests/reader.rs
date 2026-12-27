@@ -431,7 +431,10 @@ fn radio_prompts_stay_the_field_label_and_the_playing_station_is_named() {
     assert_eq!(typed, "", "typing must not re-read the prompt: {typed}");
     assert!(!typed.contains("https://one.example/x"), "{typed}");
     keys(&mut app, "\n");
-    app.stations.add(chiltuipa::radio::Station::new("Harbor FM", "https://harbor.example/live", "US", "jazz").unwrap()).unwrap();
+    chiltuipa::radio::change_stations(&mut app.stations, |s| {
+        s.add(chiltuipa::radio::Station::new("Harbor FM", "https://harbor.example/live", "US", "jazz")?)
+    })
+    .unwrap();
     let _ = app.radio_play_address("https://harbor.example/live", Some("Harbor FM".into()));
     app.now.path = "https://harbor.example/live".into();
     app.now.playing = true;
