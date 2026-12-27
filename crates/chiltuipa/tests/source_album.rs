@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 const ID: &str = "com.test.lateness";
 
 /// A source that finds one record and answers the question for its songs after `delay` seconds, with
-/// `answer` (a JSON-RPC member: `"result":...` or `"error":...`).
-fn plugin(delay: &str, answer: &str) {
+/// `answer` (a JSON-RPC member: `"result":...` or `"error":...`). Each test uses its own `tag` in the
+/// record and playlist names: a source that answers after the test has ended must not fill the next one.
+fn plugin(tag: &str, delay: &str, answer: &str) {
     let folder = chilpa_api::Chilpa::plugins_dir().join(ID);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("manifest.json"), format!(r#"{{"id":"{ID}","name":"Late fixture","version":"0.1.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}},{{"type":"register_panel"}}]}}"#)).unwrap();
@@ -26,7 +27,7 @@ while IFS= read -r line; do
  member=''
  case "$method" in
  initialize) member='"result":{{"protocol":1,"capabilities":{{"search":true,"pages":true,"audio":true}},"name":"Late fixture"}}' ;;
- search) member='"result":{{"albums":[{{"kind":"album","ref":"album:late","title":"Fixture Record","artist":"Fixture Band"}}],"playlists":[{{"kind":"playlist","ref":"playlist:late","title":"Fixture List"}}]}}' ;;
+ search) member='"result":{{"albums":[{{"kind":"album","ref":"album:{tag}","title":"Fixture Record {tag}","artist":"Fixture Band"}}],"playlists":[{{"kind":"playlist","ref":"playlist:{tag}","title":"Fixture List {tag}"}}]}}' ;;
  album.get|playlist.get) sleep {delay}; member='{answer}' ;;
  *) member='"result":{{}}' ;;
  esac
@@ -37,9 +38,20 @@ done
     std::fs::set_permissions(folder.join("plugin"), std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-const SONGS: &str = r#""result":{"album":{"kind":"album","ref":"album:late","title":"Fixture Record","artist":"Fixture Band"},"playlist":{"kind":"playlist","ref":"playlist:late","title":"Fixture List"},"tracks":[{"kind":"track","ref":"track:one","title":"Late Song","artist":"Fixture Band","album":"Fixture Record","duration_ms":30000},{"kind":"track","ref":"track:two","title":"Later Song","artist":"Fixture Band","album":"Fixture Record","duration_ms":30000}]}"#;
-const NONE: &str = r#""result":{"album":{"kind":"album","ref":"album:late","title":"Fixture Record","artist":"Fixture Band"},"tracks":[]}"#;
+fn songs(tag: &str) -> String {
+    format!(r#""result":{{"album":{{"kind":"album","ref":"album:{tag}","title":"Fixture Record {tag}","artist":"Fixture Band"}},"playlist":{{"kind":"playlist","ref":"playlist:{tag}","title":"Fixture List {tag}"}},"tracks":[{{"kind":"track","ref":"track:one","title":"Late Song","artist":"Fixture Band","album":"Fixture Record {tag}","duration_ms":30000}},{{"kind":"track","ref":"track:two","title":"Later Song","artist":"Fixture Band","album":"Fixture Record {tag}","duration_ms":30000}}]}}"#)
+}
+fn none(tag: &str) -> String {
+    format!(r#""result":{{"album":{{"kind":"album","ref":"album:{tag}","title":"Fixture Record {tag}","artist":"Fixture Band"}},"tracks":[]}}"#)
+}
 const FAILS: &str = r#""error":{"code":-32000,"message":"the shelf is locked"}"#;
+
+fn record(tag: &str) -> String {
+    format!("Fixture Record {tag}")
+}
+fn list(tag: &str) -> String {
+    format!("Fixture List {tag}")
+}
 
 /// One tick and one drawn frame, without waiting for what is on its way (what `settle` does).
 fn settle(app: &mut App, width: u16, height: u16) -> String {
@@ -102,9 +114,10 @@ fn the_right_arrow_opens_such_a_record_the_same_way() {
 
 fn late_songs_with(key: KeyCode) {
     let _turn = turn();
-    plugin("5", SONGS);
+    let tag = if key == KeyCode::Right { "right" } else { "enter" };
+    plugin(tag, "5", &songs(tag));
     let mut app = app(true, false);
-    if !found(&mut app, "Fixture Record") {
+    if !found(&mut app, &record(tag)) {
         return;
     }
     press(&mut app, key);
@@ -128,9 +141,9 @@ fn late_songs_with(key: KeyCode) {
 #[test]
 fn a_source_that_fails_is_named_in_words_and_the_page_is_not_empty() {
     let _turn = turn();
-    plugin("1", FAILS);
+    plugin("fail", "1", FAILS);
     let mut app = app(true, false);
-    if !found(&mut app, "Fixture Record") {
+    if !found(&mut app, &record("fail")) {
         return;
     }
     press(&mut app, KeyCode::Enter);
@@ -142,9 +155,9 @@ fn a_source_that_fails_is_named_in_words_and_the_page_is_not_empty() {
 #[test]
 fn a_source_with_no_songs_says_so() {
     let _turn = turn();
-    plugin("1", NONE);
+    plugin("none", "1", &none("none"));
     let mut app = app(true, false);
-    if !found(&mut app, "Fixture Record") {
+    if !found(&mut app, &record("none")) {
         return;
     }
     press(&mut app, KeyCode::Enter);
@@ -155,15 +168,15 @@ fn a_source_with_no_songs_says_so() {
 #[test]
 fn a_page_the_listener_left_is_not_disturbed_when_the_songs_come() {
     let _turn = turn();
-    plugin("2", SONGS);
+    plugin("left", "2", &songs("left"));
     let mut app = app(true, false);
-    if !found(&mut app, "Fixture Record") {
+    if !found(&mut app, &record("left")) {
         return;
     }
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Esc);
     let before = settle(&mut app, 100, 30);
-    assert!(before.contains("Fixture Record"), "{before}");
+    assert!(before.contains(&record("left")), "{before}");
     let end = Instant::now() + Duration::from_secs(4);
     while Instant::now() < end {
         settle(&mut app, 100, 30);
@@ -172,16 +185,16 @@ fn a_page_the_listener_left_is_not_disturbed_when_the_songs_come() {
     let after = settle(&mut app, 100, 30);
     assert_eq!(app.tabs.current().screen, chilpa_api::navigation::Screen::Search);
     assert!(!after.contains("Late Song"), "the songs came onto the page the listener went to\n{after}");
-    assert!(after.contains("Fixture Record"), "{after}");
+    assert!(after.contains(&record("left")), "{after}");
 }
 
 #[test]
 fn a_playlist_of_a_source_waits_and_then_shows_its_songs_and_says_so_to_a_screen_reader() {
     let _turn = turn();
-    plugin("2", SONGS);
+    plugin("playlist", "2", &songs("playlist"));
     let mut app = app(true, false);
     app.reader.on = true;
-    if !found(&mut app, "Fixture List") {
+    if !found(&mut app, &list("playlist")) {
         return;
     }
     press(&mut app, KeyCode::Enter);
@@ -199,9 +212,9 @@ fn a_source_that_does_not_answer_in_time_ends_in_words_not_in_waiting() {
     let _turn = turn();
     // The source answers after 8 seconds; the page gives up after 2 (Chilpa itself waits 30, and does not
     // ask at all a source that is off or not readable, which no answer would ever end).
-    plugin("8", SONGS);
+    plugin("slow", "8", &songs("slow"));
     let mut app = app(true, false);
-    if !found(&mut app, "Fixture Record") {
+    if !found(&mut app, &record("slow")) {
         return;
     }
     app.source_patience = Duration::from_secs(2);
@@ -268,10 +281,10 @@ fn sent(screen: &Screen) -> String {
 #[test]
 fn a_picture_that_arrives_late_is_sent_to_the_terminal_without_a_key() {
     let _turn = turn();
-    plugin("1", SONGS);
+    plugin("picture", "1", &songs("picture"));
     let (mut app, mut screen) = kitty_app();
     app.pictures_every = Duration::ZERO;
-    if !found(&mut app, "Fixture Record") {
+    if !found(&mut app, &record("picture")) {
         return;
     }
     press(&mut app, KeyCode::Enter);
@@ -312,9 +325,9 @@ fn a_picture_that_arrives_late_is_sent_to_the_terminal_without_a_key() {
 #[test]
 fn pictures_that_keep_arriving_are_drawn_at_most_four_times_a_second() {
     let _turn = turn();
-    plugin("1", SONGS);
+    plugin("keep", "1", &songs("keep"));
     let mut app = app(true, false);
-    if !found(&mut app, "Fixture Record") {
+    if !found(&mut app, &record("keep")) {
         return;
     }
     press(&mut app, KeyCode::Enter);
