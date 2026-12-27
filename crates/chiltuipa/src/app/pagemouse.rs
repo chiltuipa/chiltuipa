@@ -23,6 +23,7 @@ impl App {
         self.confirm = None;
         self.queue = None;
         self.immersive = false;
+        self.pending_tune = None;
         if std::mem::take(&mut self.rating.waiting) {
             self.notice.clear();
         }

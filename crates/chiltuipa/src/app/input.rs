@@ -87,7 +87,7 @@ impl App {
         if event.code == KeyCode::Esc && plain {
             return self.back_or_close();
         }
-        if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event)) {
+        if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event) || self.immersive_radio_key(&event)) {
             return;
         }
         let scope = if self.immersive { Scope::Immersive } else { Scope::Window };
@@ -194,7 +194,7 @@ impl App {
     }
 
     /// Whether the listener gave this letter to an action in the keymap editor.
-    fn bound_by_hand(&self, letter: char) -> bool {
+    pub(super) fn bound_by_hand(&self, letter: char) -> bool {
         let own = self.api.preference("ui.keys.own").and_then(|text| serde_json::from_str::<std::collections::HashMap<String, Value>>(&text).ok()).unwrap_or_default();
         own.values().any(|key| key.as_str() == Some(letter.to_string().as_str()))
     }

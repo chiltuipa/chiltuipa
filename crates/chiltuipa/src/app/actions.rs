@@ -164,11 +164,19 @@ impl App {
             "ui.lyrics" => self.lyrics = !self.lyrics,
             "ui.focusMode" => {
                 self.immersive = !self.immersive;
+                if !self.immersive {
+                    self.pending_tune = None;
+                }
             }
             "ui.showShortcuts" => self.show_keys(),
             "ui.escape" => {
                 if self.menu.take().is_none() && self.sheet.take().is_none() {
-                    if self.immersive { self.immersive = false } else { self.queue = None }
+                    if self.immersive {
+                        self.immersive = false;
+                        self.pending_tune = None;
+                    } else {
+                        self.queue = None;
+                    }
                 }
             }
             other => self.notice = format!("{} is not in the console version", self.action_label(other)),

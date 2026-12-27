@@ -266,4 +266,129 @@ fn radio_hints_include_immersive_key_and_immersive_shows_keyline() {
     app.immersive = true;
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("f or Esc back"), "{screen}");
+    assert!(screen.contains("↑↓ station"), "{screen}");
+}
+
+#[test]
+fn immersive_steps_saved_stations_with_jk_and_arrows_showing_name_at_once_and_debouncing_connect() {
+    let _turn = turn();
+    set_keys("vi", "{}");
+    let mut app = app(false, false);
+    sample_stations(&mut app);
+    app.immersive_tune_delay = std::time::Duration::from_millis(80);
+    app.open_radio();
+    app.radio_page.as_mut().unwrap().cursor = 0;
+    press(&mut app, KeyCode::Char('z'), KeyModifiers::NONE);
+    assert!(app.immersive);
+
+    // Step forward with j: name shows immediately, does not connect yet.
+    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    assert!(app.pending_tune_waiting());
+    assert_eq!(app.now.title, "Night Beat");
+    assert_eq!(app.radio_active_url(), None, "must not connect immediately");
+    let shown = draw(&mut app, 90, 24);
+    assert!(shown.contains("Night Beat"), "{shown}");
+
+    // Step forward again with Down within delay: name updates to Morning Talk, wraps on next step.
+    press(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Morning Talk");
+    assert_eq!(app.radio_active_url(), None, "debounce must restart on each key");
+    press(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Harbor FM", "must wrap from last to first saved station");
+
+    // Step back with k and Up: wraps to last, then second.
+    press(&mut app, KeyCode::Char('k'), KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Morning Talk");
+    press(&mut app, KeyCode::Up, KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Night Beat");
+    assert_eq!(app.radio_page.as_ref().unwrap().cursor, 1);
+
+    // Wait past the debounce delay: connects once to Night Beat.
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    app.tick();
+    assert!(!app.pending_tune_waiting());
+    assert_eq!(app.radio_active_url().as_deref(), Some("https://night.example/live"));
+}
+
+#[test]
+fn immersive_steps_search_results_when_opened_from_search_and_keeps_hl_from_closing() {
+    let _turn = turn();
+    set_keys("vi", "{}");
+    let mut app = app(false, false);
+    sample_stations(&mut app);
+    let results = vec![
+        Station::new("Search One", "https://s1.example/live", "US", "jazz").unwrap(),
+        Station::new("Search Two", "https://s2.example/live", "GB", "dub").unwrap(),
+    ];
+    app.open_radio();
+    app.radio_page.as_mut().unwrap().mode = RadioMode::SearchResults {
+        query: DirectoryQuery { name: "dub".into(), country: String::new(), genre: String::new() },
+        rows: results,
+        cursor: 0,
+        top: 0,
+        busy: false,
+    };
+    app.immersive_tune_delay = std::time::Duration::from_millis(500);
+    press(&mut app, KeyCode::Char('z'), KeyModifiers::NONE);
+    assert!(app.immersive);
+
+    // j/k step through search results, not saved stations.
+    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Search Two");
+    match &app.radio_page.as_ref().unwrap().mode {
+        RadioMode::SearchResults { cursor, .. } => assert_eq!(*cursor, 1),
+        other => panic!("expected SearchResults, got {other:?}"),
+    }
+    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Search One");
+
+    // h/l and Left/Right are reserved for pictures: they must not close immersive or drop pending tune.
+    for (code, label) in [
+        (KeyCode::Char('h'), "h"),
+        (KeyCode::Char('l'), "l"),
+        (KeyCode::Left, "Left"),
+        (KeyCode::Right, "Right"),
+    ] {
+        press(&mut app, code, KeyModifiers::NONE);
+        assert!(app.immersive, "{label} must not close immersive for live radio");
+        assert!(app.pending_tune_waiting(), "{label} must keep pending tune");
+    }
+
+    // Esc cancels the pending tune and returns to search results.
+    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    assert!(!app.immersive);
+    assert!(!app.pending_tune_waiting());
+    assert_eq!(app.radio_active_url(), None, "Esc must cancel pending connect");
+}
+
+#[test]
+fn immersive_station_keys_work_in_letters_keymap_and_speak_in_screen_reader_mode() {
+    let _turn = turn();
+    set_keys("letters", "{}");
+    let mut app = app(false, false);
+    app.reader.on = true;
+    sample_stations(&mut app);
+    app.immersive_tune_delay = std::time::Duration::from_millis(500);
+    app.open_radio();
+    app.immersive = true;
+    settle(&mut app, 90, 24);
+
+    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Night Beat");
+    let spoken = draw(&mut app, 90, 24);
+    assert!(spoken.contains("Night Beat"), "screen reader must hear new station at once:\n{spoken}");
+
+    press(&mut app, KeyCode::Char('h'), KeyModifiers::NONE);
+    assert!(app.immersive, "h must not close immersive in letters keymap");
+    press(&mut app, KeyCode::Char('k'), KeyModifiers::NONE);
+    assert_eq!(app.now.title, "Harbor FM");
+
+    // User-rebound ui.focusMode on j still closes immersive instead of stepping.
+    set_keys("letters", r#"{"ui.focusMode":"j"}"#);
+    let mut app = common::app(false, false);
+    sample_stations(&mut app);
+    app.open_radio();
+    app.immersive = true;
+    press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
+    assert!(!app.immersive, "rebound ui.focusMode key must still exit immersive");
 }

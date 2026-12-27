@@ -156,6 +156,10 @@ pub struct App {
     pub stations: crate::radio::Stations,
     /// Active radio playback and background resolution/search channel.
     pub(super) radio: radio::RadioState,
+    /// Station stepped to in immersive view, waiting briefly before connecting.
+    pub(super) pending_tune: Option<radio::PendingTune>,
+    /// Delay after the last immersive station-step key before connecting.
+    pub immersive_tune_delay: std::time::Duration,
     /// When the last key came that was typed too early for the servers page (`servers.rs`).
     servers_ahead: Option<servers::Ahead>,
     /// Pages of a source's record that wait for its songs: (visit, record).
@@ -379,6 +383,8 @@ impl App {
             radio_page: None,
             stations: crate::radio::load_stations(),
             radio: radio::RadioState::default(),
+            pending_tune: None,
+            immersive_tune_delay: radio::IMMERSIVE_TUNE_DELAY,
             servers_ahead: None,
             source_waits: Vec::new(),
             source_patience: source_album::PATIENCE,

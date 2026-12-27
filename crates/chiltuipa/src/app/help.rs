@@ -44,6 +44,9 @@ impl App {
             } else {
                 format!("{} or Esc back", keys::typed(&focus))
             };
+            if self.immersive_radio_active() {
+                return format!("{back} · ↑↓ station · Space play/pause · ? keys · {quit}");
+            }
             return format!("{back} · Space play/pause · ? keys · {quit}");
         }
         if self.outputs.is_some() && self.sheet.is_none() {
@@ -193,6 +196,7 @@ impl App {
             ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
             ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
             ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
+            ("↑↓, j/k".into(), chilpa_i18n::t("In cover view: next or previous station (connects after half a second)")),
         ]);
     }
 
