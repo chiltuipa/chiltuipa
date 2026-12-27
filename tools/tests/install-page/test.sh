@@ -38,6 +38,16 @@ grep -qx appimage "$tmp/miss/MISSING" && ok "MISSING names the AppImage" || bad 
 grep -q 'chmod +x' "$tmp/miss/index.html" && bad "an AppImage line is still there" || ok "the AppImage lines are gone"
 grep -q 'sudo apt install ./chiltuipa_' "$tmp/miss/index.html" && ok "the deb block is still there" || bad "deb block"
 
+# 2b. Homebrew: install in the macOS block, update and removal in their lists; without the macOS file no Homebrew line there
+mac() { sed -n '/id="macos"/,/id="windows"/p' "$1"; }
+mac "$page" | grep -q 'brew install chiltuipa/tap/chiltuipa' && ok "Homebrew line in the macOS block" || bad "Homebrew line in the macOS block"
+grep -q 'brew update &amp;&amp; brew upgrade chiltuipa' "$page" && ok "Homebrew update" || bad "Homebrew update"
+grep -q 'brew uninstall chiltuipa' "$page" && ok "Homebrew removal" || bad "Homebrew removal"
+jq 'del(.assets[] | select(.name | endswith("-macos-arm64.tar.gz")))' "$here/release-full.json" > "$tmp/nomac.json"
+"$repo/packaging/site/install/build.sh" "$tmp/nomac.json" "$tmp/nomac" >/dev/null 2>&1; rc=$?
+[ $rc = 3 ] && ! grep -Eq 'brew (install|upgrade|uninstall)' "$tmp/nomac/index.html" && ok "no macOS file: red, and no Homebrew line anywhere" || bad "no macOS file: status $rc, or a Homebrew line is still there"
+mac "$page" | grep -q 'shasum -a 256 -c' && mac "$page" | grep -q 'curl -fLO .*macos-arm64' && ok "the way without Homebrew is there" || bad "the way without Homebrew"
+
 # 3. a file without a checksum counts as missing
 jq '(.assets[] | select(.name | endswith(".deb")) | .digest) = null' "$here/release-full.json" > "$tmp/nodigest.json"
 "$repo/packaging/site/install/build.sh" "$tmp/nodigest.json" "$tmp/nd" >/dev/null 2>&1; rc=$?
