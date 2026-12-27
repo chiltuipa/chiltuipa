@@ -6,6 +6,26 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-27
+
+The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.3); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.2, 0.4.1, 0.4.0 or 0.3.0.
+
+### Added
+
+- Plugins can now be installed, configured, signed into, and updated directly from `:plugins` without running the desktop Chilpa (#339): catalog browsing of uninspected, valid, and incompatible offers and `/` search, pre-install missing-package notices (`bubblewrap` and `chilpa-web-sign-in`), full permission review before running or granting expanded permissions on updates, settings forms with dot-masked and zeroized secrets, typed paths sent as `file://` URLs, two confirmations for account, files, cache, and repository removal, browser and SSH-friendly sign-in with quiet polling and unwrapped addresses, local ZIP installation (`z`) that stays on the prompt when the path cannot be resolved, custom repository management (`R`), and screen-reader announcements.
+- Built-in internet radio without a plugin: `:radio ADDRESS` and `chiltuipa --radio ADDRESS` play `http`, `https`, `.m3u` and `.pls` stations with reconnect backoff and one-sentence errors; `:radio` manages saved stations in `chiltuipa/stations.json` (play, save, add, rename, reorder, remove); `s` searches Radio Browser only when asked; the empty library page names all four ways to start (`#340`).
+- On a first start with no music, the home page says so and offers four ways to begin: add a folder, connect a music server, add a service or another plugin, play a radio. Each way is one key and one click, and Esc comes back. `chiltuipa --help` names the four ways first.
+- macOS: install with Homebrew, `brew install chiltuipa/tap/chiltuipa`. It follows each release by itself and is updated with `brew update && brew upgrade chiltuipa`.
+
+### Changed
+
+- The macOS and Windows builds, tests, and macOS signing rehearsal now run on pull requests (when source, packaging, or platform workflow files change) and on `main` and `pre-launch`, with the release version and commit stamped as on Linux (#343). Gatekeeper assessment on signed macOS builds now fails the job when a quarantined binary is refused (#338). Off Linux, `--help`, the manual page, `:detach`, `--keep-playing`, and `chiltuipa player` say plainly that background play and automatic screen-reader detection are not available yet (#328), `~/` expansion uses `USERPROFILE` on Windows when `HOME` is unset, the Windows close handler waits at most five seconds, and the Homebrew formula builds `crates/chiltuipa`. On macOS and Windows a relative `HOME`, `USERPROFILE` or `LOCALAPPDATA` no longer places the log under the current folder; on Windows the log is refused when it is a link, pipe, device or somebody else's file, it and the default log's folder are closed to other accounts, and `tasklist` is started from `%SystemRoot%\System32` only.
+
+### Fixed
+
+- Leaving the music on with :detach no longer keeps an ssh connection open.
+- On a first start with no music, a screen reader hears all four ways at 80 columns and at a height below 24 rows. `v` on that page does not change the saved home view. A library that already has music, with no home rows to show, says Nothing here.
+
 ## [0.4.2] - 2026-12-26
 
 The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.2); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.1, 0.4.0 or 0.3.0.
