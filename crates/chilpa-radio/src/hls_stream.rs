@@ -353,6 +353,9 @@ impl HlsStream {
 
         let start_idx = if (initial || window_jumped) && !media.end_list {
             media.segments.len().saturating_sub(LIVE_START_SEGMENTS)
+        } else if !media.has_media_sequence && !initial {
+            // Without numbers the place in the list is the only order: what stands before the last one heard is old.
+            media.segments.iter().rposition(|s| self.was_seen(&s.url)).map_or(0, |at| at + 1)
         } else {
             0
         };
@@ -435,6 +438,17 @@ impl HlsStream {
         Ok(added)
     }
 
+    /// Whether a station that is being heard goes on after this fault: one missing or unreadable segment, one list that
+    /// did not come. Before the first sound every fault is said at once; a refused address and a stream that this
+    /// program cannot play stay final.
+    fn goes_on_after(&self, err: RadioError) -> bool {
+        self.has_format
+            && !matches!(
+                err,
+                RadioError::Refused | RadioError::MixedAddress | RadioError::HlsEncrypted | RadioError::HlsFmp4 | RadioError::BadUrl | RadioError::BadScheme | RadioError::HasCredentials
+            )
+    }
+
     fn load_next_segment(&mut self) -> Result<AudioFormat> {
         loop {
             if self.stopped() {
@@ -458,15 +472,24 @@ impl HlsStream {
                     self.active_upstream.as_ref(),
                 ) {
                     Ok(raw) => raw,
+                    Err(_) if self.stopped() => return Err(RadioError::Timeout),
+                    // Gone for good: the next one. A server that is only busy, or no network, ends in a new connection,
+                    // which asks for this same segment again.
+                    Err(err) if !err.is_retryable() && self.goes_on_after(err) => {
+                        self.demuxer.reset();
+                        continue;
+                    }
                     Err(err) => {
-                        if !self.stopped() {
-                            self.record_error(err);
-                        }
+                        self.record_error(err);
                         return Err(err);
                     }
                 };
                 let (fmt, audio) = match self.demuxer.extract_segment(&raw) {
                     Ok(pair) => pair,
+                    Err(err) if self.goes_on_after(err) => {
+                        self.demuxer.reset();
+                        continue;
+                    }
                     Err(err) => {
                         self.record_error(err);
                         return Err(err);
@@ -497,7 +520,8 @@ impl HlsStream {
                 return Err(RadioError::Timeout);
             }
             if let Err(err) = self.reload_playlist() {
-                if err.is_retryable() && !self.stopped() && self.last_progress.elapsed() < self.idle_timeout() {
+                // Tried again until the idle limit at the top of this loop, which ends in a new connection.
+                if !self.stopped() && (err.is_retryable() || self.goes_on_after(err)) {
                     self.last_poll = Instant::now();
                     self.next_poll_delay = (self.poll_step / 2).max(MIN_POLL_INTERVAL);
                     continue;
@@ -1098,5 +1122,136 @@ https://ok.example/low.m3u8
         });
         assert!(!stream.sleep_until_poll());
         assert!(t0.elapsed() < Duration::from_millis(500), "stop took {:?}", t0.elapsed());
+    }
+
+    /// A station on this computer: `answer` gives the status and the body for a path and how often it was asked for.
+    fn station(answer: impl Fn(&str, usize) -> (u16, Vec<u8>) + Send + 'static) -> (String, Arc<AtomicBool>, thread::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let done = Arc::new(AtomicBool::new(false));
+        let ends = done.clone();
+        let server = thread::spawn(move || {
+            let mut asked = std::collections::HashMap::<String, usize>::new();
+            while !ends.load(Ordering::Acquire) {
+                let Ok((mut s, _)) = listener.accept() else {
+                    thread::sleep(Duration::from_millis(5));
+                    continue;
+                };
+                let _ = s.set_nonblocking(false);
+                let _ = s.set_read_timeout(Some(Duration::from_secs(1)));
+                let mut req = [0u8; 2048];
+                let n = s.read(&mut req).unwrap_or(0);
+                let path = String::from_utf8_lossy(&req[..n]).split_whitespace().nth(1).unwrap_or("/").to_string();
+                let times = asked.entry(path.clone()).or_default();
+                let (status, body) = answer(&path, *times);
+                *times += 1;
+                let _ = std::io::Write::write_all(&mut s, format!("HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
+                let _ = std::io::Write::write_all(&mut s, &body);
+            }
+        });
+        (address, done, server)
+    }
+
+    fn piece(tag: u8) -> Vec<u8> {
+        build_ts_segment(0x0F, &sample_adts_frame(tag), false)
+    }
+
+    fn list(first: u64, names: &[&str], end: bool) -> Vec<u8> {
+        let mut text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:{first}\n");
+        names.iter().for_each(|n| text.push_str(&format!("#EXTINF:1,\n{n}\n")));
+        if end {
+            text.push_str("#EXT-X-ENDLIST\n");
+        }
+        text.into_bytes()
+    }
+
+    /// Everything heard from the list at `/live.m3u8` until it ends.
+    fn heard(address: &str) -> Vec<u8> {
+        let url = format!("{address}/live.m3u8");
+        let (at, body, _) = fetch_playlist_http(&url, &mut false, None, None).unwrap();
+        let HlsPlaylist::Media(media) = parse_hls(&body, &Url::parse(&at).unwrap()).unwrap() else { panic!("a media list") };
+        let (mut stream, _) = HlsStream::start(url, media, false, None, None).unwrap();
+        let mut all = Vec::new();
+        stream.read_to_end(&mut all).unwrap();
+        all
+    }
+
+    fn sound(tags: &[u8]) -> Vec<u8> {
+        tags.iter().flat_map(|t| sample_adts_frame(*t)).collect()
+    }
+
+    #[test]
+    fn a_missing_and_an_unreadable_piece_are_skipped_and_the_next_ones_are_heard() {
+        let (address, done, server) = station(|path, _| match path {
+            "/live.m3u8" => (200, list(0, &["s1.ts", "s2.ts", "s3.ts", "s4.ts", "s5.ts"], true)),
+            "/s1.ts" => (200, piece(1)),
+            "/s3.ts" => (200, piece(3)),
+            "/s4.ts" => (200, b"<html>an error page, not sound</html>".repeat(20)),
+            "/s5.ts" => (200, piece(5)),
+            _ => (404, Vec::new()),
+        });
+        let all = heard(&address);
+        done.store(true, Ordering::Release);
+        server.join().unwrap();
+        assert_eq!(all, sound(&[1, 3, 5]));
+    }
+
+    #[test]
+    fn a_list_that_is_missing_or_empty_once_is_asked_for_again() {
+        let (address, done, server) = station(|path, times| match (path, times) {
+            ("/live.m3u8", 0) => (200, list(7, &["s1.ts"], false)),
+            ("/live.m3u8", 1) => (404, Vec::new()),
+            ("/live.m3u8", 2) => (200, b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:8\n".to_vec()),
+            ("/live.m3u8", _) => (200, list(7, &["s1.ts", "s2.ts"], true)),
+            ("/s1.ts", _) => (200, piece(1)),
+            ("/s2.ts", _) => (200, piece(2)),
+            _ => (404, Vec::new()),
+        });
+        let all = heard(&address);
+        done.store(true, Ordering::Release);
+        server.join().unwrap();
+        assert_eq!(all, sound(&[1, 2]));
+    }
+
+    #[test]
+    fn a_missing_first_piece_is_said_at_once() {
+        let (address, done, server) = station(|_, _| (404, Vec::new()));
+        let media = make_media(0, 0, &["s1.ts"], None, false);
+        let media = HlsMedia { segments: media.segments.into_iter().map(|s| HlsSegment { url: format!("{address}/s1.ts"), ..s }).collect(), ..media };
+        let started = Instant::now();
+        assert!(HlsStream::start(format!("{address}/live.m3u8"), media, false, None, None).is_err());
+        assert!(started.elapsed() < Duration::from_secs(3));
+        done.store(true, Ordering::Release);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_list_with_hours_of_rewind_starts_at_its_last_three_and_goes_on_with_the_next() {
+        let base = Url::parse("https://radio.example/live/list.m3u8").unwrap();
+        let text = |first: u64| {
+            let mut text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:7\n#EXT-X-MEDIA-SEQUENCE:{first}\n");
+            (first..first + 4575).for_each(|n| text.push_str(&format!("#EXTINF:6.4,\nmaster-96000-20261227T000000-a-long-name-as-they-have-it-{n:010}.ts?sd=10&rebase=on\n")));
+            assert!(text.len() > 425_000);
+            text
+        };
+        let read = |first| match parse_hls(&text(first), &base).unwrap() {
+            HlsPlaylist::Media(media) => media,
+            HlsPlaylist::Master(_) => panic!("a media list"),
+        };
+        let mut stream = test_stream();
+        assert_eq!(stream.ingest_media(read(100), true, true), 3);
+        assert_eq!(stream.pending.iter().map(|s| s.sequence).collect::<Vec<_>>(), [4672, 4673, 4674]);
+        assert_eq!(stream.ingest_media(read(101), false, true), 1);
+        assert_eq!(stream.pending.back().unwrap().sequence, 4675);
+    }
+
+    #[test]
+    fn a_list_without_numbers_never_goes_back_to_what_stood_before_the_start() {
+        let media = |names: &[&str]| HlsMedia { has_media_sequence: false, ..make_media(0, 0, names, None, false) };
+        let mut stream = test_stream();
+        assert_eq!(stream.ingest_media(media(&["a", "b", "c", "d", "e"]), true, false), 3);
+        assert_eq!(stream.ingest_media(media(&["a", "b", "c", "d", "e", "f"]), false, false), 1);
+        assert!(stream.pending.back().unwrap().url.ends_with("/f"));
     }
 }

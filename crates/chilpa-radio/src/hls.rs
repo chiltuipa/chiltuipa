@@ -6,16 +6,17 @@
 //! validated before anything is fetched.
 
 use crate::{resolve_entry, RadioError, Result};
+use std::collections::VecDeque;
 use std::time::Duration;
 use url::Url;
 
-/// Largest HLS playlist manifest accepted (bytes).
-pub const MAX_HLS_PLAYLIST_BYTES: usize = 256 * 1024;
+/// Largest HLS playlist manifest accepted (bytes). Stations with hours of rewind send lists of more than 400 KiB.
+pub const MAX_HLS_PLAYLIST_BYTES: usize = 1024 * 1024;
 /// Most variant streams read from one master playlist.
 pub const MAX_HLS_VARIANTS: usize = 64;
 /// Most audio renditions read from one master playlist.
 pub const MAX_HLS_AUDIO_RENDITIONS: usize = 64;
-/// Most segments read from one media playlist.
+/// Most segments kept from one media playlist: the newest of a live list, the first of an ended one.
 pub const MAX_HLS_SEGMENTS: usize = 1024;
 /// Largest single HLS media segment accepted (bytes).
 pub const MAX_HLS_SEGMENT_BYTES: usize = 8 * 1024 * 1024;
@@ -257,10 +258,12 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
     let mut media_sequence: u64 = 0;
     let mut discontinuity_sequence: u64 = 0;
     let mut end_list = false;
-    let mut segments = Vec::new();
+    let mut segments = VecDeque::new();
+    // Known before the first segment: a live list is heard at its end, an ended one from its start.
+    let ended = text.lines().any(|line| line.trim() == "#EXT-X-ENDLIST");
     let mut pending_duration: Option<Duration> = None;
     let mut pending_discontinuity = false;
-    let mut next_seq: u64 = 0;
+    let mut next_seq: Option<u64> = Some(0);
     let mut saw_media_sequence = false;
     let mut cur_disc_seq: u64 = 0;
     let mut encrypted = false;
@@ -299,7 +302,7 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         if let Some(rest) = line.strip_prefix("#EXT-X-MEDIA-SEQUENCE:") {
             if !saw_media_sequence && segments.is_empty() {
                 media_sequence = rest.trim().parse::<u64>().map_err(|_| RadioError::NotStation)?;
-                next_seq = media_sequence;
+                next_seq = Some(media_sequence);
                 saw_media_sequence = true;
             }
             continue;
@@ -333,7 +336,7 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         if encrypted {
             return Err(RadioError::HlsEncrypted);
         }
-        if segments.len() >= MAX_HLS_SEGMENTS {
+        if ended && segments.len() >= MAX_HLS_SEGMENTS {
             break;
         }
         let url = resolve_entry(line, base).ok_or(RadioError::Refused)?;
@@ -342,11 +345,12 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         }
         let duration = pending_duration.take().unwrap_or(target_duration);
         let discontinuity = std::mem::take(&mut pending_discontinuity);
-        let sequence = next_seq;
-        if segments.len() + 1 < MAX_HLS_SEGMENTS {
-            next_seq = next_seq.checked_add(1).ok_or(RadioError::NotStation)?;
+        let sequence = next_seq.ok_or(RadioError::NotStation)?;
+        next_seq = sequence.checked_add(1);
+        if segments.len() >= MAX_HLS_SEGMENTS {
+            segments.pop_front();
         }
-        segments.push(HlsSegment {
+        segments.push_back(HlsSegment {
             sequence,
             url,
             duration,
@@ -365,7 +369,7 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         has_media_sequence: saw_media_sequence,
         discontinuity_sequence,
         end_list,
-        segments,
+        segments: segments.into(),
     })
 }
 
@@ -723,5 +727,43 @@ muxed.m3u8
         let names: Vec<_> = res.stations.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, vec!["MP3 FM", "HLS AAC", "HLS Muxed", "HLS MP3", "OGG Direct", "Unknown Codec"]);
         assert_eq!(res.skipped, 7);
+    }
+
+    /// The lists of the German public stations: hours of rewind, 4,575 segments, more than 400 KiB.
+    fn long_live_list(first: u64) -> String {
+        let mut text = format!("#EXTM3U\n#EXT-X-TARGETDURATION:7\n#EXT-X-MEDIA-SEQUENCE:{first}\n");
+        for n in first..first + 4575 {
+            text.push_str(&format!("#EXTINF:6.4,\nmaster-96000-20261227T000000-a-long-name-as-they-have-it-{n:010}.ts?sd=10&rebase=on\n"));
+        }
+        text
+    }
+
+    #[test]
+    fn a_long_live_list_keeps_its_newest_segments_and_an_ended_one_its_first() {
+        let base = Url::parse("https://radio.example/live/list.m3u8").unwrap();
+        let text = long_live_list(9_000);
+        assert!(text.len() > 425_000 && text.len() < MAX_HLS_PLAYLIST_BYTES, "{}", text.len());
+        let HlsPlaylist::Media(live) = parse_hls(&text, &base).unwrap() else { panic!("a media list") };
+        assert_eq!(live.segments.len(), MAX_HLS_SEGMENTS);
+        let (first, last) = (&live.segments[0], live.segments.last().unwrap());
+        assert_eq!((first.sequence, last.sequence), (9_000 + 4575 - MAX_HLS_SEGMENTS as u64, 9_000 + 4574));
+        assert!(last.url.contains("0000013574.ts"), "{}", last.url);
+        let HlsPlaylist::Media(ended) = parse_hls(&format!("{text}#EXT-X-ENDLIST\n"), &base).unwrap() else { panic!("a media list") };
+        assert_eq!((ended.segments[0].sequence, ended.segments.len()), (9_000, MAX_HLS_SEGMENTS));
+    }
+
+    #[test]
+    fn a_long_live_list_keeps_the_discontinuity_numbers_of_what_it_keeps() {
+        let base = Url::parse("https://radio.example/live/list.m3u8").unwrap();
+        let mut text = String::from("#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-DISCONTINUITY-SEQUENCE:5\n");
+        for n in 0..2000 {
+            if n == 10 || n == 1990 {
+                text.push_str("#EXT-X-DISCONTINUITY\n");
+            }
+            text.push_str(&format!("#EXTINF:6,\ns{n}.ts\n"));
+        }
+        let HlsPlaylist::Media(live) = parse_hls(&text, &base).unwrap() else { panic!("a media list") };
+        assert_eq!((live.segments[0].discontinuity_seq, live.segments.last().unwrap().discontinuity_seq), (6, 7));
+        assert_eq!(live.segments.iter().filter(|s| s.discontinuity).map(|s| s.sequence).collect::<Vec<_>>(), [1990]);
     }
 }
