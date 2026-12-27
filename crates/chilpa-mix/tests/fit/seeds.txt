@@ -1,0 +1,29 @@
+# seed artist | song | who surely fits (@ is a whole style) | who surely does not | source
+# Sources. LB: similar artists of ListenBrainz (labs.api.listenbrainz.org, 25 December 2026), those that are similar to
+# everybody (The Beatles, Queen) put last, first names of what is left. GK: common knowledge of the style, not looked up.
+# L: named by a listener for this song.
+The White Stripes | Ball and Biscuit | The Black Keys; Led Zeppelin/early; Howlin' Wolf; The Jon Spencer Blues Explosion; The Raconteurs; Jack White; The Hives; Wolfmother; Black Rebel Motorcycle Club; @garage blues; @electric blues; @blues rock | Eagles; Michael Jackson; Crosby, Stills & Nash; David Bowie; Led Zeppelin/late; @soft rock; @art rock; @pop; @disco pop; @hip hop; @jazz; @classical | L, LB
+Howlin' Wolf | Spoonful | Muddy Waters; John Lee Hooker; B.B. King; Elmore James; Little Walter; Bo Diddley; Robert Johnson; Buddy Guy; Albert King; T-Bone Walker; Jimmy Reed; @electric blues; @blues rock; @garage blues; Led Zeppelin/early | @pop; @soft rock; @idm; @classical; @heavy metal; @house | LB
+Led Zeppelin | Whole Lotta Love | The Allman Brothers Band; Judas Priest; Steppenwolf; Motörhead; Jethro Tull; The Animals; Scorpions; The Jimi Hendrix Experience; @blues rock; @classic rock; @electric blues; @garage blues; Black Sabbath | @pop; @soft rock; @idm; @hip hop; @classical; @synth-pop | LB
+Miles Davis | So What | John Coltrane; Herbie Hancock; Chet Baker; Duke Ellington; Thelonious Monk; Charlie Parker; The Dave Brubeck Quartet; Bill Evans; Stan Getz; @jazz | @pop; @soft rock; @heavy metal; @punk; @country; @classic rock | LB
+John Coltrane | Naima | Miles Davis; Charles Mingus; Thelonious Monk; Duke Ellington; Herbie Hancock; Chet Baker; Bill Evans; Sonny Rollins; @jazz | @pop; @soft rock; @heavy metal; @punk; @country; @classic rock | LB
+Glenn Gould | Goldberg Variations: Aria | @classical | @pop; @soft rock; @heavy metal; @punk; @hip hop; @classic rock; @alternative rock | GK
+Berliner Philharmoniker | Symphony No. 5: Adagietto | @classical | @pop; @soft rock; @heavy metal; @punk; @hip hop; @classic rock; @alternative rock | GK
+Metallica | Battery | Avenged Sevenfold; In Flames; Mastodon; Megadeth; Pantera; Slayer; @heavy metal; @grindcore | @pop; @soft rock; @folk; @jazz; @disco pop; @soul | LB
+Black Sabbath | Paranoid | Rainbow; Thin Lizzy; Def Leppard; Accept; Megadeth; Dio; Pantera; Slayer; Judas Priest; @heavy metal; @classic rock; @blues rock | @pop; @soft rock; @folk; @jazz; @disco pop; @hip hop | LB
+Napalm Death | Scum | @grindcore; @heavy metal | @pop; @soft rock; @folk; @jazz; @disco pop; @soul; @country | GK
+Bob Marley & The Wailers | Exodus | @reggae | @heavy metal; @classical; @soft rock; @classic rock; @punk; @idm | GK
+Fela Kuti | Zombie | @afrobeat | @heavy metal; @classical; @soft rock; @classic rock; @punk; @country | GK
+Kraftwerk | Autobahn | Orchestral Manoeuvres in the Dark; Gary Numan; The Human League; Tangerine Dream; Can; Jean-Michel Jarre; Soft Cell; Yazoo; Ultravox; Neu!; @synth-pop; @ambient | @country; @heavy metal; @soft rock; @soul; @classic rock | LB
+Aphex Twin | Xtal | Four Tet; Squarepusher; Burial; Jon Hopkins; Bonobo; Amon Tobin; Plaid; Flying Lotus; Clark; The Future Sound of London; @idm; @ambient | @country; @heavy metal; @soft rock; @soul; @classic rock | LB
+Daft Punk | Around the World | Todd Edwards; Kavinsky; Justice; @house; @synth-pop | @country; @heavy metal; @soft rock; @classical; @classic rock; @blues rock | LB
+Brian Eno | An Ending | Harold Budd; Eluvium; Loscil; Cluster; Roger Eno; Hammock; Laraaji; David Sylvian; Daniel Lanois; @ambient; @idm | @country; @heavy metal; @soft rock; @pop; @classic rock; @punk | LB
+Public Enemy | Fight the Power | @hip hop; @modern hip hop | @country; @heavy metal; @soft rock; @classical; @folk; @classic rock | GK
+Kendrick Lamar | Alright | @modern hip hop; @hip hop | @country; @heavy metal; @soft rock; @classical; @folk; @classic rock | GK
+Stevie Wonder | Superstition | The Supremes; James Brown; Four Tops; Sam Cooke; Curtis Mayfield; Marvin Gaye; The Temptations; Aretha Franklin; @soul | @heavy metal; @grindcore; @idm; @classical; @punk; @classic rock | LB
+ABBA | Dancing Queen | Boney M.; Donna Summer; Ace of Base; Carpenters; Kylie Minogue; Cher; Roxette; Shakira; Christina Aguilera; P!nk; @disco pop; @pop | @heavy metal; @grindcore; @idm; @classical; @punk; @electric blues | LB
+Madonna | Vogue | Gwen Stefani; Jennifer Lopez; Kylie Minogue; Christina Aguilera; P!nk; Shakira; @pop; @disco pop | @heavy metal; @grindcore; @classical; @punk; @electric blues; @country | LB
+Johnny Cash | I Walk the Line | Willie Nelson; @country | @heavy metal; @grindcore; @idm; @classical; @pop; @hip hop | LB
+Nick Drake | Pink Moon | Iron & Wine; José González; Cat Power; Kings of Convenience; @folk | @heavy metal; @grindcore; @pop; @hip hop; @classic rock; @house | LB
+Joy Division | Disorder | Wire; The Psychedelic Furs; Killing Joke; Television; The Fall; Bauhaus; @post-punk; @punk | @soft rock; @pop; @country; @soul; @classical; @classic rock | LB
+The Clash | London Calling | Dead Kennedys; Sex Pistols; The Jam; Buzzcocks; The Stooges; Echo & the Bunnymen; The Stranglers; Siouxsie and the Banshees; @punk; @post-punk | @soft rock; @pop; @country; @classical; @soul; @jazz | LB

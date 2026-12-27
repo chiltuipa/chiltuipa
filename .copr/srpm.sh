@@ -1,7 +1,7 @@
 #!/bin/sh
 # Makes the source rpm of the commit checked out in the current folder.
 #   .copr/srpm.sh OUTDIR SPEC
-# The version is made by packaging/version.sh, the one place that makes it (0.1.N, 0.M.0~rcN, 0.M.0, 0.M.N).
+# The version is made by packaging/version.sh, the one place that makes it (0.1.N, 0.M.P~rcN, 0.M.P, 0.M.P.N).
 set -eu
 outdir=$1
 spec=$2
@@ -19,14 +19,14 @@ fi
 # The values come from the history of this clone, never from the environment.
 unset PKG_VERSION PKG_COMMIT RELEASE
 . packaging/version.sh
-printf '%s\n' "$PKG_VERSION" | grep -Eq '^0\.[0-9]+\.[0-9]+(~rc[0-9]+)?$' || { echo "the version $PKG_VERSION is not 0.M.N or 0.M.0~rcN" >&2; exit 1; }
-# A demo tag v0.1.N must name the commit count of the tagged commit, so that the COPR rpm and
+printf '%s\n' "$PKG_VERSION" | grep -Eq '^0\.[0-9]+\.[0-9]+(\.[0-9]+)?(~rc[0-9]+)?$' || { echo "the version $PKG_VERSION is not 0.M.N, 0.M.P.N or 0.M.P~rcN" >&2; exit 1; }
+# A number tag v0.1.N must name the commit count of the tagged commit, so that the COPR rpm and
 # the release page have the same version.
 for tag in $(git tag --points-at HEAD | grep -E '^v0\.1\.[0-9]+$' || true); do
     [ "${tag#v}" = "$PKG_VERSION" ] || { echo "the tag $tag is not v$PKG_VERSION, the commit count of this commit" >&2; exit 1; }
 done
-# A release tag v0.M.0 or v0.M.0-rcN on this commit must be the tag the version came from.
-for tag in $(git tag --points-at HEAD | grep -E '^v0\.([2-9]|[1-9][0-9]+)\.0(-rc[1-9][0-9]*)?$' || true); do
+# A release tag v0.M.P or v0.M.P-rcN on this commit must be the tag the version came from.
+for tag in $(git tag --points-at HEAD | grep -E '^v0\.([2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)(-rc[1-9][0-9]*)?$' || true); do
     case $PKG_VERSION in
         *"~"*) want=v$(printf '%s' "$PKG_VERSION" | sed 's/~/-/') ;;
         *) want=v$PKG_VERSION ;;

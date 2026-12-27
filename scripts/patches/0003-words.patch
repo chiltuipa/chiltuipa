@@ -1,0 +1,80 @@
+diff --git a/tools/lint/permitidas-idioma.txt b/tools/lint/permitidas-idioma.txt
+index b782b4869..319eda941 100644
+--- a/tools/lint/permitidas-idioma.txt
++++ b/tools/lint/permitidas-idioma.txt
+@@ -1355,3 +1355,75 @@ sysconf
+ sc
+ fanart
+ wikipedia
++# chiltuipa, its crates and what they are built on.
++chiltuipa
++chilpas
++crossterm
++iterm
++libfuzzer
++miri
++proptest
++oneof
++ratatui
++tmux
++tui
++winapi
++# Terminals, signals and system calls.
++ansi
++bidi
++chown
++creat
++csi
++dec
++halfblocks
++mkfifo
++noctty
++nul
++pollerr
++pollhup
++pollnval
++psnr
++sighandler
++sigstop
++sigtstp
++sixel
++# Unicode code points (E01EF, FE00, FFA0, FFF9, FFFB).
++ef
++fe
++ffa
++fff
++fffb
++# British spelling, short names and names of parts.
++colour
++fi
++keyline
++kob
++lyricpage
++lyricview
++milli
++msgs
++neighbour
++pagemouse
++rposition
++strs
++tabclose
++tabsay
++todays
++unliked
++# Words of the second train.
++altgr
++christmas
++cred
++getpeereid
++getsockopt
++grp
++librarys
++metavar
++peercred
++resyncs
++roff
++seqs
++serverlist
++ucred
++unjoined
++new_nfkd

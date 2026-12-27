@@ -8,7 +8,7 @@ Where today's code does not yet follow a rule, [conventions-deviations.md](conve
 
 - **Features** are fully drop-in crates: behaviour in a core crate `chilpa-<thing>`, the terminal part in a `chilpa-tui-<feature>` crate, with their tests and documentation in the same change.
 - **The terminal display** fits into Chilpa's workspace as an extra program.
-- **Changes to Chilpa's own code** only when nothing else works: small, separate from the feature, in Chilpa's style, carried here as a patch in `patches/` (this project opens nothing in Chilpa's repositories), and never in the playback-shield paths listed in `tools/lint/playback-shield-paths.txt`.
+- **Changes to Chilpa's own code** only when nothing else works: small, separate from the feature, in Chilpa's style, carried here as a patch in `scripts/patches/` (this project opens nothing in Chilpa's repositories), and never in the playback-shield paths listed in `tools/lint/playback-shield-paths.txt`.
 - **Data formats** of the library, settings, ratings and plugin data (the plugin system is Chilpa's `chilpa-plugin` crate) are never changed.
 - **Outside the rule:** packaging, COPR and CI of this repository, and unrelated projects.
 - **Dependencies** Chilpa does not have (for example converters for Sonos) are allowed with a written reason, a fitting licence, and as an optional part that the feature works without (the same condition is stated again under Cargo.toml below).
@@ -36,22 +36,27 @@ Where today's code does not yet follow a rule, [conventions-deviations.md](conve
 - Subject: `type(scope): what changed`, for example `fix(devices): ...`, in English, no emojis. Today's history uses another style; see the deviations list.
 - Branch: `<type>/external/<topic>` with `type` one of `feature`, `bugfix`, `hotfix`, `refactor`, `release`, `chore`, `docs` ([branch naming](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/CONTRIBUTING.md#branch-naming)). Branches pushed by automation here are named `agent/<topic>` because of this repository's push rules; the drop-in names above are used when a change is prepared for Chilpa.
 - No `Co-Authored-By` line for a model and no session link in any commit ([authorship and responsibility](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/CONTRIBUTING.md#authorship-and-responsibility)). The human who signs a commit is its author.
-- The PR body follows this repository's template (`.github/PULL_REQUEST_TEMPLATE.md`: Summary, User scenario, Tests, AI use). When a change is prepared for Chilpa, its body follows Chilpa's [template](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/.github/pull_request_template.md) instead: Change, Validation (the checks run and what they showed), Resource cost (limits and release of anything new, or why none). In both, each model is named on its own line with its role, as Chilpa's [contribution rules](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/CONTRIBUTING.md#ai--llm-assisted-contributions) ask, and `None` is written if no model was used. [MODELS.md](../MODELS.md) is the standing record.
+- The PR body follows this repository's template (`.github/PULL_REQUEST_TEMPLATE.md`: Summary, User scenario, Tests, AI use). When a change is prepared for Chilpa, its body follows Chilpa's [template](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/.github/pull_request_template.md) instead: Change, Validation (the checks run and what they showed), Resource cost (limits and release of anything new, or why none). In both, each model is named on its own line with its role, as Chilpa's [contribution rules](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/CONTRIBUTING.md#ai--llm-assisted-contributions) ask, and `None` is written if no model was used. [docs/models.md](models.md) is the standing record.
 - Keep a PR focused; no large refactor mixed with a feature.
 
 ## Changelog
 
 Chilpa keeps its own changelog; this repository's is assembled from fragments so parallel changes do not conflict. A change that a user can notice adds `changelog/<number>-<slug>.md` (first line `type: Added|Changed|Fixed|Removed|Security`, then the entry) and never edits `CHANGELOG.md`; a change with nothing to notice says "no changelog" in its title or body. The release step assembles and deletes the fragments ([releasing](releasing.md#changelog-fragments)).
 
+Test plan rows are files too: a row of [test-plan.md](test-plan.md) is `docs/test-plan.d/<area>-<slug>.md` (lines `risk:`, `test:`, `where:`, `state:` and an optional number `order:`; state starts with exists, partial or planned).
+A change adds or edits its row file and runs `.github/scripts/test-plan.sh assemble`; it never edits the table between the markers by hand (CI runs `test-plan.sh check`).
+
 ## What runs
 
-This repository's `ci.yml` already runs clippy, rustdoc, the tests on x86-64, the minimum Rust version, `cargo deny`, the workflow linters and the `pin agrees` check. The drop-in job below exists and is advisory; nothing is gated by it.
+This repository's `ci.yml` already runs clippy, rustdoc, the tests on x86-64, the minimum Rust version, `cargo deny`, the workflow linters and the `pin agrees` check. The drop-in job below is a required check: it reports on every pull request.
 
 1. **Chilpa's own lint, unmodified** (a step of the drop-in job). CI checks out Chilpa at the pinned commit and runs its [`tools/lint/fast`](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/tools/lint/fast) there. It needs `python3` and `git`; hunspell is optional.
-2. **The drop-in job** (`.github/workflows/drop-in.yml`; advisory, not a required check). CI copies this repository's crates into a clean Chilpa checkout at the pin, applies the workspace patch ([`patches/`](../patches), which `setup.sh` uses), adds the crates to the workspace, then in that checkout runs `tools/lint/fast`, `cargo build --locked` and `cargo test --locked` for the crates, on Rust 1.96. A change passes only if it does in Chilpa's tree. Anything that needs an edit to a Chilpa file (the graph in `tools/lint/arquitectura`, the `.po` catalogs) is carried as a patch in `patches/`, so the size of what Chilpa would take stays visible.
+2. **The drop-in job** (`.github/workflows/drop-in.yml`; a required check, reporting on every pull request). CI copies this repository's crates into a clean Chilpa checkout at the pin, applies the workspace patch ([`scripts/patches/`](../scripts/patches), which `scripts/setup.sh` uses), adds the crates to the workspace, then in that checkout runs `tools/lint/fast`, `cargo build --locked` and `cargo test --locked` for the crates, on Rust 1.96. A change passes only if it does in Chilpa's tree. Anything that needs an edit to a Chilpa file (the graph in `tools/lint/arquitectura`, the `.po` catalogs) is carried as a patch in `scripts/patches/`, so the size of what Chilpa would take stays visible.
 3. **This repository's own tests and checks**, as in `ci.yml` today.
 
 Item 2 exists; item 1 is its `tools/lint/fast` step. They run on `pull_request` (never `pull_request_target`), check out with `persist-credentials: false`, hold no secrets and have `contents: read` only, so that code from a pull request cannot reach credentials.
+
+The lock hunks of the patches are generated, not written: `scripts/patches/0002-lock.patch` is Chilpa's `Cargo.lock` at the pin plus the packages our crates add. After a change to any `Cargo.toml` of ours run `.github/scripts/drop-in-lock.sh --write` and commit the result; the drop-in workflow runs `--check` and fails with that instruction when the file is stale.
 
 ## How a reviewer checks
 

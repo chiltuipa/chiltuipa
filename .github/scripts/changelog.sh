@@ -98,7 +98,7 @@ case $cmd in
     pr)
         : "${files:?--files}" "${text:?--text}"
         # User-visible code: the source of the program and of its crates.
-        if ! grep -Eq '^(chilpa-[^/]+|chiltuipa)/src/' "$files"; then echo "changelog: no user-visible code touched"; exit 0; fi
+        if ! grep -Eq '^crates/(chilpa-[^/]+|chiltuipa)/src/' "$files"; then echo "changelog: no user-visible code touched"; exit 0; fi
         if grep -Eq "^$dir/[0-9]+-[a-z0-9-]+\.md\$" "$files"; then echo "changelog: a fragment is in the change"; exit 0; fi
         if grep -qi 'no changelog' "$text"; then echo "changelog: the change says \"no changelog\""; exit 0; fi
         msg="source code changed, but no $dir/<number>-<slug>.md fragment is added; add one, or write \"no changelog\" in the title or body"

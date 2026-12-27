@@ -1,0 +1,56 @@
+# Unofficial terminal frontend for Chilpa. Run it with:
+#   flatpak run io.github.chiltuipa.Chiltuipa
+app-id: io.github.chiltuipa.Chiltuipa
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.llvm22
+command: chiltuipa
+finish-args:
+  # Sound through the session's PulseAudio-compatible socket.
+  - --socket=pulseaudio
+  # PipeWire's own socket, which Chilpa's PipeWire output connects to.
+  - --filesystem=xdg-run/pipewire-0:ro
+  # The sound cards in /dev/snd, for Chilpa's direct ALSA output. This also
+  # allows the graphics device nodes, which a terminal program does not use.
+  - --device=all
+  # Music servers, radio and the streaming plugins are reached over the network.
+  - --share=network
+  # Exclusive mode asks the session bus for the sound card's reservation name.
+  - --own-name=org.freedesktop.ReserveDevice1.*
+  # The music folder, read only.
+  - --filesystem=xdg-music:ro
+  # Later: the media controls (MPRIS) need --own-name=org.mpris.MediaPlayer2.chiltuipa on the session bus
+  # once the program starts them in the sandbox; it is not granted yet.
+modules:
+  - name: chiltuipa
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm22/bin
+      prepend-ld-library-path: /usr/lib/sdk/llvm22/lib
+      env:
+        CARGO_HOME: /run/build/chiltuipa/cargo
+        CARGO_TARGET_DIR: /run/build/chiltuipa/target
+        LIBCLANG_PATH: /usr/lib/sdk/llvm22/lib
+        RUSTFLAGS: --remap-path-prefix=/run/build/chiltuipa=.
+      # The crates are fetched at build time, as Cargo.lock names them.
+      build-args:
+        - --share=network
+    build-commands:
+      - CHILTUIPA_COMMIT="$(cat _pkg/commit)" CHILTUIPA_VERSION="$(cat _pkg/version)" cargo build --locked --release -j "$FLATPAK_BUILDER_N_JOBS" -p chiltuipa
+      - install -Dm755 /run/build/chiltuipa/target/release/chiltuipa /app/bin/chiltuipa
+      - install -Dm644 _pkg/LICENSE /app/share/licenses/io.github.chiltuipa.Chiltuipa/LICENSE
+      - install -Dm644 _pkg/LICENSE.chilpa /app/share/licenses/io.github.chiltuipa.Chiltuipa/LICENSE.chilpa
+      - install -Dm644 _pkg/THIRD-PARTY-LICENSES.txt /app/share/licenses/io.github.chiltuipa.Chiltuipa/THIRD-PARTY-LICENSES.txt
+      - install -Dm644 _pkg/README.md /app/share/doc/io.github.chiltuipa.Chiltuipa/README.md
+      - install -Dm644 _pkg/io.github.chiltuipa.Chiltuipa.metainfo.xml /app/share/metainfo/io.github.chiltuipa.Chiltuipa.metainfo.xml
+      - install -Dm644 _pkg/desktop/io.github.chiltuipa.Chiltuipa.desktop /app/share/applications/io.github.chiltuipa.Chiltuipa.desktop
+      - install -Dm644 _pkg/desktop/io.github.chiltuipa.Chiltuipa.svg /app/share/icons/hicolor/scalable/apps/io.github.chiltuipa.Chiltuipa.svg
+      - for s in 16 32 48 64 128 256; do install -Dm644 _pkg/desktop/icons/$s.png /app/share/icons/hicolor/${s}x${s}/apps/io.github.chiltuipa.Chiltuipa.png; done
+    sources:
+      - type: dir
+        path: chilpa-src
+        skip:
+          - .git

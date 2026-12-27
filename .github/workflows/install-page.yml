@@ -1,0 +1,106 @@
+name: install page
+
+# The page https://chiltuipa.com/install/ is made from the newest GitHub release by
+# packaging/site/install/build.sh: version, date, file names, sizes and checksums are read from the release, never
+# written by hand. It is built again when a release is published and once a day. Nothing from a pull
+# request is published: the pull request only runs the test job, which builds the page from stored answers.
+# Needs (done by the owner of the repository, once): Settings > Pages > Source: GitHub Actions.
+
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packaging/site/install/**'
+      - 'tools/tests/install-page/**'
+      - '.github/workflows/install-page.yml'
+
+permissions: {}
+
+concurrency:
+  group: install-page-${{ github.event_name == 'pull_request' && github.ref || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: install page test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the page from stored release answers (a whole one, one without a file)
+        run: tools/tests/install-page/test.sh
+      - name: Accessibility, light and dark (WCAG 2.1 AA, axe through pa11y)
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+        run: |
+          packaging/site/install/build.sh tools/tests/install-page/release-full.json "$RUNNER_TEMP/page"
+          for scheme in 0 1; do
+            printf '{"runners":["axe"],"standard":"WCAG2AA","chromeLaunchConfig":{"executablePath":"/usr/bin/google-chrome","args":["--no-sandbox","--headless=new","--blink-settings=preferredColorScheme=%s"]}}' "$scheme" > "$RUNNER_TEMP/pa11y.json"
+            npx --yes pa11y@9.1.1 --config "$RUNNER_TEMP/pa11y.json" "file://$RUNNER_TEMP/page/index.html"
+          done
+
+  build:
+    name: make the page from the newest release
+    if: github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      missing: ${{ steps.make.outputs.missing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: make
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/releases/latest" > "$RUNNER_TEMP/release.json"
+          status=0
+          packaging/site/install/build.sh "$RUNNER_TEMP/release.json" packaging/site/_out || status=$?
+          # status 3: a file of the release is missing; the page is made without its line and the run turns red at the end
+          [ "$status" = 0 ] || [ "$status" = 3 ] || exit "$status"
+          missing=""
+          if [ "$status" = 3 ]; then missing=$(tr '\n' ' ' < packaging/site/_out/MISSING); fi
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+          rm -f packaging/site/_out/MISSING
+          mkdir -p packaging/site/_pages/install && mv packaging/site/_out/* packaging/site/_out/.nojekyll packaging/site/_pages/install/ && mv packaging/site/_pages/install/.nojekyll packaging/site/_pages/
+          printf '<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>chiltuipa</title><meta http-equiv="refresh" content="0; url=install/"><p><a href="install/">Install chiltuipa</a></p></html>\n' > packaging/site/_pages/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: packaging/site/_pages
+
+  deploy:
+    name: publish the page
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write  # deploy-pages puts the page online
+      id-token: write  # deploy-pages proves with it which workflow is publishing
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+
+  complete:
+    name: the release has every file
+    needs: [build, deploy]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Red when the newest release lacks a file or a checksum
+        env:
+          MISSING: ${{ needs.build.outputs.missing }}
+        run: |
+          if [ -n "$MISSING" ]; then echo "The newest release lacks: $MISSING"; exit 1; fi

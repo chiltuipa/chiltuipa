@@ -7,13 +7,13 @@ name: coverage
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, pre-launch]
   workflow_dispatch:
 
 concurrency:
   # On main every commit has its own group, so a newer push never replaces a queued run.
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: coverage
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f  # v2.90.18
         with:
           tool: cargo-llvm-cov@0.9.4
@@ -61,17 +61,17 @@ jobs:
       - name: The floor only rises
         if: github.event_name == 'pull_request'
         run: |
-          # Compared with the floor on main, so that a change cannot lower it to pass.
-          git fetch --quiet --no-tags origin main
-          if main_floor=$(git show origin/main:.github/coverage-floor 2>/dev/null | sed -n 1p | tr -d '[:space:]'); then
+          # Compared with the floor on the base branch (main or pre-launch), so that a change cannot lower it to pass.
+          base=${GITHUB_BASE_REF:-main}; git fetch --quiet --no-tags origin "$base"
+          if main_floor=$(git show "origin/$base":.github/coverage-floor 2>/dev/null | sed -n 1p | tr -d '[:space:]'); then
             floor=$(sed -n 1p .github/coverage-floor | tr -d '[:space:]')
-            echo "floor on main ${main_floor}, in this change ${floor}"
+            echo "floor on ${base} ${main_floor}, in this change ${floor}"
             if awk -v n="$floor" -v m="$main_floor" 'BEGIN { exit !(n + 0 < m + 0) }'; then
-              echo "::error::.github/coverage-floor goes down (${main_floor} on main, ${floor} here); it may only rise"
+              echo "::error::.github/coverage-floor goes down (${main_floor} on ${base}, ${floor} here); it may only rise"
               exit 1
             fi
           else
-            echo "no floor file on main yet"
+            echo "no floor file on ${base} yet"
           fi
       - name: Floor
         env:
@@ -95,7 +95,7 @@ jobs:
             echo "::error::line coverage ${cov} % is below the floor of ${floor} % (.github/coverage-floor)"
             exit 1
           fi
-          if [ "$REF_NAME" = refs/heads/main ] && awk -v t="$tenth" -v f="$floor" 'BEGIN { exit !(t + 0 > f + 0) }'; then
+          if case "$REF_NAME" in refs/heads/main|refs/heads/pre-launch) true ;; *) false ;; esac && awk -v t="$tenth" -v f="$floor" 'BEGIN { exit !(t + 0 > f + 0) }'; then
             echo "::notice::coverage has grown: commit ${tenth} to .github/coverage-floor (now ${floor})"
             echo "Suggested new floor: **${tenth}** (write it to .github/coverage-floor)." >> "$GITHUB_STEP_SUMMARY"
           fi

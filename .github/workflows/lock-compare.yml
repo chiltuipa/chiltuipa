@@ -7,13 +7,13 @@ name: lock-compare
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, pre-launch]
   workflow_dispatch:
 
 concurrency:
   # On main every commit has its own group, so a newer push never replaces a queued run.
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
 
 permissions:
   contents: read

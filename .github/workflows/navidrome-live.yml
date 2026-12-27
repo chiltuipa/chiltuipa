@@ -1,5 +1,5 @@
 # chiltuipa against a real Navidrome: the public image, pinned by digest, with generated songs
-# and an account made on the spot (chiltuipa/tests/navidrome_live.rs). Runs when the server
+# and an account made on the spot (crates/chiltuipa/tests/navidrome_live.rs). Runs when the server
 # reach code or the test changes, every night (a new Navidrome shows up in the digest bump, not
 # here) and by hand. No secrets, nothing of anyone's music.
 name: navidrome-live
@@ -7,12 +7,10 @@ name: navidrome-live
 on:
   pull_request:
     paths:
-      - "chiltuipa/src/reach.rs"
-      - "chiltuipa/src/torn.rs"
-      - "chiltuipa/src/app/**"
-      - "chilpa-copies/**"
-      - "chiltuipa/tests/navidrome_live.rs"
-      - "chiltuipa/tests/common/**"
+      - "crates/chiltuipa/src/**"
+      - "crates/chilpa-copies/**"
+      - "crates/chiltuipa/tests/navidrome_live.rs"
+      - "crates/chiltuipa/tests/common/**"
       - ".github/workflows/navidrome-live.yml"
   schedule:
     - cron: "47 3 * * *"

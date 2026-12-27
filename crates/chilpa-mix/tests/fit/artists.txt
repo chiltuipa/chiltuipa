@@ -1,0 +1,29 @@
+# The made-up library's artists. One style a line:
+# style | what most of its files are tagged | what a few of them are tagged | first year | last year | made-up artists beside the real names | artists
+# Only names and rough years are real. Songs, albums and tags are generated (mod.rs).
+garage blues|Rock Music|Garage Rock, Blues Rock|1994|2016|6|The White Stripes; The Black Keys; The Jon Spencer Blues Explosion; The Raconteurs; Jack White; The Hives; Black Rebel Motorcycle Club; The Kills; The Gories; Junior Kimbrough; R.L. Burnside; Wolfmother; The Von Bondies
+electric blues|Blues|Electric Blues, Chicago Blues|1950|1972|6|Howlin' Wolf; Muddy Waters; John Lee Hooker; B.B. King; Elmore James; Little Walter; Bo Diddley; Buddy Guy; Albert King; T-Bone Walker; Jimmy Reed; Sonny Boy Williamson; Lightnin' Hopkins; Freddie King; Son House; Robert Johnson
+blues rock|Rock|Blues Rock|1966|1975|6|Cream; The Jimi Hendrix Experience; The Allman Brothers Band; Free; Rory Gallagher; Ten Years After; The Animals; ZZ Top; Taste
+soft rock|Rock Music|Soft Rock|1970|1990|40|Eagles; Crosby, Stills & Nash; Fleetwood Mac; Paul McCartney; Chicago; Kenny Loggins; Lionel Richie; Carpenters; Toto; Foreigner; Bread; Air Supply
+art rock|Rock Music|Art Rock, Progressive Rock|1969|1990|30|David Bowie; Pink Floyd; Roger Waters; Yes; Genesis; King Crimson; Roxy Music; Peter Gabriel; Jethro Tull; Kansas; Supertramp
+classic rock|Rock|Hard Rock|1968|1988|40|AC/DC; Deep Purple; Rainbow; Thin Lizzy; Def Leppard; Scorpions; Whitesnake; Uriah Heep; Steppenwolf; Bon Jovi; Aerosmith; Blue Oyster Cult
+alternative rock|Rock|Alternative Rock|1988|2012|40|Radiohead; Coldplay; Red Hot Chili Peppers; Foo Fighters; R.E.M.; Weezer; The Killers; Muse; Kasabian; Snow Patrol; Death Cab for Cutie; The National; U2; Placebo
+heavy metal|Metal|Thrash Metal, Heavy Metal|1970|2008|12|Metallica; Black Sabbath; Megadeth; Pantera; Slayer; Iron Maiden; Judas Priest; Motörhead; Anthrax; Mastodon; Dio; Accept; Avenged Sevenfold; In Flames
+grindcore|Metal|Grindcore, Death Metal|1987|2010|4|Napalm Death; Carcass; Terrorizer; Brutal Truth; Pig Destroyer; Nasum; Bolt Thrower; Repulsion; Morbid Angel; Extreme Noise Terror
+punk|Rock|Punk Rock|1976|1990|8|Ramones; The Clash; Sex Pistols; Buzzcocks; The Damned; The Stooges; Dead Kennedys; The Jam; The Stranglers; Bad Brains; Black Flag; Misfits
+post-punk|Rock|Post-Punk, New Wave|1978|1988|10|Joy Division; Siouxsie and the Banshees; Bauhaus; Killing Joke; The Fall; Wire; Television; The Psychedelic Furs; Echo & the Bunnymen; The Cure; New Order; Gang of Four
+synth-pop|Electronic|Synth-Pop, Krautrock|1971|1990|8|Kraftwerk; Orchestral Manoeuvres in the Dark; Gary Numan; The Human League; Tangerine Dream; Can; Jean-Michel Jarre; Soft Cell; Yazoo; Ultravox; Neu!
+idm|Electronic|IDM|1991|2015|8|Aphex Twin; Four Tet; Squarepusher; Burial; Jon Hopkins; Bonobo; Amon Tobin; Autechre; Plaid; Boards of Canada; Clark; Flying Lotus; The Future Sound of London
+house|Electronic|House, French House|1993|2015|10|Daft Punk; Justice; Kavinsky; Cassius; Todd Edwards; Stardust; Basement Jaxx; Étienne de Crécy; Mr. Oizo; Air
+ambient|Electronic|Ambient|1975|2015|8|Brian Eno; Harold Budd; Cluster; Roger Eno; Laraaji; Loscil; Eluvium; Hammock; Stars of the Lid; Daniel Lanois; David Sylvian
+jazz|Jazz|Hard Bop, Modal Jazz|1955|1970|12|Miles Davis; John Coltrane; Herbie Hancock; Chet Baker; Duke Ellington; Thelonious Monk; Charlie Parker; Bill Evans; Sonny Rollins; Cannonball Adderley; Charles Mingus; The Dave Brubeck Quartet; Stan Getz; Art Blakey
+bossa nova|World|Bossa Nova|1959|1980|4|João Gilberto; Antônio Carlos Jobim; Astrud Gilberto; Vinicius de Moraes; Baden Powell; Nara Leão; Sérgio Mendes; Elis Regina; Luiz Bonfá
+afrobeat|World|Afrobeat|1969|1990|4|Fela Kuti; Tony Allen; Femi Kuti; Antibalas; Orlando Julius; Ebo Taylor; Seun Kuti; William Onyeabor; Orchestre Poly-Rythmo de Cotonou
+reggae|Reggae|Roots Reggae|1968|1985|6|Bob Marley & The Wailers; Peter Tosh; Burning Spear; Toots & The Maytals; Jimmy Cliff; Bunny Wailer; Culture; The Abyssinians; Black Uhuru; Israel Vibration; Steel Pulse
+hip hop|Hip-Hop|Political Hip Hop, East Coast Hip Hop|1986|1998|8|Public Enemy; Boogie Down Productions; Eric B. & Rakim; N.W.A; Run-D.M.C.; Gang Starr; Paris; A Tribe Called Quest; EPMD; De La Soul; Ice Cube
+modern hip hop|Hip-Hop|Conscious Hip Hop, West Coast Hip Hop|2009|2022|10|Kendrick Lamar; ScHoolboy Q; Ab-Soul; Jay Rock; J. Cole; Vince Staples; Joey Bada$$; Isaiah Rashad; Anderson .Paak; Tyler, the Creator; Baby Keem
+soul|Soul|Southern Soul, Motown|1962|1976|10|Aretha Franklin; Stevie Wonder; Otis Redding; Marvin Gaye; Sam Cooke; The Supremes; Curtis Mayfield; James Brown; Four Tops; The Temptations; Etta James; Wilson Pickett; Al Green
+pop|Pop|Dance-Pop|1978|2012|40|Madonna; Michael Jackson; Janet Jackson; Kylie Minogue; Cyndi Lauper; Whitney Houston; Britney Spears; Christina Aguilera; Jennifer Lopez; Gwen Stefani; Shakira; P!nk; Cher
+disco pop|Pop|Disco, Europop|1973|1990|12|ABBA; Boney M.; Donna Summer; Ace of Base; Roxette; Bee Gees; Baccara; Modern Talking; Secret Service; Gloria Gaynor
+country|Country|Honky Tonk|1947|1975|10|Hank Williams; Johnny Cash; Lefty Frizzell; Ernest Tubb; George Jones; Merle Haggard; Willie Nelson; Patsy Cline; Buck Owens; Loretta Lynn; Ray Price; Waylon Jennings
+folk|Folk|Singer-Songwriter, British Folk|1965|2010|10|Nick Drake; Bert Jansch; John Martyn; Sandy Denny; Fairport Convention; Vashti Bunyan; Iron & Wine; José González; Joni Mitchell; Bob Dylan; Leonard Cohen; Kings of Convenience; Cat Power

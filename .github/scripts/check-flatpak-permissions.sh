@@ -3,7 +3,7 @@
 # list: a permission that is lost (the network for servers, radio and streaming
 # plugins; the sound card reservation) or one that is added both fail it.
 set -eu
-manifest=$(dirname "$0")/../../packaging/flatpak/io.github.aclater.Chiltuipa.yml
+manifest=$(dirname "$0")/../../packaging/flatpak/io.github.chiltuipa.Chiltuipa.yml
 expected='  - --socket=pulseaudio
   - --filesystem=xdg-run/pipewire-0:ro
   - --device=all

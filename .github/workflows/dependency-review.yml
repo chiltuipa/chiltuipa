@@ -34,7 +34,8 @@ jobs:
             BSD-2-Clause, BSD-3-Clause, ISC, CDLA-Permissive-2.0, Unlicense
           # Swatinem/rust-cache is a build step run in CI, never linked into what we ship; GitHub lists it as LGPL-3.0.
           # libfuzzer-sys is licensed (MIT OR Apache-2.0) AND NCSA; NCSA is OSI approved. It appears only in fuzz
-          # targets (fuzz/Cargo.lock), never in a program we release. Only this one package is excepted.
+          # targets (fuzz/Cargo.lock), never in a program we release. Only these packages are excepted.
+          # to_method comes with Chilpa's AV1 decoder (rav1d) and is CC0-1.0, a public domain dedication; deny.toml has the same one-package exception.
           allow-dependencies-licenses: >-
-            pkg:githubactions/Swatinem/rust-cache, pkg:cargo/libfuzzer-sys
+            pkg:githubactions/Swatinem/rust-cache, pkg:cargo/libfuzzer-sys, pkg:cargo/to_method
           comment-summary-in-pr: never

@@ -24,7 +24,18 @@ check "0.2.0~rc10-1" 0.2.0-1
 check 0.2.0-1 0.2.1-1
 check 0.2.1-1 0.2.10-1
 check 0.2.10-1 0.3.0-1
-# the version under test is never below the last published demo (0.1.217)
+# repair releases and the builds between releases (0.M.P.N)
+check 0.2.0-1 0.2.0.1-1
+check 0.2.0.1-1 0.2.0.10-1
+check 0.2.0.10-1 "0.2.1~rc1-1"
+check "0.2.1~rc1-1" "0.2.1~rc2-1"
+check "0.2.1~rc2-1" 0.2.1-1
+check 0.2.1-1 0.2.1.1-1
+check 0.2.1.1-1 0.2.2-1
+check 0.2.2-1 "0.3.0~rc1-1"
+check "0.3.0~rc1-1" 0.3.0-1
+check 0.3.0-1 0.3.0.1-1
+# the version under test is never below the last published 0.1.N (0.1.217)
 case $new in 0.1.217) ;; *) check 0.1.217-1 "$new-1" ;; esac
 [ "$kind" = rpm ] && { check 0.1.0-2 0.1.0^20261224.150.gfa78d967-1; check 0.1.0^20261224.150.gfa78d967-1 0.1.171-1; }
 [ $fail = 0 ] && echo "RESULT: PASS (versions, $kind)" || echo "RESULT: FAIL (versions, $kind)"

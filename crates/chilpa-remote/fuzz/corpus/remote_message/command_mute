@@ -1,0 +1,8 @@
+{
+  "cmd": {
+    "cmd": "mute",
+    "on": true
+  },
+  "req": 5,
+  "type": "command"
+}

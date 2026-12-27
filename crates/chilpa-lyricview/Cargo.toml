@@ -1,0 +1,15 @@
+[package]
+name = "chilpa-lyricview"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The lyrics of the playing song as rows for a page: synced lines with the sung one marked, plain text, translation."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+# Chilpa's lyrics answer is JSON; same version as Chilpa's lock.
+serde_json = "1"
+# Every text the user reads goes through t().
+chilpa-i18n.workspace = true

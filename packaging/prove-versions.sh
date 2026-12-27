@@ -1,7 +1,7 @@
 #!/bin/bash
 # Proof of the order of the versions and of an upgrade from each older package, with dnf and dpkg:
 #   packaging/prove-versions.sh OLD_RPM...
-# OLD_RPM are older chiltuipa rpms in build/old (for example the demo 3 package 0.1.0-2 and a
+# OLD_RPM are older chiltuipa rpms in build/old (for example the first package 0.1.0-2 and a
 # 0.1.0^DATE.N.gSHA build from COPR). The new rpm is the one build.sh made in build/out.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)

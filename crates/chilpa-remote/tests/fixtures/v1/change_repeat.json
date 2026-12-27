@@ -1,0 +1,8 @@
+{
+  "change": {
+    "kind": "repeat",
+    "mode": "one"
+  },
+  "seq": 10,
+  "type": "change"
+}
