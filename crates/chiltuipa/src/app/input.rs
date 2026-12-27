@@ -87,6 +87,10 @@ impl App {
         if event.code == KeyCode::Esc && plain {
             return self.back_or_close();
         }
+        if self.lyrics_paused() && event.code == KeyCode::Char('f') && plain {
+            let _ = self.lyrics_follow();
+            return;
+        }
         if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event)) {
             return;
         }

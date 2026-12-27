@@ -3919,7 +3919,7 @@ index aaa40fd67..be6b74bdd 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -8993,7 +8993,7 @@ index a4c439c47..52fe0c34b 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -14084,7 +14084,7 @@ index c0a0ccc36..b1793f23f 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -19175,7 +19175,7 @@ index 12d2b4707..6ef5c2141 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -24185,7 +24185,7 @@ index f2e1169bf..7a62ccf7e 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -29240,7 +29240,7 @@ index fb298781c..27aa30278 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -34331,7 +34331,7 @@ index 2a72526af..0e25840f4 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -39467,7 +39467,7 @@ index a100af0dc..8678ec713 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
@@ -44514,7 +44514,7 @@ index b7bf18337..12c2383b6 100644
 +msgid "Use :infinite, :infinite on or :infinite off"
 +msgstr ""
 +
-+msgid "Use :lyrics, :lyrics reject or :lyrics source"
++msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
 +msgstr ""
 +
 +msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"

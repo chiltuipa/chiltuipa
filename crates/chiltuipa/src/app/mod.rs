@@ -216,6 +216,8 @@ pub struct App {
     pub every_key: bool,
     /// Rows the list had room for when it was last drawn.
     pub room: usize,
+    /// Columns the sheet had room for when it was last drawn.
+    pub columns: usize,
     /// Where pictures were drawn in the last frame, and which.
     pub drawn: Vec<(String, ratatui::layout::Rect)>,
     /// Where the last frame drew tabs, rows and the progress line, and the mouse's own state.
@@ -408,6 +410,7 @@ impl App {
             pending_z: false,
             every_key,
             room: 20,
+            columns: 0,
             drawn: Vec::new(),
             pointer: mouse::State::default(),
             filter: Filter::default(),

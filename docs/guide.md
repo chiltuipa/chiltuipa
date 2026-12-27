@@ -407,13 +407,15 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:set KEY VALUE` | change a setting |
 | `:keyline off` | hide the line with the keys |
 | `:mouse off` | leave the mouse to the terminal, to select text |
-| `:outputs`, `:plugins`, `:lyrics` | open the page for the sound output, the plugins, the words of the song |
+| `:outputs`, `:plugins`, `:lyrics`, `:lyrics follow` | open the page for the sound output, the plugins, the words of the song; follow the sung line again |
 | `:theme high-contrast` | the colours of the window |
 | `:enter play` | Enter plays a playlist or a record from its first song, Right opens it; `:enter open` (default) makes Enter open |
 | `:start albums` | open the program on the albums, or `home` |
 | `:skipsilent on` | leave runs of silent filler tracks (`[silence]`, under ten seconds) out of playback; they are one folded line on a record's page that Enter opens; it applies only when a track is started on a record's page, not when a whole record is played |
 | `:detach` (or `:headless`) | leave the music playing in the background and give the shell its prompt back; see [Music in the background](#music-in-the-background) |
 | `:q` | quit (`:tabclose` or `Ctrl+W` closes a tab) |
+
+**Lyrics:** `:lyrics` opens the words of the playing song and follows the sung line. Resizing the window fits the lines again to the new width. Scrolling timed lyrics by hand (`j`, `k`, arrows, `Ctrl+D`, `Ctrl+U`, `PgDn`, `PgUp`, `g`, `G`) stops following and keeps the page where you left it, even across line changes, resizes and song changes, the same way as in desktop Chilpa (`ui.lyrics.follow`). Press `f` or run `:lyrics follow` to follow the sung line again. `:lyrics reject` and `:lyrics source` ask for other lyrics.
 
 The options of the program itself (`chiltuipa --help`) are also in the manual page, `man chiltuipa`, and bash, zsh and fish complete them with the Tab key. The rpm and the deb install both. With the plain archive print them yourself, for example for bash:
 

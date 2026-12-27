@@ -726,6 +726,7 @@ fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         focus(frame, Rect::new(inside.x + 1, inside.y, inside.width.saturating_sub(1), 1));
     }
     app.room = usize::from(inside.height);
+    app.columns = usize::from(inside.width);
 }
 
 fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
