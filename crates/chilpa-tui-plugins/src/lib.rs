@@ -4,8 +4,8 @@
 //! Invariants: the terminal cursor sits on the selected row or field (a screen
 //! reader follows it); every text, plugin text above all, comes through the
 //! caller's `fit`, which strips control characters; secrets are drawn only as
-//! fixed-length dot runs; browser URLs sit on their own borderless lines with
-//! no truncation so SSH users can copy them.
+//! fixed-length dot runs; browser URLs sit on their own borderless rows, never
+//! truncated, so SSH users can copy them.
 
 use chilpa_plugins::form::FormLine;
 use chilpa_plugins::{Input, Line, Model};
@@ -395,8 +395,7 @@ fn push_form_line<'a>(
             2
         }
         FormLine::Url(url) => {
-            // One unwrapped line so a copy over SSH does not insert line breaks.
-            let _ = width;
+            // Already cut into rows of the full width (`Model::lines`): no indent and no border comes into a copy.
             rows.push(Text::raw(clean(url)));
             0
         }
@@ -616,5 +615,33 @@ mod tests {
         let (lines, at) = model.lines(5);
         assert_eq!(lines.len(), 5);
         assert_eq!(at, Some(field - 1));
+    }
+
+    #[test]
+    fn a_long_sign_in_address_is_whole_on_full_rows_without_indent() {
+        let url = format!("https://auth.example.invalid/authorize?state={}", "0123456789".repeat(26))[..300].to_string();
+        let doc = format!(
+            r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+                "form":{{"revision":1,"form":{{"fields":[]}},"links":[{{"label":"Sign in","url":"{url}"}}]}}}}"#
+        );
+        let snap = chilpa_plugins::read(&doc).unwrap();
+        let mut model = Model::new(snap.clone());
+        model.set_ssh(true);
+        model.input(Input::Settings);
+        model.update(snap);
+        let looks = Looks { accent: Style::new(), dim: Style::new(), chosen: Style::new() };
+        // In the short window the address is whole only because the link goes to its top.
+        for height in [24, 7] {
+            let mut term = Terminal::new(TestBackend::new(80, height)).unwrap();
+            term.draw(|frame| {
+                draw(frame, frame.area(), &mut model, &looks, fit);
+            })
+            .unwrap();
+            let screen = screen_of(&term, 80);
+            let first = screen.iter().position(|row| row.starts_with("https://")).unwrap_or_else(|| panic!("{}", screen.join("\n")));
+            assert_eq!(screen[first..first + 4].concat().trim_end(), url, "{}", screen.join("\n"));
+            let (lines, _) = model.lines(usize::from(height) - 1);
+            assert_eq!(lines.iter().filter(|l| matches!(l, Line::Form(FormLine::Url(_)))).count(), 4);
+        }
     }
 }

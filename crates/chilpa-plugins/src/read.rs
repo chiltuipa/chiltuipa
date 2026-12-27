@@ -994,36 +994,47 @@ pub fn automatic(json: &str) -> bool {
     serde_json::from_str::<Value>(json).is_ok_and(|doc| doc["automatic"] == true)
 }
 
-/// Turns a typed local path into a `file://` URL Chilpa's path control accepts.
+/// The `file://` address of a typed local path, as Chilpa takes it; `None` for one that names no file here (`~/` without a home, an address of another machine).
 pub fn file_url_of(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    if trimmed.starts_with("file://") {
-        return (trimmed.len() <= MAX_PATH_VALUE).then(|| trimmed.to_string());
-    }
-    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
-        let home = std::env::var_os("HOME")?;
-        std::path::PathBuf::from(home).join(rest)
+    let typed = raw.trim();
+    let url = if let Some(rest) = typed.strip_prefix("file://") {
+        let local = rest.starts_with('/') || rest.starts_with("localhost/") || (cfg!(windows) && !rest.is_empty());
+        local.then(|| typed.to_string())?
     } else {
-        std::path::PathBuf::from(trimmed)
+        let home = std::env::var_os("HOME").or_else(|| std::env::home_dir().filter(|_| cfg!(windows)).map(Into::into));
+        let path = std::path::absolute(typed_path(typed, home)?).ok()?;
+        url_of_path(path.as_os_str().as_encoded_bytes(), cfg!(windows))
     };
-    let abs = if expanded.is_absolute() {
-        expanded
+    (url.len() <= MAX_PATH_VALUE).then_some(url)
+}
+
+/// What was typed as a path, with `~/` as the home folder.
+pub(crate) fn typed_path(typed: &str, home: Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
+    match typed.strip_prefix("~/").or_else(|| typed.strip_prefix("~\\").filter(|_| cfg!(windows))) {
+        Some(rest) => home.filter(|home| !home.is_empty()).map(|home| std::path::PathBuf::from(home).join(rest)),
+        None => (!typed.is_empty()).then(|| typed.into()),
+    }
+}
+
+/// An absolute path as an address. On Windows `C:\a` is `file:///C:/a` and `\\server\share` is `file://server/share`.
+pub(crate) fn url_of_path(path: &[u8], windows: bool) -> String {
+    let path: Vec<u8> = path.iter().map(|b| if windows && *b == b'\\' { b'/' } else { *b }).collect();
+    let (mut url, path) = if !windows {
+        (String::from("file://"), &path[..])
+    } else if let Some(share) = path.strip_prefix(b"//?/UNC/") {
+        (String::from("file://"), share)
     } else {
-        std::env::current_dir().ok()?.join(expanded)
+        let path = path.strip_prefix(b"//?/").unwrap_or(&path);
+        path.strip_prefix(b"//").map_or((String::from("file:///"), path), |share| (String::from("file://"), share))
     };
-    let mut url = String::from("file://");
-    for b in abs.to_string_lossy().as_bytes() {
+    for (at, b) in path.iter().enumerate() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
-                url.push(*b as char)
-            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => url.push(*b as char),
+            b':' if windows && at == 1 => url.push(':'),
             _ => url.push_str(&format!("%{b:02X}")),
         }
     }
-    (url.len() <= MAX_PATH_VALUE).then_some(url)
+    url
 }
 
 /// Adds the package name when Chilpa names `bwrap` or a missing web engine.

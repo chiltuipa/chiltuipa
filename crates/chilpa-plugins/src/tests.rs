@@ -217,7 +217,7 @@ fn a_review_that_never_comes_is_given_up() {
     p.input(Input::Down);
     p.input(Input::Toggle);
     assert!(!p.tick());
-    p.step = Step::Reviewing("b.two".into(), Instant::now() - Duration::from_secs(11));
+    p.step = Step::Reviewing("b.two".into(), None, Instant::now() - Duration::from_secs(11));
     assert!(p.tick());
     assert_eq!(
         (p.asking(), p.notice.as_str()),
@@ -987,21 +987,7 @@ fn a_form_loading_off_to_the_side_counts_as_busy_and_takes_no_second_submission(
 }
 
 #[test]
-fn the_screen_reader_prompt_says_the_question_as_it_scrolls_and_a_secret_only_as_a_count() {
-    let mut p = page();
-    let many: Vec<String> = (0..30).map(|n| format!("permission number {n}")).collect();
-    ask_to_enable(&mut p, many);
-    drawn(&mut p, 60, 5);
-    assert!(
-        p.prompt().contains("It asks to be allowed to"),
-        "{}",
-        p.prompt()
-    );
-    assert!(p.prompt().contains("permission number 0"), "{}", p.prompt());
-    p.input(Input::Down);
-    drawn(&mut p, 60, 5);
-    assert!(p.prompt().contains("permission number 3"), "{}", p.prompt());
-
+fn the_screen_reader_prompt_says_a_secret_only_as_a_count() {
     let doc = r#"{"installed":[{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
         "settings_id":"srv",
         "form":{"revision":1,"form":{"fields":[{"key":"pass","label":"Password","control":{"type":"secret","max_length":64}}],"actions":[]},"values":{}}}"#;
@@ -1012,4 +998,194 @@ fn the_screen_reader_prompt_says_the_question_as_it_scrolls_and_a_secret_only_as
         p.input(Input::Char(c));
     }
     assert_eq!(p.prompt(), "Password, secret, 7 characters");
+}
+
+const OFFER: &str = r#"{"repositories":[{"id":"repo1","url":"https://one.test/i.json"},{"id":"repo2","url":"https://two.test/i.json"}],
+    "catalog":[{"id":"c.three","name":"Three","version":"2.0","repository_id":"repo1"}]}"#;
+
+fn proposal(repository: &str, permission: &str, domain: &str) -> crate::read::Proposal {
+    crate::read::Proposal {
+        id: "Guest".into(),
+        catalog_id: "c.three".into(),
+        repository_id: repository.into(),
+        name: "Three".into(),
+        domains: vec![domain.into()],
+        permissions: vec![permission.into()],
+        limitations: vec![],
+        complete: true,
+    }
+}
+
+fn with_proposal(proposal: Option<crate::read::Proposal>, busy: bool) -> Snapshot {
+    let mut s = read(OFFER).unwrap();
+    (s.proposal, s.busy) = (proposal, busy);
+    s
+}
+
+fn inspecting() -> Model {
+    let mut p = Model::new(read(OFFER).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Tab);
+    assert_eq!(p.input(Input::Install), Request::Prepare { repository: "repo1".into(), id: "c.three".into() });
+    p
+}
+
+#[test]
+fn the_proposal_of_the_time_before_is_not_shown_while_the_new_inspection_runs() {
+    let (old, new) = (proposal("repo1", "old", "old.test"), proposal("repo1", "new", "new.test"));
+    let mut p = inspecting();
+    p.update(with_proposal(Some(old), true));
+    assert!(!p.allowing(), "the old permissions are shown as if they were the new ones");
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    p.update(with_proposal(Some(new), false));
+    assert!(p.allowing());
+    assert!(drawn(&mut p, 80, 12).body.contains(&"- new".to_string()));
+    assert_eq!(p.input(Input::Yes), Request::InstallCompatible { domains: vec!["new.test".into()] });
+}
+
+#[test]
+fn a_proposal_of_another_repository_is_not_the_one_asked_for() {
+    let mut p = inspecting();
+    p.update(with_proposal(Some(proposal("repo2", "other", "other.test")), false));
+    assert!(!p.allowing(), "the same id from another repository was taken");
+}
+
+#[test]
+fn a_proposal_that_changes_under_the_question_is_shown_and_asked_again() {
+    let mut p = inspecting();
+    p.update(with_proposal(Some(proposal("repo1", "old", "old.test")), false));
+    drawn(&mut p, 80, 12);
+    p.update(with_proposal(Some(proposal("repo1", "new", "new.test")), false));
+    assert_eq!(p.input(Input::Yes), Request::Nothing, "a yes to what was not drawn yet");
+    assert!(drawn(&mut p, 80, 12).body.contains(&"- new".to_string()));
+    assert_eq!(p.input(Input::Yes), Request::InstallCompatible { domains: vec!["new.test".into()] });
+    // What the plugin centre no longer holds cannot be installed.
+    let mut p = inspecting();
+    p.update(with_proposal(Some(proposal("repo1", "old", "old.test")), false));
+    p.update(with_proposal(None, false));
+    assert!(!p.asking());
+}
+
+#[test]
+fn a_key_held_from_the_first_yes_on_does_not_answer_the_second_question() {
+    let doc = r#"{"repositories": [{"id":"extra","url":"https://example.test/index.json"}], "native_repository": "https://example.test/native.json"}"#;
+    // The real waits, as in the program.
+    let mut p = Model::new(read(doc).unwrap());
+    for input in [Input::Repositories, Input::End, Input::Remove] {
+        p.input(input);
+    }
+    drawn(&mut p, 80, 8);
+    std::thread::sleep(ARM + Duration::from_millis(20));
+    p.input(Input::Yes);
+    assert!(drawn(&mut p, 80, 8).head[0].starts_with("Confirm again"));
+    // The key stays down: X.Org's pause before the first repeat, then a repeat every 30 ms.
+    std::thread::sleep(Duration::from_millis(660));
+    for _ in 0..25 {
+        assert_eq!(p.input(Input::Yes), Request::Nothing, "a held key answered the second question");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    std::thread::sleep(QUIET);
+    assert_eq!(p.input(Input::Yes), Request::RemoveRepository("extra".into()));
+}
+
+#[test]
+fn an_empty_catalog_and_a_search_without_a_match_are_said_also_below_a_warning() {
+    let mut p = Model::new(read(r#"{"web_sign_in":false}"#).unwrap());
+    p.input(Input::Tab);
+    assert!(!p.system_warnings().is_empty());
+    assert_eq!(p.prompt(), "Catalog: No plugins in catalog.");
+    p.input(Input::Search);
+    p.input(Input::Char('x'));
+    assert_eq!(p.prompt(), "Catalog: No matching plugins");
+}
+
+/// Everything the reader tells of the open question, one Down after the other; a yes before the end does nothing.
+fn told(p: &mut Model, width: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    loop {
+        drawn(p, 80, 12);
+        match p.say(width) {
+            Some((piece, true)) => out.push(piece),
+            other => {
+                assert_eq!(other.unwrap().0, *out.last().unwrap());
+                return out;
+            }
+        }
+        assert!(out.len() < 200);
+        if !p.telling.all() {
+            assert_eq!(p.input(Input::Yes), Request::Nothing, "{out:?}");
+        }
+        p.input(Input::Down);
+    }
+}
+
+#[test]
+fn a_screen_reader_is_told_a_question_in_whole_pieces_and_a_yes_waits_for_the_last() {
+    let many: Vec<String> = (0..12).map(|n| format!("use the network number {n}: music{n}.example.test")).collect();
+    let mut p = page();
+    p.set_reader(true);
+    ask_to_enable(&mut p, many.clone());
+    let out = told(&mut p, 72);
+    assert!(out[0].starts_with("y yes, n no. Down reads on. Turn on \"Two\" (b.two)?"), "{out:?}");
+    assert!(many.iter().all(|m| out.iter().any(|piece| piece.contains(m.as_str()))), "{out:?}");
+    assert!(out.last().unwrap().ends_with("Allow this and turn it on? y yes, n no"), "{out:?}");
+    assert!(out.iter().all(|piece| unicode_width::UnicodeWidthStr::width(piece.as_str()) <= 72));
+    assert!(matches!(p.input(Input::Yes), Request::Enable { .. }));
+
+    // Keys typed ahead pass no piece, and End does not count as having heard what is between.
+    let mut p = page();
+    p.set_reader(true);
+    ask_to_enable(&mut p, many);
+    for input in [Input::Down, Input::Down, Input::End] {
+        p.input(input);
+    }
+    drawn(&mut p, 80, 40);
+    p.say(72);
+    p.input(Input::End);
+    p.say(72);
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+
+    // A question that asks before it destroys, and a word longer than the line: nothing is left out.
+    let mut p = page();
+    p.set_reader(true);
+    p.input(Input::Remove);
+    let out = told(&mut p, 72).join(" ");
+    assert!(out.starts_with("y yes, n no") && out.contains("its account, settings and cached library from Chilpa?"), "{out}");
+    assert!(matches!(p.input(Input::Yes), Request::Uninstall(_)));
+    let mut p = page();
+    p.set_reader(true);
+    ask_to_enable(&mut p, vec!["x".repeat(300)]);
+    assert_eq!(told(&mut p, 72).concat().matches('x').count(), 300);
+}
+
+#[test]
+fn a_path_is_an_address_on_every_system_and_a_home_that_is_not_there_is_refused() {
+    use crate::read::{typed_path, url_of_path};
+    assert_eq!(url_of_path(br"C:\Users\a b\x.zip", true), "file:///C:/Users/a%20b/x.zip");
+    assert_eq!(url_of_path(br"\\?\D:\x", true), "file:///D:/x");
+    assert_eq!(url_of_path(br"\\server\share\x", true), "file://server/share/x");
+    assert_eq!(url_of_path(br"\\?\UNC\server\share\x", true), "file://server/share/x");
+    assert_eq!(url_of_path(b"/tmp/a:b\\c", false), "file:///tmp/a%3Ab%5Cc");
+    assert_eq!(typed_path("~/x.zip", None), None);
+    assert_eq!(typed_path("~/x.zip", Some("".into())), None);
+    assert_eq!(typed_path("~/x.zip", Some("/home/me".into())), Some("/home/me/x.zip".into()));
+    assert_eq!(file_url_of("file:///tmp/x").as_deref(), Some("file:///tmp/x"));
+    #[cfg(not(windows))]
+    assert_eq!(file_url_of("file://other.test/x"), None);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_form_with_a_path_that_is_none_is_not_sent() {
+    let doc = r#"{"installed":[{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id":"srv",
+        "form":{"revision":1,"form":{"fields":[{"key":"dir","label":"Dir","control":{"type":"path","directory":true}}],
+            "actions":[{"key":"save","label":"Save","fields":["dir"]}]},"values":{}}}"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    p.paste("file://other.test/x");
+    p.input(Input::Down);
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+    assert_eq!(p.notice, "Could not resolve that path.");
 }

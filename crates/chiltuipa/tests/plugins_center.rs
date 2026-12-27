@@ -456,7 +456,7 @@ fn bad_checksum_in_catalog_is_refused_and_repo_can_be_refreshed_and_removed() {
     press(&mut app, KeyCode::Char('y'));
     let again = settle(&mut app, 100, 30);
     assert!(again.contains("Confirm again"), "{again}");
-    std::thread::sleep(std::time::Duration::from_millis(600));
+    std::thread::sleep(std::time::Duration::from_millis(1250));
     press(&mut app, KeyCode::Char('y'));
     wait(&mut app, "custom repository removed", |a| {
         a.plugins.as_ref().is_some_and(|p| {
@@ -763,6 +763,15 @@ fn a_screen_reader_hears_the_empty_tabs_and_the_zip_prompt() {
     said(&mut app);
 
     press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Char('/'));
+    type_in(&mut app, "zzzz");
+    let heard = said(&mut app);
+    assert!(
+        heard.contains("No matching plugins"),
+        "a search without a match is not said: {heard}"
+    );
+    press(&mut app, KeyCode::Esc);
+    said(&mut app);
     press(&mut app, KeyCode::Tab);
     let heard = said(&mut app);
     assert!(
@@ -775,4 +784,77 @@ fn a_screen_reader_hears_the_empty_tabs_and_the_zip_prompt() {
     press(&mut app, KeyCode::Char('z'));
     let heard = said(&mut app);
     assert!(heard.contains("Path to plugin ZIP file"), "{heard}");
+}
+
+/// What the screen reader is told now: the place under the page.
+fn told(app: &mut App, height: u16) -> String {
+    let page = settle(app, 80, height);
+    let place = app.reader.place;
+    page.lines().skip(usize::from(place.y)).take(usize::from(place.height)).map(str::trim).collect::<Vec<_>>().join(" ").trim().to_string()
+}
+
+/// A plugin on disk that asks for nine servers; gives back their names.
+fn install_asking_plugin() -> Vec<String> {
+    let dir = chilpa_api::Chilpa::plugins_dir().join("app.example.first");
+    let domains: Vec<String> = (1..=9).map(|n| format!("music-{n}.example.org")).collect();
+    let network = domains.iter().map(|d| format!(r#","{d}""#)).collect::<String>();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("plugin.wasm"), wasm_stub()).unwrap();
+    std::fs::write(dir.join("manifest.json"), format!(r#"{{"id":"app.example.first","name":"First","version":"1.0.0","api_version":1,"kind":"source","capabilities":[{{"type":"register_source"}},{{"type":"network","domains":[{}]}}]}}"#, &network[1..])).unwrap();
+    domains
+}
+
+/// Goes through the open question with Down, with a yes too early at every piece, and gives back all that was told of it.
+fn hear_all(app: &mut App, height: u16, last: &str) -> String {
+    app.plugins.as_mut().unwrap().set_arm(std::time::Duration::ZERO);
+    let mut all = Vec::new();
+    loop {
+        let piece = told(app, height);
+        assert!(!piece.contains('…'), "cut: {piece}");
+        all.push(piece);
+        if all.last().unwrap().ends_with(last) {
+            return all.join(" ");
+        }
+        assert!(all.len() < 40, "never told to the end: {all:?}");
+        press(app, KeyCode::Char('y'));
+        assert!(app.plugins.as_ref().unwrap().asking(), "a yes counted before all was told: {all:?}");
+        told(app, height);
+        press(app, KeyCode::Down);
+    }
+}
+
+#[test]
+fn a_screen_reader_hears_every_permission_whole_before_a_yes_counts() {
+    for height in [24, 23] {
+        let _turn = turn();
+        let domains = install_asking_plugin();
+        let mut app = app(true, false);
+        app.reader = Reader::new(Wanted::On);
+        open(&mut app);
+        told(&mut app, height);
+        press(&mut app, KeyCode::Enter);
+        wait(&mut app, "the review", |a| a.plugins.as_ref().is_some_and(|p| p.allowing()));
+        let heard = hear_all(&mut app, height, "Allow this and turn it on? y yes, n no");
+        assert!(heard.starts_with("y yes, n no. Down reads on. Turn on \"First\" (app.example.first)?"), "{heard}");
+        assert!(domains.iter().all(|d| heard.contains(d.as_str())), "a permission is broken or was not told: {heard}");
+        press(&mut app, KeyCode::Char('y'));
+        assert!(!app.plugins.as_ref().unwrap().asking(), "80x{height}: the yes at the end does not count");
+    }
+}
+
+#[test]
+fn a_screen_reader_hears_the_end_of_the_question_before_a_plugin_is_removed() {
+    for height in [24, 23] {
+        let _turn = turn();
+        install_asking_plugin();
+        let mut app = app(true, false);
+        app.reader = Reader::new(Wanted::On);
+        open(&mut app);
+        told(&mut app, height);
+        press(&mut app, KeyCode::Char('u'));
+        let heard = hear_all(&mut app, height, "y yes, n no");
+        assert!(heard.starts_with("y yes, n no. Down reads on. Remove "), "{heard}");
+        assert!(heard.contains("its account, settings and cached library from Chilpa?"), "{heard}");
+        press(&mut app, KeyCode::Char('n'));
+    }
 }

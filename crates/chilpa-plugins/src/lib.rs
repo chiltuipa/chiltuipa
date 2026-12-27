@@ -56,8 +56,9 @@ fn version_newer(offered: &str, installed: &str) -> bool {
 
 /// How long a question must have been on screen before a yes counts.
 const ARM: Duration = Duration::from_millis(500);
-/// A yes counts only when no yes or no came this shortly before it: a held key repeats faster.
-const QUIET: Duration = Duration::from_millis(500);
+/// A yes counts only when no other yes came this shortly before it. A held key pauses longest before its first repeat
+/// (660 ms by default in X.Org, 600 ms in KDE and sway, up to a second in Windows); after that it repeats fast.
+const QUIET: Duration = Duration::from_millis(1200);
 /// How long the facade has to prepare a review or inspection.
 const REVIEW_WAIT: Duration = Duration::from_secs(10);
 
@@ -225,8 +226,8 @@ pub enum Request {
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
     List,
-    /// Waiting for the facade's review or inspection.
-    Reviewing(String, Instant),
+    /// Waiting for the facade's review (no repository) or for the inspection of the plugin of this repository.
+    Reviewing(String, Option<String>, Instant),
     /// Waiting for an install/update to produce an approval or complete.
     Installing(String, Instant),
     /// The permissions are shown; yes turns it on or completes update.
@@ -354,7 +355,9 @@ pub struct Model {
     offset: usize,
     seen_last: bool,
     drawn_since: Option<Instant>,
-    /// When the last yes or no came, counted or not.
+    /// How far a screen reader has told the question.
+    telling: prompt::Telling,
+    /// When the last yes came, counted or not.
     last_answer: Option<Instant>,
     arm: Duration,
     quiet: Duration,
@@ -390,6 +393,7 @@ impl Model {
             offset: 0,
             seen_last: false,
             drawn_since: None,
+            telling: prompt::Telling::default(),
             last_answer: None,
             arm: ARM,
             quiet: QUIET,
@@ -566,6 +570,7 @@ impl Model {
         self.offset = 0;
         self.seen_last = false;
         self.drawn_since = None;
+        self.telling.restart();
     }
 
     /// System requirements missing before install, always naming the missing package (`bubblewrap`, `chilpa-web-sign-in`).
@@ -783,7 +788,7 @@ impl Model {
             if let Some(approval) = self.snapshot.approval.clone() {
                 let fresh = self.answered_approval.as_deref() != Some(approval.revision.as_str());
                 let should_open = match &self.step {
-                    Step::Reviewing(want, _) => *want == approval.id,
+                    Step::Reviewing(want, None, _) => *want == approval.id,
                     Step::Installing(want, _) => want.is_empty() || *want == approval.id,
                     Step::List => fresh && (approval.update || approval.local_update),
                     _ => false,
@@ -819,18 +824,30 @@ impl Model {
             self.answered_approval = None;
         }
 
-        if let Step::Reviewing(want, _) = self.step.clone() {
-            if let Some(proposal) = self
-                .snapshot
-                .proposal
-                .clone()
-                .filter(|p| p.catalog_id == want || p.id == want)
-            {
+        // While the plugin centre inspects, the document still holds the proposal of the time before.
+        let proposal = self.snapshot.proposal.clone().filter(|_| !self.snapshot.busy);
+        if let Step::Reviewing(want, repository, _) = self.step.clone() {
+            if let Some(proposal) = proposal.filter(|p| {
+                (p.catalog_id == want || p.id == want) && Some(&p.repository_id) == repository.as_ref()
+            }) {
                 self.reset_question();
                 self.step = Step::ConfirmCompatible(proposal);
                 self.notice.clear();
             } else if failed {
                 self.step = Step::List;
+            }
+        } else if let (Step::ConfirmCompatible(shown), false) = (&self.step, self.snapshot.busy) {
+            // A yes installs what the plugin centre holds now, so the question is always about that.
+            match proposal {
+                Some(p) if p == *shown => {}
+                Some(p) if (&p.catalog_id, &p.repository_id) == (&shown.catalog_id, &shown.repository_id) => {
+                    self.reset_question();
+                    self.step = Step::ConfirmCompatible(p);
+                }
+                _ => {
+                    self.step = Step::List;
+                    self.notice = chilpa_i18n::t("The plugin was not installed.");
+                }
             }
         } else if let Step::Installing(..) = self.step {
             if failed || (!self.snapshot.busy && self.snapshot.approval.is_none()) {
@@ -881,7 +898,7 @@ impl Model {
     /// Time passes: a review the facade does not prepare in time is given up. True when something drawn changed.
     pub fn tick(&mut self) -> bool {
         match &self.step {
-            Step::Reviewing(_, since) if since.elapsed() > REVIEW_WAIT => {
+            Step::Reviewing(_, _, since) if since.elapsed() > REVIEW_WAIT => {
                 self.step = Step::List;
                 self.notice = chilpa_i18n::t("Chilpa did not answer. The plugin stays off.");
                 true
@@ -897,6 +914,7 @@ impl Model {
 
     fn scroll(&mut self, input: Input) {
         let jump = self.room.max(1);
+        self.telling.go(input);
         match input {
             Input::Up => self.offset = self.offset.saturating_sub(1),
             Input::Down => self.offset += 1,
@@ -908,12 +926,12 @@ impl Model {
         }
     }
 
-    /// Whether the question was shown to its last line and has been on screen long enough for a yes to be meant.
+    /// Whether the question was shown to its last line (told to its end, with a screen reader) and has been on screen long enough for a yes to be meant.
     fn armed(&mut self) -> bool {
         let quiet = self.last_answer.is_none_or(|at| at.elapsed() >= self.quiet);
         self.last_answer = Some(Instant::now());
         quiet
-            && self.seen_last
+            && if self.telling.on { self.telling.all() } else { self.seen_last }
             && self
                 .drawn_since
                 .is_some_and(|since| since.elapsed() >= self.arm)
@@ -931,9 +949,6 @@ impl Model {
     }
 
     pub fn input(&mut self, input: Input) -> Request {
-        if input == Input::No {
-            self.last_answer = Some(Instant::now());
-        }
         match self.step.clone() {
             Step::Allow {
                 id,
@@ -1044,7 +1059,7 @@ impl Model {
                         self.step = Step::List;
                         self.notice = chilpa_i18n::t("The plugin was not installed.");
                     }
-                    _ => {}
+                    other => self.scroll(other),
                 }
                 return Request::Nothing;
             }
@@ -1061,7 +1076,7 @@ impl Model {
                         self.step = Step::List;
                         self.notice = chilpa_i18n::t("The plugin stays.");
                     }
-                    _ => {}
+                    other => self.scroll(other),
                 }
                 return Request::Nothing;
             }
@@ -1106,7 +1121,7 @@ impl Model {
                         self.step = Step::Settings;
                         self.notice = chilpa_i18n::t("Cancelled.");
                     }
-                    _ => {}
+                    other => self.scroll(other),
                 }
                 return Request::Nothing;
             }

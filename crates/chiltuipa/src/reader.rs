@@ -324,6 +324,14 @@ fn page_notice(app: &mut App) -> Option<&mut String> {
 /// What is new since the last frame, in words: the notice, the player, the row, the end of a list.
 fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: &str, cover: bool) -> String {
     let mut words: Vec<String> = Vec::new();
+    // A question of the plugins page comes first and in pieces of one line, so that nothing else takes its room: its yes counts
+    // only when all of it was told. Two cells are left for the full stop and the "…" of what follows it.
+    let room = usize::from(app.reader.place.width).saturating_sub(6);
+    let open = app.page_over() && app.command.is_none();
+    let told = app.plugins.as_mut().filter(|_| open).and_then(|page| page.say(room));
+    if let Some((piece, _)) = told.as_ref().filter(|(_, fresh)| *fresh || app.reader.command) {
+        words.push(piece.clone());
+    }
     if app.now.error != app.reader.error_said {
         app.reader.error_said.clear();
     }
@@ -337,9 +345,10 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     // A step of the servers page, or a question about a folder, is not a row: what it waits for is said when it changes.
     let asked = app.servers_page.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).unwrap_or_default();
     let asked = app.folders.as_ref().filter(|_| app.page_over()).map(|page| page.question()).filter(|q| !q.is_empty()).unwrap_or(asked);
-    // The plugins page: its questions, text prompts, fields and empty tabs are not rows either.
+    // The plugins page: its text prompts, fields and empty tabs are not rows either.
     let asked = app.plugins.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
-    if !asked.is_empty() && asked != app.reader.asked {
+    let asked = told.as_ref().map_or(asked, |(piece, _)| piece.clone());
+    if told.is_none() && !asked.is_empty() && asked != app.reader.asked {
         words.push(asked.clone());
     }
     if !asked.is_empty() {

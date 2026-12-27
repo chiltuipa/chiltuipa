@@ -127,8 +127,9 @@ impl Model {
         drawn
     }
 
-    fn question_in(&mut self, width: usize, height: usize) -> Option<Question> {
-        let (head, body, foot) = match &self.step {
+    /// The words of the open question: what it asks, the parts of it, and whether a yes allows permissions.
+    pub(crate) fn question_text(&self) -> Option<(String, Vec<String>, bool)> {
+        Some(match &self.step {
             Step::Allow { id, name, version, permissions, update, network_only, .. } => {
                 let head = if *network_only {
                     chilpa_i18n::t_args("Allow network access for \"{}\" ({})?", &[name, id])
@@ -191,7 +192,11 @@ impl Model {
                 false,
             ),
             _ => return None,
-        };
+        })
+    }
+
+    fn question_in(&mut self, width: usize, height: usize) -> Option<Question> {
+        let (head, body, foot) = self.question_text()?;
         let width = width.max(8);
         let mut head = wrap(&head, width);
         if head.len() > 3 {
@@ -244,8 +249,11 @@ impl Model {
         let (all, at) = self.all_lines();
         let (all, at) = self.one_row_each(all, at);
         let start = at.map_or(0, |a| {
+            // The address under a link stays whole in the window where it has room.
+            let url = all[a + 1..].iter().take_while(|l| matches!(l, Line::Form(FormLine::Url(_)))).count();
             a.saturating_sub(height.saturating_sub(1))
                 .max(a.saturating_sub(height / 2))
+                .max((a + 1 + url).saturating_sub(height).min(a))
                 .min(all.len().saturating_sub(height))
         });
         let end = (start + height).min(all.len());
@@ -362,6 +370,9 @@ impl Model {
                     wrap(&text, note)
                         .into_iter()
                         .map(|t| Line::Form(FormLine::Note(t))),
+                ),
+                Line::Form(FormLine::Url(url)) => out.extend(
+                    wrap(&url, self.width).into_iter().map(|t| Line::Form(FormLine::Url(t))),
                 ),
                 Line::Form(FormLine::Status { label, text }) => {
                     let all = if text.is_empty() {

@@ -84,7 +84,7 @@ pub enum FormLine {
         selected: bool,
         label: String,
     },
-    /// Raw URL on its own line (no borders or truncation) so SSH users can copy it cleanly.
+    /// An address, on rows of its own without borders or indent and never cut, so that it can be copied over SSH.
     Url(String),
     Button {
         selected: bool,
@@ -107,6 +107,8 @@ pub enum FormOutcome {
         action: FormAction,
         revision: Value,
     },
+    /// A typed path is none, so nothing is sent.
+    BadPath,
     OpenLink(FormLink),
     CopyText(String),
     SetDownloadAccess(String),
@@ -447,6 +449,9 @@ impl FormState {
                 let Some(action) = self.doc.actions.get(i).cloned() else {
                     return FormOutcome::Nothing;
                 };
+                if action.fields.iter().any(|key| self.bad_path(key)) {
+                    return FormOutcome::BadPath;
+                }
                 if action.destructive.is_some() {
                     FormOutcome::ConfirmDestructive {
                         action,
@@ -588,13 +593,20 @@ impl FormState {
             }
         });
         let mut json_text = body.to_string();
-        // Zero temporary payload strings before returning.
+        // These hold copies of the secrets: they are freed here, not overwritten. Only the text sent and the typed buffers are.
         drop(body);
         drop(payload);
         let result = f(&self.id, &json_text);
         json_text.zeroize();
         self.wipe_secrets();
         result
+    }
+
+    /// Whether something is typed in a path field that is not the path of a file here.
+    fn bad_path(&self, key: &str) -> bool {
+        let path = self.doc.fields.iter().any(|d| d.key == key && matches!(d.control, FormControl::Path { .. }));
+        let typed = self.string_val(key);
+        path && !typed.trim().is_empty() && file_url_of(&typed).is_none()
     }
 
     fn string_val(&self, key: &str) -> String {

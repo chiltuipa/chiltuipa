@@ -71,7 +71,7 @@ impl Model {
                     return Request::Nothing;
                 }
                 self.notice = chilpa_i18n::t("Asking Chilpa what the plugin may do.");
-                self.step = Step::Reviewing(item.id.clone(), Instant::now());
+                self.step = Step::Reviewing(item.id.clone(), None, Instant::now());
                 return Request::Review(item.id);
             }
             Input::Remove => {
@@ -149,7 +149,7 @@ impl Model {
                 }
                 if entry.compatible {
                     self.notice = chilpa_i18n::t_args("Inspecting {}…", &[&entry.name]);
-                    self.step = Step::Reviewing(entry.id.clone(), Instant::now());
+                    self.step = Step::Reviewing(entry.id.clone(), Some(entry.repository_id.clone()), Instant::now());
                     return Request::Prepare {
                         repository: entry.repository_id,
                         id: entry.id,
@@ -212,7 +212,7 @@ impl Model {
                 }
                 if entry.compatible {
                     self.notice = chilpa_i18n::t_args("Inspecting {}…", &[&entry.name]);
-                    self.step = Step::Reviewing(entry.id.clone(), Instant::now());
+                    self.step = Step::Reviewing(entry.id.clone(), Some(entry.repository_id.clone()), Instant::now());
                     return Request::Prepare {
                         repository: entry.repository_id,
                         id: entry.id,
@@ -241,7 +241,7 @@ impl Model {
             {
                 // A compatible plugin is inspected first, as from the catalog.
                 self.notice = chilpa_i18n::t_args("Inspecting {}…", &[&row.name]);
-                self.step = Step::Reviewing(row.id.clone(), Instant::now());
+                self.step = Step::Reviewing(row.id.clone(), Some(row.repository.clone()), Instant::now());
                 return Request::Prepare {
                     repository: row.repository.clone(),
                     id: row.id.clone(),
@@ -338,15 +338,7 @@ impl Model {
                     };
                     self.notice.clear();
                 }
-                _ => {
-                    self.step = Step::Repositories {
-                        at,
-                        adding: false,
-                        url,
-                        confirm_remove: Some((repo_id, repo_url)),
-                        confirm_again,
-                    }
-                }
+                other => self.scroll(other),
             }
             return Request::Nothing;
         }
@@ -557,6 +549,10 @@ impl Model {
                         again: false,
                     };
                 }
+                Request::Nothing
+            }
+            FormOutcome::BadPath => {
+                self.notice = chilpa_i18n::t("Could not resolve that path.");
                 Request::Nothing
             }
             FormOutcome::OpenLink(FormLink { url, capture, .. }) => {

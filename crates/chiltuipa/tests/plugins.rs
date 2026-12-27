@@ -79,7 +79,8 @@ fn a_yes_is_only_meant_once_the_question_was_on_screen_and_a_failing_plugin_is_n
     press(&mut app, KeyCode::Char('y'));
     assert!(app.plugins.as_ref().unwrap().allowing());
     settle(&mut app, 100, 30);
-    std::thread::sleep(std::time::Duration::from_millis(600));
+    // Longer than a held key pauses before its first repeat.
+    std::thread::sleep(std::time::Duration::from_millis(1250));
     press(&mut app, KeyCode::Char('y'));
     wait(&mut app, "an answer", |a| a.plugins.as_ref().is_some_and(|p| !p.notice.starts_with("Waiting")));
     let screen = settle(&mut app, 100, 30);

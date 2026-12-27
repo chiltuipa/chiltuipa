@@ -11,13 +11,11 @@
 
 use super::App;
 use chilpa_plugins::read::CatalogOffer;
-use chilpa_plugins::{Input, Model, Request, Snapshot};
+use chilpa_plugins::{file_url_of, Input, Model, Request, Snapshot};
 use crossterm::event::{KeyEvent, KeyEventKind};
 use serde_json::json;
-use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use url::Url;
 
 const CATALOG_TABS: [&str; 3] = ["uninspected", "valid", "incompatible"];
 
@@ -58,42 +56,14 @@ fn has_display() -> bool {
     std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
-fn resolve_local_path(raw: &str) -> Result<PathBuf, String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(chilpa_i18n::t("Enter a path to a local plugin ZIP file."));
+/// The program that hands an address to the browser, called directly and never through a shell; `None` where no browser can show.
+/// Only Linux (and what is like it) names its display in the environment.
+fn browser_opener(system: &str, display: bool) -> Option<(&'static str, &'static [&'static str])> {
+    match system {
+        "macos" => Some(("open", &[])),
+        "windows" => Some(("rundll32.exe", &["url.dll,FileProtocolHandler"])),
+        _ => display.then_some(("xdg-open", &[])),
     }
-    if let Ok(url) = Url::parse(trimmed) {
-        if url.scheme() == "file" {
-            return url
-                .to_file_path()
-                .map_err(|()| chilpa_i18n::t("Choose a local ZIP file."));
-        }
-    }
-    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-        home.join(rest)
-    } else {
-        PathBuf::from(trimmed)
-    };
-    if expanded.is_absolute() {
-        Ok(expanded)
-    } else {
-        std::env::current_dir()
-            .map(|cwd| cwd.join(expanded))
-            .map_err(|_| chilpa_i18n::t("Could not resolve that path."))
-    }
-}
-
-fn to_file_url(path: &Path) -> Option<String> {
-    let abs = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir().ok()?.join(path)
-    };
-    Url::from_file_path(abs).ok().map(Into::into)
 }
 
 impl App {
@@ -269,10 +239,8 @@ impl App {
             Request::InstallLocal {
                 path,
                 permission_revision,
-            } => match resolve_local_path(&path).and_then(|p| {
-                to_file_url(&p).ok_or_else(|| chilpa_i18n::t("Choose a local ZIP file."))
-            }) {
-                Ok(uri) => {
+            } => match file_url_of(&path) {
+                Some(uri) => {
                     if permission_revision.is_none() {
                         page.begin_local_install();
                     }
@@ -284,7 +252,7 @@ impl App {
                         .plugin_center_command("install_local", &payload.to_string());
                     self.plugins_catalog.needed = true;
                 }
-                Err(msg) => page.notice = msg,
+                None => page.notice = chilpa_i18n::t("Choose a local ZIP file."),
             },
             Request::GrantNetwork { id } => {
                 self.api.plugin_center_command(
@@ -361,14 +329,12 @@ impl App {
                     &json!({"id": id, "value": value}).to_string(),
                 );
             }
-            Request::ExportFolder { id, path } => match resolve_local_path(&path).and_then(|p| {
-                to_file_url(&p).ok_or_else(|| chilpa_i18n::t("Choose a local folder."))
-            }) {
-                Ok(uri) => self.api.plugin_center_command(
+            Request::ExportFolder { id, path } => match file_url_of(&path) {
+                Some(uri) => self.api.plugin_center_command(
                     "export_folder",
                     &json!({"id": id, "path": uri}).to_string(),
                 ),
-                Err(msg) => page.notice = msg,
+                None => page.notice = chilpa_i18n::t("Choose a local folder."),
             },
             Request::RestartPlugin(id) => {
                 self.api
@@ -448,17 +414,14 @@ impl App {
         if let Some(hook) = self.open_url.as_mut() {
             return hook(url);
         }
-        if is_ssh() || !has_display() {
+        let opener = browser_opener(std::env::consts::OS, has_display()).filter(|_| !is_ssh());
+        let Some((opener, args)) = opener else {
             return Err(chilpa_i18n::t(
                 "No local browser available. Copy the address shown on the page.",
             ));
-        }
-        let opener = if cfg!(target_os = "macos") {
-            "open"
-        } else {
-            "xdg-open"
         };
         Command::new(opener)
+            .args(args)
             .arg(url)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -552,6 +515,10 @@ impl App {
         if self.plugins_catalog.ready {
             snapshot.compatible_catalog = self.plugins_catalog.merged.clone();
         }
+        // An inspection that waits for the catalog has not begun: the proposal there is the one of the time before.
+        if self.plugins_catalog.held.iter().any(|request| matches!(request, Request::Prepare { .. })) {
+            snapshot.proposal = None;
+        }
     }
 
     fn start_catalog_merge(&mut self) {
@@ -644,5 +611,18 @@ fn merge_offers(into: &mut Vec<CatalogOffer>, extra: &[CatalogOffer]) {
         {
             into.push(offer.clone());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::browser_opener;
+
+    #[test]
+    fn the_browser_opens_on_every_system_and_only_linux_needs_a_display() {
+        assert_eq!(browser_opener("macos", false), Some(("open", &[][..])));
+        assert_eq!(browser_opener("windows", false), Some(("rundll32.exe", &["url.dll,FileProtocolHandler"][..])));
+        assert_eq!(browser_opener("linux", true), Some(("xdg-open", &[][..])));
+        assert_eq!(browser_opener("linux", false), None);
     }
 }
