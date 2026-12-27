@@ -16,5 +16,7 @@ mod rows;
 mod start;
 
 pub use choice::{order, parse, Choice, Kind, Request, Section, Spec, AVAILABLE, PREFERENCE};
-pub use rows::{compose, playlists, weekly, WeeklyCard, AlbumCard, PlaylistCard, Rows, SectionRows, TrackCard};
+pub use rows::{
+    compose, playlists, weekly, AlbumCard, PlaylistCard, Rows, SectionRows, TrackCard, WeeklyCard,
+};
 pub use start::Start;

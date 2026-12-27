@@ -86,7 +86,8 @@ impl Secret {
 
 /// Whether a character may not reach the screen: controls, bidirectional controls, zero-width and soft-hyphen characters.
 fn hidden(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}' | '\u{00AD}' | '\u{061C}')
+    c.is_control()
+        || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}' | '\u{00AD}' | '\u{061C}')
 }
 
 /// A text from a server or a file, without what could change how the screen reads.
@@ -96,17 +97,32 @@ pub fn clean(text: &str) -> String {
 
 /// An address without its user, password, query and fragment.
 pub fn redact(address: &str) -> String {
-    let (scheme, rest) = address.split_once("://").map_or(("", address), |(s, r)| (s, r));
+    let (scheme, rest) = address
+        .split_once("://")
+        .map_or(("", address), |(s, r)| (s, r));
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, path) = rest.split_at(end);
     let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
     let path = path.split(['?', '#']).next().unwrap_or("");
-    if scheme.is_empty() { format!("{host}{path}") } else { format!("{scheme}://{host}{path}") }
+    if scheme.is_empty() {
+        format!("{host}{path}")
+    } else {
+        format!("{scheme}://{host}{path}")
+    }
 }
 
 /// A sentence with every address in it redacted.
 pub fn redact_text(text: &str) -> String {
-    text.split(' ').map(|w| if w.contains("://") { redact(w) } else { w.to_string() }).collect::<Vec<_>>().join(" ")
+    text.split(' ')
+        .map(|w| {
+            if w.contains("://") {
+                redact(w)
+            } else {
+                w.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A key of the page, independent of the terminal.
@@ -135,8 +151,14 @@ pub enum Request {
     Begin(&'static str),
     Address(String),
     /// Sign in with the typed password (read through `with_secret`).
-    SignIn { user: String, as_key: bool },
-    SendPassword { user: String, only_here: bool },
+    SignIn {
+        user: String,
+        as_key: bool,
+    },
+    SendPassword {
+        user: String,
+        only_here: bool,
+    },
     Pick(String),
     Libraries(Vec<String>),
     CancelSetup,
@@ -211,8 +233,18 @@ pub fn rows(servers: &[ServerRow]) -> Vec<Row> {
                 marks.push(chilpa_i18n::t("plain http"));
             }
             let (product, address) = (clean(&s.product), redact(&clean(&s.address)));
-            let what = if product.is_empty() { address } else { format!("{product} · {address}") };
-            Row { id: s.id, enabled: s.enabled, name: clean(&s.name), text: format!("{what} · {}", redact_text(&clean(&s.state))), marks: marks.join(", ") }
+            let what = if product.is_empty() {
+                address
+            } else {
+                format!("{product} · {address}")
+            };
+            Row {
+                id: s.id,
+                enabled: s.enabled,
+                name: clean(&s.name),
+                text: format!("{what} · {}", redact_text(&clean(&s.state))),
+                marks: marks.join(", "),
+            }
         })
         .collect()
 }
@@ -226,7 +258,11 @@ fn typed(field: &mut String, c: char) {
 
 impl Model {
     pub fn new(servers: &[ServerRow]) -> Self {
-        Model { rows: rows(servers), mode: Some(Mode::List), ..Model::default() }
+        Model {
+            rows: rows(servers),
+            mode: Some(Mode::List),
+            ..Model::default()
+        }
     }
 
     pub fn mode(&self) -> &Mode {
@@ -235,7 +271,8 @@ impl Model {
 
     /// Whether a line of text is being typed.
     pub fn typing(&self) -> bool {
-        matches!(self.mode(), Mode::Setup) && (self.step.name == "address" || self.step.name == "signin" && self.focus < 2)
+        matches!(self.mode(), Mode::Setup)
+            && (self.step.name == "address" || self.step.name == "signin" && self.focus < 2)
     }
 
     /// Whether the page waits for a yes or a no: the removal, and sending the password itself.
@@ -251,7 +288,12 @@ impl Model {
     pub fn selected(&self) -> Option<usize> {
         match self.mode() {
             Mode::List if !self.rows.is_empty() => Some(self.at),
-            Mode::Setup if !self.step.busy && matches!(self.step.name.as_str(), "servers" | "libraries") => Some(self.choice),
+            Mode::Setup
+                if !self.step.busy
+                    && matches!(self.step.name.as_str(), "servers" | "libraries") =>
+            {
+                Some(self.choice)
+            }
             _ => None,
         }
     }
@@ -265,7 +307,9 @@ impl Model {
     /// row, which speaks for itself. An error of the step comes first.
     pub fn prompt(&self) -> String {
         let ask = match (self.mode(), self.step.name.as_str()) {
-            (Mode::List, _) if self.rows.is_empty() => chilpa_i18n::t("No servers yet. Press a to add one."),
+            (Mode::List, _) if self.rows.is_empty() => {
+                chilpa_i18n::t("No servers yet. Press a to add one.")
+            }
             (Mode::List, _) => String::new(),
             (Mode::Kind, _) => self.keys(),
             (Mode::Remove(_, text), _) => text.clone(),
@@ -274,14 +318,36 @@ impl Model {
             (Mode::Setup, "signin") => match self.focus {
                 0 => chilpa_i18n::t("User:"),
                 1 => chilpa_i18n::t("Password:"),
-                _ => format!("{} {}", chilpa_i18n::t("The password is an API key (Space turns it on):"), if self.as_key { chilpa_i18n::t("yes") } else { chilpa_i18n::t("no") }),
+                _ => format!(
+                    "{} {}",
+                    chilpa_i18n::t("The password is an API key (Space turns it on):"),
+                    if self.as_key {
+                        chilpa_i18n::t("yes")
+                    } else {
+                        chilpa_i18n::t("no")
+                    }
+                ),
             },
-            (Mode::Setup, "password") => format!("{} {}", chilpa_i18n::t("This server reads only the password itself. Send it, on this network only?"), self.keys()),
-            (Mode::Setup, "code") => format!("{} {}. {} {}", chilpa_i18n::t("Code:"), self.step.code, chilpa_i18n::t("Enter it at:"), self.step.link),
+            (Mode::Setup, "password") => format!(
+                "{} {}",
+                chilpa_i18n::t(
+                    "This server reads only the password itself. Send it, on this network only?"
+                ),
+                self.keys()
+            ),
+            (Mode::Setup, "code") => format!(
+                "{} {}. {} {}",
+                chilpa_i18n::t("Code:"),
+                self.step.code,
+                chilpa_i18n::t("Enter it at:"),
+                self.step.link
+            ),
             _ => String::new(),
         };
         match (self.mode(), self.step.error.as_str()) {
-            (Mode::Setup, error) if !error.is_empty() => format!("{}. {ask}", error.trim_end_matches('.')),
+            (Mode::Setup, error) if !error.is_empty() => {
+                format!("{}. {ask}", error.trim_end_matches('.'))
+            }
             _ => ask,
         }
     }
@@ -292,7 +358,11 @@ impl Model {
 
     /// The name of a server for a notice.
     pub fn name_of(&self, id: i64) -> String {
-        self.rows.iter().find(|r| r.id == id).map(|r| r.name.clone()).unwrap_or_default()
+        self.rows
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| r.name.clone())
+            .unwrap_or_default()
     }
 
     /// The password, to hand to the facade's own call and nowhere else.
@@ -312,7 +382,10 @@ impl Model {
             return false;
         }
         self.rows = rows;
-        self.at = id.and_then(|id| self.rows.iter().position(|r| r.id == id)).unwrap_or(self.at).min(self.rows.len().saturating_sub(1));
+        self.at = id
+            .and_then(|id| self.rows.iter().position(|r| r.id == id))
+            .unwrap_or(self.at)
+            .min(self.rows.len().saturating_sub(1));
         if let Mode::Remove(asked, _) = self.mode() {
             if !self.rows.iter().any(|r| r.id == *asked) {
                 self.mode = Some(Mode::List);
@@ -336,7 +409,11 @@ impl Model {
             code: clean(&setup.code),
             link: redact(&clean(&setup.link)),
             api_key: setup.api_key,
-            choices: setup.choices.iter().map(|(a, b, c)| (a.clone(), clean(b), clean(c))).collect(),
+            choices: setup
+                .choices
+                .iter()
+                .map(|(a, b, c)| (a.clone(), clean(b), clean(c)))
+                .collect(),
         };
         if step == self.step {
             return false;
@@ -345,7 +422,9 @@ impl Model {
             self.picked = vec![true; step.choices.len()];
             self.choice = 0;
         }
-        if (!step.error.is_empty() && step.error != self.step.error) || !matches!(step.name.as_str(), "signin" | "password") {
+        if (!step.error.is_empty() && step.error != self.step.error)
+            || !matches!(step.name.as_str(), "signin" | "password")
+        {
             self.secret.wipe();
         }
         if step.name != "address" {
@@ -367,15 +446,38 @@ impl Model {
     /// library could not say it (the facade answers with an empty text), nothing is asked: zeros would be a lie.
     pub fn confirm_removal(&mut self, id: i64, json: &str) {
         let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
-        if ["tracks", "albums", "playlists", "plays", "touched"].iter().any(|k| v.get(k).and_then(serde_json::Value::as_i64).is_none()) {
+        if ["tracks", "albums", "playlists", "plays", "touched"]
+            .iter()
+            .any(|k| v.get(k).and_then(serde_json::Value::as_i64).is_none())
+        {
             self.notice = chilpa_i18n::t_args("What leaves the library with \"{}\" could not be read, so nothing was removed. Try again.", &[&self.name_of(id)]);
             return;
         }
-        let n = |k: &str| v.get(k).and_then(serde_json::Value::as_i64).unwrap_or(0).to_string();
-        let mut text = chilpa_i18n::t_args("Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}.", &[&self.name_of(id), &n("tracks"), &n("albums"), &n("playlists"), &n("plays")]);
-        if v.get("touched").and_then(serde_json::Value::as_i64).unwrap_or(0) > 0 {
+        let n = |k: &str| {
+            v.get(k)
+                .and_then(serde_json::Value::as_i64)
+                .unwrap_or(0)
+                .to_string()
+        };
+        let mut text = chilpa_i18n::t_args(
+            "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}.",
+            &[
+                &self.name_of(id),
+                &n("tracks"),
+                &n("albums"),
+                &n("playlists"),
+                &n("plays"),
+            ],
+        );
+        if v.get("touched")
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(0)
+            > 0
+        {
             text.push(' ');
-            text.push_str(&chilpa_i18n::t("Playlists of yours that hold its songs lose them."));
+            text.push_str(&chilpa_i18n::t(
+                "Playlists of yours that hold its songs lose them.",
+            ));
         }
         text.push(' ');
         text.push_str(&chilpa_i18n::t("y removes, any other key keeps it."));
@@ -388,7 +490,15 @@ impl Model {
         self.secret.wipe();
         self.focus = 0;
         self.as_key = false;
-        self.step = Step { name: if provider == "plex" { "code" } else { "address" }.into(), ..Step::default() };
+        self.step = Step {
+            name: if provider == "plex" {
+                "code"
+            } else {
+                "address"
+            }
+            .into(),
+            ..Step::default()
+        };
         self.mode = Some(Mode::Setup);
         Request::Begin(provider)
     }
@@ -437,14 +547,21 @@ impl Model {
             Input::Char('a') => self.mode = Some(Mode::Kind),
             Input::Char('s') => match id {
                 Some((_, false)) => {
-                    self.notice = chilpa_i18n::t_args("\"{}\" is off. Turn it on with d to sync it.", &[&self.current().map(|r| r.name.clone()).unwrap_or_default()]);
+                    self.notice = chilpa_i18n::t_args(
+                        "\"{}\" is off. Turn it on with d to sync it.",
+                        &[&self.current().map(|r| r.name.clone()).unwrap_or_default()],
+                    );
                     return Request::Nothing;
                 }
                 Some((id, true)) => return Request::Sync(id),
                 None => return Request::Nothing,
             },
-            Input::Char('d') => return id.map_or(Request::Nothing, |(id, on)| Request::Enable(id, !on)),
-            Input::Char('x') => return id.map_or(Request::Nothing, |(id, _)| Request::AskRemoval(id)),
+            Input::Char('d') => {
+                return id.map_or(Request::Nothing, |(id, on)| Request::Enable(id, !on))
+            }
+            Input::Char('x') => {
+                return id.map_or(Request::Nothing, |(id, _)| Request::AskRemoval(id))
+            }
             Input::Esc | Input::Char('q') => return Request::Close,
             _ => {}
         }
@@ -473,8 +590,10 @@ impl Model {
                 Input::Char(c) => typed(&mut self.field, c),
                 Input::Backspace => {
                     self.field.pop();
-                },
-                Input::Enter if !self.field.trim().is_empty() => return Request::Address(self.field.trim().to_string()),
+                }
+                Input::Enter if !self.field.trim().is_empty() => {
+                    return Request::Address(self.field.trim().to_string())
+                }
                 _ => {}
             },
             "signin" => {
@@ -488,24 +607,40 @@ impl Model {
                         if !hidden(c) {
                             self.secret.push(c);
                         }
-                    },
+                    }
                     (Input::Backspace, 0) => {
                         self.user.pop();
-                    },
+                    }
                     (Input::Backspace, 1) => self.secret.pop(),
-                    (Input::Enter, _) if !self.secret.is_empty() => return Request::SignIn { user: self.user.clone(), as_key: self.as_key },
+                    (Input::Enter, _) if !self.secret.is_empty() => {
+                        return Request::SignIn {
+                            user: self.user.clone(),
+                            as_key: self.as_key,
+                        }
+                    }
                     _ => {}
                 }
             }
             "password" => match input {
-                Input::Char('y') => return Request::SendPassword { user: self.user.clone(), only_here: true },
+                Input::Char('y') => {
+                    return Request::SendPassword {
+                        user: self.user.clone(),
+                        only_here: true,
+                    }
+                }
                 Input::Char('n') => return self.cancel(),
                 _ => {}
             },
             "servers" => match input {
                 Input::Up => self.choice = self.choice.saturating_sub(1),
                 Input::Down => self.choice = (self.choice + 1).min(last),
-                Input::Enter => return self.step.choices.get(self.choice).map_or(Request::Nothing, |c| Request::Pick(c.0.clone())),
+                Input::Enter => {
+                    return self
+                        .step
+                        .choices
+                        .get(self.choice)
+                        .map_or(Request::Nothing, |c| Request::Pick(c.0.clone()))
+                }
                 _ => {}
             },
             "libraries" => match input {
@@ -517,7 +652,14 @@ impl Model {
                     }
                 }
                 Input::Enter => {
-                    let ids: Vec<String> = self.step.choices.iter().zip(&self.picked).filter(|(_, p)| **p).map(|(c, _)| c.0.clone()).collect();
+                    let ids: Vec<String> = self
+                        .step
+                        .choices
+                        .iter()
+                        .zip(&self.picked)
+                        .filter(|(_, p)| **p)
+                        .map(|(c, _)| c.0.clone())
+                        .collect();
                     if ids.is_empty() {
                         self.notice = chilpa_i18n::t("Choose at least one library.");
                     } else {
@@ -534,13 +676,21 @@ impl Model {
     /// The words of the page under its title: what the keys do now.
     pub fn keys(&self) -> String {
         match (self.mode(), self.step.name.as_str()) {
-            (Mode::List, _) => chilpa_i18n::t("↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"),
-            (Mode::Kind, _) => chilpa_i18n::t("1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"),
+            (Mode::List, _) => {
+                chilpa_i18n::t("↑↓ move · a add · s sync · d turn off or on · x remove · Esc close")
+            }
+            (Mode::Kind, _) => chilpa_i18n::t(
+                "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back",
+            ),
             (Mode::Remove(..), _) => chilpa_i18n::t("y removes · any other key keeps it"),
-            (Mode::Setup, "libraries") => chilpa_i18n::t("↑↓ move · Space choose · Enter add the server · Esc cancel"),
+            (Mode::Setup, "libraries") => {
+                chilpa_i18n::t("↑↓ move · Space choose · Enter add the server · Esc cancel")
+            }
             (Mode::Setup, "servers") => chilpa_i18n::t("↑↓ move · Enter choose · Esc cancel"),
             (Mode::Setup, "password") => chilpa_i18n::t("y sends the password · n cancels"),
-            (Mode::Setup, "code") => chilpa_i18n::t("Waiting for the code to be entered · Esc cancel"),
+            (Mode::Setup, "code") => {
+                chilpa_i18n::t("Waiting for the code to be entered · Esc cancel")
+            }
             (Mode::Setup, _) => chilpa_i18n::t("Enter go on · Tab next field · Esc cancel"),
         }
     }

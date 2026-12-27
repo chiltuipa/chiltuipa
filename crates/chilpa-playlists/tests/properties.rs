@@ -1,6 +1,9 @@
 //! The parsers on any text.
 
-use chilpa_playlists::{clean, marked, parse, plain, Choice, Command, PickError, Picker, Target, Why, MAX_NAME, MAX_ORIGIN};
+use chilpa_playlists::{
+    clean, marked, parse, plain, Choice, Command, PickError, Picker, Target, Why, MAX_NAME,
+    MAX_ORIGIN,
+};
 use proptest::prelude::*;
 
 proptest! {

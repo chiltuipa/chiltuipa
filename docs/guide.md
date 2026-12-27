@@ -201,7 +201,7 @@ While a track plays, the lines above the keys look like this (a FLAC file played
 
 ## Plugins
 
-A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: chiltuipa uses the ones installed in desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
+A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: you install and approve them in `:plugins`, and with the same profile they are shared with desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
 
 **Where they come from:** the official catalog (<https://github.com/vicrodh/chilpa-plugins>) is built into desktop Chilpa; plugins by other authors are listed in Chilpa's [third-party list](https://github.com/vicrodh/chilpa/blob/main/docs/third-party-plugins.md). A plugin is a ZIP package.
 
@@ -227,9 +227,7 @@ A plugin adds a source (radio, podcasts, a streaming service) or a feature (an e
 - **Browser and SSH sign-in:** Links open in `chilpa-web-sign-in` (if present) or your local browser when a display is present; the form refreshes quietly (`wait`) while waiting for sign-in to complete. Over SSH (`SSH_CONNECTION` or `SSH_TTY`), no local browser is started; the address and any device code appear on their own unwrapped, borderless lines to copy cleanly.
 - **Updates, ZIP packages, and custom repositories:** In Updates, `c` checks for updates, `U` applies them (re-prompting for permissions if an update asks for more access), and `Space` toggles automatic updates. Press `z` to install from a local ZIP file (shown with a trust warning); a path that cannot be resolved stays on the prompt with the error. `R` manages extra repositories (`a` adds a URL, `r` refreshes, `u` removes after two confirmations). Tested against Chilpa's real facade with a mock HTTP catalog, a mock process-plugin test server, local ZIP archives, and simulated SSH; real online streaming accounts were not tested.
 
-The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; I had no desktop Chilpa in the container.
-
-**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
+**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once, in `:plugins` or in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
 
 **Which kinds play today:**
 

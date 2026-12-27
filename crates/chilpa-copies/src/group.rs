@@ -31,17 +31,34 @@ struct Part<'a> {
 /// The albums of these rows, by key, each with its copies best first.
 pub fn group(tracks: &[Track]) -> Vec<Album> {
     let mut sorted: Vec<&Track> = tracks.iter().collect();
-    sorted.sort_by(|a, b| (a.id, &a.path, &a.album, &a.title).cmp(&(b.id, &b.path, &b.album, &b.title)));
+    sorted.sort_by(|a, b| {
+        (a.id, &a.path, &a.album, &a.title).cmp(&(b.id, &b.path, &b.album, &b.title))
+    });
     sorted.dedup_by_key(|t| t.id);
     let mut buckets: BTreeMap<String, Vec<Row>> = BTreeMap::new();
     for track in sorted {
         let (place, folder_disc) = place_of(&track.path);
-        let disc = folder_disc.or(Some(track.disc).filter(|d| *d > 0)).unwrap_or(1);
-        let slot = if track.number > 0 { (disc, u32::from(track.number), String::new()) } else { (disc, u32::MAX, words(&track.title)) };
+        let disc = folder_disc
+            .or(Some(track.disc).filter(|d| *d > 0))
+            .unwrap_or(1);
+        let slot = if track.number > 0 {
+            (disc, u32::from(track.number), String::new())
+        } else {
+            (disc, u32::MAX, words(&track.title))
+        };
         let title = title_key(&track.album);
         // A track with no album is no album with the others of its artist: one entry for each folder.
-        let bucket = if title.is_empty() { format!("\0{place}") } else { title };
-        buckets.entry(bucket).or_default().push(Row { track, place, disc, slot });
+        let bucket = if title.is_empty() {
+            format!("\0{place}")
+        } else {
+            title
+        };
+        buckets.entry(bucket).or_default().push(Row {
+            track,
+            place,
+            disc,
+            slot,
+        });
     }
     let mut albums = Vec::new();
     for (bucket, mut rows) in buckets {
@@ -66,7 +83,9 @@ pub fn group(tracks: &[Track]) -> Vec<Album> {
 
 /// The copy the listener chose when it is still there, otherwise the best.
 pub fn pick<'a>(album: &'a Album, remembered: Option<&str>) -> &'a Copy {
-    remembered.and_then(|id| album.copies.iter().find(|c| c.id == id)).unwrap_or_else(|| album.copies.first().expect("an album always has a copy"))
+    remembered
+        .and_then(|id| album.copies.iter().find(|c| c.id == id))
+        .unwrap_or_else(|| album.copies.first().expect("an album always has a copy"))
 }
 
 /// How many folders up an extracted file may be from its image.
@@ -77,12 +96,19 @@ const MAX_DEPTH: usize = 64;
 /// (or at) a file's folder is found by walking up its path, once for each
 /// folder.
 fn join_images(rows: &mut [Row]) {
-    let images: HashSet<String> = rows.iter().filter(|r| r.track.image).map(|r| r.place.clone()).collect();
+    let images: HashSet<String> = rows
+        .iter()
+        .filter(|r| r.track.image)
+        .map(|r| r.place.clone())
+        .collect();
     if images.is_empty() {
         return;
     }
     let mut found: HashMap<String, Option<String>> = HashMap::new();
-    for row in rows.iter_mut().filter(|r| !r.track.image && r.track.quality.tier == Tier::Dsd) {
+    for row in rows
+        .iter_mut()
+        .filter(|r| !r.track.image && r.track.quality.tier == Tier::Dsd)
+    {
         let image = found.entry(row.place.clone()).or_insert_with(|| {
             let mut at = row.place.as_str();
             // A deeper tree than this is no extracted disc.
@@ -117,45 +143,73 @@ fn credits(rows: &[Row]) -> Vec<String> {
         if !own.is_empty() {
             named.entry(place).or_default().insert(own);
         }
-        artists.entry(place).or_default().insert(credit_key(&row.track.artist));
+        artists
+            .entry(place)
+            .or_default()
+            .insert(credit_key(&row.track.artist));
         let entry = slots.entry(place).or_default();
         entry.0 += 1;
         entry.1.insert(&row.slot);
     }
-    rows.iter().map(|row| {
-        let own = credit_key(&row.track.album_artist);
-        let artist = credit_key(&row.track.artist);
-        if !own.is_empty() {
-            return own;
-        }
-        let place = row.place.as_str();
-        match named.get(place) {
-            Some(names) if names.len() == 1 => names.iter().next().cloned().unwrap_or_default(),
-            Some(_) => artist,
-            None => {
-                let (count, distinct) = &slots[place];
-                if artists[place].len() > 1 && count == &distinct.len() { VARIOUS.to_string() } else { artist }
+    rows.iter()
+        .map(|row| {
+            let own = credit_key(&row.track.album_artist);
+            let artist = credit_key(&row.track.artist);
+            if !own.is_empty() {
+                return own;
             }
-        }
-    }).collect()
+            let place = row.place.as_str();
+            match named.get(place) {
+                Some(names) if names.len() == 1 => names.iter().next().cloned().unwrap_or_default(),
+                Some(_) => artist,
+                None => {
+                    let (count, distinct) = &slots[place];
+                    if artists[place].len() > 1 && count == &distinct.len() {
+                        VARIOUS.to_string()
+                    } else {
+                        artist
+                    }
+                }
+            }
+        })
+        .collect()
 }
 
 fn signature(q: &Quality) -> String {
     let number = |n: Option<u32>| n.map_or_else(|| "-".to_string(), |n| n.to_string());
-    format!("{} {} {}", q.format, number(q.bits.map(u32::from)), number(q.rate_hz))
+    format!(
+        "{} {} {}",
+        q.format,
+        number(q.bits.map(u32::from)),
+        number(q.rate_hz)
+    )
 }
 
 fn album(key: String, credit: &str, rows: &[&Row]) -> Album {
     let title = most_common(rows.iter().map(|r| r.track.album.as_str()));
-    let artist = if credit == VARIOUS { "Various Artists".to_string() } else {
-        let named = most_common(rows.iter().map(|r| r.track.album_artist.as_str()).filter(|a| !a.trim().is_empty()));
-        if named.is_empty() { most_common(rows.iter().map(|r| r.track.artist.as_str())) } else { named }
+    let artist = if credit == VARIOUS {
+        "Various Artists".to_string()
+    } else {
+        let named = most_common(
+            rows.iter()
+                .map(|r| r.track.album_artist.as_str())
+                .filter(|a| !a.trim().is_empty()),
+        );
+        if named.is_empty() {
+            most_common(rows.iter().map(|r| r.track.artist.as_str()))
+        } else {
+            named
+        }
     };
     let mut places: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
     for row in rows {
         places.entry(row.place.as_str()).or_default().push(row);
     }
-    let mut parts: Vec<(usize, Part)> = places.into_iter().flat_map(|(place, rows)| parts_of(place, &rows)).map(|p| (coverage(&p.rows), p)).collect();
+    let mut parts: Vec<(usize, Part)> = places
+        .into_iter()
+        .flat_map(|(place, rows)| parts_of(place, &rows))
+        .map(|p| (coverage(&p.rows), p))
+        .collect();
     parts.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
     // Parts with no disc in common are the discs of one set.
     let mut fit: FirstFit<u16> = FirstFit::new();
@@ -174,7 +228,12 @@ fn album(key: String, credit: &str, rows: &[&Row]) -> Album {
         copy.partial = partial(copy.coverage, fullest);
     }
     copies.sort_by(compare);
-    Album { key, title, artist, copies }
+    Album {
+        key,
+        title,
+        artist,
+        copies,
+    }
 }
 
 /// The most written spelling; of equally written ones the shorter, then the smaller.
@@ -183,7 +242,15 @@ fn most_common<'a>(items: impl Iterator<Item = &'a str>) -> String {
     for item in items {
         *counts.entry(item).or_default() += 1;
     }
-    counts.into_iter().max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.len().cmp(&a.0.len())).then_with(|| b.0.cmp(a.0))).map(|(item, _)| item.to_string()).unwrap_or_default()
+    counts
+        .into_iter()
+        .max_by(|a, b| {
+            a.1.cmp(&b.1)
+                .then_with(|| b.0.len().cmp(&a.0.len()))
+                .then_with(|| b.0.cmp(a.0))
+        })
+        .map(|(item, _)| item.to_string())
+        .unwrap_or_default()
 }
 
 fn coverage(rows: &[&Row]) -> usize {
@@ -194,18 +261,28 @@ fn coverage(rows: &[&Row]) -> usize {
 /// (a bonus track in another format, the second disc in another format) are
 /// one copy; formats that hold the same place are separate copies.
 fn parts_of<'a>(place: &str, rows: &[&'a Row<'a>]) -> Vec<Part<'a>> {
-    let loose: BTreeSet<String> = rows.iter().filter(|r| !r.track.image && r.track.quality.tier == Tier::Dsd).map(|r| signature(&r.track.quality)).collect();
+    let loose: BTreeSet<String> = rows
+        .iter()
+        .filter(|r| !r.track.image && r.track.quality.tier == Tier::Dsd)
+        .map(|r| signature(&r.track.quality))
+        .collect();
     let mut by_format: BTreeMap<String, Vec<&Row>> = BTreeMap::new();
     for row in rows {
         let q = &row.track.quality;
         // An image that does not say its rate is the rate of the one DSD format beside it.
-        let sig = match (row.track.image && q.tier == Tier::Dsd && q.rate_hz.is_none(), loose.len()) {
+        let sig = match (
+            row.track.image && q.tier == Tier::Dsd && q.rate_hz.is_none(),
+            loose.len(),
+        ) {
             (true, 1) => loose.iter().next().cloned().unwrap_or_default(),
             _ => signature(q),
         };
         by_format.entry(sig).or_default().push(row);
     }
-    let mut formats: Vec<(crate::Grade, String, Vec<&Row>)> = by_format.into_iter().map(|(sig, rows)| (best_grade(&rows), sig, rows)).collect();
+    let mut formats: Vec<(crate::Grade, String, Vec<&Row>)> = by_format
+        .into_iter()
+        .map(|(sig, rows)| (best_grade(&rows), sig, rows))
+        .collect();
     formats.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let mut fit: FirstFit<Slot> = FirstFit::new();
     let mut parts: Vec<Part> = Vec::new();
@@ -217,14 +294,22 @@ fn parts_of<'a>(place: &str, rows: &[&'a Row<'a>]) -> Vec<Part<'a>> {
                 part.discs.extend(rows.iter().map(|r| r.disc));
                 part.rows.extend(rows);
             }
-            None => parts.push(Part { place: place.to_string(), id: format!("{place}#{sig}"), discs: rows.iter().map(|r| r.disc).collect(), rows }),
+            None => parts.push(Part {
+                place: place.to_string(),
+                id: format!("{place}#{sig}"),
+                discs: rows.iter().map(|r| r.disc).collect(),
+                rows,
+            }),
         }
     }
     parts
 }
 
 fn best_grade(rows: &[&Row]) -> crate::Grade {
-    rows.iter().map(|r| r.track.quality.grade()).max().unwrap_or_default()
+    rows.iter()
+        .map(|r| r.track.quality.grade())
+        .max()
+        .unwrap_or_default()
 }
 
 fn copy_of(set: &[Part]) -> Copy {
@@ -239,10 +324,16 @@ fn copy_of(set: &[Part]) -> Copy {
     let mut discs: BTreeMap<u16, Quality> = BTreeMap::new();
     for row in &rows {
         let q = &row.track.quality;
-        let weakest = discs.get(&row.disc).map_or_else(|| q.clone(), |held| weaker(held, q));
+        let weakest = discs
+            .get(&row.disc)
+            .map_or_else(|| q.clone(), |held| weaker(held, q));
         discs.insert(row.disc, weakest);
     }
-    let quality = discs.values().cloned().reduce(|a, b| weaker(&a, &b)).unwrap_or_default();
+    let quality = discs
+        .values()
+        .cloned()
+        .reduce(|a, b| weaker(&a, &b))
+        .unwrap_or_default();
     let mut slots: BTreeMap<&Slot, Vec<&Row>> = BTreeMap::new();
     for row in &rows {
         slots.entry(&row.slot).or_default().push(row);
@@ -268,4 +359,3 @@ fn copy_of(set: &[Part]) -> Copy {
         partial: false,
     }
 }
-

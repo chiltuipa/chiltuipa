@@ -14,12 +14,16 @@ pub(crate) struct FirstFit<K> {
 
 impl<K: Hash + Eq + Clone> FirstFit<K> {
     pub(crate) fn new() -> Self {
-        FirstFit { skip: HashMap::new() }
+        FirstFit {
+            skip: HashMap::new(),
+        }
     }
 
     /// The first bin at or after `from` that is not blocked for `key`.
     fn free(&mut self, key: &K, from: usize) -> usize {
-        let Some(next) = self.skip.get_mut(key) else { return from };
+        let Some(next) = self.skip.get_mut(key) else {
+            return from;
+        };
         let mut at = from;
         while let Some(&n) = next.get(&at) {
             at = n;
@@ -56,7 +60,10 @@ impl<K: Hash + Eq + Clone> FirstFit<K> {
         K: 'a,
     {
         for key in keys {
-            self.skip.entry(key.clone()).or_default().insert(bin, bin + 1);
+            self.skip
+                .entry(key.clone())
+                .or_default()
+                .insert(bin, bin + 1);
         }
     }
 }
@@ -73,9 +80,17 @@ mod tests {
         assert_eq!(fit.first([2u8].iter()), 0);
         assert_eq!(fit.first([1u8, 2].iter()), 1);
         fit.block(1, [2u8].iter());
-        assert_eq!(fit.first([1u8, 2].iter()), 2, "bin 0 holds 1 and bin 1 holds 2");
+        assert_eq!(
+            fit.first([1u8, 2].iter()),
+            2,
+            "bin 0 holds 1 and bin 1 holds 2"
+        );
         fit.block(2, [1u8].iter());
-        assert_eq!(fit.first([1u8].iter()), 1, "bins 0 and 2 hold 1, bin 1 does not");
+        assert_eq!(
+            fit.first([1u8].iter()),
+            1,
+            "bins 0 and 2 hold 1, bin 1 does not"
+        );
         assert_eq!(fit.first([2u8].iter()), 0);
         assert_eq!(fit.first([3u8].iter()), 0);
         assert_eq!(fit.first(std::iter::empty()), 0);

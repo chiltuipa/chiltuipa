@@ -23,9 +23,13 @@ pub enum PlayerCmd {
     Next,
     Previous,
     /// To this place in the current entry.
-    Seek { to_ms: u64 },
+    Seek {
+        to_ms: u64,
+    },
     /// Forward (or, below zero, back) from where it is now.
-    SeekBy { by_ms: i64 },
+    SeekBy {
+        by_ms: i64,
+    },
     /// Percent, 0 to 100.
     SetVolume(u8),
     Shuffle(bool),
@@ -35,7 +39,10 @@ pub enum PlayerCmd {
     /// Stop after this many minutes (0 cancels).
     Sleep(u32),
     /// A setting by its key, as `:set` knows it. `NotFound` is for a key the engine does not know.
-    Set { key: String, value: String },
+    Set {
+        key: String,
+        value: String,
+    },
     /// Use the output with this id.
     SetOutput(String),
 }
@@ -53,15 +60,24 @@ pub enum EnqueueAt {
 /// number the engine gave out itself ([`Engine::intern`], from `1 << 63` up).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum QueueCmd {
-    Enqueue { tracks: Vec<u64>, at: EnqueueAt },
+    Enqueue {
+        tracks: Vec<u64>,
+        at: EnqueueAt,
+    },
     /// Replace the queue with these tracks and start the one at `start` (checked against `tracks`).
-    PlayTracks { tracks: Vec<u64>, start: usize },
+    PlayTracks {
+        tracks: Vec<u64>,
+        start: usize,
+    },
     /// Start the entry at this index.
     PlayIndex(usize),
     /// Remove the entries at these indexes (ascending, no repeats).
     Remove(Vec<usize>),
     /// Move the entry at `from` to just after the one at `after` (`None`: to the front).
-    Move { from: usize, after: Option<usize> },
+    Move {
+        from: usize,
+        after: Option<usize>,
+    },
     Clear,
     /// Save the queue under this name.
     SaveAs(String),

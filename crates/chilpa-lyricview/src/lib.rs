@@ -65,7 +65,9 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::NotAnObject => f.write_str(&chilpa_i18n::t("The lyrics answer could not be read")),
+            Error::NotAnObject => {
+                f.write_str(&chilpa_i18n::t("The lyrics answer could not be read"))
+            }
             Error::TooLarge => f.write_str(&chilpa_i18n::t("The lyrics answer is too large")),
         }
     }
@@ -81,7 +83,13 @@ pub fn parse(said: &str) -> Result<Page, Error> {
     }
     let value: Value = serde_json::from_str(said).map_err(|_| Error::NotAnObject)?;
     let object = value.as_object().ok_or(Error::NotAnObject)?;
-    let text = |key: &str| object.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    let text = |key: &str| {
+        object
+            .get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
+    };
     let status = match object.get("status").and_then(Value::as_str) {
         Some("searching") => Status::Searching,
         Some("failed") => Status::Failed,
@@ -94,7 +102,10 @@ pub fn parse(said: &str) -> Result<Page, Error> {
         source: text("source"),
         notice: text("notice"),
         revision: text("revision"),
-        can_change_source: object.get("can_change_source").and_then(Value::as_bool).unwrap_or(false),
+        can_change_source: object
+            .get("can_change_source")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         ..Page::default()
     };
     if status == Status::Found {
@@ -102,22 +113,41 @@ pub fn parse(said: &str) -> Result<Page, Error> {
         let layer = object
             .get("translation")
             .and_then(Value::as_u64)
-            .and_then(|at| document?.get("layers")?.as_array()?.get(usize::try_from(at).ok()?));
+            .and_then(|at| {
+                document?
+                    .get("layers")?
+                    .as_array()?
+                    .get(usize::try_from(at).ok()?)
+            });
         let translated: HashMap<usize, String> = layer
             .and_then(|l| l.get("lines")?.as_array())
             .map(|all| {
                 all.iter()
-                    .filter_map(|l| Some((usize::try_from(l.get("line")?.as_u64()?).ok()?, l.get("text")?.as_str()?.trim())))
+                    .filter_map(|l| {
+                        Some((
+                            usize::try_from(l.get("line")?.as_u64()?).ok()?,
+                            l.get("text")?.as_str()?.trim(),
+                        ))
+                    })
                     .filter(|(at, said)| *at < MAX_LINES && !said.is_empty())
                     .map(|(at, said)| (at, said.chars().take(MAX_TEXT).collect()))
                     .collect()
             })
             .unwrap_or_default();
-        if let Some(lines) = document.and_then(|d| d.get("lines")).and_then(Value::as_array) {
+        if let Some(lines) = document
+            .and_then(|d| d.get("lines"))
+            .and_then(Value::as_array)
+        {
             for (index, line) in lines.iter().take(MAX_LINES).enumerate() {
                 page.lines.push(Line {
                     start_ms: line.get("start_ms").and_then(Value::as_u64),
-                    text: line.get("text").and_then(Value::as_str).unwrap_or_default().chars().take(MAX_TEXT).collect(),
+                    text: line
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .chars()
+                        .take(MAX_TEXT)
+                        .collect(),
                     translation: translated.get(&index).cloned(),
                 });
             }
@@ -144,17 +174,32 @@ pub fn rows(page: &Page, current: i32) -> Rows {
     let mut out = Rows::default();
     let note = |out: &mut Rows, key: String, said: &str| {
         if !said.trim().is_empty() {
-            out.rows.push((key, said.trim().chars().take(MAX_TEXT).collect()));
+            out.rows
+                .push((key, said.trim().chars().take(MAX_TEXT).collect()));
         }
     };
     match page.status {
-        Status::Idle => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("Nothing is playing"))),
-        Status::Searching => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("Searching"))),
-        Status::Failed => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("The search failed"))),
-        Status::None => out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("No lyrics"))),
+        Status::Idle => out.rows.push((
+            chilpa_i18n::t("Lyrics"),
+            chilpa_i18n::t("Nothing is playing"),
+        )),
+        Status::Searching => out
+            .rows
+            .push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("Searching"))),
+        Status::Failed => out.rows.push((
+            chilpa_i18n::t("Lyrics"),
+            chilpa_i18n::t("The search failed"),
+        )),
+        Status::None => out
+            .rows
+            .push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("No lyrics"))),
         Status::Found => {
             note(&mut out, chilpa_i18n::t("Source"), &page.source);
-            let kind = if page.synced { chilpa_i18n::t("Follows the music") } else { chilpa_i18n::t("Does not follow the music") };
+            let kind = if page.synced {
+                chilpa_i18n::t("Follows the music")
+            } else {
+                chilpa_i18n::t("Does not follow the music")
+            };
             out.rows.push((chilpa_i18n::t("Timing"), kind));
         }
     }
@@ -163,7 +208,10 @@ pub fn rows(page: &Page, current: i32) -> Rows {
         return out;
     }
     if page.lines.is_empty() {
-        out.rows.push((chilpa_i18n::t("Lyrics"), chilpa_i18n::t("These lyrics have no words")));
+        out.rows.push((
+            chilpa_i18n::t("Lyrics"),
+            chilpa_i18n::t("These lyrics have no words"),
+        ));
         return out;
     }
     let head = out.rows.len();

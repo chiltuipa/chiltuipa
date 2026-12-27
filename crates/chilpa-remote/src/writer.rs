@@ -101,7 +101,10 @@ impl ClientWriter {
         stream.set_write_timeout(Some(write_timeout))?;
         let out = stream.try_clone()?;
         let shared = Arc::new(Shared {
-            queue: Mutex::new(State { items: VecDeque::new(), finishing: false }),
+            queue: Mutex::new(State {
+                items: VecDeque::new(),
+                finishing: false,
+            }),
             wake: Condvar::new(),
             closed: AtomicBool::new(false),
             resyncs: AtomicU64::new(0),
@@ -112,7 +115,12 @@ impl ClientWriter {
         let thread = std::thread::Builder::new()
             .name("remote-writer".into())
             .spawn(move || run(&sh, out, &*snapshot))?;
-        Ok(ClientWriter { shared, stream, thread: Some(thread), capacity: capacity.max(2) })
+        Ok(ClientWriter {
+            shared,
+            stream,
+            thread: Some(thread),
+            capacity: capacity.max(2),
+        })
     }
 
     /// Queues one message. Never waits for the socket. When the queue is full it is dropped
@@ -298,7 +306,13 @@ fn run(sh: &Shared, stream: UnixStream, snapshot: &SnapshotFn) {
 /// What a resync may drop: the changes and snapshot pieces the next snapshot carries. Answers
 /// to requests (`Done`, `Page`, `CoverChunk`), `Refused`, `Shutdown` and the like are not.
 fn msg_droppable(m: &Message) -> bool {
-    matches!(m, Message::Change { .. } | Message::QueueChunk { .. } | Message::SnapshotBegin { .. } | Message::SnapshotEnd)
+    matches!(
+        m,
+        Message::Change { .. }
+            | Message::QueueChunk { .. }
+            | Message::SnapshotBegin { .. }
+            | Message::SnapshotEnd
+    )
 }
 
 fn item_droppable(i: &Item) -> bool {

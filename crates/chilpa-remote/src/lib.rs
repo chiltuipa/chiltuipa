@@ -40,10 +40,10 @@
 //! the low bits above 2^53; a client written in one reads them as text. Positions are whole
 //! milliseconds and the rate whole thousandths, so no message holds a floating point number.
 
+pub mod convert;
 pub mod error;
 pub mod frame;
 pub mod message;
-pub mod convert;
 pub mod mirror;
 pub mod observe;
 pub mod script;
@@ -56,8 +56,8 @@ pub mod writer;
 
 pub use error::{Error, Result};
 pub use frame::{
-    decode_message, encode_frame, encode_message, read_frame, write_frame, FrameDecoder, MAX_COVER_B64, MAX_DEPTH,
-    MAX_FRAME, MAX_LIST, MAX_STRING,
+    decode_message, encode_frame, encode_message, read_frame, write_frame, FrameDecoder,
+    MAX_COVER_B64, MAX_DEPTH, MAX_FRAME, MAX_LIST, MAX_STRING,
 };
 pub use message::*;
 pub use version::{Mismatch, Version, CURRENT};

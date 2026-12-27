@@ -36,13 +36,48 @@ pub struct Spec {
 
 /// In the order a new profile shows them.
 pub const AVAILABLE: [Spec; 7] = [
-    Spec { id: "library.recentlyPlayed", kind: Kind::Albums, source: "recentlyPlayed", all_sources: false },
-    Spec { id: "everywhere.recentlyPlayed", kind: Kind::Albums, source: "recentlyPlayedEverywhere", all_sources: false },
-    Spec { id: "library.recentPlaylists", kind: Kind::Playlists, source: "", all_sources: false },
-    Spec { id: "everywhere.recentPlaylists", kind: Kind::Playlists, source: "", all_sources: true },
-    Spec { id: "library.recentlyAdded", kind: Kind::Albums, source: "recentlyAdded", all_sources: false },
-    Spec { id: "library.mostPlayed", kind: Kind::Tracks, source: "mostPlayed", all_sources: false },
-    Spec { id: "library.weekly", kind: Kind::Weekly, source: "", all_sources: false },
+    Spec {
+        id: "library.recentlyPlayed",
+        kind: Kind::Albums,
+        source: "recentlyPlayed",
+        all_sources: false,
+    },
+    Spec {
+        id: "everywhere.recentlyPlayed",
+        kind: Kind::Albums,
+        source: "recentlyPlayedEverywhere",
+        all_sources: false,
+    },
+    Spec {
+        id: "library.recentPlaylists",
+        kind: Kind::Playlists,
+        source: "",
+        all_sources: false,
+    },
+    Spec {
+        id: "everywhere.recentPlaylists",
+        kind: Kind::Playlists,
+        source: "",
+        all_sources: true,
+    },
+    Spec {
+        id: "library.recentlyAdded",
+        kind: Kind::Albums,
+        source: "recentlyAdded",
+        all_sources: false,
+    },
+    Spec {
+        id: "library.mostPlayed",
+        kind: Kind::Tracks,
+        source: "mostPlayed",
+        all_sources: false,
+    },
+    Spec {
+        id: "library.weekly",
+        kind: Kind::Weekly,
+        source: "",
+        all_sources: false,
+    },
 ];
 
 /// One entry of the kept choice.
@@ -78,15 +113,25 @@ pub enum Request {
 impl Section {
     /// Rows to ask for: the size chosen, or `default` when none was.
     pub fn limit(&self, default: usize) -> usize {
-        if self.size > 0 { self.size } else { default.max(1) }
+        if self.size > 0 {
+            self.size
+        } else {
+            default.max(1)
+        }
     }
 
     pub fn request(&self, default: usize) -> Request {
         let limit = self.limit(default);
         match self.spec.kind {
-            Kind::Albums => Request::Albums { kind: self.spec.source, limit },
+            Kind::Albums => Request::Albums {
+                kind: self.spec.source,
+                limit,
+            },
             Kind::Tracks => Request::Tracks { limit },
-            Kind::Playlists => Request::Playlists { all_sources: self.spec.all_sources, limit },
+            Kind::Playlists => Request::Playlists {
+                all_sources: self.spec.all_sources,
+                limit,
+            },
             Kind::Weekly => Request::Weekly,
         }
     }
@@ -95,15 +140,22 @@ impl Section {
 /// The kept choice, read. Whatever is not a list of entries with an id gives
 /// no choices; an entry that is not understood is left out, as Chilpa does.
 pub fn parse(text: &str) -> Vec<Choice> {
-    let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(text) else { return Vec::new() };
-    rows.iter().filter_map(|row| {
-        let id = row.get("id")?.as_str()?.to_string();
-        Some(Choice {
-            id,
-            enabled: row.get("enabled").and_then(Value::as_bool).unwrap_or(true),
-            size: row.get("size").and_then(Value::as_u64).map_or(0, |n| usize::try_from(n).unwrap_or(0)),
+    let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(text) else {
+        return Vec::new();
+    };
+    rows.iter()
+        .filter_map(|row| {
+            let id = row.get("id")?.as_str()?.to_string();
+            Some(Choice {
+                id,
+                enabled: row.get("enabled").and_then(Value::as_bool).unwrap_or(true),
+                size: row
+                    .get("size")
+                    .and_then(Value::as_u64)
+                    .map_or(0, |n| usize::try_from(n).unwrap_or(0)),
+            })
         })
-    }).collect()
+        .collect()
 }
 
 /// The sections in the order chosen: what the choice names first, in its
@@ -142,7 +194,11 @@ mod tests {
     }
 
     fn choice(id: &str, enabled: bool, size: usize) -> Choice {
-        Choice { id: id.into(), enabled, size }
+        Choice {
+            id: id.into(),
+            enabled,
+            size,
+        }
     }
 
     #[test]
@@ -156,33 +212,111 @@ mod tests {
     fn order_table() {
         let all = AVAILABLE.map(|s| s.id);
         let table: Vec<(Vec<Choice>, Vec<&str>)> = vec![
-            (vec![choice("library.mostPlayed", true, 0)], vec!["library.mostPlayed", all[0], all[1], all[2], all[3], all[4], all[6]]),
-            (vec![choice("library.recentlyAdded", false, 0), choice("library.recentlyAdded", true, 5)], vec!["library.recentlyAdded", all[0], all[1], all[2], all[3], all[5], all[6]]),
-            (vec![choice("source:x:shelf", true, 0), choice("nonsense", true, 0)], all.to_vec()),
+            (
+                vec![choice("library.mostPlayed", true, 0)],
+                vec![
+                    "library.mostPlayed",
+                    all[0],
+                    all[1],
+                    all[2],
+                    all[3],
+                    all[4],
+                    all[6],
+                ],
+            ),
+            (
+                vec![
+                    choice("library.recentlyAdded", false, 0),
+                    choice("library.recentlyAdded", true, 5),
+                ],
+                vec![
+                    "library.recentlyAdded",
+                    all[0],
+                    all[1],
+                    all[2],
+                    all[3],
+                    all[5],
+                    all[6],
+                ],
+            ),
+            (
+                vec![
+                    choice("source:x:shelf", true, 0),
+                    choice("nonsense", true, 0),
+                ],
+                all.to_vec(),
+            ),
         ];
         for (kept, want) in table {
             assert_eq!(ids(&order(&kept)), want, "{kept:?}");
         }
-        let sections = order(&[choice("library.recentlyAdded", false, 5), choice("library.recentlyAdded", true, 9)]);
-        assert!(!sections[0].enabled && sections[0].size == 5, "the first entry for an id counts");
+        let sections = order(&[
+            choice("library.recentlyAdded", false, 5),
+            choice("library.recentlyAdded", true, 9),
+        ]);
+        assert!(
+            !sections[0].enabled && sections[0].size == 5,
+            "the first entry for an id counts"
+        );
     }
 
     #[test]
     fn requests_name_what_chilpa_api_takes() {
-        let sections = order(&[choice("everywhere.recentPlaylists", true, 7), choice("library.mostPlayed", true, 0)]);
-        assert_eq!(sections[0].request(12), Request::Playlists { all_sources: true, limit: 7 });
+        let sections = order(&[
+            choice("everywhere.recentPlaylists", true, 7),
+            choice("library.mostPlayed", true, 0),
+        ]);
+        assert_eq!(
+            sections[0].request(12),
+            Request::Playlists {
+                all_sources: true,
+                limit: 7
+            }
+        );
         assert_eq!(sections[1].request(12), Request::Tracks { limit: 12 });
-        assert_eq!(sections[2].request(12), Request::Albums { kind: "recentlyPlayed", limit: 12 });
-        assert_eq!(sections[3].request(0), Request::Albums { kind: "recentlyPlayedEverywhere", limit: 1 });
+        assert_eq!(
+            sections[2].request(12),
+            Request::Albums {
+                kind: "recentlyPlayed",
+                limit: 12
+            }
+        );
+        assert_eq!(
+            sections[3].request(0),
+            Request::Albums {
+                kind: "recentlyPlayedEverywhere",
+                limit: 1
+            }
+        );
     }
 
     #[test]
     fn parse_reads_what_chilpa_writes_and_nothing_else() {
         let text = r#"[{"id":"library.recentlyAdded","enabled":false,"size":6,"mode":"cards"},{"id":"library.mostPlayed"},{"enabled":true},{"id":3},"x"]"#;
-        assert_eq!(parse(text), vec![choice("library.recentlyAdded", false, 6), choice("library.mostPlayed", true, 0)]);
-        for bad in ["", "[]", "{}", "null", "[1,2", "\"a\"", "{\"id\":\"library.mostPlayed\"}"] {
+        assert_eq!(
+            parse(text),
+            vec![
+                choice("library.recentlyAdded", false, 6),
+                choice("library.mostPlayed", true, 0)
+            ]
+        );
+        for bad in [
+            "",
+            "[]",
+            "{}",
+            "null",
+            "[1,2",
+            "\"a\"",
+            "{\"id\":\"library.mostPlayed\"}",
+        ] {
             assert!(parse(bad).is_empty(), "{bad}");
         }
-        assert_eq!(parse(r#"[{"id":"a","size":-1},{"id":"b","size":1.5},{"id":"c","size":"4"}]"#).iter().map(|c| c.size).collect::<Vec<_>>(), [0, 0, 0]);
+        assert_eq!(
+            parse(r#"[{"id":"a","size":-1},{"id":"b","size":1.5},{"id":"c","size":"4"}]"#)
+                .iter()
+                .map(|c| c.size)
+                .collect::<Vec<_>>(),
+            [0, 0, 0]
+        );
     }
 }

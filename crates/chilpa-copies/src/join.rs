@@ -62,10 +62,17 @@ pub fn compilations(parts: &[Part]) -> Vec<Vec<i64>> {
             continue;
         }
         if let Some(folder) = folder_of(part) {
-            buckets.entry((title, part.year, folder)).or_default().push(part);
+            buckets
+                .entry((title, part.year, folder))
+                .or_default()
+                .push(part);
         }
     }
-    let mut found: Vec<Vec<i64>> = buckets.into_values().filter(|b| one_record(b)).map(|b| b.iter().map(|p| p.id).collect()).collect();
+    let mut found: Vec<Vec<i64>> = buckets
+        .into_values()
+        .filter(|b| one_record(b))
+        .map(|b| b.iter().map(|p| p.id).collect())
+        .collect();
     found.sort();
     found
 }
@@ -75,7 +82,11 @@ pub fn compilations(parts: &[Part]) -> Vec<Vec<i64>> {
 fn folder_of(part: &Part) -> Option<String> {
     let mut folders: BTreeSet<String> = BTreeSet::new();
     for song in &part.songs {
-        folders.insert(if song.path.is_empty() { String::new() } else { place_of(&song.path).0 });
+        folders.insert(if song.path.is_empty() {
+            String::new()
+        } else {
+            place_of(&song.path).0
+        });
     }
     let mut all = folders.into_iter();
     let first = all.next()?;
@@ -96,10 +107,19 @@ fn one_record(parts: &[&Part]) -> bool {
     }
     let mut discs: BTreeMap<u16, BTreeSet<u16>> = BTreeMap::new();
     for song in parts.iter().flat_map(|p| &p.songs) {
-        if song.number == 0 || !discs.entry(song.disc.max(1)).or_default().insert(song.number) {
+        if song.number == 0
+            || !discs
+                .entry(song.disc.max(1))
+                .or_default()
+                .insert(song.number)
+        {
             return false;
         }
     }
     // Together they fill each disc: 1 to the last number.
-    discs.values().all(|numbers| numbers.last().is_some_and(|&last| usize::from(last) == numbers.len()))
+    discs.values().all(|numbers| {
+        numbers
+            .last()
+            .is_some_and(|&last| usize::from(last) == numbers.len())
+    })
 }

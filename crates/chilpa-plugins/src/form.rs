@@ -204,6 +204,23 @@ impl FormState {
             }
             self.scope = new_scope;
             self.doc = new_doc;
+            // What the page shows for a control the document gave no value is what is submitted.
+            for field in &self.doc.fields {
+                if self.values.contains_key(&field.key) {
+                    continue;
+                }
+                match &field.control {
+                    FormControl::Toggle => {
+                        self.values.insert(field.key.clone(), Value::Bool(false));
+                    }
+                    FormControl::Select { choices } => {
+                        if let Some(first) = choices.first() {
+                            self.values.insert(field.key.clone(), first.value.clone());
+                        }
+                    }
+                    _ => {}
+                }
+            }
             for field in &self.doc.fields {
                 if let FormControl::Secret { max_length } = field.control {
                     self.secrets
@@ -286,13 +303,6 @@ impl FormState {
                 self.doc.fields.get(i).map(|f| &f.control),
                 Some(FormControl::Text { .. } | FormControl::Secret { .. } | FormControl::Number { .. } | FormControl::Path { .. })
             )
-        )
-    }
-
-    pub fn typing_secret(&self, item: Option<&Item>, has_error: bool) -> bool {
-        matches!(
-            self.current_target(item, has_error),
-            Some(FormTarget::Field(i)) if matches!(self.doc.fields.get(i).map(|f| &f.control), Some(FormControl::Secret { .. }))
         )
     }
 
@@ -394,6 +404,10 @@ impl FormState {
     }
 
     pub fn activate(&mut self, step: isize, item: Option<&Item>, has_error: bool) -> FormOutcome {
+        if self.loading {
+            // A form still loading or being submitted takes no second submission.
+            return FormOutcome::Nothing;
+        }
         let Some(target) = self.current_target(item, has_error) else {
             return FormOutcome::Nothing;
         };
@@ -527,9 +541,20 @@ impl FormState {
                 Some(FormControl::Secret { .. })
             ) {
                 if let Some(secret) = self.secrets.get(key) {
-                    payload.insert(key.clone(), Value::String(secret.as_str().to_string()));
+                    // An optional secret left empty is not sent: the stored one stays.
+                    let optional = field_def.is_some_and(|d| !d.required);
+                    if !(optional && secret.is_empty()) {
+                        payload.insert(key.clone(), Value::String(secret.as_str().to_string()));
+                    }
                 }
             } else if let Some(val) = self.values.get(key) {
+                let cleared = matches!(
+                    field_def.map(|d| (&d.control, d.required)),
+                    Some((FormControl::Path { .. } | FormControl::Number { .. }, false))
+                ) && val.as_str().is_some_and(|s| s.trim().is_empty());
+                if cleared {
+                    continue;
+                }
                 let converted = match (field_def.map(|d| &d.control), val) {
                     (Some(FormControl::Number { integer, .. }), Value::String(s)) => {
                         if *integer {
@@ -856,6 +881,24 @@ impl FormState {
             }
         }
         (lines, cursor_at)
+    }
+
+    /// What the screen reader says on reaching a field you type in: its name, and for a secret how many characters, never which.
+    pub fn field_prompt(&self, item: Option<&Item>, has_error: bool) -> Option<String> {
+        if self.tab != SettingsTab::Account {
+            return None;
+        }
+        let Some(FormTarget::Field(i)) = self.current_target(item, has_error) else {
+            return None;
+        };
+        let field = self.doc.fields.get(i)?;
+        match field.control {
+            FormControl::Secret { .. } => self.reader_detail(item, has_error),
+            FormControl::Text { .. } | FormControl::Number { .. } | FormControl::Path { .. } => {
+                Some(field.label.clone())
+            }
+            _ => None,
+        }
     }
 
     /// Screen-reader summary of the focused control. NEVER speaks a secret's characters.

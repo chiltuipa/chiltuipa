@@ -52,10 +52,14 @@ use std::time::{Duration, Instant};
 
 use chilpa_remote::convert::{self, SnapshotMessages};
 use chilpa_remote::observe::{Observed, ObservedText};
-use chilpa_remote::state::{ItemId, Mode, Model, Op, Snapshot, State, INTERNED_FROM, MAX_ENQUEUE, MAX_POSITION_MS};
+use chilpa_remote::state::{
+    ItemId, Mode, Model, Op, Snapshot, State, INTERNED_FROM, MAX_ENQUEUE, MAX_POSITION_MS,
+};
 use chilpa_remote::unix::{Listener, TransportError};
 use chilpa_remote::writer::{ClientWriter, SnapshotFn};
-use chilpa_remote::{write_frame, Cmd, CmdResult, Code, Message, RefuseReason, CURRENT, MAX_SLEEP_MINUTES};
+use chilpa_remote::{
+    write_frame, Cmd, CmdResult, Code, Message, RefuseReason, CURRENT, MAX_SLEEP_MINUTES,
+};
 
 use crate::clients::{Client, Clients, Event, Gone, Phase};
 use crate::engine::{Engine, EngineError, EnqueueAt, IntoEngine, PlayerCmd, QueueCmd};
@@ -197,7 +201,14 @@ impl Host {
         R: IntoEngine,
     {
         let pipe = chilpa_remote::unix::Waker::new().map_err(|e| HostError::Thread(e.kind()))?;
-        Host::start_with(SocketSource { listener, pipe: Arc::new(pipe) }, factory, config)
+        Host::start_with(
+            SocketSource {
+                listener,
+                pipe: Arc::new(pipe),
+            },
+            factory,
+            config,
+        )
     }
 
     /// Starts the host on any source of connections (a test injects faults through it).
@@ -231,10 +242,20 @@ impl Host {
             .name("player-loop".into())
             .spawn(move || {
                 // The engine is made here, on the thread that uses it for good.
-                let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| factory().into_engine()));
-                let Some(accept) = lock(&loop_accept).take() else { return HostEnd { reason: EndReason::LoopFailed, save_failed: false } };
+                let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    factory().into_engine()
+                }));
+                let Some(accept) = lock(&loop_accept).take() else {
+                    return HostEnd {
+                        reason: EndReason::LoopFailed,
+                        save_failed: false,
+                    };
+                };
                 let Ok(Ok(engine)) = made else {
-                    let end = HostEnd { reason: EndReason::EngineFailed, save_failed: false };
+                    let end = HostEnd {
+                        reason: EndReason::EngineFailed,
+                        save_failed: false,
+                    };
                     return finish(accept, &stopping, &*waker, Vec::new(), end, false);
                 };
                 let core = Core {
@@ -261,7 +282,10 @@ impl Host {
                 }
                 HostError::Thread(e.kind())
             })?;
-        Ok(Host { handle: HostHandle { tx, published }, thread })
+        Ok(Host {
+            handle: HostHandle { tx, published },
+            thread,
+        })
     }
 
     /// Whether the host has ended (the socket is gone or going).
@@ -275,7 +299,10 @@ impl Host {
 
     /// Waits until the host has ended and the socket is gone.
     pub fn wait(self) -> HostEnd {
-        self.thread.join().unwrap_or(HostEnd { reason: EndReason::LoopFailed, save_failed: true })
+        self.thread.join().unwrap_or(HostEnd {
+            reason: EndReason::LoopFailed,
+            save_failed: true,
+        })
     }
 }
 
@@ -336,7 +363,11 @@ const FAREWELL_LEAST: Duration = Duration::from_millis(50);
 /// then it waits 100 ms, doubling to 5 s, and tries again, so the music plays on and new
 /// windows come back as soon as the cause is gone. Ends (and so removes the socket) when
 /// it returns.
-fn accept_loop<A: AcceptSource>(mut source: A, tx: &SyncSender<Event>, stopping: &std::sync::atomic::AtomicBool) {
+fn accept_loop<A: AcceptSource>(
+    mut source: A,
+    tx: &SyncSender<Event>,
+    stopping: &std::sync::atomic::AtomicBool,
+) {
     use std::sync::atomic::Ordering;
     let mut pause = ACCEPT_BACKOFF_MIN;
     let mut logged = false;
@@ -351,16 +382,23 @@ fn accept_loop<A: AcceptSource>(mut source: A, tx: &SyncSender<Event>, stopping:
             Ok(None) => return,
             // A stranger was closed on; carry on.
             Err(TransportError::WrongPeer) => {}
-            Err(TransportError::Io(io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted)) => {}
+            Err(TransportError::Io(
+                io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted,
+            )) => {}
             Err(e) => {
                 if !logged {
                     logged = true;
-                    eprintln!("player: accepting a window failed ({e}); the music goes on, trying again");
+                    eprintln!(
+                        "player: accepting a window failed ({e}); the music goes on, trying again"
+                    );
                 }
                 // In short slices, so that the end does not wait for a long pause.
                 let until = Instant::now() + pause;
                 while Instant::now() < until && !stopping.load(Ordering::Acquire) {
-                    std::thread::sleep(Duration::from_millis(20).min(until.saturating_duration_since(Instant::now())));
+                    std::thread::sleep(
+                        Duration::from_millis(20)
+                            .min(until.saturating_duration_since(Instant::now())),
+                    );
                 }
                 pause = (pause * 2).min(ACCEPT_BACKOFF_MAX);
             }
@@ -369,7 +407,11 @@ fn accept_loop<A: AcceptSource>(mut source: A, tx: &SyncSender<Event>, stopping:
 }
 
 /// Wakes the accept thread and waits for it, up to [`ACCEPT_JOIN`]; it takes the socket with it.
-fn stop_accept(accept: JoinHandle<()>, stopping: &std::sync::atomic::AtomicBool, wake: &(dyn Fn() + Send + Sync)) {
+fn stop_accept(
+    accept: JoinHandle<()>,
+    stopping: &std::sync::atomic::AtomicBool,
+    wake: &(dyn Fn() + Send + Sync),
+) {
     stopping.store(true, std::sync::atomic::Ordering::Release);
     wake();
     let until = Instant::now() + ACCEPT_JOIN;
@@ -399,7 +441,11 @@ fn finish(
     for c in clients {
         if let Phase::Welcomed { writer, .. } = c.phase {
             let _ = writer.send(Message::Shutdown { save });
-            writer.finish_within(until.saturating_duration_since(Instant::now()).max(FAREWELL_LEAST));
+            writer.finish_within(
+                until
+                    .saturating_duration_since(Instant::now())
+                    .max(FAREWELL_LEAST),
+            );
         }
         let _ = c.stream.shutdown(std::net::Shutdown::Both);
     }
@@ -430,14 +476,24 @@ impl<E: Engine> Core<E> {
     /// The loop, run so that a panic of the engine (or of this code) ends the host in order: the engine is asked
     /// to save (that too is caught), no new window is accepted, every window is told `Shutdown`, and the socket
     /// goes, with [`EndReason::LoopFailed`].
-    fn run(mut self, accept: JoinHandle<()>, stopping: &std::sync::atomic::AtomicBool, wake: &(dyn Fn() + Send + Sync)) -> HostEnd {
+    fn run(
+        mut self,
+        accept: JoinHandle<()>,
+        stopping: &std::sync::atomic::AtomicBool,
+        wake: &(dyn Fn() + Send + Sync),
+    ) -> HostEnd {
         use std::panic::{catch_unwind, AssertUnwindSafe};
-        let (reason, save) = catch_unwind(AssertUnwindSafe(|| self.main_loop())).unwrap_or((EndReason::LoopFailed, true));
+        let (reason, save) = catch_unwind(AssertUnwindSafe(|| self.main_loop()))
+            .unwrap_or((EndReason::LoopFailed, true));
         // Save first: nothing below may keep the player from writing the queue down.
-        let saved = catch_unwind(AssertUnwindSafe(|| !save || self.engine.save().is_ok())).unwrap_or(false);
+        let saved =
+            catch_unwind(AssertUnwindSafe(|| !save || self.engine.save().is_ok())).unwrap_or(false);
         let clients = self.clients.drain();
         // The engine is dropped on this thread: a panic in its drop must not stop the end either.
-        let end = HostEnd { reason, save_failed: !saved };
+        let end = HostEnd {
+            reason,
+            save_failed: !saved,
+        };
         let told = save && saved;
         let end = finish(accept, stopping, wake, clients, end, told);
         let _ = catch_unwind(AssertUnwindSafe(move || drop(self)));
@@ -472,10 +528,19 @@ impl<E: Engine> Core<E> {
             }
             if self.socket_seen.elapsed() >= SOCKET_LOOK {
                 self.socket_seen = Instant::now();
-                if self.socket.as_ref().is_some_and(|p| std::fs::symlink_metadata(p).is_err()) {
+                if self
+                    .socket
+                    .as_ref()
+                    .is_some_and(|p| std::fs::symlink_metadata(p).is_err())
+                {
                     break (EndReason::SocketGone, true);
                 }
-                if self.cfg.login_ended.as_ref().is_some_and(|f| f.load(std::sync::atomic::Ordering::Relaxed)) {
+                if self
+                    .cfg
+                    .login_ended
+                    .as_ref()
+                    .is_some_and(|f| f.load(std::sync::atomic::Ordering::Relaxed))
+                {
                     break (EndReason::LoginEnded, true);
                 }
             }
@@ -489,7 +554,13 @@ impl<E: Engine> Core<E> {
         // Texts only matter for entries that are new to the model; if the queue is the same tracks in the
         // same places nothing can be new, and the usual observation costs nothing here.
         let model = self.state.model();
-        if observed.queue.len() == model.queue.len() && observed.queue.iter().zip(model.queue.iter()).all(|(o, m)| o.track == m.track) {
+        if observed.queue.len() == model.queue.len()
+            && observed
+                .queue
+                .iter()
+                .zip(model.queue.iter())
+                .all(|(o, m)| o.track == m.track)
+        {
             return;
         }
         for it in &observed.queue {
@@ -500,7 +571,8 @@ impl<E: Engine> Core<E> {
             }
         }
         if self.texts.len() > observed.queue.len() + 64 {
-            let keep: std::collections::HashSet<u64> = observed.queue.iter().map(|i| i.track).collect();
+            let keep: std::collections::HashSet<u64> =
+                observed.queue.iter().map(|i| i.track).collect();
             self.texts.retain(|k, _| keep.contains(k));
         }
         observed.texts.clone_from(&self.texts);
@@ -512,7 +584,12 @@ impl<E: Engine> Core<E> {
 
     fn next_poll(&self) -> Instant {
         let fast = self.playing() || self.fast_until.is_some_and(|t| self.last_sync < t);
-        self.last_sync + if fast { self.cfg.poll_playing } else { self.cfg.poll_idle }
+        self.last_sync
+            + if fast {
+                self.cfg.poll_playing
+            } else {
+                self.cfg.poll_idle
+            }
     }
 
     /// Looks at the engine and tells everybody what changed.
@@ -536,7 +613,11 @@ impl<E: Engine> Core<E> {
         // A change that cannot be put on the wire is never skipped (that would leave a gap in
         // `seq`): every window gets a fresh snapshot, cut from the copy updated above, instead.
         // A change too large for events (a shuffled queue) is told as one fresh snapshot.
-        let msgs = if whole { None } else { events_to_wire(&events, self.state.model()) };
+        let msgs = if whole {
+            None
+        } else {
+            events_to_wire(&events, self.state.model())
+        };
         let mut dead = Vec::new();
         for (id, c) in self.clients.iter() {
             if !c.subscribed() {
@@ -574,7 +655,12 @@ impl<E: Engine> Core<E> {
     }
 
     fn accept(&mut self, stream: UnixStream) {
-        if let Err(stream) = self.clients.add(stream, self.cfg.commands_per_second, self.cfg.hello_within, self.tx.clone()) {
+        if let Err(stream) = self.clients.add(
+            stream,
+            self.cfg.commands_per_second,
+            self.cfg.hello_within,
+            self.tx.clone(),
+        ) {
             // Full, or too many that have not said Hello: not a fault of the window's build.
             self.refuse(stream, RefuseReason::Busy);
         }
@@ -584,7 +670,11 @@ impl<E: Engine> Core<E> {
     /// room for one small frame, so this does not wait on the peer.
     fn refuse(&self, mut stream: UnixStream, reason: RefuseReason) {
         let _ = stream.set_write_timeout(Some(Duration::from_secs(1)));
-        let msg = Message::Refused { reason, player_protocol: self.cfg.protocol, player_build: self.cfg.build.clone() };
+        let msg = Message::Refused {
+            reason,
+            player_protocol: self.cfg.protocol,
+            player_build: self.cfg.build.clone(),
+        };
         let _ = write_frame(&mut stream, &msg);
         let _ = stream.shutdown(std::net::Shutdown::Both);
     }
@@ -597,7 +687,11 @@ impl<E: Engine> Core<E> {
                 // Never a reason to cut a window off: one that asks again after a burst of keys needs its snapshot. The
                 // queue of the writer is bounded (a full one drops the snapshots it holds and asks for one fresh), so asking over
                 // and over cannot grow memory; only a peer of the same user can do it.
-                if let Some(Client { phase: Phase::Welcomed { writer, subscribed }, .. }) = self.clients.get_mut(id) {
+                if let Some(Client {
+                    phase: Phase::Welcomed { writer, subscribed },
+                    ..
+                }) = self.clients.get_mut(id)
+                {
                     *subscribed = true;
                     if writer.request_snapshot().is_err() {
                         self.clients.remove(id);
@@ -605,8 +699,18 @@ impl<E: Engine> Core<E> {
                 }
             }
             (true, Message::Command { req, cmd }) => {
-                let allowed = self.clients.get_mut(id).is_some_and(|c| c.limit.allow(Instant::now()));
-                let result = if allowed { self.command(cmd) } else { CmdResult::Err { code: Code::RateLimited, args: Vec::new() } };
+                let allowed = self
+                    .clients
+                    .get_mut(id)
+                    .is_some_and(|c| c.limit.allow(Instant::now()));
+                let result = if allowed {
+                    self.command(cmd)
+                } else {
+                    CmdResult::Err {
+                        code: Code::RateLimited,
+                        args: Vec::new(),
+                    }
+                };
                 if let Some(c) = self.clients.get_mut(id) {
                     if c.send(Message::Done { req, result }).is_err() {
                         self.clients.remove(id);
@@ -616,7 +720,11 @@ impl<E: Engine> Core<E> {
             // The answer comes from here, the command loop, in its order: a loop stuck in the engine says nothing, whatever the
             // reader and writer threads do. Not a command (no rate limit) and not activity: the quiet period is not touched.
             (true, Message::Ping { n }) => {
-                if self.clients.get_mut(id).is_some_and(|c| c.send(Message::Pong { n }).is_err()) {
+                if self
+                    .clients
+                    .get_mut(id)
+                    .is_some_and(|c| c.send(Message::Pong { n }).is_err())
+                {
                     self.clients.remove(id);
                 }
             }
@@ -646,14 +754,31 @@ impl<E: Engine> Core<E> {
                     let snap = lock(&published).clone();
                     Box::new(SnapshotMessages::new(snap))
                 });
-                let welcome = Message::Welcome { protocol: version, build: self.cfg.build.clone(), player_run: self.cfg.player_run, library: self.cfg.library };
-                let Some(c) = self.clients.get_mut(id) else { return };
-                let writer = c.stream.try_clone().and_then(|s| ClientWriter::spawn(s, snapshot));
+                let welcome = Message::Welcome {
+                    protocol: version,
+                    build: self.cfg.build.clone(),
+                    player_run: self.cfg.player_run,
+                    library: self.cfg.library,
+                };
+                let Some(c) = self.clients.get_mut(id) else {
+                    return;
+                };
+                let writer = c
+                    .stream
+                    .try_clone()
+                    .and_then(|s| ClientWriter::spawn(s, snapshot));
                 match writer {
-                    Ok(writer) if writer.send(welcome).is_ok() => c.phase = Phase::Welcomed { writer, subscribed: false },
+                    Ok(writer) if writer.send(welcome).is_ok() => {
+                        c.phase = Phase::Welcomed {
+                            writer,
+                            subscribed: false,
+                        }
+                    }
                     // A window that was let in and cannot be written to is gone without a word: the log says so.
                     Ok(_) => {
-                        eprintln!("chiltuipa player: a window was let go: its welcome could not be sent");
+                        eprintln!(
+                            "chiltuipa player: a window was let go: its welcome could not be sent"
+                        );
                         self.clients.remove(id)
                     }
                     Err(why) => {
@@ -670,7 +795,14 @@ impl<E: Engine> Core<E> {
         // The engine moves on by itself: look first, so that the ids are checked against how
         // things are now and not a moment ago.
         self.sync();
-        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        let starts = matches!(
+            cmd,
+            Cmd::Play
+                | Cmd::Toggle
+                | Cmd::Next { .. }
+                | Cmd::Previous { .. }
+                | Cmd::PlayFrom { .. }
+        ) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
         let result = self.run_command(cmd);
         if result == CmdResult::Ok {
             if starts {
@@ -682,7 +814,10 @@ impl<E: Engine> Core<E> {
     }
 
     fn run_command(&mut self, cmd: Cmd) -> CmdResult {
-        let bad = || CmdResult::Err { code: Code::BadRequest, args: Vec::new() };
+        let bad = || CmdResult::Err {
+            code: Code::BadRequest,
+            args: Vec::new(),
+        };
         let m = self.state.model();
         let index = |id: u64| m.index_of(ItemId(id));
         let current_is = |id: u64| m.current == Some(ItemId(id));
@@ -699,7 +834,9 @@ impl<E: Engine> Core<E> {
             Cmd::Next { .. } => player(&mut self.engine, PlayerCmd::Next),
             Cmd::Previous { from } if !current_is(from) => CmdResult::Stale,
             Cmd::Previous { .. } => player(&mut self.engine, PlayerCmd::Previous),
-            Cmd::Seek { item, .. } | Cmd::SeekBy { item, .. } if !current_is(item) => CmdResult::Stale,
+            Cmd::Seek { item, .. } | Cmd::SeekBy { item, .. } if !current_is(item) => {
+                CmdResult::Stale
+            }
             Cmd::Seek { to_ms, .. } => player(&mut self.engine, PlayerCmd::Seek { to_ms }),
             Cmd::SeekBy { by_ms, .. } => player(&mut self.engine, PlayerCmd::SeekBy { by_ms }),
             Cmd::SetVolume { volume } => match convert::volume_from_wire(volume) {
@@ -707,7 +844,9 @@ impl<E: Engine> Core<E> {
                 Err(_) => bad(),
             },
             Cmd::Shuffle { on } => player(&mut self.engine, PlayerCmd::Shuffle(on)),
-            Cmd::Repeat { mode: chilpa_remote::RepeatMode::Unknown } => unsupported(),
+            Cmd::Repeat {
+                mode: chilpa_remote::RepeatMode::Unknown,
+            } => unsupported(),
             Cmd::Repeat { mode } => player(&mut self.engine, PlayerCmd::Repeat(mode)),
             Cmd::Enqueue { tracks, at } => {
                 if tracks.is_empty() || tracks.len() > MAX_ENQUEUE {
@@ -729,17 +868,37 @@ impl<E: Engine> Core<E> {
                 answer(self.engine.queue(QueueCmd::Enqueue { tracks, at }))
             }
             Cmd::PlayTracks { tracks, start } => {
-                if tracks.is_empty() || tracks.len() > MAX_ENQUEUE || usize::try_from(start).map_or(true, |s| s >= tracks.len()) {
+                if tracks.is_empty()
+                    || tracks.len() > MAX_ENQUEUE
+                    || usize::try_from(start).map_or(true, |s| s >= tracks.len())
+                {
                     return bad();
                 }
                 let tracks = match resolve(&mut self.engine, &tracks) {
                     Ok(t) => t,
                     Err(e) => return e,
                 };
-                answer(self.engine.queue(QueueCmd::PlayTracks { tracks, start: start as usize }))
+                answer(self.engine.queue(QueueCmd::PlayTracks {
+                    tracks,
+                    start: start as usize,
+                }))
             }
             Cmd::Found { act, rows } => {
-                if rows.is_empty() || rows.len() > chilpa_remote::MAX_FOUND || !matches!(act.as_str(), "play" | "queue" | "next" | "later") || rows.iter().any(|r| r.source.is_empty() || r.id.is_empty() || !matches!(r.entity.as_str(), "" | "track" | "album" | "playlist" | "artist") || [&r.source, &r.id, &r.entity].iter().any(|t| t.chars().any(char::is_control))) {
+                if rows.is_empty()
+                    || rows.len() > chilpa_remote::MAX_FOUND
+                    || !matches!(act.as_str(), "play" | "queue" | "next" | "later")
+                    || rows.iter().any(|r| {
+                        r.source.is_empty()
+                            || r.id.is_empty()
+                            || !matches!(
+                                r.entity.as_str(),
+                                "" | "track" | "album" | "playlist" | "artist"
+                            )
+                            || [&r.source, &r.id, &r.entity]
+                                .iter()
+                                .any(|t| t.chars().any(char::is_control))
+                    })
+                {
                     return bad();
                 }
                 answer(self.engine.found(&act, rows))
@@ -750,8 +909,12 @@ impl<E: Engine> Core<E> {
             },
             Cmd::Remove { ids } => {
                 // One map for all the ids, not a search of the queue for each.
-                let places: HashMap<ItemId, usize> = m.queue.iter().enumerate().map(|(i, q)| (q.id, i)).collect();
-                let mut at: Vec<usize> = ids.iter().filter_map(|id| places.get(&ItemId(*id)).copied()).collect();
+                let places: HashMap<ItemId, usize> =
+                    m.queue.iter().enumerate().map(|(i, q)| (q.id, i)).collect();
+                let mut at: Vec<usize> = ids
+                    .iter()
+                    .filter_map(|id| places.get(&ItemId(*id)).copied())
+                    .collect();
                 at.sort_unstable();
                 at.dedup();
                 if at.is_empty() {
@@ -763,11 +926,16 @@ impl<E: Engine> Core<E> {
                 if after == Some(id) {
                     return bad();
                 }
-                let (Some(from), after) = (index(id), after.map(index)) else { return CmdResult::Stale };
+                let (Some(from), after) = (index(id), after.map(index)) else {
+                    return CmdResult::Stale;
+                };
                 if after == Some(None) {
                     return CmdResult::Stale;
                 }
-                answer(self.engine.queue(QueueCmd::Move { from, after: after.flatten() }))
+                answer(self.engine.queue(QueueCmd::Move {
+                    from,
+                    after: after.flatten(),
+                }))
             }
             Cmd::Clear => answer(self.engine.queue(QueueCmd::Clear)),
             Cmd::Mute { on } => player(&mut self.engine, PlayerCmd::Mute(on)),
@@ -780,7 +948,9 @@ impl<E: Engine> Core<E> {
             Cmd::SaveQueue { name } if name.is_empty() => bad(),
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
             // Not in the first version.
-            Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => unsupported(),
+            Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => {
+                unsupported()
+            }
         }
     }
 }
@@ -792,11 +962,16 @@ pub const MAX_PATH: usize = 4096;
 /// is an entry the engine keeps by path. Anything else is a bad request; a path the engine cannot
 /// use is not found.
 fn resolve<E: Engine>(engine: &mut E, tracks: &[String]) -> Result<Vec<u64>, CmdResult> {
-    let err = |code| CmdResult::Err { code, args: Vec::new() };
+    let err = |code| CmdResult::Err {
+        code,
+        args: Vec::new(),
+    };
     tracks
         .iter()
         .map(|t| match t.strip_prefix("path:") {
-            Some(p) if p.is_empty() || p.len() > MAX_PATH || p.contains('\0') => Err(err(Code::BadRequest)),
+            Some(p) if p.is_empty() || p.len() > MAX_PATH || p.contains('\0') => {
+                Err(err(Code::BadRequest))
+            }
             Some(p) => engine.intern(p).ok_or_else(|| err(Code::NotFound)),
             None => t.parse::<u64>().map_err(|_| err(Code::BadRequest)),
         })
@@ -804,22 +979,33 @@ fn resolve<E: Engine>(engine: &mut E, tracks: &[String]) -> Result<Vec<u64>, Cmd
 }
 
 fn unsupported() -> CmdResult {
-    CmdResult::Err { code: Code::Unsupported, args: Vec::new() }
+    CmdResult::Err {
+        code: Code::Unsupported,
+        args: Vec::new(),
+    }
 }
 
 fn answer(r: Result<(), EngineError>) -> CmdResult {
     match r {
         Ok(()) => CmdResult::Ok,
         Err(EngineError::Unsupported) => unsupported(),
-        Err(EngineError::NotFound) => CmdResult::Err { code: Code::NotFound, args: Vec::new() },
-        Err(EngineError::Failed) => CmdResult::Err { code: Code::Internal, args: Vec::new() },
+        Err(EngineError::NotFound) => CmdResult::Err {
+            code: Code::NotFound,
+            args: Vec::new(),
+        },
+        Err(EngineError::Failed) => CmdResult::Err {
+            code: Code::Internal,
+            args: Vec::new(),
+        },
     }
 }
 
-
 /// The messages for these events, or `None` if one cannot be put on the wire.
 fn events_to_wire(events: &[chilpa_remote::state::Event], model: &Model) -> Option<Vec<Message>> {
-    events.iter().map(|e| convert::event_to_wire(e, model).ok()).collect()
+    events
+        .iter()
+        .map(|e| convert::event_to_wire(e, model).ok())
+        .collect()
 }
 
 #[cfg(test)]
@@ -830,11 +1016,20 @@ mod tests {
     #[test]
     fn a_change_that_cannot_go_on_the_wire_is_reported_not_skipped() {
         let model = State::new(1).model().clone();
-        let good = Event { seq: 1, change: Change::Volume(5) };
+        let good = Event {
+            seq: 1,
+            change: Change::Volume(5),
+        };
         // Now playing an entry that is not in the queue.
         let bad = Event {
             seq: 2,
-            change: Change::NowPlaying(Some(NowPlaying { item: ItemId(9), title: "t".into(), artist: "a".into(), album: "b".into(), duration_ms: 1 })),
+            change: Change::NowPlaying(Some(NowPlaying {
+                item: ItemId(9),
+                title: "t".into(),
+                artist: "a".into(),
+                album: "b".into(),
+                duration_ms: 1,
+            })),
         };
         assert!(events_to_wire(std::slice::from_ref(&good), &model).is_some());
         assert!(events_to_wire(&[good, bad], &model).is_none());

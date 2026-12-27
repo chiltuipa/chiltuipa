@@ -32,7 +32,13 @@ pub struct Deck {
 
 impl Deck {
     pub fn new(seed: u64, pool: Vec<String>) -> Deck {
-        Deck { mixer: Mixer(seed | 1), pool, order: Vec::new(), next: 0, played: HashSet::new() }
+        Deck {
+            mixer: Mixer(seed | 1),
+            pool,
+            order: Vec::new(),
+            next: 0,
+            played: HashSet::new(),
+        }
     }
 
     /// How many songs the rules give.
@@ -87,12 +93,22 @@ impl Deck {
     /// A window came back to music that was queued before it left: these songs were given already, so the order goes
     /// on with the others and none of them comes before all were played. When all were given, a new round starts.
     pub fn mark_given(&mut self, given: &HashSet<String>) {
-        let mut rest: Vec<String> = self.pool.iter().filter(|s| !given.contains(*s)).cloned().collect();
+        let mut rest: Vec<String> = self
+            .pool
+            .iter()
+            .filter(|s| !given.contains(*s))
+            .cloned()
+            .collect();
         for i in (1..rest.len()).rev() {
             let j = self.mixer.below(i + 1);
             rest.swap(i, j);
         }
-        self.played = self.pool.iter().filter(|s| given.contains(*s)).cloned().collect();
+        self.played = self
+            .pool
+            .iter()
+            .filter(|s| given.contains(*s))
+            .cloned()
+            .collect();
         self.order = rest;
         self.next = 0;
     }
@@ -105,8 +121,17 @@ impl Deck {
             self.played.clear();
         }
         let wanted: HashSet<&String> = pool.iter().collect();
-        let mut rest: Vec<String> = self.order.split_off(self.next.min(self.order.len())).into_iter().filter(|s| wanted.contains(s)).collect();
-        let known: HashSet<String> = rest.iter().cloned().chain(self.played.iter().cloned()).collect();
+        let mut rest: Vec<String> = self
+            .order
+            .split_off(self.next.min(self.order.len()))
+            .into_iter()
+            .filter(|s| wanted.contains(s))
+            .collect();
+        let known: HashSet<String> = rest
+            .iter()
+            .cloned()
+            .chain(self.played.iter().cloned())
+            .collect();
         for song in pool.iter().filter(|s| !known.contains(*s)) {
             let at = self.mixer.below(rest.len() + 1);
             rest.insert(at, song.clone());
@@ -136,7 +161,10 @@ mod tests {
         for refill in 0..1000 {
             for song in deck.take(10 + refill % 7) {
                 assert!(set.contains(&song), "off the theme: {song}");
-                assert!(seen.insert(song.clone()), "{song} came again before all were played (song {given})");
+                assert!(
+                    seen.insert(song.clone()),
+                    "{song} came again before all were played (song {given})"
+                );
                 given += 1;
                 if seen.len() == theme.len() {
                     seen.clear();
@@ -161,7 +189,10 @@ mod tests {
         assert_eq!(deck.take(99_974).len(), 99_974);
         let end = slowest(&mut || assert_eq!(deck.take(2).len(), 2));
         let limit = std::time::Duration::from_millis(50);
-        assert!(first < limit && inside < limit && end < limit, "{first:?} {inside:?} {end:?}");
+        assert!(
+            first < limit && inside < limit && end < limit,
+            "{first:?} {inside:?} {end:?}"
+        );
     }
 
     #[test]
@@ -189,9 +220,15 @@ mod tests {
         now.push("/music/new.flac".into());
         deck.refresh(now.clone());
         let rest = deck.take(12);
-        assert!(rest.contains(&"/music/new.flac".to_string()), "the new song comes in this round");
+        assert!(
+            rest.contains(&"/music/new.flac".to_string()),
+            "the new song comes in this round"
+        );
         assert!(!rest.contains(&"/music/003.flac".to_string()));
-        assert!(rest.iter().all(|s| !played.contains(s)), "nothing played comes again in this round");
+        assert!(
+            rest.iter().all(|s| !played.contains(s)),
+            "nothing played comes again in this round"
+        );
         assert_eq!(rest.len(), 12);
         assert_eq!(deck.len(), 20);
     }

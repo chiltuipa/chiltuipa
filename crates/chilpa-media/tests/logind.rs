@@ -28,8 +28,13 @@ impl Bus {
             .spawn()
             .expect("dbus-daemon is needed for these tests");
         let mut address = String::new();
-        BufReader::new(child.stdout.take().unwrap()).read_line(&mut address).unwrap();
-        Bus { child, address: address.trim().to_string() }
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
+        Bus {
+            child,
+            address: address.trim().to_string(),
+        }
     }
 }
 
@@ -49,7 +54,11 @@ struct Sess {
 }
 
 fn sess(class: &'static str, state: &'static str) -> Sess {
-    Sess { class, state, vanished: false }
+    Sess {
+        class,
+        state,
+        vanished: false,
+    }
 }
 
 #[derive(Default)]
@@ -93,7 +102,15 @@ impl User {
     #[zbus(property)]
     fn sessions(&self) -> Vec<(String, OwnedObjectPath)> {
         let world = self.0.lock().unwrap();
-        (0..world.sessions.len()).map(|i| (format!("{i}"), OwnedObjectPath::try_from(format!("/org/freedesktop/login1/session/_3{i}")).unwrap())).collect()
+        (0..world.sessions.len())
+            .map(|i| {
+                (
+                    format!("{i}"),
+                    OwnedObjectPath::try_from(format!("/org/freedesktop/login1/session/_3{i}"))
+                        .unwrap(),
+                )
+            })
+            .collect()
     }
 }
 
@@ -116,7 +133,13 @@ struct Fake {
 }
 
 fn serve(address: &str, world: Shared, slots: usize) -> Fake {
-    let vanished: Vec<bool> = world.lock().unwrap().sessions.iter().map(|s| s.vanished).collect();
+    let vanished: Vec<bool> = world
+        .lock()
+        .unwrap()
+        .sessions
+        .iter()
+        .map(|s| s.vanished)
+        .collect();
     let mut builder = zbus::blocking::connection::Builder::address(address)
         .unwrap()
         .name("org.freedesktop.login1")
@@ -127,21 +150,38 @@ fn serve(address: &str, world: Shared, slots: usize) -> Fake {
         .unwrap();
     for i in 0..slots {
         if !vanished.get(i).copied().unwrap_or(false) {
-            builder = builder.serve_at(format!("/org/freedesktop/login1/session/_3{i}"), Session(world.clone(), i)).unwrap();
+            builder = builder
+                .serve_at(
+                    format!("/org/freedesktop/login1/session/_3{i}"),
+                    Session(world.clone(), i),
+                )
+                .unwrap();
         }
     }
-    Fake { world, _bus: builder.build().unwrap() }
+    Fake {
+        world,
+        _bus: builder.build().unwrap(),
+    }
 }
 
 fn world(linger: bool, sessions: Vec<Sess>) -> Shared {
-    Arc::new(Mutex::new(World { user_known: true, linger, sessions }))
+    Arc::new(Mutex::new(World {
+        user_known: true,
+        linger,
+        sessions,
+    }))
 }
 
 /// Looks with a fast clock until `how_long`; true when the end was reported.
 fn reported_within(how_long: Duration) -> (Arc<AtomicBool>, bool) {
     let ended = Arc::new(AtomicBool::new(false));
     let flag = ended.clone();
-    when_login_ends(UID, EVERY, || true, move || flag.store(true, Ordering::Relaxed));
+    when_login_ends(
+        UID,
+        EVERY,
+        || true,
+        move || flag.store(true, Ordering::Relaxed),
+    );
     let until = Instant::now() + how_long;
     while Instant::now() < until && !ended.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(20));
@@ -193,7 +233,10 @@ fn an_open_session_keeps_it() {
 
 #[test]
 fn another_session_still_open_keeps_it_while_the_first_closes() {
-    assert!(stays(false, vec![sess("user", "closing"), sess("user", "online")]));
+    assert!(stays(
+        false,
+        vec![sess("user", "closing"), sess("user", "online")]
+    ));
 }
 
 #[test]
@@ -204,7 +247,14 @@ fn linger_keeps_it_though_the_session_is_closing() {
 
 #[test]
 fn manager_and_background_sessions_are_nobody() {
-    assert!(ends(false, vec![sess("manager", "active"), sess("background", "online"), sess("user", "closing")]));
+    assert!(ends(
+        false,
+        vec![
+            sess("manager", "active"),
+            sess("background", "online"),
+            sess("user", "closing")
+        ]
+    ));
     assert!(ends(false, vec![sess("manager", "active")]));
 }
 
@@ -221,15 +271,26 @@ fn it_ends_when_the_last_session_starts_closing_and_not_before() {
         let fake = serve(&bus.address, world(false, vec![sess("user", "active")]), 1);
         let ended = Arc::new(AtomicBool::new(false));
         let flag = ended.clone();
-        when_login_ends(UID, EVERY, || true, move || flag.store(true, Ordering::Relaxed));
+        when_login_ends(
+            UID,
+            EVERY,
+            || true,
+            move || flag.store(true, Ordering::Relaxed),
+        );
         std::thread::sleep(SHORT);
-        assert!(!ended.load(Ordering::Relaxed), "it ended with the user still there");
+        assert!(
+            !ended.load(Ordering::Relaxed),
+            "it ended with the user still there"
+        );
         fake.world.lock().unwrap().sessions[0].state = "closing";
         let until = Instant::now() + LONG;
         while Instant::now() < until && !ended.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(ended.load(Ordering::Relaxed), "it did not end when the session closed");
+        assert!(
+            ended.load(Ordering::Relaxed),
+            "it did not end when the session closed"
+        );
     });
 }
 
@@ -248,7 +309,12 @@ fn a_user_logind_forgets_after_it_knew_them_is_an_end() {
         let _fake = serve(&bus.address, w.clone(), 1);
         let ended = Arc::new(AtomicBool::new(false));
         let flag = ended.clone();
-        when_login_ends(UID, EVERY, || true, move || flag.store(true, Ordering::Relaxed));
+        when_login_ends(
+            UID,
+            EVERY,
+            || true,
+            move || flag.store(true, Ordering::Relaxed),
+        );
         std::thread::sleep(SHORT);
         assert!(!ended.load(Ordering::Relaxed));
         w.lock().unwrap().user_known = false;
@@ -262,7 +328,14 @@ fn a_user_logind_forgets_after_it_knew_them_is_an_end() {
 
 #[test]
 fn a_session_that_vanished_between_the_list_and_the_question_is_not_an_end() {
-    assert!(stays(false, vec![Sess { class: "user", state: "closing", vanished: true }]));
+    assert!(stays(
+        false,
+        vec![Sess {
+            class: "user",
+            state: "closing",
+            vanished: true
+        }]
+    ));
 }
 
 #[test]

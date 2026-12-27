@@ -82,23 +82,59 @@ proptest! {
 }
 
 #[test]
-fn a_welcome_of_a_player_that_says_no_library_version_reads_as_none_and_says_nothing_when_written() {
+fn a_welcome_of_a_player_that_says_no_library_version_reads_as_none_and_says_nothing_when_written()
+{
     let old = br#"{"type":"welcome","protocol":[1,0],"build":"0.2.0","player_run":7}"#;
-    let Message::Welcome { library, .. } = decode_message(old).unwrap() else { panic!("not a welcome") };
+    let Message::Welcome { library, .. } = decode_message(old).unwrap() else {
+        panic!("not a welcome")
+    };
     assert_eq!(library, None);
-    let none = Message::Welcome { protocol: CURRENT, build: "x".into(), player_run: 1, library: None };
-    assert!(!String::from_utf8(encode_message(&none).unwrap()).unwrap().contains("library"), "an unsaid version is not written");
-    let said = Message::Welcome { protocol: CURRENT, build: "x".into(), player_run: 1, library: Some(72) };
-    assert_eq!(decode_message(&encode_message(&said).unwrap()).unwrap(), said);
+    let none = Message::Welcome {
+        protocol: CURRENT,
+        build: "x".into(),
+        player_run: 1,
+        library: None,
+    };
+    assert!(
+        !String::from_utf8(encode_message(&none).unwrap())
+            .unwrap()
+            .contains("library"),
+        "an unsaid version is not written"
+    );
+    let said = Message::Welcome {
+        protocol: CURRENT,
+        build: "x".into(),
+        player_run: 1,
+        library: Some(72),
+    };
+    assert_eq!(
+        decode_message(&encode_message(&said).unwrap()).unwrap(),
+        said
+    );
 }
 
 #[test]
 fn found_goes_over_the_wire_and_a_tag_of_a_newer_player_is_unknown() {
-    let cmd = Cmd::Found { act: "play".into(), rows: vec![FoundCard { source: "p".into(), id: "i".into(), title: "t".into(), ..Default::default() }] };
+    let cmd = Cmd::Found {
+        act: "play".into(),
+        rows: vec![FoundCard {
+            source: "p".into(),
+            id: "i".into(),
+            title: "t".into(),
+            ..Default::default()
+        }],
+    };
     let json = serde_json::to_string(&cmd).unwrap();
     assert_eq!(serde_json::from_str::<Cmd>(&json).unwrap(), cmd);
     // Fields a newer window adds are ignored; a command of a newer minor is Unknown.
-    let newer = r#"{"cmd":"found","act":"play","rows":[{"source":"p","id":"i","title":"t","more":1}]}"#;
-    assert!(matches!(serde_json::from_str::<Cmd>(newer), Ok(Cmd::Found { .. })));
-    assert_eq!(serde_json::from_str::<Cmd>(r#"{"cmd":"found_later_thing"}"#).unwrap(), Cmd::Unknown);
+    let newer =
+        r#"{"cmd":"found","act":"play","rows":[{"source":"p","id":"i","title":"t","more":1}]}"#;
+    assert!(matches!(
+        serde_json::from_str::<Cmd>(newer),
+        Ok(Cmd::Found { .. })
+    ));
+    assert_eq!(
+        serde_json::from_str::<Cmd>(r#"{"cmd":"found_later_thing"}"#).unwrap(),
+        Cmd::Unknown
+    );
 }

@@ -66,13 +66,17 @@ mod reader;
 #[cfg(target_os = "linux")]
 mod server;
 #[cfg(target_os = "linux")]
-pub use server::{start, Handle};
-#[cfg(target_os = "linux")]
 pub use reader::when_screen_reader;
+#[cfg(target_os = "linux")]
+pub use server::{start, Handle};
 
 /// Nobody to ask off Linux.
 #[cfg(not(target_os = "linux"))]
-pub fn when_screen_reader(_: impl Fn() -> bool + Send + 'static, _: impl FnOnce() + Send + 'static) {}
+pub fn when_screen_reader(
+    _: impl Fn() -> bool + Send + 'static,
+    _: impl FnOnce() + Send + 'static,
+) {
+}
 
 /// No media controls where there is no MPRIS.
 #[cfg(not(target_os = "linux"))]
@@ -110,4 +114,10 @@ pub fn ends_with_login() -> bool {
 
 /// No logind off Linux: never calls `ended`.
 #[cfg(not(target_os = "linux"))]
-pub fn when_login_ends(_: u32, _: Duration, _: impl Fn() -> bool + Send + 'static, _: impl FnOnce() + Send + 'static) {}
+pub fn when_login_ends(
+    _: u32,
+    _: Duration,
+    _: impl Fn() -> bool + Send + 'static,
+    _: impl FnOnce() + Send + 'static,
+) {
+}

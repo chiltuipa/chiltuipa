@@ -28,7 +28,11 @@ pub fn runs(songs: &[(&str, u64)]) -> Vec<std::ops::Range<usize>> {
             start += 1;
             continue;
         }
-        let end = start + songs[start..].iter().take_while(|(title, ms)| is_filler(title, *ms)).count();
+        let end = start
+            + songs[start..]
+                .iter()
+                .take_while(|(title, ms)| is_filler(title, *ms))
+                .count();
         if end - start >= FEWEST {
             found.push(start..end);
         }
@@ -43,7 +47,13 @@ mod tests {
 
     #[test]
     fn a_row_of_three_or_more_is_found() {
-        let songs = [("One", 200_000), ("[silence]", 4_000), ("[silence]", 4_000), ("[silence]", 4_100), ("Hidden", 28_000)];
+        let songs = [
+            ("One", 200_000),
+            ("[silence]", 4_000),
+            ("[silence]", 4_000),
+            ("[silence]", 4_100),
+            ("Hidden", 28_000),
+        ];
         assert_eq!(runs(&songs), vec![1..4]);
     }
 
@@ -54,7 +64,14 @@ mod tests {
 
     #[test]
     fn a_long_track_or_another_title_ends_the_row() {
-        let songs = [("[silence]", 4_000), ("[silence]", 4_000), ("[silence]", 10_000), ("[silence]", 3_000), ("Silence", 3_000), ("[silence]", 3_000)];
+        let songs = [
+            ("[silence]", 4_000),
+            ("[silence]", 4_000),
+            ("[silence]", 10_000),
+            ("[silence]", 3_000),
+            ("Silence", 3_000),
+            ("[silence]", 3_000),
+        ];
         assert!(runs(&songs).is_empty());
     }
 

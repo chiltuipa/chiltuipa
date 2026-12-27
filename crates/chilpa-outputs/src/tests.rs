@@ -1,14 +1,40 @@
 use super::*;
 
 fn item(id: &str, fidelity: &str) -> Item {
-    Item { id: id.into(), label: id.to_uppercase(), detail: "usb".into(), fidelity: fidelity.into() }
+    Item {
+        id: id.into(),
+        label: id.to_uppercase(),
+        detail: "usb".into(),
+        fidelity: fidelity.into(),
+    }
 }
 
 fn groups() -> Vec<Group> {
     vec![
-        Group { label: "ALSA".into(), present: true, missing: String::new(), fidelity: "exact".into(), caveat: String::new(), outputs: vec![item("a", "exact"), item("b", "exact")] },
-        Group { label: "JACK".into(), present: false, missing: "jackd is not running".into(), fidelity: "depends".into(), caveat: String::new(), outputs: vec![] },
-        Group { label: "PipeWire".into(), present: true, missing: String::new(), fidelity: "depends".into(), caveat: "shared with other programs".into(), outputs: vec![item("c", "depends")] },
+        Group {
+            label: "ALSA".into(),
+            present: true,
+            missing: String::new(),
+            fidelity: "exact".into(),
+            caveat: String::new(),
+            outputs: vec![item("a", "exact"), item("b", "exact")],
+        },
+        Group {
+            label: "JACK".into(),
+            present: false,
+            missing: "jackd is not running".into(),
+            fidelity: "depends".into(),
+            caveat: String::new(),
+            outputs: vec![],
+        },
+        Group {
+            label: "PipeWire".into(),
+            present: true,
+            missing: String::new(),
+            fidelity: "depends".into(),
+            caveat: "shared with other programs".into(),
+            outputs: vec![item("c", "depends")],
+        },
     ]
 }
 
@@ -45,7 +71,11 @@ fn the_cursor_stays_on_outputs_between_the_ends() {
 fn the_page_repeats_what_the_engine_said_and_marks_in_words() {
     let mut p = page();
     let (lines, at) = p.lines(20);
-    let row = |selected: bool, text: &str, marks: &str| Line::Row { selected, text: text.into(), marks: marks.into() };
+    let row = |selected: bool, text: &str, marks: &str| Line::Row {
+        selected,
+        text: text.into(),
+        marks: marks.into(),
+    };
     assert_eq!(
         lines,
         vec![
@@ -68,12 +98,22 @@ fn a_short_window_keeps_the_cursor_row_in_view() {
     p.input(Input::End);
     let (lines, at) = p.lines(3);
     assert_eq!(lines.len(), 3);
-    assert!(matches!(lines[at.unwrap()], Line::Row { selected: true, .. }));
+    assert!(matches!(
+        lines[at.unwrap()],
+        Line::Row { selected: true, .. }
+    ));
 }
 
 #[test]
 fn no_outputs_means_no_cursor_and_escape_still_closes() {
-    let none = vec![Group { label: "ALSA".into(), present: true, missing: String::new(), fidelity: "exact".into(), caveat: String::new(), outputs: vec![] }];
+    let none = vec![Group {
+        label: "ALSA".into(),
+        present: true,
+        missing: String::new(),
+        fidelity: "exact".into(),
+        caveat: String::new(),
+        outputs: vec![],
+    }];
     let mut p = Model::new(none, String::new(), Default::default());
     assert!(p.current().is_none());
     assert_eq!(p.input(Input::Enter), Request::Nothing);
@@ -107,7 +147,10 @@ fn when_the_output_under_the_cursor_goes_away_the_cursor_moves_to_the_one_in_use
     g[2].outputs.clear();
     p.update(g, "b".into(), Default::default());
     assert_eq!(p.current().unwrap().id, "b");
-    assert_eq!(p.notice, "The output you were on is gone; the cursor is now on \"B\".");
+    assert_eq!(
+        p.notice,
+        "The output you were on is gone; the cursor is now on \"B\"."
+    );
     // Nothing is left to stand on.
     let mut q = page();
     q.update(vec![], String::new(), Default::default());

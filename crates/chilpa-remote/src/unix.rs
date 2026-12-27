@@ -89,11 +89,21 @@ impl fmt::Display for TransportError {
             TransportError::NoRuntimeDir => f.write_str("no runtime directory"),
             TransportError::BadProfile => f.write_str("profile name is not usable in a path"),
             TransportError::PathTooLong => f.write_str("socket path is too long"),
-            TransportError::Dir(DirProblem::Symlink) => f.write_str("socket directory is a symlink"),
-            TransportError::Dir(DirProblem::NotDirectory) => f.write_str("socket directory is not a directory"),
-            TransportError::Dir(DirProblem::ForeignOwner) => f.write_str("socket directory belongs to another user"),
-            TransportError::Dir(DirProblem::Mode) => f.write_str("socket directory is open to other users"),
-            TransportError::NotOurSocket => f.write_str("the socket path holds something that is not our socket"),
+            TransportError::Dir(DirProblem::Symlink) => {
+                f.write_str("socket directory is a symlink")
+            }
+            TransportError::Dir(DirProblem::NotDirectory) => {
+                f.write_str("socket directory is not a directory")
+            }
+            TransportError::Dir(DirProblem::ForeignOwner) => {
+                f.write_str("socket directory belongs to another user")
+            }
+            TransportError::Dir(DirProblem::Mode) => {
+                f.write_str("socket directory is open to other users")
+            }
+            TransportError::NotOurSocket => {
+                f.write_str("the socket path holds something that is not our socket")
+            }
             TransportError::WrongPeer => f.write_str("peer is another user"),
             TransportError::NoPlayer => f.write_str("no player is listening"),
             TransportError::Io(kind) => write!(f, "i/o error: {kind}"),
@@ -123,7 +133,9 @@ impl Policy {
     /// The effective user of this process.
     pub fn current() -> Self {
         // SAFETY: geteuid has no arguments and cannot fail.
-        Policy { uid: unsafe { libc::geteuid() } }
+        Policy {
+            uid: unsafe { libc::geteuid() },
+        }
     }
 }
 
@@ -164,7 +176,12 @@ impl SocketPaths {
         if socket.as_os_str().len() + TEMP_SUFFIX > MAX_SOCKET_PATH {
             return Err(TransportError::PathTooLong);
         }
-        Ok(SocketPaths { app_dir, profile_dir, socket, runtime: runtime.to_path_buf() })
+        Ok(SocketPaths {
+            app_dir,
+            profile_dir,
+            socket,
+            runtime: runtime.to_path_buf(),
+        })
     }
 
     /// The path of `player.sock`.
@@ -183,7 +200,8 @@ impl SocketPaths {
     }
 
     fn temp(&self) -> PathBuf {
-        self.profile_dir.join(format!("{SOCKET_NAME}.{}", std::process::id()))
+        self.profile_dir
+            .join(format!("{SOCKET_NAME}.{}", std::process::id()))
     }
 
     /// Creates the two directories with mode 0700 where they are missing, then checks all three
@@ -243,8 +261,14 @@ fn check_profile(name: &str) -> Result<()> {
     let ok = !name.is_empty()
         && name.len() <= MAX_PROFILE
         && !name.starts_with('.')
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
-    if ok { Ok(()) } else { Err(TransportError::BadProfile) }
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+    if ok {
+        Ok(())
+    } else {
+        Err(TransportError::BadProfile)
+    }
 }
 
 fn check_dir(dir: &Path, policy: Policy) -> Result<()> {
@@ -271,11 +295,27 @@ pub fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn peer_uid_fd(fd: std::os::unix::io::RawFd) -> io::Result<u32> {
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut cred = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     // SAFETY: `cred` and `len` are valid for the call and `len` is the size of `cred`.
-    let r = unsafe { libc::getsockopt(fd, libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut cred as *mut libc::ucred).cast(), &mut len) };
-    if r == 0 { Ok(cred.uid) } else { Err(io::Error::last_os_error()) }
+    let r = unsafe {
+        libc::getsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&mut cred as *mut libc::ucred).cast(),
+            &mut len,
+        )
+    };
+    if r == 0 {
+        Ok(cred.uid)
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
@@ -283,11 +323,19 @@ fn peer_uid_fd(fd: std::os::unix::io::RawFd) -> io::Result<u32> {
     let (mut uid, mut gid): (libc::uid_t, libc::gid_t) = (0, 0);
     // SAFETY: both out pointers are valid for the call.
     let r = unsafe { libc::getpeereid(fd, &mut uid, &mut gid) };
-    if r == 0 { Ok(uid) } else { Err(io::Error::last_os_error()) }
+    if r == 0 {
+        Ok(uid)
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 fn check_peer(stream: &UnixStream, policy: Policy) -> Result<()> {
-    if peer_uid(stream)? == policy.uid { Ok(()) } else { Err(TransportError::WrongPeer) }
+    if peer_uid(stream)? == policy.uid {
+        Ok(())
+    } else {
+        Err(TransportError::WrongPeer)
+    }
 }
 
 /// Connects to the player of a profile. The directories are checked first, and the server has
@@ -302,7 +350,12 @@ pub fn connect(paths: &SocketPaths, policy: Policy) -> Result<UnixStream> {
             check_peer(&s, policy)?;
             Ok(s)
         }
-        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => {
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
             Err(TransportError::NoPlayer)
         }
         Err(e) => Err(e.into()),
@@ -346,7 +399,9 @@ pub struct Listener {
 
 impl fmt::Debug for Listener {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Listener").field("paths", &self.paths).finish_non_exhaustive()
+        f.debug_struct("Listener")
+            .field("paths", &self.paths)
+            .finish_non_exhaustive()
     }
 }
 
@@ -357,7 +412,11 @@ impl Listener {
     /// set to 0600 and renamed into place. The listener takes the lock over and releases it only
     /// after its socket file is removed (on drop). When `bind` fails, the lock is dropped with
     /// the error: a caller that must go on holding it binds only after it has no other use for it.
-    pub fn bind<L: HoldsProfileLock + Send + Sync + 'static>(paths: &SocketPaths, policy: Policy, lock: L) -> Result<Listener> {
+    pub fn bind<L: HoldsProfileLock + Send + Sync + 'static>(
+        paths: &SocketPaths,
+        policy: Policy,
+        lock: L,
+    ) -> Result<Listener> {
         paths.prepare(policy)?;
         sweep_temps(paths, policy)?;
         // What stands at the final name must be a socket of this user (a stale one) or nothing.
@@ -376,7 +435,13 @@ impl Listener {
             Ok((m.dev(), m.ino()))
         };
         match finish() {
-            Ok(ino) => Ok(Listener { inner, paths: paths.clone(), policy, ino, _lock: Box::new(lock) }),
+            Ok(ino) => Ok(Listener {
+                inner,
+                paths: paths.clone(),
+                policy,
+                ino,
+                _lock: Box::new(lock),
+            }),
             Err(e) => {
                 let _ = fs::remove_file(&temp);
                 Err(e)
@@ -421,7 +486,6 @@ impl Listener {
     /// Removes the socket file now (a clean exit). Dropping does the same.
     pub fn close(self) {}
 }
-
 
 /// A way to wake a thread that waits in [`Listener::accept_or_wake`], without touching the
 /// socket path (which may be gone). It is a pipe: portable, and `poll` waits on it together with
@@ -473,8 +537,16 @@ impl Listener {
         self.inner.set_nonblocking(true)?;
         loop {
             let mut fds = [
-                libc::pollfd { fd: waker.read.as_raw_fd(), events: libc::POLLIN, revents: 0 },
-                libc::pollfd { fd: self.inner.as_raw_fd(), events: libc::POLLIN, revents: 0 },
+                libc::pollfd {
+                    fd: waker.read.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
+                libc::pollfd {
+                    fd: self.inner.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                },
             ];
             // SAFETY: `fds` is a valid array of two pollfd for the length given.
             let r = unsafe { libc::poll(fds.as_mut_ptr(), 2, -1) };
@@ -529,9 +601,13 @@ fn sweep_temps(paths: &SocketPaths, policy: Policy) -> Result<()> {
 }
 
 fn is_temp_name(name: &OsStr, prefix: &str) -> bool {
-    let Some(name) = name.to_str() else { return false };
+    let Some(name) = name.to_str() else {
+        return false;
+    };
     match name.strip_prefix(prefix) {
-        Some(rest) => !rest.is_empty() && rest.len() <= 10 && rest.bytes().all(|b| b.is_ascii_digit()),
+        Some(rest) => {
+            !rest.is_empty() && rest.len() <= 10 && rest.bytes().all(|b| b.is_ascii_digit())
+        }
         None => false,
     }
 }

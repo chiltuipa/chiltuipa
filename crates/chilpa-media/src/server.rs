@@ -4,8 +4,8 @@
 use crate::{Command, Identity, Status, Track};
 use mpris_server::zbus::{self, fdo};
 use mpris_server::{
-    LoopStatus, Metadata, PlaybackRate, PlaybackStatus, PlayerInterface, Property, RootInterface, Server, Signal, Time,
-    TrackId, Volume,
+    LoopStatus, Metadata, PlaybackRate, PlaybackStatus, PlayerInterface, Property, RootInterface,
+    Server, Signal, Time, TrackId, Volume,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -43,8 +43,11 @@ impl Handle {
     /// The track that plays now.
     pub fn set_track(&self, track: &Track) {
         let id = TRACKS.fetch_add(1, Ordering::Relaxed);
-        let trackid = TrackId::try_from(format!("/io/github/aclater/media/track/{id}")).unwrap_or(TrackId::NO_TRACK);
-        let mut metadata = Metadata::builder().trackid(trackid).title(track.title.clone());
+        let trackid = TrackId::try_from(format!("/io/github/aclater/media/track/{id}"))
+            .unwrap_or(TrackId::NO_TRACK);
+        let mut metadata = Metadata::builder()
+            .trackid(trackid)
+            .title(track.title.clone());
         if !track.artist.is_empty() {
             metadata = metadata.artist([track.artist.clone()]);
         }
@@ -67,7 +70,9 @@ impl Handle {
             Status::Paused => PlaybackStatus::Paused,
             Status::Stopped => PlaybackStatus::Stopped,
         };
-        let _ = self.tx.try_send(Update::Status(status, position.map(micros)));
+        let _ = self
+            .tx
+            .try_send(Update::Status(status, position.map(micros)));
     }
 
     /// The volume, 0.0 to 1.0.
@@ -93,7 +98,9 @@ impl Mpris {
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -210,7 +217,9 @@ impl PlayerInterface for Mpris {
         } else {
             0
         };
-        Ok(Time::from_micros(state.position.as_micros().saturating_add(elapsed)))
+        Ok(Time::from_micros(
+            state.position.as_micros().saturating_add(elapsed),
+        ))
     }
     async fn minimum_rate(&self) -> fdo::Result<PlaybackRate> {
         Ok(1.0)
@@ -241,7 +250,9 @@ impl PlayerInterface for Mpris {
 async fn apply(server: &Server<Mpris>, state: &Mutex<State>, update: Update) {
     // The state is changed in a block of its own: the lock is never held across an await.
     let property = {
-        let mut state = state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut state = state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         match update {
             Update::Metadata(metadata) => {
                 state.metadata = metadata.clone();
@@ -252,7 +263,11 @@ async fn apply(server: &Server<Mpris>, state: &Mutex<State>, update: Update) {
                 let elapsed = i64::try_from(state.stamped.elapsed().as_micros()).unwrap_or(0);
                 let was_playing = state.status == PlaybackStatus::Playing;
                 state.position = position.unwrap_or_else(|| {
-                    Time::from_micros(state.position.as_micros().saturating_add(if was_playing { elapsed } else { 0 }))
+                    Time::from_micros(state.position.as_micros().saturating_add(if was_playing {
+                        elapsed
+                    } else {
+                        0
+                    }))
                 });
                 state.stamped = Instant::now();
                 state.status = status;
@@ -282,7 +297,10 @@ async fn apply(server: &Server<Mpris>, state: &Mutex<State>, update: Update) {
 /// Starts the server on a thread of its own, under `org.mpris.MediaPlayer2.<name>`. `None` when
 /// the thread cannot start; a name that cannot be registered is written to stderr and the program
 /// goes on without media controls.
-pub fn start(identity: Identity, on_command: impl Fn(Command) + Send + Sync + 'static) -> Option<Handle> {
+pub fn start(
+    identity: Identity,
+    on_command: impl Fn(Command) + Send + Sync + 'static,
+) -> Option<Handle> {
     let (tx, rx) = async_channel::unbounded::<Update>();
     let on_command: Arc<dyn Fn(Command) + Send + Sync> = Arc::new(on_command);
     let name = identity.name.clone();

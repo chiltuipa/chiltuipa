@@ -141,7 +141,9 @@ pub fn check_paths<S: AsRef<str>>(texts: &[S]) -> Result<Vec<PathBuf>> {
 /// would leave them in a pasted line.
 pub fn unquote(text: &str, home: Option<&Path>) -> String {
     let text = text.trim();
-    let text = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'))
+    let text = text
+        .strip_prefix('"')
+        .and_then(|t| t.strip_suffix('"'))
         .or_else(|| text.strip_prefix('\'').and_then(|t| t.strip_suffix('\'')))
         .unwrap_or(text);
     match (text.strip_prefix("~/"), home) {
@@ -153,7 +155,11 @@ pub fn unquote(text: &str, home: Option<&Path>) -> String {
 /// Whether a text is meant as a link: it begins with `https:` or `http:` (the second is refused).
 pub fn looks_like_link(text: &str) -> bool {
     let text = unquote(text, None);
-    let lower: String = text.chars().take(6).collect::<String>().to_ascii_lowercase();
+    let lower: String = text
+        .chars()
+        .take(6)
+        .collect::<String>()
+        .to_ascii_lowercase();
     lower.starts_with("https:") || lower.starts_with("http:")
 }
 
@@ -169,7 +175,11 @@ pub fn parse(text: &str, home: Option<&Path>) -> Result<Target> {
 /// The text `chilpa_api::open_media::read` takes for the kind `launch`: one
 /// path on each line. Paths here have no line break (`check_paths`).
 pub fn launch_text(paths: &[PathBuf]) -> String {
-    paths.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("\n")
+    paths
+        .iter()
+        .map(|p| p.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Whether a character may not reach the screen: a control, or one that is invisible or turns the
@@ -186,7 +196,11 @@ fn hidden(c: char) -> bool {
 /// A text from outside (a title, a link, a server's words) made safe for a notice: hidden
 /// characters dropped, at most `max` characters, an ellipsis when it was cut.
 pub fn plain(text: &str, max: usize) -> String {
-    let mut out: String = text.chars().filter(|c| !hidden(*c)).take(max.saturating_add(1)).collect();
+    let mut out: String = text
+        .chars()
+        .filter(|c| !hidden(*c))
+        .take(max.saturating_add(1))
+        .collect();
     if out.chars().count() > max {
         out = out.chars().take(max.saturating_sub(1)).collect();
         out.push('…');

@@ -4,22 +4,51 @@ use chilpa_mouse::{Act, Area, Button, Direction, Kind, List, Map, Mouse, Pointer
 use proptest::prelude::*;
 
 fn area() -> impl Strategy<Value = Area> {
-    (any::<u16>(), any::<u16>(), any::<u16>(), any::<u16>()).prop_map(|(x, y, w, h)| Area::new(x, y, w, h))
+    (any::<u16>(), any::<u16>(), any::<u16>(), any::<u16>())
+        .prop_map(|(x, y, w, h)| Area::new(x, y, w, h))
 }
 
 fn map() -> impl Strategy<Value = Map> {
-    (prop::collection::vec((area(), 0usize..10), 0..6), prop::option::of((area(), any::<usize>(), any::<usize>())), prop::option::of(area()))
-        .prop_map(|(tabs, list, progress)| Map { tabs, list: list.map(|(area, first, count)| List { area, first, count }), progress })
+    (
+        prop::collection::vec((area(), 0usize..10), 0..6),
+        prop::option::of((area(), any::<usize>(), any::<usize>())),
+        prop::option::of(area()),
+    )
+        .prop_map(|(tabs, list, progress)| Map {
+            tabs,
+            list: list.map(|(area, first, count)| List { area, first, count }),
+            progress,
+        })
 }
 
 fn kind() -> impl Strategy<Value = Kind> {
-    let button = prop_oneof![Just(Button::Left), Just(Button::Middle), Just(Button::Right)];
-    let direction = prop_oneof![Just(Direction::Up), Just(Direction::Down), Just(Direction::Left), Just(Direction::Right)];
-    prop_oneof![button.clone().prop_map(Kind::Down), button.clone().prop_map(Kind::Up), button.prop_map(Kind::Drag), Just(Kind::Moved), direction.prop_map(Kind::Wheel)]
+    let button = prop_oneof![
+        Just(Button::Left),
+        Just(Button::Middle),
+        Just(Button::Right)
+    ];
+    let direction = prop_oneof![
+        Just(Direction::Up),
+        Just(Direction::Down),
+        Just(Direction::Left),
+        Just(Direction::Right)
+    ];
+    prop_oneof![
+        button.clone().prop_map(Kind::Down),
+        button.clone().prop_map(Kind::Up),
+        button.prop_map(Kind::Drag),
+        Just(Kind::Moved),
+        direction.prop_map(Kind::Wheel)
+    ]
 }
 
 fn pointer() -> impl Strategy<Value = Pointer> {
-    (any::<u16>(), any::<u16>(), kind(), any::<bool>()).prop_map(|(x, y, kind, modified)| Pointer { x, y, kind, modified })
+    (any::<u16>(), any::<u16>(), kind(), any::<bool>()).prop_map(|(x, y, kind, modified)| Pointer {
+        x,
+        y,
+        kind,
+        modified,
+    })
 }
 
 proptest! {

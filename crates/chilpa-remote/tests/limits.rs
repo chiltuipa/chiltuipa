@@ -8,9 +8,15 @@ use chilpa_remote::*;
 fn oversize_prefix_is_refused_before_any_allocation() {
     let mut d = FrameDecoder::new();
     d.push(&(MAX_FRAME as u32 + 1).to_le_bytes());
-    assert_eq!(d.next_message(), Err(Error::FrameTooLarge(MAX_FRAME as u64 + 1)));
+    assert_eq!(
+        d.next_message(),
+        Err(Error::FrameTooLarge(MAX_FRAME as u64 + 1))
+    );
     let mut r: &[u8] = &u32::MAX.to_le_bytes();
-    assert_eq!(read_frame(&mut r), Err(Error::FrameTooLarge(u32::MAX as u64)));
+    assert_eq!(
+        read_frame(&mut r),
+        Err(Error::FrameTooLarge(u32::MAX as u64))
+    );
     // After a refusal the decoder holds nothing and stays failed.
     d.push(&[1, 2, 3]);
     assert_eq!(d.pending(), 0);
@@ -26,30 +32,54 @@ fn empty_frame_is_refused() {
 #[test]
 fn long_string_is_refused_both_ways() {
     let long = "x".repeat(MAX_STRING + 1);
-    let msg = Message::Hello { protocol: CURRENT, build: long.clone(), client: ClientKind::Window };
+    let msg = Message::Hello {
+        protocol: CURRENT,
+        build: long.clone(),
+        client: ClientKind::Window,
+    };
     assert_eq!(encode_message(&msg), Err(Error::StringTooLong));
     let json = format!(r#"{{"type":"hello","protocol":[1,0],"build":"{long}","client":"window"}}"#);
     assert_eq!(decode_message(json.as_bytes()), Err(Error::StringTooLong));
     // Exactly at the limit is fine.
-    let ok = Message::Hello { protocol: CURRENT, build: "x".repeat(MAX_STRING), client: ClientKind::Window };
+    let ok = Message::Hello {
+        protocol: CURRENT,
+        build: "x".repeat(MAX_STRING),
+        client: ClientKind::Window,
+    };
     assert_eq!(decode_message(&encode_message(&ok).unwrap()).unwrap(), ok);
 }
 
 #[test]
 fn long_list_is_refused_both_ways() {
-    let msg = Message::Change { seq: 1, change: Change::QueueRemove { ids: vec![1; MAX_LIST + 1] } };
+    let msg = Message::Change {
+        seq: 1,
+        change: Change::QueueRemove {
+            ids: vec![1; MAX_LIST + 1],
+        },
+    };
     assert_eq!(encode_message(&msg), Err(Error::ListTooLong));
     let ids = vec!["1"; MAX_LIST + 1].join(",");
-    let json = format!(r#"{{"type":"change","seq":1,"change":{{"kind":"queue_remove","ids":[{ids}]}}}}"#);
+    let json =
+        format!(r#"{{"type":"change","seq":1,"change":{{"kind":"queue_remove","ids":[{ids}]}}}}"#);
     assert_eq!(decode_message(json.as_bytes()), Err(Error::ListTooLong));
-    let ok = Message::Change { seq: 1, change: Change::QueueRemove { ids: vec![1; MAX_LIST] } };
+    let ok = Message::Change {
+        seq: 1,
+        change: Change::QueueRemove {
+            ids: vec![1; MAX_LIST],
+        },
+    };
     assert_eq!(decode_message(&encode_message(&ok).unwrap()).unwrap(), ok);
 }
 
 #[test]
 fn queue_chunk_is_capped_at_the_chunk_size() {
-    let items: Vec<_> = (0..message::QUEUE_CHUNK as u64 + 1).map(common::item).collect();
-    assert_eq!(encode_message(&Message::QueueChunk { items }), Err(Error::ListTooLong));
+    let items: Vec<_> = (0..message::QUEUE_CHUNK as u64 + 1)
+        .map(common::item)
+        .collect();
+    assert_eq!(
+        encode_message(&Message::QueueChunk { items }),
+        Err(Error::ListTooLong)
+    );
 }
 
 #[test]
@@ -58,16 +88,25 @@ fn deep_nesting_is_refused_without_recursion() {
     assert_eq!(decode_message(json.as_bytes()), Err(Error::TooDeep));
     // Brackets inside strings do not count.
     let json = r#"{"type":"shutdown","save":true,"note":"[[[[[[[[[[[[[[[[[[[["}"#;
-    assert_eq!(decode_message(json.as_bytes()), Ok(Message::Shutdown { save: true }));
+    assert_eq!(
+        decode_message(json.as_bytes()),
+        Ok(Message::Shutdown { save: true })
+    );
 }
 
 #[test]
 fn frame_above_the_cap_is_refused_on_encode() {
     // Under every list and string limit, over the frame limit: 1000 items of 1 KiB.
     let items: Vec<_> = (0..1000u64)
-        .map(|id| QueueItem { title: "t".repeat(MAX_STRING), ..common::item(id) })
+        .map(|id| QueueItem {
+            title: "t".repeat(MAX_STRING),
+            ..common::item(id)
+        })
         .collect();
-    assert!(matches!(encode_message(&Message::QueueChunk { items }), Err(Error::FrameTooLarge(_))));
+    assert!(matches!(
+        encode_message(&Message::QueueChunk { items }),
+        Err(Error::FrameTooLarge(_))
+    ));
 }
 
 #[test]
@@ -80,7 +119,10 @@ fn ranges_are_checked() {
         r#"{"type":"cover_chunk","req":1,"part":0,"of":33,"mime":"image/png","data_b64":""}"#,
         r#"{"type":"cover_chunk","req":1,"part":0,"of":1,"mime":"image/png","data_b64":"not base64!"}"#,
     ] {
-        assert!(matches!(decode_message(json.as_bytes()), Err(Error::Invalid(_))), "{json}");
+        assert!(
+            matches!(decode_message(json.as_bytes()), Err(Error::Invalid(_))),
+            "{json}"
+        );
     }
 }
 
@@ -88,10 +130,22 @@ fn ranges_are_checked() {
 fn cover_piece_of_256_kib_fits() {
     use base64::Engine;
     let data = base64::engine::general_purpose::STANDARD.encode(vec![7u8; message::COVER_PIECE]);
-    let msg = Message::CoverChunk { req: 1, part: 0, of: 1, mime: "image/jpeg".into(), data_b64: data };
+    let msg = Message::CoverChunk {
+        req: 1,
+        part: 0,
+        of: 1,
+        mime: "image/jpeg".into(),
+        data_b64: data,
+    };
     assert_eq!(decode_message(&encode_message(&msg).unwrap()).unwrap(), msg);
     // One more piece worth of text is not.
-    let big = Message::CoverChunk { req: 1, part: 0, of: 1, mime: "image/jpeg".into(), data_b64: "A".repeat(MAX_COVER_B64 + 1) };
+    let big = Message::CoverChunk {
+        req: 1,
+        part: 0,
+        of: 1,
+        mime: "image/jpeg".into(),
+        data_b64: "A".repeat(MAX_COVER_B64 + 1),
+    };
     assert!(encode_message(&big).is_err());
 }
 
@@ -99,21 +153,61 @@ fn cover_piece_of_256_kib_fits() {
 fn unknown_fields_commands_changes_and_messages_are_tolerated() {
     let m = decode_message(br#"{"type":"shutdown","save":false,"future":{"a":[1,2]}}"#).unwrap();
     assert_eq!(m, Message::Shutdown { save: false });
-    let m = decode_message(br#"{"type":"command","req":9,"cmd":{"cmd":"teleport","where_to":"mars"}}"#).unwrap();
-    assert_eq!(m, Message::Command { req: 9, cmd: Cmd::Unknown });
-    let m = decode_message(br#"{"type":"change","seq":4,"change":{"kind":"lyrics","line":"x"}}"#).unwrap();
-    assert_eq!(m, Message::Change { seq: 4, change: Change::Unknown });
-    assert_eq!(decode_message(br#"{"type":"from_the_future","x":1}"#).unwrap(), Message::Unknown);
+    let m =
+        decode_message(br#"{"type":"command","req":9,"cmd":{"cmd":"teleport","where_to":"mars"}}"#)
+            .unwrap();
+    assert_eq!(
+        m,
+        Message::Command {
+            req: 9,
+            cmd: Cmd::Unknown
+        }
+    );
+    let m = decode_message(br#"{"type":"change","seq":4,"change":{"kind":"lyrics","line":"x"}}"#)
+        .unwrap();
+    assert_eq!(
+        m,
+        Message::Change {
+            seq: 4,
+            change: Change::Unknown
+        }
+    );
+    assert_eq!(
+        decode_message(br#"{"type":"from_the_future","x":1}"#).unwrap(),
+        Message::Unknown
+    );
     let m = decode_message(br#"{"type":"done","req":2,"result":{"status":"later"}}"#).unwrap();
-    assert_eq!(m, Message::Done { req: 2, result: CmdResult::Unknown });
+    assert_eq!(
+        m,
+        Message::Done {
+            req: 2,
+            result: CmdResult::Unknown
+        }
+    );
     // A reason this build does not know is still a refusal.
-    let m = decode_message(br#"{"type":"refused","reason":"tea-time","player_protocol":[2,0],"player_build":"9"}"#).unwrap();
-    assert!(matches!(m, Message::Refused { reason: RefuseReason::Other, .. }));
+    let m = decode_message(
+        br#"{"type":"refused","reason":"tea-time","player_protocol":[2,0],"player_build":"9"}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        m,
+        Message::Refused {
+            reason: RefuseReason::Other,
+            ..
+        }
+    ));
 }
 
 #[test]
 fn not_json_or_wrong_shape_is_malformed() {
-    for bad in [&b"not json"[..], b"[]", b"{}", b"{\"type\":\"hello\"}", b"\xff\xfe", b"{\"type\":\"shutdown\",\"save\":1}"] {
+    for bad in [
+        &b"not json"[..],
+        b"[]",
+        b"{}",
+        b"{\"type\":\"hello\"}",
+        b"\xff\xfe",
+        b"{\"type\":\"shutdown\",\"save\":1}",
+    ] {
         assert_eq!(decode_message(bad), Err(Error::Malformed), "{:?}", bad);
     }
 }
@@ -122,7 +216,13 @@ fn not_json_or_wrong_shape_is_malformed() {
 fn version_rule() {
     let a = Version { major: 1, minor: 3 };
     assert_eq!(a.negotiate(CURRENT), Ok(CURRENT));
-    assert_eq!(a.negotiate(Version { major: 2, minor: 0 }), Err(Mismatch { ours: a, theirs: Version { major: 2, minor: 0 } }));
+    assert_eq!(
+        a.negotiate(Version { major: 2, minor: 0 }),
+        Err(Mismatch {
+            ours: a,
+            theirs: Version { major: 2, minor: 0 }
+        })
+    );
 }
 
 #[test]
@@ -137,10 +237,25 @@ fn error_texts_hold_no_data_of_the_input() {
 fn depth_boundary_is_exactly_max_depth() {
     assert_eq!(MAX_DEPTH, 8);
     // The object is depth 1; n arrays inside it make depth 1 + n.
-    let nested = |n: usize| format!(r#"{{"type":"shutdown","save":true,"x":{}1{}}}"#, "[".repeat(n), "]".repeat(n));
-    assert_eq!(decode_message(nested(MAX_DEPTH - 1).as_bytes()), Ok(Message::Shutdown { save: true }));
-    assert_eq!(decode_message(nested(MAX_DEPTH).as_bytes()), Err(Error::TooDeep));
-    assert_eq!(decode_message(nested(MAX_DEPTH + 1).as_bytes()), Err(Error::TooDeep));
+    let nested = |n: usize| {
+        format!(
+            r#"{{"type":"shutdown","save":true,"x":{}1{}}}"#,
+            "[".repeat(n),
+            "]".repeat(n)
+        )
+    };
+    assert_eq!(
+        decode_message(nested(MAX_DEPTH - 1).as_bytes()),
+        Ok(Message::Shutdown { save: true })
+    );
+    assert_eq!(
+        decode_message(nested(MAX_DEPTH).as_bytes()),
+        Err(Error::TooDeep)
+    );
+    assert_eq!(
+        decode_message(nested(MAX_DEPTH + 1).as_bytes()),
+        Err(Error::TooDeep)
+    );
 }
 
 /// A shutdown message padded with an unknown field to exactly `total` bytes.
@@ -157,7 +272,14 @@ fn padded(total: usize) -> Vec<u8> {
         parts.push("x".repeat(body));
         rest -= cost;
     }
-    let json = format!("{head}{}{tail}", parts.iter().map(|p| format!("\"{p}\"")).collect::<Vec<_>>().join(","));
+    let json = format!(
+        "{head}{}{tail}",
+        parts
+            .iter()
+            .map(|p| format!("\"{p}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
     assert_eq!(json.len(), total);
     json.into_bytes()
 }
@@ -170,32 +292,63 @@ fn frame_of_exactly_max_frame_is_accepted_and_one_more_is_not() {
     let mut wire = (at.len() as u32).to_le_bytes().to_vec();
     wire.extend_from_slice(&at);
     let mut r = &wire[..];
-    assert_eq!(read_frame(&mut r), Ok(Some(Message::Shutdown { save: true })));
+    assert_eq!(
+        read_frame(&mut r),
+        Ok(Some(Message::Shutdown { save: true }))
+    );
     let mut d = FrameDecoder::new();
     d.push(&wire);
     assert_eq!(d.next_message(), Ok(Some(Message::Shutdown { save: true })));
     let over = padded(MAX_FRAME + 1);
-    assert_eq!(decode_message(&over), Err(Error::FrameTooLarge(MAX_FRAME as u64 + 1)));
+    assert_eq!(
+        decode_message(&over),
+        Err(Error::FrameTooLarge(MAX_FRAME as u64 + 1))
+    );
 }
 
 #[test]
 fn subscribe_over_sixteen_topics_is_refused() {
-    let ok = Message::Subscribe { topics: vec![Topic::Queue; 16] };
+    let ok = Message::Subscribe {
+        topics: vec![Topic::Queue; 16],
+    };
     assert_eq!(decode_message(&encode_message(&ok).unwrap()), Ok(ok));
-    assert_eq!(encode_message(&Message::Subscribe { topics: vec![Topic::Queue; 17] }), Err(Error::ListTooLong));
-    let json = format!(r#"{{"type":"subscribe","topics":[{}]}}"#, vec![r#""queue""#; 17].join(","));
+    assert_eq!(
+        encode_message(&Message::Subscribe {
+            topics: vec![Topic::Queue; 17]
+        }),
+        Err(Error::ListTooLong)
+    );
+    let json = format!(
+        r#"{{"type":"subscribe","topics":[{}]}}"#,
+        vec![r#""queue""#; 17].join(",")
+    );
     assert_eq!(decode_message(json.as_bytes()), Err(Error::ListTooLong));
 }
 
 #[test]
 fn arguments_are_capped_at_max_args_in_notices_and_errors() {
     let args = |n: usize| vec!["a".to_string(); n];
-    let notice = |n| Message::Change { seq: 1, change: Change::Notice { code: "c".into(), args: args(n) } };
-    let err = |n| Message::Done { req: 1, result: CmdResult::Err { code: Code::Busy, args: args(n) } };
+    let notice = |n| Message::Change {
+        seq: 1,
+        change: Change::Notice {
+            code: "c".into(),
+            args: args(n),
+        },
+    };
+    let err = |n| Message::Done {
+        req: 1,
+        result: CmdResult::Err {
+            code: Code::Busy,
+            args: args(n),
+        },
+    };
     for make in [&notice as &dyn Fn(usize) -> Message, &err] {
         let ok = make(message::MAX_ARGS);
         assert_eq!(decode_message(&encode_message(&ok).unwrap()), Ok(ok));
-        assert_eq!(encode_message(&make(message::MAX_ARGS + 1)), Err(Error::ListTooLong));
+        assert_eq!(
+            encode_message(&make(message::MAX_ARGS + 1)),
+            Err(Error::ListTooLong)
+        );
         // And on the way in, built by hand so the encoder is not the one refusing.
         let json = serde_json::to_string(&make(message::MAX_ARGS + 1)).unwrap();
         assert_eq!(decode_message(json.as_bytes()), Err(Error::ListTooLong));
@@ -204,19 +357,39 @@ fn arguments_are_capped_at_max_args_in_notices_and_errors() {
 
 #[test]
 fn page_over_five_hundred_rows_is_refused() {
-    let row = |i: usize| Row { id: i.to_string(), label: "l".into(), detail: String::new() };
-    let page = |n: usize| Message::Page { req: 1, offset: 0, total: n as u64, rows: (0..n).map(row).collect() };
+    let row = |i: usize| Row {
+        id: i.to_string(),
+        label: "l".into(),
+        detail: String::new(),
+    };
+    let page = |n: usize| Message::Page {
+        req: 1,
+        offset: 0,
+        total: n as u64,
+        rows: (0..n).map(row).collect(),
+    };
     let ok = page(message::MAX_PAGE as usize);
     assert_eq!(decode_message(&encode_message(&ok).unwrap()), Ok(ok));
-    assert_eq!(encode_message(&page(message::MAX_PAGE as usize + 1)), Err(Error::ListTooLong));
+    assert_eq!(
+        encode_message(&page(message::MAX_PAGE as usize + 1)),
+        Err(Error::ListTooLong)
+    );
     let json = serde_json::to_string(&page(message::MAX_PAGE as usize + 1)).unwrap();
     assert_eq!(decode_message(json.as_bytes()), Err(Error::ListTooLong));
 }
 
 #[test]
 fn rate_is_between_one_and_four_thousand_thousandths() {
-    let t = |rate_milli| Transport { playing: true, paused: false, position_ms: 0, rate_milli };
-    let change = |rate| Message::Change { seq: 1, change: Change::Transport(t(rate)) };
+    let t = |rate_milli| Transport {
+        playing: true,
+        paused: false,
+        position_ms: 0,
+        rate_milli,
+    };
+    let change = |rate| Message::Change {
+        seq: 1,
+        change: Change::Transport(t(rate)),
+    };
     let snap = |rate| Message::SnapshotBegin {
         seq: 1,
         now_playing: None,
@@ -246,15 +419,30 @@ fn rate_is_between_one_and_four_thousand_thousandths() {
 #[test]
 fn key_length_and_entry_count_are_capped_inside_unknown_fields() {
     let key = |n: usize| format!(r#"{{"type":"shutdown","save":true,"{}":1}}"#, "k".repeat(n));
-    assert_eq!(decode_message(key(MAX_STRING).as_bytes()), Ok(Message::Shutdown { save: true }));
-    assert_eq!(decode_message(key(MAX_STRING + 1).as_bytes()), Err(Error::StringTooLong));
+    assert_eq!(
+        decode_message(key(MAX_STRING).as_bytes()),
+        Ok(Message::Shutdown { save: true })
+    );
+    assert_eq!(
+        decode_message(key(MAX_STRING + 1).as_bytes()),
+        Err(Error::StringTooLong)
+    );
     // An object with many entries: the two known fields plus unknown ones.
     let obj = |extra: usize| {
         let fields: Vec<String> = (0..extra).map(|i| format!(r#""f{i}":0"#)).collect();
-        format!(r#"{{"type":"shutdown","save":true,"o":{{{}}}}}"#, fields.join(","))
+        format!(
+            r#"{{"type":"shutdown","save":true,"o":{{{}}}}}"#,
+            fields.join(",")
+        )
     };
-    assert_eq!(decode_message(obj(MAX_LIST).as_bytes()), Ok(Message::Shutdown { save: true }));
-    assert_eq!(decode_message(obj(MAX_LIST + 1).as_bytes()), Err(Error::ListTooLong));
+    assert_eq!(
+        decode_message(obj(MAX_LIST).as_bytes()),
+        Ok(Message::Shutdown { save: true })
+    );
+    assert_eq!(
+        decode_message(obj(MAX_LIST + 1).as_bytes()),
+        Err(Error::ListTooLong)
+    );
 }
 
 #[test]
@@ -263,6 +451,12 @@ fn the_long_string_allowance_is_by_key_name() {
     // key may not. The message-level check on a cover piece is what bounds it to a real piece.
     let long = "A".repeat(MAX_STRING + 1);
     let under = |k: &str| format!(r#"{{"type":"shutdown","save":true,"x":{{"{k}":"{long}"}}}}"#);
-    assert_eq!(decode_message(under("data_b64").as_bytes()), Ok(Message::Shutdown { save: true }));
-    assert_eq!(decode_message(under("other").as_bytes()), Err(Error::StringTooLong));
+    assert_eq!(
+        decode_message(under("data_b64").as_bytes()),
+        Ok(Message::Shutdown { save: true })
+    );
+    assert_eq!(
+        decode_message(under("other").as_bytes()),
+        Err(Error::StringTooLong)
+    );
 }

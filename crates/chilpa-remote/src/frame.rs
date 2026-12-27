@@ -87,7 +87,11 @@ pub fn read_frame<R: Read>(r: &mut R) -> Result<Option<Message>> {
     }
     let mut body = vec![0u8; len];
     r.read_exact(&mut body).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::UnexpectedEof { Error::Truncated } else { e.into() }
+        if e.kind() == std::io::ErrorKind::UnexpectedEof {
+            Error::Truncated
+        } else {
+            e.into()
+        }
     })?;
     decode_message(&body).map(Some)
 }
@@ -184,7 +188,11 @@ fn check_depth(bytes: &[u8]) -> Result<()> {
 fn check_value(v: &Value, depth: usize, key: Option<&str>) -> Result<()> {
     match v {
         Value::String(s) => {
-            let cap = if key == Some("data_b64") { MAX_COVER_B64 } else { MAX_STRING };
+            let cap = if key == Some("data_b64") {
+                MAX_COVER_B64
+            } else {
+                MAX_STRING
+            };
             if s.len() > cap {
                 return Err(Error::StringTooLong);
             }

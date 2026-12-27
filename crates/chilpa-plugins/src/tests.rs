@@ -790,3 +790,226 @@ fn catalog_reader_keeps_tab_query_and_compatible_offers() {
         "valid-tab offer missing from Catalog"
     );
 }
+
+fn one_plugin(extra: &str) -> Model {
+    let doc = format!(
+        r#"{{"installed":[{{"id":"p.one","name":"One","version":"1.0","enabled":true{extra}}}]}}"#
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p
+}
+
+#[test]
+fn s_on_a_plugin_without_settings_says_so_and_never_hangs_on_loading() {
+    for extra in ["", r#","native":true"#] {
+        let mut p = one_plugin(extra);
+        assert_eq!(p.input(Input::Settings), Request::Nothing, "{extra}");
+        assert!(!p.in_settings(), "{extra}");
+        assert!(!p.notice.is_empty(), "{extra}");
+    }
+}
+
+#[test]
+fn s_asks_for_the_form_only_when_the_plugin_has_one_or_an_origin() {
+    for extra in [
+        r#","settings":true"#,
+        r#","origin":{"url":"https://x.test"}"#,
+    ] {
+        let mut p = one_plugin(extra);
+        assert_eq!(
+            p.input(Input::Settings),
+            Request::OpenSettings {
+                id: "p.one".into(),
+                page: None
+            },
+            "{extra}"
+        );
+        assert!(p.in_settings());
+    }
+}
+
+#[test]
+fn s_on_an_enabled_plugin_with_only_integration_opens_it_without_loading() {
+    let mut p = one_plugin(r#","integration_available":true"#);
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert!(p.in_settings());
+    let form = p.form.as_ref().unwrap();
+    assert!(!form.loading);
+    assert_eq!(form.tab, form::SettingsTab::Integration);
+}
+
+#[test]
+fn s_on_an_enabled_plugin_with_only_host_controls_opens_them_without_loading() {
+    let mut p = one_plugin(r#","folder_write":true"#);
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert!(p.in_settings());
+    assert!(!p.form.as_ref().unwrap().loading);
+}
+
+fn submitted(
+    fields_json: &str,
+    values: &str,
+    keys: &[&str],
+    typing: impl FnOnce(&mut Model),
+) -> Value {
+    let doc = format!(
+        r#"{{
+        "installed": [{{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}}],
+        "settings_id": "srv",
+        "form": {{"revision": 1,
+            "form": {{"fields": [{fields_json}], "actions": []}},
+            "values": {values}}}
+    }}"#
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Settings);
+    p.update(read(&doc).unwrap());
+    typing(&mut p);
+    let keys: Vec<String> = keys.iter().map(|k| (*k).to_string()).collect();
+    let mut out = Value::Null;
+    p.with_submission("save", &keys, &serde_json::json!(1), |_, json| {
+        out = serde_json::from_str::<Value>(json).unwrap()["submission"]["values"].clone();
+    });
+    out
+}
+
+#[test]
+fn an_untouched_optional_secret_is_left_out_so_it_keeps_its_stored_value() {
+    let values = submitted(
+        r#"{"key":"pass","label":"Password","required":false,"control":{"type":"secret","max_length":64}},
+           {"key":"user","label":"User","required":false,"control":{"type":"text","max_length":64}}"#,
+        r#"{"user":"alice"}"#,
+        &["pass", "user"],
+        |_| {},
+    );
+    assert!(values.get("pass").is_none(), "{values}");
+    assert_eq!(values["user"], "alice");
+}
+
+#[test]
+fn a_typed_optional_secret_and_a_required_secret_are_submitted() {
+    let values = submitted(
+        r#"{"key":"pass","label":"Password","required":false,"control":{"type":"secret","max_length":64}}"#,
+        "{}",
+        &["pass"],
+        |p| {
+            for c in "pw".chars() {
+                p.input(Input::Char(c));
+            }
+        },
+    );
+    assert_eq!(values["pass"], "pw");
+}
+
+#[test]
+fn a_cleared_optional_path_or_number_is_left_out_not_sent_empty() {
+    let values = submitted(
+        r#"{"key":"dir","label":"Dir","required":false,"control":{"type":"path","directory":true}},
+           {"key":"n","label":"N","required":false,"control":{"type":"number","integer":true}}"#,
+        r#"{"dir":"","n":""}"#,
+        &["dir", "n"],
+        |_| {},
+    );
+    assert!(values.get("dir").is_none(), "{values}");
+    assert!(values.get("n").is_none(), "{values}");
+}
+
+#[test]
+fn a_toggle_or_select_the_document_gave_no_value_is_submitted_as_shown() {
+    let values = submitted(
+        r#"{"key":"on","label":"On","required":true,"control":{"type":"toggle"}},
+           {"key":"mode","label":"Mode","required":true,"control":{"type":"select","choices":[{"label":"A","value":"a"},{"label":"B","value":"b"}]}}"#,
+        "{}",
+        &["on", "mode"],
+        |_| {},
+    );
+    assert_eq!(values["on"], false);
+    assert_eq!(values["mode"], "a");
+}
+
+fn with_notices(items: &str) -> Model {
+    let mut p = Model::new(read(DOC).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.update_notifications(read_updates(&format!(r#"{{"items":{items}}}"#)).unwrap());
+    p.input(Input::Tab);
+    p.input(Input::Tab);
+    assert_eq!(p.tab(), Tab::Updates);
+    p
+}
+
+#[test]
+fn updating_a_compatible_plugin_is_inspected_not_installed_as_native() {
+    let mut p = with_notices(
+        r#"[{"id":"c.three","repository":"repo1","name":"Three","version":"2.0","adapter":"wasm","phase":"available"}]"#,
+    );
+    assert_eq!(
+        p.input(Input::Update),
+        Request::Prepare {
+            repository: "repo1".into(),
+            id: "c.three".into()
+        }
+    );
+}
+
+#[test]
+fn a_native_update_notice_still_installs_natively() {
+    let mut p = with_notices(
+        r#"[{"id":"n.four","repository":"native","name":"Four","version":"2.0","adapter":"native","phase":"available"}]"#,
+    );
+    assert!(matches!(p.input(Input::Update), Request::InstallNative { id, .. } if id == "n.four"));
+}
+
+#[test]
+fn an_update_already_installed_is_not_listed_again_and_done_rows_are_not_counted() {
+    // a.one is installed at 1.0 (DOC); the notice for 1.0 is stale, the one for 2.0 is pending, b.two is done.
+    let p = with_notices(
+        r#"[{"id":"a.one","repository":"native","name":"One","version":"1.0","adapter":"native","phase":"available"},
+            {"id":"b.two","repository":"native","name":"Two","version":"2.1","adapter":"native","phase":"updated"},
+            {"id":"c.new","repository":"native","name":"New","version":"3.0","adapter":"native","phase":"available"}]"#,
+    );
+    let ids: Vec<String> = p.update_rows().into_iter().map(|r| r.id).collect();
+    assert_eq!(ids, ["b.two", "c.new"]);
+    assert!(p.summary().contains("1 updates"), "{}", p.summary());
+}
+
+#[test]
+fn a_form_loading_off_to_the_side_counts_as_busy_and_takes_no_second_submission() {
+    let doc = r#"{"installed":[{"id":"srv","name":"Srv","version":"1.0","enabled":true,"native":true,"settings":true}],
+        "settings_id":"srv","settings_loading_id":"srv","busy":false}"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    assert!(p.busy());
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+}
+
+#[test]
+fn the_screen_reader_prompt_says_the_question_as_it_scrolls_and_a_secret_only_as_a_count() {
+    let mut p = page();
+    let many: Vec<String> = (0..30).map(|n| format!("permission number {n}")).collect();
+    ask_to_enable(&mut p, many);
+    drawn(&mut p, 60, 5);
+    assert!(
+        p.prompt().contains("It asks to be allowed to"),
+        "{}",
+        p.prompt()
+    );
+    assert!(p.prompt().contains("permission number 0"), "{}", p.prompt());
+    p.input(Input::Down);
+    drawn(&mut p, 60, 5);
+    assert!(p.prompt().contains("permission number 3"), "{}", p.prompt());
+
+    let doc = r#"{"installed":[{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id":"srv",
+        "form":{"revision":1,"form":{"fields":[{"key":"pass","label":"Password","control":{"type":"secret","max_length":64}}],"actions":[]},"values":{}}}"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    for c in "hunter2".chars() {
+        p.input(Input::Char(c));
+    }
+    assert_eq!(p.prompt(), "Password, secret, 7 characters");
+}

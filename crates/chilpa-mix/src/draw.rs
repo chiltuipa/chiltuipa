@@ -36,7 +36,11 @@ pub struct Drawn<'a> {
 
 /// How much of its weight a song keeps after it was in a list.
 fn keeps(days: u32, same_song: bool) -> f64 {
-    let (floor, span) = if same_song { (SAME_KEEPS, SAME_DAYS) } else { (OTHER_KEEPS, OTHER_DAYS) };
+    let (floor, span) = if same_song {
+        (SAME_KEEPS, SAME_DAYS)
+    } else {
+        (OTHER_KEEPS, OTHER_DAYS)
+    };
     floor + (1.0 - floor) * (f64::from(days) / span).min(1.0)
 }
 
@@ -54,31 +58,60 @@ pub struct Bar {
 
 /// `scored` is every song that may be chosen with its points, best first; `floor` the least points of the
 /// best list.
-pub fn draw<'a>(scored: &[(u32, &'a Row)], bar: Bar, len: usize, roll: u64, recent: &[Recent], fresh: usize) -> Drawn<'a> {
-    let Bar { floor, credit, caps } = bar;
+pub fn draw<'a>(
+    scored: &[(u32, &'a Row)],
+    bar: Bar,
+    len: usize,
+    roll: u64,
+    recent: &[Recent],
+    fresh: usize,
+) -> Drawn<'a> {
+    let Bar {
+        floor,
+        credit,
+        caps,
+    } = bar;
     // Never played: only where there is a history at all (else every song would be one).
-    let history = scored.iter().any(|s| s.1.plays > 0 || s.1.hours_since_played.is_some());
+    let history = scored
+        .iter()
+        .any(|s| s.1.plays > 0 || s.1.hours_since_played.is_some());
     let never = |r: &Row| history && r.plays == 0 && r.hours_since_played.is_none();
     // A song never played has none of the points that playing gives (the `credit`), and is not held back by that.
     let worth = |s: &(u32, &Row)| s.0 + if never(s.1) { credit } else { 0 };
     // An artist with many songs of one worth would fill the pot, and the rules would cut it down to a few afterwards:
     // so no artist brings more than twice what the rules let in, and no album either.
-    let (mut by_artist, mut by_album): (HashMap<u32, usize>, HashMap<u32, usize>) = Default::default();
+    let (mut by_artist, mut by_album): (HashMap<u32, usize>, HashMap<u32, usize>) =
+        Default::default();
     let room = |n: u32, cap: usize, seen: &mut HashMap<u32, usize>| {
         let c = seen.entry(n).or_default();
         *c += 1;
         n == 0 || cap == 0 || *c <= cap.saturating_mul(4)
     };
-    let eligible: Vec<&(u32, &Row)> = scored.iter().filter(|s| s.0 >= floor).filter(|s| room(s.1.artist(), caps.0, &mut by_artist) && room(s.1.album, caps.1, &mut by_album)).collect();
-    let pot: Vec<&(u32, &Row)> = eligible.into_iter().take((len * POT_PER_SONG).clamp(POT_LEAST, POT_MOST)).collect();
+    let eligible: Vec<&(u32, &Row)> = scored
+        .iter()
+        .filter(|s| s.0 >= floor)
+        .filter(|s| {
+            room(s.1.artist(), caps.0, &mut by_artist) && room(s.1.album, caps.1, &mut by_album)
+        })
+        .collect();
+    let pot: Vec<&(u32, &Row)> = eligible
+        .into_iter()
+        .take((len * POT_PER_SONG).clamp(POT_LEAST, POT_MOST))
+        .collect();
     let in_pot: HashSet<i64> = pot.iter().map(|s| s.1.id).collect();
     // These only come as the never-played ones of a draw, with that as their reason.
-    let extra: Vec<&(u32, &Row)> = scored.iter().filter(|s| !in_pot.contains(&s.1.id) && never(s.1) && worth(s) >= floor).take(POT_FRESH).collect();
+    let extra: Vec<&(u32, &Row)> = scored
+        .iter()
+        .filter(|s| !in_pot.contains(&s.1.id) && never(s.1) && worth(s) >= floor)
+        .take(POT_FRESH)
+        .collect();
     let top = pot.iter().map(|s| worth(s)).max().unwrap_or(1).max(1);
     let mut step: HashMap<i64, f64> = HashMap::new();
     for r in recent {
         let k = keeps(r.days, r.same_song);
-        step.entry(r.id).and_modify(|have| *have = have.min(k)).or_insert(k);
+        step.entry(r.id)
+            .and_modify(|have| *have = have.min(k))
+            .or_insert(k);
     }
     // Efraimidis and Spirakis: the song with the largest u^(1/w) is the next of a draw by weight.
     let mut keyed: Vec<(f64, &Row, u32)> = pot
@@ -91,7 +124,12 @@ pub fn draw<'a>(scored: &[(u32, &'a Row)], bar: Bar, len: usize, roll: u64, rece
         })
         .collect();
     keyed.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
-    let first: Vec<&Row> = keyed.iter().map(|k| k.1).filter(|r| never(r)).take(fresh).collect();
+    let first: Vec<&Row> = keyed
+        .iter()
+        .map(|k| k.1)
+        .filter(|r| never(r))
+        .take(fresh)
+        .collect();
     let mut seen: HashSet<i64> = first.iter().map(|r| r.id).collect();
     let mut order = first.clone();
     for (_, r, _) in &keyed {
@@ -99,5 +137,8 @@ pub fn draw<'a>(scored: &[(u32, &'a Row)], bar: Bar, len: usize, roll: u64, rece
             order.push(r);
         }
     }
-    Drawn { order, fresh: first }
+    Drawn {
+        order,
+        fresh: first,
+    }
 }

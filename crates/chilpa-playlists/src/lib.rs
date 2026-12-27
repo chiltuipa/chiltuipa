@@ -23,8 +23,8 @@ pub mod words;
 pub use command::{parse, Command, CommandError};
 pub use confirm::Confirm;
 pub use deck::Deck;
-pub use order::{Facts, ListOrder, SongOrder};
 pub use name::{clean, is_invisible, NameError, MAX_NAME};
+pub use order::{Facts, ListOrder, SongOrder};
 pub use origin::{delete_refusal, marked, plain, DeleteRefusal, Why, MAX_ORIGIN};
 pub use picker::{Choice, PickError, Picker, Row, Target};
 

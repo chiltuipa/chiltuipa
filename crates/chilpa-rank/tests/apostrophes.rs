@@ -2,7 +2,13 @@
 use chilpa_rank::{score, Candidate, Kind};
 
 fn song(title: &str, by: &str) -> Candidate {
-    Candidate { kind: Kind::Song, title: title.into(), by: by.into(), library: true, ..Default::default() }
+    Candidate {
+        kind: Kind::Song,
+        title: title.into(),
+        by: by.into(),
+        library: true,
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -17,7 +23,11 @@ fn a_table_of_lines_that_name_the_same_song() {
         ("ones for the road", "One's For The Road", "Band B"),
         ("one's for the road", "One's For The Road", "Band B"),
         ("this ones for blanton", "This One's For Blanton", "Band C"),
-        ("this one\u{2019}s for blanton", "This One's For Blanton", "Band C"),
+        (
+            "this one\u{2019}s for blanton",
+            "This One's For Blanton",
+            "Band C",
+        ),
         ("lifes been good", "Life's Been Good", "Band D"),
         ("life's been good", "Life\u{2019}s Been Good", "Band D"),
         ("rockn roll", "Rock 'n' Roll", "Band E"),
@@ -34,8 +44,16 @@ fn a_table_of_lines_that_name_the_same_song() {
         ("o jays", "OJays", "Band I"),
         ("ca\u{f1}\u{f3}n", "Ca\u{f1}\u{f3}n", "Band J"),
         ("m\u{fc}nchen nacht", "M\u{fc}nchen Nacht", "Band K"),
-        ("\u{5e7b}\u{60f3}\u{66f2}", "\u{5e7b}\u{60f3}\u{66f2}", "Band L"),
-        ("\u{43c}\u{43e}\u{440}\u{435}", "\u{41c}\u{43e}\u{440}\u{435}", "Band M"),
+        (
+            "\u{5e7b}\u{60f3}\u{66f2}",
+            "\u{5e7b}\u{60f3}\u{66f2}",
+            "Band L",
+        ),
+        (
+            "\u{43c}\u{43e}\u{440}\u{435}",
+            "\u{41c}\u{43e}\u{440}\u{435}",
+            "Band M",
+        ),
     ];
     assert!(table.len() >= 25);
     for (typed, title, by) in table {
@@ -46,14 +64,24 @@ fn a_table_of_lines_that_name_the_same_song() {
 
 #[test]
 fn other_songs_do_not_become_the_title_by_the_joining() {
-    for (typed, title) in [("daytripper", "Night Tripper"), ("ones", "Onesie Party"), ("dont stop", "Stop Dont Go Now Please")] {
-        assert!(score(typed, &song(title, "Band")) < 80, "{typed:?} {title:?}");
+    for (typed, title) in [
+        ("daytripper", "Night Tripper"),
+        ("ones", "Onesie Party"),
+        ("dont stop", "Stop Dont Go Now Please"),
+    ] {
+        assert!(
+            score(typed, &song(title, "Band")) < 80,
+            "{typed:?} {title:?}"
+        );
     }
 }
 
 #[test]
 fn a_title_only_on_a_remastered_record_is_still_that_title() {
-    assert!(chilpa_rank::is_title("three mcs and one dj", "Three MC's And One DJ (Remastered 2009)"));
+    assert!(chilpa_rank::is_title(
+        "three mcs and one dj",
+        "Three MC's And One DJ (Remastered 2009)"
+    ));
     assert!(chilpa_rank::is_title("daytripper", "Day Tripper - Live"));
     assert!(!chilpa_rank::is_title("three mcs", "Three MC's And One DJ"));
 }

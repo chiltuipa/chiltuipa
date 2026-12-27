@@ -37,7 +37,10 @@ pub(crate) struct Inbox {
 
 impl Inbox {
     pub fn new(cap: usize) -> Inbox {
-        Inbox { used: AtomicUsize::new(0), cap }
+        Inbox {
+            used: AtomicUsize::new(0),
+            cap,
+        }
     }
 
     /// Takes room for `n` bytes, waiting up to `within` for the loop to free some. An empty inbox always has room for one frame.
@@ -46,7 +49,10 @@ impl Inbox {
         loop {
             let used = self.used.load(Ordering::Acquire);
             if (used == 0 || used.saturating_add(n) <= self.cap)
-                && self.used.compare_exchange(used, used + n, Ordering::AcqRel, Ordering::Acquire).is_ok()
+                && self
+                    .used
+                    .compare_exchange(used, used + n, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
             {
                 return true;
             }
@@ -83,7 +89,9 @@ pub(crate) enum Event {
     /// The client, the message and the bytes it took (given back to the inbox when the loop takes it).
     Frame(u64, Box<Message>, usize),
     Gone(u64, Gone),
-    Stop { save: bool },
+    Stop {
+        save: bool,
+    },
 }
 
 /// A token bucket: `per_second` commands a second, and a burst of as many. Whole numbers only
@@ -98,14 +106,22 @@ pub struct RateLimit {
 impl RateLimit {
     pub fn new(per_second: u32, now: Instant) -> RateLimit {
         let per_second = u64::from(per_second);
-        RateLimit { per_second, milli_tokens: per_second * 1000, last: now }
+        RateLimit {
+            per_second,
+            milli_tokens: per_second * 1000,
+            last: now,
+        }
     }
 
     /// Whether one more command is allowed at `now`.
     pub fn allow(&mut self, now: Instant) -> bool {
-        let ms = u64::try_from(now.saturating_duration_since(self.last).as_millis()).unwrap_or(u64::MAX);
+        let ms =
+            u64::try_from(now.saturating_duration_since(self.last).as_millis()).unwrap_or(u64::MAX);
         self.last = self.last.max(now);
-        self.milli_tokens = self.milli_tokens.saturating_add(ms.saturating_mul(self.per_second)).min(self.per_second * 1000);
+        self.milli_tokens = self
+            .milli_tokens
+            .saturating_add(ms.saturating_mul(self.per_second))
+            .min(self.per_second * 1000);
         if self.milli_tokens >= 1000 {
             self.milli_tokens -= 1000;
             true
@@ -119,7 +135,10 @@ impl RateLimit {
 pub(crate) enum Phase {
     /// Connected, `Hello` not answered yet.
     Pending,
-    Welcomed { writer: ClientWriter, subscribed: bool },
+    Welcomed {
+        writer: ClientWriter,
+        subscribed: bool,
+    },
 }
 
 pub(crate) struct Client {
@@ -141,7 +160,13 @@ impl Client {
     }
 
     pub fn subscribed(&self) -> bool {
-        matches!(self.phase, Phase::Welcomed { subscribed: true, .. })
+        matches!(
+            self.phase,
+            Phase::Welcomed {
+                subscribed: true,
+                ..
+            }
+        )
     }
 }
 
@@ -160,7 +185,12 @@ impl Clients {
 
     /// With room for `inbox` bytes of frames waiting for the loop.
     pub fn sized(max: usize, inbox: usize) -> Clients {
-        Clients { map: HashMap::new(), next_id: 1, max, inbox: Arc::new(Inbox::new(inbox)) }
+        Clients {
+            map: HashMap::new(),
+            next_id: 1,
+            max,
+            inbox: Arc::new(Inbox::new(inbox)),
+        }
     }
 
     /// The loop has taken a frame of `bytes` out of the queue.
@@ -176,7 +206,12 @@ impl Clients {
     /// Makes room for a connection that has not said `Hello`: true when there are fewer than [`MAX_PENDING`] of
     /// them, or when the one that has been silent longest (past [`PENDING_GRACE`]) was sent away.
     fn pending_room(&mut self) -> bool {
-        let pending: Vec<(u64, Instant)> = self.map.iter().filter(|(_, c)| matches!(c.phase, Phase::Pending)).map(|(id, c)| (*id, c.since)).collect();
+        let pending: Vec<(u64, Instant)> = self
+            .map
+            .iter()
+            .filter(|(_, c)| matches!(c.phase, Phase::Pending))
+            .map(|(id, c)| (*id, c.since))
+            .collect();
         if pending.len() < MAX_PENDING {
             return true;
         }
@@ -203,19 +238,37 @@ impl Clients {
 
     /// Takes a new connection in, or gives it back when the limit is reached. The reader thread
     /// is started; it ends by itself when the connection is closed.
-    pub fn add(&mut self, stream: UnixStream, per_second: u32, hello_within: Duration, tx: SyncSender<Event>) -> Result<u64, UnixStream> {
+    pub fn add(
+        &mut self,
+        stream: UnixStream,
+        per_second: u32,
+        hello_within: Duration,
+        tx: SyncSender<Event>,
+    ) -> Result<u64, UnixStream> {
         if self.map.len() >= self.max || !self.pending_room() {
             return Err(stream);
         }
-        let Ok(read_half) = stream.try_clone() else { return Err(stream) };
+        let Ok(read_half) = stream.try_clone() else {
+            return Err(stream);
+        };
         let id = self.next_id;
         self.next_id += 1;
         let inbox = Arc::clone(&self.inbox);
-        let spawned = std::thread::Builder::new().name("player-reader".into()).spawn(move || read_loop(id, read_half, hello_within, &tx, &inbox));
+        let spawned = std::thread::Builder::new()
+            .name("player-reader".into())
+            .spawn(move || read_loop(id, read_half, hello_within, &tx, &inbox));
         if spawned.is_err() {
             return Err(stream);
         }
-        self.map.insert(id, Client { phase: Phase::Pending, stream, limit: RateLimit::new(per_second, Instant::now()), since: Instant::now() });
+        self.map.insert(
+            id,
+            Client {
+                phase: Phase::Pending,
+                stream,
+                limit: RateLimit::new(per_second, Instant::now()),
+                since: Instant::now(),
+            },
+        );
         Ok(id)
     }
 
@@ -264,7 +317,13 @@ impl std::io::Read for Until<'_> {
 }
 
 /// Reads frames and passes them on. The first must be `Hello` (or `Shutdown`, which ends the player from any version) and come within [`HELLO_TIMEOUT`] (or the host's own limit).
-fn read_loop(id: u64, stream: UnixStream, hello_within: Duration, tx: &SyncSender<Event>, inbox: &Inbox) {
+fn read_loop(
+    id: u64,
+    stream: UnixStream,
+    hello_within: Duration,
+    tx: &SyncSender<Event>,
+    inbox: &Inbox,
+) {
     let by = Instant::now() + hello_within;
     let mut greeted = false;
     let end = loop {
@@ -272,7 +331,12 @@ fn read_loop(id: u64, stream: UnixStream, hello_within: Duration, tx: &SyncSende
         if greeted {
             let _ = stream.set_read_timeout(None);
         }
-        let mut source = Until { stream: &stream, by: if greeted { None } else { Some(by) }, whole_within: greeted.then_some(hello_within), bytes: 0 };
+        let mut source = Until {
+            stream: &stream,
+            by: if greeted { None } else { Some(by) },
+            whole_within: greeted.then_some(hello_within),
+            bytes: 0,
+        };
         let read = read_frame(&mut source);
         let bytes = source.bytes;
         match read {
@@ -337,11 +401,17 @@ mod inbox_tests {
     fn the_inbox_gives_room_up_to_its_bytes_and_one_frame_when_empty() {
         let inbox = Inbox::new(10);
         assert!(inbox.reserve(6, Duration::ZERO));
-        assert!(!inbox.reserve(6, Duration::from_millis(20)), "past the cap, after waiting");
+        assert!(
+            !inbox.reserve(6, Duration::from_millis(20)),
+            "past the cap, after waiting"
+        );
         inbox.release(6);
         assert!(inbox.reserve(6, Duration::ZERO));
         inbox.release(6);
-        assert!(inbox.reserve(50, Duration::ZERO), "an empty inbox takes one frame, however big");
+        assert!(
+            inbox.reserve(50, Duration::ZERO),
+            "an empty inbox takes one frame, however big"
+        );
         assert_eq!(inbox.used(), 50);
     }
 
@@ -352,11 +422,28 @@ mod inbox_tests {
         let mut clients = Clients::sized(4, cap);
         let (tx, _rx) = sync_channel(1024);
         let (mine, theirs) = UnixStream::pair().unwrap();
-        clients.add(theirs, 200, Duration::from_secs(5), tx).unwrap();
+        clients
+            .add(theirs, 200, Duration::from_secs(5), tx)
+            .unwrap();
         let sender = std::thread::spawn(move || {
             let mut mine = mine;
-            let _ = write_frame(&mut mine, &Message::Hello { protocol: CURRENT, build: "t".into(), client: chilpa_remote::ClientKind::Window });
-            let big = Message::Command { req: 1, cmd: Cmd::Enqueue { tracks: (0..200).map(|i| format!("{i:04}{}", "x".repeat(4000))).collect(), at: chilpa_remote::At::Later } };
+            let _ = write_frame(
+                &mut mine,
+                &Message::Hello {
+                    protocol: CURRENT,
+                    build: "t".into(),
+                    client: chilpa_remote::ClientKind::Window,
+                },
+            );
+            let big = Message::Command {
+                req: 1,
+                cmd: Cmd::Enqueue {
+                    tracks: (0..200)
+                        .map(|i| format!("{i:04}{}", "x".repeat(4000)))
+                        .collect(),
+                    at: chilpa_remote::At::Later,
+                },
+            };
             for _ in 0..10 {
                 if write_frame(&mut mine, &big).is_err() {
                     break;
@@ -366,7 +453,10 @@ mod inbox_tests {
         std::thread::sleep(Duration::from_millis(1000));
         let used = clients.inbox_used();
         assert!(used > 0, "something was read");
-        assert!(used <= cap + 1024 * 1024, "{used} bytes wait, the cap is {cap}");
+        assert!(
+            used <= cap + 1024 * 1024,
+            "{used} bytes wait, the cap is {cap}"
+        );
         drop(clients);
         let _ = sender.join();
     }

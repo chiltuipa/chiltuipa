@@ -11,12 +11,17 @@ fn name(n: usize) -> String {
 #[test]
 #[ignore = "timing, by hand"]
 fn on_75000_songs() {
-    let credits: Vec<String> = (0..75_000).map(|n| format!("Artist {:04} & Friend {}", n / 10, n % 7)).collect();
+    let credits: Vec<String> = (0..75_000)
+        .map(|n| format!("Artist {:04} & Friend {}", n / 10, n % 7))
+        .collect();
     for count in [5usize, 500, 5_000] {
         let list: Names = (0..count).map(name).collect();
         let keys: Vec<String> = (0..count).map(|n| key(&name(n))).collect();
         let at = Instant::now();
-        let hits = credits.iter().filter(|credit| list.bans(credit, "Song", |_| Vec::new())).count();
+        let hits = credits
+            .iter()
+            .filter(|credit| list.bans(credit, "Song", |_| Vec::new()))
+            .count();
         let after = at.elapsed();
         let at = Instant::now();
         let mut old = 0;

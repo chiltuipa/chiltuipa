@@ -11,13 +11,21 @@ pub struct Area {
 
 impl Area {
     pub fn new(x: u16, y: u16, width: u16, height: u16) -> Area {
-        Area { x, y, width, height }
+        Area {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     pub fn contains(&self, x: u16, y: u16) -> bool {
         // Sums in u32: an area at the edge of the u16 range must not wrap.
         let (x, y) = (u32::from(x), u32::from(y));
-        x >= u32::from(self.x) && x < u32::from(self.x) + u32::from(self.width) && y >= u32::from(self.y) && y < u32::from(self.y) + u32::from(self.height)
+        x >= u32::from(self.x)
+            && x < u32::from(self.x) + u32::from(self.width)
+            && y >= u32::from(self.y)
+            && y < u32::from(self.y) + u32::from(self.height)
     }
 }
 
@@ -89,7 +97,11 @@ mod tests {
     fn map() -> Map {
         Map {
             tabs: vec![(Area::new(11, 0, 8, 1), 0), (Area::new(19, 0, 9, 1), 1)],
-            list: Some(List { area: Area::new(0, 1, 40, 10), first: 5, count: 12 }),
+            list: Some(List {
+                area: Area::new(0, 1, 40, 10),
+                first: 5,
+                count: 12,
+            }),
             progress: Some(Area::new(6, 20, 50, 1)),
         }
     }
@@ -118,16 +130,38 @@ mod tests {
 
     #[test]
     fn the_edge_of_the_range_does_not_wrap() {
-        let map = Map { list: Some(List { area: Area::new(65535, 65535, 5, 5), first: usize::MAX, count: usize::MAX }), ..Map::default() };
-        assert_eq!(map.hit(65535, 65535), None, "the sum of first and the line does not wrap");
+        let map = Map {
+            list: Some(List {
+                area: Area::new(65535, 65535, 5, 5),
+                first: usize::MAX,
+                count: usize::MAX,
+            }),
+            ..Map::default()
+        };
+        assert_eq!(
+            map.hit(65535, 65535),
+            None,
+            "the sum of first and the line does not wrap"
+        );
         assert!(Area::new(65535, 0, 9, 1).contains(65535, 0));
     }
 
     #[test]
     fn a_first_row_near_the_top_of_the_range_does_not_wrap_with_a_line_offset() {
-        let map = Map { list: Some(List { area: Area::new(0, 3, 10, 5), first: usize::MAX - 2, count: usize::MAX }), ..Map::default() };
+        let map = Map {
+            list: Some(List {
+                area: Area::new(0, 3, 10, 5),
+                first: usize::MAX - 2,
+                count: usize::MAX,
+            }),
+            ..Map::default()
+        };
         assert_eq!(map.hit(0, 3), Some(Target::Row(usize::MAX - 2)));
         assert_eq!(map.hit(0, 4), Some(Target::Row(usize::MAX - 1)));
-        assert_eq!(map.hit(0, 7), None, "the sum of first and the line does not wrap");
+        assert_eq!(
+            map.hit(0, 7),
+            None,
+            "the sum of first and the line does not wrap"
+        );
     }
 }

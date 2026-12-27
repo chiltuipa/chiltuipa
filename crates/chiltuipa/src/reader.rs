@@ -337,6 +337,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     // A step of the servers page, or a question about a folder, is not a row: what it waits for is said when it changes.
     let asked = app.servers_page.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).unwrap_or_default();
     let asked = app.folders.as_ref().filter(|_| app.page_over()).map(|page| page.question()).filter(|q| !q.is_empty()).unwrap_or(asked);
+    // The plugins page: its questions, text prompts, fields and empty tabs are not rows either.
+    let asked = app.plugins.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
     if !asked.is_empty() && asked != app.reader.asked {
         words.push(asked.clone());
     }

@@ -73,14 +73,20 @@ fn hits(lib: &[Track], list: &mut dyn FnMut(&Track) -> Vec<i64>) -> (f64, f64) {
     for seed in lib.iter().step_by(23) {
         let artist = |id: i64| id / 100;
         let list = list(seed);
-        others += list.iter().filter(|&&id| artist(id) != artist(seed.id)).count();
+        others += list
+            .iter()
+            .filter(|&&id| artist(id) != artist(seed.id))
+            .count();
         hit += list
             .iter()
             .filter(|&&id| scene(id) == scene(seed.id) && artist(id) != artist(seed.id))
             .count();
         places += LEN - 1;
     }
-    (hit as f64 / places as f64, hit as f64 / others.max(1) as f64)
+    (
+        hit as f64 / places as f64,
+        hit as f64 / others.max(1) as f64,
+    )
 }
 
 #[test]
@@ -123,7 +129,10 @@ fn clearly_better_than_the_same_genre_shuffled_and_than_chance() {
     let ((best, right), (again, right_again)) = (lists(0), lists(5));
     eprintln!("of the songs in the list: {right:.3}, again {right_again:.3}");
     // Where nothing exact is known the list ends early: places may stay empty, wrong songs may not come.
-    assert!(right >= RIGHT && right_again >= RIGHT, "{right:.3}, again {right_again:.3}");
+    assert!(
+        right >= RIGHT && right_again >= RIGHT,
+        "{right:.3}, again {right_again:.3}"
+    );
     eprintln!("chance {chance:.3}, same genre {genre:.3}, the list {best:.3}, again {again:.3}");
     assert!(
         best > 2.0 * genre && again > 2.0 * genre,

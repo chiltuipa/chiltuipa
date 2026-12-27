@@ -733,5 +733,46 @@ fn plugin_settings_form_masks_secrets_opens_url_and_handles_ssh_and_screen_reade
         !detail.contains("fixture-pass") && detail.contains("secret"),
         "unexpected reader detail: {detail}"
     );
+    let heard = said(&mut app);
+    assert!(
+        heard.contains("secret, 12 characters") && !heard.contains("fixture-pass"),
+        "the reader line does not say the secret field: {heard}"
+    );
     std::env::remove_var("SSH_CONNECTION");
+}
+
+/// What the screen reader says now: the lines of the place under the page.
+fn said(app: &mut App) -> String {
+    let page = settle(app, 100, 30);
+    let place = app.reader.place;
+    page.lines()
+        .skip(usize::from(place.y))
+        .take(usize::from(place.height))
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn a_screen_reader_hears_the_empty_tabs_and_the_zip_prompt() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    app.reader = Reader::new(Wanted::On);
+    app.gallery.renew(chiltuipa::art::Kind::Off);
+    open(&mut app);
+    said(&mut app);
+
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    let heard = said(&mut app);
+    assert!(
+        heard.contains("No plugin updates available"),
+        "an empty tab says nothing: {heard}"
+    );
+    press(&mut app, KeyCode::Tab);
+    said(&mut app);
+
+    press(&mut app, KeyCode::Char('z'));
+    let heard = said(&mut app);
+    assert!(heard.contains("Path to plugin ZIP file"), "{heard}");
 }

@@ -13,8 +13,14 @@ fn cut(text: &str) -> (String, Option<String>) {
         let bare = word.trim().trim_start_matches(['(', '[']);
         // The first word is the artist, whatever it says.
         if at > 0 && GUEST.iter().any(|g| g.eq_ignore_ascii_case(bare)) {
-            let guests = text[at + word.len()..].trim().trim_end_matches([')', ']']).trim();
-            return (text[..at].trim().to_string(), (!guests.is_empty()).then(|| guests.to_string()));
+            let guests = text[at + word.len()..]
+                .trim()
+                .trim_end_matches([')', ']'])
+                .trim();
+            return (
+                text[..at].trim().to_string(),
+                (!guests.is_empty()).then(|| guests.to_string()),
+            );
         }
         at += word.len();
     }
@@ -28,7 +34,11 @@ fn listed(text: &str) -> Vec<String> {
         for part in text.split([',', ';']) {
             names.push(part.trim().to_string());
             for joint in [" & ", " and "] {
-                names.extend(part.split(joint).skip(usize::from(!part.contains(joint))).map(|p| p.trim().to_string()));
+                names.extend(
+                    part.split(joint)
+                        .skip(usize::from(!part.contains(joint)))
+                        .map(|p| p.trim().to_string()),
+                );
             }
         }
     }
@@ -37,7 +47,11 @@ fn listed(text: &str) -> Vec<String> {
 
 /// Whether a text could state a guest.
 pub(crate) fn has_guest_word(text: &str) -> bool {
-    text.split_whitespace().skip(1).any(|word| GUEST.iter().any(|g| g.eq_ignore_ascii_case(word.trim_start_matches(['(', '[']))))
+    text.split_whitespace().skip(1).any(|word| {
+        GUEST
+            .iter()
+            .any(|g| g.eq_ignore_ascii_case(word.trim_start_matches(['(', '['])))
+    })
 }
 
 /// Every name the credit and the title state: the whole credit, its artist, the parts of it at a semicolon, the guests.

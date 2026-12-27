@@ -18,7 +18,11 @@ impl Model {
             .to_string();
         let count = chilpa_i18n::t_args("{} installed, {} on", &[&self.count().to_string(), &on]);
         let avail = self.snapshot.native_catalog.len() + self.snapshot.compatible_catalog.len();
-        let updates = self.update_rows().len();
+        let updates = self
+            .update_rows()
+            .iter()
+            .filter(|r| r.phase != "updated")
+            .count();
         let mut parts = vec![count];
         if self.automatic {
             parts.push(chilpa_i18n::t("Automatic updates are on, here too"));
@@ -118,6 +122,12 @@ impl Model {
 
     /// The question in `width` columns and `height` rows, when one is open and its permissions are known. Calling it is drawing it: it records how far the listener has read and since when.
     pub fn question(&mut self, width: usize, height: usize) -> Option<Question> {
+        let drawn = self.question_in(width, height);
+        self.shown = drawn.clone();
+        drawn
+    }
+
+    fn question_in(&mut self, width: usize, height: usize) -> Option<Question> {
         let (head, body, foot) = match &self.step {
             Step::Allow { id, name, version, permissions, update, network_only, .. } => {
                 let head = if *network_only {
@@ -231,6 +241,19 @@ impl Model {
     /// The list lines that fit in `height`, and the index of the cursor row among them.
     pub fn lines(&mut self, height: usize) -> (Vec<Line>, Option<usize>) {
         self.room = height;
+        let (all, at) = self.all_lines();
+        let (all, at) = self.one_row_each(all, at);
+        let start = at.map_or(0, |a| {
+            a.saturating_sub(height.saturating_sub(1))
+                .max(a.saturating_sub(height / 2))
+                .min(all.len().saturating_sub(height))
+        });
+        let end = (start + height).min(all.len());
+        (all[start..end].to_vec(), at.map(|a| a - start))
+    }
+
+    /// Every line of the page as it stands, before the window and the wrapping.
+    pub(crate) fn all_lines(&self) -> (Vec<Line>, Option<usize>) {
         let mut all = Vec::new();
         let mut at = None;
         match &self.step {
@@ -317,13 +340,46 @@ impl Model {
             }
             _ => {}
         }
-        let start = at.map_or(0, |a| {
-            a.saturating_sub(height.saturating_sub(1))
-                .max(a.saturating_sub(height / 2))
-                .min(all.len().saturating_sub(height))
-        });
-        let end = (start + height).min(all.len());
-        (all[start..end].to_vec(), at.map(|a| a - start))
+        (all, at)
+    }
+
+    /// Notes and status lines cut into the rows they take at the drawn width, so that the window, the cursor and the mouse count rows.
+    fn one_row_each(&self, all: Vec<Line>, at: Option<usize>) -> (Vec<Line>, Option<usize>) {
+        if self.width == 0 {
+            return (all, at);
+        }
+        let note = self.width.saturating_sub(6).max(8);
+        let status = self.width.saturating_sub(4).max(8);
+        let mut out = Vec::with_capacity(all.len());
+        let mut new_at = None;
+        for (n, line) in all.into_iter().enumerate() {
+            if at == Some(n) {
+                new_at = Some(out.len());
+            }
+            match line {
+                Line::Note(text) => out.extend(wrap(&text, note).into_iter().map(Line::Note)),
+                Line::Form(FormLine::Note(text)) => out.extend(
+                    wrap(&text, note)
+                        .into_iter()
+                        .map(|t| Line::Form(FormLine::Note(t))),
+                ),
+                Line::Form(FormLine::Status { label, text }) => {
+                    let all = if text.is_empty() {
+                        label
+                    } else {
+                        format!("{label}: {text}")
+                    };
+                    out.extend(wrap(&all, status).into_iter().map(|label| {
+                        Line::Form(FormLine::Status {
+                            label,
+                            text: String::new(),
+                        })
+                    }));
+                }
+                other => out.push(other),
+            }
+        }
+        (out, new_at)
     }
 
     fn tab_bar_line(&self) -> String {

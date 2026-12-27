@@ -126,17 +126,41 @@ pub const MAX_SLEEP_MINUTES: u32 = 24 * 60;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Change {
-    NowPlaying { item: Option<QueueItem> },
+    NowPlaying {
+        item: Option<QueueItem>,
+    },
     Transport(Transport),
-    Volume { volume: u16 },
-    Shuffle { on: bool },
-    Repeat { mode: RepeatMode },
-    QueueInsert { after: Option<u64>, items: Vec<QueueItem> },
-    QueueRemove { ids: Vec<u64> },
-    QueueMove { id: u64, after: Option<u64> },
-    QueueCurrent { id: Option<u64> },
-    LibraryChanged { rev: u64 },
-    Notice { code: String, #[serde(default)] args: Vec<String> },
+    Volume {
+        volume: u16,
+    },
+    Shuffle {
+        on: bool,
+    },
+    Repeat {
+        mode: RepeatMode,
+    },
+    QueueInsert {
+        after: Option<u64>,
+        items: Vec<QueueItem>,
+    },
+    QueueRemove {
+        ids: Vec<u64>,
+    },
+    QueueMove {
+        id: u64,
+        after: Option<u64>,
+    },
+    QueueCurrent {
+        id: Option<u64>,
+    },
+    LibraryChanged {
+        rev: u64,
+    },
+    Notice {
+        code: String,
+        #[serde(default)]
+        args: Vec<String>,
+    },
     Sound(Sound),
     /// A change of a newer minor version: skipped by the reader.
     #[serde(other)]
@@ -160,7 +184,9 @@ pub enum RepeatMode {
 pub enum At {
     Next,
     Later,
-    After { id: u64 },
+    After {
+        id: u64,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -171,8 +197,12 @@ pub enum At {
 pub enum What {
     Albums,
     Artists,
-    Tracks { album: String },
-    Search { text: String },
+    Tracks {
+        album: String,
+    },
+    Search {
+        text: String,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -190,8 +220,12 @@ pub enum Order {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "of", rename_all = "snake_case")]
 pub enum CoverOf {
-    Album { id: String },
-    Item { id: u64 },
+    Album {
+        id: String,
+    },
+    Item {
+        id: u64,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -205,41 +239,93 @@ pub enum Cmd {
     Pause,
     Toggle,
     Stop,
-    Next { from: u64 },
-    Previous { from: u64 },
-    Seek { item: u64, to_ms: u64 },
-    SeekBy { item: u64, by_ms: i64 },
-    SetVolume { volume: u16 },
-    SetOutput { id: String },
-    Shuffle { on: bool },
-    Repeat { mode: RepeatMode },
+    Next {
+        from: u64,
+    },
+    Previous {
+        from: u64,
+    },
+    Seek {
+        item: u64,
+        to_ms: u64,
+    },
+    SeekBy {
+        item: u64,
+        by_ms: i64,
+    },
+    SetVolume {
+        volume: u16,
+    },
+    SetOutput {
+        id: String,
+    },
+    Shuffle {
+        on: bool,
+    },
+    Repeat {
+        mode: RepeatMode,
+    },
     /// A track is a library id (a number), or `path:` and a path the player can read (an entry that
     /// is not in the library: a loose file or a server song). `path:` is honoured on the local Unix
     /// socket only; the path is at most 4096 bytes and has no NUL.
-    Enqueue { tracks: Vec<String>, at: At },
+    Enqueue {
+        tracks: Vec<String>,
+        at: At,
+    },
     /// Replaces the queue with these tracks (the same references as `Enqueue`) and starts the one at
     /// `start`, as one step. The same limits as `Enqueue`; `start` is an index into `tracks`.
-    PlayTracks { tracks: Vec<String>, start: u64 },
-    PlayFrom { id: u64 },
-    Remove { ids: Vec<u64> },
-    Move { id: u64, after: Option<u64> },
+    PlayTracks {
+        tracks: Vec<String>,
+        start: u64,
+    },
+    PlayFrom {
+        id: u64,
+    },
+    Remove {
+        ids: Vec<u64>,
+    },
+    Move {
+        id: u64,
+        after: Option<u64>,
+    },
     Clear,
-    Query { what: What, order: Order, offset: u64, limit: u32 },
-    Cover { of: CoverOf },
+    Query {
+        what: What,
+        order: Order,
+        offset: u64,
+        limit: u32,
+    },
+    Cover {
+        of: CoverOf,
+    },
     /// A loose file or folder from the window; honoured on the local Unix socket only.
-    AddLocal { path: String },
+    AddLocal {
+        path: String,
+    },
     /// Mute or unmute; the volume is kept.
-    Mute { on: bool },
+    Mute {
+        on: bool,
+    },
     /// Stop playing after this many minutes (0 cancels), at most [`MAX_SLEEP_MINUTES`].
-    Sleep { minutes: u32 },
+    Sleep {
+        minutes: u32,
+    },
     /// A setting of the player by its key, as `:set` knows it.
-    Set { key: String, value: String },
+    Set {
+        key: String,
+        value: String,
+    },
     /// Save the queue under a name.
-    SaveQueue { name: String },
+    SaveQueue {
+        name: String,
+    },
     /// Songs, records, playlists or stations of a service (a plugin) that a window found, for the player to play or queue. `act` is
     /// `play` (the first row starts, the rest follow it), `queue`, `next` or `later`; at most [`MAX_FOUND`] rows. The player takes
     /// each into its own catalogue and plays it as it would a hit of its own search. A player of 1.0 answers `unsupported`.
-    Found { act: String, rows: Vec<FoundCard> },
+    Found {
+        act: String,
+        rows: Vec<FoundCard>,
+    },
     /// A command of a newer minor version: answered with `unsupported`.
     #[serde(other)]
     Unknown,
@@ -289,7 +375,11 @@ pub enum Code {
 pub enum CmdResult {
     Ok,
     Stale,
-    Err { code: Code, #[serde(default)] args: Vec<String> },
+    Err {
+        code: Code,
+        #[serde(default)]
+        args: Vec<String>,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -308,7 +398,11 @@ pub struct Row {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Message {
     // The envelope (provisional, see the crate docs).
-    Hello { protocol: Version, build: String, client: ClientKind },
+    Hello {
+        protocol: Version,
+        build: String,
+        client: ClientKind,
+    },
     /// `library`: the version of Chilpa's library the player works with (a 1.x addition, only for information: a
     /// player without it is read as `None`, one that has none says nothing).
     Welcome {
@@ -318,16 +412,28 @@ pub enum Message {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         library: Option<u32>,
     },
-    Refused { reason: RefuseReason, player_protocol: Version, player_build: String },
-    Shutdown { save: bool },
+    Refused {
+        reason: RefuseReason,
+        player_protocol: Version,
+        player_build: String,
+    },
+    Shutdown {
+        save: bool,
+    },
     /// A window asks whether the command loop of the player is alive.
     /// `n` is the window's own count. Not activity: the quiet period runs on.
-    Ping { n: u64 },
+    Ping {
+        n: u64,
+    },
     /// The answer to `Ping` with the same `n`, written by the player's command loop in its order, never by a reader or writer
     /// thread: a loop that is stuck in the engine does not answer, though the sockets still live.
-    Pong { n: u64 },
+    Pong {
+        n: u64,
+    },
     // State.
-    Subscribe { topics: Vec<Topic> },
+    Subscribe {
+        topics: Vec<Topic>,
+    },
     SnapshotBegin {
         seq: u64,
         now_playing: Option<QueueItem>,
@@ -349,14 +455,36 @@ pub enum Message {
         #[serde(default)]
         sound: Sound,
     },
-    QueueChunk { items: Vec<QueueItem> },
+    QueueChunk {
+        items: Vec<QueueItem>,
+    },
     SnapshotEnd,
-    Change { seq: u64, change: Change },
+    Change {
+        seq: u64,
+        change: Change,
+    },
     // Commands and answers.
-    Command { req: u64, cmd: Cmd },
-    Done { req: u64, result: CmdResult },
-    Page { req: u64, offset: u64, total: u64, rows: Vec<Row> },
-    CoverChunk { req: u64, part: u32, of: u32, mime: String, data_b64: String },
+    Command {
+        req: u64,
+        cmd: Cmd,
+    },
+    Done {
+        req: u64,
+        result: CmdResult,
+    },
+    Page {
+        req: u64,
+        offset: u64,
+        total: u64,
+        rows: Vec<Row>,
+    },
+    CoverChunk {
+        req: u64,
+        part: u32,
+        of: u32,
+        mime: String,
+        data_b64: String,
+    },
     /// A message of a newer major or minor version: ignored, never an error by itself.
     #[serde(other)]
     Unknown,
@@ -367,7 +495,9 @@ impl Message {
     pub fn validate(&self) -> Result<()> {
         match self {
             Message::Subscribe { topics } if topics.len() > 16 => Err(Error::ListTooLong),
-            Message::SnapshotBegin { volume, transport, .. } => {
+            Message::SnapshotBegin {
+                volume, transport, ..
+            } => {
                 check_volume(*volume)?;
                 check_transport(transport)
             }
@@ -380,14 +510,19 @@ impl Message {
             },
             Message::Command { cmd, .. } => match cmd {
                 Cmd::SetVolume { volume } => check_volume(*volume),
-                Cmd::Query { limit, .. } if *limit == 0 || *limit > MAX_PAGE => Err(Error::Invalid("limit")),
+                Cmd::Query { limit, .. } if *limit == 0 || *limit > MAX_PAGE => {
+                    Err(Error::Invalid("limit"))
+                }
                 _ => Ok(()),
             },
-            Message::Done { result: CmdResult::Err { args, .. }, .. } if args.len() > MAX_ARGS => {
-                Err(Error::ListTooLong)
-            }
+            Message::Done {
+                result: CmdResult::Err { args, .. },
+                ..
+            } if args.len() > MAX_ARGS => Err(Error::ListTooLong),
             Message::Page { rows, .. } if rows.len() > MAX_PAGE as usize => Err(Error::ListTooLong),
-            Message::CoverChunk { part, of, data_b64, .. } => {
+            Message::CoverChunk {
+                part, of, data_b64, ..
+            } => {
                 if *of == 0 || *of > COVER_PIECES || part >= of {
                     return Err(Error::Invalid("cover part"));
                 }
@@ -395,7 +530,9 @@ impl Message {
                     return Err(Error::StringTooLong);
                 }
                 use base64::Engine;
-                let raw = base64::engine::general_purpose::STANDARD.decode(data_b64).map_err(|_| Error::Invalid("cover data"))?;
+                let raw = base64::engine::general_purpose::STANDARD
+                    .decode(data_b64)
+                    .map_err(|_| Error::Invalid("cover data"))?;
                 if raw.len() > COVER_PIECE {
                     return Err(Error::Invalid("cover piece"));
                 }
@@ -407,14 +544,24 @@ impl Message {
 }
 
 fn check_volume(v: u16) -> Result<()> {
-    if v > VOLUME_MAX { Err(Error::Invalid("volume")) } else { Ok(()) }
+    if v > VOLUME_MAX {
+        Err(Error::Invalid("volume"))
+    } else {
+        Ok(())
+    }
 }
 
 fn check_transport(t: &Transport) -> Result<()> {
-    if t.rate_milli == 0 || t.rate_milli > 4000 { Err(Error::Invalid("rate")) } else { Ok(()) }
+    if t.rate_milli == 0 || t.rate_milli > 4000 {
+        Err(Error::Invalid("rate"))
+    } else {
+        Ok(())
+    }
 }
 
 /// Cuts a queue into the chunks of a snapshot.
 pub fn queue_chunks(items: &[QueueItem]) -> impl Iterator<Item = Message> + '_ {
-    items.chunks(QUEUE_CHUNK).map(|c| Message::QueueChunk { items: c.to_vec() })
+    items
+        .chunks(QUEUE_CHUNK)
+        .map(|c| Message::QueueChunk { items: c.to_vec() })
 }

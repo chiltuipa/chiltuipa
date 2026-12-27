@@ -36,9 +36,15 @@ impl Version {
     /// The version two peers speak together: the lower minor of a shared major.
     pub fn negotiate(self, other: Version) -> Result<Version, Mismatch> {
         if self.major == other.major {
-            Ok(Version { major: self.major, minor: self.minor.min(other.minor) })
+            Ok(Version {
+                major: self.major,
+                minor: self.minor.min(other.minor),
+            })
         } else {
-            Err(Mismatch { ours: self, theirs: other })
+            Err(Mismatch {
+                ours: self,
+                theirs: other,
+            })
         }
     }
 }

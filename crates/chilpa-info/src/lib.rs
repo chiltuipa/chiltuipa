@@ -33,7 +33,9 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::NotAnObject => f.write_str(&chilpa_i18n::t("The answer about the track could not be read")),
+            Error::NotAnObject => f.write_str(&chilpa_i18n::t(
+                "The answer about the track could not be read",
+            )),
         }
     }
 }
@@ -78,15 +80,29 @@ fn text(v: &Value) -> String {
 }
 
 fn pairs(v: &Value) -> Vec<Row> {
-    v.as_array().into_iter().flatten()
+    v.as_array()
+        .into_iter()
+        .flatten()
         .map(|f| (text(&f["label"]), text(&f["value"])))
-        .filter(|(k, v)| !k.is_empty() && !v.is_empty()).collect()
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .collect()
 }
 
 fn roles(v: &Value) -> String {
     match v {
         Value::String(s) => s.trim().to_string(),
-        Value::Array(a) => a.iter().map(|r| if r.is_string() { text(r) } else { text(&r["name"]) }).filter(|r| !r.is_empty()).collect::<Vec<_>>().join(", "),
+        Value::Array(a) => a
+            .iter()
+            .map(|r| {
+                if r.is_string() {
+                    text(r)
+                } else {
+                    text(&r["name"])
+                }
+            })
+            .filter(|r| !r.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
         _ => String::new(),
     }
 }
@@ -98,13 +114,28 @@ pub fn parse(answer: &str) -> Result<Part> {
     if !v.is_object() {
         return Err(Error::NotAnObject);
     }
-    let credits = v["credits"].as_array().into_iter().flatten()
-        .map(|c| (text(&c["name"]), roles(&c["roles"]))).filter(|(n, _)| !n.is_empty()).collect();
-    let file = v["file"].as_object().map(|_| {
-        let note = text(&v["file"]["note"]);
-        let value = text(&v["file"]["value"]);
-        (text(&v["file"]["title"]), if note.is_empty() { value } else { format!("{note}: {value}") })
-    }).filter(|(k, v)| !k.is_empty() && !v.is_empty());
+    let credits = v["credits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| (text(&c["name"]), roles(&c["roles"])))
+        .filter(|(n, _)| !n.is_empty())
+        .collect();
+    let file = v["file"]
+        .as_object()
+        .map(|_| {
+            let note = text(&v["file"]["note"]);
+            let value = text(&v["file"]["value"]);
+            (
+                text(&v["file"]["title"]),
+                if note.is_empty() {
+                    value
+                } else {
+                    format!("{note}: {value}")
+                },
+            )
+        })
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty());
     Ok(Part {
         title: text(&v["heading"]["title"]),
         artist: text(&v["heading"]["artist"]),
@@ -162,8 +193,16 @@ fn section(rows: &mut Vec<Row>, what: String, body: Vec<Row>) {
 pub fn rows(track: &Part, album: &Part, path: &Path) -> Vec<Row> {
     let mut rows = Vec::new();
     let mut about: Vec<Row> = Vec::new();
-    let said_album = if album.album.is_empty() { &track.album } else { &album.album };
-    for (what, said) in [(chilpa_i18n::t("Title"), &track.title), (chilpa_i18n::t("Artist"), &track.artist), (chilpa_i18n::t("Album"), said_album)] {
+    let said_album = if album.album.is_empty() {
+        &track.album
+    } else {
+        &album.album
+    };
+    for (what, said) in [
+        (chilpa_i18n::t("Title"), &track.title),
+        (chilpa_i18n::t("Artist"), &track.artist),
+        (chilpa_i18n::t("Album"), said_album),
+    ] {
         if !said.is_empty() {
             about.push((what, said.clone()));
         }
@@ -189,10 +228,20 @@ pub fn rows(track: &Part, album: &Part, path: &Path) -> Vec<Row> {
     let mut record = album.facts.clone();
     record.extend(album.quality.iter().cloned());
     section(&mut rows, chilpa_i18n::t("Album"), record);
-    section(&mut rows, chilpa_i18n::t("Album credits"), album.credits.clone());
+    section(
+        &mut rows,
+        chilpa_i18n::t("Album credits"),
+        album.credits.clone(),
+    );
     if !album.description.is_empty() {
         heading(&mut rows, chilpa_i18n::t("About the album"));
-        rows.extend(album.description.lines().take(MAX_LINES).map(|l| (" ".to_string(), l.to_string())));
+        rows.extend(
+            album
+                .description
+                .lines()
+                .take(MAX_LINES)
+                .map(|l| (" ".to_string(), l.to_string())),
+        );
     }
     let mut origin: Vec<Row> = Vec::new();
     for part in [track, album] {
@@ -205,9 +254,15 @@ pub fn rows(track: &Part, album: &Part, path: &Path) -> Vec<Row> {
     }
     section(&mut rows, chilpa_i18n::t("Where it comes from"), origin);
     if track.loading || album.loading {
-        rows.push((" ".into(), chilpa_i18n::t("Fetching more about it from the internet…")));
+        rows.push((
+            " ".into(),
+            chilpa_i18n::t("Fetching more about it from the internet…"),
+        ));
     } else if track.failed || album.failed {
-        rows.push((" ".into(), chilpa_i18n::t("More about it could not be fetched; this is what is on disk")));
+        rows.push((
+            " ".into(),
+            chilpa_i18n::t("More about it could not be fetched; this is what is on disk"),
+        ));
     }
     if rows.is_empty() {
         rows.push((" ".into(), chilpa_i18n::t("Nothing is known about it")));

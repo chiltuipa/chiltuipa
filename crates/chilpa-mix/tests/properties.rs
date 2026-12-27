@@ -1,5 +1,5 @@
 //! Properties on generated libraries full of ties and copies.
-use chilpa_mix::{Alike, mix, Context, Kind, Options, Playlist, Track, MAX_LEN};
+use chilpa_mix::{mix, Alike, Context, Kind, Options, Playlist, Track, MAX_LEN};
 use proptest::prelude::*;
 use std::collections::HashSet;
 
@@ -64,7 +64,11 @@ fn opts() -> impl Strategy<Value = Options> {
                 min_score,
                 skip: vec![3, 4],
                 draw: (variation % 2 == 1).then_some(variation * 7),
-                recent: vec![chilpa_mix::Recent { id: 6, days: variation as u32, same_song: true }],
+                recent: vec![chilpa_mix::Recent {
+                    id: 6,
+                    days: variation as u32,
+                    same_song: true,
+                }],
                 fresh: variation as usize,
             },
         )

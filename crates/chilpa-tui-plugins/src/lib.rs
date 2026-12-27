@@ -142,6 +142,7 @@ pub fn draw(
         frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
         return list;
     }
+    model.set_width(width);
     let (lines, at) = model.lines(usize::from(list.height));
     let mut rows: Vec<Text> = Vec::with_capacity(lines.len());
     let mut cursor_pos: Option<(u16, u16)> = None;
@@ -577,5 +578,43 @@ mod tests {
             screen.lines().any(|line| line.contains(url)),
             "sign-in URL must sit on one unwrapped line: {screen}"
         );
+    }
+
+    fn screen_of(term: &Terminal<TestBackend>, width: usize) -> Vec<String> {
+        term.backend()
+            .buffer()
+            .content()
+            .chunks(width)
+            .map(|row| row.iter().map(|c| c.symbol()).collect::<String>())
+            .collect()
+    }
+
+    #[test]
+    fn a_long_wrapped_note_above_the_field_keeps_the_field_and_cursor_on_screen() {
+        let snap =
+            chilpa_plugins::read(r#"{"installed":[{"id":"a","name":"A","version":"1"}]}"#).unwrap();
+        let mut model = Model::new(snap);
+        model.input(Input::Zip);
+        let mut term = Terminal::new(TestBackend::new(30, 6)).unwrap();
+        let looks = Looks {
+            accent: Style::new(),
+            dim: Style::new(),
+            chosen: Style::new(),
+        };
+        term.draw(|frame| {
+            draw(frame, frame.area(), &mut model, &looks, fit);
+        })
+        .unwrap();
+        let screen = screen_of(&term, 30);
+        let field = screen
+            .iter()
+            .position(|r| r.contains("ZIP file*"))
+            .unwrap_or_else(|| panic!("{}", screen.join("\n")));
+        let cursor = term.get_cursor_position().unwrap();
+        assert_eq!(usize::from(cursor.y), field, "{}", screen.join("\n"));
+        // The page and the mouse see the same rows the screen shows.
+        let (lines, at) = model.lines(5);
+        assert_eq!(lines.len(), 5);
+        assert_eq!(at, Some(field - 1));
     }
 }

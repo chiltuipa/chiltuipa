@@ -7,9 +7,21 @@ use common::{ids, quality};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
 
-const TITLES: [&str; 5] = ["Kind of Blue", "Abbey Road", "Greatest Hits", "The Wall", "Blue"];
+const TITLES: [&str; 5] = [
+    "Kind of Blue",
+    "Abbey Road",
+    "Greatest Hits",
+    "The Wall",
+    "Blue",
+];
 const ARTISTS: [&str; 4] = ["Miles Davis", "The Beatles", "Queen", "Pink Floyd"];
-const FORMATS: [&str; 5] = ["FLAC/16/44100", "FLAC/24/96000", "FLAC/24/192000", "DSD/-/2822400", "MP3"];
+const FORMATS: [&str; 5] = [
+    "FLAC/16/44100",
+    "FLAC/24/96000",
+    "FLAC/24/192000",
+    "DSD/-/2822400",
+    "MP3",
+];
 
 #[derive(Clone, Debug)]
 struct CopySpec {
@@ -40,17 +52,48 @@ fn spell_title(title: &str, spelling: usize) -> String {
 }
 
 fn copy_spec() -> impl Strategy<Value = CopySpec> {
-    (0..FORMATS.len(), 0..6usize, any::<bool>(), 3..9u8, any::<bool>())
-        .prop_map(|(format, spelling, album_artist_missing, tracks, two_discs)| CopySpec { format, spelling, album_artist_missing, tracks, two_discs })
+    (
+        0..FORMATS.len(),
+        0..6usize,
+        any::<bool>(),
+        3..9u8,
+        any::<bool>(),
+    )
+        .prop_map(
+            |(format, spelling, album_artist_missing, tracks, two_discs)| CopySpec {
+                format,
+                spelling,
+                album_artist_missing,
+                tracks,
+                two_discs,
+            },
+        )
 }
 
 /// Distinct (title, artist) pairs, each with one to three copies.
 fn library() -> impl Strategy<Value = Vec<AlbumSpec>> {
-    let pairs: Vec<(usize, usize)> = (0..TITLES.len()).flat_map(|t| (0..ARTISTS.len()).map(move |a| (t, a))).collect();
-    proptest::sample::subsequence(pairs, 1..8).prop_flat_map(|pairs| {
-        let n = pairs.len();
-        (Just(pairs), proptest::collection::vec(proptest::collection::vec(copy_spec(), 1..4), n))
-    }).prop_map(|(pairs, copies)| pairs.into_iter().zip(copies).map(|((title, artist), copies)| AlbumSpec { title, artist, copies }).collect())
+    let pairs: Vec<(usize, usize)> = (0..TITLES.len())
+        .flat_map(|t| (0..ARTISTS.len()).map(move |a| (t, a)))
+        .collect();
+    proptest::sample::subsequence(pairs, 1..8)
+        .prop_flat_map(|pairs| {
+            let n = pairs.len();
+            (
+                Just(pairs),
+                proptest::collection::vec(proptest::collection::vec(copy_spec(), 1..4), n),
+            )
+        })
+        .prop_map(|(pairs, copies)| {
+            pairs
+                .into_iter()
+                .zip(copies)
+                .map(|((title, artist), copies)| AlbumSpec {
+                    title,
+                    artist,
+                    copies,
+                })
+                .collect()
+        })
 }
 
 /// The rows, and which album (by index) each id truly belongs to, and the true copy.
@@ -60,14 +103,37 @@ fn rows(specs: &[AlbumSpec]) -> (Vec<Track>, BTreeMap<i64, (usize, usize)>) {
         for (c, copy) in album.copies.iter().enumerate() {
             for n in 1..=copy.tracks {
                 id += 1;
-                let disc: u8 = if copy.two_discs && n > copy.tracks / 2 { 2 } else { 1 };
-                let number = if copy.two_discs && disc == 2 { n - copy.tracks / 2 } else { n };
-                let folder = if copy.two_discs { format!("CD{disc}/") } else { String::new() };
+                let disc: u8 = if copy.two_discs && n > copy.tracks / 2 {
+                    2
+                } else {
+                    1
+                };
+                let number = if copy.two_discs && disc == 2 {
+                    n - copy.tracks / 2
+                } else {
+                    n
+                };
+                let folder = if copy.two_discs {
+                    format!("CD{disc}/")
+                } else {
+                    String::new()
+                };
                 let artist = ARTISTS[album.artist];
                 rows.push(Track {
-                    id, album: spell_title(TITLES[album.title], copy.spelling), album_artist: if copy.album_artist_missing { String::new() } else { artist.to_string() },
-                    artist: artist.to_string(), disc: if copy.two_discs { u16::from(disc) } else { 0 }, number: u16::from(number), title: format!("Song {n}"),
-                    path: format!("/m/{a}/{c}/{folder}{n}.x"), quality: quality(FORMATS[copy.format]), image: false,
+                    id,
+                    album: spell_title(TITLES[album.title], copy.spelling),
+                    album_artist: if copy.album_artist_missing {
+                        String::new()
+                    } else {
+                        artist.to_string()
+                    },
+                    artist: artist.to_string(),
+                    disc: if copy.two_discs { u16::from(disc) } else { 0 },
+                    number: u16::from(number),
+                    title: format!("Song {n}"),
+                    path: format!("/m/{a}/{c}/{folder}{n}.x"),
+                    quality: quality(FORMATS[copy.format]),
+                    image: false,
                 });
                 truth.insert(id, (a, c));
             }

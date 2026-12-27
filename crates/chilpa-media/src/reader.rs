@@ -15,17 +15,24 @@ const ORCA: &str = "org.gnome.Orca1.Service";
 
 /// Calls `found` once, when a screen reader is reported, now or later. `wanted` is asked before every
 /// question; false ends the thread.
-pub fn when_screen_reader(wanted: impl Fn() -> bool + Send + 'static, found: impl FnOnce() + Send + 'static) {
-    let _ = std::thread::Builder::new().name("screen-reader".into()).spawn(move || {
-        // No session bus (a text console, ssh): nobody will ever report one.
-        let Ok(bus) = pollster::block_on(zbus::Connection::session()) else { return };
-        while wanted() {
-            if pollster::block_on(ask(&bus)).unwrap_or(false) {
-                return found();
+pub fn when_screen_reader(
+    wanted: impl Fn() -> bool + Send + 'static,
+    found: impl FnOnce() + Send + 'static,
+) {
+    let _ = std::thread::Builder::new()
+        .name("screen-reader".into())
+        .spawn(move || {
+            // No session bus (a text console, ssh): nobody will ever report one.
+            let Ok(bus) = pollster::block_on(zbus::Connection::session()) else {
+                return;
+            };
+            while wanted() {
+                if pollster::block_on(ask(&bus)).unwrap_or(false) {
+                    return found();
+                }
+                std::thread::sleep(AGAIN);
             }
-            std::thread::sleep(AGAIN);
-        }
-    });
+        });
 }
 
 async fn ask(bus: &zbus::Connection) -> zbus::Result<bool> {
@@ -40,7 +47,14 @@ async fn ask(bus: &zbus::Connection) -> zbus::Result<bool> {
         .cache_properties(zbus::proxy::CacheProperties::No)
         .build()
         .await?;
-    let answer: Option<OwnedValue> =
-        status.call_with_flags("Get", MethodFlags::NoAutoStart.into(), &("org.a11y.Status", "ScreenReaderEnabled")).await?;
-    Ok(answer.and_then(|value| bool::try_from(value).ok()).unwrap_or(false))
+    let answer: Option<OwnedValue> = status
+        .call_with_flags(
+            "Get",
+            MethodFlags::NoAutoStart.into(),
+            &("org.a11y.Status", "ScreenReaderEnabled"),
+        )
+        .await?;
+    Ok(answer
+        .and_then(|value| bool::try_from(value).ok())
+        .unwrap_or(false))
 }

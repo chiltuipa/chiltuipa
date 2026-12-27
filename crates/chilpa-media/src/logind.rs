@@ -42,7 +42,9 @@ pub struct Session {
 impl Session {
     /// Somebody can be there: not closing, and not one of the system's own.
     fn counts(&self) -> bool {
-        self.state != "closing" && !self.class.starts_with("manager") && !self.class.starts_with("background")
+        self.state != "closing"
+            && !self.class.starts_with("manager")
+            && !self.class.starts_with("background")
     }
 }
 
@@ -78,7 +80,12 @@ pub fn my_uid() -> Option<u32> {
     std::fs::metadata("/proc/self").ok().map(|m| m.uid())
 }
 
-async fn property(bus: &zbus::Connection, path: &str, interface: &str, name: &str) -> Result<OwnedValue, Unsure> {
+async fn property(
+    bus: &zbus::Connection,
+    path: &str,
+    interface: &str,
+    name: &str,
+) -> Result<OwnedValue, Unsure> {
     let props: zbus::Proxy<'_> = zbus::proxy::Builder::new(bus)
         .destination(DEST)?
         .path(path.to_owned())?
@@ -99,18 +106,33 @@ async fn look(bus: &zbus::Connection, uid: u32) -> Result<Presence, Unsure> {
         .await?;
     let user: zbus::zvariant::OwnedObjectPath = match manager.call("GetUser", &(uid,)).await {
         Ok(p) => p,
-        Err(zbus::Error::MethodError(name, _, _)) if name.as_str().ends_with("NoSuchUser") => return Err(Unsure::NoUser),
+        Err(zbus::Error::MethodError(name, _, _)) if name.as_str().ends_with("NoSuchUser") => {
+            return Err(Unsure::NoUser)
+        }
         Err(e) => return Err(e.into()),
     };
-    let linger: bool = property(bus, user.as_str(), USER, "Linger").await?.try_into().map_err(|_| Unsure::Failed)?;
+    let linger: bool = property(bus, user.as_str(), USER, "Linger")
+        .await?
+        .try_into()
+        .map_err(|_| Unsure::Failed)?;
     if linger {
         return Ok(Presence::Lingers);
     }
-    let listed: Vec<(String, zbus::zvariant::OwnedObjectPath)> = property(bus, user.as_str(), USER, "Sessions").await?.try_into().map_err(|_| Unsure::Failed)?;
+    let listed: Vec<(String, zbus::zvariant::OwnedObjectPath)> =
+        property(bus, user.as_str(), USER, "Sessions")
+            .await?
+            .try_into()
+            .map_err(|_| Unsure::Failed)?;
     let mut sessions = Vec::new();
     for (_, path) in listed {
-        let class: String = property(bus, path.as_str(), SESSION, "Class").await?.try_into().map_err(|_| Unsure::Failed)?;
-        let state: String = property(bus, path.as_str(), SESSION, "State").await?.try_into().map_err(|_| Unsure::Failed)?;
+        let class: String = property(bus, path.as_str(), SESSION, "Class")
+            .await?
+            .try_into()
+            .map_err(|_| Unsure::Failed)?;
+        let state: String = property(bus, path.as_str(), SESSION, "State")
+            .await?
+            .try_into()
+            .map_err(|_| Unsure::Failed)?;
         sessions.push(Session { class, state });
     }
     Ok(decide(false, &sessions))
@@ -119,47 +141,58 @@ async fn look(bus: &zbus::Connection, uid: u32) -> Result<Presence, Unsure> {
 /// One look at logind for this user; `None` when it cannot be said. Blocks for a moment at the most.
 pub fn presence(uid: u32) -> Option<Presence> {
     let (tx, rx) = mpsc::channel();
-    let _ = std::thread::Builder::new().name("login-look".into()).spawn(move || {
-        let said = pollster::block_on(async {
-            let bus = zbus::Connection::system().await.ok()?;
-            look(&bus, uid).await.ok()
+    let _ = std::thread::Builder::new()
+        .name("login-look".into())
+        .spawn(move || {
+            let said = pollster::block_on(async {
+                let bus = zbus::Connection::system().await.ok()?;
+                look(&bus, uid).await.ok()
+            });
+            let _ = tx.send(said);
         });
-        let _ = tx.send(said);
-    });
     rx.recv_timeout(Duration::from_secs(2)).ok().flatten()
 }
 
 /// True when this user's music ends with the login: logind answers and the user does not linger.
 pub fn ends_with_login() -> bool {
-    my_uid().and_then(presence).is_some_and(|p| p != Presence::Lingers)
+    my_uid()
+        .and_then(presence)
+        .is_some_and(|p| p != Presence::Lingers)
 }
 
 /// Looks every `every` (a thread of its own, the caller never waits) and calls `ended` once, when the user has
 /// no session left that counts and does not linger. `wanted` is asked before every look; false ends the thread.
 /// A look that failed is as if it had not been: the next one decides.
-pub fn when_login_ends(uid: u32, every: Duration, wanted: impl Fn() -> bool + Send + 'static, ended: impl FnOnce() + Send + 'static) {
-    let _ = std::thread::Builder::new().name("login-watch".into()).spawn(move || {
-        let mut bus: Option<zbus::Connection> = None;
-        // logind forgets a user that has no session and does not linger: that is "gone" only for a user it knew.
-        let mut known = false;
-        loop {
-            std::thread::sleep(every);
-            if !wanted() {
-                return;
+pub fn when_login_ends(
+    uid: u32,
+    every: Duration,
+    wanted: impl Fn() -> bool + Send + 'static,
+    ended: impl FnOnce() + Send + 'static,
+) {
+    let _ = std::thread::Builder::new()
+        .name("login-watch".into())
+        .spawn(move || {
+            let mut bus: Option<zbus::Connection> = None;
+            // logind forgets a user that has no session and does not linger: that is "gone" only for a user it knew.
+            let mut known = false;
+            loop {
+                std::thread::sleep(every);
+                if !wanted() {
+                    return;
+                }
+                if bus.is_none() {
+                    bus = pollster::block_on(zbus::Connection::system()).ok();
+                }
+                let Some(conn) = &bus else { continue };
+                match pollster::block_on(look(conn, uid)) {
+                    Ok(Presence::Gone) => return ended(),
+                    Ok(_) => known = true,
+                    Err(Unsure::NoUser) if known => return ended(),
+                    Err(Unsure::NoUser) => {}
+                    Err(Unsure::Failed) => bus = None,
+                }
             }
-            if bus.is_none() {
-                bus = pollster::block_on(zbus::Connection::system()).ok();
-            }
-            let Some(conn) = &bus else { continue };
-            match pollster::block_on(look(conn, uid)) {
-                Ok(Presence::Gone) => return ended(),
-                Ok(_) => known = true,
-                Err(Unsure::NoUser) if known => return ended(),
-                Err(Unsure::NoUser) => {}
-                Err(Unsure::Failed) => bus = None,
-            }
-        }
-    });
+        });
 }
 
 #[cfg(test)]
@@ -167,7 +200,10 @@ mod tests {
     use super::*;
 
     fn s(class: &str, state: &str) -> Session {
-        Session { class: class.into(), state: state.into() }
+        Session {
+            class: class.into(),
+            state: state.into(),
+        }
     }
 
     #[test]
@@ -181,8 +217,21 @@ mod tests {
     fn only_closing_or_system_sessions_are_nobody() {
         assert_eq!(decide(false, &[]), Presence::Gone);
         assert_eq!(decide(false, &[s("user", "closing")]), Presence::Gone);
-        assert_eq!(decide(false, &[s("manager", "active"), s("background", "online"), s("user", "closing")]), Presence::Gone);
-        assert_eq!(decide(false, &[s("user", "closing"), s("user", "active")]), Presence::Here);
+        assert_eq!(
+            decide(
+                false,
+                &[
+                    s("manager", "active"),
+                    s("background", "online"),
+                    s("user", "closing")
+                ]
+            ),
+            Presence::Gone
+        );
+        assert_eq!(
+            decide(false, &[s("user", "closing"), s("user", "active")]),
+            Presence::Here
+        );
     }
 
     #[test]
