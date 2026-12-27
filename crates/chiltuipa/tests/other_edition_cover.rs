@@ -20,9 +20,9 @@ impl Drop for TempFile {
 }
 
 fn png(name: &str, shade: u8) -> TempFile {
-    let path = std::env::temp_dir().join(format!("chiltuipa-edition-cover-{}-{name}.png", std::process::id()));
-    image::RgbImage::from_pixel(64, 64, image::Rgb([shade, 40, 90])).save(&path).unwrap();
-    TempFile(path)
+    let file = TempFile(std::env::temp_dir().join(format!("chiltuipa-edition-cover-{}-{name}.png", std::process::id())));
+    image::RgbImage::from_pixel(64, 64, image::Rgb([shade, 40, 90])).save(&file.0).unwrap();
+    file
 }
 
 /// The editions of Elephant, best first, as Chilpa groups them, and the window on the albums list with the cursor on it.

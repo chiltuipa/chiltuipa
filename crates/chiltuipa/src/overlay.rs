@@ -608,9 +608,7 @@ mod schema_tests {
 
     #[test]
     fn the_gate_stops_older_newer_and_unreadable_libraries_and_lets_the_right_one_through() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-gate-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("gate");
         let file = dir.join("library.db");
         for (version, expected) in [(57, Gate::TooOld(57)), (60, Gate::TooOld(60)), (SCHEMA_WE_NEED - 1, Gate::TooOld(SCHEMA_WE_NEED - 1)), (SCHEMA_WE_NEED + 1, Gate::TooNew(SCHEMA_WE_NEED + 1)), (SCHEMA_WE_NEED, Gate::Go)] {
             std::fs::write(&file, library_with(version)).unwrap();
@@ -620,14 +618,11 @@ mod schema_tests {
         assert_eq!(gate(&file), Gate::Unreadable, "an empty file fails closed");
         std::fs::write(&file, &library_with(SCHEMA_WE_NEED)[..50]).unwrap();
         assert_eq!(gate(&file), Gate::Unreadable, "a cut file fails closed");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_library_of_version_zero_is_new_not_old_and_a_refusal_changes_no_byte() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-gate0-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("gate0");
         let file = dir.join("library.db");
         std::fs::write(&file, library_with(0)).unwrap();
         assert_eq!(gate(&file), Gate::Go);
@@ -638,7 +633,6 @@ mod schema_tests {
         assert_eq!(gate(&file), Gate::TooNew(SCHEMA_WE_NEED + 1));
         let after: Vec<Vec<u8>> = ["library.db", "library.db-wal", "library.db-shm"].iter().map(|n| std::fs::read(dir.join(n)).unwrap()).collect();
         assert_eq!(before, after);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -656,9 +650,7 @@ mod schema_tests {
 
     #[test]
     fn the_number_is_read_from_the_file_and_from_a_committed_log_but_not_from_a_cut_one() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-schema-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("schema");
         let file = dir.join("library.db");
         std::fs::write(&file, library_with(57)).unwrap();
         assert_eq!(stored_schema(&file), Some(57));
@@ -668,14 +660,11 @@ mod schema_tests {
         assert_eq!(stored_schema(&file), Some(57), "a migration that was cut short does not count");
         std::fs::write(&file, b"not a library").unwrap();
         assert_eq!(stored_schema(&file), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_page_size_that_sqlite_does_not_allow_is_unreadable_and_never_a_panic() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-schema-{}-pagesize", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("schema-pagesize");
         let file = dir.join("library.db");
         for size in [0u16, 2, 63, 100, 511, 1000, 4097] {
             let mut head = library_with(57);
@@ -694,7 +683,6 @@ mod schema_tests {
         head[16..18].copy_from_slice(&1u16.to_be_bytes());
         std::fs::write(&file, &head).unwrap();
         assert_eq!(stored_schema(&file), Some(57));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 

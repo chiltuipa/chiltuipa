@@ -29,7 +29,7 @@ fn press(app: &mut App, keys: &str) {
 
 fn empty_profile() -> (std::sync::MutexGuard<'static, ()>, common::TempDir, App) {
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let root = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-test-{}-empty", std::process::id())));
+    let root = common::TempDir::new(common::base_temp().join(format!("chiltuipa-test-{}-empty", std::process::id())));
     for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("TMPDIR", "tmp"), ("TMP", "tmp"), ("TEMP", "tmp")] {
         std::env::set_var(name, root.join(folder));
         std::fs::create_dir_all(root.join(folder)).unwrap();
@@ -217,7 +217,7 @@ fn servers_ready(app: &mut App, step: &str) {
 
 #[test]
 fn an_empty_library_on_the_home_page_says_how_to_add_music() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     assert_eq!(app.tabs.current().screen, Screen::Home);
     let screen = settle(&mut app, 80, 24);
     assert!(screen.contains("No music yet"), "{screen}");
@@ -233,12 +233,11 @@ fn an_empty_library_on_the_home_page_says_how_to_add_music() {
         ('p', "Add a service or another plugin".into()),
         ('r', "Play a radio".into()),
     ]);
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn each_way_opens_its_page_and_comes_back() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     settle(&mut app, 80, 24);
     press(&mut app, "a");
     assert!(app.folders.is_some(), "a opens the folders page");
@@ -259,12 +258,11 @@ fn each_way_opens_its_page_and_comes_back() {
         press(&mut app, "\u{1b}");
         assert!(app.home_begin(), "Esc comes back from radio");
     }
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn enter_and_a_click_open_the_way_under_the_cursor() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     let screen = settle(&mut app, 80, 24);
     press(&mut app, "\n");
     assert!(app.folders.is_some(), "Enter on the first way opens the folders page\n{screen}");
@@ -274,12 +272,11 @@ fn enter_and_a_click_open_the_way_under_the_cursor() {
     let row = screen.lines().position(|line| line.contains("Connect a music server")).expect("the server way") as u16;
     click(&mut app, row);
     assert!(app.servers_page.is_some(), "one click on the server way opens the servers page");
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_sheet_or_a_search_does_not_take_the_letters_of_the_four_ways() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     settle(&mut app, 80, 24);
     press(&mut app, "?");
     assert!(app.sheet.is_some(), "the keys sheet opens");
@@ -290,21 +287,19 @@ fn a_sheet_or_a_search_does_not_take_the_letters_of_the_four_ways() {
     assert!(app.command.is_some(), "search is open");
     press(&mut app, "s");
     assert!(app.servers_page.is_none(), "s while a search is typed does not open the servers");
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn the_first_start_asks_nothing_and_shows_no_sign_in() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     let screen = settle(&mut app, 80, 24);
     assert!(app.command.is_none() && app.sheet.is_none() && !app.asks(), "{screen}");
     assert!(!screen.to_lowercase().contains("sign in") && !screen.to_lowercase().contains("password"), "{screen}");
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_screen_reader_gets_the_sentence_and_the_four_ways_without_emoji() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     settle(&mut app, 100, 36);
     app.reader = Reader::new(Wanted::On);
     let said = spoken(&mut app, 100, 36);
@@ -316,13 +311,12 @@ fn a_screen_reader_gets_the_sentence_and_the_four_ways_without_emoji() {
     press(&mut app, "j");
     let said = spoken(&mut app, 100, 36);
     assert!(said.contains("Connect a music server"), "{said}");
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_screen_reader_hears_all_four_ways_at_80_by_24_and_below_24_rows() {
     for (width, height) in [(80, 24), (80, 23)] {
-        let (_turn, root, mut app) = empty_profile();
+        let (_turn, _root, mut app) = empty_profile();
         settle(&mut app, width, height);
         app.reader = Reader::new(Wanted::On);
         let said = spoken(&mut app, width, height);
@@ -331,13 +325,12 @@ fn a_screen_reader_hears_all_four_ways_at_80_by_24_and_below_24_rows() {
             assert!(said.contains(word), "{width}x{height}: {word} missing from what is spoken:\n{said}");
         }
         assert!(!said.contains('…'), "{width}x{height}: the first look was cut:\n{said}");
-        let _ = std::fs::remove_dir_all(&root);
     }
 }
 
 #[test]
 fn v_on_the_first_start_page_does_not_change_the_saved_home_view() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     settle(&mut app, 80, 24);
     assert_eq!(app.config.home_view, chiltuipa::views::View::Shelves);
     press(&mut app, "v");
@@ -347,17 +340,15 @@ fn v_on_the_first_start_page_does_not_change_the_saved_home_view() {
     assert!(!own.contains("ui.home.view = lines"), "v on the four ways must not save the other view: {own}");
     press(&mut app, "v");
     assert_eq!(app.config.home_view, chiltuipa::views::View::Shelves);
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn with_a_screen_reader_a_second_home_tick_on_an_empty_library_is_quiet() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     app.reader = Reader::new(Wanted::On);
     settle(&mut app, 80, 24);
     let _ = app.home_tick();
     assert!(!app.home_tick(), "with a screen reader an empty home page still rebuilds when nothing is new");
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -385,7 +376,6 @@ fn a_scan_that_finds_no_music_puts_the_four_ways_back() {
     assert!(app.library_empty(), "{screen}");
     assert!(app.home_begin(), "the four ways come back after a scan that added nothing\n{screen}");
     assert!(screen.contains("Add a folder of music"), "{screen}");
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -403,7 +393,6 @@ fn as_soon_as_there_is_music_the_home_page_is_the_usual_one() {
     assert!(!app.library_empty(), "{screen}");
     assert!(!app.home_begin(), "{screen}");
     assert!(!screen.contains("Choose a way to begin"), "{screen}");
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -422,7 +411,6 @@ fn from_an_empty_profile_a_folder_plays_to_a_file() {
     settle(&mut app, 80, 24);
     press(&mut app, "\n");
     wait_capture(&mut app, &root);
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -470,7 +458,6 @@ fn from_an_empty_profile_a_music_server_plays_to_a_file() {
     settle(&mut app, 80, 24);
     press(&mut app, "\n");
     wait_capture(&mut app, &root);
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[cfg(target_os = "linux")] // a program as a plugin runs only on Linux: Chilpa's sandbox, and bash
@@ -483,7 +470,6 @@ fn from_an_empty_profile_a_plugin_plays_to_a_file() {
         let why = app.api.plugins().iter().find(|p| p.id == PLUGIN).map(|p| p.problem.clone()).unwrap_or_default();
         assert!(std::env::var_os("CI").is_none(), "the plugin sandbox is not available in CI: {why}");
         eprintln!("skipped: the plugin sandbox is not available here: {why}");
-        let _ = std::fs::remove_dir_all(&root);
         return;
     }
     settle(&mut app, 80, 24);
@@ -521,12 +507,11 @@ fn from_an_empty_profile_a_plugin_plays_to_a_file() {
     }
     press(&mut app, "\n");
     wait_capture(&mut app, &root);
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn from_an_empty_profile_radio_calls_the_command_behind_a_check() {
-    let (_turn, root, mut app) = empty_profile();
+    let (_turn, _root, mut app) = empty_profile();
     settle(&mut app, 80, 24);
     press(&mut app, "r");
     if app.home_begin() {
@@ -535,7 +520,6 @@ fn from_an_empty_profile_radio_calls_the_command_behind_a_check() {
         press(&mut app, "\u{1b}");
         assert!(app.home_begin(), "Esc comes back from radio");
     }
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
