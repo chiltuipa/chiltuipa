@@ -18,6 +18,17 @@ pub fn load_stations() -> Stations {
     stations_path().map(|path| Stations::load_from(&path)).unwrap_or_default()
 }
 
+/// The list as the file holds it now; `None` without a file.
+pub fn read_stations() -> Result<Option<Stations>> {
+    stations_path().map_or(Ok(None), |path| Stations::read_from(&path))
+}
+
+/// One change to the saved list, made to what the file holds now ([`Stations::change`]).
+pub fn change_stations<T>(stations: &mut Stations, change: impl FnOnce(&mut Stations) -> Result<T>) -> Result<T> {
+    let path = stations_path().ok_or(RadioError::SaveFailed)?;
+    stations.change(&path, change)
+}
+
 pub fn save_stations(stations: &Stations) -> Result<()> {
     let path = stations_path().ok_or(RadioError::SaveFailed)?;
     stations.save_to(&path)

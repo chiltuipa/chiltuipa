@@ -226,6 +226,25 @@ fn a_review_that_never_comes_is_given_up() {
 }
 
 #[test]
+fn a_first_install_that_takes_longer_than_30_seconds_still_asks_for_its_permissions() {
+    let mut p = page();
+    let long_ago = Instant::now() - Duration::from_secs(31);
+    p.step = Step::Installing("c.three".into(), long_ago);
+    let mut busy = read(DOC).unwrap();
+    busy.busy = true;
+    p.update(busy);
+    assert!(!p.tick(), "Chilpa is still at work");
+    p.update(review_of("c.three", vec!["use the network".into()]));
+    assert!(p.asking(), "the question about its permissions opens");
+
+    // Without any work in Chilpa it is still given up.
+    let mut p = page();
+    p.step = Step::Installing("c.three".into(), long_ago);
+    assert!(p.tick());
+    assert_eq!((p.asking(), p.notice.as_str()), (false, "Chilpa did not answer."));
+}
+
+#[test]
 fn a_plugin_that_fails_to_turn_on_shows_the_error_and_no_success() {
     let mut p = page();
     ask_to_enable(&mut p, vec![]);

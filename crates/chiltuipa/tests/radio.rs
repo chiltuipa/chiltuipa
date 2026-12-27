@@ -487,6 +487,58 @@ fn a_huge_stations_file_is_not_read_in() {
     assert!(radio::load_stations().items.is_empty());
 }
 
+#[test]
+fn a_broken_stations_file_is_said_and_never_written_over() {
+    let _turn = turn();
+    let path = radio::stations_path().unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let broken = r#"{"stations":[{"url":"https://a.example/live"}"#;
+    std::fs::write(&path, broken).unwrap();
+    let mut app = app(false, false);
+    app.open_radio();
+    let screen = settle(&mut app, 100, 24);
+    assert!(screen.contains("The saved stations file cannot be read."), "{screen}");
+    key(&mut app, KeyCode::Char('A'));
+    typed(&mut app, "https://b.example/live");
+    key(&mut app, KeyCode::Enter);
+    assert!(app.radio_page.as_ref().unwrap().notice.contains("nothing is saved"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn what_another_window_saved_stays_when_this_one_adds_renames_moves_and_removes() {
+    let _turn = turn();
+    let station = |n: &str| Station::new(n, &format!("https://{n}.example/live"), "", "").unwrap();
+    let mut app = app(false, false);
+    app.open_radio();
+    key(&mut app, KeyCode::Char('A'));
+    typed(&mut app, "https://one.example/live");
+    key(&mut app, KeyCode::Enter);
+
+    // The other window: puts its station first.
+    let mut other = radio::load_stations();
+    radio::change_stations(&mut other, |s| s.add(station("two")).map(|_| s.move_item(0, 1))).unwrap();
+
+    // This window still shows only its own; the new name goes to that one, not to what stands in its place now.
+    key(&mut app, KeyCode::Char('e'));
+    typed(&mut app, "Mine");
+    key(&mut app, KeyCode::Enter);
+    let saved = radio::load_stations();
+    let shown: Vec<_> = saved.items.iter().map(|s| (s.name.as_str(), s.url.as_str())).collect();
+    assert_eq!(shown, [("two", "https://two.example/live"), ("Mine", "https://one.example/live")]);
+    assert_eq!((app.stations.clone(), app.radio_page.as_ref().unwrap().cursor), (saved, 1));
+
+    radio::change_stations(&mut other, |s| s.add(station("three"))).unwrap();
+    key(&mut app, KeyCode::Char('K'));
+    let urls = || radio::load_stations().items.iter().map(|s| s.url.clone()).collect::<Vec<_>>();
+    assert_eq!(urls(), ["https://one.example/live", "https://two.example/live", "https://three.example/live"]);
+    key(&mut app, KeyCode::Char('d'));
+    settle(&mut app, 90, 24);
+    key(&mut app, KeyCode::Char('y'));
+    assert_eq!(urls(), ["https://two.example/live", "https://three.example/live"]);
+}
+
 fn spawn_http_loop(reply: Vec<u8>) -> (String, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();

@@ -86,6 +86,8 @@ pub enum RadioError {
     EmptyQuery,
     SearchFailed,
     SaveFailed,
+    /// The saved stations file is there but cannot be read; nothing is written over it.
+    ListUnreadable,
     ListFull,
 }
 
@@ -116,6 +118,7 @@ impl fmt::Display for RadioError {
             RadioError::EmptyQuery => chilpa_i18n::t("Enter a station name, country or kind to search."),
             RadioError::SearchFailed => chilpa_i18n::t("The radio directory could not be reached."),
             RadioError::SaveFailed => chilpa_i18n::t("The saved stations file could not be written."),
+            RadioError::ListUnreadable => chilpa_i18n::t("The saved stations file cannot be read. It is left as it is, and nothing is saved."),
             RadioError::ListFull => chilpa_i18n::t("The saved stations list is full."),
         };
         f.write_str(&text)
@@ -178,24 +181,50 @@ impl Stations {
         Self::path().map(|path| Self::load_from(&path)).unwrap_or_default()
     }
 
-    /// The list in the file at `path`; empty when there is none or it is over [`MAX_STATIONS_BYTES`].
+    /// The list in the file at `path`; empty when there is none or it cannot be read.
     pub fn load_from(path: &std::path::Path) -> Stations {
+        Self::read_from(path).ok().flatten().unwrap_or_default()
+    }
+
+    /// The list in the file at `path`, or `None` when there is no file. A file that cannot be read, is no list of
+    /// stations or is over [`MAX_STATIONS_BYTES`] is [`RadioError::ListUnreadable`], never an empty list.
+    pub fn read_from(path: &std::path::Path) -> Result<Option<Stations>> {
         use std::io::Read;
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(RadioError::ListUnreadable),
+        };
         let mut text = String::new();
-        let read = std::fs::File::open(path).and_then(|file| file.take(MAX_STATIONS_BYTES + 1).read_to_string(&mut text));
-        match read {
-            Ok(n) if n as u64 <= MAX_STATIONS_BYTES => Self::parse(&text),
-            _ => Stations::default(),
+        match file.take(MAX_STATIONS_BYTES + 1).read_to_string(&mut text) {
+            Ok(n) if n as u64 <= MAX_STATIONS_BYTES => Self::try_parse(&text).map(Some).ok_or(RadioError::ListUnreadable),
+            _ => Err(RadioError::ListUnreadable),
         }
     }
 
+    /// Makes one change to the list as the file holds it now, so what another window saved stays, and saves it.
+    /// Without a file the change is made to `self`. A file that cannot be read is not written over. On an error `self` is unchanged.
+    pub fn change<T>(&mut self, path: &std::path::Path, change: impl FnOnce(&mut Stations) -> Result<T>) -> Result<T> {
+        let mut list = Self::read_from(path)?.unwrap_or_else(|| self.clone());
+        let done = change(&mut list)?;
+        list.save_to(path)?;
+        *self = list;
+        Ok(done)
+    }
+
+    /// Where the station with this address stands.
+    pub fn position(&self, url: &str) -> Option<usize> {
+        self.items.iter().position(|s| s.url == url)
+    }
+
     pub fn parse(text: &str) -> Stations {
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
-            return Stations::default();
-        };
-        let Some(list) = value.get("stations").and_then(serde_json::Value::as_array) else {
-            return Stations::default();
-        };
+        Self::try_parse(text).unwrap_or_default()
+    }
+
+    /// `None` when the text is no list of stations; a single entry that is not valid is left out.
+    fn try_parse(text: &str) -> Option<Stations> {
+        let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
+        let list = value.get("stations").and_then(serde_json::Value::as_array)?;
         let mut items = Vec::new();
         for entry in list {
             if items.len() >= MAX_STATIONS {
@@ -211,7 +240,7 @@ impl Stations {
                 items.push(station);
             }
         }
-        Stations { items }
+        Some(Stations { items })
     }
 
     pub fn to_json(&self) -> String {
@@ -1070,6 +1099,29 @@ mod tests {
         assert_eq!(parsed, s);
         let messy = r#"{"version":1,"stations":[{"name":"Ok","url":"https://ok.example/a"},{"name":"Bad","url":"https://u:p@bad/a"},{"name":"Local","url":"file:///x"}]}"#;
         assert_eq!(Stations::parse(messy).items.len(), 1);
+    }
+
+    #[test]
+    fn a_change_keeps_what_another_window_saved_and_never_writes_over_a_file_it_cannot_read() {
+        let folder = std::env::temp_dir().join(format!("chilpa-radio-change-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let path = folder.join("stations.json");
+        let station = |n: &str| Station::new(n, &format!("https://{n}.example/live"), "", "").unwrap();
+        let (mut one, mut two) = (Stations::default(), Stations::default());
+        assert_eq!(Stations::read_from(&path), Ok(None));
+        assert_eq!(one.change(&path, |s| s.add(station("a"))), Ok(true));
+        assert_eq!(two.change(&path, |s| s.add(station("b"))), Ok(true));
+        assert_eq!(one.change(&path, |s| s.add(station("c"))), Ok(true));
+        let names = |s: &Stations| s.items.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&Stations::load_from(&path)), ["a", "b", "c"]);
+        assert_eq!(names(&one), ["a", "b", "c"]);
+        for broken in ["", "{\"stations\": [", "[]", "{\"stations\": 1}"] {
+            std::fs::write(&path, broken).unwrap();
+            assert_eq!(one.change(&path, |s| s.add(station("d"))), Err(RadioError::ListUnreadable), "{broken}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
+            assert_eq!(names(&one), ["a", "b", "c"], "nothing changed in the window either");
+        }
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

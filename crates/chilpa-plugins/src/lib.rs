@@ -903,7 +903,8 @@ impl Model {
                 self.notice = chilpa_i18n::t("Chilpa did not answer. The plugin stays off.");
                 true
             }
-            Step::Installing(_, since) if since.elapsed() > Duration::from_secs(30) => {
+            // While Chilpa is still at work the install goes on: its question about permissions must find this step.
+            Step::Installing(_, since) if !self.snapshot.busy && since.elapsed() > Duration::from_secs(30) => {
                 self.step = Step::List;
                 self.notice = chilpa_i18n::t("Chilpa did not answer.");
                 true

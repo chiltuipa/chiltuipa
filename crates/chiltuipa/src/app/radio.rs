@@ -146,7 +146,14 @@ impl App {
     /// Opens `:radio` (saved stations list).
     pub fn open_radio(&mut self) {
         self.close_pages();
-        self.radio_page = Some(RadioPage::default());
+        let mut page = RadioPage::default();
+        // Another window may have saved a station since this one read the list.
+        match crate::radio::read_stations() {
+            Ok(Some(stations)) => self.stations = stations,
+            Ok(None) => {}
+            Err(err) => page.notice = err.to_string(),
+        }
+        self.radio_page = Some(page);
     }
 
     /// Handles `:radio [ADDRESS | search ...]`.
@@ -296,8 +303,7 @@ impl App {
             (None, None) => return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press A to add one.")),
         };
         let name = station.display_name();
-        let added = self.stations.add(station).map_err(|e| e.to_string())?;
-        crate::radio::save_stations(&self.stations).map_err(|e| e.to_string())?;
+        let added = crate::radio::change_stations(&mut self.stations, |s| s.add(station)).map_err(|e| e.to_string())?;
         Ok(if added {
             chilpa_i18n::t_args("Saved station {}.", &[&name])
         } else {
@@ -409,17 +415,14 @@ impl App {
         let Some(page) = &mut self.radio_page else { return };
         match event.code {
             KeyCode::Char('y' | 'Y') => {
-                let idx = page.cursor;
-                if let Some(removed) = self.stations.remove(idx) {
-                    match crate::radio::save_stations(&self.stations) {
-                        Ok(()) => {
+                // By its address: its place may have changed in another window.
+                if let Some(removed) = self.stations.items.get(page.cursor).cloned() {
+                    match crate::radio::change_stations(&mut self.stations, |s| Ok(s.position(&removed.url).and_then(|at| s.remove(at)))) {
+                        Ok(_) => {
                             page.cursor = page.cursor.min(self.stations.items.len().saturating_sub(1));
                             page.notice = chilpa_i18n::t_args("Removed station {}.", &[&removed.display_name()]);
                         }
-                        Err(err) => {
-                            self.stations.items.insert(idx, removed);
-                            page.notice = err.to_string();
-                        }
+                        Err(err) => page.notice = err.to_string(),
                     }
                 }
                 page.mode = RadioMode::List;
@@ -441,13 +444,14 @@ impl App {
                 page.notice.clear();
             }
             KeyCode::Enter => {
-                let idx = page.cursor;
-                let prev = self.stations.items.get(idx).map(|s| (s.url.clone(), s.name.clone()));
-                if self.stations.rename(idx, &text) {
-                    match crate::radio::save_stations(&self.stations) {
-                        Ok(()) => {
-                            if let Some((url, old_name)) = prev {
-                                let new_name = self.stations.items.get(idx).map(|s| s.name.clone()).unwrap_or_default();
+                if let Some((url, old_name)) = self.stations.items.get(page.cursor).map(|s| (s.url.clone(), s.name.clone())) {
+                    // By its address: its place may have changed in another window.
+                    match crate::radio::change_stations(&mut self.stations, |s| Ok(s.position(&url).filter(|at| s.rename(*at, &text)))) {
+                        Ok(renamed) => {
+                            page.notice.clear();
+                            if let Some(at) = renamed {
+                                page.cursor = at;
+                                let new_name = self.stations.items[at].name.clone();
                                 if let Some(active) = &mut self.radio.active {
                                     if active.station.url == url {
                                         let old_shown = if old_name.is_empty() {
@@ -465,15 +469,10 @@ impl App {
                                         }
                                     }
                                 }
+                                page.notice = chilpa_i18n::t("Station name saved.");
                             }
-                            page.notice = chilpa_i18n::t("Station name saved.");
                         }
-                        Err(err) => {
-                            if let (Some((_, old_name)), Some(station)) = (prev, self.stations.items.get_mut(idx)) {
-                                station.name = old_name;
-                            }
-                            page.notice = err.to_string();
-                        }
+                        Err(err) => page.notice = err.to_string(),
                     }
                 }
                 page.mode = RadioMode::List;
@@ -495,7 +494,7 @@ impl App {
             }
             KeyCode::Enter => {
                 match Station::new("", &text, "", "") {
-                    Ok(station) => match self.stations.add(station).and_then(|added| crate::radio::save_stations(&self.stations).map(|()| added)) {
+                    Ok(station) => match crate::radio::change_stations(&mut self.stations, |s| s.add(station)) {
                         Ok(_) => {
                             page.cursor = self.stations.items.len().saturating_sub(1);
                             page.notice = chilpa_i18n::t("Station added.");
@@ -594,7 +593,7 @@ impl App {
                 });
                 if let Some(station) = station {
                     let name = station.display_name();
-                    let msg = match self.stations.add(station).and_then(|added| crate::radio::save_stations(&self.stations).map(|()| added)) {
+                    let msg = match crate::radio::change_stations(&mut self.stations, |s| s.add(station)) {
                         Ok(true) => chilpa_i18n::t_args("Saved station {}.", &[&name]),
                         Ok(false) => chilpa_i18n::t_args("Updated saved station {}.", &[&name]),
                         Err(err) => err.to_string(),
@@ -679,17 +678,21 @@ impl App {
         let Some(page) = &mut self.radio_page else { return };
         let from = page.cursor;
         let to = (from as isize + dir).clamp(0, self.stations.items.len().saturating_sub(1) as isize) as usize;
-        if from != to && self.stations.move_item(from, to) {
-            match crate::radio::save_stations(&self.stations) {
-                Ok(()) => {
-                    page.cursor = to;
-                    page.notice = chilpa_i18n::t("Station moved.");
-                }
-                Err(err) => {
-                    let _ = self.stations.move_item(to, from);
-                    page.notice = err.to_string();
-                }
+        let (Some(moved), Some(passed)) = (self.stations.items.get(from).map(|s| s.url.clone()), self.stations.items.get(to).map(|s| s.url.clone())) else { return };
+        if from == to {
+            return;
+        }
+        // By address: another window may have changed the places.
+        let done = crate::radio::change_stations(&mut self.stations, |s| {
+            Ok(s.position(&moved).zip(s.position(&passed)).filter(|(from, to)| s.move_item(*from, *to)))
+        });
+        match done {
+            Ok(Some((_, to))) => {
+                page.cursor = to;
+                page.notice = chilpa_i18n::t("Station moved.");
             }
+            Ok(None) => page.cursor = page.cursor.min(self.stations.items.len().saturating_sub(1)),
+            Err(err) => page.notice = err.to_string(),
         }
     }
 
