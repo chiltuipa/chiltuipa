@@ -122,7 +122,16 @@ pub fn help_for(linux: bool) -> String {
         None => format!("--{}", o.long),
     };
     let width = OPTIONS.iter().map(|o| left(o).len()).max().unwrap_or(0) + 2;
-    let mut text = format!("Chilpa in a terminal.\n\n{}\n\n  {WORDS}  {WORDS_HELP}\n", screen_reader_intro(linux));
+    let mut text = format!(
+        "Chilpa in a terminal.\n\n\
+         No music yet? Four ways to begin:\n\
+           a  add a folder of music          chiltuipa --add FOLDER\n\
+           s  connect a music server         :servers\n\
+           p  add a service or another plugin  :plugins\n\
+           r  play a radio                   :radio\n\n\
+         {}\n\n  {WORDS}  {WORDS_HELP}\n",
+        screen_reader_intro(linux)
+    );
     for o in OPTIONS {
         text.push_str(&format!("  {:width$}{}\n", left(o), option_help(o, linux)));
     }

@@ -18,7 +18,7 @@
 //! Invariants: no I/O; nothing changes between two keys but what the player or the library reports
 //! by itself; with the mode off nothing here runs and the look is the usual one.
 
-use crate::app::App;
+use crate::app::{App, Item, Rows};
 use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::backend::TestBackend;
@@ -242,6 +242,59 @@ pub fn lines(height: u16) -> u16 {
     }
 }
 
+/// The place for a sentence: the usual lines, or enough for the first-start heading and the four ways while they are on the home page.
+pub fn place_lines(app: &App, height: u16, width: u16) -> u16 {
+    let usual = lines(height);
+    if !app.home_begin() {
+        return usual;
+    }
+    let words = begin_sentence(app);
+    let wrap_width = usize::from(width.saturating_sub(2)).saturating_sub(4).max(1);
+    let needed = wrap(&words, wrap_width, 32).len() as u16;
+    let keyline = u16::from(app.config.keyline && height >= 14);
+    // Tabs, the player, the key line, the command line, and one row of the page.
+    let room = height.saturating_sub(1 + 4 + keyline + 1 + 1);
+    needed.max(usual).min(room.max(usual))
+}
+
+/// The first look at the four ways, as one sentence: the volume, the heading and each way.
+fn begin_sentence(app: &App) -> String {
+    let mut parts = vec![volume_said(app)];
+    if let Some(Rows::Mixed(items)) = app.pages.get(&app.tabs.visit()).map(|page| &page.rows) {
+        for item in items {
+            match item {
+                Item::Heading(text) => parts.push(text.clone()),
+                Item::Begin { key, label } => parts.push(format!("{key} {label}")),
+                _ => {}
+            }
+        }
+    }
+    join(&parts)
+}
+
+fn volume_said(app: &App) -> String {
+    if app.volume.locked {
+        app.api.t("Volume fixed")
+    } else if app.volume.muted {
+        app.api.t("Muted")
+    } else {
+        chilpa_i18n::t_args("Volume {} %", &[&app.volume.percent.to_string()])
+    }
+}
+
+/// Parts as one sentence: a full stop between them, unless a part already ends as a sentence.
+fn join(parts: &[String]) -> String {
+    let mut text = String::new();
+    let parts: Vec<String> = parts.iter().map(|part| clean(part)).collect();
+    for part in parts.iter().map(|part| part.trim()).filter(|part| !part.is_empty()) {
+        if !text.is_empty() {
+            text.push_str(if text.ends_with(['.', '!', '?', ':']) { " " } else { ". " });
+        }
+        text.push_str(part);
+    }
+    text
+}
+
 /// The page, without drawing characters, with what the last key did said under it.
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
@@ -337,6 +390,21 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     }
     app.reader.notice = notice;
     player(app, &mut words);
+    // The first look at an empty home page says the sentence and the four ways, not only the row under the cursor.
+    let began = app.home_begin() && app.reader.page.is_empty();
+    if began {
+        if let Some(Rows::Mixed(items)) = app.pages.get(&app.tabs.visit()).map(|page| &page.rows) {
+            for item in items {
+                match item {
+                    Item::Heading(text) => words.push(text.clone()),
+                    Item::Begin { key, label } => words.push(format!("{key} {label}")),
+                    _ => {}
+                }
+            }
+        }
+        // The first way is already in that sentence.
+        app.reader.waiting = false;
+    }
     // A step of the servers page, or a question about a folder, is not a row: what it waits for is said when it changes.
     let asked = app.servers_page.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).unwrap_or_default();
     let asked = app.folders.as_ref().filter(|_| app.page_over()).map(|page| page.question()).filter(|q| !q.is_empty()).unwrap_or(asked);
@@ -407,27 +475,12 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
         let route = app.tabs.routes()[app.tabs.active()].clone();
         words.push(app.tab_name(&route));
     }
-    // A part that ends as a sentence needs no full stop of ours.
-    let mut text = String::new();
-    let words: Vec<String> = words.iter().map(|part| clean(part)).collect();
-    for part in words.iter().map(|part| part.trim()).filter(|part| !part.is_empty()) {
-        if !text.is_empty() {
-            text.push_str(if text.ends_with(['.', '!', '?', ':']) { " " } else { ". " });
-        }
-        text.push_str(part);
-    }
-    text
+    join(&words)
 }
 
 /// Says what changed in the player. The first look names the volume.
 fn player(app: &mut App, words: &mut Vec<String>) {
-    let volume = if app.volume.locked {
-        app.api.t("Volume fixed")
-    } else if app.volume.muted {
-        app.api.t("Muted")
-    } else {
-        chilpa_i18n::t_args("Volume {} %", &[&app.volume.percent.to_string()])
-    };
+    let volume = volume_said(app);
     let repeat = match app.repeat {
         chilpa_api::Repeat::Off => app.api.t("Repeat off"),
         chilpa_api::Repeat::All => app.api.t("Repeat all"),

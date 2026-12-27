@@ -86,7 +86,7 @@ impl App {
         if event.code == KeyCode::Esc && plain {
             return self.back_or_close();
         }
-        if !chord && (self.shelf_key(&event) || self.home_view_key(&event)) {
+        if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event)) {
             return;
         }
         let scope = if self.immersive { Scope::Immersive } else { Scope::Window };

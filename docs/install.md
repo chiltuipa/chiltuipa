@@ -2,6 +2,8 @@
 
 One line to copy for each system. The names are those of release 0.4.2; the newest is always on the [install page](https://chiltuipa.com/install/) (its checksums come from the release, and so do the file names). Fedora installs from COPR and macOS from Homebrew, both of which follow each release a little later. The Linux files are x86_64, the macOS file is for Apple silicon; all files are on the [releases page](https://github.com/chiltuipa/chiltuipa/releases/latest) with `SHA256SUMS`. The right column says what was tested; "not tested" means exactly that.
 
+After installing, four ways begin when there is no music yet: add a folder (`chiltuipa --add ~/Music`, then `chiltuipa`, or `a` on the first page), connect a music server (`s` or `:servers`), add a service or another plugin (`p` or `:plugins`), play a radio (`r` or `:radio`). Chilpa does not have to be installed.
+
 The commands that start with `curl` below download a file and need nothing else; check it with `sha256sum -c SHA256SUMS` in the same folder (after downloading `SHA256SUMS` too). Nothing here pipes a download into a shell.
 
 | System | What to run | Tested |

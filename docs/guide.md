@@ -9,24 +9,25 @@ How it was checked: every command below was run in a fresh Fedora 45 container w
 1. [Do I need Chilpa installed?](#do-i-need-chilpa-installed)
 2. [Update](#update)
 3. [Where is everything stored?](#where-is-everything-stored)
-4. [Add music](#add-music)
-5. [Scan again, remove a folder, network shares](#scan-again-remove-a-folder-network-shares)
-6. [Change a setting](#change-a-setting)
-7. [Useful settings](#useful-settings)
-8. [Choose the sound output](#choose-the-sound-output)
-9. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
-10. [Plugins](#plugins)
-11. [Music servers](#music-servers)
-12. [Keys](#keys)
-13. [The command line](#the-command-line)
-14. [Song Swarm](#song-swarm)
+4. [First start without music](#first-start-without-music)
+5. [Add music](#add-music)
+6. [Scan again, remove a folder, network shares](#scan-again-remove-a-folder-network-shares)
+7. [Change a setting](#change-a-setting)
+8. [Useful settings](#useful-settings)
+9. [Choose the sound output](#choose-the-sound-output)
+10. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
+11. [Plugins](#plugins)
+12. [Music servers](#music-servers)
+13. [Keys](#keys)
+14. [The command line](#the-command-line)
+15. [Song Swarm](#song-swarm)
     - [Play a kind of music without end](#play-a-kind-of-music-without-end)
-15. [Music in the background](#music-in-the-background)
-16. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
-17. [Problems](#problems)
-18. [Back up](#back-up)
-19. [Remove everything](#remove-everything)
-20. [With a screen reader](#with-a-screen-reader)
+16. [Music in the background](#music-in-the-background)
+17. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
+18. [Problems](#problems)
+19. [Back up](#back-up)
+20. [Remove everything](#remove-everything)
+21. [With a screen reader](#with-a-screen-reader)
 
 ## Do I need Chilpa installed?
 
@@ -88,6 +89,19 @@ Flatpak (`~` is your home folder, the profile is inside `~/.var/app/io.github.ch
 | Log | `~/.var/app/io.github.chiltuipa.Chiltuipa/.local/state/chiltuipa/chiltuipa.log` (`$XDG_STATE_HOME` of the Flatpak) |
 
 Passwords are not in these folders; see [music servers](#music-servers).
+
+## First start without music
+
+On a computer with no music, no server and no desktop Chilpa, the first page says there is no music yet and offers four ways. Each is one key and one click. Esc comes back. Nothing is asked, and nothing is signed in, until a way is chosen. `chiltuipa --help` names the four ways first.
+
+| Key | Way | Page |
+| --- | --- | --- |
+| `a` | Add a folder of music | the folders of the library (`T`, then `a`) |
+| `s` | Connect a music server | `:servers` |
+| `p` | Add a service or another plugin | `:plugins` |
+| `r` | Play a radio | `:radio` |
+
+As soon as there is music, the page is the home page as always.
 
 ## Add music
 
