@@ -51,6 +51,9 @@ validate() { # prints one line for each problem; returns 1 if there is one
         [ -n "$f" ] || continue
         name=${f##*/}
         shown=$(safe_name "$f")
+        if [ -L "$f" ]; then
+            echo "$shown: symbolic link is not allowed (must be a regular file)"; bad=1; continue
+        fi
         if [ ! -f "$f" ] || [[ $name != *.md ]]; then
             echo "$shown: not a .md fragment (must be <number>-<slug>.md)"; bad=1; continue
         fi
@@ -88,7 +91,7 @@ render() { # the grouped entries as Markdown, nothing if there are no fragments
 
 case $cmd in
     check)
-        if out=$(validate); then echo "changelog fragments: ok ($(list_count))"
+        if out=$(validate); then n=$(list_count); echo "changelog fragments: ok ($n)"
         else printf '%s\n' "$out" >&2; exit 1; fi ;;
     notes)
         out=$(validate) || { printf '%s\n' "$out" >&2; exit 1; }

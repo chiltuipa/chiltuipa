@@ -35,11 +35,11 @@ done
 failed=0
 bad() { echo "roadmap: $*"; failed=1; }
 lines() { grep -E '^- \[[ x]\] ' "$1" || true; }                # the checklist lines
-# Issue numbers written as "#n" or as bare "/issues/n" URLs.
+# Issue numbers written as "#n" or as bare URLs to this repository's issues.
 numbers() {
     {
         grep -oE '#[0-9]+' <<< "$1" | tr -d '#'
-        grep -oE '/issues/[0-9]+' <<< "$1" | sed 's|.*/||'
+        grep -oE 'https?://github\.com/chiltuipa/chiltuipa/issues/[0-9]+' <<< "$1" | sed 's|.*/||'
     } | sort -un || true
 }
 # Remove HTML comments (<!-- ... -->) and inline backtick code spans so a commented-out

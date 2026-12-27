@@ -15,7 +15,7 @@
 # tests CHANGED_FILES_FILE (one path per line, used instead of the API).
 # Output: lines "all=true|false", "crates=a b c" and, with --for, "run=true|false"
 # on $GITHUB_OUTPUT (stdout when unset); the reason goes to the log.
-# --for CRATE: run is true when CRATE is affected. --for all: run is true when any crate is.
+# --for CRATE: run is true when CRATE is affected (or not a workspace package). --for all: run is true when any crate is.
 set -uo pipefail
 for_crate=""
 [ "${1:-}" = "--for" ] && for_crate=${2:-}
@@ -71,6 +71,14 @@ while read -r name dir; do
     [[ -n "$dir" && "$dir" != /* ]] || emit true "" "a crate at the root: everything runs"
     dir2name[$dir]=$name
 done <<< "$dirs"
+
+if [ -n "$for_crate" ] && [ "$for_crate" != all ]; then
+    known=0
+    for name in "${dir2name[@]}"; do
+        [ "$name" = "$for_crate" ] && { known=1; break; }
+    done
+    [ "$known" = 1 ] || emit true "" "$for_crate is not a package of the workspace: everything runs"
+fi
 
 while IFS= read -r f; do
     [ -n "$f" ] || continue

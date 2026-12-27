@@ -42,6 +42,7 @@ expect "release: part of inside code span does not excuse open issue" 1 "ticked,
 expect "release: part of inside comment with no open issue passes" 0 "roadmap: ok" rel roadmap-partof-comment-ignored.md subjects-ok.txt
 expect "release: link target mismatch in part of fails" 1 "link target does not match #1" rel roadmap-partof-mismatch.md subjects-ok.txt
 expect "release: bare open issue URL on ticked line fails" 1 "ticked, but #47 is open" rel roadmap-partof-bare-url.md subjects-ok.txt
+expect "release: bare issue URL of another repo is ignored" 0 "roadmap: ok" rel roadmap-partof-other-repo-url.md subjects-ok.txt
 expect "release: an open line that says in review fails" 1 "waits for a release that is made" rel roadmap-open-review.md subjects-ok.txt
 expect "release: its twin without the words passes" 0 "roadmap: ok" rel roadmap-open-fixed.md subjects-ok.txt
 expect "release: ticked line without since" 1 'no "(since <version>)"' rel roadmap-no-since.md subjects-ok.txt

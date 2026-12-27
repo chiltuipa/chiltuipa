@@ -37,6 +37,8 @@ check "root tests/* runs everything"             pull_request chilpa-remote true
 check "rename between crates runs both"          pull_request chilpa-media true crates/chilpa-remote/src/a.rs crates/chilpa-media/src/a.rs
 check "rename from docs into crate runs crate"   pull_request chilpa-media true docs/old.md crates/chilpa-media/src/new.rs
 check "rename from docs into crate skips other"  pull_request chilpa-remote false docs/old.md crates/chilpa-media/src/new.rs
+check "unknown crate name runs"                  pull_request no-such-crate true crates/chilpa-media/src/lib.rs
+check "unknown crate name runs on docs only"     pull_request no-such-crate true docs/guide.md
 check "chain A->B->C: A runs A"                  pull_request chilpa-open true crates/chilpa-open/src/lib.rs
 check "chain A->B->C: A runs B"                  pull_request chilpa-radio true crates/chilpa-open/src/lib.rs
 check "chain A->B->C: A runs C"                  pull_request chilpa-tui-radio true crates/chilpa-open/src/lib.rs
@@ -46,4 +48,44 @@ check "nested md in a crate is a crate"  pull_request chilpa-remote true crates/
 check "push runs everything"             push chilpa-remote true docs/guide.md
 check "schedule runs everything"         schedule chilpa-remote true docs/guide.md
 check "empty file list runs everything"  pull_request chilpa-remote true ""
+
+# API rename path: gh --jq must read previous_filename as well as filename.
+mkdir -p "$work/bin"
+cat > "$work/bin/gh" <<'EOF'
+#!/bin/sh
+jq_expr=""
+while [ $# -gt 0 ]; do
+    if [ "$1" = "--jq" ]; then jq_expr=$2; shift 2; else shift; fi
+done
+printf '[{"filename":"docs/new.md","previous_filename":"crates/chilpa-media/src/old.rs"}]\n' | jq -r "$jq_expr"
+EOF
+chmod +x "$work/bin/gh"
+for pair in "chilpa-media:true" "chilpa-remote:false"; do
+    c=${pair%%:*}; want=${pair#*:}
+    : > "$work/out"
+    PATH="$work/bin:$PATH" EVENT_NAME=pull_request GITHUB_REPOSITORY=example/repo PR_NUMBER=1 GITHUB_OUTPUT=$work/out "$tool" --for "$c" > "$work/log" 2>&1
+    if grep -qx "run=$want" "$work/out"; then echo "ok:   API rename reads previous_filename ($c -> run=$want)"
+    else echo "FAIL: API rename ($c, wanted run=$want)"; cat "$work/out" "$work/log"; failures=$((failures + 1)); fi
+done
+
+# Nested workspace members: the longest matching directory prefix wins.
+cat > "$work/bin/cargo" <<'EOF'
+#!/bin/sh
+cat <<'JSON'
+{"workspace_root":"/w","packages":[
+  {"name":"outer","manifest_path":"/w/crates/outer/Cargo.toml","dependencies":[]},
+  {"name":"inner","manifest_path":"/w/crates/outer/inner/Cargo.toml","dependencies":[]},
+  {"name":"real-name","manifest_path":"/w/crates/wrong-dir/Cargo.toml","dependencies":[]}
+]}
+JSON
+EOF
+chmod +x "$work/bin/cargo"
+printf '%s\n' crates/outer/inner/src/lib.rs > "$work/files"
+for pair in "inner:true" "outer:false" "wrong-dir:true"; do
+    c=${pair%%:*}; want=${pair#*:}
+    : > "$work/out"
+    PATH="$work/bin:$PATH" EVENT_NAME=pull_request CHANGED_FILES_FILE=$work/files GITHUB_OUTPUT=$work/out "$tool" --for "$c" > "$work/log" 2>&1
+    if grep -qx "run=$want" "$work/out"; then echo "ok:   nested/renamed member ($c -> run=$want)"
+    else echo "FAIL: nested/renamed member ($c, wanted run=$want)"; cat "$work/out" "$work/log"; failures=$((failures + 1)); fi
+done
 [ "$failures" = 0 ] && echo "all passed" || { echo "$failures failed"; exit 1; }

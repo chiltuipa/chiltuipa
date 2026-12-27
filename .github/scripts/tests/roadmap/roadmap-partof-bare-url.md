@@ -2,4 +2,4 @@
 
 ## Now
 
-- [x] Bare URL https://example.invalid/issues/47 (since 0.1.0)
+- [x] Bare URL https://github.com/chiltuipa/chiltuipa/issues/47 (since 0.1.0)

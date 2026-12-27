@@ -41,6 +41,10 @@ fresh; printf 'no type line\ntext\n' > changelog/9-notype.md
 expect "check: a missing type line fails" 1 "first line" "$tool" check
 fresh; printf 'type: Added\nText.\n' > changelog/notes.txt
 expect "check: a non-.md file fails" 1 "not a .md fragment" "$tool" check
+fresh; printf 'type: Added\nText.\n' > "$work/linked.md"; ln -s "$work/linked.md" changelog/5-link.md
+expect "check: a symbolic link fails" 1 "symbolic link" "$tool" check
+fresh; ln -s "$work/does-not-exist.md" changelog/6-broken.md
+expect "check: a broken symbolic link fails" 1 "symbolic link" "$tool" check
 fresh; printf 'type: Added\nText.\n' > $'changelog/1-bad\n::error::forged.md'
 out=$("$tool" check 2>&1); got=$?
 if [ "$got" = 1 ] && ! grep -q '^::error::forged' <<< "$out"; then

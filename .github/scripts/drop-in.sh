@@ -33,20 +33,7 @@ list_crates() {
 }
 crate_dir() { echo "crates/$1"; }
 
-if [ "${1:-}" = "--list" ]; then
-    ours=$(list_crates)
-    # Every directory name must match a package name in cargo metadata; otherwise
-    # affected.sh --for <name> in drop-in.yml would silently skip that variant.
-    pkgs=$(cargo metadata --format-version 1 --no-deps --locked | jq -r '.packages[].name')
-    for c in $ours; do
-        printf '%s\n' "$pkgs" | grep -qxF -- "$c" || {
-            echo "drop-in: $c from crates/ does not match any package name in cargo metadata" >&2
-            exit 1
-        }
-    done
-    printf '%s\n' "$ours"
-    exit 0
-fi
+if [ "${1:-}" = "--list" ]; then list_crates; exit 0; fi
 only=${1:-}
 
 work=${WORK:-$(mktemp -d "${RUNNER_TEMP:-/tmp}/drop-in.XXXXXX")}
