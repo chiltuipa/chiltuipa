@@ -87,6 +87,16 @@ fn the_words_become_one_line_one_smart_playlist_and_music_that_plays() {
 }
 
 #[test]
+fn the_initial_theme_line_stays_while_the_first_song_starts_even_if_swarm_refills_empty() {
+    let _turn = turn_with(music);
+    let mut app = app(true, false);
+    press(&mut app, ":play hip hop christmas\n");
+    wait(&mut app, "it plays", |app| app.now.playing);
+    wait(&mut app, "the swarm refills", |app| app.swarm_draws() >= 2);
+    assert!(app.notice.starts_with("Hip-Hop + \"christmas\": 3 songs, then a Song Swarm from \""), "{}", app.notice);
+}
+
+#[test]
 fn every_spelling_of_a_genre_is_the_same_music() {
     let _turn = turn_with(music);
     let mut app = app(true, false);

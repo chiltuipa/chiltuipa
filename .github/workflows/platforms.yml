@@ -81,16 +81,16 @@ jobs:
             return 1
           }
           linux=false; arm=false; arm_packages=false; brew=false; package=false
-          has_word linux && linux=true || true
-          has_word arm && arm=true || true
-          has_word arm-packages && arm_packages=true || true
-          has_word brew && brew=true || true
-          has_word package && package=true || true
+          if has_word linux; then linux=true; fi
+          if has_word arm; then arm=true; fi
+          if has_word arm-packages; then arm_packages=true; fi
+          if has_word brew; then brew=true; fi
+          if has_word package; then package=true; fi
 
           want_mac=false; want_win=false; want_intel=false
-          has_word mac && want_mac=true || true
-          has_word win && want_win=true || true
-          has_word intel && want_intel=true || true
+          if has_word mac; then want_mac=true; fi
+          if has_word win; then want_win=true; fi
+          if has_word intel; then want_intel=true; fi
 
           entries=""
           add() {
@@ -102,9 +102,9 @@ jobs:
               want_win=true
             fi
           fi
-          [ "$want_mac" = true ] && add '{"name":"macos-arm64","os":"macos-15"}' || true
-          [ "$want_win" = true ] && add '{"name":"windows-x86_64","os":"windows-2025"}' || true
-          [ "$want_intel" = true ] && add '{"name":"macos-x86_64","os":"macos-15-intel"}' || true
+          if [ "$want_mac" = true ]; then add '{"name":"macos-arm64","os":"macos-15"}'; fi
+          if [ "$want_win" = true ]; then add '{"name":"windows-x86_64","os":"windows-2025"}'; fi
+          if [ "$want_intel" = true ]; then add '{"name":"macos-x86_64","os":"macos-15-intel"}'; fi
 
           if [ -n "$entries" ]; then
             build=true
@@ -375,7 +375,11 @@ jobs:
             echo 'C:\Program Files\NASM' >> "$GITHUB_PATH"
           else
             # Homebrew has no ready packages for Intel any more, and tmux would be compiled for half an hour.
-            brew install --quiet nasm $([ "$(uname -m)" = x86_64 ] || echo tmux)
+            if [ "$(uname -m)" = x86_64 ]; then
+              brew install --quiet nasm
+            else
+              brew install --quiet nasm tmux
+            fi
           fi
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal --component clippy --no-self-update && rustup default "$RUST_STABLE"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
@@ -426,7 +430,7 @@ jobs:
           export R=$RUNNER_TEMP/start TERM=xterm-256color CHILPA_DEV=1 CHILPA_CAPTURE_REALTIME=1
           cargo run --locked --example library "$R/music"
           export XDG_CONFIG_HOME=$R/config XDG_DATA_HOME=$R/data XDG_CACHE_HOME=$R/cache TMPDIR=$R
-          expect -c '
+          cat <<'EOF' > "$RUNNER_TEMP/start.exp"
             set timeout 60
             set stty_init "rows 24 columns 80"
             # A song given on the command line is opened without reading a library; Enter plays it.
@@ -437,13 +441,15 @@ jobs:
             sleep 3; send ":q\r"
             expect "\033\\\[?1049l" {} timeout { exit 5 }
             expect eof
-            exit [lindex [wait] 3]' > logs/start.log
+            exit [lindex [wait] 3]
+          EOF
+          expect -f "$RUNNER_TEMP/start.exp" > logs/start.log
           # The sound starts after a header of 44 bytes.
           dd if="$R/music/Anna Bell/Morning Field/1 Dew.wav" of="$R/a" bs=4 skip=11 count=88200
           dd if="$R/chilpa-capture.raw" of="$R/b" bs=4 count=88200
           cmp "$R/a" "$R/b" && echo "two seconds are the sound of the file, bit for bit"
           # --keep-playing says background play is unavailable and still opens the window.
-          expect -c '
+          cat <<'EOF' > "$RUNNER_TEMP/keep-playing.exp"
             set timeout 60
             set stty_init "rows 24 columns 80"
             spawn target/debug/chiltuipa --keep-playing --output file:capture --log $env(R)/log "$env(R)/music/Anna Bell/Morning Field/1 Dew.wav"
@@ -452,7 +458,9 @@ jobs:
             send ":q\r"
             expect "\033\\\[?1049l" {} timeout { exit 5 }
             expect eof
-            exit [lindex [wait] 3]' > logs/keep-playing.log
+            exit [lindex [wait] 3]
+          EOF
+          expect -f "$RUNNER_TEMP/keep-playing.exp" > logs/keep-playing.log
       - name: clippy
         if: "!cancelled()"
         run: cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee logs/clippy.log

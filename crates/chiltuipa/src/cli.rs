@@ -33,16 +33,43 @@ pub const ART: &[&str] = &["auto", "kitty", "iterm", "sixel", "cells", "off"];
 pub const READER: &[&str] = &["auto", "on", "off"];
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish"];
 
-const KEEP_PLAYING_HELP: &str = if cfg!(target_os = "linux") {
-    "the music goes on when the window closes, also when its terminal is closed"
-} else {
-    "not available on this system yet: says so and the music stops when the window closes"
-};
-const SCREEN_READER_HELP: &str = if cfg!(target_os = "linux") {
-    "auto, on or off; say on over ssh and on a text console, where no desktop reports one"
-} else {
-    "auto, on or off; automatic detection is not available on this system yet, so start with on"
-};
+const fn keep_playing_help(linux: bool) -> &'static str {
+    if linux {
+        "the music goes on when the window closes, also when its terminal is closed"
+    } else {
+        "not available on this system yet: says so and the music stops when the window closes"
+    }
+}
+
+const fn screen_reader_help(linux: bool) -> &'static str {
+    if linux {
+        "auto, on or off; say on over ssh and on a text console, where no desktop reports one"
+    } else {
+        "auto, on or off; automatic detection is not available on this system yet, so start with on"
+    }
+}
+
+const fn screen_reader_intro(linux: bool) -> &'static str {
+    if linux {
+        "With a screen reader: chiltuipa turns its screen reader mode on by itself when the desktop reports one.\n\
+        Over ssh or on a text console start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on)."
+    } else {
+        "With a screen reader: chiltuipa cannot tell whether a screen reader runs on this system yet.\n\
+        Start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on)."
+    }
+}
+
+const fn man_screen_reader(linux: bool) -> &'static str {
+    if linux {
+        ".PP\nThe screen reader mode turns itself on when the desktop reports a screen reader. Over ssh or on a text console start it with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n"
+    } else {
+        ".PP\nAutomatic screen reader detection is not available on this system yet. Start chiltuipa with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n\
+         .PP\nMusic without a window (\\fB\\-\\-keep\\-playing\\fR, \\fB:detach\\fR, \\fBchiltuipa player\\fR) is not available on this system yet: these say so and the music stops when the window closes.\n"
+    }
+}
+
+const KEEP_PLAYING_HELP: &str = keep_playing_help(cfg!(target_os = "linux"));
+const SCREEN_READER_HELP: &str = screen_reader_help(cfg!(target_os = "linux"));
 
 pub const OPTIONS: &[Opt] = &[
     Opt { long: "add", short: None, takes: Takes::Folder("FOLDER"), help: "add a folder to the library and read it" },
@@ -66,19 +93,14 @@ pub const OPTIONS: &[Opt] = &[
 /// What follows the options.
 const WORDS: &str = "FILE-OR-FOLDER...";
 const WORDS_HELP: &str = "play files or folders without adding them (or one https music link); -- before them keeps a name that looks like an option a file";
-const SCREEN_READER: &str = if cfg!(target_os = "linux") {
-    "With a screen reader: chiltuipa turns its screen reader mode on by itself when the desktop reports one.\n\
-    Over ssh or on a text console start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on)."
-} else {
-    "With a screen reader: chiltuipa cannot tell whether a screen reader runs on this system yet.\n\
-    Start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on)."
-};
-const MAN_SCREEN_READER: &str = if cfg!(target_os = "linux") {
-    ".PP\nThe screen reader mode turns itself on when the desktop reports a screen reader. Over ssh or on a text console start it with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n"
-} else {
-    ".PP\nAutomatic screen reader detection is not available on this system yet. Start chiltuipa with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n\
-     .PP\nMusic without a window (\\fB\\-\\-keep\\-playing\\fR, \\fB:detach\\fR, \\fBchiltuipa player\\fR) is not available on this system yet: these say so and the music stops when the window closes.\n"
-};
+
+fn option_help(o: &Opt, linux: bool) -> &'static str {
+    match o.long {
+        "keep-playing" => keep_playing_help(linux),
+        "screen-reader" => screen_reader_help(linux),
+        _ => o.help,
+    }
+}
 
 fn metavar(takes: Takes) -> Option<&'static str> {
     match takes {
@@ -89,16 +111,21 @@ fn metavar(takes: Takes) -> Option<&'static str> {
 
 /// The text of `--help`.
 pub fn help() -> String {
+    help_for(cfg!(target_os = "linux"))
+}
+
+/// The text of `--help` for Linux or another system.
+pub fn help_for(linux: bool) -> String {
     let left = |o: &Opt| match metavar(o.takes) {
         Some(m) => format!("--{} {m}", o.long),
         None => format!("--{}", o.long),
     };
     let width = OPTIONS.iter().map(|o| left(o).len()).max().unwrap_or(0) + 2;
-    let mut text = format!("Chilpa in a terminal.\n\n{SCREEN_READER}\n\n  {WORDS}  {WORDS_HELP}\n");
+    let mut text = format!("Chilpa in a terminal.\n\n{}\n\n  {WORDS}  {WORDS_HELP}\n", screen_reader_intro(linux));
     for o in OPTIONS {
-        text.push_str(&format!("  {:width$}{}\n", left(o), o.help));
+        text.push_str(&format!("  {:width$}{}\n", left(o), option_help(o, linux)));
     }
-    if cfg!(target_os = "linux") {
+    if linux {
         text.push_str("\n  player          play without a window\n  player --stop   end the music that plays in the background\n\nWhile music plays in the background, chiltuipa opens a window on it; :detach leaves it playing.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
     } else {
         text.push_str("\n  player          not available on this system yet: says so and the music stops when the window closes\n  player --stop   not available on this system yet: says so\n\nMusic without a window (--keep-playing, :detach, chiltuipa player) is not available on this system yet.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
@@ -116,6 +143,11 @@ fn roff(s: &str) -> String {
 /// paragraphs only, no tables and no pictures, so a screen reader reads it
 /// in order.
 pub fn man(version: &str) -> String {
+    man_for(version, cfg!(target_os = "linux"))
+}
+
+/// The manual page for Linux or another system.
+pub fn man_for(version: &str, linux: bool) -> String {
     let mut page = format!(
         ".TH CHILTUIPA 1 \"\" \"chiltuipa {}\" \"User Commands\"\n\
          .SH NAME\nchiltuipa \\- Chilpa in a terminal\n\
@@ -125,7 +157,7 @@ pub fn man(version: &str) -> String {
          It is an independent project, not part of Chilpa, and reads Chilpa's own library and settings.\n\
          .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
          Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
-         {MAN_SCREEN_READER}\
+         {}\
          .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: a genre first (Hip\\-Hop, hip hop and HipHop are one), then an artist, an album and a song. \
          Several words together narrow it down: \"hip hop christmas\" is the genre hip hop with christmas in the genre, the album or the title. \
          One line says what was understood and how much there is, and the words are kept as one of Chilpa's smart playlists (the same words use the same one). \
@@ -133,7 +165,8 @@ pub fn man(version: &str) -> String {
          Exactly one song, album or artist starts a Song Swarm from it; several meanings are asked; when nothing fits, the nearest genres are named and nothing starts. \\fB\\-\\-swarm\\fR WORDS always starts a Song Swarm without end, from the one song, album or artist the words name, else from the best matching song (title and artist typed together, in any order, count); nothing fits: nothing starts. \\fB\\-\\-play\\fR and \\fB\\-\\-swarm\\fR together are refused. \
          A playlist whose name is the words plays alone; playlists whose names hold all the words join the theme, each song once. Fewer than fifteen songs of the words are played once and a Song Swarm from one of them goes on without end, and the line says so. When a genre and words fit separately and no song has both, the words alone play, never the whole genre, and the line says so. Inside the window the same is \\fB:play\\fR WORDS.\n\
          .SH OPTIONS\n",
-        roff(version)
+        roff(version),
+        man_screen_reader(linux)
     );
     for o in OPTIONS {
         let mut tag = format!("\\fB\\-\\-{}\\fR", roff(o.long));
@@ -143,7 +176,7 @@ pub fn man(version: &str) -> String {
         if let Some(m) = metavar(o.takes) {
             tag.push_str(&format!(" \\fI{m}\\fR"));
         }
-        page.push_str(&format!(".TP\n{tag}\n{}", roff(o.help)));
+        page.push_str(&format!(".TP\n{tag}\n{}", roff(option_help(o, linux))));
         page.push('\n');
     }
     page.push_str(

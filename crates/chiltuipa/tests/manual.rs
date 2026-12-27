@@ -54,11 +54,8 @@ fn the_man_page_has_the_usual_sections_and_no_tables() {
     assert!(man.starts_with(".TH CHILTUIPA 1"));
 }
 
-#[test]
-fn help_and_man_state_what_this_system_supports() {
-    let help = cli::help();
-    let man = cli::man("0.4.2");
-    if cfg!(target_os = "linux") {
+fn assert_os_texts(help: &str, man: &str, linux: bool) {
+    if linux {
         assert!(help.contains("turns its screen reader mode on by itself"), "{help}");
         assert!(help.contains("the music goes on when the window closes"), "{help}");
         assert!(man.contains("turns itself on when the desktop reports"), "{man}");
@@ -67,9 +64,16 @@ fn help_and_man_state_what_this_system_supports() {
         assert!(help.contains("--screen-reader on"), "{help}");
         assert!(help.contains("not available on this system yet"), "{help}");
         assert!(man.contains("Automatic screen reader detection is not available"), "{man}");
-        assert!(man.contains("--screen\\-reader on"), "{man}");
+        assert!(man.contains("\\-\\-screen\\-reader on"), "{man}");
         assert!(man.contains("not available on this system yet"), "{man}");
     }
+}
+
+#[test]
+fn help_and_man_state_what_this_system_supports() {
+    assert_os_texts(&cli::help(), &cli::man("0.4.2"), cfg!(target_os = "linux"));
+    assert_os_texts(&cli::help_for(true), &cli::man_for("0.4.2", true), true);
+    assert_os_texts(&cli::help_for(false), &cli::man_for("0.4.2", false), false);
 }
 
 #[test]
