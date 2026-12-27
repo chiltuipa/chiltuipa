@@ -11,7 +11,6 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
 
 fn press(app: &mut App, code: KeyCode) {
     app.key(KeyEvent::new(code, KeyModifiers::NONE));
@@ -130,7 +129,7 @@ fn wasm_stub() -> Vec<u8> {
 }
 
 #[cfg(target_os = "linux")] // a program as a plugin runs only on Linux: Chilpa's sandbox, and bash
-fn install_test_server_plugin(root: &Path) {
+fn install_test_server_plugin(root: &std::path::Path) {
     let dir = root.join("com.test.server");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -866,6 +865,8 @@ fn a_screen_reader_hears_every_permission_whole_before_a_yes_counts() {
         assert!(domains.iter().all(|d| heard.contains(d.as_str())), "a permission is broken or was not told: {heard}");
         press(&mut app, KeyCode::Char('y'));
         assert!(!app.plugins.as_ref().unwrap().asking(), "80x{height}: the yes at the end does not count");
+        // Chilpa turns it on in the background: done before the next round puts the plugin there anew, turned off.
+        wait(&mut app, "Chilpa is done", |a| a.plugins.as_ref().is_some_and(|p| !p.notice.starts_with("Waiting")));
     }
 }
 

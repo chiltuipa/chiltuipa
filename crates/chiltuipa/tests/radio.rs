@@ -874,7 +874,6 @@ fn dead_address() -> String {
     format!("http://127.0.0.1:{}/dead.mp3", listener.local_addr().unwrap().port())
 }
 
-/// The saved queue of the program.
 /// The saved queue as Chilpa wrote it, with the paths of Windows as they are and not as JSON writes them.
 fn saved_queue() -> String {
     let data = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("chilpa");

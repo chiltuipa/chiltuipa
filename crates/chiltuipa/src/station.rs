@@ -286,7 +286,12 @@ impl RadioState {
             }
             self.resolving = false;
             let same = self.active.as_ref().is_some_and(|a| !a.stopped && (a.station.url == request_url || a.playing_url == request_url));
+            // The queue may have gone on to its next track while the station was looked for: that one plays before it now.
+            let before = !path.is_empty() && !self.on_stream(path);
             if let (true, Some(active)) = (same, &mut self.active) {
+                if before && !active.resolved {
+                    active.previous_path = path.to_string();
+                }
                 active.public |= public;
                 self.resolved(result, playing, &mut turn);
             }
@@ -438,6 +443,24 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         Turn::default()
+    }
+
+    #[test]
+    fn a_track_that_ends_while_a_station_is_looked_for_does_not_take_its_place() {
+        let mut radio = RadioState::default();
+        // An address on this machine where nothing listens: only the answer below counts.
+        let url = "http://127.0.0.1:9/live";
+        radio.play(Station::new("New", url, "", "").unwrap(), "/music/1 Dew.wav".into());
+        radio.resolve_gen += 1;
+        let heard = |path| Heard { playing: true, path, ..Default::default() };
+        // The queue goes on to its next track before the answer is in.
+        radio.tick(heard("/music/2 Fern.wav"));
+        radio.answer(url, 0, Ok(Resolved { url: "https://radio.example/live".into(), name: "New".into(), content_type: "audio/mpeg".into(), private: false }));
+        assert!(matches!(radio.tick(heard("/music/2 Fern.wav")).order, Some(Order::Open(_))));
+        assert_eq!(radio.url(), Some(url), "the station is still the source");
+        // What is chosen after that is the source.
+        radio.tick(heard("/music/3 Lark.wav"));
+        assert_eq!(radio.url(), None);
     }
 
     #[test]
