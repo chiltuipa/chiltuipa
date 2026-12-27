@@ -38,6 +38,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299))
 - [ ] The player bar shows the server's own sign ([#304](https://github.com/chiltuipa/chiltuipa/issues/304))
 - [ ] Signs for the pages ([#333](https://github.com/chiltuipa/chiltuipa/issues/333))
+- [ ] A beta stream: a build of `main` each night, Fedora first ([#359](https://github.com/chiltuipa/chiltuipa/issues/359))
 - [ ] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344))
 
 ## Then: 0.4.5, covers and slow servers
@@ -59,6 +60,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Mouse: menu at the pointer, copying, the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302))
 - [ ] Chiltuipa and Chilpa on one computer, own setup or shared ([#9](https://github.com/chiltuipa/chiltuipa/issues/9))
 - [ ] Play to a TV or a speaker in the network: `:cast` ([#335](https://github.com/chiltuipa/chiltuipa/issues/335))
+- [ ] A short animation at the first start of a new version, a new one for every larger release ([#306](https://github.com/chiltuipa/chiltuipa/issues/306))
 - [ ] Usable for everybody: the rest of the screen reader mode ([#26](https://github.com/chiltuipa/chiltuipa/issues/26))
 - [ ] A tag builds, proves and publishes all packages ([#214](https://github.com/chiltuipa/chiltuipa/issues/214))
 - [ ] CI tools: small follow-ups ([#185](https://github.com/chiltuipa/chiltuipa/issues/185))
