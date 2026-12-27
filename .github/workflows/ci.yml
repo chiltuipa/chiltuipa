@@ -6,7 +6,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, pre-launch]
   workflow_dispatch:
   # Every day, so that a newly published advisory or a moved tool shows up here
   # and not in the next unrelated pull request.
@@ -14,8 +14,9 @@ on:
     - cron: "17 4 * * *"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # On main every commit has its own group, so a newer push never replaces a queued run.
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
 
 permissions:
   contents: read
@@ -40,7 +41,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: lint
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo doc --locked --no-deps --document-private-items
         env:
@@ -50,25 +51,51 @@ jobs:
     name: test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read  # list the files a pull request changes (affected.sh)
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: x86-64, os: ubuntu-24.04 }
-          - { name: arm64, os: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      # A pull request that changes nothing a crate's tests can see skips the build and the
+      # tests; the job (the required check) still reports success and the log says "not
+      # affected". Pushes to main, the schedule, manual runs and any change to a workflow,
+      # script, lock file, toolchain or patch run everything (.github/scripts/affected.sh).
+      - name: Does this job apply
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: .github/scripts/affected.sh --for all
       - run: .github/scripts/install-deps.sh
+        if: steps.scope.outputs.run == 'true'
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+        if: steps.scope.outputs.run == 'true'
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        if: steps.scope.outputs.run == 'true'
         with:
           shared-key: test-${{ matrix.name }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       # Unit, view (ratatui test backend), key and pseudo-terminal tests, and the
       # end-to-end test that plays to the file output.
-      - run: cargo test --locked
+      # Everything, or only the crates the change can reach (those with a changed file and
+      # every crate that depends on one).
+      - name: cargo test
+        if: steps.scope.outputs.run == 'true'
+        env:
+          ALL: ${{ steps.scope.outputs.all }}
+          CRATES: ${{ steps.scope.outputs.crates }}
+        run: |
+          args=()
+          if [ "$ALL" != true ]; then for c in $CRATES; do args+=(-p "$c"); done; fi
+          cargo test --locked --no-fail-fast "${args[@]}"
 
   msrv:
     name: minimum Rust version
@@ -83,8 +110,27 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: msrv
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - run: cargo check --locked --all-targets
+
+  # A smoke run of each fuzz target, so that a target that no longer builds or that falls over at
+  # once is seen in the pull request. The long runs are not here.
+  fuzz-smoke:
+    name: fuzz smoke (chilpa-info)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install nightly --profile minimal --no-self-update
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f  # v2.90.18
+        with:
+          tool: cargo-fuzz@0.13.2
+      - name: info_parse for 30 seconds
+        working-directory: crates/chilpa-info
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu info_parse -- -max_total_time=30
 
   deny:
     name: cargo deny
@@ -122,6 +168,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint"
       - run: zizmor --pedantic --no-progress .github/workflows
+      # The script that makes the version of every build (docs/releasing.md).
+      - run: packaging/proof/version-test.sh
+      # The script that decides which crates a pull request can affect (CI speed).
+      - run: .github/scripts/tests/affected-test.sh
 
   pin:
     name: pin agrees
@@ -131,21 +181,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # The same Chilpa commit is named in Cargo.toml (the two dependencies and the five
-      # patched crates), setup.sh and README.md, and the lock names it (at least its first eight characters here).
+      # The same Chilpa commit is named in Cargo.toml (the three dependencies and the five
+      # patched crates), scripts/setup.sh and README.md, and the lock names it (at least its first eight characters here).
       - name: one commit everywhere
         run: |
           set -eu
           rev=$(sed -n 's/^chilpa-api = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
           test -n "$rev"
-          test "$(grep -c "rev = \"$rev\"" Cargo.toml)" = 7
-          grep -q "git checkout --quiet $rev" setup.sh
+          test "$(grep -c "rev = \"$rev\"" Cargo.toml)" = 8
+          grep -q "git checkout --quiet $rev" scripts/setup.sh
           grep -q "Chilpa commit \`$rev\`" README.md
           grep -q "chilpa?rev=$rev#$rev" Cargo.lock
+          # The library version this program accepts is the one Chilpa has at that commit.
+          git clone --quiet --filter=blob:none --no-checkout https://github.com/vicrodh/chilpa.git "$RUNNER_TEMP/schema"
+          schema=$(git -C "$RUNNER_TEMP/schema" show "$rev:crates/chilpa-library/src/schema.rs" | sed -n 's/^pub const VERSION: i64 = \([0-9]*\);.*/\1/p')
+          test -n "$schema"
+          grep -q "pub const SCHEMA_WE_NEED: u32 = $schema;" crates/chiltuipa/src/overlay.rs
           # The patch for the copy-into-Chilpa build still applies to that commit.
           git clone --quiet https://github.com/vicrodh/chilpa.git "$RUNNER_TEMP/chilpa"
           git -C "$RUNNER_TEMP/chilpa" checkout --quiet "$rev"
-          git -C "$RUNNER_TEMP/chilpa" apply --check "$PWD"/patches/*.patch
+          git -C "$RUNNER_TEMP/chilpa" apply --check "$PWD"/scripts/patches/*.patch
           # Every crate Chilpa patches (except the Qt-only one) is patched here too.
           names=$(sed -n '/^\[patch.crates-io\]/,/^\[/p' "$RUNNER_TEMP/chilpa/Cargo.toml" | sed -n 's/^\([a-z0-9_-]*\) = {.*/\1/p')
           test -n "$names"
@@ -153,3 +208,5 @@ jobs:
             [ "$name" = qt-build-utils ] && continue
             grep -q "^$name = " Cargo.toml || { echo "missing patch: $name"; exit 1; }
           done
+      - name: Flatpak keeps its permissions
+        run: sh .github/scripts/check-flatpak-permissions.sh

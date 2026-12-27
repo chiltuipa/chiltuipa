@@ -1,0 +1,18 @@
+{
+  "change": {
+    "after": 41,
+    "items": [
+      {
+        "album": "Album",
+        "artist": "Artist",
+        "duration_ms": 200043,
+        "id": 43,
+        "title": "Title 43",
+        "track": "t43"
+      }
+    ],
+    "kind": "queue_insert"
+  },
+  "seq": 9,
+  "type": "change"
+}

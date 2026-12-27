@@ -1,5 +1,5 @@
 [workspace]
-members = ["chiltuipa", "chilpa-roon"]
+members = ["crates/chilpa-rank", "crates/chiltuipa", "crates/chilpa-copies", "crates/chilpa-ban", "crates/chilpa-media", "crates/chilpa-playlists", "crates/chilpa-mix", "crates/chilpa-silent", "crates/chilpa-ratings", "crates/chilpa-remote", "crates/chilpa-mouse", "crates/chilpa-outputs", "crates/chilpa-tui-outputs", "crates/chilpa-settings", "crates/chilpa-tui-settings", "crates/chilpa-lyricview", "crates/chilpa-plugins", "crates/chilpa-tui-plugins", "crates/chilpa-home", "crates/chilpa-open", "crates/chilpa-info", "crates/chilpa-serverlist", "crates/chilpa-tui-serverlist", "crates/chilpa-timers", "crates/chilpa-tui-player", "crates/chilpa-roon"]
 resolver = "2"
 
 [workspace.package]
@@ -8,19 +8,20 @@ license = "MIT"
 rust-version = "1.96"
 
 [workspace.dependencies]
-chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b", version = "0.1.5" }
-chilpa-i18n = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b", version = "0.1.5" }
+chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
+chilpa-i18n = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
+chilpa-stream = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
 
 # Chilpa's own [patch.crates-io] is not read from a git dependency, so the same
 # five vendored crates are named here, at the same commit. Chilpa also patches
 # qt-build-utils, which only its Qt window uses and chilpa-api does not link.
 # The job "pin agrees" checks that the pin and this list stay in step with Chilpa.
 [patch.crates-io]
-oxideav-core = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b" }
-symphonia-format-isomp4 = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b" }
-symphonia-format-ogg = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b" }
-rupnp = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b" }
-ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b" }
+oxideav-core = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
+symphonia-format-isomp4 = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
+symphonia-format-ogg = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
+rupnp = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
+ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
 
 # Linking the test programs with full debug information was killed by the kernel
 # at an 8 GB memory limit, because the engine of Chilpa is linked into each of
@@ -28,3 +29,14 @@ ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "13cd9b4b" }
 # only, not to the copy-into-Chilpa build.
 [profile.dev]
 debug = "line-tables-only"
+
+# crossterm 0.29 reads a mouse report with `column - 1` on a u16: a report whose column or row is 0
+# (`ESC [ < 0 ; 0 ; 0 M`) panics in a build with overflow checks and wraps to 65535 in a release
+# build, where the window ignores it. Reports come in on stdin, so anything that reaches it can send one
+# (an unbracketed paste, a file shown in the terminal). The same behaviour in both, so the tests of a
+# bad report mean what the release does. The patch carries the same two lines into Chilpa's Cargo.toml.
+[profile.dev.package.crossterm]
+overflow-checks = false
+
+[profile.release.package.crossterm]
+overflow-checks = false

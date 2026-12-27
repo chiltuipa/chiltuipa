@@ -1,0 +1,13 @@
+# an SACD image beside its extracted files is one copy; a 16/44.1 rip of the same record is the other
+11	The Wall	Pink Floyd	Pink Floyd	1	1	Track 1	/m/Pink Floyd/The Wall/The Wall.iso	DSD/-/2822400	1
+21	The Wall [SACD]	Pink Floyd	Pink Floyd	1	1	Track 1	/m/Pink Floyd/The Wall/DSF/01.dsf	DSD/-/2822400	0
+31	The Wall	Pink Floyd	Pink Floyd	1	1	Track 1	/m/Pink Floyd/The Wall (CD)/01.flac	FLAC/16/44100	0
+12	The Wall	Pink Floyd	Pink Floyd	1	2	Track 2	/m/Pink Floyd/The Wall/The Wall.iso	DSD/-/2822400	1
+22	The Wall [SACD]	Pink Floyd	Pink Floyd	1	2	Track 2	/m/Pink Floyd/The Wall/DSF/02.dsf	DSD/-/2822400	0
+32	The Wall	Pink Floyd	Pink Floyd	1	2	Track 2	/m/Pink Floyd/The Wall (CD)/02.flac	FLAC/16/44100	0
+13	The Wall	Pink Floyd	Pink Floyd	1	3	Track 3	/m/Pink Floyd/The Wall/The Wall.iso	DSD/-/2822400	1
+23	The Wall [SACD]	Pink Floyd	Pink Floyd	1	3	Track 3	/m/Pink Floyd/The Wall/DSF/03.dsf	DSD/-/2822400	0
+33	The Wall	Pink Floyd	Pink Floyd	1	3	Track 3	/m/Pink Floyd/The Wall (CD)/03.flac	FLAC/16/44100	0
+14	The Wall	Pink Floyd	Pink Floyd	1	4	Track 4	/m/Pink Floyd/The Wall/The Wall.iso	DSD/-/2822400	1
+24	The Wall [SACD]	Pink Floyd	Pink Floyd	1	4	Track 4	/m/Pink Floyd/The Wall/DSF/04.dsf	DSD/-/2822400	0
+34	The Wall	Pink Floyd	Pink Floyd	1	4	Track 4	/m/Pink Floyd/The Wall (CD)/04.flac	FLAC/16/44100	0

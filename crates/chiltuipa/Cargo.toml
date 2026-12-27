@@ -1,0 +1,85 @@
+[package]
+name = "chiltuipa"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "A terminal frontend for Chilpa, on chilpa-api alone."
+
+[features]
+# As in Chilpa's own crates: its Opus decoder is built from source by default (no system libopus needed);
+# a packager who wants the system's: `--no-default-features`.
+default = ["bundled-opus"]
+bundled-opus = ["chilpa-api/bundled-opus"]
+
+[dependencies]
+# The only part of Chilpa a frontend may use (ADR-001).
+chilpa-api.workspace = true
+# The desktop's media controls under this program's name, not Chilpa's.
+chilpa-media = { path = "../chilpa-media", version = "0.1.0" }
+# What the playlist screens decide apart from drawing.
+chilpa-playlists = { path = "../chilpa-playlists", version = "0.1.0" }
+# What a click and the wheel mean, from where things were drawn.
+chilpa-mouse = { path = "../chilpa-mouse", version = "0.1.0" }
+# The scale of a rating and what a number key does to it; no terminal code, no dependency.
+chilpa-ratings = { path = "../chilpa-ratings", version = "0.1.0" }
+# The playlist from one song: the score, the rules and the reasons as data; no terminal code, no dependency.
+chilpa-mix = { path = "../chilpa-mix", version = "0.1.0" }
+chilpa-silent = { path = "../chilpa-silent", version = "0.1.0" }
+chilpa-timers = { path = "../chilpa-timers", version = "0.1.0" }
+chilpa-rank = { path = "../chilpa-rank", version = "0.1.0" }
+# What is one album when a server tore a compilation apart.
+chilpa-copies = { path = "../chilpa-copies", version = "0.1.0" }
+chilpa-ban = { path = "../chilpa-ban", version = "0.1.0" }
+# The outputs page: its data and its drawing.
+chilpa-i18n.workspace = true
+# The network policy the facade keeps: this program turns the two switches for Chilpa's own services off in its process (services.rs).
+chilpa-stream.workspace = true
+chilpa-outputs = { path = "../chilpa-outputs", version = "0.1.0" }
+chilpa-tui-outputs = { path = "../chilpa-tui-outputs", version = "0.1.0" }
+# The settings page: its data and questions, and its drawing.
+chilpa-settings = { path = "../chilpa-settings", version = "0.1.0" }
+chilpa-tui-settings = { path = "../chilpa-tui-settings", version = "0.1.0" }
+# The lyrics page: rows for the words of the song.
+chilpa-lyricview = { path = "../chilpa-lyricview", version = "0.1.0" }
+# The plugins page: its data and its drawing.
+chilpa-plugins = { path = "../chilpa-plugins", version = "0.1.0" }
+chilpa-tui-plugins = { path = "../chilpa-tui-plugins", version = "0.1.0" }
+# The data of the home page; no terminal code.
+chilpa-home = { path = "../chilpa-home", version = "0.1.0" }
+# What a launch or :open asks for, checked before anything is read.
+chilpa-open = { path = "../chilpa-open", version = "0.1.0" }
+# The page about a track and an album: its rows.
+chilpa-info = { path = "../chilpa-info", version = "0.1.0" }
+# The music servers page: its data and its drawing.
+chilpa-serverlist = { path = "../chilpa-serverlist", version = "0.1.0" }
+chilpa-tui-serverlist = { path = "../chilpa-tui-serverlist", version = "0.1.0" }
+# The player process: the host the engine here is made for, and the protocol it speaks.
+chilpa-tui-player = { path = "../chilpa-tui-player", version = "0.1.0" }
+chilpa-remote = { path = "../chilpa-remote", version = "0.1.0" }
+ratatui = { version = "0.30.1", default-features = false, features = ["crossterm"] }
+crossterm = "0.29"
+# Kitty, iTerm2 and sixel pictures. Its chafa feature is LGPL and stays off.
+ratatui-image = { version = "12", default-features = false, features = ["crossterm"] }
+# The decoders of the build chilpa-api already has.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+serde_json = "1"
+# The address of a cover that is a file, percent-encoded; the version Chilpa's lock has.
+url = "2"
+# The icon of a source when its plugin ships an svg: no text, no raster images, no network (default features off).
+resvg = { version = "0.51", default-features = false }
+unicode-width = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+# Property tests (tests/deep_*.rs); the fuzz targets in ../fuzz share their input rules.
+proptest = { version = "1", default-features = false, features = ["std"] }
+# Library safety tests: the files' checksums (the database is checked with the sqlite3 program).
+sha2 = "0.10"
+
+# fork needs a single thread: the test starts itself again for every case.
+[[test]]
+name = "front"
+harness = false

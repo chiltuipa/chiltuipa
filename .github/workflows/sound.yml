@@ -1,0 +1,107 @@
+# The sound path and the safety of the user's library, as pull request checks.
+# sound path: sources made by the tests are played to Chilpa's file output and
+# the captured bytes are compared with the samples (tests/sound_path.rs).
+# library safety: music files stay byte-identical, the database passes SQLite's
+# integrity_check, and a profile survives a SIGKILL in the middle of a scan
+# (tests/library_safety.rs).
+name: sound
+
+on:
+  pull_request:
+  push:
+    branches: [main, pre-launch]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_STABLE: 1.100.0
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  sound-path:
+    name: sound path (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # ARM64 runs on main and manual runs, not on pull requests (x86-64 only there).
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"x86-64","os":"ubuntu-24.04"}]' || '[{"name":"x86-64","os":"ubuntu-24.04"},{"name":"arm64","os":"ubuntu-24.04-arm"}]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      # actions/cache and not Swatinem/rust-cache (used by ci.yml): the dependency review
+      # reads a new use of the latter as LGPL-3.0. It is restored on every run and
+      # saved only on main, so a pull request does not evict main's cache.
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: sound-${{ matrix.name }}-${{ github.run_id }}
+          restore-keys: sound-${{ matrix.name }}-
+      # These tests are marked ignored so the test job of ci.yml does not run them
+      # a second time; this job runs exactly them.
+      - run: cargo test --locked --test sound_path -- --ignored --test-threads=1
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref)
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  library-safety:
+    name: library safety (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # ARM64 runs on main and manual runs, not on pull requests (x86-64 only there).
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"x86-64","os":"ubuntu-24.04"}]' || '[{"name":"x86-64","os":"ubuntu-24.04"},{"name":"arm64","os":"ubuntu-24.04-arm"}]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      # actions/cache and not Swatinem/rust-cache (used by ci.yml): the dependency review
+      # reads a new use of the latter as LGPL-3.0. It is restored on every run and
+      # saved only on main, so a pull request does not evict main's cache.
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: safety-${{ matrix.name }}-${{ github.run_id }}
+          restore-keys: safety-${{ matrix.name }}-
+      # The kill test starts the headless example in child processes.
+      - run: cargo build --locked --example headless
+      # CHILTUIPA_KILL_RUNS raises the number of kills (10 here); a nightly
+      # run can set it higher and vary CHILTUIPA_KILL_SEED.
+      # Ignored for the same reason as above.
+      - run: cargo test --locked --test library_safety -- --ignored --test-threads=1
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref)
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}

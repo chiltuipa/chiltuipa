@@ -1,0 +1,39 @@
+{
+  "_comment": "Limits for the volume of the sound path, measured 2026-12-24 with audioproof pcm-stage (3 runs, identical to the last digit). gain_error_db: largest distance of the measured gain at 1 kHz from the volume curve 60 log10(percent/100), the measured error was below 0.000001 dB at 50 %, 23 % and 10 %. noise_dbfs: noise next to a -60 dBFS tone; harmonics_dbfs: 2nd to 9th harmonic of a -1 dBFS tone together; both are the measured level plus 2 dB. A level that sits at the measurement floor is an upper bound, and the limit is above it.",
+  "audioproof": "0.3.0 release (x86-64 Linux archive, SHA-256 in tools/sound/pin.env); limits first measured with a build of commit 47fbad8 and repeated with the release on 2026-12-24: same figures to the last digit",
+  "engine": "chilpa-api at 13cd9b4b",
+  "example": "sound_device volume PERCENT {input} {output}, command: audioproof pcm-stage --command \"sound_device volume PERCENT {input} {output}\" --rates 44100 96000",
+  "gain_error_db": 0.01,
+  "percent": {
+    "50": {
+      "44100": {
+        "noise_dbfs": -174.2,
+        "harmonics_dbfs": -190
+      },
+      "96000": {
+        "noise_dbfs": -181.6,
+        "harmonics_dbfs": -181.4
+      }
+    },
+    "23": {
+      "44100": {
+        "noise_dbfs": -154.4,
+        "harmonics_dbfs": -169.9
+      },
+      "96000": {
+        "noise_dbfs": -156.2,
+        "harmonics_dbfs": -159.9
+      }
+    },
+    "10": {
+      "44100": {
+        "noise_dbfs": -133.2,
+        "harmonics_dbfs": -147.7
+      },
+      "96000": {
+        "noise_dbfs": -135.7,
+        "harmonics_dbfs": -145.5
+      }
+    }
+  }
+}

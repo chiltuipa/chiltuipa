@@ -1,0 +1,9 @@
+{
+  "build": "0.4.0+abc123",
+  "player_run": 18446744073709551615,
+  "protocol": [
+    1,
+    0
+  ],
+  "type": "welcome"
+}

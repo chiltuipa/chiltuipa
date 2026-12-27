@@ -1,0 +1,27 @@
+# Maintainer: aclater <105859+aclater@users.noreply.github.com>
+# The program of the release archive (built on glibc 2.34, so it runs on Arch), not built here.
+# update.sh writes pkgver and the checksum from the newest release; the file in the repository is only the template.
+pkgname=chiltuipa-bin
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='Terminal interface for the Chilpa music player'
+arch=('x86_64')
+url='https://github.com/chiltuipa/chiltuipa'
+license=('MIT')
+depends=('alsa-lib' 'dbus' 'glibc' 'hicolor-icon-theme' 'libgcc' 'libpipewire' 'libpulse' 'openssl-3' 'sqlite')
+optdepends=('bubblewrap: sandbox for Chilpa plugins')
+provides=('chiltuipa')
+conflicts=('chiltuipa')
+options=('!strip' '!debug')
+source=("chiltuipa-${pkgver}-${CARCH}-linux.tar.gz::https://github.com/chiltuipa/chiltuipa/releases/download/v${pkgver}/chiltuipa-${pkgver}-${CARCH}-linux.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "chiltuipa-${pkgver}-${CARCH}-linux"
+  install -Dm755 chiltuipa "${pkgdir}/usr/bin/chiltuipa"
+  cp -a share "${pkgdir}/usr/share"
+  # Arch looks for zsh completions in site-functions
+  mv "${pkgdir}/usr/share/zsh/vendor-completions" "${pkgdir}/usr/share/zsh/site-functions"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/chiltuipa/README.md"
+  install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" licenses/*
+}

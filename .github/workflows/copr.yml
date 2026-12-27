@@ -1,0 +1,78 @@
+# The Fedora package: for every FINAL release tag v0.M.P, COPR (aclater/chiltuipa) builds the rpm for Fedora 45 and 44 (x86_64); candidates go to the beta project. Users get
+# it with "dnf update". A release is a tested commit of pre-launch that is moved to main
+# and tagged; the commits in between are not built here. COPR clones this repository itself and builds
+# .copr/Makefile (package type SCM, method make_srpm); this workflow only starts
+# it, for the tagged commit, over the GitHub-style address of the COPR webhook
+# (the secret is the custom address; /webhooks/custom/ becomes /webhooks/github/).
+name: copr
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions: {}
+
+# One webhook call at a time, none dropped: COPR queues the builds.
+concurrency:
+  group: copr
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: start the COPR build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # The secret is in this environment, which only release tags may use.
+    environment: copr
+    permissions:
+      contents: read
+      actions: read  # to see that ci passed for a tagged commit
+    steps:
+      - name: the commit that passed
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_SHA: ${{ github.sha }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Only a commit of main is ever built: the tagged commit must be main itself or behind it
+          # (a release reaches main from pre-launch before it is tagged).
+          printf '%s\n' "$TAG" | grep -Eq '^v0\.([2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)(-rc[1-9][0-9]*)?$' || { echo "$TAG is not a release tag v0.M.P or v0.M.P-rcN: no COPR build"; exit 1; }
+          # A candidate (v0.M.P-rcN) is built by the beta project (aclater/chiltuipa-beta), started by hand: this run ends green.
+          case $TAG in *-rc*) echo "$TAG is a release candidate: the project aclater/chiltuipa-beta builds it, not this workflow"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0 ;; esac
+          case $TAG_SHA in *[!0-9a-f]*|"") echo "not a commit id: $TAG_SHA"; exit 1 ;; esac
+          [ "${#TAG_SHA}" = 40 ] || { echo "not a 40-hex commit id: $TAG_SHA"; exit 1; }
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$TAG_SHA" --jq .status)
+          case $status in identical|behind) ;; *) echo "$TAG_SHA is not a commit of main ($status): no COPR build for $TAG"; exit 1 ;; esac
+          # The commit must have passed ci as a push to pre-launch or to main.
+          passed=0
+          for branch in pre-launch main; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$TAG_SHA&event=push&branch=$branch&status=success" --jq .total_count)
+            passed=$((passed + n))
+          done
+          [ "$passed" -gt 0 ] || { echo "ci has not passed for $TAG_SHA: no COPR build for $TAG"; exit 1; }
+          { echo "sha=$TAG_SHA"; echo "ref=$TAG"; echo "kind=tag"; } >> "$GITHUB_OUTPUT"
+      - name: call the webhook
+        if: steps.commit.outputs.skip != 'true'
+        env:
+          COPR_WEBHOOK: ${{ secrets.COPR_WEBHOOK }}
+          SHA: ${{ steps.commit.outputs.sha }}
+          REF: ${{ steps.commit.outputs.ref }}
+          KIND: ${{ steps.commit.outputs.kind }}
+        run: |
+          test -n "$COPR_WEBHOOK" || { echo "the secret COPR_WEBHOOK is not set"; exit 1; }
+          echo "::add-mask::$COPR_WEBHOOK"
+          url=${COPR_WEBHOOK/\/webhooks\/custom\//\/webhooks\/github\/}
+          echo "::add-mask::$url"
+          # The payload of a push as COPR reads it: the clone address, the ref, and the
+          # commit to build ("after", or the tag for a tag). A changed file is listed so
+          # that the package counts as touched.
+          jq -n --arg sha "$SHA" --arg ref "$REF" --arg kind "$KIND" '{
+              ref: $ref, ref_type: $kind, after: $sha,
+              repository: {clone_url: "https://github.com/aclater/chiltuipa.git"},
+              commits: [{added: [], removed: [], modified: ["crates/chiltuipa/Cargo.toml"]}]}' > "$RUNNER_TEMP/payload.json"
+          # The address is read from standard input, so that it is not in the process list.
+          printf 'url = "%s"\n' "$url" | curl --silent --show-error --fail --max-time 60 --retry 3 --retry-all-errors \
+            --request POST --header "X-GitHub-Event: push" --header "Content-Type: application/json" \
+            --data @"$RUNNER_TEMP/payload.json" --output /dev/null --config -
+          echo "COPR build of $SHA started: https://copr.fedorainfracloud.org/coprs/aclater/chiltuipa/builds/"

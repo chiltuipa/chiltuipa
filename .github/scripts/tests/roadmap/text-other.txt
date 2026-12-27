@@ -1,0 +1,1 @@
+Fixes #99. Part of #47.

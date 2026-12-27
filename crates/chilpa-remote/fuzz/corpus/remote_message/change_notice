@@ -1,0 +1,11 @@
+{
+  "change": {
+    "args": [
+      "x"
+    ],
+    "code": "output-lost",
+    "kind": "notice"
+  },
+  "seq": 10,
+  "type": "change"
+}

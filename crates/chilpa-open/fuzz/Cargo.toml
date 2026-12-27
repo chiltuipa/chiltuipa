@@ -1,0 +1,23 @@
+[package]
+name = "chilpa-open-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "cargo-fuzz targets for the text chilpa-open reads from a launch or a command."
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+chilpa-open = { path = ".." }
+
+# Its own workspace and lock file: the root lock is not touched by cargo-fuzz.
+[workspace]
+
+[[bin]]
+name = "open_text"
+path = "fuzz_targets/open_text.rs"
+test = false
+doc = false
+bench = false

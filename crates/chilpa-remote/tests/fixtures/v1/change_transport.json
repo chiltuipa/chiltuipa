@@ -1,0 +1,11 @@
+{
+  "change": {
+    "kind": "transport",
+    "paused": false,
+    "playing": true,
+    "position_ms": 12345,
+    "rate_milli": 1000
+  },
+  "seq": 8,
+  "type": "change"
+}
