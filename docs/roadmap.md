@@ -41,6 +41,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Start and control from the shell, without a window and on the speaker you name; a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232)) · medium
 - [ ] `:q` closes the window and the music plays on, `:qa` ends everything (part of [#38](https://github.com/chiltuipa/chiltuipa/issues/38)) · medium
 - [ ] Radio: the cover of the song that is on, or a photo of the artist ([#375](https://github.com/chiltuipa/chiltuipa/issues/375)) · small
+- [ ] Radio: every station plays, and in full quality ([#382](https://github.com/chiltuipa/chiltuipa/issues/382)) · large
 - [ ] A short animation at the first start of a new version, a new one for every larger release ([#306](https://github.com/chiltuipa/chiltuipa/issues/306)) · medium
 
 ## 0.5.1, covers, slow servers and small repairs
