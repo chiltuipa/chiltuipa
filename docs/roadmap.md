@@ -28,7 +28,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 - [ ] macOS builds signed and notarised by the release itself ([#338](https://github.com/chiltuipa/chiltuipa/issues/338))
 - [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.4)
-- [ ] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187))
+- [x] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187)) (since 0.4.4)
 - [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210))
 - [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223))
 - [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301))

@@ -403,7 +403,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
                 match event::read()? {
                     Event::Key(key) if key.kind != KeyEventKind::Release => { draw = true; app.key(key) }
                     Event::Paste(text) => { draw = true; app.paste(&text) }
-                    Event::Resize(..) => { draw = true; size_changed = true }
+                    Event::Resize(w, _) => { draw = true; size_changed = true; app.columns = usize::from(w); }
                     // Only what the mouse changed is drawn: a report that does nothing wakes nothing.
                     Event::Mouse(report) => draw |= app.mouse(report),
                     _ => draw = true,
