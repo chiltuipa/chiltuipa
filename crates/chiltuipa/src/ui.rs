@@ -324,6 +324,15 @@ fn several_artists(rows: &Rows) -> bool {
     artists.next().is_some_and(|first| artists.any(|a| a != first))
 }
 
+/// What a record's row on the page of the artist `own` says under its title: nothing for their own name, the rest of
+/// it ("2 folders") when the copies were joined, another artist's name whole (a guest, a compilation).
+fn other_artist(shown: &str, own: &str) -> String {
+    if shown == own {
+        return String::new();
+    }
+    shown.strip_prefix(own).and_then(|rest| rest.strip_prefix(" · ")).unwrap_or(shown).to_string()
+}
+
 fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     app.room = usize::from(area.height);
     let (height, width) = (usize::from(area.height), usize::from(area.width));
@@ -336,6 +345,8 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let playing_word = app.api.t("Playing");
     let discover_word = app.api.t("Discover");
     let favorite_word = app.api.t("Favorite");
+    // On an artist's page their name is said once, by the tab, and not on every row (#307).
+    let artist = if screen == Screen::Artist && app.queue.is_none() { app.tabs.current().key.clone() } else { String::new() };
     let page = app.page();
     let count = page.rows.len();
     // A record whose songs have several artists names the artist on each row (#204).
@@ -394,8 +405,18 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             }
             Item::Album(album) => {
                 let word = app.block_word(&album.artist, Some(&album.title));
-                (left, under) = (album.title, album.artist);
-                right = album.year.map(|y| y.to_string()).unwrap_or_default();
+                let year = album.year.map(|y| y.to_string()).unwrap_or_default();
+                if artist.is_empty() {
+                    (left, under) = (album.title, album.artist);
+                    right = year;
+                } else {
+                    // The number of songs stands where the other lists have their numbers; it is what the library
+                    // has read with the record, so no row reads more for it.
+                    let count = album.track_count;
+                    let songs = if count > 0 { app.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()]) } else { String::new() };
+                    (left, under) = (album.title, other_artist(&album.artist, &artist));
+                    right = [songs, year].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
+                }
                 if !word.is_empty() { right = format!("{word}  {right}"); }
             }
             Item::Found { album, why } => {
@@ -812,7 +833,15 @@ pub(crate) fn signs_can(app: &App) -> crate::source_sign::Can { signs::can(app) 
 
 #[cfg(test)]
 mod tests {
-    use super::{fit, pieces};
+    use super::{fit, other_artist, pieces};
+
+    #[test]
+    fn an_artists_page_names_only_another_artist_on_a_row() {
+        assert_eq!(other_artist("Both Band", "Both Band"), "");
+        assert_eq!(other_artist("Both Band · 2 folders", "Both Band"), "2 folders", "what is said of the copies stays");
+        assert_eq!(other_artist("Various Artists", "Both Band"), "Various Artists");
+        assert_eq!(other_artist("Both Band and Guest", "Both Band"), "Both Band and Guest", "a duo is another artist");
+    }
 
     #[test]
     fn the_placeholder_of_a_picture_is_not_text_from_outside() {
