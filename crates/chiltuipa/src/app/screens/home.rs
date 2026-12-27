@@ -147,7 +147,7 @@ impl App {
     }
 
     /// Puts the answers that arrived into the page; true when it changed.
-    pub(in crate::app) fn home_tick(&mut self) -> bool {
+    pub fn home_tick(&mut self) -> bool {
         while let Ok((round, at, rows)) = self.home.told.try_recv() {
             if round == self.home.round && at < self.home.shelves.len() {
                 self.home.shelves[at] = Some(rows);
@@ -283,6 +283,7 @@ impl App {
     fn build_home(&mut self, visit: u64) {
         // An empty library is the first start: four ways, unless a scan is reading music in.
         if self.library_empty() {
+            self.home.built_for_reader = self.reader.on;
             let scanning = self.api.scan_status().running;
             self.home.scan_held = scanning;
             let rows = if scanning { Vec::new() } else { self.begin_rows() };

@@ -172,7 +172,9 @@ impl App {
         if !on_home || event.code != KeyCode::Char('v') || !event.modifiers.is_empty() {
             return false;
         }
-        if !self.reader.on {
+        // The first-start page is lines, as the screen reader mode is: the key says so and does not change the saved view.
+        let locked = self.reader.on || self.home_begin();
+        if !locked {
             self.config.home_view = self.config.home_view.next();
         }
         // Literals, so that the extractor sees every text.
@@ -180,7 +182,7 @@ impl App {
             View::Shelves => self.api.t("Home: shelves"),
             View::Lines => self.api.t("Home: lines"),
         };
-        if !self.reader.on {
+        if !locked {
             if let Err(why) = self.config.save() {
                 self.notice = why;
             }

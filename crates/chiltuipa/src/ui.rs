@@ -155,7 +155,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     let keyline = u16::from(app.config.keyline && area.height >= 14);
     // The screen reader mode has no rule over what plays. It has the command line's row always, so opening it
     // moves nothing, and under everything else the place where it says what happened.
-    let said = if app.reader.on { crate::reader::lines(area.height) } else { 0 };
+    let said = if app.reader.on { crate::reader::place_lines(app, area.height, area.width) } else { 0 };
     let rule = u16::from(!app.reader.on);
     let input = if app.reader.on { 1 } else { input };
     let [top, body, bar, hint, line, place] = Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(rule + THUMB.1), Constraint::Length(keyline), Constraint::Length(input), Constraint::Length(said)]).areas(area);
@@ -327,9 +327,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let playing = app.now.path.clone();
     let (scanning, screen) = (app.scan.clone(), app.tabs.current().screen);
     let no_playlists = app.api.t("No playlists yet. Press c, or type :playlist new and a name, to make one.");
-    let no_music = app.api.t("No music yet. Choose a way to begin.");
     let still = app.pointer.still;
-    let all_off = app.home_all_off();
     let reads = app.reader.on;
     let playing_word = app.api.t("Playing");
     let discover_word = app.api.t("Discover");
@@ -344,8 +342,6 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         rows if rows.is_empty() && !scanning.is_empty() => Some(format!("Reading your music: {scanning}")),
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
             Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
-        rows if rows.is_empty() && screen == Screen::Home && !all_off =>
-            Some(no_music.clone()),
         rows if rows.is_empty() && screen == Screen::PlaylistManager => Some(no_playlists.clone()),
         rows if rows.is_empty() => Some("Nothing here".to_string()),
         _ => None,

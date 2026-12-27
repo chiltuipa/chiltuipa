@@ -127,6 +127,23 @@ fn the_choice_of_chilpa_decides_the_sections_and_their_size() {
     assert!(!screen.contains("No music yet"), "{screen}");
 }
 
+#[test]
+fn a_library_with_music_and_no_home_rows_does_not_ask_to_choose_a_way() {
+    let _turn = turn();
+    let mut app = home(false);
+    // Nothing has been played, so these two sections have no rows; Recently added would fill the page.
+    let kept = r#"[{"id":"library.recentlyPlayed","enabled":true,"size":10,"mode":""},{"id":"library.mostPlayed","enabled":true,"size":10,"mode":""},{"id":"library.recentlyAdded","enabled":false,"size":0,"mode":""},{"id":"library.weekly","enabled":false,"size":0,"mode":""},{"id":"library.recentPlaylists","enabled":false,"size":0,"mode":""}]"#;
+    app.api.remember_preference(chilpa_home::PREFERENCE, kept);
+    drop(app);
+    let mut app = app_again();
+    let screen = settle(&mut app, 80, 24);
+    assert!(!app.library_empty(), "{screen}");
+    assert!(!app.home_begin(), "{screen}");
+    assert!(!screen.contains("Choose a way to begin"), "a library with music is not a first start:\n{screen}");
+    assert!(!screen.contains("No music yet"), "{screen}");
+    assert!(screen.contains("Nothing here"), "{screen}");
+}
+
 fn app_again() -> App {
     let mut app = app(false, false);
     settle(&mut app, 80, 24);

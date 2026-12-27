@@ -317,6 +317,47 @@ fn a_screen_reader_gets_the_sentence_and_the_four_ways_without_emoji() {
 }
 
 #[test]
+fn a_screen_reader_hears_all_four_ways_at_80_by_24_and_below_24_rows() {
+    for (width, height) in [(80, 24), (80, 23)] {
+        let (_turn, root, mut app) = empty_profile();
+        settle(&mut app, width, height);
+        app.reader = Reader::new(Wanted::On);
+        let said = spoken(&mut app, width, height);
+        assert!(said.contains("No music yet"), "{width}x{height}: {said}");
+        for word in ["Add a folder of music", "Connect a music server", "Add a service or another plugin", "Play a radio"] {
+            assert!(said.contains(word), "{width}x{height}: {word} missing from what is spoken:\n{said}");
+        }
+        assert!(!said.contains('…'), "{width}x{height}: the first look was cut:\n{said}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
+fn v_on_the_first_start_page_does_not_change_the_saved_home_view() {
+    let (_turn, root, mut app) = empty_profile();
+    settle(&mut app, 80, 24);
+    assert_eq!(app.config.home_view, chiltuipa::views::View::Shelves);
+    press(&mut app, "v");
+    assert_eq!(app.notice, "Home: lines");
+    assert_eq!(app.config.home_view, chiltuipa::views::View::Shelves, "v on the four ways must not change the saved view");
+    let own = std::fs::read_to_string(chiltuipa::config::Config::path().unwrap()).unwrap_or_default();
+    assert!(!own.contains("ui.home.view = lines"), "v on the four ways must not save the other view: {own}");
+    press(&mut app, "v");
+    assert_eq!(app.config.home_view, chiltuipa::views::View::Shelves);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn with_a_screen_reader_a_second_home_tick_on_an_empty_library_is_quiet() {
+    let (_turn, root, mut app) = empty_profile();
+    app.reader = Reader::new(Wanted::On);
+    settle(&mut app, 80, 24);
+    let _ = app.home_tick();
+    assert!(!app.home_tick(), "with a screen reader an empty home page still rebuilds when nothing is new");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_scan_that_finds_no_music_puts_the_four_ways_back() {
     let (_turn, root, mut app) = empty_profile();
     settle(&mut app, 80, 24);
