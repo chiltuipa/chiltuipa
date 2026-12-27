@@ -96,6 +96,8 @@ pub struct App {
     pub gallery: Gallery,
     /// The pictures in front of search rows that say where each comes from; made once, sent once.
     pub icons: crate::source_icon::Icons,
+    /// Cached kitty graphics for the big radio drawn when a live station has no cover picture.
+    pub radio_art: crate::ui::big_radio::Cache,
     /// The sign each source was given, the same on every page.
     pub signs: crate::source_sign::Signs,
     album_froms: HashMap<i64, (crate::source_sign::Origin, Instant)>,
@@ -154,6 +156,10 @@ pub struct App {
     pub stations: crate::radio::Stations,
     /// Active radio playback and background resolution/search channel.
     pub(super) radio: radio::RadioState,
+    /// Station stepped to in immersive view, waiting briefly before connecting.
+    pub(super) pending_tune: Option<radio::PendingTune>,
+    /// Delay after the last immersive station-step key before connecting.
+    pub immersive_tune_delay: std::time::Duration,
     /// When the last key came that was typed too early for the servers page (`servers.rs`).
     servers_ahead: Option<servers::Ahead>,
     /// Pages of a source's record that wait for its songs: (visit, record).
@@ -344,6 +350,7 @@ impl App {
             terminal,
             gallery,
             icons: Default::default(),
+            radio_art: Default::default(),
             signs: Default::default(),
             album_froms: HashMap::new(),
             playing_from: None,
@@ -378,6 +385,8 @@ impl App {
             radio_page: None,
             stations: crate::radio::load_stations(),
             radio: radio::RadioState::default(),
+            pending_tune: None,
+            immersive_tune_delay: radio::IMMERSIVE_TUNE_DELAY,
             servers_ahead: None,
             source_waits: Vec::new(),
             source_patience: source_album::PATIENCE,

@@ -1,0 +1,2 @@
+type: Added
+Inside the immersive view for radio, `j`/`k` and `Up`/`Down` now step to the next and previous saved station (or search result when opened from search results). The station name updates immediately (and is announced in screen reader mode), and the stream connects about half a second after the last key; leaving the immersive view before then cancels the pending connect. `h`/`l` and `Left`/`Right` stay reserved for pictures and no longer close the immersive view or seek a live stream.

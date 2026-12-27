@@ -266,10 +266,11 @@ fn on_every_page_no_key_reaches_what_lies_under_it() {
             for keys in every_key() {
                 // On the settings these change a setting, which is what the page is for (tests/settings.rs).
                 let own = page == "Settings" && matches!(keys[0].code, KeyCode::Enter | KeyCode::Left | KeyCode::Right | KeyCode::Char(' '));
-                // Volume and mute work over a page on purpose (tests/page_volume.rs); a question still holds them back.
+                // Volume, mute and the immersive view work over a page on purpose (tests/page_volume.rs, tests/radio_immersive.rs);
+                // a question still holds them back.
                 let through = !asking && match keys[0].modifiers {
                     KeyModifiers::CONTROL => matches!(keys[0].code, KeyCode::Up | KeyCode::Down),
-                    held => !held.contains(KeyModifiers::ALT) && matches!(keys[0].code, KeyCode::Char('J' | 'K' | 'm')),
+                    held => !held.contains(KeyModifiers::ALT) && matches!(keys[0].code, KeyCode::Char('J' | 'K' | 'm' | 'z' | 'I')),
                 };
                 if own || through {
                     continue;
@@ -307,17 +308,58 @@ fn on_every_page_no_key_reaches_what_lies_under_it() {
 }
 
 #[test]
+fn in_the_immersive_view_over_a_page_no_key_reaches_what_lies_under_both() {
+    let _turn = turn();
+    install();
+    let lies_under = |app: &mut App| {
+        let track = (1..=6).map(|id| app.stars(id).count()).collect::<Vec<_>>();
+        let hearts = (1..=6).map(|id| app.api.marks().expect("marks").favorite("track", &id.to_string())).collect::<Vec<_>>();
+        let tabs: Vec<_> = app.tabs.routes().iter().map(|r| (r.screen, r.id, r.key.clone())).collect();
+        format!("{:?}", (tabs, app.tabs.active(), app.page().cursor, app.queue.is_some(), app.menu.is_some(), app.lyrics, track, hearts, app.now.path.clone(), app.api.queue_rows().len()))
+    };
+    for page in ["Settings", "Outputs", "Plugins"] {
+        let mut app = window();
+        open(&mut app, page);
+        let before = lies_under(&mut app);
+        for keys in every_key() {
+            if !app.immersive {
+                app.run("ui.focusMode", &serde_json::Value::Null);
+            }
+            let what = format!("{keys:?} in the immersive view over {page}");
+            keys.iter().for_each(|key| app.key(*key));
+            assert!(!app.rating_waits(), "{what}: a rating is awaited");
+            assert_eq!(lies_under(&mut app), before, "{what} changed what lies under both");
+            if app.quit {
+                assert!(keys[0].modifiers == KeyModifiers::CONTROL && matches!(keys[0].code, KeyCode::Char('c' | 'q')), "{what} quits");
+                app.quit = false;
+            }
+            if app.command.is_some() || app.sheet.is_some() {
+                press(&mut app, KeyCode::Esc);
+                assert!(app.command.is_none() && app.sheet.is_none(), "{what}: Escape did not close it");
+            }
+            assert_eq!(on_top(&app), page, "{what}: the page is still there");
+        }
+    }
+}
+
+#[test]
 fn a_change_of_what_lies_under_a_page_closes_the_page() {
     let _turn = turn();
     install();
     for page in ["Settings", "Outputs", "Plugins"] {
-        for action in ["nav.back", "nav.forward", "nav.newTab", "nav.closeTab", "nav.nextTab", "nav.previousTab", "nav.go", "ui.queue", "ui.focusMode"] {
+        for action in ["nav.back", "nav.forward", "nav.newTab", "nav.closeTab", "nav.nextTab", "nav.previousTab", "nav.go", "ui.queue"] {
             let mut app = window();
             open(&mut app, page);
             app.run(action, &serde_json::Value::Null);
             assert_eq!(on_top(&app), "", "{action} on {page}");
             assert!(!app.outputs_watched, "{action} on {page}");
         }
+        let mut app = window();
+        open(&mut app, page);
+        app.run("ui.focusMode", &serde_json::Value::Null);
+        assert!(app.immersive && !app.page_over(), "ui.focusMode covers {page}");
+        app.run("ui.escape", &serde_json::Value::Null);
+        assert!(!app.immersive && on_top(&app) == page, "Esc returns to {page}");
         let mut app = window();
         open(&mut app, page);
         typed(&mut app, ":go library");

@@ -385,7 +385,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             // Keys typed while the terminal was asked something were read by `term`.
             let replayed = chiltuipa::typed::replay(&mut app);
             draw |= replayed;
-            let wait = if replayed { Duration::ZERO } else if app.busy() || picture_again.waiting() { SOON } else { TICK };
+            let wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || picture_again.waiting() { SOON } else { TICK };
             // Every key that is waiting is taken before anything is drawn.
             // Waited for here and not in crossterm, which reads a terminal that
             // went away for ever.
@@ -395,6 +395,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             if SUSPEND.swap(false, Ordering::Relaxed) {
                 suspend(every_key);
                 app.icons.forget();
+                app.radio_art.forget();
                 app.mouse_resume();
                 screen.clear()?;
                 draw = true;

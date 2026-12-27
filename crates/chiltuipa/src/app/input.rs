@@ -11,7 +11,7 @@
 use super::App;
 use crate::keys;
 use chilpa_api::{Pressed, Scope};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -68,6 +68,9 @@ impl App {
         if self.page_over() && !self.page_passes(&event) {
             return self.page_press(event);
         }
+        if self.page_beneath() && !self.playlist_asks() && !self.quits(&event) {
+            return self.beneath_key(&event, chord);
+        }
         if self.finding && !self.quits(&event) {
             return self.finding_key(event);
         }
@@ -87,7 +90,7 @@ impl App {
         if event.code == KeyCode::Esc && plain {
             return self.back_or_close();
         }
-        if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event)) {
+        if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event) || self.immersive_radio_key(&event)) {
             return;
         }
         let scope = if self.immersive { Scope::Immersive } else { Scope::Window };
@@ -104,6 +107,7 @@ impl App {
                 let _ = self.lyrics_follow();
             }
             Pressed::Run(action) if !chord && self.shelf_action(action) => {}
+            Pressed::Run("ui.focusMode") if event.kind != KeyEventKind::Press => {}
             Pressed::Run(action) => {
                 self.notice.clear();
                 for _ in 0..self.api.key_repeat() {
