@@ -42,7 +42,10 @@ pub fn path_ok(path: &str) -> bool { path.len() <= 256 && path.starts_with('/') 
 /// port of 0 are all refused.
 pub fn parse_location(location: &str) -> Option<(SocketAddr, String)> {
     let rest = location.strip_prefix("http://")?;
-    let (authority, path) = match rest.find('/') { Some(i) => (&rest[..i], &rest[i..]), None => return None };
+    let (authority, path) = {
+        let i = rest.find('/')?;
+        (&rest[..i], &rest[i..])
+    };
     let address: SocketAddr = authority.parse().ok().or_else(|| authority.parse::<IpAddr>().ok().map(|ip| SocketAddr::new(ip, 80)))?;
     (address.port() != 0 && path_ok(path)).then(|| (address, path.to_string()))
 }

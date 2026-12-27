@@ -1,0 +1,15 @@
+[package]
+name = "chilpa-tui-settings"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Draws the settings page in a terminal and turns its keys into the page's inputs."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+chilpa-settings = { path = "../chilpa-settings", version = "0.1.0" }
+ratatui = { version = "0.30.1", default-features = false, features = ["crossterm"] }
+crossterm = "0.29"
+unicode-width = "0.2"

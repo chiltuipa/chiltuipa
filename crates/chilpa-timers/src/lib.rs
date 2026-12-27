@@ -1,0 +1,201 @@
+//! The sleep timer and the A-B loop as short facts for the status line.
+//!
+//! Invariants: the time left changes at most once a minute, so a line that
+//! shows it is redrawn once a minute and is quiet in between; a timer that has
+//! run out is `Left::Ended`, never "0 min"; a clock never wraps.
+
+use std::time::{Duration, Instant};
+
+/// What is left of a sleep timer, in the unit the line shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Left {
+    /// Nothing left: it is about to stop.
+    Seconds,
+    /// A whole number of minutes, rounded up: 1 to 59.
+    Minutes(u64),
+    /// Hours and the minutes beyond them (minutes 0 to 59).
+    Hours(u64, u64),
+}
+
+/// The time left, from whole seconds. Rounded up to the minute, so 61 s is 2 min.
+pub fn left(seconds: u64) -> Left {
+    if seconds == 0 {
+        return Left::Seconds;
+    }
+    let minutes = seconds.div_ceil(60);
+    if minutes < 60 { Left::Minutes(minutes) } else { Left::Hours(minutes / 60, minutes % 60) }
+}
+
+/// The listener's timer, held by the frontend beside the facade's. The facade lets its timer go whenever
+/// a queue ends, is stopped or a file is opened; the listener asked for quiet at a time, whatever is chosen until
+/// then, so the frontend sets it again and, when the time comes, sees to the stop itself.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sleep {
+    until: Option<Instant>,
+}
+
+/// What the frontend does after a look at the timer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// Nothing: no timer, or the facade has it.
+    Rest,
+    /// The facade let the timer go early: set it again to this.
+    Again(Duration),
+    /// The time has come: playback is stopped (again), whatever the facade did.
+    Stop,
+}
+
+impl Sleep {
+    /// A look at the timer: `facade` is what is left of the facade's own, none when it has none.
+    pub fn look(&mut self, now: Instant, facade: Option<Duration>) -> Act {
+        match (facade, self.until) {
+            (Some(left), _) => {
+                self.until = now.checked_add(left);
+                Act::Rest
+            }
+            (None, None) => Act::Rest,
+            (None, Some(until)) if until <= now => {
+                self.until = None;
+                Act::Stop
+            }
+            (None, Some(until)) => Act::Again(until - now),
+        }
+    }
+
+    /// The listener takes the timer back.
+    pub fn off(&mut self) {
+        self.until = None;
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.until.is_some()
+    }
+}
+
+/// A position as `m:ss`, or `h:mm:ss` from an hour on.
+pub fn clock(seconds: f64) -> String {
+    let whole = if seconds.is_finite() && seconds > 0.0 { seconds as u64 } else { 0 };
+    let (h, m, s) = (whole / 3600, whole % 3600 / 60, whole % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}
+
+/// The loop as the facade reports it (`ab_state`): none, a start waiting for
+/// its end, or both marks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Marks {
+    None,
+    Start(f64),
+    Loop(f64, f64),
+}
+
+impl Marks {
+    pub fn from_state(state: (i32, f64, f64)) -> Marks {
+        match state {
+            (1, a, _) => Marks::Start(a),
+            (2, a, b) => Marks::Loop(a, b),
+            _ => Marks::None,
+        }
+    }
+
+    /// Whole seconds of both marks, which is all that is drawn.
+    pub fn whole(self) -> (i32, u64, u64) {
+        let s = |x: f64| if x.is_finite() && x > 0.0 { x as u64 } else { 0 };
+        match self {
+            Marks::None => (0, 0, 0),
+            Marks::Start(a) => (1, s(a), 0),
+            Marks::Loop(a, b) => (2, s(a), s(b)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    #[test]
+    fn rounds_up_to_the_minute() {
+        assert_eq!(left(0), Left::Seconds);
+        assert_eq!(left(1), Left::Minutes(1));
+        assert_eq!(left(59), Left::Minutes(1));
+        assert_eq!(left(60), Left::Minutes(1));
+        assert_eq!(left(61), Left::Minutes(2));
+        assert_eq!(left(3540), Left::Minutes(59));
+        assert_eq!(left(3541), Left::Hours(1, 0));
+        assert_eq!(left(5400), Left::Hours(1, 30));
+    }
+
+    #[test]
+    fn a_timer_the_facade_drops_is_set_again_and_ends_in_a_stop() {
+        let (start, secs) = (Instant::now(), Duration::from_secs);
+        let mut sleep = Sleep::default();
+        assert_eq!(sleep.look(start, None), Act::Rest, "no timer");
+        assert_eq!(sleep.look(start, Some(secs(60))), Act::Rest);
+        // Another album was started: the facade has no timer any more.
+        assert_eq!(sleep.look(start + secs(20), None), Act::Again(secs(40)));
+        assert_eq!(sleep.look(start + secs(20), Some(secs(40))), Act::Rest);
+        // It is dropped once more and the time passes before the next look (the computer slept).
+        assert_eq!(sleep.look(start + secs(300), None), Act::Stop);
+        assert_eq!(sleep.look(start + secs(301), None), Act::Rest, "once");
+        sleep.look(start, Some(secs(60)));
+        assert!(sleep.is_on());
+        sleep.off();
+        assert_eq!(sleep.look(start + secs(90), None), Act::Rest, "taken back");
+    }
+
+    #[test]
+    fn clocks() {
+        assert_eq!(clock(65.9), "1:05");
+        assert_eq!(clock(3725.0), "1:02:05");
+        assert_eq!(clock(f64::NAN), "0:00");
+        assert_eq!(clock(-4.0), "0:00");
+    }
+
+    #[test]
+    fn marks_from_the_facade() {
+        assert_eq!(Marks::from_state((0, 1.0, 2.0)), Marks::None);
+        assert_eq!(Marks::from_state((1, 65.4, 0.0)).whole(), (1, 65, 0));
+        assert_eq!(Marks::from_state((2, 5.0, 70.9)).whole(), (2, 5, 70));
+    }
+
+    proptest! {
+        /// Whatever the facade does with its own timer, one that was set stops playback at the first look after its time, once.
+        #[test]
+        fn a_timer_that_was_set_always_ends_in_one_stop(set in 1u64..5_000, looks in proptest::collection::vec((1u64..400, any::<bool>()), 1..40)) {
+            let start = Instant::now();
+            let mut sleep = Sleep::default();
+            sleep.look(start, Some(Duration::from_secs(set)));
+            let (mut at, mut stops) = (0, 0);
+            for (step, dropped) in looks {
+                at += step;
+                // The facade stops at its own time when it still has the timer; then it has none.
+                let facade = (!dropped && at < set && stops == 0).then(|| Duration::from_secs(set - at));
+                match sleep.look(start + Duration::from_secs(at), facade) {
+                    Act::Stop => { prop_assert!(at >= set); stops += 1; }
+                    Act::Again(left) => prop_assert_eq!(left, Duration::from_secs(set - at)),
+                    Act::Rest => prop_assert!(facade.is_some() || stops == 1),
+                }
+            }
+            prop_assert_eq!(stops, usize::from(at >= set));
+        }
+
+        #[test]
+        fn quiet_within_a_minute(s in 61u64..86_400) {
+            // Two seconds inside the same minute give the same words.
+            let base = s.div_ceil(60) * 60;
+            prop_assert_eq!(left(base), left(base - 59));
+        }
+
+        #[test]
+        fn never_wraps(s in any::<u64>()) {
+            let _ = left(s / 2);
+        }
+
+        #[test]
+        fn clock_has_two_digit_seconds(x in any::<f64>()) {
+            let c = clock(x);
+            let s = c.rsplit(':').next().unwrap();
+            prop_assert_eq!(s.len(), 2);
+        }
+    }
+}

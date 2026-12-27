@@ -1,0 +1,185 @@
+//! The plugins page lists what the plugin centre lists, shows what a plugin
+//! asks before it is turned on, strips control characters from plugin text,
+//! and removes a plugin only after a second yes. Nothing here plays a sound.
+
+mod common;
+
+use common::{app, settle, turn, wait};
+use chiltuipa::app::App;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+fn press(app: &mut App, code: KeyCode) {
+    app.key(KeyEvent::new(code, KeyModifiers::NONE));
+}
+
+/// Two process plugins on disk; the first one's name carries an escape sequence.
+fn install() {
+    let root = chilpa_api::Chilpa::plugins_dir();
+    for (id, name, extra) in [
+        ("app.example.first", "First\u{1b}[31m", r#",{"type":"network","domains":["example.org"]}"#),
+        ("app.example.second", "Second\u{202e}", ""),
+    ] {
+        std::fs::create_dir_all(root.join(id)).unwrap();
+        let manifest = format!(
+            r#"{{"id":"{id}","name":"{name}","version":"1.0.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}}{extra}]}}"#
+        );
+        std::fs::write(root.join(id).join("manifest.json"), manifest.replace('\u{1b}', "\\u001b").replace('\u{202e}', "\\u202e")).unwrap();
+    }
+}
+
+fn open(app: &mut App) {
+    app.run("commands.open", &serde_json::Value::Null);
+    ":plugins".chars().skip(1).for_each(|c| press(app, KeyCode::Char(c)));
+    press(app, KeyCode::Enter);
+    assert!(app.plugins.is_some(), "the plugins page did not open");
+    wait(app, "both plugins listed", |a| a.plugins.as_ref().is_some_and(|p| p.count() == 2));
+}
+
+#[test]
+fn the_page_lists_the_plugins_and_strips_control_characters() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    open(&mut app);
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("Plugins") && screen.contains("2 installed"), "{screen}");
+    assert!(screen.contains("First") && screen.contains("Second"), "{screen}");
+    assert!(!screen.contains('\u{1b}') && !screen.contains('\u{202e}'), "a control or bidi character reached the screen");
+    assert!(screen.contains("[off]"), "{screen}");
+}
+
+#[test]
+fn turning_on_shows_what_the_plugin_asks_and_no_leaves_it_off() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    open(&mut app);
+    press(&mut app, KeyCode::Enter);
+    wait(&mut app, "the review", |a| a.plugins.as_ref().is_some_and(|p| p.allowing()));
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("Allow this and turn it on?"), "{screen}");
+    assert!(screen.contains("example.org"), "{screen}");
+    assert!(screen.contains("Turn on \"First[31m\" (app.example.first)?"), "{screen}");
+    press(&mut app, KeyCode::Char('n'));
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("The plugin stays off.") && screen.contains("[off]"), "{screen}");
+    assert!(!app.plugins.as_ref().unwrap().asking());
+    assert!(!app.hints().contains(":q"));
+}
+
+#[test]
+fn a_yes_is_only_meant_once_the_question_was_on_screen_and_a_failing_plugin_is_not_reported_as_on() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    open(&mut app);
+    press(&mut app, KeyCode::Enter);
+    wait(&mut app, "the review", |a| a.plugins.as_ref().is_some_and(|p| p.allowing()));
+    // Queued before the question was drawn: nothing happens.
+    press(&mut app, KeyCode::Char('y'));
+    assert!(app.plugins.as_ref().unwrap().allowing());
+    settle(&mut app, 100, 30);
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    press(&mut app, KeyCode::Char('y'));
+    wait(&mut app, "an answer", |a| a.plugins.as_ref().is_some_and(|p| !p.notice.starts_with("Waiting")));
+    let screen = settle(&mut app, 100, 30);
+    assert!(!screen.contains("First is on.") && screen.contains("[off]"), "{screen}");
+}
+
+#[test]
+fn removing_needs_a_second_yes_and_a_key_the_page_does_not_use_leaves_it_open() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    open(&mut app);
+    press(&mut app, KeyCode::Char('x'));
+    assert!(app.plugins.is_some());
+    press(&mut app, KeyCode::Char('u'));
+    settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.plugins.as_ref().unwrap().count(), 2);
+    press(&mut app, KeyCode::Char('u'));
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("Remove \"First[31m\" (app.example.first)?"), "{screen}");
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    press(&mut app, KeyCode::Char('y'));
+    wait(&mut app, "one plugin removed", |a| a.plugins.as_ref().is_some_and(|p| p.count() == 1));
+    press(&mut app, KeyCode::Esc);
+    assert!(app.plugins.is_none());
+}
+
+#[test]
+fn the_quit_chord_is_not_swallowed_and_the_hint_names_the_keys() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    open(&mut app);
+    assert!(app.page_passes(&KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)));
+    let hints = app.hints();
+    assert!(hints.contains("turn on or off") && hints.contains("quit "), "{hints}");
+}
+
+#[test]
+fn the_page_leaves_immersive_mode_and_an_unmapped_key_goes_its_usual_way() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    app.immersive = true;
+    open(&mut app);
+    assert!(!app.immersive);
+    assert!(settle(&mut app, 100, 30).contains("2 installed"));
+    press(&mut app, KeyCode::Enter);
+    wait(&mut app, "the review", |a| a.plugins.as_ref().is_some_and(|p| p.allowing()));
+    // ':' is not a key of the page: it opens the command line, which then gets 'y' and 'u' and Esc.
+    press(&mut app, KeyCode::Char(':'));
+    assert!(app.command.is_some());
+    for code in [KeyCode::Char('y'), KeyCode::Char('u')] {
+        press(&mut app, code);
+    }
+    assert!(app.plugins.as_ref().unwrap().allowing());
+    assert_eq!(app.command.as_ref().unwrap().text, "yu");
+    press(&mut app, KeyCode::Esc);
+    assert!(app.command.is_none() && app.plugins.as_ref().unwrap().allowing());
+}
+
+#[test]
+fn ctrl_c_on_the_page_says_how_to_quit_in_the_player_bar() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    open(&mut app);
+    app.key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    let screen = settle(&mut app, 120, 30);
+    assert!(screen.contains("Press Ctrl+C again to quit"), "{screen}");
+    assert!(app.plugins.is_some() && !app.quit);
+}
+
+#[test]
+fn the_hint_of_the_remove_question_does_not_offer_scrolling() {
+    let _turn = turn();
+    install();
+    let mut app = app(true, false);
+    open(&mut app);
+    press(&mut app, KeyCode::Char('u'));
+    let hints = app.hints();
+    assert!(hints.starts_with("y yes · n or Esc no") && !hints.contains("scroll"), "{hints}");
+}
+
+#[test]
+fn the_page_says_when_plugins_are_updated_automatically() {
+    let _turn = turn();
+    install();
+    let file = chilpa_api::Chilpa::plugins_dir().join(".repositories/updates.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    for on in [false, true] {
+        std::fs::write(&file, format!(r#"{{"automatic":{on}}}"#)).unwrap();
+        let mut app = app(true, false);
+        open(&mut app);
+        if on {
+            wait(&mut app, "the setting read", |a| a.plugins.as_ref().unwrap().automatic);
+        }
+        let screen = settle(&mut app, 80, 24);
+        assert_eq!(screen.contains("installed, 0 on · Automatic updates are on, here too"), on, "{screen}");
+    }
+    std::fs::remove_file(&file).unwrap();
+}

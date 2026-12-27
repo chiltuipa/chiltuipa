@@ -1,0 +1,12 @@
+[package]
+name = "chilpa-open"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "What a launch or a command asks to open, a music link or files and folders, checked before anything is read (no terminal, no Chilpa)."
+
+[dependencies]
+# Reads the link; the version Chilpa's lock has.
+url = "2"

@@ -1,0 +1,14 @@
+{
+  "cmd": {
+    "cmd": "query",
+    "limit": 100,
+    "offset": 0,
+    "order": "name",
+    "what": {
+      "text": "blue",
+      "what": "search"
+    }
+  },
+  "req": 3,
+  "type": "command"
+}

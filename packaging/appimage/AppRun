@@ -1,0 +1,58 @@
+#!/bin/sh
+# AppRun of the chiltuipa AppImage. It runs in the terminal it was started from and passes every argument on.
+# Sound (ALSA, PulseAudio, PipeWire), D-Bus and the plugin sandbox (/usr/bin/bwrap) are the HOST's: they have
+# to be the host's, because they talk to its sound server and its kernel. SQLite is always the image's own
+# (a recent one: systems have 3.34 on RHEL 9 and 3.37 on Ubuntu 22.04, the program needs 3.38 or newer).
+# OpenSSL 3 is only a fallback: a library the host has is used, one it lacks is taken from the image.
+# A folder for the symlinks of the fallback libraries. It is first in LD_LIBRARY_PATH, so nobody else may be able to put
+# a file in it: mktemp -d makes a NEW folder (mode 0700, ours, never one that exists), under the user's own runtime
+# folder when there is one and under /tmp otherwise; it is checked, and removed when the program ends. If it cannot
+# be made safely, the start ends with a sentence.
+chiltuipa_priv=
+private_dir() {
+    [ -n "${chiltuipa_priv:-}" ] && return 0
+    base=${XDG_RUNTIME_DIR:-}; [ -n "$base" ] && [ -d "$base" ] && [ -O "$base" ] || base=${TMPDIR:-/tmp}
+    chiltuipa_priv=$(mktemp -d "$base/chiltuipa-appimage.XXXXXXXX" 2>/dev/null) || chiltuipa_priv=
+    if [ -z "$chiltuipa_priv" ] || [ ! -O "$chiltuipa_priv" ] || [ -L "$chiltuipa_priv" ] || [ "$(stat -c %a "$chiltuipa_priv")" != 700 ]; then
+        echo "chiltuipa cannot start: it could not make a private folder for its libraries in $base (a folder only you can write to). Set XDG_RUNTIME_DIR or TMPDIR to one." >&2
+        [ -n "$chiltuipa_priv" ] && [ -O "$chiltuipa_priv" ] && rm -rf "$chiltuipa_priv"
+        exit 126
+    fi
+    trap 'rm -rf "$chiltuipa_priv"' EXIT; trap 'exit 143' HUP INT TERM
+}
+here=$(dirname "$(readlink -f "$0")")
+bin=$here/usr/bin/chiltuipa
+fallback=$here/usr/lib/fallback
+LD_LIBRARY_PATH="$here/usr/lib/sqlite${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; export LD_LIBRARY_PATH
+missing=$(ldd "$bin" 2>/dev/null | sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p')
+if [ -n "$missing" ]; then
+    private_dir
+    for lib in $missing; do [ -e "$fallback/$lib" ] && ln -s "$fallback/$lib" "$chiltuipa_priv/$lib"; done
+    LD_LIBRARY_PATH="$chiltuipa_priv${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; export LD_LIBRARY_PATH
+    still=$(ldd "$bin" 2>/dev/null | sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p' | tr '\n' ' ')
+    if [ -n "$still" ]; then
+        . /etc/os-release 2>/dev/null
+        case " ${ID:-} ${ID_LIKE:-} " in
+            *" debian "*|*" ubuntu "*) how="sudo apt install libasound2 libpipewire-0.3-0 libpulse0 libdbus-1-3 (the names end in t64 on Debian 13 and Ubuntu 24.04)" ;;
+            *" fedora "*|*" rhel "*|*" centos "*) how="sudo dnf install alsa-lib pipewire-libs pulseaudio-libs dbus-libs" ;;
+            *" suse "*|*" opensuse "*) how="sudo zypper install libasound2 libpipewire-0_3-0 libpulse0 libdbus-1-3" ;;
+            *" arch "*) how="sudo pacman -S alsa-lib libpipewire libpulse dbus" ;;
+            *) how="install the packages of your system that hold these libraries" ;;
+        esac
+        printf 'chiltuipa cannot start: this system lacks %sand the AppImage does not carry them, because sound libraries have to be the system'"'"'s own.\nInstall them: %s\n' "$still" "$how" >&2
+        exit 127
+    fi
+fi
+# A PipeWire older than 0.3.50 (Ubuntu 22.04, Linux Mint 21: 0.3.48) lacks functions the program calls
+# (pw_stream_get_time_n). Then, and only then, the image's own PipeWire client library (1.4, which talks to older
+# servers) is used, with its own plugins. A host with a new enough PipeWire is never touched.
+if ldd -r "$bin" 2>&1 | grep -q "undefined symbol: pw_"; then
+    pw=$here/usr/lib/pipewire-fallback
+    private_dir; ln -sf "$pw/libpipewire-0.3.so.0" "$chiltuipa_priv/libpipewire-0.3.so.0"
+    LD_LIBRARY_PATH="$chiltuipa_priv${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; export LD_LIBRARY_PATH
+    SPA_PLUGIN_DIR=$pw/spa-0.2 PIPEWIRE_MODULE_DIR=$pw/pipewire-0.3 PIPEWIRE_CONFIG_DIR=$pw/config; export SPA_PLUGIN_DIR PIPEWIRE_MODULE_DIR PIPEWIRE_CONFIG_DIR
+fi
+"$bin" "$@"
+rc=$?
+[ -n "${chiltuipa_priv:-}" ] && rm -rf "$chiltuipa_priv"
+exit $rc

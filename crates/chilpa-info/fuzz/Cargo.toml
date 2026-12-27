@@ -1,0 +1,23 @@
+[package]
+name = "chilpa-info-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "cargo-fuzz target for the answers chilpa-info reads."
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+chilpa-info = { path = ".." }
+
+# Its own workspace and lock file: the root lock is not touched by cargo-fuzz.
+[workspace]
+
+[[bin]]
+name = "info_parse"
+path = "fuzz_targets/info_parse.rs"
+test = false
+doc = false
+bench = false

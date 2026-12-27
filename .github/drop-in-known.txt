@@ -1,0 +1,5 @@
+# Faults that cargo deny finds in the drop-in tree because of our crates, one exact
+# line each, as the job prints it ("code: message [crate version] span"), that are known and not yet fixed. The job fails when a
+# fault is not listed, when a listed one is gone (delete the line), and when the list
+# is longer than on the base branch of a pull request. It may only get shorter.
+# Today: nothing.

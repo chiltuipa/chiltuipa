@@ -1,18 +1,20 @@
 # Code scanning: semantic security analysis of the Rust code (it reads files and the
 # terminal's answers) and of the workflows themselves. Any result fails the check.
 # Rust needs no build for CodeQL (build-mode none), so the run is short.
+# Pull requests that change nothing the Rust analysis reads skip it; the check still reports.
 name: codeql
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, pre-launch]
   schedule:
     - cron: "23 4 * * 1"  # weekly, picks up new queries without a code change
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # On main every commit has its own group, so a newer push never replaces a queued run.
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -26,6 +28,7 @@ jobs:
     permissions:
       contents: read
       actions: read           # the action looks up its own workflow run
+      pull-requests: read     # list the files a pull request changes
       security-events: write  # upload results to code scanning
     strategy:
       fail-fast: false
@@ -36,13 +39,38 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Rust analysis is the long part (10 to 20 minutes). A pull request that changes no
+      # Rust file, manifest, lock file, toolchain file, patch, CodeQL config or workflow cannot
+      # change its result, so those steps are skipped and the job (the required check) still
+      # reports success. Pushes to main, the schedule and manual runs always analyse everything.
+      - name: Does the analysis apply
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LANGUAGE: ${{ matrix.language }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          run=true
+          if [ "$LANGUAGE" = rust ] && [ "$EVENT" = pull_request ]; then
+            files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files" --jq '.[].filename') || files=""
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eq '\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain|^\.cargo/|^\.github/(workflows|codeql)/|^scripts/patches/|^deny\.toml$'; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "analysis runs: $run"
+
+
       - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+        if: steps.scope.outputs.run == 'true'
         with:
           languages: ${{ matrix.language }}
           build-mode: none
           config-file: ./.github/codeql/codeql-config.yml
 
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
+        if: steps.scope.outputs.run == 'true'
         with:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql
@@ -53,6 +81,7 @@ jobs:
       # write token, so the upload fails there; this repository takes no outside pull
       # requests without a maintainer re-running them.
       - name: Fail on findings
+        if: steps.scope.outputs.run == 'true'
         run: |
           n=$(jq -s '[.[].runs[].results[]?] | length' "$RUNNER_TEMP"/codeql/*.sarif)
           jq -r '.runs[].results[]? | "\(.ruleId): \(.locations[0].physicalLocation.artifactLocation.uri // ""):\(.locations[0].physicalLocation.region.startLine // "") \((.message.text // "") | gsub("[\r\n]"; " "))"' \

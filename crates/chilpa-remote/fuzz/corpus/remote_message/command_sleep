@@ -1,0 +1,8 @@
+{
+  "cmd": {
+    "cmd": "sleep",
+    "minutes": 30
+  },
+  "req": 6,
+  "type": "command"
+}

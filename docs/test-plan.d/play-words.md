@@ -1,0 +1,5 @@
+order: 73
+risk: The words mean the wrong music or no music; a spelling of a genre is not the same genre; the music leaves the theme or repeats a song before all were played; a list made by hand is changed; a file named like an option is read as an option; nothing fitting starts something or ends without an error code
+test: `chilpa-playlists` unit tests (spellings of genres, the nearest genres, the rules, the deck: 1,000 refills on the theme and never early, a hundred thousand songs under 50 ms); `tests/play_words.rs` (the line, the smart playlist kept once, the words alone and a Song Swarm after few songs; `--swarm`, `:swarm words`; `tests/play_words_lists.rs` (a playlist named by the words, the exact name winning, the join without doubles and without finding itself, the words alone when none is in both, blocked songs, songs added later), one song/album/artist, the question, nothing fits, 60 skips on a theme, the options and files, the program in `tmux`); by hand on a big library: `real_library_numbers`
+where: `cargo test --locked`
+state: exists; `--background` and the even loudness for mixes are not part of it

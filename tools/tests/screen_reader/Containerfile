@@ -1,0 +1,10 @@
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install --setopt=install_weak_deps=False orca speech-dispatcher at-spi2-core \
+ xorg-x11-server-Xvfb xdotool xfce4-terminal dbus-daemon dbus-x11 procps-ng \
+ python3-gobject python3-dbus gsettings-desktop-schemas dconf adwaita-icon-theme \
+ dejavu-sans-mono-fonts ImageMagick ncurses bubblewrap && dnf clean all
+RUN dnf -y install --setopt=install_weak_deps=False gobject-introspection alsa-lib && dnf clean all
+RUN dnf -y install --setopt=install_weak_deps=False openssl-libs pipewire-libs util-linux-script && dnf clean all
+# B4 (the output goes away) needs a sound server with a sink that can be removed: PipeWire with a null sink, started by
+# session.sh when BENCH_PIPEWIRE is set (only then; the outputs page scenario needs a container without any sound device).
+RUN dnf -y install --setopt=install_weak_deps=False pipewire pipewire-pulseaudio pipewire-utils pipewire-alsa wireplumber pulseaudio-utils && dnf clean all

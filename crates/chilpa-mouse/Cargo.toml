@@ -1,0 +1,15 @@
+[package]
+name = "chilpa-mouse"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "What a mouse does in a terminal window, from where things were drawn: the hit map, double clicks and the wheel. Plain data, no terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+# Property tests of the hit map and the click state (same version as chilpa-copies).
+proptest = { version = "1", default-features = false, features = ["std"] }

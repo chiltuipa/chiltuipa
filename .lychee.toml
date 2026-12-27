@@ -7,5 +7,5 @@ retry_wait_time = 5
 timeout = 30
 exclude = [
     # A README names the release tag of a version before the release is published.
-    '^https://github\.com/aclater/chiltuipa/releases/tag/',
+    '^https://github\.com/(aclater|chiltuipa)/chiltuipa/releases/tag/',
 ]

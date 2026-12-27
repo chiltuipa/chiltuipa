@@ -1,0 +1,50 @@
+# The property tests of deep.yml at a high case count (PROPTEST_CASES, 5000 by default),
+# daily, by hand, and callable from another workflow. Fuzzing, sanitizers, Miri and mutation
+# runs are not part of this workflow yet.
+name: nightly
+
+on:
+  schedule:
+    - cron: "37 2 * * *"  # daily, 02:37 UTC (odd minute)
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Cases of every property test (PROPTEST_CASES)
+        default: "5000"
+  workflow_call:
+    inputs:
+      cases:
+        type: string
+        default: "5000"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_STABLE: 1.100.0
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  properties:
+    name: property tests (high case count)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: test-x86-64
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+      - name: Property tests
+        env:
+          PROPTEST_CASES: ${{ inputs.cases || '5000' }}
+        run: cargo test --locked -p chiltuipa --test deep_pure --test deep_app --test deep_cli

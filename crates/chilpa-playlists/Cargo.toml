@@ -1,0 +1,15 @@
+[package]
+name = "chilpa-playlists"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "What a playlist screen does apart from drawing: names, the playlist command words, the picker and the confirmation. Plain data, no terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+# Property tests of the parsers; the same version as chilpa-copies, which Chilpa's lock does not hold either.
+proptest = { version = "1", default-features = false, features = ["std"] }

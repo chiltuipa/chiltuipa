@@ -3,20 +3,24 @@
 #   - spelling of the Markdown files (typos, .typos.toml)
 #   - links of the Markdown files (lychee, .lychee.toml): relative links and anchors (offline,
 #     required), and the https links (online, informative: third-party sites flake)
+#   - changelog fragments (changelog/, .github/scripts/changelog.sh): well formed, advisory rule for a PR
+#   - test plan rows (docs/test-plan.d/, .github/scripts/test-plan.sh): well formed, the table is assembled
 #   - unused dependencies (cargo-shear, which reads the workspace and also finds unused
 #     [workspace.dependencies] entries)
+#   - docs/testing.md and the workflow files name each other (.github/scripts/testing-md-check.sh, with its own test)
 name: docs-check
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, pre-launch]
   schedule:
     - cron: "41 7 * * 1"  # weekly
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # On main every commit has its own group, so a newer push never replaces a queued run.
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -93,3 +97,74 @@ jobs:
       # source. If chilpa-api ever needs a crate named only to set a feature of a transitive
       # dependency, list it with a reason under [package.metadata.cargo-shear] ignored.
       - run: cargo shear
+
+  # A workflow that does not parse never runs, and nothing says so: every file of .github/workflows is parsed here.
+  workflow-syntax:
+    name: workflows parse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          bad=0
+          for f in .github/workflows/*.yml; do
+            npx --yes yaml@2.8.1 valid < "$f" > /dev/null || { echo "::error file=$f::does not parse as YAML"; bad=1; }
+          done
+          exit $bad
+
+  # Not a required check: the fragments are validated and the tool passes its own tests; the
+  # "fragment or no changelog" rule for a pull request is advisory (a warning, never a failure).
+  changelog:
+    name: changelog fragments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: the tool passes its own tests
+        run: .github/scripts/tests/changelog-test.sh
+      - name: the fragments are well formed
+        run: .github/scripts/changelog.sh check
+      - name: a change to the source has a fragment or says "no changelog"
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/files.txt"
+          jq -r '.pull_request.title, (.pull_request.body // "")' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/text.txt"
+          .github/scripts/changelog.sh pr --files "$RUNNER_TEMP/files.txt" --text "$RUNNER_TEMP/text.txt" --advisory
+
+  # Read-only: validates the row files and that docs/test-plan.md is their assembled table.
+  test-plan:
+    name: test plan rows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the tool passes its own tests
+        run: .github/scripts/tests/test-plan-test.sh
+      - name: the rows are well formed and the table is assembled from them
+        run: .github/scripts/test-plan.sh check
+
+  # Not a required check yet. Fails when a workflow file is not named in docs/testing.md, or docs/testing.md
+  # names one that does not exist.
+  testing-md:
+    name: docs/testing.md names the workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the check passes its own tests
+        run: .github/scripts/tests/testing-md-check-test.sh
+      - name: docs/testing.md and .github/workflows agree
+        run: .github/scripts/testing-md-check.sh
