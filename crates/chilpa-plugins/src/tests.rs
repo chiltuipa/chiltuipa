@@ -235,7 +235,7 @@ fn a_first_install_that_takes_longer_than_30_seconds_still_asks_for_its_permissi
     p.update(busy);
     assert!(!p.tick(), "Chilpa is still at work");
     p.update(review_of("c.three", vec!["use the network".into()]));
-    assert!(p.asking(), "the question about its permissions opens");
+    assert!(p.allowing(), "the question about its permissions opens");
 
     // Without any work in Chilpa it is still given up.
     let mut p = page();
@@ -254,7 +254,7 @@ fn an_inspection_that_takes_longer_than_10_seconds_still_opens_its_question() {
     let ready = proposal("repo1", "new", "new.test");
     p.step = Step::Reviewing(ready.catalog_id.clone(), Some("repo1".into()), long_ago);
     p.update(with_proposal(Some(ready), false));
-    assert!(p.asking());
+    assert!(p.allowing());
 }
 
 #[test]
@@ -269,8 +269,46 @@ fn what_waits_to_be_sent_is_not_given_up_and_its_time_starts_when_it_is_sent() {
         p.set_held(false);
         assert!(!p.tick() && p.waiting(), "sent a moment ago");
         p.update(review_of("c.three", vec!["use the network".into()]));
-        assert!(p.asking());
+        assert!(p.allowing());
     }
+}
+
+#[test]
+fn an_error_of_an_earlier_command_does_not_end_a_request_that_still_waits() {
+    let ready = proposal("repo1", "new", "new.test");
+    let install = Step::Installing("c.three".into(), Instant::now());
+    let inspect = Step::Reviewing(ready.catalog_id.clone(), Some("repo1".into()), Instant::now());
+    let answers = [review_of("c.three", vec!["use the network".into()]), with_proposal(Some(ready), false)];
+    for (step, answer) in [install, inspect].into_iter().zip(answers) {
+        let mut p = page();
+        p.step = step;
+        p.set_held(true);
+        let mut other = read(DOC).unwrap();
+        other.error = "The repository did not answer.".into();
+        p.update(other.clone());
+        assert!(p.waiting(), "the error is not about this request");
+        p.set_held(false);
+        other.busy = true;
+        p.update(other);
+        p.update(answer);
+        assert!(p.allowing(), "the question opens");
+    }
+}
+
+#[test]
+fn a_question_left_from_before_is_not_taken_for_the_one_of_a_zip() {
+    let mut p = page();
+    p.begin_local_install();
+    let mut old = review_of("b.two", vec![]);
+    p.set_held(true);
+    p.update(old.clone());
+    assert!(p.waiting() && !p.allowing());
+    p.set_held(false);
+    old.busy = true;
+    p.update(old);
+    assert!(p.waiting() && !p.allowing());
+    p.update(review_of("c.three", vec![]));
+    assert!(p.allowing());
 }
 
 #[test]

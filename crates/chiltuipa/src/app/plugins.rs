@@ -139,11 +139,13 @@ impl App {
         let Some(mut page) = self.plugins.take() else {
             return;
         };
-        let waited = page.waiting();
+        let unsent = page.waiting() && page.held();
         let request = page.input(input);
-        if waited && !page.waiting() {
-            // Cancelled before it was sent: it is not sent later either.
-            self.plugins_catalog.held.retain(|request| !one_at_a_time(request));
+        if unsent && !page.waiting() {
+            // Cancelled before it was sent: it is not sent later either. The page's own request is the last of its kind.
+            if let Some(at) = self.plugins_catalog.held.iter().rposition(page_waits_for) {
+                self.plugins_catalog.held.remove(at);
+            }
             page.set_held(false);
         }
         let close = matches!(request, Request::Close);
@@ -187,7 +189,14 @@ impl App {
     fn plugins_handle(&mut self, page: &mut Model, request: Request) {
         // Chilpa drops a command that comes while another one runs, so what must not get lost waits for its turn.
         if (self.plugins_catalog.waiting.is_some() && holds_for_catalog(&request)) || (page.busy() && one_at_a_time(&request)) {
-            if one_at_a_time(&request) {
+            if let Request::InstallLocal { path, permission_revision: None } = &request {
+                if file_url_of(path).is_none() {
+                    page.notice = chilpa_i18n::t("Choose a local ZIP file.");
+                    return;
+                }
+                page.begin_local_install();
+            }
+            if page_waits_for(&request) {
                 page.set_held(true);
             }
             self.plugins_catalog.held.push(request);
@@ -584,36 +593,45 @@ impl App {
     }
 
     fn flush_held_plugin_requests(&mut self) {
-        let held = std::mem::take(&mut self.plugins_catalog.held);
-        if held.is_empty() {
+        if self.plugins_catalog.held.is_empty() {
             return;
         }
         let Some(mut page) = self.plugins.take() else {
             return;
         };
-        page.set_held(false);
-        for request in held {
-            let close = matches!(request, Request::Close);
-            self.plugins_handle(&mut page, request);
-            if close {
-                return;
-            }
-        }
+        // One at a time: Chilpa is busy with it from now on and would drop the next one.
+        let request = self.plugins_catalog.held.remove(0);
+        page.set_held(self.plugins_catalog.held.iter().any(page_waits_for));
+        self.plugins_handle(&mut page, request);
         self.plugins = Some(page);
     }
 }
 
-/// What a question or an install hangs on: lost, the page would wait for an answer that never comes.
-fn one_at_a_time(request: &Request) -> bool {
+/// What the page stays on its step for until the answer is there.
+fn page_waits_for(request: &Request) -> bool {
     matches!(
         request,
         Request::Review(_)
             | Request::Prepare { .. }
-            | Request::Enable { .. }
-            | Request::InstallNative { .. }
-            | Request::InstallCompatible { .. }
-            | Request::InstallLocal { .. }
+            | Request::InstallNative { permission_revision: None, .. }
+            | Request::InstallLocal { permission_revision: None, .. }
     )
+}
+
+/// What must not get lost while Chilpa is busy: the page tells the listener that it is being done.
+fn one_at_a_time(request: &Request) -> bool {
+    page_waits_for(request)
+        || matches!(
+            request,
+            Request::Enable { .. }
+                | Request::Disable(_)
+                | Request::Uninstall(_)
+                | Request::CancelPermissions
+                | Request::GrantNetwork { .. }
+                | Request::InstallNative { .. }
+                | Request::InstallCompatible { .. }
+                | Request::InstallLocal { .. }
+        )
 }
 
 fn holds_for_catalog(request: &Request) -> bool {

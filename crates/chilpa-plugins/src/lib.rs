@@ -472,6 +472,10 @@ impl Model {
         self.held = held;
     }
 
+    pub fn held(&self) -> bool {
+        self.held
+    }
+
     /// Enter Installing after a local ZIP path became a `file://` URL.
     pub fn begin_local_install(&mut self) {
         self.step = Step::Installing(String::new(), Instant::now());
@@ -802,13 +806,18 @@ impl Model {
             self.form = None;
         }
 
+        // What Chilpa answers or refuses while the page's own request still waits belongs to an earlier command.
+        let own_waits = self.held && self.waiting();
+        let failed = failed && !own_waits;
+
         // Open permission review if we asked for one or an install/update produced one.
-        if !failed {
+        if !failed && !own_waits {
             if let Some(approval) = self.snapshot.approval.clone() {
                 let fresh = self.answered_approval.as_deref() != Some(approval.revision.as_str());
                 let should_open = match &self.step {
                     Step::Reviewing(want, None, _) => *want == approval.id,
-                    Step::Installing(want, _) => want.is_empty() || *want == approval.id,
+                    // The id in a ZIP is not known before: only the answer at the end of the work is surely about it.
+                    Step::Installing(want, _) => (want.is_empty() && !self.snapshot.busy) || *want == approval.id,
                     Step::List => fresh && (approval.update || approval.local_update),
                     _ => false,
                 };
@@ -844,7 +853,7 @@ impl Model {
         }
 
         // While the plugin centre inspects, the document still holds the proposal of the time before.
-        let proposal = self.snapshot.proposal.clone().filter(|_| !self.snapshot.busy);
+        let proposal = self.snapshot.proposal.clone().filter(|_| !self.snapshot.busy && !own_waits);
         if let Step::Reviewing(want, repository, _) = self.step.clone() {
             if let Some(proposal) = proposal.filter(|p| {
                 (p.catalog_id == want || p.id == want) && Some(&p.repository_id) == repository.as_ref()
@@ -869,7 +878,7 @@ impl Model {
                 }
             }
         } else if let Step::Installing(..) = self.step {
-            if failed || (!self.held && !self.snapshot.busy && self.snapshot.approval.is_none()) {
+            if failed || (!own_waits && !self.snapshot.busy && self.snapshot.approval.is_none()) {
                 self.step = Step::List;
             }
         }

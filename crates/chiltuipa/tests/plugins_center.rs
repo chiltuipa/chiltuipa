@@ -353,6 +353,21 @@ fn zip_install_warns_and_shows_permissions() {
         "resolve error missing: {bad}"
     );
     press(&mut app, KeyCode::Esc);
+    // While the catalog is put together the install waits; the page says so, and Esc withdraws it.
+    press(&mut app, KeyCode::Char('R'));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Char('/'));
+    press(&mut app, KeyCode::Char('x'));
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('z'));
+    type_in(&mut app, &zip_path.display().to_string());
+    press(&mut app, KeyCode::Enter);
+    assert!(app.plugins.as_ref().unwrap().installing() && app.plugins.as_ref().unwrap().held());
+    press(&mut app, KeyCode::Esc);
+    settle(&mut app, 100, 30);
+    assert!(!app.plugins.as_ref().unwrap().allowing() && !app.plugins.as_ref().unwrap().waiting());
+    assert!(!chilpa_api::Chilpa::plugins_dir().join("com.example.zip").exists(), "installed after Esc");
     press(&mut app, KeyCode::Char('z'));
     type_in(&mut app, &zip_path.display().to_string());
     press(&mut app, KeyCode::Enter);
