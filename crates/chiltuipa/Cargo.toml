@@ -83,7 +83,7 @@ junction = "2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Threading"] }
 
 [dev-dependencies]
-# Property tests (tests/deep_*.rs); the fuzz targets in ../fuzz share their input rules.
+# Property tests (tests/deep_*.rs).
 proptest = { version = "1", default-features = false, features = ["std"] }
 # Library safety tests: the files' checksums (the database is checked with the sqlite3 program).
 sha2 = "0.10"

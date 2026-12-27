@@ -147,6 +147,30 @@ fn from_an_empty_profile_to_the_right_samples() {
 }
 
 #[test]
+fn a_key_pressed_before_the_first_frame_is_not_lost() {
+    let root = std::env::temp_dir().join(format!("chiltuipa-early-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    common::discover_off(&root);
+    let socket = root.join("tmux");
+    let pane = Pane { socket: &socket };
+    // The shell waits before the program starts: the key is typed before there is a frame, as while a large library is
+    // read, and the terminal keeps it until the program reads it (#149).
+    let command = format!(
+        "sleep 2; env -u DISPLAY -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null CHILPA_DEV=1 XDG_CONFIG_HOME={0}/config XDG_DATA_HOME={0}/data XDG_CACHE_HOME={0}/cache TMPDIR={0} {1} --output file:capture --log {0}/log; sleep 60",
+        root.display(), env!("CARGO_BIN_EXE_chiltuipa")
+    );
+    let started = pane.tmux(&["-f", "/dev/null", "new-session", "-d", "-s", "chilpa", "-x", "80", "-y", "24", &command]);
+    assert!(started.status.success(), "{}", String::from_utf8_lossy(&started.stderr));
+    pane.keys(&["?"]);
+    assert!(!root.join("log").exists(), "the program had started before the key");
+    pane.wait("Keyboard Shortcuts");
+    let log = std::fs::read_to_string(root.join("log")).unwrap();
+    assert!(log.contains("first frame after"), "{log}");
+    drop(pane);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn two_add_options_in_one_start_add_both_folders() {
     let root = std::env::temp_dir().join(format!("chiltuipa-two-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
