@@ -261,11 +261,14 @@ fn enter_on_a_queued_song_of_a_server_that_is_away_says_so() {
     let mut app = app(false, false);
     assert_eq!(app.api.servers().len(), 1, "the server is in the library");
     let id = app.api.listen_selected();
-    app.api.listen_add(id, &["remote:subsonic/3f9c2a7be41d8056/77".to_string()]);
+    let song = "remote:subsonic/3f9c2a7be41d8056/77";
+    app.api.listen_add(id, &[song.to_string()]);
     key(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
     settle(&mut app, 100, 30);
     assert_eq!(titles(&mut app).len(), 1);
-    assert!(!app.queue_cursor_title().is_empty(), "the cursor is on the song");
+    // By its path: the library does not hold this song, so its row has no title.
+    let at = app.page().cursor;
+    assert!(matches!(app.item(at), Some(Item::Track { row, .. }) if row.path == song), "the cursor is on the song");
     key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     assert_eq!(notice(&app), "Checking Home…");
     wait(&mut app, "the answer about the server", |a| !a.notice.starts_with("Checking"));
