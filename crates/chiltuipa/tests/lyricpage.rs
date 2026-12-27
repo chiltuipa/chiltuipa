@@ -51,7 +51,8 @@ fn words(root: &Path) {
 }
 
 fn play(app: &mut chiltuipa::app::App, root: &Path, track: &str, title: &str) {
-    let path = root.join(format!("music/Anna Bell/Morning Field/{track}.wav")).display().to_string();
+    // Built part by part: with "/" inside, Windows does not find the song in the library.
+    let path = root.join("music").join("Anna Bell").join("Morning Field").join(format!("{track}.wav")).display().to_string();
     app.api.play_list(&[path], false);
     wait(app, "the track plays", |app| app.now.playing && app.now.title == title);
 }
