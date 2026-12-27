@@ -82,6 +82,14 @@ impl App {
             return if page.asking() { format!("{} · {quit}", self.api.t("y yes · n or Esc no")) } else if page.typing { format!("{} · {quit}", self.api.t("type to search · Enter done · Esc clear")) } else { format!("{} · {quit}", self.api.t("↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close")) };
         }
         if self.sheet.is_some() {
+            if self.lyrics_paused() {
+                let follow = if self.lyrics_follow_key() {
+                    format!("f {}", chilpa_i18n::t("Follow lyrics"))
+                } else {
+                    ":lyrics follow".to_string()
+                };
+                return format!("↑↓ scroll · {follow} · Esc close · {quit}");
+            }
             return format!("↑↓ scroll · Esc close · {quit}");
         }
         if self.menu.is_some() {
