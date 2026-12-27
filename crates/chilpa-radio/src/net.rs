@@ -28,6 +28,8 @@ pub(crate) struct OpenResponse {
     pub(crate) status: u16,
     pub(crate) headers: BTreeMap<String, String>,
     pub(crate) body: Body,
+    /// Every hop up to this answer was inside the listener's own network.
+    pub(crate) private: bool,
 }
 
 pub(crate) struct RequestOptions<'a> {
@@ -42,66 +44,37 @@ pub(crate) fn system_lookup(host: &str, port: u16) -> io::Result<Vec<SocketAddr>
     Ok((host, port).to_socket_addrs()?.collect())
 }
 
-/// Resolves `origin` once and returns `(origin_is_private, addrs)`.
-pub(crate) fn resolve_origin_once_with<F>(origin: &str, lookup: F) -> Result<(bool, Vec<SocketAddr>)>
-where
-    F: FnOnce(&str, u16) -> io::Result<Vec<SocketAddr>>,
-{
-    let checked = check_station_url(origin)?;
-    let parsed = Url::parse(&checked).map_err(|_| RadioError::BadUrl)?;
-    let host = parsed.host_str().ok_or(RadioError::BadUrl)?;
-    let bare = bare_host(host);
-    if refused_service(&bare) {
-        return Err(RadioError::Refused);
-    }
-    let port = parsed.port_or_known_default().unwrap_or(80);
-    if let Some(ip) = parse_ip(&bare) {
-        return Ok((ip_blocked(ip), vec![SocketAddr::new(ip, port)]));
-    }
-    let addrs = lookup(&bare, port).map_err(|_| RadioError::NoNetwork)?;
-    if addrs.is_empty() {
-        return Err(RadioError::NoNetwork);
-    }
-    // Private only when every address is: a name with both kinds is treated as public, and its
-    // private address is then refused.
-    let is_private = name_blocked(&bare) || addrs.iter().all(|a| ip_blocked(a.ip()));
-    Ok((is_private, addrs))
-}
-
-/// Resolves `url` once, rejecting any blocked name or private address when `!allow_private`.
-pub(crate) fn resolve_hop_once_with<F>(
-    url: &str,
-    allow_private: bool,
-    lookup: F,
-) -> Result<Vec<SocketAddr>>
+/// Looks `url` up once and gives `(private, addrs)`: whether the addresses to connect to are inside the listener's
+/// own network, and the addresses. A name with both kinds is refused: neither side can be trusted with the other.
+/// With `inside` false (a public station) a private address or name is refused.
+pub(crate) fn resolve_hop_once_with<F>(url: &str, inside: bool, lookup: F) -> Result<(bool, Vec<SocketAddr>)>
 where
     F: FnOnce(&str, u16) -> io::Result<Vec<SocketAddr>>,
 {
     let checked = check_station_url(url)?;
     let parsed = Url::parse(&checked).map_err(|_| RadioError::BadUrl)?;
-    let host = parsed.host_str().ok_or(RadioError::BadUrl)?;
-    let bare = bare_host(host);
-    if refused_service(&bare) {
-        return Err(RadioError::Refused);
-    }
-    if !allow_private && name_blocked(&bare) {
+    let bare = bare_host(parsed.host_str().ok_or(RadioError::BadUrl)?);
+    if refused_service(&bare) || !inside && name_blocked(&bare) {
         return Err(RadioError::Refused);
     }
     let port = parsed.port_or_known_default().unwrap_or(80);
-    if let Some(ip) = parse_ip(&bare) {
-        if !allow_private && ip_blocked(ip) {
-            return Err(RadioError::Refused);
-        }
-        return Ok(vec![SocketAddr::new(ip, port)]);
-    }
-    let addrs = lookup(&bare, port).map_err(|_| RadioError::NoNetwork)?;
+    let addrs = match parse_ip(&bare) {
+        Some(ip) => vec![SocketAddr::new(ip, port)],
+        None => lookup(&bare, port).map_err(|_| RadioError::NoNetwork)?,
+    };
     if addrs.is_empty() {
         return Err(RadioError::NoNetwork);
     }
-    if !allow_private && addrs.iter().any(|a| ip_blocked(a.ip())) {
+    let blocked = addrs.iter().filter(|a| ip_blocked(a.ip())).count();
+    // A `.local` name is the listener's own, also when the machine has a public IPv6 address beside its private one.
+    let private = blocked == addrs.len() || blocked > 0 && name_blocked(&bare);
+    if blocked > 0 && !private {
+        return Err(RadioError::MixedAddress);
+    }
+    if private && !inside {
         return Err(RadioError::Refused);
     }
-    Ok(addrs)
+    Ok((private, addrs))
 }
 
 #[derive(Debug)]
@@ -289,59 +262,42 @@ impl Transport for StreamTcpTransport {
 
 /// Walks redirects one hop at a time, resolving each hop once and pinning the
 /// validated addresses, returning an unread response body.
-pub(crate) fn follow_redirects(
-    origin: &str,
-    url: &str,
-    allow_private_override: Option<bool>,
-    opts: &RequestOptions<'_>,
-) -> Result<OpenResponse> {
-    follow_redirects_with(origin, url, allow_private_override, opts, system_lookup)
+///
+/// Whether a hop may be private is decided on the addresses it connects to, and only ever from private to
+/// public: after one public hop no later one may be private. `public` true allows none at all; it is set when the
+/// first hop is public, also when a later one fails, so that the caller can hold on to it.
+pub(crate) fn follow_redirects(url: &str, public: &mut bool, opts: &RequestOptions<'_>) -> Result<OpenResponse> {
+    follow_redirects_with(url, public, opts, system_lookup, open_once_pinned)
 }
 
-pub(crate) fn follow_redirects_with<F>(
-    origin: &str,
+pub(crate) fn follow_redirects_with<F, O>(
     url: &str,
-    allow_private_override: Option<bool>,
+    public: &mut bool,
     opts: &RequestOptions<'_>,
     mut lookup: F,
+    mut open: O,
 ) -> Result<OpenResponse>
 where
     F: FnMut(&str, u16) -> io::Result<Vec<SocketAddr>>,
+    O: FnMut(&str, Vec<SocketAddr>, &RequestOptions<'_>) -> Result<OpenResponse>,
 {
-    if chilpa_stream::network::current().offline {
-        return Err(RadioError::Offline);
-    }
     let mut current = check_station_url(url)?;
-    let (allow_private, mut first_addrs) = match allow_private_override {
-        Some(allow) => (allow, None),
-        None if current == check_station_url(origin)? => {
-            let (is_priv, addrs) = resolve_origin_once_with(origin, &mut lookup)?;
-            (is_priv, Some(addrs))
-        }
-        None => {
-            let is_priv = match resolve_origin_once_with(origin, &mut lookup) {
-                Ok((is_priv, _)) => is_priv,
-                Err(RadioError::NoNetwork) => crate::is_local_or_private_host(origin),
-                Err(err) => return Err(err),
-            };
-            (is_priv, None)
-        }
-    };
-
-    for _ in 0..=MAX_HOPS {
+    let mut inside = !*public;
+    for hop in 0..=MAX_HOPS {
         if opts.stop.is_some_and(|s| s.load(Ordering::Acquire)) {
             return Err(RadioError::Timeout);
         }
         if chilpa_stream::network::current().offline {
             return Err(RadioError::Offline);
         }
-        let addrs = match first_addrs.take() {
-            Some(addrs) => addrs,
-            None => resolve_hop_once_with(&current, allow_private, &mut lookup)?,
-        };
-        let reply = open_once_pinned(&current, addrs, opts)?;
+        let (private, addrs) = resolve_hop_once_with(&current, inside, &mut lookup)?;
+        inside &= private;
+        if hop == 0 {
+            *public |= !private;
+        }
+        let reply = open(&current, addrs, opts)?;
         if !(300..400).contains(&reply.status) {
-            return Ok(reply);
+            return Ok(OpenResponse { private: inside, ..reply });
         }
         let Some(location) = reply.headers.get("location").cloned() else {
             return Err(RadioError::NotStation);
@@ -360,7 +316,7 @@ where
     Err(RadioError::NotStation)
 }
 
-fn open_once_pinned(url: &str, addrs: Vec<SocketAddr>, opts: &RequestOptions<'_>) -> Result<OpenResponse> {
+pub(crate) fn open_once_pinned(url: &str, addrs: Vec<SocketAddr>, opts: &RequestOptions<'_>) -> Result<OpenResponse> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(RadioError::BadScheme);
     }
@@ -396,7 +352,7 @@ fn open_once_pinned(url: &str, addrs: Vec<SocketAddr>, opts: &RequestOptions<'_>
         .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_string())))
         .collect();
     let body = reply.into_body();
-    Ok(OpenResponse { final_url: url.to_string(), status, headers, body })
+    Ok(OpenResponse { final_url: url.to_string(), status, headers, body, private: false })
 }
 
 /// Reads up to `max_bytes` decompressed bytes from `body` within `timeout`,
@@ -442,7 +398,8 @@ pub(crate) fn check_final_url(origin: &str, url: &str) -> Result<String> {
         stop: None,
         active_socket: None,
     };
-    let reply = follow_redirects(origin, url, None, &opts)?;
+    let mut public = origin != url && !resolve_hop_once_with(origin, true, system_lookup).is_ok_and(|(private, _)| private);
+    let reply = follow_redirects(url, &mut public, &opts)?;
     if (200..300).contains(&reply.status) {
         Ok(reply.final_url)
     } else {
@@ -451,17 +408,77 @@ pub(crate) fn check_final_url(origin: &str, url: &str) -> Result<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
+    const OUTSIDE: [u8; 4] = [93, 184, 216, 34];
+    const HOME: [u8; 4] = [192, 168, 1, 5];
+
     #[test]
-    fn a_name_with_a_public_and_a_private_address_is_not_a_private_station() {
+    fn a_name_with_a_public_and_a_private_address_is_refused_and_says_why() {
         let answer = |ips: &'static [[u8; 4]]| move |_: &str, port: u16| Ok(ips.iter().map(|ip| SocketAddr::from((*ip, port))).collect());
         let url = "http://rebind.example/live";
-        let (private, _) = resolve_origin_once_with(url, answer(&[[93, 184, 216, 34], [127, 0, 0, 1]])).unwrap();
-        assert!(!private);
-        let (private, _) = resolve_origin_once_with(url, answer(&[[192, 168, 1, 5]])).unwrap();
-        assert!(private);
-        assert_eq!(resolve_hop_once_with(url, false, answer(&[[93, 184, 216, 34], [127, 0, 0, 1]])), Err(RadioError::Refused));
+        for inside in [true, false] {
+            assert_eq!(resolve_hop_once_with(url, inside, answer(&[OUTSIDE, [127, 0, 0, 1]])), Err(RadioError::MixedAddress));
+        }
+        assert!(resolve_hop_once_with(url, true, answer(&[HOME])).unwrap().0);
+        assert_eq!(resolve_hop_once_with(url, false, answer(&[HOME])), Err(RadioError::Refused));
+        // The listener's own machine often has a public IPv6 address too.
+        assert!(resolve_hop_once_with("http://nas.local/live", true, answer(&[HOME, OUTSIDE])).unwrap().0);
+        assert!(!resolve_hop_once_with("http://nas.local/live", true, answer(&[OUTSIDE])).unwrap().0);
+        let said = RadioError::MixedAddress.to_string();
+        assert!(said.contains("own network") && said != RadioError::Refused.to_string(), "{said}");
+    }
+
+    /// A reply that never was on a network: `location` makes it a redirect.
+    pub(crate) fn made_up(url: &str, location: Option<&str>, kind: &str, body: &str) -> OpenResponse {
+        let mut headers = BTreeMap::from([("content-type".to_string(), kind.to_string())]);
+        headers.extend(location.map(|l| ("location".to_string(), l.to_string())));
+        let status = if location.is_some() { 302 } else { 200 };
+        OpenResponse { final_url: url.into(), status, headers, body: Body::builder().data(body), private: false }
+    }
+
+    /// Follows `url` where each lookup gives the next of `answers` and each request the next of `replies`; also
+    /// gives the addresses that were asked.
+    pub(crate) fn walk(url: &str, public: &mut bool, answers: &mut Vec<[u8; 4]>, replies: &[(&str, Option<&str>)]) -> (Result<OpenResponse>, Vec<String>) {
+        let opts = RequestOptions { accept: "*/*", icy_metadata: false, body_read_timeout: None, stop: None, active_socket: None };
+        let mut asked = Vec::new();
+        let result = follow_redirects_with(url, public, &opts, |_, port| Ok(vec![SocketAddr::from((answers.remove(0), port))]), |at, _, _| {
+            asked.push(at.to_string());
+            let (_, location) = replies.iter().find(|(from, _)| *from == at).unwrap_or_else(|| panic!("asked {at}"));
+            Ok(made_up(at, *location, "audio/mpeg", ""))
+        });
+        (result, asked)
+    }
+
+    #[test]
+    fn a_name_that_was_private_and_is_public_now_cannot_open_a_private_hop() {
+        let url = "http://rebind.example/live";
+        for inner in ["http://127.0.0.1:9/secret", "http://192.168.1.1/admin", "http://other.example/x"] {
+            // The first look finds it at home, the next one outside, and that server points inside.
+            let mut public = false;
+            let (first, _) = walk(url, &mut public, &mut vec![HOME], &[(url, None)]);
+            assert!(first.unwrap().private && !public);
+            let (second, asked) = walk(url, &mut public, &mut vec![OUTSIDE, HOME], &[(url, Some(inner))]);
+            assert_eq!(second.err(), Some(RadioError::Refused), "{inner}");
+            assert_eq!(asked, [url], "{inner} was asked");
+            assert!(public, "it is known as public from now on");
+            // Known as public, its own private answer is refused as well.
+            let (third, asked) = walk(url, &mut public, &mut vec![HOME], &[(url, None)]);
+            assert_eq!((third.err(), asked.len()), (Some(RadioError::Refused), 0));
+        }
+    }
+
+    #[test]
+    fn a_station_at_home_may_redirect_inside_and_out_but_not_back_in() {
+        let (home, inner, outer) = ("http://nas.example/live", "http://192.168.1.9/a", "http://cdn.example/b");
+        let (reply, _) = walk(home, &mut false, &mut vec![HOME], &[(home, Some(inner)), (inner, None)]);
+        assert!(reply.unwrap().private);
+        let mut public = false;
+        let (reply, _) = walk(home, &mut public, &mut vec![HOME, OUTSIDE], &[(home, Some(outer)), (outer, None)]);
+        assert!(!reply.unwrap().private && !public, "the stream is public, the station is not");
+        let (reply, asked) = walk(home, &mut false, &mut vec![HOME, OUTSIDE], &[(home, Some(outer)), (outer, Some(inner))]);
+        assert_eq!(reply.err(), Some(RadioError::Refused));
+        assert_eq!(asked, [home, outer]);
     }
 }

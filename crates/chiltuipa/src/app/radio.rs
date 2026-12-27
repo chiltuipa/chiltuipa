@@ -10,7 +10,7 @@
 use super::App;
 use crate::radio::{self, DirectoryQuery, RadioError, Station, MAX_TEXT};
 pub(super) use crate::station::RadioState;
-use crate::station::Order;
+use crate::station::{Heard, Order};
 use chilpa_open::plain;
 use chilpa_remote::Cmd;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -353,9 +353,9 @@ impl App {
     }
 
     /// Collects search results and, for a window that plays by itself, looks after its station.
-    pub(super) fn radio_tick(&mut self) -> bool {
+    pub(super) fn radio_tick(&mut self, last: bool) -> bool {
         let searched = self.radio_searched();
-        let turn = self.radio.tick(self.now.playing, &self.now.error, &self.now.path);
+        let turn = self.radio.tick(Heard { playing: self.now.playing, seconds: self.now.seconds, error: &self.now.error, path: &self.now.path, last });
         self.radio_order(turn.order);
         if let Some(said) = turn.said {
             self.notice = said;
@@ -765,29 +765,30 @@ mod tests {
             last_error: String::new(),
             resolved: true,
             private: false,
+            public: false,
             previous_path: String::new(),
             wire_url: url.clone(),
             connect_started: None,
         });
         // Initial drop schedules retry 1 of 3.
-        app.radio_tick();
+        app.radio_tick(false);
         assert!(app.notice.contains("1 of 3"), "{}", app.notice);
         assert!(!app.radio.active.as_ref().unwrap().stopped);
 
         // Retry 1 due -> spawns resolve -> fails with NoNetwork -> schedules retry 2 of 3.
         app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
-        app.radio_tick();
+        app.radio_tick(false);
         assert!(app.radio.resolving);
         app.radio.answer(&url, 0, Err(RadioError::NoNetwork));
-        app.radio_tick();
+        app.radio_tick(false);
         assert!(app.notice.contains("2 of 3"), "{}", app.notice);
         assert!(!app.radio.active.as_ref().unwrap().stopped);
 
         // Retry 2 due -> resolves Ok -> start_radio sets connect_started -> times out with empty error -> schedules retry 3 of 3.
         app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
-        app.radio_tick();
+        app.radio_tick(false);
         app.radio.answer(&url, 0, Ok(Resolved { url: url.clone(), name: "Retry FM".into(), content_type: "audio/mpeg".into(), private: false }));
-        app.radio_tick();
+        app.radio_tick(false);
         // The case under test: the connect times out with no error from the player.
         let active = app.radio.active.as_mut().unwrap();
         active.reconnect.attempts = 2;
@@ -797,18 +798,33 @@ mod tests {
         app.now.playing = false;
         app.now.error.clear();
         app.notice.clear();
-        app.radio_tick();
+        app.radio_tick(false);
         assert!(app.notice.contains("3 of 3"), "{}", app.notice);
         assert!(app.radio.active.as_ref().unwrap().connect_started.is_none());
         assert!(app.radio.active.as_ref().unwrap().reconnect.next_at.is_some());
 
         // Retry 3 due -> resolves Err(NoNetwork) -> exhausts and stops!
         app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
-        app.radio_tick();
+        app.radio_tick(false);
         app.radio.answer(&url, 0, Err(RadioError::NoNetwork));
-        app.radio_tick();
+        app.radio_tick(false);
         assert!(app.notice.contains("after 3 tries"), "{}", app.notice);
         assert!(app.radio.active.as_ref().unwrap().stopped);
+    }
+
+    #[test]
+    fn the_tries_start_again_only_after_some_seconds_of_sound() {
+        let mut app = test_app();
+        app.radio_play_address("https://retry.example/live", Some("Retry FM".into())).unwrap();
+        app.radio.resolving = false;
+        app.radio.active.as_mut().unwrap().reconnect.attempts = 2;
+        app.now.playing = true;
+        // The facade says "playing" before any sound.
+        for (seconds, attempts) in [(0.0, 2), (3.0, 2), (12.0, 0)] {
+            app.now.seconds = seconds;
+            app.radio_tick(false);
+            assert_eq!(app.radio.active.as_ref().unwrap().reconnect.attempts, attempts, "after {seconds} s");
+        }
     }
 
     #[test]
@@ -819,13 +835,13 @@ mod tests {
 
         // Stale reply for A arrives first: must not clear resolving or start A.
         app.radio.answer("https://one.example/live", 1, Ok(Resolved { url: "https://one.example/live".into(), name: "One".into(), content_type: "audio/mpeg".into(), private: false }));
-        app.radio_tick();
+        app.radio_tick(false);
         assert!(app.radio.resolving, "stale reply cleared resolving for B");
         assert_eq!(app.radio.active.as_ref().unwrap().station.url, "https://two.example/live");
 
         // B's reply arrives and is accepted.
         app.radio.answer("https://two.example/live", 0, Ok(Resolved { url: "https://two.example/live".into(), name: "Two".into(), content_type: "audio/mpeg".into(), private: false }));
-        app.radio_tick();
+        app.radio_tick(false);
         assert!(!app.radio.resolving);
         assert!(app.radio.active.as_ref().unwrap().resolved, "B's reply was dropped");
     }

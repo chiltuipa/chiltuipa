@@ -4,8 +4,9 @@
 //! private-host rule. Every station therefore plays through this relay on
 //! `127.0.0.1`; the relay walks every hop itself, connects only to the
 //! addresses it checked, and copies the final audio reply with its ICY headers.
-//! Whether the station is a private one is decided once, when it is resolved,
-//! so a name that changes its answer later cannot open the door.
+//! Whether a hop may be private is decided on the addresses it connects to; a
+//! station that was public once stays public for this relay, so a name that
+//! changes its answer later cannot open the door.
 
 use crate::net::{follow_redirects, RequestOptions};
 use crate::{
@@ -95,6 +96,13 @@ fn clear_slot(slot: &Mutex<Option<TcpStream>>) {
     }
 }
 
+/// Whether `path` is the address of a relay, of this run or an earlier one: this machine, a port and a token.
+pub fn is_relay_address(path: &str) -> bool {
+    path.strip_prefix("http://127.0.0.1:").and_then(|rest| rest.split_once('/')).is_some_and(|(port, token)| {
+        port.parse::<u16>().is_ok() && token.len() == 32 && token.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
 /// The secret in the relay's address. No relay without one from the system's generator.
 fn relay_token() -> Result<String> {
     token_from(std::fs::File::open("/dev/urandom"))
@@ -115,6 +123,7 @@ fn serve(
     active_client: Arc<Mutex<Option<TcpStream>>>,
     active_upstream: Arc<Mutex<Option<TcpStream>>>,
 ) {
+    let mut public = !private;
     while !stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, _)) => {
@@ -122,7 +131,7 @@ fn serve(
                 if let Ok(mut guard) = active_client.lock() {
                     *guard = stream.try_clone().ok();
                 }
-                let _ = handle_client(stream, private, &upstream, &token, &stop, &active_upstream);
+                let _ = handle_client(stream, &mut public, &upstream, &token, &stop, &active_upstream);
                 clear_slot(&active_client);
                 clear_slot(&active_upstream);
             }
@@ -143,7 +152,7 @@ enum HeadResult {
 
 fn handle_client(
     mut client: TcpStream,
-    private: bool,
+    public: &mut bool,
     upstream: &str,
     token: &str,
     stop: &Arc<AtomicBool>,
@@ -170,7 +179,7 @@ fn handle_client(
             return Err(RadioError::Timeout);
         }
     }
-    match follow_stream(private, upstream, Some(stop), Some(active_upstream)).map(|o| (o.headers, o.body)) {
+    match follow_stream(public, upstream, Some(stop), Some(active_upstream)).map(|o| (o.headers, o.body)) {
         Ok((headers, mut body)) => {
             write_stream_head(&mut client, &headers)?;
             let mut buf = [0u8; 16 * 1024];
@@ -281,7 +290,7 @@ struct OpenStream {
 }
 
 fn follow_stream(
-    private: bool,
+    public: &mut bool,
     url: &str,
     stop: Option<&Arc<AtomicBool>>,
     active_upstream: Option<&Arc<Mutex<Option<TcpStream>>>>,
@@ -293,7 +302,7 @@ fn follow_stream(
         stop,
         active_socket: active_upstream,
     };
-    let reply = follow_redirects(url, url, Some(private), &opts)?;
+    let reply = follow_redirects(url, public, &opts)?;
     if !(200..300).contains(&reply.status) {
         return Err(status_error(reply.status));
     }
@@ -335,7 +344,7 @@ mod tests {
     #[test]
     fn a_public_station_on_loopback_is_refused_on_every_hop() {
         for hop in ["http://[::ffff:127.0.0.1]/secret", "http://127.0.0.1./secret"] {
-            match follow_stream(false, hop, None, None) {
+            match follow_stream(&mut true, hop, None, None) {
                 Err(err) => assert_eq!(err, RadioError::Refused),
                 Ok(_) => panic!("{hop} must be refused"),
             }
@@ -354,6 +363,11 @@ mod tests {
         assert!(token_from(Err::<Dead, _>(io::ErrorKind::NotFound.into())).is_err());
         assert!(token_from(Ok(&[7u8; 4][..])).is_err(), "a short read is no token");
         assert_eq!(relay_token().unwrap().len(), 32);
+        let relay = PlayRelay::start("http://127.0.0.1:9/live", "http://127.0.0.1:9/live", true).unwrap();
+        assert!(is_relay_address(relay.local_url()));
+        for other in ["http://127.0.0.1:9/live", "http://127.0.0.1:9/live/0123456789abcdef0123456789abcdef", "http://192.168.1.5:9/0123456789abcdef0123456789abcdef", "/music/a.flac"] {
+            assert!(!is_relay_address(other), "{other}");
+        }
     }
 
     #[test]
@@ -385,7 +399,7 @@ mod tests {
         .chain(body.iter().copied())
         .collect::<Vec<_>>();
         let (url, handle) = serve_once(reply);
-        let opened = match follow_stream(true, &url, None, None) {
+        let opened = match follow_stream(&mut false, &url, None, None) {
             Ok(opened) => opened,
             Err(err) => panic!("local stream should open: {err}"),
         };

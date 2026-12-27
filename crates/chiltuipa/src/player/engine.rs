@@ -32,13 +32,16 @@ use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_remote::state::{Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
 use chilpa_remote::RepeatMode;
 use super::output_watch::{Look, OutputWatch, ASKED};
-use crate::station::Order;
+use crate::station::{Heard, Order};
+use chilpa_timers::Act;
 use chilpa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
 
 /// The sound texts are read again at most this often while playing (the host asks every 250 ms).
 const SOUND_EVERY: Duration = Duration::from_millis(250);
 /// The facade is run (`poll`) at most this often, however often the loop turns.
 const POLL_EVERY: Duration = Duration::from_millis(100);
+/// How long a line of the station is news to a window.
+const SAID_FOR: Duration = Duration::from_secs(10);
 /// How long the revision of the facade's queue is trusted without looking, when nothing cheap moved.
 const REVISION_EVERY: Duration = Duration::from_secs(2);
 /// Longest path kept for an entry (bytes), as the host allows.
@@ -169,6 +172,10 @@ pub struct FacadeEngine {
     station: crate::station::RadioState,
     /// The last line the station said, for the windows.
     station_said: String,
+    /// When it said it: a window that attaches later is not told old news.
+    station_said_at: Option<Instant>,
+    /// The listener's sleep timer: the facade lets its own go when a stream ends, a station is then joined again.
+    sleep: chilpa_timers::Sleep,
     /// The sound as last read, when, and the volume and outputs revisions it was read at: the output,
     /// volume and signal-path calls are not made on every look.
     sound: Sound,
@@ -208,6 +215,8 @@ impl FacadeEngine {
             last_poll: None,
             station: Default::default(),
             station_said: String::new(),
+            station_said_at: None,
+            sleep: Default::default(),
             sound: Sound::default(),
             sound_at: None,
             sound_seen: (u64::MAX, u64::MAX),
@@ -459,6 +468,35 @@ impl FacadeEngine {
         }
     }
 
+    fn say(&mut self, line: String) {
+        (self.station_said, self.station_said_at) = (line, Some(Instant::now()));
+    }
+
+    /// Other music, or none, is the source now.
+    fn let_station_go(&mut self) {
+        self.station.clear();
+        self.station_said.clear();
+    }
+
+    /// The sleep timer, after the facade was polled. While a station is the source the listener's time holds through
+    /// its breaks; at that time the station ends for good and is not joined again.
+    fn sleep_look(&mut self, now: Instant) {
+        let on_station = self.station.url().is_some();
+        match self.sleep.look(now, self.api.sleep_timer_remaining()) {
+            Act::Rest => {}
+            // The facade's timer ran out in this very poll, a moment before the note of it here.
+            Act::Again(left) if on_station && left > POLL_EVERY => self.api.set_sleep_timer(Some(left)),
+            Act::Again(_) | Act::Stop => {
+                self.sleep.off();
+                if on_station {
+                    self.station.stop();
+                    self.api.stop();
+                    self.station_said.clear();
+                }
+            }
+        }
+    }
+
     /// Makes this station the source, with what the saved list knows about it.
     fn play_station(&mut self, url: &str, name: &str) -> Result<(), EngineError> {
         let url = crate::radio::check_station_url(url).map_err(|_| EngineError::Failed)?;
@@ -468,7 +506,7 @@ impl FacadeEngine {
             None => crate::radio::Station::new(name, &url, "", "").map_err(|_| EngineError::Failed)?,
         };
         let path = self.api.now_playing().path.clone();
-        self.station_said = chilpa_i18n::t_args("Connecting to {}.", &[&station.display_name()]);
+        self.say(chilpa_i18n::t_args("Connecting to {}.", &[&station.display_name()]));
         self.station.play(station, path);
         Ok(())
     }
@@ -482,7 +520,7 @@ impl FacadeEngine {
             Some(station) => {
                 let _ = self.play_station(&station.url, &station.name);
             }
-            None => self.station_said = chilpa_i18n::t("No saved stations to switch to."),
+            None => self.say(chilpa_i18n::t("No saved stations to switch to.")),
         }
         true
     }
@@ -492,13 +530,13 @@ impl FacadeEngine {
             QueueCmd::Enqueue { tracks, at } => self.enqueue(&tracks, at),
             QueueCmd::PlayTracks { tracks, start } => {
                 let paths = self.paths_of(&tracks).ok_or(EngineError::Failed)?;
-                self.station.clear();
+                self.let_station_go();
                 self.api.play_from(&paths, start);
                 Ok(())
             }
             QueueCmd::PlayIndex(i) => {
                 let key = self.rows.get(i).ok_or(EngineError::Failed)?.key.clone();
-                self.station.clear();
+                self.let_station_go();
                 if self.api.listen_row_action(&key, "play", "") { Ok(()) } else { Err(EngineError::Failed) }
             }
             QueueCmd::Remove(at) => {
@@ -510,7 +548,7 @@ impl FacadeEngine {
             }
             QueueCmd::Move { from, after } => self.move_row(from, after),
             QueueCmd::Clear => {
-                self.station.clear();
+                self.let_station_go();
                 self.api.clear_queue();
                 Ok(())
             }
@@ -671,7 +709,7 @@ impl Engine for FacadeEngine {
                 } else {
                     let (order, said) = self.station.toggle(playing);
                     self.order(order);
-                    self.station_said = said;
+                    self.say(said);
                 }
             }
             PlayerCmd::Toggle => {
@@ -768,7 +806,7 @@ impl Engine for FacadeEngine {
             _ => (0..found.len()).map(|i| (i, "queue")).collect(),
         };
         if act == "play" {
-            self.station.clear();
+            self.let_station_go();
         }
         for (i, what) in order {
             self.api.act_on_found(&found, i, what);
@@ -813,17 +851,47 @@ impl Engine for FacadeEngine {
             return;
         }
         self.last_poll = Some(now);
+        let last = crate::station::is_last(&self.api);
         self.api.poll();
+        self.sleep_look(Instant::now());
         if self.api.library_changed() {
             self.library_rev += 1;
             self.dirty = true;
         }
         let now = self.api.now_playing();
-        let (playing, error, path) = (now.playing, now.error.clone(), now.path.clone());
-        let turn = self.station.tick(playing, &error, &path);
+        let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
+        let had = self.station.url().is_some();
+        let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
         self.order(turn.order);
         if let Some(said) = turn.said {
-            self.station_said = said;
+            self.say(said);
+        } else if had && self.station.url().is_none() || self.station_said_at.is_some_and(|at| at.elapsed() >= SAID_FOR) {
+            self.station_said.clear();
+            self.station_said_at = None;
+        }
+    }
+}
+
+impl Drop for FacadeEngine {
+    /// The relay ends with the player: its address goes out of the queue before the facade saves that.
+    fn drop(&mut self) {
+        if self.station.opened {
+            self.station.clear();
+            forget_relay(&mut self.api);
+        }
+    }
+}
+
+/// Takes the address of a station's relay out of every queue. What else is in them stays, in its order.
+pub fn forget_relay(api: &mut Chilpa) {
+    let lists: serde_json::Value = serde_json::from_str(&api.listen_json()).unwrap_or_default();
+    let ids = lists["tabs"].as_array().into_iter().flatten().filter_map(|tab| tab["id"].as_str()?.parse::<u64>().ok());
+    for id in ids {
+        let mut paths = api.listen_paths(id);
+        let before = paths.len();
+        paths.retain(|path| !crate::radio::is_relay_address(path));
+        if paths.len() < before {
+            api.listen_replace(id, &paths);
         }
     }
 }

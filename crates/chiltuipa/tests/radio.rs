@@ -784,3 +784,223 @@ fn the_live_line_is_said_in_the_listeners_language() {
     let plain = |text: &str| text.chars().filter(|c| *c != ' ').collect::<String>();
     assert!(plain(&screen).contains(&plain(&word)), "{word}: {screen}");
 }
+
+fn count(asked: &std::sync::atomic::AtomicUsize) -> usize {
+    asked.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Runs `tick` for `seconds`, longer than the first wait before a station is joined again.
+fn go_on(seconds: f32, mut tick: impl FnMut()) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs_f32(seconds);
+    while std::time::Instant::now() < end {
+        tick();
+        thread::sleep(std::time::Duration::from_millis(30));
+    }
+}
+
+/// A player with no window that plays to a file.
+fn player() -> chiltuipa::player::FacadeEngine {
+    let mut api = chiltuipa::services::new_facade();
+    api.use_output("file:capture", false);
+    chiltuipa::player::FacadeEngine::new(api)
+}
+
+/// Starts the first song of the library.
+fn library_track(app: &mut chiltuipa::app::App) -> String {
+    key(app, KeyCode::Enter);
+    settle(app, 80, 24);
+    key(app, KeyCode::Enter);
+    wait(app, "a library track plays", |app| app.now.playing && !app.now.title.is_empty() && app.now.path.ends_with(".wav") && !app.now.path.starts_with("http"));
+    app.now.path.clone()
+}
+
+/// An address on this machine where nothing listens.
+fn dead_address() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    format!("http://127.0.0.1:{}/dead.mp3", listener.local_addr().unwrap().port())
+}
+
+/// The saved queue of the program.
+fn saved_queue() -> String {
+    let data = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("chilpa");
+    ["listenlist.json", "queue.json"].iter().map(|name| std::fs::read_to_string(data.join(name)).unwrap_or_default()).collect()
+}
+
+#[test]
+fn the_sleep_timer_and_a_cleared_queue_and_the_last_track_mark_end_a_station_in_a_window() {
+    let _turn = turn();
+    for how in ["sleep", "clear", "last"] {
+        let (url, asked) = station_server(if how == "last" { 2 } else { 60 });
+        let mut app = app(false, false);
+        app.radio_play_address(&url, Some("Night FM".into())).unwrap();
+        wait(&mut app, "the station plays", |app| app.now.playing && app.now.seconds >= 1.0);
+        match how {
+            "sleep" => app.api.set_sleep_timer(Some(std::time::Duration::from_millis(300))),
+            "clear" => {
+                typed(&mut app, ":queue clear");
+                key(&mut app, KeyCode::Enter);
+            }
+            _ => assert!(app.api.set_stop_after(Some(0))),
+        }
+        wait(&mut app, "the station ends", |app| !app.now.playing);
+        let before = count(&asked);
+        let mut said = Vec::new();
+        go_on(3.5, || {
+            app.tick();
+            said.push(app.notice.clone());
+            assert!(!app.now.playing, "{how}: it plays again");
+        });
+        assert_eq!(count(&asked), before, "{how}: the station was asked again");
+        assert!(!said.iter().any(|line| line.contains("trying again")), "{how}: {said:?}");
+        assert_eq!(app.radio_active(), how != "clear", "{how}: Space starts it again, unless the queue was emptied");
+    }
+}
+
+#[test]
+fn the_sleep_timer_ends_a_station_in_the_player_also_when_it_broke_before() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    // One that plays when the time comes, and one whose stream ended before: the facade forgets its timer there.
+    for (seconds, timer) in [(60, 1500), (1, 2500)] {
+        let (url, asked) = station_server(seconds);
+        let mut engine = player();
+        engine.player(PlayerCmd::Station { url, name: "Night FM".into() }).unwrap();
+        until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
+        engine.api().set_sleep_timer(Some(std::time::Duration::from_millis(timer)));
+        go_on(timer as f32 / 1000.0 + 0.5, || engine.tick());
+        let before = count(&asked);
+        go_on(6.0, || {
+            engine.tick();
+            assert!(!engine.api().now_playing().playing, "a station of {seconds} s plays after the timer");
+        });
+        assert_eq!(count(&asked), before, "a station of {seconds} s was asked again after the timer");
+        assert_eq!(engine.observe().sound.station_said.as_ref(), "", "nothing is left of what it said");
+    }
+}
+
+#[test]
+fn a_station_that_fails_leaves_the_music_that_plays_alone() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let path = library_track(&mut app);
+    let title = app.now.title.clone();
+    app.radio_play_address(&dead_address(), Some("Dead FM".into())).unwrap();
+    wait(&mut app, "the failure is said", |app| app.notice.contains("No network connection"));
+    app.tick();
+    assert!(!app.radio_active() && !app.now.live, "the song is the source");
+    assert_eq!((&app.now.path, &app.now.title), (&path, &title));
+    app.run("playback.toggle", &serde_json::Value::Null);
+    wait(&mut app, "Space pauses the song", |app| app.now.playing && app.now.paused);
+    app.run("playback.toggle", &serde_json::Value::Null);
+    wait(&mut app, "Space goes on with the song", |app| app.now.playing && !app.now.paused);
+    app.run("playback.next", &serde_json::Value::Null);
+    wait(&mut app, "Next is the next song", |app| app.now.playing && app.now.path != path && app.now.path.ends_with(".wav") && !app.now.path.starts_with("http"));
+}
+
+#[test]
+fn a_station_that_fails_leaves_the_station_that_plays_alone_and_next_gets_past_it() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let ((one, _), dead, (three, _)) = (station_server(60), dead_address(), station_server(60));
+    let mut saved = radio::Stations::default();
+    for (name, url) in [("One", &one), ("Dead", &dead), ("Three", &three)] {
+        saved.add(Station::new(name, url, "", "").unwrap()).unwrap();
+    }
+    radio::save_stations(&saved).unwrap();
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url: one.clone(), name: String::new() }).unwrap();
+    until(&mut engine, "One plays", |seen| seen.sound.station_said.contains("Playing radio"));
+    engine.player(PlayerCmd::Next).unwrap();
+    assert_eq!(*engine.observe().sound.station, *dead);
+    until(&mut engine, "the failure is said", |seen| seen.sound.station_said.contains("No network connection"));
+    let seen = engine.observe();
+    assert_eq!((&*seen.sound.station, &*seen.sound.station_name), (one.as_str(), "One"));
+    assert!(engine.api().now_playing().playing, "One was not stopped");
+    let wire = engine.api().now_playing().path.clone();
+    go_on(1.0, || engine.tick());
+    assert!(engine.api().now_playing().playing && engine.api().now_playing().path == wire, "One plays on through its relay");
+    engine.player(PlayerCmd::Next).unwrap();
+    assert_eq!(*engine.observe().sound.station, *three, "Next goes on behind the one that failed");
+    until(&mut engine, "Three plays", |seen| seen.sound.station_said.contains("Playing radio: Three"));
+    engine.player(PlayerCmd::Toggle).unwrap();
+    assert!(!engine.api().now_playing().playing, "Space stops what sounds");
+}
+
+#[test]
+fn a_station_that_always_ends_after_a_second_is_given_up_after_three_tries() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let (url, asked) = station_server(1);
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url: url.clone(), name: "Short FM".into() }).unwrap();
+    let (mut said, end) = (Vec::<String>::new(), std::time::Instant::now() + std::time::Duration::from_secs(60));
+    while !said.last().is_some_and(|line| line.contains("after 3 tries")) {
+        engine.tick();
+        let line = engine.observe().sound.station_said.to_string();
+        if said.last() != Some(&line) {
+            said.push(line);
+        }
+        assert!(std::time::Instant::now() < end, "never given up: {said:?}");
+        thread::sleep(std::time::Duration::from_millis(30));
+    }
+    for n in 1..=3 {
+        assert_eq!(said.iter().filter(|line| line.contains(&format!("({n} of 3)"))).count(), 1, "{said:?}");
+    }
+    let before = count(&asked);
+    go_on(10.5, || engine.tick());
+    assert_eq!(count(&asked), before);
+    let seen = engine.observe();
+    assert_eq!((&*seen.sound.station, &*seen.sound.station_said), (url.as_str(), ""), "Space can try again; the line is old news");
+}
+
+#[test]
+fn no_relay_address_stays_in_the_saved_queue_after_quitting_or_a_crash() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let data = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("chilpa");
+    let (url, _) = station_server(60);
+
+    // A window, with a song queued behind the station.
+    let mut window = app(false, false);
+    let song = library_track(&mut window);
+    window.radio_play_address(&url, Some("Left FM".into())).unwrap();
+    wait(&mut window, "the station plays", |app| app.now.playing && app.now.seconds >= 1.0);
+    window.enqueue_here(std::slice::from_ref(&song));
+    // Written now, not at the next of Chilpa's own moments.
+    window.api.set_keep_queue(true);
+    assert!(saved_queue().contains("http://127.0.0.1:"), "Chilpa saves the address while the station plays: {}", saved_queue());
+    let killed = std::fs::read(data.join("listenlist.json")).unwrap();
+    window.leave_station();
+    drop(window.into_api());
+    let kept = saved_queue();
+    assert!(!kept.contains("http://127.0.0.1:") && kept.contains(&song), "{kept}");
+
+    // Killed on the station: the next start takes the address out, and the song is still there.
+    std::fs::write(data.join("listenlist.json"), killed).unwrap();
+    let api = chiltuipa::services::new_facade();
+    assert!(!api.now_playing().path.starts_with("http"), "{}", api.now_playing().path);
+    let kept = saved_queue();
+    assert!(!kept.contains("http://127.0.0.1:") && kept.contains(&song), "{kept}");
+    drop(api);
+
+    // The player.
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Left FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.position_ms >= 1000);
+    assert!(saved_queue().contains("http://127.0.0.1:"), "{}", saved_queue());
+    engine.save().unwrap();
+    drop(engine);
+    assert!(!saved_queue().contains("http://127.0.0.1:"), "{}", saved_queue());
+}
+
+#[test]
+fn the_line_of_a_station_goes_with_the_station() {
+    use chilpa_tui_player::{Engine, PlayerCmd, QueueCmd};
+    let _turn = turn();
+    let (url, _) = station_server(60);
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Old FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
+    engine.queue(QueueCmd::Clear).unwrap();
+    assert_eq!(engine.observe().sound.station_said.as_ref(), "");
+}

@@ -22,7 +22,7 @@ use url::Url;
 
 mod net;
 mod relay;
-pub use relay::PlayRelay;
+pub use relay::{is_relay_address, PlayRelay};
 
 /// Crate-level result: every failure is a [`RadioError`].
 pub type Result<T> = std::result::Result<T, RadioError>;
@@ -77,6 +77,8 @@ pub enum RadioError {
     NoNetwork,
     Timeout,
     Refused,
+    /// The name has a private and a public address.
+    MixedAddress,
     NotFound,
     NotStation,
     UnsupportedFormat,
@@ -106,6 +108,7 @@ impl fmt::Display for RadioError {
             RadioError::NoNetwork => chilpa_i18n::t("No network connection to reach that station."),
             RadioError::Timeout => chilpa_i18n::t("The station did not answer in time."),
             RadioError::Refused => chilpa_i18n::t("The station refused access."),
+            RadioError::MixedAddress => chilpa_i18n::t("That station address leads both into your own network and to the internet, so it is not opened."),
             RadioError::NotFound => chilpa_i18n::t("That station address was not found."),
             RadioError::NotStation => chilpa_i18n::t("That address is not a radio station."),
             RadioError::UnsupportedFormat => chilpa_i18n::t("This station uses a format chiltuipa cannot play."),
@@ -624,7 +627,7 @@ pub struct Resolved {
     pub url: String,
     pub name: String,
     pub content_type: String,
-    /// The address that was asked for is a private one: every hop of the stream may then be private too.
+    /// The station and every hop up to its stream are inside the listener's own network, so the stream may be too.
     pub private: bool,
 }
 
@@ -771,20 +774,34 @@ fn inspect_response(headers: &std::collections::BTreeMap<String, String>) -> Res
 /// Validates and resolves a radio address (direct stream or `.m3u` / `.pls` list) to the
 /// first stream address that answers.
 pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
+    resolve_address_again(raw, hint_name, &mut false)
+}
+
+/// [`resolve_address`] for a station that is joined again. `public` true: it was public before and may not be a
+/// private one now. It is set when the station turns out to be public, also when it then fails.
+pub fn resolve_address_again(raw: &str, hint_name: &str, public: &mut bool) -> Result<Resolved> {
+    resolve_with(raw, hint_name, public, |url, public| {
+        let opts = net::RequestOptions {
+            accept: "*/*",
+            icy_metadata: false,
+            body_read_timeout: Some(PROBE_TIMEOUT),
+            stop: None,
+            active_socket: None,
+        };
+        net::follow_redirects(url, public, &opts)
+    })
+}
+
+fn resolve_with<G>(raw: &str, hint_name: &str, public: &mut bool, mut get: G) -> Result<Resolved>
+where
+    G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
+{
     let url = check_station_url(raw)?;
     if chilpa_stream::network::current().offline {
         return Err(RadioError::Offline);
     }
     let hint = plain(hint_name.trim(), MAX_TEXT);
-    let (allow_private, _) = net::resolve_origin_once_with(&url, net::system_lookup)?;
-    let opts = net::RequestOptions {
-        accept: "*/*",
-        icy_metadata: false,
-        body_read_timeout: Some(PROBE_TIMEOUT),
-        stop: None,
-        active_socket: None,
-    };
-    let reply = net::follow_redirects(&url, &url, Some(allow_private), &opts)?;
+    let reply = get(&url, public)?;
     if !(200..300).contains(&reply.status) {
         return Err(status_error(reply.status));
     }
@@ -793,7 +810,7 @@ pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
         let bytes = net::read_bounded_body(reply.body, MAX_PLAYLIST_BYTES, PROBE_TIMEOUT, RadioError::NotStation)?;
         let body = String::from_utf8_lossy(&bytes);
         let candidates = parse_playlist(&reply.final_url, &ct, &body)?;
-        return pick_first_working(&url, allow_private, &candidates, &hint);
+        return pick_first_working(reply.private, &candidates, &hint, get);
     }
     // Live audio or unknown stream: inspect headers only and drop the unread body immediately.
     drop(reply.body);
@@ -804,24 +821,21 @@ pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
     } else {
         station_host(&reply.final_url)
     };
-    Ok(Resolved { url: reply.final_url, name, content_type: ct, private: allow_private })
+    Ok(Resolved { url: reply.final_url, name, content_type: ct, private: reply.private })
 }
 
-fn pick_first_working(source_url: &str, allow_private: bool, candidates: &[Candidate], hint: &str) -> Result<Resolved> {
+/// `inside`: the list itself came from the listener's own network, so its entries may be there too.
+fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, mut get: G) -> Result<Resolved>
+where
+    G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
+{
     let mut last_err = RadioError::NotStation;
-    let opts = net::RequestOptions {
-        accept: "*/*",
-        icy_metadata: false,
-        body_read_timeout: Some(PROBE_TIMEOUT),
-        stop: None,
-        active_socket: None,
-    };
     for candidate in candidates {
         if check_station_url(&candidate.url).is_err() {
             last_err = RadioError::Refused;
             continue;
         }
-        let reply = match net::follow_redirects(source_url, &candidate.url, Some(allow_private), &opts) {
+        let reply = match get(&candidate.url, &mut !inside) {
             Ok(reply) => reply,
             Err(err) => {
                 last_err = err;
@@ -844,7 +858,7 @@ fn pick_first_working(source_url: &str, allow_private: bool, candidates: &[Candi
                 } else {
                     station_host(&reply.final_url)
                 };
-                return Ok(Resolved { url: reply.final_url, name, content_type: ct, private: allow_private });
+                return Ok(Resolved { url: reply.final_url, name, content_type: ct, private: reply.private });
             }
             Ok((ContentKind::Unsupported, _, _)) => last_err = RadioError::UnsupportedFormat,
             Ok((ContentKind::NotStation | ContentKind::Playlist, _, _)) => last_err = RadioError::NotStation,
@@ -987,7 +1001,7 @@ pub fn search_directory_at(endpoint: &str, query: &DirectoryQuery) -> Result<Vec
         stop: None,
         active_socket: None,
     };
-    let reply = net::follow_redirects(&url, &url, None, &opts).map_err(|_| RadioError::SearchFailed)?;
+    let reply = net::follow_redirects(&url, &mut false, &opts).map_err(|_| RadioError::SearchFailed)?;
     if !(200..300).contains(&reply.status) {
         return Err(RadioError::SearchFailed);
     }
@@ -1181,14 +1195,14 @@ mod tests {
             active_socket: None,
         };
         let err = net::follow_redirects_with(
-            "https://public.example/list.m3u",
             "https://rebind.example/stream",
-            Some(false),
+            &mut true,
             &opts,
             |_host, port| {
                 lookups.fetch_add(1, Ordering::SeqCst);
                 Ok(vec![SocketAddr::from(([127, 0, 0, 1], port))])
             },
+            net::open_once_pinned,
         )
         .err()
         .unwrap();
@@ -1208,16 +1222,34 @@ mod tests {
         });
         let lookup_count = AtomicUsize::new(0);
         let url = format!("http://pinned.localhost:{port}/live");
-        let reply = net::follow_redirects_with(&url, &url, None, &opts, |_host, p| {
+        let reply = net::follow_redirects_with(&url, &mut false, &opts, |_host, p| {
             let n = lookup_count.fetch_add(1, Ordering::SeqCst);
             assert_eq!(n, 0, "resolver must be called only once");
             Ok(vec![SocketAddr::from(([127, 0, 0, 1], p))])
-        })
+        }, net::open_once_pinned)
         .unwrap();
         assert_eq!(reply.status, 200);
         let seen_req = server.join().unwrap().to_ascii_lowercase();
         assert!(seen_req.contains(&format!("host: pinned.localhost:{port}\r\n")), "{seen_req}");
         assert_eq!(lookup_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_list_that_came_from_outside_names_no_private_stream_whatever_its_name_resolved_to_before() {
+        let (list, stream) = ("http://rebind.example/list.m3u", "http://192.168.1.1/admin");
+        // `inside`: what the addresses the list was fetched from were.
+        let resolve = |inside: bool, asked: &mut Vec<String>| resolve_with(list, "", &mut false, |url, public| {
+            asked.push(url.to_string());
+            if url == list {
+                *public |= !inside;
+                return Ok(net::OpenResponse { private: inside, ..net::tests::made_up(url, None, "audio/x-mpegurl", stream) });
+            }
+            if *public { Err(RadioError::Refused) } else { Ok(net::OpenResponse { private: true, ..net::tests::made_up(url, None, "audio/mpeg", "") }) }
+        });
+        assert_eq!(resolve(false, &mut Vec::new()), Err(RadioError::Refused));
+        let mut asked = Vec::new();
+        assert!(resolve(true, &mut asked).unwrap().private, "a list at home may name a stream at home");
+        assert_eq!(asked, [list, stream]);
     }
 
     #[test]

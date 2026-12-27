@@ -68,9 +68,11 @@ impl Drop for Keeping {
     }
 }
 
-/// Chilpa's facade, made the way every part of this program makes it.
+/// Chilpa's facade, made the way every part of this program makes it. A program that was killed on a station has
+/// left the address of its relay in the queue: it is taken out.
 pub fn new_facade() -> chilpa_api::Chilpa {
-    let api = chilpa_api::Chilpa::new();
+    let mut api = chilpa_api::Chilpa::new();
+    crate::player::engine::forget_relay(&mut api);
     keep();
     api
 }

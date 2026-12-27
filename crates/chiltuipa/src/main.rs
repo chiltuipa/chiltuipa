@@ -429,6 +429,9 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     if client {
         return leave_client(app, restore, looped);
     }
+    if alone.is_none() {
+        app.leave_station();
+    }
     looped?;
     let _ = write!(stdout(), "{}", app.gallery.kind().farewell());
     let _ = stdout().flush();
