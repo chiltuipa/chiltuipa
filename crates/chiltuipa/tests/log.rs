@@ -253,3 +253,17 @@ fn a_log_and_a_folder_left_open_by_an_earlier_version_are_closed_again() {
     assert_eq!(std::fs::metadata(&log).unwrap().permissions().mode() & 0o777, 0o600);
     assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
 }
+
+#[test]
+fn a_relative_place_is_refused_for_the_default_log_and_nothing_is_made() {
+    // The default place is always an absolute one; a relative one would be under the folder the
+    // program was started from. (`--log FILE` may be relative: it is the user's choice.)
+    let name = format!("chiltuipa-relative-{}", std::process::id());
+    let opened = chiltuipa::log::open(&Path::new(&name).join("chiltuipa.log"), true);
+    let made = Path::new(&name).exists();
+    let _ = std::fs::remove_dir_all(&name);
+    let why = opened.unwrap_err();
+    assert_eq!(why.kind(), std::io::ErrorKind::InvalidInput, "{why}");
+    assert!(why.to_string().contains("absolute"), "{why}");
+    assert!(!made, "a folder was made under the current folder");
+}

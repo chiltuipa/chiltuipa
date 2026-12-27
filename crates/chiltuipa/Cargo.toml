@@ -76,8 +76,8 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 # Folders of Chilpa's settings are shared through links; Windows lets everybody make junctions only.
 junction = "2"
-# The error output into the log, and a closed window; the version Chilpa has.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+# The log (who may use it), the error output into it, and a closed window; the version Chilpa has.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Threading"] }
 
 [dev-dependencies]
 # Property tests (tests/deep_*.rs); the fuzz targets in ../fuzz share their input rules.

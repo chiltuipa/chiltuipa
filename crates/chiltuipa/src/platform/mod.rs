@@ -3,13 +3,14 @@
 //! code of its own for these. The folders are the ones `chilpa_dirs` uses on each system, because
 //! Chilpa's library is looked at before Chilpa opens it.
 
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{leave_on_close, stderr_to};
+pub use windows::{leave_on_close, open_log, stderr_to};
 
 fn from_env(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
@@ -38,13 +39,36 @@ pub fn config_base() -> Option<PathBuf> {
 
 /// Where the log goes when no XDG variable says so; None leaves it to `log::default_path`.
 pub fn log_file() -> Option<PathBuf> {
-    if cfg!(windows) {
-        let local = from_env("LOCALAPPDATA").or_else(|| home().map(|home| home.join("AppData").join("Local")))?;
-        Some(local.join("chiltuipa").join("chiltuipa.log"))
+    let system = if cfg!(windows) {
+        System::Windows
     } else if cfg!(target_os = "macos") {
-        home().map(|home| home.join("Library/Logs/chiltuipa/chiltuipa.log"))
+        System::Mac
     } else {
-        None
+        System::Other
+    };
+    log_file_in(system, |name| std::env::var_os(name))
+}
+
+#[derive(Clone, Copy)]
+enum System {
+    Windows,
+    Mac,
+    Other,
+}
+
+/// The log's place on `system`, from the values `env` gives. A value counts only when it is an
+/// absolute path: a relative one would put the log under the folder the program was started from,
+/// which may be one other people can write to. Without such a value there is no place (None), and
+/// the program then refuses to log, as `log::default_path` does.
+fn log_file_in(system: System, env: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let absolute = |name: &str| env(name).map(PathBuf::from).filter(|path| path.is_absolute());
+    match system {
+        System::Windows => {
+            let local = absolute("LOCALAPPDATA").or_else(|| absolute("HOME").or_else(|| absolute("USERPROFILE")).map(|home| home.join("AppData").join("Local")))?;
+            Some(local.join("chiltuipa").join("chiltuipa.log"))
+        }
+        System::Mac => absolute("HOME").map(|home| home.join("Library/Logs/chiltuipa/chiltuipa.log")),
+        System::Other => None,
     }
 }
 
@@ -104,10 +128,19 @@ pub fn programs() -> Option<Vec<String>> {
 /// The names of the running programs, without folder. None when the system does not say.
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 pub fn programs() -> Option<Vec<String>> {
-    let mut list = if cfg!(windows) { std::process::Command::new("tasklist") } else { std::process::Command::new("/bin/ps") };
+    let mut list = if cfg!(windows) { std::process::Command::new(tasklist(std::env::var_os("SystemRoot"))?) } else { std::process::Command::new("/bin/ps") };
     list.args(if cfg!(windows) { ["/fo", "csv", "/nh"].as_slice() } else { ["-axco", "comm="].as_slice() });
     let said = list.stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().filter(|out| out.status.success())?;
     Some(names(&String::from_utf8_lossy(&said.stdout)))
+}
+
+/// `tasklist.exe` of the system, by its absolute path: Windows looks for a bare program name in the
+/// folder the program was started from first, and a file planted there would run. `system_root` is
+/// the value of `SystemRoot`; missing or relative (also empty) it is None: the system does not say.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn tasklist(system_root: Option<OsString>) -> Option<PathBuf> {
+    let root = system_root.map(PathBuf::from).filter(|path| path.is_absolute())?;
+    Some(root.join("System32").join("tasklist.exe"))
 }
 
 /// One name a line, as `ps` says it or as the first column of `tasklist` in quotes.
@@ -120,6 +153,49 @@ fn names(said: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An absolute path on every system the tests run on: Windows wants a drive in front.
+    fn abs(path: &str) -> String {
+        format!("{}{path}", if cfg!(windows) { "C:" } else { "" })
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+        let pairs: Vec<(String, String)> = pairs.iter().map(|(key, value)| (key.to_string(), if value.starts_with('/') { abs(value) } else { value.to_string() })).collect();
+        move |name: &str| pairs.iter().find(|(key, _)| key == name).map(|(_, value)| OsString::from(value))
+    }
+
+    fn log_in(home: &str, tail: &[&str]) -> Option<PathBuf> {
+        let mut path = PathBuf::from(abs(home));
+        path.extend(tail);
+        Some(path)
+    }
+
+    #[test]
+    fn a_relative_or_missing_place_of_the_log_is_no_place() {
+        // Absolute values are used, as before.
+        assert_eq!(log_file_in(System::Mac, env(&[("HOME", "/Users/me")])), log_in("/Users/me", &["Library/Logs/chiltuipa/chiltuipa.log"]));
+        assert_eq!(log_file_in(System::Windows, env(&[("LOCALAPPDATA", "/local")])), log_in("/local", &["chiltuipa", "chiltuipa.log"]));
+        assert_eq!(log_file_in(System::Windows, env(&[("USERPROFILE", "/profile")])), log_in("/profile", &["AppData", "Local", "chiltuipa", "chiltuipa.log"]));
+        // A relative home puts the log under the current folder: refused.
+        assert_eq!(log_file_in(System::Mac, env(&[("HOME", "relative")])), None);
+        assert_eq!(log_file_in(System::Mac, env(&[("HOME", "")])), None);
+        assert_eq!(log_file_in(System::Windows, env(&[("LOCALAPPDATA", "relative"), ("HOME", "also/relative"), ("USERPROFILE", "..")])), None);
+        assert_eq!(log_file_in(System::Windows, env(&[])), None);
+        // A relative value does not hide an absolute one behind it.
+        assert_eq!(log_file_in(System::Windows, env(&[("LOCALAPPDATA", "relative"), ("USERPROFILE", "/profile")])), log_in("/profile", &["AppData", "Local", "chiltuipa", "chiltuipa.log"]));
+        assert_eq!(log_file_in(System::Windows, env(&[("HOME", "relative"), ("USERPROFILE", "/profile")])), log_in("/profile", &["AppData", "Local", "chiltuipa", "chiltuipa.log"]));
+        assert_eq!(log_file_in(System::Other, env(&[("HOME", "/h"), ("LOCALAPPDATA", "/l")])), None);
+    }
+
+    #[test]
+    fn tasklist_is_started_by_an_absolute_path_or_not_at_all() {
+        let root = |text: &str| tasklist(Some(text.into()));
+        assert_eq!(root(&abs("/win")), Some(PathBuf::from(abs("/win")).join("System32").join("tasklist.exe")));
+        assert_eq!(root("relative"), None);
+        assert_eq!(root("."), None);
+        assert_eq!(root(""), None);
+        assert_eq!(tasklist(None), None);
+    }
 
     #[test]
     fn the_names_of_both_lists_are_read() {

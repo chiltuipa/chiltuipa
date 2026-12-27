@@ -494,10 +494,9 @@ fn put_back() {
     let _ = disable_raw_mode();
 }
 
-/// Windows has no owner to check: the default place is in the user's own profile.
 #[cfg(windows)]
-fn stderr_to(path: &std::path::Path, _: bool) -> std::io::Result<()> {
-    chiltuipa::platform::stderr_to(path)
+fn stderr_to(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
+    chiltuipa::platform::stderr_to(chiltuipa::log::open(path, own_folder)?)
 }
 
 #[cfg(unix)]
