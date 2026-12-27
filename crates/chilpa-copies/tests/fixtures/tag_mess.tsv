@@ -1,0 +1,30 @@
+# id album album_artist artist disc number title path quality image
+101	Kind of Blue	Miles Davis	Miles Davis	1	1	Song 1	/m/Miles Davis/Kind of Blue [CD]/01.flac	FLAC/16/44100	0
+201	KIND OF BLUE (Legacy Edition)	miles davis	Miles Davis	1	1	song 1	/m/Miles Davis/Kind of Blue (24-96)/01.flac	FLAC/24/96000	0
+301	Kind Of Blue - Remastered		The Miles Davis	0	1	Song 1	/dl/kind-of-blue-mp3/1.mp3	MP3	0
+401	Kind of Blue!		Miles Davis feat. John Coltrane	1	1	Song 1	/m/old/kob/1.flac	FLAC/16/44100	0
+102	Kind of Blue	Miles Davis	Miles Davis	1	2	Song 2	/m/Miles Davis/Kind of Blue [CD]/02.flac	FLAC/16/44100	0
+202	KIND OF BLUE (Legacy Edition)	miles davis	Miles Davis	1	2	song 2	/m/Miles Davis/Kind of Blue (24-96)/02.flac	FLAC/24/96000	0
+302	Kind Of Blue - Remastered		The Miles Davis	0	2	Song 2	/dl/kind-of-blue-mp3/2.mp3	MP3	0
+402	Kind of Blue!		Miles Davis feat. John Coltrane	1	2	Song 2	/m/old/kob/2.flac	FLAC/16/44100	0
+103	Kind of Blue	Miles Davis	Miles Davis	1	3	Song 3	/m/Miles Davis/Kind of Blue [CD]/03.flac	FLAC/16/44100	0
+203	KIND OF BLUE (Legacy Edition)	miles davis	Miles Davis	1	3	song 3	/m/Miles Davis/Kind of Blue (24-96)/03.flac	FLAC/24/96000	0
+303	Kind Of Blue - Remastered		The Miles Davis	0	3	Song 3	/dl/kind-of-blue-mp3/3.mp3	MP3	0
+403	Kind of Blue!		Miles Davis feat. John Coltrane	1	3	Song 3	/m/old/kob/3.flac	FLAC/16/44100	0
+104	Kind of Blue	Miles Davis	Miles Davis	1	4	Song 4	/m/Miles Davis/Kind of Blue [CD]/04.flac	FLAC/16/44100	0
+204	KIND OF BLUE (Legacy Edition)	miles davis	Miles Davis	1	4	song 4	/m/Miles Davis/Kind of Blue (24-96)/04.flac	FLAC/24/96000	0
+304	Kind Of Blue - Remastered		The Miles Davis	0	4	Song 4	/dl/kind-of-blue-mp3/4.mp3	MP3	0
+404	Kind of Blue!		Miles Davis feat. John Coltrane	1	4	Song 4	/m/old/kob/4.flac	FLAC/16/44100	0
+105	Kind of Blue	Miles Davis	Miles Davis	1	5	Song 5	/m/Miles Davis/Kind of Blue [CD]/05.flac	FLAC/16/44100	0
+205	KIND OF BLUE (Legacy Edition)	miles davis	Miles Davis	1	5	song 5	/m/Miles Davis/Kind of Blue (24-96)/05.flac	FLAC/24/96000	0
+305	Kind Of Blue - Remastered		The Miles Davis	0	5	Song 5	/dl/kind-of-blue-mp3/5.mp3	MP3	0
+405	Kind of Blue!		Miles Davis feat. John Coltrane	1	5	Song 5	/m/old/kob/5.flac	FLAC/16/44100	0
+501	Kind of Blue (Live)	Miles Davis	Miles Davis	1	1	Live 1	/m/Miles Davis/Kind of Blue Live/1.flac	FLAC/16/44100	0
+601	Greatest Hits	Queen	Queen	1	1	Q 1	/m/Queen/Greatest Hits/1.flac	FLAC/16/44100	0
+701	Greatest Hits	ABBA	ABBA	1	1	A 1	/m/ABBA/Greatest Hits/1.flac	FLAC/16/44100	0
+502	Kind of Blue (Live)	Miles Davis	Miles Davis	1	2	Live 2	/m/Miles Davis/Kind of Blue Live/2.flac	FLAC/16/44100	0
+602	Greatest Hits	Queen	Queen	1	2	Q 2	/m/Queen/Greatest Hits/2.flac	FLAC/16/44100	0
+702	Greatest Hits	ABBA	ABBA	1	2	A 2	/m/ABBA/Greatest Hits/2.flac	FLAC/16/44100	0
+503	Kind of Blue (Live)	Miles Davis	Miles Davis	1	3	Live 3	/m/Miles Davis/Kind of Blue Live/3.flac	FLAC/16/44100	0
+603	Greatest Hits	Queen	Queen	1	3	Q 3	/m/Queen/Greatest Hits/3.flac	FLAC/16/44100	0
+703	Greatest Hits	ABBA	ABBA	1	3	A 3	/m/ABBA/Greatest Hits/3.flac	FLAC/16/44100	0

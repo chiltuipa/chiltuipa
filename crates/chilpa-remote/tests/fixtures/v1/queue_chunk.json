@@ -1,0 +1,21 @@
+{
+  "items": [
+    {
+      "album": "Album",
+      "artist": "Artist",
+      "duration_ms": 200041,
+      "id": 41,
+      "title": "Title 41",
+      "track": "t41"
+    },
+    {
+      "album": "Album",
+      "artist": "Artist",
+      "duration_ms": 200042,
+      "id": 42,
+      "title": "Title 42",
+      "track": "t42"
+    }
+  ],
+  "type": "queue_chunk"
+}

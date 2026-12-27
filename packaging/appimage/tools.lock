@@ -1,0 +1,11 @@
+# The two tools that make the AppImage: tag, file, sha256 (the same pins as Chilpa's packaging/linux/tools.lock.json).
+# appimagetool https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+APPIMAGETOOL_URL=https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+APPIMAGETOOL_SHA256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+# the runtime (the part in front of the image that mounts it)
+RUNTIME_URL=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+# SQLite, built into the image (systems have 3.34 on RHEL 9 and 3.37 on Ubuntu 22.04; the program needs 3.38 or newer: unixepoch())
+SQLITE_URL=https://sqlite.org/2026/sqlite-autoconf-3550000.tar.gz
+# (sqlite.org lists the SHA3-256 of this file as 21ba795069fe2197759d1622c281c299e1953c6640c327bc5604e2b0a8367a27; it matched when the pin was made)
+SQLITE_SHA256=1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8

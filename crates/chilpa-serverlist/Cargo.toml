@@ -1,0 +1,20 @@
+[package]
+name = "chilpa-serverlist"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The music servers page as data: the servers Chilpa lists, the steps of adding one, and the hidden password. No terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[features]
+# As in Chilpa's own crates: chilpa-api's Opus decoder is built from source by default (no system libopus needed);
+# a packager who wants the system's: `--no-default-features`.
+default = ["bundled-opus"]
+bundled-opus = ["chilpa-api/bundled-opus"]
+
+[dependencies]
+chilpa-api.workspace = true
+chilpa-i18n.workspace = true
+serde_json = "1"

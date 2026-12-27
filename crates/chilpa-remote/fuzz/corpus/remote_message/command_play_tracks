@@ -1,0 +1,12 @@
+{
+  "cmd": {
+    "cmd": "play_tracks",
+    "start": 1,
+    "tracks": [
+      "41",
+      "path:/m/a.flac"
+    ]
+  },
+  "req": 4,
+  "type": "command"
+}

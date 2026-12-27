@@ -1,0 +1,14 @@
+{
+  "cmd": {
+    "at": {
+      "id": 41,
+      "where": "after"
+    },
+    "cmd": "enqueue",
+    "tracks": [
+      "t1"
+    ]
+  },
+  "req": 2,
+  "type": "command"
+}

@@ -1,0 +1,15 @@
+[package]
+name = "chilpa-mix"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "A playlist from one song: scores the library against a seed by tags and play history, with a reason for every song. Plain data, no terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+# Property tests (never panics, no duplicates, limits, determinism). Already in the lock through chilpa-copies.
+proptest = { version = "1", default-features = false, features = ["std"] }

@@ -1,0 +1,208 @@
+//! The pages that lie over the tab (settings, outputs, plugins, music servers, folders) as one kind of thing: which one is
+//! open, that there is never a second one under it, and what the keys and the mouse do to it.
+//!
+//! Invariants: at most one of these pages is open; it takes every key but the global ones
+//! (`page_passes`), so nothing under it is played, rated, moved or changed by a key; when what lies
+//! under it changes (another tab, another page of the tab, the queue), it is closed; the mouse does only what the page's own keys do
+//! (a click is the arrow keys to that row, a second click is Enter, the wheel is the arrow keys), and
+//! goes through the same key functions; a click never answers or cancels a question, which waits for
+//! its own keys; a second click counts only on the row that is already selected, because the page may
+//! have moved a line between the two.
+
+use super::App;
+use chilpa_api::{Pressed, Scope};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+impl App {
+    /// Closes every page that lies over the tab, and what else is open over it (the cover view too), before another page opens.
+    pub(super) fn close_pages(&mut self) {
+        self.leave_page();
+        self.sheet = None;
+        self.menu = None;
+        self.picker = None;
+        self.confirm = None;
+        self.queue = None;
+        self.immersive = false;
+        if std::mem::take(&mut self.rating.waiting) {
+            self.notice.clear();
+        }
+    }
+
+    /// Closes the open page, and the sheet above it, because what lies under it is about to change and must be seen.
+    pub(super) fn leave_page(&mut self) {
+        self.question_seen = false;
+        if self.settings.is_none() && self.outputs.is_none() && self.plugins.is_none() && self.servers_page.is_none() && self.folders.is_none() && self.blocklist.is_none() {
+            return;
+        }
+        if self.outputs.is_some() {
+            self.close_outputs();
+        }
+        if self.servers_page.is_some() {
+            self.close_servers();
+        }
+        self.settings = None;
+        self.plugins = None;
+        self.folders = None;
+        self.blocklist = None;
+        self.sheet = None;
+    }
+
+    /// Whether a key leaves the open page alone. These are the global keys: the quit chords, so the program can
+    /// always be left, and the keys of the command line and of the keys sheet, unless the settings or the servers page
+    /// has a text or an answer to read, or the folders page asks.
+    pub fn page_passes(&mut self, event: &KeyEvent) -> bool {
+        if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL {
+            return true;
+        }
+        let chord = event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        // A letter or a digit is never asked of the keymap here: it could be the first half of a sequence.
+        let sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
+        let reads = self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
+            || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+            || self.folders.as_ref().is_some_and(|p| p.asking())
+            || self.blocklist.as_ref().is_some_and(|p| p.typing || p.asking());
+        if !chord && (!sign || reads) {
+            return false;
+        }
+        match self.pressed(if self.immersive { Scope::Immersive } else { Scope::Window }, event) {
+            Pressed::Run(action) => action == "nav.quit" || (!reads && matches!(action, "commands.open" | "ui.showShortcuts")),
+            _ => false,
+        }
+    }
+
+    /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics) opened from it lies above it.
+    pub fn page_over(&self) -> bool {
+        self.sheet.is_none() && (self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some())
+    }
+
+    /// Whether the open page waits for an answer to a question.
+    pub(super) fn page_asks(&self) -> bool {
+        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Ask) || self.plugins.as_ref().is_some_and(|p| p.asking())
+            || self.servers_page.as_ref().is_some_and(|p| p.asking()) || self.folders.as_ref().is_some_and(|p| p.asking()) || self.blocklist.as_ref().is_some_and(|p| p.asking())
+    }
+
+    /// Whether the listener is in the middle of something that takes the keys: a line being typed, a choice, a question,
+    /// a sign-in. What arrives by itself then waits, or the next letters would be keys of another page.
+    pub(super) fn busy_typing(&self) -> bool {
+        self.command.is_some()
+            || self.picker.is_some()
+            || self.asks()
+            || self.blocklist.as_ref().is_some_and(|p| p.typing)
+            || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
+            || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+    }
+
+    /// Whether any yes/no question is open: a setting, a plugin, a server, a folder, or the delete of a playlist.
+    pub fn asks(&self) -> bool {
+        self.page_asks() || self.confirm.is_some()
+    }
+
+    /// Whether a key may go to the open question. No (`n`, Escape) always may. Everything else, and so every yes,
+    /// only as a fresh press after a frame that showed the question: a key typed ahead, one that came in the same
+    /// batch, or a held one answers nothing.
+    pub(super) fn may_answer(&mut self, event: &KeyEvent) -> bool {
+        let seen = std::mem::take(&mut self.question_seen);
+        matches!(event.code, KeyCode::Esc | KeyCode::Char('n' | 'N')) || (seen && event.kind == KeyEventKind::Press)
+    }
+
+    /// Whether a key ends the program: the quit chords and Ctrl+C. No page, choice or question takes them.
+    pub(super) fn quits(&mut self, event: &KeyEvent) -> bool {
+        if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL {
+            return true;
+        }
+        event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            && self.pressed(if self.immersive { Scope::Immersive } else { Scope::Window }, event) == Pressed::Run("nav.quit")
+    }
+
+    /// The same key as from the keyboard, for the mouse.
+    fn page_key(&mut self, code: KeyCode) {
+        self.page_press(KeyEvent::from(code));
+    }
+
+    /// The key as the open page takes it.
+    pub(super) fn page_press(&mut self, event: KeyEvent) {
+        if self.page_asks() && !self.may_answer(&event) {
+            return;
+        }
+        if self.settings.is_some() {
+            self.settings_key(event);
+        } else if self.outputs.is_some() {
+            self.outputs_key(event);
+        } else if self.plugins.is_some() {
+            self.plugins_key(event);
+        } else if self.folders.is_some() {
+            self.folders_key(event);
+        } else if self.blocklist.is_some() {
+            self.blacklist_key(event);
+        } else {
+            self.servers_key(event);
+        }
+    }
+
+    /// Which lines of the open page as it was drawn are rows, and which one is selected.
+    fn page_lines(&mut self) -> (Vec<bool>, Option<usize>) {
+        let room = self.pointer.map.list.map_or(0, |list| usize::from(list.area.height));
+        if let Some(page) = &mut self.settings {
+            let (lines, at) = page.lines(room);
+            (lines.iter().map(|l| matches!(l, chilpa_settings::Line::Row { .. })).collect(), at)
+        } else if let Some(page) = &mut self.outputs {
+            let (lines, at) = page.lines(room);
+            (lines.iter().map(|l| matches!(l, chilpa_outputs::Line::Row { .. })).collect(), at)
+        } else if let Some(page) = &mut self.plugins {
+            let (lines, at) = page.lines(room);
+            (lines.iter().map(|l| matches!(l, chilpa_plugins::Line::Row { .. })).collect(), at)
+        } else if let Some(page) = &self.folders {
+            (page.lines.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
+        } else if let Some(page) = &self.blocklist {
+            (page.rows.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
+        } else {
+            (Vec::new(), None)
+        }
+    }
+
+    /// A click on a line of the open page: the cursor goes there; `open` is a second click, which is Enter
+    /// when the cursor was already there. A heading or a note is no row and does nothing.
+    pub(super) fn page_click(&mut self, line: usize, open: bool) {
+        if let Some(page) = &self.servers_page {
+            // A server takes several lines; the second click on a library ticks it, because Enter there adds the server.
+            let (Some(at), Some(row)) = (page.selected(), self.servers_lines.get(line).copied().flatten()) else { return };
+            let second = if page.ticks() { KeyCode::Char(' ') } else { KeyCode::Enter };
+            for _ in 0..row.abs_diff(at) {
+                self.page_key(if row > at { KeyCode::Down } else { KeyCode::Up });
+            }
+            if open && row == at {
+                self.page_key(second);
+            }
+            return;
+        }
+        // A search that is being typed is finished first, as Enter does, or the page would not take the arrows.
+        if self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Search) {
+            self.page_key(KeyCode::Enter);
+        }
+        let (rows, Some(at)) = self.page_lines() else { return };
+        if !rows.get(line).copied().unwrap_or(false) {
+            return;
+        }
+        if line == at {
+            if open {
+                self.page_key(KeyCode::Enter);
+            }
+            return;
+        }
+        let steps = rows[line.min(at)..line.max(at)].iter().filter(|row| **row).count();
+        for _ in 0..steps {
+            self.page_key(if line > at { KeyCode::Down } else { KeyCode::Up });
+        }
+    }
+
+    /// The wheel over the open page. A question of the settings page is left alone (any key but `y` cancels
+    /// it); the plugins page is scrolled by it, because what a plugin asks must be read to the end.
+    pub(super) fn page_wheel(&mut self, rows: i32) {
+        if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List) || self.servers_page.as_ref().is_some_and(|p| p.selected().is_none()) {
+            return;
+        }
+        for _ in 0..rows.unsigned_abs() {
+            self.page_key(if rows > 0 { KeyCode::Down } else { KeyCode::Up });
+        }
+    }
+}

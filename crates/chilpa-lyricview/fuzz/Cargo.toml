@@ -1,0 +1,23 @@
+[package]
+name = "chilpa-lyricview-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "cargo-fuzz target for the lyrics answer chilpa-lyricview reads."
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+chilpa-lyricview = { path = ".." }
+
+# Its own workspace and lock file: the root lock is not touched by cargo-fuzz.
+[workspace]
+
+[[bin]]
+name = "lyricview_parse"
+path = "fuzz_targets/lyricview_parse.rs"
+test = false
+doc = false
+bench = false
