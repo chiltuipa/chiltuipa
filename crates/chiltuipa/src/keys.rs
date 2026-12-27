@@ -67,6 +67,47 @@ pub fn to_qt(event: &KeyEvent) -> Option<QtKey> {
     }
 }
 
+/// A terminal key written the same way `chilpa_api::hotkeys::shown` formats a
+/// binding (for example `"Ctrl + ▲"`, `"Shift + K"`, `"M"`, `"+"`).
+/// `None` for keys the facade's table has no name for.
+pub fn shown(event: &KeyEvent) -> Option<String> {
+    let ctrl = event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::SUPER | KeyModifiers::META);
+    let alt = event.modifiers.contains(KeyModifiers::ALT);
+    let shift = event.modifiers.contains(KeyModifiers::SHIFT)
+        || event.code == KeyCode::BackTab
+        || matches!(event.code, KeyCode::Char(c) if c.is_uppercase());
+    let (key, keeps_shift) = match event.code {
+        KeyCode::Left => ("◀".to_owned(), true),
+        KeyCode::Right => ("▶".to_owned(), true),
+        KeyCode::Up => ("▲".to_owned(), true),
+        KeyCode::Down => ("▼".to_owned(), true),
+        KeyCode::Esc => ("Esc".to_owned(), true),
+        KeyCode::Enter => ("↵".to_owned(), true),
+        KeyCode::Tab | KeyCode::BackTab => ("Tab".to_owned(), true),
+        KeyCode::Backspace => ("⌫".to_owned(), true),
+        KeyCode::Delete => ("Del".to_owned(), true),
+        KeyCode::Char(' ') => ("Space".to_owned(), true),
+        KeyCode::Char(c) if !c.is_control() => {
+            if !c.is_alphanumeric() {
+                (c.to_string(), false)
+            } else if c.is_ascii_alphabetic() {
+                (c.to_ascii_uppercase().to_string(), true)
+            } else if c.is_ascii_digit() {
+                (c.to_string(), true)
+            } else {
+                (c.to_uppercase().to_string(), false)
+            }
+        }
+        _ => return None,
+    };
+    let mut parts = Vec::new();
+    if ctrl { parts.push("Ctrl"); }
+    if alt { parts.push("Alt"); }
+    if shift && keeps_shift { parts.push("Shift"); }
+    parts.push(&key);
+    Some(parts.join(" + "))
+}
+
 /// The other key the same byte stands for. Without a keyboard protocol a
 /// terminal sends one byte for Tab and Ctrl+I, so the one key arrives as the
 /// other; it is only tried when the first one has no action.
@@ -152,6 +193,22 @@ mod tests {
         assert_eq!(press(KeyCode::BackTab, KeyModifiers::NONE).modifiers, SHIFT);
         assert_eq!(press(KeyCode::Char('ñ'), KeyModifiers::NONE), QtKey { key: 0, modifiers: 0, text: "ñ".into() });
         assert!(to_qt(&KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE)).is_none());
+    }
+
+    #[test]
+    fn shown_matches_facade_shortcut_format() {
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE)).as_deref(), Some("M"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('K'), KeyModifiers::NONE)).as_deref(), Some("Shift + K"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT)).as_deref(), Some("Shift + K"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('k'), KeyModifiers::SHIFT)).as_deref(), Some("Shift + K"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Up, KeyModifiers::CONTROL)).as_deref(), Some("Ctrl + ▲"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Down, KeyModifiers::CONTROL)).as_deref(), Some("Ctrl + ▼"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('V'), KeyModifiers::CONTROL)).as_deref(), Some("Ctrl + Shift + V"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL)).as_deref(), Some("Ctrl + V"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('+'), KeyModifiers::SHIFT)).as_deref(), Some("+"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE)).as_deref(), Some("Space"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::Char('-'), KeyModifiers::NONE)).as_deref(), Some("-"));
+        assert_eq!(shown(&KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE)), None);
     }
 
     #[test]

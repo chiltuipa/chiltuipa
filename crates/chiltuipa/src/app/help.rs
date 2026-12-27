@@ -68,7 +68,7 @@ impl App {
                 super::radio::RadioMode::SearchForm { .. } => format!("{} · {quit}", chilpa_i18n::t("Tab field · Enter search · Esc back")),
                 super::radio::RadioMode::SearchResults { .. } => format!("{} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back")),
                 super::radio::RadioMode::List => {
-                    let mut keys = chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close");
+                    let mut keys = chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close");
                     // With no station as the source, Space does nothing here: the third hint goes.
                     if self.radio_active_url().is_none() {
                         keys = keys.split(" · ").enumerate().filter(|(at, _)| *at != 2).map(|(_, key)| key).collect::<Vec<_>>().join(" · ");
@@ -186,7 +186,7 @@ impl App {
             (":radio ADDRESS".into(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls)")),
             ("a, A".into(), chilpa_i18n::t("Save the playing station (a) or add an address (A)")),
             ("e, r".into(), chilpa_i18n::t("Rename the selected station")),
-            alt("J, K, Alt+Up, Alt+Down", chilpa_i18n::t("Reorder saved stations")),
+            alt("Alt+Up, Alt+Down", chilpa_i18n::t("Reorder saved stations")),
             ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
             ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
             ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),

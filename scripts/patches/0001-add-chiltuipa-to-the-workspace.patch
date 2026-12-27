@@ -5117,7 +5117,7 @@ index aaa40fd67..b897a1cbf 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -10209,7 +10209,7 @@ index a4c439c47..cd41b8a11 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -15309,7 +15309,7 @@ index c0a0ccc36..003224cb6 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -20410,7 +20410,7 @@ index 12d2b4707..02b87b067 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -25399,7 +25399,7 @@ index f2e1169bf..a1b5030aa 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -30500,7 +30500,7 @@ index fb298781c..89be30940 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -35609,7 +35609,7 @@ index 2a72526af..44c4d62b1 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -40802,7 +40802,7 @@ index a100af0dc..de9a880a3 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
@@ -45793,7 +45793,7 @@ index b7bf18337..82a30bd5c 100644
 +msgid "↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"
 +msgstr ""
 +
-+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close"
++msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
 +msgstr ""
 +
 +msgid "↑↓ move · Enter play · a save · s search again · Esc back"
