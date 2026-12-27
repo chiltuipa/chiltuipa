@@ -223,23 +223,49 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
 }
 
 fn tabs(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
-    let mut spans = vec![Span::styled(" Chiltuipa ", look.accent.add_modifier(Modifier::BOLD))];
+    let brand = Span::styled(" Chiltuipa ", look.accent.add_modifier(Modifier::BOLD));
     let active = app.tabs.active();
-    let mut places = Vec::new();
-    let mut x = area.x.saturating_add(spans[0].content.width() as u16);
+    let mut names = Vec::new();
     for (at, route) in app.tabs.routes().to_vec().iter().enumerate() {
         let name = app.tab_name(route);
         let shown = at == active && app.queue.is_none();
         // The active tab is told by brackets as well as by colour (#101).
         let name = fit(&name, name.width().min(24));
         let name = if shown { if app.reader.on { format!(" {name} {} ", app.api.t("selected")) } else { format!("[{name}]") } } else { format!(" {name} ") };
+        names.push((name, shown));
+    }
+    let queue = app.queue.is_some().then(|| if app.reader.on { format!(" {} {} ", app.api.t("Queue"), app.api.t("selected")) } else { "[Queue]".to_string() });
+    // A row too narrow for every tab is cut where a tab ends, never in one, and the chosen tab keeps its place; a
+    // mark at either end says that more tabs are on that side (#149). The name of the program gives way only when
+    // the chosen tab does not fit beside it.
+    let (width, queued) = (usize::from(area.width), queue.as_ref().map_or(0, |name| name.width()));
+    let widths: Vec<usize> = names.iter().map(|(name, _)| name.width()).collect();
+    let chosen = names.iter().position(|(_, shown)| *shown);
+    let room = width.saturating_sub(queued);
+    let (named, window) = match tab_window(&widths, chosen, room.saturating_sub(brand.content.width())) {
+        Some(window) => (true, Some(window)),
+        None => (false, tab_window(&widths, chosen, room)),
+    };
+    let mut spans = if named { vec![brand] } else { Vec::new() };
+    let mut places = Vec::new();
+    let mut x = area.x.saturating_add(spans.iter().map(|span| span.content.width() as u16).sum());
+    let (first, end) = window.unwrap_or_else(|| chosen.map_or((0, 0), |at| (at, at + 1)));
+    if first > 0 && window.is_some() {
+        spans.push(Span::styled("‹", look.dim));
+        x = x.saturating_add(1);
+    }
+    for (at, (name, shown)) in names.into_iter().enumerate().take(end).skip(first) {
+        // Not even the chosen tab alone fits: its name is cut, as any text that is too long.
+        let name = if window.is_none() { fit(&name, room) } else { name };
         places.push((Rect::new(x, area.y, name.width() as u16, 1), at));
         x = x.saturating_add(name.width() as u16);
         spans.push(Span::styled(name, if shown { look.chosen } else { look.dim }));
     }
+    if end < widths.len() && window.is_some() {
+        spans.push(Span::styled("›", look.dim));
+    }
     app.pointer.map.tabs = places.into_iter().map(|(rect, at)| (crate::app::area_of(rect), at)).collect();
-    if app.queue.is_some() {
-        let name = if app.reader.on { format!(" {} {} ", app.api.t("Queue"), app.api.t("selected")) } else { "[Queue]".to_string() };
+    if let Some(name) = queue {
         spans.push(Span::styled(name, look.chosen));
         let total = app.queue_total();
         if !total.is_empty() {
@@ -325,6 +351,15 @@ fn several_artists(rows: &Rows) -> bool {
     artists.next().is_some_and(|first| artists.any(|a| a != first))
 }
 
+/// What a record's row on the page of the artist `own` says under its title: nothing for their own name, the rest of
+/// it ("2 folders") when the copies were joined, another artist's name whole (a guest, a compilation).
+fn other_artist(shown: &str, own: &str) -> String {
+    if shown == own {
+        return String::new();
+    }
+    shown.strip_prefix(own).and_then(|rest| rest.strip_prefix(" · ")).unwrap_or(shown).to_string()
+}
+
 fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     app.room = usize::from(area.height);
     let (height, width) = (usize::from(area.height), usize::from(area.width));
@@ -339,6 +374,8 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let playing_word = app.api.t("Playing");
     let discover_word = app.api.t("Discover");
     let favorite_word = app.api.t("Favorite");
+    // On an artist's page their name is said once, by the tab, and not on every row (#307).
+    let artist = if screen == Screen::Artist && app.queue.is_none() { app.tabs.current().key.clone() } else { String::new() };
     let page = app.page();
     let count = page.rows.len();
     // A record whose songs have several artists names the artist on each row (#204).
@@ -398,8 +435,18 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             }
             Item::Album(album) => {
                 let word = app.block_word(&album.artist, Some(&album.title));
-                (left, under) = (album.title, album.artist);
-                right = album.year.map(|y| y.to_string()).unwrap_or_default();
+                let year = album.year.map(|y| y.to_string()).unwrap_or_default();
+                if artist.is_empty() {
+                    (left, under) = (album.title, album.artist);
+                    right = year;
+                } else {
+                    // The number of songs stands where the other lists have their numbers; it is what the library
+                    // has read with the record, so no row reads more for it.
+                    let count = album.track_count;
+                    let songs = if count > 0 { app.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()]) } else { String::new() };
+                    (left, under) = (album.title, other_artist(&album.artist, &artist));
+                    right = [songs, year].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
+                }
                 if !word.is_empty() { right = format!("{word}  {right}"); }
             }
             Item::Found { album, why } => {
@@ -816,9 +863,51 @@ fn word_of(origin: &Origin, library: &str) -> String {
 /// What the terminal can show of a sign.
 pub(crate) fn signs_can(app: &App) -> crate::source_sign::Can { signs::can(app) }
 
+/// The tabs `first..end` that fit in `room` cells with the mark of each end that has more (one cell each): as many as
+/// fit from the first tab, or, when the chosen one is not among them, the chosen one last with as many before it as
+/// fit. None when the chosen tab and its marks do not fit at all.
+fn tab_window(widths: &[usize], chosen: Option<usize>, room: usize) -> Option<(usize, usize)> {
+    let count = widths.len();
+    let cost = |first: usize, end: usize| widths[first..end].iter().sum::<usize>() + usize::from(first > 0) + usize::from(end < count);
+    let mut end = 0;
+    while end < count && cost(0, end + 1) <= room {
+        end += 1;
+    }
+    match chosen.filter(|at| *at >= end && *at < count) {
+        Some(at) => {
+            let mut first = at;
+            while first > 0 && cost(first - 1, at + 1) <= room {
+                first -= 1;
+            }
+            (cost(first, at + 1) <= room).then_some((first, at + 1))
+        }
+        None => (cost(0, end) <= room).then_some((0, end)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{fit, pieces};
+    use super::{fit, other_artist, pieces, tab_window};
+
+    #[test]
+    fn an_artists_page_names_only_another_artist_on_a_row() {
+        assert_eq!(other_artist("Both Band", "Both Band"), "");
+        assert_eq!(other_artist("Both Band · 2 folders", "Both Band"), "2 folders", "what is said of the copies stays");
+        assert_eq!(other_artist("Various Artists", "Both Band"), "Various Artists");
+        assert_eq!(other_artist("Both Band and Guest", "Both Band"), "Both Band and Guest", "a duo is another artist");
+    }
+
+    #[test]
+    fn a_row_of_tabs_keeps_whole_tabs_and_the_chosen_one() {
+        let widths = [6, 8, 9, 8];
+        assert_eq!(tab_window(&widths, Some(0), 31), Some((0, 4)), "all of them, no marks");
+        assert_eq!(tab_window(&widths, Some(0), 29), Some((0, 3)), "three and the mark on the right");
+        assert_eq!(tab_window(&widths, Some(3), 29), Some((1, 4)), "the chosen last, a mark on the left");
+        assert_eq!(tab_window(&widths, Some(2), 9), None, "the chosen tab and its two marks need 11");
+        assert_eq!(tab_window(&widths, Some(2), 11), Some((2, 3)));
+        assert_eq!(tab_window(&widths, None, 15), Some((0, 2)), "the queue is chosen: from the first tab");
+        assert_eq!(tab_window(&[], None, 0), Some((0, 0)));
+    }
 
     #[test]
     fn the_placeholder_of_a_picture_is_not_text_from_outside() {

@@ -15,7 +15,7 @@
 # tests CHANGED_FILES_FILE (one path per line, used instead of the API).
 # Output: lines "all=true|false", "crates=a b c" and, with --for, "run=true|false"
 # on $GITHUB_OUTPUT (stdout when unset); the reason goes to the log.
-# --for CRATE: run is true when CRATE is affected. --for all: run is true when any crate is.
+# --for CRATE: run is true when CRATE is affected (or not a workspace package). --for all: run is true when any crate is.
 set -uo pipefail
 for_crate=""
 [ "${1:-}" = "--for" ] && for_crate=${2:-}
@@ -65,18 +65,29 @@ edges=$(printf '%s' "$meta" | jq -r --arg r "$root/" \
     '.packages[] | .name as $n | .dependencies[] | select(.path != null) | "\($n) \(.path | ltrimstr($r))"') || edges=""
 [ -n "$dirs" ] || emit true "" "the workspace graph is empty: everything runs"
 
+# Requires bash 4+ (associative arrays).
 declare -A dir2name=() hit=()
 while read -r name dir; do
     [[ -n "$dir" && "$dir" != /* ]] || emit true "" "a crate at the root: everything runs"
     dir2name[$dir]=$name
 done <<< "$dirs"
 
+if [ -n "$for_crate" ] && [ "$for_crate" != all ]; then
+    known=0
+    for name in "${dir2name[@]}"; do
+        [ "$name" = "$for_crate" ] && { known=1; break; }
+    done
+    [ "$known" = 1 ] || emit true "" "$for_crate is not a package of the workspace: everything runs"
+fi
+
 while IFS= read -r f; do
     [ -n "$f" ] || continue
     case "$f" in docs/*|changelog/*|LICENSE) continue ;; esac
     [[ "$f" != */* && "$f" == *.md ]] && continue
     found=""
-    for d in "${!dir2name[@]}"; do [[ "$f" == "$d"/* ]] && found=$d; done
+    for d in "${!dir2name[@]}"; do
+        if [[ "$f" == "$d"/* && ${#d} -gt ${#found} ]]; then found=$d; fi
+    done
     [ -n "$found" ] || emit true "" "$f is not inside a crate and not on the list of files no test reads: everything runs"
     hit[${dir2name[$found]}]=1
 done <<< "$files"
