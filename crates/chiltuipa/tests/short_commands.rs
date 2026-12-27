@@ -24,13 +24,46 @@ fn a_short_word_runs_the_only_command_that_begins_so_and_the_notice_says_which()
     for typed in ["det", "deta", "detac"] {
         let mut app = app(false, false);
         line(&mut app, typed);
-        assert!(app.detach, "{typed} ran :detach");
-        assert!(app.command.is_none(), "{typed}: the line is closed");
-        assert_eq!(app.notice, ":detach", "{typed}: the notice says which one ran");
+        if chiltuipa::player::AVAILABLE {
+            assert!(app.detach, "{typed} ran :detach");
+            assert!(app.command.is_none(), "{typed}: the line is closed");
+            assert_eq!(app.notice, ":detach", "{typed}: the notice says which one ran");
+        } else {
+            let line = app.command.as_ref().expect("the line stays open");
+            assert!(!app.detach && !app.quit, "{typed}: window stays open and does not detach");
+            assert_eq!(line.error, chiltuipa::player::unavailable(), "{typed}: says background play is unavailable");
+        }
     }
     let mut app = app(false, false);
     line(&mut app, "detach");
-    assert!(app.detach && app.notice.is_empty(), "the whole word runs as it always did");
+    if chiltuipa::player::AVAILABLE {
+        assert!(app.detach && app.notice.is_empty(), "the whole word runs as it always did");
+    } else {
+        let line = app.command.as_ref().expect("the line stays open");
+        assert!(!app.detach && !app.quit, "window stays open and does not detach");
+        assert_eq!(line.error, chiltuipa::player::unavailable(), "says background play is unavailable");
+    }
+}
+
+#[test]
+fn without_a_background_player_keep_playing_and_player_say_so() {
+    if chiltuipa::player::AVAILABLE {
+        assert_eq!(chiltuipa::player::keep_playing_unavailable(true, false), None);
+        assert_eq!(chiltuipa::player::keep_playing_unavailable(true, true), None);
+        return;
+    }
+    let expected = chiltuipa::player::unavailable();
+    assert_eq!(chiltuipa::player::keep_playing_unavailable(true, false), Some(expected.clone()));
+    assert_eq!(chiltuipa::player::keep_playing_unavailable(false, false), None);
+    assert_eq!(chiltuipa::player::keep_playing_unavailable(true, true), None);
+
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_chiltuipa"))
+        .arg("player")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("chiltuipa player runs");
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected);
 }
 
 #[test]

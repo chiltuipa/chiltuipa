@@ -33,6 +33,17 @@ pub const ART: &[&str] = &["auto", "kitty", "iterm", "sixel", "cells", "off"];
 pub const READER: &[&str] = &["auto", "on", "off"];
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish"];
 
+const KEEP_PLAYING_HELP: &str = if cfg!(target_os = "linux") {
+    "the music goes on when the window closes, also when its terminal is closed"
+} else {
+    "not available on this system yet: says so and the music stops when the window closes"
+};
+const SCREEN_READER_HELP: &str = if cfg!(target_os = "linux") {
+    "auto, on or off; say on over ssh and on a text console, where no desktop reports one"
+} else {
+    "auto, on or off; automatic detection is not available on this system yet, so start with on"
+};
+
 pub const OPTIONS: &[Opt] = &[
     Opt { long: "add", short: None, takes: Takes::Folder("FOLDER"), help: "add a folder to the library and read it" },
     Opt { long: "play", short: None, takes: Takes::Word("WORDS"), help: "play this kind of music without end: a genre, artist, album or song, for example \"hip hop christmas\"" },
@@ -40,9 +51,9 @@ pub const OPTIONS: &[Opt] = &[
     Opt { long: "output", short: None, takes: Takes::Word("ID"), help: "play to this output from now on" },
     Opt { long: "outputs", short: None, takes: Takes::Nothing, help: "list the outputs and leave" },
     Opt { long: "art", short: None, takes: Takes::Choice("HOW", ART), help: "auto, kitty, iterm, sixel, cells or off" },
-    Opt { long: "screen-reader", short: None, takes: Takes::Choice("HOW", READER), help: "auto, on or off; say on over ssh and on a text console, where no desktop reports one" },
+    Opt { long: "screen-reader", short: None, takes: Takes::Choice("HOW", READER), help: SCREEN_READER_HELP },
     Opt { long: "upgrade-library", short: None, takes: Takes::Nothing, help: "upgrade an older Chilpa library (asks first), then end: start chiltuipa again" },
-    Opt { long: "keep-playing", short: None, takes: Takes::Nothing, help: "the music goes on when the window closes, also when its terminal is closed" },
+    Opt { long: "keep-playing", short: None, takes: Takes::Nothing, help: KEEP_PLAYING_HELP },
     Opt { long: "no-mouse", short: None, takes: Takes::Nothing, help: "leave the mouse to the terminal in this run (also :mouse off)" },
     Opt { long: "probe", short: None, takes: Takes::Nothing, help: "say what the terminal can show and leave" },
     Opt { long: "log", short: None, takes: Takes::File("FILE"), help: "where Chilpa's messages go" },
@@ -55,8 +66,19 @@ pub const OPTIONS: &[Opt] = &[
 /// What follows the options.
 const WORDS: &str = "FILE-OR-FOLDER...";
 const WORDS_HELP: &str = "play files or folders without adding them (or one https music link); -- before them keeps a name that looks like an option a file";
-const SCREEN_READER: &str = "With a screen reader: chiltuipa turns its screen reader mode on by itself when the desktop reports one.\n\
-    Over ssh or on a text console start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on).";
+const SCREEN_READER: &str = if cfg!(target_os = "linux") {
+    "With a screen reader: chiltuipa turns its screen reader mode on by itself when the desktop reports one.\n\
+    Over ssh or on a text console start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on)."
+} else {
+    "With a screen reader: chiltuipa cannot tell whether a screen reader runs on this system yet.\n\
+    Start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on)."
+};
+const MAN_SCREEN_READER: &str = if cfg!(target_os = "linux") {
+    ".PP\nThe screen reader mode turns itself on when the desktop reports a screen reader. Over ssh or on a text console start it with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n"
+} else {
+    ".PP\nAutomatic screen reader detection is not available on this system yet. Start chiltuipa with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n\
+     .PP\nMusic without a window (\\fB\\-\\-keep\\-playing\\fR, \\fB:detach\\fR, \\fBchiltuipa player\\fR) is not available on this system yet: these say so and the music stops when the window closes.\n"
+};
 
 fn metavar(takes: Takes) -> Option<&'static str> {
     match takes {
@@ -76,7 +98,11 @@ pub fn help() -> String {
     for o in OPTIONS {
         text.push_str(&format!("  {:width$}{}\n", left(o), o.help));
     }
-    text.push_str("\n  player          play without a window\n  player --stop   end the music that plays in the background\n\nWhile music plays in the background, chiltuipa opens a window on it; :detach leaves it playing.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
+    if cfg!(target_os = "linux") {
+        text.push_str("\n  player          play without a window\n  player --stop   end the music that plays in the background\n\nWhile music plays in the background, chiltuipa opens a window on it; :detach leaves it playing.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
+    } else {
+        text.push_str("\n  player          not available on this system yet: says so and the music stops when the window closes\n  player --stop   not available on this system yet: says so\n\nMusic without a window (--keep-playing, :detach, chiltuipa player) is not available on this system yet.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
+    }
     text
 }
 
@@ -99,7 +125,7 @@ pub fn man(version: &str) -> String {
          It is an independent project, not part of Chilpa, and reads Chilpa's own library and settings.\n\
          .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
          Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
-         .PP\nThe screen reader mode turns itself on when the desktop reports a screen reader. Over ssh or on a text console start it with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n\
+         {MAN_SCREEN_READER}\
          .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: a genre first (Hip\\-Hop, hip hop and HipHop are one), then an artist, an album and a song. \
          Several words together narrow it down: \"hip hop christmas\" is the genre hip hop with christmas in the genre, the album or the title. \
          One line says what was understood and how much there is, and the words are kept as one of Chilpa's smart playlists (the same words use the same one). \

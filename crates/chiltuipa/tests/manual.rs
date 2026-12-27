@@ -55,6 +55,24 @@ fn the_man_page_has_the_usual_sections_and_no_tables() {
 }
 
 #[test]
+fn help_and_man_state_what_this_system_supports() {
+    let help = cli::help();
+    let man = cli::man("0.4.2");
+    if cfg!(target_os = "linux") {
+        assert!(help.contains("turns its screen reader mode on by itself"), "{help}");
+        assert!(help.contains("the music goes on when the window closes"), "{help}");
+        assert!(man.contains("turns itself on when the desktop reports"), "{man}");
+    } else {
+        assert!(help.contains("cannot tell whether a screen reader runs"), "{help}");
+        assert!(help.contains("--screen-reader on"), "{help}");
+        assert!(help.contains("not available on this system yet"), "{help}");
+        assert!(man.contains("Automatic screen reader detection is not available"), "{man}");
+        assert!(man.contains("--screen\\-reader on"), "{man}");
+        assert!(man.contains("not available on this system yet"), "{man}");
+    }
+}
+
+#[test]
 fn the_program_prints_them_without_a_terminal() {
     let (code, out, _) = program(&["--man"]);
     assert_eq!(code, Some(0));

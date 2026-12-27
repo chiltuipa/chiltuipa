@@ -53,7 +53,7 @@ cat <<HTML
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
 <title>Install chiltuipa $version</title>
-<meta name="description" content="chiltuipa, a terminal interface for the Chilpa music player: install it on Fedora, Debian, Ubuntu, Arch, openSUSE, RHEL and any Linux.">
+<meta name="description" content="chiltuipa, a terminal interface for the Chilpa music player: install it on Fedora, Debian, Ubuntu, Arch, openSUSE, RHEL, any Linux, macOS and Windows.">
 <link rel="icon" href="icon.png">
 <style>
 $(cat "$here/style.css")
@@ -66,7 +66,7 @@ $(cat "$here/style.css")
 <p>A terminal interface for the Chilpa music player: your library, search, queue and playback with the keyboard, in any terminal.</p></div>
 </header>
 <main>
-<p class="version">Version <strong>$version</strong>, released $date. x86_64 Linux. <a href="https://github.com/$REPO/releases/tag/$tag">Release notes</a></p>
+<p class="version">Version <strong>$version</strong>, released $date. Linux (x86_64), macOS (Apple silicon) and Windows 11. <a href="https://github.com/$REPO/releases/tag/$tag">Release notes</a></p>
 <img class="shot" src="chiltuipa.webp" width="1000" alt="The home page of chiltuipa in a terminal: shelves of album covers for Discover, Recently played and Recently added, and the player line at the bottom.">
 
 <h2 id="system">Your system</h2>
@@ -114,6 +114,20 @@ fi
 native pacman '^chiltuipa-bin-.*-x86_64\.pkg\.tar\.zst$' 'sudo pacman -U ./%s'
 endblock
 
+block macos "macOS"
+printf '<p>macOS 15 or newer on Apple silicon. Signed and notarised by Apple. In Terminal:</p>\n'
+if asset macos '^chiltuipa-.*-macos-arm64\.tar\.gz$'; then
+    { printf 'curl -fLO %s\necho "%s  %s" | shasum -a 256 -c -\ntar -xzf %s\nsudo mkdir -p /usr/local/bin\nsudo install -m 755 chiltuipa/chiltuipa /usr/local/bin/chiltuipa\n' "$a_url" "$a_sha" "$a_name" "$a_name"; } | code; fileinfo
+else gone "macOS"; fi
+endblock
+
+block windows "Windows"
+printf '<p>Windows 11 (x86_64), in Windows Terminal with PowerShell. Windows may warn about an unknown publisher: More info, Run anyway.</p>\n'
+if asset windows '^chiltuipa-.*-windows-x86_64\.zip$'; then
+    { printf 'curl.exe -fLO %s\n(Get-FileHash .\\%s).Hash -eq "%s"\ntar -xf %s\n.\\chiltuipa\\chiltuipa.exe\n' "$a_url" "$a_name" "$a_sha" "$a_name"; } | code; fileinfo
+else gone "Windows"; fi
+endblock
+
 printf '<details id="lastresort" data-system="other">\n<summary>If nothing above fits</summary>\n'
 printf '<p>These are the last resort: they work on most Linux systems, but they are not made for yours, and your system does not update them. Each one is closed; open the one you want.</p>\n'
 printf '<details id="appimage"><summary>AppImage</summary>\n'
@@ -135,12 +149,9 @@ printf '</details>\n'
 endblock
 
 cat <<HTML
-<h2 id="other">Mac and Windows</h2>
-<p>Coming. Progress is in <a href="$MAC_ISSUE">the macOS issue</a> and <a href="$WINDOWS_ISSUE">the Windows issue</a>.</p>
-
 <h2 id="first">The first three steps</h2>
 <ol>
-<li>Add your music once: <code>chiltuipa --add ~/Music</code> (Flatpak: <code>flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music</code>).</li>
+<li>Add your music once: <code>chiltuipa --add ~/Music</code> (Flatpak: <code>flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music</code>; Windows: <code>.\\chiltuipa\\chiltuipa.exe --add D:\\Music</code>).</li>
 <li>Start it: <code>chiltuipa</code>. Press <kbd>?</kbd> for the keys and <kbd>Enter</kbd> on a song to play it.</li>
 <li>Quit with <kbd>Ctrl</kbd>+<kbd>q</kbd>. Everything else is in the <a href="https://github.com/$REPO/blob/main/docs/guide.md">guide</a>.</li>
 </ol>
@@ -150,6 +161,8 @@ cat <<HTML
 <li>Fedora: <code>sudo dnf update</code>; remove with <code>sudo dnf remove chiltuipa</code>.</li>
 <li>Debian, Ubuntu, Mint: install the newer file with <code>sudo apt install ./FILE</code>; remove with <code>sudo apt purge chiltuipa</code>.</li>
 <li>AppImage: run AppImageUpdate on the file, or download the new one; remove by deleting the file.</li>
+<li>macOS: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>
+<li>Windows: unpack the newer file over the old folder; remove by deleting the folder.</li>
 <li>Flatpak: install the newer file the same way; remove with <code>flatpak uninstall io.github.chiltuipa.Chiltuipa</code>.</li>
 <li>Your library and settings are kept. The guide says how to <a href="https://github.com/$REPO/blob/main/docs/guide.md#remove-everything">remove everything</a>.</li>
 </ul>
@@ -161,7 +174,7 @@ cat <<HTML
 <script>
 (function () {
   var ua = navigator.userAgent.toLowerCase(), want = null;
-  var map = [["fedora","fedora"],["ubuntu","debian"],["debian","debian"],["mint","debian"],["arch","arch"],["manjaro","arch"],["suse","opensuse"],["rhel","rhel"],["alma","rhel"],["rocky","rhel"]];
+  var map = [["windows","windows"],["mac os","macos"],["macintosh","macos"],["fedora","fedora"],["ubuntu","debian"],["debian","debian"],["mint","debian"],["arch","arch"],["manjaro","arch"],["suse","opensuse"],["rhel","rhel"],["alma","rhel"],["rocky","rhel"]];
   for (var i = 0; i < map.length; i++) { if (ua.indexOf(map[i][0]) >= 0) { want = map[i][1]; break; } }
   if (!want && ua.indexOf("linux") >= 0) { want = "other"; }
   if (!want) { return; }

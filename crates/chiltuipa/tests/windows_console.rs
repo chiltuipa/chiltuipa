@@ -140,10 +140,14 @@ impl Console {
     }
 
     fn end(&self) -> u32 {
+        self.end_within(Duration::from_secs(15))
+    }
+
+    fn end_within(&self, limit: Duration) -> u32 {
         let mut code = 0;
         // SAFETY: the process handle is open until this value is dropped.
         unsafe {
-            assert_eq!(WaitForSingleObject(self.process, 15_000), WAIT_OBJECT_0, "still running: {:?}", self.text());
+            assert_eq!(WaitForSingleObject(self.process, limit.as_millis() as u32), WAIT_OBJECT_0, "still running after {limit:?}: {:?}", self.text());
             GetExitCodeProcess(self.process, &mut code);
         }
         code
@@ -205,10 +209,20 @@ fn from_an_empty_profile_to_the_right_samples_and_a_clean_terminal() {
     println!("{}", log().lines().filter(|line| line.contains("first frame")).collect::<String>());
     drop((console, second));
 
-    // The window is closed while the program runs: it leaves in order and is not ended by Windows.
+    // The window is closed while the program runs: it leaves in order within the five seconds Windows allows.
     let mut closed = Console::start(&command);
     closed.wait("Dew");
     closed.close();
-    assert_eq!(closed.end(), 0, "{}", log());
+    assert_eq!(closed.end_within(Duration::from_secs(5)), 0, "{}", log());
+
+    // --keep-playing says background play is unavailable and still opens the window normally.
+    let keep_command = format!("\"{}\" --keep-playing --output file:capture --log \"{1}\\log\" \"{1}\\music\\Anna Bell\\Morning Field\\1 Dew.wav\"", env!("CARGO_BIN_EXE_chiltuipa"), root.display());
+    let mut kept = Console::start(&keep_command);
+    kept.wait("Dew");
+    let keep_out = kept.text();
+    assert!(keep_out.contains("not available on this system yet"), "missing unavailable notice in {keep_out:?}");
+    assert!(keep_out.contains("it stops when this window closes."), "missing stop notice in {keep_out:?}");
+    kept.keys(":q\r");
+    assert_eq!(kept.end(), 0, "{}", log());
     let _ = std::fs::remove_dir_all(&root);
 }

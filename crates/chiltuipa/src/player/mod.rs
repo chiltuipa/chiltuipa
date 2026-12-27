@@ -21,6 +21,11 @@ pub fn unavailable() -> String {
     chilpa_i18n::t("Music that plays without a window is not available on this system yet: it stops when this window closes.")
 }
 
+/// The note printed when `--keep-playing` (or `background_player = on`) is asked for where no background player exists.
+pub fn keep_playing_unavailable(wants_background: bool, plain: bool) -> Option<String> {
+    (wants_background && !AVAILABLE && !plain).then(unavailable)
+}
+
 /// Whether a player of this profile runs now.
 #[cfg(unix)]
 pub fn running() -> bool {

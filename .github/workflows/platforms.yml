@@ -1,12 +1,39 @@
-# How far the program is from macOS and Windows: real builds, only on the branch agent/platforms-042.
-# The words in brackets in the subject of the last commit say which jobs run: [mac] [intel] [win] [arm]
-# [arm-packages] [brew] [linux]. A newer push replaces a job of the same kind only. Nothing is published; the
-# artifacts are logs, and packages for one day where a later job needs them.
+# macOS and Windows builds and tests run on pull requests and pushes to main/pre-launch when source,
+# packaging or this workflow change (docs-only changes skip them to protect the CI budget).
+# Words in brackets in the commit message (on push) or PR title (on pull_request), or inputs.targets
+# (on workflow_dispatch), select jobs: [mac] [win] [intel] [arm] [arm-packages] [brew] [linux] [package].
+# Without [mac]/[win]/[intel], PRs and pushes to main/pre-launch run macos-arm64 and windows-x86_64.
+# Nothing is published; artifacts are logs, and packages for one day where a later job needs them.
 name: platforms
 
 on:
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+      - 'scripts/patches/**'
+      - 'packaging/homebrew/**'
+      - 'packaging/test-build/**'
+      - 'packaging/version.sh'
+      - '.github/workflows/platforms.yml'
   push:
-    branches: [agent/platforms-042]
+    branches: [main, pre-launch]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/**'
+      - 'scripts/patches/**'
+      - 'packaging/homebrew/**'
+      - 'packaging/test-build/**'
+      - 'packaging/version.sh'
+      - '.github/workflows/platforms.yml'
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Space-separated targets: mac win intel arm arm-packages brew linux package"
+        required: false
+        default: "mac win"
 
 permissions:
   contents: read
@@ -17,13 +44,96 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  # What the other jobs must not change: the test job of ci.yml, which runs on pull requests only.
+  plan:
+    name: select platform jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: platforms-plan-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+    outputs:
+      build: ${{ steps.select.outputs.build }}
+      build_matrix: ${{ steps.select.outputs.build_matrix }}
+      linux: ${{ steps.select.outputs.linux }}
+      arm: ${{ steps.select.outputs.arm }}
+      arm_packages: ${{ steps.select.outputs.arm_packages }}
+      brew: ${{ steps.select.outputs.brew }}
+      package: ${{ steps.select.outputs.package }}
+    steps:
+      - name: Decide which jobs run
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          set -eu
+          has_word() {
+            local key="$1"
+            if [ "$EVENT_NAME" = workflow_dispatch ]; then
+              case " ${TARGETS} " in *" ${key} "*) return 0 ;; esac
+            elif [ "$EVENT_NAME" = pull_request ]; then
+              case "${PR_TITLE}" in *"[${key}]"*) return 0 ;; esac
+            else
+              case "${COMMIT_MSG}" in *"[${key}]"*) return 0 ;; esac
+            fi
+            return 1
+          }
+          linux=false; arm=false; arm_packages=false; brew=false; package=false
+          has_word linux && linux=true || true
+          has_word arm && arm=true || true
+          has_word arm-packages && arm_packages=true || true
+          has_word brew && brew=true || true
+          has_word package && package=true || true
+
+          want_mac=false; want_win=false; want_intel=false
+          has_word mac && want_mac=true || true
+          has_word win && want_win=true || true
+          has_word intel && want_intel=true || true
+
+          entries=""
+          add() {
+            if [ -n "$entries" ]; then entries="${entries},$1"; else entries="$1"; fi
+          }
+          if [ "$want_mac" = false ] && [ "$want_win" = false ] && [ "$want_intel" = false ]; then
+            if [ "$EVENT_NAME" != workflow_dispatch ]; then
+              want_mac=true
+              want_win=true
+            fi
+          fi
+          [ "$want_mac" = true ] && add '{"name":"macos-arm64","os":"macos-15"}' || true
+          [ "$want_win" = true ] && add '{"name":"windows-x86_64","os":"windows-2025"}' || true
+          [ "$want_intel" = true ] && add '{"name":"macos-x86_64","os":"macos-15-intel"}' || true
+
+          if [ -n "$entries" ]; then
+            build=true
+            build_matrix="[${entries}]"
+          else
+            build=false
+            build_matrix="[]"
+          fi
+          {
+            echo "build=$build"
+            echo "build_matrix=$build_matrix"
+            echo "linux=$linux"
+            echo "arm=$arm"
+            echo "arm_packages=$arm_packages"
+            echo "brew=$brew"
+            echo "package=$package"
+          } >> "$GITHUB_OUTPUT"
+          echo "plan: build=$build matrix=$build_matrix linux=$linux arm=$arm arm_packages=$arm_packages brew=$brew package=$package"
+
+  # What the other jobs must not change: the test job of ci.yml, when requested with [linux].
   linux:
     name: linux-x86_64 (tests)
-    if: contains(github.event.head_commit.message, '[linux]')
+    needs: plan
+    if: needs.plan.outputs.linux == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    concurrency: { group: platforms-linux, cancel-in-progress: true }
+    concurrency:
+      group: platforms-linux-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -39,10 +149,13 @@ jobs:
 
   arm:
     name: linux-arm64 (tests)
-    if: contains(github.event.head_commit.message, '[arm]')
+    needs: plan
+    if: needs.plan.outputs.arm == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
-    concurrency: { group: platforms-arm, cancel-in-progress: true }
+    concurrency:
+      group: platforms-arm-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     defaults:
       run:
         shell: bash
@@ -87,10 +200,13 @@ jobs:
   # the synthetic library the other two need. The packages stay one day, for the jobs after it.
   arm-rpm:
     name: linux-arm64 (rpm)
-    if: contains(github.event.head_commit.message, '[arm-packages]')
+    needs: plan
+    if: needs.plan.outputs.arm_packages == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
-    concurrency: { group: platforms-arm-rpm, cancel-in-progress: true }
+    concurrency:
+      group: platforms-arm-rpm-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     env: { JOBS: "4", CPUS: "4", MEMORY: 14g }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -115,7 +231,9 @@ jobs:
     needs: arm-rpm
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
-    concurrency: { group: "platforms-arm-${{ matrix.kind }}", cancel-in-progress: true }
+    concurrency:
+      group: platforms-arm-${{ matrix.kind }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +252,10 @@ jobs:
         with:
           name: arm-out
           path: build/out
-      - run: time packaging/build.sh ${{ matrix.kind }}
+      - name: Build package
+        env:
+          KIND: ${{ matrix.kind }}
+        run: time packaging/build.sh "$KIND"
       - if: matrix.kind == 'deb'
         run: |
           packaging/prove.sh deb docker.io/library/debian:13 | tee prove.log
@@ -147,10 +268,13 @@ jobs:
   # The Homebrew formula, in a tap that exists on this machine only.
   brew:
     name: brew (${{ matrix.name }})
-    if: contains(github.event.head_commit.message, '[brew]')
+    needs: plan
+    if: needs.plan.outputs.brew == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    concurrency: { group: "platforms-brew-${{ matrix.name }}", cancel-in-progress: true }
+    concurrency:
+      group: platforms-brew-${{ matrix.name }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     strategy:
       fail-fast: false
       matrix:
@@ -208,6 +332,9 @@ jobs:
     needs: brew
     runs-on: macos-26
     timeout-minutes: 20
+    concurrency:
+      group: platforms-bottle-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -221,14 +348,17 @@ jobs:
 
   build:
     name: ${{ matrix.name }}
-    if: contains(github.event.head_commit.message, '[intel]') || contains(github.event.head_commit.message, '[mac]') || contains(github.event.head_commit.message, '[win]')
-    concurrency: { group: "platforms-${{ matrix.name }}", cancel-in-progress: true }
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    concurrency:
+      group: platforms-${{ matrix.name }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(contains(github.event.head_commit.message, '[intel]') && '[{"name":"macos-x86_64","os":"macos-15-intel"}]' || contains(github.event.head_commit.message, '[mac]') && (contains(github.event.head_commit.message, '[win]') && '[{"name":"macos-arm64","os":"macos-15"},{"name":"windows-x86_64","os":"windows-2025"}]' || '[{"name":"macos-arm64","os":"macos-15"}]') || '[{"name":"windows-x86_64","os":"windows-2025"}]') }}
+        include: ${{ fromJSON(needs.plan.outputs.build_matrix) }}
     defaults:
       run:
         shell: bash
@@ -312,13 +442,26 @@ jobs:
           dd if="$R/music/Anna Bell/Morning Field/1 Dew.wav" of="$R/a" bs=4 skip=11 count=88200
           dd if="$R/chilpa-capture.raw" of="$R/b" bs=4 count=88200
           cmp "$R/a" "$R/b" && echo "two seconds are the sound of the file, bit for bit"
+          # --keep-playing says background play is unavailable and still opens the window.
+          expect -c '
+            set timeout 60
+            set stty_init "rows 24 columns 80"
+            spawn target/debug/chiltuipa --keep-playing --output file:capture --log $env(R)/log "$env(R)/music/Anna Bell/Morning Field/1 Dew.wav"
+            expect "not available on this system yet" {} timeout { exit 6 }
+            expect "Dew" {} timeout { exit 3 }
+            send ":q\r"
+            expect "\033\\\[?1049l" {} timeout { exit 5 }
+            expect eof
+            exit [lindex [wait] 3]' > logs/keep-playing.log
       - name: clippy
         if: "!cancelled()"
         run: cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee logs/clippy.log
       - name: summary
         if: always()
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
         run: |
-          { echo "### ${{ matrix.name }}"; echo '```'
+          { echo "### ${MATRIX_NAME}"; echo '```'
             grep -hE -A6 '^(error|warning: unused|failures:|test result)|panicked at|^ +(FAIL|TIMEOUT|SIGABRT)|FAILED' logs/*.log | head -300 || echo "no errors"
             echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -332,8 +475,11 @@ jobs:
   # nothing published, no secret. Started by [package] in the subject of the last commit.
   package:
     name: package (${{ matrix.name }})
-    if: contains(github.event.head_commit.message, '[package]')
-    concurrency: { group: "platforms-package-${{ matrix.name }}", cancel-in-progress: true }
+    needs: plan
+    if: needs.plan.outputs.package == 'true'
+    concurrency:
+      group: platforms-package-${{ matrix.name }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+      cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:

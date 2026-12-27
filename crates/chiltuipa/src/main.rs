@@ -111,11 +111,7 @@ fn options() -> Result<Options, String> {
 }
 
 /// What this system does not have yet, said with the help instead of a silent nothing.
-const MISSING: &str = if cfg!(target_os = "linux") { "" } else { "
-
-On this system chiltuipa has no media keys and no lock screen controls yet, and it cannot tell
-whether a screen reader runs: start it with --screen-reader on. Music does not play on without a window:
---keep-playing, :detach and chiltuipa player say so and the music stops when the window closes." };
+const MISSING: &str = if cfg!(target_os = "linux") { "" } else { "\n\nOn this system chiltuipa has no media keys and no lock screen controls yet." };
 
 fn main() {
     let started = Instant::now();
@@ -146,9 +142,9 @@ fn main() {
     // Music that plays in the background already is what this window is for; otherwise it starts
     // there only when that was asked for.
     let wants_background = options.keep_playing || config.background_player;
-    if wants_background && !chiltuipa::player::AVAILABLE && !plain {
+    if let Some(note) = chiltuipa::player::keep_playing_unavailable(wants_background, plain) {
         // Said in words, once; the window is the same as without the wish.
-        println!("{}", chiltuipa::player::unavailable());
+        println!("{note}");
         options.keep_playing = false;
     }
     let runs = !plain && chiltuipa::player::running();
@@ -586,7 +582,7 @@ fn given(words: &[String]) -> Result<Option<chilpa_open::Target>, String> {
     if words.is_empty() {
         return Ok(None);
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = chiltuipa::platform::home();
     // A link is never echoed back: it may carry a password.
     if let [one] = words {
         if chilpa_open::looks_like_link(one) {

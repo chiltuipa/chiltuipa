@@ -111,6 +111,8 @@ touch the same lines. `.github/scripts/changelog.sh` (tests: `.github/scripts/te
 | `io.github.chiltuipa.Chiltuipa-VERSION.x86_64.flatpak` | Any distribution with Flatpak |
 | `chiltuipa-VERSION-x86_64-linux.tar.gz` | Any x86_64 Linux with glibc 2.34 or newer (the same program as in the deb) |
 | `chiltuipa-VERSION-x86_64.AppImage` and `.AppImage.zsync` | Any x86_64 Linux, also RHEL 9 and Ubuntu 22.04 (the same program, with its own SQLite and PipeWire client library; the zsync file is for AppImageUpdate; about 28 MB) |
+| `chiltuipa-VERSION-macos-arm64.tar.gz` | macOS 15 or newer, Apple silicon: the program, signed and notarised by Apple (workflow `mac-sign.yml`) |
+| `chiltuipa-VERSION-windows-x86_64.zip` | Windows 11 on x86_64: the program in a folder |
 | `SHA256SUMS` | The SHA-256 of every other file of the release, written by `build.sh` from the files it finds (rpm, deb, archive, AppImage and `.zsync`, Flatpak, and the other packages) |
 
 ## The oldest system

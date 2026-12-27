@@ -1,6 +1,6 @@
 # Install, system by system
 
-One line to copy for each system. The names are those of release 0.4.2; the newest is always on the [install page](https://chiltuipa.com/install/) (its checksums come from the release, and so do the file names). All files are x86_64 only and are on the [releases page](https://github.com/chiltuipa/chiltuipa/releases/latest) with `SHA256SUMS`. The right column says what was tested; "not tested" means exactly that.
+One line to copy for each system. The names are those of release 0.4.2; the newest is always on the [install page](https://chiltuipa.com/install/) (its checksums come from the release, and so do the file names). The Linux files are x86_64, the macOS file is for Apple silicon; all are on the [releases page](https://github.com/chiltuipa/chiltuipa/releases/latest) with `SHA256SUMS`. The right column says what was tested; "not tested" means exactly that.
 
 The commands that start with `curl` below download a file and need nothing else; check it with `sha256sum -c SHA256SUMS` in the same folder (after downloading `SHA256SUMS` too). Nothing here pipes a download into a shell.
 
@@ -18,13 +18,15 @@ The commands that start with `curl` below download a file and need nothing else;
 | Any x86_64 Linux: AppImage | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.4.2/chiltuipa-0.4.2-x86_64.AppImage`, `chmod +x`, run it. Without FUSE: add `--appimage-extract-and-run`. About 28 MB | every system above in extract-and-run mode; through FUSE on Ubuntu 22.04, Debian 12, Leap 15.6, Arch and Fedora 45 only |
 | Any Linux with Flatpak | `flatpak install --user ./io.github.chiltuipa.Chiltuipa-0.4.2.x86_64.flatpak` and `flatpak run io.github.chiltuipa.Chiltuipa` | Fedora container (prove-flatpak.sh); not Flathub |
 | Any Linux, the archive | unpack `chiltuipa-0.4.2-x86_64-linux.tar.gz`, install the libraries of your system ([the plain archive](#the-plain-archive)), run `./chiltuipa` | Debian, Ubuntu, Fedora, RHEL 10, Rocky 10, openSUSE and Arch |
-| macOS, Windows | a test build only, see [known limits](known-limits.md#systems) ([#221](https://github.com/chiltuipa/chiltuipa/issues/221), [#224](https://github.com/chiltuipa/chiltuipa/issues/224)) |
+| **macOS and Windows** | | |
+| macOS 15 or newer, Apple silicon | `curl -fLO https://github.com/chiltuipa/chiltuipa/releases/download/v0.4.2/chiltuipa-0.4.2-macos-arm64.tar.gz`, `tar -xzf chiltuipa-0.4.2-macos-arm64.tar.gz`, `sudo install -m 755 chiltuipa/chiltuipa /usr/local/bin/chiltuipa`. Signed and notarised by Apple | GitHub's macOS machines; an M-series MacBook with its speakers |
+| Windows 11, x86_64 | `curl.exe -fLO https://github.com/chiltuipa/chiltuipa/releases/download/v0.4.2/chiltuipa-0.4.2-windows-x86_64.zip`, `tar -xf chiltuipa-0.4.2-windows-x86_64.zip`, run `.\chiltuipa\chiltuipa.exe` in Windows Terminal | GitHub's Windows machines |
 
 The libraries inside the AppImage (SQLite, OpenSSL 3 as a fallback, a PipeWire client library as a fallback) get security fixes only with our releases, not with your system's updates.
 
 Updating the plain archive over an older one is harmless: the folder inside carries the version, so the old folder is not touched; delete it when you no longer need it. Updating the deb from 0.3.0 to a newer version is proved in packaging/proof/upgrade.sh (see the pull request); the newer deb needs SQLite 3.38 and PipeWire 0.3.50, which Debian 12 and newer have.
 
-After installing: `chiltuipa --add ~/Music` once, then `chiltuipa`. The [guide](guide.md) has the rest. To update, use your system's tool (Fedora: `sudo dnf update`), install the newer file the same way, or run AppImageUpdate on the AppImage. To remove: `sudo dnf remove chiltuipa`, `sudo apt purge chiltuipa`, `flatpak uninstall io.github.chiltuipa.Chiltuipa`, or delete the AppImage; your library stays, see [Remove everything](guide.md#remove-everything).
+After installing: `chiltuipa --add ~/Music` once, then `chiltuipa`. The [guide](guide.md) has the rest. To update, use your system's tool (Fedora: `sudo dnf update`), install the newer file the same way, or run AppImageUpdate on the AppImage. To remove: `sudo dnf remove chiltuipa`, `sudo apt purge chiltuipa`, `flatpak uninstall io.github.chiltuipa.Chiltuipa`, delete the AppImage, `sudo rm /usr/local/bin/chiltuipa` on macOS, or delete the folder on Windows; your library stays, see [Remove everything](guide.md#remove-everything).
 
 How the deb, the archive and the AppImage are built, and the lowest system each needs, is in [releasing](releasing.md#the-oldest-system).
 

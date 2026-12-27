@@ -27,7 +27,7 @@ class Chiltuipa < Formula
     ENV["CHILTUIPA_VERSION"] = version.to_s
     ENV["CHILTUIPA_COMMIT"] = "COMMIT"
     ENV["LIBCLANG_PATH"] = formula_opt_lib("llvm") if OS.linux?
-    system "cargo", "install", *std_cargo_args(path: "chiltuipa")
+    system "cargo", "install", *std_cargo_args(path: "crates/chiltuipa")
   end
 
   test do

@@ -33,7 +33,7 @@ pub fn leave_on_close(flag: &'static AtomicBool) {
             CTRL_BREAK_EVENT => flag.store(true, Ordering::Relaxed),
             CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT => {
                 flag.store(true, Ordering::Relaxed);
-                std::thread::sleep(std::time::Duration::from_secs(10));
+                std::thread::sleep(std::time::Duration::from_secs(5));
             }
             _ => return 0,
         }
