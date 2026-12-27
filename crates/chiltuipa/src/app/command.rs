@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "headless", "infinite off", "infinite on", "infinite", "info", "keyline off", "keyline on", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix save", "mix", "mouse off", "mouse on", "open ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "headless", "infinite off", "infinite on", "infinite", "info", "keyline off", "keyline on", "lyrics follow", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix save", "mix", "mouse off", "mouse on", "open ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -196,7 +196,7 @@ impl App {
                 (":servers".to_string(), chilpa_i18n::t("Add, sync and remove music servers")),
                 (":play words".to_string(), chilpa_i18n::t("Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas")),
                 (":add folder".to_string(), "Add a folder of music to the library and read it".to_string()),
-                (":lyrics [reject|source]".to_string(), "Show the words of the song; ask for other lyrics".to_string()),
+                (":lyrics [follow|reject|source]".to_string(), "Show the words of the song; follow the sung line again, or ask for other lyrics".to_string()),
                 (":blacklist".to_string(), chilpa_i18n::t("Open the blacklist: what Chilpa never shows or plays (B blocks an artist or a record, b the open one)")),
                 (":block genre NAME".to_string(), chilpa_i18n::t("Block a genre, or :unblock genre NAME to show it again")),
                 (":plugins".to_string(), chilpa_i18n::t("Manage the plugins")),
@@ -296,9 +296,10 @@ impl App {
             }),
             "lyrics" => Some(match rest {
                 "" => { self.open_lyrics(); Ok(()) }
+                "follow" => self.lyrics_follow(),
                 "reject" => self.lyrics_other(true),
                 "source" => self.lyrics_other(false),
-                _ => Err(self.api.t("Use :lyrics, :lyrics reject or :lyrics source")),
+                _ => Err(self.api.t("Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source")),
             }),
             "blacklist" if rest.is_empty() => {
                 self.open_blacklist();

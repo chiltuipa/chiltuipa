@@ -98,7 +98,11 @@ impl App {
             }
         }
         self.chord = pressed == Pressed::Taken;
+        let follow_key = self.lyrics_paused() && !chord && self.menu.is_none() && event.code == KeyCode::Char('f') && plain && !self.bound_by_hand('f');
         match pressed {
+            Pressed::Run("list.favorite") if follow_key => {
+                let _ = self.lyrics_follow();
+            }
             Pressed::Run(action) if !chord && self.shelf_action(action) => {}
             Pressed::Run("ui.focusMode") if event.kind != KeyEventKind::Press => {}
             Pressed::Run(action) => {
@@ -108,6 +112,9 @@ impl App {
                 }
             }
             Pressed::Taken => {}
+            Pressed::Pass if follow_key => {
+                let _ = self.lyrics_follow();
+            }
             Pressed::Pass if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL => {
                 // The key itself is nobody's: a second one within two
                 // seconds leaves, as in any program that takes it.

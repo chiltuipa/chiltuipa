@@ -150,6 +150,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     app.shelf.tile = None;
     app.shelf.stale = false;
     let area = frame.area();
+    app.columns = usize::from(area.width);
     if area.width < 20 || area.height < 8 {
         frame.render_widget(Paragraph::new("chiltuipa needs 20x8"), area);
         return;
@@ -825,6 +826,7 @@ fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         focus(frame, Rect::new(inside.x + 1, inside.y, inside.width.saturating_sub(1), 1));
     }
     app.room = usize::from(inside.height);
+    app.columns = usize::from(inside.width);
 }
 
 fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {

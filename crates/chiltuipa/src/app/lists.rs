@@ -33,6 +33,8 @@ impl App {
         let full = self.room.saturating_sub(1).max(1);
         let room = self.room;
         if let Some(sheet) = &mut self.sheet {
+            let scrolled = matches!(step, "down" | "up" | "halfDown" | "halfUp" | "pageDown" | "pageUp" | "first" | "last");
+            let is_lyrics = self.lyricpage.as_ref().is_some_and(|l| l.is_title(&sheet.title));
             sheet.top = match step {
                 "down" => sheet.top + 1,
                 "up" => sheet.top.saturating_sub(1),
@@ -45,6 +47,9 @@ impl App {
                 _ => sheet.top,
             }
             .min(sheet.lines.len().saturating_sub(1));
+            if scrolled && is_lyrics {
+                self.lyrics_browsed();
+            }
             return;
         }
         if self.menu.is_some() {

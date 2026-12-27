@@ -326,7 +326,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         reader.stand = match reader.key {
             Key::Arrow => Stand::Start,
             Key::Enter if row.is_some() => Stand::Row,
-            Key::Letter if still => Stand::Row,
+            Key::Letter if still && app.notice.is_empty() => Stand::Row,
             _ => Stand::End,
         };
         reader.write(&words);
