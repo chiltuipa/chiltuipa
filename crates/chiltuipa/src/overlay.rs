@@ -33,7 +33,7 @@ const OWN_SETTINGS: &[&str] = &["ui.", "layout", "visualizer", "window.", "libra
 /// Chilpa's value and are the program's own from then on, or the next start
 /// would undo them (#208: the volume was written here and rebuilt from
 /// Chilpa's file, which this program never writes, at every start).
-const SEEDED_SETTINGS: &[&str] = &["output", "language", "album_sort", "last_folder", "playback.volume", "playback.muted", "queue.infinite"];
+const SEEDED_SETTINGS: &[&str] = &["output", "language", "album_sort", "last_folder", "playback.volume", "playback.muted", "queue.infinite", "ui.lyrics.follow"];
 
 /// The one `ui.` setting that is Chilpa's choice and not the program's: the
 /// sections of the home page. It follows Chilpa's settings file on every
@@ -628,13 +628,15 @@ mod schema_tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
-        std::fs::write(&real, "output = default\nlanguage = en\nalbum_sort = title\nqueue.infinite = false\n").unwrap();
+        std::fs::write(&real, "output = default\nlanguage = en\nalbum_sort = title\nqueue.infinite = false\nui.lyrics.follow = false\n").unwrap();
         settings(&real, &own).unwrap();
-        assert!(std::fs::read_to_string(&own).unwrap().contains("output = default"), "starts as Chilpa's value");
-        std::fs::write(&own, "output = alsa:hw1\nlanguage = de\nalbum_sort = title\nqueue.infinite = true\n").unwrap();
+        let first = std::fs::read_to_string(&own).unwrap();
+        assert!(first.contains("output = default"), "starts as Chilpa's value");
+        assert!(first.contains("ui.lyrics.follow = false"), "lyrics follow seeds from Chilpa: {first}");
+        std::fs::write(&own, "output = alsa:hw1\nlanguage = de\nalbum_sort = title\nqueue.infinite = true\nui.lyrics.follow = true\n").unwrap();
         settings(&real, &own).unwrap();
         let text = std::fs::read_to_string(&own).unwrap();
-        assert!(text.contains("output = alsa:hw1") && text.contains("language = de") && text.contains("queue.infinite = true"), "{text}");
+        assert!(text.contains("output = alsa:hw1") && text.contains("language = de") && text.contains("queue.infinite = true") && text.contains("ui.lyrics.follow = true"), "{text}");
     }
 
     #[test]

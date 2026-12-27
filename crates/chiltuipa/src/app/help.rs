@@ -83,7 +83,12 @@ impl App {
         }
         if self.sheet.is_some() {
             if self.lyrics_paused() {
-                return format!("↑↓ scroll · f {} · Esc close · {quit}", chilpa_i18n::t("Follow lyrics"));
+                let follow = if self.lyrics_follow_key() {
+                    format!("f {}", chilpa_i18n::t("Follow lyrics"))
+                } else {
+                    ":lyrics follow".to_string()
+                };
+                return format!("↑↓ scroll · {follow} · Esc close · {quit}");
             }
             return format!("↑↓ scroll · Esc close · {quit}");
         }

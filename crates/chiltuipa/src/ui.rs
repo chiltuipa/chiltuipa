@@ -147,6 +147,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     app.shelf.tile = None;
     app.shelf.stale = false;
     let area = frame.area();
+    app.columns = usize::from(area.width);
     if area.width < 20 || area.height < 8 {
         frame.render_widget(Paragraph::new("chiltuipa needs 20x8"), area);
         return;
