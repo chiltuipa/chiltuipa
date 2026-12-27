@@ -1,0 +1,35 @@
+# Nightly screen reader bench: Orca reads chiltuipa in a VTE terminal in a container, and
+# the spoken text is checked (tools/tests/screen_reader/). Known bugs are marked with their issue
+# and do not fail the job; a new failure, or a known bug that now passes, does.
+name: screen-reader
+
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bench:
+    name: orca in a container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/tests/screen_reader/run.sh
+        env:
+          BENCH_OUT: ${{ runner.temp }}/screen-reader
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: screen-reader-report
+          path: ${{ runner.temp }}/screen-reader/*.md
+          if-no-files-found: ignore

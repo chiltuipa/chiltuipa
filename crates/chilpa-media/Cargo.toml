@@ -1,0 +1,17 @@
+[package]
+name = "chilpa-media"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "A media control server (MPRIS) under a name of its own, for a program that is not Chilpa's window."
+publish = false
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The MPRIS interfaces, at the version Chilpa's own lock has: it publishes DesktopEntry, which the
+# shell reads to find the icon.
+mpris-server = "0.10"
+# Updates reach the server thread through a channel, as in Chilpa's own server.
+async-channel = "2"
+# The server thread waits on its futures with nothing more than this.
+pollster = "0.4"

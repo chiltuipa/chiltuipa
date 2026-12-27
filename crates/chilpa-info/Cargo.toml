@@ -1,0 +1,15 @@
+[package]
+name = "chilpa-info"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "What is known about a track and its album, as rows for a page: tags, credits, quality, signal path and fetched text."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+# Chilpa's answers about a track and an album are JSON; same version as Chilpa's lock.
+serde_json = "1"
+# Every text the user reads goes through t().
+chilpa-i18n.workspace = true

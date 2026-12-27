@@ -1,0 +1,756 @@
+//! The engine of the player host on Chilpa's facade: it plays, and tells the host what the queue
+//! and the sound look like now.
+//!
+//! # What the queue is
+//!
+//! Only the active queue buffer of the facade is the queue. Its rows come from `listen_rows`, and
+//! each has a key `buffer:epoch:index` that stays with the entry when the queue is moved, shuffled
+//! or has things taken out. A key is given a number from a counter (never reused), so the host
+//! pairs the same entry with itself, also when the same song stands twice. A library track is its
+//! library id; anything else (a loose file, a server song) is given a number from
+//! [`INTERNED_FROM`] up by path, with its text kept here.
+//!
+//! # What it costs
+//!
+//! The rows are read again only when `listen_json`'s revision changed, or the library changed
+//! (`library_changed`, read in [`Engine::tick`]); an ordinary observation is that one call, the
+//! playing numbers and a copy of the list. The reading of the revision is the only part that grows
+//! with the queue: the facade hashes the queue to make it.
+//!
+//! # What the facade refuses
+//!
+//! Moving or removing the entry that plays is refused by the facade; the answer is
+//! `EngineError::Failed`, nothing is pretended. `Enqueue ... After` has no facade call and is
+//! `Unsupported`. With nothing playing, `Next` and `Later` put the tracks in the queue without
+//! starting it (the facade's own `play_next` and `enqueue` would replace the queue and start).
+
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+use chilpa_api::{Chilpa, Repeat as FacadeRepeat, TrackEntry};
+use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};
+use chilpa_remote::state::{Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
+use chilpa_remote::RepeatMode;
+use super::output_watch::{Look, OutputWatch, ASKED};
+use chilpa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
+
+/// The sound texts are read again at most this often while playing (the host asks every 250 ms).
+const SOUND_EVERY: Duration = Duration::from_millis(250);
+/// The facade is run (`poll`) at most this often, however often the loop turns.
+const POLL_EVERY: Duration = Duration::from_millis(100);
+/// How long the revision of the facade's queue is trusted without looking, when nothing cheap moved.
+const REVISION_EVERY: Duration = Duration::from_secs(2);
+/// Longest path kept for an entry (bytes), as the host allows.
+const MAX_PATH: usize = 4096;
+
+/// A text within [`MAX_TEXT`], cut at a character.
+/// Every address in `text` cut to its host: `https://user:pw@host:8443/path?token=x` becomes `https://host`.
+/// The player's trouble may quote the address of a stream, and that carries a user, a password or a token.
+pub fn hide_addresses(text: &str) -> String {
+    // Where an address ends: a space, a quote, a bracket that closes or opens a text around it.
+    let ends = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | '`');
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        out.push_str(&rest[..at + 3]);
+        let after = &rest[at + 3..];
+        let end = after.find(ends).unwrap_or(after.len());
+        let (address, tail) = after.split_at(end);
+        // The host: after the last `@` (user and password go), before the path, the query and the port.
+        let authority = address.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        let host = if host.starts_with('[') {
+            host.find(']').map_or(host, |i| &host[..=i])
+        } else {
+            host.split(':').next().unwrap_or_default()
+        };
+        out.push_str(host);
+        rest = tail;
+    }
+    out.push_str(rest);
+    out
+}
+
+fn cut(s: &str) -> String {
+    let mut end = s.len().min(MAX_TEXT);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_owned()
+}
+
+/// A setting of the player and its output, by its key; false when the key is not one of those. The one place
+/// that knows which key is which, for a window of its own (`:set`) and for the player process.
+pub fn apply_setting(api: &mut Chilpa, key: &str, value: &str) -> bool {
+    let on = value == "true";
+    match key {
+        "audio.backend" => {
+            if let Some(first) = api.stack_outputs(value).into_iter().next() {
+                api.use_output_as_chosen(&first.id);
+            }
+        }
+        "audio.device" => api.use_output_as_chosen(value),
+        "audio.alsaPlugin" => api.set_alsa_plugin(value),
+        "audio.dsdMode" => api.set_dsd_mode(value),
+        "audio.exclusive" => api.set_exclusive(on),
+        "audio.reserve" => api.set_reserving(on),
+        "audio.forceRate" => api.set_forcing_rate(on),
+        "playback.gapless" => api.set_gapless(on),
+        "playback.normalize" => api.set_normalize(on),
+        "playback.keepQueue" => api.set_keep_queue(on),
+        _ => return false,
+    }
+    true
+}
+
+/// The keys of the facade's `adjust` that belong to the sound path and so to the player. A window sends these and
+/// the keys of `apply_setting`; the player takes no other (a peer of the socket must not reach scrobbling, proxies,
+/// folders or the beets program through `Set`).
+const AUDIO_KEYS: &[&str] = &["audio.hwVolume", "audio.hwVolumeControl", "audio.channelMode", "audio.channelFallback", "audio.lockDevice"];
+
+/// The keys the settings schema puts in the sections "audio" and "playback" (what the music is played with), without the
+/// buttons: what the player does with its sound is set there. Read from Chilpa's own schema, so that a key it adds in
+/// those sections is the player's with no list of ours to forget.
+fn in_sound_sections(key: &str) -> bool {
+    use chilpa_api::settings_schema::{Control, SECTIONS};
+    SECTIONS
+        .iter()
+        .filter(|section| matches!(section.id, "audio" | "playback"))
+        .flat_map(|section| section.groups)
+        .flat_map(|group| group.settings)
+        .any(|setting| setting.key == key && !matches!(setting.control, Control::Button | Control::Link | Control::Status))
+}
+
+/// The keys `apply_setting` knows.
+fn applied(key: &str) -> bool {
+    matches!(
+        key,
+        "audio.backend" | "audio.device" | "audio.alsaPlugin" | "audio.dsdMode" | "audio.exclusive" | "audio.reserve" | "audio.forceRate"
+            | "playback.gapless" | "playback.normalize" | "playback.keepQueue"
+    )
+}
+
+/// Keys of the sound sections that only set a preference on the facade (the loudness target, the back button, shuffle):
+/// a window sets them on its own facade too, so that its settings page shows what it sent. Not the keys of the sound
+/// path, which a window's facade must not act on, and not the ones `apply_setting` knows.
+pub fn mirrored_by_adjust(key: &str) -> bool {
+    in_sound_sections(key) && !AUDIO_KEYS.contains(&key) && !applied(key)
+}
+
+/// Whether `Set` takes this key: the window sends it, the player applies it.
+pub fn is_player_setting(key: &str) -> bool {
+    AUDIO_KEYS.contains(&key)
+        || in_sound_sections(key)
+        || matches!(
+            key,
+            "audio.backend" | "audio.device" | "audio.alsaPlugin" | "audio.dsdMode" | "audio.exclusive" | "audio.reserve" | "audio.forceRate"
+                | "playback.gapless" | "playback.normalize" | "playback.keepQueue"
+        )
+}
+
+/// One row of the queue as last read.
+struct Row {
+    /// The facade's key.
+    key: String,
+    /// The entry's place in the facade's own list, as the last field of the key.
+    index: usize,
+}
+
+/// A path the engine gave a number to, and what it says about it.
+struct Interned {
+    path: String,
+    /// The command round it was last asked for in.
+    used: u64,
+    text: ObservedText,
+}
+
+/// The player's engine: Chilpa's facade behind the host's trait.
+pub struct FacadeEngine {
+    api: Chilpa,
+    rows: Vec<Row>,
+    /// The id of the active queue buffer; 0 when there is none.
+    active: u64,
+    items: Vec<ObservedItem>,
+    /// Row key to the number the host sees; only keys that are in the queue are kept.
+    keys: HashMap<String, u64>,
+    next_key: u64,
+    /// The revision of `listen_json` the rows were read at, and when it was last looked at.
+    seen: Option<String>,
+    checked: Option<Instant>,
+    /// What the cheap calls said then: place in the list, its length, shuffle.
+    signature: (usize, usize, bool),
+    dirty: bool,
+    reads: u64,
+    library_rev: u64,
+    interned: HashMap<u64, Interned>,
+    by_path: HashMap<String, u64>,
+    next_interned: u64,
+    /// Counts the commands on the queue; a number not in the queue is let go two rounds after it was last used.
+    round: u64,
+    /// Text of the entry the cursor is on, by its index in the facade's list.
+    cursor_text: Option<(usize, ObservedText)>,
+    volume: (u64, u8),
+    last_poll: Option<Instant>,
+    /// The sound as last read, when, and the volume and outputs revisions it was read at: the output,
+    /// volume and signal-path calls are not made on every look.
+    sound: Sound,
+    sound_at: Option<Instant>,
+    sound_seen: (u64, u64),
+    sound_reads: u64,
+    /// Why the music stopped when the output went away, and the last command of ours (a pause it caused is not blamed on the output).
+    watch: OutputWatch,
+    said: String,
+    asked: Option<Instant>,
+    outputs_seen: (u64, Vec<(String, String)>),
+}
+
+impl FacadeEngine {
+    /// Takes a facade that has had `start_services` and an output chosen.
+    pub fn new(api: Chilpa) -> FacadeEngine {
+        crate::services::keep();
+        FacadeEngine {
+            api,
+            rows: Vec::new(),
+            active: 0,
+            items: Vec::new(),
+            keys: HashMap::new(),
+            next_key: 1,
+            seen: None,
+            checked: None,
+            signature: (usize::MAX, 0, false),
+            dirty: true,
+            reads: 0,
+            library_rev: 1,
+            interned: HashMap::new(),
+            by_path: HashMap::new(),
+            next_interned: INTERNED_FROM,
+            round: 0,
+            cursor_text: None,
+            volume: (u64::MAX, 100),
+            last_poll: None,
+            sound: Sound::default(),
+            sound_at: None,
+            sound_seen: (u64::MAX, u64::MAX),
+            sound_reads: 0,
+            watch: OutputWatch::default(),
+            said: String::new(),
+            asked: None,
+            outputs_seen: (u64::MAX, Vec::new()),
+        }
+    }
+
+    /// The facade, for what the engine does not cover (and for tests).
+    pub fn api(&mut self) -> &mut Chilpa {
+        crate::services::keep();
+        &mut self.api
+    }
+
+    /// What a window shows about the sound, as `app/tick.rs` collects it for a window of its own: the
+    /// source, the device and its route, the verdict on the signal path, whether the volume is muted or
+    /// fixed, and the trouble the player reports. Read at most every 250 ms, and at once when the volume
+    /// or the outputs changed.
+    fn read_sound(&mut self) -> Sound {
+        let seen = (self.api.volume_revision(), self.api.outputs_revision());
+        if seen == self.sound_seen && self.sound_at.is_some_and(|t| t.elapsed() < SOUND_EVERY) {
+            return self.sound.clone();
+        }
+        let (source, error) = {
+            let now = self.api.now_playing();
+            (now.quality.long(), now.error.clone())
+        };
+        self.sound_reads += 1;
+        let view = self.api.player_volume();
+        let (output, route) = self.api.output_route();
+        let path: serde_json::Value = serde_json::from_str(&self.api.audio_signal_path()).unwrap_or_default();
+        let text = |v: &serde_json::Value| cut(v.as_str().unwrap_or_default());
+        let sound = Sound {
+            muted: view.muted,
+            locked: if view.locked { cut(&if view.why.is_empty() { "fixed".to_string() } else { view.why }) } else { String::new() },
+            source: cut(&source),
+            output: cut(&output),
+            route: cut(&route),
+            status: text(&path["status"]),
+            summary: text(&path["summary"]),
+            processing: cut(&crate::app::processing_words_of(&self.api, &path)),
+            trouble: cut(&hide_addresses(&error)),
+            output_id: cut(&self.api.chosen_output().0),
+        };
+        if !sound.trouble.is_empty() && sound.trouble != self.sound.trouble {
+            // The log gets the text a window gets: addresses cut to their host.
+            eprintln!("{}", chilpa_i18n::t_args("chiltuipa player: trouble with the sound: {}", &[&sound.trouble]));
+        }
+        (self.sound, self.sound_at, self.sound_seen) = (sound.clone(), Some(Instant::now()), seen);
+        sound
+    }
+
+    /// The sentence for an output that went away while the music played, or none; it also goes to the log once.
+    fn output_gone(&mut self, mode: Mode, seconds: f64) -> String {
+        if mode != Mode::Stopped {
+            // A card that came or went makes the list again at once, not on its timer. Asked at every look: the first
+            // answer only takes a note of the stacks, so a call that starts after the card went would see nothing.
+            self.api.outputs_changed();
+        }
+        let revision = self.api.outputs_revision();
+        if self.outputs_seen.0 != revision {
+            self.outputs_seen = (revision, self.api.outputs().into_iter().map(|o| (o.id, o.label)).collect());
+        }
+        let look = Look {
+            now: Instant::now(),
+            mode,
+            seconds: seconds.max(0.0) as u64,
+            chosen: &self.api.chosen_output().0,
+            listed: self.api.outputs_listed() && self.api.outputs_failure().is_none(),
+            outputs: &self.outputs_seen.1,
+            asked: self.asked.is_some_and(|t| t.elapsed() < ASKED),
+        };
+        let said = self.watch.look(&look).unwrap_or_default();
+        // The list of outputs looks again by itself only while somebody watches it: the watch is on while this needs it.
+        self.api.watch_outputs(self.watch.watching());
+        if said != self.said && !said.is_empty() {
+            eprintln!("chiltuipa player: {}", cut(&said));
+        }
+        self.said = said;
+        self.said.clone()
+    }
+
+    /// Notes that a window asked for something just now: a pause or stop it causes is not blamed on the
+    /// output. Commands of the desktop's media keys do not count: such a pause says nothing about why.
+    pub fn asked_now(&mut self) {
+        self.asked = Some(Instant::now());
+    }
+
+    /// How many times the sound was read from the facade: at most one in 250 ms while nothing changes.
+    pub fn sound_reads(&self) -> u64 {
+        self.sound_reads
+    }
+
+    /// How many paths the engine holds numbers for.
+    pub fn interned_len(&self) -> usize {
+        self.interned.len()
+    }
+
+    /// How many times the whole list of rows was read. It must not go up while nothing changes.
+    pub fn row_reads(&self) -> u64 {
+        self.reads
+    }
+
+    /// Reads the rows again if the facade's revision, or the library, says they changed. The revision
+    /// is made by hashing the whole queue (25 ms at 10,000 entries in a debug build), so it is looked
+    /// at only when something cheap moved (the place, the length, shuffle), after a command of ours,
+    /// when the library changed, and at least every [`REVISION_EVERY`] otherwise.
+    fn refresh(&mut self) {
+        let now = self.api.now_playing();
+        let signature = (now.index, now.queue_len, self.api.shuffle());
+        let due = self.checked.is_none_or(|t| t.elapsed() >= REVISION_EVERY);
+        if !(self.dirty || due || signature != self.signature) {
+            return;
+        }
+        self.checked = Some(Instant::now());
+        self.signature = signature;
+        let json: serde_json::Value = serde_json::from_str(&self.api.listen_json()).unwrap_or_default();
+        let revision = json["revision"].as_str().map(str::to_owned);
+        if !self.dirty && revision.is_some() && revision == self.seen {
+            return;
+        }
+        let active = json["active"].as_str().and_then(|a| a.parse::<u64>().ok()).unwrap_or(0);
+        self.active = active;
+        self.read_rows(active);
+        self.seen = revision;
+        self.dirty = false;
+    }
+
+    fn read_rows(&mut self, active: u64) {
+        self.reads += 1;
+        let (entries, keys) = if active == 0 { Default::default() } else { self.api.listen_rows(active, "", true) };
+        let cursor = self.api.now_playing().index;
+        let mut old = std::mem::take(&mut self.keys);
+        self.rows.clear();
+        self.items.clear();
+        self.cursor_text = None;
+        for (entry, key) in entries.into_iter().zip(keys) {
+            let TrackEntry::Track(t) = entry else { continue };
+            let Some(index) = key.rsplit(':').next().and_then(|i| i.parse::<usize>().ok()) else { continue };
+            let text = ObservedText { title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(), duration_ms: t.duration_ms };
+            let track = match u64::try_from(t.id) {
+                Ok(id) if id > 0 => id,
+                _ => self.intern_with(&t.path, Some(text.clone())),
+            };
+            let number = old.remove(&key).unwrap_or_else(|| {
+                self.next_key += 1;
+                self.next_key - 1
+            });
+            self.keys.insert(key.clone(), number);
+            if index == cursor {
+                self.cursor_text = Some((index, text));
+            }
+            self.items.push(ObservedItem { track, key: Some(number) });
+            self.rows.push(Row { key, index });
+        }
+    }
+
+    fn intern_with(&mut self, path: &str, text: Option<ObservedText>) -> u64 {
+        let number = *self.by_path.entry(path.to_owned()).or_insert_with(|| {
+            self.next_interned += 1;
+            self.next_interned - 1
+        });
+        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+        let round = self.round;
+        let entry = self.interned.entry(number).or_insert_with(|| Interned {
+            path: path.to_owned(),
+            used: round,
+            text: ObservedText { title: name, artist: String::new(), album: String::new(), duration_ms: 0 },
+        });
+        entry.used = round;
+        if let Some(text) = text {
+            entry.text = text;
+        }
+        number
+    }
+
+    /// Lets go of the numbers of paths that are not in the queue, unless a command asked for them in this round or
+    /// the one before (the host gives the numbers before the command that uses them). Without it a long-lived player
+    /// would keep every path a window ever named.
+    fn let_go(&mut self) {
+        self.round += 1;
+        let (round, queued): (u64, std::collections::HashSet<u64>) = (self.round, self.items.iter().map(|i| i.track).collect());
+        self.interned.retain(|number, i| queued.contains(number) || i.used + 1 >= round);
+        let interned = &self.interned;
+        self.by_path.retain(|_, number| interned.contains_key(number));
+    }
+
+    /// The files behind these track numbers, in order. `None` if one cannot be found.
+    fn paths_of(&mut self, tracks: &[u64]) -> Option<Vec<String>> {
+        let ids: Vec<i64> = tracks.iter().filter(|t| **t < INTERNED_FROM).filter_map(|t| i64::try_from(*t).ok()).collect();
+        let mut library = if ids.is_empty() {
+            Vec::new()
+        } else {
+            let found = self.api.reader()?.paths(&ids);
+            if found.len() != ids.len() {
+                return None;
+            }
+            found
+        }
+        .into_iter();
+        tracks.iter().map(|t| if *t < INTERNED_FROM { library.next() } else { self.interned.get(t).map(|i| i.path.clone()) }).collect()
+    }
+
+    fn enqueue(&mut self, tracks: &[u64], at: EnqueueAt) -> Result<(), EngineError> {
+        let paths = self.paths_of(tracks).ok_or(EngineError::Failed)?;
+        let (playing, active) = (self.api.now_playing().playing, self.active);
+        match (at, playing || active == 0) {
+            (EnqueueAt::After(_), _) => return Err(EngineError::Unsupported),
+            (EnqueueAt::Next, true) => self.api.play_next_here(&paths),
+            (EnqueueAt::Later, true) => self.api.enqueue_here(&paths),
+            (_, false) => {
+                self.refresh();
+                let (before, target) = (self.rows.len(), self.rows.iter().position(|r| r.index == self.api.now_playing().index).and_then(|c| self.rows.get(c + 1)).map(|r| r.key.clone()));
+                self.api.listen_add(active, &paths);
+                if let (EnqueueAt::Next, Some(target)) = (at, target) {
+                    self.dirty = true;
+                    self.refresh();
+                    let added: Vec<String> = self.rows[before.min(self.rows.len())..].iter().map(|r| r.key.clone()).collect();
+                    for key in added {
+                        self.api.listen_row_action(&key, "move", &target);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn run_queue(&mut self, cmd: QueueCmd) -> Result<(), EngineError> {
+        match cmd {
+            QueueCmd::Enqueue { tracks, at } => self.enqueue(&tracks, at),
+            QueueCmd::PlayTracks { tracks, start } => {
+                let paths = self.paths_of(&tracks).ok_or(EngineError::Failed)?;
+                self.api.play_from(&paths, start);
+                Ok(())
+            }
+            QueueCmd::PlayIndex(i) => {
+                let key = self.rows.get(i).ok_or(EngineError::Failed)?.key.clone();
+                if self.api.listen_row_action(&key, "play", "") { Ok(()) } else { Err(EngineError::Failed) }
+            }
+            QueueCmd::Remove(at) => {
+                // All that can go go; the entry that plays is refused by the facade and that is `Failed`.
+                let keys: Vec<String> = at.iter().filter_map(|i| self.rows.get(*i).map(|r| r.key.clone())).collect();
+                let all = keys.len() == at.len();
+                let refused = keys.iter().map(|key| self.api.listen_row_action(key, "remove", "")).filter(|done| !done).count();
+                if all && refused == 0 { Ok(()) } else { Err(EngineError::Failed) }
+            }
+            QueueCmd::Move { from, after } => self.move_row(from, after),
+            QueueCmd::Clear => {
+                self.api.clear_queue();
+                Ok(())
+            }
+            QueueCmd::SaveAs(name) => {
+                self.api.listen_command("saveNamed", "", &name);
+                Ok(())
+            }
+        }
+    }
+
+    /// Moves a row to just after another (`None`: to the front). The facade's `move` puts the entry
+    /// where the target stands: after it when it moves forward, before it when it moves back. So
+    /// "after A" is A itself going forward, and the entry that follows A going back.
+    fn move_row(&mut self, from: usize, after: Option<usize>) -> Result<(), EngineError> {
+        let key = self.rows.get(from).ok_or(EngineError::Failed)?.key.clone();
+        let target = match after {
+            Some(a) if a >= self.rows.len() => return Err(EngineError::Failed),
+            Some(a) if from < a => self.rows[a].key.clone(),
+            Some(a) => match self.rows.get(a + 1) {
+                Some(next) if a + 1 != from => next.key.clone(),
+                _ => return Ok(()),
+            },
+            None if from == 0 => return Ok(()),
+            None => self.rows[0].key.clone(),
+        };
+        if self.api.listen_row_action(&key, "move", &target) { Ok(()) } else { Err(EngineError::Failed) }
+    }
+}
+
+fn depth(v: &serde_json::Value) -> usize {
+    match v {
+        serde_json::Value::Array(a) => 1 + a.iter().map(depth).max().unwrap_or(0),
+        serde_json::Value::Object(o) => 1 + o.values().map(depth).max().unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// Every string of what a service said, without control characters.
+fn clean_json(v: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::String(s) => Value::String(s.chars().filter(|c| !c.is_control()).collect()),
+        Value::Array(a) => Value::Array(a.into_iter().map(clean_json).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (k.chars().filter(|c| !c.is_control()).collect(), clean_json(v))).collect()),
+        other => other,
+    }
+}
+
+/// A hit of a service as the window sent it, in the form Chilpa's facade takes. The type of the hit is not exported
+/// by chilpa-api, so the row is made empty and filled.
+fn found_of(card: chilpa_remote::FoundCard) -> chilpa_api::FoundRow {
+    let mut row = chilpa_api::FoundRow::Remote(Default::default());
+    if let chilpa_api::FoundRow::Remote(f) = &mut row {
+        f.name = card.source.clone();
+        f.source = card.source;
+        f.id = card.id;
+        // What a service says is untrusted: no control characters, and a picture only from http(s).
+        let plain = |t: String| t.chars().filter(|c| !c.is_control()).collect::<String>();
+        f.title = plain(card.title);
+        f.detail = plain(card.detail);
+        f.art = if card.art.starts_with("https://") { card.art } else { String::new() };
+        f.duration_ms = card.duration_ms;
+        f.collection = card.collection;
+        f.entity = card.entity;
+        f.item = serde_json::from_str(&card.item).ok().filter(|v: &serde_json::Value| v.is_object() && depth(v) <= 8).map(clean_json);
+    }
+    row
+}
+
+impl Engine for FacadeEngine {
+    fn observe(&mut self) -> Observed {
+        let _keep = crate::services::Keeping::new();
+        self.refresh();
+        let now = self.api.now_playing();
+        let (playing, paused, seconds, total) = (now.playing, now.paused, now.seconds, now.total_seconds);
+        let (index, title, artist, album) = (now.index, now.title.clone(), now.artist.clone(), now.album.clone());
+        let current = self.rows.iter().position(|r| r.index == index);
+        let revision = self.api.volume_revision();
+        if self.volume.0 != revision {
+            self.volume = (revision, self.api.player_volume().percent);
+        }
+        let repeat = match self.api.repeat() {
+            FacadeRepeat::Off => Repeat::Off,
+            FacadeRepeat::All => Repeat::All,
+            FacadeRepeat::One => Repeat::One,
+        };
+        let mode = match (playing, paused) {
+            (true, false) => Mode::Playing,
+            (true, true) => Mode::Paused,
+            _ => Mode::Stopped,
+        };
+        let gone = self.output_gone(mode, seconds);
+        let live = (playing && !title.is_empty()).then(|| ObservedText { title, artist, album, duration_ms: (total.max(0.0) * 1000.0) as u64 });
+        Observed {
+            queue: self.items.clone(),
+            current,
+            mode,
+            position_ms: (seconds.max(0.0) * 1000.0) as u64,
+            rate_milli: 1000,
+            volume: self.volume.1,
+            shuffle: self.api.shuffle(),
+            repeat,
+            now_playing: current.and_then(|_| live.or_else(|| self.cursor_text.as_ref().map(|(_, t)| t.clone()))),
+            texts: HashMap::new(),
+            sound: {
+                let mut sound = self.read_sound();
+                // Ours says which output and where playback stands; Chilpa's, when it said something, follows.
+                if !gone.is_empty() {
+                    sound.trouble = if sound.trouble.is_empty() { cut(&gone) } else { cut(&format!("{gone} {}", sound.trouble)) };
+                }
+                sound
+            },
+        }
+    }
+
+    fn player(&mut self, cmd: PlayerCmd) -> Result<(), EngineError> {
+        let _keep = crate::services::Keeping::new();
+        let now = self.api.now_playing();
+        let (playing, paused, seconds, total) = (now.playing, now.paused, now.seconds, now.total_seconds);
+        match cmd {
+            // As the window does it (app/actions.rs): resume what is paused, else play the chosen queue.
+            PlayerCmd::Play if paused => self.api.set_paused(false),
+            PlayerCmd::Play if !playing => self.api.listen_command("play", "", ""),
+            PlayerCmd::Play => {}
+            PlayerCmd::Pause if playing && !paused => self.api.set_paused(true),
+            PlayerCmd::Pause => {}
+            PlayerCmd::Toggle => self.api.set_paused(playing && !paused),
+            PlayerCmd::Stop => self.api.stop(),
+            PlayerCmd::Next => self.api.next_track(),
+            // The same key as a window of its own (`App::previous`): it restarts the track or goes back, as the setting says.
+            PlayerCmd::Previous => {
+                let (device, exact) = self.api.chosen_output();
+                self.api.back_pressed(&device, exact);
+            }
+            PlayerCmd::Seek { to_ms } => self.api.seek(to_ms as f64 / 1000.0),
+            PlayerCmd::SeekBy { by_ms } => {
+                let to = (seconds + by_ms as f64 / 1000.0).max(0.0);
+                self.api.seek(if total > 0.0 { to.min(total) } else { to });
+            }
+            PlayerCmd::SetVolume(v) => {
+                if self.api.player_volume().locked {
+                    return Err(EngineError::Failed);
+                }
+                self.api.set_player_volume(v);
+            }
+            PlayerCmd::Mute(on) => self.api.set_player_muted(on),
+            PlayerCmd::Sleep(minutes) => self.api.sleep_in_minutes(i32::try_from(minutes).unwrap_or(i32::MAX)),
+            PlayerCmd::Set { key, value } => {
+                // What `:set` does in a window, for the keys of the sound path only.
+                if !is_player_setting(&key) || !apply_setting(&mut self.api, &key, &value) && !self.api.adjust(&key, &value) {
+                    return Err(EngineError::NotFound);
+                }
+            }
+            PlayerCmd::SetOutput(id) => {
+                // An id nobody lists is an error for the window, not a silent "done".
+                if !chilpa_outputs::read(&self.api).iter().any(|group| group.outputs.iter().any(|item| item.id == id)) {
+                    return Err(EngineError::NotFound);
+                }
+                self.api.use_output_as_chosen(&id);
+            }
+            PlayerCmd::Shuffle(on) => self.api.set_shuffle(on),
+            PlayerCmd::Repeat(mode) => self.api.set_repeat(match mode {
+                RepeatMode::All => FacadeRepeat::All,
+                RepeatMode::One => FacadeRepeat::One,
+                _ => FacadeRepeat::Off,
+            }),
+        }
+        Ok(())
+    }
+
+    fn queue(&mut self, cmd: QueueCmd) -> Result<(), EngineError> {
+        let _keep = crate::services::Keeping::new();
+        self.refresh();
+        let result = self.run_queue(cmd);
+        // Whatever it did, the rows are read again at the next look.
+        self.dirty = true;
+        self.let_go();
+        result
+    }
+
+    fn found(&mut self, act: &str, rows: Vec<chilpa_remote::FoundCard>) -> Result<(), EngineError> {
+        let _keep = crate::services::Keeping::new();
+        self.refresh();
+        // Only a plugin this player has loaded and enabled; nothing of an unknown one is taken into the catalogue or the library.
+        let plugins = self.api.plugins();
+        if !rows.iter().all(|r| plugins.iter().any(|p| p.id == r.source && matches!(p.state.as_str(), "fine" | "stumbling"))) {
+            return Err(EngineError::NotFound);
+        }
+        let found: Vec<chilpa_api::FoundRow> = rows.into_iter().map(found_of).collect();
+        // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
+        // first, so that they stand in the order they were given.
+        let order: Vec<(usize, &str)> = match act {
+            "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
+            "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
+            "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
+            _ => (0..found.len()).map(|i| (i, "queue")).collect(),
+        };
+        for (i, what) in order {
+            self.api.act_on_found(&found, i, what);
+        }
+        self.dirty = true;
+        Ok(())
+    }
+
+    fn save(&mut self) -> Result<(), EngineError> {
+        let _keep = crate::services::Keeping::new();
+        // The facade writes the queue as it is edited; this writes it down once more, with the
+        // place in it. Only if the user keeps the queue: a save never changes that setting, and
+        // `set_keep_queue(false)` would delete the files.
+        if self.api.keep_queue() {
+            self.api.set_keep_queue(true);
+        }
+        Ok(())
+    }
+
+    fn library_rev(&mut self) -> u64 {
+        let _keep = crate::services::Keeping::new();
+        self.library_rev
+    }
+
+    fn intern(&mut self, path: &str) -> Option<u64> {
+        let _keep = crate::services::Keeping::new();
+        if path.is_empty() || path.len() > MAX_PATH || path.contains('\0') {
+            return None;
+        }
+        Some(self.intern_with(path, None))
+    }
+
+    fn text(&mut self, track: u64) -> Option<ObservedText> {
+        let _keep = crate::services::Keeping::new();
+        self.interned.get(&track).map(|i| i.text.clone())
+    }
+
+    fn tick(&mut self) {
+        let _keep = crate::services::Keeping::new();
+        let now = Instant::now();
+        if self.last_poll.is_some_and(|t| now.duration_since(t) < POLL_EVERY) {
+            return;
+        }
+        self.last_poll = Some(now);
+        self.api.poll();
+        if self.api.library_changed() {
+            self.library_rev += 1;
+            self.dirty = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hide_addresses;
+
+    const TOKEN: &str = "SECRET-TOKEN-4711";
+
+    #[test]
+    fn an_address_in_the_trouble_is_cut_to_its_host_before_it_leaves_the_player() {
+        let said = [
+            format!("could not open https://alice:hunter2@media.example:8443/rest/stream?id=7&t={TOKEN}&s=abc (403)"),
+            format!("http://[::1]:4533/stream?token={TOKEN} refused"),
+            format!("two: \"ftp://u:{TOKEN}@one.example/x\" and <https://two.example/y?k={TOKEN}>."),
+            format!("no address here, token={TOKEN} stays (it is no address)"),
+        ];
+        let want = [
+            "could not open https://media.example (403)",
+            "http://[::1] refused",
+            "two: \"ftp://one.example\" and <https://two.example>.",
+            "no address here, token=SECRET-TOKEN-4711 stays (it is no address)",
+        ];
+        for (text, want) in said.iter().zip(want) {
+            assert_eq!(hide_addresses(text), want);
+        }
+        // What goes into the log is the same text.
+        assert!(!hide_addresses(&said[0]).contains(TOKEN));
+    }
+}

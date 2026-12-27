@@ -4,4 +4,4 @@ queries:
   - uses: security-extended
 paths-ignore:
   # Test code builds fixtures; findings there are noise, not exposure.
-  - chiltuipa/tests
+  - crates/chiltuipa/tests

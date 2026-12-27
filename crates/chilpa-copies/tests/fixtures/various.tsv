@@ -1,0 +1,13 @@
+# a compilation: various artists, missing album artist on one copy, 'VA' on another
+11	Now That's Music	Various Artists	Artist 1	1	1	Hit 1	/m/VA/Now/1.flac	FLAC/16/44100	0
+21	Now Thats Music		Artist 1	1	1	Hit 1	/dl/now/1.mp3	MP3	0
+31	Now That's Music	V.A.	Artist 1	0	1	Hit 1	/m/other/now/1.flac	FLAC/24/96000	0
+12	Now That's Music	Various Artists	Artist 2	1	2	Hit 2	/m/VA/Now/2.flac	FLAC/16/44100	0
+22	Now Thats Music		Artist 2	1	2	Hit 2	/dl/now/2.mp3	MP3	0
+32	Now That's Music	V.A.	Artist 2	0	2	Hit 2	/m/other/now/2.flac	FLAC/24/96000	0
+13	Now That's Music	Various Artists	Artist 3	1	3	Hit 3	/m/VA/Now/3.flac	FLAC/16/44100	0
+23	Now Thats Music		Artist 3	1	3	Hit 3	/dl/now/3.mp3	MP3	0
+33	Now That's Music	V.A.	Artist 3	0	3	Hit 3	/m/other/now/3.flac	FLAC/24/96000	0
+14	Now That's Music	Various Artists	Artist 4	1	4	Hit 4	/m/VA/Now/4.flac	FLAC/16/44100	0
+24	Now Thats Music		Artist 4	1	4	Hit 4	/dl/now/4.mp3	MP3	0
+34	Now That's Music	V.A.	Artist 4	0	4	Hit 4	/m/other/now/4.flac	FLAC/24/96000	0

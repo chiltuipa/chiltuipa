@@ -1,0 +1,38 @@
+# A pull request that closes an issue that is on the roadmap ticks that line in the same
+# change (docs/roadmap.md, docs/releasing.md). The pull request body is read from the event
+# file, so no text of the pull request goes through a shell command line or a token.
+name: roadmap
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Not a required check yet: it reports on every pull request; it blocks a merge only once it is added to the branch rules.
+  roadmap-guard:
+    name: roadmap line ticked
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: the checker passes its own tests
+        run: .github/scripts/tests/roadmap-check-test.sh
+      - name: closing lines are ticked
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          # The body of the pull request from the event file; the messages of its commits.
+          jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/text.txt"
+          git log --format=%B "$BASE_SHA..$HEAD_SHA" >> "$RUNNER_TEMP/text.txt"
+          .github/scripts/roadmap-check.sh pr --roadmap docs/roadmap.md --text "$RUNNER_TEMP/text.txt"

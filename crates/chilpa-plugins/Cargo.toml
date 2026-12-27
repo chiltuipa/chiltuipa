@@ -1,0 +1,14 @@
+[package]
+name = "chilpa-plugins"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The plugins page as data: the installed plugins as Chilpa's plugin centre reports them, what each asks to be allowed, and the steps to turn one on, off or remove it. No terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+chilpa-i18n.workspace = true
+serde_json = "1"
+unicode-width = "0.2"

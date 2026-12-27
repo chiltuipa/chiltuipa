@@ -1,0 +1,1067 @@
+{
+  "errors": [],
+  "metrics": {
+    "alias_tones": {
+      "note": "image level relative to the input tone; includes the device noise floor",
+      "output_rate": 88200,
+      "rows": [
+        {
+          "alias_hz": 19997.616577148438,
+          "image_db": -105.27643935706038,
+          "tone_hz": 68202.38342285156
+        },
+        {
+          "alias_hz": 17997.720336914062,
+          "image_db": -95.25693252120334,
+          "tone_hz": 70202.27966308594
+        },
+        {
+          "alias_hz": 15997.824096679688,
+          "image_db": -98.44363817603976,
+          "tone_hz": 72202.17590332031
+        },
+        {
+          "alias_hz": 13997.927856445312,
+          "image_db": -114.14177462755659,
+          "tone_hz": 74202.07214355469
+        },
+        {
+          "alias_hz": 11998.031616210938,
+          "image_db": -103.2805246390006,
+          "tone_hz": 76201.96838378906
+        },
+        {
+          "alias_hz": 9998.135375976562,
+          "image_db": -103.64543161129319,
+          "tone_hz": 78201.86462402344
+        }
+      ],
+      "worst_image_db": -95.25693252120334,
+      "worst_image_hz": 17997.720336914062,
+      "worst_tone_hz": 70202.27966308594
+    },
+    "analysis_version": 4,
+    "crosstalk": {
+      "1000": {
+        "gain_diff_db": 0.0,
+        "left_to_right_db": -176.91483881190095,
+        "phase_diff_deg": 0.0,
+        "right_to_left_db": -176.91483881190095
+      },
+      "10000": {
+        "gain_diff_db": 0.0,
+        "left_to_right_db": -164.76028148148032,
+        "phase_diff_deg": 0.0,
+        "right_to_left_db": -164.76028148148032
+      }
+    },
+    "dc": {
+      "dc": 9.770215969310348E-11,
+      "dc_dbfs": -200.20191672307985
+    },
+    "device_class": "A",
+    "dsd_rate": 2822400,
+    "dynamic_range": {
+      "dr_a_db": 126.03850631150794,
+      "dr_a_windows_db": [
+        125.93205876699892,
+        126.03850631150794
+      ],
+      "dr_db": 119.00235494002257,
+      "dr_spread_db": 0.10644754450902383,
+      "dr_spread_flag": false,
+      "noise_a_dbfs": -132.0591092066198,
+      "noise_dbfs": -125.02295783513443
+    },
+    "filter_summary": {
+      "minus_0p1_db_hz": 35271.38671875,
+      "minus_3_db_hz": 42506.54296875,
+      "minus_60_db_hz": 50331.170654296875,
+      "output_nyquist_hz": 44100.0,
+      "stopband_edge_hz": 68200.0,
+      "stopband_method": "worst image of tones from the output rate minus 20 kHz upward, read at the folded frequency (output rate minus tone, 20 kHz or lower), re the tone; includes the device's own noise, so it is an upper bound on the filter's stopband level: the true level is this or deeper",
+      "stopband_tested_hz": [
+        68202.38342285156,
+        78201.86462402344
+      ],
+      "stopband_worst_db": -95.25693252120334
+    },
+    "frequency_response": {
+      "at_hz": {
+        "1000": 0.0,
+        "10000": -0.00021354977468806483,
+        "15000": -0.0005841228715806798,
+        "20": 0.0000043697906910722395,
+        "20000": -0.0009902568791524402
+      },
+      "method": "stepped coherent tones (reduced)",
+      "minus_0p1_db_hz": null,
+      "minus_1p0_db_hz": null,
+      "minus_3p0_db_hz": null,
+      "ripple_pp_db": 0.000994628923693952,
+      "tones": 20
+    },
+    "gain_error_db": -6.000029333980426,
+    "group_delay_us": {
+      "at_10k": -0.03539304054698083,
+      "at_1k": 0.8337071835394162,
+      "at_20k": 2.1202929367482093,
+      "measurable": false
+    },
+    "imd_ccif": {
+      "imd_db": -129.49683601562398,
+      "imd_db_iec": -132.5071359722384,
+      "imd_percent": 0.00003350874782941061
+    },
+    "imd_smpte": {
+      "imd_db": -133.14724274588914,
+      "imd_db_amplitude_sum": -124.49542825793337,
+      "imd_percent": 0.00002201090314202268
+    },
+    "imd_sweep": {
+      "ccif_by_centre": {
+        "10000": -144.69500776922712,
+        "12000": -143.25321367483104,
+        "14000": -137.77500407763517,
+        "16000": -135.92957515214877,
+        "18000": -137.37798324898347,
+        "19500": -129.61705994881777
+      },
+      "ccif_worst_centre_hz": 19500,
+      "ccif_worst_db": -129.61705994881777,
+      "smpte_by_level_db_sacd": {
+        "-10": -124.74213978670616,
+        "-20": -114.13859132932352,
+        "-40": -95.53560700846839,
+        "-60": -76.29804443515768,
+        "0": -134.5878928014037
+      },
+      "smpte_worst_db": -76.29804443515768
+    },
+    "impulse": {
+      "filter_type": "linear phase",
+      "floor_used_db": -56.1840074379476,
+      "measurable": false,
+      "method": "samples of eight alignments interleaved at 352.8 kHz",
+      "not_measurable_reason": "the noise of the DSD stream in this record is above the -60 dB threshold (-56 dB), so the filter cannot be read at this output rate",
+      "output_rate": 88200,
+      "peak_index": 4078,
+      "post_ringing_ms": 0.13038548752834467,
+      "post_ringing_samples": 46,
+      "pre_energy_fraction": 0.35625764362216744,
+      "pre_ringing_ms": 0.13038548752834467,
+      "pre_ringing_samples": 46,
+      "symmetry": 0.9976546660531894
+    },
+    "jtest": {
+      "bin_hz": 1.3458251953125,
+      "carrier_dbfs": -3.000162150658228,
+      "design": "order 8, max gain 1.3",
+      "design_floor": {
+        "hinf": 1.3,
+        "level_dbfs": -2.922386997509154,
+        "lobe_noise_db": -148.9,
+        "ntf": "order 8, max gain 1.3",
+        "order": 8,
+        "ranges": {
+          "lobe_noise_db": [
+            -152.0,
+            -147.3
+          ],
+          "sinad_db": [
+            129.07,
+            129.32
+          ],
+          "thd_db": [
+            -140.08,
+            -138.8
+          ],
+          "thdn_db": [
+            -129.32,
+            -129.07
+          ]
+        },
+        "runs": 8,
+        "sinad_db": 129.19,
+        "stable": true,
+        "text": "THD -139.5 dB (range -140.1..-138.8, 8 runs); THD+N -129.2 dB (range -129.3..-129.1, 8 runs)",
+        "thd_db": -139.53,
+        "thdn_db": -129.19
+      },
+      "largest_sideband_db": null,
+      "largest_sideband_order": null,
+      "noise_floor_db": -157.35911482589432,
+      "note": "file-level jitter test (arithmetic only)",
+      "sidebands_above_minus130": 0,
+      "sidebands_detected": 0
+    },
+    "latency": {
+      "method": "peak of a single impulse in dithered silence, searched from 0.1 s on",
+      "seconds": 0.00028344671201813165
+    },
+    "level": {
+      "declared_db": 0.0,
+      "deviation_db": -6.000029333980426,
+      "measured_db": -6.000029333980426
+    },
+    "linearity": {
+      "error_at": {
+        "-102": -0.00021170160151484652,
+        "-114": -0.0013001737842017747,
+        "-126": -0.008133425326960264,
+        "-6": -5.993718410479687E-9,
+        "-66": -0.000002938472050573182,
+        "-90": -0.000039158895248192493
+      },
+      "lowest_level_within_0p5_db": -126.02059991327964
+    },
+    "multitone": {
+      "analysis_rate": 44100,
+      "averages": 3,
+      "avg1": {
+        "distortion_free_range_db": 124.58104484316999,
+        "residual_max_dbfs": -155.91528263277067,
+        "residual_mean_dbfs": -173.99328434032589,
+        "tone_mean_dbfs": -31.33361936132094,
+        "tone_min_dbfs": -31.33423778960067
+      },
+      "headline": {
+        "distortion_free_range_db": 127.00113034874258,
+        "residual_max_dbfs": -158.33536817254,
+        "residual_mean_dbfs": -174.04180440435428,
+        "tone_mean_dbfs": -31.333619370512693,
+        "tone_min_dbfs": -31.33423782379743
+      },
+      "output_rate": 88200,
+      "range_note": "tones and residual up to 20 kHz; rectangular window on whole periods; every record decimated to 44.1 kHz first"
+    },
+    "noise": {
+      "a_weighted_dbfs": -146.89320076979442,
+      "averages": 8,
+      "bands": {
+        "20-20000": -140.68828015099658,
+        "20000-40000": -79.27649756618415,
+        "40000-44100.0": -72.8807883518382
+      },
+      "bin_hz": 1.3458251953125,
+      "density_1k_dbfs_hz": -199.21100511857952,
+      "density_20k_dbfs_hz": -176.40701565694133,
+      "unweighted_dbfs": -140.68828015099658
+    },
+    "noise_idle_pattern_a_weighted_dbfs": -2996.9897000433602,
+    "noise_input": "32-bit-level TPDF-dithered silence (about -194.85 dBFS over 20 kHz, below every converter here) through the reference modulator",
+    "noise_reference": "dBFS re the rms of a full-scale sine (AES17, ASR); a full-scale square would read +3 dB",
+    "output_format": {
+      "bits": 32,
+      "container": "wav",
+      "kind": "int",
+      "quantisation_sinad_db": 185.8,
+      "quantisation_sinad_dithered_db": 181.1,
+      "rate": 88200,
+      "text": "32-bit integer",
+      "tone_shift_db": -6.0
+    },
+    "overload_recovery": {
+      "burst_level_dbfs": -2.922386997509154,
+      "burst_ms": 50.0,
+      "design": "order 8, max gain 1.3",
+      "design_floor": {
+        "hinf": 1.3,
+        "level_dbfs": -2.922386997509154,
+        "lobe_noise_db": -148.9,
+        "ntf": "order 8, max gain 1.3",
+        "order": 8,
+        "ranges": {
+          "lobe_noise_db": [
+            -152.0,
+            -147.3
+          ],
+          "sinad_db": [
+            129.07,
+            129.32
+          ],
+          "thd_db": [
+            -140.08,
+            -138.8
+          ],
+          "thdn_db": [
+            -129.32,
+            -129.07
+          ]
+        },
+        "runs": 8,
+        "sinad_db": 129.19,
+        "stable": true,
+        "text": "THD -139.5 dB (range -140.1..-138.8, 8 runs); THD+N -129.2 dB (range -129.3..-129.1, 8 runs)",
+        "thd_db": -139.53,
+        "thdn_db": -129.19
+      },
+      "method": "1 kHz at -60 dB SACD, 50 ms burst; residual (300 Hz-20 kHz, 1 kHz fitted out) in 5 ms windows back within 3 dB of its pre-burst level; resolution about 10 ms (5 ms windows, the recovery is read to the end of the last window that is out)",
+      "recovery_ms": 9.716553287981933,
+      "residual_peak_over_baseline_db": 115.71602232907593
+    },
+    "polarity": "normal",
+    "reference_floor": {
+      "chain": {
+        "dr_a_db": 151.51,
+        "dr_db": 148.34,
+        "metric_floors": {
+          "imd_ccif_db": -133.7,
+          "imd_smpte_db": -144.74,
+          "lobe_noise_db": -183.5,
+          "multitone_dfr_db": 152.7
+        },
+        "noise_a_dbfs": -162.45,
+        "noise_dbfs": -159.06,
+        "sinad_db": 146.96,
+        "thd_db": -164.01,
+        "thdn_a_db": -150.37,
+        "thdn_db": -146.96
+      },
+      "chain_range": {
+        "dr_a_db": [
+          148.59,
+          151.67
+        ],
+        "dr_db": [
+          146.18,
+          148.47
+        ],
+        "imd_ccif_db": [
+          -136.13,
+          -132.44
+        ],
+        "imd_smpte_db": [
+          -151.0,
+          -139.87
+        ],
+        "lobe_noise_db": [
+          -190.5,
+          -174.3
+        ],
+        "multitone_dfr_db": [
+          150.8,
+          154.7
+        ],
+        "noise_a_dbfs": [
+          -162.53,
+          -159.26
+        ],
+        "noise_dbfs": [
+          -159.06,
+          -156.77
+        ],
+        "sinad_db": [
+          144.6,
+          147.05
+        ],
+        "thd_db": [
+          -165.67,
+          -157.78
+        ],
+        "thdn_a_db": [
+          -150.52,
+          -146.95
+        ],
+        "thdn_db": [
+          -147.05,
+          -144.6
+        ]
+      },
+      "decoder_alone": {
+        "alias_rejection_db": -175.6,
+        "dr_a_db": 342.12,
+        "dr_db": 340.93,
+        "metric_floors": {
+          "imd_ccif_db": -279.67,
+          "imd_smpte_db": -294.94,
+          "lobe_noise_db": -369.4
+        },
+        "noise_a_dbfs": -348.14,
+        "noise_dbfs": -346.95,
+        "peak": {
+          "sinad_db": 280.93,
+          "thd_db": -310.05,
+          "thdn_a_db": -282.12,
+          "thdn_db": -280.93
+        },
+        "sinad_db": 280.92,
+        "thd_db": -310.0,
+        "thdn_a_db": -282.12,
+        "thdn_db": -280.92
+      },
+      "dsd_rate": 2822400,
+      "margin_db": 6.0,
+      "meets_target": true,
+      "ntf": "order 8, max gain 1.45",
+      "ntf_fallbacks": 0,
+      "target_db": -140.0
+    },
+    "repeatability": {
+      "figures": {
+        "alias_tones.worst_image_db": {
+          "at_floor": null,
+          "floor_db": null,
+          "half_db": 0.06,
+          "mid_db": -95.27,
+          "values": [
+            -95.25693252120334,
+            -95.27810892681505,
+            -95.26036179819948,
+            -95.26785878267316,
+            -95.32317478245895,
+            -95.32763440807211,
+            -95.2571697779249,
+            -95.28636348213908
+          ]
+        },
+        "dynamic_range.dr_a_db": {
+          "at_floor": false,
+          "floor_db": 148.59,
+          "half_db": 1.76,
+          "mid_db": 126.21,
+          "values": [
+            126.03850631150794,
+            125.87856136954773,
+            125.99982553762052,
+            126.12707688109933,
+            127.51115453980492,
+            126.37146307864111,
+            127.96506238391694,
+            126.29395637813198
+          ]
+        },
+        "gain_error_db": {
+          "at_floor": false,
+          "floor_db": null,
+          "half_db": 0.01,
+          "mid_db": -6.0,
+          "values": [
+            -6.000029333980426,
+            -6.000029350262737,
+            -6.000029332982822,
+            -6.000029334137921,
+            -6.000029350415724,
+            -6.000029335093786,
+            -6.000029339714621,
+            -6.000029333046549
+          ]
+        },
+        "imd_ccif.imd_db": {
+          "at_floor": true,
+          "floor_db": -132.44,
+          "half_db": 2.07,
+          "mid_db": -129.53,
+          "values": [
+            -129.49683601562398,
+            -131.48591342177926,
+            -129.55530598395887,
+            -131.59030197551976,
+            -130.0561766155661,
+            -128.64589418449205,
+            -128.91601699736316,
+            -127.69647795763774
+          ]
+        },
+        "imd_smpte.imd_db": {
+          "at_floor": false,
+          "floor_db": -139.87,
+          "half_db": 0.63,
+          "mid_db": -133.18,
+          "values": [
+            -133.14724274588914,
+            -133.07849623389976,
+            -133.22488064564044,
+            -133.20812287648707,
+            -132.82777206681683,
+            -133.8065520326209,
+            -132.8383768099695,
+            -133.2872188317861
+          ]
+        },
+        "jtest.noise_floor_db": {
+          "at_floor": null,
+          "floor_db": null,
+          "half_db": 0.6,
+          "mid_db": -157.48,
+          "values": [
+            -157.35911482589432,
+            -157.98255189386074,
+            -157.60110123656804,
+            -157.83143289519964,
+            -156.88237763628,
+            -156.9606815075465,
+            -157.79116445205642,
+            -157.21336632393198
+          ]
+        },
+        "multitone.headline.distortion_free_range_db": {
+          "at_floor": false,
+          "floor_db": 150.8,
+          "half_db": 0.94,
+          "mid_db": 127.15,
+          "values": [
+            127.00113034874258,
+            127.48888366413178,
+            126.21004716355509,
+            127.49130257929465,
+            127.16182574226754,
+            127.13778740183321,
+            127.63779657690594,
+            127.04401610369055
+          ]
+        },
+        "noise.a_weighted_dbfs": {
+          "at_floor": false,
+          "floor_db": -159.26,
+          "half_db": 0.22,
+          "mid_db": -147.11,
+          "values": [
+            -146.89320076979442,
+            -147.14004307926484,
+            -146.91091107974023,
+            -147.08295883456853,
+            -147.14172247211127,
+            -147.2238814454521,
+            -147.16087529813956,
+            -147.0707381696172
+          ]
+        },
+        "noise.unweighted_dbfs": {
+          "at_floor": false,
+          "floor_db": -156.77,
+          "half_db": 0.24,
+          "mid_db": -140.9,
+          "values": [
+            -140.68828015099658,
+            -140.99013471032234,
+            -140.66431184512334,
+            -140.85986499218433,
+            -140.93329087612182,
+            -141.06444719241222,
+            -140.9449910667595,
+            -140.84201147123025
+          ]
+        },
+        "tone_0dbsacd.sinad_db": {
+          "at_floor": false,
+          "floor_db": 144.6,
+          "half_db": 0.25,
+          "mid_db": 121.05,
+          "values": [
+            121.15484706687747,
+            121.04381089220192,
+            120.90594963645181,
+            121.06370366921362,
+            120.97745865070505,
+            121.09943422597283,
+            121.2987322387658,
+            120.80930886370723
+          ]
+        },
+        "tone_0dbsacd.thd_db": {
+          "at_floor": true,
+          "floor_db": -157.78,
+          "half_db": 1.12,
+          "mid_db": -151.81,
+          "values": [
+            -152.88358977557175,
+            -152.2926285083424,
+            -151.73464320403332,
+            -150.69729309941118,
+            -151.61020808077754,
+            -152.02312627958884,
+            -151.2484499230466,
+            -151.88859230764692
+          ]
+        },
+        "tone_0dbsacd.thdn_a_db": {
+          "at_floor": false,
+          "floor_db": -146.95,
+          "half_db": 0.21,
+          "mid_db": -127.52,
+          "values": [
+            -127.58848741724788,
+            -127.50823089225742,
+            -127.33353359814703,
+            -127.55751491339977,
+            -127.43913295549729,
+            -127.52279340858472,
+            -127.65601597602638,
+            -127.3110868086761
+          ]
+        },
+        "tone_peak.sinad_db": {
+          "at_floor": true,
+          "floor_db": 129.07,
+          "half_db": 0.18,
+          "mid_db": 127.25,
+          "values": [
+            127.42766792237042,
+            127.10870517893389,
+            127.3794189761049,
+            127.08426497128109,
+            127.30220848998974,
+            127.25548761232902,
+            127.24420881105367,
+            127.16946396451979
+          ]
+        }
+      },
+      "in_rate": 88200,
+      "interval": "median, and the distance to the farthest run",
+      "profile": "quick",
+      "runs": 8,
+      "varied": [
+        "dither seed",
+        "tone phase",
+        "sub-sample offset",
+        "record start"
+      ]
+    },
+    "step": {
+      "final": 1.0000002797360024,
+      "note": "average of 8 rising edges",
+      "overshoot_percent": 13.198100295062913,
+      "settle_1pct_ms": 0.31746031746031744
+    },
+    "thd_wide_vs_frequency": {
+      "100": -154.81950971855684,
+      "1000": null,
+      "10000": -90.788103147297,
+      "15000": null,
+      "20": -153.61512007599333,
+      "20000": null,
+      "5000": null,
+      "note": "harmonics 2 to 9 below 80 kHz or 0.45 x the output rate, counted when 10 dB above the local noise (None: none found; the bound is then 'no worse than'); the 20 kHz band cannot see the harmonics of tones at 10 kHz and above"
+    },
+    "thd_wide_vs_frequency_bound": {
+      "100": -153.68839069337787,
+      "1000": -151.88901281269534,
+      "10000": -90.74009535077951,
+      "15000": -109.37803861481169,
+      "20": -153.19585222924766,
+      "20000": null,
+      "5000": -94.17541435020512
+    },
+    "thdn_vs_frequency": {
+      "100": -120.98398431362773,
+      "1000": -120.83894133592464,
+      "10000": -120.98239793677186,
+      "15000": -120.80238313382038,
+      "20": -121.06206063784775,
+      "20000": -120.95993979910048,
+      "5000": -120.85482357172211,
+      "bandwidth": "20 Hz to 20 kHz"
+    },
+    "tone_0dbsacd": {
+      "largest_harmonic": {
+        "db": -158.5995122326675,
+        "order": 7
+      },
+      "sinad_db": 121.15484706687747,
+      "thd_db": -152.88358977557175,
+      "thd_percent": 0.0000022689269373847137,
+      "thdn_a_db": -127.58848741724788,
+      "thdn_db": -121.15484706687747,
+      "thdn_percent": 0.00008755030162885055
+    },
+    "tone_15k": {
+      "above_audio": {
+        "db": -68.60430350925422,
+        "hz": 43202.33459472656
+      },
+      "audio_band": {
+        "db": -131.25630434213517,
+        "hz": 18527.975463867188,
+        "line": false,
+        "over_median_db": 8.600399048353653
+      },
+      "count_above": 1042
+    },
+    "tone_peak": {
+      "design": "order 8, max gain 1.3",
+      "design_floor": {
+        "hinf": 1.3,
+        "level_dbfs": -2.922386997509154,
+        "lobe_noise_db": -148.9,
+        "ntf": "order 8, max gain 1.3",
+        "order": 8,
+        "ranges": {
+          "lobe_noise_db": [
+            -152.0,
+            -147.3
+          ],
+          "sinad_db": [
+            129.07,
+            129.32
+          ],
+          "thd_db": [
+            -140.08,
+            -138.8
+          ],
+          "thdn_db": [
+            -129.32,
+            -129.07
+          ]
+        },
+        "runs": 8,
+        "sinad_db": 129.19,
+        "stable": true,
+        "text": "THD -139.5 dB (range -140.1..-138.8, 8 runs); THD+N -129.2 dB (range -129.3..-129.1, 8 runs)",
+        "thd_db": -139.53,
+        "thdn_db": -129.19
+      },
+      "sinad_db": 127.42766792237042,
+      "thd_db": -140.1163180422812,
+      "thdn_db": -127.42766792237042
+    }
+  },
+  "not_applicable": [
+    "stability",
+    "image_rejection",
+    "rate_null",
+    "rate_table"
+  ],
+  "not_run": {
+    "image_rejection": "class B only",
+    "rate_null": "class C only",
+    "rate_table": "no extra DSD rates requested (suite key rates = [5644800, 11289600])",
+    "stability": "class B only"
+  },
+  "notes": [
+    "The device delays its output by 0.28 ms. The impulse, step, overload and polarity tests are shifted by it, so their results do not depend on it.",
+    "The DSD idle pattern read -2997 dBFS (A-weighted). That is digital silence, below any noise the arithmetic can show, and says nothing about the device's noise floor.",
+    "Ultrasonic noise is limited by the device output rate."
+  ],
+  "reference_chain_ntf": {
+    "alias_68202": {
+      "fallbacks": 1,
+      "hinf": 1.4,
+      "ntf": "order 8, max gain 1.4",
+      "order": 8,
+      "overload": 0
+    },
+    "alias_70202": {
+      "fallbacks": 1,
+      "hinf": 1.4,
+      "ntf": "order 8, max gain 1.4",
+      "order": 8,
+      "overload": 0
+    },
+    "alias_72202": {
+      "fallbacks": 1,
+      "hinf": 1.4,
+      "ntf": "order 8, max gain 1.4",
+      "order": 8,
+      "overload": 0
+    },
+    "alias_74202": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "alias_76201": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "alias_78201": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "alias_probe": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "crosstalk_10000_l": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "crosstalk_10000_r": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "crosstalk_1000_l": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "crosstalk_1000_r": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "fr": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_ccif": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_ccif_10000": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_ccif_12000": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_ccif_14000": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_ccif_16000": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_ccif_18000": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_ccif_19500": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_smpte": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_smpte_-10": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_smpte_-20": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_smpte_-40": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_smpte_-60": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "imd_smpte_0": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "impulse": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "jtest": {
+      "fallbacks": 3,
+      "hinf": 1.3,
+      "ntf": "order 8, max gain 1.3",
+      "order": 8,
+      "overload": 0
+    },
+    "latency": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "level_2822400_88200": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "levels": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "levels_peak": {
+      "fallbacks": 3,
+      "hinf": 1.3,
+      "ntf": "order 8, max gain 1.3",
+      "order": 8,
+      "overload": 0
+    },
+    "match_1000": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "match_10000": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "multitone": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "noise": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "overload": {
+      "fallbacks": 3,
+      "hinf": 1.3,
+      "ntf": "order 8, max gain 1.3",
+      "order": 8,
+      "overload": 0
+    },
+    "polarity": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "step": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "thdn_freq": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    },
+    "tone15": {
+      "fallbacks": 0,
+      "hinf": 1.45,
+      "ntf": "order 8, max gain 1.45",
+      "order": 8,
+      "overload": 0
+    }
+  },
+  "run": {
+    "in_rate": 88200,
+    "output_rate": 88200,
+    "profile": "quick",
+    "source_dsd_rate": null,
+    "tests": [
+      "reference_floor",
+      "levels",
+      "thdn_freq",
+      "frequency_response",
+      "impulse",
+      "noise",
+      "imd",
+      "multitone",
+      "tone_15k",
+      "jtest",
+      "polarity",
+      "stability",
+      "crosstalk",
+      "imd_sweep",
+      "alias_tones",
+      "image_rejection",
+      "overload",
+      "rate_null",
+      "rate_table"
+    ]
+  },
+  "timing_s": {
+    "alias_tones": 6.412999999999999,
+    "crosstalk": 11.806999999999999,
+    "frequency_response": 10.834,
+    "image_rejection": 0.0,
+    "imd": 1.902,
+    "imd_sweep": 13.552000000000001,
+    "impulse": 2.798,
+    "jtest": 11.440999999999999,
+    "levels": 28.99,
+    "multitone": 6.019,
+    "noise": 3.978,
+    "overload": 3.7340000000000004,
+    "polarity": 0.246,
+    "rate_null": 0.0,
+    "rate_table": 0.0,
+    "reference_floor": 11.934999999999999,
+    "stability": 0.0,
+    "thdn_freq": 4.154,
+    "tone_15k": 0.686
+  }
+}

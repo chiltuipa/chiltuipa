@@ -1,0 +1,42 @@
+{
+  "current": 41,
+  "library_rev": 3,
+  "now_playing": {
+    "album": "Album",
+    "artist": "Artist",
+    "duration_ms": 200041,
+    "id": 41,
+    "title": "Title 41",
+    "track": "t41"
+  },
+  "outputs": [
+    {
+      "current": true,
+      "id": "default",
+      "name": "Built-in"
+    }
+  ],
+  "queue_len": 2,
+  "repeat": "all",
+  "seq": 7,
+  "shuffle": true,
+  "sound": {
+    "locked": "The device has its own volume knob",
+    "muted": true,
+    "output": "Built-in",
+    "processing": "Unchanged",
+    "route": "ALSA (plughw) · direct",
+    "source": "FLAC 24/96",
+    "status": "unchanged",
+    "summary": "Unchanged samples",
+    "trouble": ""
+  },
+  "transport": {
+    "paused": false,
+    "playing": true,
+    "position_ms": 12345,
+    "rate_milli": 1000
+  },
+  "type": "snapshot_begin",
+  "volume": 800
+}

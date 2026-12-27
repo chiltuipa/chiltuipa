@@ -1,0 +1,11 @@
+# Spellings of the compilation credit, one per line, compared after words() (lower case, no punctuation).
+# A data file, not source text: they are Spanish, German and French credits that real tags carry.
+various artists
+various
+va
+v a
+varios artistas
+verschiedene interpreten
+divers
+artistes divers
+vv aa

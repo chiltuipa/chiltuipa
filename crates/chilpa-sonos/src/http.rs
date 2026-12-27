@@ -142,7 +142,7 @@ mod tests {
     fn head_is_read() {
         let h = parse_head(b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\nServer: Linux UPnP/1.0 Sonos/70.3").unwrap();
         assert_eq!(h, Head { status: 200, length: Some(12), chunked: false });
-        assert_eq!(parse_head(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked").unwrap().chunked, true);
+        assert!(parse_head(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked").unwrap().chunked);
     }
     #[test]
     fn bad_heads_are_refused() {

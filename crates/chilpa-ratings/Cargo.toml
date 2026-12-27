@@ -1,0 +1,14 @@
+[package]
+name = "chilpa-ratings"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+description = "The scale of a rating (whole stars, 0 is unrated) and what a number key does to it. No terminal, no Chilpa."
+
+[dependencies]
+
+[dev-dependencies]
+# Property tests of the key and the scale. Chilpa's lock holds no property-test crate (see docs/dependencies.md).
+proptest = { version = "1", default-features = false, features = ["std"] }
