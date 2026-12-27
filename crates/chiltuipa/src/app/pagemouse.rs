@@ -1,7 +1,7 @@
 //! The pages that lie over the tab (settings, outputs, plugins, music servers, folders) as one kind of thing: which one is
 //! open, that there is never a second one under it, and what the keys and the mouse do to it.
 //!
-//! Invariants: at most one of these pages is open; it takes every key but the global ones
+//! Invariants: at most one of these pages is open; it takes every key but the global ones and volume and mute
 //! (`page_passes`), so nothing under it is played, rated, moved or changed by a key; when what lies
 //! under it changes (another tab, another page of the tab, the queue), it is closed; the mouse does only what the page's own keys do
 //! (a click is the arrow keys to that row, a second click is Enter, the wheel is the arrow keys), and
