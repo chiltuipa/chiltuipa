@@ -383,7 +383,8 @@ pub fn hello(v: Version) -> Message {
 }
 
 pub fn recv(stream: &mut UnixStream, timeout: Duration) -> Option<Message> {
-    stream.set_read_timeout(Some(timeout)).unwrap();
+    // macOS refuses a time on a socket whose other end has closed; the read then ends at once.
+    let _ = stream.set_read_timeout(Some(timeout));
     read_frame(stream).ok().flatten()
 }
 

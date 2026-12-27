@@ -336,6 +336,7 @@ fn queued(app: &mut App) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs mkfifo, which Windows has not")]
 fn no_way_to_start_a_song_lets_one_sample_of_a_banned_artist_out() {
     let _turn = room();
     paced(false);
@@ -356,6 +357,7 @@ fn no_way_to_start_a_song_lets_one_sample_of_a_banned_artist_out() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs mkfifo, which Windows has not")]
 fn as_chilpa_does_it_the_guest_and_the_other_spellings_play() {
     let _turn = room();
     paced(false);
@@ -371,6 +373,7 @@ fn as_chilpa_does_it_the_guest_and_the_other_spellings_play() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs mkfifo, which Windows has not")]
 fn what_was_left_out_is_said_once_in_words() {
     let _turn = room();
     strict(true);
@@ -385,6 +388,7 @@ fn what_was_left_out_is_said_once_in_words() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs mkfifo, which Windows has not")]
 fn a_ban_while_songs_wait_takes_them_out_and_the_one_that_sounds_gives_way_without_a_gap() {
     let _turn = room();
     paced(true);
@@ -417,6 +421,7 @@ fn a_ban_while_songs_wait_takes_them_out_and_the_one_that_sounds_gives_way_witho
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs mkfifo, which Windows has not")]
 fn a_song_that_waits_in_a_queue_made_before_the_ban_goes_when_the_ban_falls() {
     let _turn = room();
     paced(true);
@@ -439,6 +444,7 @@ fn a_song_that_waits_in_a_queue_made_before_the_ban_goes_when_the_ban_falls() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs mkfifo, which Windows has not")]
 fn the_rest_of_a_long_list_is_looked_at_a_piece_at_a_time_and_nothing_of_it_is_heard() {
     let _turn = room();
     paced(false);

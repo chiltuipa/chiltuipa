@@ -147,6 +147,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "a time limit measured on Linux; GitHub's Windows machine is slower")]
     fn a_refill_of_a_hundred_thousand_songs_takes_under_fifty_milliseconds() {
         let theme = songs(100_000);
         let mut deck = Deck::new(11, theme.clone());

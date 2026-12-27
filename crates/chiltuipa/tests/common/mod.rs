@@ -406,6 +406,7 @@ pub fn styles_in_copies(root: &Path) {
 /// broken `cover.jpg`; an empty one; a huge one (42 MB of nothing a decoder can read); one that cannot be read.
 /// Generated, no real music. Use it with `turn_with(untidy_covers)`; see tests/README.md.
 pub fn untidy_covers(root: &Path) {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let png = |path: &Path, w: u32, h: u32| image::RgbImage::from_pixel(w, h, image::Rgb([200, 40, 90])).save(path).unwrap();
     for name in ["None", "Photos", "Wide", "Tall", "Tiny", "Broken", "Empty", "Huge", "Locked"] {
@@ -427,6 +428,7 @@ pub fn untidy_covers(root: &Path) {
             "Huge" => std::fs::File::create(place.join("cover.jpg")).unwrap().set_len(42 << 20).unwrap(),
             "Locked" => {
                 png(&place.join("cover.png"), 64, 64);
+                #[cfg(unix)]
                 std::fs::set_permissions(place.join("cover.png"), std::fs::Permissions::from_mode(0o0)).unwrap();
             }
             _ => {}

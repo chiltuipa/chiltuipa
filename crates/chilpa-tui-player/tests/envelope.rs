@@ -1,6 +1,8 @@
 //! What a player does at the edges: a window that joins late, a shuffled queue, a loop that panics,
 //! `Shutdown` as the first message, and the commands and limits added to protocol 1.0.
 
+#![cfg(unix)]
+
 mod common;
 
 use std::time::{Duration, Instant};

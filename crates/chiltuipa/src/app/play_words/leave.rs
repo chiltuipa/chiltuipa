@@ -47,9 +47,8 @@ impl Saved {
         // Owner only: it holds what somebody listens to.
         let written = {
             use std::io::Write as _;
-            use std::os::unix::fs::OpenOptionsExt as _;
             let _ = std::fs::remove_file(&new);
-            std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).and_then(|mut f| f.write_all(text.as_bytes()))
+            crate::platform::private_file(&new).and_then(|mut f| f.write_all(text.as_bytes()))
         };
         if written.is_ok() {
             let _ = std::fs::rename(new, path);
@@ -205,7 +204,7 @@ impl App {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

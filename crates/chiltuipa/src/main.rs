@@ -8,7 +8,7 @@ use chiltuipa::reader::{Reader, Wanted};
 use chiltuipa::term;
 use crossterm::event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind, KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags};
 use crossterm::terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen};
-use crossterm::execute;
+use crossterm::{execute, queue};
 use std::io::{stdin, stdout, IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -89,7 +89,7 @@ fn options() -> Result<Options, String> {
                     None => return Err("--completion takes bash, zsh or fish".into()),
                 }
             }
-            Some("--help" | "-h") => { println!("{}", chiltuipa::cli::help()); std::process::exit(0) }
+            Some("--help" | "-h") => { println!("{}{MISSING}", chiltuipa::cli::help()); std::process::exit(0) }
             Some("--version") => { println!("chiltuipa {} ({})", env!("CHILTUIPA_VERSION"), env!("CHILTUIPA_COMMIT")); std::process::exit(0) }
             _ => return Err(format!("unknown option {}\n\n{}", chilpa_open::plain(&arg.to_string_lossy().escape_debug().to_string(), 100), chiltuipa::cli::help())),
         }
@@ -110,13 +110,13 @@ fn options() -> Result<Options, String> {
     Ok(found)
 }
 
+/// What this system does not have yet, said with the help instead of a silent nothing.
+const MISSING: &str = if cfg!(target_os = "linux") { "" } else { "\n\nOn this system chiltuipa has no media keys and no lock screen controls yet." };
+
 fn main() {
     let started = Instant::now();
     if std::env::args_os().nth(1).is_some_and(|a| a == "player") {
-        if std::env::args_os().nth(2).is_some_and(|a| a == "--stop") {
-            stop_player();
-        }
-        chiltuipa::player::process::main();
+        player_command();
     }
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     chilpa_api::heap_arenas::cap();
@@ -141,10 +141,16 @@ fn main() {
     let plain = options.upgrade_library || options.outputs;
     // Music that plays in the background already is what this window is for; otherwise it starts
     // there only when that was asked for.
-    let runs = !plain && chiltuipa::player::start::paths().is_ok_and(|p| chiltuipa::player::start::player_runs(&p));
-    let client = runs || !plain && (options.keep_playing || config.background_player);
+    let wants_background = options.keep_playing || config.background_player;
+    if let Some(note) = chiltuipa::player::keep_playing_unavailable(wants_background, plain) {
+        // Said in words, once; the window is the same as without the wish.
+        println!("{note}");
+        options.keep_playing = false;
+    }
+    let runs = !plain && chiltuipa::player::running();
+    let client = runs || !plain && chiltuipa::player::AVAILABLE && wants_background;
     if client && options.output.is_some() {
-        println!("{}", chiltuipa::player::start::no_output());
+        println!("{}", output_with_background());
         std::process::exit(2);
     }
     // A window that plays by itself has the waiting process in front of it, so that :detach can
@@ -152,7 +158,6 @@ fn main() {
     let front = if client || plain { None } else { chiltuipa::player::front::split() };
     // The facade and what it is built on write to stderr, which is the screen.
     // Refused with exit code 1 when it cannot be opened safely (see docs/guide.md).
-    #[cfg(unix)]
     {
         let own_folder = options.log.is_none();
         let Some(log) = options.log.clone().or_else(chiltuipa::log::default_from_env) else {
@@ -351,7 +356,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             // Every key that is waiting is taken before anything is drawn.
             // Waited for here and not in crossterm, which reads a terminal that
             // went away for ever.
-            if !keys_within(wait) {
+            if !keys_within(wait) || LEAVE.load(Ordering::Relaxed) {
                 break;
             }
             if SUSPEND.swap(false, Ordering::Relaxed) {
@@ -435,6 +440,15 @@ fn keys_within(wait: Duration) -> bool {
     let mut keys = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
     // SAFETY: one pollfd, alive for the call. A signal ends the wait early.
     let ready = unsafe { libc::poll(&mut keys, 1, wait.as_millis() as i32) };
+    #[cfg(target_os = "macos")]
+    if ready > 0 {
+        // macOS says that a terminal that went away can be read, and there is nothing in it.
+        let mut waiting: libc::c_int = 0;
+        // SAFETY: the answer is one int, alive for the call.
+        if unsafe { libc::ioctl(0, libc::FIONREAD, &mut waiting) } < 0 || waiting == 0 {
+            return false;
+        }
+    }
     ready <= 0 || keys.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) == 0
 }
 
@@ -469,8 +483,20 @@ impl Drop for Restore {
 }
 
 fn put_back() {
-    let _ = execute!(stdout(), chiltuipa::app::Release, PopKeyboardEnhancementFlags, DisableBracketedPaste, LeaveAlternateScreen, crossterm::cursor::Show);
+    // Each for itself: the Windows console refuses some of them, and the others must still be done.
+    let mut out = stdout();
+    let _ = queue!(out, chiltuipa::app::Release);
+    let _ = queue!(out, PopKeyboardEnhancementFlags);
+    let _ = queue!(out, DisableBracketedPaste);
+    let _ = queue!(out, LeaveAlternateScreen);
+    let _ = queue!(out, crossterm::cursor::Show);
+    let _ = out.flush();
     let _ = disable_raw_mode();
+}
+
+#[cfg(windows)]
+fn stderr_to(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
+    chiltuipa::platform::stderr_to(chiltuipa::log::open(path, own_folder)?)
 }
 
 #[cfg(unix)]
@@ -521,8 +547,10 @@ fn suspend(every_key: bool) {
 #[cfg(not(unix))]
 fn suspend(_: bool) {}
 
-#[cfg(not(unix))]
-fn on_signals() {}
+#[cfg(windows)]
+fn on_signals() {
+    chiltuipa::platform::leave_on_close(&LEAVE);
+}
 
 /// The one run that upgrades an older library. The facade starts the upgrade only through
 /// `start_services`, and at the end of an upgrade it starts its own media controls, under the name
@@ -553,7 +581,7 @@ fn given(words: &[String]) -> Result<Option<chilpa_open::Target>, String> {
     if words.is_empty() {
         return Ok(None);
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = chiltuipa::platform::home();
     // A link is never echoed back: it may carry a password.
     if let [one] = words {
         if chilpa_open::looks_like_link(one) {
@@ -568,6 +596,7 @@ fn given(words: &[String]) -> Result<Option<chilpa_open::Target>, String> {
     chilpa_open::check_paths(words).map(|paths| Some(chilpa_open::Target::Paths(paths))).map_err(shown)
 }
 
+#[cfg(unix)]
 /// The window of a player: the library gate first (before this window's own facade opens the
 /// library), then the player is found or started, then the window's own profile is made.
 fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
@@ -607,6 +636,7 @@ fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
     }
 }
 
+#[cfg(unix)]
 /// A player that takes the connection and says nothing: asked on the plain terminal. N goes on waiting for it and asks again after
 /// a minute; Y ends it (it is given the chance to save) and starts a new one.
 fn silent_player(exe: &std::path::Path, ours: &(String, chilpa_remote::Version), limits: chiltuipa::player::start::Limits) -> Result<chiltuipa::player::start::Outcome, String> {
@@ -626,6 +656,7 @@ fn silent_player(exe: &std::path::Path, ours: &(String, chilpa_remote::Version),
     }
 }
 
+#[cfg(unix)]
 /// The end of a window that is a client: the screen is given back, one line says that the music
 /// goes on, and the program leaves without dropping its facade. `:q` ends the player first, `:detach` does not.
 fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> std::io::Result<()> {
@@ -661,6 +692,7 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
     chiltuipa::overlay::leave_window(app.into_api(), code)
 }
 
+#[cfg(unix)]
 /// `--upgrade-library` with a player running: ask, end it when the answer is yes, leave everything as it is when not.
 fn end_player_first() {
     use chiltuipa::player::start::{confirm, paths, player_runs, stop, upgrade_words, Stopped};
@@ -687,6 +719,7 @@ fn end_player_first() {
     }
 }
 
+#[cfg(unix)]
 /// `chiltuipa player --stop`: the same end as `:qa`, without a window.
 fn stop_player() -> ! {
     use chiltuipa::player::start::{nothing_playing, paths, stop, Stopped};
@@ -705,3 +738,44 @@ fn stop_player() -> ! {
     std::process::exit(code)
 }
 
+
+/// `chiltuipa player ...`: the player without a window, where there is one; where there is none, one sentence and no failure of
+/// the program (it is not something that went wrong).
+fn player_command() -> ! {
+    if !chiltuipa::player::AVAILABLE {
+        println!("{}", chiltuipa::player::unavailable());
+        std::process::exit(0);
+    }
+    #[cfg(unix)]
+    {
+        if std::env::args_os().nth(2).is_some_and(|a| a == "--stop") {
+            stop_player();
+        }
+        chiltuipa::player::process::main();
+    }
+    #[cfg(not(unix))]
+    std::process::exit(0)
+}
+
+#[cfg(unix)]
+fn output_with_background() -> String {
+    chiltuipa::player::start::no_output()
+}
+
+#[cfg(not(unix))]
+fn output_with_background() -> String {
+    String::new()
+}
+
+#[cfg(not(unix))]
+fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
+    Err(chiltuipa::player::unavailable())
+}
+
+#[cfg(not(unix))]
+fn leave_client(_: App, _: Restore, looped: std::io::Result<()>) -> std::io::Result<()> {
+    looped
+}
+
+#[cfg(not(unix))]
+fn end_player_first() {}

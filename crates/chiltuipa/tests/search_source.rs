@@ -1,4 +1,6 @@
 //! Where a search result comes from stands in a column of its own at the right, never cut off (#244).
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

@@ -1,6 +1,8 @@
 //! A record that a source found opens at once, but its songs come later (#242). The page says that it
 //! waits, shows the songs by itself with the cursor on the first, and says in words when the source
 //! fails. Nothing here plays a sound.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

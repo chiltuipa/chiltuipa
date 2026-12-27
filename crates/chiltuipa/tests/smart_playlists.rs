@@ -218,6 +218,7 @@ fn the_songs_of_a_playlist_have_orders_the_playlist_is_not_changed_and_playing_f
 /// The program in a pseudo-terminal: keys go in as bytes, the screen comes out as text (printed with
 /// `--nocapture`, for the pull request).
 #[test]
+#[cfg_attr(windows, ignore = "needs tmux")]
 fn in_the_program_a_smart_playlist_is_listed_opened_ordered_and_played() {
     use std::process::Command;
     use std::time::{Duration, Instant};

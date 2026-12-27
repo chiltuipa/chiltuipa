@@ -222,17 +222,17 @@ fn the_cursor_row_is_always_in_a_short_window() {
 #[test]
 fn a_held_yes_never_counts_but_a_single_one_does() {
     let mut p = Model::new(read(DOC).unwrap());
-    p.set_arm(Duration::from_millis(60));
+    p.set_arm(Duration::from_millis(250));
     ask_to_enable(&mut p, vec!["write a folder".into()]);
     // A key held since before the question opened: its first yes comes before it is drawn.
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     drawn(&mut p, 60, 10);
-    // Auto-repeat: a yes every 20 ms keeps the page quiet-less, so none counts.
+    // Auto-repeat: a yes every 20 ms, far below the 250 a slow machine still tells apart, keeps the page quiet-less, so none counts.
     for _ in 0..8 {
         assert_eq!(p.input(Input::Yes), Request::Nothing);
         std::thread::sleep(Duration::from_millis(20));
     }
-    std::thread::sleep(Duration::from_millis(80));
+    std::thread::sleep(Duration::from_millis(300));
     assert!(matches!(p.input(Input::Yes), Request::Enable { .. }));
 }
 

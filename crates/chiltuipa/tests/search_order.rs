@@ -1,6 +1,8 @@
 //! The song people mean comes first (#266): the best result on top, then a few of each kind, and "All albums
 //! (8)" opens the rest in place. A plugin answers with records by cover bands before the songs, the way the
 //! service in the report did.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

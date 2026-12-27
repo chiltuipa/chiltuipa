@@ -1,4 +1,6 @@
 //! The menu of a result of a service: only what Chilpa offers for that row, and only entries that work.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

@@ -1,5 +1,7 @@
 //! The host over real sockets in a temporary folder, with a fake engine.
 
+#![cfg(unix)]
+
 mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -109,6 +111,7 @@ fn a_window_killed_in_the_middle_of_a_snapshot_costs_nobody_anything() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS refuses a read time on a socket whose other end has closed (a test's way, not the program's); the player is Linux only")]
 fn a_newer_major_is_refused_and_a_newer_minor_works() {
     let rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
     let mut s = rig.raw();
@@ -130,6 +133,7 @@ fn a_newer_major_is_refused_and_a_newer_minor_works() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS socket buffers: 5 seconds against 1 (the player is Linux only)")]
 fn a_window_that_does_not_read_does_not_delay_another() {
     let rig = Rig::start(FakeEngine::new(4000, Mode::Paused), |_| {});
     // Joined, snapshot asked for, never read: its writer is stuck on a full socket.
@@ -193,6 +197,7 @@ fn a_window_over_200_commands_a_second_is_rate_limited() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS refuses a read time on a socket whose other end has closed (a test's way, not the program's); the player is Linux only")]
 fn the_seventeenth_window_is_refused_until_one_leaves() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let mut wins: Vec<Win> = (0..16).map(|_| rig.window()).collect();
@@ -237,6 +242,7 @@ fn a_quiet_player_ends_itself_and_a_used_one_does_not() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS refuses a read time on a socket whose other end has closed (a test's way, not the program's); the player is Linux only")]
 fn shutdown_saves_tells_the_windows_and_removes_the_socket() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Playing), |_| {});
     let mut a = rig.window();

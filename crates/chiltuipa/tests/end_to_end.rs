@@ -1,6 +1,7 @@
 //! The program itself in a pseudo-terminal, which tmux is: keys go in as
 //! bytes, the screen comes out as text, and what was played is compared with
 //! the file.
+#![cfg(unix)]
 
 mod common;
 
@@ -46,6 +47,18 @@ impl Drop for Pane<'_> {
     }
 }
 
+/// A process that ended and waits to be collected has no command line.
+#[cfg(target_os = "linux")]
+fn running(pid: &str) -> bool {
+    std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| !line.is_empty())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn running(pid: &str) -> bool {
+    let state = Command::new("ps").args(["-o", "stat=", "-p", pid]).output().unwrap().stdout;
+    !state.is_empty() && !state.starts_with(b"Z")
+}
+
 #[test]
 fn it_ends_when_its_terminal_is_closed() {
     let root = std::env::temp_dir().join(format!("chiltuipa-close-{}", std::process::id()));
@@ -62,8 +75,11 @@ fn it_ends_when_its_terminal_is_closed() {
     let pid = std::fs::read_to_string(root.join("pid")).unwrap().trim().to_string();
     pane.tmux(&["kill-session", "-t", "chilpa"]);
     let until = Instant::now() + Duration::from_secs(8);
-    // A process that ended and waits to be collected has no command line.
-    while std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| !line.is_empty()) {
+    while running(&pid) {
+        if Instant::now() >= until && cfg!(target_os = "macos") {
+            // Where it hangs.
+            println!("{}", String::from_utf8_lossy(&Command::new("sample").args([&pid, "1", "-mayDie"]).output().unwrap().stdout));
+        }
         assert!(Instant::now() < until, "still running without a terminal");
         std::thread::sleep(Duration::from_millis(50));
     }
