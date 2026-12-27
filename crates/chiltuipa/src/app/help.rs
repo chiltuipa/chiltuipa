@@ -45,15 +45,9 @@ impl App {
             let quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
             return format!("{} · {} {quit}", self.api.t("↑↓ move · Enter change · / search · Esc close"), self.api.t("quit"));
         }
-        if self.plugins.is_some() && self.sheet.is_none() {
-            let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            if self.plugins.as_ref().is_some_and(|p| p.allowing()) {
-                return format!("↓ scroll · y yes · n or Esc no · {quit}");
-            }
-            if self.plugins.as_ref().is_some_and(|p| p.asking()) {
-                return format!("y yes · n or Esc no · {quit}");
-            }
-            return format!("↑↓ move · Enter turn on or off · u remove · Esc close · {quit}");
+        if let Some(page) = self.plugins.as_ref().filter(|_| self.sheet.is_none()) {
+            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            return format!("{} · {quit}", page.keys_hint());
         }
         if self.servers_page.is_some() && self.sheet.is_none() {
             // The page has a line of its own with the keys of each step.
@@ -134,8 +128,17 @@ impl App {
             ("W".into(), self.api.t("On a smart playlist: keep its songs as a playlist of its own")),
             ("D".into(), self.api.t("On a smart playlist: delete it, after a question")),
             (String::new(), self.api.t("Plugins")),
-            ("Enter, e".into(), self.api.t("Turn the plugin on or off")),
-            ("u, Delete".into(), self.api.t("Remove the plugin")),
+            ("Tab, ←, →".into(), self.api.t("Switch between Installed, Catalog and Updates")),
+            ("Enter, e".into(), self.api.t("Turn the plugin on or off, or activate a form item")),
+            ("i".into(), self.api.t("Install the selected catalog plugin")),
+            ("/".into(), self.api.t("Search the catalog")),
+            ("s".into(), self.api.t("Open the selected plugin's settings")),
+            ("U".into(), self.api.t("Install available plugin updates")),
+            ("c".into(), self.api.t("Check for updates, or copy a link or code")),
+            ("Space".into(), self.api.t("Turn automatic updates on or off")),
+            ("z".into(), self.api.t("Install a plugin from a local ZIP file")),
+            ("R".into(), self.api.t("Manage plugin repositories")),
+            ("u, Delete".into(), self.api.t("Remove the plugin or repository")),
             ("y".into(), self.api.t("Answer a question with yes")),
             ("n, Esc".into(), self.api.t("Answer a question with no")),
             (String::new(), self.api.t("Library folders")),

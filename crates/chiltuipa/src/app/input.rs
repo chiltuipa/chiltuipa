@@ -25,6 +25,7 @@ impl App {
             || self.finding
             || self.settings.as_ref().is_some_and(|page| page.mode() == chilpa_settings::Mode::Search)
             || self.servers_page.as_ref().is_some_and(|page| page.typing())
+            || self.plugins.as_ref().is_some_and(|page| page.typing())
     }
 
     /// AltGr is Ctrl+Alt to some terminals: `@`, `{` or `€` then come with both held. In a line of text such a

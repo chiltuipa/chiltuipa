@@ -120,7 +120,11 @@ impl App {
             line.at += text.len();
             self.complete();
         } else if self.page_over() {
-            self.servers_paste(text);
+            if self.plugins.is_some() {
+                self.plugins_paste(text);
+            } else {
+                self.servers_paste(text);
+            }
         }
     }
 

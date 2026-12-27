@@ -1,4 +1,5 @@
 use super::*;
+use crate::read::Approval;
 
 const DOC: &str = r#"{"installed":[
  {"id":"a.one","name":"One","version":"1.0","description":"first","enabled":true,"problem":"","permissions":["read the library"]},
@@ -14,7 +15,18 @@ fn page() -> Model {
 
 fn review_of(id: &str, permissions: Vec<String>) -> Snapshot {
     let mut s = read(DOC).unwrap();
-    s.approval = Some((id.into(), permissions, "rev1".into(), true));
+    s.approval = Some(Approval {
+        id: id.into(),
+        name: String::new(),
+        version: String::new(),
+        permissions,
+        revision: "rev1".into(),
+        complete: true,
+        update: false,
+        local_update: false,
+        path: String::new(),
+        repository: String::new(),
+    });
     s
 }
 
@@ -104,7 +116,7 @@ fn long_permissions_are_wrapped_not_cut() {
 fn both_questions_name_the_plugin_and_its_id() {
     let mut p = page();
     p.input(Input::Remove);
-    assert_eq!(drawn(&mut p, 80, 6).head, ["Remove \"One\" (a.one)?"]);
+    assert!(drawn(&mut p, 80, 6).head[0].starts_with("Remove \"One\" (a.one)?"));
 }
 
 #[test]
@@ -128,7 +140,7 @@ fn no_and_escape_say_so_and_leave_the_page_open() {
     assert_eq!(p.input(Input::No), Request::Nothing);
     assert_eq!((p.asking(), p.notice.as_str()), (false, "The plugin stays."));
     ask_to_enable(&mut p, vec![]);
-    assert_eq!(p.input(Input::Esc), Request::Nothing);
+    assert_eq!(p.input(Input::Esc), Request::CancelPermissions);
     assert_eq!((p.asking(), p.notice.as_str()), (false, "The plugin stays off."));
     assert_eq!(p.input(Input::Esc), Request::Close);
 }
@@ -205,7 +217,9 @@ fn no_plugins_has_no_cursor_one_note_and_escape_closes() {
     assert!(p.current().is_none());
     assert_eq!(p.input(Input::Toggle), Request::Nothing);
     let (lines, at) = p.lines(5);
-    assert_eq!((lines, at), (vec![Line::Note("No plugin is installed.".into())], None));
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1], Line::Note("No plugin is installed.".into()));
+    assert_eq!(at, None);
     assert_eq!(p.summary(), "0 installed, 0 on");
     assert_eq!(p.input(Input::Esc), Request::Close);
 }
@@ -262,8 +276,8 @@ fn a_head_that_wraps_past_three_rows_is_cut_with_an_ellipsis() {
 fn a_cut_list_or_text_is_marked_and_a_yes_is_refused() {
     let many = format!(r#"{{"installed":[{{"id":"b.two"}}],"approval":{{"id":"b.two","revision":"r","permissions":[{}]}}}}"#, (0..70).map(|n| format!("\"p{n}\"")).collect::<Vec<_>>().join(","));
     let s = read(&many).unwrap();
-    let (_, perms, _, whole) = s.approval.clone().unwrap();
-    assert_eq!((perms.len(), perms.last().unwrap().as_str(), whole), (65, "(+6 more not shown)", false));
+    let app_rev = s.approval.clone().unwrap();
+    assert_eq!((app_rev.permissions.len(), app_rev.permissions.last().unwrap().as_str(), app_rev.complete), (65, "(+6 more not shown)", false));
     let mut p = page();
     p.set_arm(Duration::ZERO);
     p.input(Input::Down);
@@ -274,8 +288,8 @@ fn a_cut_list_or_text_is_marked_and_a_yes_is_refused() {
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     assert_eq!(p.notice, "Chilpa lists more than can be shown. The plugin stays off.");
     let long = format!(r#"{{"approval":{{"id":"x","permissions":["{}"]}}}}"#, "a".repeat(500));
-    let (_, perms, _, whole) = read(&long).unwrap().approval.unwrap();
-    assert_eq!((perms[0].chars().count(), perms[0].ends_with('…'), whole), (400, true, false));
+    let app_long = read(&long).unwrap().approval.unwrap();
+    assert_eq!((app_long.permissions[0].chars().count(), app_long.permissions[0].ends_with('…'), app_long.complete), (400, true, false));
 }
 
 #[test]
@@ -295,4 +309,163 @@ fn after_a_removal_the_cursor_is_on_the_neighbour() {
     gone.items.remove(0);
     p.update(gone);
     assert_eq!(p.current().unwrap().id, "b.two");
+}
+
+#[test]
+fn catalog_search_system_warnings_and_unavailable_refusal() {
+    let doc = r#"{
+        "installed": [],
+        "native_catalog": [
+            {"id":"app.chilpa.radio","name":"Radio","version":"0.1.2","author":"vicrodh","description":"Open radio","repository_id":"native","digest":{"algorithm":"sha256","value":"abcdef012345"}},
+            {"id":"app.chilpa.proc","name":"Proc","version":"0.1.0","author":"vicrodh","description":"Process plugin","repository_id":"native","unavailable":"Process plugins need /usr/bin/bwrap, which is not installed."}
+        ],
+        "process_plugins": {"available": false, "reason": "Process plugins need /usr/bin/bwrap, which is not installed."},
+        "web_sign_in": false
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    let warns = p.system_warnings();
+    assert!(warns.iter().any(|w| w.contains("bubblewrap")), "{warns:?}");
+    assert!(warns.iter().any(|w| w.contains("chilpa-web-sign-in")), "{warns:?}");
+    assert_eq!(p.input(Input::Tab), Request::Nothing);
+    assert_eq!(p.tab(), Tab::Catalog);
+    // Search narrows catalog
+    assert_eq!(p.input(Input::Search), Request::Nothing);
+    for c in "proc".chars() {
+        p.input(Input::Char(c));
+    }
+    p.input(Input::Toggle); // Enter ends search
+    assert_eq!(p.filtered_catalog().len(), 1);
+    // Unavailable entry cannot be installed
+    assert_eq!(p.input(Input::Install), Request::Nothing);
+    assert!(p.notice.contains("bubblewrap"), "{}", p.notice);
+}
+
+#[test]
+fn third_party_and_update_with_extra_permissions_require_confirmation() {
+    let doc = r#"{
+        "installed": [{"id":"a.one","name":"One","version":"1.0","enabled":true,"permissions":[]}],
+        "native_catalog": [
+            {"id":"ext.one","name":"Third","version":"1.0","repository_id":"third-party","third_party":true,"third_party_by":"bob"},
+            {"id":"a.one","name":"One","version":"2.0","repository_id":"native","update":true,"description":"More stations"}
+        ]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Tab); // Catalog
+    p.input(Input::Install);
+    assert!(p.asking(), "third-party warning must open");
+    drawn(&mut p, 80, 10);
+    assert_eq!(
+        p.input(Input::Yes),
+        Request::InstallNative { id: "ext.one".into(), repository: "third-party".into(), permission_revision: None }
+    );
+    // Facade finishes install step before switching tabs
+    p.update(read(doc).unwrap());
+    // Update requesting more permissions opens Allow with update=true
+    p.input(Input::Tab); // Updates
+    assert_eq!(p.tab(), Tab::Updates);
+    let req = p.input(Input::Update);
+    assert_eq!(req, Request::InstallNative { id: "a.one".into(), repository: "native".into(), permission_revision: None });
+    let mut rev = read(doc).unwrap();
+    rev.approval = Some(Approval {
+        id: "a.one".into(),
+        name: "One".into(),
+        version: "2.0".into(),
+        permissions: vec!["new perm".into()],
+        revision: "rev2".into(),
+        complete: true,
+        update: true,
+        local_update: false,
+        path: String::new(),
+        repository: "native".into(),
+    });
+    p.update(rev);
+    assert!(p.allowing());
+    let q = drawn(&mut p, 80, 10);
+    assert!(q.head[0].contains("Update \"One\" (a.one) to 2.0?"), "{:?}", q.head);
+    assert_eq!(
+        p.input(Input::Yes),
+        Request::InstallNative { id: "a.one".into(), repository: "native".into(), permission_revision: Some("rev2".into()) }
+    );
+}
+
+#[test]
+fn settings_form_keeps_secrets_out_of_values_and_reader_and_wipes_on_submit() {
+    let doc = r#"{
+        "installed": [{"id":"srv","name":"Srv","version":"1.0","enabled":true,"native":true,"settings":true}],
+        "settings_id": "srv",
+        "settings_loading_id": null,
+        "form": {
+            "revision": 1,
+            "form": {
+                "fields": [
+                    {"key":"user","label":"User","description":"","required":true,"control":{"type":"text","max_length":64}},
+                    {"key":"pass","label":"Password","description":"","required":true,"control":{"type":"secret","max_length":64}},
+                    {"key":"mode","label":"Mode","description":"","required":false,"control":{"type":"select","choices":[{"label":"A","value":"a"},{"label":"B","value":"b"}]}},
+                    {"key":"rem","label":"Remember","description":"","required":false,"control":{"type":"toggle"}}
+                ],
+                "actions": [
+                    {"key":"login","label":"Log in","fields":["user","pass","mode","rem"]},
+                    {"key":"logout","label":"Log out","fields":[],"destructive":"account"}
+                ],
+                "unsupported": []
+            },
+            "values": {"user":"alice","pass":"leaked-echo","mode":"a","rem":false},
+            "links": [{"url":"https://auth.example.test/go","label":"Sign in"}]
+        }
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    assert_eq!(p.input(Input::Settings), Request::OpenSettings { id: "srv".into(), page: None });
+    p.update(read(doc).unwrap());
+    // Secret echoed by a buggy plugin must not survive read()
+    let (lines, _) = p.lines(20);
+    let rendered = format!("{lines:?}");
+    assert!(!rendered.contains("leaked-echo"), "{rendered}");
+    // Focus password field and type secret
+    p.input(Input::Down);
+    for c in "s3cret!".chars() {
+        p.input(Input::Char(c));
+    }
+    let detail = p.reader_detail().unwrap_or_default();
+    assert!(!detail.contains("s3cret!"), "reader leaked secret: {detail}");
+    assert!(detail.contains("7 characters"), "{detail}");
+    // Cycle select and toggle
+    p.input(Input::Down);
+    p.input(Input::Right);
+    p.input(Input::Down);
+    p.input(Input::Space);
+    // Skip link, go to Log in action
+    p.input(Input::Down);
+    p.input(Input::Down);
+    let req = p.input(Input::Toggle);
+    assert_eq!(
+        req,
+        Request::SubmitSettings {
+            id: "srv".into(),
+            action: "login".into(),
+            fields: vec!["user".into(), "pass".into(), "mode".into(), "rem".into()],
+            revision: serde_json::json!(1),
+        }
+    );
+    let sent = p
+        .with_submission("login", &["user".into(), "pass".into(), "mode".into(), "rem".into()], &serde_json::json!(1), |_, json| {
+            let v: Value = serde_json::from_str(json).unwrap();
+            assert_eq!(v["submission"]["values"]["pass"], "s3cret!");
+            assert_eq!(v["submission"]["values"]["mode"], "b");
+            assert_eq!(v["submission"]["values"]["rem"], true);
+            true
+        })
+        .unwrap();
+    assert!(sent);
+    // After submit, secret buffer was wiped
+    let (lines_after, _) = p.lines(20);
+    assert!(lines_after.iter().any(|l| matches!(l, Line::Form(FormLine::Secret { dots: 0, .. }))));
+    // Destructive action asks confirmation
+    p.input(Input::Down);
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+    assert!(p.asking());
+    let q = drawn(&mut p, 80, 10);
+    assert!(q.head[0].contains("Confirm \"Log out\" for Srv?"));
 }

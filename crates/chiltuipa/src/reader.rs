@@ -381,6 +381,9 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
             if let (Key::Letter | Key::Other, Some(server)) = (reader.key, app.servers_page.as_ref().and_then(|page| page.current())) {
                 words.push(server.text.clone());
             }
+            if let (Key::Letter | Key::Other, Some(detail)) = (reader.key, app.plugins.as_ref().and_then(|page| page.reader_detail())) {
+                words.push(detail);
+            }
         }
         reader.waiting = false;
     }

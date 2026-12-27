@@ -1145,6 +1145,7 @@ dependencies = [
  "chilpa-i18n",
  "serde_json",
  "unicode-width",
+ "zeroize",
 ]
 
 [[package]]
@@ -1366,6 +1367,7 @@ dependencies = [
  "chilpa-plugins",
  "crossterm",
  "ratatui",
+ "unicode-width",
 ]
 
 [[package]]

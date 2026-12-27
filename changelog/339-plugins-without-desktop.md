@@ -1,0 +1,2 @@
+type: Added
+Plugins can now be installed, configured, signed into, and updated directly from `:plugins` without running the desktop Chilpa (#339): catalog browsing and `/` search, pre-install missing-package notices (`bubblewrap` and `chilpa-web-sign-in`), full permission review before running or granting expanded permissions on updates, settings forms with dot-masked and zeroized secrets, browser and SSH-friendly sign-in with quiet polling, local ZIP installation (`z`), custom repository management (`R`), and screen-reader announcements.

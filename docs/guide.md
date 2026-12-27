@@ -16,6 +16,7 @@ How it was checked: every command below was run in a fresh Fedora 45 container w
 8. [Choose the sound output](#choose-the-sound-output)
 9. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
 10. [Plugins](#plugins)
+    - [Plugins without the desktop Chilpa](#plugins-without-the-desktop-chilpa)
 11. [Music servers](#music-servers)
 12. [Keys](#keys)
 13. [The command line](#the-command-line)
@@ -204,17 +205,27 @@ A plugin adds a source (radio, podcasts, a streaming service) or a feature (an e
 
 **Where they come from:** the official catalog (<https://github.com/vicrodh/chilpa-plugins>) is built into desktop Chilpa; plugins by other authors are listed in Chilpa's [third-party list](https://github.com/vicrodh/chilpa/blob/main/docs/third-party-plugins.md). A plugin is a ZIP package.
 
-**What chiltuipa can do with plugins today:** use the ones that are installed and approved. An approved plugin's results show in a search, under "Sources". `:plugins` lists the installed ones, turns one on (after showing what it asks to be allowed to do) or off, and removes one. Not there yet: installing, updating, a plugin's own pages and settings ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
+**What chiltuipa can do with plugins today:** catalog, install, permissions, updates, local ZIP packages, external repositories, and a plugin's settings and sign-in forms work directly from `:plugins` without running desktop Chilpa ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)). Not there yet: a plugin's own browsing pages outside its settings form ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
 
 | Step | From chiltuipa | How |
 | --- | --- | --- |
-| Install | no | Desktop Chilpa: Settings, Plugins, Install; or Install from ZIP. See below for unpacking by hand |
-| Turn on, approve | yes | `:plugins`, `Enter`: it shows what the plugin asks to be allowed, `y` allows |
-| Sign in | no | Desktop Chilpa, in the plugin's own page |
-| Configure | no | Desktop Chilpa |
-| Update | no | Desktop Chilpa (Settings, Plugins) |
+| Install from catalog | yes | `:plugins`, `Tab` to Catalog (`/` searches), `i` installs, review and `y` approves permissions |
+| Turn on, approve | yes | `:plugins`, `Enter`: it shows full permissions, `y` allows |
+| Sign in | yes | `:plugins`, `s` on the plugin: type secrets/codes or open the sign-in link (SSH shows address and code to copy) |
+| Configure | yes | `:plugins`, `s`: text, secret, toggle, select, copy, actions, links, and integration settings |
+| Update | yes | `:plugins`, `Tab` to Updates, `c` checks, `U` installs updates (`Space` toggles automatic updates) |
+| Local ZIP / Repositories | yes | `:plugins`, `z` for a ZIP file; `R` to add (`a`), refresh (`r`) or remove (`u`) repositories |
 | Turn off, remove | yes | `:plugins`: `Enter` turns it off, `u` removes it after a second question |
 | Use | yes | Search with `/`; results are under "Sources" |
+
+### Plugins without the desktop Chilpa
+
+- **Browse and install:** Open `:plugins` and press `Tab` (or `Left` / `Right`) to switch between **Installed**, **Catalog**, and **Updates**. In Catalog, `/` narrows by name, author, category, or description; `i` installs the selected plugin. Chilpa verifies every package's SHA-256 checksum before installing.
+- **Missing system requirements:** Before you install a plugin that needs them, Catalog lists any missing host tools with their package names: `bubblewrap` when `/usr/bin/bwrap` or user namespaces are missing, and `chilpa-web-sign-in` when Chilpa's web sign-in helper is not installed.
+- **Full permissions and third-party warnings:** Turning on an installed plugin (`Enter`), finishing a new install, installing a compatible plugin, or applying an update that adds new capabilities shows every permission Chilpa lists. Held keys and keys queued before you scroll to the bottom are ignored.
+- **Settings and sign-in (`s`):** Opens the plugin's own form (`text`, `secret`, `number`, `path`, `toggle`, `select`, `copy`, `links`, `actions`, destructive confirmations, and `Tab` for Integration settings). Secret fields draw dots only, are excluded from screen-reader speech and typed-ahead bursts, and are wiped in memory immediately after submission.
+- **Browser and SSH sign-in:** Links open in `chilpa-web-sign-in` (if present) or your local browser when a display is present; the form refreshes quietly (`wait`) while waiting for sign-in to complete. Over SSH (`SSH_CONNECTION` or `SSH_TTY`), no local browser is started; the address and any device code appear on their own unwrapped, borderless lines to copy cleanly.
+- **Updates, ZIP packages, and custom repositories:** In Updates, `c` checks for updates, `U` applies them (re-prompting for permissions if an update asks for more access), and `Space` toggles automatic updates. Press `z` to install from a local ZIP file (shown with a trust warning) or `R` to manage extra repositories (`a` adds a URL, `r` refreshes, `u` removes). Tested against Chilpa's real facade with a mock HTTP catalog, a mock process-plugin test server, local ZIP archives, and simulated SSH; real online streaming accounts were not tested.
 
 The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; I had no desktop Chilpa in the container.
 

@@ -166,6 +166,10 @@ pub struct App {
     pub pictures_every: std::time::Duration,
     /// How long the hands rest before typing counts again after that. A test sets it.
     pub servers_rest: std::time::Duration,
+    /// How long the hands rest before typing counts again on the plugins page.
+    pub plugins_rest: std::time::Duration,
+    /// Optional hook to open a sign-in URL in a browser without spawning a desktop process in tests.
+    pub open_url: Option<UrlOpener>,
     /// Which server or choice each line of that page belongs to, as it was drawn last; for the mouse.
     pub(crate) servers_lines: Vec<Option<usize>>,
     pub now: Playing,
@@ -270,6 +274,10 @@ pub struct App {
     plugins_seen: Option<u64>,
     /// The same of its document about updates.
     plugins_updates: Option<u64>,
+    /// When the last typed-ahead key arrived while the plugin centre was busy.
+    plugins_ahead: Option<Instant>,
+    /// Last time a background settings `wait` refresh was sent.
+    plugins_wait_poll: Option<Instant>,
     scan_seen: u64,
     /// The folder `:add` is reading, until the scan ends and the bar says so.
     reading: Option<std::path::PathBuf>,
@@ -278,6 +286,9 @@ pub struct App {
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
 }
+
+/// Optional hook for opening a sign-in URL without spawning a local browser process.
+pub type UrlOpener = Box<dyn FnMut(&str) -> Result<(), String>>;
 
 fn route(screen: Screen, id: i64, key: &str) -> Route {
     Route { screen, id, key: key.to_string() }
@@ -359,6 +370,8 @@ impl App {
             source_seen: (0, 0),
             source_polled: Instant::now(),
             servers_rest: servers::REST,
+            plugins_rest: servers::REST,
+            open_url: None,
             servers_lines: Vec::new(),
             now: Playing::default(),
             verdict: Verdict::default(),
@@ -419,7 +432,10 @@ impl App {
             gone_said: String::new(),
             outputs_asked: None,
             plugins: None,
-            plugins_seen: None, plugins_updates: None,
+            plugins_seen: None,
+            plugins_updates: None,
+            plugins_ahead: None,
+            plugins_wait_poll: None,
             scan_seen: u64::MAX,
             reading: None,
             opening: Default::default(),
