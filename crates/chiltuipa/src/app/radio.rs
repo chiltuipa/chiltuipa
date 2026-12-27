@@ -3,57 +3,18 @@
 //! resolves and plays a station (`http`, `https`, `.m3u`, `.pls`), `Space` stops and starts it,
 //! and next/previous switch between saved stations.
 //!
-//! Invariants: playback always goes through `app/start.rs::start_radio`; all addresses are checked
+//! Invariants: the station itself is in `station.rs`, which the player uses too; all addresses are checked
 //! and never logged with credentials; network work runs on a background thread and never blocks the
 //! UI; directory search runs only when the listener explicitly submits a query.
 
 use super::App;
-use crate::radio::{self, DirectoryQuery, RadioError, Reconnect, Resolved, Station, MAX_RETRIES, MAX_TEXT};
+use crate::radio::{self, DirectoryQuery, RadioError, Station, MAX_TEXT};
+pub(super) use crate::station::RadioState;
+use crate::station::Order;
 use chilpa_open::plain;
+use chilpa_remote::Cmd;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::time::Instant;
-
-enum Job {
-    Resolved { gen: u64, request_url: String, result: Result<Resolved, RadioError> },
-    Searched { result: Result<Vec<Station>, RadioError> },
-}
-
-/// Active radio playback tracked by the window (and mirrored over a background player).
-pub(super) struct ActiveRadio {
-    pub(super) station: Station,
-    pub(super) playing_url: String,
-    pub(super) stopped: bool,
-    pub(super) was_playing: bool,
-    pub(super) reconnect: Reconnect,
-    pub(super) last_error: String,
-    /// True once `playing_url` is the resolved stream, not the playlist address.
-    pub(super) resolved: bool,
-    /// Path of whatever played before this station started, until playback leaves it.
-    pub(super) previous_path: String,
-    /// Address handed to the player: the stream itself, or the loopback relay.
-    pub(super) wire_url: String,
-    /// When `start_radio` last asked the player to open the stream.
-    pub(super) connect_started: Option<Instant>,
-}
-
-/// Background work and active playback state kept on `App`.
-pub struct RadioState {
-    tell: Sender<Job>,
-    told: Receiver<Job>,
-    pub(super) active: Option<ActiveRadio>,
-    resolving: bool,
-    resolve_gen: u64,
-    /// Loopback relay for a public stream while this window plays it.
-    pub(super) relay: Option<radio::PlayRelay>,
-}
-
-impl Default for RadioState {
-    fn default() -> Self {
-        let (tell, told) = channel();
-        RadioState { tell, told, active: None, resolving: false, resolve_gen: 0, relay: None }
-    }
-}
+use std::sync::mpsc::{channel, Receiver};
 
 /// Which mode the `:radio` overlay page is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +29,8 @@ pub enum RadioMode {
 
 /// State of the `:radio` overlay page.
 pub struct RadioPage {
+    /// The directory search that is on its way.
+    searching: Option<Receiver<Result<Vec<Station>, RadioError>>>,
     pub mode: RadioMode,
     pub cursor: usize,
     pub top: usize,
@@ -76,7 +39,7 @@ pub struct RadioPage {
 
 impl Default for RadioPage {
     fn default() -> Self {
-        RadioPage { mode: RadioMode::List, cursor: 0, top: 0, notice: String::new() }
+        RadioPage { searching: None, mode: RadioMode::List, cursor: 0, top: 0, notice: String::new() }
     }
 }
 
@@ -173,7 +136,7 @@ fn paste_bounded(field: &mut String, at: &mut usize, cleaned: &str, max_bytes: u
     *at = pos + piece.len();
 }
 
-fn search_form_notice() -> String {
+pub(crate) fn search_form_notice() -> String {
     chilpa_i18n::t_args(" Search asks Radio Browser ({}) only when you press Enter.", &[&radio::directory_host()])
         .trim_start()
         .to_string()
@@ -210,79 +173,58 @@ impl App {
         self.radio_play_address(trimmed, None)
     }
 
-    /// Validates `raw`, then resolves and plays it on a background thread.
+    /// Validates `raw`, then resolves and plays it on a background thread, here or in the player.
     pub fn radio_play_address(&mut self, raw: &str, name: Option<String>) -> Result<(), String> {
         let url = radio::check_station_url(raw).map_err(|e| e.to_string())?;
         let hint = name.unwrap_or_default();
-        let saved_index = self.stations.items.iter().position(|s| s.url == url);
-        let station = saved_index
-            .map(|i| self.stations.items[i].clone())
+        let station = self
+            .stations
+            .items
+            .iter()
+            .find(|s| s.url == url)
+            .cloned()
             .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url: url.clone(), country: String::new(), genre: String::new() });
+        self.notice = chilpa_i18n::t("Connecting to radio station.");
+        if self.is_remote() {
+            self.tell(vec![Cmd::Station { url, name: station.name }]);
+            return Ok(());
+        }
         let previous_path = self.now.path.clone();
         if self.radio.active.is_some() || self.now.live {
             self.now.title.clear();
             self.now.artist.clear();
         }
-        self.radio.active = Some(ActiveRadio {
-            station,
-            playing_url: url.clone(),
-            stopped: false,
-            was_playing: false,
-            reconnect: Reconnect::default(),
-            last_error: String::new(),
-            resolved: false,
-            previous_path,
-            wire_url: String::new(),
-            connect_started: None,
-        });
-        self.spawn_resolve(url, hint);
-        self.notice = chilpa_i18n::t("Connecting to radio station.");
+        self.radio.play(station, previous_path);
         Ok(())
-    }
-
-    fn spawn_resolve(&mut self, url: String, hint: String) {
-        self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
-        let gen = self.radio.resolve_gen;
-        self.radio.resolving = true;
-        let tell = self.radio.tell.clone();
-        let _ = std::thread::Builder::new().name("chiltuipa-radio".into()).spawn(move || {
-            let result = radio::resolve_address(&url, &hint);
-            let _ = tell.send(Job::Resolved { gen, request_url: url, result });
-        });
     }
 
     /// Plays the saved station at `index`.
     pub fn radio_play_saved(&mut self, index: usize) {
         let Some(station) = self.stations.items.get(index).cloned() else { return };
-        let url = station.url.clone();
-        let name = station.name.clone();
-        let _ = self.radio_play_address(&url, Some(name));
+        let _ = self.radio_play_address(&station.url, Some(station.name));
     }
 
     /// Clears active radio state when normal library/playlist playback starts.
     pub(super) fn radio_clear(&mut self) {
-        self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
-        self.radio.active = None;
-        self.radio.resolving = false;
-        self.radio.relay = None;
+        self.radio.clear();
     }
 
-    /// Takes the active relay and station identity to hand over on `:detach`.
-    pub fn take_detached_radio(&mut self) -> (Option<radio::PlayRelay>, Option<String>, Option<String>) {
-        let relay = self.radio.relay.take();
-        let url = self.radio.active.as_ref().map(|a| a.playing_url.clone());
-        let name = self.radio.active.as_ref().map(|a| a.station.display_name());
-        (relay, url, name)
+    /// Hands the station, with its relay, to the player on `:detach`.
+    pub fn take_detached_radio(&mut self) -> RadioState {
+        std::mem::take(&mut self.radio)
     }
 
-    /// Whether a radio station is currently selected as the active playback source.
+    /// Whether this window's own playback has a radio station as its source.
     pub fn radio_active(&self) -> bool {
         self.radio.active.is_some()
     }
 
-    /// URL of the currently active station, if any (for marking it in the saved list).
+    /// The address of the built-in station that is the source, here or in the player.
     pub(crate) fn radio_active_url(&self) -> Option<String> {
-        self.radio.active.as_ref().map(|a| a.station.url.clone())
+        self.radio
+            .url()
+            .map(str::to_owned)
+            .or_else(|| self.remote_sound().map(|s| s.station.to_string()).filter(|url| !url.is_empty()))
     }
 
     /// Station name, announced song (empty if none yet), and whether it is playing.
@@ -294,7 +236,7 @@ impl App {
 
     /// Handles `Space` (stop/start) while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_toggle(&mut self) -> bool {
-        let Some(active) = &mut self.radio.active else {
+        if self.radio.active.is_none() {
             if self.is_remote() && self.now.live {
                 if self.now.playing {
                     let name = self.now.title.clone();
@@ -305,68 +247,54 @@ impl App {
                         chilpa_i18n::t_args("Stopped {}.", &[&name])
                     };
                 } else {
-                    self.tell(vec![chilpa_remote::Cmd::Play]);
-                    self.notice = chilpa_i18n::t("Connecting to radio station.");
+                    // The player knows whether it is still connecting (then this stops) or stopped.
+                    self.tell(vec![Cmd::Toggle]);
                 }
                 return true;
             }
             return false;
-        };
-        if self.now.playing && !active.stopped {
-            let name = active.station.display_name();
-            active.stopped = true;
-            active.reconnect.on_user_stop();
-            self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
-            self.radio.resolving = false;
-            self.radio.relay = None;
-            self.stop_playing();
-            self.notice = chilpa_i18n::t_args("Stopped {}.", &[&name]);
-        } else if self.radio.resolving {
-            active.stopped = true;
-            active.reconnect.on_user_stop();
-            self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
-            self.radio.resolving = false;
-            self.radio.relay = None;
-            self.notice = chilpa_i18n::t("Stopped connecting to radio station.");
-        } else {
-            let url = active.station.url.clone();
-            let name = active.station.display_name();
-            active.stopped = false;
-            active.was_playing = false;
-            active.last_error.clear();
-            active.reconnect.reset();
-            active.resolved = false;
-            self.spawn_resolve(url, name.clone());
-            self.notice = chilpa_i18n::t_args("Connecting to {}.", &[&name]);
         }
+        let (order, said) = self.radio.toggle(self.now.playing);
+        self.radio_order(order);
+        self.notice = said;
         true
     }
 
-    /// Handles `next` / `previous` while a radio station is active. Returns `true` if handled.
-    pub(super) fn radio_step(&mut self, dir: isize) -> bool {
-        let Some(active_url) = self.radio.active.as_ref().map(|a| a.station.url.clone()) else {
-            return false;
-        };
-        let len = self.stations.items.len();
-        if len == 0 {
-            self.notice = chilpa_i18n::t("No saved stations to switch to.");
-            return true;
+    fn radio_order(&mut self, order: Option<Order>) {
+        match order {
+            Some(Order::Open(wire)) => self.play_radio_url(&wire),
+            Some(Order::Stop) => self.stop_playing(),
+            None => {}
         }
-        let current = self.stations.items.iter().position(|s| s.url == active_url);
-        let next = match current {
-            Some(i) => (i as isize + dir).rem_euclid(len as isize) as usize,
-            None => if dir >= 0 { 0 } else { len - 1 },
-        };
-        self.radio_play_saved(next);
+    }
+
+    /// Handles `next` / `previous` while this window's own station is active. A window of a player
+    /// sends its usual command: the player steps.
+    pub(super) fn radio_step(&mut self, dir: isize) -> bool {
+        if self.radio.active.is_none() {
+            return false;
+        }
+        match self.radio.neighbour(&self.stations, dir) {
+            Some(station) => {
+                let _ = self.radio_play_address(&station.url, Some(station.name));
+            }
+            None => self.notice = chilpa_i18n::t("No saved stations to switch to."),
+        }
         true
     }
 
     /// Saves the currently active radio station to `stations.json`.
     pub fn radio_add_current(&mut self) -> Result<String, String> {
-        let Some(active) = &self.radio.active else {
-            return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press A to add one."));
+        let station = match (&self.radio.active, self.radio_active_url()) {
+            (Some(active), _) => active.station.clone(),
+            (None, Some(url)) => self.stations.items.iter().find(|s| s.url == url).cloned().unwrap_or_else(|| Station {
+                name: plain(&self.remote_sound().map(|s| s.station_name.to_string()).unwrap_or_default(), MAX_TEXT),
+                url,
+                country: String::new(),
+                genre: String::new(),
+            }),
+            (None, None) => return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press A to add one.")),
         };
-        let station = active.station.clone();
         let name = station.display_name();
         let added = self.stations.add(station).map_err(|e| e.to_string())?;
         crate::radio::save_stations(&self.stations).map_err(|e| e.to_string())?;
@@ -390,192 +318,57 @@ impl App {
             page.mode = RadioMode::SearchResults { query: query.clone(), rows: Vec::new(), cursor: 0, top: 0, busy: true };
             page.notice = chilpa_i18n::t_args("Asking {} for stations.", &[&host]);
         }
-        let tell = self.radio.tell.clone();
+        let (tell, told) = channel();
+        if let Some(page) = &mut self.radio_page {
+            page.searching = Some(told);
+        }
         let _ = std::thread::Builder::new().name("chiltuipa-radio-search".into()).spawn(move || {
-            let result = radio::search_directory(&query);
-            let _ = tell.send(Job::Searched { result });
+            let _ = tell.send(radio::search_directory(&query));
         });
     }
 
-    /// Collects background resolve/search results and runs reconnect backoff.
-    pub(super) fn radio_tick(&mut self) -> bool {
-        let mut changed = false;
-        while let Ok(job) = self.radio.told.try_recv() {
-            changed = true;
-            match job {
-                Job::Resolved { gen, request_url, result } => {
-                    if gen != self.radio.resolve_gen || !self.radio.resolving {
-                        continue;
-                    }
-                    self.radio.resolving = false;
-                    let still_same = self.radio.active.as_ref().is_some_and(|a| !a.stopped && (a.station.url == request_url || a.playing_url == request_url));
-                    if !still_same {
-                        continue;
-                    }
-                    match result {
-                        Ok(resolved) => {
-                            let (url, name) = (resolved.url.clone(), resolved.name.clone());
-                            if let Some(active) = &mut self.radio.active {
-                                active.playing_url = url.clone();
-                                if active.station.name.is_empty() {
-                                    active.station.name = name.clone();
-                                }
-                                active.stopped = false;
-                                active.last_error.clear();
-                                active.resolved = true;
-                            }
-                            self.start_radio(&url);
-                            self.notice = chilpa_i18n::t_args("Playing radio: {}.", &[&name]);
-                        }
-                        Err(err) => {
-                            let now = Instant::now();
-                            let mut stop_after_err = false;
-                            if let Some(active) = &mut self.radio.active {
-                                if active.reconnect.attempts > 0 && err.is_retryable() {
-                                    if let Some(attempt) = active.reconnect.on_drop(now) {
-                                        active.last_error = err.to_string();
-                                        self.notice = chilpa_i18n::t_args(
-                                            "Connection lost; trying again ({} of {}).",
-                                            &[&attempt.to_string(), &MAX_RETRIES.to_string()],
-                                        );
-                                    } else {
-                                        active.stopped = true;
-                                        let name = active.station.display_name();
-                                        let msg = chilpa_i18n::t_args(
-                                            "Could not reconnect to {} after {} tries.",
-                                            &[&name, &MAX_RETRIES.to_string()],
-                                        );
-                                        active.last_error = msg.clone();
-                                        self.notice = msg;
-                                        stop_after_err = true;
-                                    }
-                                } else {
-                                    let msg = err.to_string();
-                                    active.stopped = true;
-                                    active.last_error = msg.clone();
-                                    self.notice = msg;
-                                }
-                            }
-                            if stop_after_err {
-                                self.stop_playing();
-                            }
-                        }
-                    }
-                }
-                Job::Searched { result } => {
-                    let Some(page) = &mut self.radio_page else { continue };
-                    let RadioMode::SearchResults { rows, cursor, top, busy, .. } = &mut page.mode else { continue };
-                    *busy = false;
-                    match result {
-                        Ok(found) => {
-                            *rows = found;
-                            *cursor = 0;
-                            *top = 0;
-                            page.notice = if rows.is_empty() {
-                                chilpa_i18n::t("No stations matched that search.")
-                            } else {
-                                chilpa_i18n::t_args("Found {} stations.", &[&rows.len().to_string()])
-                            };
-                        }
-                        Err(err) => {
-                            rows.clear();
-                            page.notice = err.to_string();
-                        }
-                    }
-                }
-            }
-        }
-        // If another track started externally (queue advance, media key, another client), release radio state.
-        // Keep radio while playback is still on the track that was playing when the station started.
-        if !self.radio.resolving && !self.now.path.is_empty() && !self.now.path.starts_with("player:") {
-            let keep = self.radio.active.as_ref().is_some_and(|a| radio_path_kept(a, &self.now.path));
-            if self.radio.active.is_some() && !keep {
-                self.radio.active = None;
-                return changed;
-            }
-            if keep {
-                if let Some(active) = &mut self.radio.active {
-                    if self.now.path == active.playing_url || self.now.path == active.station.url {
-                        active.previous_path.clear();
-                    }
-                }
-            }
-        }
-        // Check active stream for unexpected drops and schedule reconnects (transient errors only).
-        let mut stop_after = false;
-        let retry = {
-            let Some(active) = &mut self.radio.active else { return changed };
-            if self.now.playing {
-                active.was_playing = true;
-                active.connect_started = None;
-                active.reconnect.attempts = 0;
-                active.reconnect.next_at = None;
-                active.reconnect.exhausted = false;
-                None
-            } else if !active.stopped && !self.radio.resolving {
-                let connecting = active.connect_started.is_some_and(|at| at.elapsed() < radio::PROBE_TIMEOUT) && self.now.error.is_empty();
-                if connecting {
-                    None
-                } else if !self.now.error.is_empty() || active.was_playing || active.connect_started.is_some() || active.reconnect.next_at.is_some() {
-                    if !self.now.error.is_empty() && !radio::classify_error(&self.now.error).is_retryable() {
-                        active.stopped = true;
-                        let msg = radio::classify_error(&self.now.error).to_string();
-                        active.last_error = msg.clone();
-                        self.notice = msg;
-                        changed = true;
-                        None
-                    } else {
-                        let now = Instant::now();
-                        if let Some(attempt) = active.reconnect.on_drop(now) {
-                            active.connect_started = None;
-                            self.notice = chilpa_i18n::t_args("Connection lost; trying again ({} of {}).", &[&attempt.to_string(), &MAX_RETRIES.to_string()]);
-                            changed = true;
-                            None
-                        } else if active.reconnect.take_due(now) {
-                            Some((active.station.url.clone(), active.station.display_name()))
-                        } else if active.reconnect.exhausted {
-                            active.stopped = true;
-                            let name = active.station.display_name();
-                            let msg = chilpa_i18n::t_args("Could not reconnect to {} after {} tries.", &[&name, &MAX_RETRIES.to_string()]);
-                            active.last_error = msg.clone();
-                            self.notice = msg;
-                            stop_after = true;
-                            changed = true;
-                            None
-                        } else {
-                            None
-                        }
-                    }
+    fn radio_searched(&mut self) -> bool {
+        let Some(page) = &mut self.radio_page else { return false };
+        let Some(result) = page.searching.as_ref().and_then(|told| told.try_recv().ok()) else { return false };
+        page.searching = None;
+        let RadioMode::SearchResults { rows, cursor, top, busy, .. } = &mut page.mode else { return true };
+        *busy = false;
+        match result {
+            Ok(found) => {
+                *rows = found;
+                *cursor = 0;
+                *top = 0;
+                page.notice = if rows.is_empty() {
+                    chilpa_i18n::t("No stations matched that search.")
                 } else {
-                    None
-                }
-            } else {
-                None
+                    chilpa_i18n::t_args("Found {} stations.", &[&rows.len().to_string()])
+                };
             }
-        };
-        if stop_after {
-            self.stop_playing();
-        }
-        if let Some((url, name)) = retry {
-            if let Some(active) = &mut self.radio.active {
-                active.resolved = false;
-                active.was_playing = false;
+            Err(err) => {
+                rows.clear();
+                page.notice = err.to_string();
             }
-            self.spawn_resolve(url, name.clone());
-            self.notice = chilpa_i18n::t_args("Reconnecting to {}.", &[&name]);
-            changed = true;
         }
-        changed
+        true
+    }
+
+    /// Collects search results and, for a window that plays by itself, looks after its station.
+    pub(super) fn radio_tick(&mut self) -> bool {
+        let searched = self.radio_searched();
+        let turn = self.radio.tick(self.now.playing, &self.now.error, &self.now.path);
+        self.radio_order(turn.order);
+        if let Some(said) = turn.said {
+            self.notice = said;
+        }
+        searched || turn.changed
     }
 
     /// Adjusts `Playing` for the player bar when a radio station is active.
     pub(super) fn radio_overlay(&mut self, shown: &mut super::Playing) {
-        if !self.radio.resolving && !shown.path.is_empty() && !shown.path.starts_with("player:") {
-            let keep = self.radio.active.as_ref().is_some_and(|a| radio_path_kept(a, &shown.path));
-            if self.radio.active.is_some() && !keep {
-                self.radio.active = None;
-                return;
-            }
+        self.radio.follow(&shown.path);
+        // Until the station's stream is what plays, the title is still the one of what played before.
+        if self.radio.active.is_some() && !shown.path.is_empty() && !self.radio.on_stream(&shown.path) {
+            shown.title.clear();
         }
         let Some(active) = &self.radio.active else { return };
         shown.live = true;
@@ -923,14 +716,6 @@ impl App {
     }
 }
 
-fn radio_path_kept(active: &ActiveRadio, path: &str) -> bool {
-    path == active.playing_url
-        || path == active.station.url
-        || (!active.wire_url.is_empty() && path == active.wire_url)
-        || (!active.previous_path.is_empty() && path == active.previous_path)
-        || (active.resolved && radio::needs_play_relay(&active.playing_url) && path.starts_with("http://127.0.0.1:"))
-}
-
 fn parse_search_words(words: &str) -> DirectoryQuery {
     let mut query = DirectoryQuery::default();
     let mut name_parts = Vec::new();
@@ -950,7 +735,9 @@ fn parse_search_words(words: &str) -> DirectoryQuery {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use crate::radio::{Reconnect, Resolved};
+    use crate::station::ActiveRadio;
+    use std::time::{Duration, Instant};
 
     fn test_app() -> App {
         let api = crate::services::capture_facade();
@@ -977,6 +764,7 @@ mod tests {
             reconnect: Reconnect::default(),
             last_error: String::new(),
             resolved: true,
+            private: false,
             previous_path: String::new(),
             wire_url: url.clone(),
             connect_started: None,
@@ -990,8 +778,7 @@ mod tests {
         app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
         app.radio_tick();
         assert!(app.radio.resolving);
-        let gen1 = app.radio.resolve_gen;
-        app.radio.tell.send(Job::Resolved { gen: gen1, request_url: url.clone(), result: Err(RadioError::NoNetwork) }).unwrap();
+        app.radio.answer(&url, 0, Err(RadioError::NoNetwork));
         app.radio_tick();
         assert!(app.notice.contains("2 of 3"), "{}", app.notice);
         assert!(!app.radio.active.as_ref().unwrap().stopped);
@@ -999,12 +786,7 @@ mod tests {
         // Retry 2 due -> resolves Ok -> start_radio sets connect_started -> times out with empty error -> schedules retry 3 of 3.
         app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
         app.radio_tick();
-        let gen2 = app.radio.resolve_gen;
-        app.radio.tell.send(Job::Resolved {
-            gen: gen2,
-            request_url: url.clone(),
-            result: Ok(Resolved { url: url.clone(), name: "Retry FM".into(), content_type: "audio/mpeg".into() }),
-        }).unwrap();
+        app.radio.answer(&url, 0, Ok(Resolved { url: url.clone(), name: "Retry FM".into(), content_type: "audio/mpeg".into(), private: false }));
         app.radio_tick();
         // The case under test: the connect times out with no error from the player.
         let active = app.radio.active.as_mut().unwrap();
@@ -1023,8 +805,7 @@ mod tests {
         // Retry 3 due -> resolves Err(NoNetwork) -> exhausts and stops!
         app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
         app.radio_tick();
-        let gen3 = app.radio.resolve_gen;
-        app.radio.tell.send(Job::Resolved { gen: gen3, request_url: url.clone(), result: Err(RadioError::NoNetwork) }).unwrap();
+        app.radio.answer(&url, 0, Err(RadioError::NoNetwork));
         app.radio_tick();
         assert!(app.notice.contains("after 3 tries"), "{}", app.notice);
         assert!(app.radio.active.as_ref().unwrap().stopped);
@@ -1034,27 +815,16 @@ mod tests {
     fn stale_resolve_reply_does_not_clear_newer_station_resolving() {
         let mut app = test_app();
         app.radio_play_address("https://one.example/live", Some("One".into())).unwrap();
-        let gen_a = app.radio.resolve_gen;
         app.radio_play_address("https://two.example/live", Some("Two".into())).unwrap();
-        let gen_b = app.radio.resolve_gen;
-        assert_ne!(gen_a, gen_b);
 
         // Stale reply for A arrives first: must not clear resolving or start A.
-        app.radio.tell.send(Job::Resolved {
-            gen: gen_a,
-            request_url: "https://one.example/live".into(),
-            result: Ok(Resolved { url: "https://one.example/live".into(), name: "One".into(), content_type: "audio/mpeg".into() }),
-        }).unwrap();
+        app.radio.answer("https://one.example/live", 1, Ok(Resolved { url: "https://one.example/live".into(), name: "One".into(), content_type: "audio/mpeg".into(), private: false }));
         app.radio_tick();
         assert!(app.radio.resolving, "stale reply cleared resolving for B");
         assert_eq!(app.radio.active.as_ref().unwrap().station.url, "https://two.example/live");
 
         // B's reply arrives and is accepted.
-        app.radio.tell.send(Job::Resolved {
-            gen: gen_b,
-            request_url: "https://two.example/live".into(),
-            result: Ok(Resolved { url: "https://two.example/live".into(), name: "Two".into(), content_type: "audio/mpeg".into() }),
-        }).unwrap();
+        app.radio.answer("https://two.example/live", 0, Ok(Resolved { url: "https://two.example/live".into(), name: "Two".into(), content_type: "audio/mpeg".into(), private: false }));
         app.radio_tick();
         assert!(!app.radio.resolving);
         assert!(app.radio.active.as_ref().unwrap().resolved, "B's reply was dropped");
@@ -1065,13 +835,13 @@ mod tests {
         let mut app = test_app();
         // A public address: nothing is asked of it until a client asks the relay.
         let url = "https://radio.example/live".to_string();
-        let relay = radio::PlayRelay::start(&url, &url).unwrap();
+        let relay = radio::PlayRelay::start(&url, &url, false).unwrap();
         let addr = relay.local_url().strip_prefix("http://").unwrap().split('/').next().unwrap().to_string();
         app.radio.relay = Some(relay);
-        let (relay, _, _) = app.take_detached_radio();
+        let handed = app.take_detached_radio();
         drop(app);
         assert!(std::net::TcpStream::connect(&addr).is_ok(), "the relay closed with the window");
-        drop(relay);
+        drop(handed);
     }
 
     #[test]

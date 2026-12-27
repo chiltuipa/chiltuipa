@@ -274,7 +274,7 @@ pub fn go_on(
     ready: Ready,
     api: Chilpa,
     media: Option<Media>,
-    radio: (Option<crate::radio::PlayRelay>, Option<String>, Option<String>),
+    radio: crate::station::RadioState,
     front: super::front::Front,
     stopped: &AtomicBool,
 ) -> ! {
@@ -288,8 +288,7 @@ pub fn go_on(
     config.quiet = quiet();
     config.library = super::library_version();
     watch_login(&mut config);
-    let (relay, radio_url, radio_name) = radio;
-    let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api).with_radio(relay, radio_url, radio_name), media), config);
+    let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media), config);
     // "The music plays on" is said only once the host runs. If it did not start, the terminal is still the
     // user's: the facade went with the closure (its Drop wrote the queue), and the words say so.
     let host = release_when_started(host, || front.release(&line)).unwrap_or_else(|why| {

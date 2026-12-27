@@ -29,12 +29,10 @@ impl Playback {
 }
 
 impl App {
-    /// Plays a validated radio stream address (locally or via the background player).
-    /// Own playback of a public stream is given the loopback relay URL; the player is given
-    /// the hop-checked stream address and opens its own relay. The full query still goes on the wire.
+    /// Plays a station's loopback relay with this window's own facade. A window of a player never
+    /// comes here: the player resolves and plays its stations itself.
     pub fn play_radio_url(&mut self, url: &str) {
         if self.is_remote() {
-            self.remote_play(&[url.to_string()], 0);
             return;
         }
         let (device, exact) = self.api.chosen_output();

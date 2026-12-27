@@ -124,6 +124,14 @@ pub struct Sound {
     /// True when the active playback is an unbounded live stream (radio).
     #[serde(default, skip_serializing_if = "is_false")]
     pub live: bool,
+    /// The address of the built-in radio station that is the source; empty when none is.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub station: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub station_name: String,
+    /// The last line the station said (connecting, joining again, given up).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub station_said: String,
 }
 
 /// Most minutes a sleep timer may be set to (a day).
@@ -247,6 +255,9 @@ pub enum Cmd {
     /// `play` (the first row starts, the rest follow it), `queue`, `next` or `later`; at most [`MAX_FOUND`] rows. The player takes
     /// each into its own catalogue and plays it as it would a hit of its own search. A player of 1.0 answers `unsupported`.
     Found { act: String, rows: Vec<FoundCard> },
+    /// Play a built-in radio station. The player resolves the address, keeps the station as the source, steps through
+    /// the saved list on next and previous and joins again after a break.
+    Station { url: String, name: String },
     /// A command of a newer minor version: answered with `unsupported`.
     #[serde(other)]
     Unknown,

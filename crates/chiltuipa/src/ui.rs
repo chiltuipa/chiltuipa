@@ -526,7 +526,7 @@ fn bar_columns(app: &App, width: usize) -> (usize, usize) {
 
 fn progress(app: &App, look: &Look, width: usize) -> Line<'static> {
     if app.now.live {
-        return Line::styled("Live", look.accent);
+        return Line::styled(chilpa_i18n::t("Live"), look.accent);
     }
     if app.reader.on {
         return Line::raw(format!("{} / {}", clock((app.reader.seconds * 1000.0) as u64), clock((app.now.total * 1000.0) as u64)));

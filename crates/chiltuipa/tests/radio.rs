@@ -298,29 +298,192 @@ fn space_stops_and_starts_next_prev_switch_stations_and_external_track_clears_ra
     assert!(!app.radio_active(), "tick() should clear radio when a library track plays");
 }
 
+/// Ticks the engine until what it shows passes `done`.
+fn until(engine: &mut chiltuipa::player::FacadeEngine, what: &str, done: impl Fn(&chilpa_remote::observe::Observed) -> bool) {
+    use chilpa_tui_player::Engine;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        engine.tick();
+        let seen = engine.observe();
+        if done(&seen) {
+            return;
+        }
+        assert!(std::time::Instant::now() < end, "{what}: {:?}", seen.sound);
+        thread::sleep(std::time::Duration::from_millis(30));
+    }
+}
+
+/// Mono 16-bit silence of `seconds` seconds at 8 kHz.
+fn silence(seconds: u32) -> Vec<u8> {
+    let data = seconds * 16_000;
+    let mut wav = Vec::new();
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    for part in [16u32.to_le_bytes().to_vec(), 1u16.to_le_bytes().to_vec(), 1u16.to_le_bytes().to_vec(), 8_000u32.to_le_bytes().to_vec(), 16_000u32.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), 16u16.to_le_bytes().to_vec()] {
+        wav.extend(part);
+    }
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    wav.resize(wav.len() + data as usize, 0);
+    wav
+}
+
+/// A station server that counts how often it is asked; its stream ends after `seconds`.
+fn station_server(seconds: u32) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let reply = http_reply("200 OK", "audio/wav", "", &silence(seconds));
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let reply = reply.clone();
+            thread::spawn(move || {
+                let _ = stream.write_all(&reply);
+            });
+        }
+    });
+    (format!("http://127.0.0.1:{port}/live.wav"), asked)
+}
+
 #[test]
-fn facade_engine_accepts_http_radio_url_for_background_player() {
+fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
+    use chilpa_tui_player::{Engine, EngineError, PlayerCmd};
     let _turn = turn();
+    let (one, asked) = station_server(1);
+    let (two, _) = station_server(1);
+    let mut saved = radio::Stations::default();
+    saved.add(Station::new("One", &one, "", "").unwrap()).unwrap();
+    saved.add(Station::new("Two", &two, "", "").unwrap()).unwrap();
+    radio::save_stations(&saved).unwrap();
     let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
     let mut engine = chiltuipa::player::FacadeEngine::new(api);
-    let url = "http://127.0.0.1:9/stream.mp3";
-    use chilpa_tui_player::{Engine, EngineError, QueueCmd};
-    let track = engine.intern(url).expect("http URL should be interned");
-    engine.queue(QueueCmd::PlayTracks { tracks: vec![track], start: 0 }).expect("PlayTracks should route URL to play_url");
-    let obs = engine.observe();
-    assert_eq!(obs.queue.len(), 1);
-    assert!(obs.sound.live, "radio stream must set sound.live");
-    assert_eq!(engine.text(track).unwrap().title, "stream.mp3");
 
-    // Refused Chilpa service URL must return EngineError::Failed rather than a dummy relay URL.
-    let bad = engine.intern("https://api.chilpa.app/stream.mp3").unwrap();
-    assert_eq!(engine.queue(QueueCmd::PlayTracks { tracks: vec![bad], start: 0 }), Err(EngineError::Failed));
+    engine.player(PlayerCmd::Station { url: one.clone(), name: String::new() }).unwrap();
+    assert_eq!(engine.observe().sound.station_name.as_ref(), "One", "the name of the saved list");
+    until(&mut engine, "joined again after the stream ended", |seen| {
+        seen.sound.station_said.contains("trying again") || seen.sound.station_said.contains("Reconnecting")
+    });
+    until(&mut engine, "the station is asked again", |_| asked.load(std::sync::atomic::Ordering::SeqCst) >= 3);
 
-    // Clear clears live radio state.
-    engine.queue(QueueCmd::Clear).unwrap();
-    let obs_cleared = engine.observe();
-    assert!(!obs_cleared.sound.live);
+    engine.player(PlayerCmd::Next).unwrap();
+    assert_eq!(*engine.observe().sound.station, *two);
+    engine.player(PlayerCmd::Previous).unwrap();
+    assert_eq!(*engine.observe().sound.station, *one);
+    engine.player(PlayerCmd::Stop).unwrap();
+    // A request that was on its way when the stop came still arrives.
+    thread::sleep(std::time::Duration::from_secs(1));
+    let after = asked.load(std::sync::atomic::Ordering::SeqCst);
+    for _ in 0..20 {
+        engine.tick();
+        thread::sleep(std::time::Duration::from_millis(150));
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), after, "a stop ends the joining again");
+    assert!(engine.observe().sound.live, "the station stays the source");
+
+    // Chilpa's own services are never a station.
+    let bad = PlayerCmd::Station { url: "https://api.chilpa.app/stream.mp3".into(), name: String::new() };
+    assert_eq!(engine.player(bad), Err(EngineError::Failed));
+}
+
+#[test]
+fn a_window_that_attaches_shows_the_players_station_and_next_save_and_mark_work() {
+    use chilpa_remote::unix::{Listener, Policy, SocketPaths};
+    use chilpa_tui_player::{Config, Engine, Host, PlayerCmd};
+    use std::os::unix::fs::PermissionsExt;
+    struct TestLock;
+    impl chilpa_remote::unix::HoldsProfileLock for TestLock {}
+    let _turn = turn();
+    let (one, _) = station_server(60);
+    let (two, _) = station_server(60);
+    let mut saved = radio::Stations::default();
+    saved.add(Station::new("Two", &two, "", "").unwrap()).unwrap();
+    radio::save_stations(&saved).unwrap();
+
+    let runtime = std::env::temp_dir().join(format!("chiltuipa-radio-attach-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&runtime);
+    std::fs::create_dir_all(&runtime).unwrap();
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths = SocketPaths::new(Some(&runtime), "radio-attach").unwrap();
+    let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
+    let mut cfg = Config::new("test", 1);
+    cfg.quiet = std::time::Duration::from_secs(60);
+    let url = one.clone();
+    let host = Host::start(listener, move || {
+        let mut api = chiltuipa::services::new_facade();
+        api.use_output("file:capture", false);
+        let mut engine = chiltuipa::player::FacadeEngine::new(api);
+        engine.player(PlayerCmd::Station { url, name: "One".into() }).unwrap();
+        engine
+    }, cfg).unwrap();
+
+    let player = chiltuipa::player::RemotePlayer::connect(&paths, "test", std::time::Duration::from_secs(5)).unwrap();
+    let api = chiltuipa::services::new_facade();
+    let mut app = chiltuipa::app::App::with_playback(api, common::terminal(false, false), false, chiltuipa::app::Playback::remote(player));
+    wait(&mut app, "the station is heard of", |app| app.now.live && app.now.playing);
+
+    // Save the station that plays; it gets the playing mark, and Space is offered.
+    app.open_radio();
+    key(&mut app, KeyCode::Char('a'));
+    assert_eq!(app.stations.items.len(), 2, "{}", app.radio_page.as_ref().unwrap().notice);
+    let screen = settle(&mut app, 120, 24);
+    let mark = screen.lines().find(|l| l.contains('▶')).unwrap_or_else(|| panic!("no playing mark: {screen}"));
+    assert!(mark.contains("One"), "{screen}");
+    assert!(screen.contains("Space stop/start"), "{screen}");
+    key(&mut app, KeyCode::Esc);
+
+    // Next from One (last in the list) wraps to Two; the player does the step.
+    wait(&mut app, "an entry to step from", |app| app.now.playing);
+    app.run("playback.next", &serde_json::Value::Null);
+    wait(&mut app, "the player is at the next station", |app| app.now.title.contains("Two") || app.now.artist.contains("Two"));
+
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    let _ = std::fs::remove_dir_all(&runtime);
+}
+
+#[test]
+fn a_station_that_is_connecting_does_not_borrow_the_last_tracks_title() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    key(&mut app, KeyCode::Enter);
+    settle(&mut app, 80, 24);
+    key(&mut app, KeyCode::Enter);
+    wait(&mut app, "a library track plays", |app| app.now.playing && !app.now.title.is_empty());
+    let track = app.now.title.clone();
+    app.radio_play_address("https://slow.invalid/live", Some("Slow FM".into())).unwrap();
+    app.tick();
+    assert!(app.now.title != track && app.now.artist != track, "{} / {}", app.now.title, app.now.artist);
+}
+
+#[test]
+fn the_search_sentence_is_drawn_once_and_space_is_offered_only_with_a_station() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    app.open_radio();
+    let screen = settle(&mut app, 120, 24);
+    assert!(screen.contains("Enter play"), "{screen}");
+    assert!(!screen.contains("Space stop/start"), "no station, no Space: {screen}");
+    key(&mut app, KeyCode::Char('s'));
+    let screen = settle(&mut app, 120, 24);
+    assert_eq!(screen.matches("only when you press Enter").count(), 1, "{screen}");
+    assert!(app.radio_page.as_ref().unwrap().notice.contains("only when you press Enter"), "kept for the screen reader");
+}
+
+#[test]
+fn a_huge_stations_file_is_not_read_in() {
+    let _turn = turn();
+    let path = radio::stations_path().unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let pad = " ".repeat(5 * 1024 * 1024);
+    std::fs::write(&path, format!(r#"{{"stations":[{{"url":"https://a.example/live"}}]{pad}}}"#)).unwrap();
+    assert!(radio::load_stations().items.is_empty());
 }
 
 fn spawn_http_loop(reply: Vec<u8>) -> (String, thread::JoinHandle<()>) {
@@ -583,23 +746,41 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
 fn a_detached_radio_relay_keeps_serving_in_the_player_until_the_queue_is_cleared() {
     use chilpa_tui_player::{Engine, QueueCmd};
     let _turn = turn();
-    // A public address: nothing is asked of it until a client asks the relay.
-    let url = "https://radio.example/live";
-    let relay = radio::PlayRelay::start(url, url).unwrap();
-    let addr = relay.local_url().strip_prefix("http://").unwrap().split('/').next().unwrap().to_string();
+    let mut window = app(false, false);
+    let (base, _server) = spawn_http_loop(http_reply("200 OK", "audio/mpeg", "", b"ID3\x03\x00\x00\x00\x00\x00\x00"));
+    let url = format!("{base}/live.mp3");
+    window.radio_play_address(&url, Some("Handed FM".into())).unwrap();
+    wait(&mut window, "station resolved", |app| app.notice.contains("Playing radio"));
+    let handed = window.take_detached_radio();
+    drop(window);
     let mut api = chiltuipa::services::new_facade();
     api.use_output("file:capture", false);
-    let mut engine = chiltuipa::player::FacadeEngine::new(api).with_radio(Some(relay), Some(url.into()), Some("Handed FM".into()));
+    let mut engine = chiltuipa::player::FacadeEngine::new(api).with_radio(handed);
     let seen = engine.observe();
     assert!(seen.sound.live, "the handed-over station must still be live");
-    assert!(std::net::TcpStream::connect(&addr).is_ok(), "the relay must still listen after the handover");
+    assert_eq!(*seen.sound.station, *url);
+    assert_eq!(&*seen.sound.station_name, "Handed FM");
     engine.queue(QueueCmd::Clear).unwrap();
     assert!(!engine.observe().sound.live);
-    for _ in 0..250 {
-        if std::net::TcpStream::connect(&addr).is_err() {
-            return;
-        }
-        thread::sleep(std::time::Duration::from_millis(20));
-    }
-    panic!("the relay did not close");
+    assert!(engine.observe().sound.station.is_empty());
+}
+
+#[test]
+fn the_live_line_is_said_in_the_listeners_language() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let other = chilpa_i18n::languages().iter().find(|language| {
+        chilpa_i18n::set_language(language);
+        chilpa_i18n::t("Live") != "Live"
+    });
+    assert!(other.is_some(), "no catalogue words Live differently");
+    app.now.path = "https://harbor.example/live".into();
+    app.now.playing = true;
+    app.now.live = true;
+    let word = chilpa_i18n::t("Live");
+    let screen = draw(&mut app, 90, 24);
+    chilpa_i18n::set_language("en");
+    // A wide letter takes two cells; the screen text has a space after it.
+    let plain = |text: &str| text.chars().filter(|c| *c != ' ').collect::<String>();
+    assert!(plain(&screen).contains(&plain(&word)), "{word}: {screen}");
 }

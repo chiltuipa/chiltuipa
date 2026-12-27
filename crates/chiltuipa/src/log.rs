@@ -93,12 +93,17 @@ mod unix {
         Err(Error::new(ErrorKind::AlreadyExists, "the file came and went while it was opened"))
     }
 
-    const MAX_LOG_LINE: usize = 16 * 1024;
+    /// The longest line kept whole. A line is redacted as one piece: an address cut in two would lose its
+    /// `://` in the second half and reach the log with its token.
+    const MAX_LOG_LINE: usize = 64 * 1024;
 
-    /// Reads one line (up to `MAX_LOG_LINE` bytes) without failing on non-UTF-8 bytes.
+    /// Reads one line, up to and with its newline, without failing on non-UTF-8 bytes. Of a line over `max`
+    /// bytes the rest is thrown away, and so is the last word before the cut, which may be half an address.
     fn read_bounded_line<R: std::io::BufRead>(reader: &mut R, buf: &mut Vec<u8>, max: usize) -> Result<usize> {
         buf.clear();
-        while buf.len() < max {
+        let mut read = 0;
+        let mut over = false;
+        loop {
             let available = match reader.fill_buf() {
                 Ok(bytes) => bytes,
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,
@@ -107,18 +112,23 @@ mod unix {
             if available.is_empty() {
                 break;
             }
+            let newline = available.iter().position(|&b| b == b'\n');
+            let take = newline.map_or(available.len(), |at| at + 1);
             let room = max - buf.len();
-            let slice = &available[..available.len().min(room)];
-            if let Some(pos) = slice.iter().position(|&b| b == b'\n') {
-                buf.extend_from_slice(&slice[..=pos]);
-                reader.consume(pos + 1);
+            over |= take > room;
+            buf.extend_from_slice(&available[..take.min(room)]);
+            reader.consume(take);
+            read += take;
+            if newline.is_some() {
                 break;
             }
-            let n = slice.len();
-            buf.extend_from_slice(slice);
-            reader.consume(n);
         }
-        Ok(buf.len())
+        if over {
+            let whole = buf.iter().rposition(u8::is_ascii_whitespace).map_or(0, |at| at + 1);
+            buf.truncate(whole);
+            buf.extend_from_slice("…\n".as_bytes());
+        }
+        Ok(read)
     }
 
     pub(super) fn forward_redacted<R: std::io::BufRead, W: std::io::Write>(mut reader: R, mut out: W) {
@@ -208,6 +218,21 @@ mod unix {
             assert!(check(&file, owner.wrapping_add(1)).unwrap_err().to_string().contains("somebody else"));
             let null = File::open("/dev/null").unwrap();
             assert!(check(&null, 0).unwrap_err().to_string().contains("regular"));
+        }
+
+        #[test]
+        fn an_address_split_over_a_cut_is_redacted_whole() {
+            use std::io::{BufReader, Cursor};
+            // The token starts after byte 16384, the address before it; a second line is over the cap.
+            for (cut, secret) in [(16 * 1024, "topsecret"), (MAX_LOG_LINE, "hunter2")] {
+                let lead = "x".repeat(cut - 30);
+                let line = format!("{lead} https://alice:hunter2@radio.example/live?token=topsecret end\nnext line\n");
+                let mut out = Vec::new();
+                forward_redacted(BufReader::new(Cursor::new(line.into_bytes())), &mut out);
+                let text = String::from_utf8(out).unwrap();
+                assert!(!text.contains(secret) && !text.contains("alice") && !text.contains("topsec"), "{cut}: {}", &text[text.len() - 80..]);
+                assert!(text.ends_with("next line\n"), "{cut}");
+            }
         }
 
         #[test]

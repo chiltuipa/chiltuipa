@@ -15,10 +15,7 @@ pub fn stations_path() -> Option<PathBuf> {
 }
 
 pub fn load_stations() -> Stations {
-    stations_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .map(|text| Stations::parse(&text))
-        .unwrap_or_default()
+    stations_path().map(|path| Stations::load_from(&path)).unwrap_or_default()
 }
 
 pub fn save_stations(stations: &Stations) -> Result<()> {

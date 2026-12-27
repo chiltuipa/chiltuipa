@@ -9,7 +9,9 @@ use ratatui::{layout::Rect, Frame};
 pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
     let Some(page) = app.radio_page.as_ref() else { return Rect::default() };
     let title = page.title();
-    let notice = page.notice.clone();
+    // The search form draws that sentence itself; the notice stays for the screen reader.
+    let drawn = matches!(page.mode, RadioMode::SearchForm { .. }) && page.notice == crate::app::radio::search_form_notice();
+    let notice = if drawn { String::new() } else { page.notice.clone() };
     let question = page.question();
     let asking = page.asking();
     let cursor = page.cursor;

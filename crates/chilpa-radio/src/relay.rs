@@ -1,14 +1,17 @@
 //! Loopback relay for a public radio stream.
 //!
 //! The shielded player follows HTTP redirects and does not apply the
-//! private-host rule. Playback of a public address therefore opens this
-//! relay on `127.0.0.1`; the relay walks every hop itself and copies the
-//! final audio reply, including ICY headers.
+//! private-host rule. Every station therefore plays through this relay on
+//! `127.0.0.1`; the relay walks every hop itself, connects only to the
+//! addresses it checked, and copies the final audio reply with its ICY headers.
+//! Whether the station is a private one is decided once, when it is resolved,
+//! so a name that changes its answer later cannot open the door.
 
 use crate::net::{follow_redirects, RequestOptions};
 use crate::{
-    check_station_url, hop_allowed, is_local_or_private_host, status_error, RadioError, Result,
+    bare_host, check_station_url, ip_blocked, name_blocked, parse_ip, status_error, RadioError, Result,
 };
+use chilpa_open::plain;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,15 +19,12 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+/// Longest header value of a station that is handed on (characters).
+const MAX_HEADER_TEXT: usize = 1024;
 const STREAM_READ_POLL: Duration = Duration::from_millis(500);
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// True when playback of `url` must go through [`PlayRelay`].
-pub fn needs_play_relay(url: &str) -> bool {
-    !is_local_or_private_host(url)
-}
-
-/// A loopback listener that fetches one public stream with hop checks.
+/// A loopback listener that fetches one stream with hop checks.
 pub struct PlayRelay {
     local_url: String,
     stop: Arc<AtomicBool>,
@@ -34,20 +34,19 @@ pub struct PlayRelay {
 }
 
 impl PlayRelay {
-    /// Starts a relay for `upstream`, checking hops against `origin`.
-    pub fn start(origin: &str, upstream: &str) -> Result<PlayRelay> {
-        let origin = check_station_url(origin)?;
+    /// Starts a relay for `upstream`. With `private` false (a public station) no hop may be private.
+    pub fn start(origin: &str, upstream: &str, private: bool) -> Result<PlayRelay> {
+        check_station_url(origin)?;
         let upstream = check_station_url(upstream)?;
-        if !hop_allowed(&origin, &upstream) {
-            return Err(RadioError::Refused);
-        }
-        if !needs_play_relay(&upstream) {
+        // What can be seen without asking a name server; names are checked when the relay connects.
+        let host = url::Url::parse(&upstream).ok().and_then(|u| u.host_str().map(bare_host)).ok_or(RadioError::BadUrl)?;
+        if !private && (name_blocked(&host) || parse_ip(&host).is_some_and(ip_blocked)) {
             return Err(RadioError::Refused);
         }
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|_| RadioError::NoNetwork)?;
         listener.set_nonblocking(true).map_err(|_| RadioError::NoNetwork)?;
         let addr = listener.local_addr().map_err(|_| RadioError::NoNetwork)?;
-        let token = relay_token();
+        let token = relay_token()?;
         let local_url = format!("http://127.0.0.1:{}/{token}", addr.port());
         let stop = Arc::new(AtomicBool::new(false));
         let active_client = Arc::new(Mutex::new(None));
@@ -57,7 +56,7 @@ impl PlayRelay {
         let thread_upstream = active_upstream.clone();
         let thread = thread::Builder::new()
             .name("chilpa-radio-relay".into())
-            .spawn(move || serve(listener, origin, upstream, token, thread_stop, thread_client, thread_upstream))
+            .spawn(move || serve(listener, private, upstream, token, thread_stop, thread_client, thread_upstream))
             .map_err(|_| RadioError::NoNetwork)?;
         Ok(PlayRelay {
             local_url,
@@ -96,20 +95,20 @@ fn clear_slot(slot: &Mutex<Option<TcpStream>>) {
     }
 }
 
-fn relay_token() -> String {
-    let mut bytes = [0u8; 8];
-    if let Ok(mut file) = std::fs::File::open("/dev/urandom") {
-        let _ = file.read_exact(&mut bytes);
-    } else {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1);
-        bytes = nanos.to_le_bytes()[..8].try_into().unwrap_or([1; 8]);
-    }
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+/// The secret in the relay's address. No relay without one from the system's generator.
+fn relay_token() -> Result<String> {
+    token_from(std::fs::File::open("/dev/urandom"))
+}
+
+fn token_from(source: io::Result<impl Read>) -> Result<String> {
+    let mut bytes = [0u8; 16];
+    source.and_then(|mut source| source.read_exact(&mut bytes)).map_err(|_| RadioError::NoNetwork)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn serve(
     listener: TcpListener,
-    origin: String,
+    private: bool,
     upstream: String,
     token: String,
     stop: Arc<AtomicBool>,
@@ -123,7 +122,7 @@ fn serve(
                 if let Ok(mut guard) = active_client.lock() {
                     *guard = stream.try_clone().ok();
                 }
-                let _ = handle_client(stream, &origin, &upstream, &token, &stop, &active_upstream);
+                let _ = handle_client(stream, private, &upstream, &token, &stop, &active_upstream);
                 clear_slot(&active_client);
                 clear_slot(&active_upstream);
             }
@@ -144,7 +143,7 @@ enum HeadResult {
 
 fn handle_client(
     mut client: TcpStream,
-    origin: &str,
+    private: bool,
     upstream: &str,
     token: &str,
     stop: &Arc<AtomicBool>,
@@ -171,7 +170,7 @@ fn handle_client(
             return Err(RadioError::Timeout);
         }
     }
-    match open_checked_stream(origin, upstream, stop, active_upstream) {
+    match follow_stream(private, upstream, Some(stop), Some(active_upstream)).map(|o| (o.headers, o.body)) {
         Ok((headers, mut body)) => {
             write_stream_head(&mut client, &headers)?;
             let mut buf = [0u8; 16 * 1024];
@@ -264,12 +263,12 @@ fn write_stream_head(client: &mut TcpStream, headers: &std::collections::BTreeMa
     let mut head = String::from("HTTP/1.1 200 OK\r\n");
     for name in ["content-type", "icy-name", "icy-metaint", "icy-br", "icy-genre", "icy-url"] {
         if let Some(value) = headers.get(name) {
-            if !value.bytes().any(|b| b == b'\r' || b == b'\n') {
-                head.push_str(name);
-                head.push_str(": ");
-                head.push_str(value);
-                head.push_str("\r\n");
-            }
+            // The server's words end up in the player and its log: no new lines, control or
+            // direction characters, and no endless text.
+            head.push_str(name);
+            head.push_str(": ");
+            head.push_str(&plain(value, MAX_HEADER_TEXT));
+            head.push_str("\r\n");
         }
     }
     head.push_str("Connection: close\r\n\r\n");
@@ -281,18 +280,8 @@ struct OpenStream {
     body: Box<dyn Read + Send>,
 }
 
-fn open_checked_stream(
-    origin: &str,
-    url: &str,
-    stop: &Arc<AtomicBool>,
-    active_upstream: &Arc<Mutex<Option<TcpStream>>>,
-) -> Result<(std::collections::BTreeMap<String, String>, Box<dyn Read + Send>)> {
-    let opened = follow_stream(origin, url, Some(stop), Some(active_upstream))?;
-    Ok((opened.headers, opened.body))
-}
-
 fn follow_stream(
-    origin: &str,
+    private: bool,
     url: &str,
     stop: Option<&Arc<AtomicBool>>,
     active_upstream: Option<&Arc<Mutex<Option<TcpStream>>>>,
@@ -304,7 +293,7 @@ fn follow_stream(
         stop,
         active_socket: active_upstream,
     };
-    let reply = follow_redirects(origin, url, None, &opts)?;
+    let reply = follow_redirects(url, url, Some(private), &opts)?;
     if !(200..300).contains(&reply.status) {
         return Err(status_error(reply.status));
     }
@@ -334,25 +323,54 @@ mod tests {
     }
 
     #[test]
-    fn a_public_origin_cannot_open_a_loopback_stream_through_the_relay() {
-        match PlayRelay::start("https://radio.example/list.m3u", "http://127.0.0.1:9/secret") {
-            Err(err) => assert_eq!(err, RadioError::Refused),
-            Ok(_) => panic!("public origin must not open a loopback stream"),
+    fn a_public_station_cannot_open_a_private_stream_through_the_relay() {
+        for stream in ["http://127.0.0.1:9/secret", "http://100.64.0.1/x", "http://localhost/x"] {
+            match PlayRelay::start("https://radio.example/list.m3u", stream, false) {
+                Err(err) => assert_eq!(err, RadioError::Refused, "{stream}"),
+                Ok(_) => panic!("a public station must not open {stream}"),
+            }
         }
-        assert!(needs_play_relay("https://stream.example/live.mp3"));
-        assert!(!needs_play_relay("http://127.0.0.1:8000/live.mp3"));
     }
 
     #[test]
-    fn the_relay_refuses_a_public_hop_that_points_at_loopback() {
-        match follow_stream("https://radio.example/live", "http://[::ffff:127.0.0.1]/secret", None, None) {
-            Err(err) => assert_eq!(err, RadioError::Refused),
-            Ok(_) => panic!("mapped loopback must be refused"),
+    fn a_public_station_on_loopback_is_refused_on_every_hop() {
+        for hop in ["http://[::ffff:127.0.0.1]/secret", "http://127.0.0.1./secret"] {
+            match follow_stream(false, hop, None, None) {
+                Err(err) => assert_eq!(err, RadioError::Refused),
+                Ok(_) => panic!("{hop} must be refused"),
+            }
         }
-        match follow_stream("https://radio.example/live", "http://127.0.0.1./secret", None, None) {
-            Err(err) => assert_eq!(err, RadioError::Refused),
-            Ok(_) => panic!("trailing-dot loopback must be refused"),
+    }
+
+    #[test]
+    fn no_relay_token_without_the_system_generator() {
+        struct Dead;
+        impl Read for Dead {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::Other.into())
+            }
         }
+        assert!(token_from(Ok(Dead)).is_err());
+        assert!(token_from(Err::<Dead, _>(io::ErrorKind::NotFound.into())).is_err());
+        assert!(token_from(Ok(&[7u8; 4][..])).is_err(), "a short read is no token");
+        assert_eq!(relay_token().unwrap().len(), 32);
+    }
+
+    #[test]
+    fn a_stations_header_cannot_write_lines_or_control_characters() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut reader = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut client, _) = listener.accept().unwrap();
+        let mut headers = std::collections::BTreeMap::new();
+        headers.insert("icy-name".to_string(), "Evil\r\nX-Log: forged\u{1b}[2J\u{202e}FM".to_string());
+        headers.insert("icy-genre".to_string(), "g".repeat(MAX_HEADER_TEXT * 2));
+        write_stream_head(&mut client, &headers).unwrap();
+        drop(client);
+        let mut head = String::new();
+        reader.read_to_string(&mut head).unwrap();
+        assert!(head.contains("icy-name: EvilX-Log: forged[2JFM\r\n"), "{}", plain(&head, 200));
+        assert!(!head.contains('\u{1b}') && !head.contains('\u{202e}'));
+        assert!(head.lines().all(|line| line.chars().count() <= MAX_HEADER_TEXT + "icy-genre: ".len()));
     }
 
     #[test]
@@ -367,7 +385,7 @@ mod tests {
         .chain(body.iter().copied())
         .collect::<Vec<_>>();
         let (url, handle) = serve_once(reply);
-        let opened = match follow_stream(&url, &url, None, None) {
+        let opened = match follow_stream(true, &url, None, None) {
             Ok(opened) => opened,
             Err(err) => panic!("local stream should open: {err}"),
         };
@@ -407,10 +425,9 @@ mod tests {
                 let stop = stop.clone();
                 let active_client = active_client.clone();
                 let active_upstream = active_upstream.clone();
-                let origin = upstream_url.clone();
                 let upstream = upstream_url.clone();
                 let token = token.clone();
-                move || serve(relay_listener, origin, upstream, token, stop, active_client, active_upstream)
+                move || serve(relay_listener, true, upstream, token, stop, active_client, active_upstream)
             })
             .unwrap();
         let relay = PlayRelay {
@@ -425,7 +442,7 @@ mod tests {
         bad_client.write_all(b"GET /wrong-token HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
         let mut bad_resp = String::new();
         bad_client.read_to_string(&mut bad_resp).unwrap();
-        assert!(bad_resp.starts_with("HTTP/1.1 403 Forbidden"), "{bad_resp}");
+        assert!(bad_resp.starts_with("HTTP/1.1 403 Forbidden"), "{}", plain(&bad_resp, 200));
 
         let mut good_client = TcpStream::connect(relay_addr).unwrap();
         good_client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -439,8 +456,8 @@ mod tests {
             head.push(b[0]);
         }
         let head_str = String::from_utf8(head).unwrap();
-        assert!(head_str.starts_with("HTTP/1.1 200 OK"), "{head_str}");
-        assert!(head_str.contains("icy-name: Stall FM"), "{head_str}");
+        assert!(head_str.starts_with("HTTP/1.1 200 OK"), "{}", plain(&head_str, 200));
+        assert!(head_str.contains("icy-name: Stall FM"), "{}", plain(&head_str, 200));
         let mut body_prefix = [0u8; 3];
         good_client.read_exact(&mut body_prefix).unwrap();
         assert_eq!(&body_prefix, b"ID3");

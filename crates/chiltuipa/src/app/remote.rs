@@ -53,6 +53,8 @@ pub struct Remote {
     rebuilds: u64,
     /// The output id of the player this window last made its own facade choose, so that the pages show the player's.
     pub(super) output_followed: String,
+    /// The last line of the player's station that was put in the notice.
+    station_said: String,
     /// The question for a player that does not answer (`hang.rs`).
     pub(super) hung: super::hang::Hung,
 }
@@ -64,7 +66,7 @@ impl Remote {
     }
 
     pub fn new(player: RemotePlayer) -> Remote {
-        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), hung: Default::default() }
+        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), hung: Default::default() }
     }
 }
 
@@ -286,12 +288,34 @@ impl App {
         let index = current.and_then(|id| model.queue.iter().position(|q| q.id.0 == id)).unwrap_or(0);
         let row = r.current.as_ref().and_then(|(_, row)| row.as_ref());
         let shown = model.now_playing.as_ref().filter(|n| Some(n.item.0) == current);
-        let (title, artist, album) = match (row, shown) {
+        let live = model.sound.live;
+        // While a station is connecting, the entry can still be the library track that played before it.
+        let row = row.filter(|_| !live);
+        let (mut title, mut artist, album) = match (row, shown) {
             (Some(row), _) => (row.title.clone(), row.artist.clone(), row.album.clone()),
             (None, Some(n)) => (n.title.clone(), n.artist.clone(), n.album.clone()),
             _ => Default::default(),
         };
-        let live = model.sound.live;
+        // A station renamed in this window is shown by its new name; the player says the one it was given.
+        let (url, old) = (&model.sound.station, &model.sound.station_name);
+        if !url.is_empty() {
+            if let Some(new) = self.stations.items.iter().find(|s| s.url == **url).map(|s| s.display_name()) {
+                for text in [&mut title, &mut artist] {
+                    if text.as_str() == &**old {
+                        text.clone_from(&new);
+                    }
+                }
+            }
+            if title.is_empty() {
+                title = old.to_string();
+            }
+        }
+        if *r.station_said != *model.sound.station_said {
+            r.station_said = model.sound.station_said.to_string();
+            if !r.station_said.is_empty() {
+                self.notice = clean(&r.station_said);
+            }
+        }
         let total = if live { 0 } else { shown.map_or(0, |n| n.duration_ms) / 1000 };
         let at = if lost { 0 } else { r.player.position() / 1000 };
         let (shuffle, repeat) = (model.shuffle, match model.repeat {

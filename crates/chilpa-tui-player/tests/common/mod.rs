@@ -192,6 +192,7 @@ impl Engine for FakeEngine {
                 f.sets.push((key, value));
             }
             PlayerCmd::SetOutput(id) => f.outputs.push(id),
+            PlayerCmd::Station { .. } => return Err(EngineError::Unsupported),
         }
         Ok(())
     }

@@ -38,6 +38,8 @@ pub enum PlayerCmd {
     Set { key: String, value: String },
     /// Use the output with this id.
     SetOutput(String),
+    /// Make this built-in radio station the source; the engine resolves it and looks after it.
+    Station { url: String, name: String },
 }
 
 /// Where an enqueued track goes. `After` is an index in the queue as it is when the engine is called.

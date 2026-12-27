@@ -62,7 +62,9 @@ where
     if addrs.is_empty() {
         return Err(RadioError::NoNetwork);
     }
-    let is_private = name_blocked(&bare) || addrs.iter().any(|a| ip_blocked(a.ip()));
+    // Private only when every address is: a name with both kinds is treated as public, and its
+    // private address is then refused.
+    let is_private = name_blocked(&bare) || addrs.iter().all(|a| ip_blocked(a.ip()));
     Ok((is_private, addrs))
 }
 
@@ -445,5 +447,21 @@ pub(crate) fn check_final_url(origin: &str, url: &str) -> Result<String> {
         Ok(reply.final_url)
     } else {
         Err(status_error(reply.status))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_with_a_public_and_a_private_address_is_not_a_private_station() {
+        let answer = |ips: &'static [[u8; 4]]| move |_: &str, port: u16| Ok(ips.iter().map(|ip| SocketAddr::from((*ip, port))).collect());
+        let url = "http://rebind.example/live";
+        let (private, _) = resolve_origin_once_with(url, answer(&[[93, 184, 216, 34], [127, 0, 0, 1]])).unwrap();
+        assert!(!private);
+        let (private, _) = resolve_origin_once_with(url, answer(&[[192, 168, 1, 5]])).unwrap();
+        assert!(private);
+        assert_eq!(resolve_hop_once_with(url, false, answer(&[[93, 184, 216, 34], [127, 0, 0, 1]])), Err(RadioError::Refused));
     }
 }

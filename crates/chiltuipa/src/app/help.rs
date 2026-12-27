@@ -73,7 +73,14 @@ impl App {
                 super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("{} · {quit}", chilpa_i18n::t("type · Enter save · Esc cancel")),
                 super::radio::RadioMode::SearchForm { .. } => format!("{} · {quit}", chilpa_i18n::t("Tab field · Enter search · Esc back")),
                 super::radio::RadioMode::SearchResults { .. } => format!("{} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back")),
-                super::radio::RadioMode::List => format!("{} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close")),
+                super::radio::RadioMode::List => {
+                    let mut keys = chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close");
+                    // With no station as the source, Space does nothing here: the third hint goes.
+                    if self.radio_active_url().is_none() {
+                        keys = keys.split(" · ").enumerate().filter(|(at, _)| *at != 2).map(|(_, key)| key).collect::<Vec<_>>().join(" · ");
+                    }
+                    format!("{keys} · {quit}")
+                }
             };
         }
         if let Some(page) = self.blocklist.as_ref().filter(|_| self.sheet.is_none()) {

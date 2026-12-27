@@ -175,12 +175,18 @@ pub struct Sound {
     pub output_id: String,
     /// True when the active playback is an unbounded live stream (radio).
     pub live: bool,
+    /// The address of the built-in radio station that is the source; empty when none is.
+    /// (Boxed text keeps this struct, and the changes that carry it, small.)
+    pub station: Box<str>,
+    pub station_name: Box<str>,
+    /// The last line the station said.
+    pub station_said: Box<str>,
 }
 
 impl Sound {
     /// Every text within the limit.
     pub(crate) fn ok(&self) -> bool {
-        [&self.locked, &self.source, &self.output, &self.route, &self.status, &self.summary, &self.processing, &self.trouble, &self.output_id].iter().all(|s| s.len() <= MAX_TEXT)
+        [&self.locked, &self.source, &self.output, &self.route, &self.status, &self.summary, &self.processing, &self.trouble, &self.output_id].iter().all(|s| s.len() <= MAX_TEXT) && [&self.station, &self.station_name, &self.station_said].iter().all(|s| s.len() <= MAX_TEXT)
     }
 }
 

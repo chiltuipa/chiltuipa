@@ -22,11 +22,13 @@ use url::Url;
 
 mod net;
 mod relay;
-pub use relay::{needs_play_relay, PlayRelay};
+pub use relay::PlayRelay;
 
 /// Crate-level result: every failure is a [`RadioError`].
 pub type Result<T> = std::result::Result<T, RadioError>;
 
+/// Largest saved stations file read (bytes); far above what a full list takes.
+pub const MAX_STATIONS_BYTES: u64 = 4 * 1024 * 1024;
 /// Most stations kept in the saved stations file.
 pub const MAX_STATIONS: usize = 500;
 /// Longest station name, country or genre kept (characters).
@@ -170,10 +172,18 @@ impl Stations {
     }
 
     pub fn load() -> Stations {
-        Self::path()
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .map(|text| Self::parse(&text))
-            .unwrap_or_default()
+        Self::path().map(|path| Self::load_from(&path)).unwrap_or_default()
+    }
+
+    /// The list in the file at `path`; empty when there is none or it is over [`MAX_STATIONS_BYTES`].
+    pub fn load_from(path: &std::path::Path) -> Stations {
+        use std::io::Read;
+        let mut text = String::new();
+        let read = std::fs::File::open(path).and_then(|file| file.take(MAX_STATIONS_BYTES + 1).read_to_string(&mut text));
+        match read {
+            Ok(n) if n as u64 <= MAX_STATIONS_BYTES => Self::parse(&text),
+            _ => Stations::default(),
+        }
     }
 
     pub fn parse(text: &str) -> Stations {
@@ -614,6 +624,8 @@ pub struct Resolved {
     pub url: String,
     pub name: String,
     pub content_type: String,
+    /// The address that was asked for is a private one: every hop of the stream may then be private too.
+    pub private: bool,
 }
 
 pub(crate) fn is_loopback_http(url: &str) -> bool {
@@ -658,7 +670,9 @@ fn ip_is_loopback(ip: IpAddr) -> bool {
 }
 
 fn ipv4_blocked(v4: Ipv4Addr) -> bool {
-    v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast()
+    // 100.64.0.0/10 is shared address space (RFC 6598), used as an inside network.
+    let shared = v4.octets()[0] == 100 && v4.octets()[1] & 0xc0 == 64;
+    shared || v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast()
 }
 
 fn ipv6_blocked(v6: Ipv6Addr) -> bool {
@@ -790,7 +804,7 @@ pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
     } else {
         station_host(&reply.final_url)
     };
-    Ok(Resolved { url: reply.final_url, name, content_type: ct })
+    Ok(Resolved { url: reply.final_url, name, content_type: ct, private: allow_private })
 }
 
 fn pick_first_working(source_url: &str, allow_private: bool, candidates: &[Candidate], hint: &str) -> Result<Resolved> {
@@ -830,7 +844,7 @@ fn pick_first_working(source_url: &str, allow_private: bool, candidates: &[Candi
                 } else {
                     station_host(&reply.final_url)
                 };
-                return Ok(Resolved { url: reply.final_url, name, content_type: ct });
+                return Ok(Resolved { url: reply.final_url, name, content_type: ct, private: allow_private });
             }
             Ok((ContentKind::Unsupported, _, _)) => last_err = RadioError::UnsupportedFormat,
             Ok((ContentKind::NotStation | ContentKind::Playlist, _, _)) => last_err = RadioError::NotStation,
@@ -1084,6 +1098,9 @@ mod tests {
 
     #[test]
     fn public_playlist_cannot_redirect_to_loopback_or_private_host() {
+        assert!(!candidate_allowed("https://radio.example/list.m3u", "http://100.64.0.1/x"));
+        assert!(!candidate_allowed("https://radio.example/list.m3u", "http://100.127.255.254/x"));
+        assert!(candidate_allowed("https://radio.example/list.m3u", "http://100.128.0.1/x"));
         assert!(!candidate_allowed("https://radio.example/list.m3u", "http://127.0.0.1:8080/secret"));
         assert!(!candidate_allowed("https://radio.example/list.m3u", "http://192.168.1.5/admin"));
         assert!(!candidate_allowed("https://radio.example/list.m3u", "http://localhost:9000/x"));
@@ -1125,8 +1142,7 @@ mod tests {
             assert!(!is_local_or_private_host(bad), "must not be treated as private: {bad}");
             assert!(!candidate_allowed(bad, "http://127.0.0.1:8080/x"), "{bad}");
             assert!(!hop_allowed(bad, bad), "{bad}");
-            assert!(needs_play_relay(bad), "{bad}");
-            assert_eq!(PlayRelay::start(bad, bad).err(), Some(RadioError::Refused), "{bad}");
+            assert_eq!(PlayRelay::start(bad, bad, false).err(), Some(RadioError::Refused), "{bad}");
             assert_eq!(build_search_url(bad, &DirectoryQuery { name: "jazz".into(), ..Default::default() }), Err(RadioError::Refused));
         }
     }
