@@ -536,6 +536,10 @@ pub(crate) fn directory_codec_playable(codec: Option<&str>, hls: bool, url: &str
     if tokens.is_empty() || tokens.iter().any(|t| t == "flv") {
         return false;
     }
+    // The directory could not tell the format. Many of these play (Bayern 1, BR3), so they are shown.
+    if tokens.iter().all(|t| t == "unknown") {
+        return true;
+    }
     if hls {
         tokens.iter().any(|t| {
             matches!(
@@ -717,7 +721,7 @@ muxed.m3u8
         ]"#;
         let res = crate::parse_directory_results_with_skipped(crate::DIRECTORY_URL, json).unwrap();
         let names: Vec<_> = res.stations.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, vec!["MP3 FM", "HLS AAC", "HLS Muxed", "HLS MP3", "OGG Direct"]);
-        assert_eq!(res.skipped, 8);
+        assert_eq!(names, vec!["MP3 FM", "HLS AAC", "HLS Muxed", "HLS MP3", "OGG Direct", "Unknown Codec"]);
+        assert_eq!(res.skipped, 7);
     }
 }
