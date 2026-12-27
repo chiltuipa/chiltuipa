@@ -8,7 +8,6 @@ use common::{app, settle, turn_with, wait};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::backend::TestBackend;
 use std::path::Path;
-use unicode_width::UnicodeWidthStr;
 
 fn press(app: &mut chiltuipa::app::App, keys: &str) {
     for c in keys.chars() {
@@ -17,7 +16,27 @@ fn press(app: &mut chiltuipa::app::App, keys: &str) {
     }
 }
 
+fn draw_at(app: &mut chiltuipa::app::App, term: &mut ratatui::Terminal<TestBackend>, width: u16, height: u16) -> String {
+    term.backend_mut().resize(width, height);
+    term.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
+    common::text(term.backend())
+}
+
+fn rows_of(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
+}
+
 const WIDE: &str = "夜の庭園の石の上で月を見る夜の庭園の石の上で月を見る夜の庭園の石の上で月を見る";
+// Fitted to room = columns - (columns / 4 + 8): 67 (100 cols), 52 (80 cols), 37 (60 cols), 22 (40 cols).
+const WIDE_100: &str = "夜の庭園の石の上で月を見る夜の庭園の石の上で月を見る夜の庭園の石の…";
+const WIDE_80: &str = "夜の庭園の石の上で月を見る夜の庭園の石の上で月を見…";
+const WIDE_60: &str = "夜の庭園の石の上で月を見る夜の庭園の…";
+const WIDE_40: &str = "夜の庭園の石の上で月…";
+const LONG_100: &str = "long long long long long long long long long long long long long l…";
+const LONG_80: &str = "long long long long long long long long long long l…";
+const LONG_60: &str = "long long long long long long long l…";
+const LONG_40: &str = "long long long long l…";
+const NOTE_60: &str = "This program does not ask Chilpa's l…";
 
 /// Timed words for the first track: 3 seconds a line, one wide and one very long.
 fn words(root: &Path) {
@@ -64,14 +83,21 @@ fn the_sung_line_is_marked_scrolled_to_and_holds_the_cursor() {
     wait(&mut app, "the second line is sung", |app| app.lyric_at == 1);
     // A short screen: the page has to scroll to keep the sung line in view.
     let mut term = ratatui::Terminal::new(TestBackend::new(60, 9)).unwrap();
-    term.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+    draw_at(&mut app, &mut term, 60, 9);
     app.tick();
-    term.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
-    let screen = common::text(term.backend());
+    let screen = draw_at(&mut app, &mut term, 60, 9);
     let sheet = app.sheet.as_ref().unwrap();
-    let rows: Vec<&(String, String)> = sheet.lines.iter().filter(|(k, _)| k.contains(':') || k.starts_with('>')).collect();
-    assert_eq!(rows[0], &("00:00".to_string(), "First line".to_string()));
-    assert_eq!(rows[1], &("> 00:03".to_string(), "Second line".to_string()));
+    assert_eq!(
+        sheet.lines,
+        rows_of(&[
+            ("Source", "file"),
+            ("Timing", "Follows the music"),
+            ("00:00", "First line"),
+            ("> 00:03", "Second line"),
+            ("00:06", WIDE_60),
+            ("00:09", LONG_60),
+        ])
+    );
     assert!(screen.contains("> 00:03") && screen.contains("Second line"), "{screen}");
     let at = screen.lines().position(|l| l.contains("> 00:03")).unwrap() as u16;
     let cursor = term.get_cursor_position().unwrap();
@@ -80,8 +106,17 @@ fn the_sung_line_is_marked_scrolled_to_and_holds_the_cursor() {
     wait(&mut app, "the third line is sung", |app| app.lyric_at == 2);
     app.tick();
     let sheet = app.sheet.as_ref().unwrap();
-    assert_eq!(sheet.lines.iter().filter(|(k, _)| k.starts_with('>')).count(), 1);
-    assert!(sheet.lines.iter().any(|(k, _)| k == "> 00:06"));
+    assert_eq!(
+        sheet.lines,
+        rows_of(&[
+            ("Source", "file"),
+            ("Timing", "Follows the music"),
+            ("00:00", "First line"),
+            ("00:03", "Second line"),
+            ("> 00:06", WIDE_60),
+            ("00:09", LONG_60),
+        ])
+    );
 }
 
 #[test]
@@ -92,14 +127,134 @@ fn wide_and_long_lines_fit_the_screen() {
     play(&mut app, &root, "1 Dew", "Dew");
     press(&mut app, ":lyrics\n");
     wait(&mut app, "the last line is sung", |app| app.lyric_at == 3);
-    let screen = settle(&mut app, 60, 20);
+    let mut term = ratatui::Terminal::new(TestBackend::new(60, 20)).unwrap();
+    draw_at(&mut app, &mut term, 60, 20);
+    app.tick();
+    let screen = draw_at(&mut app, &mut term, 60, 20);
     assert!(screen.contains("> 00:09"), "{screen}");
-    // The page asks the real terminal how wide it is; a test on Windows has one, of any width.
-    let columns = if cfg!(windows) { crossterm::terminal::size().map_or(60, |(w, _)| usize::from(w)).max(60) } else { 60 };
-    for (key, said) in &app.sheet.as_ref().unwrap().lines {
-        assert!(key.width() + said.width() <= columns, "{key} {said}");
-    }
-    assert!(app.sheet.as_ref().unwrap().lines.iter().any(|(_, s)| s.contains('夜')));
+    assert_eq!(
+        app.sheet.as_ref().unwrap().lines,
+        rows_of(&[
+            ("Source", "file"),
+            ("Timing", "Follows the music"),
+            ("00:00", "First line"),
+            ("00:03", "Second line"),
+            ("00:06", WIDE_60),
+            ("> 00:09", LONG_60),
+        ])
+    );
+}
+
+#[test]
+fn changing_only_the_width_refits_the_rows() {
+    let turn = turn_with(words);
+    let root = turn.clone();
+    let mut app = app(false, false);
+    play(&mut app, &root, "1 Dew", "Dew");
+    press(&mut app, ":lyrics\n");
+    wait(&mut app, "the words show", |app| app.lyric_at >= 0);
+    let mut term = ratatui::Terminal::new(TestBackend::new(80, 20)).unwrap();
+    draw_at(&mut app, &mut term, 80, 20);
+    app.tick();
+    let at = app.lyric_at;
+    let key = |i: i32, when: &str| if at == i { format!("> {when}") } else { when.to_string() };
+    let expected = |wide: &str, long: &str| {
+        vec![
+            ("Source".to_string(), "file".to_string()),
+            ("Timing".to_string(), "Follows the music".to_string()),
+            (key(0, "00:00"), "First line".to_string()),
+            (key(1, "00:03"), "Second line".to_string()),
+            (key(2, "00:06"), wide.to_string()),
+            (key(3, "00:09"), long.to_string()),
+        ]
+    };
+    assert_eq!(app.sheet.as_ref().unwrap().lines, expected(WIDE_80, LONG_80));
+    assert!(!app.lyrics_tick(), "no redraw when the width stays the same");
+
+    // Narrow only the width; height stays 20.
+    draw_at(&mut app, &mut term, 40, 20);
+    assert!(app.lyrics_tick(), "narrowing only the width rebuilds the rows");
+    assert_eq!(app.sheet.as_ref().unwrap().lines, expected(WIDE_40, LONG_40));
+    assert!(!app.lyrics_tick(), "no redraw once re-fitted");
+
+    // Widen only the width; height stays 20, and the lines grow back out.
+    draw_at(&mut app, &mut term, 100, 20);
+    assert!(app.lyrics_tick(), "widening only the width rebuilds the rows");
+    assert_eq!(app.sheet.as_ref().unwrap().lines, expected(WIDE_100, LONG_100));
+    assert!(!app.lyrics_tick(), "no redraw once re-fitted");
+}
+
+#[test]
+fn manual_scrolling_keeps_place_until_follow_is_asked() {
+    let turn = turn_with(words);
+    let root = turn.clone();
+    let mut app = app(false, false);
+    play(&mut app, &root, "1 Dew", "Dew");
+    press(&mut app, ":lyrics\n");
+    wait(&mut app, "the second line is sung", |app| app.lyric_at == 1);
+    let mut term = ratatui::Terminal::new(TestBackend::new(60, 9)).unwrap();
+    draw_at(&mut app, &mut term, 60, 9);
+    app.tick();
+    draw_at(&mut app, &mut term, 60, 9);
+    assert_eq!(app.sheet.as_ref().unwrap().top, 3, "following starts on the sung line");
+
+    // Scroll to the top by hand: following turns off (matching desktop Chilpa's ui.lyrics.follow).
+    press(&mut app, "gg");
+    assert_eq!(app.sheet.as_ref().unwrap().top, 0);
+    assert_eq!(app.api.preference("ui.lyrics.follow").as_deref(), Some("false"));
+    assert!(app.hints().contains("Follow lyrics"), "hint offers follow: {}", app.hints());
+
+    // Advancing to the next sung line updates the mark without moving the scroll position.
+    wait(&mut app, "the third line is sung", |app| app.lyric_at == 2);
+    app.tick();
+    draw_at(&mut app, &mut term, 60, 9);
+    let sheet = app.sheet.as_ref().unwrap();
+    assert_eq!(sheet.top, 0, "manual scroll stays put across a line change");
+    assert_eq!(
+        sheet.lines,
+        rows_of(&[
+            ("Source", "file"),
+            ("Timing", "Follows the music"),
+            ("00:00", "First line"),
+            ("00:03", "Second line"),
+            ("> 00:06", WIDE_60),
+            ("00:09", LONG_60),
+        ])
+    );
+
+    // Resizing only the width re-fits rows while still keeping the scrolled place.
+    draw_at(&mut app, &mut term, 40, 9);
+    assert!(app.lyrics_tick());
+    let sheet = app.sheet.as_ref().unwrap();
+    assert_eq!(sheet.top, 0, "manual scroll stays put across a width resize");
+    assert_eq!(sheet.lines[4].1, WIDE_40);
+
+    // Switching songs keeps ui.lyrics.follow off, as desktop Chilpa does.
+    play(&mut app, &root, "2 Gate", "Gate");
+    wait(&mut app, "the new track has no lyrics", |app| {
+        app.sheet.as_ref().is_some_and(|s| s.lines.first().is_some_and(|(k, v)| k == "Lyrics" && v == "No lyrics"))
+    });
+    assert_eq!(app.api.preference("ui.lyrics.follow").as_deref(), Some("false"));
+
+    // Play the timed song again: still unfollowed until asked.
+    play(&mut app, &root, "1 Dew", "Dew");
+    wait(&mut app, "the second line is sung again", |app| app.lyric_at == 1);
+    draw_at(&mut app, &mut term, 60, 9);
+    app.tick();
+    assert_eq!(app.sheet.as_ref().unwrap().top, 0, "a new song keeps follow off");
+
+    // Pressing `f` follows the sung line again and saves ui.lyrics.follow = true.
+    press(&mut app, "f");
+    assert_eq!(app.api.preference("ui.lyrics.follow").as_deref(), Some("true"));
+    assert_eq!(app.sheet.as_ref().unwrap().top, 3, "f returns to the sung line");
+
+    // Scrolling by hand again and using `:lyrics follow` also resumes following.
+    press(&mut app, "gg");
+    assert_eq!(app.sheet.as_ref().unwrap().top, 0);
+    assert_eq!(app.api.preference("ui.lyrics.follow").as_deref(), Some("false"));
+    press(&mut app, ":lyrics follow\n");
+    assert_eq!(app.api.preference("ui.lyrics.follow").as_deref(), Some("true"));
+    assert_eq!(app.sheet.as_ref().unwrap().top, 3, ":lyrics follow returns to the sung line");
 }
 
 #[test]
@@ -142,8 +297,34 @@ fn changing_the_track_changes_the_page() {
     let mut app = app(false, false);
     play(&mut app, &root, "1 Dew", "Dew");
     press(&mut app, ":lyrics\n");
-    wait(&mut app, "the first words show", |app| app.sheet.as_ref().is_some_and(|s| s.lines.iter().any(|(_, t)| t == "First line")));
+    let mut term = ratatui::Terminal::new(TestBackend::new(60, 20)).unwrap();
+    wait(&mut app, "the first words show", |app| app.lyric_at >= 0 && app.sheet.as_ref().is_some_and(|s| s.lines.iter().any(|(_, t)| t == "First line")));
+    draw_at(&mut app, &mut term, 60, 20);
+    app.tick();
+    let at = app.lyric_at;
+    let key = |i: i32, when: &str| if at == i { format!("> {when}") } else { when.to_string() };
+    assert_eq!(
+        app.sheet.as_ref().unwrap().lines,
+        vec![
+            ("Source".to_string(), "file".to_string()),
+            ("Timing".to_string(), "Follows the music".to_string()),
+            (key(0, "00:00"), "First line".to_string()),
+            (key(1, "00:03"), "Second line".to_string()),
+            (key(2, "00:06"), WIDE_60.to_string()),
+            (key(3, "00:09"), LONG_60.to_string()),
+        ]
+    );
     play(&mut app, &root, "2 Gate", "Gate");
-    wait(&mut app, "the words of the old track go", |app| app.sheet.as_ref().is_some_and(|s| s.lines.iter().all(|(_, t)| t != "First line")));
-    assert!(app.sheet.as_ref().unwrap().lines.iter().all(|(k, _)| !k.starts_with('>')));
+    wait(&mut app, "the words of the old track go", |app| {
+        app.sheet.as_ref().is_some_and(|s| s.lines.first().is_some_and(|(k, v)| k == "Lyrics" && v == "No lyrics"))
+    });
+    draw_at(&mut app, &mut term, 60, 20);
+    app.tick();
+    assert_eq!(
+        app.sheet.as_ref().unwrap().lines,
+        rows_of(&[
+            ("Lyrics", "No lyrics"),
+            ("Notice", NOTE_60),
+        ])
+    );
 }
