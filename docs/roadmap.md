@@ -21,7 +21,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 ## Now: 0.4.3, works without Chilpa
 
 - [ ] Plugins from inside the program: catalog, install, sign in, settings, updates ([#339](https://github.com/chiltuipa/chiltuipa/issues/339))
-- [ ] Radio without a plugin: `:radio` and saved stations ([#340](https://github.com/chiltuipa/chiltuipa/issues/340))
+- [x] Radio without a plugin: `:radio`, saved stations, `--radio`, and Radio Browser search ([#340](https://github.com/chiltuipa/chiltuipa/issues/340)) (since 0.4.3)
 - [ ] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341))
 - [ ] macOS builds signed and notarised by the release itself ([#338](https://github.com/chiltuipa/chiltuipa/issues/338))
 

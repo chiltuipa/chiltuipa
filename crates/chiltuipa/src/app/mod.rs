@@ -42,6 +42,7 @@ mod plugins;
 mod queue_edit;
 mod playlists;
 mod playback;
+pub mod radio;
 mod remote;
 mod row_menu;
 mod rating;
@@ -147,6 +148,12 @@ pub struct App {
     pub(super) info: Option<info::Info>,
     /// The music servers page while it is open; it takes every key.
     pub servers_page: Option<chilpa_serverlist::Model>,
+    /// The `:radio` saved stations and directory search page while open.
+    pub radio_page: Option<radio::RadioPage>,
+    /// Saved radio stations loaded from `chiltuipa/stations.json`.
+    pub stations: crate::radio::Stations,
+    /// Active radio playback and background resolution/search channel.
+    pub(super) radio: radio::RadioState,
     /// When the last key came that was typed too early for the servers page (`servers.rs`).
     servers_ahead: Option<servers::Ahead>,
     /// Pages of a source's record that wait for its songs: (visit, record).
@@ -353,6 +360,9 @@ impl App {
             question_seen: false,
             info: None,
             servers_page: None,
+            radio_page: None,
+            stations: crate::radio::load_stations(),
+            radio: radio::RadioState::default(),
             servers_ahead: None,
             source_waits: Vec::new(),
             source_patience: source_album::PATIENCE,

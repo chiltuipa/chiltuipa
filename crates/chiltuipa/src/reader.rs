@@ -318,6 +318,9 @@ fn page_notice(app: &mut App) -> Option<&mut String> {
     if let Some(page) = &mut app.blocklist {
         return Some(&mut page.notice);
     }
+    if let Some(page) = &mut app.radio_page {
+        return Some(&mut page.notice);
+    }
     app.servers_page.as_mut().map(|page| &mut page.notice)
 }
 
@@ -337,6 +340,21 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     // A step of the servers page, or a question about a folder, is not a row: what it waits for is said when it changes.
     let asked = app.servers_page.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).unwrap_or_default();
     let asked = app.folders.as_ref().filter(|_| app.page_over()).map(|page| page.question()).filter(|q| !q.is_empty()).unwrap_or(asked);
+    let asked = app.radio_page.as_ref().filter(|_| app.page_over()).map(|page| {
+        let prompt = page.prompt();
+        if !prompt.is_empty() {
+            return prompt;
+        }
+        match &page.mode {
+            crate::app::radio::RadioMode::List if app.stations.items.is_empty() => {
+                chilpa_i18n::t("No saved stations yet. Press A to add an address, a to save the playing station, or s to search.")
+            }
+            crate::app::radio::RadioMode::SearchResults { rows, busy: false, .. } if rows.is_empty() => {
+                chilpa_i18n::t("No stations found. Press s to search again or Esc to go back.")
+            }
+            _ => String::new(),
+        }
+    }).filter(|q| !q.is_empty()).unwrap_or(asked);
     if !asked.is_empty() && asked != app.reader.asked {
         words.push(asked.clone());
     }

@@ -26,18 +26,26 @@ impl App {
             "search.next" => self.step_result(1),
             "search.previous" => self.step_result(-1),
             "playback.play" => {
-                if self.now.paused {
+                if self.radio_active() && !self.now.playing {
+                    let _ = self.radio_toggle();
+                } else if self.now.paused {
                     self.hold_still(false);
                 } else if !self.now.playing {
                     self.start_queue();
                 }
             }
             "playback.pause" => {
-                if self.now.playing && !self.now.paused {
+                if self.radio_active() && self.now.playing {
+                    let _ = self.radio_toggle();
+                } else if self.now.playing && !self.now.paused {
                     self.hold_still(true);
                 }
             }
-            "playback.toggle" => self.toggle(),
+            "playback.toggle" => {
+                if !self.radio_toggle() {
+                    self.toggle();
+                }
+            }
             "playback.seek" => {
                 let from = if args["relative"] == true { self.place().0 } else { 0.0 };
                 self.seek((from + args["value"].as_f64().unwrap_or(0.0)).max(0.0));
@@ -57,8 +65,16 @@ impl App {
             }
             "playback.sleep" => self.sleep_action(argument),
             "playback.loop" => self.loop_action(argument),
-            "playback.next" => self.go_next(),
-            "playback.prev" => self.go_back(),
+            "playback.next" => {
+                if !self.radio_step(1) {
+                    self.go_next();
+                }
+            }
+            "playback.prev" => {
+                if !self.radio_step(-1) {
+                    self.go_back();
+                }
+            }
             "playback.shuffle" => self.set_shuffle(!self.shuffle),
             "playback.repeat" => {
                 self.set_repeat(match self.repeat {

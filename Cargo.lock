@@ -1170,6 +1170,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-radio"
+version = "0.1.0"
+dependencies = [
+ "chilpa-i18n",
+ "chilpa-open",
+ "chilpa-stream",
+ "serde_json",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "chilpa-rank"
 version = "0.1.0"
 
@@ -1369,6 +1381,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-tui-radio"
+version = "0.1.0"
+dependencies = [
+ "chilpa-i18n",
+ "chilpa-radio",
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
 name = "chilpa-tui-serverlist"
 version = "0.1.0"
 dependencies = [
@@ -1432,6 +1454,7 @@ dependencies = [
  "chilpa-outputs",
  "chilpa-playlists",
  "chilpa-plugins",
+ "chilpa-radio",
  "chilpa-rank",
  "chilpa-ratings",
  "chilpa-remote",
@@ -1443,6 +1466,7 @@ dependencies = [
  "chilpa-tui-outputs",
  "chilpa-tui-player",
  "chilpa-tui-plugins",
+ "chilpa-tui-radio",
  "chilpa-tui-serverlist",
  "chilpa-tui-settings",
  "crossterm",

@@ -406,3 +406,39 @@ fn a_notice_about_a_failure_is_said_whole() {
     app.notice = "Reading the library stopped: the disk is full".into();
     assert_eq!(sentence(&mut app), "Reading the library stopped: the disk is full");
 }
+
+#[test]
+fn radio_prompts_stay_the_field_label_and_the_playing_station_is_named() {
+    let _turn = turn();
+    let mut app = reading();
+    command(&mut app, "radio");
+    let empty_said = sentence(&mut app);
+    assert!(empty_said.contains("No saved stations yet"), "opening empty :radio must speak empty guidance: {empty_said}");
+
+    // Entering SearchForm announces the Radio Browser host before pressing Enter.
+    keys(&mut app, "s");
+    let search_said = sentence(&mut app);
+    assert!(search_said.contains("Radio Browser"), "{search_said}");
+    assert!(search_said.contains("only when you press Enter"), "{search_said}");
+    keys(&mut app, "\x1b");
+    look(&mut app);
+
+    keys(&mut app, "A");
+    let first = sentence(&mut app);
+    assert!(first.contains("Station address:"), "{first}");
+    keys(&mut app, "https://one.example/x");
+    let typed = sentence(&mut app);
+    assert_eq!(typed, "", "typing must not re-read the prompt: {typed}");
+    assert!(!typed.contains("https://one.example/x"), "{typed}");
+    keys(&mut app, "\n");
+    app.stations.add(chiltuipa::radio::Station::new("Harbor FM", "https://harbor.example/live", "US", "jazz").unwrap()).unwrap();
+    let _ = app.radio_play_address("https://harbor.example/live", Some("Harbor FM".into()));
+    app.now.path = "https://harbor.example/live".into();
+    app.now.playing = true;
+    command(&mut app, "radio");
+    let mut screen = ratatui::Terminal::new(TestBackend::new(100, 30)).unwrap();
+    screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+    let screen = common::text(screen.backend());
+    assert!(screen.contains("Playing"), "{screen}");
+    assert!(screen.contains("Harbor FM"), "{screen}");
+}

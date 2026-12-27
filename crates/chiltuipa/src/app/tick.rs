@@ -47,6 +47,7 @@ impl App {
         let before = (self.now.clone(), self.verdict.clone(), self.volume.clone(), self.lyric_at, self.scan.clone(), self.device.clone(), self.notice.clone(), self.outputs_trouble.clone(), self.outputs.as_ref().map(|p| p.notice.clone()));
         self.restarted();
         self.hang_watch();
+        let last = crate::station::is_last(&self.api);
         let lyrics_seen = self.lyrics_seen;
         let now = chilpa_api::playback_view::PlaybackView::read(self.api.poll(), lyrics_seen);
         // A window that is a client shows the player's state; the facade's own is idle and ignored.
@@ -80,6 +81,7 @@ impl App {
                 shown.error = gone;
             }
         }
+        self.radio_overlay(&mut shown);
         shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
         let moved = (shown.index, shown.count, shown.path != self.now.path) != (self.now.index, self.now.count, false);
         self.now = shown;
@@ -181,9 +183,11 @@ impl App {
         changed |= self.lyrics_tick();
         changed |= self.plugins_refresh();
         changed |= self.open_tick();
+        // The timer first: a station it stopped is not a broken one.
+        changed |= self.timers_tick();
+        changed |= self.radio_tick(last);
         changed |= self.play_tick();
         changed |= self.info_tick();
-        changed |= self.timers_tick();
         changed |= self.folders_tick();
         changed |= self.gallery.collect();
         changed |= self.servers_tick();

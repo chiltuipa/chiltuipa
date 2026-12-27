@@ -29,6 +29,16 @@ impl Playback {
 }
 
 impl App {
+    /// Plays a station's loopback relay with this window's own facade. A window of a player never
+    /// comes here: the player resolves and plays its stations itself.
+    pub fn play_radio_url(&mut self, url: &str) {
+        if self.is_remote() {
+            return;
+        }
+        let (device, exact) = self.api.chosen_output();
+        self.api.play_url(url, &device, exact);
+    }
+
     pub fn play_from(&mut self, paths: &[String], start: usize) {
         if self.is_remote() {
             self.remote_play(paths, start);
@@ -95,6 +105,10 @@ impl App {
             return;
         }
         self.api.listen_command(action, target, text);
+        // The queue that was emptied may be another one than the station's.
+        if action == "clear" && self.api.now_playing().path.is_empty() {
+            self.radio.clear();
+        }
     }
 
     pub fn set_paused(&mut self, paused: bool) {
@@ -213,8 +227,19 @@ impl App {
             self.tell(vec![Cmd::Stop]);
             return;
         }
+        // Or the station would be joined again as a broken one.
+        self.radio.stop();
         self.api.stop();
     }
+
+    /// Before the window ends: a station's relay ends with it, so its address goes out of the queue that is saved.
+    pub fn leave_station(&mut self) {
+        if !self.is_remote() && self.radio.opened {
+            self.radio.clear();
+            crate::player::engine::forget_relay(&mut self.api);
+        }
+    }
+
 
     /// The A-B loop: a mark. Not in a player yet.
     pub fn loop_mark(&mut self) {

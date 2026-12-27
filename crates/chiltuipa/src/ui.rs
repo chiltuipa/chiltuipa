@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 
 mod blacklist;
 mod folders;
+mod radio;
 mod signs;
 pub mod source_label;
 mod playlists;
@@ -210,6 +211,8 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
         folders::draw(frame, app, look, body)
     } else if app.blocklist.is_some() {
         blacklist::draw(frame, app, look, body)
+    } else if app.radio_page.is_some() {
+        radio::draw(frame, app, look, body)
     } else {
         return;
     };
@@ -342,9 +345,9 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         Rows::Failed(why) => Some(why.clone()),
         rows if rows.is_empty() && !scanning.is_empty() => Some(format!("Reading your music: {scanning}")),
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
-            Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
+            Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
         rows if rows.is_empty() && screen == Screen::Home && !all_off =>
-            Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
+            Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
         rows if rows.is_empty() && screen == Screen::PlaylistManager => Some(no_playlists.clone()),
         rows if rows.is_empty() => Some("Nothing here".to_string()),
         _ => None,
@@ -523,7 +526,7 @@ fn bar_columns(app: &App, width: usize) -> (usize, usize) {
 
 fn progress(app: &App, look: &Look, width: usize) -> Line<'static> {
     if app.now.live {
-        return Line::styled("Live", look.accent);
+        return Line::styled(chilpa_i18n::t("Live"), look.accent);
     }
     if app.reader.on {
         return Line::raw(format!("{} / {}", clock((app.reader.seconds * 1000.0) as u64), clock((app.now.total * 1000.0) as u64)));
@@ -598,11 +601,23 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         lines.push(Line::styled("Nothing playing", look.dim));
         lines.push(Line::raw(""));
     } else {
-        let title = if app.reader.on { format!("{}: {}", crate::reader::state(app), app.now.title) } else { format!("{} {}", sign(app), app.now.title) };
-        let spoken = if app.reader.on { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
+        let radio_is = app.radio_active() || app.now.live;
+        let radio_mark = if radio_is {
+            if app.reader.on {
+                chilpa_i18n::t("Radio, ")
+            } else if app.terminal.emoji() {
+                "\u{1F4FB} ".to_string()
+            } else {
+                "R ".to_string()
+            }
+        } else {
+            String::new()
+        };
+        let title = if app.reader.on { format!("{}: {radio_mark}{}", crate::reader::state(app), app.now.title) } else { format!("{} {radio_mark}{}", sign(app), app.now.title) };
+        let spoken = if app.reader.on && !radio_is { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
         let by = [&app.now.artist, &app.now.album, &spoken].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
         // The sign of the source before the artist, where the line has room for both.
-        let signed = app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
+        let signed = !radio_is && app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
         let taken = if signed { signs::WIDTH } else { 0 };
         if signed { played = Some((text.x + (title.width() + 2) as u16, text.y)); }
         let rest = width.saturating_sub(title.width() + 2 + taken);

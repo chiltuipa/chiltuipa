@@ -34,6 +34,11 @@ terminal's keys into the ones the facade reads.
   A step is returned as a request.
 - `chilpa-tui-serverlist` (terminal crate): draws that page and reads its keys
   ([README](../crates/chilpa-tui-serverlist/README.md)). The connecting part is `crates/chiltuipa/src/app/servers.rs`.
+- `chilpa-radio` (core crate, no terminal code): internet radio as data: station addresses, `.m3u` / `.pls` lists,
+  saved stations, reconnect backoff, and Radio Browser search. Every hop of a public address is checked so a
+  playlist cannot send the client to a loopback or private host ([README](../crates/chilpa-radio/README.md)).
+- `chilpa-tui-radio` (terminal crate): draws the saved stations page and Radio Browser search
+  ([README](../crates/chilpa-tui-radio/README.md)). The page is connected in `crates/chiltuipa/src/app/radio.rs`; the station that plays is `crates/chiltuipa/src/station.rs`, used by a window that plays by itself and by the player process.
 - `chilpa-lyricview` (core crate, no terminal code): Chilpa's lyrics answer as rows for a sheet, with the sung line
   marked; it reads the answer and fetches nothing. The connecting part is `crates/chiltuipa/src/app/lyricpage.rs`.
 - `chilpa-info` (core crate, no terminal code): Chilpa's answers about a track and its album (tags, credits,
@@ -85,6 +90,8 @@ All in `crates/chiltuipa/src`; the library is `lib.rs`, the program is `main.rs`
 | `chilpa-mouse` | What a mouse does in the window, from where things were drawn: the hit map (tabs, rows, progress line), double clicks and the wheel. Plain data, no terminal code, no dependency (only `proptest` for its tests); [README](../crates/chilpa-mouse/README.md). The terminal part is `crates/chiltuipa/src/app/mouse.rs`. It carries no user-visible text. |
 | `chilpa-home` | The data of the home page: the sections, their order and size as Chilpa keeps them (`ui.home.sections`, read only), what to ask `chilpa-api` for each, and the first page. No terminal code; depends on `serde_json` only; [README](../crates/chilpa-home/README.md). It carries no user-visible text (titles are msgids Chilpa already holds), so no `.po` msgid comes with it. The page itself is `app/screens/home.rs`. |
 | `chilpa-mix` | A playlist from one song: reads the library once (`Library`), scores it against a seed from tags and play history and returns songs with a reason each; deterministic, no server asked. No terminal code, no dependency (only `proptest` for its tests); [rules](more-like-this.md). It carries English reason text and the same reasons as data; the terminal part words them through `chilpa_i18n` and brings the `.po` msgids. |
+| `chilpa-radio` | Internet radio as data: address checks, playlist files, saved stations, error wording, reconnect backoff, and Radio Browser search. No terminal code; [README](../crates/chilpa-radio/README.md). The terminal part is `chilpa-tui-radio`. |
+| `chilpa-tui-radio` | Draws the radio stations page. The page is connected in `crates/chiltuipa/src/app/radio.rs`; the station that plays is `crates/chiltuipa/src/station.rs`, used by a window that plays by itself and by the player process. |
 
 A core crate is copied into Chilpa by `scripts/setup.sh` and added to the workspace and to `tools/lint/arquitectura` by the patch in `scripts/patches/`.
 
