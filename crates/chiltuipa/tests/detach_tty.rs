@@ -249,5 +249,6 @@ fn after_detach_the_pty_ends_while_the_player_lives() {
 #[test]
 fn after_detach_from_keep_playing_the_pty_ends_while_the_player_lives() {
     // `--output` cannot go with music in the background: the player has its own output.
-    leave_and_let_the_shell_go("--keep-playing", "Connected");
+    // An empty profile shows this page when the window is ready for `:detach`.
+    leave_and_let_the_shell_go("--keep-playing", "No music yet");
 }
