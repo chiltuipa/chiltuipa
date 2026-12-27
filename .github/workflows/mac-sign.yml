@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/mac-sign.yml'
+      - 'packaging/macos/**'
       - 'packaging/test-build/**'
       - 'packaging/version.sh'
       - 'crates/chiltuipa/src/platform/**'
@@ -15,6 +16,7 @@ on:
     branches: [main, pre-launch]
     paths:
       - '.github/workflows/mac-sign.yml'
+      - 'packaging/macos/**'
       - 'packaging/test-build/**'
       - 'packaging/version.sh'
       - 'crates/chiltuipa/src/platform/**'
@@ -50,6 +52,7 @@ jobs:
           cargo build --locked --release -p chiltuipa
           target/release/chiltuipa --version
           mkdir -p out && cp target/release/chiltuipa LICENSE out/ && cp packaging/test-build/START-macos.txt out/START.txt
+          cp packaging/macos/entitlements.plist out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: macos-unsigned
@@ -80,11 +83,17 @@ jobs:
         with:
           name: macos-unsigned
           path: ${{ runner.temp }}/chiltuipa
-      - run: chmod 755 "$RUNNER_TEMP/chiltuipa/chiltuipa"
+      # The entitlements travel with the program, but are no part of what is packed. The plugin engine runs code it
+      # compiled in ordinary memory; under the hardened runtime macOS kills the program for that, unless
+      # allow-unsigned-executable-memory is set (allow-jit is not enough). No comments in the plist: Apple's reader may refuse them.
+      - run: |
+          chmod 755 "$RUNNER_TEMP/chiltuipa/chiltuipa"
+          mv "$RUNNER_TEMP/chiltuipa/entitlements.plist" "$RUNNER_TEMP/entitlements.plist"
+          plutil -lint "$RUNNER_TEMP/entitlements.plist"
       - name: Rehearsal, ad hoc
         if: env.SIGN != 'true'
         run: |
-          codesign --force --options runtime --sign - "$RUNNER_TEMP/chiltuipa/chiltuipa"
+          codesign --force --options runtime --entitlements "$RUNNER_TEMP/entitlements.plist" --sign - "$RUNNER_TEMP/chiltuipa/chiltuipa"
           xcrun notarytool --version
       - name: Sign (Developer ID, hardened runtime, time stamp) and notarise
         if: env.SIGN == 'true'
@@ -111,7 +120,7 @@ jobs:
           rm -f "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" > /dev/null
           security list-keychains -d user -s "$kc"
-          codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$f"
+          codesign --force --options runtime --timestamp --entitlements "$RUNNER_TEMP/entitlements.plist" --sign "$MACOS_SIGN_IDENTITY" "$f"
           printf '%s' "$MACOS_NOTARY_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/notary.p8"
           ditto -c -k "$f" "$RUNNER_TEMP/notarise.zip"
           xcrun notarytool submit "$RUNNER_TEMP/notarise.zip" --key "$RUNNER_TEMP/notary.p8" \
@@ -131,6 +140,10 @@ jobs:
           f="$RUNNER_TEMP/chiltuipa/chiltuipa"
           codesign --verify --strict --verbose=2 "$f"
           codesign --display --verbose=4 "$f" 2>&1 | grep -E '^(Authority|CodeDirectory|Signature|TeamIdentifier|Timestamp)'
+          # This machine has System Integrity Protection off, so it would not kill a program without it (#373).
+          codesign --display --entitlements - --xml "$f" 2> /dev/null > "$RUNNER_TEMP/signed.plist"
+          [[ "$(plutil -extract com\\.apple\\.security\\.cs\\.allow-unsigned-executable-memory raw "$RUNNER_TEMP/signed.plist")" == true ]] \
+            || { echo "::error::the program lacks the entitlement that plugins need"; exit 1; }
           "$f" --version
           if [[ "$SIGN" == true ]]; then
             for i in 1 2 3 4 5 6; do codesign --verify --strict --check-notarization -R='notarized' --verbose=2 "$f" && break; [[ $i == 6 ]] && exit 1; sleep 20; done

@@ -147,6 +147,7 @@ The workflow [`audioproof.yml`](https://github.com/chiltuipa/chiltuipa/actions/w
 ## After the release
 
 - Update the version in the install notes (`docs/install.md`) to the new tag; the README links only to the install page and needs no change.
+- macOS, before publishing: run the signed program with a plugin installed on a Mac that has System Integrity Protection on. GitHub's macOS machines have it off and do not show a kill by the code signing rules (#373).
 - Homebrew follows by itself: the workflow `follow-release` in [chiltuipa/homebrew-tap](https://github.com/chiltuipa/homebrew-tap) reads the latest release every hour, points the formula at the new macOS file, checks it against `SHA256SUMS`, installs and tests it from the tap on macOS (version, signature, Gatekeeper) and only then publishes it. Its input `rehearse` goes the same way from an older formula and publishes nothing; run it after any change of that workflow. Within an hour of a release, `brew update && brew upgrade chiltuipa` gets it; check that the tap's run is green. A pre-release is not taken (it reads `releases/latest`).
 - Open an issue for anything the proofs showed that is not fixed yet.
 - A fix is a new version; a published tag is never changed.

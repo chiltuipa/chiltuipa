@@ -6,6 +6,10 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS the program is no longer killed when a plugin runs: the signature now carries the permission the plugin engine needs, and the release check refuses a program without it (#373).
+
 ## [0.4.3] - 2026-12-27
 
 The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.3); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.2, 0.4.1, 0.4.0 or 0.3.0.
