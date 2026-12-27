@@ -1,10 +1,10 @@
 # Measures the sound chiltuipa plays where the sound is calculated, with audioproof
 # (https://github.com/dsd-toolbox/audioproof): DSD64 to PCM and the volume below 100 %.
-# The engine plays to its file output through chiltuipa/examples/sound_device.rs, no sound
+# The engine plays to its file output through crates/chiltuipa/examples/sound_device.rs, no sound
 # card. A figure that is worse than its stored limit stops the change. The limits are the
-# files in tools/sound/limits (https://github.com/aclater/chiltuipa/tree/main/tools/sound/limits);
+# files in tools/sound/limits (https://github.com/chiltuipa/chiltuipa/tree/main/tools/sound/limits);
 # the figures of the latest runs are on this workflow's page
-# (https://github.com/aclater/chiltuipa/actions/workflows/audioproof.yml). The audioproof version
+# (https://github.com/chiltuipa/chiltuipa/actions/workflows/audioproof.yml). The audioproof version
 # and its checksum are in tools/sound/pin.env and nowhere else.
 #
 # It measures the calculation, not a DAC or loudspeakers. Where nothing may change, the sound is
@@ -21,17 +21,17 @@ on:
   pull_request:
     paths:
       - "tools/sound/**"
-      - "chiltuipa/examples/sound_device.rs"
-      - "chiltuipa/tests/sound_path.rs"
-      - "chiltuipa/tests/flac/**"
+      - "crates/chiltuipa/examples/sound_device.rs"
+      - "crates/chiltuipa/tests/sound_path.rs"
+      - "crates/chiltuipa/tests/flac/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "chiltuipa/Cargo.toml"
-      - "patches/**"
+      - "crates/chiltuipa/Cargo.toml"
+      - "scripts/patches/**"
       - ".github/workflows/audioproof.yml"
       - ".github/scripts/install-deps.sh"
   push:
-    branches: [main]
+    branches: [main, pre-launch]
     tags: ["v*"]
   schedule:
     - cron: "37 3 * * *"
@@ -40,7 +40,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
 
 permissions:
   contents: read
@@ -100,7 +100,7 @@ jobs:
           [ -n "$skipped" ] && echo "::notice title=audioproof::$skipped"
           exit $status
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        if: github.ref == 'refs/heads/main'
+        if: contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref)
         with:
           path: |
             ~/.cargo/registry

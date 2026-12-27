@@ -7,14 +7,14 @@ name: codeql
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, pre-launch]
   schedule:
     - cron: "23 4 * * 1"  # weekly, picks up new queries without a code change
   workflow_dispatch:
 
 concurrency:
   # On main every commit has its own group, so a newer push never replaces a queued run.
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -54,7 +54,7 @@ jobs:
           run=true
           if [ "$LANGUAGE" = rust ] && [ "$EVENT" = pull_request ]; then
             files=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files" --jq '.[].filename') || files=""
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eq '\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain|^\.cargo/|^\.github/(workflows|codeql)/|^patches/|^deny\.toml$'; then
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Eq '\.rs$|(^|/)Cargo\.(toml|lock)$|(^|/)rust-toolchain|^\.cargo/|^\.github/(workflows|codeql)/|^scripts/patches/|^deny\.toml$'; then
               run=false
             fi
           fi

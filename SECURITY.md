@@ -40,7 +40,7 @@ Out of scope:
 
 Do not open a public issue. Use GitHub's private vulnerability reporting: the repository's
 **Security** tab, then **Report a vulnerability**
-([direct link](https://github.com/aclater/chiltuipa/security/advisories/new)).
+([direct link](https://github.com/chiltuipa/chiltuipa/security/advisories/new)).
 
 Please include the version and package, the terminal, what happens and what you expected, and
 the smallest file or steps that reproduce it.

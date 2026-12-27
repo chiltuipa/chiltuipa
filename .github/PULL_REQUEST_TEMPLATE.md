@@ -19,5 +19,6 @@ Was AI used for the code, the tests or this text? Which tool or model, and for w
 
 - [ ] `cargo test --locked` passes
 - [ ] Docs, README and a changelog fragment added where the change needs it
+- [ ] Test plan: the row file in `docs/test-plan.d/` added or updated, then `.github/scripts/test-plan.sh assemble`
 - [ ] No tag or server text reaches the terminal unsanitised, and no music file is written
 - [ ] Security review and general review recorded on this pull request

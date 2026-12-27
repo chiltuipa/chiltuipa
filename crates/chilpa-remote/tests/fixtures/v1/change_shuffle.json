@@ -1,0 +1,8 @@
+{
+  "change": {
+    "kind": "shuffle",
+    "on": true
+  },
+  "seq": 9,
+  "type": "change"
+}

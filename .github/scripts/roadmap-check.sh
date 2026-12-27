@@ -11,7 +11,7 @@
 #       needs all its issues closed; an issue named in a "feat(...)" subject since the last release
 #       needs a roadmap line; with --old (the roadmap of the last release) and --version, a line
 #       ticked since then must say "since V". A ticked line may name an open issue only as "(part of [#n](link))". No line, ticked or not, may say "in review" or "next build".
-#   roadmap-check.sh notes   --roadmap FILE --old FILE
+#   roadmap-check.sh notes   --roadmap FILE --old FILE [--previous V]
 #       Prints the lines ticked since the old roadmap, without the tick and the "since" text.
 #
 # Both modes also require "since <version>" on every ticked line. FILE of --issues has one line
@@ -21,11 +21,11 @@
 set -euo pipefail
 
 mode=${1:?pr, release or notes}; shift
-roadmap=""; text=""; issues=""; subjects=""; old=""; version=""
+roadmap=""; text=""; issues=""; subjects=""; old=""; version=""; previous=""
 while [ $# -gt 0 ]; do
     case $1 in
         --roadmap) roadmap=$2 ;; --text) text=$2 ;; --issues) issues=$2 ;;
-        --subjects) subjects=$2 ;; --old) old=$2 ;; --version) version=$2 ;;
+        --subjects) subjects=$2 ;; --old) old=$2 ;; --version) version=$2 ;; --previous) previous=$2 ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
     shift 2
@@ -109,6 +109,9 @@ release)
         while IFS= read -r line; do
             ticked "$line" || continue
             grep -qF -- "$(plain "$line")" <(lines "$old" | grep '^- \[x\] ' | sed -E 's/^- \[x\] //; s/ ?\(since [^)]*\)//') && continue
+            # A line ticked after the last tag for something that was already in that release
+            # (a late correction of the roadmap) says that release, and is not new: --previous.
+            [ -z "$previous" ] || ! grep -qF "(since $previous)" <<< "$line" || continue
             grep -qF "(since $version)" <<< "$line" || bad "ticked since the last release, so it must say \"(since $version)\": $line"
         done <<< "$(lines "$roadmap")"
     fi
@@ -119,7 +122,9 @@ notes)
     while IFS= read -r line; do
         ticked "$line" || continue
         p=$(plain "$line")
-        grep -qxF -- "$p" <<< "$oldticked" || echo "$p"
+        grep -qxF -- "$p" <<< "$oldticked" && continue
+        [ -z "$previous" ] || ! grep -qF "(since $previous)" <<< "$line" || continue
+        echo "$p"
     done <<< "$(lines "$roadmap")"
     exit 0
     ;;

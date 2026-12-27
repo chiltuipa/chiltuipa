@@ -9,12 +9,12 @@ name: sound
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, pre-launch]
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
 
 permissions:
   contents: read
@@ -32,9 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: x86-64, os: ubuntu-24.04 }
-          - { name: arm64, os: ubuntu-24.04-arm }
+        # ARM64 runs on main and manual runs, not on pull requests (x86-64 only there).
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"x86-64","os":"ubuntu-24.04"}]' || '[{"name":"x86-64","os":"ubuntu-24.04"},{"name":"arm64","os":"ubuntu-24.04-arm"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -57,7 +56,7 @@ jobs:
       # a second time; this job runs exactly them.
       - run: cargo test --locked --test sound_path -- --ignored --test-threads=1
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        if: github.ref == 'refs/heads/main'
+        if: contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref)
         with:
           path: |
             ~/.cargo/registry
@@ -72,9 +71,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: x86-64, os: ubuntu-24.04 }
-          - { name: arm64, os: ubuntu-24.04-arm }
+        # ARM64 runs on main and manual runs, not on pull requests (x86-64 only there).
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"name":"x86-64","os":"ubuntu-24.04"}]' || '[{"name":"x86-64","os":"ubuntu-24.04"},{"name":"arm64","os":"ubuntu-24.04-arm"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -100,7 +98,7 @@ jobs:
       # Ignored for the same reason as above.
       - run: cargo test --locked --test library_safety -- --ignored --test-threads=1
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        if: github.ref == 'refs/heads/main'
+        if: contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref)
         with:
           path: |
             ~/.cargo/registry

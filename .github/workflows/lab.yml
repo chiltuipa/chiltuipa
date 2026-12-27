@@ -1,0 +1,60 @@
+# One check on a machine of our own instead of GitHub's. Called by ci.yml and coverage.yml, always in
+# the version on main: the runner group accepts jobs of this file on main and nothing else, so a pull
+# request cannot bring its own job to these machines. Only pull requests from agent/ branches of
+# this repository, never from a fork. Each job gets a new container that is deleted afterwards; there are no
+# secrets, and no cache (a cold build there is as fast as a cached one at GitHub). When this does not succeed, the calling workflow does the same check on GitHub's machine.
+name: lab
+
+on:
+  workflow_call:
+    inputs:
+      task:
+        description: lint, test, msrv or coverage
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  lab:
+    name: ${{ inputs.task }}
+    if: >-
+      github.repository == 'chiltuipa/chiltuipa'
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && startsWith(github.head_ref, 'agent/')
+    # The label belongs to this one job; the launcher starts one runner with it.
+    runs-on:
+      group: chiltuipa-lab
+      labels: ctr-run-${{ github.run_id }}-${{ inputs.task }}
+    timeout-minutes: 19
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: .github/scripts/ci-task.sh setup "$TASK"
+        env:
+          TASK: ${{ inputs.task }}
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f  # v2.90.18
+        if: inputs.task == 'coverage'
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - run: .github/scripts/ci-task.sh run "$TASK"
+        env:
+          TASK: ${{ inputs.task }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: inputs.task == 'coverage'
+        with:
+          name: coverage-report-lab
+          path: |
+            lcov.info
+            summary.json
+            summary.txt
+            coverage-html
+          retention-days: 30

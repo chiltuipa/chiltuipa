@@ -1,0 +1,298 @@
+use super::*;
+
+const DOC: &str = r#"{"installed":[
+ {"id":"a.one","name":"One","version":"1.0","description":"first","enabled":true,"problem":"","permissions":["read the library"]},
+ {"id":"b.two","name":"Two","version":"2.1","description":"","enabled":false,"problem":"does not start","permissions":["use the network: example.org","write a folder"]},
+ {"name":"no id"}],
+ "approval":null,"error":""}"#;
+
+fn page() -> Model {
+    let mut m = Model::new(read(DOC).unwrap());
+    m.set_arm(Duration::ZERO);
+    m
+}
+
+fn review_of(id: &str, permissions: Vec<String>) -> Snapshot {
+    let mut s = read(DOC).unwrap();
+    s.approval = Some((id.into(), permissions, "rev1".into(), true));
+    s
+}
+
+/// The question as the listener sees it: drawn once in a window.
+fn drawn(p: &mut Model, width: usize, height: usize) -> Question {
+    p.question(width, height).expect("a question is open")
+}
+
+fn ask_to_enable(p: &mut Model, permissions: Vec<String>) {
+    p.input(Input::Down);
+    assert_eq!(p.input(Input::Toggle), Request::Review("b.two".into()));
+    p.update(review_of("b.two", permissions));
+}
+
+#[test]
+fn rows_without_an_id_are_left_out_and_text_is_kept() {
+    let s = read(DOC).unwrap();
+    assert_eq!(s.items.len(), 2);
+    assert_eq!(s.items[1].permissions, ["use the network: example.org", "write a folder"]);
+    assert_eq!(read("not json"), Err(Error::NotJson));
+    assert_eq!(read("{}").unwrap(), Snapshot::default());
+}
+
+#[test]
+fn bidi_and_zero_width_characters_and_huge_texts_are_cut_on_read() {
+    let doc = format!(r#"{{"installed":[{{"id":"x","name":"Safe\u202egnp.exe\u200b","version":"1","permissions":["{}"]}}]}}"#, "a".repeat(5000));
+    let s = read(&doc).unwrap();
+    assert_eq!(s.items[0].name, "Safegnp.exe");
+    assert_eq!(s.items[0].permissions[0].chars().count(), 400);
+    let many = format!(r#"{{"installed":[{}]}}"#, (0..900).map(|n| format!(r#"{{"id":"p{n}"}}"#)).collect::<Vec<_>>().join(","));
+    assert_eq!(read(&many).unwrap().items.len(), 500);
+}
+
+#[test]
+fn turning_off_a_plugin_that_is_on_needs_no_review_and_is_reported_when_it_is_off() {
+    let mut p = page();
+    assert_eq!(p.input(Input::Toggle), Request::Disable("a.one".into()));
+    assert_eq!(p.notice, "Waiting for Chilpa to turn the plugin off.");
+    p.update(read(DOC).unwrap());
+    assert_eq!(p.notice, "Waiting for Chilpa to turn the plugin off.");
+    let mut off = read(DOC).unwrap();
+    off.items[0].enabled = false;
+    p.update(off);
+    assert_eq!(p.notice, "One is off.");
+}
+
+#[test]
+fn a_yes_before_the_question_was_drawn_or_read_to_the_end_does_nothing() {
+    let mut p = page();
+    let many: Vec<String> = (0..30).map(|n| format!("permission number {n}")).collect();
+    ask_to_enable(&mut p, many);
+    // Not drawn yet: a held key that was queued before the question appeared.
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    // Drawn in 5 rows: the head and the foot are pinned, most of the 30 permissions are not on screen.
+    let q = drawn(&mut p, 60, 5);
+    assert_eq!(q.head, ["Turn on \"Two\" (b.two)? It asks to be allowed to:"]);
+    assert_eq!(q.body, ["- permission number 0", "- permission number 1", "- permission number 2"]);
+    assert_eq!(q.foot, "More below: Down scrolls. y and n wait until you have read it all.");
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    assert_eq!(p.notice, "Read all of what it asks first: Down scrolls.");
+    p.input(Input::End);
+    let q = drawn(&mut p, 60, 5);
+    assert_eq!(q.body.last().unwrap(), "- permission number 29");
+    assert_eq!(q.foot, "Allow this and turn it on? y yes, n no");
+    assert_eq!(p.input(Input::Yes), Request::Enable { id: "b.two".into(), revision: "rev1".into() });
+}
+
+#[test]
+fn a_yes_in_the_moment_the_question_appears_is_not_meant() {
+    let mut p = page();
+    p.set_arm(Duration::from_secs(60));
+    ask_to_enable(&mut p, vec!["write a folder".into()]);
+    drawn(&mut p, 60, 10);
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    assert!(p.allowing());
+}
+
+#[test]
+fn long_permissions_are_wrapped_not_cut() {
+    let mut p = page();
+    ask_to_enable(&mut p, vec!["x".repeat(25)]);
+    let q = drawn(&mut p, 10, 20);
+    assert_eq!(q.body, ["- xxxxxxxx", "xxxxxxxxxx", "xxxxxxx"]);
+}
+
+#[test]
+fn both_questions_name_the_plugin_and_its_id() {
+    let mut p = page();
+    p.input(Input::Remove);
+    assert_eq!(drawn(&mut p, 80, 6).head, ["Remove \"One\" (a.one)?"]);
+}
+
+#[test]
+fn removing_needs_the_question_drawn_and_then_a_yes() {
+    let mut p = page();
+    p.input(Input::Remove);
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    drawn(&mut p, 80, 6);
+    assert_eq!(p.input(Input::Yes), Request::Uninstall("a.one".into()));
+    assert_eq!(p.notice, "Waiting for Chilpa to remove the plugin.");
+    let mut gone = read(DOC).unwrap();
+    gone.items.remove(0);
+    p.update(gone);
+    assert_eq!(p.notice, "The plugin was removed.");
+}
+
+#[test]
+fn no_and_escape_say_so_and_leave_the_page_open() {
+    let mut p = page();
+    p.input(Input::Remove);
+    assert_eq!(p.input(Input::No), Request::Nothing);
+    assert_eq!((p.asking(), p.notice.as_str()), (false, "The plugin stays."));
+    ask_to_enable(&mut p, vec![]);
+    assert_eq!(p.input(Input::Esc), Request::Nothing);
+    assert_eq!((p.asking(), p.notice.as_str()), (false, "The plugin stays off."));
+    assert_eq!(p.input(Input::Esc), Request::Close);
+}
+
+#[test]
+fn a_review_for_another_plugin_does_not_open_the_question() {
+    let mut p = page();
+    p.input(Input::Down);
+    p.input(Input::Toggle);
+    p.update(review_of("a.one", vec![]));
+    assert!(!p.allowing());
+}
+
+#[test]
+fn a_failed_review_does_not_trap_the_page() {
+    let mut p = page();
+    p.input(Input::Down);
+    p.input(Input::Toggle);
+    let mut s = read(DOC).unwrap();
+    s.error = "Invalid plugin id.".into();
+    p.update(s);
+    assert_eq!((p.asking(), p.notice.as_str()), (false, "Invalid plugin id."));
+    // An old error that was already showing does not cancel a new review.
+    p.input(Input::Toggle);
+    let mut s = read(DOC).unwrap();
+    s.error = "Invalid plugin id.".into();
+    p.update(s);
+    assert!(p.asking());
+}
+
+#[test]
+fn a_review_that_never_comes_is_given_up() {
+    let mut p = page();
+    p.input(Input::Down);
+    p.input(Input::Toggle);
+    assert!(!p.tick());
+    p.step = Step::Reviewing("b.two".into(), Instant::now() - Duration::from_secs(11));
+    assert!(p.tick());
+    assert_eq!((p.asking(), p.notice.as_str()), (false, "Chilpa did not answer. The plugin stays off."));
+}
+
+#[test]
+fn a_plugin_that_fails_to_turn_on_shows_the_error_and_no_success() {
+    let mut p = page();
+    ask_to_enable(&mut p, vec![]);
+    drawn(&mut p, 60, 10);
+    assert!(matches!(p.input(Input::Yes), Request::Enable { .. }));
+    let mut s = read(DOC).unwrap();
+    s.error = "The plugin could not start.".into();
+    p.update(s);
+    assert_eq!(p.notice, "The plugin could not start.");
+    let mut on = read(DOC).unwrap();
+    on.items[1].enabled = true;
+    p.update(on);
+    assert_eq!(p.notice, "The plugin could not start.");
+}
+
+#[test]
+fn the_cursor_stays_on_its_plugin_and_a_vanished_one_closes_the_question() {
+    let mut p = page();
+    p.input(Input::Down);
+    p.input(Input::Remove);
+    let mut s = read(DOC).unwrap();
+    s.items.remove(1);
+    p.update(s);
+    assert_eq!(p.current().unwrap().id, "a.one");
+    assert!(!p.asking());
+    assert_eq!(p.notice, "The plugin you were on is gone.");
+}
+
+#[test]
+fn no_plugins_has_no_cursor_one_note_and_escape_closes() {
+    let mut p = Model::new(Snapshot::default());
+    assert!(p.current().is_none());
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+    let (lines, at) = p.lines(5);
+    assert_eq!((lines, at), (vec![Line::Note("No plugin is installed.".into())], None));
+    assert_eq!(p.summary(), "0 installed, 0 on");
+    assert_eq!(p.input(Input::Esc), Request::Close);
+}
+
+#[test]
+fn the_cursor_row_is_always_in_a_short_window() {
+    let mut p = page();
+    p.input(Input::End);
+    let (lines, at) = p.lines(2);
+    assert!(lines.len() <= 2);
+    assert!(matches!(lines[at.unwrap()], Line::Row { selected: true, .. }));
+}
+
+#[test]
+fn a_held_yes_never_counts_but_a_single_one_does() {
+    let mut p = Model::new(read(DOC).unwrap());
+    p.set_arm(Duration::from_millis(60));
+    ask_to_enable(&mut p, vec!["write a folder".into()]);
+    // A key held since before the question opened: its first yes comes before it is drawn.
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    drawn(&mut p, 60, 10);
+    // Auto-repeat: a yes every 20 ms keeps the page quiet-less, so none counts.
+    for _ in 0..8 {
+        assert_eq!(p.input(Input::Yes), Request::Nothing);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(80));
+    assert!(matches!(p.input(Input::Yes), Request::Enable { .. }));
+}
+
+#[test]
+fn a_window_too_small_for_the_head_the_keys_and_a_line_never_arms() {
+    let mut p = page();
+    ask_to_enable(&mut p, vec!["write a folder".into()]);
+    let q = drawn(&mut p, 60, 2);
+    assert_eq!((q.body.len(), q.foot.as_str()), (0, "The window is too small to ask. Make it larger."));
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    let q = drawn(&mut p, 60, 3);
+    assert_eq!(q.body, ["- write a folder"]);
+    assert!(matches!(p.input(Input::Yes), Request::Enable { .. }));
+}
+
+#[test]
+fn a_head_that_wraps_past_three_rows_is_cut_with_an_ellipsis() {
+    let long = format!(r#"{{"installed":[{{"id":"{}","name":"{}"}}]}}"#, "i".repeat(120), "n".repeat(120));
+    let mut p = Model::new(read(&long).unwrap());
+    p.input(Input::Remove);
+    let q = drawn(&mut p, 20, 20);
+    assert_eq!(q.head.len(), 3);
+    assert!(q.head[2].ends_with('…'));
+}
+
+#[test]
+fn a_cut_list_or_text_is_marked_and_a_yes_is_refused() {
+    let many = format!(r#"{{"installed":[{{"id":"b.two"}}],"approval":{{"id":"b.two","revision":"r","permissions":[{}]}}}}"#, (0..70).map(|n| format!("\"p{n}\"")).collect::<Vec<_>>().join(","));
+    let s = read(&many).unwrap();
+    let (_, perms, _, whole) = s.approval.clone().unwrap();
+    assert_eq!((perms.len(), perms.last().unwrap().as_str(), whole), (65, "(+6 more not shown)", false));
+    let mut p = page();
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Down);
+    p.input(Input::Toggle);
+    p.update(s);
+    p.input(Input::End);
+    drawn(&mut p, 60, 10);
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    assert_eq!(p.notice, "Chilpa lists more than can be shown. The plugin stays off.");
+    let long = format!(r#"{{"approval":{{"id":"x","permissions":["{}"]}}}}"#, "a".repeat(500));
+    let (_, perms, _, whole) = read(&long).unwrap().approval.unwrap();
+    assert_eq!((perms[0].chars().count(), perms[0].ends_with('…'), whole), (400, true, false));
+}
+
+#[test]
+fn tag_characters_line_separators_and_fillers_are_stripped() {
+    assert_eq!(clean("a\u{fe0f}b\u{e0100}c", 50), "abc");
+    assert_eq!(clean("a\u{e0041}b\u{2028}c\u{3164}d\u{600}e\u{fff9}f\u{ad}g", 50), "abcdefg");
+    assert_eq!(clean("ab\u{200d}c", 50), "abc");
+}
+
+#[test]
+fn after_a_removal_the_cursor_is_on_the_neighbour() {
+    let mut p = page();
+    p.input(Input::Remove);
+    drawn(&mut p, 80, 6);
+    p.input(Input::Yes);
+    let mut gone = read(DOC).unwrap();
+    gone.items.remove(0);
+    p.update(gone);
+    assert_eq!(p.current().unwrap().id, "b.two");
+}

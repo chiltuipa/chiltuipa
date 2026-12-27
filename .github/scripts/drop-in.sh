@@ -2,7 +2,7 @@
 # The drop-in proof: our crates copied into a clean Chilpa checkout, added to its
 # workspace, built and tested there with Chilpa's own lints and deny rules.
 #
-#   drop-in.sh              every crate of ours together, exactly as setup.sh does it
+#   drop-in.sh              every crate of ours together, exactly as scripts/setup.sh does it
 #   drop-in.sh CRATE        only CRATE (and the crates of ours it depends on); the lock
 #                           is then refreshed by cargo, so the crate is proven not to
 #                           need the others
@@ -21,19 +21,17 @@ cd "$repo"
 rev=$(sed -n 's/^chilpa-api = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
 test -n "$rev" || { echo "drop-in: no Chilpa rev in Cargo.toml" >&2; exit 2; }
 
-# Our crates: crates/* (the layout Chilpa uses) and, before the move, the repo root.
+# Our crates: crates/*, the layout Chilpa uses.
 # Only chiltuipa and chilpa-* count; a crate named anything else is not one of ours.
 list_crates() {
     local d
-    for d in crates/*/ chilpa-*/ chiltuipa/; do
+    for d in crates/*/; do
         [ -f "$d/Cargo.toml" ] || continue
         d=${d%/}
         echo "${d##*/}"
     done | sort -u
 }
-crate_dir() {
-    if [ -f "crates/$1/Cargo.toml" ]; then echo "crates/$1"; else echo "$1"; fi
-}
+crate_dir() { echo "crates/$1"; }
 
 if [ "${1:-}" = "--list" ]; then list_crates; exit 0; fi
 only=${1:-}
@@ -47,12 +45,12 @@ rev=$(git -C "$chilpa" rev-parse --verify --quiet "${rev}^{commit}") || { echo "
 git -C "$chilpa" checkout --quiet "$rev"
 pristine=$(git -C "$chilpa" rev-parse HEAD)
 
-# The user's path: setup.sh itself (checks the pin out, applies patches/, copies crates).
-sh "$repo/setup.sh" "$chilpa"
+# The user's path: scripts/setup.sh itself (checks the pin out, applies scripts/patches/, copies crates).
+sh "$repo/scripts/setup.sh" "$chilpa"
 
 ours=$(list_crates)
 for c in $ours; do
-    test -f "$chilpa/crates/$c/Cargo.toml" || { echo "drop-in: setup.sh did not put $c into crates/" >&2; exit 1; }
+    test -f "$chilpa/crates/$c/Cargo.toml" || { echo "drop-in: scripts/setup.sh did not put $c into crates/" >&2; exit 1; }
 done
 
 keep=$ours
@@ -80,16 +78,31 @@ $c"; fi
     # The other crates' lock entries are gone with them; cargo prunes and, for a crate
     # whose patch hunks name dependencies the lock lacks, adds them. Nothing is upgraded.
     (cd "$chilpa" && cargo metadata --format-version 1 >/dev/null)
+    # The patch carries the texts of all our crates. Those of the crates taken out leave the catalogs the way
+    # Chilpa removes them, with its own tool; a text of the crates kept that the patch lacks is still a fault.
+    texts=$(cd "$chilpa" && tools/i18n/extract 2>&1) || { echo "$texts" >&2; exit 1; }
+    echo "${texts%%$'\n'*}"
+    if echo "$texts" | grep -qE "[^0-9](0*[1-9][0-9]*) new"; then
+        echo "drop-in: the catalogs in scripts/patches/ lack texts of $only:" >&2
+        echo "$texts" >&2
+        exit 1
+    fi
+    # The texts of Chilpa's own that the catalogs lost (by the set of texts: lost-texts.sh, with its own test).
+    if lost=$("$repo/.github/scripts/lost-texts.sh" "$chilpa"); then :; else
+        echo "$lost" >&2
+        echo "drop-in: the catalogs lost texts of Chilpa's own" >&2
+        exit 1
+    fi
     echo "drop-in: only $(echo $keep | tr '\n' ' ')"
 fi
 
 cd "$chilpa"
 
-# 1. The rule of the layers: no terminal code in a chilpa-* core crate (ADR-001).
+# 1. The rule of the layers: no terminal code in a chilpa-* core crate (ADR-001; chilpa-tui-* are the terminal ones).
 echo "== no terminal code in the core crates"
 bad=0
 for c in $keep; do
-    [ "$c" = chiltuipa ] && continue
+    case "$c" in chiltuipa|chilpa-tui-*) continue ;; esac   # the terminal crates
     if grep -rnE '\b(ratatui|crossterm|ratatui_image|ratatui-image)\b' "crates/$c/Cargo.toml" "crates/$c/src" "crates/$c/tests" 2>/dev/null; then
         echo "drop-in: $c is a core crate and uses terminal code" >&2
         bad=1
@@ -98,9 +111,12 @@ done
 [ "$bad" = 0 ]
 
 # 2. Build and test each crate in Chilpa's tree, on Chilpa's lock.
+# The programs cargo starts here have no way to a real service (Chilpa asks other builds to keep their tests away
+# from its own, #319): this tree does not read our .cargo/config.toml. Cargo's own downloads do not read [env].
+no_services=(--config 'env.HTTPS_PROXY="http://127.0.0.1:9"' --config 'env.NO_PROXY="127.0.0.1,localhost,::1"')
 for c in $keep; do
     echo "== cargo test --locked -p $c"
-    cargo test --locked -p "$c"
+    cargo "${no_services[@]}" test --locked -p "$c"
 done
 
 # 3. Chilpa's own cheap lints (its dependency graph rules, its catalogs, its licences).
@@ -143,7 +159,7 @@ fi
 
 # 5. Nothing of Chilpa changed beyond what the patches carry.
 echo "== only the allowed files changed"
-allowed_tracked='^(Cargo\.toml|Cargo\.lock|tools/lint/arquitectura|crates/chilpa-i18n/translations/[A-Za-z_]+/LC_MESSAGES/chilpa\.po)$'
+allowed_tracked='^(Cargo\.toml|Cargo\.lock|tools/lint/arquitectura|tools/lint/permitidas-idioma\.txt|crates/chilpa-i18n/translations/[A-Za-z_]+/LC_MESSAGES/chilpa\.po)$'
 unexpected=$(git status --porcelain --untracked-files=all | sed 's/^...//' | while read -r f; do
     case "$f" in
         crates/*)
@@ -157,8 +173,8 @@ if [ -n "$unexpected" ]; then
     echo "$unexpected" >&2
     exit 1
 fi
-# Cargo.toml and the architecture list may only gain lines, never lose or change one.
-for f in Cargo.toml tools/lint/arquitectura; do
+# Cargo.toml, the architecture list and the list of words may only gain lines, never lose or change one.
+for f in Cargo.toml tools/lint/arquitectura tools/lint/permitidas-idioma.txt; do
     if git diff -U0 -- "$f" | grep -E '^-[^-]' >/dev/null; then
         echo "drop-in: $f lost or changed a line of Chilpa's" >&2
         git diff -U0 -- "$f" | grep -E '^-[^-]' >&2

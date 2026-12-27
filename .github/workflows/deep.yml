@@ -1,0 +1,48 @@
+# The property tests (docs/test-plan.md, "Odd input from outside") at proptest's default case
+# count, on every pull request. The same tests at a high case count run in nightly.yml.
+name: deep
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_STABLE: 1.100.0
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  properties:
+    name: property tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: test-x86-64
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+      # deep_pure: the pure modules; deep_app: hostile tags, random keys and command
+      # lines on a real facade, random covers; deep_cli: the program's arguments.
+      # A failing case is written next to the test file (crates/chiltuipa/tests/*.proptest-regressions) and uploaded below; commit that
+      # file to pin it. The faults they found are also plain tests (pinned_*), so no random run
+      # decides whether they are back.
+      - run: cargo test --locked -p chiltuipa --test deep_pure --test deep_app --test deep_cli
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: failure()
+        with:
+          name: property-test-log
+          path: crates/chiltuipa/tests/*.proptest-regressions
+          if-no-files-found: ignore
+          retention-days: 14

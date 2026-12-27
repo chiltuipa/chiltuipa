@@ -1,0 +1,36 @@
+# Answers about similar artists as Chilpa would keep them, one artist a line: twelve names, the nearest first.
+# ListenBrainz (labs.api.listenbrainz.org, 25 December 2026), fame lowered: points divided by the number of answers a name is in, to the power 1.5.
+# Not all are in the made-up library, and some do not fit: that is what real answers are like.
+Queen | Foreigner; a‐ha; Bryan Adams; Kansas; Scorpions; Eurythmics; ABBA; Toto; KISS; Maroon 5; Phil Collins; Boston
+Daft Punk | Nile Rodgers; Todd Edwards; DJ Falcon; Julian Casablancas; Panda Bear; Paul Williams; Kavinsky; Calvin Harris; Pharrell Williams; Chilly Gonzales; Ratatat; The Weeknd
+The Jimi Hendrix Experience | The Yardbirds; Derek and the Dominos; Janis Joplin; The Allman Brothers Band; Grateful Dead; Buffalo Springfield; The Jimi Hendrix Experience; Steppenwolf; Motörhead; Steve Miller Band; Jethro Tull; The Animals
+The White Stripes | The Hives; Cage the Elephant; Jack White; Wolfmother; Jet; Kaiser Chiefs; The Fratellis; Jimmy Eat World; Black Rebel Motorcycle Club; The Raconteurs; Kasabian; The Kooks
+Stevie Wonder | The Supremes; James Brown; Four Tops; The Isley Brothers; The Miracles; Sam Cooke; Commodores; Martha Reeves and the Vandellas; Kool & the Gang; Dusty Springfield; Curtis Mayfield; The O’Jays
+Johann Sebastian Bach | [unknown]; Ludwig van Beethoven; Sebastian Klinger; George Frideric Handel; Sigiswald Kuijken; Fryderyk Chopin; Edvard Grieg; Pietro di la Corona; Concerto Köln; Wolfgang Amadeus Mozart; Camille Saint‐Saëns; Stefan Vladar
+Black Sabbath | Rainbow; Thin Lizzy; Def Leppard; Danzig; Twisted Sister; Accept; Megadeth; Dio; Pantera; Slayer; Judas Priest; Mötley Crüe
+David Bowie | T. Rex; Roxy Music; Nick Cave & the Bad Seeds; Blondie; George Harrison; Iggy Pop; Kate Bush; Genesis; Jefferson Airplane; Paul Simon; Supertramp; Duran Duran
+Miles Davis | John Coltrane; Miles Davis Quintet; Herbie Hancock; Chet Baker; Duke Ellington; Thelonious Monk; Charlie Parker; Gil Evans; The Dave Brubeck Quartet; Bill Evans; Stan Getz; Sonny Rollins
+Kraftwerk | Orchestral Manoeuvres in the Dark; Gary Numan; The Human League; Jean‐Michel Jarre; Soft Cell; Yazoo; Simple Minds; Ladytron; Ultravox; Yello; Visage; Art of Noise
+Nirvana | Bush; Hole; Sublime; Deftones; No Doubt; Limp Bizkit; Evanescence; My Chemical Romance; Papa Roach; A Perfect Circle; Nickelback; Stone Temple Pilots
+Metallica | Avenged Sevenfold; In Flames; Nightwish; Rob Zombie; Mastodon; Apocalyptica; Godsmack; Stone Sour; Megadeth; Pantera; Slayer; Limp Bizkit
+Led Zeppelin | The Allman Brothers Band; Judas Priest; Yes; Steppenwolf; Motörhead; Steve Miller Band; Jethro Tull; Kansas; Blue Öyster Cult; Tom Petty and the Heartbreakers; The Animals; Scorpions
+Bob Dylan | Crosby, Stills, Nash & Young; The Band; Cat Stevens; Joni Mitchell; The Mamas & the Papas; Janis Joplin; Tom Petty; Grateful Dead; Buffalo Springfield; Otis Redding; Nick Drake; Aretha Franklin
+Madonna | Nicki Minaj; Gwen Stefani; Timbaland; Nelly Furtado; Kelly Clarkson; Jennifer Lopez; Kesha; Dido; Lily Allen; Spice Girls; Kylie Minogue; Christina Aguilera
+Pink Floyd | King Crimson; Yes; Jethro Tull; Tool; Santana; Blue Öyster Cult; Scorpions; The Jimi Hendrix Experience; The Animals; Genesis; Jefferson Airplane; Rammstein
+Gustav Mahler | Stuttgarter Philharmoniker; Symphonieorchester des Bayerischen Rundfunks; Richard Wagner; Erik Satie; Maurice Ravel; Mariss Jansons; Сергей Васильевич Рахманинов; Wolfgang Amadeus Mozart; Eugene Ormandy; Giacomo Puccini; John Tavener; 坂本龍一
+The Clash | Dead Kennedys; Sex Pistols; The Jam; Buzzcocks; The Stooges; Echo & the Bunnymen; The Stranglers; Siouxsie and the Banshees; DEVO; Blondie; Iggy Pop; blink‐182
+Nick Drake | Iron & Wine; José González; Wilco; Cat Power; Feist; Andrew Bird; Nico; Bright Eyes; Kings of Convenience; EELS; Beirut; The Decemberists
+Joy Division | Morrissey; The Stone Roses; The Psychedelic Furs; Fugazi; Killing Joke; Violent Femmes; The Fall; Bauhaus; Gang of Four; Pulp; Wire; Pavement
+U2 | Kendrick Lamar; Counting Crows; Lenny Kravitz; Sting; Snow Patrol; Keane; Alanis Morissette; INXS; The Verve; Garbage; Rihanna; Bryan Adams
+Radiohead | Thom Yorke; Jeff Buckley; Kasabian; Death Cab for Cutie; Yeah Yeah Yeahs; The National; Bon Iver; Phoenix; Neutral Milk Hotel; The Chemical Brothers; CAKE; Snow Patrol
+The Rolling Stones | Buffalo Springfield; Steppenwolf; Steve Miller Band; The Byrds; Tom Petty and the Heartbreakers; The Animals; Kansas; George Harrison; Blue Öyster Cult; Santana; The Jimi Hendrix Experience; Jefferson Airplane
+The Beatles | The Mamas & the Papas; George Harrison; The Byrds; The Animals; ABBA; Ye; The Jimi Hendrix Experience; Bee Gees; Chuck Berry; Jefferson Airplane; Paul McCartney; Bob Marley & The Wailers
+John Coltrane | Thelonious Monk; Duke Ellington; Herbie Hancock; Chet Baker; Joe Henderson; Max Roach; Eric Dolphy; Julie London; Bill Evans; Sonny Rollins; The Dave Brubeck Quartet; Esbjörn Svensson Trio
+Fleetwood Mac | The Doobie Brothers; America; Heart; The Cars; Stevie Nicks; Chicago; Steely Dan; Tom Petty; Foreigner; Rod Stewart; Steve Miller Band; Daryl Hall & John Oates
+Howlin' Wolf | Muddy Waters; John Lee Hooker; B.B. King; Elmore James; Little Walter; Bo Diddley; Robert Johnson; Buddy Guy; Albert King; T‐Bone Walker; Jimmy Reed; Sonny Boy Williamson
+Coldplay | OneRepublic; Florence + the Machine; Mumford & Sons; The Fray; John Mayer; Bastille; twenty one pilots; Tove Lo; Sam Smith; Panic! at the Disco; Jason Mraz; Train
+Johnny Cash | Willie Nelson; June Carter Cash; Roy Orbison; Dolly Parton; Otis Redding; Nick Cave & the Bad Seeds; Aretha Franklin; Ray Charles; Frank Sinatra; Leonard Cohen; Chuck Berry; Marilyn Manson
+ABBA | Boney M.; Donna Summer; Ace of Base; Carpenters; Backstreet Boys; Kylie Minogue; Cher; Robbie Williams; Roxette; The Bangles; Shakira; Christina Aguilera
+Aphex Twin | AFX; Plaid; Flying Lotus; Clark; Venetian Snares; μ‐Ziq; Apparat; UNKLE; Animal Collective; Nightmares on Wax; The Avalanches; Tricky
+Michael Jackson | Men at Work; Kenny Loggins; Survivor; The Jacksons; Janet Jackson; JAŸ-Z; Lionel Richie; Earth, Wind & Fire; Cyndi Lauper; Justin Timberlake; Drake; OutKast
+Brian Eno | Harold Budd; Leo Abrahams; David Byrne; Eluvium; John Cale; The Album Leaf; Stereolab; Loscil; Cluster; Roger Eno; Hammock; Laraaji

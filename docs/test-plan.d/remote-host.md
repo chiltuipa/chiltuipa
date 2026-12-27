@@ -1,0 +1,5 @@
+order: 322
+risk: The player host answers a window wrongly, applies a command to a stale entry, loses or doubles a change, lets a slow or hostile window hold up another, polls the engine busily, or leaves its socket behind
+test: `chilpa-remote` `State::observe` (property test: a mirror from a snapshot plus the observed changes equals the observed state for any run of observations, `seq` has no gap, entries that stay keep their ids, ordinary playing gives no change) and the wire/model conversion; `chilpa-tui-player` over real sockets with a fake engine: two windows in a key storm end equal to the host, `Next` twice with one id advances once, a window killed in the middle of a snapshot, a newer major refused and a newer minor welcomed, a window that does not read, rubbish, the rate limit, 16 windows, the quiet period, the engine asked at 250 ms while playing and once a second otherwise, shutdown saves and removes the socket
+where: CI (`cargo test -p chilpa-remote -p chilpa-tui-player --locked`)
+state: exists
