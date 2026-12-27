@@ -9,7 +9,6 @@ use chiltuipa::reader::{Reader, Wanted};
 use common::settle;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -179,7 +178,9 @@ fn answer_subsonic(stream: std::net::TcpStream, wav: &[u8]) {
 
 const PLUGIN: &str = "com.test.search";
 
+#[cfg(target_os = "linux")] // a program as a plugin runs only on Linux: Chilpa's sandbox, and bash
 fn plugin(url: &str) {
+    use std::os::unix::fs::PermissionsExt;
     let folder = chilpa_api::Chilpa::plugins_dir().join(PLUGIN);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("manifest.json"), format!(r#"{{"id":"{PLUGIN}","name":"Search fixture","version":"0.1.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}},{{"type":"register_panel"}}]}}"#)).unwrap();
@@ -470,6 +471,7 @@ fn from_an_empty_profile_a_music_server_plays_to_a_file() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+#[cfg(target_os = "linux")] // a program as a plugin runs only on Linux: Chilpa's sandbox, and bash
 #[test]
 fn from_an_empty_profile_a_plugin_plays_to_a_file() {
     let (_turn, root, mut app) = empty_profile();

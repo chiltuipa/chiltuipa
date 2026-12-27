@@ -129,6 +129,7 @@ fn wasm_stub() -> Vec<u8> {
     out
 }
 
+#[cfg(target_os = "linux")] // a program as a plugin runs only on Linux: Chilpa's sandbox, and bash
 fn install_test_server_plugin(root: &Path) {
     let dir = root.join("com.test.server");
     std::fs::create_dir_all(&dir).unwrap();
@@ -620,6 +621,7 @@ fn updates_tab_shows_updates_and_u_installs_with_permission_review_if_expanded()
     handle.join().unwrap();
 }
 
+#[cfg(target_os = "linux")] // a program as a plugin runs only on Linux: Chilpa's sandbox, and bash
 #[test]
 fn plugin_settings_form_masks_secrets_opens_url_and_handles_ssh_and_screen_reader() {
     let _turn = turn();
