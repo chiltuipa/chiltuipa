@@ -27,10 +27,9 @@ fn press(app: &mut App, keys: &str) {
     }
 }
 
-fn empty_profile() -> (std::sync::MutexGuard<'static, ()>, PathBuf, App) {
+fn empty_profile() -> (std::sync::MutexGuard<'static, ()>, common::TempDir, App) {
     let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let root = std::env::temp_dir().join(format!("chiltuipa-test-{}-empty", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-test-{}-empty", std::process::id())));
     for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("TMPDIR", "tmp"), ("TMP", "tmp"), ("TEMP", "tmp")] {
         std::env::set_var(name, root.join(folder));
         std::fs::create_dir_all(root.join(folder)).unwrap();

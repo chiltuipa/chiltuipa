@@ -115,10 +115,10 @@ const ID: &str = "com.test.headless";
 /// Serves one file over HTTP, with the ranges a player asks for.
 fn serve(file: std::path::PathBuf) -> String {
     use std::io::{BufRead, BufReader, Write};
+    let body = std::fs::read(file).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/song.wav", listener.local_addr().unwrap());
     std::thread::spawn(move || {
-        let body = std::fs::read(file).unwrap();
         for stream in listener.incoming().flatten() {
             let body = body.clone();
             std::thread::spawn(move || {
@@ -195,7 +195,9 @@ fn titles(m: &chilpa_remote::state::Model) -> Vec<String> {
 fn searched(watch: bool) -> Option<(Rig, App, RemotePlayer)> {
     let wav = std::env::temp_dir().join(format!("headless-{}.wav", std::process::id()));
     common::playable_wav(&wav, &[]);
-    plugin(&serve(wav));
+    let url = serve(wav.clone());
+    let _ = std::fs::remove_file(&wav);
+    plugin(&url);
     let rig = Rig::start();
     let watcher = rig.client();
     let mut app = window(rig.client());

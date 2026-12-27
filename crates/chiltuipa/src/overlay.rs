@@ -317,10 +317,33 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    pub(super) struct TempDir(PathBuf);
+
+    impl TempDir {
+        pub(super) fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl std::ops::Deref for TempDir {
+        type Target = Path;
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn folders_are_linked_and_the_library_is_never_reached_through_a_link() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-kinds", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TempDir::new("kinds");
         let (real, own) = (root.join("real/chilpa"), root.join("own/chilpa"));
         std::fs::create_dir_all(real.join("plugins/com.test")).unwrap();
         std::fs::write(real.join("plugins/com.test/credential.sealed"), "secret").unwrap();
@@ -342,8 +365,7 @@ mod tests {
 
     #[test]
     fn a_start_with_no_chilpa_folder_makes_a_config_of_its_own() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-none", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TempDir::new("none");
         sync(&root.join("real/chilpa"), &root.join("own/chilpa")).unwrap();
         assert!(root.join("own/chilpa").is_dir());
     }
@@ -352,8 +374,7 @@ mod tests {
     #[test]
     fn comments_stay_the_file_is_private_and_the_profile_folders_are_closed_to_others() {
         use std::os::unix::fs::PermissionsExt;
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-private", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TempDir::new("private");
         let (real, own) = (root.join("real/chilpa"), root.join("own/chilpa"));
         std::fs::create_dir_all(&real).unwrap();
         std::fs::write(real.join("settings.conf"), "# a note\nlanguage = en\nfuture.key = 1\nui.tabs = [desktop]\n").unwrap();
@@ -367,9 +388,7 @@ mod tests {
 
     #[test]
     fn settings_are_chilpas_except_the_ones_that_are_its_own() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-settings", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = TempDir::new("settings");
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
         std::fs::write(&real, "playback.crossfade = 1\nplayback.volume = 100\nui.tabs = [desktop]\nlibrary.scanPolicies = {\"/m\":\"startup\"}\nplayback.gapless = true\n").unwrap();
         std::fs::write(&own, "ui.tabs = [mine]\nplayback.crossfade = old\nplayback.volume = 7\n").unwrap();
@@ -385,10 +404,7 @@ mod tests {
 
     /// The settings file the program works on after one start, from the text of
     /// Chilpa's file and of its own (None: the file does not exist yet).
-    fn start_with(name: &str, chilpa: &str, own: Option<&str>) -> String {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+    fn start_in(root: &Path, chilpa: &str, own: Option<&str>) -> String {
         let (real, ours) = (root.join("real.conf"), root.join("own.conf"));
         std::fs::write(&real, chilpa).unwrap();
         if let Some(text) = own {
@@ -397,6 +413,11 @@ mod tests {
         settings(&real, &ours).unwrap();
         assert_eq!(std::fs::read_to_string(&real).unwrap(), chilpa, "Chilpa's file is never written");
         std::fs::read_to_string(&ours).unwrap()
+    }
+
+    fn start_with(name: &str, chilpa: &str, own: Option<&str>) -> String {
+        let root = TempDir::new(name);
+        start_in(&root, chilpa, own)
     }
 
     fn sections_in(text: &str) -> Vec<&str> {
@@ -415,9 +436,9 @@ mod tests {
         let text = start_with("sections-own", "playback.volume = 1\n", Some(mine));
         assert_eq!(sections_in(&text), ["ui.home.sections = [{\"id\":\"recentlyAdded\"}]"], "{text}");
         // Both: the own value wins, also on the next starts.
-        let text = start_with("sections-both", desktop, Some(mine));
+        let root = TempDir::new("sections-both");
+        let text = start_in(&root, desktop, Some(mine));
         assert_eq!(sections_in(&text), ["ui.home.sections = [{\"id\":\"recentlyAdded\"}]"], "{text}");
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-sections-both", std::process::id()));
         settings(&root.join("real.conf"), &root.join("own.conf")).unwrap();
         assert_eq!(sections_in(&std::fs::read_to_string(root.join("own.conf")).unwrap()), ["ui.home.sections = [{\"id\":\"recentlyAdded\"}]"]);
         // Neither: no line, the page uses its default.
@@ -427,9 +448,7 @@ mod tests {
 
     #[test]
     fn a_copied_choice_follows_chilpa_when_the_desktop_changes_it_and_goes_when_the_desktop_drops_it() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-sections-follow", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = TempDir::new("sections-follow");
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
         for (chilpa, expected) in [
             ("ui.home.sections = [1]\n", vec!["ui.home.sections = [1]"]),
@@ -624,9 +643,7 @@ mod schema_tests {
 
     #[test]
     fn settings_the_program_saves_itself_survive_the_next_start() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-seeded", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = super::tests::TempDir::new("seeded");
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
         std::fs::write(&real, "output = default\nlanguage = en\nalbum_sort = title\nqueue.infinite = false\n").unwrap();
         settings(&real, &own).unwrap();

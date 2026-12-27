@@ -11,10 +11,18 @@ fn key(app: &mut chiltuipa::app::App, code: KeyCode) {
     app.key(KeyEvent::new(code, KeyModifiers::NONE));
 }
 
-fn png(name: &str, shade: u8) -> std::path::PathBuf {
+struct TempFile(std::path::PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn png(name: &str, shade: u8) -> TempFile {
     let path = std::env::temp_dir().join(format!("chiltuipa-edition-cover-{}-{name}.png", std::process::id()));
     image::RgbImage::from_pixel(64, 64, image::Rgb([shade, 40, 90])).save(&path).unwrap();
-    path
+    TempFile(path)
 }
 
 /// The editions of Elephant, best first, as Chilpa groups them, and the window on the albums list with the cursor on it.
@@ -47,7 +55,8 @@ fn the_best_edition_without_a_cover_shows_the_cover_of_another_edition() {
     let (best, cd) = (ids[0], ids[1]);
     // Only the second edition has a cover.
     assert!(app.api.album(best).unwrap().artwork_path.is_empty());
-    assert!(app.api.choose_album_art(cd, Some(&png("cd", 200))));
+    let cd_png = png("cd", 200);
+    assert!(app.api.choose_album_art(cd, Some(&cd_png.0)));
     app.api.library_changed();
     let own = app.api.album(cd).unwrap().artwork_path;
     assert!(!own.is_empty());
@@ -67,8 +76,10 @@ fn an_edition_s_own_cover_wins_and_a_record_with_no_cover_says_so() {
     assert!(none.is_empty(), "a cover from nowhere: {none}");
     assert!(settle(&mut app, 100, 30).contains("no cover"));
     // The shown edition has a cover chosen by hand, and another edition one too: the first stays.
-    assert!(app.api.choose_album_art(ids[0], Some(&png("best", 100))));
-    assert!(app.api.choose_album_art(ids[1], Some(&png("other", 220))));
+    let best_png = png("best", 100);
+    let other_png = png("other", 220);
+    assert!(app.api.choose_album_art(ids[0], Some(&best_png.0)));
+    assert!(app.api.choose_album_art(ids[1], Some(&other_png.0)));
     app.api.library_changed();
     let own = app.api.album(ids[0]).unwrap().artwork_path;
     assert!(!own.is_empty());
