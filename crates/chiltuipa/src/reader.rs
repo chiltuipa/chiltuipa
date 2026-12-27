@@ -18,7 +18,7 @@
 //! Invariants: no I/O; nothing changes between two keys but what the player or the library reports
 //! by itself; with the mode off nothing here runs and the look is the usual one.
 
-use crate::app::App;
+use crate::app::{App, Item, Rows};
 use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::backend::TestBackend;
@@ -334,6 +334,18 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     }
     app.reader.notice = notice;
     player(app, &mut words);
+    // The first look at an empty home page says the sentence and the four ways, not only the row under the cursor.
+    if app.home_begin() && app.reader.page.is_empty() {
+        if let Some(Rows::Mixed(items)) = app.pages.get(&app.tabs.visit()).map(|page| &page.rows) {
+            for item in items {
+                match item {
+                    Item::Heading(text) => words.push(text.clone()),
+                    Item::Begin { key, label } => words.push(format!("{key} {label}")),
+                    _ => {}
+                }
+            }
+        }
+    }
     // A step of the servers page, or a question about a folder, is not a row: what it waits for is said when it changes.
     let asked = app.servers_page.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).unwrap_or_default();
     let asked = app.folders.as_ref().filter(|_| app.page_over()).map(|page| page.question()).filter(|q| !q.is_empty()).unwrap_or(asked);

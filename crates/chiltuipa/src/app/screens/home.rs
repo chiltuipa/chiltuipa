@@ -38,6 +38,8 @@ pub struct Home {
     seen: i32,
     /// Answers arrived that the page does not show yet.
     pub(in crate::app) dirty: bool,
+    /// The four ways were left out because a scan was reading; they come back when it stops and the library is still empty.
+    scan_held: bool,
     /// Whether the rows were made for the screen reader mode (the place of a shelf is kept only in the other).
     built_for_reader: bool,
     /// When the sections were asked for.
@@ -49,7 +51,7 @@ pub struct Home {
 impl Default for Home {
     fn default() -> Home {
         let (tell, told) = channel();
-        Home { sections: Vec::new(), shelves: Vec::new(), held: Vec::new(), round: 0, revision: 0, seen: 0, dirty: false, built_for_reader: false, asked: std::time::Instant::now(), tell, told }
+        Home { sections: Vec::new(), shelves: Vec::new(), held: Vec::new(), round: 0, revision: 0, seen: 0, dirty: false, scan_held: false, built_for_reader: false, asked: std::time::Instant::now(), tell, told }
     }
 }
 
@@ -83,15 +85,17 @@ fn same(a: &Item, b: &Item) -> bool {
     }
 }
 
-/// The four ways of a first start, each with its key. Literals, so the words stay as they are drawn.
-fn begin_rows() -> Vec<Item> {
-    vec![
-        Item::Heading("No music yet. Choose a way to begin.".into()),
-        Item::Begin { key: 'a', label: "Add a folder of music".into() },
-        Item::Begin { key: 's', label: "Connect a music server".into() },
-        Item::Begin { key: 'p', label: "Add a service or another plugin".into() },
-        Item::Begin { key: 'r', label: "Play a radio".into() },
-    ]
+impl App {
+    /// The four ways of a first start, each with its key. Literals, so that the extractor sees them.
+    fn begin_rows(&mut self) -> Vec<Item> {
+        vec![
+            Item::Heading(self.api.t("No music yet. Choose a way to begin.")),
+            Item::Begin { key: 'a', label: self.api.t("Add a folder of music") },
+            Item::Begin { key: 's', label: self.api.t("Connect a music server") },
+            Item::Begin { key: 'p', label: self.api.t("Add a service or another plugin") },
+            Item::Begin { key: 'r', label: self.api.t("Play a radio") },
+        ]
+    }
 }
 
 impl App {
@@ -160,6 +164,14 @@ impl App {
         if on_home && self.home.built_for_reader != self.reader.on {
             self.home.dirty = true;
         }
+        // A scan that ends with no music leaves the four ways off until the page is made again.
+        let scanning = self.api.scan_status().running;
+        if on_home && self.home.scan_held && !scanning && self.library_empty() {
+            self.home.dirty = true;
+        }
+        if on_home {
+            self.home.scan_held = scanning && self.library_empty();
+        }
         // Answers that came while another page was in view wait for the visit.
         if on_home && self.home.dirty {
             self.home.dirty = false;
@@ -194,6 +206,7 @@ impl App {
     /// True when the home page is showing the four ways of a first start.
     pub fn home_begin(&self) -> bool {
         self.tabs.current().screen == Screen::Home && self.queue.is_none() && !self.page_over()
+            && self.sheet.is_none() && self.menu.is_none() && !self.immersive && !self.finding && !self.playlist_asks()
             && matches!(self.pages.get(&self.tabs.visit()).map(|page| &page.rows), Some(Rows::Mixed(items)) if items.iter().any(|item| matches!(item, Item::Begin { .. })))
     }
 
@@ -212,16 +225,22 @@ impl App {
 
     /// Opens the page of one way. Plugin and radio run only when this window has their command.
     pub(in crate::app) fn begin_go(&mut self, key: char) {
-        let (word, missing) = match key {
-            'a' => ("folders", ""),
-            's' => ("servers", ""),
-            'p' => ("plugins", "Plugins are not in this build yet."),
-            'r' => ("radio", "Radio is not in this build yet."),
+        let word = match key {
+            'a' => "folders",
+            's' => "servers",
+            'p' => "plugins",
+            'r' => "radio",
             _ => return,
         };
-        if !self.open_way(word) && !missing.is_empty() {
-            self.notice = missing.into();
+        if self.open_way(word) {
+            return;
         }
+        // Literals, so that the extractor sees them.
+        self.notice = match key {
+            'p' => self.api.t("Plugins are not in this build yet."),
+            'r' => self.api.t("Radio is not in this build yet."),
+            _ => return,
+        };
     }
 
     /// The lists of the week, asked of Chilpa on its query thread; the answer is a shelf with a tick.
@@ -264,12 +283,15 @@ impl App {
     fn build_home(&mut self, visit: u64) {
         // An empty library is the first start: four ways, unless a scan is reading music in.
         if self.library_empty() {
-            let rows = if self.api.scan_status().running { Vec::new() } else { begin_rows() };
+            let scanning = self.api.scan_status().running;
+            self.home.scan_held = scanning;
+            let rows = if scanning { Vec::new() } else { self.begin_rows() };
             if let Some(page) = self.pages.get_mut(&visit) {
                 keep_cursor(page, rows);
             }
             return;
         }
+        self.home.scan_held = false;
         // Until the first answer the page says it is reading, as every page does.
         if !self.home.shelves.is_empty() && self.home.held.is_empty() && self.home.shelves.iter().all(Option::is_none) {
             return;
