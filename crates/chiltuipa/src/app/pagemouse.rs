@@ -80,11 +80,11 @@ impl App {
         }
     }
 
-    /// Whether `event` matches the listener's binding for volume up, volume down or mute, without touching any
-    /// pending key sequence.
-    fn page_volume_action(&mut self, event: &KeyEvent) -> Option<&'static str> {
+    /// Whether `event` matches the listener's binding for volume up, volume down, mute or immersive view,
+    /// without touching any pending key sequence.
+    fn page_shortcut_action(&mut self, event: &KeyEvent) -> Option<&'static str> {
         let pressed = crate::keys::shown(event)?;
-        ["playback.volumeUp", "playback.volumeDown", "playback.mute"]
+        ["playback.volumeUp", "playback.volumeDown", "playback.mute", "ui.focusMode"]
             .into_iter()
             .find(|id| self.api.shortcut_shown(id) == pressed)
     }
@@ -135,9 +135,10 @@ impl App {
         }
     }
 
-    /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics) opened from it lies above it.
+    /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics) or the immersive view
+    /// opened from it lies above it.
     pub fn page_over(&self) -> bool {
-        self.sheet.is_none() && (self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some())
+        !self.immersive && self.sheet.is_none() && (self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some())
     }
 
     /// Whether the open page waits for an answer to a question.
@@ -193,8 +194,8 @@ impl App {
             return;
         }
         if !self.page_reads() && event.kind != KeyEventKind::Release && !self.page_uses_key(&event) {
-            if let Some(action) = self.page_volume_action(&event) {
-                if action != "playback.mute" || event.kind == KeyEventKind::Press {
+            if let Some(action) = self.page_shortcut_action(&event) {
+                if !matches!(action, "playback.mute" | "ui.focusMode") || event.kind == KeyEventKind::Press {
                     self.run(action, &serde_json::Value::Null);
                 }
                 return;

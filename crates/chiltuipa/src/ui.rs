@@ -164,7 +164,15 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     app.reader.under = body.bottom();
     let area = Rect { height: area.height.saturating_sub(said), ..area };
     if cover_view(app) {
-        return immersive(frame, app, &look, area);
+        let cover_area = Rect { height: area.height.saturating_sub(keyline), ..area };
+        immersive(frame, app, &look, cover_area);
+        if keyline > 0 {
+            let text = app.hints();
+            let text = if app.reader.on { crate::reader::keys(&text) } else { text };
+            let key_row = Rect { y: cover_area.bottom(), height: keyline, ..area };
+            frame.render_widget(Line::styled(fit(&format!(" {text}"), usize::from(key_row.width)), look.dim), key_row);
+        }
+        return;
     }
     tabs(frame, app, &look, top);
     if app.sheet.is_some() {
@@ -188,7 +196,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
 
 /// Whether the cover view is what is drawn: the cover and what plays, with nothing open over it.
 pub(crate) fn cover_view(app: &App) -> bool {
-    app.immersive && app.sheet.is_none() && app.command.is_none() && !app.page_over() && !app.playlist_asks()
+    app.immersive && app.sheet.is_none() && app.command.is_none() && !app.playlist_asks()
 }
 
 /// The page that lies over the tab, and where its list is, so that the mouse reaches it and not the list under it.
@@ -722,31 +730,52 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 /// The cover as large as the window allows, and what plays.
 fn immersive(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let (cell_w, cell_h) = app.gallery.kind().cell();
+    let path = app.now.artwork.clone();
+    let no_picture_live = app.now.live && path.is_empty();
     let wide = u32::from(area.width) * u32::from(cell_w) * 10 > u32::from(area.height) * u32::from(cell_h) * 13;
-    let (art, text) = if wide {
+    let (art, text) = if no_picture_live {
+        (Rect::default(), Rect { x: area.x + 1, width: area.width.saturating_sub(2), ..area })
+    } else if wide {
         let columns = ((u32::from(area.height) * u32::from(cell_h) / u32::from(cell_w.max(1))) as u16).min(area.width.saturating_sub(26));
         (Rect { width: columns, ..area }, Rect { x: area.x + columns + 2, width: area.width - columns - 3, ..area })
     } else {
         let [art, text] = Layout::vertical([Constraint::Min(1), Constraint::Length(7)]).areas(area);
         (art, Rect { x: text.x + 1, width: text.width.saturating_sub(2), ..text })
     };
-    let path = app.now.artwork.clone();
-    let art = if app.gallery.kind().lingers() { Rect { height: art.height - 1, ..art } } else { art };
-    picture(frame, app, &path, art);
+    let art = if !art.is_empty() && app.gallery.kind().lingers() { Rect { height: art.height - 1, ..art } } else { art };
+    let drew_picture = !art.is_empty() && picture(frame, app, &path, art).is_some();
+    let _ = drew_picture;
     let width = usize::from(text.width);
     let one = |s: &str| fit(s, width);
+    let route = match (app.now.source.is_empty(), app.now.output.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => app.now.source.clone(),
+        (true, false) => app.now.output.clone(),
+        (false, false) => format!("{} → {}", app.now.source, app.now.output),
+    };
     let mut lines = vec![
         Line::styled(one(&app.now.title), Modifier::BOLD),
         Line::raw(one(&app.now.artist)),
-        Line::styled(one(&app.now.album), look.dim),
-        progress(app, look, width),
-        Line::from(verdict(app, look)),
-        Line::styled(one(&format!("{} → {}", app.now.source, app.now.output)), look.dim),
-        Line::styled(one(&transport(app)), look.dim),
     ];
-    if wide {
-        lines.insert(3, Line::raw(""));
-        lines.insert(5, Line::raw(""));
+    if !app.now.live || !app.now.album.is_empty() {
+        lines.push(Line::styled(one(&app.now.album), look.dim));
+    }
+    if wide || no_picture_live {
+        lines.push(Line::raw(""));
+    }
+    lines.push(progress(app, look, width));
+    let verdict_span = verdict(app, look);
+    if !verdict_span.content.is_empty() || !app.now.live {
+        if wide || no_picture_live {
+            lines.push(Line::raw(""));
+        }
+        lines.push(Line::from(verdict_span));
+    }
+    if !route.is_empty() || !app.now.live {
+        lines.push(Line::styled(one(&route), look.dim));
+    }
+    lines.push(Line::styled(one(&transport(app)), look.dim));
+    if wide || no_picture_live {
         let height = (lines.len() as u16).min(text.height);
         let text = Rect { y: text.y + (text.height - height) / 2, height, ..text };
         frame.render_widget(Paragraph::new(lines), text);

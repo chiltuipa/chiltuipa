@@ -1,0 +1,5 @@
+order: 55
+risk: The listener's immersive view key does nothing on `:radio` or other full pages, destroys the page state on return, hijacks typed text or questions, or shows an empty progress bar, stray route arrow, or empty cover error for a live station (including in screen reader mode)
+test: `tests/radio_immersive.rs` (default vi `z` and custom `ui.focusMode` binding open and close immersive over radio list, search results, settings, outputs, plugins, folders, blacklist and servers preserving row cursor; `Esc` returns to the same row; typing, questions and `plugins` `z` stay untouched; volume, mute and pause work inside immersive; live station shows name, song and `Live` with no progress bar, stray arrow or cover error; screen reader announces details and returns to radio title; key line shows the immersive key)
+where: `cargo test --locked`
+state: exists

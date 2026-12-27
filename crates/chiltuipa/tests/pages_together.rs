@@ -306,13 +306,19 @@ fn a_change_of_what_lies_under_a_page_closes_the_page() {
     let _turn = turn();
     install();
     for page in ["Settings", "Outputs", "Plugins"] {
-        for action in ["nav.back", "nav.forward", "nav.newTab", "nav.closeTab", "nav.nextTab", "nav.previousTab", "nav.go", "ui.queue", "ui.focusMode"] {
+        for action in ["nav.back", "nav.forward", "nav.newTab", "nav.closeTab", "nav.nextTab", "nav.previousTab", "nav.go", "ui.queue"] {
             let mut app = window();
             open(&mut app, page);
             app.run(action, &serde_json::Value::Null);
             assert_eq!(on_top(&app), "", "{action} on {page}");
             assert!(!app.outputs_watched, "{action} on {page}");
         }
+        let mut app = window();
+        open(&mut app, page);
+        app.run("ui.focusMode", &serde_json::Value::Null);
+        assert!(app.immersive && !app.page_over(), "ui.focusMode covers {page}");
+        app.run("ui.escape", &serde_json::Value::Null);
+        assert!(!app.immersive && on_top(&app) == page, "Esc returns to {page}");
         let mut app = window();
         open(&mut app, page);
         typed(&mut app, ":go library");

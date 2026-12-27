@@ -163,7 +163,6 @@ impl App {
             }
             "ui.lyrics" => self.lyrics = !self.lyrics,
             "ui.focusMode" => {
-                self.leave_page();
                 self.immersive = !self.immersive;
             }
             "ui.showShortcuts" => self.show_keys(),

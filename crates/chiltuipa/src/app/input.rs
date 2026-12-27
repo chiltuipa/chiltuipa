@@ -11,7 +11,7 @@
 use super::App;
 use crate::keys;
 use chilpa_api::{Pressed, Scope};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -100,6 +100,7 @@ impl App {
         self.chord = pressed == Pressed::Taken;
         match pressed {
             Pressed::Run(action) if !chord && self.shelf_action(action) => {}
+            Pressed::Run("ui.focusMode") if event.kind != KeyEventKind::Press => {}
             Pressed::Run(action) => {
                 self.notice.clear();
                 for _ in 0..self.api.key_repeat() {
