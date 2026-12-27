@@ -63,7 +63,7 @@ impl App {
 
     /// Whether a key leaves the open page alone. These are the global keys: the quit chords, so the program can
     /// always be left, and the keys of the command line and of the keys sheet, unless the settings or the servers page
-    /// has a text or an answer to read, or another page is typing or asking.
+    /// has a text or an answer to read, or another page is typing. A question of the plugins page lets them through.
     pub fn page_passes(&mut self, event: &KeyEvent) -> bool {
         if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL {
             return true;
@@ -71,7 +71,8 @@ impl App {
         let chord = event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
         // A letter or a digit is never asked of the keymap here: it could be the first half of a sequence.
         let sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
-        let reads = self.page_reads();
+        // A question of the plugins page holds back volume and mute, but not these keys.
+        let reads = self.page_reads() && !self.plugins.as_ref().is_some_and(|p| p.asking() && !p.typing());
         if !chord && (!sign || reads) {
             return false;
         }
