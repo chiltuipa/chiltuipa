@@ -18,45 +18,16 @@
 mod common;
 
 use chilpa_api::Chilpa;
+use common::{Rng, Room, set_profile as profile};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// The facade reads its profile from the environment: one test at a time.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-struct Room {
-    dir: PathBuf,
-    _turn: MutexGuard<'static, ()>,
-}
-
 fn room(name: &str) -> Room {
-    let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = base_temp().join(format!("chiltuipa-safety-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    profile(&dir);
-    std::env::set_var("CHILPA_DEV", "1");
-    std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
-    std::env::set_var("TMPDIR", &dir);
-    std::env::remove_var("CHILPA_CAPTURE_REALTIME");
-    Room { dir, _turn: turn }
-}
-
-fn profile(dir: &Path) {
-    for (var, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
-        std::env::set_var(var, dir.join(folder));
-    }
-}
-
-impl Drop for Room {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+    common::room("chiltuipa-safety", name)
 }
 
 /// Every file (by checksum) and folder under `root`.
@@ -178,18 +149,6 @@ fn a_scan_and_a_play_session_leave_the_music_and_the_database_whole() {
     }
     assert_untouched(&before, &snapshot(&music));
     integrity(&data);
-}
-
-/// Deterministic numbers, from a seed.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
 }
 
 /// A short mono WAV: all the library needs is a file it can read.
@@ -417,13 +376,6 @@ fn a_kill_during_a_scan_leaves_a_profile_that_opens() {
         let _ = std::fs::remove_dir_all(&mine);
     }
     assert!(in_scan >= (runs / 2).max(1), "only {in_scan} of {runs} runs were killed by SIGKILL while the scan was running; the test did not test what it says");
-}
-
-/// The temporary folder as the run started with it: a test sets TMPDIR to its
-/// own folder, and the next one must not nest inside that.
-fn base_temp() -> PathBuf {
-    static BASE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    BASE.get_or_init(std::env::temp_dir).clone()
 }
 
 /// The check itself: it must fail on a damaged database. Without this the kill

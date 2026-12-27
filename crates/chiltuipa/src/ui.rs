@@ -332,6 +332,8 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let playing = app.now.path.clone();
     let (scanning, screen) = (app.scan.clone(), app.tabs.current().screen);
     let no_playlists = app.api.t("No playlists yet. Press c, or type :playlist new and a name, to make one.");
+    // The queue lies over the page of the tab: that page's own sentence is not about it.
+    let no_queue = app.queue.is_some().then(|| app.api.t("The queue is empty. Press a on a song or a record to add it."));
     let still = app.pointer.still;
     let reads = app.reader.on;
     let playing_word = app.api.t("Playing");
@@ -344,6 +346,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let said = match &page.rows {
         Rows::Loading => Some("Reading the library…".to_string()),
         Rows::Failed(why) => Some(why.clone()),
+        rows if rows.is_empty() && no_queue.is_some() => no_queue,
         rows if rows.is_empty() && !scanning.is_empty() => Some(format!("Reading your music: {scanning}")),
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
             Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
@@ -566,7 +569,8 @@ fn transport(app: &App) -> String {
         Repeat::All => parts.push("repeat all".into()),
         Repeat::One => parts.push("repeat one".into()),
     }
-    if app.now.count > 0 { parts.push(format!("{}/{}", app.now.index + 1, app.now.count)); }
+    let (place, songs) = app.queue_place();
+    if app.now.count > 0 && songs > 0 { parts.push(format!("{place}/{songs}")); }
     if app.is_client() { parts.push(app.api.t("in the background")); }
     parts.join(" · ")
 }

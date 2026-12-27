@@ -115,10 +115,10 @@ const ID: &str = "com.test.headless";
 /// Serves one file over HTTP, with the ranges a player asks for.
 fn serve(file: std::path::PathBuf) -> String {
     use std::io::{BufRead, BufReader, Write};
+    let body = std::fs::read(file).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/song.wav", listener.local_addr().unwrap());
     std::thread::spawn(move || {
-        let body = std::fs::read(file).unwrap();
         for stream in listener.incoming().flatten() {
             let body = body.clone();
             std::thread::spawn(move || {
@@ -191,11 +191,21 @@ fn titles(m: &chilpa_remote::state::Model) -> Vec<String> {
     m.queue.iter().map(|q| q.text.as_ref().map(|t| t.title.clone()).unwrap_or_default()).collect()
 }
 
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// The window with the plugin searched; None when the sandbox is not there.
 fn searched(watch: bool) -> Option<(Rig, App, RemotePlayer)> {
-    let wav = std::env::temp_dir().join(format!("headless-{}.wav", std::process::id()));
-    common::playable_wav(&wav, &[]);
-    plugin(&serve(wav));
+    let wav = TempFile(std::env::temp_dir().join(format!("headless-{}.wav", std::process::id())));
+    common::playable_wav(&wav.0, &[]);
+    let url = serve(wav.0.clone());
+    drop(wav);
+    plugin(&url);
     let rig = Rig::start();
     let watcher = rig.client();
     let mut app = window(rig.client());
