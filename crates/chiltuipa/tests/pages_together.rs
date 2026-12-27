@@ -266,7 +266,12 @@ fn on_every_page_no_key_reaches_what_lies_under_it() {
             for keys in every_key() {
                 // On the settings these change a setting, which is what the page is for (tests/settings.rs).
                 let own = page == "Settings" && matches!(keys[0].code, KeyCode::Enter | KeyCode::Left | KeyCode::Right | KeyCode::Char(' '));
-                if own {
+                // Volume and mute work over a page on purpose (tests/page_volume.rs); a question still holds them back.
+                let through = !asking && match keys[0].modifiers {
+                    KeyModifiers::CONTROL => matches!(keys[0].code, KeyCode::Up | KeyCode::Down),
+                    held => !held.contains(KeyModifiers::ALT) && matches!(keys[0].code, KeyCode::Char('J' | 'K' | 'm')),
+                };
+                if own || through {
                     continue;
                 }
                 if asking && !app.plugins.as_ref().unwrap().asking() {
