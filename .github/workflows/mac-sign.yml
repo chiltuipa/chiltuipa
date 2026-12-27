@@ -44,14 +44,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: brew install --quiet nasm
-      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      # One time only: the program of the release 0.4.3 as it is published, not built again. Only its signature is made new (#373).
       - run: |
-          . packaging/version.sh
-          export CHILTUIPA_VERSION="$PKG_VERSION" CHILTUIPA_COMMIT="$PKG_COMMIT"
-          cargo build --locked --release -p chiltuipa
-          target/release/chiltuipa --version
-          mkdir -p out && cp target/release/chiltuipa LICENSE out/ && cp packaging/test-build/START-macos.txt out/START.txt
+          f=chiltuipa-0.4.3-macos-arm64.tar.gz
+          curl -fsSLO "https://github.com/chiltuipa/chiltuipa/releases/download/v0.4.3/$f"
+          echo "b802a9a0b5e91e2c799c2043f854ec7571c972081808b37c21c789ad3c7bbd2c  $f" | shasum -a 256 -c -
+          mkdir in out && tar -xzf "$f" -C in && find in -type f
+          for n in chiltuipa LICENSE START.txt; do cp "$(find in -type f -name "$n")" out/; done
+          out/chiltuipa --version
           cp packaging/macos/entitlements.plist out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
