@@ -49,7 +49,7 @@ index cae5d4e03..e9d9b10e6 100644
 +[profile.release.package.crossterm]
 +overflow-checks = false
 diff --git a/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
-index aaa40fd67..c4509be4a 100644
+index aaa40fd67..22b0e4cf4 100644
 --- a/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -1129,7 +1129,7 @@ index aaa40fd67..c4509be4a 100644
  msgstr "In diesem Netzwerk gefunden"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "{} Sender gefunden ({} ausgelassen)."
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -1692,7 +1692,7 @@ index aaa40fd67..c4509be4a 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "Kein Sender passte zu dieser Suche ({} ausgelassen)."
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -1926,22 +1926,19 @@ index aaa40fd67..c4509be4a 100644
  msgid "On Windows the plugin's sandbox cannot reach a model on this computer: choose a provider with a key."
  msgstr "Unter Windows erreicht die Sandbox des Plugins kein Modell auf diesem Computer: Wähle einen Anbieter mit Schlüssel."
  
--msgid "On air"
--msgstr "Auf Sendung"
 +msgid "On a smart playlist: add its songs to the queue"
 +msgstr ""
- 
--msgid "On app startup"
++
 +msgid "On a smart playlist: delete it, after a question"
 +msgstr ""
 +
 +msgid "On a smart playlist: keep its songs as a playlist of its own"
 +msgstr ""
 +
-+msgid "On air"
-+msgstr "Auf Sendung"
-+
-+msgid "On app startup"
+ msgid "On air"
+ msgstr "Auf Sendung"
+ 
+ msgid "On app startup"
  msgstr "Beim App-Start"
  
 +msgid "On its page: Infinite play on or off"
@@ -2804,29 +2801,22 @@ index aaa40fd67..c4509be4a 100644
  msgid "Since {}"
  msgstr "Seit {}"
  
-@@ -9130,10 +10341,19 @@ msgstr "Übersprungen"
+@@ -9130,6 +10341,15 @@ msgstr "Übersprungen"
  msgid "Sleep timer"
  msgstr "Einschlaf-Timer"
  
--msgid "Slide long titles"
--msgstr "Lange Titel durchlaufen lassen"
 +msgid "Sleep timer ended"
 +msgstr ""
- 
--msgid "Slowest first"
++
 +msgid "Sleep timer ended, playback stopped"
 +msgstr ""
 +
 +msgid "Sleep timer off"
 +msgstr ""
 +
-+msgid "Slide long titles"
-+msgstr "Lange Titel durchlaufen lassen"
-+
-+msgid "Slowest first"
- msgstr "Langsamste zuerst"
+ msgid "Slide long titles"
+ msgstr "Lange Titel durchlaufen lassen"
  
- msgid "Small"
 @@ -9172,6 +10392,9 @@ msgstr "Solisten"
  msgid "Soloists credited on the classical works in your library."
  msgstr "Solisten, die bei den klassischen Werken deiner Bibliothek genannt sind."
@@ -2837,13 +2827,17 @@ index aaa40fd67..c4509be4a 100644
  msgid "Some endpoint streams could not be read."
  msgstr "Einige Streams des Endpunkts konnten nicht gelesen werden."
  
-@@ -9217,6 +10440,32 @@ msgstr "Sonate"
+@@ -9217,18 +10440,65 @@ msgstr "Sonate"
  msgid "Song"
  msgstr "Lied"
  
+-msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
+-msgstr ""
 +msgid "Song Swarm"
 +msgstr "Song Swarm"
-+
+ 
+-msgid "Song cycle"
+-msgstr "Liederzyklus"
 +msgid "Song Swarm from the album \"{}\""
 +msgid_plural "Song Swarm from the album \"{}\""
 +msgstr[0] ""
@@ -2867,10 +2861,12 @@ index aaa40fd67..c4509be4a 100644
 +msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
 +msgstr ""
 +
- msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
- msgstr ""
++msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
++msgstr ""
++
++msgid "Song cycle"
++msgstr "Liederzyklus"
  
-@@ -9226,9 +10475,30 @@ msgstr "Liederzyklus"
  msgid "Songs"
  msgstr "Titel"
  
@@ -3501,48 +3497,34 @@ index aaa40fd67..c4509be4a 100644
  msgid "The provider answered with an error ({})."
  msgstr "Der Anbieter hat mit einem Fehler geantwortet ({})."
  
-@@ -10152,21 +11766,48 @@ msgstr "Der Anbieter hat darum gebeten, zu warten."
- msgid "The provider could not be reached."
- msgstr "Der Anbieter konnte nicht erreicht werden."
+@@ -10161,12 +11775,39 @@ msgstr ""
+ msgid "The publisher did not return the episode audio."
+ msgstr ""
  
--msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgstr ""
-+
-+msgid "The publisher did not return an audio file."
-+msgstr ""
-+
-+msgid "The publisher did not return the episode audio."
-+msgstr ""
-+
 +msgid "The queue could not be changed"
 +msgstr ""
 +
 +msgid "The queue has changed, nothing to undo"
 +msgstr ""
 +
-+msgid "The queue has no track of {}."
-+msgstr "Die Warteschlange enthält keinen Titel von {}."
-+
-+msgid "The queue is empty"
- msgstr ""
+ msgid "The queue has no track of {}."
+ msgstr "Die Warteschlange enthält keinen Titel von {}."
  
--msgid "The publisher did not return an audio file."
++msgid "The queue is empty"
++msgstr ""
++
 +msgid "The queue is empty. Press a on a song or a record to add it."
 +msgstr "Die Warteschlange ist leer. Mit a fügst du den gewählten Titel oder das gewählte Album hinzu."
 +
 +msgid "The queue is saved."
- msgstr ""
- 
--msgid "The publisher did not return the episode audio."
++msgstr ""
++
 +msgid "The queue waits in the background and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it."
- msgstr ""
- 
--msgid "The queue has no track of {}."
--msgstr "Die Warteschlange enthält keinen Titel von {}."
++msgstr ""
++
 +msgid "The queue waits in the background. chiltuipa opens the window again, chiltuipa player --stop ends it."
 +msgstr ""
- 
++
  msgid "The queues exceed the session limit of 100,000 tracks."
  msgstr "Die Warteschlangen überschreiten das Sitzungslimit von 100.000 Titeln."
  
@@ -3762,10 +3744,10 @@ index aaa40fd67..c4509be4a 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Dieser Sender verwendet verschlüsseltes HLS, das chiltuipa nicht abspielen kann."
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Dieser Sender verwendet fragmentiertes MP4-HLS, das chiltuipa nicht abspielen kann."
 +
  msgid "This storage belongs to another saved profile."
  msgstr "Dieser Speicher gehört zu einem anderen gespeicherten Profil."
@@ -10267,7 +10249,7 @@ index a4c439c47..aca8ec8b0 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
-index c0a0ccc36..c888a371c 100644
+index c0a0ccc36..d8734add7 100644
 --- a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -11346,7 +11328,7 @@ index c0a0ccc36..c888a371c 100644
  msgstr "Encontrados en esta red"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "Se encontraron {} estaciones ({} se dejaron fuera)."
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -11909,7 +11891,7 @@ index c0a0ccc36..c888a371c 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "Ninguna estación coincidió con esa búsqueda ({} se dejaron fuera)."
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -12143,22 +12125,19 @@ index c0a0ccc36..c888a371c 100644
  msgid "On Windows the plugin's sandbox cannot reach a model on this computer: choose a provider with a key."
  msgstr "En Windows el sandbox del plugin no puede llegar a un modelo en esta computadora: elige un proveedor con llave."
  
--msgid "On air"
--msgstr "Al aire"
 +msgid "On a smart playlist: add its songs to the queue"
 +msgstr ""
- 
--msgid "On app startup"
++
 +msgid "On a smart playlist: delete it, after a question"
 +msgstr ""
 +
 +msgid "On a smart playlist: keep its songs as a playlist of its own"
 +msgstr ""
 +
-+msgid "On air"
-+msgstr "Al aire"
-+
-+msgid "On app startup"
+ msgid "On air"
+ msgstr "Al aire"
+ 
+ msgid "On app startup"
  msgstr "Al abrir la app"
  
 +msgid "On its page: Infinite play on or off"
@@ -13021,29 +13000,22 @@ index c0a0ccc36..c888a371c 100644
  msgid "Since {}"
  msgstr "Desde {}"
  
-@@ -9130,10 +10341,19 @@ msgstr "Saltadas"
+@@ -9130,6 +10341,15 @@ msgstr "Saltadas"
  msgid "Sleep timer"
  msgstr "Temporizador"
  
--msgid "Slide long titles"
--msgstr "Deslizar títulos largos"
 +msgid "Sleep timer ended"
 +msgstr ""
- 
--msgid "Slowest first"
++
 +msgid "Sleep timer ended, playback stopped"
 +msgstr ""
 +
 +msgid "Sleep timer off"
 +msgstr ""
 +
-+msgid "Slide long titles"
-+msgstr "Deslizar títulos largos"
-+
-+msgid "Slowest first"
- msgstr "Más lentas primero"
+ msgid "Slide long titles"
+ msgstr "Deslizar títulos largos"
  
- msgid "Small"
 @@ -9172,6 +10392,9 @@ msgstr "Solistas"
  msgid "Soloists credited on the classical works in your library."
  msgstr "Solistas acreditados en las obras clásicas de tu biblioteca."
@@ -13054,13 +13026,17 @@ index c0a0ccc36..c888a371c 100644
  msgid "Some endpoint streams could not be read."
  msgstr "No se pudieron leer todos los streams del destino."
  
-@@ -9217,6 +10440,32 @@ msgstr "Sonata"
+@@ -9217,18 +10440,65 @@ msgstr "Sonata"
  msgid "Song"
  msgstr "Canción"
  
+-msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
+-msgstr "El conteo incluye las canciones que ya están cargadas en tu biblioteca. Los álbumes pueden aparecer antes de que se carguen sus pistas."
 +msgid "Song Swarm"
 +msgstr "Song Swarm"
-+
+ 
+-msgid "Song cycle"
+-msgstr "Ciclo de canciones"
 +msgid "Song Swarm from the album \"{}\""
 +msgid_plural "Song Swarm from the album \"{}\""
 +msgstr[0] ""
@@ -13084,10 +13060,12 @@ index c0a0ccc36..c888a371c 100644
 +msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
 +msgstr ""
 +
- msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
- msgstr "El conteo incluye las canciones que ya están cargadas en tu biblioteca. Los álbumes pueden aparecer antes de que se carguen sus pistas."
++msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
++msgstr "El conteo incluye las canciones que ya están cargadas en tu biblioteca. Los álbumes pueden aparecer antes de que se carguen sus pistas."
++
++msgid "Song cycle"
++msgstr "Ciclo de canciones"
  
-@@ -9226,9 +10475,30 @@ msgstr "Ciclo de canciones"
  msgid "Songs"
  msgstr "Canciones"
  
@@ -13718,24 +13696,19 @@ index c0a0ccc36..c888a371c 100644
  msgid "The provider answered with an error ({})."
  msgstr "El proveedor contestó con un error ({})."
  
-@@ -10158,15 +11772,42 @@ msgstr "El proveedor del motor de búsqueda de Chilpa. Solo tags incrustados des
- msgid "The publisher did not return an audio file."
- msgstr "El servidor del podcast no devolvió un archivo de audio."
+@@ -10161,12 +11775,39 @@ msgstr "El servidor del podcast no devolvió un archivo de audio."
+ msgid "The publisher did not return the episode audio."
+ msgstr "El servidor del podcast no devolvió el audio del episodio."
  
--msgid "The publisher did not return the episode audio."
--msgstr "El servidor del podcast no devolvió el audio del episodio."
-+msgid "The publisher did not return the episode audio."
-+msgstr "El servidor del podcast no devolvió el audio del episodio."
-+
 +msgid "The queue could not be changed"
 +msgstr ""
 +
 +msgid "The queue has changed, nothing to undo"
 +msgstr ""
 +
-+msgid "The queue has no track of {}."
-+msgstr "La cola no tiene ninguna pista de {}."
-+
+ msgid "The queue has no track of {}."
+ msgstr "La cola no tiene ninguna pista de {}."
+ 
 +msgid "The queue is empty"
 +msgstr ""
 +
@@ -13744,15 +13717,13 @@ index c0a0ccc36..c888a371c 100644
 +
 +msgid "The queue is saved."
 +msgstr ""
- 
--msgid "The queue has no track of {}."
--msgstr "La cola no tiene ninguna pista de {}."
++
 +msgid "The queue waits in the background and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it."
 +msgstr ""
 +
 +msgid "The queue waits in the background. chiltuipa opens the window again, chiltuipa player --stop ends it."
 +msgstr ""
- 
++
  msgid "The queues exceed the session limit of 100,000 tracks."
  msgstr "Las colas exceden el límite de 100,000 pistas por sesión."
  
@@ -13972,10 +13943,10 @@ index c0a0ccc36..c888a371c 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Esta estación usa HLS cifrado, que chiltuipa no puede reproducir."
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Esta estación usa HLS en MP4 fragmentado, que chiltuipa no puede reproducir."
 +
  msgid "This storage belongs to another saved profile."
  msgstr "Este almacenamiento pertenece a otro perfil guardado."
@@ -15381,7 +15352,7 @@ index c0a0ccc36..c888a371c 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
-index 12d2b4707..a9975c9ec 100644
+index 12d2b4707..b77b675ea 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -16461,7 +16432,7 @@ index 12d2b4707..a9975c9ec 100644
  msgstr "Trouvés sur ce réseau"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "{} stations trouvées ({} laissées de côté)."
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -17024,7 +16995,7 @@ index 12d2b4707..a9975c9ec 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "Aucune station ne correspond à cette recherche ({} laissées de côté)."
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -17258,22 +17229,19 @@ index 12d2b4707..a9975c9ec 100644
  msgid "On Windows the plugin's sandbox cannot reach a model on this computer: choose a provider with a key."
  msgstr "Sous Windows, le bac à sable du plugin ne peut pas joindre un modèle sur cet ordinateur : choisissez un fournisseur avec une clé."
  
--msgid "On air"
--msgstr "À l'antenne"
 +msgid "On a smart playlist: add its songs to the queue"
 +msgstr ""
- 
--msgid "On app startup"
++
 +msgid "On a smart playlist: delete it, after a question"
 +msgstr ""
 +
 +msgid "On a smart playlist: keep its songs as a playlist of its own"
 +msgstr ""
 +
-+msgid "On air"
-+msgstr "À l'antenne"
-+
-+msgid "On app startup"
+ msgid "On air"
+ msgstr "À l'antenne"
+ 
+ msgid "On app startup"
  msgstr "Au démarrage de l’application"
  
 +msgid "On its page: Infinite play on or off"
@@ -18136,29 +18104,22 @@ index 12d2b4707..a9975c9ec 100644
  msgid "Since {}"
  msgstr "Depuis {}"
  
-@@ -9130,10 +10341,19 @@ msgstr "Pistes passées"
+@@ -9130,6 +10341,15 @@ msgstr "Pistes passées"
  msgid "Sleep timer"
  msgstr "Minuteur d'arrêt"
  
--msgid "Slide long titles"
--msgstr "Faire défiler les titres longs"
 +msgid "Sleep timer ended"
 +msgstr ""
- 
--msgid "Slowest first"
++
 +msgid "Sleep timer ended, playback stopped"
 +msgstr ""
 +
 +msgid "Sleep timer off"
 +msgstr ""
 +
-+msgid "Slide long titles"
-+msgstr "Faire défiler les titres longs"
-+
-+msgid "Slowest first"
- msgstr "Plus lentes d’abord"
+ msgid "Slide long titles"
+ msgstr "Faire défiler les titres longs"
  
- msgid "Small"
 @@ -9172,6 +10392,9 @@ msgstr "Solistes"
  msgid "Soloists credited on the classical works in your library."
  msgstr "Les solistes crédités sur les œuvres classiques de votre bibliothèque."
@@ -18169,13 +18130,17 @@ index 12d2b4707..a9975c9ec 100644
  msgid "Some endpoint streams could not be read."
  msgstr "Certains flux de la sortie n’ont pas pu être lus."
  
-@@ -9217,6 +10440,32 @@ msgstr "Sonate"
+@@ -9217,18 +10440,65 @@ msgstr "Sonate"
  msgid "Song"
  msgstr "Chanson"
  
+-msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
+-msgstr ""
 +msgid "Song Swarm"
 +msgstr "Song Swarm"
-+
+ 
+-msgid "Song cycle"
+-msgstr "Cycle de mélodies"
 +msgid "Song Swarm from the album \"{}\""
 +msgid_plural "Song Swarm from the album \"{}\""
 +msgstr[0] ""
@@ -18199,10 +18164,12 @@ index 12d2b4707..a9975c9ec 100644
 +msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
 +msgstr ""
 +
- msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
- msgstr ""
++msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
++msgstr ""
++
++msgid "Song cycle"
++msgstr "Cycle de mélodies"
  
-@@ -9226,9 +10475,30 @@ msgstr "Cycle de mélodies"
  msgid "Songs"
  msgstr "Pistes"
  
@@ -18833,48 +18800,34 @@ index 12d2b4707..a9975c9ec 100644
  msgid "The provider answered with an error ({})."
  msgstr "Le fournisseur a répondu par une erreur ({})."
  
-@@ -10152,21 +11766,48 @@ msgstr "Le fournisseur demande d'attendre."
- msgid "The provider could not be reached."
- msgstr "Le fournisseur est injoignable."
+@@ -10161,12 +11775,39 @@ msgstr ""
+ msgid "The publisher did not return the episode audio."
+ msgstr ""
  
--msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgstr ""
-+
-+msgid "The publisher did not return an audio file."
-+msgstr ""
-+
-+msgid "The publisher did not return the episode audio."
-+msgstr ""
-+
 +msgid "The queue could not be changed"
 +msgstr ""
 +
 +msgid "The queue has changed, nothing to undo"
 +msgstr ""
 +
-+msgid "The queue has no track of {}."
-+msgstr "La file d'attente ne contient aucun titre de {}."
-+
-+msgid "The queue is empty"
- msgstr ""
+ msgid "The queue has no track of {}."
+ msgstr "La file d'attente ne contient aucun titre de {}."
  
--msgid "The publisher did not return an audio file."
++msgid "The queue is empty"
++msgstr ""
++
 +msgid "The queue is empty. Press a on a song or a record to add it."
 +msgstr "La file d'attente est vide. Appuyez sur a sur un titre ou un album pour l'ajouter."
 +
 +msgid "The queue is saved."
- msgstr ""
- 
--msgid "The publisher did not return the episode audio."
++msgstr ""
++
 +msgid "The queue waits in the background and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it."
- msgstr ""
- 
--msgid "The queue has no track of {}."
--msgstr "La file d'attente ne contient aucun titre de {}."
++msgstr ""
++
 +msgid "The queue waits in the background. chiltuipa opens the window again, chiltuipa player --stop ends it."
 +msgstr ""
- 
++
  msgid "The queues exceed the session limit of 100,000 tracks."
  msgstr "Les files d'attente dépassent la limite de session de 100 000 pistes."
  
@@ -19094,10 +19047,10 @@ index 12d2b4707..a9975c9ec 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Cette station utilise du HLS chiffré, que chiltuipa ne peut pas lire."
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Cette station utilise du HLS MP4 fragmenté, que chiltuipa ne peut pas lire."
 +
  msgid "This storage belongs to another saved profile."
  msgstr "Ce stockage appartient à un autre profil enregistré."
@@ -20503,7 +20456,7 @@ index 12d2b4707..a9975c9ec 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
-index f2e1169bf..fd6da4f8e 100644
+index f2e1169bf..d5bf9a5c2 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -21554,7 +21507,7 @@ index f2e1169bf..fd6da4f8e 100644
  msgstr "このネットワークで見つかったもの"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "{} 局見つかりました（{} 件除外）。"
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -22111,7 +22064,7 @@ index f2e1169bf..fd6da4f8e 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "その検索に一致する局はありませんでした（{} 件除外）。"
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -22426,7 +22379,7 @@ index f2e1169bf..fd6da4f8e 100644
  msgid "Open account page"
  msgstr "アカウントのページを開く"
  
-@@ -6716,15 +7542,39 @@ msgstr "プラグインを開く"
+@@ -6716,14 +7542,38 @@ msgstr "プラグインを開く"
  msgid "Open release page"
  msgstr "リリースページを開く"
  
@@ -22442,15 +22395,17 @@ index f2e1169bf..fd6da4f8e 100644
  msgid "Open the Library before choosing music for a device."
  msgstr "デバイスに入れる音楽を選択する前に、ライブラリを開いてください。"
  
+-msgid "Open the folder used for disposable files."
+-msgstr "使い捨てファイルに使うフォルダーを開きます。"
 +msgid "Open the blacklist page"
 +msgstr ""
 +
 +msgid "Open the blacklist: what Chilpa never shows or plays (B blocks an artist or a record, b the open one)"
 +msgstr ""
 +
- msgid "Open the folder used for disposable files."
- msgstr "使い捨てファイルに使うフォルダーを開きます。"
- 
++msgid "Open the folder used for disposable files."
++msgstr "使い捨てファイルに使うフォルダーを開きます。"
++
 +msgid "Open the folders of the library"
 +msgstr ""
 +
@@ -22462,10 +22417,9 @@ index f2e1169bf..fd6da4f8e 100644
 +
 +msgid "Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service"
 +msgstr "カーソルの行のメニューを開く: 曲、アルバム、アーティスト、プレイリスト、サービスの検索結果"
-+
+ 
  msgid "Open the offline folder"
  msgstr "オフライン用フォルダーを開く"
- 
 @@ -6734,6 +7584,9 @@ msgstr "ページを開く"
  msgid "Open the playlist"
  msgstr "プレイリストを開く"
@@ -23358,23 +23312,19 @@ index f2e1169bf..fd6da4f8e 100644
  msgid "Stop playback after:"
  msgstr "再生を停止する時間："
  
-@@ -9367,8 +10626,14 @@ msgstr "評価の同期を停止"
+@@ -9367,6 +10626,12 @@ msgstr "評価の同期を停止"
  msgid "Stopped"
  msgstr "停止"
  
--msgid "Stopping after the current file…"
--msgstr "現在のファイルの処理後に停止します…"
 +msgid "Stopped connecting to radio station."
 +msgstr ""
 +
 +msgid "Stopped {}."
 +msgstr ""
 +
-+msgid "Stopping after the current file…"
-+msgstr "現在のファイルの処理後に停止します…"
+ msgid "Stopping after the current file…"
+ msgstr "現在のファイルの処理後に停止します…"
  
- msgid "Stops in"
- msgstr "停止まで"
 @@ -9430,6 +10695,9 @@ msgstr "提案"
  msgid "Suite"
  msgstr "組曲"
@@ -24125,10 +24075,10 @@ index f2e1169bf..fd6da4f8e 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "この局は暗号化された HLS を使用しているため、chiltuipa では再生できません。"
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "この局は断片化された MP4 HLS を使用しているため、chiltuipa では再生できません。"
 +
  msgid "This storage belongs to another saved profile."
  msgstr "このストレージは別の保存済みプロファイルに属しています。"
@@ -25496,7 +25446,7 @@ index f2e1169bf..fd6da4f8e 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
-index fb298781c..321c80a30 100644
+index fb298781c..fae6766bc 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -26576,7 +26526,7 @@ index fb298781c..321c80a30 100644
  msgstr "Gevonden in dit netwerk"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "{} zenders gevonden ({} weggelaten)."
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -27139,7 +27089,7 @@ index fb298781c..321c80a30 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "Geen zenders kwamen overeen met die zoekopdracht ({} weggelaten)."
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -27373,22 +27323,19 @@ index fb298781c..321c80a30 100644
  msgid "On Windows the plugin's sandbox cannot reach a model on this computer: choose a provider with a key."
  msgstr "Op Windows kan de sandbox van de plug-in geen model op deze computer bereiken: kies een aanbieder met een sleutel."
  
--msgid "On air"
--msgstr "Nu live"
 +msgid "On a smart playlist: add its songs to the queue"
 +msgstr ""
- 
--msgid "On app startup"
++
 +msgid "On a smart playlist: delete it, after a question"
 +msgstr ""
 +
 +msgid "On a smart playlist: keep its songs as a playlist of its own"
 +msgstr ""
 +
-+msgid "On air"
-+msgstr "Nu live"
-+
-+msgid "On app startup"
+ msgid "On air"
+ msgstr "Nu live"
+ 
+ msgid "On app startup"
  msgstr "Bij het starten van de app"
  
 +msgid "On its page: Infinite play on or off"
@@ -28251,29 +28198,22 @@ index fb298781c..321c80a30 100644
  msgid "Since {}"
  msgstr "Sinds {}"
  
-@@ -9130,10 +10341,19 @@ msgstr "Overgeslagen"
+@@ -9130,6 +10341,15 @@ msgstr "Overgeslagen"
  msgid "Sleep timer"
  msgstr "Slaaptimer"
  
--msgid "Slide long titles"
--msgstr "Lange titels laten schuiven"
 +msgid "Sleep timer ended"
 +msgstr ""
- 
--msgid "Slowest first"
++
 +msgid "Sleep timer ended, playback stopped"
 +msgstr ""
 +
 +msgid "Sleep timer off"
 +msgstr ""
 +
-+msgid "Slide long titles"
-+msgstr "Lange titels laten schuiven"
-+
-+msgid "Slowest first"
- msgstr "Langzaamste eerst"
+ msgid "Slide long titles"
+ msgstr "Lange titels laten schuiven"
  
- msgid "Small"
 @@ -9172,6 +10392,9 @@ msgstr "Solisten"
  msgid "Soloists credited on the classical works in your library."
  msgstr "Solisten die bij de klassieke werken in je bibliotheek staan vermeld."
@@ -28284,13 +28224,17 @@ index fb298781c..321c80a30 100644
  msgid "Some endpoint streams could not be read."
  msgstr "Sommige streams van het eindpunt konden niet worden gelezen."
  
-@@ -9217,6 +10440,32 @@ msgstr "Sonate"
+@@ -9217,18 +10440,65 @@ msgstr "Sonate"
  msgid "Song"
  msgstr "Lied"
  
+-msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
+-msgstr ""
 +msgid "Song Swarm"
 +msgstr "Song Swarm"
-+
+ 
+-msgid "Song cycle"
+-msgstr "Liederencyclus"
 +msgid "Song Swarm from the album \"{}\""
 +msgid_plural "Song Swarm from the album \"{}\""
 +msgstr[0] ""
@@ -28314,10 +28258,12 @@ index fb298781c..321c80a30 100644
 +msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
 +msgstr ""
 +
- msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
- msgstr ""
++msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
++msgstr ""
++
++msgid "Song cycle"
++msgstr "Liederencyclus"
  
-@@ -9226,9 +10475,30 @@ msgstr "Liederencyclus"
  msgid "Songs"
  msgstr "Nummers"
  
@@ -28948,48 +28894,34 @@ index fb298781c..321c80a30 100644
  msgid "The provider answered with an error ({})."
  msgstr "De aanbieder antwoordde met een fout ({})."
  
-@@ -10152,21 +11766,48 @@ msgstr "De aanbieder vroeg om te wachten."
- msgid "The provider could not be reached."
- msgstr "De aanbieder is niet bereikbaar."
+@@ -10161,12 +11775,39 @@ msgstr ""
+ msgid "The publisher did not return the episode audio."
+ msgstr ""
  
--msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgstr ""
-+
-+msgid "The publisher did not return an audio file."
-+msgstr ""
-+
-+msgid "The publisher did not return the episode audio."
-+msgstr ""
-+
 +msgid "The queue could not be changed"
 +msgstr ""
 +
 +msgid "The queue has changed, nothing to undo"
 +msgstr ""
 +
-+msgid "The queue has no track of {}."
-+msgstr "De wachtrij bevat geen nummer van {}."
-+
-+msgid "The queue is empty"
- msgstr ""
+ msgid "The queue has no track of {}."
+ msgstr "De wachtrij bevat geen nummer van {}."
  
--msgid "The publisher did not return an audio file."
++msgid "The queue is empty"
++msgstr ""
++
 +msgid "The queue is empty. Press a on a song or a record to add it."
 +msgstr "De wachtrij is leeg. Druk op a bij een nummer of album om het toe te voegen."
 +
 +msgid "The queue is saved."
- msgstr ""
- 
--msgid "The publisher did not return the episode audio."
++msgstr ""
++
 +msgid "The queue waits in the background and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it."
- msgstr ""
- 
--msgid "The queue has no track of {}."
--msgstr "De wachtrij bevat geen nummer van {}."
++msgstr ""
++
 +msgid "The queue waits in the background. chiltuipa opens the window again, chiltuipa player --stop ends it."
 +msgstr ""
- 
++
  msgid "The queues exceed the session limit of 100,000 tracks."
  msgstr "De wachtrijen overschrijden de sessielimiet van 100.000 nummers."
  
@@ -29209,10 +29141,10 @@ index fb298781c..321c80a30 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Deze zender gebruikt versleuteld HLS, dat chiltuipa niet kan afspelen."
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Deze zender gebruikt gefragmenteerd MP4-HLS, dat chiltuipa niet kan afspelen."
 +
  msgid "This storage belongs to another saved profile."
  msgstr "Deze opslag hoort bij een ander opgeslagen profiel."
@@ -30618,7 +30550,7 @@ index fb298781c..321c80a30 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
-index 2a72526af..f013da493 100644
+index 2a72526af..0a6c0f2f1 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -31698,7 +31630,7 @@ index 2a72526af..f013da493 100644
  msgstr "Encontrados nesta rede"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "Encontradas {} estações ({} ficaram de fora)."
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -32261,7 +32193,7 @@ index 2a72526af..f013da493 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "Nenhuma estação correspondeu a essa busca ({} ficaram de fora)."
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -32495,22 +32427,19 @@ index 2a72526af..f013da493 100644
  msgid "On Windows the plugin's sandbox cannot reach a model on this computer: choose a provider with a key."
  msgstr "No Windows, o sandbox do plugin não consegue acessar um modelo neste computador: escolha um provedor com chave."
  
--msgid "On air"
--msgstr "No ar"
 +msgid "On a smart playlist: add its songs to the queue"
 +msgstr ""
- 
--msgid "On app startup"
++
 +msgid "On a smart playlist: delete it, after a question"
 +msgstr ""
 +
 +msgid "On a smart playlist: keep its songs as a playlist of its own"
 +msgstr ""
 +
-+msgid "On air"
-+msgstr "No ar"
-+
-+msgid "On app startup"
+ msgid "On air"
+ msgstr "No ar"
+ 
+ msgid "On app startup"
  msgstr "Ao abrir o aplicativo"
  
 +msgid "On its page: Infinite play on or off"
@@ -33373,29 +33302,22 @@ index 2a72526af..f013da493 100644
  msgid "Since {}"
  msgstr "Desde {}"
  
-@@ -9130,10 +10341,19 @@ msgstr "Puladas"
+@@ -9130,6 +10341,15 @@ msgstr "Puladas"
  msgid "Sleep timer"
  msgstr "Timer de sono"
  
--msgid "Slide long titles"
--msgstr "Deslizar títulos longos"
 +msgid "Sleep timer ended"
 +msgstr ""
- 
--msgid "Slowest first"
++
 +msgid "Sleep timer ended, playback stopped"
 +msgstr ""
 +
 +msgid "Sleep timer off"
 +msgstr ""
 +
-+msgid "Slide long titles"
-+msgstr "Deslizar títulos longos"
-+
-+msgid "Slowest first"
- msgstr "Mais lentas primeiro"
+ msgid "Slide long titles"
+ msgstr "Deslizar títulos longos"
  
- msgid "Small"
 @@ -9172,6 +10392,9 @@ msgstr "Solistas"
  msgid "Soloists credited on the classical works in your library."
  msgstr "Solistas creditados nas obras clássicas da sua biblioteca."
@@ -33406,13 +33328,17 @@ index 2a72526af..f013da493 100644
  msgid "Some endpoint streams could not be read."
  msgstr "Não foi possível ler todos os fluxos do destino."
  
-@@ -9217,6 +10440,32 @@ msgstr "Sonata"
+@@ -9217,18 +10440,65 @@ msgstr "Sonata"
  msgid "Song"
  msgstr "Canção"
  
+-msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
+-msgstr ""
 +msgid "Song Swarm"
 +msgstr "Song Swarm"
-+
+ 
+-msgid "Song cycle"
+-msgstr "Ciclo de canções"
 +msgid "Song Swarm from the album \"{}\""
 +msgid_plural "Song Swarm from the album \"{}\""
 +msgstr[0] ""
@@ -33436,10 +33362,12 @@ index 2a72526af..f013da493 100644
 +msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
 +msgstr ""
 +
- msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
- msgstr ""
++msgid "Song counts include the tracks loaded into your library. Albums can appear before their track lists are loaded."
++msgstr ""
++
++msgid "Song cycle"
++msgstr "Ciclo de canções"
  
-@@ -9226,9 +10475,30 @@ msgstr "Ciclo de canções"
  msgid "Songs"
  msgstr "Músicas"
  
@@ -34070,48 +33998,34 @@ index 2a72526af..f013da493 100644
  msgid "The provider answered with an error ({})."
  msgstr "O provedor respondeu com um erro ({})."
  
-@@ -10152,21 +11766,48 @@ msgstr "O provedor pediu para aguardar."
- msgid "The provider could not be reached."
- msgstr "Não foi possível acessar o provedor."
+@@ -10161,12 +11775,39 @@ msgstr ""
+ msgid "The publisher did not return the episode audio."
+ msgstr ""
  
--msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgid "The provider for Chilpa's lookup engine. Embedded tags only disables online lookup for both engines."
-+msgstr ""
-+
-+msgid "The publisher did not return an audio file."
-+msgstr ""
-+
-+msgid "The publisher did not return the episode audio."
-+msgstr ""
-+
 +msgid "The queue could not be changed"
 +msgstr ""
 +
 +msgid "The queue has changed, nothing to undo"
 +msgstr ""
 +
-+msgid "The queue has no track of {}."
-+msgstr "A fila não tem nenhuma faixa de {}."
-+
-+msgid "The queue is empty"
- msgstr ""
+ msgid "The queue has no track of {}."
+ msgstr "A fila não tem nenhuma faixa de {}."
  
--msgid "The publisher did not return an audio file."
++msgid "The queue is empty"
++msgstr ""
++
 +msgid "The queue is empty. Press a on a song or a record to add it."
 +msgstr "A fila está vazia. Pressione a em uma música ou um álbum para adicionar."
 +
 +msgid "The queue is saved."
- msgstr ""
- 
--msgid "The publisher did not return the episode audio."
++msgstr ""
++
 +msgid "The queue waits in the background and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it."
- msgstr ""
- 
--msgid "The queue has no track of {}."
--msgstr "A fila não tem nenhuma faixa de {}."
++msgstr ""
++
 +msgid "The queue waits in the background. chiltuipa opens the window again, chiltuipa player --stop ends it."
 +msgstr ""
- 
++
  msgid "The queues exceed the session limit of 100,000 tracks."
  msgstr "As filas excedem o limite de 100.000 faixas por sessão."
  
@@ -34331,10 +34245,10 @@ index 2a72526af..f013da493 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Esta estação usa HLS criptografado, que o chiltuipa não pode reproduzir."
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Esta estação usa HLS em MP4 fragmentado, que o chiltuipa não pode reproduzir."
 +
  msgid "This storage belongs to another saved profile."
  msgstr "Este armazenamento pertence a outro perfil salvo."
@@ -35740,7 +35654,7 @@ index 2a72526af..f013da493 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
-index a100af0dc..3a2d4c932 100644
+index a100af0dc..76b28e885 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -36823,7 +36737,7 @@ index a100af0dc..3a2d4c932 100644
  msgstr "Найдено в этой сети"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "Найдено станций: {} (пропущено: {})."
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -37392,7 +37306,7 @@ index a100af0dc..3a2d4c932 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "По этому запросу станций не найдено (пропущено: {})."
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -37555,7 +37469,7 @@ index a100af0dc..3a2d4c932 100644
  msgid "Nothing is playing. Equipment details remain available."
  msgstr "Ничего не воспроизводится. Данные оборудования остаются доступны."
  
-@@ -6448,23 +7255,38 @@ msgstr "Пока ничего не воспроизводилось."
+@@ -6448,18 +7255,33 @@ msgstr "Пока ничего не воспроизводилось."
  msgid "Nothing playing"
  msgstr "Ничего не играет"
  
@@ -37577,40 +37491,33 @@ index a100af0dc..3a2d4c932 100644
  msgid "Nothing to type here. You need a browser where you can sign in to your Plex account."
  msgstr "Здесь ничего вводить не нужно. Понадобится браузер, в котором можно войти в аккаунт Plex."
  
--msgid "Nothing was created."
--msgstr "Ничего не создано."
 +msgid "Nothing to undo"
 +msgstr ""
- 
--msgid "Nothing was created. Trying again asks the model once more."
--msgstr "Ничего не создано. Повторная попытка снова обратится к модели."
++
 +msgid "Nothing was added to {}: it has tracks like these"
 +msgid_plural "Nothing was added to {}: it has tracks like these"
 +msgstr[0] ""
 +msgstr[1] ""
 +msgstr[2] ""
 +
-+msgid "Nothing was created."
-+msgstr "Ничего не создано."
-+
-+msgid "Nothing was created. Trying again asks the model once more."
-+msgstr "Ничего не создано. Повторная попытка снова обратится к модели."
+ msgid "Nothing was created."
+ msgstr "Ничего не создано."
  
- msgid "Nothing was lost: the library is as it was before this step, and a copy from before the update is at {}."
- msgstr "Ничего не потеряно: библиотека осталась такой, какой была до этого шага, а копия, сделанная до обновления, находится в {}."
-@@ -6472,6 +7294,12 @@ msgstr "Ничего не потеряно: библиотека осталас
+@@ -6472,7 +7294,13 @@ msgstr "Ничего не потеряно: библиотека осталас
  msgid "Nothing was lost: the library is as it was before this step."
  msgstr "Ничего не потеряно: библиотека осталась такой, какой была до этого шага."
  
+-msgid "Nov"
 +msgid "Nothing was started"
 +msgstr ""
 +
 +msgid "Notice"
 +msgstr ""
 +
- msgid "Nov"
++msgid "Nov"
  msgstr "нояб."
  
+ msgid "November"
 @@ -6490,12 +7318,18 @@ msgstr "Сейчас играет"
  msgid "Now playing: {}"
  msgstr "Сейчас играет: {}"
@@ -38406,34 +38313,22 @@ index a100af0dc..3a2d4c932 100644
  msgid "Select album files"
  msgstr ""
  
-@@ -8806,13 +10000,22 @@ msgstr "Изменение отправляется на {}…"
+@@ -8806,6 +10000,15 @@ msgstr "Изменение отправляется на {}…"
  msgid "Sending your request to {}"
  msgstr "Отправка запроса в {}"
  
--msgid "Sep"
--msgstr "сент."
--
--msgid "Separate by disc"
 +msgid "Sending…"
- msgstr ""
- 
--msgid "Separate input limits do not establish every combination of rate, word width and channels."
++msgstr ""
++
 +msgid "Sent {} track to {} on {}; it shows once the server has taken it"
 +msgid_plural "Sent {} tracks to {} on {}; they show once the server has taken them"
 +msgstr[0] ""
 +msgstr[1] ""
 +msgstr[2] ""
 +
-+msgid "Sep"
-+msgstr "сент."
-+
-+msgid "Separate by disc"
-+msgstr ""
-+
-+msgid "Separate input limits do not establish every combination of rate, word width and channels."
- msgstr "Отдельные пределы входа не подтверждают все сочетания частоты, ширины слова и числа каналов."
+ msgid "Sep"
+ msgstr "сент."
  
- msgid "September"
 @@ -8866,6 +10069,9 @@ msgstr "Задать параметр"
  msgid "Set the overall light or dark polarity. Affects derived shades, borders and overlays."
  msgstr "Задаёт общую светлую или тёмную полярность. Влияет на производные оттенки, границы и наложения."
@@ -38464,19 +38359,21 @@ index a100af0dc..3a2d4c932 100644
  msgid "Show play state"
  msgstr "Показывать состояние воспроизведения"
  
-@@ -9055,6 +10267,12 @@ msgstr "Перемешать все"
+@@ -9055,7 +10267,13 @@ msgstr "Перемешать все"
  msgid "Shuffle moves whole works: their movements play together, in order."
  msgstr "Перемешивание переставляет произведения целиком: их части звучат вместе и по порядку."
  
+-msgid "Side by side, all must hold"
 +msgid "Shuffle off"
 +msgstr ""
 +
 +msgid "Shuffle on"
 +msgstr ""
 +
- msgid "Side by side, all must hold"
++msgid "Side by side, all must hold"
  msgstr "Рядом стоящие условия должны выполняться все"
  
+ msgid "Sidebar"
 @@ -9073,6 +10291,9 @@ msgstr "Вспомогательный файл"
  msgid "Sidechain high-pass"
  msgstr ""
@@ -39499,10 +39396,10 @@ index a100af0dc..3a2d4c932 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Эта станция использует зашифрованный HLS, который chiltuipa не может воспроизвести."
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "Эта станция использует фрагментированный MP4 HLS, который chiltuipa не может воспроизвести."
 +
  msgid "This storage belongs to another saved profile."
  msgstr "Этот накопитель принадлежит другому сохранённому профилю."
@@ -40947,7 +40844,7 @@ index a100af0dc..3a2d4c932 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
-index b7bf18337..a900a2dee 100644
+index b7bf18337..84c756d24 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 @@ -12,9 +12,27 @@ msgstr ""
@@ -41998,7 +41895,7 @@ index b7bf18337..a900a2dee 100644
  msgstr "在此網路上找到"
  
 +msgid "Found {} stations ({} left out)."
-+msgstr ""
++msgstr "找到 {} 個電台（已排除 {} 個）。"
 +
 +msgid "Found {} stations."
 +msgstr ""
@@ -42555,7 +42452,7 @@ index b7bf18337..a900a2dee 100644
 +msgstr ""
 +
 +msgid "No stations matched that search ({} left out)."
-+msgstr ""
++msgstr "沒有符合該搜尋的電台（已排除 {} 個）。"
 +
 +msgid "No stations matched that search."
 +msgstr ""
@@ -42870,7 +42767,7 @@ index b7bf18337..a900a2dee 100644
  msgid "Open account page"
  msgstr "開啟帳號頁面"
  
-@@ -6724,15 +7550,39 @@ msgstr "開啟外掛"
+@@ -6724,14 +7550,38 @@ msgstr "開啟外掛"
  msgid "Open release page"
  msgstr "開啟發行頁面"
  
@@ -42886,15 +42783,17 @@ index b7bf18337..a900a2dee 100644
  msgid "Open the Library before choosing music for a device."
  msgstr "為裝置選擇音樂前請先開啟音樂庫。"
  
+-msgid "Open the folder used for disposable files."
+-msgstr "開啟用於一次性檔案的資料夾。"
 +msgid "Open the blacklist page"
 +msgstr ""
 +
 +msgid "Open the blacklist: what Chilpa never shows or plays (B blocks an artist or a record, b the open one)"
 +msgstr ""
 +
- msgid "Open the folder used for disposable files."
- msgstr "開啟用於一次性檔案的資料夾。"
- 
++msgid "Open the folder used for disposable files."
++msgstr "開啟用於一次性檔案的資料夾。"
++
 +msgid "Open the folders of the library"
 +msgstr ""
 +
@@ -42906,10 +42805,9 @@ index b7bf18337..a900a2dee 100644
 +
 +msgid "Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service"
 +msgstr "開啟游標所在列的選單：歌曲、專輯、演出者、播放清單或服務的結果"
-+
+ 
  msgid "Open the offline folder"
  msgstr "開啟離線資料夾"
- 
 @@ -6742,6 +7592,9 @@ msgstr "開啟頁面"
  msgid "Open the playlist"
  msgstr "開啟播放清單"
@@ -43802,23 +43700,19 @@ index b7bf18337..a900a2dee 100644
  msgid "Stop playback after:"
  msgstr "停止播放時間："
  
-@@ -9375,8 +10634,14 @@ msgstr "停止同步評分"
+@@ -9375,6 +10634,12 @@ msgstr "停止同步評分"
  msgid "Stopped"
  msgstr "已停止"
  
--msgid "Stopping after the current file…"
--msgstr "正在目前檔案播放後停止…"
 +msgid "Stopped connecting to radio station."
 +msgstr ""
 +
 +msgid "Stopped {}."
 +msgstr ""
 +
-+msgid "Stopping after the current file…"
-+msgstr "正在目前檔案播放後停止…"
+ msgid "Stopping after the current file…"
+ msgstr "正在目前檔案播放後停止…"
  
- msgid "Stops in"
- msgstr "停止於"
 @@ -9438,6 +10703,9 @@ msgstr "建議"
  msgid "Suite"
  msgstr "組曲"
@@ -44569,10 +44463,10 @@ index b7bf18337..a900a2dee 100644
 +msgstr ""
 +
 +msgid "This station uses encrypted HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "此電台使用加密的 HLS，chiltuipa 無法播放。"
 +
 +msgid "This station uses fragmented MP4 HLS, which chiltuipa cannot play."
-+msgstr ""
++msgstr "此電台使用分段 MP4 HLS，chiltuipa 無法播放。"
 +
  msgid "This storage belongs to another saved profile."
  msgstr "此儲存空間屬於另一個已儲存的設定檔。"
