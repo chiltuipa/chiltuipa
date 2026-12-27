@@ -3,7 +3,7 @@
 //!
 //! Invariants: while a command line is open every key goes to it and
 //! nothing else, and then an open page (settings, outputs, plugins, servers, folders) takes
-//! every key but the global ones of `page_passes`; Escape never reaches the facade's table when nothing is
+//! every key but the global ones of `page_passes` and volume and mute (`page_volume_action`); Escape never reaches the facade's table when nothing is
 //! open (it goes back a page instead); a printable character with Ctrl+Alt held (AltGr) is text while a line
 //! of text is typed; the keys added here are never
 //! written into Chilpa's keymap.

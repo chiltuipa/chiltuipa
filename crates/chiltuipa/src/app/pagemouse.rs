@@ -1,7 +1,7 @@
 //! The pages that lie over the tab (settings, outputs, plugins, music servers, folders) as one kind of thing: which one is
 //! open, that there is never a second one under it, and what the keys and the mouse do to it.
 //!
-//! Invariants: at most one of these pages is open; it takes every key but the global ones
+//! Invariants: at most one of these pages is open; it takes every key but the global ones and volume and mute
 //! (`page_passes`), so nothing under it is played, rated, moved or changed by a key; when what lies
 //! under it changes (another tab, another page of the tab, the queue), it is closed; the mouse does only what the page's own keys do
 //! (a click is the arrow keys to that row, a second click is Enter, the wheel is the arrow keys), and
@@ -50,9 +50,19 @@ impl App {
         self.sheet = None;
     }
 
+    /// Whether the open page is reading text or waiting for an answer.
+    fn page_reads(&self) -> bool {
+        self.page_asks()
+            || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
+            || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+            || self.plugins.as_ref().is_some_and(|p| p.typing())
+            || self.blocklist.as_ref().is_some_and(|p| p.typing)
+            || self.radio_page.as_ref().is_some_and(|p| p.typing())
+    }
+
     /// Whether a key leaves the open page alone. These are the global keys: the quit chords, so the program can
     /// always be left, and the keys of the command line and of the keys sheet, unless the settings or the servers page
-    /// has a text or an answer to read, or the folders page asks.
+    /// has a text or an answer to read, or another page is typing or asking.
     pub fn page_passes(&mut self, event: &KeyEvent) -> bool {
         if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL {
             return true;
@@ -60,18 +70,68 @@ impl App {
         let chord = event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
         // A letter or a digit is never asked of the keymap here: it could be the first half of a sequence.
         let sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
-        let reads = self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
-            || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
-            || self.plugins.as_ref().is_some_and(|p| p.typing())
-            || self.folders.as_ref().is_some_and(|p| p.asking())
-            || self.blocklist.as_ref().is_some_and(|p| p.typing || p.asking())
-            || self.radio_page.as_ref().is_some_and(|p| p.typing() || p.asking());
+        let reads = self.page_reads();
         if !chord && (!sign || reads) {
             return false;
         }
         match self.pressed(if self.immersive { Scope::Immersive } else { Scope::Window }, event) {
             Pressed::Run(action) => action == "nav.quit" || (!reads && matches!(action, "commands.open" | "ui.showShortcuts")),
             _ => false,
+        }
+    }
+
+    /// Whether `event` matches the listener's binding for volume up, volume down or mute, without touching any
+    /// pending key sequence.
+    fn page_volume_action(&mut self, event: &KeyEvent) -> Option<&'static str> {
+        let pressed = crate::keys::shown(event)?;
+        ["playback.volumeUp", "playback.volumeDown", "playback.mute"]
+            .into_iter()
+            .find(|id| self.api.shortcut_shown(id) == pressed)
+    }
+
+    /// Whether the open page itself claims `event` (called only when `!self.page_reads()`).
+    fn page_uses_key(&self, event: &KeyEvent) -> bool {
+        let no_chord = !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        if self.settings.is_some() {
+            no_chord && matches!(
+                event.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                    | KeyCode::Left | KeyCode::Right | KeyCode::Enter | KeyCode::Esc | KeyCode::Char('j' | 'k' | 'q' | '/')
+            )
+        } else if self.outputs.is_some() {
+            no_chord && matches!(
+                event.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                    | KeyCode::Enter | KeyCode::Esc | KeyCode::Char('j' | 'k')
+            )
+        } else if self.plugins.is_some() {
+            no_chord && matches!(
+                event.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::PageUp | KeyCode::PageDown
+                    | KeyCode::Home | KeyCode::End | KeyCode::Tab | KeyCode::Enter | KeyCode::Delete | KeyCode::Esc
+                    | KeyCode::Backspace | KeyCode::Char('j' | 'k' | 'e' | 'u' | 'i' | 'U' | 'c' | 's' | 'z' | 'R' | '/' | ' ' | '1' | '2' | '3' | 'a' | 'r')
+            )
+        } else if self.folders.is_some() {
+            no_chord && matches!(
+                event.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                    | KeyCode::Esc | KeyCode::Left | KeyCode::Backspace | KeyCode::Enter | KeyCode::Right | KeyCode::Delete
+                    | KeyCode::Char('j' | 'k' | 'h' | 'l' | 'a' | 'r' | 'd')
+            )
+        } else if self.blocklist.is_some() {
+            no_chord && matches!(
+                event.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+                    | KeyCode::Esc | KeyCode::Right | KeyCode::Tab | KeyCode::Left | KeyCode::BackTab | KeyCode::Delete
+                    | KeyCode::Char('/' | 'u' | 'x' | 'C' | 's')
+            )
+        } else if let Some(page) = &self.radio_page {
+            radio_uses_key(page, event)
+        } else {
+            no_chord && matches!(
+                event.code,
+                KeyCode::Up | KeyCode::Down | KeyCode::Esc | KeyCode::Char('j' | 'k' | 'a' | 's' | 'd' | 'x' | 'q')
+            )
         }
     }
 
@@ -131,6 +191,14 @@ impl App {
     pub(super) fn page_press(&mut self, event: KeyEvent) {
         if self.page_asks() && !self.may_answer(&event) {
             return;
+        }
+        if !self.page_reads() && event.kind != KeyEventKind::Release && !self.page_uses_key(&event) {
+            if let Some(action) = self.page_volume_action(&event) {
+                if action != "playback.mute" || event.kind == KeyEventKind::Press {
+                    self.run(action, &serde_json::Value::Null);
+                }
+                return;
+            }
         }
         if self.settings.is_some() {
             self.settings_key(event);
@@ -248,5 +316,26 @@ impl App {
         for _ in 0..rows.unsigned_abs() {
             self.page_key(if rows > 0 { KeyCode::Down } else { KeyCode::Up });
         }
+    }
+}
+
+fn radio_uses_key(page: &super::radio::RadioPage, event: &KeyEvent) -> bool {
+    let plain = event.modifiers.is_empty();
+    let alt = event.modifiers == KeyModifiers::ALT;
+    let shift = event.modifiers == KeyModifiers::SHIFT;
+    match &page.mode {
+        super::radio::RadioMode::List => match event.code {
+            KeyCode::Esc | KeyCode::Left | KeyCode::Enter | KeyCode::Delete => plain,
+            KeyCode::Down | KeyCode::Up => plain || alt,
+            KeyCode::Char('j' | 'k' | 'a' | 'e' | 'r' | 'd' | '/' | 's' | ' ') => plain,
+            KeyCode::Char('A') => shift || plain,
+            _ => false,
+        },
+        super::radio::RadioMode::SearchResults { .. } => match event.code {
+            KeyCode::Esc | KeyCode::Left | KeyCode::Down | KeyCode::Up | KeyCode::Enter => plain,
+            KeyCode::Char('j' | 'k' | '/' | 's' | 'a') => plain,
+            _ => false,
+        },
+        _ => true,
     }
 }

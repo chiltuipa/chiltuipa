@@ -6,7 +6,7 @@ mod common;
 
 use chiltuipa::radio::{self, DirectoryQuery, RadioError, Station};
 use common::{app, settle, turn, wait};
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
@@ -181,14 +181,14 @@ fn radio_page_manages_saved_stations_and_confirms_removal() {
     key(&mut app, KeyCode::Enter);
     assert!(app.stations.items[0].name.ends_with("One"), "{}", app.stations.items[0].name);
 
-    // Add second station and reorder with J.
+    // Add second station and reorder with Alt+Up.
     key(&mut app, KeyCode::Char('A'));
     for c in "https://two.example/live.mp3".chars() {
         key(&mut app, KeyCode::Char(c));
     }
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.stations.items.len(), 2);
-    key(&mut app, KeyCode::Char('K'));
+    app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
     assert_eq!(app.stations.items[0].url, "https://two.example/live.mp3");
 
     // Persistence on disk in chiltuipa/stations.json.
@@ -542,7 +542,7 @@ fn what_another_window_saved_stays_when_this_one_adds_renames_moves_and_removes(
     assert_eq!((app.stations.clone(), app.radio_page.as_ref().unwrap().cursor), (saved, 1));
 
     radio::change_stations(&mut other, |s| s.add(station("three"))).unwrap();
-    key(&mut app, KeyCode::Char('K'));
+    app.key(KeyEvent::new(KeyCode::Up, KeyModifiers::ALT));
     let urls = || radio::load_stations().items.iter().map(|s| s.url.clone()).collect::<Vec<_>>();
     assert_eq!(urls(), ["https://one.example/live", "https://two.example/live", "https://three.example/live"]);
     key(&mut app, KeyCode::Char('d'));
@@ -739,13 +739,17 @@ fn radio_page_persists_scroll_for_clicks_ignores_wheel_in_form_and_help_avoids_a
     });
     assert_eq!(app.radio_page.as_ref().unwrap().mode, before, "wheel must not move SearchForm field");
 
-    // Help sheet lists Alt+Up, Alt+Down (no arrow glyphs).
+    // Help sheet lists Alt+Up, Alt+Down (no J, K, or arrow glyphs), and the key line says Alt+↑↓ order.
     key(&mut app, KeyCode::Esc);
+    let hints = app.hints();
+    assert!(hints.contains("Alt+↑↓ order"), "{hints}");
+    assert!(!hints.contains("J/K"), "{hints}");
     key(&mut app, KeyCode::Esc);
     app.run("ui.showShortcuts", &serde_json::Value::Null);
     let sheet = app.sheet.as_ref().unwrap();
     let radio_row = sheet.lines.iter().find(|(_, desc)| desc.contains("Reorder saved stations")).unwrap();
     assert!(radio_row.0.contains("Alt+Up") && radio_row.0.contains("Alt+Down"), "{radio_row:?}");
+    assert!(!radio_row.0.contains('J') && !radio_row.0.contains('K'), "{radio_row:?}");
     assert!(!radio_row.0.contains('↑') && !radio_row.0.contains('↓'), "{radio_row:?}");
 }
 

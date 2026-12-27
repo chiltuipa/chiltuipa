@@ -998,6 +998,38 @@ pub fn directory_host() -> String {
     station_host(&directory_endpoint())
 }
 
+/// Capital on each word of a country name, keeping spaces and hyphens.
+fn title_words(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut start = true;
+    for c in text.chars() {
+        if c.is_whitespace() || c == '-' {
+            start = true;
+            out.push(c);
+        } else if start {
+            out.extend(c.to_uppercase());
+            start = false;
+        } else {
+            out.extend(c.to_lowercase());
+        }
+    }
+    out
+}
+
+/// Appends a normalised `country` or `countrycode` query parameter for Radio Browser.
+fn append_country(pairs: &mut url::form_urlencoded::Serializer<'_, url::UrlQuery<'_>>, country: &str) {
+    match country.to_ascii_lowercase().as_str() {
+        "usa" | "u.s.a." => { pairs.append_pair("countrycode", "US"); }
+        "uk" | "u.k." => { pairs.append_pair("countrycode", "GB"); }
+        "uae" => { pairs.append_pair("countrycode", "AE"); }
+        "us virgin islands" => { pairs.append_pair("country", "US Virgin Islands"); }
+        _ if country.len() == 2 && country.bytes().all(|b| b.is_ascii_alphabetic()) => {
+            pairs.append_pair("countrycode", &country.to_ascii_uppercase());
+        }
+        _ => { pairs.append_pair("country", &title_words(country)); }
+    }
+}
+
 /// Builds the full Radio Browser search URL from `endpoint` and `query`.
 pub fn build_search_url(endpoint: &str, query: &DirectoryQuery) -> Result<String> {
     if query.is_empty() {
@@ -1017,10 +1049,10 @@ pub fn build_search_url(endpoint: &str, query: &DirectoryQuery) -> Result<String
             pairs.append_pair("name", &name);
         }
         if !country.is_empty() {
-            pairs.append_pair("country", &country);
+            append_country(&mut pairs, &country);
         }
         if !genre.is_empty() {
-            pairs.append_pair("tag", &genre);
+            pairs.append_pair("tag", &genre.to_lowercase());
         }
         pairs.append_pair("hidebroken", "true");
         pairs.append_pair("order", "votes");
@@ -1229,7 +1261,7 @@ mod tests {
     fn directory_search_url_and_results_are_sanitised() {
         let q = DirectoryQuery { name: "groove".into(), country: "US".into(), genre: "ambient".into() };
         let url = build_search_url("https://de1.api.radio-browser.info/json/stations/search", &q).unwrap();
-        assert!(url.contains("name=groove") && url.contains("country=US") && url.contains("tag=ambient"));
+        assert!(url.contains("name=groove") && url.contains("countrycode=US") && !url.contains("country=") && url.contains("tag=ambient"), "{url}");
         let json = br#"[
             {"name":"Groove \u001b[31mFM","url_resolved":"https://g.example/live","country":"US","tags":"ambient, chill, electronic, extra"},
             {"name":"Creds","url_resolved":"https://a:b@g.example/live","country":"US","tags":"ambient"},
@@ -1239,6 +1271,83 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name, "Groove [31mFM");
         assert_eq!(rows[0].genre, "ambient, chill, electronic");
+    }
+
+    #[test]
+    fn directory_search_url_normalises_country_and_kind_case() {
+        let base = "https://de1.api.radio-browser.info/json/stations/search";
+        let q = DirectoryQuery {
+            name: "Seoul Beat".into(),
+            country: "the republic of korea".into(),
+            genre: "Jazz".into(),
+        };
+        let url = build_search_url(base, &q).unwrap();
+        let parsed = Url::parse(&url).unwrap();
+        let pairs: std::collections::BTreeMap<String, String> = parsed.query_pairs().into_owned().collect();
+        assert_eq!(pairs.get("name").map(String::as_str), Some("Seoul Beat"));
+        assert_eq!(pairs.get("country").map(String::as_str), Some("The Republic Of Korea"));
+        assert!(!pairs.contains_key("countrycode"));
+        assert_eq!(pairs.get("tag").map(String::as_str), Some("jazz"));
+
+        let upper = DirectoryQuery { name: String::new(), country: "KOREA".into(), genre: "CLASSIC ROCK".into() };
+        let parsed = Url::parse(&build_search_url(base, &upper).unwrap()).unwrap();
+        let pairs: std::collections::BTreeMap<String, String> = parsed.query_pairs().into_owned().collect();
+        assert_eq!(pairs.get("country").map(String::as_str), Some("Korea"));
+        assert_eq!(pairs.get("tag").map(String::as_str), Some("classic rock"));
+
+        let hyphen = DirectoryQuery { name: String::new(), country: "timor-leste".into(), genre: "Lo-Fi".into() };
+        let parsed = Url::parse(&build_search_url(base, &hyphen).unwrap()).unwrap();
+        let pairs: std::collections::BTreeMap<String, String> = parsed.query_pairs().into_owned().collect();
+        assert_eq!(pairs.get("country").map(String::as_str), Some("Timor-Leste"));
+        assert_eq!(pairs.get("tag").map(String::as_str), Some("lo-fi"));
+
+        let code = DirectoryQuery { name: String::new(), country: "kr".into(), genre: String::new() };
+        let parsed = Url::parse(&build_search_url(base, &code).unwrap()).unwrap();
+        let pairs: std::collections::BTreeMap<String, String> = parsed.query_pairs().into_owned().collect();
+        assert_eq!(pairs.get("countrycode").map(String::as_str), Some("KR"));
+        assert!(!pairs.contains_key("country"));
+
+        // US Virgin Islands keeps uppercase "US" in any spelling.
+        let expected_vi = build_search_url(base, &DirectoryQuery { name: String::new(), country: "US Virgin Islands".into(), genre: String::new() }).unwrap();
+        for variant in ["us virgin islands", "US VIRGIN ISLANDS", "uS vIrGiN iSlAnDs"] {
+            let url = build_search_url(base, &DirectoryQuery { name: String::new(), country: variant.into(), genre: String::new() }).unwrap();
+            assert_eq!(url, expected_vi, "{variant}");
+            assert!(url.contains("country=US+Virgin+Islands") && !url.contains("countrycode="), "{url}");
+        }
+
+        // Common short country names map to countrycode in any case.
+        for (expected_code, variants) in [
+            ("US", ["usa", "USA", "Usa", "u.s.a.", "U.S.A.", "U.s.a."].as_slice()),
+            ("GB", ["uk", "UK", "Uk", "u.k.", "U.K.", "U.k."].as_slice()),
+            ("AE", ["uae", "UAE", "Uae"].as_slice()),
+        ] {
+            let first = build_search_url(base, &DirectoryQuery { name: String::new(), country: variants[0].into(), genre: String::new() }).unwrap();
+            let param = format!("countrycode={expected_code}");
+            assert!(first.contains(&param) && !first.contains("country="), "{first}");
+            for variant in variants {
+                let url = build_search_url(base, &DirectoryQuery { name: String::new(), country: (*variant).into(), genre: String::new() }).unwrap();
+                assert_eq!(url, first, "{variant}");
+            }
+        }
+
+        // Regular country names and kinds produce the exact same URL in lower, upper, and mixed case.
+        let c_first = build_search_url(base, &DirectoryQuery { name: String::new(), country: "the republic of korea".into(), genre: String::new() }).unwrap();
+        for variant in ["THE REPUBLIC OF KOREA", "The Republic of Korea"] {
+            assert_eq!(build_search_url(base, &DirectoryQuery { name: String::new(), country: variant.into(), genre: String::new() }).unwrap(), c_first, "{variant}");
+        }
+        let g_first = build_search_url(base, &DirectoryQuery { name: String::new(), country: String::new(), genre: "classic rock".into() }).unwrap();
+        for variant in ["CLASSIC ROCK", "Classic Rock"] {
+            assert_eq!(build_search_url(base, &DirectoryQuery { name: String::new(), country: String::new(), genre: variant.into() }).unwrap(), g_first, "{variant}");
+        }
+        // Name stays as typed (the directory itself matches name case-insensitively).
+        let n_base = Url::parse(&build_search_url(base, &DirectoryQuery { name: "bbc".into(), country: String::new(), genre: String::new() }).unwrap()).unwrap();
+        for variant in ["BBC", "Bbc"] {
+            let n_url = Url::parse(&build_search_url(base, &DirectoryQuery { name: variant.into(), country: String::new(), genre: String::new() }).unwrap()).unwrap();
+            let p1: std::collections::BTreeMap<String, String> = n_base.query_pairs().into_owned().collect();
+            let p2: std::collections::BTreeMap<String, String> = n_url.query_pairs().into_owned().collect();
+            assert_eq!(p1.get("name").map(|s| s.to_ascii_lowercase()), p2.get("name").map(|s| s.to_ascii_lowercase()), "{variant}");
+            assert_eq!(p1.iter().filter(|(k, _)| *k != "name").collect::<Vec<_>>(), p2.iter().filter(|(k, _)| *k != "name").collect::<Vec<_>>());
+        }
     }
 
     #[test]

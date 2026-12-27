@@ -654,8 +654,6 @@ impl App {
             }
             KeyCode::Up if alt => self.radio_move_selected(-1),
             KeyCode::Down if alt => self.radio_move_selected(1),
-            KeyCode::Char('K') => self.radio_move_selected(-1),
-            KeyCode::Char('J') => self.radio_move_selected(1),
             KeyCode::Char('d') | KeyCode::Delete if plain_key => {
                 if let Some(page) = &mut self.radio_page {
                     if page.cursor < self.stations.items.len() {
