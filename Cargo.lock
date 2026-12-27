@@ -1189,6 +1189,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1456,6 +1457,7 @@ dependencies = [
  "sha2",
  "unicode-width",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

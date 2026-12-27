@@ -9,7 +9,7 @@
 //! second without waiting for either.
 
 use std::collections::{HashSet, VecDeque};
-use std::os::unix::net::UnixStream;
+use chilpa_remote::local::Stream as UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -19,7 +19,7 @@ use chilpa_remote::convert::update_from_wire;
 use chilpa_remote::frame::{encode_frame, read_frame, MAX_FRAME, MAX_LIST, MAX_STRING};
 use chilpa_remote::mirror::Mirror;
 use chilpa_remote::state::{Mode, Model};
-use chilpa_remote::unix::{connect_retry, Policy, SocketPaths, TransportError};
+use chilpa_remote::local::{connect_retry, Policy, SocketPaths, TransportError};
 use chilpa_remote::{ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Topic};
 
 /// Frames waiting for the writer thread; more is refused.

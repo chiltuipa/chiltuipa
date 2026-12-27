@@ -113,6 +113,10 @@ fn options() -> Result<Options, String> {
 fn main() {
     let started = Instant::now();
     if std::env::args_os().nth(1).is_some_and(|a| a == "player") {
+        if !chiltuipa::player::AVAILABLE {
+            println!("{}", chiltuipa::player::not_yet());
+            std::process::exit(2);
+        }
         if std::env::args_os().nth(2).is_some_and(|a| a == "--stop") {
             stop_player();
         }
@@ -142,7 +146,15 @@ fn main() {
     // Music that plays in the background already is what this window is for; otherwise it starts
     // there only when that was asked for.
     let runs = !plain && chiltuipa::player::start::paths().is_ok_and(|p| chiltuipa::player::start::player_runs(&p));
-    let client = runs || !plain && (options.keep_playing || config.background_player);
+    // On macOS and Windows the player is a program of its own from the start: the sound system
+    // there does not allow the fork that Linux uses for :detach. Until that is switched on,
+    // `--keep-playing` says so and the window plays by itself.
+    let always_player = chiltuipa::player::AVAILABLE && cfg!(any(target_os = "macos", windows));
+    if !chiltuipa::player::AVAILABLE && (options.keep_playing || config.background_player) {
+        eprintln!("{}", chiltuipa::player::not_yet());
+        std::process::exit(2);
+    }
+    let client = runs || !plain && (options.keep_playing || config.background_player || always_player);
     if client && options.output.is_some() {
         println!("{}", chiltuipa::player::start::no_output());
         std::process::exit(2);

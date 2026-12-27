@@ -26,7 +26,7 @@
 use std::collections::VecDeque;
 use std::io::{BufWriter, Write};
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
+use crate::local::Stream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -79,7 +79,7 @@ struct State {
 /// The sending side of one connected client.
 pub struct ClientWriter {
     shared: Arc<Shared>,
-    stream: UnixStream,
+    stream: Stream,
     thread: Option<JoinHandle<()>>,
     capacity: usize,
 }
@@ -87,13 +87,13 @@ pub struct ClientWriter {
 impl ClientWriter {
     /// Starts the writer thread for `stream`. `snapshot` is called there whenever a snapshot is
     /// due. The write timeout is set on the stream.
-    pub fn spawn(stream: UnixStream, snapshot: Arc<SnapshotFn>) -> std::io::Result<ClientWriter> {
+    pub fn spawn(stream: Stream, snapshot: Arc<SnapshotFn>) -> std::io::Result<ClientWriter> {
         Self::with_limits(stream, snapshot, QUEUE_FRAMES, WRITE_TIMEOUT)
     }
 
     /// [`ClientWriter::spawn`] with a queue size and a write timeout of your own (tests).
     pub fn with_limits(
-        stream: UnixStream,
+        stream: Stream,
         snapshot: Arc<SnapshotFn>,
         capacity: usize,
         write_timeout: Duration,
@@ -227,7 +227,7 @@ fn lock(m: &Mutex<State>) -> MutexGuard<'_, State> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn run(sh: &Shared, stream: UnixStream, snapshot: &SnapshotFn) {
+fn run(sh: &Shared, stream: Stream, snapshot: &SnapshotFn) {
     let mut out = BufWriter::with_capacity(64 * 1024, stream);
     let mut floor = 0u64;
     // A panic of the caller's snapshot function must end this client, not leave it attached and silent.

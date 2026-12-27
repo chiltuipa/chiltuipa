@@ -7,7 +7,8 @@
 //! user, the socket is 0600, and every accepted connection is checked against the user's uid
 //! (`SO_PEERCRED` on Linux, `getpeereid` elsewhere). There is no network port. Without
 //! `XDG_RUNTIME_DIR`, or when the path would pass the limit of `sockaddr_un`, there is no
-//! transport and the caller runs as one process.
+//! transport and the caller runs as one process. On macOS, where `XDG_RUNTIME_DIR` is unset,
+//! `TMPDIR` is used when the path still fits, otherwise `/tmp/chiltuipa-<uid>`.
 //!
 //! # Start order
 //!
@@ -144,10 +145,21 @@ pub struct SocketPaths {
 }
 
 impl SocketPaths {
-    /// From the environment: `XDG_RUNTIME_DIR` and the profile name.
+    /// From the environment: `XDG_RUNTIME_DIR` and the profile name. On macOS, where that
+    /// variable is unset, a private directory short enough for `sockaddr_un` (see [`macos_runtime_choice`]).
     pub fn from_env(profile: &str) -> Result<Self> {
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR");
-        Self::new(runtime.as_deref().map(Path::new), profile)
+        match std::env::var_os("XDG_RUNTIME_DIR") {
+            Some(runtime) => Self::new(Some(Path::new(&runtime)), profile),
+            None => {
+                #[cfg(target_os = "macos")]
+                {
+                    let runtime = macos_runtime()?;
+                    Self::new(Some(&runtime), profile)
+                }
+                #[cfg(not(target_os = "macos"))]
+                Self::new(None, profile)
+            }
+        }
     }
 
     /// The paths below `runtime` for `profile`; nothing is touched on disk.
@@ -534,4 +546,40 @@ fn is_temp_name(name: &OsStr, prefix: &str) -> bool {
         Some(rest) => !rest.is_empty() && rest.len() <= 10 && rest.bytes().all(|b| b.is_ascii_digit()),
         None => false,
     }
+}
+
+/// Picks the macOS runtime directory: `TMPDIR` when the socket path still fits, otherwise
+/// `/tmp/chiltuipa-<uid>`. `TMPDIR` on macOS is already private (0700) but often long
+/// (`/var/folders/.../T/`); a test that adds folders under it can pass `sockaddr_un`.
+/// `/tmp` is world-writable, so the fallback is a directory of this user, 0700, never a symlink.
+pub fn macos_runtime_choice(tmpdir: Option<&Path>, uid: u32) -> PathBuf {
+    if let Some(tmp) = tmpdir.filter(|p| p.is_absolute() && !p.as_os_str().is_empty()) {
+        if SocketPaths::new(Some(tmp), "default").is_ok() {
+            return tmp.to_path_buf();
+        }
+    }
+    PathBuf::from(format!("/tmp/chiltuipa-{uid}"))
+}
+
+/// The macOS runtime directory of this process, made if it is missing.
+#[cfg(target_os = "macos")]
+pub fn macos_runtime() -> Result<PathBuf> {
+    // SAFETY: geteuid has no arguments.
+    let uid = unsafe { libc::geteuid() };
+    let tmp = std::env::var_os("TMPDIR");
+    let dir = macos_runtime_choice(tmp.as_deref().map(Path::new), uid);
+    if dir.starts_with("/tmp/chiltuipa-") {
+        make_private_dir(&dir, uid)?;
+    }
+    Ok(dir)
+}
+
+#[cfg(target_os = "macos")]
+fn make_private_dir(dir: &Path, uid: u32) -> Result<()> {
+    match fs::DirBuilder::new().mode(0o700).create(dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e.into()),
+    }
+    check_dir(dir, Policy { uid })
 }

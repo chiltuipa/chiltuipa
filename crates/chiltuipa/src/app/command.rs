@@ -238,6 +238,9 @@ impl App {
                 Some(Ok(()))
             }
             "detach" | "headless" if rest.is_empty() => {
+                if !crate::player::AVAILABLE {
+                    return Some(Err(crate::player::not_yet()));
+                }
                 // The player has the music already: its window just goes.
                 if self.is_client() {
                     self.quit = true;

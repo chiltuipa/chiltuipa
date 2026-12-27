@@ -2,8 +2,7 @@
 #![allow(dead_code)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
+use chilpa_remote::local::Stream as UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,7 +12,7 @@ use chilpa_remote::convert::update_from_wire;
 use chilpa_remote::mirror::Mirror;
 use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_remote::state::Mode;
-use chilpa_remote::unix::{connect_retry, HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_remote::local::{connect_retry, HoldsProfileLock, Listener, Policy, SocketPaths};
 use chilpa_remote::*;
 use std::result::Result;
 use chilpa_tui_player::{Config, Engine, EngineError, EnqueueAt, Host, PlayerCmd, QueueCmd};
@@ -313,7 +312,11 @@ impl Runtime {
         static N: AtomicUsize = AtomicUsize::new(0);
         let p = std::env::temp_dir().join(format!("hp-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir(&p).unwrap();
-        fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).unwrap();
+        }
         Runtime(p)
     }
 }
@@ -444,21 +447,21 @@ impl Win {
 /// An injected source of connections: what it holds is handed out one by one (errors included),
 /// then it waits until woken. No descriptors of the test process are used up.
 pub struct ScriptSource {
-    script: std::collections::VecDeque<Result<UnixStream, chilpa_remote::unix::TransportError>>,
+    script: std::collections::VecDeque<Result<UnixStream, chilpa_remote::local::TransportError>>,
     rx: std::sync::mpsc::Receiver<()>,
     tx: Mutex<std::sync::mpsc::Sender<()>>,
     pub asked: Arc<AtomicUsize>,
 }
 
 impl ScriptSource {
-    pub fn new(script: Vec<Result<UnixStream, chilpa_remote::unix::TransportError>>) -> ScriptSource {
+    pub fn new(script: Vec<Result<UnixStream, chilpa_remote::local::TransportError>>) -> ScriptSource {
         let (tx, rx) = std::sync::mpsc::channel();
         ScriptSource { script: script.into(), rx, tx: Mutex::new(tx), asked: Arc::new(AtomicUsize::new(0)) }
     }
 }
 
 impl chilpa_tui_player::AcceptSource for ScriptSource {
-    fn accept(&mut self) -> Result<Option<UnixStream>, chilpa_remote::unix::TransportError> {
+    fn accept(&mut self) -> Result<Option<UnixStream>, chilpa_remote::local::TransportError> {
         self.asked.fetch_add(1, Ordering::Relaxed);
         match self.script.pop_front() {
             Some(r) => r.map(Some),

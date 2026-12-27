@@ -2,6 +2,7 @@
 //! the host of `chilpa-tui-player` asks to play, on Chilpa's facade. The process itself, the window
 //! as its client ([`client`]) and what lets a window go while its music plays on (`front`).
 
+pub mod ask;
 pub mod client;
 pub mod engine;
 #[cfg(target_os = "linux")]
@@ -9,6 +10,19 @@ pub mod front;
 pub mod output_watch;
 pub mod process;
 pub mod start;
+#[cfg(windows)]
+pub mod windows;
+#[cfg(target_os = "macos")]
+pub mod macos;
+
+/// Where music without a window exists. macOS and Windows stay off until the
+/// 100 rounds of leaving and coming back have run there (#328).
+pub const AVAILABLE: bool = cfg!(target_os = "linux");
+
+/// What `:detach`, `--keep-playing` and `chiltuipa player` say where it is not there yet.
+pub fn not_yet() -> String {
+    chilpa_i18n::t("Music that plays without a window is not available on this system yet: it stops when this window closes.")
+}
 
 pub use client::RemotePlayer;
 pub use engine::FacadeEngine;
@@ -101,6 +115,14 @@ mod tests {
     fn a_badly_written_protocol_is_ignored() {
         let pairs: &'static [(&str, &str)] = &[("CHILPA_DEV", "1"), ("CHILTUIPA_TEST_PROTOCOL", "two")];
         assert_eq!(identity_from(with(pairs)).1, chilpa_remote::CURRENT);
+    }
+
+    #[test]
+    fn music_without_a_window_says_so_where_it_is_not_there_yet() {
+        assert_eq!(super::AVAILABLE, cfg!(target_os = "linux"));
+        let said = super::not_yet();
+        assert!(said.contains("not available on this system yet"), "{said}");
+        assert!(said.contains("stops when this window closes"), "{said}");
     }
 }
 

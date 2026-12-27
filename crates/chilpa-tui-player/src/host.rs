@@ -44,7 +44,7 @@
 
 use std::collections::HashMap;
 use std::io;
-use std::os::unix::net::UnixStream;
+use chilpa_remote::local::Stream as UnixStream;
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -53,7 +53,7 @@ use std::time::{Duration, Instant};
 use chilpa_remote::convert::{self, SnapshotMessages};
 use chilpa_remote::observe::{Observed, ObservedText};
 use chilpa_remote::state::{ItemId, Mode, Model, Op, Snapshot, State, INTERNED_FROM, MAX_ENQUEUE, MAX_POSITION_MS};
-use chilpa_remote::unix::{Listener, TransportError};
+use chilpa_remote::local::{Listener, TransportError};
 use chilpa_remote::writer::{ClientWriter, SnapshotFn};
 use chilpa_remote::{write_frame, Cmd, CmdResult, Code, Message, RefuseReason, CURRENT, MAX_SLEEP_MINUTES};
 
@@ -196,7 +196,7 @@ impl Host {
         F: FnOnce() -> R + Send + 'static,
         R: IntoEngine,
     {
-        let pipe = chilpa_remote::unix::Waker::new().map_err(|e| HostError::Thread(e.kind()))?;
+        let pipe = chilpa_remote::local::Waker::new().map_err(|e| HostError::Thread(e.kind()))?;
         Host::start_with(SocketSource { listener, pipe: Arc::new(pipe) }, factory, config)
     }
 
@@ -298,7 +298,7 @@ pub type Waker = Arc<dyn Fn() + Send + Sync>;
 
 struct SocketSource {
     listener: Listener,
-    pipe: Arc<chilpa_remote::unix::Waker>,
+    pipe: Arc<chilpa_remote::local::Waker>,
 }
 
 impl AcceptSource for SocketSource {
@@ -312,7 +312,15 @@ impl AcceptSource for SocketSource {
     }
 
     fn socket_path(&self) -> Option<std::path::PathBuf> {
-        Some(self.listener.paths().socket().to_path_buf())
+        // A named pipe is not a file: looking for it with metadata would end the host at once.
+        #[cfg(windows)]
+        {
+            None
+        }
+        #[cfg(not(windows))]
+        {
+            Some(self.listener.paths().socket().to_path_buf())
+        }
     }
 }
 

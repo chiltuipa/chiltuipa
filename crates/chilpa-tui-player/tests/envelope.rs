@@ -6,7 +6,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use chilpa_remote::state::Mode;
-use chilpa_remote::unix::{connect, Policy, TransportError};
+use chilpa_remote::local::{connect, Policy, TransportError};
 use chilpa_remote::*;
 use chilpa_tui_player::EndReason;
 use common::*;
@@ -20,7 +20,7 @@ fn bad() -> CmdResult {
 }
 
 /// Reads until the next `SnapshotBegin` and returns its transport.
-fn begin_of(stream: &mut std::os::unix::net::UnixStream) -> Transport {
+fn begin_of(stream: &mut chilpa_remote::local::Stream) -> Transport {
     loop {
         if let Message::SnapshotBegin { transport, .. } = recv(stream, Duration::from_secs(10)).expect("a snapshot") {
             return transport;

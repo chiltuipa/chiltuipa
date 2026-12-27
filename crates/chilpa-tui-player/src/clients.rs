@@ -6,7 +6,7 @@
 //! list and is the only one that changes it.
 
 use std::collections::HashMap;
-use std::os::unix::net::UnixStream;
+use chilpa_remote::local::Stream as UnixStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
@@ -351,7 +351,7 @@ mod inbox_tests {
         let cap = 2 * 1024 * 1024;
         let mut clients = Clients::sized(4, cap);
         let (tx, _rx) = sync_channel(1024);
-        let (mine, theirs) = UnixStream::pair().unwrap();
+        let (mine, theirs) = chilpa_remote::local::pair().unwrap();
         clients.add(theirs, 200, Duration::from_secs(5), tx).unwrap();
         let sender = std::thread::spawn(move || {
             let mut mine = mine;
