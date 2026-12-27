@@ -36,7 +36,7 @@ Fedora 44 and 45 (x86_64) use the COPR repository, so `sudo dnf update` keeps ch
     sudo dnf copr enable aclater/chiltuipa
     sudo dnf install chiltuipa
 
-Other systems have a package made for them on the [release page](https://github.com/chiltuipa/chiltuipa/releases/latest) (check it with `SHA256SUMS`):
+macOS installs with Homebrew or from the signed archive. The other systems have a package made for them on the [release page](https://github.com/chiltuipa/chiltuipa/releases/latest). Check every downloaded file with `SHA256SUMS`; Homebrew does that itself:
 
 | System | File |
 | --- | --- |

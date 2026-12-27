@@ -45,7 +45,8 @@ grep -q 'brew upgrade chiltuipa' "$page" && ok "Homebrew update" || bad "Homebre
 grep -q 'brew uninstall chiltuipa' "$page" && ok "Homebrew removal" || bad "Homebrew removal"
 jq 'del(.assets[] | select(.name | endswith("-macos-arm64.tar.gz")))' "$here/release-full.json" > "$tmp/nomac.json"
 "$repo/packaging/site/install/build.sh" "$tmp/nomac.json" "$tmp/nomac" >/dev/null 2>&1; rc=$?
-[ $rc = 3 ] && ! mac "$tmp/nomac/index.html" | grep -q 'brew install' && ok "no macOS file: red, and no Homebrew line" || bad "no macOS file: status $rc, or the Homebrew line is still there"
+[ $rc = 3 ] && ! grep -Eq 'brew (install|upgrade|uninstall)' "$tmp/nomac/index.html" && ok "no macOS file: red, and no Homebrew line anywhere" || bad "no macOS file: status $rc, or a Homebrew line is still there"
+mac "$page" | grep -q 'shasum -a 256 -c' && mac "$page" | grep -q 'curl -fLO .*macos-arm64' && ok "the way without Homebrew is there" || bad "the way without Homebrew"
 
 # 3. a file without a checksum counts as missing
 jq '(.assets[] | select(.name | endswith(".deb")) | .digest) = null' "$here/release-full.json" > "$tmp/nodigest.json"

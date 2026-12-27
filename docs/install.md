@@ -1,6 +1,6 @@
 # Install, system by system
 
-One line to copy for each system. The names are those of release 0.4.2; the newest is always on the [install page](https://chiltuipa.com/install/) (its checksums come from the release, and so do the file names). The Linux files are x86_64, the macOS file is for Apple silicon; all are on the [releases page](https://github.com/chiltuipa/chiltuipa/releases/latest) with `SHA256SUMS`. The right column says what was tested; "not tested" means exactly that.
+One line to copy for each system. The names are those of release 0.4.2; the newest is always on the [install page](https://chiltuipa.com/install/) (its checksums come from the release, and so do the file names). Fedora installs from COPR and macOS from Homebrew, both of which follow each release a little later. The Linux files are x86_64, the macOS file is for Apple silicon; all files are on the [releases page](https://github.com/chiltuipa/chiltuipa/releases/latest) with `SHA256SUMS`. The right column says what was tested; "not tested" means exactly that.
 
 The commands that start with `curl` below download a file and need nothing else; check it with `sha256sum -c SHA256SUMS` in the same folder (after downloading `SHA256SUMS` too). Nothing here pipes a download into a shell.
 

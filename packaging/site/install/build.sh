@@ -70,7 +70,7 @@ $(cat "$here/style.css")
 <img class="shot" src="chiltuipa.webp" width="1000" alt="The home page of chiltuipa in a terminal: shelves of album covers for Discover, Recently played and Recently added, and the player line at the bottom.">
 
 <h2 id="system">Your system</h2>
-<p>Pick your system. Each block has the lines to copy. They download the file, check its checksum, and install it with your system's own tool. Nothing is piped into a shell.</p>
+<p>Pick your system. Each block has the lines to copy. Fedora and macOS get chiltuipa from a package source (COPR, Homebrew), which checks what it downloads; the other lines download the file, check its checksum, and install it with your system's own tool. Nothing is piped into a shell.</p>
 HTML
 
 # Each system gets its own, native package first. AppImage, Flatpak and the archive are in one closed block at the end.
@@ -120,9 +120,11 @@ if asset macos '^chiltuipa-.*-macos-arm64\.tar\.gz$'; then
     # The tap's formula is made from this same file, so without it there is nothing to offer from Homebrew either.
     printf '<p>With <a href="https://brew.sh">Homebrew</a>, in Terminal:</p>\n'
     printf 'brew install chiltuipa/tap/chiltuipa\n' | code
+    printf '<p>Homebrew follows each release within about an hour or two.</p>\n'
     printf '<p>Without Homebrew:</p>\n'
     { printf 'curl -fLO %s\necho "%s  %s" | shasum -a 256 -c -\ntar -xzf %s\nsudo mkdir -p /usr/local/bin\nsudo install -m 755 chiltuipa/chiltuipa /usr/local/bin/chiltuipa\n' "$a_url" "$a_sha" "$a_name" "$a_name"; } | code; fileinfo
-else gone "macOS"; fi
+    macos_update='<li>macOS with Homebrew: <code>brew upgrade chiltuipa</code>; remove with <code>brew uninstall chiltuipa</code>. Without Homebrew: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>'
+else gone "macOS"; macos_update='<li>macOS: remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>'; fi
 endblock
 
 block windows "Windows"
@@ -165,7 +167,7 @@ cat <<HTML
 <li>Fedora: <code>sudo dnf update</code>; remove with <code>sudo dnf remove chiltuipa</code>.</li>
 <li>Debian, Ubuntu, Mint: install the newer file with <code>sudo apt install ./FILE</code>; remove with <code>sudo apt purge chiltuipa</code>.</li>
 <li>AppImage: run AppImageUpdate on the file, or download the new one; remove by deleting the file.</li>
-<li>macOS with Homebrew: <code>brew upgrade chiltuipa</code>; remove with <code>brew uninstall chiltuipa</code>. Without Homebrew: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>
+$macos_update
 <li>Windows: unpack the newer file over the old folder; remove by deleting the folder.</li>
 <li>Flatpak: install the newer file the same way; remove with <code>flatpak uninstall io.github.chiltuipa.Chiltuipa</code>.</li>
 <li>Your library and settings are kept. The guide says how to <a href="https://github.com/$REPO/blob/main/docs/guide.md#remove-everything">remove everything</a>.</li>
