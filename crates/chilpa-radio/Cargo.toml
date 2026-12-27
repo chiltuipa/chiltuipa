@@ -19,3 +19,5 @@ serde_json = "1"
 url = "2"
 # Redirect hops followed one at a time so each Location is checked; same features as chilpa-stream (no gzip).
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+# MPEG-TS PAT/PMT/PES demuxing for HLS segments (zero-copy, forbids unsafe, MIT/Apache-2.0).
+mpeg2ts-reader = "0.18.2"

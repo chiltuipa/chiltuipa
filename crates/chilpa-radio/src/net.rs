@@ -363,12 +363,24 @@ pub(crate) fn read_bounded_body(
     timeout: Duration,
     too_large: RadioError,
 ) -> Result<Vec<u8>> {
+    read_bounded_body_stop(body, max_bytes, timeout, None, too_large)
+}
+
+/// Reads up to `max_bytes` decompressed bytes from `body` within `timeout`,
+/// stopping promptly when `stop` becomes true.
+pub(crate) fn read_bounded_body_stop(
+    body: Body,
+    max_bytes: usize,
+    timeout: Duration,
+    stop: Option<&Arc<AtomicBool>>,
+    too_large: RadioError,
+) -> Result<Vec<u8>> {
     let deadline = Instant::now() + timeout;
     let mut reader = body.into_reader().take((max_bytes + 1) as u64);
     let mut out = Vec::new();
     let mut buf = [0u8; 8192];
     loop {
-        if Instant::now() >= deadline {
+        if stop.is_some_and(|s| s.load(Ordering::Acquire)) || Instant::now() >= deadline {
             return Err(RadioError::Timeout);
         }
         match reader.read(&mut buf) {
@@ -381,7 +393,9 @@ pub(crate) fn read_bounded_body(
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => {
-                return Err(RadioError::Timeout);
+                if stop.is_some_and(|s| s.load(Ordering::Acquire)) || Instant::now() >= deadline {
+                    return Err(RadioError::Timeout);
+                }
             }
             Err(_) => return Err(RadioError::NoNetwork),
         }

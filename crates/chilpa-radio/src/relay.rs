@@ -8,9 +8,12 @@
 //! station that was public once stays public for this relay, so a name that
 //! changes its answer later cannot open the door.
 
-use crate::net::{follow_redirects, RequestOptions};
+use crate::hls::{MAX_HLS_PLAYLIST_BYTES, PLAYLIST_TIMEOUT};
+use crate::hls_stream::{fetch_media_playlist_with, fetch_playlist_http, HlsStream};
+use crate::net::{follow_redirects, read_bounded_body_stop, RequestOptions};
 use crate::{
-    bare_host, check_station_url, ip_blocked, name_blocked, parse_ip, status_error, RadioError, Result,
+    bare_host, check_station_url, classify_content_type, ip_blocked, is_hls, is_playlist_url,
+    name_blocked, parse_ip, status_error, ContentKind, RadioError, Result,
 };
 use chilpa_open::plain;
 use std::io::{self, Read, Write};
@@ -358,6 +361,44 @@ fn follow_stream(
     if !(200..300).contains(&reply.status) {
         return Err(status_error(reply.status));
     }
+    let ct = reply.headers.get("content-type").map(String::as_str).unwrap_or_default();
+    if is_playlist_url(&reply.final_url) || classify_content_type(ct) == ContentKind::Playlist {
+        let initial_private = reply.private;
+        let orig_headers = reply.headers;
+        let final_url = reply.final_url;
+        let bytes = read_bounded_body_stop(
+            reply.body,
+            MAX_HLS_PLAYLIST_BYTES,
+            PLAYLIST_TIMEOUT,
+            stop,
+            RadioError::NotStation,
+        )?;
+        let body = String::from_utf8_lossy(&bytes);
+        if !is_hls(&body) {
+            return Err(RadioError::NotStation);
+        }
+        let (media_url, media, media_private) = fetch_media_playlist_with(
+            &final_url,
+            &body,
+            initial_private,
+            public,
+            |u, p| fetch_playlist_http(u, p, stop, active_upstream),
+        )?;
+        let stream_public = *public || !media_private;
+        let (hls, format) = HlsStream::start(
+            media_url,
+            media,
+            stream_public,
+            stop.cloned(),
+            active_upstream.cloned(),
+        )?;
+        let mut headers = std::collections::BTreeMap::new();
+        headers.insert("content-type".to_string(), format.content_type().to_string());
+        if let Some(name) = orig_headers.get("icy-name") {
+            headers.insert("icy-name".to_string(), name.clone());
+        }
+        return Ok(OpenStream { headers, body: Box::new(hls) });
+    }
     Ok(OpenStream {
         headers: reply.headers,
         body: Box::new(reply.body.into_reader()),
@@ -533,5 +574,102 @@ mod tests {
         drop(relay);
         assert!(t0.elapsed() < Duration::from_millis(250), "drop blocked for {:?}", t0.elapsed());
         upstream_thread.join().unwrap();
+    }
+
+    #[test]
+    fn relay_streams_master_hls_ts_as_plain_adts_aac_without_icy_metaint() {
+        use crate::ts::tests::{build_ts_segment, sample_adts_frame};
+
+        let seg0 = build_ts_segment(0x0F, &sample_adts_frame(21), true);
+        let seg1 = build_ts_segment(0x0F, &sample_adts_frame(22), true);
+        let expected = [sample_adts_frame(21), sample_adts_frame(22)].concat();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let stop_srv = Arc::new(AtomicBool::new(false));
+        let stop_bg = stop_srv.clone();
+        let srv = thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(10);
+            while !stop_bg.load(Ordering::Acquire) && Instant::now() < until {
+                let Ok((mut s, _)) = listener.accept() else {
+                    thread::sleep(Duration::from_millis(10));
+                    continue;
+                };
+                let mut req = [0u8; 2048];
+                let n = s.read(&mut req).unwrap_or(0);
+                let head = String::from_utf8_lossy(&req[..n]);
+                let path = head.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
+                let (ct, body): (&str, Vec<u8>) = match path {
+                    "/master.m3u8" => (
+                        "application/vnd.apple.mpegurl",
+                        b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS=\"mp4a.40.5\"\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=192000,CODECS=\"mp4a.40.2\"\nhi.m3u8\n".to_vec(),
+                    ),
+                    "/hi.m3u8" => (
+                        "application/vnd.apple.mpegurl",
+                        b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nseg0.ts\n#EXTINF:1,\nseg1.ts\n#EXT-X-ENDLIST\n".to_vec(),
+                    ),
+                    "/seg0.ts" => ("video/mp2t", seg0.clone()),
+                    "/seg1.ts" => ("video/mp2t", seg1.clone()),
+                    _ => ("text/plain", Vec::new()),
+                };
+                let status = if body.is_empty() { "404 Not Found" } else { "200 OK" };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = s.write_all(reply.as_bytes());
+                let _ = s.write_all(&body);
+            }
+        });
+
+        let master_url = format!("http://127.0.0.1:{port}/master.m3u8");
+        let relay = PlayRelay::start(&master_url, &master_url, true).unwrap();
+        let parsed = url::Url::parse(relay.local_url()).unwrap();
+        let mut client = TcpStream::connect(("127.0.0.1", parsed.port().unwrap())).unwrap();
+        client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        client
+            .write_all(format!("GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", parsed.path()).as_bytes())
+            .unwrap();
+        let mut raw = Vec::new();
+        client.read_to_end(&mut raw).unwrap();
+        stop_srv.store(true, Ordering::Release);
+        srv.join().unwrap();
+
+        let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+        let head = String::from_utf8_lossy(&raw[..split]);
+        let body = &raw[split + 4..];
+        assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+        assert!(head.to_ascii_lowercase().contains("content-type: audio/aac"), "{head}");
+        assert!(!head.to_ascii_lowercase().contains("icy-metaint"), "{head}");
+        assert_eq!(body, expected.as_slice());
+    }
+
+    #[test]
+    fn relay_refuses_encrypted_and_fmp4_hls_with_clear_message() {
+        let enc = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:6,\ns0.ts\n";
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            enc.len()
+        )
+        .into_bytes()
+        .into_iter()
+        .chain(enc.iter().copied())
+        .collect::<Vec<_>>();
+        let (url, h) = serve_once(reply);
+        assert_eq!(follow_stream(&mut false, &url, None, None).err(), Some(RadioError::HlsEncrypted));
+        h.join().unwrap();
+
+        let fmp4 = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\ns0.m4s\n";
+        let reply2 = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            fmp4.len()
+        )
+        .into_bytes()
+        .into_iter()
+        .chain(fmp4.iter().copied())
+        .collect::<Vec<_>>();
+        let (url2, h2) = serve_once(reply2);
+        assert_eq!(follow_stream(&mut false, &url2, None, None).err(), Some(RadioError::HlsFmp4));
+        h2.join().unwrap();
     }
 }
