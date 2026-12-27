@@ -31,7 +31,7 @@ impl App {
     /// Closes the open page, and the sheet above it, because what lies under it is about to change and must be seen.
     pub(super) fn leave_page(&mut self) {
         self.question_seen = false;
-        if self.settings.is_none() && self.outputs.is_none() && self.plugins.is_none() && self.servers_page.is_none() && self.folders.is_none() && self.blocklist.is_none() {
+        if self.settings.is_none() && self.outputs.is_none() && self.plugins.is_none() && self.servers_page.is_none() && self.folders.is_none() && self.blocklist.is_none() && self.radio_page.is_none() {
             return;
         }
         if self.outputs.is_some() {
@@ -40,10 +40,13 @@ impl App {
         if self.servers_page.is_some() {
             self.close_servers();
         }
+        if self.plugins.is_some() {
+            self.close_plugins();
+        }
         self.settings = None;
-        self.plugins = None;
         self.folders = None;
         self.blocklist = None;
+        self.radio_page = None;
         self.sheet = None;
     }
 
@@ -59,8 +62,10 @@ impl App {
         let sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
         let reads = self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
             || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+            || self.plugins.as_ref().is_some_and(|p| p.typing())
             || self.folders.as_ref().is_some_and(|p| p.asking())
-            || self.blocklist.as_ref().is_some_and(|p| p.typing || p.asking());
+            || self.blocklist.as_ref().is_some_and(|p| p.typing || p.asking())
+            || self.radio_page.as_ref().is_some_and(|p| p.typing() || p.asking());
         if !chord && (!sign || reads) {
             return false;
         }
@@ -72,13 +77,14 @@ impl App {
 
     /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics) opened from it lies above it.
     pub fn page_over(&self) -> bool {
-        self.sheet.is_none() && (self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some())
+        self.sheet.is_none() && (self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some())
     }
 
     /// Whether the open page waits for an answer to a question.
     pub(super) fn page_asks(&self) -> bool {
         self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Ask) || self.plugins.as_ref().is_some_and(|p| p.asking())
             || self.servers_page.as_ref().is_some_and(|p| p.asking()) || self.folders.as_ref().is_some_and(|p| p.asking()) || self.blocklist.as_ref().is_some_and(|p| p.asking())
+            || self.radio_page.as_ref().is_some_and(|p| p.asking())
     }
 
     /// Whether the listener is in the middle of something that takes the keys: a line being typed, a choice, a question,
@@ -88,8 +94,10 @@ impl App {
             || self.picker.is_some()
             || self.asks()
             || self.blocklist.as_ref().is_some_and(|p| p.typing)
+            || self.radio_page.as_ref().is_some_and(|p| p.typing())
             || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
             || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+            || self.plugins.as_ref().is_some_and(|p| p.typing() || p.in_settings())
     }
 
     /// Whether any yes/no question is open: a setting, a plugin, a server, a folder, or the delete of a playlist.
@@ -134,6 +142,8 @@ impl App {
             self.folders_key(event);
         } else if self.blocklist.is_some() {
             self.blacklist_key(event);
+        } else if self.radio_page.is_some() {
+            self.radio_key(event);
         } else {
             self.servers_key(event);
         }
@@ -150,11 +160,41 @@ impl App {
             (lines.iter().map(|l| matches!(l, chilpa_outputs::Line::Row { .. })).collect(), at)
         } else if let Some(page) = &mut self.plugins {
             let (lines, at) = page.lines(room);
-            (lines.iter().map(|l| matches!(l, chilpa_plugins::Line::Row { .. })).collect(), at)
+            (
+                lines
+                    .iter()
+                    .map(|l| {
+                        matches!(
+                            l,
+                            chilpa_plugins::Line::Row { .. }
+                                | chilpa_plugins::Line::Form(
+                                    chilpa_plugins::form::FormLine::Text { .. }
+                                        | chilpa_plugins::form::FormLine::Secret { .. }
+                                        | chilpa_plugins::form::FormLine::Toggle { .. }
+                                        | chilpa_plugins::form::FormLine::Select { .. }
+                                        | chilpa_plugins::form::FormLine::Copy { .. }
+                                        | chilpa_plugins::form::FormLine::Link { .. }
+                                        | chilpa_plugins::form::FormLine::Button { .. }
+                                )
+                        )
+                    })
+                    .collect(),
+                at,
+            )
         } else if let Some(page) = &self.folders {
             (page.lines.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
         } else if let Some(page) = &self.blocklist {
             (page.rows.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
+        } else if let Some(page) = &self.radio_page {
+            match &page.mode {
+                super::radio::RadioMode::List | super::radio::RadioMode::ConfirmRemove => {
+                    (self.stations.items.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
+                }
+                super::radio::RadioMode::SearchResults { rows, cursor, top, .. } => {
+                    (rows.iter().skip(*top).take(room).map(|_| true).collect(), cursor.checked_sub(*top))
+                }
+                _ => (Vec::new(), None),
+            }
         } else {
             (Vec::new(), None)
         }
@@ -198,7 +238,11 @@ impl App {
     /// The wheel over the open page. A question of the settings page is left alone (any key but `y` cancels
     /// it); the plugins page is scrolled by it, because what a plugin asks must be read to the end.
     pub(super) fn page_wheel(&mut self, rows: i32) {
-        if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List) || self.servers_page.as_ref().is_some_and(|p| p.selected().is_none()) {
+        if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
+            || self.servers_page.as_ref().is_some_and(|p| p.selected().is_none())
+            || self.radio_page.as_ref().is_some_and(|p| p.typing() || p.asking())
+            || self.plugins.as_ref().is_some_and(|p| p.typing())
+        {
             return;
         }
         for _ in 0..rows.unsigned_abs() {

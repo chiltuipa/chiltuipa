@@ -55,6 +55,7 @@ fn paths_of(rows: &[TrackRow]) -> Vec<String> {
 impl App {
     /// The listener chose the song at `at`: it plays, with `rows` as the queue.
     pub fn start_song(&mut self, rows: &[TrackRow], at: usize) -> Went {
+        self.radio_clear();
         if self.bans_any() {
             let (paths, at, went) = self.sift(rows, Some(at));
             if !paths.is_empty() {
@@ -68,6 +69,7 @@ impl App {
 
     /// The same for a list held as ids (the page of all tracks), whose rows are not read for it.
     pub fn start_id(&mut self, ids: &[i64], at: usize) -> Went {
+        self.radio_clear();
         if self.bans_any() {
             let Some((paths, at, went)) = self.sift_ids(ids, at) else { return Went::default() };
             if !paths.is_empty() {
@@ -84,6 +86,7 @@ impl App {
 
     /// Plays `rows` as a whole from the first (a mix, an album); no song of them was chosen.
     pub fn start_all(&mut self, rows: &[TrackRow]) -> Went {
+        self.radio_clear();
         if self.bans_any() {
             let (paths, at, went) = self.sift(rows, None);
             if !paths.is_empty() {
@@ -97,6 +100,7 @@ impl App {
 
     /// Plays a saved playlist, whose rows are `rows`. No song in the result: it has nothing to play.
     pub fn start_playlist(&mut self, id: i64, rows: &[TrackRow]) -> Went {
+        self.radio_clear();
         // A plugin's playlist is a card and no saved list. Chilpa plays a saved list in its own order only, so
         // a list shown in another order plays the rows as shown (Chilpa then does not count the play).
         if id < 0 || self.song_order(id).0 != chilpa_playlists::SongOrder::Own {
@@ -134,6 +138,7 @@ impl App {
 
     /// Plays these paths from the first, as a list of no smart playlist (a theme of `--play` made of playlists).
     pub(super) fn start_paths(&mut self, paths: &[String]) {
+        self.radio_clear();
         let paths = self.sieve_paths(paths.to_vec());
         if !paths.is_empty() {
             self.play_paths(&paths);
@@ -150,6 +155,7 @@ impl App {
 
     /// Plays the result of a source at `at` among the facade's hits.
     pub(super) fn start_hit(&mut self, at: usize) {
+        self.radio_clear();
         let Some(hit) = self.api.found().get(at) else { return };
         let (artist, title) = (hit.artist.clone(), hit.title.clone());
         // Chilpa does not ask its list here, so it is asked also when the ban is not strict.
@@ -164,6 +170,9 @@ impl App {
     /// Enter on what a source found: a song plays; a record or a playlist says where its page is.
     pub(super) fn start_found(&mut self, row: FoundRow) -> Leads {
         let opens = matches!(&row, FoundRow::Remote(r) if r.collection);
+        if !opens {
+            self.radio_clear();
+        }
         if self.bans_any() && !opens && !self.is_remote() {
             // The songs the row stands for, as rows (the facade takes a remote song into its catalogue first).
             let ids = self.api.found_track_ids(&row);
@@ -187,6 +196,9 @@ impl App {
     pub(super) fn queue_act(&mut self, key: &str, act: &str, target: &str) -> bool {
         if act == "play" && self.bans_any() && !self.may_play_row(key) {
             return false;
+        }
+        if act == "play" {
+            self.radio_clear();
         }
         match act {
             "move" => self.move_row(key, target),
@@ -217,6 +229,7 @@ impl App {
 
     /// Plays the queue that waits, from where it stands.
     pub(super) fn start_queue(&mut self) {
+        self.radio_clear();
         if self.bans_any() {
             let id = self.ban_queue();
             self.ban_clean(id, true, true);

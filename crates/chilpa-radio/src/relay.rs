@@ -1,0 +1,537 @@
+//! Loopback relay for a public radio stream.
+//!
+//! The shielded player follows HTTP redirects and does not apply the
+//! private-host rule. Every station therefore plays through this relay on
+//! `127.0.0.1`; the relay walks every hop itself, connects only to the
+//! addresses it checked, and copies the final audio reply with its ICY headers.
+//! Whether a hop may be private is decided on the addresses it connects to; a
+//! station that was public once stays public for this relay, so a name that
+//! changes its answer later cannot open the door.
+
+use crate::net::{follow_redirects, RequestOptions};
+use crate::{
+    bare_host, check_station_url, ip_blocked, name_blocked, parse_ip, status_error, RadioError, Result,
+};
+use chilpa_open::plain;
+use std::io::{self, Read, Write};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// Longest header value of a station that is handed on (characters).
+const MAX_HEADER_TEXT: usize = 1024;
+const STREAM_READ_POLL: Duration = Duration::from_millis(500);
+const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// A loopback listener that fetches one stream with hop checks.
+pub struct PlayRelay {
+    local_url: String,
+    stop: Arc<AtomicBool>,
+    active_client: Arc<Mutex<Option<TcpStream>>>,
+    active_upstream: Arc<Mutex<Option<TcpStream>>>,
+    _thread: JoinHandle<()>,
+}
+
+impl PlayRelay {
+    /// Starts a relay for `upstream`. With `private` false (a public station) no hop may be private.
+    pub fn start(origin: &str, upstream: &str, private: bool) -> Result<PlayRelay> {
+        check_station_url(origin)?;
+        let upstream = check_station_url(upstream)?;
+        // What can be seen without asking a name server; names are checked when the relay connects.
+        let host = url::Url::parse(&upstream).ok().and_then(|u| u.host_str().map(bare_host)).ok_or(RadioError::BadUrl)?;
+        if !private && (name_blocked(&host) || parse_ip(&host).is_some_and(ip_blocked)) {
+            return Err(RadioError::Refused);
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").map_err(|_| RadioError::NoNetwork)?;
+        listener.set_nonblocking(true).map_err(|_| RadioError::NoNetwork)?;
+        let addr = listener.local_addr().map_err(|_| RadioError::NoNetwork)?;
+        let token = relay_token()?;
+        let local_url = format!("http://127.0.0.1:{}/{token}", addr.port());
+        let stop = Arc::new(AtomicBool::new(false));
+        let active_client = Arc::new(Mutex::new(None));
+        let active_upstream = Arc::new(Mutex::new(None));
+        let thread_stop = stop.clone();
+        let thread_client = active_client.clone();
+        let thread_upstream = active_upstream.clone();
+        let thread = thread::Builder::new()
+            .name("chilpa-radio-relay".into())
+            .spawn(move || serve(listener, private, upstream, token, thread_stop, thread_client, thread_upstream))
+            .map_err(|_| RadioError::NoNetwork)?;
+        Ok(PlayRelay {
+            local_url,
+            stop,
+            active_client,
+            active_upstream,
+            _thread: thread,
+        })
+    }
+
+    /// Address the player should open.
+    pub fn local_url(&self) -> &str {
+        &self.local_url
+    }
+}
+
+impl Drop for PlayRelay {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        shutdown_slot(&self.active_client);
+        shutdown_slot(&self.active_upstream);
+    }
+}
+
+fn shutdown_slot(slot: &Mutex<Option<TcpStream>>) {
+    if let Ok(mut guard) = slot.lock() {
+        if let Some(stream) = guard.take() {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+fn clear_slot(slot: &Mutex<Option<TcpStream>>) {
+    if let Ok(mut guard) = slot.lock() {
+        *guard = None;
+    }
+}
+
+/// Whether `path` is the address of a relay, of this run or an earlier one: this machine, a port and a token.
+pub fn is_relay_address(path: &str) -> bool {
+    path.strip_prefix("http://127.0.0.1:").and_then(|rest| rest.split_once('/')).is_some_and(|(port, token)| {
+        port.parse::<u16>().is_ok() && token.len() == 32 && token.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
+/// The secret in the relay's address. No relay without one from the system's generator.
+fn relay_token() -> Result<String> {
+    token_from(system_random())
+}
+
+/// Bytes from the operating system's generator. Unix reads `/dev/urandom`; Windows asks `BCryptGenRandom`.
+fn system_random() -> io::Result<SystemRandom> {
+    Ok(SystemRandom)
+}
+
+struct SystemRandom;
+
+impl Read for SystemRandom {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        fill_system(buf)?;
+        Ok(buf.len())
+    }
+}
+
+fn fill_system(buf: &mut [u8]) -> io::Result<()> {
+    if buf.is_empty() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        std::fs::File::open("/dev/urandom")?.read_exact(buf)
+    }
+    #[cfg(windows)]
+    {
+        windows_random(buf)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = buf;
+        Err(io::Error::other("this system has no random generator for the radio relay"))
+    }
+}
+
+/// Windows CNG: a null algorithm handle with `BCRYPT_USE_SYSTEM_PREFERRED_RNG` is the system generator.
+#[cfg(windows)]
+fn windows_random(buf: &mut [u8]) -> io::Result<()> {
+    #[link(name = "bcrypt")]
+    extern "system" {
+        fn BCryptGenRandom(algorithm: *mut std::ffi::c_void, buffer: *mut u8, length: u32, flags: u32) -> i32;
+    }
+    const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+    let length = u32::try_from(buf.len()).map_err(|_| io::Error::other("random request too large"))?;
+    // SAFETY: `buf` is a writable slice of `length` bytes. A null algorithm handle with
+    // `BCRYPT_USE_SYSTEM_PREFERRED_RNG` asks Windows for bytes from the system generator.
+    let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), buf.as_mut_ptr(), length, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::other("the system random generator failed"))
+    }
+}
+
+fn token_from(source: io::Result<impl Read>) -> Result<String> {
+    let mut bytes = [0u8; 16];
+    source.and_then(|mut source| source.read_exact(&mut bytes)).map_err(|_| RadioError::NoNetwork)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn serve(
+    listener: TcpListener,
+    private: bool,
+    upstream: String,
+    token: String,
+    stop: Arc<AtomicBool>,
+    active_client: Arc<Mutex<Option<TcpStream>>>,
+    active_upstream: Arc<Mutex<Option<TcpStream>>>,
+) {
+    let mut public = !private;
+    while !stop.load(Ordering::Acquire) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let _ = stream.set_nonblocking(false);
+                if let Ok(mut guard) = active_client.lock() {
+                    *guard = stream.try_clone().ok();
+                }
+                let _ = handle_client(stream, &mut public, &upstream, &token, &stop, &active_upstream);
+                clear_slot(&active_client);
+                clear_slot(&active_upstream);
+            }
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => break,
+        }
+    }
+}
+
+enum HeadResult {
+    Valid,
+    Forbidden,
+    BadRequest,
+    Timeout,
+}
+
+fn handle_client(
+    mut client: TcpStream,
+    public: &mut bool,
+    upstream: &str,
+    token: &str,
+    stop: &Arc<AtomicBool>,
+    active_upstream: &Arc<Mutex<Option<TcpStream>>>,
+) -> Result<()> {
+    let _ = client.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = client.set_write_timeout(Some(Duration::from_secs(30)));
+    match read_request_head(&mut client, token) {
+        HeadResult::Valid => {}
+        HeadResult::Forbidden => {
+            let reply = "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 9\r\nConnection: close\r\n\r\nForbidden";
+            let _ = client.write_all(reply.as_bytes());
+            let _ = client.shutdown(Shutdown::Both);
+            return Err(RadioError::Refused);
+        }
+        HeadResult::BadRequest => {
+            let reply = "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nContent-Length: 11\r\nConnection: close\r\n\r\nBad Request";
+            let _ = client.write_all(reply.as_bytes());
+            let _ = client.shutdown(Shutdown::Both);
+            return Err(RadioError::BadUrl);
+        }
+        HeadResult::Timeout => {
+            let _ = client.shutdown(Shutdown::Both);
+            return Err(RadioError::Timeout);
+        }
+    }
+    match follow_stream(public, upstream, Some(stop), Some(active_upstream)).map(|o| (o.headers, o.body)) {
+        Ok((headers, mut body)) => {
+            write_stream_head(&mut client, &headers)?;
+            let mut buf = [0u8; 16 * 1024];
+            let mut last_data = Instant::now();
+            while !stop.load(Ordering::Acquire) {
+                match body.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        last_data = Instant::now();
+                        if client.write_all(&buf[..n]).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => {
+                        if stop.load(Ordering::Acquire) || last_data.elapsed() >= STREAM_IDLE_TIMEOUT {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            let _ = client.flush();
+            let _ = client.shutdown(Shutdown::Both);
+            Ok(())
+        }
+        Err(err) => {
+            let text = err.to_string();
+            let reply = format!(
+                "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len()
+            );
+            let _ = client.write_all(reply.as_bytes());
+            let _ = client.shutdown(Shutdown::Both);
+            Err(err)
+        }
+    }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn read_request_head(client: &mut TcpStream, token: &str) -> HeadResult {
+    let mut buf = Vec::new();
+    let mut byte = [0u8; 1];
+    while buf.len() < 8192 {
+        match client.read(&mut byte) {
+            Ok(0) => return HeadResult::BadRequest,
+            Ok(_) => {
+                buf.push(byte[0]);
+                if buf.ends_with(b"\r\n\r\n") {
+                    let Ok(head) = std::str::from_utf8(&buf) else {
+                        return HeadResult::BadRequest;
+                    };
+                    let Some(line) = head.split("\r\n").next() else {
+                        return HeadResult::BadRequest;
+                    };
+                    let mut parts = line.split_ascii_whitespace();
+                    let (Some(method), Some(target), Some(version), None) =
+                        (parts.next(), parts.next(), parts.next(), parts.next())
+                    else {
+                        return HeadResult::BadRequest;
+                    };
+                    if !matches!(method, "GET" | "HEAD") || !version.starts_with("HTTP/1.") {
+                        return HeadResult::BadRequest;
+                    }
+                    let expected = format!("/{token}");
+                    if constant_time_eq(target.as_bytes(), expected.as_bytes()) {
+                        return HeadResult::Valid;
+                    }
+                    return HeadResult::Forbidden;
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return HeadResult::Timeout,
+        }
+    }
+    HeadResult::BadRequest
+}
+
+fn write_stream_head(client: &mut TcpStream, headers: &std::collections::BTreeMap<String, String>) -> Result<()> {
+    let mut head = String::from("HTTP/1.1 200 OK\r\n");
+    for name in ["content-type", "icy-name", "icy-metaint", "icy-br", "icy-genre", "icy-url"] {
+        if let Some(value) = headers.get(name) {
+            // The server's words end up in the player and its log: no new lines, control or
+            // direction characters, and no endless text.
+            head.push_str(name);
+            head.push_str(": ");
+            head.push_str(&plain(value, MAX_HEADER_TEXT));
+            head.push_str("\r\n");
+        }
+    }
+    head.push_str("Connection: close\r\n\r\n");
+    client.write_all(head.as_bytes()).map_err(|_| RadioError::NoNetwork)
+}
+
+struct OpenStream {
+    headers: std::collections::BTreeMap<String, String>,
+    body: Box<dyn Read + Send>,
+}
+
+fn follow_stream(
+    public: &mut bool,
+    url: &str,
+    stop: Option<&Arc<AtomicBool>>,
+    active_upstream: Option<&Arc<Mutex<Option<TcpStream>>>>,
+) -> Result<OpenStream> {
+    let opts = RequestOptions {
+        accept: "*/*",
+        icy_metadata: true,
+        body_read_timeout: Some(STREAM_READ_POLL),
+        stop,
+        active_socket: active_upstream,
+    };
+    let reply = follow_redirects(url, public, &opts)?;
+    if !(200..300).contains(&reply.status) {
+        return Err(status_error(reply.status));
+    }
+    Ok(OpenStream {
+        headers: reply.headers,
+        body: Box::new(reply.body.into_reader()),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::thread;
+
+    fn serve_once(reply: Vec<u8>) -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(&reply);
+            }
+        });
+        (format!("http://127.0.0.1:{port}/live"), handle)
+    }
+
+    #[test]
+    fn a_public_station_cannot_open_a_private_stream_through_the_relay() {
+        for stream in ["http://127.0.0.1:9/secret", "http://100.64.0.1/x", "http://localhost/x"] {
+            match PlayRelay::start("https://radio.example/list.m3u", stream, false) {
+                Err(err) => assert_eq!(err, RadioError::Refused, "{stream}"),
+                Ok(_) => panic!("a public station must not open {stream}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_public_station_on_loopback_is_refused_on_every_hop() {
+        for hop in ["http://[::ffff:127.0.0.1]/secret", "http://127.0.0.1./secret"] {
+            match follow_stream(&mut true, hop, None, None) {
+                Err(err) => assert_eq!(err, RadioError::Refused),
+                Ok(_) => panic!("{hop} must be refused"),
+            }
+        }
+    }
+
+    #[test]
+    fn no_relay_token_without_the_system_generator() {
+        struct Dead;
+        impl Read for Dead {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::Other.into())
+            }
+        }
+        assert!(token_from(Ok(Dead)).is_err());
+        assert!(token_from(Err::<Dead, _>(io::ErrorKind::NotFound.into())).is_err());
+        assert!(token_from(Ok(&[7u8; 4][..])).is_err(), "a short read is no token");
+        assert_eq!(relay_token().unwrap().len(), 32);
+        let relay = PlayRelay::start("http://127.0.0.1:9/live", "http://127.0.0.1:9/live", true).unwrap();
+        assert!(is_relay_address(relay.local_url()));
+        for other in ["http://127.0.0.1:9/live", "http://127.0.0.1:9/live/0123456789abcdef0123456789abcdef", "http://192.168.1.5:9/0123456789abcdef0123456789abcdef", "/music/a.flac"] {
+            assert!(!is_relay_address(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_stations_header_cannot_write_lines_or_control_characters() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut reader = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut client, _) = listener.accept().unwrap();
+        let mut headers = std::collections::BTreeMap::new();
+        headers.insert("icy-name".to_string(), "Evil\r\nX-Log: forged\u{1b}[2J\u{202e}FM".to_string());
+        headers.insert("icy-genre".to_string(), "g".repeat(MAX_HEADER_TEXT * 2));
+        write_stream_head(&mut client, &headers).unwrap();
+        drop(client);
+        let mut head = String::new();
+        reader.read_to_string(&mut head).unwrap();
+        assert!(head.contains("icy-name: EvilX-Log: forged[2JFM\r\n"), "{}", plain(&head, 200));
+        assert!(!head.contains('\u{1b}') && !head.contains('\u{202e}'));
+        assert!(head.lines().all(|line| line.chars().count() <= MAX_HEADER_TEXT + "icy-genre: ".len()));
+    }
+
+    #[test]
+    fn a_local_station_is_copied_through_when_the_origin_is_local() {
+        let body = b"ID3audio";
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: Relay FM\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        )
+        .into_bytes()
+        .into_iter()
+        .chain(body.iter().copied())
+        .collect::<Vec<_>>();
+        let (url, handle) = serve_once(reply);
+        let opened = match follow_stream(&mut false, &url, None, None) {
+            Ok(opened) => opened,
+            Err(err) => panic!("local stream should open: {err}"),
+        };
+        assert_eq!(opened.headers.get("icy-name").map(String::as_str), Some("Relay FM"));
+        let mut got = Vec::new();
+        let mut body_reader = opened.body;
+        body_reader.read_to_end(&mut got).unwrap();
+        assert_eq!(got, body);
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn relay_verifies_token_and_drops_promptly_while_upstream_stalls() {
+        let upstream_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let upstream_port = upstream_listener.local_addr().unwrap().port();
+        let upstream_url = format!("http://127.0.0.1:{upstream_port}/live.mp3");
+        let (tx_hold, rx_hold) = std::sync::mpsc::channel::<TcpStream>();
+        let upstream_thread = thread::spawn(move || {
+            if let Ok((mut stream, _)) = upstream_listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: Stall FM\r\n\r\nID3");
+                let _ = stream.flush();
+                let _ = tx_hold.send(stream);
+            }
+        });
+
+        let relay_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        relay_listener.set_nonblocking(true).unwrap();
+        let relay_addr = relay_listener.local_addr().unwrap();
+        let token = "deadbeefcafebabe".to_string();
+        let stop = Arc::new(AtomicBool::new(false));
+        let active_client = Arc::new(Mutex::new(None));
+        let active_upstream = Arc::new(Mutex::new(None));
+        let thread = thread::Builder::new()
+            .spawn({
+                let stop = stop.clone();
+                let active_client = active_client.clone();
+                let active_upstream = active_upstream.clone();
+                let upstream = upstream_url.clone();
+                let token = token.clone();
+                move || serve(relay_listener, true, upstream, token, stop, active_client, active_upstream)
+            })
+            .unwrap();
+        let relay = PlayRelay {
+            local_url: format!("http://127.0.0.1:{}/{token}", relay_addr.port()),
+            stop,
+            active_client,
+            active_upstream,
+            _thread: thread,
+        };
+
+        let mut bad_client = TcpStream::connect(relay_addr).unwrap();
+        bad_client.write_all(b"GET /wrong-token HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        let mut bad_resp = String::new();
+        bad_client.read_to_string(&mut bad_resp).unwrap();
+        assert!(bad_resp.starts_with("HTTP/1.1 403 Forbidden"), "{}", plain(&bad_resp, 200));
+
+        let mut good_client = TcpStream::connect(relay_addr).unwrap();
+        good_client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        good_client
+            .write_all(format!("GET /{token} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes())
+            .unwrap();
+        let mut head = Vec::new();
+        let mut b = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            good_client.read_exact(&mut b).unwrap();
+            head.push(b[0]);
+        }
+        let head_str = String::from_utf8(head).unwrap();
+        assert!(head_str.starts_with("HTTP/1.1 200 OK"), "{}", plain(&head_str, 200));
+        assert!(head_str.contains("icy-name: Stall FM"), "{}", plain(&head_str, 200));
+        let mut body_prefix = [0u8; 3];
+        good_client.read_exact(&mut body_prefix).unwrap();
+        assert_eq!(&body_prefix, b"ID3");
+
+        let _held = rx_hold.recv_timeout(Duration::from_secs(2)).unwrap();
+        let t0 = Instant::now();
+        drop(relay);
+        assert!(t0.elapsed() < Duration::from_millis(250), "drop blocked for {:?}", t0.elapsed());
+        upstream_thread.join().unwrap();
+    }
+}

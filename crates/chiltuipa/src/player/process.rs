@@ -133,10 +133,15 @@ pub fn main() -> ! {
     let Some(log) = options.log.or_else(|| crate::log::default_from_env().map(|p| p.with_file_name("player.log"))) else {
         fail(1, chilpa_i18n::t("chiltuipa player: no private folder for the log; name one with --log FILE").as_str());
     };
-    if let Err(why) = redirect_stderr(&log, own_folder) {
-        fail(1, &chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]));
-    }
+    let refused = |why: std::io::Error| -> ! {
+        fail(1, &chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]))
+    };
+    let log_file = crate::log::open(&log, own_folder).unwrap_or_else(|why| refused(why));
     let lock = overlay::enter().unwrap_or_else(|why| fail(if why == overlay::already_running() { EXIT_HELD } else { 1 }, &why));
+    // After the lock: it starts a thread, and overlay::enter has finished changing XDG_CONFIG_HOME.
+    if let Err(why) = crate::log::redirect_without_addresses(log_file) {
+        refused(why);
+    }
     if let Err(text) = overlay::check_library(false) {
         fail(1, &text);
     }
@@ -265,7 +270,14 @@ pub fn prepare(front: bool, lock: Option<overlay::ProfileLock>) -> Result<Ready,
 /// The window is gone and its terminal given back: this process goes on as the player, with the
 /// facade it plays on, so the sound never stops, and the shell gets its prompt. `stopped` is the
 /// window's own flag for a stop from outside.
-pub fn go_on(ready: Ready, api: Chilpa, media: Option<Media>, front: super::front::Front, stopped: &AtomicBool) -> ! {
+pub fn go_on(
+    ready: Ready,
+    api: Chilpa,
+    media: Option<Media>,
+    radio: crate::station::RadioState,
+    front: super::front::Front,
+    stopped: &AtomicBool,
+) -> ! {
     detach_and_listen();
     if stopped.load(Ordering::Relaxed) {
         STOP.store(true, Ordering::Relaxed);
@@ -276,7 +288,7 @@ pub fn go_on(ready: Ready, api: Chilpa, media: Option<Media>, front: super::fron
     config.quiet = quiet();
     config.library = super::library_version();
     watch_login(&mut config);
-    let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api), media), config);
+    let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media), config);
     // "The music plays on" is said only once the host runs. If it did not start, the terminal is still the
     // user's: the facade went with the closure (its Drop wrote the queue), and the words say so.
     let host = release_when_started(host, || front.release(&line)).unwrap_or_else(|why| {
@@ -317,13 +329,7 @@ fn detach_and_listen() {
 }
 
 fn redirect_stderr(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd;
-    let file = crate::log::open(path, own_folder)?;
-    // SAFETY: both descriptors are open; stderr is replaced, not closed.
-    if unsafe { libc::dup2(file.as_raw_fd(), 2) } < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
+    crate::log::stderr_without_addresses(path, own_folder)
 }
 
 /// stdin and stdout go to /dev/null.

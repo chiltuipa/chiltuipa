@@ -41,6 +41,9 @@ pub(super) fn wanted(app: &App, body: Rect) -> Option<Tile> {
     if !matches!(&rows.rows, Rows::Mixed(items) if items.iter().any(|i| !matches!(i, Item::Heading(_)))) {
         return None;
     }
+    if matches!(&rows.rows, Rows::Mixed(items) if items.iter().any(|i| matches!(i, Item::Begin { .. }))) {
+        return None;
+    }
     // The last line of the body is the line of the cursor's tile (`more_of`).
     crate::shelf_layout::tile_for(body.width, body.height.saturating_sub(1), app.gallery.kind().cell(), !app.gallery.kind().lingers())
 }
@@ -120,7 +123,7 @@ fn words(item: &Item) -> (String, String, String) {
         Item::Weekly { name, detail, cover, .. } => (cover.clone(), name.clone(), detail.clone()),
         Item::Heading(name) | Item::Waiting(name) => (String::new(), name.clone(), String::new()),
         Item::Source { title, detail, .. } | Item::Hit { title, detail, .. } => (String::new(), title.clone(), detail.clone()),
-        Item::Silent(_) | Item::Edition { .. } | Item::More { .. } => (String::new(), String::new(), String::new()),
+        Item::Silent(_) | Item::Edition { .. } | Item::More { .. } | Item::Begin { .. } => (String::new(), String::new(), String::new()),
     }
 }
 

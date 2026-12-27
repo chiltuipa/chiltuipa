@@ -44,6 +44,8 @@ struct Options {
     /// The words of `--play`, and those of `--swarm`.
     play: Option<String>,
     swarm: Option<String>,
+    /// The address of `--radio`.
+    radio: Option<String>,
     #[cfg_attr(not(unix), allow(dead_code))]
     log: Option<PathBuf>,
 }
@@ -69,6 +71,7 @@ fn options() -> Result<Options, String> {
             Some("--screen-reader") => found.reader = Some(value()?.to_str().and_then(Wanted::named).ok_or("--screen-reader takes auto, on or off")?),
             Some("--play") => found.play = Some(value()?.to_string_lossy().into_owned()),
             Some("--swarm") => found.swarm = Some(value()?.to_string_lossy().into_owned()),
+            Some("--radio") => found.radio = Some(value()?.to_string_lossy().into_owned()),
             Some("--probe") => found.probe = true,
             Some("--no-mouse") => found.no_mouse = true,
             Some("--keep-playing") => found.keep_playing = true,
@@ -105,6 +108,15 @@ fn options() -> Result<Options, String> {
     }
     if found.swarm.as_deref().is_some_and(|words| words.trim().is_empty()) {
         return Err("--swarm needs words to start from, for example --swarm \"ball and biscuit\"".into());
+    }
+    if found.radio.is_some() && !words.is_empty() {
+        return Err("--radio takes a station address, not files".into());
+    }
+    if found.radio.is_some() && (found.play.is_some() || found.swarm.is_some()) {
+        return Err("--radio does not go together with --play or --swarm".into());
+    }
+    if let Some(raw) = &found.radio {
+        found.radio = Some(chiltuipa::radio::check_station_url(raw).map_err(|why| why.to_string())?);
     }
     found.open = given(&words)?;
     Ok(found)
@@ -158,6 +170,19 @@ fn main() {
     let front = if client || plain { None } else { chiltuipa::player::front::split() };
     // The facade and what it is built on write to stderr, which is the screen.
     // Refused with exit code 1 when it cannot be opened safely (see docs/guide.md).
+    #[cfg(unix)]
+    let (log, log_file) = {
+        let own_folder = options.log.is_none();
+        let Some(log) = options.log.clone().or_else(chiltuipa::log::default_from_env) else {
+            eprintln!("chiltuipa: no private folder for the log; name one with --log FILE");
+            std::process::exit(1);
+        };
+        match chiltuipa::log::open(&log, own_folder) {
+            Ok(file) => (log, file),
+            Err(why) => log_refused(&log, &why),
+        }
+    };
+    #[cfg(windows)]
     {
         let own_folder = options.log.is_none();
         let Some(log) = options.log.clone().or_else(chiltuipa::log::default_from_env) else {
@@ -165,8 +190,7 @@ fn main() {
             std::process::exit(1);
         };
         if let Err(why) = stderr_to(&log, own_folder) {
-            eprintln!("chiltuipa: {} cannot be written: {why}", log.to_string_lossy().escape_debug());
-            std::process::exit(1);
+            log_refused(&log, &why);
         }
     }
     // Chilpa itself may be open, in a window or in the tray: it is not asked
@@ -188,6 +212,11 @@ fn main() {
             println!("{why}");
             std::process::exit(1);
         }));
+    }
+    // Only now: it starts a thread, and overlay::enter* has finished changing XDG_CONFIG_HOME.
+    #[cfg(unix)]
+    if let Err(why) = chiltuipa::log::redirect_without_addresses(log_file) {
+        log_refused(&log, &why);
     }
     // Asked early and answered on a thread of its own, so the first page is already the right one and nothing waits.
     let asked = std::env::var("CHILTUIPA_SCREEN_READER").ok().and_then(|how| Wanted::named(&how));
@@ -305,6 +334,10 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     app.mouse_start();
     if let Some(outcome) = begin {
         app.play_begin(outcome);
+    } else if let Some(address) = &options.radio {
+        if let Err(why) = app.radio_play_address(address, None) {
+            app.notice = why;
+        }
     } else if let Some(given) = &options.open {
         app.open_given(given);
     }
@@ -413,6 +446,9 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     if client {
         return leave_client(app, restore, looped);
     }
+    if alone.is_none() {
+        app.leave_station();
+    }
     looped?;
     let _ = write!(stdout(), "{}", app.gallery.kind().farewell());
     let _ = stdout().flush();
@@ -421,7 +457,12 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
         println!("{line}");
     }
     if let (Some(ready), Some(front)) = (alone, plays.front) {
-        chiltuipa::player::process::go_on(ready, app.into_api(), media, front, &LEAVE);
+        // The window duplicated stdout so a frame is one write. That File would live on in this
+        // process after the window, and an ssh session then hangs after `exit`. Drop it here.
+        drop(out);
+        drop(screen);
+        let detached_radio = app.take_detached_radio();
+        chiltuipa::player::process::go_on(ready, app.into_api(), media, detached_radio, front, &LEAVE);
     }
     settle_settings();
     // Closing waits for the player and the card; past three seconds the
@@ -499,15 +540,9 @@ fn stderr_to(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
     chiltuipa::platform::stderr_to(chiltuipa::log::open(path, own_folder)?)
 }
 
-#[cfg(unix)]
-fn stderr_to(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd;
-    let file = chiltuipa::log::open(path, own_folder)?;
-    // SAFETY: both descriptors are open; stderr is replaced, not closed.
-    if unsafe { libc::dup2(file.as_raw_fd(), 2) } < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
+fn log_refused(log: &std::path::Path, why: &std::io::Error) -> ! {
+    eprintln!("chiltuipa: {} cannot be written: {why}", log.to_string_lossy().escape_debug());
+    std::process::exit(1)
 }
 
 /// A closed terminal or a stop from outside ends the window in order: the

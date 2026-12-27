@@ -118,6 +118,7 @@ impl App {
         }
         match item {
             Item::Heading(_) | Item::Waiting(_) => {}
+            Item::Begin { key, .. } => self.begin_go(key),
             Item::More { group, .. } => self.open_group(group),
             Item::Pick { .. } => self.play_mix_from(cursor),
             Item::Silent(_) => self.open_silent(),

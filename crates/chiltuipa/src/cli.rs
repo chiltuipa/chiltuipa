@@ -75,6 +75,7 @@ pub const OPTIONS: &[Opt] = &[
     Opt { long: "add", short: None, takes: Takes::Folder("FOLDER"), help: "add a folder to the library and read it" },
     Opt { long: "play", short: None, takes: Takes::Word("WORDS"), help: "play this kind of music without end: a genre, artist, album or song, for example \"hip hop christmas\"" },
     Opt { long: "swarm", short: None, takes: Takes::Word("WORDS"), help: "start a Song Swarm without end from the song, album or artist the words name, else from the best matching song, for example \"ball and biscuit\"" },
+    Opt { long: "radio", short: None, takes: Takes::Word("ADDRESS"), help: "play a radio station from its address (http, https, .m3u or .pls)" },
     Opt { long: "output", short: None, takes: Takes::Word("ID"), help: "play to this output from now on" },
     Opt { long: "outputs", short: None, takes: Takes::Nothing, help: "list the outputs and leave" },
     Opt { long: "art", short: None, takes: Takes::Choice("HOW", ART), help: "auto, kitty, iterm, sixel, cells or off" },
@@ -121,7 +122,16 @@ pub fn help_for(linux: bool) -> String {
         None => format!("--{}", o.long),
     };
     let width = OPTIONS.iter().map(|o| left(o).len()).max().unwrap_or(0) + 2;
-    let mut text = format!("Chilpa in a terminal.\n\n{}\n\n  {WORDS}  {WORDS_HELP}\n", screen_reader_intro(linux));
+    let mut text = format!(
+        "Chilpa in a terminal.\n\n\
+         No music yet? Four ways to begin:\n\
+           a  add a folder of music          chiltuipa --add FOLDER\n\
+           s  connect a music server         :servers\n\
+           p  add a service or another plugin  :plugins\n\
+           r  play a radio                   :radio\n\n\
+         {}\n\n  {WORDS}  {WORDS_HELP}\n",
+        screen_reader_intro(linux)
+    );
     for o in OPTIONS {
         text.push_str(&format!("  {:width$}{}\n", left(o), option_help(o, linux)));
     }

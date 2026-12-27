@@ -20,14 +20,14 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 ## Now: 0.4.3, works without Chilpa
 
-- [ ] Plugins from inside the program: catalog, install, sign in, settings, updates ([#339](https://github.com/chiltuipa/chiltuipa/issues/339))
-- [ ] Radio without a plugin: `:radio` and saved stations ([#340](https://github.com/chiltuipa/chiltuipa/issues/340))
-- [ ] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341))
-- [ ] macOS builds signed and notarised by the release itself ([#338](https://github.com/chiltuipa/chiltuipa/issues/338))
+- [x] Plugins from inside the program: catalog, install, sign in, settings, updates ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)) (since 0.4.3)
+- [x] Radio without a plugin: `:radio`, saved stations, `--radio`, and Radio Browser search ([#340](https://github.com/chiltuipa/chiltuipa/issues/340)) (since 0.4.3)
+- [x] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341)) (since 0.4.3)
 
 ## Next: 0.4.4, quick repairs
 
-- [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.3)
+- [ ] macOS builds signed and notarised by the release itself ([#338](https://github.com/chiltuipa/chiltuipa/issues/338))
+- [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.4)
 - [ ] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187))
 - [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210))
 - [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223))

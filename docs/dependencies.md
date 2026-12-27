@@ -66,8 +66,10 @@ still applies, so all of these move together:
 crate versions with advisories that cannot be moved inside the version range `chilpa-api` asks
 for (for example a major version of a decompression or database crate), or that have no fix yet.
 Each is ignored by its identifier in `deny.toml`, with the reasons in the comment above the list.
-Chiltuipa itself reads no zip file, runs no plugin and opens no network connection of its own;
-the exposure is through `chilpa-api`, and the open work is tracked in an issue. Every ignore is
+Chiltuipa installs plugins through `chilpa-api`: a local ZIP (`install_local`) and catalogue
+downloads. Chilpa's `plugin_package.rs` at the pin checks every file name, applies size limits,
+and does not call `ZipArchive::extract`. For a local file the checksum is computed and is not
+compared with a catalogue. The zip advisories wait for a newer Chilpa. Every ignore is
 removed when the pin moves to a Chilpa that has moved off that version. A new advisory that is
 not in the list fails the check; it is not added to the list without a reason written beside it.
 

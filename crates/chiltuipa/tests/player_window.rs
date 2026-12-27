@@ -520,12 +520,13 @@ fn the_undo_stays_right_when_the_queue_changes_while_the_answer_is_late() {
     assert!(!after_both.contains(&all[2]));
     // The undo puts the song back between its old neighbours, the other window's song stays.
     press(&mut app, crossterm::event::KeyCode::Char('u'));
-    settle_queue(&mut app, "back", |app| titles(app).len() == 6);
+    // The rows change a moment before the player's answer is in; until then the page takes no other edit.
+    settle_queue(&mut app, "back", |app| titles(app).len() == 6 && app.notice == "Undo queue edit");
     let back = titles(&app);
     assert_eq!(&back[..5], &all[..], "{back:?}");
     // Another window takes a song away after that: the next undo has nothing to stand on.
     press(&mut app, crossterm::event::KeyCode::Char('d'));
-    settle_queue(&mut app, "removed again", |app| titles(app).len() == 5);
+    settle_queue(&mut app, "removed again", |app| titles(app).len() == 5 && app.notice == "Remove from queue");
     wire.change(Change::QueueRemove { ids: vec![50] });
     settle_queue(&mut app, "other window's removal", |app| titles(app).len() == 4);
     press(&mut app, crossterm::event::KeyCode::Char('u'));

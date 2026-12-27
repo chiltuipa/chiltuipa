@@ -155,12 +155,15 @@ printf '</details>\n'
 endblock
 
 cat <<HTML
-<h2 id="first">The first three steps</h2>
+<h2 id="first">Four ways to begin</h2>
+<p>After the install, four ways begin when there is no music yet. Chilpa does not have to be installed.</p>
 <ol>
-<li>Add your music once: <code>chiltuipa --add ~/Music</code> (Flatpak: <code>flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music</code>; Windows: <code>.\\chiltuipa\\chiltuipa.exe --add D:\\Music</code>).</li>
-<li>Start it: <code>chiltuipa</code>. Press <kbd>?</kbd> for the keys and <kbd>Enter</kbd> on a song to play it.</li>
-<li>Quit with <kbd>Ctrl</kbd>+<kbd>q</kbd>. Everything else is in the <a href="https://github.com/$REPO/blob/main/docs/guide.md">guide</a>.</li>
+<li>Add a folder: <code>chiltuipa --add ~/Music</code> once (Flatpak: <code>flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music</code>; Windows: <code>.\\chiltuipa\\chiltuipa.exe --add D:\\Music</code>), then <code>chiltuipa</code>. On the first page, <kbd>a</kbd> opens the folders.</li>
+<li>Connect a music server: on the first page, <kbd>s</kbd> (or <code>:servers</code>).</li>
+<li>Add a service or another plugin: on the first page, <kbd>p</kbd> (or <code>:plugins</code>).</li>
+<li>Play a radio: on the first page, <kbd>r</kbd> (or <code>:radio</code>).</li>
 </ol>
+<p>Press <kbd>?</kbd> for the keys and <kbd>Enter</kbd> on a song to play it. Quit with <kbd>Ctrl</kbd>+<kbd>q</kbd>. Everything else is in the <a href="https://github.com/$REPO/blob/main/docs/guide.md">guide</a>.</p>
 
 <h2 id="update">Update and remove</h2>
 <ul>
