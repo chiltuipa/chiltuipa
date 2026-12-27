@@ -394,3 +394,23 @@ fn immersive_station_keys_work_in_letters_keymap_and_speak_in_screen_reader_mode
     press(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
     assert!(!app.immersive, "rebound ui.focusMode key must still exit immersive");
 }
+
+#[test]
+fn enter_in_the_immersive_view_over_the_radio_page_starts_nothing_and_keeps_the_page() {
+    let _turn = turn();
+    set_keys("vi", "{}");
+    let mut app = app(false, false);
+    sample_stations(&mut app);
+    let (routes, cursor) = (app.tabs.routes().len(), app.page().cursor);
+    app.open_radio();
+    let queued = app.api.queue_rows().len();
+    press(&mut app, KeyCode::Char('z'), KeyModifiers::NONE);
+    for code in [KeyCode::Enter, KeyCode::Char('a'), KeyCode::Char('f'), KeyCode::PageDown, KeyCode::End, KeyCode::Tab] {
+        app.key(KeyEvent::new(code, KeyModifiers::NONE));
+        assert!(app.immersive && app.radio_page.is_some(), "{code:?} left the immersive view or closed the radio page");
+        assert!(app.now.path.is_empty() && app.api.queue_rows().len() == queued, "{code:?} started or queued something of the list");
+        assert_eq!((app.tabs.routes().len(), app.page().cursor), (routes, cursor), "{code:?} reached the list");
+    }
+    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    assert!(!app.immersive && app.radio_page.is_some(), "Escape goes back to the radio page");
+}

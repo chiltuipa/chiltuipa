@@ -308,6 +308,41 @@ fn on_every_page_no_key_reaches_what_lies_under_it() {
 }
 
 #[test]
+fn in_the_immersive_view_over_a_page_no_key_reaches_what_lies_under_both() {
+    let _turn = turn();
+    install();
+    let lies_under = |app: &mut App| {
+        let track = (1..=6).map(|id| app.stars(id).count()).collect::<Vec<_>>();
+        let hearts = (1..=6).map(|id| app.api.marks().expect("marks").favorite("track", &id.to_string())).collect::<Vec<_>>();
+        let tabs: Vec<_> = app.tabs.routes().iter().map(|r| (r.screen, r.id, r.key.clone())).collect();
+        format!("{:?}", (tabs, app.tabs.active(), app.page().cursor, app.queue.is_some(), app.menu.is_some(), app.lyrics, track, hearts, app.now.path.clone(), app.api.queue_rows().len()))
+    };
+    for page in ["Settings", "Outputs", "Plugins"] {
+        let mut app = window();
+        open(&mut app, page);
+        let before = lies_under(&mut app);
+        for keys in every_key() {
+            if !app.immersive {
+                app.run("ui.focusMode", &serde_json::Value::Null);
+            }
+            let what = format!("{keys:?} in the immersive view over {page}");
+            keys.iter().for_each(|key| app.key(*key));
+            assert!(!app.rating_waits(), "{what}: a rating is awaited");
+            assert_eq!(lies_under(&mut app), before, "{what} changed what lies under both");
+            if app.quit {
+                assert!(keys[0].modifiers == KeyModifiers::CONTROL && matches!(keys[0].code, KeyCode::Char('c' | 'q')), "{what} quits");
+                app.quit = false;
+            }
+            if app.command.is_some() || app.sheet.is_some() {
+                press(&mut app, KeyCode::Esc);
+                assert!(app.command.is_none() && app.sheet.is_none(), "{what}: Escape did not close it");
+            }
+            assert_eq!(on_top(&app), page, "{what}: the page is still there");
+        }
+    }
+}
+
+#[test]
 fn a_change_of_what_lies_under_a_page_closes_the_page() {
     let _turn = turn();
     install();

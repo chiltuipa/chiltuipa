@@ -68,6 +68,9 @@ impl App {
         if self.page_over() && !self.page_passes(&event) {
             return self.page_press(event);
         }
+        if self.page_beneath() && !self.playlist_asks() && !self.quits(&event) {
+            return self.beneath_key(&event, chord);
+        }
         if self.finding && !self.quits(&event) {
             return self.finding_key(event);
         }

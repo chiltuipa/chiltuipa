@@ -13,6 +13,16 @@ use super::App;
 use chilpa_api::{Pressed, Scope};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
+/// What a key may still do in the immersive view when a page lies under it.
+fn over_a_page(action: &str) -> bool {
+    action.starts_with("focus.")
+        || matches!(
+            action,
+            "playback.toggle" | "playback.next" | "playback.prev" | "playback.volumeUp" | "playback.volumeDown" | "playback.mute"
+                | "playback.seekForward" | "playback.seekBack" | "ui.focusMode" | "ui.escape" | "ui.showShortcuts" | "commands.open"
+        )
+}
+
 impl App {
     /// Closes every page that lies over the tab, and what else is open over it (the cover view too), before another page opens.
     pub(super) fn close_pages(&mut self) {
@@ -140,7 +150,50 @@ impl App {
     /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics) or the immersive view
     /// opened from it lies above it.
     pub fn page_over(&self) -> bool {
-        !self.immersive && self.sheet.is_none() && (self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some())
+        !self.immersive && self.sheet.is_none() && self.any_page()
+    }
+
+    fn any_page(&self) -> bool {
+        self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some()
+    }
+
+    /// Whether the immersive view covers one of these pages: the page is not seen, and the list under it even less.
+    pub(super) fn page_beneath(&self) -> bool {
+        self.immersive && self.sheet.is_none() && self.any_page()
+    }
+
+    /// A key in the immersive view over a page: only what is meant for the view and for what plays. The page and the
+    /// list under it are not seen, so nothing there is played, rated, moved or changed.
+    pub(super) fn beneath_key(&mut self, event: &KeyEvent, chord: bool) {
+        let plain = event.modifiers.is_empty();
+        if !chord {
+            if event.code == KeyCode::Esc && plain {
+                return self.run("ui.escape", &serde_json::Value::Null);
+            }
+            if self.immersive_radio_key(event) {
+                return;
+            }
+        }
+        let mut pressed = self.pressed(Scope::Immersive, event);
+        if pressed == Pressed::Pass && !self.every_key {
+            if let Some(other) = crate::keys::same_byte(event) {
+                pressed = self.pressed(Scope::Immersive, &other);
+            }
+        }
+        self.chord = pressed == Pressed::Taken;
+        match pressed {
+            Pressed::Run("ui.focusMode" | "playback.mute" | "playback.toggle") if event.kind != KeyEventKind::Press => {}
+            Pressed::Run(action) if over_a_page(action) => {
+                self.notice.clear();
+                for _ in 0..self.api.key_repeat() {
+                    self.run(action, &serde_json::Value::Null);
+                }
+            }
+            Pressed::Pass if plain && matches!(event.code, KeyCode::Left | KeyCode::Backspace) => {
+                self.run("ui.escape", &serde_json::Value::Null);
+            }
+            _ => {}
+        }
     }
 
     /// Whether the open page waits for an answer to a question.

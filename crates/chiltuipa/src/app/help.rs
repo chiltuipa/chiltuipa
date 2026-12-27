@@ -40,14 +40,14 @@ impl App {
         if self.immersive && self.sheet.is_none() && self.menu.is_none() && self.picker.is_none() && self.confirm.is_none() {
             let focus = self.api.shortcut_shown("ui.focusMode");
             let back = if focus.is_empty() {
-                "Esc back".to_string()
+                chilpa_i18n::t("Esc back")
             } else {
-                format!("{} or Esc back", keys::typed(&focus))
+                chilpa_i18n::t_args("{} or Esc back", &[&keys::typed(&focus)])
             };
             if self.immersive_radio_active() {
-                return format!("{back} · ↑↓ station · Space play/pause · ? keys · {quit}");
+                return format!("{back} · {} · {quit}", chilpa_i18n::t("↑↓ station · Space play/pause · ? keys"));
             }
-            return format!("{back} · Space play/pause · ? keys · {quit}");
+            return format!("{back} · {} · {quit}", chilpa_i18n::t("Space play/pause · ? keys"));
         }
         if self.outputs.is_some() && self.sheet.is_none() {
             let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
@@ -75,7 +75,7 @@ impl App {
         if let Some(page) = self.radio_page.as_ref().filter(|_| self.sheet.is_none()) {
             let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
             let focus = self.api.shortcut_shown("ui.focusMode");
-            let cover = if focus.is_empty() { String::new() } else { format!(" · {} cover", keys::typed(&focus)) };
+            let cover = if focus.is_empty() { String::new() } else { format!(" · {}", chilpa_i18n::t_args("{} cover", &[&keys::typed(&focus)])) };
             return match &page.mode {
                 super::radio::RadioMode::ConfirmRemove => format!("{} · {quit}", chilpa_i18n::t("y remove · n or Esc keep")),
                 super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("{} · {quit}", chilpa_i18n::t("type · Enter save · Esc cancel")),
