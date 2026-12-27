@@ -252,8 +252,12 @@ fn kitty_big_radio_commands_are_whole_and_leave_no_cells_on_leave_or_resize() {
     set_live(&mut app, "");
 
     let whole = Whole::default();
-    let opts = TerminalOptions { viewport: Viewport::Fixed(Rect::new(0, 0, 129, 29)) };
-    let mut screen = ratatui::Terminal::with_options(CrosstermBackend::new(whole.clone()), opts).unwrap();
+    // A new size is a new screen here: `resize` asks a real terminal for its cursor, and there is none.
+    let sized = |width, height| {
+        let opts = TerminalOptions { viewport: Viewport::Fixed(Rect::new(0, 0, width, height)) };
+        ratatui::Terminal::with_options(CrosstermBackend::new(whole.clone()), opts).unwrap()
+    };
+    let mut screen = sized(129, 29);
     let mut glass = Glass::default();
     let draw_frame = |screen: &mut ratatui::Terminal<CrosstermBackend<Whole>>, app: &mut App, glass: &mut Glass| {
         screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
@@ -279,21 +283,21 @@ fn kitty_big_radio_commands_are_whole_and_leave_no_cells_on_leave_or_resize() {
 
     // Resizing to another size forgets old cache and renders cleanly.
     app.immersive = true;
-    screen.resize(Rect::new(0, 0, 80, 24)).unwrap();
+    screen = sized(80, 24);
     glass.cells.clear();
     draw_frame(&mut screen, &mut app, &mut glass);
     assert!(!glass.pieces().is_empty());
     assert_eq!(app.radio_art.renders, 2);
 
     // Resizing below minimum room leaves no picture cells behind.
-    screen.resize(Rect::new(0, 0, 20, 8)).unwrap();
+    screen = sized(20, 8);
     glass.cells.clear();
     draw_frame(&mut screen, &mut app, &mut glass);
     assert!(glass.pieces().is_empty());
     assert!(app.drawn.is_empty());
 
     // Non-live song leaves no picture cells.
-    screen.resize(Rect::new(0, 0, 129, 29)).unwrap();
+    screen = sized(129, 29);
     glass.cells.clear();
     app.now.live = false;
     draw_frame(&mut screen, &mut app, &mut glass);
