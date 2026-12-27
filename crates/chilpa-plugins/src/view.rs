@@ -9,7 +9,13 @@ use unicode_width::UnicodeWidthChar;
 impl Model {
     /// The first line of the page: how many plugins and how many are on, plus catalog/update counts.
     pub fn summary(&self) -> String {
-        let on = self.snapshot.items.iter().filter(|i| i.enabled).count().to_string();
+        let on = self
+            .snapshot
+            .items
+            .iter()
+            .filter(|i| i.enabled)
+            .count()
+            .to_string();
         let count = chilpa_i18n::t_args("{} installed, {} on", &[&self.count().to_string(), &on]);
         let avail = self.snapshot.native_catalog.len() + self.snapshot.compatible_catalog.len();
         let updates = self.update_rows().len();
@@ -29,10 +35,10 @@ impl Model {
     /// The title shown in the page header for the current sub-view.
     pub fn header_title(&self) -> String {
         match &self.step {
-            Step::Settings => self
-                .form
-                .as_ref()
-                .map_or_else(|| chilpa_i18n::t("Plugin Settings"), |f| format!("{} — {}", chilpa_i18n::t("Plugins"), f.name)),
+            Step::Settings => self.form.as_ref().map_or_else(
+                || chilpa_i18n::t("Plugin Settings"),
+                |f| format!("{} — {}", chilpa_i18n::t("Plugins"), f.name),
+            ),
             Step::Repositories { .. } => chilpa_i18n::t("Plugin Repositories"),
             Step::ZipPrompt { .. } => chilpa_i18n::t("Install plugin from ZIP"),
             _ => chilpa_i18n::t("Plugins"),
@@ -94,7 +100,9 @@ impl Model {
                 Some(parts.join(" "))
             }
             Step::List if self.tab == Tab::Updates => {
-                let row = self.updates_cursor.and_then(|at| self.update_rows().into_iter().nth(at))?;
+                let row = self
+                    .updates_cursor
+                    .and_then(|at| self.update_rows().into_iter().nth(at))?;
                 let mut parts = Vec::new();
                 if !row.description.is_empty() {
                     parts.push(row.description);
@@ -154,13 +162,21 @@ impl Model {
                 vec![],
                 false,
             ),
-            Step::ConfirmDestructive { plugin_name, action_label, effect, .. } => (
-                chilpa_i18n::t_args("Confirm \"{}\" for {}?", &[action_label, plugin_name]),
+            Step::ConfirmDestructive { plugin_name, action_label, effect, again, .. } => (
+                if *again {
+                    chilpa_i18n::t_args("Confirm again: \"{}\" for {} cannot be undone.", &[action_label, plugin_name])
+                } else {
+                    chilpa_i18n::t_args("Confirm \"{}\" for {}?", &[action_label, plugin_name])
+                },
                 vec![destructive_message(*effect)],
                 false,
             ),
-            Step::Repositories { confirm_remove: Some((_, url)), .. } => (
-                chilpa_i18n::t_args("Remove plugin repository {}? Chilpa will stop checking it for plugins and updates.", &[url]),
+            Step::Repositories { confirm_remove: Some((_, url)), confirm_again, .. } => (
+                if *confirm_again {
+                    chilpa_i18n::t_args("Confirm again: remove plugin repository {}? This cannot be undone.", &[url])
+                } else {
+                    chilpa_i18n::t_args("Remove plugin repository {}? Chilpa will stop checking it for plugins and updates.", &[url])
+                },
                 vec![],
                 false,
             ),
@@ -171,14 +187,26 @@ impl Model {
         if head.len() > 3 {
             head.truncate(3);
             let last = head.remove(2);
-            head.push(format!("{}…", last.chars().take(width.saturating_sub(1)).collect::<String>()));
+            head.push(format!(
+                "{}…",
+                last.chars()
+                    .take(width.saturating_sub(1))
+                    .collect::<String>()
+            ));
         }
-        let body: Vec<String> = body.iter().flat_map(|p| wrap(&format!("- {p}"), width)).collect();
+        let body: Vec<String> = body
+            .iter()
+            .flat_map(|p| wrap(&format!("- {p}"), width))
+            .collect();
         if height < head.len() + 2 {
             // No room for the head, one line of what it asks and the keys: nothing can be read, so nothing can be allowed.
             self.seen_last = false;
             self.drawn_since = None;
-            return Some(Question { head, body: vec![], foot: chilpa_i18n::t("The window is too small to ask. Make it larger.") });
+            return Some(Question {
+                head,
+                body: vec![],
+                foot: chilpa_i18n::t("The window is too small to ask. Make it larger."),
+            });
         }
         let room = height - head.len() - 1;
         self.room = room;
@@ -193,7 +221,11 @@ impl Model {
         } else {
             chilpa_i18n::t("y yes, n no")
         };
-        Some(Question { head, body: body[start..(start + room).min(body.len())].to_vec(), foot })
+        Some(Question {
+            head,
+            body: body[start..(start + room).min(body.len())].to_vec(),
+            foot,
+        })
     }
 
     /// The list lines that fit in `height`, and the index of the cursor row among them.
@@ -216,7 +248,9 @@ impl Model {
                 }));
             }
             Step::ExportPrompt { input, .. } => {
-                all.push(Line::Heading(chilpa_i18n::t("Download folder for this plugin:")));
+                all.push(Line::Heading(chilpa_i18n::t(
+                    "Download folder for this plugin:",
+                )));
                 at = Some(all.len());
                 all.push(Line::Form(FormLine::Text {
                     selected: true,
@@ -225,12 +259,19 @@ impl Model {
                     required: true,
                 }));
             }
-            Step::Repositories { at: cursor, adding, url, .. } => {
+            Step::Repositories {
+                at: cursor,
+                adding,
+                url,
+                ..
+            } => {
                 all.push(Line::Note(chilpa_i18n::t(
                     "Warning: compatibility is not guaranteed for plugins from external repositories; Chilpa is not responsible for their behavior.",
                 )));
                 if *adding {
-                    all.push(Line::Heading(chilpa_i18n::t("Add plugin repository URL (http:// or https://):")));
+                    all.push(Line::Heading(chilpa_i18n::t(
+                        "Add plugin repository URL (http:// or https://):",
+                    )));
                     at = Some(all.len());
                     all.push(Line::Form(FormLine::Text {
                         selected: true,
@@ -244,15 +285,24 @@ impl Model {
                         if selected {
                             at = Some(all.len());
                         }
-                        let marks = if removable { chilpa_i18n::t("added") } else { chilpa_i18n::t("built-in") };
-                        all.push(Line::Row { selected, text: label, marks });
+                        let marks = if removable {
+                            chilpa_i18n::t("added")
+                        } else {
+                            chilpa_i18n::t("built-in")
+                        };
+                        all.push(Line::Row {
+                            selected,
+                            text: label,
+                            marks,
+                        });
                     }
                 }
             }
             Step::Settings => {
                 if let Some(form_state) = &self.form {
                     let item = self.snapshot.items.iter().find(|i| i.id == form_state.id);
-                    let (flines, fat) = form_state.lines(item, !self.snapshot.error.is_empty(), self.ssh);
+                    let (flines, fat) =
+                        form_state.lines(item, !self.snapshot.error.is_empty(), self.ssh);
                     at = fat;
                     all.extend(flines.into_iter().map(Line::Form));
                 }
@@ -277,7 +327,13 @@ impl Model {
     }
 
     fn tab_bar_line(&self) -> String {
-        let mark = |active: bool, label: String| if active { format!("[{label}]") } else { format!(" {label} ") };
+        let mark = |active: bool, label: String| {
+            if active {
+                format!("[{label}]")
+            } else {
+                format!(" {label} ")
+            }
+        };
         let inst = mark(self.tab == Tab::Installed, chilpa_i18n::t("Installed"));
         let cat = mark(self.tab == Tab::Catalog, chilpa_i18n::t("Catalog"));
         let upd = mark(self.tab == Tab::Updates, chilpa_i18n::t("Updates"));
@@ -316,10 +372,17 @@ impl Model {
             if !item.problem.is_empty() {
                 row = format!("{row} · {}", with_package_name(&item.problem));
             }
-            all.push(Line::Row { selected, text: row, marks });
+            all.push(Line::Row {
+                selected,
+                text: row,
+                marks,
+            });
             if selected {
                 if !item.author.is_empty() {
-                    all.push(Line::Note(chilpa_i18n::t_args("Author: {}", &[&item.author])));
+                    all.push(Line::Note(chilpa_i18n::t_args(
+                        "Author: {}",
+                        &[&item.author],
+                    )));
                 }
                 if !item.description.is_empty() {
                     all.push(Line::Note(item.description.clone()));
@@ -371,7 +434,11 @@ impl Model {
                 format!(" · {}", entry.author)
             };
             let row = format!("{} {}{author}", entry.name, entry.version);
-            all.push(Line::Row { selected, text: row, marks });
+            all.push(Line::Row {
+                selected,
+                text: row,
+                marks,
+            });
             if selected {
                 if !entry.description.is_empty() {
                     all.push(Line::Note(entry.description.clone()));

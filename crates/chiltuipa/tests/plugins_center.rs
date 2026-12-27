@@ -27,7 +27,9 @@ fn open(app: &mut App) {
     press(app, KeyCode::Enter);
     assert!(app.plugins.is_some(), "the plugins page did not open");
     wait(app, "plugin center snapshot loaded", |a| {
-        a.plugins.as_ref().is_some_and(|p| p.has_loaded() && !p.busy())
+        a.plugins
+            .as_ref()
+            .is_some_and(|p| p.has_loaded() && !p.busy())
     });
 }
 
@@ -167,7 +169,8 @@ done
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir.join("plugin"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::set_permissions(dir.join("plugin"), std::fs::Permissions::from_mode(0o755))
+            .unwrap();
     }
 }
 
@@ -180,23 +183,38 @@ fn catalog_tab_shows_official_plugins_author_compatibility_and_search() {
     press(&mut app, KeyCode::Tab);
     let screen = settle(&mut app, 100, 30);
     assert!(screen.contains("Catalog"), "expected Catalog tab: {screen}");
-    assert!(screen.contains("Radio") && screen.contains("vicrodh"), "expected Radio + author: {screen}");
-    assert!(screen.contains("Podcasts"), "expected Podcasts in catalog: {screen}");
+    assert!(
+        screen.contains("Radio") && screen.contains("vicrodh"),
+        "expected Radio + author: {screen}"
+    );
+    assert!(
+        screen.contains("Podcasts"),
+        "expected Podcasts in catalog: {screen}"
+    );
     // Missing web engine notice must appear before install with package name
-    assert!(screen.contains("chilpa-web-sign-in"), "expected missing web engine package name before install: {screen}");
+    assert!(
+        screen.contains("chilpa-web-sign-in"),
+        "expected missing web engine package name before install: {screen}"
+    );
     // Search narrows the catalog
     press(&mut app, KeyCode::Char('/'));
     type_in(&mut app, "podcast");
     press(&mut app, KeyCode::Enter);
     let filtered = settle(&mut app, 100, 30);
-    assert!(filtered.contains("Podcasts") && !filtered.contains("Radio"), "search did not narrow catalog: {filtered}");
+    assert!(
+        filtered.contains("Podcasts") && !filtered.contains("Radio"),
+        "search did not narrow catalog: {filtered}"
+    );
 }
 
 #[test]
 fn install_from_custom_catalog_verifies_checksum_and_shows_permissions() {
     let _turn = turn();
     let manifest = r#"{"id":"com.example.cat","name":"Catalog Plugin","version":"1.0.0","author":"Tester","api_version":1,"kind":"source","description":"From mock catalog","capabilities":[{"type":"register_source"},{"type":"network","domains":["music.example.test"]}]}"#;
-    let pkg = zip_bytes(&[("manifest.json", manifest.as_bytes(), 0o644), ("plugin.wasm", &wasm_stub(), 0o644)]);
+    let pkg = zip_bytes(&[
+        ("manifest.json", manifest.as_bytes(), 0o644),
+        ("plugin.wasm", &wasm_stub(), 0o644),
+    ]);
     let digest = format!("{:x}", Sha256::digest(&pkg));
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = server.local_addr().unwrap();
@@ -221,8 +239,17 @@ fn install_from_custom_catalog_verifies_checksum_and_shows_permissions() {
             let mut buf = [0u8; 4096];
             let n = stream.read(&mut buf).unwrap();
             let req = String::from_utf8_lossy(&buf[..n]);
-            let body = if req.contains("/plugin.zip") { pkg.as_slice() } else { index.as_bytes() };
-            write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+            let body = if req.contains("/plugin.zip") {
+                pkg.as_slice()
+            } else {
+                index.as_bytes()
+            };
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .unwrap();
             stream.write_all(body).unwrap();
         }
     });
@@ -237,25 +264,43 @@ fn install_from_custom_catalog_verifies_checksum_and_shows_permissions() {
     type_in(&mut app, &format!("http://{addr}/index.json"));
     press(&mut app, KeyCode::Enter);
     wait(&mut app, "repository catalog added", |a| {
-        a.plugins.as_ref().is_some_and(|p| p.filtered_catalog().iter().any(|c| c.id == "com.example.cat"))
+        a.plugins.as_ref().is_some_and(|p| {
+            p.filtered_catalog()
+                .iter()
+                .any(|c| c.id == "com.example.cat")
+        })
     });
     press(&mut app, KeyCode::Esc); // close Repositories
-    // Switch to Catalog, search for Catalog Plugin, press i to install
+                                   // Switch to Catalog, search for Catalog Plugin, press i to install
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Char('/'));
     type_in(&mut app, "Catalog Plugin");
     press(&mut app, KeyCode::Enter);
     settle(&mut app, 100, 30);
+    assert!(
+        app.plugins
+            .as_ref()
+            .unwrap()
+            .filtered_catalog()
+            .iter()
+            .any(|c| c.id == "com.example.cat"),
+        "catalog plugin disappeared after search"
+    );
     press(&mut app, KeyCode::Char('i'));
     wait(&mut app, "permission review opened after install", |a| {
         a.plugins.as_ref().is_some_and(|p| p.allowing())
     });
     let screen = settle(&mut app, 100, 30);
-    assert!(screen.contains("music.example.test"), "permissions not shown: {screen}");
+    assert!(
+        screen.contains("music.example.test"),
+        "permissions not shown: {screen}"
+    );
     std::thread::sleep(std::time::Duration::from_millis(600));
     press(&mut app, KeyCode::Char('y'));
     wait(&mut app, "plugin enabled", |a| {
-        a.plugins.as_ref().is_some_and(|p| !p.allowing() && !p.asking())
+        a.plugins
+            .as_ref()
+            .is_some_and(|p| !p.allowing() && !p.asking())
     });
     handle.join().unwrap();
 }
@@ -265,13 +310,40 @@ fn zip_install_warns_and_shows_permissions() {
     let turn = turn();
     let zip_path = turn.join("local-plugin.zip");
     let manifest = r#"{"id":"com.example.zip","name":"Zip Plugin","version":"1.0.0","api_version":1,"kind":"source","capabilities":[{"type":"register_source"}]}"#;
-    std::fs::write(&zip_path, zip_bytes(&[("manifest.json", manifest.as_bytes(), 0o644), ("plugin.wasm", &wasm_stub(), 0o644)])).unwrap();
+    std::fs::write(
+        &zip_path,
+        zip_bytes(&[
+            ("manifest.json", manifest.as_bytes(), 0o644),
+            ("plugin.wasm", &wasm_stub(), 0o644),
+        ]),
+    )
+    .unwrap();
 
     let mut app = app(true, false);
     open(&mut app);
     press(&mut app, KeyCode::Char('z'));
     let screen = settle(&mut app, 100, 30);
-    assert!(screen.contains("ZIP") && screen.contains("trust"), "missing ZIP warning: {screen}");
+    assert!(
+        screen.contains("ZIP") && screen.contains("trust"),
+        "missing ZIP warning: {screen}"
+    );
+    type_in(&mut app, "file://example.invalid/plugin.zip");
+    press(&mut app, KeyCode::Enter);
+    let bad = settle(&mut app, 100, 30);
+    assert!(
+        app.plugins.as_ref().unwrap().zip_prompt(),
+        "bad ZIP path left the prompt: {bad}"
+    );
+    assert!(
+        !app.plugins.as_ref().unwrap().installing(),
+        "bad ZIP path entered Installing: {bad}"
+    );
+    assert!(
+        !app.plugins.as_ref().unwrap().notice.is_empty(),
+        "resolve error missing: {bad}"
+    );
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('z'));
     type_in(&mut app, &zip_path.display().to_string());
     press(&mut app, KeyCode::Enter);
     wait(&mut app, "permission review after local zip install", |a| {
@@ -285,7 +357,10 @@ fn zip_install_warns_and_shows_permissions() {
 fn bad_checksum_in_catalog_is_refused_and_repo_can_be_refreshed_and_removed() {
     let _turn = turn();
     let manifest = r#"{"id":"com.example.badsha","name":"Bad Digest","version":"1.0.0","author":"Tester","api_version":1,"kind":"source","description":"Tampered package","capabilities":[{"type":"register_source"}]}"#;
-    let pkg = zip_bytes(&[("manifest.json", manifest.as_bytes(), 0o644), ("plugin.wasm", &wasm_stub(), 0o644)]);
+    let pkg = zip_bytes(&[
+        ("manifest.json", manifest.as_bytes(), 0o644),
+        ("plugin.wasm", &wasm_stub(), 0o644),
+    ]);
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = server.local_addr().unwrap();
     let index = serde_json::json!({
@@ -314,8 +389,16 @@ fn bad_checksum_in_catalog_is_refused_and_repo_can_be_refreshed_and_removed() {
                     let mut buf = [0u8; 4096];
                     let n = stream.read(&mut buf).unwrap_or(0);
                     let req = String::from_utf8_lossy(&buf[..n]);
-                    let body = if req.contains("/plugin.zip") { pkg.as_slice() } else { index.as_bytes() };
-                    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let body = if req.contains("/plugin.zip") {
+                        pkg.as_slice()
+                    } else {
+                        index.as_bytes()
+                    };
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
                     let _ = stream.write_all(body);
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -333,7 +416,11 @@ fn bad_checksum_in_catalog_is_refused_and_repo_can_be_refreshed_and_removed() {
     type_in(&mut app, &format!("http://{addr}/index.json"));
     press(&mut app, KeyCode::Enter);
     wait(&mut app, "bad-digest repo added", |a| {
-        a.plugins.as_ref().is_some_and(|p| p.filtered_catalog().iter().any(|c| c.id == "com.example.badsha"))
+        a.plugins.as_ref().is_some_and(|p| {
+            p.filtered_catalog()
+                .iter()
+                .any(|c| c.id == "com.example.badsha")
+        })
     });
     // Refresh the added repository (last row)
     press(&mut app, KeyCode::End);
@@ -349,9 +436,14 @@ fn bad_checksum_in_catalog_is_refused_and_repo_can_be_refreshed_and_removed() {
     settle(&mut app, 100, 30);
     press(&mut app, KeyCode::Char('i'));
     wait(&mut app, "checksum mismatch error shown", |a| {
-        a.plugins.as_ref().is_some_and(|p| !p.busy() && !p.asking() && !p.notice.is_empty() && !p.notice.contains("Installing"))
+        a.plugins.as_ref().is_some_and(|p| {
+            !p.busy() && !p.asking() && !p.notice.is_empty() && !p.notice.contains("Installing")
+        })
     });
-    assert!(!app.plugins.as_ref().unwrap().allowing(), "tampered package must not reach permission approval");
+    assert!(
+        !app.plugins.as_ref().unwrap().allowing(),
+        "tampered package must not reach permission approval"
+    );
 
     // Remove the custom repository with confirmation
     press(&mut app, KeyCode::Esc); // clear search filter
@@ -362,8 +454,16 @@ fn bad_checksum_in_catalog_is_refused_and_repo_can_be_refreshed_and_removed() {
     assert!(q.contains("Remove plugin repository"), "{q}");
     std::thread::sleep(std::time::Duration::from_millis(600));
     press(&mut app, KeyCode::Char('y'));
+    let again = settle(&mut app, 100, 30);
+    assert!(again.contains("Confirm again"), "{again}");
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    press(&mut app, KeyCode::Char('y'));
     wait(&mut app, "custom repository removed", |a| {
-        a.plugins.as_ref().is_some_and(|p| p.filtered_catalog().iter().all(|c| c.id != "com.example.badsha"))
+        a.plugins.as_ref().is_some_and(|p| {
+            p.filtered_catalog()
+                .iter()
+                .all(|c| c.id != "com.example.badsha")
+        })
     });
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     handle.join().unwrap();
@@ -379,7 +479,10 @@ fn updates_tab_shows_updates_and_u_installs_with_permission_review_if_expanded()
     let m2 = r#"{"id":"com.example.upd","name":"Updatable","version":"1.1.0","author":"Tester","api_version":1,"kind":"source","description":"Now with network","capabilities":[{"type":"register_source"},{"type":"network","domains":["upd.example.test"]}]}"#;
     std::fs::write(dir.join("manifest.json"), m1).unwrap();
     std::fs::write(dir.join("plugin.wasm"), wasm_stub()).unwrap();
-    let pkg2 = zip_bytes(&[("manifest.json", m2.as_bytes(), 0o644), ("plugin.wasm", &wasm_stub(), 0o644)]);
+    let pkg2 = zip_bytes(&[
+        ("manifest.json", m2.as_bytes(), 0o644),
+        ("plugin.wasm", &wasm_stub(), 0o644),
+    ]);
     let digest2 = format!("{:x}", Sha256::digest(&pkg2));
 
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -410,8 +513,16 @@ fn updates_tab_shows_updates_and_u_installs_with_permission_review_if_expanded()
                     let mut buf = [0u8; 4096];
                     let n = stream.read(&mut buf).unwrap_or(0);
                     let req = String::from_utf8_lossy(&buf[..n]);
-                    let body = if req.contains("/upd.zip") { pkg2.as_slice() } else { index.as_bytes() };
-                    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                    let body = if req.contains("/upd.zip") {
+                        pkg2.as_slice()
+                    } else {
+                        index.as_bytes()
+                    };
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
                     let _ = stream.write_all(body);
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -429,7 +540,9 @@ fn updates_tab_shows_updates_and_u_installs_with_permission_review_if_expanded()
     type_in(&mut app, &format!("http://{addr}/index.json"));
     press(&mut app, KeyCode::Enter);
     wait(&mut app, "repo with update added", |a| {
-        a.plugins.as_ref().is_some_and(|p| p.update_rows().iter().any(|u| u.id == "com.example.upd"))
+        a.plugins
+            .as_ref()
+            .is_some_and(|p| p.update_rows().iter().any(|u| u.id == "com.example.upd"))
     });
     // Point source.json at the added repository ID so Chilpa accepts the update from that repo
     let repo_id = app
@@ -441,15 +554,25 @@ fn updates_tab_shows_updates_and_u_installs_with_permission_review_if_expanded()
         .find(|u| u.id == "com.example.upd")
         .unwrap()
         .repository;
-    std::fs::write(dir.join("source.json"), format!(r#"{{"repository":"{repo_id}","version":"1.0.0","sha256":"00"}}"#)).unwrap();
+    std::fs::write(
+        dir.join("source.json"),
+        format!(r#"{{"repository":"{repo_id}","version":"1.0.0","sha256":"00"}}"#),
+    )
+    .unwrap();
     press(&mut app, KeyCode::Esc); // back to List
 
     // Switch to Updates tab and inspect description
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Tab);
     let screen = settle(&mut app, 100, 30);
-    assert!(screen.contains("Updates") && screen.contains("Updatable") && screen.contains("1.1.0"), "{screen}");
-    assert!(screen.contains("Now with network"), "missing update description: {screen}");
+    assert!(
+        screen.contains("Updates") && screen.contains("Updatable") && screen.contains("1.1.0"),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("Now with network"),
+        "missing update description: {screen}"
+    );
 
     // Press U: expanded permissions must prompt full review before updating
     press(&mut app, KeyCode::Char('U'));
@@ -457,13 +580,18 @@ fn updates_tab_shows_updates_and_u_installs_with_permission_review_if_expanded()
         a.plugins.as_ref().is_some_and(|p| p.allowing())
     });
     let perm = settle(&mut app, 100, 30);
-    assert!(perm.contains("upd.example.test"), "expanded update permission missing: {perm}");
+    assert!(
+        perm.contains("upd.example.test"),
+        "expanded update permission missing: {perm}"
+    );
     std::thread::sleep(std::time::Duration::from_millis(600));
     press(&mut app, KeyCode::Char('y'));
     let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         app.tick();
-        if app.plugins.as_ref().is_some_and(|p| !p.allowing() && !p.asking() && !p.busy() && !p.notice.starts_with("Waiting")) {
+        if app.plugins.as_ref().is_some_and(|p| {
+            !p.allowing() && !p.asking() && !p.busy() && !p.notice.starts_with("Waiting")
+        }) {
             break;
         }
         assert!(
@@ -479,7 +607,12 @@ fn updates_tab_shows_updates_and_u_installs_with_permission_review_if_expanded()
     }
     let done_screen = settle(&mut app, 100, 30);
     assert!(
-        app.plugins.as_ref().unwrap().update_rows().iter().all(|u| u.id != "com.example.upd"),
+        app.plugins
+            .as_ref()
+            .unwrap()
+            .update_rows()
+            .iter()
+            .all(|u| u.id != "com.example.upd"),
         "update still pending (notice={:?}):\n{done_screen}",
         app.plugins.as_ref().unwrap().notice
     );
@@ -498,6 +631,10 @@ fn plugin_settings_form_masks_secrets_opens_url_and_handles_ssh_and_screen_reade
     app.gallery.renew(chiltuipa::art::Kind::Off);
     app.api.load_plugins();
     let approved = app.api.approve_plugin("com.test.server");
+    assert_eq!(
+        approved, 1,
+        "test-server plugin could not start (approve_plugin returned {approved})"
+    );
 
     // Verify local open_url hook & SSH fallback + settings form controls + secret masking & reader safety.
     let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
@@ -507,146 +644,94 @@ fn plugin_settings_form_masks_secrets_opens_url_and_handles_ssh_and_screen_reade
         Ok(())
     }));
 
-    if approved == 1 {
-        open(&mut app);
-        press(&mut app, KeyCode::Char('s'));
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        let screen = loop {
-            let s = settle(&mut app, 100, 30);
-            if s.contains("Password") && s.contains("https://auth.example.test/login?code=ABCD-1234") {
-                break s;
-            }
-            assert!(std::time::Instant::now() < until, "plugin settings form never loaded: {s}");
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        };
-        assert!(screen.contains("ABCD-1234"), "copyable code missing: {screen}");
-
-        // Activating sign-in link locally calls open_url hook instead of spawning a desktop browser
-        while !app.plugins.as_ref().unwrap().reader_detail().is_some_and(|d| d.contains("https://auth.example.test")) {
-            press(&mut app, KeyCode::Down);
-        }
-        press(&mut app, KeyCode::Enter);
-        assert_eq!(opened.lock().unwrap().as_slice(), ["https://auth.example.test/login?code=ABCD-1234"]);
-
-        // Re-open under SSH: no local browser launch, URL and code shown cleanly
-        press(&mut app, KeyCode::Esc);
-        press(&mut app, KeyCode::Esc);
-        std::env::set_var("SSH_CONNECTION", "127.0.0.1 12345 127.0.0.1 22");
-        open(&mut app);
-        press(&mut app, KeyCode::Char('s'));
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
-        loop {
-            let s = settle(&mut app, 100, 30);
-            if s.contains("Password") {
-                break;
-            }
-            assert!(std::time::Instant::now() < until, "settings failed over SSH: {s}");
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        opened.lock().unwrap().clear();
-        while !app.plugins.as_ref().unwrap().reader_detail().is_some_and(|d| d.contains("https://auth.example.test")) {
-            press(&mut app, KeyCode::Down);
-        }
-        press(&mut app, KeyCode::Enter);
-        assert!(opened.lock().unwrap().is_empty(), "SSH session must never launch local browser");
-
-        // Navigate back up to Password field and type a secret; verify dots only and zero screen reader leak
-        press(&mut app, KeyCode::Home);
-        press(&mut app, KeyCode::Down); // Password
-        type_in(&mut app, "fixture-pass");
-        let after = settle(&mut app, 100, 30);
-        assert!(!after.contains("fixture-pass"), "secret leaked onto screen: {after}");
-        assert!(after.contains("••••"), "secret dots missing: {after}");
-        let detail = app.plugins.as_ref().unwrap().reader_detail().unwrap_or_default();
-        assert!(!detail.contains("fixture-pass") && detail.contains("secret"), "unexpected reader detail: {detail}");
-        std::env::remove_var("SSH_CONNECTION");
-        return;
-    }
-
-    // In environments where bwrap cannot mount /proc (e.g., nested containers), settle PluginCenter first
-    // and then drive the full settings form, secret masking, open_url hook, destructive prompt, and SSH mode on App.
     open(&mut app);
-    settle(&mut app, 100, 30);
-
-    let init_doc = serde_json::json!({
-        "installed": [{
-            "id": "com.test.server", "name": "Test Server", "version": "1.0.0",
-            "enabled": false, "settings": false, "integration_available": true,
-            "library_kinds": ["albums"], "sidebar_position": 0, "sidebar_count": 1
-        }]
-    })
-    .to_string();
-    let form_doc = serde_json::json!({
-        "installed": [{
-            "id": "com.test.server", "name": "Test Server", "version": "1.0.0",
-            "enabled": true, "settings": true, "integration_available": true,
-            "library_kinds": ["albums"], "sidebar_position": 0, "sidebar_count": 1
-        }],
-        "settings_id": "com.test.server",
-        "form": {
-            "revision": 1,
-            "status": {"phase": "pending", "label": "Disconnected", "description": "Sign in or configure"},
-            "wizard": {"steps": [{"label": "Connect", "state": "current"}], "step": 1, "title": "Sign in", "description": "Open link", "waiting": true},
-            "form": {
-                "fields": [
-                    {"key": "host", "label": "Host", "control": {"type": "text"}},
-                    {"key": "secret", "label": "Password", "control": {"type": "secret"}},
-                    {"key": "sync", "label": "Auto sync", "control": {"type": "toggle"}},
-                    {"key": "code", "label": "Code", "control": {"type": "copy"}}
-                ],
-                "actions": [
-                    {"key": "logout", "label": "Sign out", "fields": [], "destructive": "account"}
-                ]
-            },
-            "values": {"host": "play.example.test", "sync": true, "code": "ABCD-1234"},
-            "links": [{"url": "https://auth.example.test/login?code=ABCD-1234", "label": "Open sign-in page"}]
+    press(&mut app, KeyCode::Char('s'));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let screen = loop {
+        let s = settle(&mut app, 100, 30);
+        if s.contains("Password") && s.contains("https://auth.example.test/login?code=ABCD-1234") {
+            break s;
         }
-    })
-    .to_string();
+        assert!(
+            std::time::Instant::now() < until,
+            "plugin settings form never loaded: {s}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert!(
+        screen.contains("ABCD-1234"),
+        "copyable code missing: {screen}"
+    );
 
-    let mut page = chilpa_plugins::Model::new(chilpa_plugins::read(&init_doc).unwrap());
-    page.set_arm(std::time::Duration::ZERO);
-    app.plugins = Some(page);
-    press(&mut app, KeyCode::Char('s')); // Opens Settings -> Integration locally without sending OpenSettings
-    app.plugins.as_mut().unwrap().update(chilpa_plugins::read(&form_doc).unwrap());
-    press(&mut app, KeyCode::Tab); // Switch from Integration tab to Account tab
-
-    let screen = settle(&mut app, 100, 30);
-    assert!(screen.contains("https://auth.example.test/login?code=ABCD-1234"), "{screen}");
-    assert!(screen.contains("ABCD-1234"), "{screen}");
-
-    // Type secret into Password field and verify masked dots + reader never sees plaintext
-    press(&mut app, KeyCode::Down);
-    type_in(&mut app, "fixture-pass");
-    let after = settle(&mut app, 100, 30);
-    assert!(!after.contains("fixture-pass"), "secret leaked onto screen: {after}");
-    assert!(after.contains("••••••••••••"), "secret dots missing: {after}");
-    let detail = app.plugins.as_ref().unwrap().reader_detail().unwrap_or_default();
-    assert!(!detail.contains("fixture-pass") && detail.contains("secret"), "{detail}");
-
-    // Local link opens via open_url hook
-    while !app.plugins.as_ref().unwrap().reader_detail().is_some_and(|d| d.contains("https://auth.example.test")) {
+    // Activating sign-in link locally calls open_url hook instead of spawning a desktop browser
+    while !app
+        .plugins
+        .as_ref()
+        .unwrap()
+        .reader_detail()
+        .is_some_and(|d| d.contains("https://auth.example.test"))
+    {
         press(&mut app, KeyCode::Down);
     }
     press(&mut app, KeyCode::Enter);
-    assert_eq!(opened.lock().unwrap().as_slice(), ["https://auth.example.test/login?code=ABCD-1234"]);
+    assert_eq!(
+        opened.lock().unwrap().as_slice(),
+        ["https://auth.example.test/login?code=ABCD-1234"]
+    );
 
-    // Destructive action prompts before submitting, then n cancels and leaves settings open
-    press(&mut app, KeyCode::Down); // Sign out
-    press(&mut app, KeyCode::Enter);
-    let ask = settle(&mut app, 100, 30);
-    assert!(ask.contains("Sign out") && ask.contains("account-related"), "{ask}");
-    press(&mut app, KeyCode::Char('n'));
-    assert!(app.plugins.as_ref().unwrap().in_settings());
-
-    // SSH blocks browser launch while keeping URL visible
+    // Re-open under SSH: no local browser launch, URL and code shown cleanly
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
     std::env::set_var("SSH_CONNECTION", "127.0.0.1 12345 127.0.0.1 22");
-    app.plugins.as_mut().unwrap().set_ssh(true);
+    open(&mut app);
+    press(&mut app, KeyCode::Char('s'));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let s = settle(&mut app, 100, 30);
+        if s.contains("Password") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "settings failed over SSH: {s}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
     opened.lock().unwrap().clear();
-    press(&mut app, KeyCode::Up); // Sign in link
+    while !app
+        .plugins
+        .as_ref()
+        .unwrap()
+        .reader_detail()
+        .is_some_and(|d| d.contains("https://auth.example.test"))
+    {
+        press(&mut app, KeyCode::Down);
+    }
     press(&mut app, KeyCode::Enter);
-    let ssh_screen = settle(&mut app, 100, 30);
-    assert!(opened.lock().unwrap().is_empty(), "SSH must not launch local browser");
-    assert!(ssh_screen.contains("SSH session"), "{ssh_screen}");
+    assert!(
+        opened.lock().unwrap().is_empty(),
+        "SSH session must never launch local browser"
+    );
+
+    // Navigate back up to Password field and type a secret; verify dots only and zero screen reader leak
+    press(&mut app, KeyCode::Home);
+    press(&mut app, KeyCode::Down); // Password
+    type_in(&mut app, "fixture-pass");
+    let after = settle(&mut app, 100, 30);
+    assert!(
+        !after.contains("fixture-pass"),
+        "secret leaked onto screen: {after}"
+    );
+    assert!(after.contains("••••"), "secret dots missing: {after}");
+    let detail = app
+        .plugins
+        .as_ref()
+        .unwrap()
+        .reader_detail()
+        .unwrap_or_default();
+    assert!(
+        !detail.contains("fixture-pass") && detail.contains("secret"),
+        "unexpected reader detail: {detail}"
+    );
     std::env::remove_var("SSH_CONNECTION");
 }

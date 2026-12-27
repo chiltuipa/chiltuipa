@@ -6,7 +6,8 @@
 //! when the form closes, switches revision/scope, or submits.
 
 use crate::read::{
-    clean, valid_web_url, DestructiveEffect, FormAction, FormControl, FormDoc, FormField, FormLink, Item, MAX_URL,
+    file_url_of, valid_web_url, DestructiveEffect, FormAction, FormControl, FormDoc, FormField,
+    FormLink, Item, MAX_PATH_VALUE,
 };
 use crate::secret::Secret;
 use serde_json::{json, Value};
@@ -43,18 +44,53 @@ pub enum FormTarget {
 /// Rendered line of the plugin settings view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FormLine {
-    Tabs { account: bool, has_integration: bool },
-    Status { label: String, text: String },
+    Tabs {
+        account: bool,
+        has_integration: bool,
+    },
+    Status {
+        label: String,
+        text: String,
+    },
     Note(String),
-    Text { selected: bool, label: String, value: String, required: bool },
-    Secret { selected: bool, label: String, dots: usize, required: bool },
-    Toggle { selected: bool, label: String, on: bool },
-    Select { selected: bool, label: String, choice: String },
-    Copy { selected: bool, label: String, value: String },
-    Link { selected: bool, label: String },
+    Text {
+        selected: bool,
+        label: String,
+        value: String,
+        required: bool,
+    },
+    Secret {
+        selected: bool,
+        label: String,
+        dots: usize,
+        required: bool,
+    },
+    Toggle {
+        selected: bool,
+        label: String,
+        on: bool,
+    },
+    Select {
+        selected: bool,
+        label: String,
+        choice: String,
+    },
+    Copy {
+        selected: bool,
+        label: String,
+        value: String,
+    },
+    Link {
+        selected: bool,
+        label: String,
+    },
     /// Raw URL on its own line (no borders or truncation) so SSH users can copy it cleanly.
     Url(String),
-    Button { selected: bool, label: String, destructive: bool },
+    Button {
+        selected: bool,
+        label: String,
+        destructive: bool,
+    },
 }
 
 /// Outcome of handling an input key inside `FormState`.
@@ -62,15 +98,25 @@ pub enum FormLine {
 pub enum FormOutcome {
     Nothing,
     Close,
-    Submit { action: String, fields: Vec<String>, revision: Value },
-    ConfirmDestructive { action: FormAction, revision: Value },
+    Submit {
+        action: String,
+        fields: Vec<String>,
+        revision: Value,
+    },
+    ConfirmDestructive {
+        action: FormAction,
+        revision: Value,
+    },
     OpenLink(FormLink),
     CopyText(String),
     SetDownloadAccess(String),
     OpenExportPrompt,
     AskGrantNetwork,
     RestartPlugin,
-    Integration { field: &'static str, enabled: bool },
+    Integration {
+        field: &'static str,
+        enabled: bool,
+    },
     LibraryVisibility(bool),
     SidebarPosition(usize),
     Tint(bool),
@@ -124,7 +170,13 @@ impl FormState {
     }
 
     /// Updates form state from a fresh snapshot. Returns true if a sign-in wait settled.
-    pub fn update(&mut self, doc: Option<FormDoc>, loading: bool, wait: Option<(u64, bool)>, settled: Option<u64>) -> bool {
+    pub fn update(
+        &mut self,
+        doc: Option<FormDoc>,
+        loading: bool,
+        wait: Option<(u64, bool)>,
+        settled: Option<u64>,
+    ) -> bool {
         self.loading = loading;
         self.wait_every_ms = wait.map(|(ms, _)| ms);
         self.wait_over = wait.is_some_and(|(_, over)| over);
@@ -154,7 +206,9 @@ impl FormState {
             self.doc = new_doc;
             for field in &self.doc.fields {
                 if let FormControl::Secret { max_length } = field.control {
-                    self.secrets.entry(field.key.clone()).or_insert_with(|| Secret::with_max(max_length));
+                    self.secrets
+                        .entry(field.key.clone())
+                        .or_insert_with(|| Secret::with_max(max_length));
                 }
             }
         }
@@ -276,17 +330,21 @@ impl FormState {
         match &field.control {
             FormControl::Secret { max_length } => {
                 let cap = *max_length;
-                self.secrets.entry(key).or_insert_with(|| Secret::with_max(cap)).push(c)
+                self.secrets
+                    .entry(key)
+                    .or_insert_with(|| Secret::with_max(cap))
+                    .push(c)
             }
             FormControl::Text { .. } | FormControl::Path { .. } => {
                 let limit = match field.control {
                     FormControl::Text { max_length } => max_length,
-                    _ => MAX_URL,
+                    _ => MAX_PATH_VALUE,
                 };
                 let mut cur = self.string_val(&key);
                 if cur.len() + c.len_utf8() <= limit {
                     cur.push(c);
-                    self.values.insert(key, Value::String(clean(&cur, limit)));
+                    self.values
+                        .insert(key, Value::String(crate::read::clean_bytes(&cur, limit)));
                     true
                 } else {
                     false
@@ -352,8 +410,12 @@ impl FormState {
                     }
                     FormControl::Select { choices } if !choices.is_empty() => {
                         let cur = self.values.get(&field.key);
-                        let pos = choices.iter().position(|c| Some(&c.value) == cur).unwrap_or(0);
-                        let next = (pos as isize + step).rem_euclid(choices.len() as isize) as usize;
+                        let pos = choices
+                            .iter()
+                            .position(|c| Some(&c.value) == cur)
+                            .unwrap_or(0);
+                        let next =
+                            (pos as isize + step).rem_euclid(choices.len() as isize) as usize;
                         self.values.insert(field.key, choices[next].value.clone());
                         FormOutcome::Nothing
                     }
@@ -361,15 +423,27 @@ impl FormState {
                     _ => FormOutcome::Nothing,
                 }
             }
-            FormTarget::Link(i) => self.doc.links.get(i).cloned().map_or(FormOutcome::Nothing, FormOutcome::OpenLink),
+            FormTarget::Link(i) => self
+                .doc
+                .links
+                .get(i)
+                .cloned()
+                .map_or(FormOutcome::Nothing, FormOutcome::OpenLink),
             FormTarget::Action(i) => {
                 let Some(action) = self.doc.actions.get(i).cloned() else {
                     return FormOutcome::Nothing;
                 };
                 if action.destructive.is_some() {
-                    FormOutcome::ConfirmDestructive { action, revision: self.doc.revision.clone() }
+                    FormOutcome::ConfirmDestructive {
+                        action,
+                        revision: self.doc.revision.clone(),
+                    }
                 } else {
-                    FormOutcome::Submit { action: action.key, fields: action.fields, revision: self.doc.revision.clone() }
+                    FormOutcome::Submit {
+                        action: action.key,
+                        fields: action.fields,
+                        revision: self.doc.revision.clone(),
+                    }
                 }
             }
             FormTarget::ExportFolder => FormOutcome::OpenExportPrompt,
@@ -385,33 +459,55 @@ impl FormState {
             FormTarget::GrantNetwork => FormOutcome::AskGrantNetwork,
             FormTarget::RestartPlugin => FormOutcome::RestartPlugin,
             FormTarget::SidebarMove(delta) => {
-                let Some(item) = item else { return FormOutcome::Nothing };
-                let Some(pos) = item.sidebar_position else { return FormOutcome::Nothing };
-                let next = (pos as isize + delta).clamp(0, item.sidebar_count.saturating_sub(1) as isize) as usize;
-                if next != pos { FormOutcome::SidebarPosition(next) } else { FormOutcome::Nothing }
+                let Some(item) = item else {
+                    return FormOutcome::Nothing;
+                };
+                let Some(pos) = item.sidebar_position else {
+                    return FormOutcome::Nothing;
+                };
+                let next = (pos as isize + delta)
+                    .clamp(0, item.sidebar_count.saturating_sub(1) as isize)
+                    as usize;
+                if next != pos {
+                    FormOutcome::SidebarPosition(next)
+                } else {
+                    FormOutcome::Nothing
+                }
             }
             FormTarget::Tint => item.map_or(FormOutcome::Nothing, |i| FormOutcome::Tint(!i.tint)),
-            FormTarget::IntegrateAlbums => item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
-                field: "integrate_albums",
-                enabled: !i.integration.integrate_albums,
+            FormTarget::IntegrateAlbums => {
+                item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
+                    field: "integrate_albums",
+                    enabled: !i.integration.integrate_albums,
+                })
+            }
+            FormTarget::IntegrateTracks => {
+                item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
+                    field: "integrate_tracks",
+                    enabled: !i.integration.integrate_tracks,
+                })
+            }
+            FormTarget::IntegrateHome => {
+                item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
+                    field: "integrate_home",
+                    enabled: !i.integration.integrate_home,
+                })
+            }
+            FormTarget::GenresMusicBrainz => {
+                item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
+                    field: "genres_from_musicbrainz",
+                    enabled: !i.integration.genres_from_musicbrainz,
+                })
+            }
+            FormTarget::ComposersMusicBrainz => {
+                item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
+                    field: "composers_from_musicbrainz",
+                    enabled: !i.integration.composers_from_musicbrainz,
+                })
+            }
+            FormTarget::LibraryVisibility => item.map_or(FormOutcome::Nothing, |i| {
+                FormOutcome::LibraryVisibility(!i.library_visible)
             }),
-            FormTarget::IntegrateTracks => item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
-                field: "integrate_tracks",
-                enabled: !i.integration.integrate_tracks,
-            }),
-            FormTarget::IntegrateHome => item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
-                field: "integrate_home",
-                enabled: !i.integration.integrate_home,
-            }),
-            FormTarget::GenresMusicBrainz => item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
-                field: "genres_from_musicbrainz",
-                enabled: !i.integration.genres_from_musicbrainz,
-            }),
-            FormTarget::ComposersMusicBrainz => item.map_or(FormOutcome::Nothing, |i| FormOutcome::Integration {
-                field: "composers_from_musicbrainz",
-                enabled: !i.integration.composers_from_musicbrainz,
-            }),
-            FormTarget::LibraryVisibility => item.map_or(FormOutcome::Nothing, |i| FormOutcome::LibraryVisibility(!i.library_visible)),
         }
     }
 
@@ -426,7 +522,10 @@ impl FormState {
         let mut payload = serde_json::Map::new();
         for key in fields {
             let field_def = self.doc.fields.iter().find(|d| d.key == *key);
-            if matches!(field_def.map(|d| &d.control), Some(FormControl::Secret { .. })) {
+            if matches!(
+                field_def.map(|d| &d.control),
+                Some(FormControl::Secret { .. })
+            ) {
                 if let Some(secret) = self.secrets.get(key) {
                     payload.insert(key.clone(), Value::String(secret.as_str().to_string()));
                 }
@@ -434,11 +533,22 @@ impl FormState {
                 let converted = match (field_def.map(|d| &d.control), val) {
                     (Some(FormControl::Number { integer, .. }), Value::String(s)) => {
                         if *integer {
-                            s.trim().parse::<i64>().map(Value::from).unwrap_or_else(|_| val.clone())
+                            s.trim()
+                                .parse::<i64>()
+                                .map(Value::from)
+                                .unwrap_or_else(|_| val.clone())
                         } else {
-                            s.trim().parse::<f64>().ok().and_then(serde_json::Number::from_f64).map(Value::Number).unwrap_or_else(|| val.clone())
+                            s.trim()
+                                .parse::<f64>()
+                                .ok()
+                                .and_then(serde_json::Number::from_f64)
+                                .map(Value::Number)
+                                .unwrap_or_else(|| val.clone())
                         }
                     }
+                    (Some(FormControl::Path { .. }), Value::String(s)) => file_url_of(s)
+                        .map(Value::String)
+                        .unwrap_or_else(|| Value::String(String::new())),
                     _ => val.clone(),
                 };
                 payload.insert(key.clone(), converted);
@@ -472,7 +582,10 @@ impl FormState {
     }
 
     fn bool_val(&self, key: &str) -> bool {
-        self.values.get(key).and_then(Value::as_bool).unwrap_or(false)
+        self.values
+            .get(key)
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
     }
 
     fn select_label(&self, field: &FormField) -> String {
@@ -489,7 +602,12 @@ impl FormState {
     }
 
     /// Builds lines for rendering and returns `(lines, cursor_line_index)`.
-    pub fn lines(&self, item: Option<&Item>, has_error: bool, is_ssh: bool) -> (Vec<FormLine>, Option<usize>) {
+    pub fn lines(
+        &self,
+        item: Option<&Item>,
+        has_error: bool,
+        is_ssh: bool,
+    ) -> (Vec<FormLine>, Option<usize>) {
         let mut lines = Vec::new();
         let has_integration = item.is_some_and(|i| i.integration_available);
         if has_integration {
@@ -503,9 +621,13 @@ impl FormState {
         let mut cursor_at = None;
 
         if self.tab == SettingsTab::Integration {
-            let Some(item) = item else { return (lines, None) };
+            let Some(item) = item else {
+                return (lines, None);
+            };
             for (idx, target) in targets.iter().enumerate() {
-                let selected = Some(target) == selected_target && !targets.is_empty() && idx == self.focus.min(targets.len() - 1);
+                let selected = Some(target) == selected_target
+                    && !targets.is_empty()
+                    && idx == self.focus.min(targets.len() - 1);
                 if selected {
                     cursor_at = Some(lines.len());
                 }
@@ -547,12 +669,16 @@ impl FormState {
                     }),
                     FormTarget::GenresMusicBrainz => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t("Fill missing genres from MusicBrainz (sends barcodes)"),
+                        label: chilpa_i18n::t(
+                            "Fill missing genres from MusicBrainz (sends barcodes)",
+                        ),
                         on: item.integration.genres_from_musicbrainz,
                     }),
                     FormTarget::ComposersMusicBrainz => lines.push(FormLine::Toggle {
                         selected,
-                        label: chilpa_i18n::t("Fill missing composers from MusicBrainz (sends ISRCs)"),
+                        label: chilpa_i18n::t(
+                            "Fill missing composers from MusicBrainz (sends ISRCs)",
+                        ),
                         on: item.integration.composers_from_musicbrainz,
                     }),
                     FormTarget::LibraryVisibility => lines.push(FormLine::Toggle {
@@ -579,7 +705,10 @@ impl FormState {
                 });
             }
         }
-        if !self.doc.status.label.is_empty() || !self.doc.status.description.is_empty() || self.loading {
+        if !self.doc.status.label.is_empty()
+            || !self.doc.status.description.is_empty()
+            || self.loading
+        {
             let label = if self.loading {
                 chilpa_i18n::t("Loading…")
             } else {
@@ -588,7 +717,11 @@ impl FormState {
             let mut text = self.doc.status.description.clone();
             if let Some((done, total)) = self.doc.progress {
                 let prog = format!("({done}/{total})");
-                text = if text.is_empty() { prog } else { format!("{text} {prog}") };
+                text = if text.is_empty() {
+                    prog
+                } else {
+                    format!("{text} {prog}")
+                };
             }
             lines.push(FormLine::Status { label, text });
         }
@@ -599,7 +732,9 @@ impl FormState {
             lines.push(FormLine::Note(c.clone()));
         }
         if !self.doc.unsupported.is_empty() {
-            lines.push(FormLine::Note(chilpa_i18n::t("Some controls in this plugin cannot be shown in the terminal.")));
+            lines.push(FormLine::Note(chilpa_i18n::t(
+                "Some controls in this plugin cannot be shown in the terminal.",
+            )));
         }
 
         for (idx, target) in targets.iter().enumerate() {
@@ -611,7 +746,9 @@ impl FormState {
                 FormTarget::Field(fi) => {
                     let field = &self.doc.fields[*fi];
                     match &field.control {
-                        FormControl::Text { .. } | FormControl::Number { .. } | FormControl::Path { .. } => {
+                        FormControl::Text { .. }
+                        | FormControl::Number { .. }
+                        | FormControl::Path { .. } => {
                             lines.push(FormLine::Text {
                                 selected,
                                 label: field.label.clone(),
@@ -656,12 +793,18 @@ impl FormState {
                 }
                 FormTarget::Link(li) => {
                     let link = &self.doc.links[*li];
-                    let label = if link.label.is_empty() { chilpa_i18n::t("Open sign-in page") } else { link.label.clone() };
+                    let label = if link.label.is_empty() {
+                        chilpa_i18n::t("Open sign-in page")
+                    } else {
+                        link.label.clone()
+                    };
                     lines.push(FormLine::Link { selected, label });
                     if valid_web_url(&link.url) {
                         lines.push(FormLine::Url(link.url.clone()));
                         if is_ssh {
-                            lines.push(FormLine::Note(chilpa_i18n::t("SSH session: copy the address above to open it in your browser.")));
+                            lines.push(FormLine::Note(chilpa_i18n::t(
+                                "SSH session: copy the address above to open it in your browser.",
+                            )));
                         }
                     }
                 }
@@ -675,7 +818,11 @@ impl FormState {
                 }
                 FormTarget::ExportFolder => {
                     let folder = item.map_or("", |i| i.export_folder.as_str());
-                    let shown = if folder.is_empty() { chilpa_i18n::t("No download folder selected") } else { folder.to_string() };
+                    let shown = if folder.is_empty() {
+                        chilpa_i18n::t("No download folder selected")
+                    } else {
+                        folder.to_string()
+                    };
                     lines.push(FormLine::Button {
                         selected,
                         label: format!("{}: {shown}", chilpa_i18n::t("Download folder")),
@@ -720,9 +867,14 @@ impl FormState {
                 match &field.control {
                     FormControl::Secret { .. } => {
                         let count = self.secrets.get(&field.key).map_or(0, Secret::char_len);
-                        Some(chilpa_i18n::t_args("{}, secret, {} characters", &[&field.label, &count.to_string()]))
+                        Some(chilpa_i18n::t_args(
+                            "{}, secret, {} characters",
+                            &[&field.label, &count.to_string()],
+                        ))
                     }
-                    FormControl::Copy => Some(format!("{}: {}", field.label, self.string_val(&field.key))),
+                    FormControl::Copy => {
+                        Some(format!("{}: {}", field.label, self.string_val(&field.key)))
+                    }
                     _ if !field.description.is_empty() => Some(field.description.clone()),
                     _ => None,
                 }
@@ -731,6 +883,11 @@ impl FormState {
             _ => None,
         }
     }
+}
+
+/// Whether this effect needs a second yes, as Chilpa's form contract requires.
+pub fn needs_second_confirmation(effect: DestructiveEffect) -> bool {
+    !matches!(effect, DestructiveEffect::Settings)
 }
 
 /// Chilpa's destructive action confirmation message.

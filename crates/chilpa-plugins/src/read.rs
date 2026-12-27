@@ -15,6 +15,12 @@ pub const MAX_TEXT: usize = 400;
 pub const MAX_URL: usize = 2048;
 pub const MAX_REPOSITORIES: usize = 128;
 pub const MAX_FORM_ITEMS: usize = 128;
+/// Chilpa's form check: text and secret values are at most 64 KiB.
+pub const MAX_VALUE_BYTES: usize = 64 * 1024;
+/// Chilpa's path control accepts a `file://` URL of at most 8192 bytes.
+pub const MAX_PATH_VALUE: usize = 8192;
+/// Secret buffers stay on the existing 4096-byte cap.
+pub const MAX_SECRET_BYTES: usize = 4096;
 
 /// Why a document could not be read.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,7 +31,28 @@ pub enum Error {
 
 /// A text from the document: no control or format characters (bidirectional overrides, zero-width marks), at most `max` characters.
 pub fn clean(text: &str, max: usize) -> String {
-    text.chars().filter(|c| !c.is_control() && !format(*c)).take(max).collect()
+    text.chars()
+        .filter(|c| !c.is_control() && !format(*c))
+        .take(max)
+        .collect()
+}
+
+/// Like [`clean`], then cut so the UTF-8 length is at most `max_bytes`.
+pub fn clean_bytes(text: &str, max_bytes: usize) -> String {
+    let cleaned = clean(text, max_bytes);
+    if cleaned.len() <= max_bytes {
+        return cleaned;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned[..end].to_string()
+}
+
+fn cap_length(raw: Option<u64>, default: usize, cap: usize) -> usize {
+    let n = raw.map(|n| n as usize).unwrap_or(default);
+    n.clamp(1, cap)
 }
 
 /// Characters that draw nothing or change how text reads: soft hyphen, Arabic number signs, bidirectional controls and line separators, zero-width and joiner marks, invisible operators, Hangul and half-width fillers, byte order mark, interlinear marks, tag characters. A fixed list of the format (Cf) characters, plus the fillers that look empty.
@@ -67,7 +94,10 @@ pub(crate) fn text(v: &Value, max: usize) -> String {
 /// Checks whether a URL is a clean HTTP(S) address without embedded credentials.
 pub fn valid_web_url(raw: &str) -> bool {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_URL || trimmed.chars().any(|c| c.is_control() || format(c)) {
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_URL
+        || trimmed.chars().any(|c| c.is_control() || format(c))
+    {
         return false;
     }
     let Some((scheme, rest)) = trimmed.split_once("://") else {
@@ -202,13 +232,25 @@ pub struct FormChoice {
 /// Supported form controls from `chilpa-plugin`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormControl {
-    Text { max_length: usize },
-    Secret { max_length: usize },
+    Text {
+        max_length: usize,
+    },
+    Secret {
+        max_length: usize,
+    },
     Toggle,
-    Path { directory: bool },
+    Path {
+        directory: bool,
+    },
     Copy,
-    Number { integer: bool, min: Option<f64>, max: Option<f64> },
-    Select { choices: Vec<FormChoice> },
+    Number {
+        integer: bool,
+        min: Option<f64>,
+        max: Option<f64>,
+    },
+    Select {
+        choices: Vec<FormChoice>,
+    },
 }
 
 /// One field in a plugin settings form.
@@ -345,6 +387,10 @@ pub struct Snapshot {
     pub items: Vec<Item>,
     pub native_catalog: Vec<CatalogOffer>,
     pub compatible_catalog: Vec<CatalogOffer>,
+    /// Chilpa's compatible-catalog tab in this document: `uninspected`, `valid`, or `incompatible`.
+    pub catalog_tab: String,
+    /// Chilpa's catalog search text in this document, lowercased as Chilpa stores it.
+    pub catalog_query: String,
     pub installed_catalog: Vec<CatalogOffer>,
     pub approval: Option<Approval>,
     pub proposal: Option<Proposal>,
@@ -375,6 +421,8 @@ impl Default for Snapshot {
             items: Vec::new(),
             native_catalog: Vec::new(),
             compatible_catalog: Vec::new(),
+            catalog_tab: String::new(),
+            catalog_query: String::new(),
             installed_catalog: Vec::new(),
             approval: None,
             proposal: None,
@@ -419,7 +467,10 @@ pub(crate) fn words(v: &Value) -> (Vec<String>, bool) {
         })
         .collect();
     if all.len() > MAX_PERMISSIONS {
-        out.push(chilpa_i18n::t_args("(+{} more not shown)", &[&(all.len() - MAX_PERMISSIONS).to_string()]));
+        out.push(chilpa_i18n::t_args(
+            "(+{} more not shown)",
+            &[&(all.len() - MAX_PERMISSIONS).to_string()],
+        ));
     }
     (out, whole)
 }
@@ -452,14 +503,16 @@ fn read_offer(row: &Value, compatible: bool) -> Option<CatalogOffer> {
     })
 }
 
-fn read_form(v: &Value) -> Option<FormDoc> {
-    if !v.is_object() {
-        return None;
-    }
-    let fields: Vec<FormField> = v["form"]["fields"]
-        .as_array()
-        .into_iter()
-        .flatten()
+fn secret_keys_of(fields: &[Value]) -> Vec<String> {
+    fields
+        .iter()
+        .filter(|f| f["control"]["type"].as_str() == Some("secret"))
+        .map(|f| text(&f["key"], 256))
+        .collect()
+}
+
+fn read_form_fields(raw: &[Value]) -> Vec<FormField> {
+    raw.iter()
         .take(MAX_FORM_ITEMS)
         .filter_map(|f| {
             let key = text(&f["key"], 256);
@@ -468,10 +521,16 @@ fn read_form(v: &Value) -> Option<FormDoc> {
             }
             let ctrl = &f["control"];
             let control = match ctrl["type"].as_str()? {
-                "text" => FormControl::Text { max_length: ctrl["max_length"].as_u64().unwrap_or(512) as usize },
-                "secret" => FormControl::Secret { max_length: ctrl["max_length"].as_u64().unwrap_or(512) as usize },
+                "text" => FormControl::Text {
+                    max_length: cap_length(ctrl["max_length"].as_u64(), 512, MAX_VALUE_BYTES),
+                },
+                "secret" => FormControl::Secret {
+                    max_length: cap_length(ctrl["max_length"].as_u64(), 512, MAX_SECRET_BYTES),
+                },
                 "toggle" => FormControl::Toggle,
-                "path" => FormControl::Path { directory: ctrl["directory"].as_bool().unwrap_or(false) },
+                "path" => FormControl::Path {
+                    directory: ctrl["directory"].as_bool().unwrap_or(false),
+                },
                 "copy" => FormControl::Copy,
                 "number" => FormControl::Number {
                     integer: ctrl["integer"].as_bool().unwrap_or(false),
@@ -484,7 +543,10 @@ fn read_form(v: &Value) -> Option<FormDoc> {
                         .into_iter()
                         .flatten()
                         .take(MAX_FORM_ITEMS)
-                        .map(|c| FormChoice { label: text(&c["label"], 120), value: c["value"].clone() })
+                        .map(|c| FormChoice {
+                            label: text(&c["label"], 120),
+                            value: c["value"].clone(),
+                        })
                         .collect();
                     FormControl::Select { choices }
                 }
@@ -498,19 +560,67 @@ fn read_form(v: &Value) -> Option<FormDoc> {
                 control,
             })
         })
-        .collect();
-    let secret_keys: Vec<String> = fields
-        .iter()
-        .filter(|f| matches!(f.control, FormControl::Secret { .. }))
-        .map(|f| f.key.clone())
-        .collect();
+        .collect()
+}
+
+fn value_limit(field: &FormField) -> usize {
+    match field.control {
+        FormControl::Path { .. } => MAX_PATH_VALUE,
+        FormControl::Text { max_length } | FormControl::Secret { max_length } => max_length,
+        _ => MAX_VALUE_BYTES,
+    }
+}
+
+fn read_form_values(
+    raw: &Value,
+    fields: &[FormField],
+    secret_keys: &[String],
+) -> BTreeMap<String, Value> {
+    let mut values = BTreeMap::new();
+    let Some(map) = raw.as_object() else {
+        return values;
+    };
+    for (k, val) in map {
+        let k = clean(k, 256);
+        if secret_keys.iter().any(|s| s == &k) {
+            continue;
+        }
+        let Some(field) = fields.iter().find(|f| f.key == k) else {
+            continue;
+        };
+        if matches!(field.control, FormControl::Secret { .. }) {
+            continue;
+        }
+        let cleaned = match val {
+            Value::String(s) => Value::String(clean_bytes(s, value_limit(field))),
+            other => other.clone(),
+        };
+        values.insert(k, cleaned);
+    }
+    values
+}
+
+fn read_form(v: &Value) -> Option<FormDoc> {
+    if !v.is_object() {
+        return None;
+    }
+    let raw_fields: Vec<Value> = v["form"]["fields"].as_array().cloned().unwrap_or_default();
+    let secret_keys = secret_keys_of(&raw_fields);
+    let fields = read_form_fields(&raw_fields);
     let actions = v["form"]["actions"]
         .as_array()
         .into_iter()
         .flatten()
         .take(MAX_FORM_ITEMS)
         .filter_map(|a| {
-            let key = text(if a["key"].is_string() { &a["key"] } else { &a["id"] }, 256);
+            let key = text(
+                if a["key"].is_string() {
+                    &a["key"]
+                } else {
+                    &a["id"]
+                },
+                256,
+            );
             if key.is_empty() {
                 return None;
             }
@@ -521,25 +631,29 @@ fn read_form(v: &Value) -> Option<FormDoc> {
                 Some("cache") => Some(DestructiveEffect::Cache),
                 _ => None,
             };
-            let fields = a["fields"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).map(|k| clean(k, 256)).collect();
-            Some(FormAction { key, label: text(&a["label"], 120), fields, destructive })
+            let fields = a["fields"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|k| k.as_str())
+                .map(|k| clean(k, 256))
+                .collect();
+            Some(FormAction {
+                key,
+                label: text(&a["label"], 120),
+                fields,
+                destructive,
+            })
         })
         .collect();
-    let unsupported = v["form"]["unsupported"].as_array().into_iter().flatten().take(32).map(|u| text(u, 200)).collect();
-    let mut values = BTreeMap::new();
-    if let Some(map) = v["values"].as_object() {
-        for (k, val) in map {
-            let k = clean(k, 256);
-            if secret_keys.contains(&k) {
-                continue;
-            }
-            let cleaned = match val {
-                Value::String(s) => Value::String(clean(s, MAX_URL)),
-                other => other.clone(),
-            };
-            values.insert(k, cleaned);
-        }
-    }
+    let unsupported = v["form"]["unsupported"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(32)
+        .map(|u| text(u, 200))
+        .collect();
+    let values = read_form_values(&v["values"], &fields, &secret_keys);
     let links = v["links"]
         .as_array()
         .into_iter()
@@ -560,7 +674,10 @@ fn read_form(v: &Value) -> Option<FormDoc> {
                         until,
                         action,
                         field,
-                        user_agent: cap["user_agent"].as_str().map(|s| clean(s, 512)).filter(|s| !s.is_empty()),
+                        user_agent: cap["user_agent"]
+                            .as_str()
+                            .map(|s| clean(s, 512))
+                            .filter(|s| !s.is_empty()),
                     })
                 } else {
                     None
@@ -584,7 +701,10 @@ fn read_form(v: &Value) -> Option<FormDoc> {
                 .into_iter()
                 .flatten()
                 .take(8)
-                .map(|s| WizardStep { label: text(&s["label"], 80), state: text(&s["state"], 32) })
+                .map(|s| WizardStep {
+                    label: text(&s["label"], 80),
+                    state: text(&s["state"], 32),
+                })
                 .collect(),
             step: w["step"].as_u64().unwrap_or(0),
             eyebrow: text(&w["eyebrow"], 120),
@@ -600,8 +720,22 @@ fn read_form(v: &Value) -> Option<FormDoc> {
         let done = p.get("done").and_then(Value::as_u64).unwrap_or(0);
         (total > 0).then_some((done, total))
     });
-    let notices = v["notices"].as_array().into_iter().flatten().take(32).map(|n| text(n, MAX_TEXT)).filter(|s| !s.is_empty()).collect();
-    let content = v["content"].as_array().into_iter().flatten().take(32).map(|c| text(&c["text"], MAX_TEXT)).filter(|s| !s.is_empty()).collect();
+    let notices = v["notices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(32)
+        .map(|n| text(n, MAX_TEXT))
+        .filter(|s| !s.is_empty())
+        .collect();
+    let content = v["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(32)
+        .map(|c| text(&c["text"], MAX_TEXT))
+        .filter(|s| !s.is_empty())
+        .collect();
     Some(FormDoc {
         revision: v["revision"].clone(),
         page: text(&v["page"], 200),
@@ -657,10 +791,20 @@ pub fn read(json: &str) -> Result<Snapshot, Error> {
                     integrate_albums: integ["integrate_albums"].as_bool().unwrap_or(false),
                     integrate_tracks: integ["integrate_tracks"].as_bool().unwrap_or(false),
                     integrate_home: integ["integrate_home"].as_bool().unwrap_or(false),
-                    genres_from_musicbrainz: integ["genres_from_musicbrainz"].as_bool().unwrap_or(false),
-                    composers_from_musicbrainz: integ["composers_from_musicbrainz"].as_bool().unwrap_or(false),
+                    genres_from_musicbrainz: integ["genres_from_musicbrainz"]
+                        .as_bool()
+                        .unwrap_or(false),
+                    composers_from_musicbrainz: integ["composers_from_musicbrainz"]
+                        .as_bool()
+                        .unwrap_or(false),
                 },
-                library_kinds: row["library_kinds"].as_array().into_iter().flatten().filter_map(|k| k.as_str()).map(|k| clean(k, 32)).collect(),
+                library_kinds: row["library_kinds"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|k| k.as_str())
+                    .map(|k| clean(k, 32))
+                    .collect(),
                 library_count: row["library_count"].as_u64().unwrap_or(0),
                 library_visible: row["library_visible"].as_bool().unwrap_or(false),
                 sidebar_position: row["sidebar_position"].as_u64().map(|n| n as usize),
@@ -670,9 +814,29 @@ pub fn read(json: &str) -> Result<Snapshot, Error> {
             }
         })
         .collect();
-    let native_catalog = doc["native_catalog"].as_array().into_iter().flatten().take(MAX_CATALOG).filter_map(|r| read_offer(r, false)).collect();
-    let compatible_catalog = doc["catalog"].as_array().into_iter().flatten().take(MAX_CATALOG).filter_map(|r| read_offer(r, true)).collect();
-    let installed_catalog = doc["installed_catalog"].as_array().into_iter().flatten().take(MAX_CATALOG).filter_map(|r| read_offer(r, true)).collect();
+    let native_catalog = doc["native_catalog"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(MAX_CATALOG)
+        .filter_map(|r| read_offer(r, false))
+        .collect();
+    let compatible_catalog = doc["catalog"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(MAX_CATALOG)
+        .filter_map(|r| read_offer(r, true))
+        .collect();
+    let catalog_tab = text(&doc["tab"], 32);
+    let catalog_query = text(&doc["query"], 120);
+    let installed_catalog = doc["installed_catalog"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(MAX_CATALOG)
+        .filter_map(|r| read_offer(r, true))
+        .collect();
     let a = &doc["approval"];
     let approval = a["id"].as_str().map(|id| {
         let (permissions, complete) = words(&a["permissions"]);
@@ -692,8 +856,20 @@ pub fn read(json: &str) -> Result<Snapshot, Error> {
     let p = &doc["proposal"];
     let proposal = p["id"].as_str().map(|id| {
         let (permissions, complete) = words(&p["permissions"]);
-        let domains = p["domains"].as_array().into_iter().flatten().take(64).map(|d| text(d, 200)).collect();
-        let limitations = p["inspection"]["limitations"].as_array().into_iter().flatten().take(32).map(|l| text(l, MAX_TEXT)).collect();
+        let domains = p["domains"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(64)
+            .map(|d| text(d, 200))
+            .collect();
+        let limitations = p["inspection"]["limitations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(32)
+            .map(|l| text(l, MAX_TEXT))
+            .collect();
         Proposal {
             id: clean(id, 120),
             catalog_id: text(&p["catalog_id"], 120),
@@ -744,6 +920,8 @@ pub fn read(json: &str) -> Result<Snapshot, Error> {
         items,
         native_catalog,
         compatible_catalog,
+        catalog_tab,
+        catalog_query,
         installed_catalog,
         approval,
         proposal,
@@ -760,7 +938,13 @@ pub fn read(json: &str) -> Result<Snapshot, Error> {
         settings_id: doc["settings_id"].as_str().map(|s| clean(s, 120)),
         settings_loading_id: doc["settings_loading_id"].as_str().map(|s| clean(s, 120)),
         form: read_form(&doc["form"]),
-        pages: doc["pages"].as_array().into_iter().flatten().take(32).map(|p| text(p, 200)).collect(),
+        pages: doc["pages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(32)
+            .map(|p| text(p, 200))
+            .collect(),
         wait,
         settled,
         busy: doc["busy"].as_bool().unwrap_or(false),
@@ -808,6 +992,38 @@ pub fn read_updates(json: &str) -> Result<UpdatesSnapshot, Error> {
 /// Whether the plugin centre's document about updates says that they are made automatically; anything unreadable is a no.
 pub fn automatic(json: &str) -> bool {
     serde_json::from_str::<Value>(json).is_ok_and(|doc| doc["automatic"] == true)
+}
+
+/// Turns a typed local path into a `file://` URL Chilpa's path control accepts.
+pub fn file_url_of(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with("file://") {
+        return (trimmed.len() <= MAX_PATH_VALUE).then(|| trimmed.to_string());
+    }
+    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
+        let home = std::env::var_os("HOME")?;
+        std::path::PathBuf::from(home).join(rest)
+    } else {
+        std::path::PathBuf::from(trimmed)
+    };
+    let abs = if expanded.is_absolute() {
+        expanded
+    } else {
+        std::env::current_dir().ok()?.join(expanded)
+    };
+    let mut url = String::from("file://");
+    for b in abs.to_string_lossy().as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'_' | b'.' | b'~' => {
+                url.push(*b as char)
+            }
+            _ => url.push_str(&format!("%{b:02X}")),
+        }
+    }
+    (url.len() <= MAX_PATH_VALUE).then_some(url)
 }
 
 /// Adds the package name when Chilpa names `bwrap` or a missing web engine.

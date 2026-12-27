@@ -278,6 +278,8 @@ pub struct App {
     plugins_ahead: Option<Instant>,
     /// Last time a background settings `wait` refresh was sent.
     plugins_wait_poll: Option<Instant>,
+    /// Compatible catalog merged from Chilpa's three tabs, with the search text last asked.
+    plugins_catalog: plugins::CatalogMerge,
     scan_seen: u64,
     /// The folder `:add` is reading, until the scan ends and the bar says so.
     reading: Option<std::path::PathBuf>,
@@ -436,6 +438,7 @@ impl App {
             plugins_updates: None,
             plugins_ahead: None,
             plugins_wait_poll: None,
+            plugins_catalog: plugins::CatalogMerge::default(),
             scan_seen: u64::MAX,
             reading: None,
             opening: Default::default(),

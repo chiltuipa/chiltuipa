@@ -31,7 +31,11 @@ pub fn input(event: KeyEvent) -> Option<Input> {
 
 /// A terminal key mapped according to whether a text input currently has focus.
 pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
-    if event.kind == KeyEventKind::Release || event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+    if event.kind == KeyEventKind::Release
+        || event
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+    {
         return None;
     }
     let press = event.kind == KeyEventKind::Press;
@@ -83,17 +87,56 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
 }
 
 /// Draws the page in `area`: how many plugins, each with on or off, what the one under the cursor asks, and what was said last. Gives back where the list is, for the mouse.
-pub fn draw(frame: &mut Frame, area: Rect, model: &mut Model, looks: &Looks, fit: fn(&str, usize) -> String) -> Rect {
+pub fn draw(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> Rect {
     let width = usize::from(area.width);
-    let notice = fit(&model.notice, width.saturating_sub(1)).trim_end().to_string();
-    let [head, list, said] = Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(u16::from(!notice.is_empty()))]).areas(area);
-    let summary = fit(&model.summary(), width.saturating_sub(1)).trim_end().to_string();
-    let header = fit(&model.header_title(), width.saturating_sub(2)).trim_end().to_string();
-    frame.render_widget(Text::from(vec![Span::styled(format!(" {header} "), looks.accent), Span::styled(format!(" {summary}"), looks.dim)]), head);
+    let notice = fit(&model.notice, width.saturating_sub(1))
+        .trim_end()
+        .to_string();
+    let [head, list, said] = Layout::vertical([
+        Constraint::Length(1),
+        Constraint::Min(1),
+        Constraint::Length(u16::from(!notice.is_empty())),
+    ])
+    .areas(area);
+    let summary = fit(&model.summary(), width.saturating_sub(1))
+        .trim_end()
+        .to_string();
+    let header = fit(&model.header_title(), width.saturating_sub(2))
+        .trim_end()
+        .to_string();
+    frame.render_widget(
+        Text::from(vec![
+            Span::styled(format!(" {header} "), looks.accent),
+            Span::styled(format!(" {summary}"), looks.dim),
+        ]),
+        head,
+    );
     if let Some(question) = model.question(width.saturating_sub(4), usize::from(list.height)) {
-        let mut rows: Vec<Text> = question.head.iter().map(|l| Text::styled(format!(" {}", fit(l, width.saturating_sub(2))), looks.accent)).collect();
-        rows.extend(question.body.iter().map(|l| Text::styled(format!("   {}", fit(l, width.saturating_sub(3))), looks.dim)));
-        rows.push(Text::styled(format!(" {}", fit(&question.foot, width.saturating_sub(2))), looks.accent));
+        let mut rows: Vec<Text> = question
+            .head
+            .iter()
+            .map(|l| {
+                Text::styled(
+                    format!(" {}", fit(l, width.saturating_sub(2))),
+                    looks.accent,
+                )
+            })
+            .collect();
+        rows.extend(
+            question.body.iter().map(|l| {
+                Text::styled(format!("   {}", fit(l, width.saturating_sub(3))), looks.dim)
+            }),
+        );
+        rows.push(Text::styled(
+            format!(" {}", fit(&question.foot, width.saturating_sub(2))),
+            looks.accent,
+        ));
         frame.render_widget(Paragraph::new(rows), list);
         frame.set_cursor_position((list.x + 1, list.y));
         frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
@@ -120,10 +163,19 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &mut Model, looks: &Looks, fit
     list
 }
 
-fn push_line<'a>(rows: &mut Vec<Text<'a>>, line: &Line, width: usize, looks: &Looks, fit: fn(&str, usize) -> String) -> usize {
+fn push_line<'a>(
+    rows: &mut Vec<Text<'a>>,
+    line: &Line,
+    width: usize,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> usize {
     match line {
         Line::Heading(text) => {
-            rows.push(Text::styled(format!("   {}", fit(text, width.saturating_sub(4))), looks.accent));
+            rows.push(Text::styled(
+                format!("   {}", fit(text, width.saturating_sub(4))),
+                looks.accent,
+            ));
             2
         }
         Line::Note(text) => {
@@ -132,14 +184,25 @@ fn push_line<'a>(rows: &mut Vec<Text<'a>>, line: &Line, width: usize, looks: &Lo
             }
             2
         }
-        Line::Row { selected, text, marks } => {
-            let style = if *selected { looks.chosen } else { Style::new() };
+        Line::Row {
+            selected,
+            text,
+            marks,
+        } => {
+            let style = if *selected {
+                looks.chosen
+            } else {
+                Style::new()
+            };
             let marks = fit(marks, 24).trim_end().to_string();
             let room = width.saturating_sub(3 + marks.chars().count() + 4);
             rows.push(Text::from(vec![
                 Span::styled(if *selected { "> " } else { "  " }, style),
                 Span::styled(fit(text, room), style),
-                Span::styled(format!("  [{marks}]"), if *selected { looks.chosen } else { looks.dim }),
+                Span::styled(
+                    format!("  [{marks}]"),
+                    if *selected { looks.chosen } else { looks.dim },
+                ),
             ]));
             2
         }
@@ -147,17 +210,34 @@ fn push_line<'a>(rows: &mut Vec<Text<'a>>, line: &Line, width: usize, looks: &Lo
     }
 }
 
-fn push_form_line<'a>(rows: &mut Vec<Text<'a>>, line: &FormLine, width: usize, looks: &Looks, fit: fn(&str, usize) -> String) -> usize {
+fn push_form_line<'a>(
+    rows: &mut Vec<Text<'a>>,
+    line: &FormLine,
+    width: usize,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> usize {
     match line {
         FormLine::Tabs { account, .. } => {
             let acc = chilpa_i18n::t("Account");
             let int = chilpa_i18n::t("Integration");
-            let text = if *account { format!("[{acc}]   {int}") } else { format!(" {acc}   [{int}]") };
-            rows.push(Text::styled(format!("   {}", fit(&text, width.saturating_sub(4))), looks.accent));
+            let text = if *account {
+                format!("[{acc}]   {int}")
+            } else {
+                format!(" {acc}   [{int}]")
+            };
+            rows.push(Text::styled(
+                format!("   {}", fit(&text, width.saturating_sub(4))),
+                looks.accent,
+            ));
             2
         }
         FormLine::Status { label, text } => {
-            let combined = if text.is_empty() { label.clone() } else { format!("{label}: {text}") };
+            let combined = if text.is_empty() {
+                label.clone()
+            } else {
+                format!("{label}: {text}")
+            };
             for chunk in wrap_plain(&clean(&combined), width.saturating_sub(4).max(8)) {
                 rows.push(Text::styled(format!("   {chunk}"), looks.accent));
             }
@@ -169,42 +249,101 @@ fn push_form_line<'a>(rows: &mut Vec<Text<'a>>, line: &FormLine, width: usize, l
             }
             2
         }
-        FormLine::Text { selected, label, value, required } => {
-            let style = if *selected { looks.chosen } else { Style::new() };
+        FormLine::Text {
+            selected,
+            label,
+            value,
+            required,
+        } => {
+            let style = if *selected {
+                looks.chosen
+            } else {
+                Style::new()
+            };
             let marker = if *required { "*" } else { "" };
-            let label_clean = fit(label, width.saturating_sub(10).max(6)).trim_end().to_string();
-            let prefix = format!("{}{}{marker}: ", if *selected { "> " } else { "  " }, label_clean);
+            let label_clean = fit(label, width.saturating_sub(10).max(6))
+                .trim_end()
+                .to_string();
+            let prefix = format!(
+                "{}{}{marker}: ",
+                if *selected { "> " } else { "  " },
+                label_clean
+            );
             let prefix_w = cols(&prefix);
             let room = width.saturating_sub(prefix_w + 1);
             let shown = tail_fit(&clean(value), room);
             let cursor_x = prefix_w + cols(&shown);
-            rows.push(Text::from(vec![Span::styled(prefix, style), Span::styled(shown, style)]));
+            rows.push(Text::from(vec![
+                Span::styled(prefix, style),
+                Span::styled(shown, style),
+            ]));
             cursor_x
         }
-        FormLine::Secret { selected, label, dots, required } => {
-            let style = if *selected { looks.chosen } else { Style::new() };
+        FormLine::Secret {
+            selected,
+            label,
+            dots,
+            required,
+        } => {
+            let style = if *selected {
+                looks.chosen
+            } else {
+                Style::new()
+            };
             let marker = if *required { "*" } else { "" };
-            let label_clean = fit(label, width.saturating_sub(10).max(6)).trim_end().to_string();
-            let prefix = format!("{}{}{marker}: ", if *selected { "> " } else { "  " }, label_clean);
+            let label_clean = fit(label, width.saturating_sub(10).max(6))
+                .trim_end()
+                .to_string();
+            let prefix = format!(
+                "{}{}{marker}: ",
+                if *selected { "> " } else { "  " },
+                label_clean
+            );
             let prefix_w = cols(&prefix);
             let mask = "•".repeat((*dots).min(24));
             let cursor_x = prefix_w + cols(&mask);
-            rows.push(Text::from(vec![Span::styled(prefix, style), Span::styled(mask, style)]));
+            rows.push(Text::from(vec![
+                Span::styled(prefix, style),
+                Span::styled(mask, style),
+            ]));
             cursor_x
         }
-        FormLine::Toggle { selected, label, on } => {
-            let style = if *selected { looks.chosen } else { Style::new() };
-            let mark = if *on { chilpa_i18n::t("on") } else { chilpa_i18n::t("off") };
+        FormLine::Toggle {
+            selected,
+            label,
+            on,
+        } => {
+            let style = if *selected {
+                looks.chosen
+            } else {
+                Style::new()
+            };
+            let mark = if *on {
+                chilpa_i18n::t("on")
+            } else {
+                chilpa_i18n::t("off")
+            };
             let room = width.saturating_sub(4 + cols(&mark) + 4);
             rows.push(Text::from(vec![
                 Span::styled(if *selected { "> " } else { "  " }, style),
                 Span::styled(fit(label, room), style),
-                Span::styled(format!("  [{mark}]"), if *selected { looks.chosen } else { looks.dim }),
+                Span::styled(
+                    format!("  [{mark}]"),
+                    if *selected { looks.chosen } else { looks.dim },
+                ),
             ]));
             2
         }
-        FormLine::Select { selected, label, choice } => {
-            let style = if *selected { looks.chosen } else { Style::new() };
+        FormLine::Select {
+            selected,
+            label,
+            choice,
+        } => {
+            let style = if *selected {
+                looks.chosen
+            } else {
+                Style::new()
+            };
             let choice_clean = fit(choice, width / 2).trim_end().to_string();
             let room = width.saturating_sub(4 + cols(&choice_clean) + 6);
             rows.push(Text::from(vec![
@@ -214,20 +353,39 @@ fn push_form_line<'a>(rows: &mut Vec<Text<'a>>, line: &FormLine, width: usize, l
             ]));
             2
         }
-        FormLine::Copy { selected, label, value } => {
-            let style = if *selected { looks.chosen } else { Style::new() };
+        FormLine::Copy {
+            selected,
+            label,
+            value,
+        } => {
+            let style = if *selected {
+                looks.chosen
+            } else {
+                Style::new()
+            };
             let copy_tag = chilpa_i18n::t("copy");
             let room = width.saturating_sub(4 + cols(&copy_tag) + 6);
-            let text = if value.is_empty() { label.clone() } else { format!("{label}: {value}") };
+            let text = if value.is_empty() {
+                label.clone()
+            } else {
+                format!("{label}: {value}")
+            };
             rows.push(Text::from(vec![
                 Span::styled(if *selected { "> " } else { "  " }, style),
                 Span::styled(fit(&text, room), style),
-                Span::styled(format!("  [{copy_tag}]"), if *selected { looks.chosen } else { looks.dim }),
+                Span::styled(
+                    format!("  [{copy_tag}]"),
+                    if *selected { looks.chosen } else { looks.dim },
+                ),
             ]));
             2
         }
         FormLine::Link { selected, label } => {
-            let style = if *selected { looks.chosen } else { looks.accent };
+            let style = if *selected {
+                looks.chosen
+            } else {
+                looks.accent
+            };
             let label_clean = fit(label, width.saturating_sub(6)).trim_end().to_string();
             rows.push(Text::from(vec![
                 Span::styled(if *selected { "> " } else { "  " }, style),
@@ -236,12 +394,16 @@ fn push_form_line<'a>(rows: &mut Vec<Text<'a>>, line: &FormLine, width: usize, l
             2
         }
         FormLine::Url(url) => {
-            for chunk in wrap_plain(&clean(url), width.max(1)) {
-                rows.push(Text::raw(chunk));
-            }
+            // One unwrapped line so a copy over SSH does not insert line breaks.
+            let _ = width;
+            rows.push(Text::raw(clean(url)));
             0
         }
-        FormLine::Button { selected, label, destructive } => {
+        FormLine::Button {
+            selected,
+            label,
+            destructive,
+        } => {
             let style = if *selected {
                 looks.chosen
             } else if *destructive {
@@ -260,7 +422,9 @@ fn push_form_line<'a>(rows: &mut Vec<Text<'a>>, line: &FormLine, width: usize, l
 }
 
 fn clean(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control() && *c != '\u{2028}' && *c != '\u{2029}').collect()
+    text.chars()
+        .filter(|c| !c.is_control() && *c != '\u{2028}' && *c != '\u{2029}')
+        .collect()
 }
 
 fn cols(text: &str) -> usize {
@@ -310,7 +474,10 @@ mod tests {
     use ratatui::Terminal;
 
     fn fit(text: &str, room: usize) -> String {
-        text.chars().filter(|c| !c.is_control()).take(room).collect()
+        text.chars()
+            .filter(|c| !c.is_control())
+            .take(room)
+            .collect()
     }
 
     fn key(code: KeyCode) -> KeyEvent {
@@ -320,16 +487,31 @@ mod tests {
     #[test]
     fn typing_mode_forwards_shortcut_letters_as_chars() {
         assert_eq!(input_for(key(KeyCode::Char('j')), false), Some(Input::Down));
-        assert_eq!(input_for(key(KeyCode::Char('j')), true), Some(Input::Char('j')));
-        assert_eq!(input_for(key(KeyCode::Char('s')), false), Some(Input::Settings));
-        assert_eq!(input_for(key(KeyCode::Char('s')), true), Some(Input::Char('s')));
-        assert_eq!(input_for(key(KeyCode::Char('/')), false), Some(Input::Search));
-        assert_eq!(input_for(key(KeyCode::Char('/')), true), Some(Input::Char('/')));
+        assert_eq!(
+            input_for(key(KeyCode::Char('j')), true),
+            Some(Input::Char('j'))
+        );
+        assert_eq!(
+            input_for(key(KeyCode::Char('s')), false),
+            Some(Input::Settings)
+        );
+        assert_eq!(
+            input_for(key(KeyCode::Char('s')), true),
+            Some(Input::Char('s'))
+        );
+        assert_eq!(
+            input_for(key(KeyCode::Char('/')), false),
+            Some(Input::Search)
+        );
+        assert_eq!(
+            input_for(key(KeyCode::Char('/')), true),
+            Some(Input::Char('/'))
+        );
         assert_eq!(input_for(key(KeyCode::Tab), true), Some(Input::Tab));
     }
 
     #[test]
-    fn draw_masks_secrets_and_shows_full_url_across_lines() {
+    fn draw_masks_secrets_and_shows_full_url_on_one_line() {
         let url = "https://auth.example.invalid/authorize?client=test&code=ABCD-1234&long=0123456789abcdef";
         let doc = format!(
             r#"{{
@@ -352,14 +534,24 @@ mod tests {
         let snap = chilpa_plugins::read(&doc).unwrap();
         let mut model = Model::new(snap.clone());
         model.set_ssh(true);
-        assert_eq!(model.input(Input::Settings), chilpa_plugins::Request::OpenSettings { id: "demo".into(), page: None });
+        assert_eq!(
+            model.input(Input::Settings),
+            chilpa_plugins::Request::OpenSettings {
+                id: "demo".into(),
+                page: None
+            }
+        );
         model.update(snap);
         for c in "secret-xyz".chars() {
             model.input(Input::Char(c));
         }
 
-        let mut term = Terminal::new(TestBackend::new(40, 14)).unwrap();
-        let looks = Looks { accent: Style::new(), dim: Style::new(), chosen: Style::new() };
+        let mut term = Terminal::new(TestBackend::new(120, 14)).unwrap();
+        let looks = Looks {
+            accent: Style::new(),
+            dim: Style::new(),
+            chosen: Style::new(),
+        };
         term.draw(|frame| {
             draw(frame, frame.area(), &mut model, &looks, fit);
         })
@@ -369,13 +561,21 @@ mod tests {
             .backend()
             .buffer()
             .content()
-            .chunks(40)
+            .chunks(120)
             .map(|row| row.iter().map(|c| c.symbol()).collect::<String>())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(!screen.contains("secret-xyz"), "secret leaked on screen: {screen}");
-        assert!(screen.contains("••••••••••"), "secret dots missing: {screen}");
-        let joined: String = screen.lines().map(str::trim_end).collect();
-        assert!(joined.contains(url), "URL truncated or lost across wrapped lines: {screen}");
+        assert!(
+            !screen.contains("secret-xyz"),
+            "secret leaked on screen: {screen}"
+        );
+        assert!(
+            screen.contains("••••••••••"),
+            "secret dots missing: {screen}"
+        );
+        assert!(
+            screen.lines().any(|line| line.contains(url)),
+            "sign-in URL must sit on one unwrapped line: {screen}"
+        );
     }
 }

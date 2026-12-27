@@ -9,8 +9,8 @@
 //! Invariants: a plugin is turned on or updated with new permissions only
 //! after the permissions of the very revision the facade reviewed were shown
 //! to the last line, the question was on screen for a moment, and the listener
-//! said yes with a fresh press; removing and destructive settings actions ask
-//! the same way; every text read from the document is stripped of control and
+//! said yes with a fresh press; removing a plugin, a repository, or an account,
+//! files, or cache asks twice; every text read from the document is stripped of control and
 //! format characters and cut to a size; secret fields live only in [`secret::Secret`]
 //! buffers and are never drawn, logged, or placed in screen-reader text.
 
@@ -20,8 +20,14 @@ pub mod secret;
 mod view;
 
 use form::{FormLine, FormOutcome, FormState};
-use read::{valid_web_url, CatalogOffer, DestructiveEffect, FormLink, LinkCapture, Proposal, UpdatesSnapshot};
-pub use read::{automatic, clean, read, read_updates, with_package_name, Error, Item, Snapshot, MAX_TEXT};
+pub use read::{
+    automatic, clean, file_url_of, read, read_updates, with_package_name, Error, Item, Snapshot,
+    MAX_TEXT,
+};
+use read::{
+    valid_web_url, CatalogOffer, DestructiveEffect, FormLink, LinkCapture, Proposal,
+    UpdatesSnapshot,
+};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -88,44 +94,93 @@ pub enum Request {
     /// Have the facade prepare the permission review of this plugin.
     Review(String),
     /// Turn it on; the revision is the one the shown review carried.
-    Enable { id: String, revision: String },
+    Enable {
+        id: String,
+        revision: String,
+    },
     Disable(String),
     Uninstall(String),
     CancelPermissions,
     /// Install or update a native catalog entry.
-    InstallNative { id: String, repository: String, permission_revision: Option<String> },
+    InstallNative {
+        id: String,
+        repository: String,
+        permission_revision: Option<String>,
+    },
     /// Inspect a compatible catalog entry before installing.
-    Prepare { repository: String, id: String },
+    Prepare {
+        repository: String,
+        id: String,
+    },
     /// Install an inspected compatible plugin with approved domains.
-    InstallCompatible { domains: Vec<String> },
+    InstallCompatible {
+        domains: Vec<String>,
+    },
     /// Install from a local ZIP path (validated and converted to file:// by caller).
-    InstallLocal { path: String, permission_revision: Option<String> },
+    InstallLocal {
+        path: String,
+        permission_revision: Option<String>,
+    },
     /// Grant wildcard network access to an installed plugin after review.
-    GrantNetwork { id: String },
+    GrantNetwork {
+        id: String,
+    },
     /// Open a plugin's settings form.
-    OpenSettings { id: String, page: Option<String> },
+    OpenSettings {
+        id: String,
+        page: Option<String>,
+    },
     /// Close settings form so Chilpa stops background wait polling.
     CloseSettings,
     /// Submit settings form (caller must read secrets via `Model::with_submission`).
-    SubmitSettings { id: String, action: String, fields: Vec<String>, revision: Value },
+    SubmitSettings {
+        id: String,
+        action: String,
+        fields: Vec<String>,
+        revision: Value,
+    },
     /// Open a browser sign-in URL (via web sign-in window or system browser, or SSH display).
-    OpenSignIn { id: String, url: String, capture: Option<LinkCapture>, revision: Value },
+    OpenSignIn {
+        id: String,
+        url: String,
+        capture: Option<LinkCapture>,
+        revision: Value,
+    },
     /// Copy text to clipboard / notify user to copy.
     CopyText(String),
     /// Change plugin download access (`plugin` | `settings` | `sidebar`).
-    DownloadAccess { id: String, value: String },
+    DownloadAccess {
+        id: String,
+        value: String,
+    },
     /// Set plugin export folder from local path.
-    ExportFolder { id: String, path: String },
+    ExportFolder {
+        id: String,
+        path: String,
+    },
     /// Restart plugin after an error.
     RestartPlugin(String),
     /// Change integration preference.
-    Integration { id: String, field: &'static str, enabled: bool },
+    Integration {
+        id: String,
+        field: &'static str,
+        enabled: bool,
+    },
     /// Change imported library visibility for compatible plugins.
-    LibraryVisibility { id: String, enabled: bool },
+    LibraryVisibility {
+        id: String,
+        enabled: bool,
+    },
     /// Move plugin sidebar position.
-    SidebarPosition { id: String, position: usize },
+    SidebarPosition {
+        id: String,
+        position: usize,
+    },
     /// Toggle icon tint.
-    Tint { id: String, enabled: bool },
+    Tint {
+        id: String,
+        enabled: bool,
+    },
     /// Check for plugin updates now.
     UpdatesCheck,
     /// Apply available plugin updates.
@@ -139,7 +194,9 @@ pub enum Request {
     /// Remove a user-added repository.
     RemoveRepository(String),
     /// Update compatible catalog filter.
-    FilterCatalog { text: String },
+    FilterCatalog {
+        text: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -167,7 +224,10 @@ enum Step {
     ConfirmCompatible(Proposal),
     /// Warning before installing a third-party catalog plugin.
     ConfirmThirdParty(CatalogOffer),
-    ConfirmRemove { id: String, name: String },
+    ConfirmRemove {
+        id: String,
+        name: String,
+    },
     ConfirmDestructive {
         id: String,
         plugin_name: String,
@@ -176,14 +236,21 @@ enum Step {
         effect: DestructiveEffect,
         fields: Vec<String>,
         revision: Value,
+        again: bool,
     },
-    ZipPrompt { input: String },
-    ExportPrompt { id: String, input: String },
+    ZipPrompt {
+        input: String,
+    },
+    ExportPrompt {
+        id: String,
+        input: String,
+    },
     Repositories {
         at: usize,
         adding: bool,
         url: String,
         confirm_remove: Option<(String, String)>,
+        confirm_again: bool,
     },
     Settings,
 }
@@ -202,7 +269,11 @@ enum Expect {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
     Heading(String),
-    Row { selected: bool, text: String, marks: String },
+    Row {
+        selected: bool,
+        text: String,
+        marks: String,
+    },
     Note(String),
     /// Settings form line (rendered by `chilpa-tui-plugins`).
     Form(FormLine),
@@ -262,7 +333,11 @@ pub struct Model {
 
 impl Model {
     pub fn new(snapshot: Snapshot) -> Self {
-        let cursor = if snapshot.items.is_empty() { None } else { Some(0) };
+        let cursor = if snapshot.items.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
         let mut model = Model {
             snapshot,
             updates: UpdatesSnapshot::default(),
@@ -288,7 +363,11 @@ impl Model {
             arm: ARM,
             quiet: QUIET,
         };
-        model.catalog_cursor = if model.filtered_catalog().is_empty() { None } else { Some(0) };
+        model.catalog_cursor = if model.filtered_catalog().is_empty() {
+            None
+        } else {
+            Some(0)
+        };
         let err = model.snapshot.error.clone();
         model.take_error(&err);
         model
@@ -318,7 +397,26 @@ impl Model {
     }
 
     pub fn in_settings(&self) -> bool {
-        matches!(self.step, Step::Settings | Step::ConfirmDestructive { .. } | Step::ExportPrompt { .. })
+        matches!(
+            self.step,
+            Step::Settings | Step::ConfirmDestructive { .. } | Step::ExportPrompt { .. }
+        )
+    }
+
+    /// True while the ZIP path prompt is open.
+    pub fn zip_prompt(&self) -> bool {
+        matches!(self.step, Step::ZipPrompt { .. })
+    }
+
+    /// True while the page is waiting for Chilpa to finish an install.
+    pub fn installing(&self) -> bool {
+        matches!(self.step, Step::Installing(..))
+    }
+
+    /// Enter Installing after a local ZIP path became a `file://` URL.
+    pub fn begin_local_install(&mut self) {
+        self.step = Step::Installing(String::new(), Instant::now());
+        self.notice = chilpa_i18n::t("Checking ZIP package…");
     }
 
     pub fn web_sign_in_available(&self) -> bool {
@@ -382,7 +480,9 @@ impl Model {
         revision: &Value,
         f: impl FnOnce(&str, &str) -> R,
     ) -> Option<R> {
-        self.form.as_mut().map(|form| form.with_submission(action, fields, revision, f))
+        self.form
+            .as_mut()
+            .map(|form| form.with_submission(action, fields, revision, f))
     }
 
     /// Drops all typed secrets (used on typed-ahead bursts or closing).
@@ -422,7 +522,10 @@ impl Model {
                 | Step::ConfirmThirdParty(..)
                 | Step::ConfirmRemove { .. }
                 | Step::ConfirmDestructive { .. }
-                | Step::Repositories { confirm_remove: Some(_), .. }
+                | Step::Repositories {
+                    confirm_remove: Some(_),
+                    ..
+                }
         )
     }
 
@@ -467,8 +570,20 @@ impl Model {
                 || o.id.to_lowercase().contains(&q)
                 || o.category.to_lowercase().contains(&q)
         };
-        let mut out: Vec<CatalogOffer> = self.snapshot.native_catalog.iter().filter(|o| matches_q(o)).cloned().collect();
-        out.extend(self.snapshot.compatible_catalog.iter().filter(|o| matches_q(o)).cloned());
+        let mut out: Vec<CatalogOffer> = self
+            .snapshot
+            .native_catalog
+            .iter()
+            .filter(|o| matches_q(o))
+            .cloned()
+            .collect();
+        out.extend(
+            self.snapshot
+                .compatible_catalog
+                .iter()
+                .filter(|o| matches_q(o))
+                .cloned(),
+        );
         out
     }
 
@@ -535,7 +650,9 @@ impl Model {
         let cat_was = self.catalog_cursor.unwrap_or(0);
         let err = snapshot.error.clone();
         self.snapshot = snapshot;
-        let at = keep.as_ref().and_then(|id| self.snapshot.items.iter().position(|i| i.id == *id));
+        let at = keep
+            .as_ref()
+            .and_then(|id| self.snapshot.items.iter().position(|i| i.id == *id));
         self.cursor = at.or(if self.snapshot.items.is_empty() {
             None
         } else {
@@ -546,7 +663,11 @@ impl Model {
         self.catalog_cursor = cat_keep
             .as_ref()
             .and_then(|id| cat.iter().position(|c| c.id == *id))
-            .or(if cat.is_empty() { None } else { Some(cat_was.min(cat.len() - 1)) });
+            .or(if cat.is_empty() {
+                None
+            } else {
+                Some(cat_was.min(cat.len() - 1))
+            });
         let upd_len = self.update_rows().len();
         self.updates_cursor = if upd_len == 0 {
             None
@@ -557,14 +678,33 @@ impl Model {
         let failed = self.take_error(&err);
         if let Some(expect) = self.expect.clone() {
             let (id, done) = match &expect {
-                Expect::On(id) => (id.as_str(), self.snapshot.items.iter().any(|i| i.id == *id && i.enabled)),
-                Expect::Off(id) => (id.as_str(), self.snapshot.items.iter().any(|i| i.id == *id && !i.enabled)),
-                Expect::Gone(id) => (id.as_str(), !self.snapshot.items.iter().any(|i| i.id == *id)),
-                Expect::Installed(id) => (id.as_str(), self.snapshot.items.iter().any(|i| i.id == *id)),
+                Expect::On(id) => (
+                    id.as_str(),
+                    self.snapshot.items.iter().any(|i| i.id == *id && i.enabled),
+                ),
+                Expect::Off(id) => (
+                    id.as_str(),
+                    self.snapshot
+                        .items
+                        .iter()
+                        .any(|i| i.id == *id && !i.enabled),
+                ),
+                Expect::Gone(id) => (
+                    id.as_str(),
+                    !self.snapshot.items.iter().any(|i| i.id == *id),
+                ),
+                Expect::Installed(id) => {
+                    (id.as_str(), self.snapshot.items.iter().any(|i| i.id == *id))
+                }
                 Expect::Updated { id, version } => (
                     id.as_str(),
-                    self.snapshot.items.iter().any(|i| i.id == *id && i.version == *version)
-                        || (!self.snapshot.busy && self.snapshot.error.is_empty() && !self.update_rows().iter().any(|u| u.id == *id)),
+                    self.snapshot
+                        .items
+                        .iter()
+                        .any(|i| i.id == *id && i.version == *version)
+                        || (!self.snapshot.busy
+                            && self.snapshot.error.is_empty()
+                            && !self.update_rows().iter().any(|u| u.id == *id)),
                 ),
             };
             if done {
@@ -574,14 +714,25 @@ impl Model {
                     Expect::Off(_) => chilpa_i18n::t_args("{} is off.", &[&name]),
                     Expect::Gone(_) => chilpa_i18n::t("The plugin was removed."),
                     Expect::Installed(_) => chilpa_i18n::t_args("{} is installed.", &[&name]),
-                    Expect::Updated { version, .. } => chilpa_i18n::t_args("{} updated to {}.", &[&name, version]),
+                    Expect::Updated { version, .. } => {
+                        chilpa_i18n::t_args("{} updated to {}.", &[&name, version])
+                    }
                 };
                 self.expect = None;
             }
         } else if keep.is_some() && at.is_none() && self.tab == Tab::Installed {
             self.notice = chilpa_i18n::t("The plugin you were on is gone.");
         }
-        if keep.is_some() && at.is_none() && matches!(self.step, Step::ConfirmRemove { .. } | Step::Settings | Step::ConfirmDestructive { .. } | Step::ExportPrompt { .. }) {
+        if keep.is_some()
+            && at.is_none()
+            && matches!(
+                self.step,
+                Step::ConfirmRemove { .. }
+                    | Step::Settings
+                    | Step::ConfirmDestructive { .. }
+                    | Step::ExportPrompt { .. }
+            )
+        {
             self.step = Step::List;
             self.form = None;
         }
@@ -598,7 +749,11 @@ impl Model {
                 };
                 if should_open {
                     self.answered_approval = None;
-                    let name = if approval.name.is_empty() { self.name_of(&approval.id) } else { approval.name.clone() };
+                    let name = if approval.name.is_empty() {
+                        self.name_of(&approval.id)
+                    } else {
+                        approval.name.clone()
+                    };
                     self.reset_question();
                     self.expect = None;
                     self.step = Step::Allow {
@@ -624,7 +779,12 @@ impl Model {
         }
 
         if let Step::Reviewing(want, _) = self.step.clone() {
-            if let Some(proposal) = self.snapshot.proposal.clone().filter(|p| p.catalog_id == want || p.id == want) {
+            if let Some(proposal) = self
+                .snapshot
+                .proposal
+                .clone()
+                .filter(|p| p.catalog_id == want || p.id == want)
+            {
                 self.reset_question();
                 self.step = Step::ConfirmCompatible(proposal);
                 self.notice.clear();
@@ -639,12 +799,14 @@ impl Model {
 
         if matches!(self.step, Step::Settings) {
             if let Some(form_state) = &mut self.form {
-                let matching_form = if self.snapshot.settings_id.as_deref() == Some(form_state.id.as_str()) {
-                    self.snapshot.form.clone()
-                } else {
-                    None
-                };
-                let loading = self.snapshot.settings_loading_id.as_deref() == Some(form_state.id.as_str());
+                let matching_form =
+                    if self.snapshot.settings_id.as_deref() == Some(form_state.id.as_str()) {
+                        self.snapshot.form.clone()
+                    } else {
+                        None
+                    };
+                let loading =
+                    self.snapshot.settings_loading_id.as_deref() == Some(form_state.id.as_str());
                 let wait = self.snapshot.wait.as_ref().map(|w| (w.every_ms, w.over));
                 let settled = self.snapshot.settled.as_ref().map(|s| s.number);
                 if form_state.update(matching_form, loading, wait, settled) {
@@ -665,7 +827,13 @@ impl Model {
             .iter()
             .find(|i| i.id == id)
             .map(|i| i.name.clone())
-            .or_else(|| self.snapshot.native_catalog.iter().find(|c| c.id == id).map(|c| c.name.clone()))
+            .or_else(|| {
+                self.snapshot
+                    .native_catalog
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map(|c| c.name.clone())
+            })
             .unwrap_or_else(|| id.to_string())
     }
 
@@ -703,12 +871,20 @@ impl Model {
     fn armed(&mut self) -> bool {
         let quiet = self.last_answer.is_none_or(|at| at.elapsed() >= self.quiet);
         self.last_answer = Some(Instant::now());
-        quiet && self.seen_last && self.drawn_since.is_some_and(|since| since.elapsed() >= self.arm)
+        quiet
+            && self.seen_last
+            && self
+                .drawn_since
+                .is_some_and(|since| since.elapsed() >= self.arm)
     }
 
     /// Pasted text into the active text input (search, ZIP path, repo URL, export path, or form field).
     pub fn paste(&mut self, text: &str) {
-        for c in text.trim_start_matches(['\r', '\n']).chars().take_while(|c| !matches!(c, '\r' | '\n')) {
+        for c in text
+            .trim_start_matches(['\r', '\n'])
+            .chars()
+            .take_while(|c| !matches!(c, '\r' | '\n'))
+        {
             self.input(Input::Char(c));
         }
     }
@@ -718,31 +894,62 @@ impl Model {
             self.last_answer = Some(Instant::now());
         }
         match self.step.clone() {
-            Step::Allow { id, version, revision, complete, update, local_update, path, repository, network_only, .. } => {
+            Step::Allow {
+                id,
+                version,
+                revision,
+                complete,
+                update,
+                local_update,
+                path,
+                repository,
+                network_only,
+                ..
+            } => {
                 match input {
-                    Input::Yes if !complete => self.notice = chilpa_i18n::t("Chilpa lists more than can be shown. The plugin stays off."),
+                    Input::Yes if !complete => {
+                        self.notice = chilpa_i18n::t(
+                            "Chilpa lists more than can be shown. The plugin stays off.",
+                        )
+                    }
                     Input::Yes if self.armed() => {
                         self.step = Step::List;
                         self.answered_approval = Some(revision.clone());
                         if network_only {
-                            self.notice = chilpa_i18n::t("Waiting for Chilpa to grant network access.");
+                            self.notice =
+                                chilpa_i18n::t("Waiting for Chilpa to grant network access.");
                             return Request::GrantNetwork { id };
                         }
                         if local_update {
                             self.expect = Some(Expect::Updated { id, version });
-                            self.notice = chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
-                            return Request::InstallLocal { path, permission_revision: Some(revision) };
+                            self.notice =
+                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
+                            return Request::InstallLocal {
+                                path,
+                                permission_revision: Some(revision),
+                            };
                         }
                         if update {
-                            self.expect = Some(Expect::Updated { id: id.clone(), version });
-                            self.notice = chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
-                            return Request::InstallNative { id, repository, permission_revision: Some(revision) };
+                            self.expect = Some(Expect::Updated {
+                                id: id.clone(),
+                                version,
+                            });
+                            self.notice =
+                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
+                            return Request::InstallNative {
+                                id,
+                                repository,
+                                permission_revision: Some(revision),
+                            };
                         }
                         self.expect = Some(Expect::On(id.clone()));
                         self.notice = chilpa_i18n::t("Waiting for Chilpa to turn the plugin on.");
                         return Request::Enable { id, revision };
                     }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read all of what it asks first: Down scrolls."),
+                    Input::Yes => {
+                        self.notice =
+                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
+                    }
                     Input::No | Input::Esc => {
                         self.step = Step::List;
                         self.answered_approval = Some(revision);
@@ -756,15 +963,22 @@ impl Model {
             Step::ConfirmCompatible(proposal) => {
                 match input {
                     Input::Yes if !proposal.complete => {
-                        self.notice = chilpa_i18n::t("Chilpa lists more than can be shown. The plugin was not installed.");
+                        self.notice = chilpa_i18n::t(
+                            "Chilpa lists more than can be shown. The plugin was not installed.",
+                        );
                     }
                     Input::Yes if self.armed() => {
                         self.step = Step::List;
                         self.expect = Some(Expect::Installed(proposal.id));
                         self.notice = chilpa_i18n::t("Waiting for Chilpa to install the plugin.");
-                        return Request::InstallCompatible { domains: proposal.domains };
+                        return Request::InstallCompatible {
+                            domains: proposal.domains,
+                        };
                     }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read all of what it asks first: Down scrolls."),
+                    Input::Yes => {
+                        self.notice =
+                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
+                    }
                     Input::No | Input::Esc => {
                         self.step = Step::List;
                         self.notice = chilpa_i18n::t("The plugin was not installed.");
@@ -810,12 +1024,41 @@ impl Model {
                 }
                 return Request::Nothing;
             }
-            Step::ConfirmDestructive { id, action_key, fields, revision, .. } => {
+            Step::ConfirmDestructive {
+                id,
+                plugin_name,
+                action_key,
+                action_label,
+                effect,
+                fields,
+                revision,
+                again,
+            } => {
                 match input {
                     Input::Yes if self.armed() => {
+                        if form::needs_second_confirmation(effect) && !again {
+                            self.reset_question();
+                            self.step = Step::ConfirmDestructive {
+                                id,
+                                plugin_name,
+                                action_key,
+                                action_label,
+                                effect,
+                                fields,
+                                revision,
+                                again: true,
+                            };
+                            self.notice = chilpa_i18n::t("Confirm again: this cannot be undone.");
+                            return Request::Nothing;
+                        }
                         self.step = Step::Settings;
                         self.notice = chilpa_i18n::t("Sending…");
-                        return Request::SubmitSettings { id, action: action_key, fields, revision };
+                        return Request::SubmitSettings {
+                            id,
+                            action: action_key,
+                            fields,
+                            revision,
+                        };
                     }
                     Input::Yes => self.notice = chilpa_i18n::t("Read the warning first."),
                     Input::No | Input::Esc => {
@@ -842,12 +1085,15 @@ impl Model {
                     Input::Toggle => {
                         let trimmed = path.trim().to_string();
                         if trimmed.is_empty() {
-                            self.notice = chilpa_i18n::t("Enter a path to a local plugin ZIP file.");
+                            self.notice =
+                                chilpa_i18n::t("Enter a path to a local plugin ZIP file.");
                             self.step = Step::ZipPrompt { input: path };
                         } else {
-                            self.step = Step::Installing(String::new(), Instant::now());
-                            self.notice = chilpa_i18n::t("Checking ZIP package…");
-                            return Request::InstallLocal { path: trimmed, permission_revision: None };
+                            self.step = Step::ZipPrompt { input: path };
+                            return Request::InstallLocal {
+                                path: trimmed,
+                                permission_revision: None,
+                            };
                         }
                     }
                     Input::Backspace => {
@@ -862,7 +1108,10 @@ impl Model {
                 }
                 return Request::Nothing;
             }
-            Step::ExportPrompt { id, input: mut path } => {
+            Step::ExportPrompt {
+                id,
+                input: mut path,
+            } => {
                 match input {
                     Input::Esc => {
                         self.step = Step::Settings;
@@ -900,7 +1149,9 @@ impl Model {
             Input::Esc if self.tab == Tab::Catalog && !self.query.is_empty() => {
                 self.query.clear();
                 self.reset_catalog_cursor();
-                return Request::FilterCatalog { text: String::new() };
+                return Request::FilterCatalog {
+                    text: String::new(),
+                };
             }
             Input::Esc => return Request::Close,
             Input::Tab | Input::Right => {
@@ -943,7 +1194,9 @@ impl Model {
                 return Request::Nothing;
             }
             Input::Zip => {
-                self.step = Step::ZipPrompt { input: String::new() };
+                self.step = Step::ZipPrompt {
+                    input: String::new(),
+                };
                 self.notice.clear();
                 return Request::Nothing;
             }
@@ -953,6 +1206,7 @@ impl Model {
                     adding: false,
                     url: String::new(),
                     confirm_remove: None,
+                    confirm_again: false,
                 };
                 self.notice.clear();
                 return Request::Nothing;
@@ -983,22 +1237,30 @@ impl Model {
                 self.searching = false;
                 self.query.clear();
                 self.reset_catalog_cursor();
-                return Request::FilterCatalog { text: String::new() };
+                return Request::FilterCatalog {
+                    text: String::new(),
+                };
             }
             Input::Toggle => {
                 self.searching = false;
                 self.reset_catalog_cursor();
-                return Request::FilterCatalog { text: self.query.clone() };
+                return Request::FilterCatalog {
+                    text: self.query.clone(),
+                };
             }
             Input::Backspace => {
                 self.query.pop();
                 self.reset_catalog_cursor();
-                return Request::FilterCatalog { text: self.query.clone() };
+                return Request::FilterCatalog {
+                    text: self.query.clone(),
+                };
             }
             Input::Char(c) if !c.is_control() && self.query.len() < 120 => {
                 self.query.push(c);
                 self.reset_catalog_cursor();
-                return Request::FilterCatalog { text: self.query.clone() };
+                return Request::FilterCatalog {
+                    text: self.query.clone(),
+                };
             }
             _ => {}
         }
@@ -1024,7 +1286,9 @@ impl Model {
             Input::Home => self.cursor = Some(0),
             Input::End => self.cursor = Some(last),
             Input::Toggle => {
-                let Some(item) = self.current().cloned() else { return Request::Nothing };
+                let Some(item) = self.current().cloned() else {
+                    return Request::Nothing;
+                };
                 if item.enabled {
                     self.expect = Some(Expect::Off(item.id.clone()));
                     self.notice = chilpa_i18n::t("Waiting for Chilpa to turn the plugin off.");
@@ -1040,12 +1304,17 @@ impl Model {
             }
             Input::Remove => {
                 if let Some(item) = self.current() {
-                    self.step = Step::ConfirmRemove { id: item.id.clone(), name: item.name.clone() };
+                    self.step = Step::ConfirmRemove {
+                        id: item.id.clone(),
+                        name: item.name.clone(),
+                    };
                     self.reset_question();
                 }
             }
             Input::Settings => {
-                let Some(item) = self.current().cloned() else { return Request::Nothing };
+                let Some(item) = self.current().cloned() else {
+                    return Request::Nothing;
+                };
                 if !item.enabled && !item.integration_available {
                     self.notice = chilpa_i18n::t("Turn the plugin on first to open its settings.");
                     return Request::Nothing;
@@ -1060,7 +1329,10 @@ impl Model {
                 self.step = Step::Settings;
                 self.notice.clear();
                 if item.enabled && (item.settings || item.native || item.has_origin) {
-                    return Request::OpenSettings { id: item.id, page: None };
+                    return Request::OpenSettings {
+                        id: item.id,
+                        page: None,
+                    };
                 }
             }
             _ => {}
@@ -1083,7 +1355,9 @@ impl Model {
             Input::Home => self.catalog_cursor = Some(0),
             Input::End => self.catalog_cursor = Some(last),
             Input::Install | Input::Toggle => {
-                let Some(entry) = list.get(at).cloned() else { return Request::Nothing };
+                let Some(entry) = list.get(at).cloned() else {
+                    return Request::Nothing;
+                };
                 if !entry.unavailable.is_empty() {
                     self.notice = with_package_name(&entry.unavailable);
                     return Request::Nothing;
@@ -1095,7 +1369,10 @@ impl Model {
                 if entry.compatible {
                     self.notice = chilpa_i18n::t_args("Inspecting {}…", &[&entry.name]);
                     self.step = Step::Reviewing(entry.id.clone(), Instant::now());
-                    return Request::Prepare { repository: entry.repository_id, id: entry.id };
+                    return Request::Prepare {
+                        repository: entry.repository_id,
+                        id: entry.id,
+                    };
                 }
                 if entry.third_party {
                     self.step = Step::ConfirmThirdParty(entry);
@@ -1137,7 +1414,8 @@ impl Model {
 
     fn apply_update_input(&mut self) -> Request {
         if self.tab != Tab::Updates {
-            let has_on_row = self.tab == Tab::Catalog && self.current_catalog().is_some_and(|c| c.update);
+            let has_on_row =
+                self.tab == Tab::Catalog && self.current_catalog().is_some_and(|c| c.update);
             if !has_on_row {
                 self.notice = chilpa_i18n::t("Open Updates (Tab) to review and install updates.");
                 return Request::Nothing;
@@ -1176,10 +1454,26 @@ impl Model {
     fn repo_entries(&self) -> Vec<(String, String, bool)> {
         let mut out = Vec::new();
         if !self.snapshot.native_repository.is_empty() {
-            out.push(("native".into(), format!("{} — {}", chilpa_i18n::t("Chilpa plugins"), self.snapshot.native_repository), false));
+            out.push((
+                "native".into(),
+                format!(
+                    "{} — {}",
+                    chilpa_i18n::t("Chilpa plugins"),
+                    self.snapshot.native_repository
+                ),
+                false,
+            ));
         }
         if !self.snapshot.third_party_repository.is_empty() {
-            out.push(("third-party".into(), format!("{} — {}", chilpa_i18n::t("Third-party plugins"), self.snapshot.third_party_repository), false));
+            out.push((
+                "third-party".into(),
+                format!(
+                    "{} — {}",
+                    chilpa_i18n::t("Third-party plugins"),
+                    self.snapshot.third_party_repository
+                ),
+                false,
+            ));
         }
         for r in &self.snapshot.repositories {
             out.push((r.id.clone(), r.url.clone(), true));
@@ -1188,22 +1482,61 @@ impl Model {
     }
 
     fn repositories_input(&mut self, input: Input) -> Request {
-        let Step::Repositories { mut at, mut adding, mut url, confirm_remove } = self.step.clone() else {
+        let Step::Repositories {
+            mut at,
+            mut adding,
+            mut url,
+            confirm_remove,
+            confirm_again,
+        } = self.step.clone()
+        else {
             return Request::Nothing;
         };
         if let Some((repo_id, repo_url)) = confirm_remove {
             match input {
                 Input::Yes if self.armed() => {
-                    self.step = Step::Repositories { at: at.saturating_sub(1), adding: false, url, confirm_remove: None };
+                    if !confirm_again {
+                        self.reset_question();
+                        self.step = Step::Repositories {
+                            at,
+                            adding: false,
+                            url,
+                            confirm_remove: Some((repo_id, repo_url)),
+                            confirm_again: true,
+                        };
+                        self.notice = chilpa_i18n::t("Confirm again: this cannot be undone.");
+                        return Request::Nothing;
+                    }
+                    self.step = Step::Repositories {
+                        at: at.saturating_sub(1),
+                        adding: false,
+                        url,
+                        confirm_remove: None,
+                        confirm_again: false,
+                    };
                     self.notice = chilpa_i18n::t("Removing repository…");
                     return Request::RemoveRepository(repo_id);
                 }
                 Input::Yes => self.notice = chilpa_i18n::t("Read the question first."),
                 Input::No | Input::Esc => {
-                    self.step = Step::Repositories { at, adding: false, url, confirm_remove: None };
+                    self.step = Step::Repositories {
+                        at,
+                        adding: false,
+                        url,
+                        confirm_remove: None,
+                        confirm_again: false,
+                    };
                     self.notice.clear();
                 }
-                _ => self.step = Step::Repositories { at, adding: false, url, confirm_remove: Some((repo_id, repo_url)) },
+                _ => {
+                    self.step = Step::Repositories {
+                        at,
+                        adding: false,
+                        url,
+                        confirm_remove: Some((repo_id, repo_url)),
+                        confirm_again,
+                    }
+                }
             }
             return Request::Nothing;
         }
@@ -1217,7 +1550,13 @@ impl Model {
                     let trimmed = url.trim().to_string();
                     adding = false;
                     url.clear();
-                    self.step = Step::Repositories { at, adding, url, confirm_remove: None };
+                    self.step = Step::Repositories {
+                        at,
+                        adding,
+                        url,
+                        confirm_remove: None,
+                        confirm_again: false,
+                    };
                     if !trimmed.is_empty() {
                         self.notice = chilpa_i18n::t("Adding plugin repository…");
                         return Request::AddRepository(trimmed);
@@ -1232,7 +1571,13 @@ impl Model {
                 }
                 _ => {}
             }
-            self.step = Step::Repositories { at, adding, url, confirm_remove: None };
+            self.step = Step::Repositories {
+                at,
+                adding,
+                url,
+                confirm_remove: None,
+                confirm_again: false,
+            };
             return Request::Nothing;
         }
         let entries = self.repo_entries();
@@ -1256,7 +1601,13 @@ impl Model {
             Input::Toggle | Input::Char('r') => {
                 if let Some((id, ..)) = entries.get(at) {
                     let id = id.clone();
-                    self.step = Step::Repositories { at, adding, url, confirm_remove: None };
+                    self.step = Step::Repositories {
+                        at,
+                        adding,
+                        url,
+                        confirm_remove: None,
+                        confirm_again: false,
+                    };
                     self.notice = chilpa_i18n::t("Refreshing repository…");
                     return Request::RefreshRepository(id);
                 }
@@ -1269,6 +1620,7 @@ impl Model {
                         adding: false,
                         url,
                         confirm_remove: Some((id.clone(), rurl.clone())),
+                        confirm_again: false,
                     };
                     return Request::Nothing;
                 } else {
@@ -1277,7 +1629,13 @@ impl Model {
             }
             _ => {}
         }
-        self.step = Step::Repositories { at, adding, url, confirm_remove: None };
+        self.step = Step::Repositories {
+            at,
+            adding,
+            url,
+            confirm_remove: None,
+            confirm_again: false,
+        };
         Request::Nothing
     }
 
@@ -1286,7 +1644,12 @@ impl Model {
             self.step = Step::List;
             return Request::Nothing;
         };
-        let item = self.snapshot.items.iter().find(|i| i.id == form_state.id).cloned();
+        let item = self
+            .snapshot
+            .items
+            .iter()
+            .find(|i| i.id == form_state.id)
+            .cloned();
         let has_error = !self.snapshot.error.is_empty();
         let typing = form_state.typing(item.as_ref(), has_error);
         let outcome = match input {
@@ -1328,10 +1691,14 @@ impl Model {
             Input::Right if !typing => form_state.activate(1, item.as_ref(), has_error),
             Input::Space if !typing => form_state.activate(1, item.as_ref(), has_error),
             Input::Toggle => form_state.activate(1, item.as_ref(), has_error),
-            Input::CheckUpdates if !typing => match form_state.current_target(item.as_ref(), has_error) {
-                Some(form::FormTarget::Link(_)) | Some(form::FormTarget::Field(_)) => form_state.activate(1, item.as_ref(), has_error),
-                _ => FormOutcome::RefreshSettings,
-            },
+            Input::CheckUpdates if !typing => {
+                match form_state.current_target(item.as_ref(), has_error) {
+                    Some(form::FormTarget::Link(_)) | Some(form::FormTarget::Field(_)) => {
+                        form_state.activate(1, item.as_ref(), has_error)
+                    }
+                    _ => FormOutcome::RefreshSettings,
+                }
+            }
             Input::Backspace if typing => {
                 form_state.backspace(item.as_ref(), has_error);
                 FormOutcome::Nothing
@@ -1353,9 +1720,18 @@ impl Model {
                 self.step = Step::List;
                 Request::CloseSettings
             }
-            FormOutcome::Submit { action, fields, revision } => {
+            FormOutcome::Submit {
+                action,
+                fields,
+                revision,
+            } => {
                 self.notice = chilpa_i18n::t("Sending…");
-                Request::SubmitSettings { id: plugin_id, action, fields, revision }
+                Request::SubmitSettings {
+                    id: plugin_id,
+                    action,
+                    fields,
+                    revision,
+                }
             }
             FormOutcome::ConfirmDestructive { action, revision } => {
                 if let Some(effect) = action.destructive {
@@ -1368,16 +1744,25 @@ impl Model {
                         effect,
                         fields: action.fields,
                         revision,
+                        again: false,
                     };
                 }
                 Request::Nothing
             }
             FormOutcome::OpenLink(FormLink { url, capture, .. }) => {
                 if valid_web_url(&url) {
-                    Request::OpenSignIn { id: plugin_id, url, capture, revision }
+                    Request::OpenSignIn {
+                        id: plugin_id,
+                        url,
+                        capture,
+                        revision,
+                    }
                 } else {
                     let page = url.trim_start_matches('/').to_string();
-                    Request::OpenSettings { id: plugin_id, page: Some(page) }
+                    Request::OpenSettings {
+                        id: plugin_id,
+                        page: Some(page),
+                    }
                 }
             }
             FormOutcome::CopyText(text) => {
@@ -1388,10 +1773,16 @@ impl Model {
                     Request::CopyText(text)
                 }
             }
-            FormOutcome::SetDownloadAccess(value) => Request::DownloadAccess { id: plugin_id, value },
+            FormOutcome::SetDownloadAccess(value) => Request::DownloadAccess {
+                id: plugin_id,
+                value,
+            },
             FormOutcome::OpenExportPrompt => {
                 let current = item.map(|i| i.export_folder).unwrap_or_default();
-                self.step = Step::ExportPrompt { id: plugin_id, input: current };
+                self.step = Step::ExportPrompt {
+                    id: plugin_id,
+                    input: current,
+                };
                 Request::Nothing
             }
             FormOutcome::AskGrantNetwork => {
@@ -1414,11 +1805,27 @@ impl Model {
                 Request::Nothing
             }
             FormOutcome::RestartPlugin => Request::RestartPlugin(plugin_id),
-            FormOutcome::Integration { field, enabled } => Request::Integration { id: plugin_id, field, enabled },
-            FormOutcome::LibraryVisibility(enabled) => Request::LibraryVisibility { id: plugin_id, enabled },
-            FormOutcome::SidebarPosition(position) => Request::SidebarPosition { id: plugin_id, position },
-            FormOutcome::Tint(enabled) => Request::Tint { id: plugin_id, enabled },
-            FormOutcome::RefreshSettings => Request::OpenSettings { id: plugin_id, page: None },
+            FormOutcome::Integration { field, enabled } => Request::Integration {
+                id: plugin_id,
+                field,
+                enabled,
+            },
+            FormOutcome::LibraryVisibility(enabled) => Request::LibraryVisibility {
+                id: plugin_id,
+                enabled,
+            },
+            FormOutcome::SidebarPosition(position) => Request::SidebarPosition {
+                id: plugin_id,
+                position,
+            },
+            FormOutcome::Tint(enabled) => Request::Tint {
+                id: plugin_id,
+                enabled,
+            },
+            FormOutcome::RefreshSettings => Request::OpenSettings {
+                id: plugin_id,
+                page: None,
+            },
         }
     }
 }
