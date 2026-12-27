@@ -1,7 +1,7 @@
 //! The library, read once: names as numbers, and for every artist which genres its songs carry.
 use crate::key::{
-    artist_key, clip, credits, genre_key, is_edition, is_no_genre, is_nobody, is_seasonal,
-    is_umbrella, leaders, norm, plain, song_key, MAX_NAMES,
+    artist_key, clip, credits, genre_key, is_edition, is_no_genre, is_nobody, is_seasonal, is_umbrella, leaders, norm, plain, song_key,
+    MAX_NAMES,
 };
 use crate::{Alike, Kind, Track};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -168,12 +168,7 @@ impl Library {
             .map(credit)
             .collect::<HashSet<_>>()
             .into_iter()
-            .map(|c| {
-                (
-                    c.clone(),
-                    credits(&c).into_iter().filter(|a| !is_nobody(a)).collect(),
-                )
-            })
+            .map(|c| (c.clone(), credits(&c).into_iter().filter(|a| !is_nobody(a)).collect()))
             .collect();
         let known: HashSet<String> = credited.values().flatten().map(|a| artist_key(a)).collect();
         for t in tracks {
@@ -304,11 +299,7 @@ impl Library {
     /// artist and the same title, whatever the edition says after it. For a copy that is kept out of
     /// the library behind a preferred one.
     pub fn same_song(&self, title: &str, artist: &str, album_artist: &str) -> Option<i64> {
-        let credit = if is_nobody(clip(artist)) {
-            clip(album_artist)
-        } else {
-            clip(artist)
-        };
+        let credit = if is_nobody(clip(artist)) { clip(album_artist) } else { clip(artist) };
         let first = credits(credit).into_iter().find(|a| !is_nobody(a))?;
         let (artist, title) = (self.number(&first), song_key(clip(title)));
         if artist == 0 || title.is_empty() {
@@ -375,10 +366,7 @@ fn coverage(rows: &[Row], groups: &[(u32, Vec<u32>)], names: &Names) -> Vec<f32>
     const FEW_SONGS: f32 = 200.0;
     let mut songs = vec![0f32; names.shown.len()];
     for r in rows {
-        groups[r.group as usize]
-            .1
-            .iter()
-            .for_each(|&g| songs[g as usize] += 1.0);
+        groups[r.group as usize].1.iter().for_each(|&g| songs[g as usize] += 1.0);
     }
     let all = rows.len().max(1) as f32;
     songs
@@ -407,13 +395,7 @@ fn read_genres(artists: &[Artist], says: &[f32]) -> (Vec<f32>, Vec<f32>) {
     (
         held.iter()
             .zip(says)
-            .map(|(h, says)| {
-                if *says > 0.0 {
-                    log2(1.0 + (known + 1.0) / (h + 1.0))
-                } else {
-                    0.0
-                }
-            })
+            .map(|(h, says)| if *says > 0.0 { log2(1.0 + (known + 1.0) / (h + 1.0)) } else { 0.0 })
             .collect(),
         weight,
     )
@@ -499,24 +481,14 @@ impl Library {
     pub(crate) fn genres_of(&self, artists: impl Iterator<Item = u32>) -> Option<Group> {
         const LEARNED: f32 = 0.3;
         let mut held: BTreeMap<u32, (f32, usize)> = BTreeMap::new();
-        for &(g, share) in artists
-            .flat_map(|a| &self.artists[a as usize].genres)
-            .filter(|g| self.says[g.0 as usize] > 0.0)
-        {
+        for &(g, share) in artists.flat_map(|a| &self.artists[a as usize].genres).filter(|g| self.says[g.0 as usize] > 0.0) {
             let h = held.entry(g).or_default();
             (h.0, h.1) = (h.0 + share, h.1 + 1);
         }
         held.retain(|_, h| h.1 > 1);
         let all: f32 = held.values().map(|h| h.0).sum();
-        let base: Vec<(u32, f32)> = held
-            .iter()
-            .map(|(&g, h)| (g, h.0 / all * LEARNED))
-            .collect();
-        (!base.is_empty()).then(|| Group {
-            genres: held.into_keys().collect(),
-            base,
-            norm: 1.0,
-        })
+        let base: Vec<(u32, f32)> = held.iter().map(|(&g, h)| (g, h.0 / all * LEARNED)).collect();
+        (!base.is_empty()).then(|| Group { genres: held.into_keys().collect(), base, norm: 1.0 })
     }
 
     /// The artist of this library with that name, 0 when it has none.
@@ -530,17 +502,7 @@ impl Library {
         let answers: Vec<(u32, Vec<u32>, &Alike)> = answers
             .iter()
             .take(MAX_SIMILAR)
-            .map(|a| {
-                (
-                    self.number(&a.artist),
-                    a.names
-                        .iter()
-                        .take(MAX_SIMILAR)
-                        .map(|n| self.number(n))
-                        .collect(),
-                    a,
-                )
-            })
+            .map(|a| (self.number(&a.artist), a.names.iter().take(MAX_SIMILAR).map(|n| self.number(n)).collect(), a))
             .filter(|a| a.0 != 0)
             .collect();
         let mut near: HashMap<u32, Near> = HashMap::new();
@@ -558,11 +520,7 @@ impl Library {
         };
         for (about, names, a) in &answers {
             for (place, &who) in names.iter().enumerate() {
-                let n = Near {
-                    via: 0,
-                    place,
-                    source: plain(clip(&a.source)),
-                };
+                let n = Near { via: 0, place, source: plain(clip(&a.source)) };
                 if *about == artist {
                     put(&mut near, who, n);
                 } else if who == artist {
@@ -574,15 +532,7 @@ impl Library {
         for (about, names, a) in answers.iter().filter(|a| first.contains(&a.0)) {
             for (place, &who) in names.iter().enumerate().filter(|n| !first.contains(n.1)) {
                 let place = place + near[about].place;
-                put(
-                    &mut near,
-                    who,
-                    Near {
-                        via: *about,
-                        place,
-                        source: plain(clip(&a.source)),
-                    },
-                );
+                put(&mut near, who, Near { via: *about, place, source: plain(clip(&a.source)) });
             }
         }
         near

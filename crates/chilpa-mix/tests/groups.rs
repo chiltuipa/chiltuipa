@@ -1,7 +1,7 @@
 //! A small synthetic library with known groups. The groups overlap on purpose:
 //! two share a genre, two share the years, so no single tag separates them.
 
-use chilpa_mix::{mix, Alike, Context, Options, Track};
+use chilpa_mix::{Alike, mix, Context, Options, Track};
 
 struct Group {
     name: &'static str,
@@ -135,11 +135,7 @@ fn history_pulls_a_song_in_that_tags_do_not() {
 fn a_similar_artist_from_a_plug_in_counts() {
     let lib = library();
     let ctx = Context {
-        alike: vec![Alike {
-            artist: lib.iter().find(|t| t.id == 4).unwrap().artist.clone(),
-            names: vec!["Ambient Artist 1".into()],
-            source: "Last.fm".into(),
-        }],
+        alike: vec![Alike { artist: lib.iter().find(|t| t.id == 4).unwrap().artist.clone(), names: vec!["Ambient Artist 1".into()], source: "Last.fm".into() }],
         ..Context::default()
     };
     let m = mix(

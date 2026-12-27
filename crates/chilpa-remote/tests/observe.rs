@@ -12,12 +12,7 @@ use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_remote::state::{Change, Mode, Repeat, State};
 use proptest::prelude::*;
 
-fn observed(
-    queue: &[ObservedItem],
-    current: Option<usize>,
-    mode: Mode,
-    position_ms: u64,
-) -> Observed {
+fn observed(queue: &[ObservedItem], current: Option<usize>, mode: Mode, position_ms: u64) -> Observed {
     Observed {
         queue: queue.to_vec(),
         current,
@@ -27,30 +22,21 @@ fn observed(
         volume: 80,
         shuffle: false,
         repeat: chilpa_remote::state::Repeat::Off,
-        now_playing: current.map(|i| ObservedText {
-            title: format!("t{}", queue[i].track),
-            artist: "a".into(),
-            album: "b".into(),
-            duration_ms: 1000,
-        }),
+        now_playing: current.map(|i| ObservedText { title: format!("t{}", queue[i].track), artist: "a".into(), album: "b".into(), duration_ms: 1000 }),
         texts: Default::default(),
         sound: Default::default(),
     }
 }
 
 fn item(track: u64, key: u64) -> ObservedItem {
-    ObservedItem {
-        track,
-        key: Some(key),
-    }
+    ObservedItem { track, key: Some(key) }
 }
 
 /// A mirror that starts from a snapshot of `s` through the wire.
 fn start(s: &State) -> Mirror {
     let mut m = Mirror::new();
     for msg in SnapshotMessages::new(Arc::new(s.snapshot())) {
-        m.apply(update_from_wire(&msg, 1).unwrap().unwrap())
-            .unwrap();
+        m.apply(update_from_wire(&msg, 1).unwrap().unwrap()).unwrap();
     }
     m
 }
@@ -79,27 +65,11 @@ fn an_advance_is_current_and_now_playing_not_a_new_queue() {
     let q: Vec<_> = (0..5).map(|i| item(10 + i, i)).collect();
     s.observe(&observed(&q, Some(0), Mode::Playing, 0), t);
     let ids: Vec<_> = s.model().queue.iter().map(|x| x.id).collect();
-    let ev = s.observe(
-        &observed(&q, Some(1), Mode::Playing, 0),
-        t + Duration::from_millis(250),
-    );
-    assert!(
-        ev.iter().all(|e| matches!(
-            e.change,
-            Change::QueueCurrent { .. } | Change::NowPlaying(_) | Change::Transport(_)
-        )),
-        "{ev:?}"
-    );
-    assert!(ev
-        .iter()
-        .any(|e| matches!(e.change, Change::QueueCurrent { id: Some(i) } if i == ids[1])));
-    assert!(ev
-        .iter()
-        .any(|e| matches!(e.change, Change::NowPlaying(Some(_)))));
-    assert_eq!(
-        s.model().queue.iter().map(|x| x.id).collect::<Vec<_>>(),
-        ids
-    );
+    let ev = s.observe(&observed(&q, Some(1), Mode::Playing, 0), t + Duration::from_millis(250));
+    assert!(ev.iter().all(|e| matches!(e.change, Change::QueueCurrent { .. } | Change::NowPlaying(_) | Change::Transport(_))), "{ev:?}");
+    assert!(ev.iter().any(|e| matches!(e.change, Change::QueueCurrent { id: Some(i) } if i == ids[1])));
+    assert!(ev.iter().any(|e| matches!(e.change, Change::NowPlaying(Some(_)))));
+    assert_eq!(s.model().queue.iter().map(|x| x.id).collect::<Vec<_>>(), ids);
 }
 
 #[test]
@@ -109,29 +79,15 @@ fn ordinary_playing_is_no_change_and_a_jump_is() {
     let q = [item(1, 1)];
     s.observe(&observed(&q, Some(0), Mode::Playing, 0), t);
     for k in 1..=20u64 {
-        let ev = s.observe(
-            &observed(&q, Some(0), Mode::Playing, k * 250),
-            t + Duration::from_millis(k * 250),
-        );
+        let ev = s.observe(&observed(&q, Some(0), Mode::Playing, k * 250), t + Duration::from_millis(k * 250));
         assert!(ev.is_empty(), "k={k}: {ev:?}");
     }
     // The same minute, but the player is 5 s ahead of where it should be: a seek.
-    let ev = s.observe(
-        &observed(&q, Some(0), Mode::Playing, 10_000),
-        t + Duration::from_millis(5000),
-    );
+    let ev = s.observe(&observed(&q, Some(0), Mode::Playing, 10_000), t + Duration::from_millis(5000));
     assert!(matches!(ev.as_slice(), [e] if matches!(e.change, Change::Transport(_))));
     // Paused: the position does not move, and a small drift is no change.
-    s.observe(
-        &observed(&q, Some(0), Mode::Paused, 10_000),
-        t + Duration::from_secs(6),
-    );
-    assert!(s
-        .observe(
-            &observed(&q, Some(0), Mode::Paused, 10_400),
-            t + Duration::from_secs(60)
-        )
-        .is_empty());
+    s.observe(&observed(&q, Some(0), Mode::Paused, 10_000), t + Duration::from_secs(6));
+    assert!(s.observe(&observed(&q, Some(0), Mode::Paused, 10_400), t + Duration::from_secs(60)).is_empty());
 }
 
 #[test]
@@ -140,17 +96,10 @@ fn a_shuffle_keeps_every_id_and_equal_tracks_are_told_apart_by_key() {
     let t = Instant::now();
     let q = vec![item(7, 1), item(7, 2), item(8, 3), item(7, 4)];
     s.observe(&observed(&q, Some(0), Mode::Playing, 0), t);
-    let by_key: HashMap<u64, _> = q
-        .iter()
-        .zip(s.model().queue.iter())
-        .map(|(o, m)| (o.key.unwrap(), m.id))
-        .collect();
+    let by_key: HashMap<u64, _> = q.iter().zip(s.model().queue.iter()).map(|(o, m)| (o.key.unwrap(), m.id)).collect();
     let shuffled = vec![q[3], q[0], q[2], q[1]];
     let ev = s.observe(&observed(&shuffled, Some(2), Mode::Playing, 0), t);
-    assert!(ev.iter().all(|e| !matches!(
-        e.change,
-        Change::QueueInsert { .. } | Change::QueueRemove { .. }
-    )));
+    assert!(ev.iter().all(|e| !matches!(e.change, Change::QueueInsert { .. } | Change::QueueRemove { .. })));
     for (o, m) in shuffled.iter().zip(s.model().queue.iter()) {
         assert_eq!(by_key[&o.key.unwrap()], m.id);
     }
@@ -176,18 +125,12 @@ fn values_past_the_limits_are_cut_and_never_refused() {
     let mut o = observed(&[item(1, 1)], Some(0), Mode::Playing, u64::MAX);
     o.volume = 250;
     o.rate_milli = 0;
-    o.now_playing = Some(ObservedText {
-        title: "x".repeat(10_000),
-        artist: String::new(),
-        album: String::new(),
-        duration_ms: u64::MAX,
-    });
+    o.now_playing = Some(ObservedText { title: "x".repeat(10_000), artist: String::new(), album: String::new(), duration_ms: u64::MAX });
     let ev = s.observe(&o, t);
     let mut m = Mirror::new();
     let snap = State::new(1);
     for msg in SnapshotMessages::new(Arc::new(snap.snapshot())) {
-        m.apply(update_from_wire(&msg, 1).unwrap().unwrap())
-            .unwrap();
+        m.apply(update_from_wire(&msg, 1).unwrap().unwrap()).unwrap();
     }
     feed(&mut m, ev);
     assert_eq!(m.model(), Some(s.model()));
@@ -329,19 +272,10 @@ fn removing_the_first_twin_keeps_the_id_of_the_second() {
     let [a1, a2, b] = <[u64; 3]>::try_from(ids(&s)).unwrap();
     let ev = s.observe(&observed(&q[1..], None, Mode::Stopped, 0), t);
     assert_eq!(ids(&s), vec![a2, b]);
-    assert!(
-        matches!(&ev[..], [e] if e.change == Change::QueueRemove { ids: vec![chilpa_remote::state::ItemId(a1)] }),
-        "{ev:?}"
-    );
+    assert!(matches!(&ev[..], [e] if e.change == Change::QueueRemove { ids: vec![chilpa_remote::state::ItemId(a1)] }), "{ev:?}");
     // The first twin's id is gone for good, so a later Remove of it (the host answers Stale) cannot reach A2.
-    assert!(s
-        .model()
-        .index_of(chilpa_remote::state::ItemId(a1))
-        .is_none());
-    assert!(s
-        .model()
-        .index_of(chilpa_remote::state::ItemId(a2))
-        .is_some());
+    assert!(s.model().index_of(chilpa_remote::state::ItemId(a1)).is_none());
+    assert!(s.model().index_of(chilpa_remote::state::ItemId(a2)).is_some());
 }
 
 #[test]
@@ -350,27 +284,14 @@ fn a_move_and_a_shuffle_of_twins_keep_the_ids_by_key() {
     let t = Instant::now();
     let q = vec![item(7, 1), item(7, 2), item(8, 3), item(7, 4)];
     s.observe(&observed(&q, None, Mode::Stopped, 0), t);
-    let id: HashMap<u64, u64> = q
-        .iter()
-        .zip(ids(&s))
-        .map(|(o, i)| (o.key.unwrap(), i))
-        .collect();
+    let id: HashMap<u64, u64> = q.iter().zip(ids(&s)).map(|(o, i)| (o.key.unwrap(), i)).collect();
     // Move the second twin to the end, then reverse.
     let moved = vec![q[0], q[2], q[3], q[1]];
     s.observe(&observed(&moved, None, Mode::Stopped, 0), t);
-    assert_eq!(
-        ids(&s),
-        moved
-            .iter()
-            .map(|o| id[&o.key.unwrap()])
-            .collect::<Vec<_>>()
-    );
+    assert_eq!(ids(&s), moved.iter().map(|o| id[&o.key.unwrap()]).collect::<Vec<_>>());
     let rev: Vec<_> = moved.iter().rev().copied().collect();
     s.observe(&observed(&rev, None, Mode::Stopped, 0), t);
-    assert_eq!(
-        ids(&s),
-        rev.iter().map(|o| id[&o.key.unwrap()]).collect::<Vec<_>>()
-    );
+    assert_eq!(ids(&s), rev.iter().map(|o| id[&o.key.unwrap()]).collect::<Vec<_>>());
 }
 
 #[test]
@@ -383,10 +304,7 @@ fn a_key_twice_in_one_observation_does_not_panic_and_the_model_matches() {
         let ev = s.observe(&observed(&q, None, Mode::Stopped, 0), t);
         feed(&mut m, ev);
         assert_eq!(m.model().unwrap(), s.model());
-        assert_eq!(
-            s.model().queue.iter().map(|x| x.track).collect::<Vec<_>>(),
-            vec![7, 7, 8]
-        );
+        assert_eq!(s.model().queue.iter().map(|x| x.track).collect::<Vec<_>>(), vec![7, 7, 8]);
     }
     // And the doubled key can go away again.
     let ev = s.observe(&observed(&q[1..], None, Mode::Stopped, 0), t);
@@ -398,20 +316,7 @@ fn a_key_twice_in_one_observation_does_not_panic_and_the_model_matches() {
 fn without_keys_equal_tracks_are_paired_in_order() {
     let mut s = State::new(1);
     let t = Instant::now();
-    let q = vec![
-        ObservedItem {
-            track: 7,
-            key: None,
-        },
-        ObservedItem {
-            track: 7,
-            key: None,
-        },
-        ObservedItem {
-            track: 8,
-            key: None,
-        },
-    ];
+    let q = vec![ObservedItem { track: 7, key: None }, ObservedItem { track: 7, key: None }, ObservedItem { track: 8, key: None }];
     s.observe(&observed(&q, None, Mode::Stopped, 0), t);
     let [a1, _a2, b] = <[u64; 3]>::try_from(ids(&s)).unwrap();
     s.observe(&observed(&q[1..], None, Mode::Stopped, 0), t);
@@ -427,9 +332,7 @@ fn a_doubled_key_does_not_churn_the_queue_on_every_observation() {
     s.observe(&observed(&q, None, Mode::Stopped, 0), t);
     let before = ids(&s);
     for _ in 0..3 {
-        assert!(s
-            .observe(&observed(&q, None, Mode::Stopped, 0), t)
-            .is_empty());
+        assert!(s.observe(&observed(&q, None, Mode::Stopped, 0), t).is_empty());
         assert_eq!(ids(&s), before);
     }
 }
@@ -439,22 +342,13 @@ fn a_key_that_now_stands_for_another_track_is_a_new_entry() {
     let mut s = State::new(1);
     let t = Instant::now();
     let mut m = start(&s);
-    let ev = s.observe(
-        &observed(&[item(7, 1), item(8, 2)], None, Mode::Stopped, 0),
-        t,
-    );
+    let ev = s.observe(&observed(&[item(7, 1), item(8, 2)], None, Mode::Stopped, 0), t);
     feed(&mut m, ev);
     let before = ids(&s);
-    let ev = s.observe(
-        &observed(&[item(9, 1), item(8, 2)], None, Mode::Stopped, 0),
-        t,
-    );
+    let ev = s.observe(&observed(&[item(9, 1), item(8, 2)], None, Mode::Stopped, 0), t);
     feed(&mut m, ev);
     assert_eq!(m.model().unwrap(), s.model());
-    assert_eq!(
-        s.model().queue.iter().map(|x| x.track).collect::<Vec<_>>(),
-        vec![9, 8]
-    );
+    assert_eq!(s.model().queue.iter().map(|x| x.track).collect::<Vec<_>>(), vec![9, 8]);
     assert_ne!(ids(&s)[0], before[0]);
     assert_eq!(ids(&s)[1], before[1]);
 }
@@ -471,22 +365,13 @@ fn shuffle_and_repeat_are_one_change_each_and_only_when_they_differ() {
     o.shuffle = true;
     o.repeat = Repeat::One;
     let ev = s.observe(&o, t);
-    assert_eq!(
-        ev.iter().map(|e| e.change.clone()).collect::<Vec<_>>(),
-        vec![Change::Shuffle(true), Change::Repeat(Repeat::One)]
-    );
+    assert_eq!(ev.iter().map(|e| e.change.clone()).collect::<Vec<_>>(), vec![Change::Shuffle(true), Change::Repeat(Repeat::One)]);
     feed(&mut m, ev);
     assert!(s.observe(&o, t).is_empty());
-    assert_eq!(
-        (m.model().unwrap().shuffle, m.model().unwrap().repeat),
-        (true, Repeat::One)
-    );
+    assert_eq!((m.model().unwrap().shuffle, m.model().unwrap().repeat), (true, Repeat::One));
     // A window that joins now gets them in the snapshot, through the wire.
     let late = start(&s);
-    assert_eq!(
-        (late.model().unwrap().shuffle, late.model().unwrap().repeat),
-        (true, Repeat::One)
-    );
+    assert_eq!((late.model().unwrap().shuffle, late.model().unwrap().repeat), (true, Repeat::One));
 }
 
 #[test]
@@ -498,26 +383,11 @@ fn an_entry_that_is_not_a_library_track_carries_its_text_through_changes_and_a_s
     let loose = INTERNED_FROM + 3;
     let q = [item(7, 1), item(loose, 2)];
     let mut o = observed(&q, Some(0), Mode::Paused, 0);
-    o.texts.insert(
-        loose,
-        ObservedText {
-            title: "loose".into(),
-            artist: "x".into(),
-            album: String::new(),
-            duration_ms: 42,
-        },
-    );
+    o.texts.insert(loose, ObservedText { title: "loose".into(), artist: "x".into(), album: String::new(), duration_ms: 42 });
     let ev = s.observe(&o, t);
     feed(&mut m, ev);
     let want = [None, Some("loose")];
-    assert_eq!(
-        s.model()
-            .queue
-            .iter()
-            .map(|q| q.text.as_ref().map(|t| t.title.as_str()))
-            .collect::<Vec<_>>(),
-        want
-    );
+    assert_eq!(s.model().queue.iter().map(|q| q.text.as_ref().map(|t| t.title.as_str())).collect::<Vec<_>>(), want);
     // The window that was there for the change and one that joins later see the same.
     assert_eq!(m.model(), Some(s.model()));
     assert_eq!(start(&s).model(), Some(s.model()));
@@ -530,18 +400,10 @@ fn a_window_that_joins_later_is_told_where_the_track_is_now() {
     let mut s = State::new(1);
     let t = Instant::now();
     let q = [item(1, 1), item(2, 2)];
-    let long = |mut o: Observed| {
-        o.now_playing.as_mut().unwrap().duration_ms = 10_000;
-        o
-    };
+    let long = |mut o: Observed| { o.now_playing.as_mut().unwrap().duration_ms = 10_000; o };
     s.observe(&long(observed(&q, Some(0), Mode::Playing, 0)), t);
     // Playing along, no change: the model still holds the anchor at 0.
-    assert!(s
-        .observe(
-            &long(observed(&q, Some(0), Mode::Playing, 700)),
-            t + Duration::from_millis(700)
-        )
-        .is_empty());
+    assert!(s.observe(&long(observed(&q, Some(0), Mode::Playing, 700)), t + Duration::from_millis(700)).is_empty());
     let snap = Arc::new(s.snapshot());
     let begin = |at: Instant| match SnapshotMessages::at(Arc::clone(&snap), at).next() {
         Some(chilpa_remote::Message::SnapshotBegin { transport, .. }) => transport.position_ms,
@@ -555,13 +417,10 @@ fn a_window_that_joins_later_is_told_where_the_track_is_now() {
     let mut p = State::new(2);
     p.observe(&observed(&q, Some(0), Mode::Paused, 400), t);
     let snap = Arc::new(p.snapshot());
-    assert_eq!(
-        match SnapshotMessages::at(snap, t + Duration::from_secs(5)).next() {
-            Some(chilpa_remote::Message::SnapshotBegin { transport, .. }) => transport.position_ms,
-            other => panic!("{other:?}"),
-        },
-        400
-    );
+    assert_eq!(match SnapshotMessages::at(snap, t + Duration::from_secs(5)).next() {
+        Some(chilpa_remote::Message::SnapshotBegin { transport, .. }) => transport.position_ms,
+        other => panic!("{other:?}"),
+    }, 400);
 }
 
 fn shuffled_of(n: u64) -> (Vec<ObservedItem>, Vec<ObservedItem>) {
@@ -580,11 +439,7 @@ fn shuffling_fifty_thousand_entries_is_one_step_not_fifty_thousand_moves() {
     let seq = s.model().seq;
     let started = Instant::now();
     let changes = s.observe_or_whole(&observed(&shuffled, Some(0), Mode::Stopped, 0), t, 200);
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
     assert!(changes.whole);
     // The queue is in the new order, the ids stayed with their entries, and seq went up once for the queue.
     let tracks: Vec<u64> = s.model().queue.iter().map(|m| m.track).collect();
@@ -592,15 +447,7 @@ fn shuffling_fifty_thousand_entries_is_one_step_not_fifty_thousand_moves() {
     assert!(s.model().seq > seq && s.model().seq <= seq + 6);
     // A window that asks for a snapshot now gets the new order and then follows on.
     let mut m = start(&s);
-    assert_eq!(
-        m.model()
-            .unwrap()
-            .queue
-            .iter()
-            .map(|m| m.track)
-            .collect::<Vec<_>>(),
-        tracks
-    );
+    assert_eq!(m.model().unwrap().queue.iter().map(|m| m.track).collect::<Vec<_>>(), tracks);
     let after = s.observe_or_whole(&observed(&shuffled, Some(0), Mode::Stopped, 0), t, 200);
     assert!(!after.whole && after.events.is_empty());
     feed(&mut m, after.events);
@@ -637,12 +484,7 @@ fn the_sound_is_a_change_cut_to_the_limit_and_a_mirror_follows() {
     s.observe(&observed(&q, Some(0), Mode::Stopped, 0), t);
     let mut m = start(&s);
     let mut o = observed(&q, Some(0), Mode::Stopped, 0);
-    o.sound = Sound {
-        muted: true,
-        locked: "x".repeat(10_000),
-        source: "FLAC".into(),
-        ..Sound::default()
-    };
+    o.sound = Sound { muted: true, locked: "x".repeat(10_000), source: "FLAC".into(), ..Sound::default() };
     let ev = s.observe(&o, t);
     assert!(matches!(ev.as_slice(), [e] if matches!(e.change, Change::Sound(_))));
     assert_eq!(s.model().sound.locked.len(), chilpa_remote::state::MAX_TEXT);
@@ -674,28 +516,17 @@ fn five_thousand_entries_with_three_long_texts_arrive_as_changes_and_as_a_snapsh
     let long = |c: char| c.to_string().repeat(MAX_TEXT);
     let mut s = State::new(1);
     let mut m = start(&s);
-    let q: Vec<ObservedItem> = (0..5000u64)
-        .map(|i| item(INTERNED_FROM + i, i + 1))
-        .collect();
+    let q: Vec<ObservedItem> = (0..5000u64).map(|i| item(INTERNED_FROM + i, i + 1)).collect();
     let mut o = observed(&q, None, Mode::Paused, 0);
     for it in &q {
-        o.texts.insert(
-            it.track,
-            ObservedText {
-                title: long('t'),
-                artist: long('a'),
-                album: long('b'),
-                duration_ms: 1,
-            },
-        );
+        o.texts.insert(it.track, ObservedText { title: long('t'), artist: long('a'), album: long('b'), duration_ms: 1 });
     }
     let events = s.observe(&o, Instant::now());
     // The window that was there: every change encodes into one frame, and what arrives is the queue.
     let mut inserts = 0;
     for e in &events {
         let wire = chilpa_remote::convert::event_to_wire(e, s.model()).unwrap();
-        encode_message(&wire)
-            .unwrap_or_else(|why| panic!("a change does not fit one frame: {why:?}"));
+        encode_message(&wire).unwrap_or_else(|why| panic!("a change does not fit one frame: {why:?}"));
         inserts += usize::from(matches!(e.change, Change::QueueInsert { .. }));
     }
     assert!(inserts > 1, "5000 entries of 12 KiB do not go in one piece");
@@ -705,11 +536,9 @@ fn five_thousand_entries_with_three_long_texts_arrive_as_changes_and_as_a_snapsh
     let mut late = Mirror::new();
     let mut chunks = 0;
     for msg in SnapshotMessages::new(Arc::new(s.snapshot())) {
-        encode_message(&msg)
-            .unwrap_or_else(|why| panic!("a snapshot piece does not fit one frame: {why:?}"));
+        encode_message(&msg).unwrap_or_else(|why| panic!("a snapshot piece does not fit one frame: {why:?}"));
         chunks += usize::from(matches!(msg, Message::QueueChunk { .. }));
-        late.apply(update_from_wire(&msg, 1).unwrap().unwrap())
-            .unwrap();
+        late.apply(update_from_wire(&msg, 1).unwrap().unwrap()).unwrap();
     }
     assert!(chunks > 1);
     assert_eq!(late.model(), Some(s.model()));

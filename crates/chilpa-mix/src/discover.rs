@@ -40,20 +40,12 @@ pub struct Record {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reason {
     /// Like this record that was played lately (it shares a genre with it).
-    LikeRecord {
-        title: String,
-    },
-    SameGenre {
-        genre: String,
-    },
+    LikeRecord { title: String },
+    SameGenre { genre: String },
     /// From the same decade as what was played lately (1990 for 1990 to 1999).
-    SameDecade {
-        decade: i32,
-    },
+    SameDecade { decade: i32 },
     /// Another record of an artist that was played lately, not played yet or little.
-    SameArtistNew {
-        artist: String,
-    },
+    SameArtistNew { artist: String },
     /// Never played, of a genre that is common in the library.
     NotPlayedYet,
 }
@@ -108,9 +100,7 @@ pub fn discover(
         // Records with no genre, year or artist in common with the taste would leave the list empty: what was
         // never played makes the list.
         if ranked.is_empty() {
-            let filler = fallback(records, &played, day)
-                .into_iter()
-                .filter(|r| !worn(&records[r.2], day));
+            let filler = fallback(records, &played, day).into_iter().filter(|r| !worn(&records[r.2], day));
             ranked.extend(filler.map(|(_, mix, i, reason)| (0, mix, i, reason)));
         }
     }
@@ -196,9 +186,7 @@ impl Taste {
             }
             let a = name(&r.artist);
             if !a.is_empty() {
-                artists
-                    .entry(a)
-                    .or_insert_with(|| r.artist.trim().to_string());
+                artists.entry(a).or_insert_with(|| r.artist.trim().to_string());
             }
         }
         Taste {
@@ -216,14 +204,15 @@ impl Taste {
         for g in &r.genres {
             if let Some(w) = self.genres.get(&name(g)) {
                 affinity += PER_GENRE_WEIGHT * w.total;
-                if top
-                    .is_none_or(|t| w.total > t.total || (w.total == t.total && w.shown < t.shown))
-                {
+                if top.is_none_or(|t| w.total > t.total || (w.total == t.total && w.shown < t.shown)) {
                     top = Some(w);
                 }
             }
         }
-        let same_decade = r.year.map(decade).filter(|d| self.decades.contains_key(d));
+        let same_decade = r
+            .year
+            .map(decade)
+            .filter(|d| self.decades.contains_key(d));
         if same_decade.is_some() {
             affinity += SAME_DECADE;
         }
@@ -264,12 +253,7 @@ impl Taste {
 fn fallback(records: &[Record], played: &HashSet<i64>, day: i64) -> Vec<(u32, u64, usize, Reason)> {
     let mut count: HashMap<String, u32> = HashMap::new();
     for r in records {
-        let mut mine: Vec<String> = r
-            .genres
-            .iter()
-            .map(|g| name(g))
-            .filter(|g| !g.is_empty())
-            .collect();
+        let mut mine: Vec<String> = r.genres.iter().map(|g| name(g)).filter(|g| !g.is_empty()).collect();
         mine.sort();
         mine.dedup();
         for g in mine {
@@ -281,13 +265,7 @@ fn fallback(records: &[Record], played: &HashSet<i64>, day: i64) -> Vec<(u32, u6
         .enumerate()
         .filter(|(_, r)| r.plays == 0 && r.last_played_day.is_none() && !played.contains(&r.id))
         .map(|(i, r)| {
-            let common = r
-                .genres
-                .iter()
-                .filter_map(|g| count.get(&name(g)))
-                .max()
-                .copied()
-                .unwrap_or(0);
+            let common = r.genres.iter().filter_map(|g| count.get(&name(g))).max().copied().unwrap_or(0);
             (common, mixing(day as u64, r.id), i, Reason::NotPlayedYet)
         })
         .collect()
@@ -342,41 +320,23 @@ mod tests {
         // a banned taste record gives no taste: the library falls back
         let out = discover(&r, &[1], DAY, 10, &Not("stripes"));
         assert!(!ids(&out).contains(&2));
-        assert!(
-            out.iter().all(|p| p.reason == Reason::NotPlayedYet),
-            "{out:?}"
-        );
+        assert!(out.iter().all(|p| p.reason == Reason::NotPlayedYet), "{out:?}");
     }
 
     #[test]
     fn played_lately_never_appear() {
         let r = base();
         let out = discover(&r, &[2, 5], DAY, 10, &Everything);
-        assert!(
-            !ids(&out).contains(&2) && !ids(&out).contains(&5),
-            "{out:?}"
-        );
+        assert!(!ids(&out).contains(&2) && !ids(&out).contains(&5), "{out:?}");
     }
 
     #[test]
     fn records_without_tags_still_make_a_list_after_a_play() {
-        let untagged = |id: i64, artist: &str, plays: u32| Record {
-            id,
-            title: format!("T{id}"),
-            artist: artist.into(),
-            genres: Vec::new(),
-            year: None,
-            plays,
-            last_played_day: None,
-        };
-        let records: Vec<Record> = (1..=30)
-            .map(|i| untagged(i, &format!("Artist {i}"), u32::from(i == 1)))
-            .collect();
+        let untagged = |id: i64, artist: &str, plays: u32| Record { id, title: format!("T{id}"), artist: artist.into(), genres: Vec::new(), year: None, plays, last_played_day: None };
+        let records: Vec<Record> = (1..=30).map(|i| untagged(i, &format!("Artist {i}"), u32::from(i == 1))).collect();
         let picks = discover(&records, &[1], DAY, 20, &Everything);
         assert_eq!(picks.len(), 20, "{picks:?}");
-        assert!(picks
-            .iter()
-            .all(|p| p.id != 1 && p.reason == Reason::NotPlayedYet));
+        assert!(picks.iter().all(|p| p.id != 1 && p.reason == Reason::NotPlayedYet));
     }
 
     #[test]
@@ -402,10 +362,7 @@ mod tests {
             rec(3, "B", &["Garage"], 2003, 1),
             rec(4, "C", &["Garage"], 2003, 0),
         ];
-        assert_eq!(
-            ids(&discover(&r, &[1], DAY, 10, &Everything)),
-            vec![4, 3, 2]
-        );
+        assert_eq!(ids(&discover(&r, &[1], DAY, 10, &Everything)), vec![4, 3, 2]);
     }
 
     #[test]
@@ -418,10 +375,7 @@ mod tests {
             rec(5, "C", &["Jazz", "Garage"], 1950, 0),
         ];
         // 1 is newer in the taste than 2: Garage weighs more than Jazz
-        assert_eq!(
-            ids(&discover(&r, &[1, 2], DAY, 10, &Everything)),
-            vec![5, 4, 3]
-        );
+        assert_eq!(ids(&discover(&r, &[1, 2], DAY, 10, &Everything)), vec![5, 4, 3]);
     }
 
     #[test]
@@ -432,13 +386,7 @@ mod tests {
             rec(3, "B", &["Other"], 2005, 0),
         ];
         let out = discover(&r, &[1], DAY, 10, &Everything);
-        assert_eq!(
-            out,
-            vec![Pick {
-                id: 2,
-                reason: Reason::SameDecade { decade: 1990 }
-            }]
-        );
+        assert_eq!(out, vec![Pick { id: 2, reason: Reason::SameDecade { decade: 1990 } }]);
     }
 
     #[test]
@@ -460,10 +408,7 @@ mod tests {
         let a = discover(&r, &[1], DAY, 10, &Everything);
         assert_eq!(a, discover(&r, &[1], DAY, 10, &Everything));
         let other = (1..30).map(|d| discover(&r, &[1], DAY + d, 10, &Everything));
-        assert!(
-            other.into_iter().any(|o| o != a),
-            "all equal: the day does not break ties"
-        );
+        assert!(other.into_iter().any(|o| o != a), "all equal: the day does not break ties");
         // distinct points: the same list on every day
         let r2 = vec![
             rec(1, "T", &["Garage"], 2003, 3),
@@ -490,13 +435,7 @@ mod tests {
         assert_eq!(ids(&out)[2], 4, "the rare genre last: {out:?}");
         assert!(out.iter().all(|p| p.reason == Reason::NotPlayedYet));
         // a taste of unknown ids is no taste
-        assert_eq!(
-            out,
-            discover(&r, &[99], DAY, 10, &Everything)
-                .into_iter()
-                .collect::<Vec<_>>()
-                .as_slice()
-        );
+        assert_eq!(out, discover(&r, &[99], DAY, 10, &Everything).into_iter().collect::<Vec<_>>().as_slice());
     }
 
     #[test]
@@ -508,12 +447,7 @@ mod tests {
         let out = discover(&r, &[1], DAY, 10, &Everything);
         assert_eq!(
             out[0],
-            Pick {
-                id: 2,
-                reason: Reason::SameArtistNew {
-                    artist: "Stripes".into()
-                }
-            }
+            Pick { id: 2, reason: Reason::SameArtistNew { artist: "Stripes".into() } }
         );
         let kinks = out.iter().find(|p| p.id == 3).unwrap();
         assert_eq!(kinks.reason, Reason::LikeRecord { title: "T1".into() });

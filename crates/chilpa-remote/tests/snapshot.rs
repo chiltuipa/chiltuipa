@@ -27,9 +27,6 @@ fn queue_of_fifty_thousand_in_chunks() {
     }
     let dec = t1.elapsed();
     assert_eq!(back, items);
-    println!(
-        "snapshot of 50000 entries: {} bytes, encode {enc:?}, decode {dec:?}",
-        wire.len()
-    );
+    println!("snapshot of 50000 entries: {} bytes, encode {enc:?}, decode {dec:?}", wire.len());
     assert!(enc.as_secs() < 30 && dec.as_secs() < 30);
 }

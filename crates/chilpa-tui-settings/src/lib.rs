@@ -28,17 +28,11 @@ pub struct Looks {
 
 /// A terminal key as the page's input; `None` for a key it does not use.
 pub fn input(event: KeyEvent) -> Option<Input> {
-    if event
-        .modifiers
-        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-    {
+    if event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
         return None;
     }
     // A held key repeats: that must not switch a setting or answer a question twice.
-    if event.kind == KeyEventKind::Release
-        || (event.kind == KeyEventKind::Repeat
-            && matches!(event.code, KeyCode::Enter | KeyCode::Char('y' | 'Y')))
-    {
+    if event.kind == KeyEventKind::Release || (event.kind == KeyEventKind::Repeat && matches!(event.code, KeyCode::Enter | KeyCode::Char('y' | 'Y'))) {
         return None;
     }
     Some(match event.code {
@@ -77,56 +71,24 @@ fn wrap(text: &str, width: usize, fit: fn(&str, usize) -> String) -> Vec<String>
 }
 
 /// Draws the page in `area`: a header, the list, and under it what the row under the cursor is and does. Gives back where the list is, for the mouse.
-pub fn draw(
-    frame: &mut Frame,
-    area: Rect,
-    model: &mut Model,
-    looks: &Looks,
-    fit: fn(&str, usize) -> String,
-) -> Rect {
+pub fn draw(frame: &mut Frame, area: Rect, model: &mut Model, looks: &Looks, fit: fn(&str, usize) -> String) -> Rect {
     let width = usize::from(area.width);
     let mut under = match model.question() {
         Some(question) => wrap(question, width.saturating_sub(2), fit),
         None if !looks.details => Vec::new(),
-        None => model
-            .current()
-            .map(|e| {
-                e.detail()
-                    .iter()
-                    .flat_map(|l| wrap(l, width.saturating_sub(2), fit))
-                    .collect()
-            })
-            .unwrap_or_default(),
+        None => model.current().map(|e| e.detail().iter().flat_map(|l| wrap(l, width.saturating_sub(2), fit)).collect()).unwrap_or_default(),
     };
     // The question's instruction comes first and is never cut; a long description is.
     under.truncate(if model.question().is_some() { 6 } else { 5 });
-    let notice = fit(&model.notice, width.saturating_sub(1))
-        .trim_end()
-        .to_string();
-    let [head, list, detail, said] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Min(1),
-        Constraint::Length(under.len() as u16),
-        Constraint::Length(u16::from(!notice.is_empty())),
-    ])
-    .areas(area);
+    let notice = fit(&model.notice, width.saturating_sub(1)).trim_end().to_string();
+    let [head, list, detail, said] = Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(under.len() as u16), Constraint::Length(u16::from(!notice.is_empty()))]).areas(area);
     let name = format!(" {} ", fit(&chilpa_settings::title(), 20));
     let search = match (model.mode(), model.query()) {
         (Mode::Search, text) => format!("  /{text}"),
         (_, "") => format!("  {}", chilpa_settings::hint()),
         (_, text) => format!("  /{text}"),
     };
-    frame.render_widget(
-        Text::from(vec![
-            Span::styled(name.clone(), looks.accent),
-            Span::raw(
-                fit(&search, width.saturating_sub(name.width()))
-                    .trim_end()
-                    .to_string(),
-            ),
-        ]),
-        head,
-    );
+    frame.render_widget(Text::from(vec![Span::styled(name.clone(), looks.accent), Span::raw(fit(&search, width.saturating_sub(name.width())).trim_end().to_string())]), head);
     if model.mode() == Mode::Search {
         let column = (name.width() + search.width()).min(width.saturating_sub(1)) as u16;
         frame.set_cursor_position((area.x + column, head.y));
@@ -135,74 +97,32 @@ pub fn draw(
     let rows: Vec<Text> = lines
         .iter()
         .map(|line| match line {
-            Line::Heading(place) => Text::styled(
-                format!(" {}", fit(place, width.saturating_sub(1))),
-                looks.accent,
-            ),
-            Line::Row {
-                selected,
-                title,
-                value,
-                marks,
-            } => {
-                let right = [value.as_str(), marks.as_str()]
-                    .iter()
-                    .filter(|s| !s.is_empty())
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join("  ");
+            Line::Heading(place) => Text::styled(format!(" {}", fit(place, width.saturating_sub(1))), looks.accent),
+            Line::Row { selected, title, value, marks } => {
+                let right = [value.as_str(), marks.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join("  ");
                 // The right column takes about a third at most, so the title always has room.
                 let right = fit(&right, (width / 3).max(1));
                 let room = width.saturating_sub(3 + right.width() + 2);
-                let style = if *selected {
-                    looks.chosen
-                } else {
-                    Style::new()
-                };
+                let style = if *selected { looks.chosen } else { Style::new() };
                 Text::from(vec![
                     Span::styled(if *selected { "> " } else { "  " }, style),
                     Span::styled(fit(title, room), style),
-                    Span::styled(
-                        format!("  {} ", right),
-                        if *selected { looks.chosen } else { looks.dim },
-                    ),
+                    Span::styled(format!("  {} ", right), if *selected { looks.chosen } else { looks.dim }),
                 ])
             }
         })
         .collect();
-    let rows = if model.count() == 0 {
-        vec![Text::styled(
-            format!(
-                " {}",
-                fit(&chilpa_settings::nothing_found(), width.saturating_sub(1))
-            ),
-            looks.dim,
-        )]
-    } else {
-        rows
-    };
+    let rows = if model.count() == 0 { vec![Text::styled(format!(" {}", fit(&chilpa_settings::nothing_found(), width.saturating_sub(1))), looks.dim)] } else { rows };
     frame.render_widget(Paragraph::new(rows), list);
     if let (Some(at), Mode::List) = (at, model.mode()) {
         frame.set_cursor_position((list.x + 2, list.y + at as u16));
     }
     let question = model.mode() == Mode::Ask;
-    frame.render_widget(
-        Paragraph::new(
-            under
-                .iter()
-                .map(|l| {
-                    Text::styled(
-                        format!(" {l}"),
-                        if question { looks.accent } else { looks.dim },
-                    )
-                })
-                .collect::<Vec<_>>(),
-        ),
-        detail,
-    );
+    frame.render_widget(Paragraph::new(under.iter().map(|l| Text::styled(format!(" {l}"), if question { looks.accent } else { looks.dim })).collect::<Vec<_>>()), detail);
     if question {
         frame.set_cursor_position((detail.x, detail.y));
     }
     frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
     list
 }
+

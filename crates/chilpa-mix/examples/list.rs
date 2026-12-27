@@ -15,10 +15,7 @@ fn main() -> Result<(), MixError> {
         song(3, "Copper Rain", "Velvet Oar", "Jazz"),
         song(4, "Anvil", "Grim Hollow", "Metal"),
     ]);
-    for pick in library
-        .mix(1, &Context::default(), &Options::default())?
-        .picks
-    {
+    for pick in library.mix(1, &Context::default(), &Options::default())?.picks {
         println!("{}: {}", pick.id, pick.reason);
     }
     Ok(())

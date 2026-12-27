@@ -43,28 +43,18 @@ impl Stars {
     /// The rating a key gives: the digits `0` to `5`; nothing for any other character, including the
     /// digits `6` to `9`, the full-width digits and the superscript ones.
     pub fn from_key(key: char) -> Option<Stars> {
-        key.to_digit(10)
-            .and_then(|digit| u8::try_from(digit).ok())
-            .and_then(Stars::new)
+        key.to_digit(10).and_then(|digit| u8::try_from(digit).ok()).and_then(Stars::new)
     }
 
     /// What a track has after `pressed` is pressed on it: the same number again clears, 0 clears.
     pub fn after(self, pressed: Stars) -> Stars {
-        if pressed == self {
-            Stars::NONE
-        } else {
-            pressed
-        }
+        if pressed == self { Stars::NONE } else { pressed }
     }
 
     /// The stars as a list shows them, short: the number and one star ("3★"), nothing when unrated.
     /// A screen reader says two words for it, not five.
     pub fn compact(self) -> String {
-        if self.is_none() {
-            String::new()
-        } else {
-            format!("{}\u{2605}", self.0)
-        }
+        if self.is_none() { String::new() } else { format!("{}\u{2605}", self.0) }
     }
 
     /// The stars as a row of signs ("★★★☆☆"), for a wide place that has room and no reader behind it.

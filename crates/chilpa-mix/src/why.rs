@@ -6,16 +6,9 @@ pub enum Why {
     Seed,
     SameArtist,
     /// Somebody outside the library calls the song's artist similar to this one, the seed's.
-    SimilarArtist {
-        to: String,
-        source: String,
-    },
+    SimilarArtist { to: String, source: String },
     /// The song's artist is called similar to `via`, and `via` to the seed's.
-    NearArtist {
-        via: String,
-        to: String,
-        source: String,
-    },
+    NearArtist { via: String, to: String, source: String },
     /// The listener has both artists on this playlist of theirs.
     Playlist(String),
     /// The two songs sound alike.
@@ -48,9 +41,7 @@ impl Why {
             Why::Seed => "the song you started from".into(),
             Why::SameArtist => "same artist".into(),
             Why::SimilarArtist { to, source } => format!("similar to {to} ({source})"),
-            Why::NearArtist { via, to, source } => {
-                format!("similar to {via}, who is similar to {to} ({source})")
-            }
+            Why::NearArtist { via, to, source } => format!("similar to {via}, who is similar to {to} ({source})"),
             Why::Playlist(name) => format!("both artists are on your playlist {name}"),
             Why::SoundsLike => "sounds like it".into(),
             Why::SharedAlbum(a) => format!("artists share an album ({a})"),

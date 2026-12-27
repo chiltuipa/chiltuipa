@@ -11,22 +11,13 @@ pub const LONGEST_WORD: usize = 40;
 
 /// Letters and digits, lower case, "&" as "and".
 pub fn key(text: &str) -> String {
-    text.to_lowercase()
-        .replace('&', "and")
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .collect()
+    text.to_lowercase().replace('&', "and").chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// The words of what was typed: control characters gone, at most [`MOST_WORDS`], each cut.
 pub fn split(text: &str) -> Vec<String> {
     text.split_whitespace()
-        .map(|w| {
-            w.chars()
-                .filter(|c| !c.is_control())
-                .take(LONGEST_WORD)
-                .collect::<String>()
-        })
+        .map(|w| w.chars().filter(|c| !c.is_control()).take(LONGEST_WORD).collect::<String>())
         .filter(|w| !w.is_empty())
         .take(MOST_WORDS)
         .collect()
@@ -63,45 +54,32 @@ pub fn find_genre(words: &[String], genres: &[String]) -> Option<GenreHit> {
                 }
             }
             if !names.is_empty() {
-                return Some(GenreHit {
-                    names,
-                    from,
-                    to: from + len,
-                });
+                return Some(GenreHit { names, from, to: from + len });
             }
         }
     }
     None
 }
 
+
 /// The longest run of words of a name that one typed word may stand for ("hiphop" for "Hip-Hop").
 const RUN: usize = 3;
 
 /// The words of a name as they are read: letters and digits, lower case, "&" as "and".
 fn name_words(name: &str) -> Vec<String> {
-    name.replace('&', " and ")
-        .split(|c: char| !c.is_alphanumeric())
-        .map(key)
-        .filter(|k| !k.is_empty())
-        .collect()
+    name.replace('&', " and ").split(|c: char| !c.is_alphanumeric()).map(key).filter(|k| !k.is_empty()).collect()
 }
 
 /// Whether every typed word is a whole word of the name (hyphens, spaces and case ignored, so "cosyfi" is
 /// "Cosy-Fi" and "hip hop" is "Hip-Hop"). Part of a word is not enough: "love" is not "Lovely".
 pub fn name_has_words(name: &str, words: &[String]) -> bool {
-    let wanted: Vec<String> = words
-        .iter()
-        .map(|w| key(w))
-        .filter(|k| !k.is_empty())
-        .collect();
+    let wanted: Vec<String> = words.iter().map(|w| key(w)).filter(|k| !k.is_empty()).collect();
     if wanted.is_empty() {
         return false;
     }
     let have = name_words(name);
-    let runs: std::collections::HashSet<String> = (0..have.len())
-        .flat_map(|from| (1..=RUN.min(have.len() - from)).map(move |len| (from, len)))
-        .map(|(from, len)| have[from..from + len].concat())
-        .collect();
+    let runs: std::collections::HashSet<String> =
+        (0..have.len()).flat_map(|from| (1..=RUN.min(have.len() - from)).map(move |len| (from, len))).map(|(from, len)| have[from..from + len].concat()).collect();
     wanted.iter().all(|w| runs.contains(w))
 }
 
@@ -113,13 +91,7 @@ pub fn name_is(name: &str, words: &[String]) -> bool {
 
 /// The words that are not the genre, as one text.
 pub fn rest(words: &[String], hit: Option<&GenreHit>) -> String {
-    words
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| hit.is_none_or(|h| *i < h.from || *i >= h.to))
-        .map(|(_, w)| w.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
+    words.iter().enumerate().filter(|(i, _)| hit.is_none_or(|h| *i < h.from || *i >= h.to)).map(|(_, w)| w.as_str()).collect::<Vec<_>>().join(" ")
 }
 
 fn distance(a: &[char], b: &[char]) -> usize {
@@ -129,9 +101,7 @@ fn distance(a: &[char], b: &[char]) -> usize {
         row[0] = i + 1;
         for (j, y) in b.iter().enumerate() {
             let now = row[j + 1];
-            row[j + 1] = (last + usize::from(x != y))
-                .min(row[j + 1] + 1)
-                .min(row[j] + 1);
+            row[j + 1] = (last + usize::from(x != y)).min(row[j + 1] + 1).min(row[j] + 1);
             last = now;
         }
     }
@@ -155,16 +125,12 @@ pub fn nearest_genres(typed: &str, genres: &[String], most: usize) -> Vec<String
                 return None;
             }
             let off = distance(&wanted, &k);
-            let holds =
-                wanted.len() >= 3 && (key(g).contains(&key(typed)) || key(typed).contains(&key(g)));
+            let holds = wanted.len() >= 3 && (key(g).contains(&key(typed)) || key(typed).contains(&key(g)));
             (off <= room || holds).then_some((if holds { 0 } else { off }, g))
         })
         .collect();
     near.sort();
-    near.into_iter()
-        .take(most)
-        .map(|(_, g)| g.clone())
-        .collect()
+    near.into_iter().take(most).map(|(_, g)| g.clone()).collect()
 }
 
 fn text(s: &str) -> String {
@@ -182,24 +148,15 @@ fn text(s: &str) -> String {
 }
 
 fn condition(field: &str, op: &str, value: &str) -> String {
-    format!(
-        r#"{{"kind":"condition","field":"{field}","op":"{op}","value":{{"type":"text","value":{}}}}}"#,
-        text(value)
-    )
+    format!(r#"{{"kind":"condition","field":"{field}","op":"{op}","value":{{"type":"text","value":{}}}}}"#, text(value))
 }
 
 fn group(mode: &str, rules: &[String]) -> String {
-    format!(
-        r#"{{"kind":"group","match_mode":"{mode}","rules":[{}]}}"#,
-        rules.join(",")
-    )
+    format!(r#"{{"kind":"group","match_mode":"{mode}","rules":[{}]}}"#, rules.join(","))
 }
 
 fn document(mode: &str, rules: &[String]) -> String {
-    format!(
-        r#"{{"version":1,"root":{{"match_mode":"{mode}","rules":[{}]}},"sort":{{"field":"random"}}}}"#,
-        rules.join(",")
-    )
+    format!(r#"{{"version":1,"root":{{"match_mode":"{mode}","rules":[{}]}},"sort":{{"field":"random"}}}}"#, rules.join(","))
 }
 
 /// Chilpa gives out at most 5,000 songs of a smart playlist, so the order is random: a theme larger than that is
@@ -221,16 +178,8 @@ pub fn words_rules(field: &str, text: &str) -> String {
 
 /// Whether every word starts a word of the text, as Chilpa's `has_words` reads it.
 pub fn has_words(text: &str, words: &[String]) -> bool {
-    let have: Vec<String> = text
-        .split(|c: char| !c.is_alphanumeric())
-        .map(key)
-        .filter(|k| !k.is_empty())
-        .collect();
-    words
-        .iter()
-        .map(|w| key(w))
-        .filter(|k| !k.is_empty())
-        .all(|k| have.iter().any(|h| h.starts_with(&k)))
+    let have: Vec<String> = text.split(|c: char| !c.is_alphanumeric()).map(key).filter(|k| !k.is_empty()).collect();
+    words.iter().map(|w| key(w)).filter(|k| !k.is_empty()).all(|k| have.iter().any(|h| h.starts_with(&k)))
 }
 
 /// The rules of a theme. The genres (the library's names for the one named) and the rest of the words:
@@ -240,11 +189,7 @@ pub fn theme_rules(genres: &[String], rest: &str) -> String {
     let near: Vec<String> = if rest.is_empty() {
         Vec::new()
     } else {
-        vec![
-            condition("genre", "contains", rest),
-            condition("album", "has_words", rest),
-            condition("title", "has_words", rest),
-        ]
+        vec![condition("genre", "contains", rest), condition("album", "has_words", rest), condition("title", "has_words", rest)]
     };
     let genre = (!genres.is_empty()).then(|| {
         let names: Vec<String> = genres.iter().map(|g| text(g)).collect();
@@ -274,18 +219,9 @@ mod tests {
         }
         let combined = all(&["Hip Hop/Rap", "Jazz"]);
         for typed in ["Hip Hop/Rap", "hip hop", "rap", "hiphop"] {
-            assert_eq!(
-                find_genre(&split(typed), &combined).unwrap().names,
-                ["Hip Hop/Rap"],
-                "{typed}"
-            );
+            assert_eq!(find_genre(&split(typed), &combined).unwrap().names, ["Hip Hop/Rap"], "{typed}");
         }
-        assert_eq!(
-            find_genre(&split("r&b"), &all(&["R&B/Soul"]))
-                .unwrap()
-                .names,
-            ["R&B/Soul"]
-        );
+        assert_eq!(find_genre(&split("r&b"), &all(&["R&B/Soul"])).unwrap().names, ["R&B/Soul"]);
         assert!(find_genre(&split("opera"), &genres).is_none());
         assert!(find_genre(&[], &genres).is_none());
     }
@@ -295,21 +231,14 @@ mod tests {
         let genres = all(&["Hip-Hop", "Hop", "Christmas"]);
         let words = split("christmas hip hop");
         let hit = find_genre(&words, &genres).unwrap();
-        assert_eq!(
-            (hit.names.clone(), hit.from, hit.to),
-            (all(&["Hip-Hop"]), 1, 3)
-        );
+        assert_eq!((hit.names.clone(), hit.from, hit.to), (all(&["Hip-Hop"]), 1, 3));
         assert_eq!(rest(&words, Some(&hit)), "christmas");
         assert_eq!(rest(&split("a b"), None), "a b");
     }
 
     #[test]
     fn several_names_of_one_genre_are_all_kept() {
-        let hit = find_genre(
-            &split("hip hop"),
-            &all(&["Hip-Hop", "Hip Hop", "Hip Hop/Rap", "Jazz"]),
-        )
-        .unwrap();
+        let hit = find_genre(&split("hip hop"), &all(&["Hip-Hop", "Hip Hop", "Hip Hop/Rap", "Jazz"])).unwrap();
         assert_eq!(hit.names, ["Hip-Hop", "Hip Hop", "Hip Hop/Rap"]);
     }
 
@@ -345,14 +274,7 @@ mod tests {
     #[test]
     fn a_playlist_is_meant_when_all_the_words_are_whole_words_of_its_name() {
         let name = "Cosy-Fi Hip Hop Snow";
-        for typed in [
-            "hip hop snow",
-            "HIP-HOP Snow",
-            "cosyfi snow",
-            "cosy fi hiphop",
-            "snow",
-            "cosyfi hip hop snow",
-        ] {
+        for typed in ["hip hop snow", "HIP-HOP Snow", "cosyfi snow", "cosy fi hiphop", "snow", "cosyfi hip hop snow"] {
             assert!(name_has_words(name, &split(typed)), "{typed}");
         }
         for typed in ["hip hop snow jazz", "sno", "hop snows", "", "  "] {
@@ -368,22 +290,9 @@ mod tests {
     #[test]
     fn rules_are_chilpas_and_say_what_was_meant() {
         let both = theme_rules(&all(&["Hip-Hop", "Hip Hop"]), "christmas");
-        assert!(
-            both.contains(r#""match_mode":"all""#)
-                && both.contains(r#""op":"in""#)
-                && both.contains("Hip Hop"),
-            "{both}"
-        );
-        assert!(
-            both.contains(r#""field":"genre","op":"contains""#)
-                && both.contains(r#""field":"album","op":"has_words""#)
-                && both.contains(r#""field":"title","op":"has_words""#),
-            "{both}"
-        );
-        assert!(
-            !both.contains("added_at") && !both.contains("last_played") && !both.contains("year"),
-            "no date in a theme: {both}"
-        );
+        assert!(both.contains(r#""match_mode":"all""#) && both.contains(r#""op":"in""#) && both.contains("Hip Hop"), "{both}");
+        assert!(both.contains(r#""field":"genre","op":"contains""#) && both.contains(r#""field":"album","op":"has_words""#) && both.contains(r#""field":"title","op":"has_words""#), "{both}");
+        assert!(!both.contains("added_at") && !both.contains("last_played") && !both.contains("year"), "no date in a theme: {both}");
         assert!(theme_rules(&all(&["Jazz"]), "").contains(r#""match_mode":"all""#));
         assert!(theme_rules(&[], "christmas").contains(r#""match_mode":"any""#));
         let quoted = exact_rules("artist", "Say \"hi\" \\ there\n");

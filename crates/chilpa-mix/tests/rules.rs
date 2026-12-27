@@ -1,7 +1,5 @@
 //! The written rules, one by one.
-use chilpa_mix::{
-    kind_of, mix, Alike, Context, Kind, Library, MixError, Options, Playlist, Track, Why,
-};
+use chilpa_mix::{kind_of, mix, Alike, Context, Kind, Library, MixError, Options, Playlist, Track, Why};
 
 fn t(id: i64, artist: &str, album: &str, title: &str, genre: &str) -> Track {
     Track {
@@ -52,7 +50,15 @@ fn a_one_track_library_gives_the_seed_alone() {
 #[test]
 fn caps_per_artist_and_album() {
     let lib: Vec<Track> = (0..10)
-        .map(|i| t(i, "same", &format!("alb{}", i / 5), &format!("s{i}"), "g"))
+        .map(|i| {
+            t(
+                i,
+                "same",
+                &format!("alb{}", i / 5),
+                &format!("s{i}"),
+                "g"
+            )
+        })
         .collect();
     // seed 0: artist cap 2 counts the seed, album cap 1 counts the seed's album.
     let m = mix(
@@ -120,7 +126,15 @@ fn the_same_recording_twice_is_one() {
 #[test]
 fn spoken_silent_and_recently_played_stay_out() {
     let mut lib: Vec<Track> = (0..5)
-        .map(|i| t(i, &format!("a{i}"), &format!("b{i}"), &format!("s{i}"), "g"))
+        .map(|i| {
+            t(
+                i,
+                &format!("a{i}"),
+                &format!("b{i}"),
+                &format!("s{i}"),
+                "g"
+            )
+        })
         .collect();
     lib[1].kind = Kind::Spoken;
     lib[2].kind = Kind::Silent;
@@ -162,7 +176,15 @@ fn likes_and_ratings_help_only_what_already_fits() {
 #[test]
 fn skip_and_length() {
     let lib: Vec<Track> = (0..30)
-        .map(|i| t(i, &format!("a{i}"), &format!("b{i}"), &format!("s{i}"), "g"))
+        .map(|i| {
+            t(
+                i,
+                &format!("a{i}"),
+                &format!("b{i}"),
+                &format!("s{i}"),
+                "g"
+            )
+        })
         .collect();
     let m = mix(
         0,
@@ -193,7 +215,15 @@ fn skip_and_length() {
 #[test]
 fn variation_gives_another_list_and_is_repeatable() {
     let lib: Vec<Track> = (0..40)
-        .map(|i| t(i, &format!("a{i}"), &format!("b{i}"), &format!("s{i}"), "g"))
+        .map(|i| {
+            t(
+                i,
+                &format!("a{i}"),
+                &format!("b{i}"),
+                &format!("s{i}"),
+                "g"
+            )
+        })
         .collect();
     let o = |v| Options {
         len: 10,
@@ -217,7 +247,7 @@ fn an_edition_is_not_another_song_and_the_is_not_another_artist() {
             "The Band feat. Somebody",
             "C",
             "Song - Live at the Hall",
-            "Rock",
+            "Rock"
         ),
         t(4, "The Band", "D", "Song - Another One", "Rock"),
     ];
@@ -237,7 +267,10 @@ fn an_edition_is_not_another_song_and_the_is_not_another_artist() {
 
 #[test]
 fn various_artists_is_not_an_artist() {
-    let mut lib = vec![t(1, "a", "x", "s1", "Jazz"), t(2, "b", "y", "s2", "Polka")];
+    let mut lib = vec![
+        t(1, "a", "x", "s1", "Jazz"),
+        t(2, "b", "y", "s2", "Polka"),
+    ];
     lib.iter_mut()
         .for_each(|t| t.album_artist = "Various Artists".into());
     let m = mix(1, &lib, &Context::default(), &Options::default()).unwrap();
@@ -253,7 +286,7 @@ fn songs_for_christmas_stay_among_themselves() {
                 &format!("a{i}"),
                 &format!("b{i}"),
                 &format!("s{i}"),
-                "Pop",
+                "Pop"
             )
         })
         .collect();
@@ -366,7 +399,15 @@ fn a_song_for_christmas_is_known_by_its_title_too() {
 #[test]
 fn a_variation_does_not_show_in_the_points() {
     let lib: Vec<Track> = (0..9)
-        .map(|i| t(i, &format!("a{i}"), &format!("b{i}"), &format!("s{i}"), "g"))
+        .map(|i| {
+            t(
+                i,
+                &format!("a{i}"),
+                &format!("b{i}"),
+                &format!("s{i}"),
+                "g"
+            )
+        })
         .collect();
     let points = |variation| {
         let m = mix(
@@ -415,18 +456,11 @@ fn a_reason_carries_no_control_or_direction_character() {
     only_composer.genres.clear();
     lib.push(only_composer);
     let mix = chilpa_mix::mix(1, &lib, &Context::default(), &Options::default()).unwrap();
-    let seen: String = mix
-        .picks
-        .iter()
-        .map(|p| p.reason.clone() + &p.why.iter().map(Why::plain).collect::<String>())
-        .collect();
+    let seen: String = mix.picks.iter().map(|p| p.reason.clone() + &p.why.iter().map(Why::plain).collect::<String>()).collect();
     for part in ["Jazz [31m x y", "Comp [31m x y", "Album [31m x y"] {
         assert!(seen.contains(part), "{part:?} is not in {seen:?}");
     }
-    let bad: Vec<char> = seen
-        .chars()
-        .filter(|c| c.is_control() || matches!(c, '\u{200b}' | '\u{202e}'))
-        .collect();
+    let bad: Vec<char> = seen.chars().filter(|c| c.is_control() || matches!(c, '\u{200b}' | '\u{202e}')).collect();
     assert!(bad.is_empty(), "{bad:?}");
 }
 
@@ -439,34 +473,16 @@ fn a_song_that_may_not_be_chosen_is_not() {
             id != 3 && !artists.contains(&self.0)
         }
     }
-    let row = |id: i64, artist: &str| Track {
-        id,
-        title: format!("t{id}"),
-        artist: artist.into(),
-        genres: vec!["Jazz".into()],
-        ..Track::default()
-    };
-    let lib = Library::new(&[
-        row(1, "One"),
-        row(2, "Two feat. Bad"),
-        row(3, "Three"),
-        row(4, "Four"),
-        row(5, "Bad"),
-    ]);
+    let row = |id: i64, artist: &str| Track { id, title: format!("t{id}"), artist: artist.into(), genres: vec!["Jazz".into()], ..Track::default() };
+    let lib = Library::new(&[row(1, "One"), row(2, "Two feat. Bad"), row(3, "Three"), row(4, "Four"), row(5, "Bad")]);
     let ids = |seed: i64| -> Vec<i64> {
-        let mix = lib
-            .mix_allowed(seed, &Context::default(), &Options::default(), &Not("Bad"))
-            .unwrap();
+        let mix = lib.mix_allowed(seed, &Context::default(), &Options::default(), &Not("Bad")).unwrap();
         mix.picks.iter().map(|p| p.id).collect()
     };
     assert_eq!(ids(1), [1, 4]);
     let mut from_bad = ids(5);
     from_bad.sort_unstable();
-    assert_eq!(
-        from_bad,
-        [1, 4],
-        "a refused seed says what fits and is not in the list"
-    );
+    assert_eq!(from_bad, [1, 4], "a refused seed says what fits and is not in the list");
 }
 
 /// 4,000 songs, a third of them "Rock Music"; ten artists of four songs carry "Garage Rock".
@@ -479,13 +495,7 @@ fn broad() -> Vec<Track> {
             _ if i % 3 == 1 => "Rock",
             _ => "Jazz",
         };
-        lib.push(t(
-            100 + i,
-            &format!("band {}", i / 4),
-            &format!("record {}", i / 2),
-            &format!("s{i}"),
-            genre,
-        ));
+        lib.push(t(100 + i, &format!("band {}", i / 4), &format!("record {}", i / 2), &format!("s{i}"), genre));
     }
     lib
 }
@@ -500,29 +510,14 @@ fn a_genre_that_half_the_library_has_brings_nobody_in() {
     // One exact tag among the songs of the artist is enough to find the others.
     lib[4001].genres = vec!["Garage Rock".into()];
     let m = mix(1, &lib, &Context::default(), &Options::default()).unwrap();
-    assert!(
-        m.picks.len() > 20 && ids(&m).iter().all(|&id| id < 140),
-        "{:?}",
-        ids(&m)
-    );
+    assert!(m.picks.len() > 20 && ids(&m).iter().all(|&id| id < 140), "{:?}", ids(&m));
 }
 
 #[test]
 fn unknown_and_various_artists_and_what_is_no_song_stay_out() {
     let mut lib = vec![t(1, "Seed", "x", "one", "Ska")];
-    let nobody = [
-        "",
-        "[Unknown Artist]",
-        "<unknown>",
-        "Various Artists",
-        "VA",
-        "various",
-    ];
-    lib.extend(
-        (2i64..)
-            .zip(nobody)
-            .map(|(i, n)| t(i, n, &format!("b{i}"), &format!("s{i}"), "Ska")),
-    );
+    let nobody = ["", "[Unknown Artist]", "<unknown>", "Various Artists", "VA", "various"];
+    lib.extend((2i64..).zip(nobody).map(|(i, n)| t(i, n, &format!("b{i}"), &format!("s{i}"), "Ska")));
     lib.push(t(50, "Known", "z", "good", "Ska"));
     let m = mix(1, &lib, &Context::default(), &Options::default()).unwrap();
     assert_eq!(ids(&m), vec![1, 50]);
@@ -530,19 +525,11 @@ fn unknown_and_various_artists_and_what_is_no_song_stay_out() {
         assert_ne!(kind_of(title, &[], 90_000), Kind::Music, "{title}");
     }
     assert_ne!(kind_of("Speech in the hall", &[], 53_000), Kind::Music);
-    assert_eq!(
-        kind_of("Speech", &[], 200_000),
-        Kind::Music,
-        "a song may be called so"
-    );
+    assert_eq!(kind_of("Speech", &[], 200_000), Kind::Music, "a song may be called so");
 }
 
 fn says(artist: &str, names: &[&str]) -> Alike {
-    Alike {
-        artist: artist.into(),
-        names: names.iter().map(|n| n.to_string()).collect(),
-        source: "Last.fm".into(),
-    }
+    Alike { artist: artist.into(), names: names.iter().map(|n| n.to_string()).collect(), source: "Last.fm".into() }
 }
 
 #[test]
@@ -553,19 +540,13 @@ fn similar_artists_come_first_and_theirs_after_them() {
     lib.push(t(3, "BJÖRN", "z", "three", ""));
     lib.push(t(4, "Far & Away", "w", "four", "Jazz"));
     let ctx = Context {
-        alike: vec![
-            says("White Lines", &["Nobody Here", "The Motorhouse", "Bjorn"]),
-            says("Björn", &["Far and Away", "The White Lines"]),
-        ],
+        alike: vec![says("White Lines", &["Nobody Here", "The Motorhouse", "Bjorn"]), says("Björn", &["Far and Away", "The White Lines"])],
         ..Context::default()
     };
     let m = mix(1, &lib, &ctx, &Options::default()).unwrap();
     assert_eq!(ids(&m), vec![1, 3, 2, 4]);
     assert_eq!(m.picks[1].reason, "Similar to The White Lines (Last.fm)");
-    assert_eq!(
-        m.picks[3].reason,
-        "Similar to BJÖRN, who is similar to The White Lines (Last.fm)"
-    );
+    assert_eq!(m.picks[3].reason, "Similar to BJÖRN, who is similar to The White Lines (Last.fm)");
 }
 
 /// Blues of 1960, heirs of 2005 and the early records of a band, but not its late ones: no year pushes
@@ -576,29 +557,11 @@ fn roots_and_heirs_come_in_and_early_records_before_late_ones() {
     lib.push(t(1, "Seed", "x", "one", "Rock Music"));
     lib.push(t(2, "Heirs", "2005", "a", "Blues Rock"));
     lib.push(t(3, "Old Wolf", "1960", "b", "Blues Rock"));
-    for (at, (album, genre)) in (10i64..).zip([
-        ("I", "Blues Rock"),
-        ("II", "Blues Rock"),
-        ("Late", "Hard Rock"),
-        ("Last", "Rock"),
-        ("End", "Hard Rock"),
-    ]) {
+    for (at, (album, genre)) in (10i64..).zip([("I", "Blues Rock"), ("II", "Blues Rock"), ("Late", "Hard Rock"), ("Last", "Rock"), ("End", "Hard Rock")]) {
         lib.push(t(at, "Big Band", album, &format!("c{at}"), genre));
     }
-    let ctx = Context {
-        alike: vec![says("Seed", &["Heirs", "Big Band", "Old Wolf"])],
-        ..Context::default()
-    };
-    let m = mix(
-        1,
-        &lib,
-        &ctx,
-        &Options {
-            loosen: false,
-            ..Options::default()
-        },
-    )
-    .unwrap();
+    let ctx = Context { alike: vec![says("Seed", &["Heirs", "Big Band", "Old Wolf"])], ..Context::default() };
+    let m = mix(1, &lib, &ctx, &Options { loosen: false, ..Options::default() }).unwrap();
     let mut first = ids(&m);
     first.truncate(5);
     first.sort_unstable();
@@ -613,55 +576,22 @@ fn what_the_listener_puts_together_belongs_together() {
     lib.push(t(3, "Loved", "q", "three", "Garage Rock"));
     lib.push(t(4, "Seed", "r", "four", "Garage Rock"));
     lib[4002].plays = 40;
-    let ctx = Context {
-        playlists: vec![Playlist {
-            name: "Evening".into(),
-            songs: vec![4, 2],
-        }],
-        ..Context::default()
-    };
+    let ctx = Context { playlists: vec![Playlist { name: "Evening".into(), songs: vec![4, 2] }], ..Context::default() };
     let m = mix(1, &lib, &ctx, &Options::default()).unwrap();
-    assert_eq!(
-        m.picks.iter().find(|p| p.id == 2).unwrap().reason,
-        "Both artists are on your playlist Evening"
-    );
+    assert_eq!(m.picks.iter().find(|p| p.id == 2).unwrap().reason, "Both artists are on your playlist Evening");
     let at = |id: i64| ids(&m).iter().position(|&x| x == id).unwrap();
-    assert!(
-        (100..140).all(|id| !ids(&m).contains(&id) || at(3) < at(id)),
-        "the one that is played most comes first"
-    );
+    assert!((100..140).all(|id| !ids(&m).contains(&id) || at(3) < at(id)), "the one that is played most comes first");
 }
 
 #[test]
 fn spellings_that_differ_by_an_apostrophe_or_a_dot_are_one_artist_for_the_limit() {
     let mut lib = vec![t(1, "Seed Band", "s", "seed", "Garage Rock")];
-    let spellings = [
-        "Jane's Addiction",
-        "Jane\u{2019}s Addiction",
-        "Jane\u{2019}s Addiction.",
-        "JANES ADDICTION",
-    ];
+    let spellings = ["Jane's Addiction", "Jane\u{2019}s Addiction", "Jane\u{2019}s Addiction.", "JANES ADDICTION"];
     for (n, name) in spellings.iter().cycle().take(12).enumerate() {
-        lib.push(t(
-            10 + n as i64,
-            name,
-            &format!("a{n}"),
-            &format!("song {n}"),
-            "Garage Rock",
-        ));
+        lib.push(t(10 + n as i64, name, &format!("a{n}"), &format!("song {n}"), "Garage Rock"));
     }
     lib.push(t(100, "Other Band", "o", "other", "Garage Rock"));
-    let m = mix(
-        1,
-        &lib,
-        &Context::default(),
-        &Options {
-            max_per_artist: 3,
-            loosen: false,
-            ..Options::default()
-        },
-    )
-    .unwrap();
+    let m = mix(1, &lib, &Context::default(), &Options { max_per_artist: 3, loosen: false, ..Options::default() }).unwrap();
     let janes = m.picks.iter().filter(|p| (10..22).contains(&p.id)).count();
     assert_eq!(janes, 3, "{:?}", ids(&m));
 }

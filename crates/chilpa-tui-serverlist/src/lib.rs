@@ -25,10 +25,7 @@ pub struct Looks {
 
 /// A terminal key as the page's input; `None` for a key it does not use.
 pub fn input(event: KeyEvent) -> Option<Input> {
-    if event
-        .modifiers
-        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-    {
+    if event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
         return None;
     }
     Some(match event.code {
@@ -61,10 +58,7 @@ fn tail(text: &str, room: usize) -> String {
 fn field(label: &str, text: &str, room: usize) -> (String, u16) {
     // Typed here, and the model refuses controls and hidden characters, so nothing to strip.
     let shown = tail(text, room.saturating_sub(label.width() + 2));
-    (
-        format!(" {label} {shown}"),
-        (label.width() + 2 + shown.width()) as u16,
-    )
+    (format!(" {label} {shown}"), (label.width() + 2 + shown.width()) as u16)
 }
 
 /// A text through the caller's `fit` at its own width: stripped, never padded or cut.
@@ -101,34 +95,12 @@ pub fn window(heights: &[usize], at: usize, room: usize) -> usize {
 
 /// Draws the page in `area`: the title and keys, then the list or the step being taken, then what was said last.
 /// Gives back where the list is and which row or choice each of its lines belongs to, for the mouse.
-pub fn draw(
-    frame: &mut Frame,
-    area: Rect,
-    model: &Model,
-    looks: &Looks,
-    fit: fn(&str, usize) -> String,
-) -> (Rect, Vec<Option<usize>>) {
+pub fn draw(frame: &mut Frame, area: Rect, model: &Model, looks: &Looks, fit: fn(&str, usize) -> String) -> (Rect, Vec<Option<usize>>) {
     let width = usize::from(area.width);
-    let notice = fit(&model.notice, width.saturating_sub(1))
-        .trim_end()
-        .to_string();
-    let [head, body, said] = Layout::vertical([
-        Constraint::Length(2),
-        Constraint::Min(1),
-        Constraint::Length(u16::from(!notice.is_empty())),
-    ])
-    .areas(area);
+    let notice = fit(&model.notice, width.saturating_sub(1)).trim_end().to_string();
+    let [head, body, said] = Layout::vertical([Constraint::Length(2), Constraint::Min(1), Constraint::Length(u16::from(!notice.is_empty()))]).areas(area);
     let keys = fit(&model.keys(), width.saturating_sub(1));
-    frame.render_widget(
-        Paragraph::new(vec![
-            Text::styled(
-                format!(" {}", chilpa_i18n::t("Music servers")),
-                looks.accent,
-            ),
-            Text::styled(format!(" {keys}"), looks.dim),
-        ]),
-        head,
-    );
+    frame.render_widget(Paragraph::new(vec![Text::styled(format!(" {}", chilpa_i18n::t("Music servers")), looks.accent), Text::styled(format!(" {keys}"), looks.dim)]), head);
     let room = usize::from(body.height);
     let mut lines: Vec<Text> = Vec::new();
     let mut cursor = None;
@@ -140,17 +112,10 @@ pub fn draw(
             if let Mode::Remove(_, text) = model.mode() {
                 // The cursor stands on the question, where a screen reader looks.
                 cursor = Some((1, 0));
-                lines.extend(
-                    wrap(&plain(text, fit), width.saturating_sub(2))
-                        .into_iter()
-                        .map(|l| Text::styled(format!(" {l}"), looks.accent)),
-                );
+                lines.extend(wrap(&plain(text, fit), width.saturating_sub(2)).into_iter().map(|l| Text::styled(format!(" {l}"), looks.accent)));
             }
             if model.rows.is_empty() {
-                lines.push(Text::styled(
-                    format!(" {}", chilpa_i18n::t("No servers yet. Press a to add one.")),
-                    looks.dim,
-                ));
+                lines.push(Text::styled(format!(" {}", chilpa_i18n::t("No servers yet. Press a to add one.")), looks.dim));
             }
             let groups: Vec<(Vec<Text>, bool)> = model
                 .rows
@@ -161,19 +126,8 @@ pub fn draw(
                     let style = pick(0, selected);
                     let marks = plain(&row.marks, fit);
                     let name_room = width.saturating_sub(3 + marks.width() + 2);
-                    let mut group = vec![Text::from(vec![
-                        Span::styled(if selected { "> " } else { "  " }, style),
-                        Span::styled(fit(&row.name, name_room), style),
-                        Span::styled(
-                            format!("  {marks}"),
-                            if selected { looks.chosen } else { looks.dim },
-                        ),
-                    ])];
-                    group.extend(
-                        wrap(&plain(&row.text, fit), width.saturating_sub(5))
-                            .into_iter()
-                            .map(|l| Text::styled(format!("    {l}"), looks.dim)),
-                    );
+                    let mut group = vec![Text::from(vec![Span::styled(if selected { "> " } else { "  " }, style), Span::styled(fit(&row.name, name_room), style), Span::styled(format!("  {marks}"), if selected { looks.chosen } else { looks.dim })])];
+                    group.extend(wrap(&plain(&row.text, fit), width.saturating_sub(5)).into_iter().map(|l| Text::styled(format!("    {l}"), looks.dim)));
                     (group, selected)
                 })
                 .collect();
@@ -190,24 +144,14 @@ pub fn draw(
         }
         Mode::Setup => {
             if !step.error.is_empty() {
-                lines.push(Text::styled(
-                    format!(" {}", fit(&step.error, width.saturating_sub(2))),
-                    looks.accent,
-                ));
+                lines.push(Text::styled(format!(" {}", fit(&step.error, width.saturating_sub(2))), looks.accent));
             }
             if step.busy {
-                lines.push(Text::styled(
-                    format!(" {}", chilpa_i18n::t("Working…")),
-                    looks.dim,
-                ));
+                lines.push(Text::styled(format!(" {}", chilpa_i18n::t("Working…")), looks.dim));
             }
             match step.name.as_str() {
                 "address" => {
-                    let (text, x) = field(
-                        &chilpa_i18n::t("Address of the server:"),
-                        &model.field,
-                        width,
-                    );
+                    let (text, x) = field(&chilpa_i18n::t("Address of the server:"), &model.field, width);
                     cursor = Some((x, lines.len() as u16));
                     lines.push(Text::raw(text));
                 }
@@ -224,18 +168,11 @@ pub fn draw(
                     }
                     lines.push(Text::raw(text));
                     if step.api_key {
-                        let mark = if model.as_key {
-                            chilpa_i18n::t("yes")
-                        } else {
-                            chilpa_i18n::t("no")
-                        };
+                        let mark = if model.as_key { chilpa_i18n::t("yes") } else { chilpa_i18n::t("no") };
                         if model.focus == 2 {
                             cursor = Some((1, lines.len() as u16));
                         }
-                        lines.push(Text::raw(format!(
-                            " {} [{mark}]",
-                            chilpa_i18n::t("The password is an API key (Space turns it on):")
-                        )));
+                        lines.push(Text::raw(format!(" {} [{mark}]", chilpa_i18n::t("The password is an API key (Space turns it on):"))));
                     }
                 }
                 "password" => {
@@ -243,45 +180,21 @@ pub fn draw(
                     lines.extend(wrap(&chilpa_i18n::t("This server reads only the password itself. Send it, on this network only?"), width.saturating_sub(2)).into_iter().map(|l| Text::raw(format!(" {l}"))));
                 }
                 "code" => {
-                    lines.push(Text::raw(format!(
-                        " {} {}",
-                        chilpa_i18n::t("Code:"),
-                        fit(&step.code, 16)
-                    )));
-                    lines.push(Text::raw(format!(
-                        " {} {}",
-                        chilpa_i18n::t("Enter it at:"),
-                        fit(&step.link, width.saturating_sub(16))
-                    )));
+                    lines.push(Text::raw(format!(" {} {}", chilpa_i18n::t("Code:"), fit(&step.code, 16))));
+                    lines.push(Text::raw(format!(" {} {}", chilpa_i18n::t("Enter it at:"), fit(&step.link, width.saturating_sub(16)))));
                 }
                 "servers" | "libraries" => {
                     let heights = vec![1; step.choices.len()];
                     let first = window(&heights, model.choice, room.saturating_sub(lines.len()));
                     for (i, (_, name, detail)) in step.choices.iter().enumerate().skip(first) {
                         let selected = i == model.choice;
-                        let box_ = if step.name == "libraries" {
-                            if model.picked.get(i).copied().unwrap_or(false) {
-                                "[x] "
-                            } else {
-                                "[ ] "
-                            }
-                        } else {
-                            ""
-                        };
+                        let box_ = if step.name == "libraries" { if model.picked.get(i).copied().unwrap_or(false) { "[x] " } else { "[ ] " } } else { "" };
                         if selected {
                             cursor = Some((2, lines.len() as u16));
                         }
                         owners.resize(lines.len(), None);
                         owners.push(Some(i));
-                        lines.push(Text::styled(
-                            format!(
-                                "{}{box_}{} {}",
-                                if selected { "> " } else { "  " },
-                                fit(name, width.saturating_sub(10)),
-                                fit(detail, 20)
-                            ),
-                            pick(0, selected),
-                        ));
+                        lines.push(Text::styled(format!("{}{box_}{} {}", if selected { "> " } else { "  " }, fit(name, width.saturating_sub(10)), fit(detail, 20)), pick(0, selected)));
                     }
                 }
                 _ => {}

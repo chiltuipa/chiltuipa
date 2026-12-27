@@ -79,20 +79,12 @@ impl<'a> Seed<'a> {
         let alike = lib.alike(artist, &ctx.alike);
         let own = &lib.groups[row.group as usize];
         // Nothing but "Rock" on the seed and its artist: then what the similar artists play says more.
-        let learned = if own.norm > 0.0 {
-            None
-        } else {
-            lib.genres_of(alike.iter().filter(|a| a.1.via == 0).map(|a| *a.0))
-        };
+        let learned = if own.norm > 0.0 { None } else { lib.genres_of(alike.iter().filter(|a| a.1.via == 0).map(|a| *a.0)) };
         let own = learned.as_ref().unwrap_or(own);
         let genres = lib.related(own);
         // How sure a genre is: one tag on one of ten records says little about the other nine.
         let sure = |base: &[(u32, f32)]| {
-            let w: f32 = base
-                .iter()
-                .filter(|b| lib.says[b.0 as usize] > 0.0)
-                .map(|b| b.1)
-                .sum();
+            let w: f32 = base.iter().filter(|b| lib.says[b.0 as usize] > 0.0).map(|b| b.1).sum();
             (w / SURE).min(1.0)
         };
         let seed_sure = sure(&own.base);
@@ -101,13 +93,7 @@ impl<'a> Seed<'a> {
             .iter()
             .map(|g| {
                 // As near as the genres are, and as much as they say in this library.
-                let says: f32 = g
-                    .base
-                    .iter()
-                    .map(|&(x, w)| {
-                        w * lib.rarity[x as usize] * genres[x as usize] * lib.says[x as usize]
-                    })
-                    .sum();
+                let says: f32 = g.base.iter().map(|&(x, w)| w * lib.rarity[x as usize] * genres[x as usize] * lib.says[x as usize]).sum();
                 if g.norm > 0.0 {
                     says / g.norm * sure(&g.base).min(seed_sure)
                 } else {
@@ -115,11 +101,7 @@ impl<'a> Seed<'a> {
                 }
             })
             .collect();
-        let mates = if artist == 0 {
-            HashMap::new()
-        } else {
-            lib.album_mates(artist)
-        };
+        let mates = if artist == 0 { HashMap::new() } else { lib.album_mates(artist) };
         let (listed, listed_songs) = listed(lib, row, ctx);
         Seed {
             lib,
@@ -133,17 +115,8 @@ impl<'a> Seed<'a> {
             learned: learned.map(|g| g.genres).unwrap_or_default(),
             listed,
             listed_songs,
-            sounds: ctx
-                .sounds_like
-                .iter()
-                .enumerate()
-                .map(|(at, &id)| (id, at))
-                .collect(),
-            near_by: ctx
-                .nearness
-                .iter()
-                .map(|(&id, &n)| (id, n.min(NEARNESS_MOST)))
-                .collect(),
+            sounds: ctx.sounds_like.iter().enumerate().map(|(at, &id)| (id, at)).collect(),
+            near_by: ctx.nearness.iter().map(|(&id, &n)| (id, n.min(NEARNESS_MOST))).collect(),
         }
     }
 
@@ -179,12 +152,7 @@ impl<'a> Seed<'a> {
         parts.sort_by(|a, b| b.0.total_cmp(&a.0));
         let alone = parts.len() == 1;
         let worth = |p: &(f32, Part)| alone || !matches!(p.1, Part::Genre) || p.0 >= GENRE_NAMED;
-        let mut why: Vec<Why> = parts
-            .into_iter()
-            .filter(worth)
-            .filter_map(|p| self.name(r, p.1))
-            .take(MAX_WHY)
-            .collect();
+        let mut why: Vec<Why> = parts.into_iter().filter(worth).filter_map(|p| self.name(r, p.1)).take(MAX_WHY).collect();
         if r.liked {
             why.push(Why::Liked);
         }
@@ -202,9 +170,7 @@ impl<'a> Seed<'a> {
         } else {
             if let Some(n) = self.alike.get(&artist) {
                 let place = PLACE * n.place.min(PLACES) as f32;
-                let other = near < NEAR
-                    && self.known[r.group as usize]
-                    && self.known[self.row.group as usize];
+                let other = near < NEAR && self.known[r.group as usize] && self.known[self.row.group as usize];
                 add(
                     match (n.via, other) {
                         (0, _) => ALIKE - place,
@@ -215,23 +181,14 @@ impl<'a> Seed<'a> {
                 );
             }
             if let Some(&(says, list)) = self.listed.get(&artist) {
-                let itself = if self.listed_songs.contains(&r.id) {
-                    1.0
-                } else {
-                    0.5
-                };
+                let itself = if self.listed_songs.contains(&r.id) { 1.0 } else { 0.5 };
                 add(PLAYLIST * says.min(1.0) * itself, Part::Playlist(list));
             }
             if let Some(&(says, album)) = self.mates.get(&artist) {
-                add(
-                    SHARED_ALBUM * (says / SHARED_ALBUM_FULL).min(1.0),
-                    Part::Album(album),
-                );
+                add(SHARED_ALBUM * (says / SHARED_ALBUM_FULL).min(1.0), Part::Album(album));
             }
             let common = (self.lib.rows.len() / 50).max(20) as u32;
-            let same = |c: &&u32| {
-                self.row.composers.contains(c) && self.lib.composer_songs[**c as usize] <= common
-            };
+            let same = |c: &&u32| self.row.composers.contains(c) && self.lib.composer_songs[**c as usize] <= common;
             if let Some(&c) = r.composers.iter().find(same) {
                 add(COMPOSER, Part::Composer(c));
             }
@@ -246,10 +203,7 @@ impl<'a> Seed<'a> {
             add(NEARNESS * n as f32 / NEARNESS_MOST as f32, Part::Sounds);
         }
         if let Some(&n) = self.ctx.played_together.get(&r.id).filter(|&&n| n > 0) {
-            add(
-                TOGETHER_EACH * n.min(TOGETHER_MAX_TIMES) as f32,
-                Part::Together(n),
-            );
+            add(TOGETHER_EACH * n.min(TOGETHER_MAX_TIMES) as f32, Part::Together(n));
         }
         if r.label != 0 && r.label == self.row.label {
             add(LABEL, Part::Label(r.label));
@@ -267,16 +221,10 @@ impl<'a> Seed<'a> {
                 if n.via == 0 {
                     Why::SimilarArtist { to, source }
                 } else {
-                    Why::NearArtist {
-                        via: artist(n.via),
-                        to,
-                        source,
-                    }
+                    Why::NearArtist { via: artist(n.via), to, source }
                 }
             }
-            Part::Playlist(at) => Why::Playlist(crate::key::plain(crate::key::clip(
-                &self.ctx.playlists[at].name,
-            ))),
+            Part::Playlist(at) => Why::Playlist(crate::key::plain(crate::key::clip(&self.ctx.playlists[at].name))),
             Part::Sounds => Why::SoundsLike,
             Part::Album(a) => Why::SharedAlbum(lib.album_names.shown[a as usize].clone()),
             Part::Composer(c) => Why::SameComposer(lib.composer_names.shown[c as usize].clone()),
@@ -298,29 +246,16 @@ impl<'a> Seed<'a> {
                 .map(|p| p.0)
         };
         let shown = |x: u32| self.lib.genre_names.shown[x as usize].clone();
-        if let Some(x) = best(
-            &mut g
-                .base
-                .iter()
-                .filter(|b| self.learned.contains(&b.0))
-                .map(|&(x, w)| (x, w * points(x))),
-        ) {
+        if let Some(x) = best(&mut g.base.iter().filter(|b| self.learned.contains(&b.0)).map(|&(x, w)| (x, w * points(x)))) {
             return Some(Why::AlikeGenre(shown(x)));
         }
-        if let Some(x) = best(
-            &mut g
-                .genres
-                .iter()
-                .filter(|x| own.iter().any(|o| o.0 == **x))
-                .map(|&x| (x, points(x))),
-        ) {
+        if let Some(x) = best(&mut g.genres.iter().filter(|x| own.iter().any(|o| o.0 == **x)).map(|&x| (x, points(x)))) {
             return Some(Why::SameGenre(shown(x)));
         }
         if let Some(x) = best(&mut g.genres.iter().map(|&x| (x, points(x)))) {
             return Some(Why::NearGenre(shown(x)));
         }
-        best(&mut g.base.iter().map(|&(x, w)| (x, w * points(x))))
-            .map(|x| Why::ArtistGenre(shown(x)))
+        best(&mut g.base.iter().map(|&(x, w)| (x, w * points(x)))).map(|x| Why::ArtistGenre(shown(x)))
     }
 }
 
@@ -332,26 +267,12 @@ fn listed(lib: &Library, seed: &Row, ctx: &Context) -> Listed {
     if seed.artist() == 0 {
         return (artists, songs);
     }
-    for (at, list) in ctx
-        .playlists
-        .iter()
-        .enumerate()
-        .filter(|(_, l)| l.songs.len() <= PLAYLIST_SONGS)
-    {
-        let rows: Vec<&Row> = list
-            .songs
-            .iter()
-            .filter_map(|id| lib.by_id.get(id))
-            .map(|&i| &lib.rows[i])
-            .collect();
+    for (at, list) in ctx.playlists.iter().enumerate().filter(|(_, l)| l.songs.len() <= PLAYLIST_SONGS) {
+        let rows: Vec<&Row> = list.songs.iter().filter_map(|id| lib.by_id.get(id)).map(|&i| &lib.rows[i]).collect();
         if !rows.iter().any(|r| r.artist() == seed.artist()) {
             continue;
         }
-        let on: HashSet<u32> = rows
-            .iter()
-            .map(|r| r.artist())
-            .filter(|&a| a != 0)
-            .collect();
+        let on: HashSet<u32> = rows.iter().map(|r| r.artist()).filter(|&a| a != 0).collect();
         let says = (3.0 / log2(2.0 + on.len() as f32)).min(1.0);
         songs.extend(rows.iter().map(|r| r.id));
         for a in on {

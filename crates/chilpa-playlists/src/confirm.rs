@@ -22,18 +22,11 @@ pub enum Answer {
 
 impl Confirm {
     pub fn new(id: i64, name: &str) -> Confirm {
-        Confirm {
-            id,
-            name: crate::origin::plain(name, 120),
-            smart: false,
-        }
+        Confirm { id, name: crate::origin::plain(name, 120), smart: false }
     }
 
     pub fn smart(id: i64, name: &str) -> Confirm {
-        Confirm {
-            smart: true,
-            ..Confirm::new(id, name)
-        }
+        Confirm { smart: true, ..Confirm::new(id, name) }
     }
 
     pub fn answer(&self, key: char) -> Answer {

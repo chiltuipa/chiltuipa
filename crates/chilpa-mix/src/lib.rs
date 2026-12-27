@@ -308,42 +308,15 @@ impl Library {
             let points_of = |r: &Row| scoring.score(r, opts.min_score).unwrap_or(0);
             let floor = chosen.iter().map(|r| points_of(r)).min().unwrap_or(0);
             let pointed: Vec<(u32, &Row)> = order.iter().map(|&r| (points_of(r), r)).collect();
-            let drawn = draw::draw(
-                &pointed,
-                draw::Bar {
-                    floor,
-                    credit: score::PLAYED as u32,
-                    caps: (opts.max_per_artist, opts.max_per_album),
-                },
-                len,
-                roll,
-                &opts.recent,
-                opts.fresh.min(room),
-            );
-            let rank: HashMap<i64, usize> = drawn
-                .order
-                .iter()
-                .enumerate()
-                .map(|(at, r)| (r.id, at))
-                .collect();
+            let drawn = draw::draw(&pointed, draw::Bar { floor, credit: score::PLAYED as u32, caps: (opts.max_per_artist, opts.max_per_album) }, len, roll, &opts.recent, opts.fresh.min(room));
+            let rank: HashMap<i64, usize> = drawn.order.iter().enumerate().map(|(at, r)| (r.id, at)).collect();
             chosen = choose(start, opts, room, &drawn.fresh, &drawn.order);
-            never = drawn
-                .fresh
-                .iter()
-                .filter(|r| chosen.iter().any(|c| c.id == r.id))
-                .map(|r| r.id)
-                .collect();
+            never = drawn.fresh.iter().filter(|r| chosen.iter().any(|c| c.id == r.id)).map(|r| r.id).collect();
             // The first is a close one: the most points; the others as they were drawn.
             // (One of the seed's artist would be moved away again by the rule on artists in a row.)
             let other = |i: &usize| chosen[*i].artist() != start.artist();
-            let pool: Vec<usize> = if (0..chosen.len()).any(|i| other(&i)) {
-                (0..chosen.len()).filter(other).collect()
-            } else {
-                (0..chosen.len()).collect()
-            };
-            let at = pool
-                .into_iter()
-                .max_by_key(|&i| (points_of(chosen[i]), std::cmp::Reverse(rank[&chosen[i].id])));
+            let pool: Vec<usize> = if (0..chosen.len()).any(|i| other(&i)) { (0..chosen.len()).filter(other).collect() } else { (0..chosen.len()).collect() };
+            let at = pool.into_iter().max_by_key(|&i| (points_of(chosen[i]), std::cmp::Reverse(rank[&chosen[i].id])));
             if let Some(at) = at {
                 let first = chosen.remove(at);
                 chosen.sort_by_key(|r| rank[&r.id]);
@@ -356,13 +329,17 @@ impl Library {
         }
         // The points without what the variation added.
         let points = |r: &Row| scoring.score(r, opts.min_score).unwrap_or(0);
-        picks.extend(spread(start.artist(), chosen).into_iter().map(|r| {
-            let mut why = scoring.why(r);
-            if never.contains(&r.id) {
-                why.push(Why::NeverPlayed);
-            }
-            pick(r.id, points(r), why)
-        }));
+        picks.extend(
+            spread(start.artist(), chosen)
+                .into_iter()
+                .map(|r| {
+                    let mut why = scoring.why(r);
+                    if never.contains(&r.id) {
+                        why.push(Why::NeverPlayed);
+                    }
+                    pick(r.id, points(r), why)
+                }),
+        );
         Ok(Mix {
             picks,
             considered: self.rows.len() - 1,
@@ -372,24 +349,14 @@ impl Library {
 
 impl Library {
     fn allowed(&self, r: &Row, allow: &dyn Allow) -> bool {
-        let names: Vec<&str> = r
-            .artists
-            .iter()
-            .map(|&a| self.artist_names.shown[a as usize].as_str())
-            .collect();
+        let names: Vec<&str> = r.artists.iter().map(|&a| self.artist_names.shown[a as usize].as_str()).collect();
         allow.may_be_chosen(r.id, &names)
     }
 }
 
 /// The songs of `order`, best first, that the limits let in: first `first` (as many as there are), then the rest, and when too few
 /// come, the limits are one more.
-fn choose<'a>(
-    start: &Row,
-    opts: &Options,
-    room: usize,
-    first: &[&'a Row],
-    order: &[&'a Row],
-) -> Vec<&'a Row> {
+fn choose<'a>(start: &Row, opts: &Options, room: usize, first: &[&'a Row], order: &[&'a Row]) -> Vec<&'a Row> {
     let mut limits = Limits::new(start, opts);
     let mut chosen: Vec<&Row> = Vec::new();
     let mut have: HashSet<i64> = HashSet::new();

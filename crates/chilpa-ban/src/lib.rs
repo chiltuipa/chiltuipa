@@ -34,35 +34,18 @@ impl Eq for Names {}
 
 /// The first three letters of a name, or all of it when it has fewer.
 fn start_of(name: &str) -> &str {
-    name.char_indices()
-        .nth(3)
-        .map_or(name, |(at, _)| &name[..at])
+    name.char_indices().nth(3).map_or(name, |(at, _)| &name[..at])
 }
 
 impl<S: AsRef<str>> FromIterator<S> for Names {
     fn from_iter<I: IntoIterator<Item = S>>(names: I) -> Names {
-        let set: HashSet<String> = names
-            .into_iter()
-            .map(|name| key(name.as_ref()))
-            .filter(|name| !name.is_empty())
-            .collect();
+        let set: HashSet<String> = names.into_iter().map(|name| key(name.as_ref())).filter(|name| !name.is_empty()).collect();
         let mut by_start: HashMap<String, Vec<String>> = HashMap::new();
         for name in &set {
-            by_start
-                .entry(start_of(name).to_string())
-                .or_default()
-                .push(name.clone());
+            by_start.entry(start_of(name).to_string()).or_default().push(name.clone());
         }
-        let ascii_starts = set
-            .iter()
-            .filter_map(|name| name.chars().next())
-            .filter(char::is_ascii)
-            .fold(0u128, |bits, c| bits | 1 << c as u32);
-        Names {
-            set,
-            by_start,
-            ascii_starts,
-        }
+        let ascii_starts = set.iter().filter_map(|name| name.chars().next()).filter(char::is_ascii).fold(0u128, |bits, c| bits | 1 << c as u32);
+        Names { set, by_start, ascii_starts }
     }
 }
 
@@ -88,10 +71,7 @@ impl Names {
         if self.set.is_empty() {
             return false;
         }
-        if song::stated(credit, title)
-            .iter()
-            .any(|name| self.named(name))
-        {
+        if song::stated(credit, title).iter().any(|name| self.named(name)) {
             return true;
         }
         let inside = key(credit);
@@ -107,11 +87,7 @@ impl Names {
             }
             let rest = &text[at..];
             let mut ends = rest.char_indices().map(|(i, c)| i + c.len_utf8());
-            (0..3).filter_map(|_| ends.next()).any(|end| {
-                self.by_start
-                    .get(&rest[..end])
-                    .is_some_and(|names| names.iter().any(|name| rest.starts_with(name.as_str())))
-            })
+            (0..3).filter_map(|_| ends.next()).any(|end| self.by_start.get(&rest[..end]).is_some_and(|names| names.iter().any(|name| rest.starts_with(name.as_str()))))
         })
     }
 

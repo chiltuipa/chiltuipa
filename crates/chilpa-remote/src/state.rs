@@ -54,10 +54,7 @@ pub const MAX_RATE_MILLI: u32 = 10_000;
 /// What an entry takes in a frame at most: a fixed part and six bytes for each byte of text (a control
 /// character is written as `\u00XX`).
 pub fn item_weight(item: &QueueItem) -> usize {
-    128 + item
-        .text
-        .as_ref()
-        .map_or(0, |t| 6 * (t.title.len() + t.artist.len() + t.album.len()))
+    128 + item.text.as_ref().map_or(0, |t| 6 * (t.title.len() + t.artist.len() + t.album.len()))
 }
 
 /// How many of the first entries make one piece: at most `max_count`, at most [`MAX_PIECE_WEIGHT`], and
@@ -181,19 +178,7 @@ pub struct Sound {
 impl Sound {
     /// Every text within the limit.
     pub(crate) fn ok(&self) -> bool {
-        [
-            &self.locked,
-            &self.source,
-            &self.output,
-            &self.route,
-            &self.status,
-            &self.summary,
-            &self.processing,
-            &self.trouble,
-            &self.output_id,
-        ]
-        .iter()
-        .all(|s| s.len() <= MAX_TEXT)
+        [&self.locked, &self.source, &self.output, &self.route, &self.status, &self.summary, &self.processing, &self.trouble, &self.output_id].iter().all(|s| s.len() <= MAX_TEXT)
     }
 }
 
@@ -574,20 +559,10 @@ impl Snapshot {
     pub fn position_at(&self, now: std::time::Instant) -> u64 {
         let m = &self.model;
         let t = &m.transport;
-        let (Mode::Playing, Some(at)) = (t.mode, self.anchor_at) else {
-            return t.position_ms;
-        };
+        let (Mode::Playing, Some(at)) = (t.mode, self.anchor_at) else { return t.position_ms };
         let ms = u64::try_from(now.saturating_duration_since(at).as_millis()).unwrap_or(u64::MAX);
-        let mut pos = t
-            .position_ms
-            .saturating_add(ms.saturating_mul(u64::from(t.rate_milli)) / 1000)
-            .min(MAX_POSITION_MS);
-        if let Some(d) = m
-            .now_playing
-            .as_ref()
-            .map(|n| n.duration_ms)
-            .filter(|d| *d > 0)
-        {
+        let mut pos = t.position_ms.saturating_add(ms.saturating_mul(u64::from(t.rate_milli)) / 1000).min(MAX_POSITION_MS);
+        if let Some(d) = m.now_playing.as_ref().map(|n| n.duration_ms).filter(|d| *d > 0) {
             pos = pos.min(d.max(t.position_ms));
         }
         pos
@@ -688,11 +663,7 @@ fn enqueue(b: &mut Batch, next_id: &mut u64, tracks: Vec<u64>, at: At) -> CmdRes
         .map(|track| {
             let id = ItemId(*next_id);
             *next_id += 1;
-            QueueItem {
-                id,
-                track,
-                text: None,
-            }
+            QueueItem { id, track, text: None }
         })
         .collect();
     Arc::make_mut(&mut b.model.queue).splice(pos..pos, items.iter().cloned());

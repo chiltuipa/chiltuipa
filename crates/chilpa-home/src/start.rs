@@ -15,9 +15,7 @@ impl Start {
     }
 
     pub fn parse(text: &str) -> Option<Start> {
-        [Start::Home, Start::Albums]
-            .into_iter()
-            .find(|s| s.name() == text.trim().to_ascii_lowercase())
+        [Start::Home, Start::Albums].into_iter().find(|s| s.name() == text.trim().to_ascii_lowercase())
     }
 }
 

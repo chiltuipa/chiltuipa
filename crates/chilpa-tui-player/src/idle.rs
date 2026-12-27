@@ -16,10 +16,7 @@ pub struct Quiet {
 impl Quiet {
     /// `period` zero means never.
     pub fn new(period: Duration) -> Quiet {
-        Quiet {
-            period,
-            since: None,
-        }
+        Quiet { period, since: None }
     }
 
     /// Tells the timer how things are at `now`: `busy` is "a window is connected or something

@@ -44,10 +44,7 @@ impl fmt::Display for Why {
 /// `text` without control characters and without the invisible ones that turn or hide text (the two joiners stay, because
 /// some scripts are written with them), cut to `max` characters (an ellipsis closes a cut one).
 pub fn plain(text: &str, max: usize) -> String {
-    let mut out: String = text
-        .chars()
-        .filter(|c| !c.is_control() && (!is_invisible(*c) || matches!(c, '\u{200c}' | '\u{200d}')))
-        .collect();
+    let mut out: String = text.chars().filter(|c| !c.is_control() && (!is_invisible(*c) || matches!(c, '\u{200c}' | '\u{200d}'))).collect();
     out = out.trim().to_string();
     if out.chars().count() > max {
         out = out.chars().take(max.saturating_sub(1)).collect::<String>() + "…";
@@ -84,11 +81,7 @@ pub fn delete_refusal(mixed: bool, writable: bool, origin: &str) -> Option<Delet
         return None;
     }
     let origin = plain(origin, MAX_ORIGIN);
-    Some(if mixed || origin.is_empty() {
-        DeleteRefusal::Source
-    } else {
-        DeleteRefusal::Of(origin)
-    })
+    Some(if mixed || origin.is_empty() { DeleteRefusal::Source } else { DeleteRefusal::Of(origin) })
 }
 
 #[cfg(test)]
@@ -98,10 +91,7 @@ mod tests {
     #[test]
     fn marking_and_making_plain() {
         assert_eq!(marked("3 tracks", ""), "3 tracks");
-        assert_eq!(
-            marked("3 tracks", "Home Navidrome"),
-            "3 tracks · Home Navidrome"
-        );
+        assert_eq!(marked("3 tracks", "Home Navidrome"), "3 tracks · Home Navidrome");
         assert_eq!(marked("", "Home"), "Home");
         assert_eq!(marked("3 tracks", "Ho\u{1b}[2Jme\n"), "3 tracks · Ho[2Jme");
         assert_eq!(plain("Ho\u{202e}me\u{200b}", 10), "Home");
@@ -113,17 +103,8 @@ mod tests {
     fn only_the_librarys_own_open_playlist_is_deleted() {
         assert_eq!(delete_refusal(true, true, ""), None);
         assert_eq!(delete_refusal(true, false, ""), Some(DeleteRefusal::Source));
-        assert_eq!(
-            delete_refusal(false, true, "Home"),
-            Some(DeleteRefusal::Of("Home".into()))
-        );
-        assert_eq!(
-            delete_refusal(false, true, "  \u{1b}\n"),
-            Some(DeleteRefusal::Source)
-        );
-        assert_eq!(
-            delete_refusal(false, false, ""),
-            Some(DeleteRefusal::Source)
-        );
+        assert_eq!(delete_refusal(false, true, "Home"), Some(DeleteRefusal::Of("Home".into())));
+        assert_eq!(delete_refusal(false, true, "  \u{1b}\n"), Some(DeleteRefusal::Source));
+        assert_eq!(delete_refusal(false, false, ""), Some(DeleteRefusal::Source));
     }
 }

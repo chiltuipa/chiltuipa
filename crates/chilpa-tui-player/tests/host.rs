@@ -29,24 +29,14 @@ fn two_windows_in_a_key_storm_end_equal_to_the_host() {
             s.spawn(move || {
                 for i in 0..150u64 {
                     let m = w.mirror.model().unwrap();
-                    let some_id = m
-                        .queue
-                        .get(i as usize * 7 % m.queue.len().max(1))
-                        .map(|q| q.id.0);
+                    let some_id = m.queue.get(i as usize * 7 % m.queue.len().max(1)).map(|q| q.id.0);
                     let cmd = match (i + n as u64) % 6 {
                         0 => m.current.map(|c| Cmd::Next { from: c.0 }),
                         1 => Some(Cmd::Toggle),
-                        2 => Some(Cmd::SetVolume {
-                            volume: (i as u16 * 13) % 1001,
-                        }),
-                        3 => Some(Cmd::Enqueue {
-                            tracks: vec![(500 + i).to_string()],
-                            at: At::Later,
-                        }),
+                        2 => Some(Cmd::SetVolume { volume: (i as u16 * 13) % 1001 }),
+                        3 => Some(Cmd::Enqueue { tracks: vec![(500 + i).to_string()], at: At::Later }),
                         4 => some_id.map(|id| Cmd::Move { id, after: None }),
-                        _ => some_id
-                            .filter(|_| i % 4 == 0)
-                            .map(|id| Cmd::Remove { ids: vec![id] }),
+                        _ => some_id.filter(|_| i % 4 == 0).map(|id| Cmd::Remove { ids: vec![id] }),
                     };
                     if let Some(cmd) = cmd {
                         w.call(cmd);
@@ -66,10 +56,7 @@ fn two_windows_in_a_key_storm_end_equal_to_the_host() {
     }
     let host = handle.model();
     let engine_tracks: Vec<u64> = rig.engine.with(|f| f.queue.iter().map(|q| q.0).collect());
-    assert_eq!(
-        host.queue.iter().map(|q| q.track).collect::<Vec<_>>(),
-        engine_tracks
-    );
+    assert_eq!(host.queue.iter().map(|q| q.track).collect::<Vec<_>>(), engine_tracks);
 }
 
 #[test]
@@ -93,46 +80,15 @@ fn stale_unsupported_and_bad_requests_change_nothing() {
     let id = w.current();
     assert_eq!(w.call(Cmd::Remove { ids: vec![9999] }), CmdResult::Stale);
     assert_eq!(w.call(Cmd::PlayFrom { id: 9999 }), CmdResult::Stale);
-    assert_eq!(
-        w.call(Cmd::Move {
-            id,
-            after: Some(id)
-        }),
-        CmdResult::Err {
-            code: Code::BadRequest,
-            args: vec![]
-        }
-    );
-    assert_eq!(
-        w.call(Cmd::Enqueue {
-            tracks: vec!["x1".into()],
-            at: At::Later
-        }),
-        CmdResult::Err {
-            code: Code::BadRequest,
-            args: vec![]
-        }
-    );
+    assert_eq!(w.call(Cmd::Move { id, after: Some(id) }), CmdResult::Err { code: Code::BadRequest, args: vec![] });
+    assert_eq!(w.call(Cmd::Enqueue { tracks: vec!["x1".into()], at: At::Later }), CmdResult::Err { code: Code::BadRequest, args: vec![] });
     for cmd in [
-        Cmd::Query {
-            what: What::Albums,
-            order: Order::Name,
-            offset: 0,
-            limit: 10,
-        },
-        Cmd::Cover {
-            of: CoverOf::Item { id },
-        },
+        Cmd::Query { what: What::Albums, order: Order::Name, offset: 0, limit: 10 },
+        Cmd::Cover { of: CoverOf::Item { id } },
         Cmd::AddLocal { path: "x".into() },
         Cmd::Unknown,
     ] {
-        assert_eq!(
-            w.call(cmd),
-            CmdResult::Err {
-                code: Code::Unsupported,
-                args: vec![]
-            }
-        );
+        assert_eq!(w.call(cmd), CmdResult::Err { code: Code::Unsupported, args: vec![] });
     }
     assert_eq!(rig.engine.with(|f| f.queue.len()), 3);
 }
@@ -142,25 +98,10 @@ fn a_window_killed_in_the_middle_of_a_snapshot_costs_nobody_anything() {
     let rig = Rig::start(FakeEngine::new(5000, Mode::Paused), |_| {});
     let mut raw = rig.raw();
     write_frame(&mut raw, &hello(CURRENT)).unwrap();
-    assert!(matches!(
-        recv(&mut raw, Duration::from_secs(5)),
-        Some(Message::Welcome { .. })
-    ));
-    write_frame(
-        &mut raw,
-        &Message::Subscribe {
-            topics: vec![Topic::Queue],
-        },
-    )
-    .unwrap();
-    assert!(matches!(
-        recv(&mut raw, Duration::from_secs(5)),
-        Some(Message::SnapshotBegin { .. })
-    ));
-    assert!(matches!(
-        recv(&mut raw, Duration::from_secs(5)),
-        Some(Message::QueueChunk { .. })
-    ));
+    assert!(matches!(recv(&mut raw, Duration::from_secs(5)), Some(Message::Welcome { .. })));
+    write_frame(&mut raw, &Message::Subscribe { topics: vec![Topic::Queue] }).unwrap();
+    assert!(matches!(recv(&mut raw, Duration::from_secs(5)), Some(Message::SnapshotBegin { .. })));
+    assert!(matches!(recv(&mut raw, Duration::from_secs(5)), Some(Message::QueueChunk { .. })));
     drop(raw);
     let mut other = rig.window();
     assert_eq!(other.mirror.model().unwrap().queue.len(), 5000);
@@ -171,42 +112,16 @@ fn a_window_killed_in_the_middle_of_a_snapshot_costs_nobody_anything() {
 fn a_newer_major_is_refused_and_a_newer_minor_works() {
     let rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
     let mut s = rig.raw();
-    write_frame(
-        &mut s,
-        &hello(Version {
-            major: CURRENT.major + 1,
-            minor: 0,
-        }),
-    )
-    .unwrap();
+    write_frame(&mut s, &hello(Version { major: CURRENT.major + 1, minor: 0 })).unwrap();
     match recv(&mut s, Duration::from_secs(5)) {
-        Some(Message::Refused {
-            reason: RefuseReason::Protocol,
-            player_protocol,
-            ..
-        }) => assert_eq!(player_protocol, CURRENT),
+        Some(Message::Refused { reason: RefuseReason::Protocol, player_protocol, .. }) => assert_eq!(player_protocol, CURRENT),
         other => panic!("{other:?}"),
     }
-    assert_eq!(
-        recv(&mut s, Duration::from_secs(5)),
-        None,
-        "the connection is closed"
-    );
+    assert_eq!(recv(&mut s, Duration::from_secs(5)), None, "the connection is closed");
     let mut s = rig.raw();
-    write_frame(
-        &mut s,
-        &hello(Version {
-            major: CURRENT.major,
-            minor: CURRENT.minor + 7,
-        }),
-    )
-    .unwrap();
+    write_frame(&mut s, &hello(Version { major: CURRENT.major, minor: CURRENT.minor + 7 })).unwrap();
     match recv(&mut s, Duration::from_secs(5)) {
-        Some(Message::Welcome {
-            protocol,
-            player_run,
-            ..
-        }) => {
+        Some(Message::Welcome { protocol, player_run, .. }) => {
             assert_eq!(protocol, CURRENT);
             assert_eq!(player_run, 5);
         }
@@ -220,19 +135,11 @@ fn a_window_that_does_not_read_does_not_delay_another() {
     // Joined, snapshot asked for, never read: its writer is stuck on a full socket.
     let mut idle = rig.raw();
     write_frame(&mut idle, &hello(CURRENT)).unwrap();
-    write_frame(
-        &mut idle,
-        &Message::Subscribe {
-            topics: vec![Topic::Queue],
-        },
-    )
-    .unwrap();
+    write_frame(&mut idle, &Message::Subscribe { topics: vec![Topic::Queue] }).unwrap();
     let mut busy = rig.window();
     let t = Instant::now();
     for i in 0..300u16 {
-        assert!(ok(busy.call(Cmd::SetVolume {
-            volume: (i % 100) * 10
-        })));
+        assert!(ok(busy.call(Cmd::SetVolume { volume: (i % 100) * 10 })));
     }
     assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
     drop(idle);
@@ -264,48 +171,25 @@ fn a_window_over_200_commands_a_second_is_rate_limited() {
     let t = Instant::now();
     let mut s = rig.raw();
     write_frame(&mut s, &hello(CURRENT)).unwrap();
-    assert!(matches!(
-        recv(&mut s, Duration::from_secs(5)),
-        Some(Message::Welcome { .. })
-    ));
+    assert!(matches!(recv(&mut s, Duration::from_secs(5)), Some(Message::Welcome { .. })));
     let (mut done, mut limited) = (0, 0);
     // In pieces, with the answers read in between: a window that leaves more than a full queue of
     // answers unread is closed (chilpa-remote, writer).
     for piece in 0..4 {
         for req in 0..100 {
-            write_frame(
-                &mut s,
-                &Message::Command {
-                    req: piece * 100 + req,
-                    cmd: Cmd::Play,
-                },
-            )
-            .unwrap();
+            write_frame(&mut s, &Message::Command { req: piece * 100 + req, cmd: Cmd::Play }).unwrap();
         }
         for _ in 0..100 {
             match recv(&mut s, Duration::from_secs(5)).expect("an answer") {
-                Message::Done {
-                    result: CmdResult::Ok,
-                    ..
-                } => done += 1,
-                Message::Done {
-                    result:
-                        CmdResult::Err {
-                            code: Code::RateLimited,
-                            ..
-                        },
-                    ..
-                } => limited += 1,
+                Message::Done { result: CmdResult::Ok, .. } => done += 1,
+                Message::Done { result: CmdResult::Err { code: Code::RateLimited, .. }, .. } => limited += 1,
                 other => panic!("{other:?}"),
             }
         }
     }
     // The burst, plus what the rate gave back while this ran (a busy machine takes longer).
     let most = 200 + t.elapsed().as_millis() as usize / 5 + 1;
-    assert!(
-        (200..=most).contains(&done),
-        "{done} done, {limited} limited, at most {most}"
-    );
+    assert!((200..=most).contains(&done), "{done} done, {limited} limited, at most {most}");
 }
 
 #[test]
@@ -313,13 +197,7 @@ fn the_seventeenth_window_is_refused_until_one_leaves() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let mut wins: Vec<Win> = (0..16).map(|_| rig.window()).collect();
     let mut s = rig.raw();
-    assert!(matches!(
-        recv(&mut s, Duration::from_secs(5)),
-        Some(Message::Refused {
-            reason: RefuseReason::Busy,
-            ..
-        })
-    ));
+    assert!(matches!(recv(&mut s, Duration::from_secs(5)), Some(Message::Refused { reason: RefuseReason::Busy, .. })));
     assert_eq!(recv(&mut s, Duration::from_secs(5)), None);
     wins.pop();
     let end = Instant::now() + Duration::from_secs(5);
@@ -336,18 +214,14 @@ fn the_seventeenth_window_is_refused_until_one_leaves() {
 #[test]
 fn a_quiet_player_ends_itself_and_a_used_one_does_not() {
     // Paused with nobody there: it ends.
-    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| {
-        c.quiet = Duration::from_millis(300)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| c.quiet = Duration::from_millis(300));
     let t = Instant::now();
     let end = rig.host.unwrap().wait();
     assert_eq!(end.reason, EndReason::Quiet);
     assert!(t.elapsed() < Duration::from_secs(5));
 
     // A window keeps it; when the window leaves, it ends.
-    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| {
-        c.quiet = Duration::from_millis(300)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| c.quiet = Duration::from_millis(300));
     let w = rig.window();
     std::thread::sleep(Duration::from_millis(900));
     assert!(!rig.host.as_ref().unwrap().has_ended());
@@ -355,9 +229,7 @@ fn a_quiet_player_ends_itself_and_a_used_one_does_not() {
     assert_eq!(rig.host.unwrap().wait().reason, EndReason::Quiet);
 
     // Playing keeps it too, with nobody there.
-    let rig = Rig::start(FakeEngine::new(3, Mode::Playing), |c| {
-        c.quiet = Duration::from_millis(200)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Playing), |c| c.quiet = Duration::from_millis(200));
     std::thread::sleep(Duration::from_millis(800));
     assert!(!rig.host.as_ref().unwrap().has_ended());
     rig.handle().shutdown(true);
@@ -380,13 +252,7 @@ fn shutdown_saves_tells_the_windows_and_removes_the_socket() {
     assert!(told(&mut a));
     assert!(told(&mut b));
     let end = rig.host.unwrap().wait();
-    assert_eq!(
-        end,
-        chilpa_tui_player::HostEnd {
-            reason: EndReason::Requested,
-            save_failed: false
-        }
-    );
+    assert_eq!(end, chilpa_tui_player::HostEnd { reason: EndReason::Requested, save_failed: false });
 }
 
 #[test]
@@ -399,10 +265,7 @@ fn the_socket_is_gone_after_the_end() {
     assert_eq!(rig.host.take().unwrap().wait().reason, EndReason::Requested);
     assert!(!sock.exists());
     assert_eq!(rig.engine.with(|f| f.saved), 0);
-    assert!(matches!(
-        connect(&rig.paths, Policy::current()),
-        Err(TransportError::NoPlayer)
-    ));
+    assert!(matches!(connect(&rig.paths, Policy::current()), Err(TransportError::NoPlayer)));
 }
 
 #[test]
@@ -425,10 +288,7 @@ fn the_engine_is_asked_slowly_when_nothing_happens() {
     let before = rig.engine.with(|f| f.observes);
     std::thread::sleep(Duration::from_millis(1100));
     let playing = rig.engine.with(|f| f.observes) - before;
-    assert!(
-        (2..=6).contains(&playing),
-        "{playing} asks in 1.1 s while playing"
-    );
+    assert!((2..=6).contains(&playing), "{playing} asks in 1.1 s while playing");
 }
 
 #[test]
@@ -443,9 +303,7 @@ fn shutdown_saves_and_ends_although_the_socket_file_is_gone() {
     std::thread::spawn(move || {
         let _ = tx.send(host.wait());
     });
-    let end = rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("the host did not end");
+    let end = rx.recv_timeout(Duration::from_secs(5)).expect("the host did not end");
     assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
     assert_eq!(end.reason, EndReason::Requested);
     assert_eq!(rig.engine.with(|f| f.saved), 1);
@@ -454,27 +312,13 @@ fn shutdown_saves_and_ends_although_the_socket_file_is_gone() {
 #[test]
 fn accept_errors_never_stop_the_music_or_the_host() {
     use chilpa_remote::unix::TransportError::{Io, NoPlayer};
-    use std::io::ErrorKind::{Other, OutOfMemory, PermissionDenied};
+    use std::io::ErrorKind::{OutOfMemory, Other, PermissionDenied};
     let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
     // Descriptors used up, no memory, something odd; then a window gets in.
-    let source = ScriptSource::new(vec![
-        Err(Io(Other)),
-        Err(Io(OutOfMemory)),
-        Err(NoPlayer),
-        Err(Io(PermissionDenied)),
-        Ok(ours),
-    ]);
+    let source = ScriptSource::new(vec![Err(Io(Other)), Err(Io(OutOfMemory)), Err(NoPlayer), Err(Io(PermissionDenied)), Ok(ours)]);
     let asked = std::sync::Arc::clone(&source.asked);
     let engine = FakeEngine::new(3, Mode::Playing);
-    let host = chilpa_tui_player::Host::start_with(
-        source,
-        {
-            let e = engine.clone();
-            move || e
-        },
-        chilpa_tui_player::Config::new("test", 5),
-    )
-    .unwrap();
+    let host = chilpa_tui_player::Host::start_with(source, { let e = engine.clone(); move || e }, chilpa_tui_player::Config::new("test", 5)).unwrap();
     let mut w = Win::join(theirs);
     assert!(asked.load(Ordering::Relaxed) >= 5);
     // The pauses grew: four errors take at least 100 + 200 + 400 + 800 ms, and not a busy loop.
@@ -497,10 +341,7 @@ fn after_a_play_the_engine_is_watched_closely_although_it_still_says_stopped() {
     // seconds; watched at the playing rate the now line is there in a fraction of that.
     let t = Instant::now();
     while w.mirror.model().unwrap().transport.mode != Mode::Playing {
-        assert!(
-            t.elapsed() < Duration::from_millis(2800),
-            "the now line came late"
-        );
+        assert!(t.elapsed() < Duration::from_millis(2800), "the now line came late");
         if let Some(m) = recv(&mut w.stream, Duration::from_millis(50)) {
             w.apply(&m);
         }
@@ -509,36 +350,23 @@ fn after_a_play_the_engine_is_watched_closely_although_it_still_says_stopped() {
 
 #[test]
 fn shuffle_and_repeat_reach_every_window_and_a_late_one() {
-    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| {
-        c.poll_idle = Duration::from_millis(50)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| c.poll_idle = Duration::from_millis(50));
     let mut a = rig.window();
     let mut b = rig.window();
     assert!(ok(a.call(Cmd::Shuffle { on: true })));
-    assert!(ok(a.call(Cmd::Repeat {
-        mode: RepeatMode::All
-    })));
+    assert!(ok(a.call(Cmd::Repeat { mode: RepeatMode::All })));
     let handle = rig.handle();
     for w in [&mut a, &mut b] {
         w.settle(&handle);
         let m = w.mirror.model().unwrap();
-        assert_eq!(
-            (m.shuffle, m.repeat),
-            (true, chilpa_remote::state::Repeat::All)
-        );
+        assert_eq!((m.shuffle, m.repeat), (true, chilpa_remote::state::Repeat::All));
     }
     let late = rig.window();
-    assert_eq!(
-        late.mirror.model().map(|m| (m.shuffle, m.repeat)),
-        Some((true, chilpa_remote::state::Repeat::All))
-    );
+    assert_eq!(late.mirror.model().map(|m| (m.shuffle, m.repeat)), Some((true, chilpa_remote::state::Repeat::All)));
 }
 
 fn bad() -> CmdResult {
-    CmdResult::Err {
-        code: Code::BadRequest,
-        args: vec![],
-    }
+    CmdResult::Err { code: Code::BadRequest, args: vec![] }
 }
 
 #[test]
@@ -546,54 +374,17 @@ fn play_tracks_replaces_the_queue_and_starts_where_it_was_told_in_one_step() {
     let rig = Rig::start(FakeEngine::new(2, Mode::Paused), |_| {});
     let mut w = rig.window();
     let tracks: Vec<String> = ["7", "8", "9"].map(String::from).to_vec();
-    assert!(ok(w.call(Cmd::PlayTracks {
-        tracks: tracks.clone(),
-        start: 2
-    })));
-    assert_eq!(
-        rig.engine.with(|f| (
-            f.queue.iter().map(|q| q.0).collect::<Vec<_>>(),
-            f.cur,
-            f.mode
-        )),
-        (vec![7, 8, 9], Some(2), Mode::Playing)
-    );
+    assert!(ok(w.call(Cmd::PlayTracks { tracks: tracks.clone(), start: 2 })));
+    assert_eq!(rig.engine.with(|f| (f.queue.iter().map(|q| q.0).collect::<Vec<_>>(), f.cur, f.mode)), (vec![7, 8, 9], Some(2), Mode::Playing));
     // The answer comes after the changes: the window's copy is already the new queue.
     let m = w.mirror.model().unwrap();
-    assert_eq!(
-        m.queue.iter().map(|q| q.track).collect::<Vec<_>>(),
-        vec![7, 8, 9]
-    );
+    assert_eq!(m.queue.iter().map(|q| q.track).collect::<Vec<_>>(), vec![7, 8, 9]);
     assert_eq!(m.current, Some(m.queue[2].id));
     // Nothing to play, a start past the end, and too many are bad requests that change nothing.
-    assert_eq!(
-        w.call(Cmd::PlayTracks {
-            tracks: vec![],
-            start: 0
-        }),
-        bad()
-    );
-    assert_eq!(
-        w.call(Cmd::PlayTracks {
-            tracks: tracks.clone(),
-            start: 3
-        }),
-        bad()
-    );
-    assert_eq!(
-        w.call(Cmd::PlayTracks {
-            tracks: tracks.clone(),
-            start: u64::MAX
-        }),
-        bad()
-    );
-    assert_eq!(
-        w.call(Cmd::PlayTracks {
-            tracks: vec!["x".into()],
-            start: 0
-        }),
-        bad()
-    );
+    assert_eq!(w.call(Cmd::PlayTracks { tracks: vec![], start: 0 }), bad());
+    assert_eq!(w.call(Cmd::PlayTracks { tracks: tracks.clone(), start: 3 }), bad());
+    assert_eq!(w.call(Cmd::PlayTracks { tracks: tracks.clone(), start: u64::MAX }), bad());
+    assert_eq!(w.call(Cmd::PlayTracks { tracks: vec!["x".into()], start: 0 }), bad());
     assert_eq!(rig.engine.with(|f| f.queue.len()), 3);
 }
 
@@ -601,72 +392,32 @@ fn play_tracks_replaces_the_queue_and_starts_where_it_was_told_in_one_step() {
 fn a_path_reference_becomes_an_entry_with_text_and_a_library_entry_has_none() {
     let rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
     let mut w = rig.window();
-    assert!(ok(w.call(Cmd::Enqueue {
-        tracks: vec![
-            "path:/m/a.flac".into(),
-            "path:/m/b.flac".into(),
-            "path:/m/a.flac".into()
-        ],
-        at: At::Later
-    })));
+    assert!(ok(w.call(Cmd::Enqueue { tracks: vec!["path:/m/a.flac".into(), "path:/m/b.flac".into(), "path:/m/a.flac".into()], at: At::Later })));
     let m = w.mirror.model().unwrap();
     let from = 1u64 << 63;
-    assert_eq!(
-        m.queue.iter().map(|q| q.track).collect::<Vec<_>>(),
-        vec![1 + 99, from, from + 1, from]
-    );
+    assert_eq!(m.queue.iter().map(|q| q.track).collect::<Vec<_>>(), vec![1 + 99, from, from + 1, from]);
     assert_eq!(m.queue[0].text, None);
-    assert_eq!(
-        m.queue[1].text.as_ref().map(|t| t.title.as_str()),
-        Some("file /m/a.flac")
-    );
-    assert_eq!(
-        m.queue[2].text.as_ref().map(|t| t.title.as_str()),
-        Some("file /m/b.flac")
-    );
+    assert_eq!(m.queue[1].text.as_ref().map(|t| t.title.as_str()), Some("file /m/a.flac"));
+    assert_eq!(m.queue[2].text.as_ref().map(|t| t.title.as_str()), Some("file /m/b.flac"));
     // The same path twice is the same number and both entries carry the text.
     assert_eq!(m.queue[3].text, m.queue[1].text);
     // A fresh window gets the text in its snapshot.
     let late = rig.window();
     assert_eq!(late.mirror.model().unwrap().queue[2].text, m.queue[2].text);
     // PlayTracks takes the same references.
-    assert!(ok(w.call(Cmd::PlayTracks {
-        tracks: vec!["path:/m/b.flac".into(), "5".into()],
-        start: 0
-    })));
-    assert_eq!(
-        w.mirror.model().unwrap().queue[0]
-            .text
-            .as_ref()
-            .map(|t| t.title.as_str()),
-        Some("file /m/b.flac")
-    );
+    assert!(ok(w.call(Cmd::PlayTracks { tracks: vec!["path:/m/b.flac".into(), "5".into()], start: 0 })));
+    assert_eq!(w.mirror.model().unwrap().queue[0].text.as_ref().map(|t| t.title.as_str()), Some("file /m/b.flac"));
 }
 
 #[test]
 fn a_path_reference_that_cannot_be_used_is_refused_and_changes_nothing() {
     let rig = Rig::start(FakeEngine::new(2, Mode::Paused), |_| {});
     let mut w = rig.window();
-    let enqueue = |t: String| Cmd::Enqueue {
-        tracks: vec![t],
-        at: At::Later,
-    };
+    let enqueue = |t: String| Cmd::Enqueue { tracks: vec![t], at: At::Later };
     assert_eq!(w.call(enqueue("path:".into())), bad());
     assert_eq!(w.call(enqueue("path:/a\0b".into())), bad());
-    assert_eq!(
-        w.call(Cmd::PlayTracks {
-            tracks: vec!["1".into(), "path:".into()],
-            start: 0
-        }),
-        bad()
-    );
-    assert_eq!(
-        w.call(enqueue("path:/nope/x".into())),
-        CmdResult::Err {
-            code: Code::NotFound,
-            args: vec![]
-        }
-    );
+    assert_eq!(w.call(Cmd::PlayTracks { tracks: vec!["1".into(), "path:".into()], start: 0 }), bad());
+    assert_eq!(w.call(enqueue("path:/nope/x".into())), CmdResult::Err { code: Code::NotFound, args: vec![] });
     // The longest the frame allows (4096 bytes with the prefix) is taken; a longer one never gets here.
     assert!(ok(w.call(enqueue(format!("path:/{}", "a".repeat(4090))))));
     assert_eq!(rig.engine.with(|f| (f.queue.len(), f.paths.len())), (3, 1));
@@ -677,49 +428,20 @@ fn the_engine_is_made_on_the_loop_thread_and_need_not_be_send() {
     // An engine that holds an Rc: it cannot cross threads, so only the factory does.
     struct NotSend(#[allow(dead_code)] std::rc::Rc<()>, FakeEngine);
     impl chilpa_tui_player::Engine for NotSend {
-        fn observe(&mut self) -> chilpa_remote::observe::Observed {
-            self.1.observe()
-        }
-        fn player(
-            &mut self,
-            c: chilpa_tui_player::PlayerCmd,
-        ) -> std::result::Result<(), chilpa_tui_player::EngineError> {
-            self.1.player(c)
-        }
-        fn queue(
-            &mut self,
-            c: chilpa_tui_player::QueueCmd,
-        ) -> std::result::Result<(), chilpa_tui_player::EngineError> {
-            self.1.queue(c)
-        }
-        fn save(&mut self) -> std::result::Result<(), chilpa_tui_player::EngineError> {
-            self.1.save()
-        }
-        fn library_rev(&mut self) -> u64 {
-            self.1.library_rev()
-        }
-        fn found(
-            &mut self,
-            a: &str,
-            r: Vec<chilpa_remote::FoundCard>,
-        ) -> std::result::Result<(), chilpa_tui_player::EngineError> {
-            self.1.found(a, r)
-        }
-        fn intern(&mut self, p: &str) -> Option<u64> {
-            self.1.intern(p)
-        }
-        fn text(&mut self, t: u64) -> Option<chilpa_remote::observe::ObservedText> {
-            self.1.text(t)
-        }
-        fn tick(&mut self) {
-            self.1.tick()
-        }
+        fn observe(&mut self) -> chilpa_remote::observe::Observed { self.1.observe() }
+        fn player(&mut self, c: chilpa_tui_player::PlayerCmd) -> std::result::Result<(), chilpa_tui_player::EngineError> { self.1.player(c) }
+        fn queue(&mut self, c: chilpa_tui_player::QueueCmd) -> std::result::Result<(), chilpa_tui_player::EngineError> { self.1.queue(c) }
+        fn save(&mut self) -> std::result::Result<(), chilpa_tui_player::EngineError> { self.1.save() }
+        fn library_rev(&mut self) -> u64 { self.1.library_rev() }
+        fn found(&mut self, a: &str, r: Vec<chilpa_remote::FoundCard>) -> std::result::Result<(), chilpa_tui_player::EngineError> { self.1.found(a, r) }
+        fn intern(&mut self, p: &str) -> Option<u64> { self.1.intern(p) }
+        fn text(&mut self, t: u64) -> Option<chilpa_remote::observe::ObservedText> { self.1.text(t) }
+        fn tick(&mut self) { self.1.tick() }
     }
     let fake = FakeEngine::new(3, Mode::Paused);
     let inner = fake.clone();
     let (host, paths, _runtime) = Rig::start_factory(move || NotSend(std::rc::Rc::new(()), inner));
-    let mut w =
-        Win::join(connect_retry(&paths, Policy::current(), Duration::from_secs(5), || {}).unwrap());
+    let mut w = Win::join(connect_retry(&paths, Policy::current(), Duration::from_secs(5), || {}).unwrap());
     assert_eq!(w.mirror.model().unwrap().queue.len(), 3);
     assert!(ok(w.call(Cmd::Play)));
     host.handle().shutdown(true);
@@ -730,33 +452,18 @@ fn the_engine_is_made_on_the_loop_thread_and_need_not_be_send() {
 #[test]
 fn a_factory_that_fails_or_panics_ends_the_host_with_a_reason_and_takes_the_socket_away() {
     use chilpa_tui_player::EngineError;
-    let (host, paths, _runtime) =
-        Rig::start_factory(|| -> std::result::Result<FakeEngine, EngineError> {
-            Err(EngineError::Failed)
-        });
+    let (host, paths, _runtime) = Rig::start_factory(|| -> std::result::Result<FakeEngine, EngineError> { Err(EngineError::Failed) });
     let end = host.wait();
-    assert_eq!(
-        (end.reason, end.save_failed),
-        (EndReason::EngineFailed, false)
-    );
-    assert!(
-        connect(&paths, Policy::current()).is_err(),
-        "the socket is gone"
-    );
-    let (host, paths, _runtime) =
-        Rig::start_factory(|| -> FakeEngine { panic!("no engine today") });
+    assert_eq!((end.reason, end.save_failed), (EndReason::EngineFailed, false));
+    assert!(connect(&paths, Policy::current()).is_err(), "the socket is gone");
+    let (host, paths, _runtime) = Rig::start_factory(|| -> FakeEngine { panic!("no engine today") });
     assert_eq!(host.wait().reason, EndReason::EngineFailed);
-    assert!(
-        connect(&paths, Policy::current()).is_err(),
-        "the socket is gone"
-    );
+    assert!(connect(&paths, Policy::current()).is_err(), "the socket is gone");
 }
 
 #[test]
 fn the_engine_is_ticked_every_time_round_the_loop() {
-    let rig = Rig::start(FakeEngine::new(1, Mode::Playing), |c| {
-        c.poll_playing = Duration::from_millis(20)
-    });
+    let rig = Rig::start(FakeEngine::new(1, Mode::Playing), |c| c.poll_playing = Duration::from_millis(20));
     let end = Instant::now() + Duration::from_secs(5);
     while rig.engine.with(|f| f.ticks) < 5 {
         assert!(Instant::now() < end, "the engine was not ticked");
@@ -766,9 +473,7 @@ fn the_engine_is_ticked_every_time_round_the_loop() {
 
 #[test]
 fn a_connection_that_never_finishes_its_hello_is_closed() {
-    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| {
-        c.hello_within = Duration::from_secs(2)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| c.hello_within = Duration::from_secs(2));
     let t = Instant::now();
     // One says nothing; the other sends a byte every second, so no single read ever times out.
     let mut silent = rig.raw();
@@ -788,10 +493,7 @@ fn a_connection_that_never_finishes_its_hello_is_closed() {
     assert_eq!(recv(&mut slow, Duration::from_secs(20)), None);
     // The limit is one for everything together, not one per read: the trickle does not hold the place.
     let took = t.elapsed();
-    assert!(
-        took >= Duration::from_secs(2) && took < Duration::from_secs(15),
-        "{took:?}"
-    );
+    assert!(took >= Duration::from_secs(2) && took < Duration::from_secs(15), "{took:?}");
     sender.join().unwrap();
 }
 
@@ -801,24 +503,12 @@ fn connections_that_say_nothing_cannot_hold_every_place_and_a_window_still_gets_
     // Four that say nothing hold the places for such; a fifth, at once, is told the player is busy.
     let silent: Vec<std::os::unix::net::UnixStream> = (0..4).map(|_| rig.raw()).collect();
     let mut fifth = rig.raw();
-    assert!(matches!(
-        recv(&mut fifth, Duration::from_secs(5)),
-        Some(Message::Refused {
-            reason: RefuseReason::Busy,
-            ..
-        })
-    ));
+    assert!(matches!(recv(&mut fifth, Duration::from_secs(5)), Some(Message::Refused { reason: RefuseReason::Busy, .. })));
     // After a second the one that has been silent longest is sent away for a window that says Hello.
     std::thread::sleep(Duration::from_millis(1200));
     let mut w = rig.raw();
     write_frame(&mut w, &hello(CURRENT)).unwrap();
-    assert!(
-        matches!(
-            recv(&mut w, Duration::from_secs(5)),
-            Some(Message::Welcome { .. })
-        ),
-        "a window gets in"
-    );
+    assert!(matches!(recv(&mut w, Duration::from_secs(5)), Some(Message::Welcome { .. })), "a window gets in");
     drop(silent);
 }
 
@@ -829,24 +519,11 @@ fn a_command_from_the_future_does_nothing_and_is_answered_unsupported() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let mut w = rig.window();
     let id = w.current();
-    let before = rig
-        .engine
-        .with(|f| (f.queue.clone(), f.cur, f.nexts, f.saved));
+    let before = rig.engine.with(|f| (f.queue.clone(), f.cur, f.nexts, f.saved));
     // A removal that "only takes this copy": under the rule that is its own command, not a field of `remove`.
-    let json = format!(
-        r#"{{"type":"command","req":41,"cmd":{{"cmd":"remove_this_copy_only","ids":[{id}]}}}}"#
-    );
+    let json = format!(r#"{{"type":"command","req":41,"cmd":{{"cmd":"remove_this_copy_only","ids":[{id}]}}}}"#);
     let msg = decode_message(json.as_bytes()).unwrap();
-    assert!(
-        matches!(
-            msg,
-            Message::Command {
-                cmd: Cmd::Unknown,
-                ..
-            }
-        ),
-        "{msg:?}"
-    );
+    assert!(matches!(msg, Message::Command { cmd: Cmd::Unknown, .. }), "{msg:?}");
     write_frame(&mut w.stream, &msg).unwrap();
     let answer = loop {
         match recv(&mut w.stream, Duration::from_secs(5)) {
@@ -855,19 +532,8 @@ fn a_command_from_the_future_does_nothing_and_is_answered_unsupported() {
             None => panic!("no answer"),
         }
     };
-    assert_eq!(
-        answer,
-        CmdResult::Err {
-            code: Code::Unsupported,
-            args: vec![]
-        }
-    );
-    assert_eq!(
-        rig.engine
-            .with(|f| (f.queue.clone(), f.cur, f.nexts, f.saved)),
-        before,
-        "nothing happened"
-    );
+    assert_eq!(answer, CmdResult::Err { code: Code::Unsupported, args: vec![] });
+    assert_eq!(rig.engine.with(|f| (f.queue.clone(), f.cur, f.nexts, f.saved)), before, "nothing happened");
 }
 
 /// Sends one ping and waits up to `within` for its pong, reading past everything else.
@@ -898,39 +564,22 @@ fn an_engine_that_blocks_in_a_command_leaves_the_pong_away_while_the_socket_thre
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let mut other = rig.window();
     let mut asker = rig.window();
-    rig.engine
-        .with(|f| f.block_player = Some(Duration::from_secs(5)));
+    rig.engine.with(|f| f.block_player = Some(Duration::from_secs(5)));
     // The command goes in and the loop is now inside the engine.
-    write_frame(
-        &mut asker.stream,
-        &Message::Command {
-            req: 1,
-            cmd: Cmd::Play,
-        },
-    )
-    .unwrap();
+    write_frame(&mut asker.stream, &Message::Command { req: 1, cmd: Cmd::Play }).unwrap();
     std::thread::sleep(Duration::from_millis(300));
     // The reader and writer threads work: a new window is accepted and read, its Hello is queued behind the stuck command.
     let mut late = rig.raw();
     write_frame(&mut late, &hello(CURRENT)).unwrap();
-    assert!(
-        recv(&mut late, Duration::from_millis(1500)).is_none(),
-        "no Welcome from a stuck loop"
-    );
+    assert!(recv(&mut late, Duration::from_millis(1500)).is_none(), "no Welcome from a stuck loop");
     // No pong while it is stuck, but the reader took the ping (it is not an error and the window is not cut off).
-    assert!(
-        !pong(&mut other, 5, Duration::from_millis(1500)),
-        "no pong from a loop stuck in the engine"
-    );
+    assert!(!pong(&mut other, 5, Duration::from_millis(1500)), "no pong from a loop stuck in the engine");
     // Once the engine returns, the ping that waited is answered, in its order.
     rig.engine.with(|f| f.block_player = None);
     let end = Instant::now() + Duration::from_secs(6);
     let mut answered = false;
     while Instant::now() < end && !answered {
-        answered = matches!(
-            recv(&mut other.stream, Duration::from_millis(100)),
-            Some(Message::Pong { n: 5 })
-        );
+        answered = matches!(recv(&mut other.stream, Duration::from_millis(100)), Some(Message::Pong { n: 5 }));
     }
     assert!(answered, "a late pong comes when the loop is free again");
 }
@@ -939,34 +588,19 @@ fn an_engine_that_blocks_in_a_command_leaves_the_pong_away_while_the_socket_thre
 fn a_slow_engine_that_answers_within_three_seconds_still_gives_its_pong() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let mut w = rig.window();
-    rig.engine
-        .with(|f| f.block_player = Some(Duration::from_millis(1500)));
+    rig.engine.with(|f| f.block_player = Some(Duration::from_millis(1500)));
     let mut asker = rig.window();
-    write_frame(
-        &mut asker.stream,
-        &Message::Command {
-            req: 1,
-            cmd: Cmd::Play,
-        },
-    )
-    .unwrap();
-    assert!(
-        pong(&mut w, 9, Duration::from_secs(4)),
-        "the pong comes when the engine is back"
-    );
+    write_frame(&mut asker.stream, &Message::Command { req: 1, cmd: Cmd::Play }).unwrap();
+    assert!(pong(&mut w, 9, Duration::from_secs(4)), "the pong comes when the engine is back");
 }
 
 #[test]
 fn pings_are_not_activity_and_do_not_change_the_quiet_period() {
     // No window: the quiet period ends the player as before.
-    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| {
-        c.quiet = Duration::from_millis(300)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| c.quiet = Duration::from_millis(300));
     assert_eq!(rig.host.unwrap().wait().reason, EndReason::Quiet);
     // A connected window that does nothing but ping keeps it, as any connected window does today ...
-    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| {
-        c.quiet = Duration::from_millis(300)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| c.quiet = Duration::from_millis(300));
     let mut w = rig.window();
     for n in 0..8 {
         assert!(pong(&mut w, n, Duration::from_secs(2)));
@@ -991,10 +625,7 @@ fn a_window_that_hangs_or_reads_nothing_does_not_stop_the_player_or_the_others()
     }
     assert!(ok(other.call(Cmd::Play)), "the others are answered");
     assert!(pong(&mut other, 1, Duration::from_secs(3)));
-    assert!(
-        !rig.host.as_ref().unwrap().has_ended(),
-        "the player plays on"
-    );
+    assert!(!rig.host.as_ref().unwrap().has_ended(), "the player plays on");
 }
 
 #[test]
@@ -1021,47 +652,27 @@ fn a_player_whose_socket_path_is_gone_saves_and_ends_by_itself() {
 
 #[test]
 fn a_greeted_connection_that_sends_half_a_frame_and_stops_is_let_go_and_an_idle_one_is_not() {
-    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| {
-        c.hello_within = Duration::from_secs(2)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |c| c.hello_within = Duration::from_secs(2));
     let mut idle = rig.window();
     let mut half = rig.window();
     // Half a frame: the length and a part of the body, then nothing.
     let mut frame = Vec::new();
-    write_frame(
-        &mut frame,
-        &Message::Command {
-            req: 1,
-            cmd: Cmd::Pause,
-        },
-    )
-    .unwrap();
+    write_frame(&mut frame, &Message::Command { req: 1, cmd: Cmd::Pause }).unwrap();
     std::io::Write::write_all(&mut half.stream, &frame[..frame.len() - 1]).unwrap();
     let t = Instant::now();
     // The half one is closed within the limit, the idle one is still there after it and answers.
     let mut closed = false;
     while t.elapsed() < Duration::from_secs(12) && !closed {
-        half.stream
-            .set_read_timeout(Some(Duration::from_millis(200)))
-            .unwrap();
+        half.stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
         let mut byte = [0u8; 1];
         closed = match std::io::Read::read(&mut half.stream, &mut byte) {
             Ok(0) => true,
             Ok(_) => false,
-            Err(e) => !matches!(
-                e.kind(),
-                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-            ),
+            Err(e) => !matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut),
         };
     }
-    assert!(
-        closed && t.elapsed() >= Duration::from_millis(1500),
-        "the half frame held its place"
-    );
-    assert!(
-        matches!(idle.call(Cmd::Pause), CmdResult::Ok),
-        "an idle greeted window is not cut off"
-    );
+    assert!(closed && t.elapsed() >= Duration::from_millis(1500), "the half frame held its place");
+    assert!(matches!(idle.call(Cmd::Pause), CmdResult::Ok), "an idle greeted window is not cut off");
 }
 
 #[test]
@@ -1069,14 +680,9 @@ fn a_player_whose_login_is_over_saves_and_ends_and_one_without_the_flag_does_not
     // The watcher of logind sets the flag when the user has no session left; the host ends like at a stop.
     let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let f = flag.clone();
-    let rig = Rig::start(FakeEngine::new(3, Mode::Playing), move |c| {
-        c.login_ended = Some(f)
-    });
+    let rig = Rig::start(FakeEngine::new(3, Mode::Playing), move |c| c.login_ended = Some(f));
     std::thread::sleep(Duration::from_millis(2500));
-    assert!(
-        !rig.host.as_ref().unwrap().has_ended(),
-        "it ended before the login was over"
-    );
+    assert!(!rig.host.as_ref().unwrap().has_ended(), "it ended before the login was over");
     flag.store(true, std::sync::atomic::Ordering::Relaxed);
     let t = Instant::now();
     let engine = rig.engine.clone();
@@ -1098,70 +704,22 @@ fn a_player_whose_login_is_over_saves_and_ends_and_one_without_the_flag_does_not
 fn found_takes_up_to_a_hundred_rows_and_refuses_the_rest_with_nothing_changed() {
     let rig = Rig::start(FakeEngine::new(2, Mode::Paused), |_| {});
     let mut w = rig.window();
-    let row = |id: &str| FoundCard {
-        source: "plugin".into(),
-        id: id.into(),
-        title: "t".into(),
-        ..Default::default()
-    };
+    let row = |id: &str| FoundCard { source: "plugin".into(), id: id.into(), title: "t".into(), ..Default::default() };
     let rows = |n: usize| (0..n).map(|i| row(&i.to_string())).collect::<Vec<_>>();
     // A fake engine does no services: a good command reaches it and is answered "unsupported", not "bad".
-    assert_ne!(
-        w.call(Cmd::Found {
-            act: "play".into(),
-            rows: rows(100)
-        }),
-        bad()
-    );
-    assert_eq!(
-        w.call(Cmd::Found {
-            act: "play".into(),
-            rows: rows(101)
-        }),
-        bad()
-    );
-    assert_eq!(
-        w.call(Cmd::Found {
-            act: "play".into(),
-            rows: vec![]
-        }),
-        bad()
-    );
+    assert_ne!(w.call(Cmd::Found { act: "play".into(), rows: rows(100) }), bad());
+    assert_eq!(w.call(Cmd::Found { act: "play".into(), rows: rows(101) }), bad());
+    assert_eq!(w.call(Cmd::Found { act: "play".into(), rows: vec![] }), bad());
     for act in ["favorite", "blacklist:block", "pick", ""] {
-        assert_eq!(
-            w.call(Cmd::Found {
-                act: act.into(),
-                rows: rows(1)
-            }),
-            bad(),
-            "{act}"
-        );
+        assert_eq!(w.call(Cmd::Found { act: act.into(), rows: rows(1) }), bad(), "{act}");
     }
     let mut odd = row("a");
     odd.entity = "radio".into();
-    assert_eq!(
-        w.call(Cmd::Found {
-            act: "play".into(),
-            rows: vec![odd]
-        }),
-        bad()
-    );
+    assert_eq!(w.call(Cmd::Found { act: "play".into(), rows: vec![odd] }), bad());
     let mut escape = row("a\u{1b}[31m");
-    assert_eq!(
-        w.call(Cmd::Found {
-            act: "queue".into(),
-            rows: vec![escape.clone()]
-        }),
-        bad()
-    );
+    assert_eq!(w.call(Cmd::Found { act: "queue".into(), rows: vec![escape.clone()] }), bad());
     escape.id = "a".into();
     escape.source = String::new();
-    assert_eq!(
-        w.call(Cmd::Found {
-            act: "queue".into(),
-            rows: vec![escape]
-        }),
-        bad()
-    );
+    assert_eq!(w.call(Cmd::Found { act: "queue".into(), rows: vec![escape] }), bad());
     assert_eq!(rig.engine.with(|f| f.queue.len()), 2);
 }

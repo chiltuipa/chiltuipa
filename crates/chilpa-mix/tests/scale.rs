@@ -22,16 +22,7 @@ fn a_hundred_thousand_tracks() {
     let ready = Library::new(&lib);
     let read = start.elapsed();
     for len in [25usize, 50] {
-        let m = ready
-            .mix(
-                0,
-                &Context::default(),
-                &Options {
-                    len,
-                    ..Options::default()
-                },
-            )
-            .unwrap();
+        let m = ready.mix(0, &Context::default(), &Options { len, ..Options::default() }).unwrap();
         assert_eq!(m.picks.len(), len);
     }
     let start = Instant::now();
@@ -97,14 +88,7 @@ fn hostile_tags_do_not_make_it_slow() {
         ..Track::default()
     }));
     let ctx = Context {
-        alike: many("s")
-            .iter()
-            .map(|n| Alike {
-                artist: n.clone(),
-                names: vec!["Same".into(); 100],
-                source: String::new(),
-            })
-            .collect(),
+        alike: many("s").iter().map(|n| Alike { artist: n.clone(), names: vec!["Same".into(); 100], source: String::new() }).collect(),
         ..Context::default()
     };
     let start = Instant::now();
@@ -133,18 +117,8 @@ fn many_songs_with_many_genres_of_their_own() {
     let ready = Library::new(&lib);
     let read = start.elapsed();
     let start = Instant::now();
-    assert_eq!(
-        ready
-            .mix(5, &Context::default(), &Options::default())
-            .unwrap()
-            .picks
-            .len(),
-        1
-    );
+    assert_eq!(ready.mix(5, &Context::default(), &Options::default()).unwrap().picks.len(), 1);
     let took = start.elapsed();
     eprintln!("320000 genres: read once {read:?}, one list {took:?}");
-    assert!(
-        read.as_secs_f64() < 20.0 && took.as_secs_f64() < 5.0,
-        "{read:?}, {took:?}"
-    );
+    assert!(read.as_secs_f64() < 20.0 && took.as_secs_f64() < 5.0, "{read:?}, {took:?}");
 }

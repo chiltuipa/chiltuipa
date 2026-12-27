@@ -4,8 +4,8 @@
 
 mod common;
 
-use std::collections::VecDeque;
 use std::os::unix::net::UnixStream;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -32,21 +32,13 @@ fn begin(seq: u64, queue_len: u64) -> Message {
 }
 
 /// A snapshot function over `n` queue entries at sequence `seq`, and the thread it ran on.
-fn source(
-    n: u64,
-    seq: Arc<AtomicU64>,
-    threads: Arc<Mutex<Vec<std::thread::ThreadId>>>,
-) -> Arc<SnapshotFn> {
+fn source(n: u64, seq: Arc<AtomicU64>, threads: Arc<Mutex<Vec<std::thread::ThreadId>>>) -> Arc<SnapshotFn> {
     Arc::new(move || {
         threads.lock().unwrap().push(std::thread::current().id());
         let items: Vec<QueueItem> = (0..n).map(item).collect();
         let first = begin(seq.load(Ordering::SeqCst), n);
         let chunks: Vec<Message> = queue_chunks(&items).collect();
-        Box::new(
-            std::iter::once(first)
-                .chain(chunks)
-                .chain(std::iter::once(Message::SnapshotEnd)),
-        )
+        Box::new(std::iter::once(first).chain(chunks).chain(std::iter::once(Message::SnapshotEnd)))
     })
 }
 
@@ -60,51 +52,23 @@ fn read_all(s: &mut UnixStream, timeout: Duration) -> Vec<Message> {
 }
 
 fn change(seq: u64) -> Message {
-    Message::Change {
-        seq,
-        change: Change::Volume {
-            volume: (seq % 1000) as u16,
-        },
-    }
+    Message::Change { seq, change: Change::Volume { volume: (seq % 1000) as u16 } }
 }
 
 #[test]
 fn a_snapshot_goes_out_in_chunks_after_what_was_queued_before_it() {
     let (a, mut b) = UnixStream::pair().unwrap();
     let threads = Arc::new(Mutex::new(Vec::new()));
-    let w = ClientWriter::spawn(
-        a,
-        source(2500, Arc::new(AtomicU64::new(7)), threads.clone()),
-    )
-    .unwrap();
-    w.send(Message::Welcome {
-        protocol: CURRENT,
-        build: "t".into(),
-        player_run: 1,
-        library: None,
-    })
-    .unwrap();
+    let w = ClientWriter::spawn(a, source(2500, Arc::new(AtomicU64::new(7)), threads.clone())).unwrap();
+    w.send(Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
     w.request_snapshot().unwrap();
     w.send(change(8)).unwrap();
     let reader = std::thread::spawn(move || read_all(&mut b, Duration::from_secs(5)));
     w.finish_within(Duration::from_secs(10));
     let got = reader.join().unwrap();
     assert!(matches!(got[0], Message::Welcome { .. }));
-    assert!(matches!(
-        got[1],
-        Message::SnapshotBegin {
-            seq: 7,
-            queue_len: 2500,
-            ..
-        }
-    ));
-    let sizes: Vec<usize> = got[2..5]
-        .iter()
-        .map(|m| match m {
-            Message::QueueChunk { items } => items.len(),
-            m => panic!("{m:?}"),
-        })
-        .collect();
+    assert!(matches!(got[1], Message::SnapshotBegin { seq: 7, queue_len: 2500, .. }));
+    let sizes: Vec<usize> = got[2..5].iter().map(|m| match m { Message::QueueChunk { items } => items.len(), m => panic!("{m:?}") }).collect();
     assert_eq!(sizes, [1000, 1000, 500]);
     assert_eq!(got[5], Message::SnapshotEnd);
     assert_eq!(got[6], change(8));
@@ -118,11 +82,7 @@ fn a_snapshot_goes_out_in_chunks_after_what_was_queued_before_it() {
 #[test]
 fn a_change_the_snapshot_already_holds_is_not_written_after_it() {
     let (a, mut b) = UnixStream::pair().unwrap();
-    let w = ClientWriter::spawn(
-        a,
-        source(1, Arc::new(AtomicU64::new(10)), Default::default()),
-    )
-    .unwrap();
+    let w = ClientWriter::spawn(a, source(1, Arc::new(AtomicU64::new(10)), Default::default())).unwrap();
     w.send(change(9)).unwrap();
     w.request_snapshot().unwrap();
     w.send(change(10)).unwrap();
@@ -131,16 +91,7 @@ fn a_change_the_snapshot_already_holds_is_not_written_after_it() {
     let got = read_all(&mut b, Duration::from_secs(5));
     // 9 came before the snapshot and is written (the window had no snapshot yet and drops it);
     // 10 is in the snapshot and is skipped; 11 follows.
-    let seqs: Vec<u64> = got
-        .iter()
-        .filter_map(|m| {
-            if let Message::Change { seq, .. } = m {
-                Some(*seq)
-            } else {
-                None
-            }
-        })
-        .collect();
+    let seqs: Vec<u64> = got.iter().filter_map(|m| if let Message::Change { seq, .. } = m { Some(*seq) } else { None }).collect();
     assert_eq!(seqs, [9, 11]);
 }
 
@@ -160,21 +111,12 @@ fn a_window_that_leaves_in_the_middle_of_a_snapshot_ends_its_writer_and_nothing_
         let w = ClientWriter::spawn(l.accept().unwrap(), src.clone()).unwrap();
         w.request_snapshot().unwrap();
         // Read the beginning and one chunk, then go away without a word.
-        assert!(matches!(
-            read_frame(&mut c).unwrap(),
-            Some(Message::SnapshotBegin { .. })
-        ));
-        assert!(matches!(
-            read_frame(&mut c).unwrap(),
-            Some(Message::QueueChunk { .. })
-        ));
+        assert!(matches!(read_frame(&mut c).unwrap(), Some(Message::SnapshotBegin { .. })));
+        assert!(matches!(read_frame(&mut c).unwrap(), Some(Message::QueueChunk { .. })));
         drop(c);
         let t = Instant::now();
         while !w.is_closed() {
-            assert!(
-                t.elapsed() < Duration::from_secs(5),
-                "round {round}: the writer did not end"
-            );
+            assert!(t.elapsed() < Duration::from_secs(5), "round {round}: the writer did not end");
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(w.send(change(2)), Err(Closed));
@@ -202,13 +144,7 @@ fn a_window_that_leaves_in_the_middle_of_a_snapshot_ends_its_writer_and_nothing_
 fn a_client_that_does_not_read_never_slows_the_sender_and_gets_a_fresh_snapshot_after_the_gap() {
     let (a, mut b) = UnixStream::pair().unwrap();
     let seq = Arc::new(AtomicU64::new(0));
-    let w = ClientWriter::with_limits(
-        a,
-        source(3, seq.clone(), Default::default()),
-        64,
-        Duration::from_secs(30),
-    )
-    .unwrap();
+    let w = ClientWriter::with_limits(a, source(3, seq.clone(), Default::default()), 64, Duration::from_secs(30)).unwrap();
     w.request_snapshot().unwrap();
     // The first snapshot is read before the flood begins: on a slow machine the writer's thread can start
     // so late that the queue has overflowed by then, and one snapshot, taken after the gap, is right.
@@ -226,13 +162,7 @@ fn a_client_that_does_not_read_never_slows_the_sender_and_gets_a_fresh_snapshot_
         }
     }
     // Messages of about 2 KiB each, so the socket buffer fills after a few hundred.
-    let fat = |seq: u64| Message::Change {
-        seq,
-        change: Change::Notice {
-            code: "x".repeat(2000),
-            args: vec![],
-        },
-    };
+    let fat = |seq: u64| Message::Change { seq, change: Change::Notice { code: "x".repeat(2000), args: vec![] } };
     const N: u64 = 3_000;
     let t = Instant::now();
     for i in 1..=N {
@@ -240,11 +170,7 @@ fn a_client_that_does_not_read_never_slows_the_sender_and_gets_a_fresh_snapshot_
         seq.store(i, Ordering::SeqCst);
         w.send(fat(i)).unwrap();
     }
-    assert!(
-        t.elapsed() < Duration::from_secs(5),
-        "the sender waited for the client: {:?}",
-        t.elapsed()
-    );
+    assert!(t.elapsed() < Duration::from_secs(5), "the sender waited for the client: {:?}", t.elapsed());
     assert!(w.resyncs() >= 1, "the queue never overflowed");
     // Now the client reads: whenever it sees a snapshot it learns the seq, and from there on every
     // change is the next one. It ends with the last change.
@@ -273,13 +199,7 @@ fn a_client_that_does_not_read_never_slows_the_sender_and_gets_a_fresh_snapshot_
 #[test]
 fn a_client_that_never_reads_is_cut_off_after_the_write_timeout() {
     let (a, _b) = UnixStream::pair().unwrap();
-    let w = ClientWriter::with_limits(
-        a,
-        source(50_000, Arc::new(AtomicU64::new(1)), Default::default()),
-        8,
-        Duration::from_millis(200),
-    )
-    .unwrap();
+    let w = ClientWriter::with_limits(a, source(50_000, Arc::new(AtomicU64::new(1)), Default::default()), 8, Duration::from_millis(200)).unwrap();
     w.request_snapshot().unwrap();
     let t = Instant::now();
     while !w.is_closed() {
@@ -292,11 +212,7 @@ fn a_client_that_never_reads_is_cut_off_after_the_write_timeout() {
 #[test]
 fn dropping_the_writer_ends_its_thread_at_once_even_while_a_write_waits() {
     let (a, _b) = UnixStream::pair().unwrap();
-    let w = ClientWriter::spawn(
-        a,
-        source(50_000, Arc::new(AtomicU64::new(1)), Default::default()),
-    )
-    .unwrap();
+    let w = ClientWriter::spawn(a, source(50_000, Arc::new(AtomicU64::new(1)), Default::default())).unwrap();
     w.request_snapshot().unwrap();
     std::thread::sleep(Duration::from_millis(100));
     let t = Instant::now();
@@ -307,11 +223,7 @@ fn dropping_the_writer_ends_its_thread_at_once_even_while_a_write_waits() {
 #[test]
 fn no_message_is_lost_or_reordered_when_the_client_keeps_up() {
     let (a, mut b) = UnixStream::pair().unwrap();
-    let w = ClientWriter::spawn(
-        a,
-        source(1, Arc::new(AtomicU64::new(0)), Default::default()),
-    )
-    .unwrap();
+    let w = ClientWriter::spawn(a, source(1, Arc::new(AtomicU64::new(0)), Default::default())).unwrap();
     let reader = std::thread::spawn(move || read_all(&mut b, Duration::from_secs(10)));
     for i in 1..=200 {
         assert_eq!(w.send(change(i)).unwrap(), Queued::Ok);
@@ -371,11 +283,7 @@ proptest! {
 #[test]
 fn a_snapshot_function_that_panics_closes_that_client_and_nothing_else() {
     let (a, mut b) = UnixStream::pair().unwrap();
-    let w = ClientWriter::spawn(
-        a,
-        Arc::new(|| -> Box<dyn Iterator<Item = Message> + Send> { panic!("snapshot failed") }),
-    )
-    .unwrap();
+    let w = ClientWriter::spawn(a, Arc::new(|| -> Box<dyn Iterator<Item = Message> + Send> { panic!("snapshot failed") })).unwrap();
     w.request_snapshot().unwrap();
     let t = Instant::now();
     while !w.is_closed() && t.elapsed() < Duration::from_secs(5) {
@@ -389,10 +297,7 @@ fn a_snapshot_function_that_panics_closes_that_client_and_nothing_else() {
 }
 
 fn done(req: u64) -> Message {
-    Message::Done {
-        req,
-        result: CmdResult::Ok,
-    }
+    Message::Done { req, result: CmdResult::Ok }
 }
 
 /// A snapshot function whose first step waits for a signal, so the writer thread stays busy
@@ -427,13 +332,7 @@ fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
 fn a_resync_keeps_the_answers_in_a_full_queue_and_drops_only_what_a_snapshot_carries() {
     let (a, mut b) = UnixStream::pair().unwrap();
     let (open, gate) = std::sync::mpsc::channel();
-    let w = ClientWriter::with_limits(
-        a,
-        gated(Arc::new(Mutex::new(gate))),
-        8,
-        Duration::from_secs(30),
-    )
-    .unwrap();
+    let w = ClientWriter::with_limits(a, gated(Arc::new(Mutex::new(gate))), 8, Duration::from_secs(30)).unwrap();
     w.request_snapshot().unwrap();
     wait_for("the snapshot never began", || w.snapshots() == 1);
     for i in 1..=3 {
@@ -451,10 +350,7 @@ fn a_resync_keeps_the_answers_in_a_full_queue_and_drops_only_what_a_snapshot_car
     }
     // The queue is full: this one resyncs.
     assert_eq!(w.send(change(7)).unwrap(), Queued::Resync);
-    assert_eq!(
-        w.send(Message::Shutdown { save: true }).unwrap(),
-        Queued::Ok
-    );
+    assert_eq!(w.send(Message::Shutdown { save: true }).unwrap(), Queued::Ok);
     drop(open);
     assert!(w.finish_within(Duration::from_secs(5)));
     let got = read_all(&mut b, Duration::from_secs(5));
@@ -471,23 +367,14 @@ fn a_resync_keeps_the_answers_in_a_full_queue_and_drops_only_what_a_snapshot_car
         })
         .collect();
     // The first snapshot, the answers in order, a fresh snapshot, the end notice; no change.
-    assert_eq!(
-        names,
-        ["begin", "end", "done", "refused", "begin", "end", "shutdown"]
-    );
+    assert_eq!(names, ["begin", "end", "done", "refused", "begin", "end", "shutdown"]);
 }
 
 #[test]
 fn replies_alone_filling_the_queue_fail_that_client_and_nobody_else() {
     let (a, mut b) = UnixStream::pair().unwrap();
     let (open, gate) = std::sync::mpsc::channel();
-    let w = ClientWriter::with_limits(
-        a,
-        gated(Arc::new(Mutex::new(gate))),
-        4,
-        Duration::from_secs(30),
-    )
-    .unwrap();
+    let w = ClientWriter::with_limits(a, gated(Arc::new(Mutex::new(gate))), 4, Duration::from_secs(30)).unwrap();
     w.request_snapshot().unwrap();
     wait_for("the snapshot never began", || w.snapshots() == 1);
     for i in 0..4 {
@@ -500,29 +387,15 @@ fn replies_alone_filling_the_queue_fail_that_client_and_nobody_else() {
     drop(open);
     // The peer sees the connection end.
     let got = read_all(&mut b, Duration::from_secs(5));
-    assert!(got
-        .iter()
-        .all(|m| !matches!(m, Message::Done { req: 4, .. })));
+    assert!(got.iter().all(|m| !matches!(m, Message::Done { req: 4, .. })));
     assert!(!w.finish_within(Duration::from_secs(5)));
 }
 
 #[test]
 fn finish_within_is_a_bound_over_all_writes_for_a_peer_that_does_not_read() {
     let (a, _b) = UnixStream::pair().unwrap();
-    let w = ClientWriter::with_limits(
-        a,
-        source(1, Arc::new(AtomicU64::new(0)), Default::default()),
-        512,
-        Duration::from_secs(30),
-    )
-    .unwrap();
-    let fat = |seq: u64| Message::Change {
-        seq,
-        change: Change::Notice {
-            code: "x".repeat(2000),
-            args: vec![],
-        },
-    };
+    let w = ClientWriter::with_limits(a, source(1, Arc::new(AtomicU64::new(0)), Default::default()), 512, Duration::from_secs(30)).unwrap();
+    let fat = |seq: u64| Message::Change { seq, change: Change::Notice { code: "x".repeat(2000), args: vec![] } };
     for i in 1..=500 {
         w.send(fat(i)).unwrap();
     }
@@ -535,20 +408,8 @@ fn finish_within_is_a_bound_over_all_writes_for_a_peer_that_does_not_read() {
 fn finish_within_bounds_a_peer_that_reads_a_little_at_a_time() {
     let (a, mut b) = UnixStream::pair().unwrap();
     // Every single write succeeds within its timeout, so only a total bound ends this.
-    let w = ClientWriter::with_limits(
-        a,
-        source(1, Arc::new(AtomicU64::new(0)), Default::default()),
-        512,
-        Duration::from_secs(30),
-    )
-    .unwrap();
-    let fat = |seq: u64| Message::Change {
-        seq,
-        change: Change::Notice {
-            code: "x".repeat(2000),
-            args: vec![],
-        },
-    };
+    let w = ClientWriter::with_limits(a, source(1, Arc::new(AtomicU64::new(0)), Default::default()), 512, Duration::from_secs(30)).unwrap();
+    let fat = |seq: u64| Message::Change { seq, change: Change::Notice { code: "x".repeat(2000), args: vec![] } };
     for i in 1..=500 {
         w.send(fat(i)).unwrap();
     }
@@ -580,13 +441,7 @@ fn a_stalled_client_leaves_a_second_one_flowing() {
     const N: u64 = 3_000;
     let t = Instant::now();
     for i in 1..=N {
-        let fat = Message::Change {
-            seq: i,
-            change: Change::Notice {
-                code: "x".repeat(2000),
-                args: vec![],
-            },
-        };
+        let fat = Message::Change { seq: i, change: Change::Notice { code: "x".repeat(2000), args: vec![] } };
         w1.send(fat).unwrap();
         assert_eq!(w2.send(change(i)).unwrap(), Queued::Ok);
     }
@@ -594,18 +449,7 @@ fn a_stalled_client_leaves_a_second_one_flowing() {
     assert!(w1.resyncs() >= 1, "the stalled client never overflowed");
     assert_eq!(w2.resyncs(), 0);
     assert!(w2.finish_within(Duration::from_secs(10)));
-    let seqs: Vec<u64> = reader
-        .join()
-        .unwrap()
-        .iter()
-        .filter_map(|m| {
-            if let Message::Change { seq, .. } = m {
-                Some(*seq)
-            } else {
-                None
-            }
-        })
-        .collect();
+    let seqs: Vec<u64> = reader.join().unwrap().iter().filter_map(|m| if let Message::Change { seq, .. } = m { Some(*seq) } else { None }).collect();
     assert_eq!(seqs, (1..=N).collect::<Vec<_>>());
 }
 
@@ -617,14 +461,8 @@ impl Scratch {
     fn new() -> Scratch {
         use std::os::unix::fs::DirBuilderExt;
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.subsec_nanos());
-        let name = format!(
-            "cw-{}-{}-{nanos}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        );
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+        let name = format!("cw-{}-{}-{nanos}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
         let p = std::env::temp_dir().join(name);
         std::fs::DirBuilder::new().mode(0o700).create(&p).unwrap();
         Scratch(p)

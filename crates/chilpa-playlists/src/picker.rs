@@ -57,15 +57,9 @@ impl fmt::Display for PickError {
         match self {
             PickError::NoRow => f.write_str("No playlist matches; type a name to make one"),
             PickError::NotAccepted(_, Why::ReadOnly) => f.write_str("That playlist is read only"),
-            PickError::NotAccepted(_, Why::NotNow) => {
-                f.write_str("That playlist's server cannot take changes now")
-            }
-            PickError::NotAccepted(_, Why::NotHere) => {
-                f.write_str("That playlist is not changed from here yet")
-            }
-            PickError::NotAccepted(_, Why::OtherSource) => {
-                f.write_str("That playlist takes only tracks of its own source")
-            }
+            PickError::NotAccepted(_, Why::NotNow) => f.write_str("That playlist's server cannot take changes now"),
+            PickError::NotAccepted(_, Why::NotHere) => f.write_str("That playlist is not changed from here yet"),
+            PickError::NotAccepted(_, Why::OtherSource) => f.write_str("That playlist takes only tracks of its own source"),
             PickError::Name(why) => why.fmt(f),
         }
     }
@@ -82,11 +76,7 @@ pub struct Picker {
 
 impl Picker {
     pub fn new(targets: Vec<Target>, text: &str) -> Picker {
-        let mut picker = Picker {
-            targets,
-            text: String::new(),
-            cursor: 0,
-        };
+        let mut picker = Picker { targets, text: String::new(), cursor: 0 };
         for c in text.chars() {
             picker.push(c);
         }
@@ -102,10 +92,7 @@ impl Picker {
     }
 
     pub fn push(&mut self, c: char) {
-        if !c.is_control()
-            && !crate::name::is_invisible(c)
-            && self.text.chars().count() < crate::name::MAX_NAME
-        {
+        if !c.is_control() && !crate::name::is_invisible(c) && self.text.chars().count() < crate::name::MAX_NAME {
             self.text.push(c);
             self.cursor = 0;
         }
@@ -119,12 +106,7 @@ impl Picker {
     /// The rows now: the playlists whose names hold every word typed, best
     /// kept in the order given, then the offer to make the typed name.
     pub fn rows(&self) -> Vec<Row> {
-        let words: Vec<String> = self
-            .text
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_string)
-            .collect();
+        let words: Vec<String> = self.text.to_lowercase().split_whitespace().map(str::to_string).collect();
         let mut rows: Vec<Row> = self
             .targets
             .iter()
@@ -136,10 +118,7 @@ impl Picker {
             .map(Row::Target)
             .collect();
         if let Ok(name) = clean(&self.text) {
-            let same = self
-                .targets
-                .iter()
-                .any(|target| target.name.to_lowercase() == name.to_lowercase());
+            let same = self.targets.iter().any(|target| target.name.to_lowercase() == name.to_lowercase());
             if !same {
                 rows.push(Row::Create(name));
             }
@@ -161,10 +140,7 @@ impl Picker {
             None => Err(PickError::NoRow),
             Some(Row::Create(name)) => clean(&name).map(Choice::New).map_err(PickError::Name),
             Some(Row::Target(target)) if target.accepts => Ok(Choice::Existing(target.id)),
-            Some(Row::Target(target)) => Err(PickError::NotAccepted(
-                target.name,
-                target.why.unwrap_or(Why::ReadOnly),
-            )),
+            Some(Row::Target(target)) => Err(PickError::NotAccepted(target.name, target.why.unwrap_or(Why::ReadOnly))),
         }
     }
 }
@@ -174,14 +150,7 @@ mod tests {
     use super::*;
 
     fn target(id: i64, name: &str, accepts: bool) -> Target {
-        Target {
-            id,
-            name: name.into(),
-            present: 0,
-            accepts,
-            origin: String::new(),
-            why: (!accepts).then_some(Why::ReadOnly),
-        }
+        Target { id, name: name.into(), present: 0, accepts, origin: String::new(), why: (!accepts).then_some(Why::ReadOnly) }
     }
 
     #[test]
@@ -202,41 +171,22 @@ mod tests {
         assert_eq!(picker.rows(), vec![Row::Target(target(1, "Road", true))]);
         assert_eq!(picker.choice(), Ok(Choice::Existing(1)));
         let picker = Picker::new(vec![target(2, "Road", false)], "road");
-        assert_eq!(
-            picker.choice(),
-            Err(PickError::NotAccepted("Road".into(), Why::ReadOnly))
-        );
+        assert_eq!(picker.choice(), Err(PickError::NotAccepted("Road".into(), Why::ReadOnly)));
     }
 
     #[test]
     fn narrowing_and_making() {
-        let mut picker = Picker::new(
-            vec![
-                target(1, "Evening Jazz", true),
-                target(2, "Road", true),
-                target(3, "Server list", false),
-            ],
-            "",
-        );
+        let mut picker = Picker::new(vec![target(1, "Evening Jazz", true), target(2, "Road", true), target(3, "Server list", false)], "");
         assert_eq!(picker.rows().len(), 3);
         for c in "jazz".chars() {
             picker.push(c);
         }
-        assert_eq!(
-            picker.rows(),
-            vec![
-                Row::Target(target(1, "Evening Jazz", true)),
-                Row::Create("jazz".into())
-            ]
-        );
+        assert_eq!(picker.rows(), vec![Row::Target(target(1, "Evening Jazz", true)), Row::Create("jazz".into())]);
         assert_eq!(picker.choice(), Ok(Choice::Existing(1)));
         picker.down();
         assert_eq!(picker.choice(), Ok(Choice::New("jazz".into())));
         let mut picker = Picker::new(vec![target(3, "Server list", false)], "server");
-        assert_eq!(
-            picker.choice(),
-            Err(PickError::NotAccepted("Server list".into(), Why::ReadOnly))
-        );
+        assert_eq!(picker.choice(), Err(PickError::NotAccepted("Server list".into(), Why::ReadOnly)));
         picker.push('\u{1b}');
         assert_eq!(picker.text(), "server");
     }

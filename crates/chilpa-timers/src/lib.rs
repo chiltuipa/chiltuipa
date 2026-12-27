@@ -23,11 +23,7 @@ pub fn left(seconds: u64) -> Left {
         return Left::Seconds;
     }
     let minutes = seconds.div_ceil(60);
-    if minutes < 60 {
-        Left::Minutes(minutes)
-    } else {
-        Left::Hours(minutes / 60, minutes % 60)
-    }
+    if minutes < 60 { Left::Minutes(minutes) } else { Left::Hours(minutes / 60, minutes % 60) }
 }
 
 /// The listener's timer, held by the frontend beside the facade's. The facade lets its timer go whenever
@@ -78,17 +74,9 @@ impl Sleep {
 
 /// A position as `m:ss`, or `h:mm:ss` from an hour on.
 pub fn clock(seconds: f64) -> String {
-    let whole = if seconds.is_finite() && seconds > 0.0 {
-        seconds as u64
-    } else {
-        0
-    };
+    let whole = if seconds.is_finite() && seconds > 0.0 { seconds as u64 } else { 0 };
     let (h, m, s) = (whole / 3600, whole % 3600 / 60, whole % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m}:{s:02}")
-    }
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
 /// The loop as the facade reports it (`ab_state`): none, a start waiting for
@@ -111,13 +99,7 @@ impl Marks {
 
     /// Whole seconds of both marks, which is all that is drawn.
     pub fn whole(self) -> (i32, u64, u64) {
-        let s = |x: f64| {
-            if x.is_finite() && x > 0.0 {
-                x as u64
-            } else {
-                0
-            }
-        };
+        let s = |x: f64| if x.is_finite() && x > 0.0 { x as u64 } else { 0 };
         match self {
             Marks::None => (0, 0, 0),
             Marks::Start(a) => (1, s(a), 0),

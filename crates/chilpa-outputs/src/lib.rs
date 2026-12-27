@@ -60,11 +60,7 @@ pub enum Request {
 pub enum Line {
     /// A stack: its name and what Chilpa says of it, or why it is not here.
     Heading(String),
-    Row {
-        selected: bool,
-        text: String,
-        marks: String,
-    },
+    Row { selected: bool, text: String, marks: String },
     /// A line of explanation under the cursor row.
     Note(String),
 }
@@ -77,21 +73,9 @@ pub fn read(api: &Chilpa) -> Vec<Group> {
             let outputs = api
                 .stack_outputs(&stack.key)
                 .into_iter()
-                .map(|o| Item {
-                    fidelity: api.fidelity_of(&o.id).to_string(),
-                    id: o.id,
-                    label: o.label,
-                    detail: o.detail,
-                })
+                .map(|o| Item { fidelity: api.fidelity_of(&o.id).to_string(), id: o.id, label: o.label, detail: o.detail })
                 .collect();
-            Group {
-                label: stack.label,
-                present: stack.present,
-                missing: stack.missing,
-                fidelity: stack.fidelity,
-                caveat: stack.caveat,
-                outputs,
-            }
+            Group { label: stack.label, present: stack.present, missing: stack.missing, fidelity: stack.fidelity, caveat: stack.caveat, outputs }
         })
         .collect()
 }
@@ -109,14 +93,7 @@ pub struct Model {
 
 impl Model {
     pub fn new(groups: Vec<Group>, chosen: String, route: (String, String)) -> Self {
-        let mut model = Model {
-            groups,
-            cursor: None,
-            chosen,
-            route,
-            notice: String::new(),
-            room: 10,
-        };
+        let mut model = Model { groups, cursor: None, chosen, route, notice: String::new(), room: 10 };
         let at = model.items().position(|i| i.id == model.chosen);
         model.cursor = at.or(if model.count() > 0 { Some(0) } else { None });
         model
@@ -142,21 +119,13 @@ impl Model {
         self.groups = groups;
         self.chosen = chosen;
         self.route = route;
-        let at = keep
-            .as_ref()
-            .and_then(|id| self.items().position(|i| i.id == *id));
+        let at = keep.as_ref().and_then(|id| self.items().position(|i| i.id == *id));
         // The output under the cursor went away: go to the one in use (or the first) and say so, so Enter never picks a device that was not seen.
-        let fallback = self
-            .items()
-            .position(|i| i.id == self.chosen)
-            .or(if self.count() > 0 { Some(0) } else { None });
+        let fallback = self.items().position(|i| i.id == self.chosen).or(if self.count() > 0 { Some(0) } else { None });
         self.cursor = at.or(fallback);
         if keep.is_some() && at.is_none() {
             self.notice = match self.current() {
-                Some(item) => chilpa_i18n::t_args(
-                    "The output you were on is gone; the cursor is now on \"{}\".",
-                    &[&item.label],
-                ),
+                Some(item) => chilpa_i18n::t_args("The output you were on is gone; the cursor is now on \"{}\".", &[&item.label]),
                 None => chilpa_i18n::t("The output you were on is gone."),
             };
         }
@@ -182,11 +151,7 @@ impl Model {
             Input::PageDown => self.cursor = Some((at + jump).min(last)),
             Input::Home => self.cursor = Some(0),
             Input::End => self.cursor = Some(last),
-            Input::Enter => {
-                return self
-                    .current()
-                    .map_or(Request::Nothing, |i| Request::Use(i.id.clone()))
-            }
+            Input::Enter => return self.current().map_or(Request::Nothing, |i| Request::Use(i.id.clone())),
         }
         Request::Nothing
     }
@@ -203,48 +168,26 @@ impl Model {
         let mut seen = 0;
         let mut at = None;
         for g in &self.groups {
-            let state = if g.present {
-                chilpa_i18n::t_args("{}: {}", &[&chilpa_i18n::t("Chilpa says"), &g.fidelity])
-            } else {
-                chilpa_i18n::t_args("not here: {}", &[&g.missing])
-            };
+            let state = if g.present { chilpa_i18n::t_args("{}: {}", &[&chilpa_i18n::t("Chilpa says"), &g.fidelity]) } else { chilpa_i18n::t_args("not here: {}", &[&g.missing]) };
             all.push(Line::Heading(format!("{} ({state})", g.label)));
             if !g.caveat.is_empty() {
                 all.push(Line::Note(g.caveat.clone()));
             }
             if g.present && g.outputs.is_empty() {
-                all.push(Line::Note(chilpa_i18n::t(
-                    "nothing is plugged into this stack",
-                )));
+                all.push(Line::Note(chilpa_i18n::t("nothing is plugged into this stack")));
             }
             for item in &g.outputs {
                 let selected = self.cursor == Some(seen);
                 if selected {
                     at = Some(all.len());
                 }
-                let marks = if item.id == self.chosen {
-                    chilpa_i18n::t("in use")
-                } else {
-                    String::new()
-                };
-                let text = if item.detail.is_empty() {
-                    item.label.clone()
-                } else {
-                    format!("{} · {}", item.label, item.detail)
-                };
-                all.push(Line::Row {
-                    selected,
-                    text: format!("{text} [{}]", item.fidelity),
-                    marks,
-                });
+                let marks = if item.id == self.chosen { chilpa_i18n::t("in use") } else { String::new() };
+                let text = if item.detail.is_empty() { item.label.clone() } else { format!("{} · {}", item.label, item.detail) };
+                all.push(Line::Row { selected, text: format!("{text} [{}]", item.fidelity), marks });
                 seen += 1;
             }
         }
-        let start = at.map_or(0, |a| {
-            a.saturating_sub(height.saturating_sub(1))
-                .max(a.saturating_sub(height / 2))
-                .min(all.len().saturating_sub(height))
-        });
+        let start = at.map_or(0, |a| a.saturating_sub(height.saturating_sub(1)).max(a.saturating_sub(height / 2)).min(all.len().saturating_sub(height)));
         let end = (start + height).min(all.len());
         (all[start..end].to_vec(), at.map(|a| a - start))
     }

@@ -63,11 +63,7 @@ pub struct Mouse {
 
 impl Default for Mouse {
     fn default() -> Mouse {
-        Mouse {
-            double_ms: DOUBLE_MS,
-            last: None,
-            wheel: Wheel::default(),
-        }
+        Mouse { double_ms: DOUBLE_MS, last: None, wheel: Wheel::default() }
     }
 }
 
@@ -97,9 +93,7 @@ impl Mouse {
             _ => None,
         };
         let double = match (self.last, row) {
-            (Some((then, last)), Some(row)) => {
-                last == row && now >= then && now - then <= self.double_ms
-            }
+            (Some((then, last)), Some(row)) => last == row && now >= then && now - then <= self.double_ms,
             _ => false,
         };
         // A third press is the first of the next pair.
@@ -119,24 +113,11 @@ mod tests {
     use crate::{Area, List};
 
     fn map() -> Map {
-        Map {
-            tabs: vec![(Area::new(11, 0, 8, 1), 0)],
-            list: Some(List {
-                area: Area::new(0, 1, 40, 10),
-                first: 0,
-                count: 30,
-            }),
-            progress: Some(Area::new(6, 20, 50, 1)),
-        }
+        Map { tabs: vec![(Area::new(11, 0, 8, 1), 0)], list: Some(List { area: Area::new(0, 1, 40, 10), first: 0, count: 30 }), progress: Some(Area::new(6, 20, 50, 1)) }
     }
 
     fn down(x: u16, y: u16) -> Pointer {
-        Pointer {
-            x,
-            y,
-            kind: Kind::Down(Button::Left),
-            modified: false,
-        }
+        Pointer { x, y, kind: Kind::Down(Button::Left), modified: false }
     }
 
     #[test]
@@ -144,29 +125,16 @@ mod tests {
         let (map, mut mouse) = (map(), Mouse::default());
         assert_eq!(mouse.handle(&map, down(3, 4), 1000), Some(Act::Select(3)));
         assert_eq!(mouse.handle(&map, down(3, 4), 1300), Some(Act::Open(3)));
-        assert_eq!(
-            mouse.handle(&map, down(3, 4), 1400),
-            Some(Act::Select(3)),
-            "a third press starts a new pair"
-        );
+        assert_eq!(mouse.handle(&map, down(3, 4), 1400), Some(Act::Select(3)), "a third press starts a new pair");
     }
 
     #[test]
     fn a_slow_second_click_and_a_click_on_another_row_do_not_open() {
         let (map, mut mouse) = (map(), Mouse::default());
         assert_eq!(mouse.handle(&map, down(3, 4), 1000), Some(Act::Select(3)));
-        assert_eq!(
-            mouse.handle(&map, down(3, 4), 1000 + DOUBLE_MS + 1),
-            Some(Act::Select(3))
-        );
-        assert_eq!(
-            mouse.handle(&map, down(3, 5), 1000 + DOUBLE_MS + 2),
-            Some(Act::Select(4))
-        );
-        assert_eq!(
-            mouse.handle(&map, down(3, 4), 1000 + DOUBLE_MS + 3),
-            Some(Act::Select(3))
-        );
+        assert_eq!(mouse.handle(&map, down(3, 4), 1000 + DOUBLE_MS + 1), Some(Act::Select(3)));
+        assert_eq!(mouse.handle(&map, down(3, 5), 1000 + DOUBLE_MS + 2), Some(Act::Select(4)));
+        assert_eq!(mouse.handle(&map, down(3, 4), 1000 + DOUBLE_MS + 3), Some(Act::Select(3)));
     }
 
     #[test]
@@ -188,42 +156,16 @@ mod tests {
     #[test]
     fn only_a_plain_left_press_answers() {
         let (map, mut mouse) = (map(), Mouse::default());
-        for kind in [
-            Kind::Down(Button::Right),
-            Kind::Down(Button::Middle),
-            Kind::Up(Button::Left),
-            Kind::Drag(Button::Left),
-            Kind::Moved,
-        ] {
-            assert_eq!(
-                mouse.handle(&map, Pointer { kind, ..down(3, 4) }, 0),
-                None,
-                "{kind:?}"
-            );
+        for kind in [Kind::Down(Button::Right), Kind::Down(Button::Middle), Kind::Up(Button::Left), Kind::Drag(Button::Left), Kind::Moved] {
+            assert_eq!(mouse.handle(&map, Pointer { kind, ..down(3, 4) }, 0), None, "{kind:?}");
         }
-        assert_eq!(
-            mouse.handle(
-                &map,
-                Pointer {
-                    modified: true,
-                    ..down(3, 4)
-                },
-                0
-            ),
-            None,
-            "shift selects text in the terminal"
-        );
+        assert_eq!(mouse.handle(&map, Pointer { modified: true, ..down(3, 4) }, 0), None, "shift selects text in the terminal");
     }
 
     #[test]
     fn the_wheel_is_taken_in_one_sum() {
         let (map, mut mouse) = (map(), Mouse::default());
-        for kind in [
-            Kind::Wheel(Direction::Down),
-            Kind::Wheel(Direction::Down),
-            Kind::Wheel(Direction::Up),
-            Kind::Wheel(Direction::Left),
-        ] {
+        for kind in [Kind::Wheel(Direction::Down), Kind::Wheel(Direction::Down), Kind::Wheel(Direction::Up), Kind::Wheel(Direction::Left)] {
             assert_eq!(mouse.handle(&map, Pointer { kind, ..down(3, 4) }, 0), None);
         }
         assert_eq!(mouse.scroll(50), crate::NOTCH);

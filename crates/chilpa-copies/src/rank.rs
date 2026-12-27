@@ -48,11 +48,7 @@ impl Quality {
 
 /// The weakest of two qualities: what a copy made of both can promise.
 pub(crate) fn weaker(a: &Quality, b: &Quality) -> Quality {
-    match a
-        .grade()
-        .cmp(&b.grade())
-        .then_with(|| a.format.cmp(&b.format))
-    {
+    match a.grade().cmp(&b.grade()).then_with(|| a.format.cmp(&b.format)) {
         Ordering::Greater => b.clone(),
         _ => a.clone(),
     }
@@ -75,8 +71,7 @@ pub(crate) fn partial(coverage: usize, fullest: usize) -> bool {
 /// 4. the smaller id, so that the order is total and never depends on the
 ///    order the tracks came in.
 pub fn compare(a: &crate::Copy, b: &crate::Copy) -> Ordering {
-    a.partial
-        .cmp(&b.partial)
+    a.partial.cmp(&b.partial)
         .then_with(|| b.quality.grade().cmp(&a.quality.grade()))
         .then_with(|| b.coverage.cmp(&a.coverage))
         .then_with(|| a.id.cmp(&b.id))
@@ -88,84 +83,36 @@ mod tests {
     use crate::Copy;
 
     fn q(format: &str, tier: Tier, bits: Option<u8>, rate: Option<u32>) -> Quality {
-        Quality {
-            format: format.into(),
-            tier,
-            bits,
-            rate_hz: rate,
-        }
+        Quality { format: format.into(), tier, bits, rate_hz: rate }
     }
 
     fn copy(id: &str, quality: Quality, coverage: usize, fullest: usize) -> Copy {
-        Copy {
-            id: id.into(),
-            places: vec![],
-            quality,
-            discs: vec![],
-            tracks: vec![],
-            also: vec![],
-            image: false,
-            coverage,
-            partial: partial(coverage, fullest),
-        }
+        Copy { id: id.into(), places: vec![], quality, discs: vec![], tracks: vec![], also: vec![], image: false, coverage, partial: partial(coverage, fullest) }
     }
 
     #[test]
     fn the_tiers_are_in_chilpas_order() {
-        assert!(
-            Tier::Unknown < Tier::Lossy
-                && Tier::Lossy < Tier::Lossless
-                && Tier::Lossless < Tier::HiRes
-                && Tier::HiRes < Tier::Dsd
-        );
+        assert!(Tier::Unknown < Tier::Lossy && Tier::Lossy < Tier::Lossless && Tier::Lossless < Tier::HiRes && Tier::HiRes < Tier::Dsd);
     }
 
     #[test]
     fn grades_in_table_order() {
         let table: [(Quality, Quality); 8] = [
-            (
-                q("MP3", Tier::Lossy, None, Some(44100)),
-                q("Opus", Tier::Unknown, None, None),
-            ),
-            (
-                q("FLAC", Tier::Lossless, Some(16), Some(44100)),
-                q("MP3", Tier::Lossy, None, Some(48000)),
-            ),
-            (
-                q("FLAC", Tier::HiRes, Some(24), Some(48000)),
-                q("FLAC", Tier::Lossless, Some(16), Some(44100)),
-            ),
-            (
-                q("FLAC", Tier::HiRes, Some(24), Some(96000)),
-                q("FLAC", Tier::HiRes, Some(24), Some(48000)),
-            ),
-            (
-                q("FLAC", Tier::HiRes, Some(24), Some(48000)),
-                q("FLAC", Tier::HiRes, Some(16), Some(96000)),
-            ),
-            (
-                q("DSD", Tier::Dsd, None, Some(2_822_400)),
-                q("FLAC", Tier::HiRes, Some(24), Some(192_000)),
-            ),
-            (
-                q("DSD", Tier::Dsd, None, Some(5_644_800)),
-                q("DSD", Tier::Dsd, None, Some(2_822_400)),
-            ),
-            (
-                q("FLAC", Tier::Lossless, Some(16), None),
-                q("FLAC", Tier::Lossless, None, None),
-            ),
+            (q("MP3", Tier::Lossy, None, Some(44100)), q("Opus", Tier::Unknown, None, None)),
+            (q("FLAC", Tier::Lossless, Some(16), Some(44100)), q("MP3", Tier::Lossy, None, Some(48000))),
+            (q("FLAC", Tier::HiRes, Some(24), Some(48000)), q("FLAC", Tier::Lossless, Some(16), Some(44100))),
+            (q("FLAC", Tier::HiRes, Some(24), Some(96000)), q("FLAC", Tier::HiRes, Some(24), Some(48000))),
+            (q("FLAC", Tier::HiRes, Some(24), Some(48000)), q("FLAC", Tier::HiRes, Some(16), Some(96000))),
+            (q("DSD", Tier::Dsd, None, Some(2_822_400)), q("FLAC", Tier::HiRes, Some(24), Some(192_000))),
+            (q("DSD", Tier::Dsd, None, Some(5_644_800)), q("DSD", Tier::Dsd, None, Some(2_822_400))),
+            (q("FLAC", Tier::Lossless, Some(16), None), q("FLAC", Tier::Lossless, None, None)),
         ];
         for (better, worse) in table {
             assert!(better.grade() > worse.grade(), "{better:?} over {worse:?}");
         }
         let a = q("MP3", Tier::Lossy, None, Some(44100));
         let b = q("AAC", Tier::Lossy, Some(16), Some(48000));
-        assert_eq!(
-            a.grade(),
-            b.grade(),
-            "depth and rate of a lossy file do not rank"
-        );
+        assert_eq!(a.grade(), b.grade(), "depth and rate of a lossy file do not rank");
         assert_eq!(a.grade().1, None);
     }
 
@@ -177,42 +124,18 @@ mod tests {
         let mp3 = q("MP3", Tier::Lossy, None, None);
         // (better, worse): both complete unless the numbers say otherwise.
         let table = [
-            (
-                copy("a", flac24.clone(), 12, 12),
-                copy("b", flac16.clone(), 12, 12),
-            ),
-            (
-                copy("a", dsd.clone(), 12, 12),
-                copy("b", flac24.clone(), 12, 12),
-            ),
-            (
-                copy("a", flac16.clone(), 12, 12),
-                copy("b", mp3.clone(), 12, 12),
-            ),
-            (
-                copy("b", flac16.clone(), 12, 12),
-                copy("a", flac16.clone(), 10, 12),
-            ),
-            (
-                copy("a", flac16.clone(), 12, 12),
-                copy("b", flac16.clone(), 12, 12),
-            ),
+            (copy("a", flac24.clone(), 12, 12), copy("b", flac16.clone(), 12, 12)),
+            (copy("a", dsd.clone(), 12, 12), copy("b", flac24.clone(), 12, 12)),
+            (copy("a", flac16.clone(), 12, 12), copy("b", mp3.clone(), 12, 12)),
+            (copy("b", flac16.clone(), 12, 12), copy("a", flac16.clone(), 10, 12)),
+            (copy("a", flac16.clone(), 12, 12), copy("b", flac16.clone(), 12, 12)),
             // A partial copy of a better format after a whole copy of a worse one.
-            (
-                copy("z", mp3.clone(), 12, 12),
-                copy("a", dsd.clone(), 3, 12),
-            ),
+            (copy("z", mp3.clone(), 12, 12), copy("a", dsd.clone(), 3, 12)),
             // Exactly three quarters is not partial.
             (copy("z", mp3.clone(), 9, 12), copy("a", dsd.clone(), 8, 12)),
         ];
         for (better, worse) in table {
-            assert_eq!(
-                compare(&better, &worse),
-                Ordering::Less,
-                "{} over {}",
-                better.id,
-                worse.id
-            );
+            assert_eq!(compare(&better, &worse), Ordering::Less, "{} over {}", better.id, worse.id);
             assert_eq!(compare(&worse, &better), Ordering::Greater);
         }
         let same = copy("a", flac16.clone(), 12, 12);
@@ -221,13 +144,7 @@ mod tests {
 
     #[test]
     fn partial_is_below_three_quarters() {
-        assert!(
-            !partial(12, 12)
-                && !partial(9, 12)
-                && partial(8, 12)
-                && !partial(0, 0)
-                && !partial(1, 1)
-        );
+        assert!(!partial(12, 12) && !partial(9, 12) && partial(8, 12) && !partial(0, 0) && !partial(1, 1));
     }
 
     #[test]

@@ -8,8 +8,7 @@ use icu_normalizer::DecomposingNormalizer;
 
 /// Characters that draw nothing, and controls: no part of a name.
 fn hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}')
+    c.is_control() || matches!(c, '\u{00AD}' | '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}')
 }
 
 fn mark(c: char) -> bool {
@@ -23,18 +22,12 @@ fn takes_accents(c: char) -> bool {
 
 /// The name as names are compared. Empty when nothing of it is left.
 pub fn key(name: &str) -> String {
-    let lower: String = name
-        .chars()
-        .filter(|c| !hidden(*c))
-        .collect::<String>()
-        .to_lowercase();
+    let lower: String = name.chars().filter(|c| !hidden(*c)).collect::<String>().to_lowercase();
     let mut out = String::with_capacity(lower.len());
     let mut accents = false;
     for c in DecomposingNormalizer::new_nfkd().normalize(&lower).chars() {
         if mark(c) {
-            if !accents {
-                out.push(c);
-            }
+            if !accents { out.push(c); }
             continue;
         }
         accents = takes_accents(c);
@@ -56,14 +49,8 @@ pub fn key(name: &str) -> String {
         }
     }
     let words = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    let bare = words
-        .strip_prefix("the ")
-        .or_else(|| words.strip_suffix(", the"))
-        .unwrap_or(&words);
+    let bare = words.strip_prefix("the ").or_else(|| words.strip_suffix(", the")).unwrap_or(&words);
     // "The The" is not "The".
-    if bare == "the" {
-        words
-    } else {
-        bare.to_string()
-    }
+    if bare == "the" { words } else { bare.to_string() }
 }
+

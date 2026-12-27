@@ -15,8 +15,8 @@ use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_remote::state::Mode;
 use chilpa_remote::unix::{connect_retry, HoldsProfileLock, Listener, Policy, SocketPaths};
 use chilpa_remote::*;
-use chilpa_tui_player::{Config, Engine, EngineError, EnqueueAt, Host, PlayerCmd, QueueCmd};
 use std::result::Result;
+use chilpa_tui_player::{Config, Engine, EngineError, EnqueueAt, Host, PlayerCmd, QueueCmd};
 
 pub struct Fake {
     pub queue: Vec<(u64, u64)>,
@@ -111,11 +111,7 @@ impl Fake {
 }
 
 impl Engine for FakeEngine {
-    fn found(
-        &mut self,
-        _act: &str,
-        _rows: Vec<chilpa_remote::FoundCard>,
-    ) -> Result<(), EngineError> {
+    fn found(&mut self, _act: &str, _rows: Vec<chilpa_remote::FoundCard>) -> Result<(), EngineError> {
         Err(EngineError::Unsupported)
     }
     fn observe(&mut self) -> Observed {
@@ -140,14 +136,7 @@ impl Engine for FakeEngine {
             }
         }
         Observed {
-            queue: f
-                .queue
-                .iter()
-                .map(|(track, key)| ObservedItem {
-                    track: *track,
-                    key: Some(*key),
-                })
-                .collect(),
+            queue: f.queue.iter().map(|(track, key)| ObservedItem { track: *track, key: Some(*key) }).collect(),
             current: f.cur,
             mode: if lagging { Mode::Stopped } else { f.mode },
             position_ms: f.pos,
@@ -155,12 +144,7 @@ impl Engine for FakeEngine {
             volume: f.vol,
             shuffle: f.shuffle,
             repeat: f.repeat,
-            now_playing: f.cur.map(|i| ObservedText {
-                title: format!("track {}", f.queue[i].0),
-                artist: "a".into(),
-                album: "b".into(),
-                duration_ms: f.dur,
-            }),
+            now_playing: f.cur.map(|i| ObservedText { title: format!("track {}", f.queue[i].0), artist: "a".into(), album: "b".into(), duration_ms: f.dur }),
             texts: Default::default(),
             sound: Default::default(),
         }
@@ -182,13 +166,7 @@ impl Engine for FakeEngine {
                 f.lag = f.play_lag;
             }
             PlayerCmd::Pause => f.mode = Mode::Paused,
-            PlayerCmd::Toggle => {
-                f.mode = if f.mode == Mode::Playing {
-                    Mode::Paused
-                } else {
-                    Mode::Playing
-                }
-            }
+            PlayerCmd::Toggle => f.mode = if f.mode == Mode::Playing { Mode::Paused } else { Mode::Playing },
             PlayerCmd::Stop => {
                 f.mode = Mode::Stopped;
                 f.pos = 0;
@@ -273,9 +251,7 @@ impl Engine for FakeEngine {
                 let cur_key = f.cur.map(|c| f.queue[c].1);
                 let anchor = after.map(|a| f.queue[a].1);
                 let item = f.queue.remove(from);
-                let to = anchor.map_or(0, |k| {
-                    f.queue.iter().position(|q| q.1 == k).map_or(0, |i| i + 1)
-                });
+                let to = anchor.map_or(0, |k| f.queue.iter().position(|q| q.1 == k).map_or(0, |i| i + 1));
                 f.queue.insert(to, item);
                 f.cur = cur_key.and_then(|k| f.queue.iter().position(|q| q.1 == k));
             }
@@ -316,12 +292,7 @@ impl Engine for FakeEngine {
     fn text(&mut self, track: u64) -> Option<ObservedText> {
         let f = self.0.lock().unwrap();
         let path = f.paths.get(usize::try_from(track - (1 << 63)).ok()?)?;
-        Some(ObservedText {
-            title: format!("file {path}"),
-            artist: String::new(),
-            album: String::new(),
-            duration_ms: 5,
-        })
+        Some(ObservedText { title: format!("file {path}"), artist: String::new(), album: String::new(), duration_ms: 5 })
     }
 
     fn tick(&mut self) {
@@ -340,11 +311,7 @@ pub struct Runtime(pub PathBuf);
 impl Runtime {
     pub fn new() -> Self {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let p = std::env::temp_dir().join(format!(
-            "hp-{}-{}",
-            std::process::id(),
-            N.fetch_add(1, Ordering::Relaxed)
-        ));
+        let p = std::env::temp_dir().join(format!("hp-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir(&p).unwrap();
         fs::set_permissions(&p, fs::Permissions::from_mode(0o700)).unwrap();
         Runtime(p)
@@ -374,21 +341,8 @@ impl Rig {
         let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
         let mut cfg = Config::new("test", 5);
         tweak(&mut cfg);
-        let host = Host::start(
-            listener,
-            {
-                let e = engine.clone();
-                move || e
-            },
-            cfg,
-        )
-        .unwrap();
-        Rig {
-            host: Some(host),
-            paths,
-            engine,
-            _runtime: runtime,
-        }
+        let host = Host::start(listener, { let e = engine.clone(); move || e }, cfg).unwrap();
+        Rig { host: Some(host), paths, engine, _runtime: runtime }
     }
 
     /// A host whose engine comes from this factory, run on the loop thread.
@@ -400,11 +354,7 @@ impl Rig {
         let runtime = Runtime::new();
         let paths = SocketPaths::new(Some(&runtime.0), "test").unwrap();
         let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
-        (
-            Host::start(listener, factory, Config::new("test", 5)).unwrap(),
-            paths,
-            runtime,
-        )
+        (Host::start(listener, factory, Config::new("test", 5)).unwrap(), paths, runtime)
     }
 
     pub fn handle(&self) -> chilpa_tui_player::HostHandle {
@@ -412,13 +362,7 @@ impl Rig {
     }
 
     pub fn raw(&self) -> UnixStream {
-        connect_retry(
-            &self.paths,
-            Policy::current(),
-            Duration::from_secs(5),
-            || {},
-        )
-        .unwrap()
+        connect_retry(&self.paths, Policy::current(), Duration::from_secs(5), || {}).unwrap()
     }
 
     pub fn window(&self) -> Win {
@@ -435,11 +379,7 @@ pub struct Win {
 }
 
 pub fn hello(v: Version) -> Message {
-    Message::Hello {
-        protocol: v,
-        build: "test".into(),
-        client: ClientKind::Window,
-    }
+    Message::Hello { protocol: v, build: "test".into(), client: ClientKind::Window }
 }
 
 pub fn recv(stream: &mut UnixStream, timeout: Duration) -> Option<Message> {
@@ -455,19 +395,8 @@ impl Win {
             Some(Message::Welcome { player_run, .. }) => player_run,
             other => panic!("no welcome: {other:?}"),
         };
-        write_frame(
-            &mut stream,
-            &Message::Subscribe {
-                topics: vec![Topic::Playback, Topic::Queue],
-            },
-        )
-        .unwrap();
-        let mut w = Win {
-            stream,
-            mirror: Mirror::new(),
-            run,
-            req: 0,
-        };
+        write_frame(&mut stream, &Message::Subscribe { topics: vec![Topic::Playback, Topic::Queue] }).unwrap();
+        let mut w = Win { stream, mirror: Mirror::new(), run, req: 0 };
         while w.mirror.needs_snapshot() || w.mirror.is_loading() {
             let m = recv(&mut w.stream, Duration::from_secs(5)).expect("snapshot");
             w.apply(&m);
@@ -522,16 +451,9 @@ pub struct ScriptSource {
 }
 
 impl ScriptSource {
-    pub fn new(
-        script: Vec<Result<UnixStream, chilpa_remote::unix::TransportError>>,
-    ) -> ScriptSource {
+    pub fn new(script: Vec<Result<UnixStream, chilpa_remote::unix::TransportError>>) -> ScriptSource {
         let (tx, rx) = std::sync::mpsc::channel();
-        ScriptSource {
-            script: script.into(),
-            rx,
-            tx: Mutex::new(tx),
-            asked: Arc::new(AtomicUsize::new(0)),
-        }
+        ScriptSource { script: script.into(), rx, tx: Mutex::new(tx), asked: Arc::new(AtomicUsize::new(0)) }
     }
 }
 
