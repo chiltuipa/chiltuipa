@@ -23,12 +23,28 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [x] Plugins from inside the program: catalog, install, sign in, settings, updates ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)) (since 0.4.3)
 - [x] Radio without a plugin: `:radio`, saved stations, `--radio`, and Radio Browser search ([#340](https://github.com/chiltuipa/chiltuipa/issues/340)) (since 0.4.3)
 - [x] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341)) (since 0.4.3)
+- [x] The macOS program signed and notarised by the release itself (part of [#338](https://github.com/chiltuipa/chiltuipa/issues/338)) (since 0.4.3)
 
-## Next: 0.4.4, quick repairs
+## Next: 0.4.4, the Mac and the radio
 
-- [ ] macOS builds signed and notarised by the release itself ([#338](https://github.com/chiltuipa/chiltuipa/issues/338))
+- [x] macOS: plugins no longer end the program (part of [#373](https://github.com/chiltuipa/chiltuipa/issues/373)) (since 0.4.4)
 - [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.4)
 - [ ] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187))
+- [ ] Radio: volume keys on its page, a search that ignores capitals, the immersive view with a big radio and a change of station ([#362](https://github.com/chiltuipa/chiltuipa/issues/362))
+- [ ] Radio: more stations play (HLS, such as KBS and Voice of Korea), and what cannot be played is not shown ([#372](https://github.com/chiltuipa/chiltuipa/issues/372))
+- [ ] The keys that work everywhere work on every page ([#377](https://github.com/chiltuipa/chiltuipa/issues/377))
+- [ ] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304))
+
+## 0.5.0, music without a window
+
+- [ ] Our crates get names of their own ([#378](https://github.com/chiltuipa/chiltuipa/issues/378))
+- [ ] Start and control from the shell, without a window and on the speaker you name; a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232))
+- [ ] `:q` closes the window and the music plays on, `:qa` ends everything (part of [#38](https://github.com/chiltuipa/chiltuipa/issues/38))
+- [ ] Radio: the cover of the song that is on, or a photo of the artist ([#375](https://github.com/chiltuipa/chiltuipa/issues/375))
+- [ ] A short animation at the first start of a new version, a new one for every larger release ([#306](https://github.com/chiltuipa/chiltuipa/issues/306))
+
+## 0.5.1, covers, slow servers and small repairs
+
 - [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210))
 - [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223))
 - [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301))
@@ -36,14 +52,9 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] One key that plays the chosen playlist or album, the same paging keys in every list ([#291](https://github.com/chiltuipa/chiltuipa/issues/291))
 - [ ] Stop after this song ([#352](https://github.com/chiltuipa/chiltuipa/issues/352))
 - [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299))
-- [ ] The player bar shows the server's own sign ([#304](https://github.com/chiltuipa/chiltuipa/issues/304))
-- [ ] Signs for the pages ([#333](https://github.com/chiltuipa/chiltuipa/issues/333))
-- [ ] A beta stream: a build of `main` each night, Fedora first ([#359](https://github.com/chiltuipa/chiltuipa/issues/359))
 - [ ] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344))
-- [ ] Every theme of Chilpa, a list to choose from, and Turbo, a look after the blue DOS programs of 1992 ([#25](https://github.com/chiltuipa/chiltuipa/issues/25))
-
-## Then: 0.4.5, covers and slow servers
-
+- [ ] Plugins: smaller points of the page ([#361](https://github.com/chiltuipa/chiltuipa/issues/361))
+- [ ] macOS: an installer package ([#338](https://github.com/chiltuipa/chiltuipa/issues/338))
 - [ ] Covers arrive by themselves and are the same everywhere, also from a folder such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300))
 - [ ] A music server that is slow or away: wait, say so, go on ([#294](https://github.com/chiltuipa/chiltuipa/issues/294))
 - [ ] Start and end at once when a network share does not answer ([#326](https://github.com/chiltuipa/chiltuipa/issues/326))
@@ -51,30 +62,30 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] The music goes on when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35))
 - [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310))
 - [ ] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248))
-- [ ] Fast with large libraries ([#28](https://github.com/chiltuipa/chiltuipa/issues/28))
-- [ ] Play to a TV or a speaker in the network: `:cast` ([#335](https://github.com/chiltuipa/chiltuipa/issues/335))
 
-## 0.5.0, the player everywhere
+## 0.6.0, the player everywhere
 
 - [ ] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328))
-- [ ] Player in the background: radio from a window, starting it from a shell ([#38](https://github.com/chiltuipa/chiltuipa/issues/38))
-- [ ] Control from the shell and a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232))
+- [ ] Player in the background: what is still missing ([#38](https://github.com/chiltuipa/chiltuipa/issues/38))
+- [ ] Play to a TV or a speaker in the network: `:cast` ([#335](https://github.com/chiltuipa/chiltuipa/issues/335))
 - [ ] Mouse: menu at the pointer, copying, the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302))
 - [ ] Chiltuipa and Chilpa on one computer, own setup or shared ([#9](https://github.com/chiltuipa/chiltuipa/issues/9))
-- [ ] A short animation at the first start of a new version, a new one for every larger release ([#306](https://github.com/chiltuipa/chiltuipa/issues/306))
+- [ ] Every theme of Chilpa, a list to choose from, and Turbo, a look after the blue DOS programs of 1992 ([#25](https://github.com/chiltuipa/chiltuipa/issues/25))
+- [ ] Signs for the pages ([#333](https://github.com/chiltuipa/chiltuipa/issues/333))
+- [ ] Fast with large libraries ([#28](https://github.com/chiltuipa/chiltuipa/issues/28))
+- [ ] A beta stream: a build of `main` each night, Fedora first ([#359](https://github.com/chiltuipa/chiltuipa/issues/359))
 - [ ] Usable for everybody: the rest of the screen reader mode ([#26](https://github.com/chiltuipa/chiltuipa/issues/26))
 - [ ] A tag builds, proves and publishes all packages ([#214](https://github.com/chiltuipa/chiltuipa/issues/214))
-- [ ] CI tools: small follow-ups ([#185](https://github.com/chiltuipa/chiltuipa/issues/185))
 - [ ] Checked in as many real terminals as possible ([#305](https://github.com/chiltuipa/chiltuipa/issues/305))
 
-## 0.6.0, several computers
+## 0.7.0, several computers
 
 - [ ] Computers with chiltuipa find each other, pair once and talk safely ([#357](https://github.com/chiltuipa/chiltuipa/issues/357))
 - [ ] Control a player on another machine ([#41](https://github.com/chiltuipa/chiltuipa/issues/41))
 - [ ] One listener on several computers: plays, ratings, playlists and settings are merged ([#355](https://github.com/chiltuipa/chiltuipa/issues/355))
 - [ ] A computer that is always ready to play, such as a small ARM box at the stereo ([#217](https://github.com/chiltuipa/chiltuipa/issues/217))
 
-## 0.7.0, a large library in hand
+## 0.8.0, a large library in hand
 
 - [ ] Genres, years, composers, saved filters, sorting by rating ([#14](https://github.com/chiltuipa/chiltuipa/issues/14))
 - [ ] Search: the song people mean first, filters ([#266](https://github.com/chiltuipa/chiltuipa/issues/266))
