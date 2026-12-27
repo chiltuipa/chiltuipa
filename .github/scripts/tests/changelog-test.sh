@@ -39,6 +39,15 @@ fresh; printf 'type: Added\nOne.\n\nTwo.\n' > changelog/8-two.md
 expect "check: a blank line inside fails" 1 "blank line" "$tool" check
 fresh; printf 'no type line\ntext\n' > changelog/9-notype.md
 expect "check: a missing type line fails" 1 "first line" "$tool" check
+fresh; printf 'type: Added\nText.\n' > changelog/notes.txt
+expect "check: a non-.md file fails" 1 "not a .md fragment" "$tool" check
+fresh; printf 'type: Added\nText.\n' > $'changelog/1-bad\n::error::forged.md'
+out=$("$tool" check 2>&1); got=$?
+if [ "$got" = 1 ] && ! grep -q '^::error::forged' <<< "$out"; then
+    echo "ok:   check: newline in file name cannot forge a log command"
+else
+    echo "FAIL: check: newline file name (exit $got)"; printf '    %s\n' "${out//$'\n'/$'\n    '}"; failures=$((failures + 1))
+fi
 
 fresh; frag 12-fixed Fixed "Fixed thing."; frag 3-added Added "Added thing."; frag 10-added Added "Second added."
 expect "assemble: groups and order" 0 "assembled" "$tool" assemble 0.1.177 2026-12-25
@@ -62,6 +71,22 @@ expect "assemble: a bad version fails" 1 "version must" "$tool" assemble latest 
 fresh; frag 5-multi Added $'First line\nsecond line'
 "$tool" assemble 0.1.177 2026-12-25 > /dev/null
 expect "assemble: a long entry is indented" 0 "" grep -qx '  second line' CHANGELOG.md
+fresh; chmod 0644 CHANGELOG.md; frag 5-mode Added "Keep mode."
+"$tool" assemble 0.1.177 2026-12-25 > /dev/null
+mode=$(stat -c '%a' CHANGELOG.md)
+if [ "$mode" = "644" ]; then echo "ok:   assemble: keeps CHANGELOG.md permissions (644)"
+else echo "FAIL: assemble: CHANGELOG.md mode was $mode (wanted 644)"; failures=$((failures + 1)); fi
+fresh; frag 5-awkfail Added "Fail awk."
+mkdir -p "$work/bin" "$work/tmp"
+printf '#!/bin/sh\nif [ "$1" = "-v" ]; then exit 1; fi\nexec /usr/bin/awk "$@"\n' > "$work/bin/awk"
+chmod +x "$work/bin/awk"
+cp CHANGELOG.md "$work/before"
+TMPDIR="$work/tmp" PATH="$work/bin:$PATH" "$tool" assemble 0.1.177 2026-12-25 > /dev/null 2>&1; got=$?
+if [ "$got" != 0 ] && [ -z "$(ls -A "$work/tmp")" ] && cmp -s CHANGELOG.md "$work/before"; then
+    echo "ok:   assemble: failed awk leaves no temp file and keeps CHANGELOG.md"
+else
+    echo "FAIL: assemble: failed awk (exit $got, leftovers: $(ls -A "$work/tmp"))"; failures=$((failures + 1))
+fi
 fresh; frag 5-good Added "A line."
 expect "notes: the unreleased entries" 0 "- A line." "$tool" notes
 

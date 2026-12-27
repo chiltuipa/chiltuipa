@@ -65,6 +65,7 @@ edges=$(printf '%s' "$meta" | jq -r --arg r "$root/" \
     '.packages[] | .name as $n | .dependencies[] | select(.path != null) | "\($n) \(.path | ltrimstr($r))"') || edges=""
 [ -n "$dirs" ] || emit true "" "the workspace graph is empty: everything runs"
 
+# Requires bash 4+ (associative arrays).
 declare -A dir2name=() hit=()
 while read -r name dir; do
     [[ -n "$dir" && "$dir" != /* ]] || emit true "" "a crate at the root: everything runs"
@@ -76,7 +77,9 @@ while IFS= read -r f; do
     case "$f" in docs/*|changelog/*|LICENSE) continue ;; esac
     [[ "$f" != */* && "$f" == *.md ]] && continue
     found=""
-    for d in "${!dir2name[@]}"; do [[ "$f" == "$d"/* ]] && found=$d; done
+    for d in "${!dir2name[@]}"; do
+        if [[ "$f" == "$d"/* && ${#d} -gt ${#found} ]]; then found=$d; fi
+    done
     [ -n "$found" ] || emit true "" "$f is not inside a crate and not on the list of files no test reads: everything runs"
     hit[${dir2name[$found]}]=1
 done <<< "$files"

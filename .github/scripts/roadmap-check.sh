@@ -35,7 +35,49 @@ done
 failed=0
 bad() { echo "roadmap: $*"; failed=1; }
 lines() { grep -E '^- \[[ x]\] ' "$1" || true; }                # the checklist lines
-numbers() { grep -oE '#[0-9]+' <<< "$1" | tr -d '#' | sort -un || true; }
+# Issue numbers written as "#n" or as bare "/issues/n" URLs.
+numbers() {
+    {
+        grep -oE '#[0-9]+' <<< "$1" | tr -d '#'
+        grep -oE '/issues/[0-9]+' <<< "$1" | sed 's|.*/||'
+    } | sort -un || true
+}
+# Remove HTML comments (<!-- ... -->) and inline backtick code spans so a commented-out
+# or quoted "part of" group neither excuses an open issue nor triggers a format error.
+strip_nonvisible() {
+    awk '{
+        s = $0; out = ""
+        while (length(s) > 0) {
+            c = index(s, "<!--")
+            b = index(s, "`")
+            if (c > 0 && (b == 0 || c < b)) {
+                out = out substr(s, 1, c - 1)
+                rest = substr(s, c + 4)
+                e = index(rest, "-->")
+                if (e == 0) { s = ""; break }
+                s = substr(rest, e + 3)
+            } else if (b > 0) {
+                out = out substr(s, 1, b - 1)
+                rest = substr(s, b + 1)
+                e = index(rest, "`")
+                if (e == 0) { out = out substr(s, b); break }
+                s = substr(rest, e + 1)
+            } else {
+                out = out s
+                break
+            }
+        }
+        print out
+    }' <<< "$1"
+}
+# Last path segment of a URL (stripping ?query, #fragment, and trailing /).
+url_issue_number() {
+    local u=$1
+    u=${u%%\#*}
+    u=${u%%\?*}
+    u=${u%/}
+    printf '%s' "${u##*/}"
+}
 ticked() { [[ $1 == "- [x] "* ]]; }
 plain() { sed -E 's/^- \[[ x]\] //; s/ ?\(since [^)]*\)//' <<< "$1"; }   # the line without tick and since
 
@@ -77,8 +119,24 @@ release)
         [ -n "$line" ] || continue
         nclosed=0; nopen=0
         # "(part of [#n](link))" on a ticked line: this line is a part of issue n, which may stay open.
-        parts=$(grep -oiE '\(part of \[#[0-9]+\]\(https?://[^] ()[]*\)(, \[#[0-9]+\]\(https?://[^] ()[]*\))*[,)]' <<< "$line" | grep -oE '\[#[0-9]+\]' | tr -d '[]#' || true)
-        if ticked "$line" && grep -qiE 'part of' <<< "$line" && [ "$(grep -oiE '\(part of \[#[0-9]+\]\(https?://[^] ()[]*\)(, \[#[0-9]+\]\(https?://[^] ()[]*\))*[,)]' <<< "$line" | wc -l)" -ne "$(grep -oiE 'part of' <<< "$line" | wc -l)" ]; then bad "\"part of\" must be written \"(part of [#n](link))\": $line"; fi
+        # Ignore HTML comments and inline code spans so a commented or quoted group never counts.
+        visible=$(strip_nonvisible "$line")
+        part_groups=$(grep -oiE '\(part of \[#[0-9]+\]\(https?://[^] ()[]*\)(, \[#[0-9]+\]\(https?://[^] ()[]*\))*[,)]' <<< "$visible" || true)
+        parts=""
+        if [ -n "$part_groups" ]; then
+            while IFS= read -r link; do
+                [ -n "$link" ] || continue
+                lnum=$(sed -E 's/^\[#([0-9]+)\]\((.*)\)$/\1/' <<< "$link")
+                lurl=$(sed -E 's/^\[#([0-9]+)\]\((.*)\)$/\2/' <<< "$link")
+                tnum=$(url_issue_number "$lurl")
+                if [ "$tnum" != "$lnum" ]; then
+                    ticked "$line" && bad "link target does not match #$lnum: $line"
+                else
+                    parts+="${parts:+$'\n'}$lnum"
+                fi
+            done < <(grep -oE '\[#[0-9]+\]\(https?://[^] ()[]*\)' <<< "$part_groups" || true)
+        fi
+        if ticked "$line" && grep -qiE 'part of' <<< "$visible" && [ "$(grep -oiE '\(part of \[#[0-9]+\]\(https?://[^] ()[]*\)(, \[#[0-9]+\]\(https?://[^] ()[]*\))*[,)]' <<< "$visible" | wc -l)" -ne "$(grep -oiE 'part of' <<< "$visible" | wc -l)" ]; then bad "\"part of\" must be written \"(part of [#n](link))\": $line"; fi
         for n in $(numbers "$line"); do
             all="$all $n"
             s=$(state_of "$n")

@@ -29,6 +29,19 @@ check "script runs everything"           pull_request chilpa-remote true .github
 check "patches run everything"           pull_request chilpa-remote true scripts/patches/a.patch
 check "deny.toml runs everything"        pull_request chilpa-remote true deny.toml
 check "scripts/setup.sh runs everything"         pull_request chilpa-remote true scripts/setup.sh
+check "rust-toolchain runs everything"           pull_request chilpa-remote true rust-toolchain
+check "rust-toolchain.toml runs everything"      pull_request chilpa-remote true rust-toolchain.toml
+check ".cargo/* runs everything"                 pull_request chilpa-remote true .cargo/config.toml
+check "tools/* runs everything"                  pull_request chilpa-remote true tools/lint/fast
+check "root tests/* runs everything"             pull_request chilpa-remote true tests/foo.rs
+check "rename between crates runs both"          pull_request chilpa-media true crates/chilpa-remote/src/a.rs crates/chilpa-media/src/a.rs
+check "rename from docs into crate runs crate"   pull_request chilpa-media true docs/old.md crates/chilpa-media/src/new.rs
+check "rename from docs into crate skips other"  pull_request chilpa-remote false docs/old.md crates/chilpa-media/src/new.rs
+check "chain A->B->C: A runs A"                  pull_request chilpa-open true crates/chilpa-open/src/lib.rs
+check "chain A->B->C: A runs B"                  pull_request chilpa-radio true crates/chilpa-open/src/lib.rs
+check "chain A->B->C: A runs C"                  pull_request chilpa-tui-radio true crates/chilpa-open/src/lib.rs
+check "chain A->B->C: A runs D (chiltuipa)"      pull_request chiltuipa true crates/chilpa-open/src/lib.rs
+check "chain A->B->C: A skips unrelated"         pull_request chilpa-media false crates/chilpa-open/src/lib.rs
 check "nested md in a crate is a crate"  pull_request chilpa-remote true crates/chilpa-remote/README.md
 check "push runs everything"             push chilpa-remote true docs/guide.md
 check "schedule runs everything"         schedule chilpa-remote true docs/guide.md
