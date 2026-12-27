@@ -15,6 +15,93 @@ mod torn_files;
 #[allow(unused_imports)]
 pub use torn_files::{torn, torn_compilation, torn_discs};
 
+/// A temporary directory that is removed when dropped, even if a test panics.
+pub struct TempDir(pub PathBuf);
+
+impl TempDir {
+    pub fn new(path: PathBuf) -> Self {
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = Path;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The temporary folder as the run started with it: a test sets TMPDIR to its
+/// own folder, and the next one must not nest inside that.
+pub fn base_temp() -> PathBuf {
+    static BASE: OnceLock<PathBuf> = OnceLock::new();
+    BASE.get_or_init(std::env::temp_dir).clone()
+}
+
+/// Points the XDG profile variables at subfolders of `dir`.
+pub fn set_profile(dir: &Path) {
+    for (var, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
+        std::env::set_var(var, dir.join(folder));
+    }
+}
+
+/// An isolated profile and temporary folder held for the lifetime of a test.
+pub struct Room {
+    pub dir: PathBuf,
+    _turn: MutexGuard<'static, ()>,
+}
+
+/// Locks a per-binary mutex, prepares `{prefix}-{pid}-{name}` under `base_temp()`,
+/// and sets the XDG profile and temp-directory variables to it.
+pub fn room(prefix: &str, name: &str) -> Room {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = base_temp().join(format!("{prefix}-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    set_profile(&dir);
+    // Windows has two names of its own for the temporary folder.
+    for var in ["TMPDIR", "TMP", "TEMP"] {
+        std::env::set_var(var, &dir);
+    }
+    std::env::set_var("CHILPA_DEV", "1");
+    std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
+    std::env::remove_var("CHILPA_CAPTURE_REALTIME");
+    Room { dir, _turn: turn }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Deterministic numbers, from a seed.
+pub struct Rng(pub u64);
+
+impl Rng {
+    pub fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
 /// The facade reads its profile from the environment, so one test at a time.
 pub fn turn() -> MutexGuard<'static, PathBuf> {
     turn_with(|_| {})
