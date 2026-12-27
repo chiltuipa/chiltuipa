@@ -216,7 +216,9 @@ fn immersive_live_station_shows_name_song_live_no_bar_no_error_and_reader_speaks
     assert!(screen.contains("Harbor FM"), "{screen}");
     assert!(screen.contains("Live"), "{screen}");
     assert!(!screen.contains("no cover"), "must not show empty cover error: {screen}");
-    assert!(!screen.contains('━') && !screen.contains('─'), "must not show empty progress bar: {screen}");
+    // The drawn radio on the left is made of lines too: only the words beside it are looked at.
+    let words: String = screen.lines().map(|line| line.chars().skip(45).collect::<String>() + "\n").collect();
+    assert!(words.contains("Live") && !words.contains('━') && !words.contains('─'), "must not show empty progress bar: {screen}");
     assert!(!screen.contains("0:00"), "must not show track length: {screen}");
     assert!(!screen.contains("→"), "must not show empty route arrow: {screen}");
 

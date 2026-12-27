@@ -253,7 +253,7 @@ fn kitty_big_radio_commands_are_whole_and_leave_no_cells_on_leave_or_resize() {
     let opts = TerminalOptions { viewport: Viewport::Fixed(Rect::new(0, 0, 129, 29)) };
     let mut screen = ratatui::Terminal::with_options(CrosstermBackend::new(whole.clone()), opts).unwrap();
     let mut glass = Glass::default();
-    let mut draw_frame = |screen: &mut ratatui::Terminal<CrosstermBackend<Whole>>, app: &mut App, glass: &mut Glass| {
+    let draw_frame = |screen: &mut ratatui::Terminal<CrosstermBackend<Whole>>, app: &mut App, glass: &mut Glass| {
         screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
         let mut bytes = Vec::new();
         whole.send(&mut bytes).unwrap();

@@ -256,7 +256,7 @@ impl App {
     }
 
     /// The address of the built-in station that is the source, here or in the player.
-    pub(crate) fn radio_active_url(&self) -> Option<String> {
+    pub fn radio_active_url(&self) -> Option<String> {
         self.radio
             .url()
             .map(str::to_owned)
