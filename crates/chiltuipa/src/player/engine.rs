@@ -463,7 +463,12 @@ impl FacadeEngine {
             QueueCmd::Enqueue { tracks, at } => self.enqueue(&tracks, at),
             QueueCmd::PlayTracks { tracks, start } => {
                 let paths = self.paths_of(&tracks).ok_or(EngineError::Failed)?;
-                self.api.play_from(&paths, start);
+                if paths.len() == 1 && (paths[0].starts_with("http://") || paths[0].starts_with("https://")) {
+                    let (device, exact) = self.api.chosen_output();
+                    self.api.play_url(&paths[0], &device, exact);
+                } else {
+                    self.api.play_from(&paths, start);
+                }
                 Ok(())
             }
             QueueCmd::PlayIndex(i) => {

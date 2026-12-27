@@ -29,6 +29,16 @@ impl Playback {
 }
 
 impl App {
+    /// Plays a validated radio stream address (locally or via the background player).
+    pub fn play_radio_url(&mut self, url: &str) {
+        if self.is_remote() {
+            self.remote_play(&[url.to_string()], 0);
+            return;
+        }
+        let (device, exact) = self.api.chosen_output();
+        self.api.play_url(url, &device, exact);
+    }
+
     pub fn play_from(&mut self, paths: &[String], start: usize) {
         if self.is_remote() {
             self.remote_play(paths, start);

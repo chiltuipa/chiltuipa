@@ -80,6 +80,7 @@ impl App {
                 shown.error = gone;
             }
         }
+        self.radio_overlay(&mut shown);
         shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
         let moved = (shown.index, shown.count, shown.path != self.now.path) != (self.now.index, self.now.count, false);
         self.now = shown;
@@ -181,6 +182,7 @@ impl App {
         changed |= self.lyrics_tick();
         changed |= self.plugins_refresh();
         changed |= self.open_tick();
+        changed |= self.radio_tick();
         changed |= self.play_tick();
         changed |= self.info_tick();
         changed |= self.timers_tick();

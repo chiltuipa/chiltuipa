@@ -39,5 +39,6 @@
 | `server_playlists.rs` | playlists of servers and plugins next to the library's own: their owner by the listener's own name, read only in words, playing them with the server gate, the picker's reasons | lane 2 (interface), calls into the facade by lane 3 |
 | `tick.rs` | what is collected from the facade on each tick | lane 3 (outputs, devices), lane 1 |
 | `servers.rs` | the music servers page (`:servers`): opens it, hands it the keys, carries out its requests through the facade | lane 2 (pages) |
+| `radio.rs` | built-in internet radio (`:radio`, `--radio`): saved stations, `.m3u`/`.pls` resolution, reconnect backoff, Radio Browser search | lane 2 (pages) |
 
 Outside `app/`: `reader.rs` (the screen reader mode: what is said after a key, for every page; a page only puts the cursor on its row) lane 2; `whole.rs` (one write for one frame) lane 2; `ui.rs` (drawing, and the one place that keeps control characters off the screen) lane 2; `ui/folders.rs` (the folders page, drawn) lane D; `ui/blacklist.rs` (the blacklist page, drawn) lane A; `ui/playlists.rs` (the choice of a playlist and the question before a delete) lane 2; `main.rs` lane 1.

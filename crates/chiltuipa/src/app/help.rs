@@ -26,7 +26,7 @@ impl App {
     /// says, in place of "Command line".
     fn with_menu_hint(&mut self, said: String) -> String {
         let over = self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
-            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some();
+            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some();
         if over || !said.contains(" · ? keys") || !self.row_has_menu() {
             return said;
         }
@@ -65,6 +65,16 @@ impl App {
                 return format!("{} · {quit}", self.api.t("y yes · n or Esc no"));
             }
             return format!("{} · {quit}", self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"));
+        }
+        if let Some(page) = self.radio_page.as_ref().filter(|_| self.sheet.is_none()) {
+            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            return match &page.mode {
+                super::radio::RadioMode::ConfirmRemove => format!("y remove · n or Esc keep · {quit}"),
+                super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("type · Enter save · Esc cancel · {quit}"),
+                super::radio::RadioMode::SearchForm { .. } => format!("Tab field · Enter search · Esc back · {quit}"),
+                super::radio::RadioMode::SearchResults { .. } => format!("↑↓ move · Enter play · a save · s search again · Esc back · {quit}"),
+                super::radio::RadioMode::List => format!("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close · {quit}"),
+            };
         }
         if let Some(page) = self.blocklist.as_ref().filter(|_| self.sheet.is_none()) {
             let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
@@ -153,6 +163,15 @@ impl App {
             ("s".into(), self.api.t("Sync the server")),
             ("d".into(), self.api.t("Turn the server on or off")),
             ("x".into(), self.api.t("Remove the server, after a question")),
+            (String::new(), self.api.t("Radio")),
+            (":radio".into(), "Open saved radio stations".into()),
+            (":radio ADDRESS".into(), "Play a radio station (http, https, .m3u, .pls)".into()),
+            ("a, A".into(), "Save the playing station (a) or add an address (A)".into()),
+            ("e, r".into(), "Rename the selected station".into()),
+            ("J, K, Alt+↑↓".into(), "Reorder saved stations".into()),
+            ("d, Delete".into(), "Remove the selected station, after a question".into()),
+            ("s, /".into(), "Search stations in Radio Browser".into()),
+            ("Space".into(), "Stop or restart the active radio station".into()),
         ]);
     }
 

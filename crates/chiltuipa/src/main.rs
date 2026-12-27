@@ -44,6 +44,8 @@ struct Options {
     /// The words of `--play`, and those of `--swarm`.
     play: Option<String>,
     swarm: Option<String>,
+    /// The address of `--radio`.
+    radio: Option<String>,
     #[cfg_attr(not(unix), allow(dead_code))]
     log: Option<PathBuf>,
 }
@@ -69,6 +71,7 @@ fn options() -> Result<Options, String> {
             Some("--screen-reader") => found.reader = Some(value()?.to_str().and_then(Wanted::named).ok_or("--screen-reader takes auto, on or off")?),
             Some("--play") => found.play = Some(value()?.to_string_lossy().into_owned()),
             Some("--swarm") => found.swarm = Some(value()?.to_string_lossy().into_owned()),
+            Some("--radio") => found.radio = Some(value()?.to_string_lossy().into_owned()),
             Some("--probe") => found.probe = true,
             Some("--no-mouse") => found.no_mouse = true,
             Some("--keep-playing") => found.keep_playing = true,
@@ -105,6 +108,15 @@ fn options() -> Result<Options, String> {
     }
     if found.swarm.as_deref().is_some_and(|words| words.trim().is_empty()) {
         return Err("--swarm needs words to start from, for example --swarm \"ball and biscuit\"".into());
+    }
+    if found.radio.is_some() && !words.is_empty() {
+        return Err("--radio takes a station address, not files".into());
+    }
+    if found.radio.is_some() && (found.play.is_some() || found.swarm.is_some()) {
+        return Err("--radio does not go together with --play or --swarm".into());
+    }
+    if let Some(raw) = &found.radio {
+        found.radio = Some(chiltuipa::radio::check_station_url(raw).map_err(|why| why.to_string())?);
     }
     found.open = given(&words)?;
     Ok(found)
@@ -300,6 +312,10 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     app.mouse_start();
     if let Some(outcome) = begin {
         app.play_begin(outcome);
+    } else if let Some(address) = &options.radio {
+        if let Err(why) = app.radio_play_address(address, None) {
+            app.notice = why;
+        }
     } else if let Some(given) = &options.open {
         app.open_given(given);
     }

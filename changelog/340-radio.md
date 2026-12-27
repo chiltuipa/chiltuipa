@@ -1,0 +1,2 @@
+type: Added
+Built-in internet radio without a plugin: `:radio ADDRESS` and `chiltuipa --radio ADDRESS` play `http`, `https`, `.m3u` and `.pls` stations with reconnect backoff and one-sentence errors; `:radio` manages saved stations in `chiltuipa/stations.json` (play, save, add, rename, reorder, remove); `s` searches Radio Browser only when asked; the empty library page names all four ways to start (`#340`).

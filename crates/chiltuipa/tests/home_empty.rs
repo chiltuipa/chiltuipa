@@ -21,8 +21,12 @@ fn an_empty_library_on_the_home_page_says_how_to_add_music() {
     let mut app = app(false, false);
     assert_eq!(app.tabs.current().screen, Screen::Home);
     let screen = settle(&mut app, 80, 24);
-    let line = screen.lines().nth(1).map(str::trim).unwrap_or_default();
-    assert_eq!(line, "No music yet. Type :add ~/Music (or the folder you keep it in) to add it.", "{screen}");
-    assert!(!screen.contains("Nothing here"), "{screen}");
+    let flat = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(flat.contains("No music yet."), "{screen}");
+    assert!(flat.contains("add a folder (:add ~/Music)"), "{screen}");
+    assert!(flat.contains("add a server (:servers)"), "{screen}");
+    assert!(flat.contains("add a plugin (:plugins)"), "{screen}");
+    assert!(flat.contains("play a radio (:radio)"), "{screen}");
+    assert!(!flat.contains("Nothing here"), "{screen}");
     let _ = std::fs::remove_dir_all(&root);
 }

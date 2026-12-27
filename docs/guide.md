@@ -232,6 +232,17 @@ The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; 
 
 Plugins that run as separate programs need `bubblewrap` and user namespaces, as in desktop Chilpa; chiltuipa does not install them. The Flatpak has the network permission, so servers, radio and online plugins can work in it. Plugins that run as separate programs also need bubblewrap inside the Flatpak (**not tested**).
 
+## Radio without a plugin
+
+`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` and `.pls` station lists (picking the first address that answers). From a shell, `chiltuipa --radio ADDRESS` starts directly on the station.
+
+- **Player bar:** shows a radio sign (in words in screen reader mode, never an emoji), the station name, the song it announces, and `Live` with no progress line.
+- **Keys while playing:** `Space` stops and restarts the station; next and previous switch between saved stations.
+- **Saved stations:** `:radio` alone opens your saved list (`chiltuipa/stations.json` in the config folder, which can be copied): `Enter` plays, `a` saves the playing station, `A` adds an address, `e` or `r` renames, `J`/`K` or `Alt+↑`/`Alt+↓` reorders, and `d` removes after a confirmation question.
+- **Directory search:** press `s` or `/` on `:radio` (or run `:radio search`) to search Radio Browser (`de1.api.radio-browser.info`) by name, country and kind. Nothing is sent until you press Enter, and the page states who is asked.
+- **Errors and reconnect:** failures are shown as one sentence (no network, not a station, unsupported format). Unexpected network drops are retried up to three times before reporting the failure. Addresses with embedded user names or passwords are refused, and queries are redacted from logs.
+- **Background player:** works with `:detach` and `chiltuipa player`. Stations from Chilpa's radio plugin stay where they are.
+
 ## Music servers
 
 Navidrome, Jellyfin, Plex and Subsonic servers (and DLNA) are Chilpa sources. Their albums show in chiltuipa's library next to your files and play like them (reported by a user, with desktop and chiltuipa on one rpm setup).
