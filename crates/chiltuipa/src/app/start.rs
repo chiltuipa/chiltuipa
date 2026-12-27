@@ -197,6 +197,9 @@ impl App {
         if act == "play" && self.bans_any() && !self.may_play_row(key) {
             return false;
         }
+        if act == "play" {
+            self.radio_clear();
+        }
         match act {
             "move" => self.move_row(key, target),
             "remove" => self.remove_row(key),

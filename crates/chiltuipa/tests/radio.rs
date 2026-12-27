@@ -594,6 +594,43 @@ fn starting_radio_while_a_library_track_plays_keeps_the_station_across_tick() {
 }
 
 #[test]
+fn a_song_chosen_on_the_queue_page_while_a_station_is_looked_for_is_not_replaced_by_it() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    library_track(&mut app);
+    // A station whose server takes the call and answers late.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/live.mp3", listener.local_addr().unwrap());
+    let (answer, late) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let mut late = Some(late);
+        for mut stream in listener.incoming().flatten() {
+            use std::io::{Read, Write};
+            let _ = stream.read(&mut [0u8; 1024]);
+            if let Some(late) = late.take() {
+                let _ = late.recv();
+            }
+            let _ = stream.write_all(&http_reply("200 OK", "audio/mpeg", "icy-name: Late FM\r\n", b"ID3\x03\x00\x00\x00\x00\x00\x00"));
+        }
+    });
+    app.radio_play_address(&url, Some("Late FM".into())).unwrap();
+    app.run("ui.queue", &serde_json::Value::Null);
+    settle(&mut app, 80, 24);
+    let before = app.now.path.clone();
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(!app.radio_active(), "the choice lets the station go");
+    wait(&mut app, "the chosen song plays", |app| app.now.playing && app.now.path != before);
+    answer.send(()).unwrap();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while std::time::Instant::now() < end {
+        app.tick();
+        assert!(!app.radio_active() && !app.now.path.starts_with("http"), "the station took the place of {}", app.now.path);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+#[test]
 fn reconnect_does_not_exhaust_on_the_tick_after_a_retry_starts() {
     let _turn = turn();
     let mut app = app(false, false);
