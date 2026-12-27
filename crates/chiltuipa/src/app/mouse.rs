@@ -177,7 +177,9 @@ impl App {
             Act::Select(row) if over => self.page_click(row, false),
             Act::Open(row) if over => self.page_click(row, true),
             Act::Select(row) => {
-                self.select(row);
+                if self.select(row) && self.home_begin() && matches!(self.item(row), Some(Item::Begin { .. })) {
+                    self.list("play");
+                }
             }
             Act::Open(row) => {
                 if self.select(row) {

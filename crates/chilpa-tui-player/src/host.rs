@@ -670,7 +670,7 @@ impl<E: Engine> Core<E> {
         // The engine moves on by itself: look first, so that the ids are checked against how
         // things are now and not a moment ago.
         self.sync();
-        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
         let result = self.run_command(cmd);
         if result == CmdResult::Ok {
             if starts {
@@ -779,6 +779,8 @@ impl<E: Engine> Core<E> {
             Cmd::SetOutput { id } => player(&mut self.engine, PlayerCmd::SetOutput(id)),
             Cmd::SaveQueue { name } if name.is_empty() => bad(),
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
+            Cmd::Station { url, .. } if url.is_empty() || url.len() > MAX_PATH => bad(),
+            Cmd::Station { url, name } => player(&mut self.engine, PlayerCmd::Station { url, name }),
             // Not in the first version.
             Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => unsupported(),
         }

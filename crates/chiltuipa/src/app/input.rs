@@ -25,6 +25,8 @@ impl App {
             || self.finding
             || self.settings.as_ref().is_some_and(|page| page.mode() == chilpa_settings::Mode::Search)
             || self.servers_page.as_ref().is_some_and(|page| page.typing())
+            || self.radio_page.as_ref().is_some_and(|page| page.typing())
+            || self.plugins.as_ref().is_some_and(|page| page.typing())
     }
 
     /// AltGr is Ctrl+Alt to some terminals: `@`, `{` or `€` then come with both held. In a line of text such a
@@ -85,7 +87,7 @@ impl App {
         if event.code == KeyCode::Esc && plain {
             return self.back_or_close();
         }
-        if !chord && (self.shelf_key(&event) || self.home_view_key(&event)) {
+        if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event)) {
             return;
         }
         let scope = if self.immersive { Scope::Immersive } else { Scope::Window };

@@ -1,4 +1,5 @@
 use super::*;
+use crate::read::Approval;
 
 const DOC: &str = r#"{"installed":[
  {"id":"a.one","name":"One","version":"1.0","description":"first","enabled":true,"problem":"","permissions":["read the library"]},
@@ -14,7 +15,18 @@ fn page() -> Model {
 
 fn review_of(id: &str, permissions: Vec<String>) -> Snapshot {
     let mut s = read(DOC).unwrap();
-    s.approval = Some((id.into(), permissions, "rev1".into(), true));
+    s.approval = Some(Approval {
+        id: id.into(),
+        name: String::new(),
+        version: String::new(),
+        permissions,
+        revision: "rev1".into(),
+        complete: true,
+        update: false,
+        local_update: false,
+        path: String::new(),
+        repository: String::new(),
+    });
     s
 }
 
@@ -33,18 +45,30 @@ fn ask_to_enable(p: &mut Model, permissions: Vec<String>) {
 fn rows_without_an_id_are_left_out_and_text_is_kept() {
     let s = read(DOC).unwrap();
     assert_eq!(s.items.len(), 2);
-    assert_eq!(s.items[1].permissions, ["use the network: example.org", "write a folder"]);
+    assert_eq!(
+        s.items[1].permissions,
+        ["use the network: example.org", "write a folder"]
+    );
     assert_eq!(read("not json"), Err(Error::NotJson));
     assert_eq!(read("{}").unwrap(), Snapshot::default());
 }
 
 #[test]
 fn bidi_and_zero_width_characters_and_huge_texts_are_cut_on_read() {
-    let doc = format!(r#"{{"installed":[{{"id":"x","name":"Safe\u202egnp.exe\u200b","version":"1","permissions":["{}"]}}]}}"#, "a".repeat(5000));
+    let doc = format!(
+        r#"{{"installed":[{{"id":"x","name":"Safe\u202egnp.exe\u200b","version":"1","permissions":["{}"]}}]}}"#,
+        "a".repeat(5000)
+    );
     let s = read(&doc).unwrap();
     assert_eq!(s.items[0].name, "Safegnp.exe");
     assert_eq!(s.items[0].permissions[0].chars().count(), 400);
-    let many = format!(r#"{{"installed":[{}]}}"#, (0..900).map(|n| format!(r#"{{"id":"p{n}"}}"#)).collect::<Vec<_>>().join(","));
+    let many = format!(
+        r#"{{"installed":[{}]}}"#,
+        (0..900)
+            .map(|n| format!(r#"{{"id":"p{n}"}}"#))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
     assert_eq!(read(&many).unwrap().items.len(), 500);
 }
 
@@ -70,16 +94,35 @@ fn a_yes_before_the_question_was_drawn_or_read_to_the_end_does_nothing() {
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     // Drawn in 5 rows: the head and the foot are pinned, most of the 30 permissions are not on screen.
     let q = drawn(&mut p, 60, 5);
-    assert_eq!(q.head, ["Turn on \"Two\" (b.two)? It asks to be allowed to:"]);
-    assert_eq!(q.body, ["- permission number 0", "- permission number 1", "- permission number 2"]);
-    assert_eq!(q.foot, "More below: Down scrolls. y and n wait until you have read it all.");
+    assert_eq!(
+        q.head,
+        ["Turn on \"Two\" (b.two)? It asks to be allowed to:"]
+    );
+    assert_eq!(
+        q.body,
+        [
+            "- permission number 0",
+            "- permission number 1",
+            "- permission number 2"
+        ]
+    );
+    assert_eq!(
+        q.foot,
+        "More below: Down scrolls. y and n wait until you have read it all."
+    );
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     assert_eq!(p.notice, "Read all of what it asks first: Down scrolls.");
     p.input(Input::End);
     let q = drawn(&mut p, 60, 5);
     assert_eq!(q.body.last().unwrap(), "- permission number 29");
     assert_eq!(q.foot, "Allow this and turn it on? y yes, n no");
-    assert_eq!(p.input(Input::Yes), Request::Enable { id: "b.two".into(), revision: "rev1".into() });
+    assert_eq!(
+        p.input(Input::Yes),
+        Request::Enable {
+            id: "b.two".into(),
+            revision: "rev1".into()
+        }
+    );
 }
 
 #[test]
@@ -104,7 +147,7 @@ fn long_permissions_are_wrapped_not_cut() {
 fn both_questions_name_the_plugin_and_its_id() {
     let mut p = page();
     p.input(Input::Remove);
-    assert_eq!(drawn(&mut p, 80, 6).head, ["Remove \"One\" (a.one)?"]);
+    assert!(drawn(&mut p, 80, 6).head[0].starts_with("Remove \"One\" (a.one)?"));
 }
 
 #[test]
@@ -126,10 +169,16 @@ fn no_and_escape_say_so_and_leave_the_page_open() {
     let mut p = page();
     p.input(Input::Remove);
     assert_eq!(p.input(Input::No), Request::Nothing);
-    assert_eq!((p.asking(), p.notice.as_str()), (false, "The plugin stays."));
+    assert_eq!(
+        (p.asking(), p.notice.as_str()),
+        (false, "The plugin stays.")
+    );
     ask_to_enable(&mut p, vec![]);
-    assert_eq!(p.input(Input::Esc), Request::Nothing);
-    assert_eq!((p.asking(), p.notice.as_str()), (false, "The plugin stays off."));
+    assert_eq!(p.input(Input::Esc), Request::CancelPermissions);
+    assert_eq!(
+        (p.asking(), p.notice.as_str()),
+        (false, "The plugin stays off.")
+    );
     assert_eq!(p.input(Input::Esc), Request::Close);
 }
 
@@ -150,7 +199,10 @@ fn a_failed_review_does_not_trap_the_page() {
     let mut s = read(DOC).unwrap();
     s.error = "Invalid plugin id.".into();
     p.update(s);
-    assert_eq!((p.asking(), p.notice.as_str()), (false, "Invalid plugin id."));
+    assert_eq!(
+        (p.asking(), p.notice.as_str()),
+        (false, "Invalid plugin id.")
+    );
     // An old error that was already showing does not cancel a new review.
     p.input(Input::Toggle);
     let mut s = read(DOC).unwrap();
@@ -165,9 +217,98 @@ fn a_review_that_never_comes_is_given_up() {
     p.input(Input::Down);
     p.input(Input::Toggle);
     assert!(!p.tick());
-    p.step = Step::Reviewing("b.two".into(), Instant::now() - Duration::from_secs(11));
+    p.step = Step::Reviewing("b.two".into(), None, Instant::now() - Duration::from_secs(11));
     assert!(p.tick());
-    assert_eq!((p.asking(), p.notice.as_str()), (false, "Chilpa did not answer. The plugin stays off."));
+    assert_eq!(
+        (p.asking(), p.notice.as_str()),
+        (false, "Chilpa did not answer. The plugin stays off.")
+    );
+}
+
+#[test]
+fn a_first_install_that_takes_longer_than_30_seconds_still_asks_for_its_permissions() {
+    let mut p = page();
+    let long_ago = Instant::now() - Duration::from_secs(31);
+    p.step = Step::Installing("c.three".into(), long_ago);
+    let mut busy = read(DOC).unwrap();
+    busy.busy = true;
+    p.update(busy);
+    assert!(!p.tick(), "Chilpa is still at work");
+    p.update(review_of("c.three", vec!["use the network".into()]));
+    assert!(p.allowing(), "the question about its permissions opens");
+
+    // Without any work in Chilpa it is still given up.
+    let mut p = page();
+    p.step = Step::Installing("c.three".into(), long_ago);
+    assert!(p.tick());
+    assert_eq!((p.asking(), p.notice.as_str()), (false, "Chilpa did not answer."));
+}
+
+#[test]
+fn an_inspection_that_takes_longer_than_10_seconds_still_opens_its_question() {
+    let mut p = page();
+    let long_ago = Instant::now() - Duration::from_secs(11);
+    p.step = Step::Reviewing("offer".into(), Some("repo1".into()), long_ago);
+    p.update(with_proposal(None, true));
+    assert!(!p.tick(), "Chilpa is still at work");
+    let ready = proposal("repo1", "new", "new.test");
+    p.step = Step::Reviewing(ready.catalog_id.clone(), Some("repo1".into()), long_ago);
+    p.update(with_proposal(Some(ready), false));
+    assert!(p.allowing());
+}
+
+#[test]
+fn what_waits_to_be_sent_is_not_given_up_and_its_time_starts_when_it_is_sent() {
+    let long_ago = Instant::now() - Duration::from_secs(60);
+    for step in [Step::Installing("c.three".into(), long_ago), Step::Reviewing("c.three".into(), None, long_ago)] {
+        let mut p = page();
+        p.step = step;
+        p.set_held(true);
+        p.update(read(DOC).unwrap());
+        assert!(!p.tick() && p.waiting(), "nothing was sent yet");
+        p.set_held(false);
+        assert!(!p.tick() && p.waiting(), "sent a moment ago");
+        p.update(review_of("c.three", vec!["use the network".into()]));
+        assert!(p.allowing());
+    }
+}
+
+#[test]
+fn an_error_of_an_earlier_command_does_not_end_a_request_that_still_waits() {
+    let ready = proposal("repo1", "new", "new.test");
+    let install = Step::Installing("c.three".into(), Instant::now());
+    let inspect = Step::Reviewing(ready.catalog_id.clone(), Some("repo1".into()), Instant::now());
+    let answers = [review_of("c.three", vec!["use the network".into()]), with_proposal(Some(ready), false)];
+    for (step, answer) in [install, inspect].into_iter().zip(answers) {
+        let mut p = page();
+        p.step = step;
+        p.set_held(true);
+        let mut other = read(DOC).unwrap();
+        other.error = "The repository did not answer.".into();
+        p.update(other.clone());
+        assert!(p.waiting(), "the error is not about this request");
+        p.set_held(false);
+        other.busy = true;
+        p.update(other);
+        p.update(answer);
+        assert!(p.allowing(), "the question opens");
+    }
+}
+
+#[test]
+fn a_question_left_from_before_is_not_taken_for_the_one_of_a_zip() {
+    let mut p = page();
+    p.begin_local_install();
+    let mut old = review_of("b.two", vec![]);
+    p.set_held(true);
+    p.update(old.clone());
+    assert!(p.waiting() && !p.allowing());
+    p.set_held(false);
+    old.busy = true;
+    p.update(old);
+    assert!(p.waiting() && !p.allowing());
+    p.update(review_of("c.three", vec![]));
+    assert!(p.allowing());
 }
 
 #[test]
@@ -205,7 +346,9 @@ fn no_plugins_has_no_cursor_one_note_and_escape_closes() {
     assert!(p.current().is_none());
     assert_eq!(p.input(Input::Toggle), Request::Nothing);
     let (lines, at) = p.lines(5);
-    assert_eq!((lines, at), (vec![Line::Note("No plugin is installed.".into())], None));
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1], Line::Note("No plugin is installed.".into()));
+    assert_eq!(at, None);
     assert_eq!(p.summary(), "0 installed, 0 on");
     assert_eq!(p.input(Input::Esc), Request::Close);
 }
@@ -216,7 +359,10 @@ fn the_cursor_row_is_always_in_a_short_window() {
     p.input(Input::End);
     let (lines, at) = p.lines(2);
     assert!(lines.len() <= 2);
-    assert!(matches!(lines[at.unwrap()], Line::Row { selected: true, .. }));
+    assert!(matches!(
+        lines[at.unwrap()],
+        Line::Row { selected: true, .. }
+    ));
 }
 
 #[test]
@@ -241,7 +387,10 @@ fn a_window_too_small_for_the_head_the_keys_and_a_line_never_arms() {
     let mut p = page();
     ask_to_enable(&mut p, vec!["write a folder".into()]);
     let q = drawn(&mut p, 60, 2);
-    assert_eq!((q.body.len(), q.foot.as_str()), (0, "The window is too small to ask. Make it larger."));
+    assert_eq!(
+        (q.body.len(), q.foot.as_str()),
+        (0, "The window is too small to ask. Make it larger.")
+    );
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     let q = drawn(&mut p, 60, 3);
     assert_eq!(q.body, ["- write a folder"]);
@@ -250,7 +399,11 @@ fn a_window_too_small_for_the_head_the_keys_and_a_line_never_arms() {
 
 #[test]
 fn a_head_that_wraps_past_three_rows_is_cut_with_an_ellipsis() {
-    let long = format!(r#"{{"installed":[{{"id":"{}","name":"{}"}}]}}"#, "i".repeat(120), "n".repeat(120));
+    let long = format!(
+        r#"{{"installed":[{{"id":"{}","name":"{}"}}]}}"#,
+        "i".repeat(120),
+        "n".repeat(120)
+    );
     let mut p = Model::new(read(&long).unwrap());
     p.input(Input::Remove);
     let q = drawn(&mut p, 20, 20);
@@ -260,10 +413,23 @@ fn a_head_that_wraps_past_three_rows_is_cut_with_an_ellipsis() {
 
 #[test]
 fn a_cut_list_or_text_is_marked_and_a_yes_is_refused() {
-    let many = format!(r#"{{"installed":[{{"id":"b.two"}}],"approval":{{"id":"b.two","revision":"r","permissions":[{}]}}}}"#, (0..70).map(|n| format!("\"p{n}\"")).collect::<Vec<_>>().join(","));
+    let many = format!(
+        r#"{{"installed":[{{"id":"b.two"}}],"approval":{{"id":"b.two","revision":"r","permissions":[{}]}}}}"#,
+        (0..70)
+            .map(|n| format!("\"p{n}\""))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
     let s = read(&many).unwrap();
-    let (_, perms, _, whole) = s.approval.clone().unwrap();
-    assert_eq!((perms.len(), perms.last().unwrap().as_str(), whole), (65, "(+6 more not shown)", false));
+    let app_rev = s.approval.clone().unwrap();
+    assert_eq!(
+        (
+            app_rev.permissions.len(),
+            app_rev.permissions.last().unwrap().as_str(),
+            app_rev.complete
+        ),
+        (65, "(+6 more not shown)", false)
+    );
     let mut p = page();
     p.set_arm(Duration::ZERO);
     p.input(Input::Down);
@@ -272,16 +438,32 @@ fn a_cut_list_or_text_is_marked_and_a_yes_is_refused() {
     p.input(Input::End);
     drawn(&mut p, 60, 10);
     assert_eq!(p.input(Input::Yes), Request::Nothing);
-    assert_eq!(p.notice, "Chilpa lists more than can be shown. The plugin stays off.");
-    let long = format!(r#"{{"approval":{{"id":"x","permissions":["{}"]}}}}"#, "a".repeat(500));
-    let (_, perms, _, whole) = read(&long).unwrap().approval.unwrap();
-    assert_eq!((perms[0].chars().count(), perms[0].ends_with('…'), whole), (400, true, false));
+    assert_eq!(
+        p.notice,
+        "Chilpa lists more than can be shown. The plugin stays off."
+    );
+    let long = format!(
+        r#"{{"approval":{{"id":"x","permissions":["{}"]}}}}"#,
+        "a".repeat(500)
+    );
+    let app_long = read(&long).unwrap().approval.unwrap();
+    assert_eq!(
+        (
+            app_long.permissions[0].chars().count(),
+            app_long.permissions[0].ends_with('…'),
+            app_long.complete
+        ),
+        (400, true, false)
+    );
 }
 
 #[test]
 fn tag_characters_line_separators_and_fillers_are_stripped() {
     assert_eq!(clean("a\u{fe0f}b\u{e0100}c", 50), "abc");
-    assert_eq!(clean("a\u{e0041}b\u{2028}c\u{3164}d\u{600}e\u{fff9}f\u{ad}g", 50), "abcdefg");
+    assert_eq!(
+        clean("a\u{e0041}b\u{2028}c\u{3164}d\u{600}e\u{fff9}f\u{ad}g", 50),
+        "abcdefg"
+    );
     assert_eq!(clean("ab\u{200d}c", 50), "abc");
 }
 
@@ -295,4 +477,806 @@ fn after_a_removal_the_cursor_is_on_the_neighbour() {
     gone.items.remove(0);
     p.update(gone);
     assert_eq!(p.current().unwrap().id, "b.two");
+}
+
+#[test]
+fn catalog_search_system_warnings_and_unavailable_refusal() {
+    let doc = r#"{
+        "installed": [],
+        "native_catalog": [
+            {"id":"app.chilpa.radio","name":"Radio","version":"0.1.2","author":"vicrodh","description":"Open radio","repository_id":"native","digest":{"algorithm":"sha256","value":"abcdef012345"}},
+            {"id":"app.chilpa.proc","name":"Proc","version":"0.1.0","author":"vicrodh","description":"Process plugin","repository_id":"native","unavailable":"Process plugins need /usr/bin/bwrap, which is not installed."}
+        ],
+        "process_plugins": {"available": false, "reason": "Process plugins need /usr/bin/bwrap, which is not installed."},
+        "web_sign_in": false
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    let warns = p.system_warnings();
+    assert!(warns.iter().any(|w| w.contains("bubblewrap")), "{warns:?}");
+    assert!(
+        warns.iter().any(|w| w.contains("chilpa-web-sign-in")),
+        "{warns:?}"
+    );
+    assert_eq!(p.input(Input::Tab), Request::Nothing);
+    assert_eq!(p.tab(), Tab::Catalog);
+    // Search narrows catalog
+    assert_eq!(p.input(Input::Search), Request::Nothing);
+    for c in "proc".chars() {
+        p.input(Input::Char(c));
+    }
+    p.input(Input::Toggle); // Enter ends search
+    assert_eq!(p.filtered_catalog().len(), 1);
+    // Unavailable entry cannot be installed
+    assert_eq!(p.input(Input::Install), Request::Nothing);
+    assert!(p.notice.contains("bubblewrap"), "{}", p.notice);
+}
+
+#[test]
+fn third_party_and_update_with_extra_permissions_require_confirmation() {
+    let doc = r#"{
+        "installed": [{"id":"a.one","name":"One","version":"1.0","enabled":true,"permissions":[]}],
+        "native_catalog": [
+            {"id":"ext.one","name":"Third","version":"1.0","repository_id":"third-party","third_party":true,"third_party_by":"bob"},
+            {"id":"a.one","name":"One","version":"2.0","repository_id":"native","update":true,"description":"More stations"}
+        ]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Tab); // Catalog
+    p.input(Input::Install);
+    assert!(p.asking(), "third-party warning must open");
+    drawn(&mut p, 80, 10);
+    assert_eq!(
+        p.input(Input::Yes),
+        Request::InstallNative {
+            id: "ext.one".into(),
+            repository: "third-party".into(),
+            permission_revision: None
+        }
+    );
+    // Facade finishes install step before switching tabs
+    p.update(read(doc).unwrap());
+    // Update requesting more permissions opens Allow with update=true
+    p.input(Input::Tab); // Updates
+    assert_eq!(p.tab(), Tab::Updates);
+    let req = p.input(Input::Update);
+    assert_eq!(
+        req,
+        Request::InstallNative {
+            id: "a.one".into(),
+            repository: "native".into(),
+            permission_revision: None
+        }
+    );
+    let mut rev = read(doc).unwrap();
+    rev.approval = Some(Approval {
+        id: "a.one".into(),
+        name: "One".into(),
+        version: "2.0".into(),
+        permissions: vec!["new perm".into()],
+        revision: "rev2".into(),
+        complete: true,
+        update: true,
+        local_update: false,
+        path: String::new(),
+        repository: "native".into(),
+    });
+    p.update(rev);
+    assert!(p.allowing());
+    let q = drawn(&mut p, 80, 10);
+    assert!(
+        q.head[0].contains("Update \"One\" (a.one) to 2.0?"),
+        "{:?}",
+        q.head
+    );
+    assert_eq!(
+        p.input(Input::Yes),
+        Request::InstallNative {
+            id: "a.one".into(),
+            repository: "native".into(),
+            permission_revision: Some("rev2".into())
+        }
+    );
+}
+
+#[test]
+fn settings_form_keeps_secrets_out_of_values_and_reader_and_wipes_on_submit() {
+    let doc = r#"{
+        "installed": [{"id":"srv","name":"Srv","version":"1.0","enabled":true,"native":true,"settings":true}],
+        "settings_id": "srv",
+        "settings_loading_id": null,
+        "form": {
+            "revision": 1,
+            "form": {
+                "fields": [
+                    {"key":"user","label":"User","description":"","required":true,"control":{"type":"text","max_length":64}},
+                    {"key":"pass","label":"Password","description":"","required":true,"control":{"type":"secret","max_length":64}},
+                    {"key":"mode","label":"Mode","description":"","required":false,"control":{"type":"select","choices":[{"label":"A","value":"a"},{"label":"B","value":"b"}]}},
+                    {"key":"rem","label":"Remember","description":"","required":false,"control":{"type":"toggle"}}
+                ],
+                "actions": [
+                    {"key":"login","label":"Log in","fields":["user","pass","mode","rem"]},
+                    {"key":"logout","label":"Log out","fields":[],"destructive":"account"}
+                ],
+                "unsupported": []
+            },
+            "values": {"user":"alice","pass":"leaked-echo","mode":"a","rem":false},
+            "links": [{"url":"https://auth.example.test/go","label":"Sign in"}]
+        }
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    assert_eq!(
+        p.input(Input::Settings),
+        Request::OpenSettings {
+            id: "srv".into(),
+            page: None
+        }
+    );
+    p.update(read(doc).unwrap());
+    // Secret echoed by a buggy plugin must not survive read()
+    let (lines, _) = p.lines(20);
+    let rendered = format!("{lines:?}");
+    assert!(!rendered.contains("leaked-echo"), "{rendered}");
+    // Focus password field and type secret
+    p.input(Input::Down);
+    for c in "s3cret!".chars() {
+        p.input(Input::Char(c));
+    }
+    let detail = p.reader_detail().unwrap_or_default();
+    assert!(
+        !detail.contains("s3cret!"),
+        "reader leaked secret: {detail}"
+    );
+    assert!(detail.contains("7 characters"), "{detail}");
+    // Cycle select and toggle
+    p.input(Input::Down);
+    p.input(Input::Right);
+    p.input(Input::Down);
+    p.input(Input::Space);
+    // Skip link, go to Log in action
+    p.input(Input::Down);
+    p.input(Input::Down);
+    let req = p.input(Input::Toggle);
+    assert_eq!(
+        req,
+        Request::SubmitSettings {
+            id: "srv".into(),
+            action: "login".into(),
+            fields: vec!["user".into(), "pass".into(), "mode".into(), "rem".into()],
+            revision: serde_json::json!(1),
+        }
+    );
+    let sent = p
+        .with_submission(
+            "login",
+            &["user".into(), "pass".into(), "mode".into(), "rem".into()],
+            &serde_json::json!(1),
+            |_, json| {
+                let v: Value = serde_json::from_str(json).unwrap();
+                assert_eq!(v["submission"]["values"]["pass"], "s3cret!");
+                assert_eq!(v["submission"]["values"]["mode"], "b");
+                assert_eq!(v["submission"]["values"]["rem"], true);
+                true
+            },
+        )
+        .unwrap();
+    assert!(sent);
+    // After submit, secret buffer was wiped
+    let (lines_after, _) = p.lines(20);
+    assert!(lines_after
+        .iter()
+        .any(|l| matches!(l, Line::Form(FormLine::Secret { dots: 0, .. }))));
+    // Destructive action asks confirmation
+    p.input(Input::Down);
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+    assert!(p.asking());
+    let q = drawn(&mut p, 80, 10);
+    assert!(q.head[0].contains("Confirm \"Log out\" for Srv?"));
+    // Account removal needs a second yes, as Chilpa's form contract requires.
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    assert!(p.asking());
+    drawn(&mut p, 80, 10);
+    assert!(matches!(
+        p.input(Input::Yes),
+        Request::SubmitSettings { action, .. } if action == "logout"
+    ));
+}
+
+#[test]
+fn native_form_never_keeps_a_secret_dropped_past_the_field_cap() {
+    let mut fields = Vec::new();
+    for n in 0..128 {
+        fields.push(format!(
+            r#"{{"key":"f{n}","label":"F{n}","control":{{"type":"text","max_length":32}}}}"#
+        ));
+    }
+    fields.push(
+        r#"{"key":"late","label":"Late secret","control":{"type":"secret","max_length":64}}"#
+            .into(),
+    );
+    fields.push(r#"{"key":"","label":"Empty","control":{"type":"secret"}}"#.into());
+    fields.push(r#"{"key":"odd","label":"Odd","control":{"type":"secret-unknown"}}"#.into());
+    let doc = format!(
+        r#"{{"form":{{"revision":1,"form":{{"fields":[{}]}},"values":{{"late":"leaked-late","odd":"leaked-odd","f0":"kept","ghost":"no-field"}}}}}}"#,
+        fields.join(",")
+    );
+    let form = read(&doc).unwrap().form.unwrap();
+    assert!(!form.values.contains_key("late"), "{:?}", form.values);
+    assert!(!form.values.contains_key("odd"), "{:?}", form.values);
+    assert!(!form.values.contains_key("ghost"), "{:?}", form.values);
+    assert_eq!(form.values.get("f0").and_then(Value::as_str), Some("kept"));
+    assert!(!format!("{form:?}").contains("leaked-late"));
+}
+
+#[test]
+fn text_and_secret_limits_and_path_values_follow_chilpa() {
+    let long_path = format!("file:///tmp/{}", "a".repeat(3000));
+    let doc = format!(
+        r#"{{"form":{{"revision":1,"form":{{"fields":[
+            {{"key":"note","label":"Note","control":{{"type":"text","max_length":999999}}}},
+            {{"key":"pass","label":"Pass","control":{{"type":"secret","max_length":999999}}}},
+            {{"key":"where","label":"Where","control":{{"type":"path"}}}}
+        ]}},"values":{{"note":"{}","where":"{long_path}"}}}}}}"#,
+        "n".repeat(70_000)
+    );
+    let form = read(&doc).unwrap().form.unwrap();
+    match &form.fields[0].control {
+        crate::read::FormControl::Text { max_length } => {
+            assert_eq!(*max_length, crate::read::MAX_VALUE_BYTES)
+        }
+        other => panic!("{other:?}"),
+    }
+    match &form.fields[1].control {
+        crate::read::FormControl::Secret { max_length } => {
+            assert_eq!(*max_length, crate::read::MAX_SECRET_BYTES)
+        }
+        other => panic!("{other:?}"),
+    }
+    let note = form.values.get("note").and_then(Value::as_str).unwrap();
+    assert!(note.len() <= crate::read::MAX_VALUE_BYTES, "{}", note.len());
+    let path = form.values.get("where").and_then(Value::as_str).unwrap();
+    assert!(path.len() <= crate::read::MAX_PATH_VALUE, "{}", path.len());
+    assert!(
+        path.len() > 2048,
+        "path must not be cut to the URL cap: {}",
+        path.len()
+    );
+}
+
+#[test]
+fn a_typed_path_is_submitted_as_a_file_url() {
+    let doc = r#"{
+        "installed": [{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id": "srv",
+        "form": {
+            "revision": 1,
+            "form": {
+                "fields": [{"key":"folder","label":"Folder","control":{"type":"path","directory":true}}],
+                "actions": [{"key":"save","label":"Save","fields":["folder"]}]
+            },
+            "values": {}
+        }
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    #[cfg(windows)]
+    let typed = r"C:\tmp\plugin-data";
+    #[cfg(not(windows))]
+    let typed = "/tmp/plugin-data";
+    for c in typed.chars() {
+        p.input(Input::Char(c));
+    }
+    p.input(Input::Down);
+    assert!(matches!(
+        p.input(Input::Toggle),
+        Request::SubmitSettings { .. }
+    ));
+    p.with_submission(
+        "save",
+        &["folder".into()],
+        &serde_json::json!(1),
+        |_, json| {
+            let v: Value = serde_json::from_str(json).unwrap();
+            #[cfg(windows)]
+            let expected = "file:///C:/tmp/plugin-data";
+            #[cfg(not(windows))]
+            let expected = "file:///tmp/plugin-data";
+            assert_eq!(v["submission"]["values"]["folder"], expected);
+        },
+    );
+}
+
+#[test]
+fn zip_prompt_stays_open_until_the_path_is_resolved() {
+    let mut p = page();
+    p.input(Input::Zip);
+    for c in "file://example.invalid/plugin.zip".chars() {
+        p.input(Input::Char(c));
+    }
+    assert_eq!(
+        p.input(Input::Toggle),
+        Request::InstallLocal {
+            path: "file://example.invalid/plugin.zip".into(),
+            permission_revision: None
+        }
+    );
+    assert!(p.zip_prompt(), "bad path must not enter Installing");
+    assert!(!p.installing());
+}
+
+#[test]
+fn settings_reset_still_needs_only_one_confirmation() {
+    let doc = r#"{
+        "installed": [{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id": "srv",
+        "form": {
+            "revision": 1,
+            "form": {
+                "fields": [],
+                "actions": [{"key":"reset","label":"Reset","fields":[],"destructive":"settings"}]
+            },
+            "values": {}
+        }
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+    drawn(&mut p, 80, 10);
+    assert!(
+        matches!(p.input(Input::Yes), Request::SubmitSettings { action, .. } if action == "reset")
+    );
+}
+
+#[test]
+fn removing_a_repository_needs_two_confirmations() {
+    let doc = r#"{
+        "repositories": [{"id":"extra","url":"https://example.test/index.json"}],
+        "native_repository": "https://example.test/native.json"
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::from_millis(1));
+    p.input(Input::Repositories);
+    p.input(Input::End);
+    p.input(Input::Remove);
+    drawn(&mut p, 80, 8);
+    std::thread::sleep(Duration::from_millis(2));
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    assert!(p.asking());
+    drawn(&mut p, 80, 8);
+    std::thread::sleep(Duration::from_millis(2));
+    assert_eq!(
+        p.input(Input::Yes),
+        Request::RemoveRepository("extra".into())
+    );
+}
+
+#[test]
+fn catalog_reader_keeps_tab_query_and_compatible_offers() {
+    let doc = r#"{
+        "tab": "valid",
+        "query": "Catalog Plugin",
+        "catalog": [{
+            "id": "com.example.cat",
+            "name": "Catalog Plugin",
+            "version": "1.0.0",
+            "author": "Tester",
+            "description": "From mock catalog",
+            "repository_id": "extra"
+        }]
+    }"#;
+    let snapshot = read(doc).unwrap();
+    assert_eq!(snapshot.catalog_tab, "valid");
+    assert_eq!(snapshot.catalog_query, "Catalog Plugin");
+    let page = Model::new(snapshot);
+    assert!(
+        page.filtered_catalog()
+            .iter()
+            .any(|c| c.id == "com.example.cat"),
+        "valid-tab offer missing from Catalog"
+    );
+}
+
+fn one_plugin(extra: &str) -> Model {
+    let doc = format!(
+        r#"{{"installed":[{{"id":"p.one","name":"One","version":"1.0","enabled":true{extra}}}]}}"#
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p
+}
+
+#[test]
+fn s_on_a_plugin_without_settings_says_so_and_never_hangs_on_loading() {
+    for extra in ["", r#","native":true"#] {
+        let mut p = one_plugin(extra);
+        assert_eq!(p.input(Input::Settings), Request::Nothing, "{extra}");
+        assert!(!p.in_settings(), "{extra}");
+        assert!(!p.notice.is_empty(), "{extra}");
+    }
+}
+
+#[test]
+fn s_asks_for_the_form_only_when_the_plugin_has_one_or_an_origin() {
+    for extra in [
+        r#","settings":true"#,
+        r#","origin":{"url":"https://x.test"}"#,
+    ] {
+        let mut p = one_plugin(extra);
+        assert_eq!(
+            p.input(Input::Settings),
+            Request::OpenSettings {
+                id: "p.one".into(),
+                page: None
+            },
+            "{extra}"
+        );
+        assert!(p.in_settings());
+    }
+}
+
+#[test]
+fn s_on_an_enabled_plugin_with_only_integration_opens_it_without_loading() {
+    let mut p = one_plugin(r#","integration_available":true"#);
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert!(p.in_settings());
+    let form = p.form.as_ref().unwrap();
+    assert!(!form.loading);
+    assert_eq!(form.tab, form::SettingsTab::Integration);
+}
+
+#[test]
+fn s_on_an_enabled_plugin_with_only_host_controls_opens_them_without_loading() {
+    let mut p = one_plugin(r#","folder_write":true"#);
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert!(p.in_settings());
+    assert!(!p.form.as_ref().unwrap().loading);
+}
+
+fn submitted(
+    fields_json: &str,
+    values: &str,
+    keys: &[&str],
+    typing: impl FnOnce(&mut Model),
+) -> Value {
+    let doc = format!(
+        r#"{{
+        "installed": [{{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}}],
+        "settings_id": "srv",
+        "form": {{"revision": 1,
+            "form": {{"fields": [{fields_json}], "actions": []}},
+            "values": {values}}}
+    }}"#
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Settings);
+    p.update(read(&doc).unwrap());
+    typing(&mut p);
+    let keys: Vec<String> = keys.iter().map(|k| (*k).to_string()).collect();
+    let mut out = Value::Null;
+    p.with_submission("save", &keys, &serde_json::json!(1), |_, json| {
+        out = serde_json::from_str::<Value>(json).unwrap()["submission"]["values"].clone();
+    });
+    out
+}
+
+#[test]
+fn an_untouched_optional_secret_is_left_out_so_it_keeps_its_stored_value() {
+    let values = submitted(
+        r#"{"key":"pass","label":"Password","required":false,"control":{"type":"secret","max_length":64}},
+           {"key":"user","label":"User","required":false,"control":{"type":"text","max_length":64}}"#,
+        r#"{"user":"alice"}"#,
+        &["pass", "user"],
+        |_| {},
+    );
+    assert!(values.get("pass").is_none(), "{values}");
+    assert_eq!(values["user"], "alice");
+}
+
+#[test]
+fn a_typed_optional_secret_and_a_required_secret_are_submitted() {
+    let values = submitted(
+        r#"{"key":"pass","label":"Password","required":false,"control":{"type":"secret","max_length":64}}"#,
+        "{}",
+        &["pass"],
+        |p| {
+            for c in "pw".chars() {
+                p.input(Input::Char(c));
+            }
+        },
+    );
+    assert_eq!(values["pass"], "pw");
+}
+
+#[test]
+fn a_cleared_optional_path_or_number_is_left_out_not_sent_empty() {
+    let values = submitted(
+        r#"{"key":"dir","label":"Dir","required":false,"control":{"type":"path","directory":true}},
+           {"key":"n","label":"N","required":false,"control":{"type":"number","integer":true}}"#,
+        r#"{"dir":"","n":""}"#,
+        &["dir", "n"],
+        |_| {},
+    );
+    assert!(values.get("dir").is_none(), "{values}");
+    assert!(values.get("n").is_none(), "{values}");
+}
+
+#[test]
+fn a_toggle_or_select_the_document_gave_no_value_is_submitted_as_shown() {
+    let values = submitted(
+        r#"{"key":"on","label":"On","required":true,"control":{"type":"toggle"}},
+           {"key":"mode","label":"Mode","required":true,"control":{"type":"select","choices":[{"label":"A","value":"a"},{"label":"B","value":"b"}]}}"#,
+        "{}",
+        &["on", "mode"],
+        |_| {},
+    );
+    assert_eq!(values["on"], false);
+    assert_eq!(values["mode"], "a");
+}
+
+fn with_notices(items: &str) -> Model {
+    let mut p = Model::new(read(DOC).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.update_notifications(read_updates(&format!(r#"{{"items":{items}}}"#)).unwrap());
+    p.input(Input::Tab);
+    p.input(Input::Tab);
+    assert_eq!(p.tab(), Tab::Updates);
+    p
+}
+
+#[test]
+fn updating_a_compatible_plugin_is_inspected_not_installed_as_native() {
+    let mut p = with_notices(
+        r#"[{"id":"c.three","repository":"repo1","name":"Three","version":"2.0","adapter":"wasm","phase":"available"}]"#,
+    );
+    assert_eq!(
+        p.input(Input::Update),
+        Request::Prepare {
+            repository: "repo1".into(),
+            id: "c.three".into()
+        }
+    );
+}
+
+#[test]
+fn a_native_update_notice_still_installs_natively() {
+    let mut p = with_notices(
+        r#"[{"id":"n.four","repository":"native","name":"Four","version":"2.0","adapter":"native","phase":"available"}]"#,
+    );
+    assert!(matches!(p.input(Input::Update), Request::InstallNative { id, .. } if id == "n.four"));
+}
+
+#[test]
+fn an_update_already_installed_is_not_listed_again_and_done_rows_are_not_counted() {
+    // a.one is installed at 1.0 (DOC); the notice for 1.0 is stale, the one for 2.0 is pending, b.two is done.
+    let p = with_notices(
+        r#"[{"id":"a.one","repository":"native","name":"One","version":"1.0","adapter":"native","phase":"available"},
+            {"id":"b.two","repository":"native","name":"Two","version":"2.1","adapter":"native","phase":"updated"},
+            {"id":"c.new","repository":"native","name":"New","version":"3.0","adapter":"native","phase":"available"}]"#,
+    );
+    let ids: Vec<String> = p.update_rows().into_iter().map(|r| r.id).collect();
+    assert_eq!(ids, ["b.two", "c.new"]);
+    assert!(p.summary().contains("1 updates"), "{}", p.summary());
+}
+
+#[test]
+fn a_form_loading_off_to_the_side_counts_as_busy_and_takes_no_second_submission() {
+    let doc = r#"{"installed":[{"id":"srv","name":"Srv","version":"1.0","enabled":true,"native":true,"settings":true}],
+        "settings_id":"srv","settings_loading_id":"srv","busy":false}"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    assert!(p.busy());
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+}
+
+#[test]
+fn the_screen_reader_prompt_says_a_secret_only_as_a_count() {
+    let doc = r#"{"installed":[{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id":"srv",
+        "form":{"revision":1,"form":{"fields":[{"key":"pass","label":"Password","control":{"type":"secret","max_length":64}}],"actions":[]},"values":{}}}"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    for c in "hunter2".chars() {
+        p.input(Input::Char(c));
+    }
+    assert_eq!(p.prompt(), "Password, secret, 7 characters");
+}
+
+const OFFER: &str = r#"{"repositories":[{"id":"repo1","url":"https://one.test/i.json"},{"id":"repo2","url":"https://two.test/i.json"}],
+    "catalog":[{"id":"c.three","name":"Three","version":"2.0","repository_id":"repo1"}]}"#;
+
+fn proposal(repository: &str, permission: &str, domain: &str) -> crate::read::Proposal {
+    crate::read::Proposal {
+        id: "Guest".into(),
+        catalog_id: "c.three".into(),
+        repository_id: repository.into(),
+        name: "Three".into(),
+        domains: vec![domain.into()],
+        permissions: vec![permission.into()],
+        limitations: vec![],
+        complete: true,
+    }
+}
+
+fn with_proposal(proposal: Option<crate::read::Proposal>, busy: bool) -> Snapshot {
+    let mut s = read(OFFER).unwrap();
+    (s.proposal, s.busy) = (proposal, busy);
+    s
+}
+
+fn inspecting() -> Model {
+    let mut p = Model::new(read(OFFER).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Tab);
+    assert_eq!(p.input(Input::Install), Request::Prepare { repository: "repo1".into(), id: "c.three".into() });
+    p
+}
+
+#[test]
+fn the_proposal_of_the_time_before_is_not_shown_while_the_new_inspection_runs() {
+    let (old, new) = (proposal("repo1", "old", "old.test"), proposal("repo1", "new", "new.test"));
+    let mut p = inspecting();
+    p.update(with_proposal(Some(old), true));
+    assert!(!p.allowing(), "the old permissions are shown as if they were the new ones");
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+    p.update(with_proposal(Some(new), false));
+    assert!(p.allowing());
+    assert!(drawn(&mut p, 80, 12).body.contains(&"- new".to_string()));
+    assert_eq!(p.input(Input::Yes), Request::InstallCompatible { domains: vec!["new.test".into()] });
+}
+
+#[test]
+fn a_proposal_of_another_repository_is_not_the_one_asked_for() {
+    let mut p = inspecting();
+    p.update(with_proposal(Some(proposal("repo2", "other", "other.test")), false));
+    assert!(!p.allowing(), "the same id from another repository was taken");
+}
+
+#[test]
+fn a_proposal_that_changes_under_the_question_is_shown_and_asked_again() {
+    let mut p = inspecting();
+    p.update(with_proposal(Some(proposal("repo1", "old", "old.test")), false));
+    drawn(&mut p, 80, 12);
+    p.update(with_proposal(Some(proposal("repo1", "new", "new.test")), false));
+    assert_eq!(p.input(Input::Yes), Request::Nothing, "a yes to what was not drawn yet");
+    assert!(drawn(&mut p, 80, 12).body.contains(&"- new".to_string()));
+    assert_eq!(p.input(Input::Yes), Request::InstallCompatible { domains: vec!["new.test".into()] });
+    // What the plugin centre no longer holds cannot be installed.
+    let mut p = inspecting();
+    p.update(with_proposal(Some(proposal("repo1", "old", "old.test")), false));
+    p.update(with_proposal(None, false));
+    assert!(!p.asking());
+}
+
+#[test]
+fn a_key_held_from_the_first_yes_on_does_not_answer_the_second_question() {
+    let doc = r#"{"repositories": [{"id":"extra","url":"https://example.test/index.json"}], "native_repository": "https://example.test/native.json"}"#;
+    // The real waits, as in the program.
+    let mut p = Model::new(read(doc).unwrap());
+    for input in [Input::Repositories, Input::End, Input::Remove] {
+        p.input(input);
+    }
+    drawn(&mut p, 80, 8);
+    std::thread::sleep(ARM + Duration::from_millis(20));
+    p.input(Input::Yes);
+    assert!(drawn(&mut p, 80, 8).head[0].starts_with("Confirm again"));
+    // The key stays down: X.Org's pause before the first repeat, then a repeat every 30 ms.
+    std::thread::sleep(Duration::from_millis(660));
+    for _ in 0..25 {
+        assert_eq!(p.input(Input::Yes), Request::Nothing, "a held key answered the second question");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    std::thread::sleep(QUIET);
+    assert_eq!(p.input(Input::Yes), Request::RemoveRepository("extra".into()));
+}
+
+#[test]
+fn an_empty_catalog_and_a_search_without_a_match_are_said_also_below_a_warning() {
+    let mut p = Model::new(read(r#"{"web_sign_in":false}"#).unwrap());
+    p.input(Input::Tab);
+    assert!(!p.system_warnings().is_empty());
+    assert_eq!(p.prompt(), "Catalog: No plugins in catalog.");
+    p.input(Input::Search);
+    p.input(Input::Char('x'));
+    assert_eq!(p.prompt(), "Catalog: No matching plugins");
+}
+
+/// Everything the reader tells of the open question, one Down after the other; a yes before the end does nothing.
+fn told(p: &mut Model, width: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    loop {
+        drawn(p, 80, 12);
+        match p.say(width) {
+            Some((piece, true)) => out.push(piece),
+            other => {
+                assert_eq!(other.unwrap().0, *out.last().unwrap());
+                return out;
+            }
+        }
+        assert!(out.len() < 200);
+        if !p.telling.all() {
+            assert_eq!(p.input(Input::Yes), Request::Nothing, "{out:?}");
+        }
+        p.input(Input::Down);
+    }
+}
+
+#[test]
+fn a_screen_reader_is_told_a_question_in_whole_pieces_and_a_yes_waits_for_the_last() {
+    let many: Vec<String> = (0..12).map(|n| format!("use the network number {n}: music{n}.example.test")).collect();
+    let mut p = page();
+    p.set_reader(true);
+    ask_to_enable(&mut p, many.clone());
+    let out = told(&mut p, 72);
+    assert!(out[0].starts_with("y yes, n no. Down reads on. Turn on \"Two\" (b.two)?"), "{out:?}");
+    assert!(many.iter().all(|m| out.iter().any(|piece| piece.contains(m.as_str()))), "{out:?}");
+    assert!(out.last().unwrap().ends_with("Allow this and turn it on? y yes, n no"), "{out:?}");
+    assert!(out.iter().all(|piece| unicode_width::UnicodeWidthStr::width(piece.as_str()) <= 72));
+    assert!(matches!(p.input(Input::Yes), Request::Enable { .. }));
+
+    // Keys typed ahead pass no piece, and End does not count as having heard what is between.
+    let mut p = page();
+    p.set_reader(true);
+    ask_to_enable(&mut p, many);
+    for input in [Input::Down, Input::Down, Input::End] {
+        p.input(input);
+    }
+    drawn(&mut p, 80, 40);
+    p.say(72);
+    p.input(Input::End);
+    p.say(72);
+    assert_eq!(p.input(Input::Yes), Request::Nothing);
+
+    // A question that asks before it destroys, and a word longer than the line: nothing is left out.
+    let mut p = page();
+    p.set_reader(true);
+    p.input(Input::Remove);
+    let out = told(&mut p, 72).join(" ");
+    assert!(out.starts_with("y yes, n no") && out.contains("its account, settings and cached library from Chilpa?"), "{out}");
+    assert!(matches!(p.input(Input::Yes), Request::Uninstall(_)));
+    let mut p = page();
+    p.set_reader(true);
+    ask_to_enable(&mut p, vec!["x".repeat(300)]);
+    assert_eq!(told(&mut p, 72).concat().matches('x').count(), 300);
+}
+
+#[test]
+fn a_path_is_an_address_on_every_system_and_a_home_that_is_not_there_is_refused() {
+    use crate::read::{typed_path, url_of_path};
+    assert_eq!(url_of_path(br"C:\Users\a b\x.zip", true), "file:///C:/Users/a%20b/x.zip");
+    assert_eq!(url_of_path(br"\\?\D:\x", true), "file:///D:/x");
+    assert_eq!(url_of_path(br"\\server\share\x", true), "file://server/share/x");
+    assert_eq!(url_of_path(br"\\?\UNC\server\share\x", true), "file://server/share/x");
+    assert_eq!(url_of_path(b"/tmp/a:b\\c", false), "file:///tmp/a%3Ab%5Cc");
+    assert_eq!(typed_path("~/x.zip", None), None);
+    assert_eq!(typed_path("~/x.zip", Some("".into())), None);
+    assert_eq!(typed_path("~/x.zip", Some("/home/me".into())), Some("/home/me/x.zip".into()));
+    assert_eq!(file_url_of("file:///tmp/x").as_deref(), Some("file:///tmp/x"));
+    #[cfg(not(windows))]
+    assert_eq!(file_url_of("file://other.test/x"), None);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_form_with_a_path_that_is_none_is_not_sent() {
+    let doc = r#"{"installed":[{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id":"srv",
+        "form":{"revision":1,"form":{"fields":[{"key":"dir","label":"Dir","control":{"type":"path","directory":true}}],
+            "actions":[{"key":"save","label":"Save","fields":["dir"]}]},"values":{}}}"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    p.paste("file://other.test/x");
+    p.input(Input::Down);
+    assert_eq!(p.input(Input::Toggle), Request::Nothing);
+    assert_eq!(p.notice, "Could not resolve that path.");
 }

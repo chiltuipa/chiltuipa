@@ -26,7 +26,7 @@ impl App {
     /// says, in place of "Command line".
     fn with_menu_hint(&mut self, said: String) -> String {
         let over = self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
-            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some();
+            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some();
         if over || !said.contains(" · ? keys") || !self.row_has_menu() {
             return said;
         }
@@ -45,15 +45,9 @@ impl App {
             let quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
             return format!("{} · {} {quit}", self.api.t("↑↓ move · Enter change · / search · Esc close"), self.api.t("quit"));
         }
-        if self.plugins.is_some() && self.sheet.is_none() {
-            let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            if self.plugins.as_ref().is_some_and(|p| p.allowing()) {
-                return format!("↓ scroll · y yes · n or Esc no · {quit}");
-            }
-            if self.plugins.as_ref().is_some_and(|p| p.asking()) {
-                return format!("y yes · n or Esc no · {quit}");
-            }
-            return format!("↑↓ move · Enter turn on or off · u remove · Esc close · {quit}");
+        if let Some(page) = self.plugins.as_ref().filter(|_| self.sheet.is_none()) {
+            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            return format!("{} · {quit}", page.keys_hint());
         }
         if self.servers_page.is_some() && self.sheet.is_none() {
             // The page has a line of its own with the keys of each step.
@@ -65,6 +59,23 @@ impl App {
                 return format!("{} · {quit}", self.api.t("y yes · n or Esc no"));
             }
             return format!("{} · {quit}", self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"));
+        }
+        if let Some(page) = self.radio_page.as_ref().filter(|_| self.sheet.is_none()) {
+            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            return match &page.mode {
+                super::radio::RadioMode::ConfirmRemove => format!("{} · {quit}", chilpa_i18n::t("y remove · n or Esc keep")),
+                super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("{} · {quit}", chilpa_i18n::t("type · Enter save · Esc cancel")),
+                super::radio::RadioMode::SearchForm { .. } => format!("{} · {quit}", chilpa_i18n::t("Tab field · Enter search · Esc back")),
+                super::radio::RadioMode::SearchResults { .. } => format!("{} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back")),
+                super::radio::RadioMode::List => {
+                    let mut keys = chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close");
+                    // With no station as the source, Space does nothing here: the third hint goes.
+                    if self.radio_active_url().is_none() {
+                        keys = keys.split(" · ").enumerate().filter(|(at, _)| *at != 2).map(|(_, key)| key).collect::<Vec<_>>().join(" · ");
+                    }
+                    format!("{keys} · {quit}")
+                }
+            };
         }
         if let Some(page) = self.blocklist.as_ref().filter(|_| self.sheet.is_none()) {
             let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
@@ -134,8 +145,17 @@ impl App {
             ("W".into(), self.api.t("On a smart playlist: keep its songs as a playlist of its own")),
             ("D".into(), self.api.t("On a smart playlist: delete it, after a question")),
             (String::new(), self.api.t("Plugins")),
-            ("Enter, e".into(), self.api.t("Turn the plugin on or off")),
-            ("u, Delete".into(), self.api.t("Remove the plugin")),
+            ("Tab, ←, →".into(), self.api.t("Switch between Installed, Catalog and Updates")),
+            ("Enter, e".into(), self.api.t("Turn the plugin on or off, or activate a form item")),
+            ("i".into(), self.api.t("Install the selected catalog plugin")),
+            ("/".into(), self.api.t("Search the catalog")),
+            ("s".into(), self.api.t("Open the selected plugin's settings")),
+            ("U".into(), self.api.t("Install available plugin updates")),
+            ("c".into(), self.api.t("Check for updates, or copy a link or code")),
+            ("Space".into(), self.api.t("Turn automatic updates on or off")),
+            ("z".into(), self.api.t("Install a plugin from a local ZIP file")),
+            ("R".into(), self.api.t("Manage plugin repositories")),
+            ("u, Delete".into(), self.api.t("Remove the plugin or repository")),
             ("y".into(), self.api.t("Answer a question with yes")),
             ("n, Esc".into(), self.api.t("Answer a question with no")),
             (String::new(), self.api.t("Library folders")),
@@ -153,6 +173,15 @@ impl App {
             ("s".into(), self.api.t("Sync the server")),
             ("d".into(), self.api.t("Turn the server on or off")),
             ("x".into(), self.api.t("Remove the server, after a question")),
+            (String::new(), self.api.t("Radio")),
+            (":radio".into(), chilpa_i18n::t("Open saved radio stations")),
+            (":radio ADDRESS".into(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls)")),
+            ("a, A".into(), chilpa_i18n::t("Save the playing station (a) or add an address (A)")),
+            ("e, r".into(), chilpa_i18n::t("Rename the selected station")),
+            alt("J, K, Alt+Up, Alt+Down", chilpa_i18n::t("Reorder saved stations")),
+            ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
+            ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
+            ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
         ]);
     }
 

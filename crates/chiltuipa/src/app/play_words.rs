@@ -605,7 +605,10 @@ impl App {
                     return;
                 }
                 match theme.origin {
-                    Some(id) if !self.is_remote() => self.api.use_smart_list(id, "play", &first_sent),
+                    Some(id) if !self.is_remote() => {
+                        self.radio_clear();
+                        self.api.use_smart_list(id, "play", &first_sent);
+                    }
                     _ => self.start_paths(&first_sent),
                 }
                 if let Some(swarm) = theme.swarm.as_mut() {

@@ -9,24 +9,26 @@ How it was checked: every command below was run in a fresh Fedora 45 container w
 1. [Do I need Chilpa installed?](#do-i-need-chilpa-installed)
 2. [Update](#update)
 3. [Where is everything stored?](#where-is-everything-stored)
-4. [Add music](#add-music)
-5. [Scan again, remove a folder, network shares](#scan-again-remove-a-folder-network-shares)
-6. [Change a setting](#change-a-setting)
-7. [Useful settings](#useful-settings)
-8. [Choose the sound output](#choose-the-sound-output)
-9. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
-10. [Plugins](#plugins)
-11. [Music servers](#music-servers)
-12. [Keys](#keys)
-13. [The command line](#the-command-line)
-14. [Song Swarm](#song-swarm)
+4. [First start without music](#first-start-without-music)
+5. [Add music](#add-music)
+6. [Scan again, remove a folder, network shares](#scan-again-remove-a-folder-network-shares)
+7. [Change a setting](#change-a-setting)
+8. [Useful settings](#useful-settings)
+9. [Choose the sound output](#choose-the-sound-output)
+10. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
+11. [Plugins](#plugins)
+    - [Plugins without the desktop Chilpa](#plugins-without-the-desktop-chilpa)
+12. [Music servers](#music-servers)
+13. [Keys](#keys)
+14. [The command line](#the-command-line)
+15. [Song Swarm](#song-swarm)
     - [Play a kind of music without end](#play-a-kind-of-music-without-end)
-15. [Music in the background](#music-in-the-background)
-16. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
-17. [Problems](#problems)
-18. [Back up](#back-up)
-19. [Remove everything](#remove-everything)
-20. [With a screen reader](#with-a-screen-reader)
+16. [Music in the background](#music-in-the-background)
+17. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
+18. [Problems](#problems)
+19. [Back up](#back-up)
+20. [Remove everything](#remove-everything)
+21. [With a screen reader](#with-a-screen-reader)
 
 ## Do I need Chilpa installed?
 
@@ -51,7 +53,7 @@ Some things cannot be done from chiltuipa yet and need desktop Chilpa once, such
 
 ## Update
 
-**Update desktop Chilpa and chiltuipa together.** chiltuipa 0.4.2 is built on Chilpa 0.1.6, and Chilpa 0.1.6 keeps its library in a new format (library version 72). The two programs share one library, so they have to speak the same version: with desktop Chilpa 0.1.5 or older, 0.3.0 asks first (below); once the library is version 72, Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
+**Update desktop Chilpa and chiltuipa together.** chiltuipa 0.4.3 is built on Chilpa 0.1.6, and Chilpa 0.1.6 keeps its library in a new format (library version 72). The two programs share one library, so they have to speak the same version: with desktop Chilpa 0.1.5 or older, 0.3.0 asks first (below); once the library is version 72, Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
 
 **What the library question means.** If your library is still from an older Chilpa (chiltuipa 0.2.0 and Chilpa 0.1.5 make version 60), chiltuipa 0.3.0 does not start and changes nothing: it says so and offers two ways on.
 
@@ -88,6 +90,19 @@ Flatpak (`~` is your home folder, the profile is inside `~/.var/app/io.github.ch
 | Log | `~/.var/app/io.github.chiltuipa.Chiltuipa/.local/state/chiltuipa/chiltuipa.log` (`$XDG_STATE_HOME` of the Flatpak) |
 
 Passwords are not in these folders; see [music servers](#music-servers).
+
+## First start without music
+
+On a computer with no music, no server and no desktop Chilpa, the first page says there is no music yet and offers four ways. Each is one key and one click. Esc comes back. Nothing is asked, and nothing is signed in, until a way is chosen. `chiltuipa --help` names the four ways first.
+
+| Key | Way | Page |
+| --- | --- | --- |
+| `a` | Add a folder of music | the folders of the library (`T`, then `a`) |
+| `s` | Connect a music server | `:servers` |
+| `p` | Add a service or another plugin | `:plugins` |
+| `r` | Play a radio | `:radio` |
+
+As soon as there is music, the page is the home page as always.
 
 ## Add music
 
@@ -200,25 +215,33 @@ While a track plays, the lines above the keys look like this (a FLAC file played
 
 ## Plugins
 
-A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: chiltuipa uses the ones installed in desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
+A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: you install and approve them in `:plugins`, and with the same profile they are shared with desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
 
 **Where they come from:** the official catalog (<https://github.com/vicrodh/chilpa-plugins>) is built into desktop Chilpa; plugins by other authors are listed in Chilpa's [third-party list](https://github.com/vicrodh/chilpa/blob/main/docs/third-party-plugins.md). A plugin is a ZIP package.
 
-**What chiltuipa can do with plugins today:** use the ones that are installed and approved. An approved plugin's results show in a search, under "Sources". `:plugins` lists the installed ones, turns one on (after showing what it asks to be allowed to do) or off, and removes one. Not there yet: installing, updating, a plugin's own pages and settings ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
+**What chiltuipa can do with plugins today:** catalog, install, permissions, updates, local ZIP packages, external repositories, and a plugin's settings and sign-in forms work directly from `:plugins` without running desktop Chilpa ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)). Not there yet: a plugin's own browsing pages outside its settings form ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
 
 | Step | From chiltuipa | How |
 | --- | --- | --- |
-| Install | no | Desktop Chilpa: Settings, Plugins, Install; or Install from ZIP. See below for unpacking by hand |
-| Turn on, approve | yes | `:plugins`, `Enter`: it shows what the plugin asks to be allowed, `y` allows |
-| Sign in | no | Desktop Chilpa, in the plugin's own page |
-| Configure | no | Desktop Chilpa |
-| Update | no | Desktop Chilpa (Settings, Plugins) |
+| Install from catalog | yes | `:plugins`, `Tab` to Catalog (`/` searches), `i` installs, review and `y` approves permissions |
+| Turn on, approve | yes | `:plugins`, `Enter`: it shows full permissions, `y` allows |
+| Sign in | yes | `:plugins`, `s` on the plugin: type secrets/codes or open the sign-in link (SSH shows address and code to copy) |
+| Configure | yes | `:plugins`, `s`: text, secret, toggle, select, copy, actions, links, and integration settings |
+| Update | yes | `:plugins`, `Tab` to Updates, `c` checks, `U` installs the selected update (`Space` toggles automatic updates) |
+| Local ZIP / Repositories | yes | `:plugins`, `z` for a ZIP file; `R` to add (`a`), refresh (`r`) or remove (`u`) repositories |
 | Turn off, remove | yes | `:plugins`: `Enter` turns it off, `u` removes it after a second question |
 | Use | yes | Search with `/`; results are under "Sources" |
 
-The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; I had no desktop Chilpa in the container.
+### Plugins without the desktop Chilpa
 
-**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
+- **Browse and install:** Open `:plugins` and press `Tab` (or `Left` / `Right`) to switch between **Installed**, **Catalog**, and **Updates**. In Catalog, `/` narrows by name, author, category, or description; `i` installs the selected plugin. Catalog lists compatible plugins that are still uninspected, already valid, or incompatible, so a plugin stays listed after inspection. Chilpa verifies every package's checksum before installing.
+- **Missing system requirements:** Before you install a plugin that needs them, Catalog lists any missing host tools with their package names: `bubblewrap` when `/usr/bin/bwrap` or user namespaces are missing, and `chilpa-web-sign-in` when Chilpa's web sign-in helper is not installed.
+- **Full permissions and third-party warnings:** Turning on an installed plugin (`Enter`), finishing a new install, installing a compatible plugin, or applying an update that adds new capabilities shows every permission Chilpa lists. A `y` counts only when you have scrolled to the end, and not within 1.2 seconds of the `y` before it: a key held down repeats faster than that, so it answers nothing. If you pressed `y` too early, wait that long before you press it again. With a screen reader the question comes in pieces of one line, the keys first: `Down` reads the next piece, `Up` the one before, and `y` counts when you have heard the last one.
+- **Settings and sign-in (`s`):** Opens the plugin's own form (`text`, `secret`, `number`, `path`, `toggle`, `select`, `copy`, `links`, `actions`, destructive confirmations, and `Tab` for Integration settings). A typed path is sent as a `file://` URL (on Windows too, `C:\Music` as `file:///C:/Music`); one that names no file here is not sent, and the page says so. Account, files, and cache actions ask twice; replacing settings asks once. Secret fields draw dots only, are excluded from screen-reader speech and typed-ahead bursts, and are overwritten in memory after they are sent; copies made on the way to Chilpa are freed but not overwritten ([known limits](known-limits.md)).
+- **Browser and SSH sign-in:** Links open in `chilpa-web-sign-in` (if present) or your local browser (on Linux only when there is a display); the form refreshes quietly (`wait`) while waiting for sign-in to complete. Over SSH (`SSH_CONNECTION` or `SSH_TTY`), no local browser is started; the address and any device code are shown to copy. The address stands without border or indent; one wider than the window goes on in the next rows and is never cut, so select all of its rows (a line break copied with it has to go; browsers drop it from the address bar).
+- **Updates, ZIP packages, and custom repositories:** In Updates, `c` checks for updates, `U` installs the selected one (asking for permissions again if it wants more access), and `Space` toggles automatic updates. Press `z` to install from a local ZIP file (shown with a trust warning); a path that cannot be resolved stays on the prompt with the error. `R` manages extra repositories (`a` adds a URL, `r` refreshes, `u` removes after two confirmations). Tested against Chilpa's real facade with a mock HTTP catalog, a mock process-plugin test server, local ZIP archives, and simulated SSH; real online streaming accounts were not tested.
+
+**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once, in `:plugins` or in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
 
 **Which kinds play today:**
 
@@ -231,6 +254,18 @@ The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; 
 | Podcasts, playlist importer, DSP, Mood, Nest | not tested |
 
 Plugins that run as separate programs need `bubblewrap` and user namespaces, as in desktop Chilpa; chiltuipa does not install them. The Flatpak has the network permission, so servers, radio and online plugins can work in it. Plugins that run as separate programs also need bubblewrap inside the Flatpak (**not tested**).
+
+## Radio without a plugin
+
+`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` and `.pls` station lists (picking the first address that answers). From a shell, `chiltuipa --radio ADDRESS` starts directly on the station.
+
+- **The queue:** a station takes the place of the queue: what was in it is gone when the station starts to play. A station that cannot be opened changes nothing; what played goes on, and `Space`, next and previous stay with it.
+- **Player bar:** shows a radio sign (in words in screen reader mode, never an emoji), the station name, the song it announces, and `Live` with no progress line.
+- **Keys while playing:** `Space` stops and restarts the station; next and previous switch between saved stations. This also works with no window: the background player holds the station, steps through your saved list and joins a broken stream again, and a window that attaches shows it.
+- **Saved stations:** `:radio` alone opens your saved list (`chiltuipa/stations.json` in the config folder, which can be copied; an entry whose address is not valid is left out at the next save): `Enter` plays, `a` saves the playing station, `A` adds an address, `e` or `r` renames, `J`/`K` or `Alt+↑`/`Alt+↓` reorders, and `d` removes after a confirmation question.
+- **Directory search:** press `s` or `/` on `:radio` (or run `:radio search`) to search Radio Browser (`de1.api.radio-browser.info`) by name, country and kind. Nothing is sent until you press Enter, and the page states who is asked; each result shows its host.
+- **Errors and reconnect:** failures are shown as one sentence (no network, not a station, unsupported format). A station that breaks off is joined again up to three times; the count starts anew after ten seconds of sound. What you end yourself is not joined again: stop, `:queue clear`, the sleep timer, "Stop after this track". Addresses with embedded user names or passwords are refused, and queries are redacted from logs. A public playlist or stream cannot send the player to a loopback or private address (the shared range `100.64.0.0/10` counts as private), including through redirects during fetch, probe, and playback. A name that answers with both public and private addresses is not opened, and the message says so (a `.local` name is always your own). A station that was public when you started it may not turn private when it is joined again. A `stations.json` over 4 MiB is not read.
+- **Background player:** works with `:detach` and `chiltuipa player`. Stations from Chilpa's radio plugin stay where they are.
 
 ## Music servers
 
@@ -444,7 +479,7 @@ Playing stops being endless when you play a song of your own: the next song that
 
 ## Music in the background
 
-Type `:detach` (or `:headless`) and the window closes, the shell gets its prompt back and the music goes on without a gap: the process that plays is the same one, only its window goes. Start `chiltuipa` again and it finds the player and shows a window of it, with the queue, the place in the song and the volume as they are; no option is needed. In such a window `:q` ends the music and the player, as it does in an ordinary window (`:qa` is another word for it); `:detach` closes the window and the music goes on, and `chiltuipa player --stop` ends it from any shell. A closed terminal or a lost connection is no `:q`: the music goes on. The queue and the place are saved when the player ends.
+Type `:detach` (or `:headless`) and the window closes, the shell gets its prompt back and the music goes on without a gap: the process that plays is the same one, only its window goes. Leaving the music on with `:detach` no longer keeps an ssh connection open. Start `chiltuipa` again and it finds the player and shows a window of it, with the queue, the place in the song and the volume as they are; no option is needed. In such a window `:q` ends the music and the player, as it does in an ordinary window (`:qa` is another word for it); `:detach` closes the window and the music goes on, and `chiltuipa player --stop` ends it from any shell. A closed terminal or a lost connection is no `:q`: the music goes on. The queue and the place are saved when the player ends.
 
 In a window of the player you start songs, records and playlists of a service (a plugin such as Qobuz or Spotify) as you do in an ordinary window: Enter on a song in the search or on a record's or playlist's page, and the queue keys of your own songs to queue it. The player loads the plugin itself, plays the song and the list that follows it, and keeps playing when the window is gone; if the service cannot play a song the window says "Skipped ..." and what plays goes on. The player must be of the same version (`:restart`).
 

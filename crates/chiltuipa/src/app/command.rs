@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "headless", "infinite off", "infinite on", "infinite", "info", "keyline off", "keyline on", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix save", "mix", "mouse off", "mouse on", "open ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "headless", "infinite off", "infinite on", "infinite", "info", "keyline off", "keyline on", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix save", "mix", "mouse off", "mouse on", "open ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -120,7 +120,13 @@ impl App {
             line.at += text.len();
             self.complete();
         } else if self.page_over() {
-            self.servers_paste(text);
+            if self.radio_page.is_some() {
+                self.radio_paste(text);
+            } else if self.plugins.is_some() {
+                self.plugins_paste(text);
+            } else {
+                self.servers_paste(text);
+            }
         }
     }
 
@@ -194,6 +200,7 @@ impl App {
                 (":blacklist".to_string(), chilpa_i18n::t("Open the blacklist: what Chilpa never shows or plays (B blocks an artist or a record, b the open one)")),
                 (":block genre NAME".to_string(), chilpa_i18n::t("Block a genre, or :unblock genre NAME to show it again")),
                 (":plugins".to_string(), chilpa_i18n::t("Manage the plugins")),
+                (":radio [ADDRESS|search]".to_string(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),
                 (":open file, folder or link".to_string(), "Play files or a folder without adding them to the library, or open a music link".to_string()),
                 (":folders".to_string(), self.api.t("Open the folders of the library: look through them, add, read again, take out (T)")),
                 (":info".to_string(), self.api.t("Show everything about the track and its album; may ask MusicBrainz over the network")),
@@ -226,6 +233,18 @@ impl App {
         self.notice.clear();
         self.run(&action, &args);
         if let Some(ran) = ran.filter(|_| self.notice.is_empty()) { self.notice = ran; }
+    }
+
+    /// Runs a command of this window if it has one. False when the word is not ours.
+    pub(super) fn open_way(&mut self, word: &str) -> bool {
+        match self.own_command(word) {
+            Some(Ok(())) => true,
+            Some(Err(why)) => {
+                self.notice = why;
+                true
+            }
+            None => false,
+        }
     }
 
     /// What this window answers to itself, before the line goes to Chilpa.
@@ -305,6 +324,7 @@ impl App {
                 self.open_servers();
                 Some(Ok(()))
             }
+            "radio" => Some(self.radio_command(rest)),
             "add" => Some(self.add_folder(rest)),
             "swarm" | "mix" => Some(self.mix_command(rest)),
             "theme" => Some(self.set_theme(rest)),

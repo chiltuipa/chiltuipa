@@ -18,6 +18,7 @@ use unicode_width::UnicodeWidthStr;
 
 mod blacklist;
 mod folders;
+mod radio;
 mod signs;
 pub mod source_label;
 mod playlists;
@@ -155,7 +156,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     let keyline = u16::from(app.config.keyline && area.height >= 14);
     // The screen reader mode has no rule over what plays. It has the command line's row always, so opening it
     // moves nothing, and under everything else the place where it says what happened.
-    let said = if app.reader.on { crate::reader::lines(area.height) } else { 0 };
+    let said = if app.reader.on { crate::reader::place_lines(app, area.height, area.width) } else { 0 };
     let rule = u16::from(!app.reader.on);
     let input = if app.reader.on { 1 } else { input };
     let [top, body, bar, hint, line, place] = Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(rule + THUMB.1), Constraint::Length(keyline), Constraint::Length(input), Constraint::Length(said)]).areas(area);
@@ -200,6 +201,7 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
         chilpa_tui_settings::draw(frame, body, settings, &looks, fit)
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+        plugins.set_reader(app.reader.on);
         chilpa_tui_plugins::draw(frame, body, plugins, &looks, fit)
     } else if let Some(servers) = &app.servers_page {
         let looks = chilpa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
@@ -210,6 +212,8 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
         folders::draw(frame, app, look, body)
     } else if app.blocklist.is_some() {
         blacklist::draw(frame, app, look, body)
+    } else if app.radio_page.is_some() {
+        radio::draw(frame, app, look, body)
     } else {
         return;
     };
@@ -328,7 +332,6 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let (scanning, screen) = (app.scan.clone(), app.tabs.current().screen);
     let no_playlists = app.api.t("No playlists yet. Press c, or type :playlist new and a name, to make one.");
     let still = app.pointer.still;
-    let all_off = app.home_all_off();
     let reads = app.reader.on;
     let playing_word = app.api.t("Playing");
     let discover_word = app.api.t("Discover");
@@ -342,9 +345,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         Rows::Failed(why) => Some(why.clone()),
         rows if rows.is_empty() && !scanning.is_empty() => Some(format!("Reading your music: {scanning}")),
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
-            Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
-        rows if rows.is_empty() && screen == Screen::Home && !all_off =>
-            Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
+            Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
         rows if rows.is_empty() && screen == Screen::PlaylistManager => Some(no_playlists.clone()),
         rows if rows.is_empty() => Some("Nothing here".to_string()),
         _ => None,
@@ -455,6 +456,9 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 left = label;
                 right = detail;
             }
+            Item::Begin { key, label } => {
+                left = format!("{key}  {label}");
+            }
             Item::Source { title, detail, playable, .. } => {
                 sourced = true;
                 (left, under) = (title, detail);
@@ -523,7 +527,7 @@ fn bar_columns(app: &App, width: usize) -> (usize, usize) {
 
 fn progress(app: &App, look: &Look, width: usize) -> Line<'static> {
     if app.now.live {
-        return Line::styled("Live", look.accent);
+        return Line::styled(chilpa_i18n::t("Live"), look.accent);
     }
     if app.reader.on {
         return Line::raw(format!("{} / {}", clock((app.reader.seconds * 1000.0) as u64), clock((app.now.total * 1000.0) as u64)));
@@ -598,11 +602,23 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         lines.push(Line::styled("Nothing playing", look.dim));
         lines.push(Line::raw(""));
     } else {
-        let title = if app.reader.on { format!("{}: {}", crate::reader::state(app), app.now.title) } else { format!("{} {}", sign(app), app.now.title) };
-        let spoken = if app.reader.on { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
+        let radio_is = app.radio_active() || app.now.live;
+        let radio_mark = if radio_is {
+            if app.reader.on {
+                chilpa_i18n::t("Radio, ")
+            } else if app.terminal.emoji() {
+                "\u{1F4FB} ".to_string()
+            } else {
+                "R ".to_string()
+            }
+        } else {
+            String::new()
+        };
+        let title = if app.reader.on { format!("{}: {radio_mark}{}", crate::reader::state(app), app.now.title) } else { format!("{} {radio_mark}{}", sign(app), app.now.title) };
+        let spoken = if app.reader.on && !radio_is { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
         let by = [&app.now.artist, &app.now.album, &spoken].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
         // The sign of the source before the artist, where the line has room for both.
-        let signed = app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
+        let signed = !radio_is && app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
         let taken = if signed { signs::WIDTH } else { 0 };
         if signed { played = Some((text.x + (title.width() + 2) as u16, text.y)); }
         let rest = width.saturating_sub(title.width() + 2 + taken);
@@ -779,7 +795,7 @@ fn origin_of(app: &mut App, item: &Item) -> Option<Origin> {
     match item {
         Item::Source { source, id, icon, .. } | Item::Hit { source, id, icon, .. } => (!source.is_empty()).then(|| app.server_origin(Origin::Named { name: source.clone(), id: id.clone(), icon: icon.clone() })),
         Item::Playlist { from: Some((name, id)), .. } => Some(app.server_origin(Origin::Named { name: name.clone(), id: id.clone(), icon: String::new() })),
-        Item::Heading(_) | Item::More { .. } | Item::Silent(_) | Item::Edition { .. } => None,
+        Item::Heading(_) | Item::More { .. } | Item::Silent(_) | Item::Edition { .. } | Item::Begin { .. } => None,
         Item::Album(album) => Some(app.album_from(album.id)),
         Item::Track { row, .. } => Some(app.album_from(row.album_id)),
         _ => Some(Origin::Library),

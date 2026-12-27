@@ -12,7 +12,8 @@ fn press(app: &mut App, code: KeyCode) {
     app.key(KeyEvent::new(code, KeyModifiers::NONE));
 }
 
-/// Two process plugins on disk; the first one's name carries an escape sequence.
+/// Two plugins on disk, WebAssembly so that every system can ask for them (a program as a plugin is refused by some),
+/// with a module that holds nothing, so that they do not start; the first one's name carries an escape sequence.
 fn install() {
     let root = chilpa_api::Chilpa::plugins_dir();
     for (id, name, extra) in [
@@ -21,9 +22,10 @@ fn install() {
     ] {
         std::fs::create_dir_all(root.join(id)).unwrap();
         let manifest = format!(
-            r#"{{"id":"{id}","name":"{name}","version":"1.0.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}}{extra}]}}"#
+            r#"{{"id":"{id}","name":"{name}","version":"1.0.0","api_version":1,"kind":"source","capabilities":[{{"type":"register_source"}}{extra}]}}"#
         );
         std::fs::write(root.join(id).join("manifest.json"), manifest.replace('\u{1b}', "\\u001b").replace('\u{202e}', "\\u202e")).unwrap();
+        std::fs::write(root.join(id).join("plugin.wasm"), b"\0asm\x01\0\0\0").unwrap();
     }
 }
 
@@ -79,7 +81,8 @@ fn a_yes_is_only_meant_once_the_question_was_on_screen_and_a_failing_plugin_is_n
     press(&mut app, KeyCode::Char('y'));
     assert!(app.plugins.as_ref().unwrap().allowing());
     settle(&mut app, 100, 30);
-    std::thread::sleep(std::time::Duration::from_millis(600));
+    // Longer than a held key pauses before its first repeat.
+    std::thread::sleep(std::time::Duration::from_millis(1250));
     press(&mut app, KeyCode::Char('y'));
     wait(&mut app, "an answer", |a| a.plugins.as_ref().is_some_and(|p| !p.notice.starts_with("Waiting")));
     let screen = settle(&mut app, 100, 30);
