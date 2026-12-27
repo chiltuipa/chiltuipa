@@ -45,6 +45,7 @@ ignore = [
     { id = "RUSTSEC-2026-0691", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0692", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0693", reason = "wasmtime: waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0724", reason = "zbus 4.4.0 and 5.19.0 (fixed in 6.9.0 only): a program on the same computer can cut chiltuipa off from D-Bus (media keys, desktop controls, keyring, sleep) until it is started again; no data is exposed; chilpa-mpris, chilpa-secrets and chilpa-bwrap ask for these versions; waits for a newer chilpa-api" },
 ]
 
 [licenses]
