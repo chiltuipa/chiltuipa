@@ -421,6 +421,10 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
         println!("{line}");
     }
     if let (Some(ready), Some(front)) = (alone, plays.front) {
+        // The window duplicated stdout so a frame is one write. That File would live on in this
+        // process after the window, and an ssh session then hangs after `exit`. Drop it here.
+        drop(out);
+        drop(screen);
         chiltuipa::player::process::go_on(ready, app.into_api(), media, front, &LEAVE);
     }
     settle_settings();

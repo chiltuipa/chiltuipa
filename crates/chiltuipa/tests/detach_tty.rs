@@ -10,7 +10,7 @@ use chiltuipa::player::process::PROFILE;
 use chiltuipa::player::start::{peer_pid, player_runs};
 use std::fs::File;
 use std::io::{Read, Write};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -207,13 +207,31 @@ fn end_player(pid: i32) {
     }
 }
 
+/// PIDs of the children of `pid`, from `/proc`.
+fn children_of(pid: u32) -> Vec<u32> {
+    let path = format!("/proc/{pid}/task/{pid}/children");
+    std::fs::read_to_string(path).unwrap_or_default().split_whitespace().filter_map(|p| p.parse().ok()).collect()
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let until = Instant::now() + Duration::from_secs(40);
+    while !done() {
+        assert!(Instant::now() < until, "never: {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn leave_and_let_the_shell_go(extra: &str, ready: &str) {
     let home = home();
     let mut session = Session::start(&home);
     start_window(&mut session, &home, extra);
     session.wait_for(ready);
     session.send(b":detach\r");
-    session.wait_for("in the background");
+    let shell = session.shell.id();
+    wait_until("the shell has the prompt back", || {
+        session.drain();
+        children_of(shell).is_empty()
+    });
     let pid = player_pid(&home);
     session.send(b"exit\r");
     let ended = session.ended_within(Duration::from_secs(5));
@@ -231,5 +249,5 @@ fn after_detach_the_pty_ends_while_the_player_lives() {
 #[test]
 fn after_detach_from_keep_playing_the_pty_ends_while_the_player_lives() {
     // `--output` cannot go with music in the background: the player has its own output.
-    leave_and_let_the_shell_go("--keep-playing", "Connected to the player");
+    leave_and_let_the_shell_go("--keep-playing", "Connected");
 }
