@@ -361,7 +361,7 @@ impl App {
             info: None,
             servers_page: None,
             radio_page: None,
-            stations: crate::radio::Stations::load(),
+            stations: crate::radio::load_stations(),
             radio: radio::RadioState::default(),
             servers_ahead: None,
             source_waits: Vec::new(),

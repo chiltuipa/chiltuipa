@@ -99,10 +99,13 @@ fn from_an_empty_profile_to_the_right_samples() {
     // Smaller, larger and back, with the picture in place.
     for (width, height) in [("40", "12"), ("120", "40"), ("80", "24")] {
         assert!(pane.tmux(&["resize-window", "-t", "chilpa", "-x", width, "-y", height]).status.success());
-        pane.wait("Dew");
+        // The old frame still has "Dew" and "‖ Dew"; wait until the player rule matches the new width.
+        pane.wait(&"─".repeat(width.parse().unwrap()));
+        pane.wait("‖ Dew");
     }
     // Ctrl+Shift+Right is the vi keymap's own key for seeking; Ctrl+Q quits.
     pane.keys(&["Space"]);
+    pane.wait("▶ Dew");
     pane.keys(&["C-S-Right", "C-S-Right"]);
     pane.wait("0:1");
     pane.keys(&["?"]);

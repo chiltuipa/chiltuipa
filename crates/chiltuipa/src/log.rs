@@ -20,7 +20,7 @@ pub fn default_from_env() -> Option<PathBuf> {
 
 /// Only where there are links and owners to check; elsewhere nothing is logged (main.rs).
 #[cfg(unix)]
-pub use unix::open;
+pub use unix::{open, stderr_without_addresses};
 
 #[cfg(unix)]
 mod unix {
@@ -91,6 +91,47 @@ mod unix {
             }
         }
         Err(Error::new(ErrorKind::AlreadyExists, "the file came and went while it was opened"))
+    }
+
+    /// Sends stderr to `path`, with every URL cut down to its host so a query token never lands in the log.
+    pub fn stderr_without_addresses(path: &Path, own_folder: bool) -> Result<()> {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::fd::FromRawFd;
+        let mut file = open(path, own_folder)?;
+        let mut fds = [0; 2];
+        // SAFETY: pipe2 writes two descriptors on success; both close on exec so a child cannot keep the log pipe.
+        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+            return Err(Error::last_os_error());
+        }
+        // SAFETY: both descriptors are open; stderr is replaced, not closed.
+        if unsafe { libc::dup2(fds[1], 2) } < 0 {
+            let why = Error::last_os_error();
+            unsafe {
+                libc::close(fds[0]);
+                libc::close(fds[1]);
+            }
+            return Err(why);
+        }
+        unsafe { libc::close(fds[1]) };
+        // SAFETY: fds[0] is the read end of the pipe and nothing else owns it.
+        let read = unsafe { File::from_raw_fd(fds[0]) };
+        std::thread::Builder::new().name("chiltuipa-log".into()).spawn(move || {
+            let mut reader = BufReader::new(read);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        let cleaned = crate::radio::hide_addresses(&line);
+                        let _ = file.write_all(cleaned.as_bytes());
+                        let _ = file.flush();
+                    }
+                    Err(_) => break,
+                }
+            }
+        })?;
+        Ok(())
     }
 
     /// A regular file of this user, and nothing else.

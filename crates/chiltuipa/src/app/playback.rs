@@ -30,6 +30,8 @@ impl Playback {
 
 impl App {
     /// Plays a validated radio stream address (locally or via the background player).
+    /// Own playback of a public stream is given the loopback relay URL; the player is given
+    /// the hop-checked stream address and opens its own relay. The full query still goes on the wire.
     pub fn play_radio_url(&mut self, url: &str) {
         if self.is_remote() {
             self.remote_play(&[url.to_string()], 0);

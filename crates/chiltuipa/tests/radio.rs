@@ -4,8 +4,8 @@
 
 mod common;
 
-use chiltuipa::radio::{self, DirectoryQuery, RadioError, Station, Stations};
-use common::{app, settle, turn};
+use chiltuipa::radio::{self, DirectoryQuery, RadioError, Station};
+use common::{app, settle, turn, wait};
 use crossterm::event::{KeyCode, KeyEvent};
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -187,9 +187,9 @@ fn radio_page_manages_saved_stations_and_confirms_removal() {
     assert_eq!(app.stations.items[0].url, "https://two.example/live.mp3");
 
     // Persistence on disk in chiltuipa/stations.json.
-    let saved_path = Stations::path().unwrap();
+    let saved_path = radio::stations_path().unwrap();
     assert!(saved_path.exists());
-    let loaded = Stations::load();
+    let loaded = radio::load_stations();
     assert_eq!(loaded.items.len(), 2);
     assert_eq!(loaded.items[0].url, "https://two.example/live.mp3");
 
@@ -316,4 +316,94 @@ fn facade_engine_accepts_http_radio_url_for_background_player() {
     let obs = engine.observe();
     assert_eq!(obs.queue.len(), 1);
     assert_eq!(engine.text(track).unwrap().title, "stream.mp3");
+}
+
+fn spawn_http_loop(reply: Vec<u8>) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = thread::spawn(move || {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while std::time::Instant::now() < until {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let mut buf = [0u8; 2048];
+                    let _ = stream.read(&mut buf);
+                    let _ = stream.write_all(&reply);
+                    let _ = stream.flush();
+                }
+                Err(_) => thread::sleep(std::time::Duration::from_millis(10)),
+            }
+        }
+    });
+    (format!("http://127.0.0.1:{port}"), handle)
+}
+
+#[test]
+fn a_loopback_redirect_is_followed_to_the_stream() {
+    let (live_base, live_thread) = spawn_http(http_reply("200 OK", "audio/mpeg", "icy-name: Hop FM\r\n", b"ID3\x03\x00\x00\x00\x00\x00\x00"));
+    let live_url = format!("{live_base}/stream.mp3");
+    let redirect = format!("HTTP/1.1 302 Found\r\nLocation: {live_url}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").into_bytes();
+    let (hop_base, hop_thread) = spawn_http(redirect);
+    let resolved = radio::resolve_address(&format!("{hop_base}/jump"), "").unwrap();
+    assert_eq!(resolved.url, live_url);
+    assert_eq!(resolved.name, "Hop FM");
+    hop_thread.join().unwrap();
+    live_thread.join().unwrap();
+}
+
+#[test]
+fn starting_radio_while_a_library_track_plays_keeps_the_station_across_tick() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    key(&mut app, KeyCode::Enter);
+    settle(&mut app, 80, 24);
+    key(&mut app, KeyCode::Enter);
+    wait(&mut app, "a library track plays", |app| app.now.playing && !app.now.path.is_empty());
+    let library = app.now.path.clone();
+    let (base, handle) = spawn_http_loop(http_reply("200 OK", "audio/mpeg", "icy-name: Switch FM\r\n", b"ID3\x03\x00\x00\x00\x00\x00\x00"));
+    let url = format!("{base}/live.mp3");
+    typed(&mut app, &format!(":radio {url}"));
+    key(&mut app, KeyCode::Enter);
+    wait(&mut app, "radio resolve finished", |app| app.radio_active() && app.notice.contains("Playing radio"));
+    app.tick();
+    app.tick();
+    assert!(app.radio_active(), "radio stayed active while the library path was still {library}");
+    handle.join().unwrap();
+}
+
+#[test]
+fn reconnect_does_not_exhaust_on_the_tick_after_a_retry_starts() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let (base, handle) = spawn_http_loop(http_reply("200 OK", "audio/mpeg", "icy-name: Retry FM\r\n", b"ID3\x03\x00\x00\x00\x00\x00\x00"));
+    let url = format!("{base}/live.mp3");
+    app.radio_play_address(&url, Some("Retry FM".into())).unwrap();
+    wait(&mut app, "station resolved", |app| app.radio_display().is_some_and(|d| d.0 == "Retry FM") && app.notice.contains("Playing radio"));
+    for _ in 0..6 {
+        app.tick();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(app.radio_active(), "station still selected");
+    assert!(!app.notice.contains("after 3 tries"), "{}", app.notice);
+    handle.join().unwrap();
+}
+
+#[test]
+fn space_after_stop_during_resolve_resolves_the_playlist_again() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let (live_base, live_thread) = spawn_http_loop(http_reply("200 OK", "audio/mpeg", "", b"ID3\x03\x00\x00\x00\x00\x00\x00"));
+    let live_url = format!("{live_base}/stream.mp3");
+    let m3u = format!("#EXTM3U\n{live_url}\n");
+    let (list_base, list_thread) = spawn_http_loop(http_reply("200 OK", "audio/x-mpegurl", "", m3u.as_bytes()));
+    let list_url = format!("{list_base}/station.m3u");
+    app.radio_play_address(&list_url, Some("List FM".into())).unwrap();
+    app.run("playback.toggle", &serde_json::Value::Null);
+    assert!(app.notice.contains("Stopped connecting") || app.notice.contains("Stopped List FM"), "{}", app.notice);
+    app.run("playback.toggle", &serde_json::Value::Null);
+    wait(&mut app, "playlist resolved after Space", |app| app.notice.contains("Playing radio") || app.notice.contains("Connecting to List FM"));
+    wait(&mut app, "playing notice", |app| app.notice.contains("Playing radio: List FM"));
+    live_thread.join().unwrap();
+    list_thread.join().unwrap();
 }

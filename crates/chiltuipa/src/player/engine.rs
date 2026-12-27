@@ -191,6 +191,8 @@ pub struct FacadeEngine {
     cursor_text: Option<(usize, ObservedText)>,
     volume: (u64, u8),
     last_poll: Option<Instant>,
+    /// Loopback relay for a public radio stream, kept while that stream plays.
+    radio_relay: Option<crate::radio::PlayRelay>,
     /// The sound as last read, when, and the volume and outputs revisions it was read at: the output,
     /// volume and signal-path calls are not made on every look.
     sound: Sound,
@@ -228,6 +230,7 @@ impl FacadeEngine {
             cursor_text: None,
             volume: (u64::MAX, 100),
             last_poll: None,
+            radio_relay: None,
             sound: Sound::default(),
             sound_at: None,
             sound_seen: (u64::MAX, u64::MAX),
@@ -458,6 +461,22 @@ impl FacadeEngine {
         Ok(())
     }
 
+    /// Public radio streams play through a hop-checking loopback relay.
+    fn radio_wire(&mut self, url: &str) -> String {
+        self.radio_relay = None;
+        if !crate::radio::needs_play_relay(url) {
+            return url.to_string();
+        }
+        match crate::radio::PlayRelay::start(url, url) {
+            Ok(relay) => {
+                let local = relay.local_url().to_string();
+                self.radio_relay = Some(relay);
+                local
+            }
+            Err(_) => "http://127.0.0.1:9/radio-relay-failed".to_string(),
+        }
+    }
+
     fn run_queue(&mut self, cmd: QueueCmd) -> Result<(), EngineError> {
         match cmd {
             QueueCmd::Enqueue { tracks, at } => self.enqueue(&tracks, at),
@@ -465,8 +484,10 @@ impl FacadeEngine {
                 let paths = self.paths_of(&tracks).ok_or(EngineError::Failed)?;
                 if paths.len() == 1 && (paths[0].starts_with("http://") || paths[0].starts_with("https://")) {
                     let (device, exact) = self.api.chosen_output();
-                    self.api.play_url(&paths[0], &device, exact);
+                    let play = self.radio_wire(&paths[0]);
+                    self.api.play_url(&play, &device, exact);
                 } else {
+                    self.radio_relay = None;
                     self.api.play_from(&paths, start);
                 }
                 Ok(())
@@ -611,7 +632,10 @@ impl Engine for FacadeEngine {
             PlayerCmd::Pause if playing && !paused => self.api.set_paused(true),
             PlayerCmd::Pause => {}
             PlayerCmd::Toggle => self.api.set_paused(playing && !paused),
-            PlayerCmd::Stop => self.api.stop(),
+            PlayerCmd::Stop => {
+                self.radio_relay = None;
+                self.api.stop();
+            }
             PlayerCmd::Next => self.api.next_track(),
             // The same key as a window of its own (`App::previous`): it restarts the track or goes back, as the setting says.
             PlayerCmd::Previous => {

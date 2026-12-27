@@ -155,7 +155,48 @@ impl App {
 
     /// Plays a validated radio stream address through the single playback gate.
     pub(super) fn start_radio(&mut self, url: &str) {
-        self.play_radio_url(url);
+        let origin = self.radio.active.as_ref().map(|a| a.station.url.clone()).unwrap_or_else(|| url.to_string());
+        if !crate::radio::candidate_allowed(&origin, url) {
+            let msg = crate::radio::RadioError::Refused.to_string();
+            if let Some(active) = &mut self.radio.active {
+                active.stopped = true;
+                active.last_error = msg.clone();
+            }
+            self.notice = msg;
+            return;
+        }
+        if let Some(active) = &mut self.radio.active {
+            active.was_playing = false;
+            active.connect_started = Some(std::time::Instant::now());
+            active.playing_url = url.to_string();
+        }
+        // A public stream is opened through a loopback relay that checks every redirect hop.
+        // The background player does the same in its own process.
+        let wire = if self.is_remote() || !crate::radio::needs_play_relay(url) {
+            self.radio.relay = None;
+            url.to_string()
+        } else {
+            match crate::radio::PlayRelay::start(&origin, url) {
+                Ok(relay) => {
+                    let local = relay.local_url().to_string();
+                    self.radio.relay = Some(relay);
+                    local
+                }
+                Err(err) => {
+                    let msg = err.to_string();
+                    if let Some(active) = &mut self.radio.active {
+                        active.stopped = true;
+                        active.last_error = msg.clone();
+                    }
+                    self.notice = msg;
+                    return;
+                }
+            }
+        };
+        if let Some(active) = &mut self.radio.active {
+            active.wire_url = wire.clone();
+        }
+        self.play_radio_url(&wire);
     }
 
     /// Plays the result of a source at `at` among the facade's hits.

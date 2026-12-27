@@ -54,6 +54,9 @@ chilpa-info = { path = "../chilpa-info", version = "0.1.0" }
 # The music servers page: its data and its drawing.
 chilpa-serverlist = { path = "../chilpa-serverlist", version = "0.1.0" }
 chilpa-tui-serverlist = { path = "../chilpa-tui-serverlist", version = "0.1.0" }
+# Built-in internet radio: station data and the page that draws it.
+chilpa-radio = { path = "../chilpa-radio", version = "0.1.0" }
+chilpa-tui-radio = { path = "../chilpa-tui-radio", version = "0.1.0" }
 # The player process: the host the engine here is made for, and the protocol it speaks.
 chilpa-tui-player = { path = "../chilpa-tui-player", version = "0.1.0" }
 chilpa-remote = { path = "../chilpa-remote", version = "0.1.0" }

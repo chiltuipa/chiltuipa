@@ -240,7 +240,7 @@ Plugins that run as separate programs need `bubblewrap` and user namespaces, as 
 - **Keys while playing:** `Space` stops and restarts the station; next and previous switch between saved stations.
 - **Saved stations:** `:radio` alone opens your saved list (`chiltuipa/stations.json` in the config folder, which can be copied): `Enter` plays, `a` saves the playing station, `A` adds an address, `e` or `r` renames, `J`/`K` or `Alt+↑`/`Alt+↓` reorders, and `d` removes after a confirmation question.
 - **Directory search:** press `s` or `/` on `:radio` (or run `:radio search`) to search Radio Browser (`de1.api.radio-browser.info`) by name, country and kind. Nothing is sent until you press Enter, and the page states who is asked.
-- **Errors and reconnect:** failures are shown as one sentence (no network, not a station, unsupported format). Unexpected network drops are retried up to three times before reporting the failure. Addresses with embedded user names or passwords are refused, and queries are redacted from logs.
+- **Errors and reconnect:** failures are shown as one sentence (no network, not a station, unsupported format). Unexpected network drops are retried up to three times before reporting the failure. Addresses with embedded user names or passwords are refused, and queries are redacted from logs. A public playlist or stream cannot send the player to a loopback or private address, including through redirects during fetch, probe, and playback.
 - **Background player:** works with `:detach` and `chiltuipa player`. Stations from Chilpa's radio plugin stay where they are.
 
 ## Music servers

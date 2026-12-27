@@ -345,9 +345,9 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         Rows::Failed(why) => Some(why.clone()),
         rows if rows.is_empty() && !scanning.is_empty() => Some(format!("Reading your music: {scanning}")),
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
-            Some("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).".to_string()),
+            Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
         rows if rows.is_empty() && screen == Screen::Home && !all_off =>
-            Some("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).".to_string()),
+            Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
         rows if rows.is_empty() && screen == Screen::PlaylistManager => Some(no_playlists.clone()),
         rows if rows.is_empty() => Some("Nothing here".to_string()),
         _ => None,
@@ -603,14 +603,14 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     } else {
         let radio_mark = if app.radio_active() {
             if app.reader.on {
-                "Radio, "
+                chilpa_i18n::t("Radio, ")
             } else if app.terminal.emoji() {
-                "\u{1F4FB} "
+                "\u{1F4FB} ".to_string()
             } else {
-                "R "
+                "R ".to_string()
             }
         } else {
-            ""
+            String::new()
         };
         let title = if app.reader.on { format!("{}: {radio_mark}{}", crate::reader::state(app), app.now.title) } else { format!("{} {radio_mark}{}", sign(app), app.now.title) };
         let spoken = if app.reader.on && !app.radio_active() { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };

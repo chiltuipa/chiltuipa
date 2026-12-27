@@ -317,13 +317,7 @@ fn detach_and_listen() {
 }
 
 fn redirect_stderr(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd;
-    let file = crate::log::open(path, own_folder)?;
-    // SAFETY: both descriptors are open; stderr is replaced, not closed.
-    if unsafe { libc::dup2(file.as_raw_fd(), 2) } < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
+    crate::log::stderr_without_addresses(path, own_folder)
 }
 
 /// stdin and stdout go to /dev/null.

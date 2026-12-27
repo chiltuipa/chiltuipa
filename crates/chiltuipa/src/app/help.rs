@@ -69,11 +69,11 @@ impl App {
         if let Some(page) = self.radio_page.as_ref().filter(|_| self.sheet.is_none()) {
             let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
             return match &page.mode {
-                super::radio::RadioMode::ConfirmRemove => format!("y remove · n or Esc keep · {quit}"),
-                super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("type · Enter save · Esc cancel · {quit}"),
-                super::radio::RadioMode::SearchForm { .. } => format!("Tab field · Enter search · Esc back · {quit}"),
-                super::radio::RadioMode::SearchResults { .. } => format!("↑↓ move · Enter play · a save · s search again · Esc back · {quit}"),
-                super::radio::RadioMode::List => format!("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close · {quit}"),
+                super::radio::RadioMode::ConfirmRemove => format!("{} · {quit}", chilpa_i18n::t("y remove · n or Esc keep")),
+                super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("{} · {quit}", chilpa_i18n::t("type · Enter save · Esc cancel")),
+                super::radio::RadioMode::SearchForm { .. } => format!("{} · {quit}", chilpa_i18n::t("Tab field · Enter search · Esc back")),
+                super::radio::RadioMode::SearchResults { .. } => format!("{} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back")),
+                super::radio::RadioMode::List => format!("{} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · J/K order · d remove · s search · Esc close")),
             };
         }
         if let Some(page) = self.blocklist.as_ref().filter(|_| self.sheet.is_none()) {
@@ -164,14 +164,14 @@ impl App {
             ("d".into(), self.api.t("Turn the server on or off")),
             ("x".into(), self.api.t("Remove the server, after a question")),
             (String::new(), self.api.t("Radio")),
-            (":radio".into(), "Open saved radio stations".into()),
-            (":radio ADDRESS".into(), "Play a radio station (http, https, .m3u, .pls)".into()),
-            ("a, A".into(), "Save the playing station (a) or add an address (A)".into()),
-            ("e, r".into(), "Rename the selected station".into()),
-            ("J, K, Alt+↑↓".into(), "Reorder saved stations".into()),
-            ("d, Delete".into(), "Remove the selected station, after a question".into()),
-            ("s, /".into(), "Search stations in Radio Browser".into()),
-            ("Space".into(), "Stop or restart the active radio station".into()),
+            (":radio".into(), chilpa_i18n::t("Open saved radio stations")),
+            (":radio ADDRESS".into(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls)")),
+            ("a, A".into(), chilpa_i18n::t("Save the playing station (a) or add an address (A)")),
+            ("e, r".into(), chilpa_i18n::t("Rename the selected station")),
+            ("J, K, Alt+↑↓".into(), chilpa_i18n::t("Reorder saved stations")),
+            ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
+            ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
+            ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
         ]);
     }
 
