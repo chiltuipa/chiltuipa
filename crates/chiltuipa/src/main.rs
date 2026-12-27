@@ -395,6 +395,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             if SUSPEND.swap(false, Ordering::Relaxed) {
                 suspend(every_key);
                 app.icons.forget();
+                app.radio_art.forget();
                 app.mouse_resume();
                 screen.clear()?;
                 draw = true;

@@ -96,6 +96,8 @@ pub struct App {
     pub gallery: Gallery,
     /// The pictures in front of search rows that say where each comes from; made once, sent once.
     pub icons: crate::source_icon::Icons,
+    /// Cached kitty graphics for the big radio drawn when a live station has no cover picture.
+    pub radio_art: crate::ui::big_radio::Cache,
     /// The sign each source was given, the same on every page.
     pub signs: crate::source_sign::Signs,
     album_froms: HashMap<i64, (crate::source_sign::Origin, Instant)>,
@@ -342,6 +344,7 @@ impl App {
             terminal,
             gallery,
             icons: Default::default(),
+            radio_art: Default::default(),
             signs: Default::default(),
             album_froms: HashMap::new(),
             playing_from: None,
