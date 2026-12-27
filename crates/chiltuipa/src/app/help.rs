@@ -25,7 +25,7 @@ impl App {
     /// as it is while a command or a search is typed: a line that changes in the same moment is what a screen reader
     /// says, in place of "Command line".
     fn with_menu_hint(&mut self, said: String) -> String {
-        let over = self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
+        let over = self.immersive || self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
             || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some();
         if over || !said.contains(" · ? keys") || !self.row_has_menu() {
             return said;
@@ -37,6 +37,18 @@ impl App {
 
     fn hints_of_page(&mut self) -> String {
         let quit = format!("quit {} or :q", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+        if self.immersive && self.sheet.is_none() && self.menu.is_none() && self.picker.is_none() && self.confirm.is_none() {
+            let focus = self.api.shortcut_shown("ui.focusMode");
+            let back = if focus.is_empty() {
+                chilpa_i18n::t("Esc back")
+            } else {
+                chilpa_i18n::t_args("{} or Esc back", &[&keys::typed(&focus)])
+            };
+            if self.immersive_radio_active() {
+                return format!("{back} · {} · {quit}", chilpa_i18n::t("↑↓ station · Space play/pause · ? keys"));
+            }
+            return format!("{back} · {} · {quit}", chilpa_i18n::t("Space play/pause · ? keys"));
+        }
         if self.outputs.is_some() && self.sheet.is_none() {
             let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
             return format!("↑↓ move · Enter use · Esc close · {quit}");
@@ -62,18 +74,20 @@ impl App {
         }
         if let Some(page) = self.radio_page.as_ref().filter(|_| self.sheet.is_none()) {
             let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            let focus = self.api.shortcut_shown("ui.focusMode");
+            let cover = if focus.is_empty() { String::new() } else { format!(" · {}", chilpa_i18n::t_args("{} cover", &[&keys::typed(&focus)])) };
             return match &page.mode {
                 super::radio::RadioMode::ConfirmRemove => format!("{} · {quit}", chilpa_i18n::t("y remove · n or Esc keep")),
                 super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("{} · {quit}", chilpa_i18n::t("type · Enter save · Esc cancel")),
                 super::radio::RadioMode::SearchForm { .. } => format!("{} · {quit}", chilpa_i18n::t("Tab field · Enter search · Esc back")),
-                super::radio::RadioMode::SearchResults { .. } => format!("{} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back")),
+                super::radio::RadioMode::SearchResults { .. } => format!("{}{cover} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back")),
                 super::radio::RadioMode::List => {
                     let mut keys = chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close");
                     // With no station as the source, Space does nothing here: the third hint goes.
                     if self.radio_active_url().is_none() {
                         keys = keys.split(" · ").enumerate().filter(|(at, _)| *at != 2).map(|(_, key)| key).collect::<Vec<_>>().join(" · ");
                     }
-                    format!("{keys} · {quit}")
+                    format!("{keys}{cover} · {quit}")
                 }
             };
         }
@@ -190,6 +204,7 @@ impl App {
             ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
             ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
             ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
+            ("↑↓, j/k".into(), chilpa_i18n::t("In cover view: next or previous station (connects after half a second)")),
         ]);
     }
 

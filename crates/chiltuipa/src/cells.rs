@@ -35,7 +35,7 @@ impl Shapes {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Depth {
     True,
     /// xterm's 256 colors: the error is spread to the cells around.

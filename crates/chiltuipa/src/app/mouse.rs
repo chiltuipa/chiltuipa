@@ -174,6 +174,7 @@ impl App {
             self.notice.clear();
         }
         match act {
+            Act::Select(_) | Act::Open(_) if self.page_beneath() => return false,
             Act::Select(row) if over => self.page_click(row, false),
             Act::Open(row) if over => self.page_click(row, true),
             Act::Select(row) => {
@@ -215,6 +216,10 @@ impl App {
             return false;
         }
         self.pointer.still = false;
+        // The immersive view over a page: the list under both is not seen, so it does not move.
+        if self.page_beneath() {
+            return false;
+        }
         if self.page_over() {
             self.page_wheel(rows);
             return true;

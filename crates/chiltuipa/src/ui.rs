@@ -16,6 +16,7 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
+pub mod big_radio;
 mod blacklist;
 mod folders;
 mod radio;
@@ -107,11 +108,13 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, usize)> {
 /// question counts as seen from here on.
 pub fn draw(frame: &mut Frame, app: &mut App) {
     app.icons.begin(frame.area(), app.gallery.generation);
+    app.radio_art.begin(frame.area(), app.gallery.generation);
     if app.reader.on { crate::reader::draw(frame, app) } else { paint(frame, app) }
     // The commands that send pictures leave the page for the cleaning and come back after it (`shield`).
     let mut held = crate::shield::take(frame.buffer_mut());
     clean(frame.buffer_mut(), &app.drawn);
     app.icons.finish(&*frame.buffer_mut(), &mut held);
+    app.radio_art.finish(&*frame.buffer_mut(), &mut held);
     crate::shield::give(held, frame.buffer_mut());
     app.question_seen = app.asks();
 }
@@ -165,7 +168,15 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     app.reader.under = body.bottom();
     let area = Rect { height: area.height.saturating_sub(said), ..area };
     if cover_view(app) {
-        return immersive(frame, app, &look, area);
+        let cover_area = Rect { height: area.height.saturating_sub(keyline), ..area };
+        immersive(frame, app, &look, cover_area);
+        if keyline > 0 {
+            let text = app.hints();
+            let text = if app.reader.on { crate::reader::keys(&text) } else { text };
+            let key_row = Rect { y: cover_area.bottom(), height: keyline, ..area };
+            frame.render_widget(Line::styled(fit(&format!(" {text}"), usize::from(key_row.width)), look.dim), key_row);
+        }
+        return;
     }
     tabs(frame, app, &look, top);
     if app.sheet.is_some() {
@@ -189,7 +200,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
 
 /// Whether the cover view is what is drawn: the cover and what plays, with nothing open over it.
 pub(crate) fn cover_view(app: &App) -> bool {
-    app.immersive && app.sheet.is_none() && app.command.is_none() && !app.page_over() && !app.playlist_asks()
+    app.immersive && app.sheet.is_none() && app.command.is_none() && !app.playlist_asks()
 }
 
 /// The page that lies over the tab, and where its list is, so that the mouse reaches it and not the list under it.
@@ -321,6 +332,10 @@ fn cover(frame: &mut Frame, app: &mut App, look: &Look, area: Rect, rows: u16) {
     let room = Rect { height: rows, ..area };
     let bottom = match picture(frame, app, &path, room) {
         Some(at) => at.bottom(),
+        None if path.is_empty() && app.now.live && (app.queue.is_some() || app.lyrics) => {
+            big_radio::draw(frame, app, look, room);
+            room.bottom()
+        }
         None => {
             let word = if path.is_empty() && !title.is_empty() { "no cover" } else { "" };
             frame.render_widget(Line::styled(word, look.dim).centered(), Rect { y: room.y + room.height / 2, height: 1, ..room });
@@ -723,31 +738,64 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 /// The cover as large as the window allows, and what plays.
 fn immersive(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let (cell_w, cell_h) = app.gallery.kind().cell();
+    let path = app.now.artwork.clone();
     let wide = u32::from(area.width) * u32::from(cell_w) * 10 > u32::from(area.height) * u32::from(cell_h) * 13;
-    let (art, text) = if wide {
+    let can_draw_radio = app.now.live && path.is_empty() && !app.reader.on && {
+        let probe = if wide {
+            let columns = ((u32::from(area.height) * u32::from(cell_h) / u32::from(cell_w.max(1))) as u16).min(area.width.saturating_sub(26));
+            Rect { width: columns, ..area }
+        } else {
+            let [art, _] = Layout::vertical([Constraint::Min(1), Constraint::Length(7)]).areas(area);
+            art
+        };
+        big_radio::can_draw(app.gallery.kind(), app.config.theme, app.terminal.colors, probe)
+    };
+    let no_picture_live = app.now.live && path.is_empty() && !can_draw_radio;
+    let (art, text) = if no_picture_live {
+        (Rect::default(), Rect { x: area.x + 1, width: area.width.saturating_sub(2), ..area })
+    } else if wide {
         let columns = ((u32::from(area.height) * u32::from(cell_h) / u32::from(cell_w.max(1))) as u16).min(area.width.saturating_sub(26));
-        (Rect { width: columns, ..area }, Rect { x: area.x + columns + 2, width: area.width - columns - 3, ..area })
+        (Rect { width: columns, ..area }, Rect { x: area.x + columns + 2, width: area.width.saturating_sub(columns + 3), ..area })
     } else {
         let [art, text] = Layout::vertical([Constraint::Min(1), Constraint::Length(7)]).areas(area);
         (art, Rect { x: text.x + 1, width: text.width.saturating_sub(2), ..text })
     };
-    let path = app.now.artwork.clone();
-    let art = if app.gallery.kind().lingers() { Rect { height: art.height - 1, ..art } } else { art };
-    picture(frame, app, &path, art);
+    let art = if !art.is_empty() && app.gallery.kind().lingers() { Rect { height: art.height - 1, ..art } } else { art };
+    let drew_picture = !art.is_empty() && picture(frame, app, &path, art).is_some();
+    if !drew_picture && !art.is_empty() && app.now.live && path.is_empty() {
+        big_radio::draw(frame, app, look, art);
+    }
     let width = usize::from(text.width);
     let one = |s: &str| fit(s, width);
+    let route = match (app.now.source.is_empty(), app.now.output.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => app.now.source.clone(),
+        (true, false) => app.now.output.clone(),
+        (false, false) => format!("{} → {}", app.now.source, app.now.output),
+    };
     let mut lines = vec![
         Line::styled(one(&app.now.title), Modifier::BOLD),
         Line::raw(one(&app.now.artist)),
-        Line::styled(one(&app.now.album), look.dim),
-        progress(app, look, width),
-        Line::from(verdict(app, look)),
-        Line::styled(one(&format!("{} → {}", app.now.source, app.now.output)), look.dim),
-        Line::styled(one(&transport(app)), look.dim),
     ];
-    if wide {
-        lines.insert(3, Line::raw(""));
-        lines.insert(5, Line::raw(""));
+    if !app.now.live || !app.now.album.is_empty() {
+        lines.push(Line::styled(one(&app.now.album), look.dim));
+    }
+    if wide || no_picture_live {
+        lines.push(Line::raw(""));
+    }
+    lines.push(progress(app, look, width));
+    let verdict_span = verdict(app, look);
+    if !verdict_span.content.is_empty() || !app.now.live {
+        if wide || no_picture_live {
+            lines.push(Line::raw(""));
+        }
+        lines.push(Line::from(verdict_span));
+    }
+    if !route.is_empty() || !app.now.live {
+        lines.push(Line::styled(one(&route), look.dim));
+    }
+    lines.push(Line::styled(one(&transport(app)), look.dim));
+    if wide || no_picture_live {
         let height = (lines.len() as u16).min(text.height);
         let text = Rect { y: text.y + (text.height - height) / 2, height, ..text };
         frame.render_widget(Paragraph::new(lines), text);

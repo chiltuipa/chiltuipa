@@ -1,0 +1,2 @@
+type: Added
+When a live radio station has no cover, artist photo or station logo, the immersive view and the queue/lyrics cover box now show a large table radio drawn with box-drawing, block and braille characters in every terminal, or as a cached theme-coloured pixel picture in kitty. With `NO_COLOR` or `:theme none` kitty falls back to the character drawing; screen reader mode skips the drawing and announces the station words instead.

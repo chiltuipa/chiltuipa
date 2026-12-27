@@ -228,6 +228,7 @@ impl App {
             return;
         }
         // Or the station would be joined again as a broken one.
+        self.pending_tune = None;
         self.radio.stop();
         self.api.stop();
     }

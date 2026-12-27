@@ -15,6 +15,19 @@ use chilpa_open::plain;
 use chilpa_remote::Cmd;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, Instant};
+
+/// Delay after the last station-change key in immersive view before connecting.
+pub const IMMERSIVE_TUNE_DELAY: Duration = Duration::from_millis(500);
+
+/// Station selected in immersive view while waiting for `IMMERSIVE_TUNE_DELAY` before connecting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PendingTune {
+    pub(crate) station: Station,
+    pub(crate) due: Instant,
+    pub(crate) from_search: bool,
+    pub(crate) index: usize,
+}
 
 /// Which mode the `:radio` overlay page is in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -183,6 +196,7 @@ impl App {
     /// Validates `raw`, then resolves and plays it on a background thread, here or in the player.
     pub fn radio_play_address(&mut self, raw: &str, name: Option<String>) -> Result<(), String> {
         let url = radio::check_station_url(raw).map_err(|e| e.to_string())?;
+        self.pending_tune = None;
         let hint = name.unwrap_or_default();
         let station = self
             .stations
@@ -213,7 +227,22 @@ impl App {
 
     /// Clears active radio state when normal library/playlist playback starts.
     pub(super) fn radio_clear(&mut self) {
+        self.pending_tune = None;
         self.radio.clear();
+    }
+
+    /// True while an immersive station step is waiting for its debounce deadline to connect.
+    pub fn pending_tune_waiting(&self) -> bool {
+        self.pending_tune.is_some()
+    }
+
+    /// Whether immersive view is currently showing or browsing radio stations.
+    pub(super) fn immersive_radio_active(&self) -> bool {
+        self.radio_active()
+            || self.radio_active_url().is_some()
+            || self.now.live
+            || self.radio_page.is_some()
+            || self.pending_tune.is_some()
     }
 
     /// Hands the station, with its relay, to the player on `:detach`.
@@ -227,7 +256,7 @@ impl App {
     }
 
     /// The address of the built-in station that is the source, here or in the player.
-    pub(crate) fn radio_active_url(&self) -> Option<String> {
+    pub fn radio_active_url(&self) -> Option<String> {
         self.radio
             .url()
             .map(str::to_owned)
@@ -236,6 +265,9 @@ impl App {
 
     /// Station name, announced song (empty if none yet), and whether it is playing.
     pub fn radio_display(&self) -> Option<(String, String, bool)> {
+        if let Some(pending) = &self.pending_tune {
+            return Some((pending.station.display_name(), chilpa_i18n::t("Live radio"), self.now.playing));
+        }
         let active = self.radio.active.as_ref()?;
         let (title, subtitle) = radio::format_now_playing(&active.station.display_name(), &self.now.title, &active.playing_url);
         Some((title, subtitle, self.now.playing && !active.stopped))
@@ -243,6 +275,7 @@ impl App {
 
     /// Handles `Space` (stop/start) while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_toggle(&mut self) -> bool {
+        self.pending_tune = None;
         if self.radio.active.is_none() {
             if self.is_remote() && self.now.live {
                 if self.now.playing {
@@ -360,18 +393,165 @@ impl App {
 
     /// Collects search results and, for a window that plays by itself, looks after its station.
     pub(super) fn radio_tick(&mut self, last: bool) -> bool {
+        let tuned = if self.pending_tune.as_ref().is_some_and(|p| Instant::now() >= p.due) {
+            if let Some(pending) = self.pending_tune.take() {
+                let _ = self.radio_play_address(&pending.station.url, Some(pending.station.name));
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
         let searched = self.radio_searched();
         let turn = self.radio.tick(Heard { playing: self.now.playing, seconds: self.now.seconds, error: &self.now.error, path: &self.now.path, last });
         self.radio_order(turn.order);
         if let Some(said) = turn.said {
             self.notice = said;
         }
-        searched || turn.changed
+        tuned || searched || turn.changed
+    }
+
+    /// Handles `j`/`k`, `Up`/`Down` (station change with debounced connect) and `h`/`l`,
+    /// `Left`/`Right` (picture stepping hook) inside the immersive view for live radio.
+    pub(super) fn immersive_radio_key(&mut self, event: &KeyEvent) -> bool {
+        if !self.immersive
+            || self.sheet.is_some()
+            || self.menu.is_some()
+            || self.command.is_some()
+            || self.playlist_asks()
+            || !self.immersive_radio_active()
+            || !event.modifiers.is_empty()
+            || event.kind == KeyEventKind::Release
+        {
+            return false;
+        }
+        if let Some(pressed) = crate::keys::shown(event) {
+            if self.api.shortcut_shown("ui.focusMode") == pressed {
+                return false;
+            }
+        }
+        if let KeyCode::Char(c @ ('h' | 'j' | 'k' | 'l')) = event.code {
+            if self.bound_by_hand(c) {
+                return false;
+            }
+        }
+        match event.code {
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.immersive_station_step(1);
+                true
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                self.immersive_station_step(-1);
+                true
+            }
+            KeyCode::Right | KeyCode::Char('l') => {
+                if event.kind == KeyEventKind::Press {
+                    self.immersive_picture_step(1);
+                }
+                true
+            }
+            KeyCode::Left | KeyCode::Char('h') => {
+                if event.kind == KeyEventKind::Press {
+                    self.immersive_picture_step(-1);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn immersive_station_step(&mut self, dir: isize) {
+        let from_search = matches!(
+            self.radio_page.as_ref().map(|p| &p.mode),
+            Some(RadioMode::SearchResults { .. })
+        );
+        let active_url = self.radio_active_url();
+        let pending_idx = self.pending_tune.as_ref().filter(|p| p.from_search == from_search).map(|p| p.index);
+        let (next_idx, station) = if from_search {
+            let Some(page) = self.radio_page.as_mut() else { return };
+            let RadioMode::SearchResults { rows, cursor, .. } = &mut page.mode else { return };
+            if rows.is_empty() {
+                self.notice = chilpa_i18n::t("No stations to switch to.");
+                return;
+            }
+            let len = rows.len();
+            let cur = pending_idx
+                .map(|i| i.min(len - 1))
+                .or_else(|| active_url.as_deref().and_then(|u| rows.iter().position(|s| s.url == u)))
+                .unwrap_or((*cursor).min(len - 1));
+            let next = (cur as isize + dir).rem_euclid(len as isize) as usize;
+            *cursor = next;
+            (next, rows[next].clone())
+        } else {
+            let items = &self.stations.items;
+            if items.is_empty() {
+                self.notice = chilpa_i18n::t("No saved stations to switch to.");
+                return;
+            }
+            let len = items.len();
+            let cur = pending_idx
+                .map(|i| i.min(len - 1))
+                .or_else(|| active_url.as_deref().and_then(|u| items.iter().position(|s| s.url == u)))
+                .or_else(|| {
+                    self.radio_page.as_ref().and_then(|p| match p.mode {
+                        RadioMode::List => Some(p.cursor.min(len - 1)),
+                        _ => None,
+                    })
+                });
+            let next = match cur {
+                Some(i) => (i as isize + dir).rem_euclid(len as isize) as usize,
+                None if dir >= 0 => 0,
+                None => len - 1,
+            };
+            if let Some(page) = self.radio_page.as_mut() {
+                if matches!(page.mode, RadioMode::List) {
+                    page.cursor = next;
+                }
+            }
+            (next, items[next].clone())
+        };
+        let name = station.display_name();
+        self.pending_tune = Some(PendingTune {
+            station,
+            due: Instant::now() + self.immersive_tune_delay,
+            from_search,
+            index: next_idx,
+        });
+        self.now.live = true;
+        self.now.title = name.clone();
+        self.now.artist = chilpa_i18n::t("Live radio");
+        self.now.album.clear();
+        self.now.artwork.clear();
+        self.now.total = 0.0;
+        self.now.error.clear();
+        self.notice = chilpa_i18n::t_args("Tuning to {}…", &[&name]);
+    }
+
+    /// Steps between available pictures for what plays in immersive view (`h`/`l`, `Left`/`Right`).
+    /// Currently only one artwork path (`app.now.artwork`) is provided by the backend, so this
+    /// keeps those keys from closing immersive view or seeking a live stream.
+    fn immersive_picture_step(&mut self, _dir: isize) {
+        if self.now.artwork.is_empty() {
+            self.notice = chilpa_i18n::t("No other picture for this station.");
+        } else {
+            self.notice = chilpa_i18n::t("Only one picture is available for this station.");
+        }
     }
 
     /// Adjusts `Playing` for the player bar when a radio station is active.
     pub(super) fn radio_overlay(&mut self, shown: &mut super::Playing) {
         self.radio.follow(&shown.path);
+        if let Some(pending) = &self.pending_tune {
+            shown.live = true;
+            shown.title = pending.station.display_name();
+            shown.artist = chilpa_i18n::t("Live radio");
+            shown.album.clear();
+            shown.artwork.clear();
+            shown.total = 0.0;
+            shown.error.clear();
+            return;
+        }
         // Until the station's stream is what plays, the title is still the one of what played before.
         if self.radio.active.is_some() && !shown.path.is_empty() && !self.radio.on_stream(&shown.path) {
             shown.title.clear();

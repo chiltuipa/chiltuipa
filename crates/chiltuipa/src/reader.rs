@@ -445,6 +445,17 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     app.reader.cover = cover;
     if entered {
         words.push(app.api.t("Cover view"));
+        if app.now.live {
+            if !app.now.title.is_empty() {
+                words.push(app.now.title.clone());
+            }
+            if !app.now.artist.is_empty() {
+                words.push(app.now.artist.clone());
+            }
+            if app.now.artist != chilpa_i18n::t("Live radio") {
+                words.push(chilpa_i18n::t("Live"));
+            }
+        }
     }
     if left {
         app.reader.waiting = true;
@@ -486,8 +497,12 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     }
     // A page without a row (loading, failed, empty) says where one is on leaving the cover.
     if let (true, None) = (left, row) {
-        let route = app.tabs.routes()[app.tabs.active()].clone();
-        words.push(app.tab_name(&route));
+        if let Some(page) = &app.radio_page {
+            words.push(page.title());
+        } else {
+            let route = app.tabs.routes()[app.tabs.active()].clone();
+            words.push(app.tab_name(&route));
+        }
     }
     join(&words)
 }
