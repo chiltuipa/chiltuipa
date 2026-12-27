@@ -1,2 +1,0 @@
-type: Added
-The mouse ([#1](https://github.com/chiltuipa/chiltuipa/issues/1), first part, [#142](https://github.com/chiltuipa/chiltuipa/pull/142)): a click puts the cursor on a row, a second one on it opens or plays it, the wheel scrolls lists, a click on a tab opens it, a click on the progress line seeks. Reporting is switched on only in the window and off on every way out, also while stopped (SIGTSTP). `:mouse on | off`, `--no-mouse` and `mouse = off` in the config file turn it off. New core crate `chilpa-mouse`.

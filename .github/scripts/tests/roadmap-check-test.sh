@@ -46,6 +46,10 @@ ISSUES=issues-47closed.txt expect "release: newly ticked line says the wrong ver
     rel roadmap-newly-ticked.md subjects-ok.txt --old "$f/roadmap-good.md" --version 0.3.0
 ISSUES=issues-47closed.txt expect "release: newly ticked line with the right version" 0 "roadmap: ok" \
     rel roadmap-newly-ticked.md subjects-ok.txt --old "$f/roadmap-good.md" --version 0.2.0
+ISSUES=issues-47closed.txt expect "release: a line ticked late for the last release may say that release (--previous)" 0 "roadmap: ok" \
+    rel roadmap-newly-ticked.md subjects-ok.txt --old "$f/roadmap-good.md" --version 0.3.0 --previous 0.2.0
+ISSUES=issues-47closed.txt expect "release: --previous does not excuse another version" 1 'must say "(since 0.3.0)"' \
+    rel roadmap-newly-ticked.md subjects-ok.txt --old "$f/roadmap-good.md" --version 0.3.0 --previous 0.1.9
 expect "pr: closes an issue whose line is unticked" 1 "closes #1, so its roadmap line must be ticked" pr roadmap-good.md text-closes.txt
 expect "pr: closes an issue whose line is ticked" 0 "roadmap: ok" pr roadmap-ticked-open.md text-closes.txt
 expect "pr: closes an issue that is not on the roadmap" 0 "roadmap: ok" pr roadmap-good.md text-other.txt
@@ -63,6 +67,12 @@ if [ "$notes" = "Sonos ([#47](https://example.invalid/47))" ]; then
     echo "ok:   notes: only the newly ticked line"
 else
     echo "FAIL: notes: got: $notes"; failures=$((failures + 1))
+fi
+notes=$("$check" notes --roadmap "$f/roadmap-newly-ticked.md" --old "$f/roadmap-good.md" --previous 0.2.0)
+if [ -z "$notes" ]; then
+    echo "ok:   notes: a late tick for the last release is not new"
+else
+    echo "FAIL: notes with --previous: got: $notes"; failures=$((failures + 1))
 fi
 notes=$("$check" notes --roadmap "$f/roadmap-good.md" --old "$f/roadmap-good.md")
 if [ -z "$notes" ]; then

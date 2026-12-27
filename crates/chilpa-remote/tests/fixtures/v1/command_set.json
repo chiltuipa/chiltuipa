@@ -1,0 +1,9 @@
+{
+  "cmd": {
+    "cmd": "set",
+    "key": "playback.gapless",
+    "value": "true"
+  },
+  "req": 7,
+  "type": "command"
+}

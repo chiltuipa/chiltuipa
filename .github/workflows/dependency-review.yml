@@ -35,10 +35,12 @@ jobs:
           # Swatinem/rust-cache is a build step run in CI, never linked into what we ship; GitHub lists it as LGPL-3.0.
           # alsa, dbus, dbus-crossroads, libdbus-sys declare "Apache-2.0/MIT" (a malformed SPDX string), also in Cargo.lock.
           # libfuzzer-sys is licensed (MIT OR Apache-2.0) AND NCSA; NCSA is OSI approved. It appears only in fuzz
-          # targets (fuzz/Cargo.lock), never in a program we release. Only this one package is excepted.
+          # targets (fuzz/Cargo.lock), never in a program we release. Only these packages are excepted.
+          # to_method comes with Chilpa's AV1 decoder (rav1d) and is CC0-1.0, a public domain dedication; deny.toml has the same one-package exception.
           allow-dependencies-licenses: >-
-            pkg:githubactions/Swatinem/rust-cache, pkg:cargo/libfuzzer-sys,
-            pkg:cargo/alsa, pkg:cargo/dbus, pkg:cargo/dbus-crossroads, pkg:cargo/libdbus-sys
+            pkg:githubactions/Swatinem/rust-cache, pkg:cargo/libfuzzer-sys, pkg:cargo/to_method,
+            pkg:cargo/alsa@0.12.1, pkg:cargo/dbus@0.9.12,
+            pkg:cargo/dbus-crossroads@0.5.3, pkg:cargo/libdbus-sys@0.2.7
           # zip 8.6.0 is pinned by chilpa-api (deny.toml ignores the same advisories); fuzz/Cargo.lock repeats it, so
           # the review sees it as new.
           allow-ghsas: GHSA-m665-v7pm-7grj, GHSA-q7v9-x93c-xqv3, GHSA-hjqx-j4rw-g7xv, GHSA-9hj8-73fh-9963, GHSA-8hxf-qr8p-62x4

@@ -17,7 +17,8 @@ fn window() -> &'static Mutex<App> {
     APP.get_or_init(|| {
         let root = std::env::temp_dir().join(format!("chiltuipa-fuzz-command-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for (name, sub) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
+        std::env::set_var("HOME", &root);
+        for (name, sub) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state")] {
             std::env::set_var(name, root.join(sub));
         }
         std::env::set_var("CHILPA_DEV", "1");
@@ -25,7 +26,7 @@ fn window() -> &'static Mutex<App> {
         std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
         let mut api = Chilpa::new();
         api.use_output("file:capture", false);
-        let terminal = Terminal { name: "fuzz".into(), tmux: false, colors: Some(Depth::True), dark: true, art: Kind::Cells { shapes: Shapes::Octants, depth: Depth::True, cell: (10, 20) } };
+        let terminal = Terminal { name: "fuzz".into(), tmux: false, colors: Some(Depth::True), text: None, dark: true, art: Kind::Cells { shapes: Shapes::Octants, depth: Depth::True, cell: (10, 20) } };
         Mutex::new(App::new(api, terminal, true))
     })
 }
@@ -33,10 +34,6 @@ fn window() -> &'static Mutex<App> {
 fuzz_target!(|data: &[u8]| {
     let Some((&how, rest)) = data.split_first() else { return };
     let text = String::from_utf8_lossy(rest);
-    // `:add` reads a folder of the machine the fuzzer runs on.
-    if text.trim().trim_start_matches(':').trim_start().starts_with("add") {
-        return;
-    }
     let mut app = window().lock().unwrap_or_else(|e| e.into_inner());
     app.quit = false;
     app.key(KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE));
@@ -51,6 +48,13 @@ fuzz_target!(|data: &[u8]| {
         .into_iter().take(usize::from(how >> 1 & 7))
     {
         app.key(KeyEvent::new(step, KeyModifiers::NONE));
+    }
+    // Check the edited line right before Enter: `:add` scans folders of the machine, `:open` opens paths,
+    // `:mouse on` writes terminal codes to stdout, and `:detach`/`:headless`/`:restart` leave the process.
+    let final_line = app.command.as_ref().map(|c| c.text.trim().trim_start_matches(':').trim_start().to_string()).unwrap_or_default();
+    if ["add", "open", "mouse", "detach", "headless", "restart"].iter().any(|word| final_line.starts_with(word)) {
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        return;
     }
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     app.tick();

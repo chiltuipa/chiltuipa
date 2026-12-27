@@ -1,7 +1,0 @@
-FROM registry.fedoraproject.org/fedora:45
-RUN dnf -y install --setopt=install_weak_deps=False orca speech-dispatcher at-spi2-core \
- xorg-x11-server-Xvfb xdotool xfce4-terminal dbus-daemon dbus-x11 procps-ng \
- python3-gobject python3-dbus gsettings-desktop-schemas dconf adwaita-icon-theme \
- dejavu-sans-mono-fonts ImageMagick ncurses && dnf clean all
-RUN dnf -y install --setopt=install_weak_deps=False gobject-introspection alsa-lib && dnf clean all
-RUN dnf -y install --setopt=install_weak_deps=False openssl-libs pipewire-libs util-linux-script && dnf clean all

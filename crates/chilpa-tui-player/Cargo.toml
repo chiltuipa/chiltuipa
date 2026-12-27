@@ -1,0 +1,13 @@
+[package]
+name = "chilpa-tui-player"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "The player process of the terminal frontend: it owns sound and queue, and windows are clients on a Unix socket. No terminal drawing; the engine behind it is a trait."
+# Named like Chilpa's frontend crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+# The protocol, the state model and the socket transport of the same project.
+chilpa-remote = { path = "../chilpa-remote", version = "0.1.0" }

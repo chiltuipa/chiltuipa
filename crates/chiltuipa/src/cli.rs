@@ -1,0 +1,194 @@
+//! The command line, described once: the table below makes `--help`, the
+//! manual page (`--man`) and the completion for bash, zsh and fish
+//! (`--completion SHELL`), so none of them can name an option the program
+//! does not have. `tests/manual.rs` checks the table against `main.rs`.
+//!
+//! The keys of the window are not here: the facade owns them and `?` shows
+//! them as they are now, so the manual page points there and cannot go stale.
+//! Words after the options (a file or a folder to open) are not in the
+//! table; the completion offers files for them.
+
+/// What follows an option.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Takes {
+    Nothing,
+    /// Free text, named for the help.
+    Word(&'static str),
+    /// A folder.
+    Folder(&'static str),
+    /// A file.
+    File(&'static str),
+    /// One of a fixed list.
+    Choice(&'static str, &'static [&'static str]),
+}
+
+pub struct Opt {
+    pub long: &'static str,
+    pub short: Option<char>,
+    pub takes: Takes,
+    pub help: &'static str,
+}
+
+pub const ART: &[&str] = &["auto", "kitty", "iterm", "sixel", "cells", "off"];
+pub const READER: &[&str] = &["auto", "on", "off"];
+pub const SHELLS: &[&str] = &["bash", "zsh", "fish"];
+
+pub const OPTIONS: &[Opt] = &[
+    Opt { long: "add", short: None, takes: Takes::Folder("FOLDER"), help: "add a folder to the library and read it" },
+    Opt { long: "play", short: None, takes: Takes::Word("WORDS"), help: "play this kind of music without end: a genre, artist, album or song, for example \"hip hop christmas\"" },
+    Opt { long: "swarm", short: None, takes: Takes::Word("WORDS"), help: "start a Song Swarm without end from the song, album or artist the words name, else from the best matching song, for example \"ball and biscuit\"" },
+    Opt { long: "output", short: None, takes: Takes::Word("ID"), help: "play to this output from now on" },
+    Opt { long: "outputs", short: None, takes: Takes::Nothing, help: "list the outputs and leave" },
+    Opt { long: "art", short: None, takes: Takes::Choice("HOW", ART), help: "auto, kitty, iterm, sixel, cells or off" },
+    Opt { long: "screen-reader", short: None, takes: Takes::Choice("HOW", READER), help: "auto, on or off; say on over ssh and on a text console, where no desktop reports one" },
+    Opt { long: "upgrade-library", short: None, takes: Takes::Nothing, help: "upgrade an older Chilpa library (asks first), then end: start chiltuipa again" },
+    Opt { long: "keep-playing", short: None, takes: Takes::Nothing, help: "the music goes on when the window closes, also when its terminal is closed" },
+    Opt { long: "no-mouse", short: None, takes: Takes::Nothing, help: "leave the mouse to the terminal in this run (also :mouse off)" },
+    Opt { long: "probe", short: None, takes: Takes::Nothing, help: "say what the terminal can show and leave" },
+    Opt { long: "log", short: None, takes: Takes::File("FILE"), help: "where Chilpa's messages go" },
+    Opt { long: "man", short: None, takes: Takes::Nothing, help: "print the manual page (roff) and leave" },
+    Opt { long: "completion", short: None, takes: Takes::Choice("SHELL", SHELLS), help: "print the completion for bash, zsh or fish and leave" },
+    Opt { long: "help", short: Some('h'), takes: Takes::Nothing, help: "show this text and leave" },
+    Opt { long: "version", short: None, takes: Takes::Nothing, help: "print the version and the commit it was built from" },
+];
+
+/// What follows the options.
+const WORDS: &str = "FILE-OR-FOLDER...";
+const WORDS_HELP: &str = "play files or folders without adding them (or one https music link); -- before them keeps a name that looks like an option a file";
+const SCREEN_READER: &str = "With a screen reader: chiltuipa turns its screen reader mode on by itself when the desktop reports one.\n\
+    Over ssh or on a text console start it with --screen-reader on (or set CHILTUIPA_SCREEN_READER=on).";
+
+fn metavar(takes: Takes) -> Option<&'static str> {
+    match takes {
+        Takes::Nothing => None,
+        Takes::Word(m) | Takes::Folder(m) | Takes::File(m) | Takes::Choice(m, _) => Some(m),
+    }
+}
+
+/// The text of `--help`.
+pub fn help() -> String {
+    let left = |o: &Opt| match metavar(o.takes) {
+        Some(m) => format!("--{} {m}", o.long),
+        None => format!("--{}", o.long),
+    };
+    let width = OPTIONS.iter().map(|o| left(o).len()).max().unwrap_or(0) + 2;
+    let mut text = format!("Chilpa in a terminal.\n\n{SCREEN_READER}\n\n  {WORDS}  {WORDS_HELP}\n");
+    for o in OPTIONS {
+        text.push_str(&format!("  {:width$}{}\n", left(o), o.help));
+    }
+    text.push_str("\n  player          play without a window\n  player --stop   end the music that plays in the background\n\nWhile music plays in the background, chiltuipa opens a window on it; :detach leaves it playing.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
+    text
+}
+
+/// Roff text: backslash and a leading dot or quote would be read as markup.
+fn roff(s: &str) -> String {
+    let s = s.replace('\\', "\\e").replace('-', "\\-");
+    if s.starts_with('.') || s.starts_with('\'') { format!("\\&{s}") } else { s }
+}
+
+/// The manual page, in plain man macros: headings, paragraphs and tagged
+/// paragraphs only, no tables and no pictures, so a screen reader reads it
+/// in order.
+pub fn man(version: &str) -> String {
+    let mut page = format!(
+        ".TH CHILTUIPA 1 \"\" \"chiltuipa {}\" \"User Commands\"\n\
+         .SH NAME\nchiltuipa \\- Chilpa in a terminal\n\
+         .SH SYNOPSIS\n.B chiltuipa\n[\\fIOPTION\\fR]...\n[\\fIFILE-OR-FOLDER\\fR...]\n\
+         .SH DESCRIPTION\n\
+         .B chiltuipa\nis the terminal interface of the Chilpa music player: library, search, queue and playback in a terminal window. \
+         It is an independent project, not part of Chilpa, and reads Chilpa's own library and settings.\n\
+         .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
+         Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
+         .PP\nThe screen reader mode turns itself on when the desktop reports a screen reader. Over ssh or on a text console start it with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n\
+         .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: a genre first (Hip\\-Hop, hip hop and HipHop are one), then an artist, an album and a song. \
+         Several words together narrow it down: \"hip hop christmas\" is the genre hip hop with christmas in the genre, the album or the title. \
+         One line says what was understood and how much there is, and the words are kept as one of Chilpa's smart playlists (the same words use the same one). \
+         It plays without end and stays on the theme: every song once in a mixed order, then a new order; music added later joins. Chilpa's blacklist counts. \
+         Exactly one song, album or artist starts a Song Swarm from it; several meanings are asked; when nothing fits, the nearest genres are named and nothing starts. \\fB\\-\\-swarm\\fR WORDS always starts a Song Swarm without end, from the one song, album or artist the words name, else from the best matching song (title and artist typed together, in any order, count); nothing fits: nothing starts. \\fB\\-\\-play\\fR and \\fB\\-\\-swarm\\fR together are refused. \
+         A playlist whose name is the words plays alone; playlists whose names hold all the words join the theme, each song once. Fewer than fifteen songs of the words are played once and a Song Swarm from one of them goes on without end, and the line says so. When a genre and words fit separately and no song has both, the words alone play, never the whole genre, and the line says so. Inside the window the same is \\fB:play\\fR WORDS.\n\
+         .SH OPTIONS\n",
+        roff(version)
+    );
+    for o in OPTIONS {
+        let mut tag = format!("\\fB\\-\\-{}\\fR", roff(o.long));
+        if let Some(c) = o.short {
+            tag = format!("\\fB\\-{c}\\fR, {tag}");
+        }
+        if let Some(m) = metavar(o.takes) {
+            tag.push_str(&format!(" \\fI{m}\\fR"));
+        }
+        page.push_str(&format!(".TP\n{tag}\n{}", roff(o.help)));
+        page.push('\n');
+    }
+    page.push_str(
+        ".SH EXIT STATUS\n.TP\n0\nThe window was left normally, or the option only printed something and left.\n\
+         .TP\n1\nChilpa's library could not be used safely, the log could not be written, or the window failed. \
+         The message says what was left unchanged.\n\
+         .TP\n2\nAn unknown option or a missing value, or no terminal to run in.\n\
+         .TP\n3\nNothing in the library fits the words of \\fB\\-\\-play\\fR or \\fB\\-\\-swarm\\fR: nothing was started.\n\
+         .SH FILES\n.TP\n.I $XDG_STATE_HOME/chiltuipa/chiltuipa.log\nWhere Chilpa's messages go (\\fB\\-\\-log\\fR names another file). \
+         The folder is private to the user. Without XDG_STATE_HOME it is under \\fI~/.local/state\\fR.\n\
+         .SH SEE ALSO\nThe user guide in the package documentation, and https://github.com/chiltuipa/chiltuipa\n",
+    );
+    page
+}
+
+/// Completion for one shell, or None for a shell not in `SHELLS`.
+pub fn completion(shell: &str) -> Option<String> {
+    let longs: Vec<String> = OPTIONS.iter().map(|o| format!("--{}", o.long)).chain(std::iter::once("-h".to_string())).collect();
+    Some(match shell {
+        "bash" => {
+            let mut s = String::from("# bash completion for chiltuipa\n_chiltuipa() {\n    local cur=\"${COMP_WORDS[COMP_CWORD]}\" prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n    COMPREPLY=()\n    case \"$prev\" in\n");
+            for o in OPTIONS {
+                match o.takes {
+                    Takes::Folder(_) => s.push_str(&format!("        --{}) mapfile -t COMPREPLY < <(compgen -d -- \"$cur\"); return ;;\n", o.long)),
+                    Takes::File(_) => s.push_str(&format!("        --{}) mapfile -t COMPREPLY < <(compgen -f -- \"$cur\"); return ;;\n", o.long)),
+                    Takes::Choice(_, list) => s.push_str(&format!("        --{}) mapfile -t COMPREPLY < <(compgen -W \"{}\" -- \"$cur\"); return ;;\n", o.long, list.join(" "))),
+                    Takes::Word(_) => s.push_str(&format!("        --{}) return ;;\n", o.long)),
+                    Takes::Nothing => {}
+                }
+            }
+            s.push_str(&format!("    esac\n    if [[ \"$cur\" == -* ]]; then\n        mapfile -t COMPREPLY < <(compgen -W \"{}\" -- \"$cur\")\n    else\n        mapfile -t COMPREPLY < <(compgen -f -- \"$cur\")\n    fi\n}}\ncomplete -o filenames -F _chiltuipa chiltuipa\n", longs.join(" ")));
+            s
+        }
+        "zsh" => {
+            let mut s = String::from("#compdef chiltuipa\n_arguments -s \\\n");
+            for o in OPTIONS {
+                let help = o.help.replace('\'', "'\\''").replace('[', "\\[").replace(']', "\\]");
+                let spec = match o.takes {
+                    Takes::Nothing => String::new(),
+                    Takes::Word(m) => format!(":{m}:"),
+                    Takes::Folder(m) => format!(":{m}:_files -/"),
+                    Takes::File(m) => format!(":{m}:_files"),
+                    Takes::Choice(m, list) => format!(":{m}:({})", list.join(" ")),
+                };
+                match o.short {
+                    Some(c) => s.push_str(&format!("  '(-{c} --{})'{{-{c},--{}}}'[{help}]{spec}' \\\n", o.long, o.long)),
+                    None => s.push_str(&format!("  '--{}[{help}]{spec}' \\\n", o.long)),
+                }
+            }
+            s.push_str("  '*:file:_files'\n");
+            s
+        }
+        "fish" => {
+            let mut s = String::from("# fish completion for chiltuipa\n");
+            for o in OPTIONS {
+                let mut line = format!("complete -c chiltuipa -l {}", o.long);
+                if let Some(c) = o.short {
+                    line.push_str(&format!(" -s {c}"));
+                }
+                match o.takes {
+                    Takes::Nothing => {}
+                    Takes::Word(_) => line.push_str(" -r -f"),
+                    Takes::Folder(_) => line.push_str(" -r -a '(__fish_complete_directories)'"),
+                    Takes::File(_) => line.push_str(" -r -F"),
+                    Takes::Choice(_, list) => line.push_str(&format!(" -r -f -a '{}'", list.join(" "))),
+                }
+                line.push_str(&format!(" -d '{}'\n", o.help.replace('\'', "\\'")));
+                s.push_str(&line);
+            }
+            s
+        }
+        _ => return None,
+    })
+}

@@ -1,0 +1,25 @@
+pkgbase = chiltuipa-bin
+	pkgdesc = Terminal interface for the Chilpa music player
+	pkgver = 0.4.0
+	pkgrel = 1
+	url = https://github.com/chiltuipa/chiltuipa
+	arch = x86_64
+	license = MIT
+	depends = alsa-lib
+	depends = dbus
+	depends = glibc
+	depends = hicolor-icon-theme
+	depends = libgcc
+	depends = libpipewire
+	depends = libpulse
+	depends = openssl-3
+	depends = sqlite
+	optdepends = bubblewrap: sandbox for Chilpa plugins
+	provides = chiltuipa
+	conflicts = chiltuipa
+	options = !strip
+	options = !debug
+	source = chiltuipa-0.4.0-x86_64-linux.tar.gz::https://github.com/chiltuipa/chiltuipa/releases/download/v0.4.0/chiltuipa-0.4.0-x86_64-linux.tar.gz
+	sha256sums = SKIP
+
+pkgname = chiltuipa-bin

@@ -1,0 +1,16 @@
+{
+  "change": {
+    "kind": "sound",
+    "locked": "The device has its own volume knob",
+    "muted": true,
+    "output": "Built-in",
+    "processing": "Unchanged",
+    "route": "ALSA (plughw) · direct",
+    "source": "FLAC 24/96",
+    "status": "unchanged",
+    "summary": "Unchanged samples",
+    "trouble": ""
+  },
+  "seq": 11,
+  "type": "change"
+}

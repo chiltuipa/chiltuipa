@@ -24,7 +24,7 @@ fi
 [[ ${#targets[@]} -gt 0 ]] || { echo "::error::no fuzz targets"; exit 1; }
 # the prebuilt cargo-fuzz is a musl build and would default to the musl target, which has no sanitizers
 TARGET=--target=x86_64-unknown-linux-gnu
-cargo fuzz build -O "$TARGET"
+cargo fuzz build -O -a "$TARGET"
 status=0
 for t in "${targets[@]}"; do
     echo "::group::$t, $seconds s"
@@ -35,7 +35,7 @@ for t in "${targets[@]}"; do
     # The window's command line starts a facade with threads of its own: no leak check there.
     extra=()
     [[ $t == command_line ]] && extra+=(-detect_leaks=0)
-    if cargo fuzz run -O "$TARGET" "$t" "$work" -- -max_total_time="$seconds" -timeout=30 -rss_limit_mb=4096 -print_final_stats=1 "${extra[@]}"; then
+    if cargo fuzz run -O -a "$TARGET" "$t" "$work" -- -max_total_time="$seconds" -timeout=30 -rss_limit_mb=4096 -print_final_stats=1 "${extra[@]}"; then
         echo "$t: no failures in $seconds s"
     else
         echo "::error::fuzz target $t failed (input in fuzz/artifacts/$t/)"
