@@ -45,7 +45,7 @@ Other systems have a package made for them on the [release page](https://github.
 | RHEL, AlmaLinux, Rocky 10 and 9 | `.rpm` (the `rhel9` one for 9), `sudo dnf install ./FILE` |
 | openSUSE Leap, Tumbleweed | `.rpm`, `sudo zypper install --allow-unsigned-rpm ./FILE` |
 | Arch Linux, Manjaro | `.pkg.tar.zst`, `sudo pacman -U ./FILE` |
-| macOS 15 or newer (Apple silicon) | `macos-arm64.tar.gz`, signed and notarised by Apple |
+| macOS 15 or newer (Apple silicon) | `brew install chiltuipa/tap/chiltuipa`, or `macos-arm64.tar.gz`; signed and notarised by Apple |
 | Windows 11 | `windows-x86_64.zip`, unpack and run `chiltuipa.exe` in Windows Terminal |
 
 If no Linux package fits there are an AppImage, a Flatpak file and a plain archive (x86_64). The exact file names, the details of each and the Flatpak permissions are in [docs/install.md](docs/install.md).

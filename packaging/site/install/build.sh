@@ -115,7 +115,9 @@ native pacman '^chiltuipa-bin-.*-x86_64\.pkg\.tar\.zst$' 'sudo pacman -U ./%s'
 endblock
 
 block macos "macOS"
-printf '<p>macOS 15 or newer on Apple silicon. Signed and notarised by Apple. In Terminal:</p>\n'
+printf '<p>macOS 15 or newer on Apple silicon. Signed and notarised by Apple. With <a href="https://brew.sh">Homebrew</a>, in Terminal:</p>\n'
+printf 'brew install chiltuipa/tap/chiltuipa\n' | code
+printf '<p>Without Homebrew:</p>\n'
 if asset macos '^chiltuipa-.*-macos-arm64\.tar\.gz$'; then
     { printf 'curl -fLO %s\necho "%s  %s" | shasum -a 256 -c -\ntar -xzf %s\nsudo mkdir -p /usr/local/bin\nsudo install -m 755 chiltuipa/chiltuipa /usr/local/bin/chiltuipa\n' "$a_url" "$a_sha" "$a_name" "$a_name"; } | code; fileinfo
 else gone "macOS"; fi
@@ -161,7 +163,7 @@ cat <<HTML
 <li>Fedora: <code>sudo dnf update</code>; remove with <code>sudo dnf remove chiltuipa</code>.</li>
 <li>Debian, Ubuntu, Mint: install the newer file with <code>sudo apt install ./FILE</code>; remove with <code>sudo apt purge chiltuipa</code>.</li>
 <li>AppImage: run AppImageUpdate on the file, or download the new one; remove by deleting the file.</li>
-<li>macOS: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>
+<li>macOS with Homebrew: <code>brew upgrade chiltuipa</code>; remove with <code>brew uninstall chiltuipa</code>. Without Homebrew: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>
 <li>Windows: unpack the newer file over the old folder; remove by deleting the folder.</li>
 <li>Flatpak: install the newer file the same way; remove with <code>flatpak uninstall io.github.chiltuipa.Chiltuipa</code>.</li>
 <li>Your library and settings are kept. The guide says how to <a href="https://github.com/$REPO/blob/main/docs/guide.md#remove-everything">remove everything</a>.</li>
