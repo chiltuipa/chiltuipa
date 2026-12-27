@@ -37,7 +37,7 @@ pub struct Drawn {
 impl App {
     /// The view the home page is in now: lines in the screen reader mode.
     pub fn home_view(&self) -> View {
-        if self.reader.on { View::Lines } else { self.config.home_view }
+        if self.reader.on || self.home_begin() { View::Lines } else { self.config.home_view }
     }
 
     /// Whether shelves are on screen and take the keys.

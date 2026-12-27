@@ -52,13 +52,19 @@ If no Linux package fits there are an AppImage, a Flatpak file and a plain archi
 
 **Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.4.2 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
 
+After the install line, four ways begin when there is no music yet. Chilpa does not have to be installed.
+
+1. Add a folder: `chiltuipa --add ~/Music` once (Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`), then `chiltuipa`. On the first page, `a` opens the folders.
+2. Connect a music server: on the first page, `s` (or `:servers`).
+3. Add a service or another plugin: on the first page, `p` (or `:plugins`).
+4. Play a radio: on the first page, `r` (or `:radio`).
+
 ## First steps
 
-1. `chiltuipa --add ~/Music` once (Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`), then `chiltuipa`.
-2. `/` and a word to search; `Enter` opens a result, and on a track it plays.
-3. `j` and `k` move, `h` or `Esc` goes back, `Space` pauses.
-4. `o` opens the menu with everything you can do with the row under the cursor; `R` makes a Song Swarm; `?` shows all keys; `:` is the command line.
-5. `:q` quits (or `Ctrl+Q`); `:detach` leaves the music playing.
+1. `/` and a word to search; `Enter` opens a result, and on a track it plays.
+2. `j` and `k` move, `h` or `Esc` goes back, `Space` pauses.
+3. `o` opens the menu with everything you can do with the row under the cursor; `R` makes a Song Swarm; `?` shows all keys; `:` is the command line.
+4. `:q` quits (or `Ctrl+Q`); `:detach` leaves the music playing.
 
 All keys, the mouse and the options are in the [guide](docs/guide.md#the-keys-all-of-them).
 

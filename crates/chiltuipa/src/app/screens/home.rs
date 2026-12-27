@@ -78,8 +78,20 @@ fn same(a: &Item, b: &Item) -> bool {
     match (a, b) {
         (Item::Album(a), Item::Album(b)) | (Item::Found { album: a, .. }, Item::Found { album: b, .. }) => a.id == b.id,
         (Item::Track { row: a, .. }, Item::Track { row: b, .. }) => a.id == b.id,
+        (Item::Begin { key: a, .. }, Item::Begin { key: b, .. }) => a == b,
         _ => false,
     }
+}
+
+/// The four ways of a first start, each with its key. Literals, so the words stay as they are drawn.
+fn begin_rows() -> Vec<Item> {
+    vec![
+        Item::Heading("No music yet. Choose a way to begin.".into()),
+        Item::Begin { key: 'a', label: "Add a folder of music".into() },
+        Item::Begin { key: 's', label: "Connect a music server".into() },
+        Item::Begin { key: 'p', label: "Add a service or another plugin".into() },
+        Item::Begin { key: 'r', label: "Play a radio".into() },
+    ]
 }
 
 impl App {
@@ -174,6 +186,44 @@ impl App {
         self.home.sections.is_empty() && !self.config.home_discover
     }
 
+    /// True when the library holds no record, so the home page offers the four ways to begin.
+    pub fn library_empty(&mut self) -> bool {
+        self.api.albums_sorted(chilpa_api::AlbumSort::Title, 1, 0).is_empty()
+    }
+
+    /// True when the home page is showing the four ways of a first start.
+    pub fn home_begin(&self) -> bool {
+        self.tabs.current().screen == Screen::Home && self.queue.is_none() && !self.page_over()
+            && matches!(self.pages.get(&self.tabs.visit()).map(|page| &page.rows), Some(Rows::Mixed(items)) if items.iter().any(|item| matches!(item, Item::Begin { .. })))
+    }
+
+    /// A letter of the four ways, only while they are on the home page.
+    pub(in crate::app) fn begin_key(&mut self, event: &crossterm::event::KeyEvent) -> bool {
+        if !self.home_begin() || !event.modifiers.is_empty() {
+            return false;
+        }
+        let crossterm::event::KeyCode::Char(key) = event.code else { return false };
+        if !matches!(key, 'a' | 's' | 'p' | 'r') {
+            return false;
+        }
+        self.begin_go(key);
+        true
+    }
+
+    /// Opens the page of one way. Plugin and radio run only when this window has their command.
+    pub(in crate::app) fn begin_go(&mut self, key: char) {
+        let (word, missing) = match key {
+            'a' => ("folders", ""),
+            's' => ("servers", ""),
+            'p' => ("plugins", "Plugins are not in this build yet."),
+            'r' => ("radio", "Radio is not in this build yet."),
+            _ => return,
+        };
+        if !self.open_way(word) && !missing.is_empty() {
+            self.notice = missing.into();
+        }
+    }
+
     /// The lists of the week, asked of Chilpa on its query thread; the answer is a shelf with a tick.
     fn weekly_ask(&mut self, round: u64, at: usize) {
         if self.worker.is_none() {
@@ -212,6 +262,14 @@ impl App {
 
     /// The page's rows from the shelves as they are now.
     fn build_home(&mut self, visit: u64) {
+        // An empty library is the first start: four ways, unless a scan is reading music in.
+        if self.library_empty() {
+            let rows = if self.api.scan_status().running { Vec::new() } else { begin_rows() };
+            if let Some(page) = self.pages.get_mut(&visit) {
+                keep_cursor(page, rows);
+            }
+            return;
+        }
         // Until the first answer the page says it is reading, as every page does.
         if !self.home.shelves.is_empty() && self.home.held.is_empty() && self.home.shelves.iter().all(Option::is_none) {
             return;

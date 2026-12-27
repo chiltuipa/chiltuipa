@@ -228,6 +228,18 @@ impl App {
         if let Some(ran) = ran.filter(|_| self.notice.is_empty()) { self.notice = ran; }
     }
 
+    /// Runs a command of this window if it has one. False when the word is not ours.
+    pub(super) fn open_way(&mut self, word: &str) -> bool {
+        match self.own_command(word) {
+            Some(Ok(())) => true,
+            Some(Err(why)) => {
+                self.notice = why;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// What this window answers to itself, before the line goes to Chilpa.
     fn own_command(&mut self, typed: &str) -> Option<Result<(), String>> {
         let (word, rest) = typed.split_once(char::is_whitespace).map_or((typed, ""), |(word, rest)| (word, rest.trim()));

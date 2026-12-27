@@ -2,6 +2,8 @@
 
 One line to copy for each system. The names are those of release 0.4.2; the newest is always on the [install page](https://chiltuipa.com/install/) (its checksums come from the release, and so do the file names). The Linux files are x86_64, the macOS file is for Apple silicon; all are on the [releases page](https://github.com/chiltuipa/chiltuipa/releases/latest) with `SHA256SUMS`. The right column says what was tested; "not tested" means exactly that.
 
+After installing, four ways begin when there is no music yet: add a folder (`chiltuipa --add ~/Music`, then `chiltuipa`, or `a` on the first page), connect a music server (`s` or `:servers`), add a service or another plugin (`p` or `:plugins`), play a radio (`r` or `:radio`). Chilpa does not have to be installed.
+
 The commands that start with `curl` below download a file and need nothing else; check it with `sha256sum -c SHA256SUMS` in the same folder (after downloading `SHA256SUMS` too). Nothing here pipes a download into a shell.
 
 | System | What to run | Tested |
@@ -26,7 +28,7 @@ The libraries inside the AppImage (SQLite, OpenSSL 3 as a fallback, a PipeWire c
 
 Updating the plain archive over an older one is harmless: the folder inside carries the version, so the old folder is not touched; delete it when you no longer need it. Updating the deb from 0.3.0 to a newer version is proved in packaging/proof/upgrade.sh (see the pull request); the newer deb needs SQLite 3.38 and PipeWire 0.3.50, which Debian 12 and newer have.
 
-After installing: `chiltuipa --add ~/Music` once, then `chiltuipa`. The [guide](guide.md) has the rest. To update, use your system's tool (Fedora: `sudo dnf update`), install the newer file the same way, or run AppImageUpdate on the AppImage. To remove: `sudo dnf remove chiltuipa`, `sudo apt purge chiltuipa`, `flatpak uninstall io.github.chiltuipa.Chiltuipa`, delete the AppImage, `sudo rm /usr/local/bin/chiltuipa` on macOS, or delete the folder on Windows; your library stays, see [Remove everything](guide.md#remove-everything).
+The [guide](guide.md) has the rest. To update, use your system's tool (Fedora: `sudo dnf update`), install the newer file the same way, or run AppImageUpdate on the AppImage. To remove: `sudo dnf remove chiltuipa`, `sudo apt purge chiltuipa`, `flatpak uninstall io.github.chiltuipa.Chiltuipa`, delete the AppImage, `sudo rm /usr/local/bin/chiltuipa` on macOS, or delete the folder on Windows; your library stays, see [Remove everything](guide.md#remove-everything).
 
 How the deb, the archive and the AppImage are built, and the lowest system each needs, is in [releasing](releasing.md#the-oldest-system).
 

@@ -29,6 +29,7 @@ Planned for 0.4.3. What Chilpa already has or is building we use through its own
 - [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310))
 - [ ] Song Swarm reads the similar artists a desktop Chilpa has kept ([#321](https://github.com/chiltuipa/chiltuipa/issues/321))
 - [ ] The line about the chosen record covers nothing on the home page ([#301](https://github.com/chiltuipa/chiltuipa/issues/301))
+- [ ] First start without any music: four ways to begin in place of an empty page ([#341](https://github.com/chiltuipa/chiltuipa/issues/341))
 
 And soon:
 

@@ -344,7 +344,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
             Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
         rows if rows.is_empty() && screen == Screen::Home && !all_off =>
-            Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
+            Some("No music yet. Choose a way to begin.".to_string()),
         rows if rows.is_empty() && screen == Screen::PlaylistManager => Some(no_playlists.clone()),
         rows if rows.is_empty() => Some("Nothing here".to_string()),
         _ => None,
@@ -454,6 +454,9 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             Item::Edition { label, detail, .. } => {
                 left = label;
                 right = detail;
+            }
+            Item::Begin { key, label } => {
+                left = format!("{key}  {label}");
             }
             Item::Source { title, detail, playable, .. } => {
                 sourced = true;
@@ -779,7 +782,7 @@ fn origin_of(app: &mut App, item: &Item) -> Option<Origin> {
     match item {
         Item::Source { source, id, icon, .. } | Item::Hit { source, id, icon, .. } => (!source.is_empty()).then(|| app.server_origin(Origin::Named { name: source.clone(), id: id.clone(), icon: icon.clone() })),
         Item::Playlist { from: Some((name, id)), .. } => Some(app.server_origin(Origin::Named { name: name.clone(), id: id.clone(), icon: String::new() })),
-        Item::Heading(_) | Item::More { .. } | Item::Silent(_) | Item::Edition { .. } => None,
+        Item::Heading(_) | Item::More { .. } | Item::Silent(_) | Item::Edition { .. } | Item::Begin { .. } => None,
         Item::Album(album) => Some(app.album_from(album.id)),
         Item::Track { row, .. } => Some(app.album_from(row.album_id)),
         _ => Some(Origin::Library),
