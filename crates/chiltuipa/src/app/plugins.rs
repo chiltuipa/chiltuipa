@@ -37,7 +37,7 @@ impl CatalogMerge {
     }
 
     pub(super) fn merging(&self) -> bool {
-        self.waiting.is_some()
+        self.waiting.is_some() || !self.held.is_empty()
     }
 
     fn ask(&mut self, query: String) {
@@ -139,7 +139,13 @@ impl App {
         let Some(mut page) = self.plugins.take() else {
             return;
         };
+        let waited = page.waiting();
         let request = page.input(input);
+        if waited && !page.waiting() {
+            // Cancelled before it was sent: it is not sent later either.
+            self.plugins_catalog.held.retain(|request| !one_at_a_time(request));
+            page.set_held(false);
+        }
         let close = matches!(request, Request::Close);
         self.plugins_handle(&mut page, request);
         if self.plugins.is_none() && !close {
@@ -179,7 +185,11 @@ impl App {
     }
 
     fn plugins_handle(&mut self, page: &mut Model, request: Request) {
-        if self.plugins_catalog.waiting.is_some() && holds_for_catalog(&request) {
+        // Chilpa drops a command that comes while another one runs, so what must not get lost waits for its turn.
+        if (self.plugins_catalog.waiting.is_some() && holds_for_catalog(&request)) || (page.busy() && one_at_a_time(&request)) {
+            if one_at_a_time(&request) {
+                page.set_held(true);
+            }
             self.plugins_catalog.held.push(request);
             return;
         }
@@ -505,7 +515,7 @@ impl App {
                 }
             }
         }
-        if self.plugins_catalog.waiting.is_none() {
+        if self.plugins_catalog.waiting.is_none() && !self.plugins.as_ref().is_some_and(Model::busy) {
             self.flush_held_plugin_requests();
         }
         waited || snapshot_changed
@@ -581,6 +591,7 @@ impl App {
         let Some(mut page) = self.plugins.take() else {
             return;
         };
+        page.set_held(false);
         for request in held {
             let close = matches!(request, Request::Close);
             self.plugins_handle(&mut page, request);
@@ -590,6 +601,19 @@ impl App {
         }
         self.plugins = Some(page);
     }
+}
+
+/// What a question or an install hangs on: lost, the page would wait for an answer that never comes.
+fn one_at_a_time(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::Review(_)
+            | Request::Prepare { .. }
+            | Request::Enable { .. }
+            | Request::InstallNative { .. }
+            | Request::InstallCompatible { .. }
+            | Request::InstallLocal { .. }
+    )
 }
 
 fn holds_for_catalog(request: &Request) -> bool {

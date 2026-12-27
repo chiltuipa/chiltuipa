@@ -339,6 +339,8 @@ pub struct Model {
     step: Step,
     expect: Option<Expect>,
     answered_approval: Option<String>,
+    /// What the page asked for last still waits to be sent to Chilpa.
+    held: bool,
     form: Option<FormState>,
     ssh: bool,
     /// What the last step or the facade said; shown under the list.
@@ -382,6 +384,7 @@ impl Model {
             step: Step::List,
             expect: None,
             answered_approval: None,
+            held: false,
             form: None,
             ssh: false,
             notice: String::new(),
@@ -451,6 +454,22 @@ impl Model {
     /// True while the page is waiting for Chilpa to finish an install.
     pub fn installing(&self) -> bool {
         matches!(self.step, Step::Installing(..))
+    }
+
+    /// True while the page waits for a review, an inspection or an install it asked for.
+    pub fn waiting(&self) -> bool {
+        matches!(self.step, Step::Reviewing(..) | Step::Installing(..))
+    }
+
+    /// Whether what the page asked for still waits to be sent. Until it is sent, no answer can come and none is
+    /// missed; the time Chilpa has for its answer starts when it is.
+    pub fn set_held(&mut self, held: bool) {
+        if self.held && !held {
+            if let Step::Reviewing(_, _, since) | Step::Installing(_, since) = &mut self.step {
+                *since = Instant::now();
+            }
+        }
+        self.held = held;
     }
 
     /// Enter Installing after a local ZIP path became a `file://` URL.
@@ -850,7 +869,7 @@ impl Model {
                 }
             }
         } else if let Step::Installing(..) = self.step {
-            if failed || (!self.snapshot.busy && self.snapshot.approval.is_none()) {
+            if failed || (!self.held && !self.snapshot.busy && self.snapshot.approval.is_none()) {
                 self.step = Step::List;
             }
         }
@@ -897,14 +916,17 @@ impl Model {
 
     /// Time passes: a review the facade does not prepare in time is given up. True when something drawn changed.
     pub fn tick(&mut self) -> bool {
+        // While the request waits or Chilpa is at work the step stays: the question that follows must find it.
+        if self.held || self.snapshot.busy {
+            return false;
+        }
         match &self.step {
             Step::Reviewing(_, _, since) if since.elapsed() > REVIEW_WAIT => {
                 self.step = Step::List;
                 self.notice = chilpa_i18n::t("Chilpa did not answer. The plugin stays off.");
                 true
             }
-            // While Chilpa is still at work the install goes on: its question about permissions must find this step.
-            Step::Installing(_, since) if !self.snapshot.busy && since.elapsed() > Duration::from_secs(30) => {
+            Step::Installing(_, since) if since.elapsed() > Duration::from_secs(30) => {
                 self.step = Step::List;
                 self.notice = chilpa_i18n::t("Chilpa did not answer.");
                 true

@@ -16,6 +16,8 @@ ignore = [
     { id = "RUSTSEC-2024-0436", reason = "paste: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0194", reason = "quick-xml: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml: waits for a newer chilpa-api" },
+    # zip, all entries: Chilpa reads zip files in two more places (bundle_updates.rs, beets_runtime/packages.rs). The second does
+    # call ZipArchive::extract, on a download whose SHA-256 is pinned and after refusing links.
     { id = "RUSTSEC-2026-0367", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links, copies no SUID/SGID bits, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0368", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0369", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },

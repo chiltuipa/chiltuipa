@@ -245,6 +245,35 @@ fn a_first_install_that_takes_longer_than_30_seconds_still_asks_for_its_permissi
 }
 
 #[test]
+fn an_inspection_that_takes_longer_than_10_seconds_still_opens_its_question() {
+    let mut p = page();
+    let long_ago = Instant::now() - Duration::from_secs(11);
+    p.step = Step::Reviewing("offer".into(), Some("repo1".into()), long_ago);
+    p.update(with_proposal(None, true));
+    assert!(!p.tick(), "Chilpa is still at work");
+    let ready = proposal("repo1", "new", "new.test");
+    p.step = Step::Reviewing(ready.catalog_id.clone(), Some("repo1".into()), long_ago);
+    p.update(with_proposal(Some(ready), false));
+    assert!(p.asking());
+}
+
+#[test]
+fn what_waits_to_be_sent_is_not_given_up_and_its_time_starts_when_it_is_sent() {
+    let long_ago = Instant::now() - Duration::from_secs(60);
+    for step in [Step::Installing("c.three".into(), long_ago), Step::Reviewing("c.three".into(), None, long_ago)] {
+        let mut p = page();
+        p.step = step;
+        p.set_held(true);
+        p.update(read(DOC).unwrap());
+        assert!(!p.tick() && p.waiting(), "nothing was sent yet");
+        p.set_held(false);
+        assert!(!p.tick() && p.waiting(), "sent a moment ago");
+        p.update(review_of("c.three", vec!["use the network".into()]));
+        assert!(p.asking());
+    }
+}
+
+#[test]
 fn a_plugin_that_fails_to_turn_on_shows_the_error_and_no_success() {
     let mut p = page();
     ask_to_enable(&mut p, vec![]);

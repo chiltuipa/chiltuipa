@@ -277,7 +277,13 @@ fn install_from_custom_catalog_verifies_checksum_and_shows_permissions() {
     press(&mut app, KeyCode::Char('/'));
     type_in(&mut app, "Catalog Plugin");
     press(&mut app, KeyCode::Enter);
+    // At once, while the catalog is still put together: Esc withdraws it, and it is not installed later.
+    press(&mut app, KeyCode::Char('i'));
+    assert!(app.plugins.as_ref().unwrap().installing());
+    press(&mut app, KeyCode::Esc);
     settle(&mut app, 100, 30);
+    // The server hands the package out once only: an install that went on after Esc would fail the one below.
+    assert!(!app.plugins.as_ref().unwrap().waiting() && !app.plugins.as_ref().unwrap().allowing());
     assert!(
         app.plugins
             .as_ref()
@@ -287,6 +293,9 @@ fn install_from_custom_catalog_verifies_checksum_and_shows_permissions() {
             .any(|c| c.id == "com.example.cat"),
         "catalog plugin disappeared after search"
     );
+    // Again at once, and now it stays: the question about its permissions must open.
+    press(&mut app, KeyCode::Char('/'));
+    press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Char('i'));
     wait(&mut app, "permission review opened after install", |a| {
         a.plugins.as_ref().is_some_and(|p| p.allowing())
