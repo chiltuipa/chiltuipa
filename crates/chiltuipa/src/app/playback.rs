@@ -510,6 +510,21 @@ impl App {
         self.api.queue_paths().len()
     }
 
+    /// The place of the song that plays among the songs of its queue, from 1, and how many they are: as the queue
+    /// page lists them, in the order they play and without the rows taken out. The facade's own numbers count those
+    /// too, because its player never moves a position. (0, 0) for an empty queue.
+    pub fn queue_place(&self) -> (usize, usize) {
+        if self.is_remote() {
+            // A player's queue holds no row that was taken out.
+            return if self.now.count == 0 { (0, 0) } else { (self.now.index + 1, self.now.count) };
+        }
+        let places = self.api.queue_paths().len();
+        let songs = places - self.api.queue_removed().iter().take(places).filter(|gone| **gone).count();
+        // From the song that plays on, itself with them.
+        let ahead = self.api.queue_order().len();
+        ((songs + 1).saturating_sub(ahead).min(songs), songs)
+    }
+
     /// Whether the next song may be any of the queue.
     pub(super) fn shuffling(&self) -> bool {
         if self.is_remote() { self.shuffle } else { self.api.shuffle() }

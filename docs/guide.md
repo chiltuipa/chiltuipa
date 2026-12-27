@@ -352,7 +352,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |
-| `:queue save Mine`, `:queue clear` | save or clear the queue |
+| `:queue save Mine`, `:queue clear` | save the queue as a playlist; empty the queue, which also stops the song that plays, as "Clear queue" does in Chilpa (to keep the song, take single rows out with `d` on the queue page) |
 | `:go album`, `:go artist` | go to the playing track's album or artist |
 | `:like` | like the track |
 | `:loop a`, `:loop b`, `:loop off` | mark the start and the end (at least two seconds later) of a part to repeat, and let it go; another track ends the loop too |

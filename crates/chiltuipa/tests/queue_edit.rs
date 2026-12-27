@@ -195,3 +195,80 @@ fn edits_work_while_paused() {
     key(&mut app, KeyCode::Up, KeyModifiers::ALT);
     assert_eq!(titles(&mut app), ["Dew", "Lark", "Gate"]);
 }
+
+/// The counter beside the volume ("2/3") is the place on the page: a row taken out no longer counts, and one that
+/// came back by an undo counts once, where it stands.
+#[test]
+fn the_counter_follows_the_edits_of_the_queue() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    let shows = |app: &mut App, counter: &str| {
+        let screen = settle(app, 100, 30);
+        assert!(screen.contains(&format!("· {counter}")), "{counter} is not on\n{screen}");
+    };
+    shows(&mut app, "1/3");
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    for _ in 0..2 {
+        key(&mut app, KeyCode::Char('d'), KeyModifiers::NONE);
+        assert_eq!(titles(&mut app), ["Dew", "Lark"]);
+        shows(&mut app, "1/2");
+        key(&mut app, KeyCode::Char('u'), KeyModifiers::NONE);
+        assert_eq!(titles(&mut app), ["Dew", "Gate", "Lark"]);
+        shows(&mut app, "1/3");
+    }
+    // The facade keeps the row that came back at the end of its own list; it is the second song all the same.
+    key(&mut app, KeyCode::Right, KeyModifiers::CONTROL);
+    wait(&mut app, "the row that came back plays", |a| a.now.title == "Gate");
+    shows(&mut app, "2/3");
+}
+
+/// `:queue clear` empties the queue and stops the song, as Chilpa's own "Clear queue" does; the page then speaks of
+/// the queue and not of a library without music.
+#[test]
+fn a_cleared_queue_stops_and_the_page_says_that_the_queue_is_empty() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    for c in ":queue clear".chars() {
+        key(&mut app, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    let screen = settle(&mut app, 100, 30);
+    assert!(app.queue.is_some(), "the queue page stays open\n{screen}");
+    assert!(screen.contains("The queue is empty. Press a on a song or a record to add it."), "{screen}");
+    assert!(!screen.contains("No music yet"), "{screen}");
+    assert!(!app.now.playing, "{:?}", app.now);
+    assert_eq!(app.queue_place(), (0, 0));
+}
+
+/// Enter on a queued song of a music server that is away gives the same notice as on a record's page (#160), and
+/// Chilpa is not asked to play it.
+#[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
+fn enter_on_a_queued_song_of_a_server_that_is_away_says_so() {
+    fn library(at: &std::path::Path) -> Option<std::path::PathBuf> {
+        std::fs::read_dir(at).ok()?.flatten().map(|e| e.path()).find_map(|path| {
+            if path.is_dir() { library(&path) } else { path.file_name().is_some_and(|n| n == "library.db").then_some(path) }
+        })
+    }
+    let turn = turn();
+    // Nothing listens on port 9 here.
+    let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', '3f9c2a7be41d8056', 'Home', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0);";
+    let out = std::process::Command::new("sqlite3").arg(library(&turn.join("data")).expect("library.db")).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
+    let mut app = app(false, false);
+    assert_eq!(app.api.servers().len(), 1, "the server is in the library");
+    let id = app.api.listen_selected();
+    app.api.listen_add(id, &["remote:subsonic/3f9c2a7be41d8056/77".to_string()]);
+    key(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
+    settle(&mut app, 100, 30);
+    assert_eq!(titles(&mut app).len(), 1);
+    assert!(!app.queue_cursor_title().is_empty(), "the cursor is on the song");
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(notice(&app), "Checking Home…");
+    wait(&mut app, "the answer about the server", |a| !a.notice.starts_with("Checking"));
+    assert_eq!(notice(&app), chiltuipa::reach::down_notice("Home"));
+    assert_eq!(titles(&mut app).len(), 1, "the queue is as it was");
+}
