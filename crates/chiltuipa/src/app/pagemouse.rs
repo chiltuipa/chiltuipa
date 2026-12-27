@@ -40,8 +40,10 @@ impl App {
         if self.servers_page.is_some() {
             self.close_servers();
         }
+        if self.plugins.is_some() {
+            self.close_plugins();
+        }
         self.settings = None;
-        self.plugins = None;
         self.folders = None;
         self.blocklist = None;
         self.radio_page = None;
@@ -60,6 +62,7 @@ impl App {
         let sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
         let reads = self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
             || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+            || self.plugins.as_ref().is_some_and(|p| p.typing())
             || self.folders.as_ref().is_some_and(|p| p.asking())
             || self.blocklist.as_ref().is_some_and(|p| p.typing || p.asking())
             || self.radio_page.as_ref().is_some_and(|p| p.typing() || p.asking());
@@ -94,6 +97,7 @@ impl App {
             || self.radio_page.as_ref().is_some_and(|p| p.typing())
             || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
             || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+            || self.plugins.as_ref().is_some_and(|p| p.typing() || p.in_settings())
     }
 
     /// Whether any yes/no question is open: a setting, a plugin, a server, a folder, or the delete of a playlist.
@@ -156,7 +160,27 @@ impl App {
             (lines.iter().map(|l| matches!(l, chilpa_outputs::Line::Row { .. })).collect(), at)
         } else if let Some(page) = &mut self.plugins {
             let (lines, at) = page.lines(room);
-            (lines.iter().map(|l| matches!(l, chilpa_plugins::Line::Row { .. })).collect(), at)
+            (
+                lines
+                    .iter()
+                    .map(|l| {
+                        matches!(
+                            l,
+                            chilpa_plugins::Line::Row { .. }
+                                | chilpa_plugins::Line::Form(
+                                    chilpa_plugins::form::FormLine::Text { .. }
+                                        | chilpa_plugins::form::FormLine::Secret { .. }
+                                        | chilpa_plugins::form::FormLine::Toggle { .. }
+                                        | chilpa_plugins::form::FormLine::Select { .. }
+                                        | chilpa_plugins::form::FormLine::Copy { .. }
+                                        | chilpa_plugins::form::FormLine::Link { .. }
+                                        | chilpa_plugins::form::FormLine::Button { .. }
+                                )
+                        )
+                    })
+                    .collect(),
+                at,
+            )
         } else if let Some(page) = &self.folders {
             (page.lines.iter().skip(page.top).take(room).map(|_| true).collect(), page.cursor.checked_sub(page.top))
         } else if let Some(page) = &self.blocklist {
@@ -217,6 +241,7 @@ impl App {
         if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
             || self.servers_page.as_ref().is_some_and(|p| p.selected().is_none())
             || self.radio_page.as_ref().is_some_and(|p| p.typing() || p.asking())
+            || self.plugins.as_ref().is_some_and(|p| p.typing())
         {
             return;
         }

@@ -13,3 +13,4 @@ chilpa-plugins = { path = "../chilpa-plugins", version = "0.1.0" }
 ratatui = { version = "0.30.1", default-features = false, features = ["crossterm"] }
 crossterm = "0.29"
 chilpa-i18n.workspace = true
+unicode-width = "0.2"

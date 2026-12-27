@@ -122,6 +122,8 @@ impl App {
         } else if self.page_over() {
             if self.radio_page.is_some() {
                 self.radio_paste(text);
+            } else if self.plugins.is_some() {
+                self.plugins_paste(text);
             } else {
                 self.servers_paste(text);
             }

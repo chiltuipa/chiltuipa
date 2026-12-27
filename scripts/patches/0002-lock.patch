@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index afad745b0..e85185fea 100644
+index afad745b0..d395fbf27 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -102,17 +102,32 @@ version = "1.0.104"
@@ -299,7 +299,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "chilpa-plugin"
  version = "0.1.6"
-@@ -998,6 +1146,15 @@ dependencies = [
+@@ -998,6 +1146,16 @@ dependencies = [
   "tempfile",
  ]
  
@@ -310,12 +310,13 @@ index afad745b0..e85185fea 100644
 + "chilpa-i18n",
 + "serde_json",
 + "unicode-width 0.2.2",
++ "zeroize",
 +]
 +
  [[package]]
  name = "chilpa-portraits"
  version = "0.1.6"
-@@ -1518,6 +1675,40 @@ dependencies = [
+@@ -1518,6 +1676,40 @@ dependencies = [
   "cxx-qt-lib",
  ]
  
@@ -356,7 +357,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "chilpa-repertoire"
  version = "0.1.6"
-@@ -1561,6 +1752,15 @@ dependencies = [
+@@ -1561,6 +1753,15 @@ dependencies = [
   "zbus 5.19.0",
  ]
  
@@ -372,7 +373,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "chilpa-servers"
  version = "0.1.6"
-@@ -1574,6 +1774,18 @@ dependencies = [
+@@ -1574,6 +1775,18 @@ dependencies = [
   "serde_json",
  ]
  
@@ -391,7 +392,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "chilpa-smart-lists"
  version = "0.1.6"
-@@ -1633,6 +1845,72 @@ dependencies = [
+@@ -1633,6 +1846,73 @@ dependencies = [
   "serde_json",
  ]
  
@@ -428,6 +429,7 @@ index afad745b0..e85185fea 100644
 + "chilpa-plugins",
 + "crossterm",
 + "ratatui",
++ "unicode-width 0.2.2",
 +]
 +
 +[[package]]
@@ -464,7 +466,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "chilpa-upnp-locate"
  version = "0.1.6"
-@@ -1664,6 +1942,54 @@ dependencies = [
+@@ -1664,6 +1944,54 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  
@@ -519,7 +521,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "chunked_transfer"
  version = "1.5.0"
-@@ -1794,6 +2120,20 @@ dependencies = [
+@@ -1794,6 +2122,20 @@ dependencies = [
   "memchr",
  ]
  
@@ -540,7 +542,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "concurrent-queue"
  version = "2.5.0"
-@@ -1812,6 +2152,15 @@ dependencies = [
+@@ -1812,6 +2154,15 @@ dependencies = [
   "unicode-segmentation",
  ]
  
@@ -556,7 +558,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "core-foundation"
  version = "0.9.4"
-@@ -2056,6 +2405,33 @@ version = "0.8.23"
+@@ -2056,6 +2407,33 @@ version = "0.8.23"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
  
@@ -590,7 +592,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "crypto-common"
  version = "0.1.7"
-@@ -2158,7 +2534,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -2158,7 +2536,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ea6b431dc58e4a9b7a55b675be0941331cc2cab0a494e4742ebf7bb393c3fc39"
  dependencies = [
   "clang-format",
@@ -599,7 +601,7 @@ index afad745b0..e85185fea 100644
   "indoc",
   "proc-macro2",
   "quote",
-@@ -2220,6 +2596,40 @@ dependencies = [
+@@ -2220,6 +2598,40 @@ dependencies = [
   "syn 3.0.6",
  ]
  
@@ -640,7 +642,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "dasp_frame"
  version = "0.11.0"
-@@ -2241,6 +2651,12 @@ version = "2.11.1"
+@@ -2241,6 +2653,12 @@ version = "2.11.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
  
@@ -653,7 +655,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "dbus"
  version = "0.9.12"
-@@ -2279,6 +2695,34 @@ dependencies = [
+@@ -2279,6 +2697,34 @@ dependencies = [
   "zeroize",
  ]
  
@@ -688,7 +690,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "digest"
  version = "0.10.7"
-@@ -2319,6 +2763,15 @@ dependencies = [
+@@ -2319,6 +2765,15 @@ dependencies = [
   "syn 3.0.6",
  ]
  
@@ -704,7 +706,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "downcast-rs"
  version = "1.2.1"
-@@ -2422,6 +2875,15 @@ dependencies = [
+@@ -2422,6 +2877,15 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  
@@ -720,7 +722,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "event-listener"
  version = "5.4.2"
-@@ -2481,6 +2943,12 @@ dependencies = [
+@@ -2481,6 +2945,12 @@ dependencies = [
   "simd-adler32",
  ]
  
@@ -733,7 +735,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "filetime"
  version = "0.2.29"
-@@ -2491,6 +2959,43 @@ dependencies = [
+@@ -2491,6 +2961,43 @@ dependencies = [
   "libc",
  ]
  
@@ -777,7 +779,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "find-msvc-tools"
  version = "0.1.13"
-@@ -2508,6 +3013,12 @@ dependencies = [
+@@ -2508,6 +3015,12 @@ dependencies = [
   "zlib-rs",
  ]
  
@@ -790,7 +792,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "flume"
  version = "0.12.0"
-@@ -2564,6 +3075,12 @@ dependencies = [
+@@ -2564,6 +3077,12 @@ dependencies = [
   "libc",
  ]
  
@@ -803,7 +805,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "futures"
  version = "0.3.34"
-@@ -2763,6 +3280,8 @@ version = "0.17.1"
+@@ -2763,6 +3282,8 @@ version = "0.17.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
  dependencies = [
@@ -812,7 +814,7 @@ index afad745b0..e85185fea 100644
   "foldhash",
   "serde",
   "serde_core",
-@@ -2981,6 +3500,22 @@ dependencies = [
+@@ -2981,6 +3502,22 @@ dependencies = [
   "zerovec",
  ]
  
@@ -835,7 +837,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "idna"
  version = "1.1.0"
-@@ -3048,6 +3583,12 @@ dependencies = [
+@@ -3048,6 +3585,12 @@ dependencies = [
   "quick-error",
  ]
  
@@ -848,7 +850,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "indexmap"
  version = "2.14.2"
-@@ -3099,6 +3640,19 @@ dependencies = [
+@@ -3099,6 +3642,19 @@ dependencies = [
   "generic-array",
  ]
  
@@ -868,7 +870,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "io-kit-sys"
  version = "0.5.0"
-@@ -3230,6 +3784,27 @@ dependencies = [
+@@ -3230,6 +3786,27 @@ dependencies = [
   "wasm-bindgen",
  ]
  
@@ -896,7 +898,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "keyring"
  version = "3.6.3"
-@@ -3285,6 +3860,18 @@ dependencies = [
+@@ -3285,6 +3862,18 @@ dependencies = [
   "zbus 5.19.0",
  ]
  
@@ -915,7 +917,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "lazy_static"
  version = "1.5.0"
-@@ -3393,6 +3980,15 @@ dependencies = [
+@@ -3393,6 +3982,15 @@ dependencies = [
   "vcpkg",
  ]
  
@@ -931,7 +933,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "link-cplusplus"
  version = "1.0.12"
-@@ -3402,6 +3998,12 @@ dependencies = [
+@@ -3402,6 +4000,12 @@ dependencies = [
   "cc",
  ]
  
@@ -944,7 +946,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "linux-raw-sys"
  version = "0.12.1"
-@@ -3414,6 +4016,12 @@ version = "0.8.3"
+@@ -3414,6 +4018,12 @@ version = "0.8.3"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
  
@@ -957,7 +959,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "lock_api"
  version = "0.4.14"
-@@ -3455,6 +4063,15 @@ version = "0.4.34"
+@@ -3455,6 +4065,15 @@ version = "0.4.34"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
  
@@ -973,7 +975,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "mach2"
  version = "0.5.0"
-@@ -3516,7 +4133,7 @@ version = "0.6.6"
+@@ -3516,7 +4135,7 @@ version = "0.6.6"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "57804b2c9b69967f1536a56f86297e367a33b19e98852ed624b84551cdbc0d90"
  dependencies = [
@@ -982,7 +984,7 @@ index afad745b0..e85185fea 100644
  ]
  
  [[package]]
-@@ -3604,7 +4221,7 @@ dependencies = [
+@@ -3604,7 +4223,7 @@ dependencies = [
   "nusb",
   "thiserror 2.0.20",
   "windows 0.62.2",
@@ -991,7 +993,7 @@ index afad745b0..e85185fea 100644
  ]
  
  [[package]]
-@@ -3744,6 +4361,12 @@ dependencies = [
+@@ -3744,6 +4363,12 @@ dependencies = [
   "num-traits",
  ]
  
@@ -1004,7 +1006,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "num-derive"
  version = "0.4.2"
-@@ -3792,6 +4415,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -3792,6 +4417,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
  dependencies = [
   "autocfg",
@@ -1012,7 +1014,7 @@ index afad745b0..e85185fea 100644
  ]
  
  [[package]]
-@@ -3816,6 +4440,15 @@ dependencies = [
+@@ -3816,6 +4442,15 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -1028,7 +1030,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "nusb"
  version = "0.2.9"
-@@ -3827,10 +4460,10 @@ dependencies = [
+@@ -3827,10 +4462,10 @@ dependencies = [
   "futures-core",
   "io-kit-sys",
   "js-sys",
@@ -1041,7 +1043,7 @@ index afad745b0..e85185fea 100644
   "slab",
   "wasm-bindgen",
   "wasm-bindgen-futures",
-@@ -3992,6 +4625,15 @@ dependencies = [
+@@ -3992,6 +4627,15 @@ dependencies = [
   "cmake",
  ]
  
@@ -1057,7 +1059,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "ordered-stream"
  version = "0.2.0"
-@@ -4002,6 +4644,12 @@ dependencies = [
+@@ -4002,6 +4646,12 @@ dependencies = [
   "pin-project-lite",
  ]
  
@@ -1070,7 +1072,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "oxideav-ac3"
  version = "0.0.12"
-@@ -4018,6 +4666,40 @@ dependencies = [
+@@ -4018,6 +4668,40 @@ dependencies = [
   "thiserror 2.0.20",
  ]
  
@@ -1111,7 +1113,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "parking"
  version = "2.2.1"
-@@ -4065,6 +4747,12 @@ version = "2.3.2"
+@@ -4065,6 +4749,12 @@ version = "2.3.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
  
@@ -1124,7 +1126,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "pin-project-lite"
  version = "0.2.17"
-@@ -4111,7 +4799,7 @@ dependencies = [
+@@ -4111,7 +4801,7 @@ dependencies = [
   "concurrent-queue",
   "hermit-abi",
   "pin-project-lite",
@@ -1133,7 +1135,7 @@ index afad745b0..e85185fea 100644
   "windows-sys 0.61.2",
  ]
  
-@@ -4121,6 +4809,15 @@ version = "0.4.0"
+@@ -4121,6 +4811,15 @@ version = "0.4.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
  
@@ -1149,7 +1151,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "polyval"
  version = "0.6.2"
-@@ -4133,6 +4830,12 @@ dependencies = [
+@@ -4133,6 +4832,12 @@ dependencies = [
   "universal-hash",
  ]
  
@@ -1162,7 +1164,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "postcard"
  version = "1.1.3"
-@@ -4154,6 +4857,12 @@ dependencies = [
+@@ -4154,6 +4859,12 @@ dependencies = [
   "zerovec",
  ]
  
@@ -1175,7 +1177,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "ppv-lite86"
  version = "0.2.21"
-@@ -4181,6 +4890,22 @@ dependencies = [
+@@ -4181,6 +4892,22 @@ dependencies = [
   "unicode-ident",
  ]
  
@@ -1198,7 +1200,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "pulley-interpreter"
  version = "49.0.0"
-@@ -4219,6 +4944,24 @@ dependencies = [
+@@ -4219,6 +4946,24 @@ dependencies = [
   "versions",
  ]
  
@@ -1223,7 +1225,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "quick-error"
  version = "2.0.1"
-@@ -4259,6 +5002,12 @@ version = "6.0.0"
+@@ -4259,6 +5004,12 @@ version = "6.0.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
  
@@ -1236,7 +1238,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "rand"
  version = "0.8.8"
-@@ -4271,40 +5020,142 @@ dependencies = [
+@@ -4271,40 +5022,142 @@ dependencies = [
  ]
  
  [[package]]
@@ -1397,7 +1399,7 @@ index afad745b0..e85185fea 100644
  
  [[package]]
  name = "rav1d"
-@@ -4322,7 +5173,7 @@ dependencies = [
+@@ -4322,7 +5175,7 @@ dependencies = [
   "parking_lot",
   "paste",
   "raw-cpuid",
@@ -1406,7 +1408,7 @@ index afad745b0..e85185fea 100644
   "to_method",
   "zerocopy 0.7.35",
  ]
-@@ -4351,6 +5202,26 @@ dependencies = [
+@@ -4351,6 +5204,26 @@ dependencies = [
   "bitflags 2.13.2",
  ]
  
@@ -1433,7 +1435,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "regalloc2"
  version = "0.15.2"
-@@ -4366,6 +5237,27 @@ dependencies = [
+@@ -4366,6 +5239,27 @@ dependencies = [
   "smallvec",
  ]
  
@@ -1461,7 +1463,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "rfd"
  version = "0.17.2"
-@@ -4390,6 +5282,15 @@ dependencies = [
+@@ -4390,6 +5284,15 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  
@@ -1477,7 +1479,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "ring"
  version = "0.17.14"
-@@ -4483,6 +5384,19 @@ dependencies = [
+@@ -4483,6 +5386,19 @@ dependencies = [
   "semver",
  ]
  
@@ -1497,7 +1499,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "rustix"
  version = "1.1.5"
-@@ -4492,7 +5406,7 @@ dependencies = [
+@@ -4492,7 +5408,7 @@ dependencies = [
   "bitflags 2.13.2",
   "errno",
   "libc",
@@ -1506,7 +1508,7 @@ index afad745b0..e85185fea 100644
   "windows-sys 0.61.2",
  ]
  
-@@ -4576,6 +5490,12 @@ version = "1.0.23"
+@@ -4576,6 +5492,12 @@ version = "1.0.23"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
  
@@ -1519,7 +1521,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "same-file"
  version = "1.0.6"
-@@ -4661,6 +5581,12 @@ dependencies = [
+@@ -4661,6 +5583,12 @@ dependencies = [
   "libc",
  ]
  
@@ -1532,7 +1534,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "semver"
  version = "1.0.28"
-@@ -4753,6 +5679,27 @@ version = "2.0.1"
+@@ -4753,6 +5681,27 @@ version = "2.0.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
  
@@ -1560,7 +1562,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "signal-hook-registry"
  version = "1.4.8"
-@@ -4785,6 +5732,21 @@ version = "0.1.5"
+@@ -4785,6 +5734,21 @@ version = "0.1.5"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
  
@@ -1582,7 +1584,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "slab"
  version = "0.4.12"
-@@ -4793,9 +5755,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+@@ -4793,9 +5757,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
  
  [[package]]
  name = "smallvec"
@@ -1594,7 +1596,7 @@ index afad745b0..e85185fea 100644
  dependencies = [
   "serde",
  ]
-@@ -4884,6 +5846,15 @@ version = "1.1.0"
+@@ -4884,6 +5848,15 @@ version = "1.1.0"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
  
@@ -1610,7 +1612,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "strsim"
  version = "0.11.1"
-@@ -4896,7 +5867,16 @@ version = "0.26.3"
+@@ -4896,7 +5869,16 @@ version = "0.26.3"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "8fec0f0aef304996cf250b31b5a10dee7980c85da9d759361292b8bca5a18f06"
  dependencies = [
@@ -1628,7 +1630,7 @@ index afad745b0..e85185fea 100644
  ]
  
  [[package]]
-@@ -4912,12 +5892,34 @@ dependencies = [
+@@ -4912,12 +5894,34 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -1663,7 +1665,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "symphonia"
  version = "0.5.5"
-@@ -5142,6 +6144,12 @@ dependencies = [
+@@ -5142,6 +6146,12 @@ dependencies = [
   "syn 3.0.6",
  ]
  
@@ -1676,7 +1678,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "tar"
  version = "0.4.46"
-@@ -5177,7 +6185,7 @@ dependencies = [
+@@ -5177,7 +6187,7 @@ dependencies = [
   "fastrand",
   "getrandom 0.4.3",
   "once_cell",
@@ -1685,7 +1687,7 @@ index afad745b0..e85185fea 100644
   "windows-sys 0.61.2",
  ]
  
-@@ -5230,6 +6238,53 @@ dependencies = [
+@@ -5230,6 +6240,53 @@ dependencies = [
   "syn 3.0.6",
  ]
  
@@ -1739,7 +1741,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "tiny_http"
  version = "0.12.0"
-@@ -5414,6 +6469,12 @@ dependencies = [
+@@ -5414,6 +6471,12 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  
@@ -1752,7 +1754,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "unicode-ident"
  version = "1.0.26"
-@@ -5426,6 +6487,17 @@ version = "1.13.3"
+@@ -5426,6 +6489,17 @@ version = "1.13.3"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
  
@@ -1770,7 +1772,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "unicode-width"
  version = "0.1.14"
-@@ -5493,6 +6565,26 @@ dependencies = [
+@@ -5493,6 +6567,26 @@ dependencies = [
   "serde",
  ]
  
@@ -1797,7 +1799,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "utf8-zero"
  version = "0.8.1"
-@@ -5539,6 +6631,12 @@ dependencies = [
+@@ -5539,6 +6633,12 @@ dependencies = [
   "nom",
  ]
  
@@ -1810,7 +1812,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "walkdir"
  version = "2.5.0"
-@@ -5694,7 +6792,7 @@ dependencies = [
+@@ -5694,7 +6794,7 @@ dependencies = [
   "once_cell",
   "postcard",
   "pulley-interpreter",
@@ -1819,7 +1821,7 @@ index afad745b0..e85185fea 100644
   "serde",
   "serde_derive",
   "smallvec",
-@@ -5793,7 +6891,7 @@ checksum = "aef18909d086959f1e2b4360e8164ae2c426c93bc29014a5ca2df00b952cf79f"
+@@ -5793,7 +6893,7 @@ checksum = "aef18909d086959f1e2b4360e8164ae2c426c93bc29014a5ca2df00b952cf79f"
  dependencies = [
   "cc",
   "libc",
@@ -1828,7 +1830,7 @@ index afad745b0..e85185fea 100644
   "wasmtime-environ",
   "wasmtime-internal-versioned-export-macros",
   "windows-sys 0.61.2",
-@@ -5873,7 +6971,7 @@ checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
+@@ -5873,7 +6973,7 @@ checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
  dependencies = [
   "cc",
   "downcast-rs",
@@ -1837,7 +1839,7 @@ index afad745b0..e85185fea 100644
   "smallvec",
   "wayland-sys",
  ]
-@@ -5885,7 +6983,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -5885,7 +6985,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "e3c36a0f861ad76d0901f2800b46321410d9f73f2ea88aac0650d86c32688073"
  dependencies = [
   "bitflags 2.13.2",
@@ -1846,7 +1848,7 @@ index afad745b0..e85185fea 100644
   "wayland-backend",
   "wayland-scanner",
  ]
-@@ -5963,6 +7061,15 @@ dependencies = [
+@@ -5963,6 +7063,15 @@ dependencies = [
   "rustls-pki-types",
  ]
  
@@ -1862,7 +1864,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "winapi"
  version = "0.3.9"
-@@ -6003,6 +7110,16 @@ dependencies = [
+@@ -6003,6 +7112,16 @@ dependencies = [
   "windows-targets 0.42.2",
  ]
  
@@ -1879,7 +1881,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "windows"
  version = "0.62.2"
-@@ -6010,7 +7127,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -6010,7 +7129,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580"
  dependencies = [
   "windows-collections",
@@ -1888,7 +1890,7 @@ index afad745b0..e85185fea 100644
   "windows-future",
   "windows-numerics",
  ]
-@@ -6021,7 +7138,20 @@ version = "0.3.2"
+@@ -6021,7 +7140,20 @@ version = "0.3.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610"
  dependencies = [
@@ -1910,7 +1912,7 @@ index afad745b0..e85185fea 100644
  ]
  
  [[package]]
-@@ -6030,11 +7160,11 @@ version = "0.62.2"
+@@ -6030,11 +7162,11 @@ version = "0.62.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb"
  dependencies = [
@@ -1926,7 +1928,7 @@ index afad745b0..e85185fea 100644
  ]
  
  [[package]]
-@@ -6043,11 +7173,22 @@ version = "0.3.2"
+@@ -6043,11 +7175,22 @@ version = "0.3.2"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb"
  dependencies = [
@@ -1950,7 +1952,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "windows-implement"
  version = "0.60.2"
-@@ -6059,6 +7200,17 @@ dependencies = [
+@@ -6059,6 +7202,17 @@ dependencies = [
   "syn 2.0.119",
  ]
  
@@ -1968,7 +1970,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "windows-interface"
  version = "0.59.3"
-@@ -6082,10 +7234,19 @@ version = "0.3.1"
+@@ -6082,10 +7236,19 @@ version = "0.3.1"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26"
  dependencies = [
@@ -1989,7 +1991,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "windows-result"
  version = "0.4.1"
-@@ -6095,6 +7256,16 @@ dependencies = [
+@@ -6095,6 +7258,16 @@ dependencies = [
   "windows-link",
  ]
  
@@ -2006,7 +2008,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "windows-strings"
  version = "0.5.1"
-@@ -6359,6 +7530,15 @@ version = "0.6.4"
+@@ -6359,6 +7532,15 @@ version = "0.6.4"
  source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
  
@@ -2022,7 +2024,7 @@ index afad745b0..e85185fea 100644
  [[package]]
  name = "xattr"
  version = "1.6.1"
-@@ -6366,7 +7546,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+@@ -6366,7 +7548,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
  checksum = "32e45ad4206f6d2479085147f02bc2ef834ac85886624a23575ae137c8aa8156"
  dependencies = [
   "libc",
@@ -2031,7 +2033,7 @@ index afad745b0..e85185fea 100644
  ]
  
  [[package]]
-@@ -6462,7 +7642,7 @@ dependencies = [
+@@ -6462,7 +7644,7 @@ dependencies = [
   "hex",
   "libc",
   "ordered-stream",

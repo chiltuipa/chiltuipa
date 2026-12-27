@@ -17,6 +17,7 @@ How it was checked: every command below was run in a fresh Fedora 45 container w
 9. [Choose the sound output](#choose-the-sound-output)
 10. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
 11. [Plugins](#plugins)
+    - [Plugins without the desktop Chilpa](#plugins-without-the-desktop-chilpa)
 12. [Music servers](#music-servers)
 13. [Keys](#keys)
 14. [The command line](#the-command-line)
@@ -214,25 +215,33 @@ While a track plays, the lines above the keys look like this (a FLAC file played
 
 ## Plugins
 
-A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: chiltuipa uses the ones installed in desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
+A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: you install and approve them in `:plugins`, and with the same profile they are shared with desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
 
 **Where they come from:** the official catalog (<https://github.com/vicrodh/chilpa-plugins>) is built into desktop Chilpa; plugins by other authors are listed in Chilpa's [third-party list](https://github.com/vicrodh/chilpa/blob/main/docs/third-party-plugins.md). A plugin is a ZIP package.
 
-**What chiltuipa can do with plugins today:** use the ones that are installed and approved. An approved plugin's results show in a search, under "Sources". `:plugins` lists the installed ones, turns one on (after showing what it asks to be allowed to do) or off, and removes one. Not there yet: installing, updating, a plugin's own pages and settings ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
+**What chiltuipa can do with plugins today:** catalog, install, permissions, updates, local ZIP packages, external repositories, and a plugin's settings and sign-in forms work directly from `:plugins` without running desktop Chilpa ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)). Not there yet: a plugin's own browsing pages outside its settings form ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
 
 | Step | From chiltuipa | How |
 | --- | --- | --- |
-| Install | no | Desktop Chilpa: Settings, Plugins, Install; or Install from ZIP. See below for unpacking by hand |
-| Turn on, approve | yes | `:plugins`, `Enter`: it shows what the plugin asks to be allowed, `y` allows |
-| Sign in | no | Desktop Chilpa, in the plugin's own page |
-| Configure | no | Desktop Chilpa |
-| Update | no | Desktop Chilpa (Settings, Plugins) |
+| Install from catalog | yes | `:plugins`, `Tab` to Catalog (`/` searches), `i` installs, review and `y` approves permissions |
+| Turn on, approve | yes | `:plugins`, `Enter`: it shows full permissions, `y` allows |
+| Sign in | yes | `:plugins`, `s` on the plugin: type secrets/codes or open the sign-in link (SSH shows address and code to copy) |
+| Configure | yes | `:plugins`, `s`: text, secret, toggle, select, copy, actions, links, and integration settings |
+| Update | yes | `:plugins`, `Tab` to Updates, `c` checks, `U` installs the selected update (`Space` toggles automatic updates) |
+| Local ZIP / Repositories | yes | `:plugins`, `z` for a ZIP file; `R` to add (`a`), refresh (`r`) or remove (`u`) repositories |
 | Turn off, remove | yes | `:plugins`: `Enter` turns it off, `u` removes it after a second question |
 | Use | yes | Search with `/`; results are under "Sources" |
 
-The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; I had no desktop Chilpa in the container.
+### Plugins without the desktop Chilpa
 
-**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
+- **Browse and install:** Open `:plugins` and press `Tab` (or `Left` / `Right`) to switch between **Installed**, **Catalog**, and **Updates**. In Catalog, `/` narrows by name, author, category, or description; `i` installs the selected plugin. Catalog lists compatible plugins that are still uninspected, already valid, or incompatible, so a plugin stays listed after inspection. Chilpa verifies every package's SHA-256 checksum before installing.
+- **Missing system requirements:** Before you install a plugin that needs them, Catalog lists any missing host tools with their package names: `bubblewrap` when `/usr/bin/bwrap` or user namespaces are missing, and `chilpa-web-sign-in` when Chilpa's web sign-in helper is not installed.
+- **Full permissions and third-party warnings:** Turning on an installed plugin (`Enter`), finishing a new install, installing a compatible plugin, or applying an update that adds new capabilities shows every permission Chilpa lists. A `y` counts only when you have scrolled to the end, and not within 1.2 seconds of the `y` before it: a key held down repeats faster than that, so it answers nothing. If you pressed `y` too early, wait that long before you press it again. With a screen reader the question comes in pieces of one line, the keys first: `Down` reads the next piece, `Up` the one before, and `y` counts when you have heard the last one.
+- **Settings and sign-in (`s`):** Opens the plugin's own form (`text`, `secret`, `number`, `path`, `toggle`, `select`, `copy`, `links`, `actions`, destructive confirmations, and `Tab` for Integration settings). A typed path is sent as a `file://` URL (on Windows too, `C:\Music` as `file:///C:/Music`); one that names no file here is not sent, and the page says so. Account, files, and cache actions ask twice; replacing settings asks once. Secret fields draw dots only, are excluded from screen-reader speech and typed-ahead bursts, and are overwritten in memory after they are sent; copies made on the way to Chilpa are freed but not overwritten ([known limits](known-limits.md)).
+- **Browser and SSH sign-in:** Links open in `chilpa-web-sign-in` (if present) or your local browser (on Linux only when there is a display); the form refreshes quietly (`wait`) while waiting for sign-in to complete. Over SSH (`SSH_CONNECTION` or `SSH_TTY`), no local browser is started; the address and any device code are shown to copy. The address stands without border or indent; one wider than the window goes on in the next rows and is never cut, so select all of its rows (a line break copied with it has to go; browsers drop it from the address bar).
+- **Updates, ZIP packages, and custom repositories:** In Updates, `c` checks for updates, `U` installs the selected one (asking for permissions again if it wants more access), and `Space` toggles automatic updates. Press `z` to install from a local ZIP file (shown with a trust warning); a path that cannot be resolved stays on the prompt with the error. `R` manages extra repositories (`a` adds a URL, `r` refreshes, `u` removes after two confirmations). Tested against Chilpa's real facade with a mock HTTP catalog, a mock process-plugin test server, local ZIP archives, and simulated SSH; real online streaming accounts were not tested.
+
+**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once, in `:plugins` or in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
 
 **Which kinds play today:**
 

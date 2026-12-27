@@ -21,7 +21,7 @@ The pictures use `:theme red`.
 ## What it does
 
 - **Home** with shelves of covers and Discover; **search** that puts the best result first and shows where each result comes from.
-- **Sources:** your own library, music servers, streaming services through Chilpa's plugins, and built-in internet radio (`:radio`, `--radio`).
+- **Sources:** your own library, music servers, streaming services through Chilpa's plugins, and built-in internet radio (`:radio`, `--radio`); `:plugins` installs, approves, configures, signs into, and updates plugins without desktop Chilpa.
 - **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Real USB converters, exclusive use and native DSD have not been tested yet.
 - **Blocking artists**, so they are never heard, and **Song Swarm**: 25 songs that fit the one under the cursor, each with the reason.
 - **Playlists, ratings, lyrics, a sleep timer**, and covers in the terminal (kitty, sixel, or coloured blocks).
