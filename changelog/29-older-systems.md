@@ -1,2 +1,0 @@
-type: Changed
-The deb and the plain archive are built on AlmaLinux 9 (glibc 2.34) instead of Ubuntu 24.04 (2.39), so they run on Debian 12, RHEL 10, AlmaLinux 10, Rocky 10, openSUSE Leap 15.6 and Tumbleweed and Arch as well as Debian 13 and Ubuntu 24.04 (#29). The lowest system they can serve is glibc 2.34 with PipeWire 0.3.50 and SQLite 3.38: Ubuntu 22.04, Linux Mint 21 and RHEL 9 are below that, and the deb says so in its dependencies instead of installing a program that cannot show your library.

@@ -1,2 +1,0 @@
-type: Fixed
-With the vi keys `h`, `j`, `k` and `l` now do exactly what Left, Down, Up and Right do on every page (#243): `l` opens the row or plays the song, `h` goes back. Before, `l` went forward in the history to a record opened earlier. Forward in the history is `Alt + Right` or `Ctrl + I` (the latter is Tab in a terminal without a keyboard protocol). While text is typed the letters stay letters, and a letter bound by hand in Chilpa's keymap keeps its action. The keys list says so.

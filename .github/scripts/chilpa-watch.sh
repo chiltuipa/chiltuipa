@@ -46,15 +46,16 @@ if [[ "$rev" == "$old"* ]]; then
   finish unchanged
 fi
 
-# The scratch copy: the pinned revision in the six places (chilpa-api and the five
+# The scratch copy: the pinned revision in every line of Cargo.toml that names it (the dependencies and the
 # [patch.crates-io] lines) moves, the lock stays as it is and cargo updates what it must.
 scratch=$(mktemp -d)
+lines=$(grep -c "rev = \"${old}\"" Cargo.toml || true)
 git ls-files -z | xargs -0r cp --parents -t "$scratch"
 sed -i -E "s/rev = \"${old}\"/rev = \"${rev}\"/g" "$scratch/Cargo.toml"
 moved=$(grep -c "rev = \"${rev}\"" "$scratch/Cargo.toml" || true)
 echo "rev lines moved: $moved"
-if [ "$moved" -ne 6 ]; then
-  echo "expected 6 rev lines to move, $moved did: Cargo.toml changed shape, fix this script" | tee "result/$variant.log"
+if [ "$lines" -lt 6 ] || [ "$moved" -ne "$lines" ]; then
+  echo "expected $lines rev lines to move (six or more), $moved did: Cargo.toml changed shape, fix this script" | tee "result/$variant.log"
   finish error
 fi
 

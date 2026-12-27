@@ -1,2 +1,0 @@
-type: Changed
-A banned artist is also left out of the queue of the music that plays in the background: a window takes the banned songs out of the player's queue while it is open and once more as it closes. The sentence about songs left out now says how to end the ban (`B` on the artist, or `:strictban off`). With thousands of banned names a new ban and the check of every song are much faster, and the list is read again only when Chilpa says it changed (#215).

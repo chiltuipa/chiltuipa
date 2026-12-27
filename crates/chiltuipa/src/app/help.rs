@@ -1,0 +1,223 @@
+//! What the window says about its keys: the line of hints at the bottom, the
+//! keys sheet, and the table of keys the facade gives.
+//!
+//! Invariants: the way to leave is named on every hint line; the sheet shows
+//! the keys as the facade has them now, the listener's own included, and
+//! never the mini player's.
+
+use super::{App, Sheet};
+use crate::keys;
+use chilpa_api::navigation::Screen;
+use serde_json::Value;
+
+/// Actions of the facade's table that this program does not have, and so does not list.
+pub const NOT_HERE: [&str; 3] = ["ui.sidebar", "ui.openLink", "ui.miniPlayer"];
+
+impl App {
+    /// The keys that matter on this page, for the line at the bottom. The
+    /// way to leave is on every one.
+    pub fn hints(&mut self) -> String {
+        let said = self.hints_of_page();
+        self.with_menu_hint(said)
+    }
+
+    /// "o menu" before "? keys" when the row under the cursor has a menu and nothing lies over the page. The line stays
+    /// as it is while a command or a search is typed: a line that changes in the same moment is what a screen reader
+    /// says, in place of "Command line".
+    fn with_menu_hint(&mut self, said: String) -> String {
+        let over = self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
+            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some();
+        if over || !said.contains(" · ? keys") || !self.row_has_menu() {
+            return said;
+        }
+        let key = Some(self.api.shortcut_shown("list.menu")).filter(|k| !k.is_empty()).map(|k| if k.chars().count() == 1 { k.to_lowercase() } else { k }).unwrap_or_else(|| "o".into());
+        let word = self.api.tf("{} menu", "{} menu", 1, &[&key]);
+        said.replacen(" · ? keys", &format!(" · {word} · ? keys"), 1)
+    }
+
+    fn hints_of_page(&mut self) -> String {
+        let quit = format!("quit {} or :q", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+        if self.outputs.is_some() && self.sheet.is_none() {
+            let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            return format!("↑↓ move · Enter use · Esc close · {quit}");
+        }
+        if self.settings.is_some() && self.sheet.is_none() {
+            let quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
+            return format!("{} · {} {quit}", self.api.t("↑↓ move · Enter change · / search · Esc close"), self.api.t("quit"));
+        }
+        if self.plugins.is_some() && self.sheet.is_none() {
+            let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            if self.plugins.as_ref().is_some_and(|p| p.allowing()) {
+                return format!("↓ scroll · y yes · n or Esc no · {quit}");
+            }
+            if self.plugins.as_ref().is_some_and(|p| p.asking()) {
+                return format!("y yes · n or Esc no · {quit}");
+            }
+            return format!("↑↓ move · Enter turn on or off · u remove · Esc close · {quit}");
+        }
+        if self.servers_page.is_some() && self.sheet.is_none() {
+            // The page has a line of its own with the keys of each step.
+            return format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+        }
+        if let Some(page) = self.folders.as_ref().filter(|_| self.sheet.is_none()) {
+            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            if page.asking() {
+                return format!("{} · {quit}", self.api.t("y yes · n or Esc no"));
+            }
+            return format!("{} · {quit}", self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"));
+        }
+        if let Some(page) = self.blocklist.as_ref().filter(|_| self.sheet.is_none()) {
+            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+            return if page.asking() { format!("{} · {quit}", self.api.t("y yes · n or Esc no")) } else if page.typing { format!("{} · {quit}", self.api.t("type to search · Enter done · Esc clear")) } else { format!("{} · {quit}", self.api.t("↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close")) };
+        }
+        if self.sheet.is_some() {
+            return format!("↑↓ scroll · Esc close · {quit}");
+        }
+        if self.menu.is_some() {
+            return format!("↑↓ choose · Enter do it · Esc close · {quit}");
+        }
+        if self.picker.is_some() {
+            return "type to narrow · ↑↓ choose · Enter add · Esc cancel".into();
+        }
+        if self.confirm.is_some() {
+            return "y delete · n keep · Esc keep".into();
+        }
+        if self.queue.is_some() {
+            return format!("{} · Esc back · ? keys · {quit}", self.api.t("Alt+↑↓ move · d remove · t next · u undo"));
+        }
+        if self.is_mix_page() {
+            let on = if self.infinite_on() { "infinite play off" } else { "infinite play on" };
+            return format!("↑↓ move · Enter play from here · X another list · E {on} · W save as a playlist · Esc back · ? keys · {quit}");
+        }
+        if self.finding {
+            return self.api.tf("Type words to narrow the list · Enter keeps them · Esc shows all · {}", "Type words to narrow the list · Enter keeps them · Esc shows all · {}", 1, &[&quit]);
+        }
+        let search = Some(self.api.shortcut_shown("nav.search")).filter(|s| !s.is_empty()).unwrap_or_else(|| "/".into());
+        let enter = if self.config.enter_plays { self.api.t("Enter play · → open") } else { self.api.t("Enter open") };
+        match self.tabs.current().screen {
+            Screen::PlaylistManager if self.smart_here() => format!("↑↓ move · {enter} · A queue it · W keep · D delete · O order · Esc back · ? keys · {quit}"),
+            Screen::PlaylistManager => format!("↑↓ move · {enter} · O order · F find · c new · D delete · Esc back · ? keys · {quit}"),
+            Screen::SmartPlaylist => format!("↑↓ move · Enter play from here · A queue it · W keep as a playlist · D delete · Esc back · ? keys · {quit}"),
+            Screen::Playlist => format!("↑↓ move · Enter play · O order · P add to a playlist · D delete · Esc back · ? keys · {quit}"),
+            Screen::Album => format!("↑↓ move · Enter play · Esc back · {search} search · {}? keys · {quit}", self.rating_hint()),
+            Screen::Search if self.on_playlist_row() => format!("↑↓ move · Enter play · → open · Tab next group · Esc back · {search} search · ? keys · {quit}"),
+            Screen::Search => format!("↑↓ move · Enter open · Tab next group · Esc back · {search} search · ? keys · {quit}"),
+            // Covers side by side: Left and Right move too.
+            Screen::Home if self.shelf.tile.is_none() && self.on_playlist_row() => format!("↑↓ move · Enter play · → open · {search} search · ? keys · {quit}"),
+            Screen::Home if self.shelf.tile.is_some() => format!("←→↑↓ hjkl move · Enter open · v lines · {search} search · ? keys · {quit}"),
+            Screen::Home => format!("↑↓ move · Enter open · {search} search · ? keys · {quit}"),
+            Screen::Albums if self.config.enter_plays => format!("↑↓ move · Enter play · → open · {search} search · B block · ? keys · {quit}"),
+            Screen::Albums | Screen::Artists | Screen::Artist | Screen::Tracks | Screen::Library => format!("↑↓ move · Enter open · {search} search · B block · ? keys · {quit}"),
+            _ => format!("Esc back · ? keys · {quit}"),
+        }
+    }
+
+    /// The rows the keys sheet adds for the keys of the queue page and the pages that lie over the tab, which are this program's.
+    fn page_help(&self, lines: &mut Vec<(String, String)>) {
+        let alt = |key: &str, said: String| (key.to_string(), if self.every_key || keys::plain_terminal_sends(key) { said } else { format!("{said}  (this terminal cannot send the key)") });
+        lines.extend([
+            (String::new(), self.api.t("Queue")),
+            alt("Alt+Up", self.api.t("Move up")),
+            alt("Alt+Down", self.api.t("Move down")),
+            ("d, Delete".into(), self.api.t("Remove from queue")),
+            ("t".into(), self.api.t("Play next")),
+            ("u".into(), self.api.t("Undo the last change of the queue")),
+            (String::new(), self.api.t("Menu of a row")),
+            ("o".into(), self.api.t("Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service")),
+            (String::new(), self.api.t("Playlists")),
+            ("P".into(), self.api.t("Add to playlist")),
+            ("c".into(), self.api.t("Make a playlist")),
+            ("D".into(), self.api.t("Delete the playlist, after a question")),
+            ("O".into(), self.api.t("Order the list of playlists, or the songs of the open playlist")),
+            ("F".into(), self.api.t("Find a playlist: type words of its name to narrow the list")),
+            ("A".into(), self.api.t("On a smart playlist: add its songs to the queue")),
+            ("W".into(), self.api.t("On a smart playlist: keep its songs as a playlist of its own")),
+            ("D".into(), self.api.t("On a smart playlist: delete it, after a question")),
+            (String::new(), self.api.t("Plugins")),
+            ("Enter, e".into(), self.api.t("Turn the plugin on or off")),
+            ("u, Delete".into(), self.api.t("Remove the plugin")),
+            ("y".into(), self.api.t("Answer a question with yes")),
+            ("n, Esc".into(), self.api.t("Answer a question with no")),
+            (String::new(), self.api.t("Library folders")),
+            ("T".into(), self.api.t("Open the folders of the library")),
+            ("a".into(), self.api.t("Add a folder")),
+            ("r".into(), self.api.t("Read every folder again")),
+            ("d, Delete".into(), self.api.t("Take the folder out of the library, after a question")),
+            (String::new(), self.api.t("Blacklist")),
+            ("B".into(), self.api.t("Block the artist or record under the cursor, or unblock it")),
+            ("b".into(), self.api.t("Block the artist or record whose page is open, or unblock it")),
+            (":blacklist".into(), self.api.t("Open the blacklist page")),
+            (":block genre NAME".into(), self.api.t("Block a genre; :unblock genre NAME shows it again")),
+            (String::new(), self.api.t("Music servers")),
+            ("a".into(), self.api.t("Add a music server")),
+            ("s".into(), self.api.t("Sync the server")),
+            ("d".into(), self.api.t("Turn the server on or off")),
+            ("x".into(), self.api.t("Remove the server, after a question")),
+        ]);
+    }
+
+    /// With the vi keys the letters are the arrows, and the way forward in the history has its own keys (#243).
+    fn vi_help(&mut self, lines: &mut Vec<(String, String)>) {
+        if !self.vi_in_use() {
+            return;
+        }
+        let words: Vec<String> = ["Left", "Down", "Up", "Right"].into_iter().map(|word| self.api.t(word)).collect();
+        lines.push((String::new(), self.api.t("Go Back")));
+        lines.push(("h, j, k, l".into(), words.join(", ")));
+        lines.push((format!("Alt + {}, Ctrl + I", self.api.t("Right")), self.api.t("Go Forward")));
+    }
+
+    /// The keys as the facade has them now, the listener's own included.
+    pub(super) fn show_keys(&mut self) {
+        let mut lines = Vec::new();
+        let mut group = String::new();
+        for row in key_rows(&self.api.keys_json()) {
+            // The mini player and the sidebar are other windows, and a link opens in the desktop: not here.
+            if row.id.starts_with("mini.") || NOT_HERE.contains(&row.id.as_str()) || (row.shown.is_empty() && row.command.is_empty()) {
+                continue;
+            }
+            if row.group != group {
+                group = row.group.clone();
+                lines.push((String::new(), group.clone()));
+            }
+            let mut said = row.label.clone();
+            if !row.command.is_empty() {
+                said = format!("{said}  {}", row.command);
+            }
+            if !self.every_key && !keys::plain_terminal_sends(&row.shown) {
+                said.push_str("  (this terminal cannot send the key)");
+            }
+            lines.push((keys::spoken(&row.shown), said));
+        }
+        self.mix_help(&mut lines);
+        self.page_help(&mut lines);
+        self.vi_help(&mut lines);
+        self.source_help(&mut lines);
+        self.search_help(&mut lines);
+        self.rating_help(&mut lines);
+        self.sheet = Some(Sheet { title: "Keyboard Shortcuts".into(), lines, top: 0, mark: None });
+    }
+}
+
+/// One line of the facade's table of keys.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyRow {
+    pub group: String,
+    pub id: String,
+    pub label: String,
+    pub shown: String,
+    pub command: String,
+}
+
+pub fn key_rows(document: &str) -> Vec<KeyRow> {
+    let document: Value = serde_json::from_str(document).unwrap_or_default();
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    ["col1", "col2", "col3"].iter()
+        .flat_map(|column| document[column].as_array().cloned().unwrap_or_default())
+        .flat_map(|group| {
+            let name = text(&group["label"]);
+            group["rows"].as_array().cloned().unwrap_or_default().into_iter()
+                .map(move |row| KeyRow { group: name.clone(), id: text(&row["id"]), label: text(&row["label"]), shown: text(&row["shortcut"]), command: text(&row["command"]) })
+        })
+        .collect()
+}

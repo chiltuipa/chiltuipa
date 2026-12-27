@@ -1,2 +1,0 @@
-type: Fixed
-A server shows one sign everywhere, and the right one: a Navidrome server was "Su" in the search and "Sb" in the player bar, because Chilpa calls the kind of every such server "subsonic" and the pages named it in different ways (label and source key, the name it was given, the provider alone). All of them now lead to the one server. Navidrome gets "N", Jellyfin "J", Plex "P" from the product the server says it is, and Gonic, Airsonic or any other Subsonic server get the first letter of the name the listener gave it. Two servers of one product keep two signs.

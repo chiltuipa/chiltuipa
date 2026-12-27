@@ -69,7 +69,9 @@ T="tmux -L fpproof -f /dev/null"
 $T new-session -d -s chilpa -x 80 -y 24 "$cmd"
 waitfor() { i=0; while ! $T capture-pane -p -t chilpa | grep -q -- "$1" && [ $i -lt 400 ]; do sleep 0.2; i=$((i+1)); done
   $T capture-pane -p -t chilpa | grep -q -- "$1" && ok "screen shows: $1" || { bad "never saw: $1"; $T capture-pane -p -t chilpa; }; }
-waitfor "Morning Field"
+waitfor "Anna Bell"
+# The home page has shelves now: its first row is a Discover tile. Go to the library (Albums) first, then open the first album.
+$T send-keys -t chilpa ":"; $T send-keys -t chilpa "go library"; $T send-keys -t chilpa Enter; sleep 1; $T send-keys -t chilpa Home
 $T send-keys -t chilpa Enter; waitfor "1  Dew"
 $T send-keys -t chilpa Enter; waitfor "Dew"; waitfor "0:03"
 $T send-keys -t chilpa Space

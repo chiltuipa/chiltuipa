@@ -1,2 +1,0 @@
-type: Fixed
-The information page (`:info`, the track menu) names the track at once, with its title, artist and album as the list or the player holds them, while the rest is still being read (#258). Before, a slow or silent network left the page empty with "Fetching more about it from the internet…" for as long as the outside look-up took, 14 seconds in a test with a service that never answers, although everything about the file was on the disk.

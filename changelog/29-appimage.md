@@ -1,2 +1,0 @@
-type: Added
-An AppImage for any x86_64 Linux with glibc 2.34 or newer, about 28 MB (#29): it starts in the terminal it is called from, works without FUSE with `--appimage-extract-and-run`, uses the system's ALSA, PulseAudio and PipeWire (and says which library is missing and how to install it), carries its own SQLite and, on systems older than PipeWire 0.3.50, its own PipeWire client library, and updates itself with AppImageUpdate from the GitHub releases (zsync). This is the way to chiltuipa on RHEL, AlmaLinux and Rocky 9, Ubuntu 22.04 and Linux Mint 21.

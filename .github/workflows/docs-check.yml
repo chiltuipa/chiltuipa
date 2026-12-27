@@ -7,7 +7,7 @@
 #   - test plan rows (docs/test-plan.d/, .github/scripts/test-plan.sh): well formed, the table is assembled
 #   - unused dependencies (cargo-shear, which reads the workspace and also finds unused
 #     [workspace.dependencies] entries)
-#   - TESTING.md and the workflow files name each other (.github/scripts/testing-md-check.sh, with its own test)
+#   - docs/testing.md and the workflow files name each other (.github/scripts/testing-md-check.sh, with its own test)
 name: docs-check
 
 on:
@@ -154,10 +154,10 @@ jobs:
       - name: the rows are well formed and the table is assembled from them
         run: .github/scripts/test-plan.sh check
 
-  # Not a required check yet. Fails when a workflow file is not named in TESTING.md, or TESTING.md
+  # Not a required check yet. Fails when a workflow file is not named in docs/testing.md, or docs/testing.md
   # names one that does not exist.
   testing-md:
-    name: TESTING.md names the workflows
+    name: docs/testing.md names the workflows
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -166,5 +166,5 @@ jobs:
           persist-credentials: false
       - name: the check passes its own tests
         run: .github/scripts/tests/testing-md-check-test.sh
-      - name: TESTING.md and .github/workflows agree
+      - name: docs/testing.md and .github/workflows agree
         run: .github/scripts/testing-md-check.sh

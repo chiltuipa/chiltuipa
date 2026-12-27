@@ -1,2 +1,0 @@
-type: Added
-`:enter play` makes Enter play a playlist (own, smart, of a server, a plugin or a service, or of the week) or a record from its first song, in the order shown, in every place it is listed; Right and `l` open it. `:enter open` (the default, as in Chilpa) keeps Enter opening, `:enter` says which is on, and the key line of the page says what Enter does. Kept as `enter = play` in the configuration file.

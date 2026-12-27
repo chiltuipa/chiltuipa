@@ -70,7 +70,7 @@ jobs:
           jq -n --arg sha "$SHA" --arg ref "$REF" --arg kind "$KIND" '{
               ref: $ref, ref_type: $kind, after: $sha,
               repository: {clone_url: "https://github.com/aclater/chiltuipa.git"},
-              commits: [{added: [], removed: [], modified: ["chiltuipa/Cargo.toml"]}]}' > "$RUNNER_TEMP/payload.json"
+              commits: [{added: [], removed: [], modified: ["crates/chiltuipa/Cargo.toml"]}]}' > "$RUNNER_TEMP/payload.json"
           # The address is read from standard input, so that it is not in the process list.
           printf 'url = "%s"\n' "$url" | curl --silent --show-error --fail --max-time 60 --retry 3 --retry-all-errors \
             --request POST --header "X-GitHub-Event: push" --header "Content-Type: application/json" \

@@ -20,15 +20,15 @@ on:
         default: ""
   pull_request:
     paths:
-      - "chiltuipa/src/art.rs"
-      - "chiltuipa/src/calm.rs"
-      - "chiltuipa/src/cells.rs"
-      - "chiltuipa/src/scale.rs"
-      - "chiltuipa/src/term.rs"
-      - "chiltuipa/src/ui.rs"
-      - "chiltuipa/src/ui/**"
-      - "chiltuipa/src/main.rs"
-      - "chiltuipa/examples/terminal_library.rs"
+      - "crates/chiltuipa/src/art.rs"
+      - "crates/chiltuipa/src/calm.rs"
+      - "crates/chiltuipa/src/cells.rs"
+      - "crates/chiltuipa/src/scale.rs"
+      - "crates/chiltuipa/src/term.rs"
+      - "crates/chiltuipa/src/ui.rs"
+      - "crates/chiltuipa/src/ui/**"
+      - "crates/chiltuipa/src/main.rs"
+      - "crates/chiltuipa/examples/terminal_library.rs"
       - "tests/terminals/**"
       - "tools/terminals/**"
       - ".github/workflows/terminals.yml"
@@ -176,8 +176,9 @@ jobs:
             for d in all/terminal-*; do
               [ -f "$d/summary.md" ] || continue
               name=${d#all/terminal-}
-              head1=$(sed -n 1p "$d/summary.md")
+              # shellcheck disable=SC2016
               version=$(sed -n 's/^Version: `\(.*\)`\. Protocol.*/\1/p' "$d/summary.md" | head -1)
+              # shellcheck disable=SC2016
               proto=$(sed -n 's/.*Protocol: `\(.*\)`\./\1/p' "$d/summary.md" | head -1 | sed 's/.*art=//; s/ every_key.*//')
               green=$(grep -c '| green |' "$d/summary.md" || true); red=$(grep -c '| red |' "$d/summary.md" || true)
               echo "| $name | $version | $proto | $green | $red |"

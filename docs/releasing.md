@@ -73,7 +73,7 @@ The tag must be an ancestor of main: tags on a squash-merged release branch are 
    say "Unreleased" until the number is known. **The roadmap is part of the release's pull request**: `docs/roadmap.md`
    as it will be true at the release (what came in is ticked with "since V" and moved to Done, what is next is under
    Now, and no closed issue stands under Next or Later), and `roadmap-release.sh` is run on it. (A check that the roadmap
-   has a line for the version being tagged, and that no closed issue is left under Next or Later, is planned for 0.4.1.) `changelog.sh check` passes (see
+   has a line for the version being tagged, and that no closed issue is left under Next or Later, is planned for 0.4.2.) `changelog.sh check` passes (see
    [Changelog fragments](#changelog-fragments)).
 2. **Build.** Packages are built from exactly the commit that will be tagged, with
    `packaging/build.sh` (rpm, deb with the plain archive, AppImage, Flatpak), and proved on fresh systems.
@@ -111,6 +111,8 @@ touch the same lines. `.github/scripts/changelog.sh` (tests: `.github/scripts/te
 | `io.github.chiltuipa.Chiltuipa-VERSION.x86_64.flatpak` | Any distribution with Flatpak |
 | `chiltuipa-VERSION-x86_64-linux.tar.gz` | Any x86_64 Linux with glibc 2.34 or newer (the same program as in the deb) |
 | `chiltuipa-VERSION-x86_64.AppImage` and `.AppImage.zsync` | Any x86_64 Linux, also RHEL 9 and Ubuntu 22.04 (the same program, with its own SQLite and PipeWire client library; the zsync file is for AppImageUpdate; about 28 MB) |
+| `chiltuipa-VERSION-macos-arm64.tar.gz` | macOS 15 or newer, Apple silicon: the program, signed and notarised by Apple (workflow `mac-sign.yml`) |
+| `chiltuipa-VERSION-windows-x86_64.zip` | Windows 11 on x86_64: the program in a folder |
 | `SHA256SUMS` | The SHA-256 of every other file of the release, written by `build.sh` from the files it finds (rpm, deb, archive, AppImage and `.zsync`, Flatpak, and the other packages) |
 
 ## The oldest system
@@ -196,9 +198,9 @@ the source rpm). Only release tags are built, and only commits of `main`:
 
 ## The install page
 
-`https://chiltuipa.github.io/chiltuipa/install/` is made by `.github/workflows/install-page.yml` from the newest GitHub release (`site/install/build.sh`, with `gh api repos/chiltuipa/chiltuipa/releases/latest`): version, date, file names, sizes and SHA-256 checksums are read from the release, so nothing about a version is in `site/`. It is made again when a release is published and once a day, so a release candidate (a pre-release) never shows. A release that lacks a file (the deb, AppImage, Flatpak or archive) drops that block's line and turns the run red after the page is published; a pull request only runs the test (`tests/install-page/test.sh`, with stored answers) and the accessibility check, and publishes nothing.
+`https://chiltuipa.com/install/` is made by `.github/workflows/install-page.yml` from the newest GitHub release (`packaging/site/install/build.sh`, with `gh api repos/chiltuipa/chiltuipa/releases/latest`): version, date, file names, sizes and SHA-256 checksums are read from the release, so nothing about a version is in `site/`. It is made again when a release is published and once a day, so a release candidate (a pre-release) never shows. A release that lacks a file (the deb, AppImage, Flatpak or archive) drops that block's line and turns the run red after the page is published; a pull request only runs the test (`tools/tests/install-page/test.sh`, with stored answers) and the accessibility check, and publishes nothing.
 
-Switched on once by the owner of the repository: Settings, Pages, Source "GitHub Actions", and in Settings, Environments, `github-pages`, the deployment rule must also allow the tags `v*` (the run for a published release has the tag as its ref; by default only the default branch may deploy). The job `publish the page` runs in the environment `github-pages` (rights `pages: write` and `id-token: write`, only in that job; the other jobs have `contents: read` or nothing). Once the AUR package is published, set `AUR=1` in `site/install/config.env` so that the Arch block shows it.
+Switched on once by the owner of the repository: Settings, Pages, Source "GitHub Actions", and in Settings, Environments, `github-pages`, the deployment rule must also allow the tags `v*` (the run for a published release has the tag as its ref; by default only the default branch may deploy). The job `publish the page` runs in the environment `github-pages` (rights `pages: write` and `id-token: write`, only in that job; the other jobs have `contents: read` or nothing). Once the AUR package is published, set `AUR=1` in `packaging/site/install/config.env` so that the Arch block shows it.
 
 ## Two COPR streams
 

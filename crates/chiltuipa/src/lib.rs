@@ -1,0 +1,34 @@
+//! Chilpa in a terminal, on `chilpa-api` alone (ADR-001).
+//!
+//! The facade decides what plays, what each key means and what the output
+//! did to the samples; this crate draws it in cells and turns the
+//! terminal's keys into the ones the facade reads.
+
+pub mod adding;
+pub mod app;
+pub mod art;
+pub mod calm;
+pub mod cells;
+pub mod cli;
+pub mod config;
+pub mod copies;
+pub mod editions;
+pub mod keys;
+pub mod log;
+pub mod media;
+pub mod overlay;
+pub mod reach;
+pub mod reader;
+pub mod scale;
+pub mod services;
+pub mod shield;
+pub mod source_icon;
+pub mod source_sign;
+pub mod shelf_layout;
+pub mod term;
+pub mod torn;
+pub mod typed;
+pub mod views;
+pub mod player;
+pub mod ui;
+pub mod whole;

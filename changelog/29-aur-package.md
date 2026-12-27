@@ -1,2 +1,0 @@
-type: Added
-A recipe for the Arch User Repository package `chiltuipa-bin` (#29), built from the release archive: `packaging/aur/PKGBUILD` and `.SRCINFO`, checked with makepkg and namcap in an Arch container, installed and started there. It is not published yet; the three steps for that are in `packaging/aur/README.md`. The archive now carries a `share` folder (manual page, completions, menu entry, icons).

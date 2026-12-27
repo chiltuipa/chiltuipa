@@ -1,2 +1,0 @@
-type: Added
-A theme of its own for the look of version 0.1.0: `:theme red` (also `theme = red` in the settings file) draws a black ground, white text, grey quiet text, a red accent for headings, marks and the progress line, and the chosen row in white on Chilpa's red (#D8323A). Every pair of colours reaches 4.5:1 at both colour depths: the text in the accent is a little lighter than #D8323A (#D9363E in true colour, the nearest colour of the 256-colour cube that reaches the ratio otherwise), and failures are drawn in pink, not in the accent. The default does not change.

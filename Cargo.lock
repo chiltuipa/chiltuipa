@@ -1438,6 +1438,7 @@ dependencies = [
  "chilpa-serverlist",
  "chilpa-settings",
  "chilpa-silent",
+ "chilpa-stream",
  "chilpa-timers",
  "chilpa-tui-outputs",
  "chilpa-tui-player",

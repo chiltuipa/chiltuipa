@@ -9,7 +9,7 @@
 # the graph cannot be read, or a changed file is not clearly inside one crate or on the
 # short list of files no test reads (docs/, changelog/, top-level *.md, LICENSE). So a
 # change to a workflow, a script, Cargo.lock, the root Cargo.toml, rust-toolchain,
-# deny.toml, patches/, setup.sh, tools/ or tests/ always runs everything.
+# deny.toml, scripts/patches/, scripts/setup.sh, tools/ or tests/ always runs everything.
 #
 # Inputs (environment): EVENT_NAME, PR_NUMBER, GITHUB_REPOSITORY, GH_TOKEN, and for
 # tests CHANGED_FILES_FILE (one path per line, used instead of the API).

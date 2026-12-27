@@ -1,2 +1,0 @@
-type: Added
-`chiltuipa player` (started by `:detach` and `--keep-playing`, see the guide): the music without a window. One player lives per profile (a second one ends with exit code 3), it serves windows on a socket, saves the queue and ends within 5 seconds on SIGTERM or SIGINT, writes the queue soon after each change so that a crash keeps it, ignores a hangup, ends by itself after 30 minutes with no window and nothing playing, and never upgrades the library.

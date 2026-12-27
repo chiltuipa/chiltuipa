@@ -1,2 +1,0 @@
-type: Fixed
-In a window of a player, a record or a playlist that a plugin (a streaming source) found can now be opened from the search page: its page waits for the songs and shows them as in a window without a player. Before, Enter on it said "Not yet while the music plays in the background". A song chosen there goes to the player; one the source gives no address for is skipped and the window says so.
