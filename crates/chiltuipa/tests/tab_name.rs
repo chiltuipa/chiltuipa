@@ -16,6 +16,30 @@ fn first_line(screen: &str) -> String {
 }
 
 #[test]
+fn a_narrow_tab_row_is_cut_between_tabs_and_the_chosen_tab_stays_whole() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let names = ["Home", "Albums", "Artists", "Tracks"];
+    // Albums, Artists, Tracks, then Home.
+    for chosen in ["Albums", "Artists", "Tracks", "Home"] {
+        for width in 20..=80u16 {
+            let line = first_line(&settle(&mut app, width, 24));
+            assert!(line.contains(&format!("[{chosen}]")), "{width} columns: {line:?}");
+            for word in line.split_whitespace() {
+                let word = word.trim_matches(['[', ']', '‹', '›']);
+                assert!(word.is_empty() || word == "Chiltuipa" || names.contains(&word), "{width} columns, a tab cut: {word:?} in {line:?}");
+            }
+        }
+        press(&mut app, "gt");
+    }
+    // The screen reader mode names the chosen tab in words; at 40 columns those stay whole too.
+    app.reader = chiltuipa::reader::Reader::new(chiltuipa::reader::Wanted::On);
+    press(&mut app, "gtgt");
+    let line = first_line(&settle(&mut app, 40, 24));
+    assert!(line.contains("Tracks selected"), "{line:?}");
+}
+
+#[test]
 fn the_active_tab_is_in_brackets_and_a_change_of_tab_says_its_name() {
     let _turn = turn();
     let mut app = app(false, false);
