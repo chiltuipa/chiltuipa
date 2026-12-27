@@ -23,6 +23,35 @@ use ureq::unversioned::transport::{
 use ureq::Body;
 use url::Url;
 
+#[derive(Clone, Default)]
+pub struct ResolveCancel {
+    stop: Arc<AtomicBool>,
+    active_socket: Arc<Mutex<Option<TcpStream>>>,
+}
+
+impl ResolveCancel {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.stop.store(true, Ordering::Release);
+        if let Ok(mut guard) = self.active_socket.lock() {
+            if let Some(stream) = guard.take() {
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+            }
+        }
+    }
+
+    pub(crate) fn stop_flag(&self) -> &Arc<AtomicBool> {
+        &self.stop
+    }
+
+    pub(crate) fn active_socket(&self) -> &Arc<Mutex<Option<TcpStream>>> {
+        &self.active_socket
+    }
+}
+
 pub(crate) struct OpenResponse {
     pub(crate) final_url: String,
     pub(crate) status: u16,
@@ -142,8 +171,15 @@ impl Connector<()> for StreamTcpConnector {
                     }
                     if let Some(slot) = &self.active_socket {
                         if let Ok(mut guard) = slot.lock() {
+                            if self.stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)) {
+                                let _ = stream.shutdown(std::net::Shutdown::Both);
+                                return Err(ureq::Error::Timeout(ureq::Timeout::Connect));
+                            }
                             *guard = stream.try_clone().ok();
                         }
+                    } else if self.stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)) {
+                        let _ = stream.shutdown(std::net::Shutdown::Both);
+                        return Err(ureq::Error::Timeout(ureq::Timeout::Connect));
                     }
                     let buffers = LazyBuffers::new(
                         details.config.input_buffer_size(),
@@ -494,5 +530,34 @@ pub(crate) mod tests {
         let (reply, asked) = walk(home, &mut false, &mut vec![HOME, OUTSIDE], &[(home, Some(outer)), (outer, Some(inner))]);
         assert_eq!(reply.err(), Some(RadioError::Refused));
         assert_eq!(asked, [home, outer]);
+    }
+
+    #[test]
+    fn endless_redirects_stop_at_max_hops() {
+        let (a, b) = ("https://a.example/live", "https://b.example/live");
+        let mut answers = vec![OUTSIDE; MAX_HOPS + 2];
+        let (reply, asked) = walk(a, &mut true, &mut answers, &[(a, Some(b)), (b, Some(a))]);
+        assert_eq!(reply.err(), Some(RadioError::NotStation));
+        assert_eq!(asked.len(), MAX_HOPS + 1);
+    }
+
+    #[test]
+    fn stop_set_during_connect_aborts_and_leaves_no_live_socket() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let cancel = ResolveCancel::new();
+        cancel.cancel();
+        let opts = RequestOptions {
+            accept: "*/*",
+            icy_metadata: false,
+            body_read_timeout: Some(Duration::from_millis(100)),
+            stop: Some(cancel.stop_flag()),
+            active_socket: Some(cancel.active_socket()),
+        };
+        let err = open_once_pinned(&format!("http://127.0.0.1:{}/live", addr.port()), vec![addr], &opts)
+            .err()
+            .unwrap();
+        assert_eq!(err, RadioError::Timeout);
+        assert!(cancel.active_socket().lock().unwrap().is_none());
     }
 }

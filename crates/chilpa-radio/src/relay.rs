@@ -9,7 +9,7 @@
 //! changes its answer later cannot open the door.
 
 use crate::hls::{MAX_HLS_PLAYLIST_BYTES, PLAYLIST_TIMEOUT};
-use crate::hls_stream::{fetch_media_playlist_with, fetch_playlist_http, HlsStream};
+use crate::hls_stream::{fetch_media_playlist_with, fetch_playlist_http, HlsCursor, HlsStream};
 use crate::net::{follow_redirects, read_bounded_body_stop, RequestOptions};
 use crate::{
     bare_host, check_station_url, classify_content_type, ip_blocked, is_hls, is_playlist_url,
@@ -28,18 +28,35 @@ const MAX_HEADER_TEXT: usize = 1024;
 const STREAM_READ_POLL: Duration = Duration::from_millis(500);
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// A loopback listener that fetches one stream with hop checks.
-pub struct PlayRelay {
-    local_url: String,
+#[derive(Clone)]
+struct RelayShared {
     stop: Arc<AtomicBool>,
     active_client: Arc<Mutex<Option<TcpStream>>>,
     active_upstream: Arc<Mutex<Option<TcpStream>>>,
+    hls_cursor: Arc<Mutex<HlsCursor>>,
+    last_error: Arc<Mutex<Option<RadioError>>>,
+}
+
+/// A loopback listener that fetches one stream with hop checks.
+pub struct PlayRelay {
+    local_url: String,
+    shared: RelayShared,
     _thread: JoinHandle<()>,
 }
 
 impl PlayRelay {
     /// Starts a relay for `upstream`. With `private` false (a public station) no hop may be private.
     pub fn start(origin: &str, upstream: &str, private: bool) -> Result<PlayRelay> {
+        Self::start_with_cursor(origin, upstream, private, Arc::new(Mutex::new(HlsCursor::default())))
+    }
+
+    /// Starts a relay for `upstream`, sharing `hls_cursor` so reconnects do not replay segments.
+    pub fn start_with_cursor(
+        origin: &str,
+        upstream: &str,
+        private: bool,
+        hls_cursor: Arc<Mutex<HlsCursor>>,
+    ) -> Result<PlayRelay> {
         check_station_url(origin)?;
         let upstream = check_station_url(upstream)?;
         // What can be seen without asking a name server; names are checked when the relay connects.
@@ -52,21 +69,21 @@ impl PlayRelay {
         let addr = listener.local_addr().map_err(|_| RadioError::NoNetwork)?;
         let token = relay_token()?;
         let local_url = format!("http://127.0.0.1:{}/{token}", addr.port());
-        let stop = Arc::new(AtomicBool::new(false));
-        let active_client = Arc::new(Mutex::new(None));
-        let active_upstream = Arc::new(Mutex::new(None));
-        let thread_stop = stop.clone();
-        let thread_client = active_client.clone();
-        let thread_upstream = active_upstream.clone();
+        let shared = RelayShared {
+            stop: Arc::new(AtomicBool::new(false)),
+            active_client: Arc::new(Mutex::new(None)),
+            active_upstream: Arc::new(Mutex::new(None)),
+            hls_cursor,
+            last_error: Arc::new(Mutex::new(None)),
+        };
+        let thread_shared = shared.clone();
         let thread = thread::Builder::new()
             .name("chilpa-radio-relay".into())
-            .spawn(move || serve(listener, private, upstream, token, thread_stop, thread_client, thread_upstream))
+            .spawn(move || serve(listener, private, upstream, token, thread_shared))
             .map_err(|_| RadioError::NoNetwork)?;
         Ok(PlayRelay {
             local_url,
-            stop,
-            active_client,
-            active_upstream,
+            shared,
             _thread: thread,
         })
     }
@@ -75,13 +92,18 @@ impl PlayRelay {
     pub fn local_url(&self) -> &str {
         &self.local_url
     }
+
+    /// Last upstream [`RadioError`] observed by the relay, when one ended the stream.
+    pub fn last_error(&self) -> Option<RadioError> {
+        self.shared.last_error.lock().ok().and_then(|g| *g)
+    }
 }
 
 impl Drop for PlayRelay {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        shutdown_slot(&self.active_client);
-        shutdown_slot(&self.active_upstream);
+        self.shared.stop.store(true, Ordering::Release);
+        shutdown_slot(&self.shared.active_client);
+        shutdown_slot(&self.shared.active_upstream);
     }
 }
 
@@ -174,21 +196,23 @@ fn serve(
     private: bool,
     upstream: String,
     token: String,
-    stop: Arc<AtomicBool>,
-    active_client: Arc<Mutex<Option<TcpStream>>>,
-    active_upstream: Arc<Mutex<Option<TcpStream>>>,
+    shared: RelayShared,
 ) {
     let mut public = !private;
-    while !stop.load(Ordering::Acquire) {
+    while !shared.stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, _)) => {
                 let _ = stream.set_nonblocking(false);
-                if let Ok(mut guard) = active_client.lock() {
+                if let Ok(mut guard) = shared.active_client.lock() {
+                    if shared.stop.load(Ordering::Acquire) {
+                        let _ = stream.shutdown(Shutdown::Both);
+                        break;
+                    }
                     *guard = stream.try_clone().ok();
                 }
-                let _ = handle_client(stream, &mut public, &upstream, &token, &stop, &active_upstream);
-                clear_slot(&active_client);
-                clear_slot(&active_upstream);
+                let _ = handle_client(stream, &mut public, &upstream, &token, &shared);
+                clear_slot(&shared.active_client);
+                clear_slot(&shared.active_upstream);
             }
             Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(20));
@@ -199,7 +223,7 @@ fn serve(
 }
 
 enum HeadResult {
-    Valid,
+    Valid { head_only: bool },
     Forbidden,
     BadRequest,
     Timeout,
@@ -210,13 +234,12 @@ fn handle_client(
     public: &mut bool,
     upstream: &str,
     token: &str,
-    stop: &Arc<AtomicBool>,
-    active_upstream: &Arc<Mutex<Option<TcpStream>>>,
+    shared: &RelayShared,
 ) -> Result<()> {
     let _ = client.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = client.set_write_timeout(Some(Duration::from_secs(30)));
-    match read_request_head(&mut client, token) {
-        HeadResult::Valid => {}
+    let head_only = match read_request_head(&mut client, token) {
+        HeadResult::Valid { head_only } => head_only,
         HeadResult::Forbidden => {
             let reply = "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 9\r\nConnection: close\r\n\r\nForbidden";
             let _ = client.write_all(reply.as_bytes());
@@ -233,13 +256,21 @@ fn handle_client(
             let _ = client.shutdown(Shutdown::Both);
             return Err(RadioError::Timeout);
         }
+    };
+    if let Ok(mut guard) = shared.last_error.lock() {
+        *guard = None;
     }
-    match follow_stream(public, upstream, Some(stop), Some(active_upstream)).map(|o| (o.headers, o.body)) {
+    match follow_stream(public, upstream, Some(shared)).map(|o| (o.headers, o.body)) {
         Ok((headers, mut body)) => {
             write_stream_head(&mut client, &headers)?;
+            if head_only {
+                let _ = client.flush();
+                let _ = client.shutdown(Shutdown::Both);
+                return Ok(());
+            }
             let mut buf = [0u8; 16 * 1024];
             let mut last_data = Instant::now();
-            while !stop.load(Ordering::Acquire) {
+            while !shared.stop.load(Ordering::Acquire) {
                 match body.read(&mut buf) {
                     Ok(0) => break,
                     Ok(n) => {
@@ -250,7 +281,12 @@ fn handle_client(
                     }
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                     Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => {
-                        if stop.load(Ordering::Acquire) || last_data.elapsed() >= STREAM_IDLE_TIMEOUT {
+                        if shared.stop.load(Ordering::Acquire) || last_data.elapsed() >= STREAM_IDLE_TIMEOUT {
+                            if !shared.stop.load(Ordering::Acquire) {
+                                if let Ok(mut guard) = shared.last_error.lock() {
+                                    guard.get_or_insert(RadioError::Timeout);
+                                }
+                            }
                             break;
                         }
                     }
@@ -262,9 +298,26 @@ fn handle_client(
             Ok(())
         }
         Err(err) => {
+            if !shared.stop.load(Ordering::Acquire) {
+                if let Ok(mut guard) = shared.last_error.lock() {
+                    *guard = Some(err);
+                }
+            }
+            let status = match err {
+                RadioError::Refused
+                | RadioError::MixedAddress
+                | RadioError::BadScheme
+                | RadioError::HasCredentials => "403 Forbidden",
+                RadioError::NotFound => "404 Not Found",
+                RadioError::UnsupportedFormat | RadioError::HlsEncrypted | RadioError::HlsFmp4 => {
+                    "415 Unsupported Media Type"
+                }
+                RadioError::Timeout => "504 Gateway Timeout",
+                _ => "502 Bad Gateway",
+            };
             let text = err.to_string();
             let reply = format!(
-                "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
                 text.len()
             );
             let _ = client.write_all(reply.as_bytes());
@@ -311,7 +364,7 @@ fn read_request_head(client: &mut TcpStream, token: &str) -> HeadResult {
                     }
                     let expected = format!("/{token}");
                     if constant_time_eq(target.as_bytes(), expected.as_bytes()) {
-                        return HeadResult::Valid;
+                        return HeadResult::Valid { head_only: method == "HEAD" };
                     }
                     return HeadResult::Forbidden;
                 }
@@ -347,9 +400,10 @@ struct OpenStream {
 fn follow_stream(
     public: &mut bool,
     url: &str,
-    stop: Option<&Arc<AtomicBool>>,
-    active_upstream: Option<&Arc<Mutex<Option<TcpStream>>>>,
+    shared: Option<&RelayShared>,
 ) -> Result<OpenStream> {
+    let stop = shared.map(|s| &s.stop);
+    let active_upstream = shared.map(|s| &s.active_upstream);
     let opts = RequestOptions {
         accept: "*/*",
         icy_metadata: true,
@@ -385,12 +439,14 @@ fn follow_stream(
             |u, p| fetch_playlist_http(u, p, stop, active_upstream),
         )?;
         let stream_public = *public || !media_private;
-        let (hls, format) = HlsStream::start(
+        let (hls, format) = HlsStream::start_with_state(
             media_url,
             media,
             stream_public,
             stop.cloned(),
             active_upstream.cloned(),
+            shared.map(|s| s.hls_cursor.clone()),
+            shared.map(|s| s.last_error.clone()),
         )?;
         let mut headers = std::collections::BTreeMap::new();
         headers.insert("content-type".to_string(), format.content_type().to_string());
@@ -437,7 +493,7 @@ mod tests {
     #[test]
     fn a_public_station_on_loopback_is_refused_on_every_hop() {
         for hop in ["http://[::ffff:127.0.0.1]/secret", "http://127.0.0.1./secret"] {
-            match follow_stream(&mut true, hop, None, None) {
+            match follow_stream(&mut true, hop, None) {
                 Err(err) => assert_eq!(err, RadioError::Refused),
                 Ok(_) => panic!("{hop} must be refused"),
             }
@@ -492,7 +548,7 @@ mod tests {
         .chain(body.iter().copied())
         .collect::<Vec<_>>();
         let (url, handle) = serve_once(reply);
-        let opened = match follow_stream(&mut false, &url, None, None) {
+        let opened = match follow_stream(&mut false, &url, None) {
             Ok(opened) => opened,
             Err(err) => panic!("local stream should open: {err}"),
         };
@@ -524,24 +580,24 @@ mod tests {
         relay_listener.set_nonblocking(true).unwrap();
         let relay_addr = relay_listener.local_addr().unwrap();
         let token = "deadbeefcafebabe".to_string();
-        let stop = Arc::new(AtomicBool::new(false));
-        let active_client = Arc::new(Mutex::new(None));
-        let active_upstream = Arc::new(Mutex::new(None));
+        let shared = RelayShared {
+            stop: Arc::new(AtomicBool::new(false)),
+            active_client: Arc::new(Mutex::new(None)),
+            active_upstream: Arc::new(Mutex::new(None)),
+            hls_cursor: Arc::new(Mutex::new(HlsCursor::default())),
+            last_error: Arc::new(Mutex::new(None)),
+        };
         let thread = thread::Builder::new()
             .spawn({
-                let stop = stop.clone();
-                let active_client = active_client.clone();
-                let active_upstream = active_upstream.clone();
+                let shared = shared.clone();
                 let upstream = upstream_url.clone();
                 let token = token.clone();
-                move || serve(relay_listener, true, upstream, token, stop, active_client, active_upstream)
+                move || serve(relay_listener, true, upstream, token, shared)
             })
             .unwrap();
         let relay = PlayRelay {
             local_url: format!("http://127.0.0.1:{}/{token}", relay_addr.port()),
-            stop,
-            active_client,
-            active_upstream,
+            shared,
             _thread: thread,
         };
 
@@ -656,7 +712,7 @@ mod tests {
         .chain(enc.iter().copied())
         .collect::<Vec<_>>();
         let (url, h) = serve_once(reply);
-        assert_eq!(follow_stream(&mut false, &url, None, None).err(), Some(RadioError::HlsEncrypted));
+        assert_eq!(follow_stream(&mut false, &url, None).err(), Some(RadioError::HlsEncrypted));
         h.join().unwrap();
 
         let fmp4 = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\ns0.m4s\n";
@@ -669,7 +725,101 @@ mod tests {
         .chain(fmp4.iter().copied())
         .collect::<Vec<_>>();
         let (url2, h2) = serve_once(reply2);
-        assert_eq!(follow_stream(&mut false, &url2, None, None).err(), Some(RadioError::HlsFmp4));
+        assert_eq!(follow_stream(&mut false, &url2, None).err(), Some(RadioError::HlsFmp4));
         h2.join().unwrap();
+    }
+
+    #[test]
+    fn relay_reconnect_with_shared_cursor_resumes_at_next_segment_without_repeating_sound() {
+        use crate::ts::tests::{build_ts_segment, sample_adts_frame};
+        use std::sync::atomic::AtomicUsize;
+
+        let segs: Vec<Vec<u8>> = (10..=14).map(|t| build_ts_segment(0x0F, &sample_adts_frame(t), false)).collect();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let fail_s13_once = Arc::new(AtomicUsize::new(0));
+        let fail_bg = fail_s13_once.clone();
+        let stop_srv = Arc::new(AtomicBool::new(false));
+        let stop_bg = stop_srv.clone();
+        let srv = thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(10);
+            while !stop_bg.load(Ordering::Acquire) && Instant::now() < until {
+                let Ok((mut s, _)) = listener.accept() else {
+                    thread::sleep(Duration::from_millis(10));
+                    continue;
+                };
+                let mut req = [0u8; 1024];
+                let n = s.read(&mut req).unwrap_or(0);
+                let head = String::from_utf8_lossy(&req[..n]);
+                let path = head.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
+                match path {
+                    "/live.m3u8" => {
+                        let list = if fail_bg.load(Ordering::SeqCst) == 0 {
+                            "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:10\n#EXTINF:1,\ns10.ts\n#EXTINF:1,\ns11.ts\n#EXTINF:1,\ns12.ts\n#EXTINF:1,\ns13.ts\n"
+                        } else {
+                            "#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:11\n#EXTINF:1,\ns11.ts\n#EXTINF:1,\ns12.ts\n#EXTINF:1,\ns13.ts\n#EXTINF:1,\ns14.ts\n#EXT-X-ENDLIST\n"
+                        };
+                        let reply = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{list}",
+                            list.len()
+                        );
+                        let _ = s.write_all(reply.as_bytes());
+                    }
+                    "/s13.ts" if fail_bg.fetch_add(1, Ordering::SeqCst) == 0 => {
+                        let _ = s.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    }
+                    p => {
+                        let body = match p {
+                            "/s10.ts" => &segs[0],
+                            "/s11.ts" => &segs[1],
+                            "/s12.ts" => &segs[2],
+                            "/s13.ts" => &segs[3],
+                            "/s14.ts" => &segs[4],
+                            _ => {
+                                let _ = s.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                                continue;
+                            }
+                        };
+                        let reply = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = s.write_all(reply.as_bytes());
+                        let _ = s.write_all(body);
+                    }
+                }
+            }
+        });
+
+        let media_url = format!("http://127.0.0.1:{port}/live.m3u8");
+        let cursor = Arc::new(Mutex::new(HlsCursor::default()));
+        let read_relay = |relay: &PlayRelay| -> Vec<u8> {
+            let parsed = url::Url::parse(relay.local_url()).unwrap();
+            let mut client = TcpStream::connect(("127.0.0.1", parsed.port().unwrap())).unwrap();
+            client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            client
+                .write_all(format!("GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", parsed.path()).as_bytes())
+                .unwrap();
+            let mut raw = Vec::new();
+            client.read_to_end(&mut raw).unwrap();
+            let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            raw[split + 4..].to_vec()
+        };
+
+        // Connection 1 plays s11 and s12, then drops on s13 (503).
+        let relay1 = PlayRelay::start_with_cursor(&media_url, &media_url, true, cursor.clone()).unwrap();
+        let heard1 = read_relay(&relay1);
+        drop(relay1);
+        assert_eq!(heard1, [sample_adts_frame(11), sample_adts_frame(12)].concat());
+
+        // Reconnect with the shared cursor plays s13 and s14 without repeating s11 or s12!
+        let relay2 = PlayRelay::start_with_cursor(&media_url, &media_url, true, cursor).unwrap();
+        let heard2 = read_relay(&relay2);
+        drop(relay2);
+        stop_srv.store(true, Ordering::Release);
+        srv.join().unwrap();
+
+        assert_eq!(heard2, [sample_adts_frame(13), sample_adts_frame(14)].concat());
     }
 }

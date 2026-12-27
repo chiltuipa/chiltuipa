@@ -61,15 +61,28 @@ impl TsAudioDemuxer {
         if is_fmp4_box(data) {
             return Err(RadioError::HlsFmp4);
         }
-        if let Some(ts_offset) = find_ts_sync(data) {
-            return self.extract_mpeg_ts(&data[ts_offset..]);
+        if data.first() == Some(&TS_SYNC_BYTE) {
+            if let Some(ts_offset) = find_ts_sync(data) {
+                return self.extract_mpeg_ts(&data[ts_offset..]);
+            }
         }
         let stripped = strip_leading_id3v2(data);
+        if is_fmp4_box(stripped) {
+            return Err(RadioError::HlsFmp4);
+        }
+        if stripped.first() == Some(&TS_SYNC_BYTE) {
+            if let Some(ts_offset) = find_ts_sync(stripped) {
+                return self.extract_mpeg_ts(&stripped[ts_offset..]);
+            }
+        }
         if looks_like_adts(stripped) {
-            return Ok((AudioFormat::Aac, stripped.to_vec()));
+            return Ok((AudioFormat::Aac, normalize_adts_crc(strip_trailing_id3v1(stripped).to_vec())));
         }
         if looks_like_mp3(stripped) {
-            return Ok((AudioFormat::Mp3, stripped.to_vec()));
+            return Ok((AudioFormat::Mp3, strip_trailing_id3v1(stripped).to_vec()));
+        }
+        if let Some(ts_offset) = find_ts_sync(data) {
+            return self.extract_mpeg_ts(&data[ts_offset..]);
         }
         Err(RadioError::UnsupportedFormat)
     }
@@ -88,6 +101,7 @@ impl TsAudioDemuxer {
         }
         let format = self.ctx.format.ok_or(RadioError::UnsupportedFormat)?;
         let out = std::mem::take(&mut self.ctx.out);
+        let out = if format == AudioFormat::Aac { normalize_adts_crc(out) } else { out };
         Ok((format, out))
     }
 }
@@ -154,6 +168,53 @@ pub(crate) fn strip_leading_id3v2(mut data: &[u8]) -> &[u8] {
         data = &data[total..];
     }
     data
+}
+
+fn strip_trailing_id3v1(data: &[u8]) -> &[u8] {
+    if data.len() > 128 && &data[data.len() - 128..data.len() - 125] == b"TAG" {
+        &data[..data.len() - 128]
+    } else {
+        data
+    }
+}
+
+/// Strips the 2-byte CRC from CRC-protected ADTS frames (`protection_absent == 0`) so
+/// Chilpa's `AdtsFrames` reader (which accepts only 7-byte headers) can sync on them.
+fn normalize_adts_crc(data: Vec<u8>) -> Vec<u8> {
+    if data.len() < 9 || data[0] != 0xFF || (data[1] & 0xF7) != 0xF0 {
+        return data;
+    }
+    let mut out = Vec::with_capacity(data.len());
+    let mut pos = 0;
+    while pos + 7 <= data.len() && data[pos] == 0xFF && (data[pos + 1] & 0xF6) == 0xF0 {
+        let has_crc = (data[pos + 1] & 0x01) == 0;
+        let min_hdr = if has_crc { 9 } else { 7 };
+        let frame_len = (usize::from(data[pos + 3] & 0x03) << 11)
+            | (usize::from(data[pos + 4]) << 3)
+            | usize::from(data[pos + 5] >> 5);
+        let num_blocks = data[pos + 6] & 0x03;
+        if frame_len < min_hdr || pos + frame_len > data.len() || (has_crc && num_blocks != 0) {
+            break;
+        }
+        if has_crc {
+            let new_len = frame_len - 2;
+            let mut hdr = [0u8; 7];
+            hdr.copy_from_slice(&data[pos..pos + 7]);
+            hdr[1] |= 0x01;
+            hdr[3] = (hdr[3] & 0xFC) | ((new_len >> 11) as u8 & 0x03);
+            hdr[4] = ((new_len >> 3) & 0xFF) as u8;
+            hdr[5] = (hdr[5] & 0x1F) | (((new_len & 0x07) as u8) << 5);
+            out.extend_from_slice(&hdr);
+            out.extend_from_slice(&data[pos + 9..pos + frame_len]);
+        } else {
+            out.extend_from_slice(&data[pos..pos + frame_len]);
+        }
+        pos += frame_len;
+    }
+    if pos < data.len() {
+        out.extend_from_slice(&data[pos..]);
+    }
+    out
 }
 
 fn looks_like_adts(data: &[u8]) -> bool {
@@ -241,7 +302,7 @@ impl DemuxContext for AudioDemuxContext {
                     Some(fmt) if self.selected_pid.is_none() || self.selected_pid == Some(pid) => {
                         self.selected_pid = Some(pid);
                         self.format = Some(fmt);
-                        AudioFilterSwitch::Pes(PesPacketFilter::new(AudioConsumer))
+                        AudioFilterSwitch::Pes(PesPacketFilter::new(AudioConsumer { in_audio_pes: false }))
                     }
                     _ => AudioFilterSwitch::Null(NullPacketFilter::default()),
                 }
@@ -250,26 +311,38 @@ impl DemuxContext for AudioDemuxContext {
     }
 }
 
-pub struct AudioConsumer;
+pub struct AudioConsumer {
+    in_audio_pes: bool,
+}
 
 impl ElementaryStreamConsumer<AudioDemuxContext> for AudioConsumer {
     fn start_stream(&mut self, _ctx: &mut AudioDemuxContext) {}
 
     fn begin_packet(&mut self, ctx: &mut AudioDemuxContext, header: PesHeader<'_>) {
         match header.contents() {
-            PesContents::Parsed(Some(parsed)) => ctx.push_audio(parsed.payload()),
-            PesContents::Payload(payload) => ctx.push_audio(payload),
-            PesContents::Parsed(None) => {}
+            PesContents::Parsed(Some(parsed)) => {
+                self.in_audio_pes = true;
+                ctx.push_audio(parsed.payload());
+            }
+            PesContents::Payload(_) | PesContents::Parsed(None) => {
+                self.in_audio_pes = false;
+            }
         }
     }
 
     fn continue_packet(&mut self, ctx: &mut AudioDemuxContext, data: &[u8]) {
-        ctx.push_audio(data);
+        if self.in_audio_pes {
+            ctx.push_audio(data);
+        }
     }
 
-    fn end_packet(&mut self, _ctx: &mut AudioDemuxContext) {}
+    fn end_packet(&mut self, _ctx: &mut AudioDemuxContext) {
+        self.in_audio_pes = false;
+    }
 
-    fn continuity_error(&mut self, _ctx: &mut AudioDemuxContext) {}
+    fn continuity_error(&mut self, _ctx: &mut AudioDemuxContext) {
+        self.in_audio_pes = false;
+    }
 }
 
 #[cfg(test)]
@@ -496,5 +569,70 @@ pub(crate) mod tests {
         ts2.extend_from_slice(&make_pmt(0x1100, 1, &[(0x03, 0x0202)]));
         ts2.extend_from_slice(&make_pes_packets(0x0202, 0xC0, &mp3, 0));
         assert_eq!(demux.extract_segment(&ts2).unwrap(), (AudioFormat::Mp3, mp3));
+    }
+
+    #[test]
+    fn drops_pes_padding_stream_and_continuations_at_segment_boundary() {
+        let aac = sample_adts_frame(5);
+        let mut ts = build_ts_segment(0x0F, &aac, false);
+        // Append a 2-packet PES PADDING_STREAM (0xBE) on the selected audio PID (0x0101, CC=1,2).
+        let mut pad_pes = vec![0x00, 0x00, 0x01, 0xBE, 0x01, 0x00];
+        pad_pes.resize(262, 0xFF);
+        ts.extend_from_slice(&make_ts_packet(0x0101, true, 1, &pad_pes[..184]));
+        ts.extend_from_slice(&make_ts_packet(0x0101, false, 2, &pad_pes[184..]));
+
+        let mut demux = TsAudioDemuxer::new();
+        let (fmt, out) = demux.extract_segment(&ts).unwrap();
+        assert_eq!(fmt, AudioFormat::Aac);
+        assert_eq!(out, aac, "PES padding stream bytes leaked into audio");
+    }
+
+    #[test]
+    fn packed_audio_with_sync_bytes_in_id3_trailing_id3v1_and_crc_adts_extract_cleanly() {
+        // 1. Packed AAC segment whose ID3v2 header + body happens to contain 0x47 at 0, 188, 376.
+        let mut id3_payload = vec![b'A'; 400];
+        // Header is 10 bytes, so offset 10 + 178 = 188, 10 + 366 = 376; put 0x47 at offset 0 of payload (10), 198, 386.
+        id3_payload[0] = TS_SYNC_BYTE;
+        id3_payload[188] = TS_SYNC_BYTE;
+        id3_payload[376] = TS_SYNC_BYTE;
+        let len = id3_payload.len();
+        let mut seg = vec![
+            b'I',
+            b'D',
+            b'3',
+            4,
+            0,
+            0,
+            ((len >> 21) & 0x7F) as u8,
+            ((len >> 14) & 0x7F) as u8,
+            ((len >> 7) & 0x7F) as u8,
+            (len & 0x7F) as u8,
+        ];
+        seg.extend_from_slice(&id3_payload);
+        // CRC-protected ADTS frame (0xFF 0xF0 + 2-byte CRC 0xBE 0xEF).
+        let clean_adts = sample_adts_frame(9);
+        let crc_len = clean_adts.len() + 2;
+        let mut crc_adts = vec![
+            0xFF,
+            0xF0,
+            clean_adts[2],
+            (clean_adts[3] & 0xFC) | ((crc_len >> 11) as u8 & 0x03),
+            ((crc_len >> 3) & 0xFF) as u8,
+            (((crc_len & 0x07) as u8) << 5) | 0x1F,
+            0xFC,
+            0xBE,
+            0xEF,
+        ];
+        crc_adts.extend_from_slice(&clean_adts[7..]);
+        seg.extend_from_slice(&crc_adts);
+        // Append trailing 128-byte ID3v1 tag.
+        let mut id3v1 = vec![0u8; 128];
+        id3v1[..3].copy_from_slice(b"TAG");
+        seg.extend_from_slice(&id3v1);
+
+        let mut demux = TsAudioDemuxer::new();
+        let (fmt, out) = demux.extract_segment(&seg).unwrap();
+        assert_eq!(fmt, AudioFormat::Aac);
+        assert_eq!(out, clean_adts);
     }
 }

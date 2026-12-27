@@ -78,6 +78,7 @@ pub(crate) struct HlsSegment {
     pub(crate) duration: Duration,
     pub(crate) discontinuity: bool,
     pub(crate) discontinuity_seq: u64,
+    pub(crate) from_public: bool,
 }
 
 /// A parsed HLS media playlist.
@@ -85,6 +86,7 @@ pub(crate) struct HlsSegment {
 pub(crate) struct HlsMedia {
     pub(crate) target_duration: Duration,
     pub(crate) media_sequence: u64,
+    pub(crate) has_media_sequence: bool,
     pub(crate) discontinuity_sequence: u64,
     pub(crate) end_list: bool,
     pub(crate) segments: Vec<HlsSegment>,
@@ -189,7 +191,10 @@ fn parse_master(text: &str, base: &Url) -> Result<HlsMaster> {
                 let attrs = parse_attrs(rest);
                 let kind = attr_val(&attrs, "TYPE").unwrap_or_default();
                 if kind.eq_ignore_ascii_case("AUDIO") {
-                    if let (Some(group_id), Some(raw_uri)) = (attr_val(&attrs, "GROUP-ID"), attr_val(&attrs, "URI")) {
+                    if let (Some(group_id), Some(raw_uri)) = (
+                        attr_val(&attrs, "GROUP-ID"),
+                        attr_val(&attrs, "URI").filter(|u| !u.trim().is_empty()),
+                    ) {
                         let uri = resolve_entry(raw_uri, base).ok_or(RadioError::Refused)?;
                         let default = attr_val(&attrs, "DEFAULT").is_some_and(|v| v.eq_ignore_ascii_case("YES"));
                         let autoselect = attr_val(&attrs, "AUTOSELECT").is_some_and(|v| v.eq_ignore_ascii_case("YES"));
@@ -308,7 +313,7 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         }
         if line == "#EXT-X-DISCONTINUITY" {
             pending_discontinuity = true;
-            cur_disc_seq = cur_disc_seq.saturating_add(1);
+            cur_disc_seq = cur_disc_seq.checked_add(1).ok_or(RadioError::NotStation)?;
             continue;
         }
         if line == "#EXT-X-ENDLIST" {
@@ -337,14 +342,18 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         }
         let duration = pending_duration.take().unwrap_or(target_duration);
         let discontinuity = std::mem::take(&mut pending_discontinuity);
+        let sequence = next_seq;
+        if segments.len() + 1 < MAX_HLS_SEGMENTS {
+            next_seq = next_seq.checked_add(1).ok_or(RadioError::NotStation)?;
+        }
         segments.push(HlsSegment {
-            sequence: next_seq,
+            sequence,
             url,
             duration,
             discontinuity,
             discontinuity_seq: cur_disc_seq,
+            from_public: false,
         });
-        next_seq = next_seq.saturating_add(1);
     }
 
     if segments.is_empty() {
@@ -353,10 +362,27 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
     Ok(HlsMedia {
         target_duration,
         media_sequence,
+        has_media_sequence: saw_media_sequence,
         discontinuity_sequence,
         end_list,
         segments,
     })
+}
+
+/// Refuses service hosts and, when `public` is true, private or loopback hosts on every segment URL.
+pub(crate) fn check_segments_allowed(media: &HlsMedia, public: bool) -> Result<()> {
+    for seg in &media.segments {
+        let host = Url::parse(&seg.url)
+            .ok()
+            .and_then(|u| u.host_str().map(crate::bare_host))
+            .ok_or(RadioError::BadUrl)?;
+        if crate::refused_service(&host)
+            || (public && (crate::name_blocked(&host) || crate::parse_ip(&host).is_some_and(crate::ip_blocked)))
+        {
+            return Err(RadioError::Refused);
+        }
+    }
+    Ok(())
 }
 
 /// True when a segment URL clearly points to fragmented MP4 media.
@@ -641,6 +667,35 @@ seg43.ts
 
         let bad_scheme = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nfile:///etc/passwd\n";
         assert_eq!(parse_hls(bad_scheme, &base), Err(RadioError::Refused));
+    }
+
+    #[test]
+    fn media_playlist_rejects_overflowing_sequence_and_discontinuity_counts() {
+        let base = Url::parse("https://radio.example/hls/live.m3u8").unwrap();
+        let overflow_seq = format!(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:{}\n#EXTINF:2,\ns0.ts\n#EXTINF:2,\ns1.ts\n",
+            u64::MAX
+        );
+        assert_eq!(parse_hls(&overflow_seq, &base), Err(RadioError::NotStation));
+
+        let overflow_disc = format!(
+            "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-DISCONTINUITY-SEQUENCE:{}\n#EXTINF:2,\ns0.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2,\ns1.ts\n",
+            u64::MAX
+        );
+        assert_eq!(parse_hls(&overflow_disc, &base), Err(RadioError::NotStation));
+    }
+
+    #[test]
+    fn master_playlist_ignores_empty_audio_rendition_uri() {
+        let base = Url::parse("https://radio.example/live/master.m3u8").unwrap();
+        let body = "\
+#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"Muxed\",DEFAULT=YES,URI=\"\"
+#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\",AUDIO=\"aud\"
+muxed.m3u8
+";
+        let HlsPlaylist::Master(master) = parse_hls(body, &base).unwrap() else { panic!("expected master") };
+        assert_eq!(master.ranked_media_urls().unwrap(), vec!["https://radio.example/live/muxed.m3u8"]);
     }
 
     #[test]

@@ -1140,3 +1140,59 @@ fn directory_search_reports_left_out_stations_and_announces_for_reader() {
     assert!(screen.contains("Good HLS"), "{screen}");
     assert!(!screen.contains("Flash Stream"), "{screen}");
 }
+
+#[test]
+fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let asked_bg = asked.clone();
+    let stop_srv = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_bg = stop_srv.clone();
+    let srv = thread::spawn(move || {
+        while !stop_bg.load(std::sync::atomic::Ordering::Acquire) {
+            let Ok((mut s, _)) = listener.accept() else {
+                thread::sleep(std::time::Duration::from_millis(10));
+                continue;
+            };
+            let mut req = [0u8; 1024];
+            let n = s.read(&mut req).unwrap_or(0);
+            let path = String::from_utf8_lossy(&req[..n])
+                .lines()
+                .next()
+                .and_then(|l| l.split_whitespace().nth(1))
+                .unwrap_or("/")
+                .to_string();
+            let reply = match path.as_str() {
+                "/live.m3u8" => {
+                    asked_bg.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    http_reply(
+                        "200 OK",
+                        "application/vnd.apple.mpegurl",
+                        "",
+                        b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nchunk0\n",
+                    )
+                }
+                "/chunk0" => http_reply("200 OK", "video/mp2t", "", b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isom"),
+                _ => http_reply("404 Not Found", "text/plain", "", b""),
+            };
+            let _ = s.write_all(&reply);
+        }
+    });
+
+    let url = format!("http://127.0.0.1:{port}/live.m3u8");
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Box FM".into() }).unwrap();
+    until(&mut engine, "fMP4 error reported", |seen| {
+        seen.sound.station_said.contains("fragmented MP4 HLS")
+    });
+    let before = count(&asked);
+    go_on(2.6, || engine.tick());
+    stop_srv.store(true, std::sync::atomic::Ordering::Release);
+    srv.join().unwrap();
+    assert_eq!(count(&asked), before, "non-retryable fMP4 error must not trigger reconnect retries");
+}

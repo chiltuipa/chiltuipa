@@ -71,6 +71,8 @@ pub(crate) struct ActiveRadio {
     pub(crate) wire_url: String,
     /// When the facade was last asked to open the stream.
     pub(crate) connect_started: Option<Instant>,
+    /// HLS segments already delivered for this station across reconnects.
+    pub(crate) hls_cursor: std::sync::Arc<std::sync::Mutex<radio::HlsCursor>>,
 }
 
 impl ActiveRadio {
@@ -87,6 +89,7 @@ pub struct RadioState {
     pub(crate) active: Option<ActiveRadio>,
     pub(crate) resolving: bool,
     resolve_gen: u64,
+    resolve_cancel: Option<radio::ResolveCancel>,
     pub(crate) relay: Option<radio::PlayRelay>,
     /// The station that plays until a new one is there, and whether it was being joined again. It is the source
     /// again when the new one fails.
@@ -101,7 +104,7 @@ pub struct RadioState {
 impl Default for RadioState {
     fn default() -> Self {
         let (tell, told) = channel();
-        RadioState { tell, told, active: None, resolving: false, resolve_gen: 0, relay: None, before: None, failed: None, opened: false }
+        RadioState { tell, told, active: None, resolving: false, resolve_gen: 0, resolve_cancel: None, relay: None, before: None, failed: None, opened: false }
     }
 }
 
@@ -130,22 +133,31 @@ impl RadioState {
             previous_path,
             wire_url: String::new(),
             connect_started: None,
+            hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(radio::HlsCursor::default())),
         });
         self.spawn_resolve(url, name, false);
     }
 
     fn spawn_resolve(&mut self, url: String, hint: String, mut public: bool) {
+        if let Some(prev) = self.resolve_cancel.take() {
+            prev.cancel();
+        }
+        let cancel = radio::ResolveCancel::new();
+        self.resolve_cancel = Some(cancel.clone());
         self.resolve_gen = self.resolve_gen.wrapping_add(1);
         let gen = self.resolve_gen;
         self.resolving = true;
         let tell = self.tell.clone();
         let _ = std::thread::Builder::new().name("chiltuipa-radio".into()).spawn(move || {
-            let result = radio::resolve_address_again(&url, &hint, &mut public);
+            let result = radio::resolve_address_stoppable(&url, &hint, &mut public, &cancel);
             let _ = tell.send(Job::Resolved { gen, request_url: url, public, result });
         });
     }
 
     fn drop_resolve(&mut self) {
+        if let Some(cancel) = self.resolve_cancel.take() {
+            cancel.cancel();
+        }
         self.resolve_gen = self.resolve_gen.wrapping_add(1);
         self.resolving = false;
         self.relay = None;
@@ -196,6 +208,7 @@ impl RadioState {
         active.reconnect.reset();
         active.resolved = false;
         active.public = false;
+        active.hls_cursor = std::sync::Arc::new(std::sync::Mutex::new(radio::HlsCursor::default()));
         self.before = None;
         self.failed = None;
         self.spawn_resolve(url, name, false);
@@ -236,7 +249,7 @@ impl RadioState {
     /// The loopback relay for the resolved stream. The one that plays goes only when the new one is there.
     fn open(&mut self, url: &str) -> Result<String, RadioError> {
         let Some(active) = &mut self.active else { return Err(RadioError::BadUrl) };
-        let relay = radio::PlayRelay::start(&active.station.url, url, active.private)?;
+        let relay = radio::PlayRelay::start_with_cursor(&active.station.url, url, active.private, active.hls_cursor.clone())?;
         let wire = relay.local_url().to_string();
         self.relay = Some(relay);
         self.before = None;
@@ -319,14 +332,22 @@ impl RadioState {
             turn.changed = true;
             return turn;
         }
-        let connecting = active.connect_started.is_some_and(|at| at.elapsed() < radio::PROBE_TIMEOUT) && error.is_empty();
-        let broke = !error.is_empty() || active.was_playing || active.connect_started.is_some() || active.reconnect.next_at.is_some();
+        let relay_err = self.relay.as_ref().and_then(radio::PlayRelay::last_error);
+        let connecting = active.connect_started.is_some_and(|at| at.elapsed() < radio::PROBE_TIMEOUT)
+            && error.is_empty()
+            && relay_err.is_none();
+        let broke = !error.is_empty()
+            || relay_err.is_some()
+            || active.was_playing
+            || active.connect_started.is_some()
+            || active.reconnect.next_at.is_some();
         if connecting || !broke {
             return turn;
         }
-        if !error.is_empty() && !radio::classify_error(error).is_retryable() {
+        let classified = relay_err.or_else(|| (!error.is_empty()).then(|| radio::classify_error(error)));
+        if let Some(fatal) = classified.filter(|e| !e.is_retryable()) {
             active.stopped = true;
-            let msg = radio::classify_error(error).to_string();
+            let msg = fatal.to_string();
             active.last_error = msg.clone();
             turn.said = Some(msg);
             turn.changed = true;
@@ -496,5 +517,34 @@ mod tests {
         radio.start();
         assert!(matches!(settled(&mut radio).order, Some(Order::Open(_))));
         assert!(asked.load(Ordering::SeqCst) > before);
+    }
+
+    #[test]
+    fn stopping_during_resolve_aborts_in_flight_playlist_body_read_promptly() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/slow.m3u8", listener.local_addr().unwrap().port());
+        let (accepted_tx, accepted_rx) = std::sync::mpsc::channel::<()>();
+        let (closed_tx, closed_rx) = std::sync::mpsc::channel::<()>();
+        let srv = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.read(&mut [0u8; 512]);
+                // Send playlist headers with no Content-Length and hold the body open.
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\n\r\n#EXTM3U\n");
+                let _ = s.flush();
+                let _ = accepted_tx.send(());
+                let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+                let _ = s.read(&mut [0u8; 16]);
+                let _ = closed_tx.send(());
+            }
+        });
+
+        let mut radio = RadioState::default();
+        radio.play(Station::new("Stuck HLS", &url, "", "").unwrap(), String::new());
+        accepted_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let t0 = Instant::now();
+        radio.stop();
+        closed_rx.recv_timeout(Duration::from_millis(600)).expect("stop did not abort in-flight resolve");
+        assert!(t0.elapsed() < Duration::from_millis(600), "stop took {:?}", t0.elapsed());
+        srv.join().unwrap();
     }
 }

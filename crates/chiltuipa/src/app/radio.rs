@@ -774,6 +774,7 @@ mod tests {
             previous_path: String::new(),
             wire_url: url.clone(),
             connect_started: None,
+            hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(crate::radio::HlsCursor::default())),
         });
         // Initial drop schedules retry 1 of 3.
         app.radio_tick(false);

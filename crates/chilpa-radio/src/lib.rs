@@ -26,6 +26,8 @@ mod net;
 mod relay;
 mod ts;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
+pub use hls_stream::HlsCursor;
+pub use net::ResolveCancel;
 pub use relay::{is_relay_address, PlayRelay};
 
 /// Crate-level result: every failure is a [`RadioError`].
@@ -597,7 +599,11 @@ pub fn classify_error(raw: &str) -> RadioError {
         RadioError::Timeout
     } else if lower.contains("no audio") || lower.contains("not audio") || lower.contains("text/html") || lower.contains("html") {
         RadioError::NotStation
-    } else if lower.contains("unsupported") || lower.contains("codec") || lower.contains("decode") || lower.contains("format") {
+    } else if lower.contains("encrypted hls") {
+        RadioError::HlsEncrypted
+    } else if lower.contains("fragmented mp4") {
+        RadioError::HlsFmp4
+    } else if lower.contains("415") || lower.contains("unsupported") || lower.contains("codec") || lower.contains("decode") || lower.contains("format") {
         RadioError::UnsupportedFormat
     } else {
         // DNS, refused, reset, EOF, socket and any other transport failure.
@@ -821,19 +827,22 @@ pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
 /// [`resolve_address`] for a station that is joined again. `public` true: it was public before and may not be a
 /// private one now. It is set when the station turns out to be public, also when it then fails.
 pub fn resolve_address_again(raw: &str, hint_name: &str, public: &mut bool) -> Result<Resolved> {
-    resolve_with(raw, hint_name, public, |url, public| {
-        let opts = net::RequestOptions {
-            accept: "*/*",
-            icy_metadata: false,
-            body_read_timeout: Some(PROBE_TIMEOUT),
-            stop: None,
-            active_socket: None,
-        };
+    resolve_with(raw, hint_name, public, None, |url, public| {
+        let opts = net::RequestOptions { accept: "*/*", icy_metadata: false, body_read_timeout: Some(PROBE_TIMEOUT), stop: None, active_socket: None };
         net::follow_redirects(url, public, &opts)
     })
 }
 
-fn resolve_with<G>(raw: &str, hint_name: &str, public: &mut bool, mut get: G) -> Result<Resolved>
+/// [`resolve_address_again`] with a [`ResolveCancel`] handle so a stop aborts in-flight playlist and variant fetches.
+pub fn resolve_address_stoppable(raw: &str, hint_name: &str, public: &mut bool, cancel: &ResolveCancel) -> Result<Resolved> {
+    let (stop, socket) = (cancel.stop_flag(), cancel.active_socket());
+    resolve_with(raw, hint_name, public, Some(stop), |url, public| {
+        let opts = net::RequestOptions { accept: "*/*", icy_metadata: false, body_read_timeout: Some(Duration::from_millis(250)), stop: Some(stop), active_socket: Some(socket) };
+        net::follow_redirects(url, public, &opts)
+    })
+}
+
+fn resolve_with<G>(raw: &str, hint_name: &str, public: &mut bool, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, mut get: G) -> Result<Resolved>
 where
     G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
 {
@@ -848,7 +857,7 @@ where
     }
     let (kind, ct, icy_name) = inspect_response(&reply.headers)?;
     if is_playlist_url(&reply.final_url) || kind == ContentKind::Playlist {
-        let bytes = net::read_bounded_body(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT, RadioError::NotStation)?;
+        let bytes = net::read_bounded_body_stop(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT, stop, RadioError::NotStation)?;
         let body = String::from_utf8_lossy(&bytes);
         if is_hls(&body) {
             let (media_url, _, media_private) = hls_stream::fetch_media_playlist_with(
@@ -856,7 +865,7 @@ where
                 &body,
                 reply.private,
                 public,
-                |u, p| hls_stream::fetch_playlist_http(u, p, None, None),
+                |u, p| hls_stream::fetch_playlist_via(u, p, stop, &mut get),
             )?;
             let name = if !hint.is_empty() { hint } else if !icy_name.is_empty() { icy_name } else { station_host(&media_url) };
             return Ok(Resolved { url: media_url, name, content_type: "application/vnd.apple.mpegurl".into(), private: media_private });
@@ -865,7 +874,7 @@ where
             return Err(RadioError::NotStation);
         }
         let candidates = parse_playlist(&reply.final_url, &ct, &body)?;
-        return pick_first_working(reply.private, &candidates, &hint, get);
+        return pick_first_working(reply.private && !*public, &candidates, &hint, stop, get);
     }
     // Live audio or unknown stream: inspect headers only and drop the unread body immediately.
     drop(reply.body);
@@ -880,12 +889,15 @@ where
 }
 
 /// `inside`: the list itself came from the listener's own network, so its entries may be there too.
-fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, mut get: G) -> Result<Resolved>
+fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, mut get: G) -> Result<Resolved>
 where
     G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
 {
     let mut last_err = RadioError::NotStation;
     for candidate in candidates {
+        if stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(RadioError::Timeout);
+        }
         if check_station_url(&candidate.url).is_err() {
             last_err = RadioError::Refused;
             continue;
@@ -903,14 +915,14 @@ where
         }
         match inspect_response(&reply.headers) {
             Ok((kind, _, icy_name)) if kind == ContentKind::Playlist || (kind == ContentKind::Unknown && is_playlist_url(&reply.final_url)) => {
-                let bytes = match net::read_bounded_body(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT, RadioError::NotStation) {
+                let bytes = match net::read_bounded_body_stop(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT, stop, RadioError::NotStation) {
                     Ok(bytes) => bytes,
                     Err(err) => { last_err = err; continue; }
                 };
                 let body = String::from_utf8_lossy(&bytes);
                 if is_hls(&body) {
                     let mut cand_public = !inside;
-                    match hls_stream::fetch_media_playlist_with(&reply.final_url, &body, reply.private, &mut cand_public, |u, p| hls_stream::fetch_playlist_http(u, p, None, None)) {
+                    match hls_stream::fetch_media_playlist_with(&reply.final_url, &body, reply.private, &mut cand_public, |u, p| hls_stream::fetch_playlist_via(u, p, stop, &mut get)) {
                         Ok((media_url, _, media_private)) => {
                             let name = if !hint.is_empty() { hint.to_string() } else if !icy_name.is_empty() { icy_name } else if !candidate.title.is_empty() { candidate.title.clone() } else { station_host(&media_url) };
                             return Ok(Resolved { url: media_url, name, content_type: "application/vnd.apple.mpegurl".into(), private: media_private });
@@ -1045,7 +1057,7 @@ pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Resu
     let list = value.as_array().ok_or(RadioError::SearchFailed)?;
     let mut stations = Vec::new();
     let mut skipped = 0usize;
-    for entry in list {
+    for entry in list.iter().take(MAX_SEARCH_RESULTS * 4) {
         let raw_url = entry
             .get("url_resolved")
             .and_then(serde_json::Value::as_str)
@@ -1364,7 +1376,7 @@ mod tests {
     fn a_list_that_came_from_outside_names_no_private_stream_whatever_its_name_resolved_to_before() {
         let (list, stream) = ("http://rebind.example/list.m3u", "http://192.168.1.1/admin");
         // `inside`: what the addresses the list was fetched from were.
-        let resolve = |inside: bool, asked: &mut Vec<String>| resolve_with(list, "", &mut false, |url, public| {
+        let resolve = |inside: bool, asked: &mut Vec<String>| resolve_with(list, "", &mut false, None, |url, public| {
             asked.push(url.to_string());
             if url == list {
                 *public |= !inside;
