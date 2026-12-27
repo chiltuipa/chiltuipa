@@ -75,7 +75,7 @@ fn volume_and_mute_follow_user_bindings_on_radio_list_and_results() {
 }
 
 #[test]
-fn vi_k_and_j_reorder_radio_list_and_change_volume_on_results() {
+fn vi_k_and_j_change_volume_on_radio_list_and_results() {
     let _turn = turn();
     set_keys("vi", "{}");
     let mut app = app(false, false);
@@ -84,17 +84,21 @@ fn vi_k_and_j_reorder_radio_list_and_change_volume_on_results() {
     app.radio_page.as_mut().unwrap().cursor = 1;
     reset_volume(&mut app, 50);
 
-    // K and J belong to the radio list for reordering.
+    // On the radio list, vi volume bindings win: K and J change volume and leave station order alone.
     press(&mut app, KeyCode::Char('K'), KeyModifiers::SHIFT);
-    assert_eq!(app.stations.items[0].name, "Two", "K must still reorder saved stations");
-    assert_eq!(app.volume.percent, 50, "K on radio list must not change volume");
+    assert_eq!(app.volume.percent, 55, "K on radio list must raise volume");
+    assert_eq!(app.stations.items[0].name, "One", "K on radio list must not reorder saved stations");
     press_kind(&mut app, KeyCode::Char('K'), KeyModifiers::SHIFT, KeyEventKind::Repeat);
-    assert_eq!(app.volume.percent, 50, "repeated K on radio list must not change volume");
+    assert_eq!(app.volume.percent, 60, "repeated K on radio list must raise volume");
+    assert_eq!(app.stations.items[0].name, "One", "repeated K on radio list must not reorder saved stations");
     press(&mut app, KeyCode::Char('J'), KeyModifiers::SHIFT);
-    assert_eq!(app.stations.items[0].name, "One", "J must still reorder saved stations");
-    assert_eq!(app.volume.percent, 50, "J on radio list must not change volume");
+    assert_eq!(app.volume.percent, 55, "J on radio list must lower volume");
+    assert_eq!(app.stations.items[0].name, "One", "J on radio list must not reorder saved stations");
+    press(&mut app, KeyCode::Char('J'), KeyModifiers::SHIFT);
+    assert_eq!(app.volume.percent, 50, "J on radio list must lower volume");
+    assert_eq!(app.stations.items[0].name, "One", "J on radio list must not reorder saved stations");
 
-    // On search results, K and J are free, so vi volume bindings work.
+    // On search results, K and J also change volume.
     app.radio_page.as_mut().unwrap().mode = RadioMode::SearchResults {
         query: DirectoryQuery { name: "jazz".into(), country: String::new(), genre: String::new() },
         rows: app.stations.items.clone(),

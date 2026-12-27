@@ -329,7 +329,6 @@ fn radio_uses_key(page: &super::radio::RadioPage, event: &KeyEvent) -> bool {
             KeyCode::Down | KeyCode::Up => plain || alt,
             KeyCode::Char('j' | 'k' | 'a' | 'e' | 'r' | 'd' | '/' | 's' | ' ') => plain,
             KeyCode::Char('A') => shift || plain,
-            KeyCode::Char('K' | 'J') => true,
             _ => false,
         },
         super::radio::RadioMode::SearchResults { .. } => match event.code {
