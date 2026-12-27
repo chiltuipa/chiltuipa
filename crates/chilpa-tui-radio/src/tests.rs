@@ -55,7 +55,7 @@ fn search_form_cursor_sits_on_the_typed_text() {
         notice: "",
         question: "",
         asking: false,
-        mode: Mode::SearchForm { name: "jazz", country: "", genre: "", field: 0, at: 4 },
+        mode: Mode::SearchForm { name: "jazz", country: "", genre: "ambient", field: 0, at: 4 },
         stations: &[],
         cursor: 0,
         top: 0,
@@ -63,14 +63,28 @@ fn search_form_cursor_sits_on_the_typed_text() {
         reader: false,
         directory_host: "example",
     };
-    let (_, cursor, _) = screen(&view, 60, 10);
-    let (x, _) = cursor.expect("cursor in the field");
-    assert_eq!(x, 13 + 4, "prefix is 13 columns");
+    let (lines, cursor, _) = screen(&view, 60, 10);
+    let (x, y) = cursor.expect("cursor in the field");
+    // Longest label is "Kind / tag:" (11 cols), plus "> " (2 cols) and " " (1 col) = 14 cols.
+    assert_eq!(x, 14 + 4, "prefix is 14 columns: {}", lines[usize::from(y)]);
+
+    let genre_view = View {
+        mode: Mode::SearchForm { name: "", country: "", genre: "ambient", field: 2, at: 7 },
+        ..view
+    };
+    let (_, cursor2, _) = screen(&genre_view, 60, 10);
+    let (x2, _) = cursor2.expect("cursor in the genre field");
+    assert_eq!(x2, 14 + 7);
 }
 
 #[test]
-fn search_results_return_the_list_below_the_header() {
-    let rows = [station("One", "https://one.example/live")];
+fn search_results_return_the_list_below_the_header_and_show_host() {
+    let rows = [Station {
+        name: "One".into(),
+        url: "https://one.example/live".into(),
+        country: "US".into(),
+        genre: "jazz".into(),
+    }];
     let view = View {
         title: "Radio · Directory search",
         notice: "",
@@ -84,6 +98,35 @@ fn search_results_return_the_list_below_the_header() {
         reader: false,
         directory_host: "example",
     };
-    let (_, _, list) = screen(&view, 60, 10);
+    let (lines, _, list) = screen(&view, 80, 10);
     assert!(list.y >= 2, "header line shifts the list: {list:?}");
+    let joined = lines.join("\n");
+    assert!(joined.contains("one.example"), "host missing from search row: {joined}");
+}
+
+#[test]
+fn empty_list_wraps_and_sets_cursor_and_reader_scrolls_by_page() {
+    let view = View {
+        title: "Radio · Saved stations",
+        notice: "",
+        question: "",
+        asking: false,
+        mode: Mode::List,
+        stations: &[],
+        cursor: 0,
+        top: 0,
+        active_url: None,
+        reader: true,
+        directory_host: "example",
+    };
+    let (lines, cursor, list) = screen(&view, 60, 8);
+    let joined = lines.join("\n");
+    assert!(joined.contains("or s to search."), "wrapped empty message truncated: {joined}");
+    assert_eq!(cursor, Some((list.x, list.y)));
+
+    // Page-wise scrolling in screen-reader mode.
+    assert_eq!(list_top(0, 0, 10, 4, true), 0);
+    assert_eq!(list_top(3, 0, 10, 4, true), 0);
+    assert_eq!(list_top(4, 0, 10, 4, true), 4);
+    assert_eq!(list_top(9, 4, 10, 4, true), 8);
 }

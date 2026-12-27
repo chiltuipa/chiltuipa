@@ -53,11 +53,11 @@ pub fn repeat_from_wire(r: w::RepeatMode) -> Option<m::Repeat> {
 }
 
 pub fn sound_to_wire(s: &m::Sound) -> w::Sound {
-    w::Sound { muted: s.muted, locked: s.locked.clone(), source: s.source.clone(), output: s.output.clone(), route: s.route.clone(), status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone(), trouble: s.trouble.clone(), output_id: s.output_id.clone() }
+    w::Sound { muted: s.muted, locked: s.locked.clone(), source: s.source.clone(), output: s.output.clone(), route: s.route.clone(), status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone(), trouble: s.trouble.clone(), output_id: s.output_id.clone(), live: s.live }
 }
 
 pub fn sound_from_wire(s: &w::Sound) -> Result<m::Sound, Invalid> {
-    let sound = m::Sound { muted: s.muted, locked: s.locked.clone(), source: s.source.clone(), output: s.output.clone(), route: s.route.clone(), status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone(), trouble: s.trouble.clone(), output_id: s.output_id.clone() };
+    let sound = m::Sound { muted: s.muted, locked: s.locked.clone(), source: s.source.clone(), output: s.output.clone(), route: s.route.clone(), status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone(), trouble: s.trouble.clone(), output_id: s.output_id.clone(), live: s.live };
     if sound.ok() { Ok(sound) } else { Err(Invalid("sound")) }
 }
 

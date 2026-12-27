@@ -165,17 +165,17 @@ fn main() {
     // The facade and what it is built on write to stderr, which is the screen.
     // Refused with exit code 1 when it cannot be opened safely (see docs/guide.md).
     #[cfg(unix)]
-    {
+    let (log, log_file) = {
         let own_folder = options.log.is_none();
         let Some(log) = options.log.clone().or_else(chiltuipa::log::default_from_env) else {
             eprintln!("chiltuipa: no private folder for the log; name one with --log FILE");
             std::process::exit(1);
         };
-        if let Err(why) = stderr_to(&log, own_folder) {
-            eprintln!("chiltuipa: {} cannot be written: {why}", log.to_string_lossy().escape_debug());
-            std::process::exit(1);
+        match chiltuipa::log::open(&log, own_folder) {
+            Ok(file) => (log, file),
+            Err(why) => log_refused(&log, &why),
         }
-    }
+    };
     // Chilpa itself may be open, in a window or in the tray: it is not asked
     // for anything. Two of these programs on one profile are one too many, so
     // the profile is locked first. A player holds it for as long as it runs, and its windows do not take it.
@@ -195,6 +195,11 @@ fn main() {
             println!("{why}");
             std::process::exit(1);
         }));
+    }
+    // Only now: it starts a thread, and overlay::enter* has finished changing XDG_CONFIG_HOME.
+    #[cfg(unix)]
+    if let Err(why) = chiltuipa::log::redirect_without_addresses(log_file) {
+        log_refused(&log, &why);
     }
     // Asked early and answered on a thread of its own, so the first page is already the right one and nothing waits.
     let asked = std::env::var("CHILTUIPA_SCREEN_READER").ok().and_then(|how| Wanted::named(&how));
@@ -432,7 +437,8 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
         println!("{line}");
     }
     if let (Some(ready), Some(front)) = (alone, plays.front) {
-        chiltuipa::player::process::go_on(ready, app.into_api(), media, front, &LEAVE);
+        let detached_radio = app.take_detached_radio();
+        chiltuipa::player::process::go_on(ready, app.into_api(), media, detached_radio, front, &LEAVE);
     }
     settle_settings();
     // Closing waits for the player and the card; past three seconds the
@@ -490,8 +496,9 @@ fn put_back() {
 }
 
 #[cfg(unix)]
-fn stderr_to(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
-    chiltuipa::log::stderr_without_addresses(path, own_folder)
+fn log_refused(log: &std::path::Path, why: &std::io::Error) -> ! {
+    eprintln!("chiltuipa: {} cannot be written: {why}", log.to_string_lossy().escape_debug());
+    std::process::exit(1)
 }
 
 /// A closed terminal or a stop from outside ends the window in order: the

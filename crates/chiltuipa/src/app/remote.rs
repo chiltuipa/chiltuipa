@@ -291,7 +291,8 @@ impl App {
             (None, Some(n)) => (n.title.clone(), n.artist.clone(), n.album.clone()),
             _ => Default::default(),
         };
-        let total = shown.map_or(0, |n| n.duration_ms) / 1000;
+        let live = model.sound.live;
+        let total = if live { 0 } else { shown.map_or(0, |n| n.duration_ms) / 1000 };
         let at = if lost { 0 } else { r.player.position() / 1000 };
         let (shuffle, repeat) = (model.shuffle, match model.repeat {
             chilpa_remote::state::Repeat::Off => Repeat::Off,
@@ -307,6 +308,7 @@ impl App {
             artwork: row.map(|r| r.artwork_path.clone()).unwrap_or_default(),
             playing: !lost && playing != Mode::Stopped,
             paused: !lost && playing == Mode::Paused,
+            live,
             seconds: at as f64,
             total: total as f64,
             // What the player says it plays through (its own words); else what the library knows of the file.

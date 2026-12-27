@@ -1286,7 +1286,7 @@ index aaa40fd67..0df95a11c 100644
  msgid "No purchases match the current view."
  msgstr "Keine Käufe passen zur aktuellen Ansicht."
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -5620,7 +5620,7 @@ index a4c439c47..b45b77041 100644
  msgid "No purchases match the current view."
  msgstr "No purchases match the current view."
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -10006,7 +10006,7 @@ index c0a0ccc36..4e89f9963 100644
  msgid "No purchases match the current view."
  msgstr "Ninguna compra coincide con la vista actual."
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -14351,7 +14351,7 @@ index 12d2b4707..a0b782aba 100644
  msgid "No purchases match the current view."
  msgstr "Aucun achat ne correspond à la vue actuelle."
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -18663,7 +18663,7 @@ index f2e1169bf..511c7882d 100644
  msgid "No purchases match the current view."
  msgstr "現在の表示に一致する購入はありません。"
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -22923,7 +22923,7 @@ index fb298781c..473561be2 100644
  msgid "No purchases match the current view."
  msgstr "Geen aankopen komen overeen met de huidige weergave."
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -27263,7 +27263,7 @@ index 2a72526af..2aa274ae4 100644
  msgid "No purchases match the current view."
  msgstr "Nenhuma compra corresponde à visualização atual."
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -31617,7 +31617,7 @@ index a100af0dc..b3f4be45a 100644
  msgid "No purchases match the current view."
  msgstr "Нет покупок для текущего вида."
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"
@@ -36030,7 +36030,7 @@ index b7bf18337..ce30e54bf 100644
  msgid "No purchases match the current view."
  msgstr "沒有符合目前檢視的購買項目。"
  
-+msgid "No radio station is playing. Use :radio ADDRESS or press a to add one."
++msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
 +msgstr ""
 +
  msgid "No results"

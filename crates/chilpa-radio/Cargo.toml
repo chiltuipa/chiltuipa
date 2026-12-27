@@ -17,5 +17,5 @@ chilpa-stream.workspace = true
 serde_json = "1"
 # Address parse and join; the version Chilpa's lock has.
 url = "2"
-# Redirect hops followed one at a time so each Location is checked; Chilpa already has ureq.
-ureq = "3.4.2"
+# Redirect hops followed one at a time so each Location is checked; same features as chilpa-stream (no gzip).
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }

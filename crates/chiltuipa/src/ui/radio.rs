@@ -54,5 +54,19 @@ pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
         directory_host: &host,
     };
     let looks = chilpa_tui_radio::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-    chilpa_tui_radio::draw(frame, area, &view, &looks, fit)
+    let list = chilpa_tui_radio::draw(frame, area, &view, &looks, fit);
+    let reader = app.reader.on;
+    let stations_len = app.stations.items.len();
+    if let Some(page) = &mut app.radio_page {
+        match &mut page.mode {
+            RadioMode::List | RadioMode::ConfirmRemove => {
+                page.top = chilpa_tui_radio::list_top(page.cursor, page.top, stations_len, usize::from(list.height), reader);
+            }
+            RadioMode::SearchResults { rows, cursor, top, busy, .. } if !*busy => {
+                *top = chilpa_tui_radio::list_top(*cursor, *top, rows.len(), usize::from(list.height), reader);
+            }
+            _ => {}
+        }
+    }
+    list
 }

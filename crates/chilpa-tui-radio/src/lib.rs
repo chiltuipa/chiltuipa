@@ -101,6 +101,21 @@ fn draw_prompt(frame: &mut Frame, looks: &Looks, area: Rect, label: &str, text: 
     }
 }
 
+/// Computes the first visible row index for a station list or search results list.
+/// Screen reader mode turns whole pages (`cursor / height * height`) so scrolled lines are not re-read.
+pub fn list_top(cursor: usize, top: usize, count: usize, height: usize, reader: bool) -> usize {
+    let height = height.max(1);
+    if count == 0 {
+        return 0;
+    }
+    let cursor = cursor.min(count - 1);
+    if reader {
+        cursor / height * height
+    } else {
+        top.min(cursor).max((cursor + 1).saturating_sub(height)).min(count.saturating_sub(height))
+    }
+}
+
 fn draw_search_form(frame: &mut Frame, looks: &Looks, area: Rect, view: &View<'_>, fit: fn(&str, usize) -> String) {
     let Mode::SearchForm { name, country, genre, field, at } = view.mode else { return };
     let width = usize::from(area.width);
@@ -110,20 +125,24 @@ fn draw_search_form(frame: &mut Frame, looks: &Looks, area: Rect, view: &View<'_
         (chilpa_i18n::t("Country"), country),
         (chilpa_i18n::t("Kind / tag"), genre),
     ];
+    let labels: Vec<String> = lines.iter().map(|(label, _)| format!("{label}:")).collect();
+    let label_width = labels.iter().map(|label| label.width()).max().unwrap_or(0);
     if area.height > 0 {
         frame.render_widget(Line::styled(fit(&who, width), looks.dim), Rect { height: 1, ..area });
     }
-    for (idx, (label, val)) in lines.iter().enumerate() {
+    for (idx, (lbl, (_, val))) in labels.iter().zip(lines.iter()).enumerate() {
         let y = area.y.saturating_add(2 + idx as u16);
         if y >= area.bottom() {
             break;
         }
         let chosen = idx == field;
         let row = Rect::new(area.x, y, area.width, 1);
-        let text = format!("{} {:<10} {}", if chosen { ">" } else { " " }, format!("{label}:"), val);
+        let pad = " ".repeat(label_width.saturating_sub(lbl.width()));
+        let prefix_text = format!("{} {lbl}{pad} ", if chosen { ">" } else { " " });
+        let prefix = prefix_text.width();
+        let text = format!("{prefix_text}{val}");
         frame.render_widget(Line::styled(fit(&text, width), if chosen { looks.chosen } else { Style::new() }), row);
         if chosen {
-            let prefix = 13;
             let col = (prefix + val[..at.min(val.len())].width()).min(width.saturating_sub(1)) as u16;
             frame.set_cursor_position((row.x + col, row.y));
         }
@@ -143,11 +162,10 @@ fn draw_search_results(frame: &mut Frame, looks: &Looks, mut area: Rect, view: &
         area.height -= 1;
     }
     if busy {
+        if area.height > 0 && area.width > 0 {
+            frame.set_cursor_position((area.x, area.y));
+        }
         frame.render_widget(Line::styled(fit(&format!(" {}", chilpa_i18n::t("Searching…")), width), looks.dim), Rect { height: 1, ..area });
-        return area;
-    }
-    if rows.is_empty() {
-        frame.render_widget(Line::styled(fit(&format!(" {}", chilpa_i18n::t("No stations found. Press s to search again or Esc to go back.")), width), looks.dim), Rect { height: 1, ..area });
         return area;
     }
     draw_saved_list(frame, looks, area, view, rows, fit, false);
@@ -171,14 +189,17 @@ fn draw_saved_list(
         } else {
             chilpa_i18n::t("No stations found. Press s to search again or Esc to go back.")
         };
-        frame.render_widget(Paragraph::new(Line::styled(fit(&format!(" {empty}"), width), looks.dim)), Rect { height: 1, ..list });
+        if list.height > 0 && list.width > 0 {
+            frame.set_cursor_position((list.x, list.y));
+            frame.render_widget(Paragraph::new(format!(" {empty}")).style(looks.dim).wrap(Wrap { trim: true }), list);
+        }
         return;
     }
-    let mut cursor = if saved { view.cursor } else if let Mode::SearchResults { cursor, .. } = view.mode { cursor } else { 0 };
-    let mut top = if saved { view.top } else if let Mode::SearchResults { top, .. } = view.mode { top } else { 0 };
+    let cursor = if saved { view.cursor } else if let Mode::SearchResults { cursor, .. } = view.mode { cursor } else { 0 };
+    let top = if saved { view.top } else if let Mode::SearchResults { top, .. } = view.mode { top } else { 0 };
     let active_url = if saved { view.active_url } else { None };
-    cursor = cursor.min(items.len().saturating_sub(1));
-    top = top.min(cursor).max((cursor + 1).saturating_sub(height)).min(items.len().saturating_sub(height));
+    let cursor = cursor.min(items.len().saturating_sub(1));
+    let top = list_top(cursor, top, items.len(), height, view.reader);
     let playing = chilpa_i18n::t("Playing");
     let lines: Vec<Line> = items
         .iter()
@@ -190,10 +211,20 @@ fn draw_saved_list(
             let active = active_url == Some(station.url.as_str());
             let mark = if active && !view.reader { "▶" } else if chosen { ">" } else { " " };
             let detail = station.detail();
-            let mut text = if detail.is_empty() {
+            let host = if !saved && !station.name.is_empty() {
+                chilpa_radio::station_host(&station.url)
+            } else {
+                String::new()
+            };
+            let extra = [detail.as_str(), host.as_str()]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let mut text = if extra.is_empty() {
                 format!("{mark} {}", station.display_name())
             } else {
-                format!("{mark} {}  {}", station.display_name(), detail)
+                format!("{mark} {}  {extra}", station.display_name())
             };
             if active && view.reader {
                 text = format!("{text}  {playing}");

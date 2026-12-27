@@ -20,6 +20,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use url::Url;
 
+mod net;
 mod relay;
 pub use relay::{needs_play_relay, PlayRelay};
 
@@ -317,8 +318,11 @@ pub fn check_station_url(raw: &str) -> Result<String> {
         "http" | "https" => {}
         _ => return Err(RadioError::BadScheme),
     }
-    if url.host_str().is_none_or(str::is_empty) {
+    let Some(host) = url.host_str().filter(|h| !h.is_empty()) else {
         return Err(RadioError::BadUrl);
+    };
+    if refused_service(&bare_host(host)) {
+        return Err(RadioError::Refused);
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(RadioError::HasCredentials);
@@ -628,11 +632,11 @@ fn host_is_loopback_name(host: &str) -> bool {
     parse_ip(&bare).is_some_and(ip_is_loopback)
 }
 
-fn bare_host(host: &str) -> String {
+pub(crate) fn bare_host(host: &str) -> String {
     host.trim_matches(['[', ']']).trim_end_matches('.').to_ascii_lowercase()
 }
 
-fn parse_ip(bare: &str) -> Option<IpAddr> {
+pub(crate) fn parse_ip(bare: &str) -> Option<IpAddr> {
     if let Ok(ip) = bare.parse::<IpAddr>() {
         return Some(unmap(ip));
     }
@@ -665,19 +669,26 @@ fn ipv6_blocked(v6: Ipv6Addr) -> bool {
     v6.is_loopback() || v6.is_unspecified() || (first & 0xffc0) == 0xfe80 || (first & 0xfe00) == 0xfc00
 }
 
-fn ip_blocked(ip: IpAddr) -> bool {
+pub(crate) fn ip_blocked(ip: IpAddr) -> bool {
     match unmap(ip) {
         IpAddr::V4(v4) => ipv4_blocked(v4),
         IpAddr::V6(v6) => ipv6_blocked(v6),
     }
 }
 
-fn name_blocked(bare: &str) -> bool {
+pub(crate) fn name_blocked(bare: &str) -> bool {
     bare == "localhost" || bare.ends_with(".localhost") || bare.ends_with(".local")
 }
 
-fn refused_service(bare: &str) -> bool {
+pub(crate) fn refused_service(bare: &str) -> bool {
     bare == "api.chilpa.app" || bare.ends_with(".api.chilpa.app") || bare == "lyrics.chilpa.app" || bare.ends_with(".lyrics.chilpa.app")
+}
+
+fn url_is_refused_service(url: &str) -> bool {
+    Url::parse(url.trim())
+        .ok()
+        .and_then(|u| u.host_str().map(bare_host))
+        .is_some_and(|bare| refused_service(&bare))
 }
 
 /// True when the host is loopback, private, link-local, unspecified, or a
@@ -687,7 +698,7 @@ pub fn is_local_or_private_host(url: &str) -> bool {
     let Ok(parsed) = Url::parse(url) else { return true };
     let Some(host) = parsed.host_str() else { return true };
     let bare = bare_host(host);
-    if refused_service(&bare) || name_blocked(&bare) {
+    if name_blocked(&bare) {
         return true;
     }
     if let Some(ip) = parse_ip(&bare) {
@@ -698,50 +709,27 @@ pub fn is_local_or_private_host(url: &str) -> bool {
     addrs.into_iter().any(|addr| ip_blocked(addr.ip()))
 }
 
-/// Blocks playlist redirects from a public station list to loopback/LAN addresses (SSRF guard).
+/// Blocks playlist redirects from a public station list to loopback/LAN addresses (SSRF guard)
+/// and always refuses Chilpa's own online services.
 pub fn candidate_allowed(playlist_url: &str, candidate_url: &str) -> bool {
-    is_local_or_private_host(playlist_url) || !is_local_or_private_host(candidate_url)
+    !url_is_refused_service(playlist_url)
+        && !url_is_refused_service(candidate_url)
+        && (is_local_or_private_host(playlist_url) || !is_local_or_private_host(candidate_url))
 }
 
 pub(crate) const MAX_HOPS: usize = 5;
 
 pub(crate) fn hop_allowed(origin: &str, hop: &str) -> bool {
-    check_station_url(hop).is_ok() && candidate_allowed(origin, hop)
+    check_station_url(origin).is_ok() && check_station_url(hop).is_ok() && candidate_allowed(origin, hop)
 }
 
 /// Follows redirects of `url` with the private-host rule on every hop.
 /// Returns the final address the player should open.
 pub fn final_play_url(origin: &str, url: &str) -> Result<String> {
-    let (current, reply) = follow(origin, url, MAX_PLAYLIST_BYTES.max(1024))?;
-    if (200..400).contains(&reply.status) {
-        Ok(current)
-    } else {
-        Err(status_error(reply.status))
-    }
-}
-
-/// Walks redirects one hop at a time and returns the last address and its reply.
-fn follow(origin: &str, url: &str, max_bytes: usize) -> Result<(String, Once)> {
-    let mut current = check_station_url(url)?;
-    if !hop_allowed(origin, &current) {
+    if !hop_allowed(origin, url) {
         return Err(RadioError::Refused);
     }
-    for _ in 0..=MAX_HOPS {
-        let reply = get_once(&current, max_bytes)?;
-        if !(300..400).contains(&reply.status) {
-            return Ok((current, reply));
-        }
-        let Some(location) = reply.location else { return Err(RadioError::NotStation) };
-        let next = Url::parse(&current).ok().and_then(|base| base.join(&location).ok()).map(|u| u.to_string()).ok_or(RadioError::BadUrl)?;
-        if current.starts_with("https://") && next.starts_with("http://") && !is_loopback_http(&next) {
-            return Err(RadioError::BadScheme);
-        }
-        if !hop_allowed(origin, &next) {
-            return Err(RadioError::Refused);
-        }
-        current = check_station_url(&next)?;
-    }
-    Err(RadioError::NotStation)
+    net::check_final_url(origin, url)
 }
 
 pub(crate) fn status_error(status: u16) -> RadioError {
@@ -752,70 +740,10 @@ pub(crate) fn status_error(status: u16) -> RadioError {
     }
 }
 
-struct Once {
-    status: u16,
-    headers: std::collections::BTreeMap<String, String>,
-    body: Vec<u8>,
-    location: Option<String>,
-}
-
-fn get_once(url: &str, max_bytes: usize) -> Result<Once> {
-    if chilpa_stream::network::current().offline {
-        return Err(RadioError::Offline);
-    }
-    let local = is_loopback_http(url) || url.starts_with("https://");
-    if !url.starts_with("https://") && !url.starts_with("http://") {
-        return Err(RadioError::BadScheme);
-    }
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(PROBE_TIMEOUT))
-        .http_status_as_error(false)
-        .https_only(!local && url.starts_with("https://"))
-        .max_redirects(0)
-        .build()
-        .new_agent();
-    let reply = agent
-        .get(url)
-        .header("User-Agent", &user_agent())
-        .header("Accept", "*/*")
-        .call()
-        .map_err(|e| classify_error(&e.to_string()))?;
-    let status = reply.status().as_u16();
-    let headers: std::collections::BTreeMap<String, String> = reply
-        .headers()
-        .iter()
-        .filter_map(|(k, v)| Some((k.as_str().to_ascii_lowercase(), v.to_str().ok()?.to_string())))
-        .collect();
-    let location = headers.get("location").cloned();
-    let body = reply.into_body().with_config().limit(max_bytes as u64).read_to_vec().map_err(|_| RadioError::NotStation)?;
-    Ok(Once { status, headers, body, location })
-}
-
-/// Downloads a bounded text response (`.m3u` / `.pls`), checking every redirect hop.
-fn fetch_playlist_text(origin: &str, url: &str) -> Result<(String, String, String)> {
-    if chilpa_stream::network::current().offline {
-        return Err(RadioError::Offline);
-    }
-    let (current, reply) = follow(origin, url, MAX_PLAYLIST_BYTES)?;
-    if !(200..300).contains(&reply.status) {
-        return Err(status_error(reply.status));
-    }
-    if reply.body.len() > MAX_PLAYLIST_BYTES {
-        return Err(RadioError::NotStation);
-    }
-    let ct = reply.headers.get("content-type").cloned().unwrap_or_default();
-    let body = String::from_utf8_lossy(&reply.body).into_owned();
-    Ok((current, ct, body))
-}
-
-/// Reads the content type and ICY name of a reply that already passed the hop checks.
-fn probe_reply(reply: &Once) -> Result<(ContentKind, String, String)> {
-    if !(200..300).contains(&reply.status) {
-        return Err(status_error(reply.status));
-    }
-    let ct = reply.headers.get("content-type").cloned().unwrap_or_default();
-    let name = reply
-        .headers
+/// Classifies the content type and ICY name from an already-opened response.
+fn inspect_response(headers: &std::collections::BTreeMap<String, String>) -> Result<(ContentKind, String, String)> {
+    let ct = headers.get("content-type").cloned().unwrap_or_default();
+    let name = headers
         .get("icy-name")
         .map(|n| plain(n.trim(), MAX_TEXT))
         .unwrap_or_default();
@@ -826,16 +754,6 @@ fn probe_reply(reply: &Once) -> Result<(ContentKind, String, String)> {
     }
 }
 
-/// Follows redirects of `url` and probes the final hop (one GET, no automatic redirects).
-fn probe_stream(origin: &str, url: &str) -> Result<(String, ContentKind, String, String)> {
-    if chilpa_stream::network::current().offline {
-        return Err(RadioError::Offline);
-    }
-    let (play, reply) = follow(origin, url, MAX_PLAYLIST_BYTES.max(1024))?;
-    let (kind, ct, name) = probe_reply(&reply)?;
-    Ok((play, kind, ct, name))
-}
-
 /// Validates and resolves a radio address (direct stream or `.m3u` / `.pls` list) to the
 /// first stream address that answers.
 pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
@@ -844,36 +762,65 @@ pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
         return Err(RadioError::Offline);
     }
     let hint = plain(hint_name.trim(), MAX_TEXT);
-    if is_playlist_url(&url) {
-        let (final_list, ct, body) = fetch_playlist_text(&url, &url)?;
-        let candidates = parse_playlist(&final_list, &ct, &body)?;
-        return pick_first_working(&url, &candidates, &hint);
+    let (allow_private, _) = net::resolve_origin_once_with(&url, net::system_lookup)?;
+    let opts = net::RequestOptions {
+        accept: "*/*",
+        icy_metadata: false,
+        body_read_timeout: Some(PROBE_TIMEOUT),
+        stop: None,
+        active_socket: None,
+    };
+    let reply = net::follow_redirects(&url, &url, Some(allow_private), &opts)?;
+    if !(200..300).contains(&reply.status) {
+        return Err(status_error(reply.status));
     }
-    let (play, kind, ct, icy_name) = probe_stream(&url, &url)?;
-    if kind == ContentKind::Playlist {
-        let (final_list, pct, body) = fetch_playlist_text(&url, &play)?;
-        let candidates = parse_playlist(&final_list, &pct, &body)?;
-        return pick_first_working(&url, &candidates, &hint);
+    let (kind, ct, icy_name) = inspect_response(&reply.headers)?;
+    if is_playlist_url(&reply.final_url) || kind == ContentKind::Playlist {
+        let bytes = net::read_bounded_body(reply.body, MAX_PLAYLIST_BYTES, PROBE_TIMEOUT, RadioError::NotStation)?;
+        let body = String::from_utf8_lossy(&bytes);
+        let candidates = parse_playlist(&reply.final_url, &ct, &body)?;
+        return pick_first_working(&url, allow_private, &candidates, &hint);
     }
+    // Live audio or unknown stream: inspect headers only and drop the unread body immediately.
+    drop(reply.body);
     let name = if !hint.is_empty() {
         hint
     } else if !icy_name.is_empty() {
         icy_name
     } else {
-        station_host(&play)
+        station_host(&reply.final_url)
     };
-    Ok(Resolved { url: play, name, content_type: ct })
+    Ok(Resolved { url: reply.final_url, name, content_type: ct })
 }
 
-fn pick_first_working(source_url: &str, candidates: &[Candidate], hint: &str) -> Result<Resolved> {
+fn pick_first_working(source_url: &str, allow_private: bool, candidates: &[Candidate], hint: &str) -> Result<Resolved> {
     let mut last_err = RadioError::NotStation;
+    let opts = net::RequestOptions {
+        accept: "*/*",
+        icy_metadata: false,
+        body_read_timeout: Some(PROBE_TIMEOUT),
+        stop: None,
+        active_socket: None,
+    };
     for candidate in candidates {
-        if !candidate_allowed(source_url, &candidate.url) {
+        if check_station_url(&candidate.url).is_err() {
             last_err = RadioError::Refused;
             continue;
         }
-        match probe_stream(source_url, &candidate.url) {
-            Ok((play, ContentKind::Audio | ContentKind::Unknown, ct, icy_name)) => {
+        let reply = match net::follow_redirects(source_url, &candidate.url, Some(allow_private), &opts) {
+            Ok(reply) => reply,
+            Err(err) => {
+                last_err = err;
+                continue;
+            }
+        };
+        if !(200..300).contains(&reply.status) {
+            last_err = status_error(reply.status);
+            continue;
+        }
+        match inspect_response(&reply.headers) {
+            Ok((ContentKind::Audio | ContentKind::Unknown, ct, icy_name)) => {
+                drop(reply.body);
                 let name = if !hint.is_empty() {
                     hint.to_string()
                 } else if !icy_name.is_empty() {
@@ -881,12 +828,12 @@ fn pick_first_working(source_url: &str, candidates: &[Candidate], hint: &str) ->
                 } else if !candidate.title.is_empty() {
                     candidate.title.clone()
                 } else {
-                    station_host(&play)
+                    station_host(&reply.final_url)
                 };
-                return Ok(Resolved { url: play, name, content_type: ct });
+                return Ok(Resolved { url: reply.final_url, name, content_type: ct });
             }
-            Ok((_, ContentKind::Unsupported, _, _)) => last_err = RadioError::UnsupportedFormat,
-            Ok((_, ContentKind::NotStation | ContentKind::Playlist, _, _)) => last_err = RadioError::NotStation,
+            Ok((ContentKind::Unsupported, _, _)) => last_err = RadioError::UnsupportedFormat,
+            Ok((ContentKind::NotStation | ContentKind::Playlist, _, _)) => last_err = RadioError::NotStation,
             Err(err) => last_err = err,
         }
     }
@@ -923,7 +870,10 @@ impl DirectoryQuery {
 pub fn directory_endpoint() -> String {
     if let Ok(raw) = std::env::var(DIRECTORY_ENV) {
         let trimmed = raw.trim();
-        if (trimmed.starts_with("https://") || is_loopback_http(trimmed)) && check_station_url(trimmed).is_ok() {
+        if (trimmed.starts_with("https://") || is_loopback_http(trimmed))
+            && !url_is_refused_service(trimmed)
+            && check_station_url(trimmed).is_ok()
+        {
             return trimmed.to_string();
         }
     }
@@ -940,8 +890,9 @@ pub fn build_search_url(endpoint: &str, query: &DirectoryQuery) -> Result<String
     if query.is_empty() {
         return Err(RadioError::EmptyQuery);
     }
-    let mut url = Url::parse(endpoint).map_err(|_| RadioError::SearchFailed)?;
-    if url.scheme() != "https" && !is_loopback_http(endpoint) {
+    let checked = check_station_url(endpoint)?;
+    let mut url = Url::parse(&checked).map_err(|_| RadioError::SearchFailed)?;
+    if url.scheme() != "https" && !is_loopback_http(&checked) {
         return Err(RadioError::BadScheme);
     }
     {
@@ -966,8 +917,15 @@ pub fn build_search_url(endpoint: &str, query: &DirectoryQuery) -> Result<String
     Ok(url.into())
 }
 
-/// Parses a Radio Browser JSON response into validated `Station` entries.
+/// Parses a Radio Browser JSON response into validated `Station` entries,
+/// dropping loopback/private/link-local hosts as for the public directory.
 pub fn parse_directory_results(body: &[u8]) -> Result<Vec<Station>> {
+    parse_directory_results_for(DIRECTORY_URL, body)
+}
+
+/// Parses a Radio Browser JSON response from `endpoint`, dropping loopback/private/link-local
+/// stations when `endpoint` is public.
+pub fn parse_directory_results_for(endpoint: &str, body: &[u8]) -> Result<Vec<Station>> {
     let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| RadioError::SearchFailed)?;
     let list = value.as_array().ok_or(RadioError::SearchFailed)?;
     let mut out = Vec::new();
@@ -989,7 +947,9 @@ pub fn parse_directory_results(body: &[u8]) -> Result<Vec<Station>> {
             .map(|tags| tags.split(',').take(3).map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "))
             .unwrap_or_default();
         if let Ok(station) = Station::new(name, raw_url, country, &genre) {
-            out.push(station);
+            if candidate_allowed(endpoint, &station.url) {
+                out.push(station);
+            }
         }
     }
     Ok(out)
@@ -997,15 +957,29 @@ pub fn parse_directory_results(body: &[u8]) -> Result<Vec<Station>> {
 
 /// Searches the open radio directory once, only when the listener asks.
 pub fn search_directory(query: &DirectoryQuery) -> Result<Vec<Station>> {
+    search_directory_at(&directory_endpoint(), query)
+}
+
+/// Searches `endpoint` once with `query`.
+pub fn search_directory_at(endpoint: &str, query: &DirectoryQuery) -> Result<Vec<Station>> {
     if chilpa_stream::network::current().offline {
         return Err(RadioError::Offline);
     }
-    let url = build_search_url(&directory_endpoint(), query)?;
-    let (_final, reply) = follow(&url, &url, MAX_SEARCH_BYTES).map_err(|_| RadioError::SearchFailed)?;
+    let url = build_search_url(endpoint, query)?;
+    let opts = net::RequestOptions {
+        accept: "application/json",
+        icy_metadata: false,
+        body_read_timeout: Some(PROBE_TIMEOUT),
+        stop: None,
+        active_socket: None,
+    };
+    let reply = net::follow_redirects(&url, &url, None, &opts).map_err(|_| RadioError::SearchFailed)?;
     if !(200..300).contains(&reply.status) {
         return Err(RadioError::SearchFailed);
     }
-    parse_directory_results(&reply.body)
+    let bytes = net::read_bounded_body(reply.body, MAX_SEARCH_BYTES, PROBE_TIMEOUT, RadioError::SearchFailed)
+        .map_err(|_| RadioError::SearchFailed)?;
+    parse_directory_results_for(endpoint, &bytes)
 }
 
 #[cfg(test)]
@@ -1137,5 +1111,188 @@ mod tests {
         assert!(!RadioError::NotStation.is_retryable());
         assert!(!RadioError::UnsupportedFormat.is_retryable());
         assert!(!RadioError::Offline.is_retryable());
+    }
+
+    #[test]
+    fn chilpa_services_are_refused_and_not_treated_as_private() {
+        for bad in [
+            "https://api.chilpa.app/v1/x",
+            "https://sub.api.chilpa.app/v1/x",
+            "https://lyrics.chilpa.app/song",
+            "https://api.chilpa.app./v1/x",
+        ] {
+            assert_eq!(check_station_url(bad), Err(RadioError::Refused), "{bad}");
+            assert!(!is_local_or_private_host(bad), "must not be treated as private: {bad}");
+            assert!(!candidate_allowed(bad, "http://127.0.0.1:8080/x"), "{bad}");
+            assert!(!hop_allowed(bad, bad), "{bad}");
+            assert!(needs_play_relay(bad), "{bad}");
+            assert_eq!(PlayRelay::start(bad, bad).err(), Some(RadioError::Refused), "{bad}");
+            assert_eq!(build_search_url(bad, &DirectoryQuery { name: "jazz".into(), ..Default::default() }), Err(RadioError::Refused));
+        }
+    }
+
+    #[test]
+    fn public_directory_results_drop_private_loopback_and_service_hosts() {
+        let json = br#"[
+            {"name":"Public FM","url_resolved":"https://pub.example/live","country":"US","tags":"jazz"},
+            {"name":"Loopback","url_resolved":"http://127.0.0.1:8000/live"},
+            {"name":"LAN","url_resolved":"http://192.168.1.10/live"},
+            {"name":"LinkLocal","url_resolved":"http://169.254.169.254/latest"},
+            {"name":"Localhost","url_resolved":"http://localhost:9000/live"},
+            {"name":"V6Loop","url_resolved":"http://[::1]:8000/live"},
+            {"name":"Service","url_resolved":"https://api.chilpa.app/live"},
+            {"name":"Lyrics","url_resolved":"https://lyrics.chilpa.app/live"}
+        ]"#;
+        let rows = parse_directory_results(json).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].url, "https://pub.example/live");
+    }
+
+    #[test]
+    fn dns_is_resolved_once_per_hop_and_pinned_to_the_checked_address() {
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpListener};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        // Public origin pointing to a host whose single lookup returns loopback must be refused
+        // without a second lookup or connect.
+        let lookups = AtomicUsize::new(0);
+        let opts = net::RequestOptions {
+            accept: "*/*",
+            icy_metadata: false,
+            body_read_timeout: Some(PROBE_TIMEOUT),
+            stop: None,
+            active_socket: None,
+        };
+        let err = net::follow_redirects_with(
+            "https://public.example/list.m3u",
+            "https://rebind.example/stream",
+            Some(false),
+            &opts,
+            |_host, port| {
+                lookups.fetch_add(1, Ordering::SeqCst);
+                Ok(vec![SocketAddr::from(([127, 0, 0, 1], port))])
+            },
+        )
+        .err()
+        .unwrap();
+        assert_eq!(err, RadioError::Refused);
+        assert_eq!(lookups.load(Ordering::SeqCst), 1);
+
+        // When allowed (e.g. .localhost / local origin), lookup happens once and connects to the pinned
+        // address while keeping the original Host header.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut req = vec![0u8; 2048];
+            let n = stream.read(&mut req).unwrap();
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n");
+            String::from_utf8_lossy(&req[..n]).into_owned()
+        });
+        let lookup_count = AtomicUsize::new(0);
+        let url = format!("http://pinned.localhost:{port}/live");
+        let reply = net::follow_redirects_with(&url, &url, None, &opts, |_host, p| {
+            let n = lookup_count.fetch_add(1, Ordering::SeqCst);
+            assert_eq!(n, 0, "resolver must be called only once");
+            Ok(vec![SocketAddr::from(([127, 0, 0, 1], p))])
+        })
+        .unwrap();
+        assert_eq!(reply.status, 200);
+        let seen_req = server.join().unwrap().to_ascii_lowercase();
+        assert!(seen_req.contains(&format!("host: pinned.localhost:{port}\r\n")), "{seen_req}");
+        assert_eq!(lookup_count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn live_stream_over_64kib_and_single_fetch_playlist_succeed() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        // 1. Live audio stream sending >128 KiB without closing.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        let stream_srv = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: Endless FM\r\n\r\n");
+                let chunk = vec![0xAAu8; 32 * 1024];
+                for _ in 0..4 {
+                    if stream.write_all(&chunk).is_err() {
+                        break;
+                    }
+                }
+                let _ = done_rx.recv_timeout(Duration::from_secs(2));
+            }
+        });
+        let resolved = resolve_address(&format!("http://127.0.0.1:{port}/stream"), "").unwrap();
+        assert_eq!(resolved.name, "Endless FM");
+        let _ = done_tx.send(());
+        stream_srv.join().unwrap();
+
+        // 2. Playlist without .m3u extension is fetched only once.
+        let audio_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let audio_port = audio_listener.local_addr().unwrap().port();
+        let audio_srv = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = audio_listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\nID3");
+            }
+        });
+        let list_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let list_port = list_listener.local_addr().unwrap().port();
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let hits_srv = hits.clone();
+        let list_srv = std::thread::spawn(move || {
+            list_listener.set_nonblocking(true).unwrap();
+            let until = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < until {
+                match list_listener.accept() {
+                    Ok((mut s, _)) => {
+                        hits_srv.fetch_add(1, Ordering::SeqCst);
+                        let mut buf = [0u8; 1024];
+                        let _ = s.read(&mut buf);
+                        let body = format!("#EXTM3U\nhttp://127.0.0.1:{audio_port}/live.mp3\n");
+                        let reply = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: audio/x-mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = s.write_all(reply.as_bytes());
+                        break;
+                    }
+                    Err(_) => std::thread::sleep(Duration::from_millis(10)),
+                }
+            }
+        });
+        let resolved2 = resolve_address(&format!("http://127.0.0.1:{list_port}/station"), "").unwrap();
+        assert_eq!(resolved2.url, format!("http://127.0.0.1:{audio_port}/live.mp3"));
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "playlist without extension must be fetched only once");
+        list_srv.join().unwrap();
+        audio_srv.join().unwrap();
+    }
+
+    #[test]
+    fn oversized_playlist_is_rejected_without_reading_unbounded_body() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let srv = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/x-mpegurl\r\n\r\n");
+                let big = vec![b'a'; MAX_PLAYLIST_BYTES + 4096];
+                let _ = s.write_all(&big);
+            }
+        });
+        assert_eq!(resolve_address(&format!("http://127.0.0.1:{port}/big.m3u"), ""), Err(RadioError::NotStation));
+        srv.join().unwrap();
     }
 }

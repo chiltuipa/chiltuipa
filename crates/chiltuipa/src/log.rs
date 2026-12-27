@@ -20,7 +20,7 @@ pub fn default_from_env() -> Option<PathBuf> {
 
 /// Only where there are links and owners to check; elsewhere nothing is logged (main.rs).
 #[cfg(unix)]
-pub use unix::{open, stderr_without_addresses};
+pub use unix::{open, redirect_without_addresses, stderr_without_addresses};
 
 #[cfg(unix)]
 mod unix {
@@ -93,15 +93,78 @@ mod unix {
         Err(Error::new(ErrorKind::AlreadyExists, "the file came and went while it was opened"))
     }
 
+    const MAX_LOG_LINE: usize = 16 * 1024;
+
+    /// Reads one line (up to `MAX_LOG_LINE` bytes) without failing on non-UTF-8 bytes.
+    fn read_bounded_line<R: std::io::BufRead>(reader: &mut R, buf: &mut Vec<u8>, max: usize) -> Result<usize> {
+        buf.clear();
+        while buf.len() < max {
+            let available = match reader.fill_buf() {
+                Ok(bytes) => bytes,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            };
+            if available.is_empty() {
+                break;
+            }
+            let room = max - buf.len();
+            let slice = &available[..available.len().min(room)];
+            if let Some(pos) = slice.iter().position(|&b| b == b'\n') {
+                buf.extend_from_slice(&slice[..=pos]);
+                reader.consume(pos + 1);
+                break;
+            }
+            let n = slice.len();
+            buf.extend_from_slice(slice);
+            reader.consume(n);
+        }
+        Ok(buf.len())
+    }
+
+    pub(super) fn forward_redacted<R: std::io::BufRead, W: std::io::Write>(mut reader: R, mut out: W) {
+        let mut buf = Vec::with_capacity(4096);
+        loop {
+            match read_bounded_line(&mut reader, &mut buf, MAX_LOG_LINE) {
+                Ok(0) => break,
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&buf);
+                    let cleaned = crate::radio::hide_addresses(&line);
+                    if out.write_all(cleaned.as_bytes()).is_err() {
+                        break;
+                    }
+                    let _ = out.flush();
+                }
+                Err(_) => break,
+            }
+        }
+    }
+
     /// Sends stderr to `path`, with every URL cut down to its host so a query token never lands in the log.
     pub fn stderr_without_addresses(path: &Path, own_folder: bool) -> Result<()> {
-        use std::io::{BufRead, BufReader, Write};
+        redirect_without_addresses(open(path, own_folder)?)
+    }
+
+    /// The second half of [`stderr_without_addresses`], for a log that is already open. It starts a
+    /// thread, so it comes after the last change of the environment.
+    pub fn redirect_without_addresses(file: File) -> Result<()> {
+        use std::io::BufReader;
         use std::os::fd::FromRawFd;
-        let mut file = open(path, own_folder)?;
         let mut fds = [0; 2];
-        // SAFETY: pipe2 writes two descriptors on success; both close on exec so a child cannot keep the log pipe.
-        if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        // SAFETY: pipe writes two descriptors on success.
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
             return Err(Error::last_os_error());
+        }
+        for fd in fds {
+            // SAFETY: fd is an open descriptor; FD_CLOEXEC prevents children from inheriting it.
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
+                let why = Error::last_os_error();
+                unsafe {
+                    libc::close(fds[0]);
+                    libc::close(fds[1]);
+                }
+                return Err(why);
+            }
         }
         // SAFETY: both descriptors are open; stderr is replaced, not closed.
         if unsafe { libc::dup2(fds[1], 2) } < 0 {
@@ -116,20 +179,7 @@ mod unix {
         // SAFETY: fds[0] is the read end of the pipe and nothing else owns it.
         let read = unsafe { File::from_raw_fd(fds[0]) };
         std::thread::Builder::new().name("chiltuipa-log".into()).spawn(move || {
-            let mut reader = BufReader::new(read);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line) {
-                    Ok(0) => break,
-                    Ok(_) => {
-                        let cleaned = crate::radio::hide_addresses(&line);
-                        let _ = file.write_all(cleaned.as_bytes());
-                        let _ = file.flush();
-                    }
-                    Err(_) => break,
-                }
-            }
+            forward_redacted(BufReader::new(read), file);
         })?;
         Ok(())
     }
@@ -158,6 +208,47 @@ mod unix {
             assert!(check(&file, owner.wrapping_add(1)).unwrap_err().to_string().contains("somebody else"));
             let null = File::open("/dev/null").unwrap();
             assert!(check(&null, 0).unwrap_err().to_string().contains("regular"));
+        }
+
+        #[test]
+        fn stderr_redacts_urls_and_survives_non_utf8_bytes() {
+            use std::io::Cursor;
+            let mut input = Vec::new();
+            input.extend_from_slice(b"bad \xff\xfe bytes\n");
+            input.extend_from_slice(b"stream https://alice:secret99@radio.example:8000/live?token=topsecret failed\n");
+            let mut out = Vec::new();
+            forward_redacted(Cursor::new(input), &mut out);
+            let text = String::from_utf8(out).unwrap();
+            assert!(text.contains("bad \u{fffd}\u{fffd} bytes"), "{text}");
+            assert!(text.contains("https://radio.example"), "{text}");
+            assert!(!text.contains("secret99") && !text.contains("topsecret"), "{text}");
+
+            // Also verify stderr_without_addresses end-to-end while preserving fd 2.
+            let dir = std::env::temp_dir().join(format!("chiltuipa-log-test-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("test.log");
+            let saved_stderr = unsafe { libc::dup(2) };
+            assert!(saved_stderr >= 0);
+            stderr_without_addresses(&path, false).unwrap();
+            let msg = b"first \xff line\nurl https://user:pw@example.org/x?k=123\n";
+            unsafe {
+                libc::write(2, msg.as_ptr().cast(), msg.len());
+                libc::dup2(saved_stderr, 2);
+                libc::close(saved_stderr);
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            let mut logged = String::new();
+            while std::time::Instant::now() < deadline {
+                logged = std::fs::read_to_string(&path).unwrap_or_default();
+                if logged.contains("https://example.org") {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(logged.contains("https://example.org"), "{logged}");
+            assert!(!logged.contains("pw") && !logged.contains("123"), "{logged}");
         }
     }
 }

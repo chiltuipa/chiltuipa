@@ -368,7 +368,7 @@ fn longest_increasing(seq: &[usize]) -> Vec<bool> {
 }
 
 fn cut_sound(s: &Sound) -> Sound {
-    Sound { muted: s.muted, locked: cut(&s.locked), source: cut(&s.source), output: cut(&s.output), route: cut(&s.route), status: cut(&s.status), summary: cut(&s.summary), processing: cut(&s.processing), trouble: cut(&s.trouble), output_id: cut(&s.output_id) }
+    Sound { muted: s.muted, locked: cut(&s.locked), source: cut(&s.source), output: cut(&s.output), route: cut(&s.route), status: cut(&s.status), summary: cut(&s.summary), processing: cut(&s.processing), trouble: cut(&s.trouble), output_id: cut(&s.output_id), live: s.live }
 }
 
 /// A text within the limit, cut at a character.

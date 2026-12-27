@@ -214,7 +214,10 @@ impl App {
     /// The wheel over the open page. A question of the settings page is left alone (any key but `y` cancels
     /// it); the plugins page is scrolled by it, because what a plugin asks must be read to the end.
     pub(super) fn page_wheel(&mut self, rows: i32) {
-        if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List) || self.servers_page.as_ref().is_some_and(|p| p.selected().is_none()) {
+        if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
+            || self.servers_page.as_ref().is_some_and(|p| p.selected().is_none())
+            || self.radio_page.as_ref().is_some_and(|p| p.typing() || p.asking())
+        {
             return;
         }
         for _ in 0..rows.unsigned_abs() {

@@ -108,3 +108,13 @@ pub fn lyrics_note() -> Option<String> {
 pub fn lastfm_words() -> String {
     chilpa_i18n::t("Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent.")
 }
+
+/// A facade for unit tests that writes to a file, never to a device. Here because only
+/// `app/playback.rs` may choose an output inside `app/`.
+#[cfg(test)]
+pub(crate) fn capture_facade() -> chilpa_api::Chilpa {
+    let mut api = chilpa_api::Chilpa::with_listed(Vec::new(), Vec::new());
+    api.use_output("file:capture", false);
+    api
+}
+

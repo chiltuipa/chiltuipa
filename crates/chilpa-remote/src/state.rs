@@ -173,6 +173,8 @@ pub struct Sound {
     pub trouble: String,
     /// The id of the output the player uses (a 1.x addition; empty when the player does not say).
     pub output_id: String,
+    /// True when the active playback is an unbounded live stream (radio).
+    pub live: bool,
 }
 
 impl Sound {

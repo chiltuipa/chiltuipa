@@ -601,7 +601,8 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         lines.push(Line::styled("Nothing playing", look.dim));
         lines.push(Line::raw(""));
     } else {
-        let radio_mark = if app.radio_active() {
+        let radio_is = app.radio_active() || app.now.live;
+        let radio_mark = if radio_is {
             if app.reader.on {
                 chilpa_i18n::t("Radio, ")
             } else if app.terminal.emoji() {
@@ -613,10 +614,10 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             String::new()
         };
         let title = if app.reader.on { format!("{}: {radio_mark}{}", crate::reader::state(app), app.now.title) } else { format!("{} {radio_mark}{}", sign(app), app.now.title) };
-        let spoken = if app.reader.on && !app.radio_active() { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
+        let spoken = if app.reader.on && !radio_is { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
         let by = [&app.now.artist, &app.now.album, &spoken].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
         // The sign of the source before the artist, where the line has room for both.
-        let signed = !app.radio_active() && app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
+        let signed = !radio_is && app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
         let taken = if signed { signs::WIDTH } else { 0 };
         if signed { played = Some((text.x + (title.width() + 2) as u16, text.y)); }
         let rest = width.saturating_sub(title.width() + 2 + taken);

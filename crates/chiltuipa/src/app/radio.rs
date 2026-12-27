@@ -15,7 +15,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Instant;
 
 enum Job {
-    Resolved { request_url: String, result: Result<Resolved, RadioError> },
+    Resolved { gen: u64, request_url: String, result: Result<Resolved, RadioError> },
     Searched { result: Result<Vec<Station>, RadioError> },
 }
 
@@ -23,7 +23,6 @@ enum Job {
 pub(super) struct ActiveRadio {
     pub(super) station: Station,
     pub(super) playing_url: String,
-    pub(super) saved_index: Option<usize>,
     pub(super) stopped: bool,
     pub(super) was_playing: bool,
     pub(super) reconnect: Reconnect,
@@ -44,6 +43,7 @@ pub struct RadioState {
     told: Receiver<Job>,
     pub(super) active: Option<ActiveRadio>,
     resolving: bool,
+    resolve_gen: u64,
     /// Loopback relay for a public stream while this window plays it.
     pub(super) relay: Option<radio::PlayRelay>,
 }
@@ -51,7 +51,7 @@ pub struct RadioState {
 impl Default for RadioState {
     fn default() -> Self {
         let (tell, told) = channel();
-        RadioState { tell, told, active: None, resolving: false, relay: None }
+        RadioState { tell, told, active: None, resolving: false, resolve_gen: 0, relay: None }
     }
 }
 
@@ -128,7 +128,7 @@ impl RadioPage {
     }
 }
 
-fn edit_text(text: &mut String, at: &mut usize, event: KeyEvent) -> bool {
+fn edit_text(text: &mut String, at: &mut usize, event: KeyEvent, max_bytes: usize, max_chars: usize) -> bool {
     let before = |t: &str, p: usize| t[..p].char_indices().next_back().map_or(0, |(i, _)| i);
     let after = |t: &str, p: usize| t[p..].chars().next().map_or(p, |c| p + c.len_utf8());
     match event.code {
@@ -148,7 +148,7 @@ fn edit_text(text: &mut String, at: &mut usize, event: KeyEvent) -> bool {
             true
         }
         KeyCode::Char(c) if !c.is_control() && !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => {
-            if text.len() < chilpa_open::MAX_LINK {
+            if text.len() + c.len_utf8() <= max_bytes && text.chars().count() < max_chars {
                 text.insert(*at, c);
                 *at += c.len_utf8();
             }
@@ -156,6 +156,27 @@ fn edit_text(text: &mut String, at: &mut usize, event: KeyEvent) -> bool {
         }
         _ => false,
     }
+}
+
+fn paste_bounded(field: &mut String, at: &mut usize, cleaned: &str, max_bytes: usize, max_chars: usize) {
+    let pos = (*at).min(field.len());
+    let mut bytes = field.len();
+    let mut piece = String::new();
+    for (chars, c) in (field.chars().count()..).zip(cleaned.chars()) {
+        if bytes + c.len_utf8() > max_bytes || chars >= max_chars {
+            break;
+        }
+        bytes += c.len_utf8();
+        piece.push(c);
+    }
+    field.insert_str(pos, &piece);
+    *at = pos + piece.len();
+}
+
+fn search_form_notice() -> String {
+    chilpa_i18n::t_args(" Search asks Radio Browser ({}) only when you press Enter.", &[&radio::directory_host()])
+        .trim_start()
+        .to_string()
 }
 
 impl App {
@@ -176,6 +197,7 @@ impl App {
             self.open_radio();
             if let Some(page) = &mut self.radio_page {
                 page.mode = RadioMode::SearchForm { name: String::new(), country: String::new(), genre: String::new(), field: 0, at: [0, 0, 0] };
+                page.notice = search_form_notice();
             }
             return Ok(());
         }
@@ -197,10 +219,13 @@ impl App {
             .map(|i| self.stations.items[i].clone())
             .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url: url.clone(), country: String::new(), genre: String::new() });
         let previous_path = self.now.path.clone();
+        if self.radio.active.is_some() || self.now.live {
+            self.now.title.clear();
+            self.now.artist.clear();
+        }
         self.radio.active = Some(ActiveRadio {
             station,
             playing_url: url.clone(),
-            saved_index,
             stopped: false,
             was_playing: false,
             reconnect: Reconnect::default(),
@@ -216,11 +241,13 @@ impl App {
     }
 
     fn spawn_resolve(&mut self, url: String, hint: String) {
+        self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
+        let gen = self.radio.resolve_gen;
         self.radio.resolving = true;
         let tell = self.radio.tell.clone();
         let _ = std::thread::Builder::new().name("chiltuipa-radio".into()).spawn(move || {
             let result = radio::resolve_address(&url, &hint);
-            let _ = tell.send(Job::Resolved { request_url: url, result });
+            let _ = tell.send(Job::Resolved { gen, request_url: url, result });
         });
     }
 
@@ -230,16 +257,22 @@ impl App {
         let url = station.url.clone();
         let name = station.name.clone();
         let _ = self.radio_play_address(&url, Some(name));
-        if let Some(active) = &mut self.radio.active {
-            active.saved_index = Some(index);
-        }
     }
 
     /// Clears active radio state when normal library/playlist playback starts.
     pub(super) fn radio_clear(&mut self) {
+        self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
         self.radio.active = None;
         self.radio.resolving = false;
         self.radio.relay = None;
+    }
+
+    /// Takes the active relay and station identity to hand over on `:detach`.
+    pub fn take_detached_radio(&mut self) -> (Option<radio::PlayRelay>, Option<String>, Option<String>) {
+        let relay = self.radio.relay.take();
+        let url = self.radio.active.as_ref().map(|a| a.playing_url.clone());
+        let name = self.radio.active.as_ref().map(|a| a.station.display_name());
+        (relay, url, name)
     }
 
     /// Whether a radio station is currently selected as the active playback source.
@@ -261,18 +294,39 @@ impl App {
 
     /// Handles `Space` (stop/start) while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_toggle(&mut self) -> bool {
-        let Some(active) = &mut self.radio.active else { return false };
+        let Some(active) = &mut self.radio.active else {
+            if self.is_remote() && self.now.live {
+                if self.now.playing {
+                    let name = self.now.title.clone();
+                    self.stop_playing();
+                    self.notice = if name.is_empty() {
+                        chilpa_i18n::t("Stopped connecting to radio station.")
+                    } else {
+                        chilpa_i18n::t_args("Stopped {}.", &[&name])
+                    };
+                } else {
+                    self.tell(vec![chilpa_remote::Cmd::Play]);
+                    self.notice = chilpa_i18n::t("Connecting to radio station.");
+                }
+                return true;
+            }
+            return false;
+        };
         if self.now.playing && !active.stopped {
             let name = active.station.display_name();
             active.stopped = true;
             active.reconnect.on_user_stop();
+            self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
             self.radio.resolving = false;
+            self.radio.relay = None;
             self.stop_playing();
             self.notice = chilpa_i18n::t_args("Stopped {}.", &[&name]);
         } else if self.radio.resolving {
             active.stopped = true;
             active.reconnect.on_user_stop();
+            self.radio.resolve_gen = self.radio.resolve_gen.wrapping_add(1);
             self.radio.resolving = false;
+            self.radio.relay = None;
             self.notice = chilpa_i18n::t("Stopped connecting to radio station.");
         } else {
             let url = active.station.url.clone();
@@ -290,15 +344,15 @@ impl App {
 
     /// Handles `next` / `previous` while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_step(&mut self, dir: isize) -> bool {
-        if self.radio.active.is_none() {
+        let Some(active_url) = self.radio.active.as_ref().map(|a| a.station.url.clone()) else {
             return false;
-        }
+        };
         let len = self.stations.items.len();
         if len == 0 {
             self.notice = chilpa_i18n::t("No saved stations to switch to.");
             return true;
         }
-        let current = self.radio.active.as_ref().and_then(|a| a.saved_index);
+        let current = self.stations.items.iter().position(|s| s.url == active_url);
         let next = match current {
             Some(i) => (i as isize + dir).rem_euclid(len as isize) as usize,
             None => if dir >= 0 { 0 } else { len - 1 },
@@ -310,17 +364,12 @@ impl App {
     /// Saves the currently active radio station to `stations.json`.
     pub fn radio_add_current(&mut self) -> Result<String, String> {
         let Some(active) = &self.radio.active else {
-            return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press a to add one."));
+            return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press A to add one."));
         };
         let station = active.station.clone();
         let name = station.display_name();
         let added = self.stations.add(station).map_err(|e| e.to_string())?;
         crate::radio::save_stations(&self.stations).map_err(|e| e.to_string())?;
-        if let Some(idx) = self.stations.items.iter().position(|s| s.url == self.radio.active.as_ref().map(|a| a.station.url.as_str()).unwrap_or_default()) {
-            if let Some(a) = &mut self.radio.active {
-                a.saved_index = Some(idx);
-            }
-        }
         Ok(if added {
             chilpa_i18n::t_args("Saved station {}.", &[&name])
         } else {
@@ -354,8 +403,8 @@ impl App {
         while let Ok(job) = self.radio.told.try_recv() {
             changed = true;
             match job {
-                Job::Resolved { request_url, result } => {
-                    if !self.radio.resolving {
+                Job::Resolved { gen, request_url, result } => {
+                    if gen != self.radio.resolve_gen || !self.radio.resolving {
                         continue;
                     }
                     self.radio.resolving = false;
@@ -373,20 +422,43 @@ impl App {
                                 }
                                 active.stopped = false;
                                 active.last_error.clear();
-                            }
-                            if let Some(active) = &mut self.radio.active {
                                 active.resolved = true;
                             }
                             self.start_radio(&url);
                             self.notice = chilpa_i18n::t_args("Playing radio: {}.", &[&name]);
                         }
                         Err(err) => {
-                            let msg = err.to_string();
+                            let now = Instant::now();
+                            let mut stop_after_err = false;
                             if let Some(active) = &mut self.radio.active {
-                                active.stopped = true;
-                                active.last_error = msg.clone();
+                                if active.reconnect.attempts > 0 && err.is_retryable() {
+                                    if let Some(attempt) = active.reconnect.on_drop(now) {
+                                        active.last_error = err.to_string();
+                                        self.notice = chilpa_i18n::t_args(
+                                            "Connection lost; trying again ({} of {}).",
+                                            &[&attempt.to_string(), &MAX_RETRIES.to_string()],
+                                        );
+                                    } else {
+                                        active.stopped = true;
+                                        let name = active.station.display_name();
+                                        let msg = chilpa_i18n::t_args(
+                                            "Could not reconnect to {} after {} tries.",
+                                            &[&name, &MAX_RETRIES.to_string()],
+                                        );
+                                        active.last_error = msg.clone();
+                                        self.notice = msg;
+                                        stop_after_err = true;
+                                    }
+                                } else {
+                                    let msg = err.to_string();
+                                    active.stopped = true;
+                                    active.last_error = msg.clone();
+                                    self.notice = msg;
+                                }
                             }
-                            self.notice = msg;
+                            if stop_after_err {
+                                self.stop_playing();
+                            }
                         }
                     }
                 }
@@ -444,7 +516,7 @@ impl App {
                 let connecting = active.connect_started.is_some_and(|at| at.elapsed() < radio::PROBE_TIMEOUT) && self.now.error.is_empty();
                 if connecting {
                     None
-                } else if !self.now.error.is_empty() || active.was_playing || active.connect_started.is_some() {
+                } else if !self.now.error.is_empty() || active.was_playing || active.connect_started.is_some() || active.reconnect.next_at.is_some() {
                     if !self.now.error.is_empty() && !radio::classify_error(&self.now.error).is_retryable() {
                         active.stopped = true;
                         let msg = radio::classify_error(&self.now.error).to_string();
@@ -544,10 +616,18 @@ impl App {
         let Some(page) = &mut self.radio_page else { return };
         match event.code {
             KeyCode::Char('y' | 'Y') => {
-                if let Some(removed) = self.stations.remove(page.cursor) {
-                    let _ = crate::radio::save_stations(&self.stations);
-                    page.cursor = page.cursor.min(self.stations.items.len().saturating_sub(1));
-                    page.notice = chilpa_i18n::t_args("Removed station {}.", &[&removed.display_name()]);
+                let idx = page.cursor;
+                if let Some(removed) = self.stations.remove(idx) {
+                    match crate::radio::save_stations(&self.stations) {
+                        Ok(()) => {
+                            page.cursor = page.cursor.min(self.stations.items.len().saturating_sub(1));
+                            page.notice = chilpa_i18n::t_args("Removed station {}.", &[&removed.display_name()]);
+                        }
+                        Err(err) => {
+                            self.stations.items.insert(idx, removed);
+                            page.notice = err.to_string();
+                        }
+                    }
                 }
                 page.mode = RadioMode::List;
             }
@@ -568,14 +648,45 @@ impl App {
                 page.notice.clear();
             }
             KeyCode::Enter => {
-                if self.stations.rename(page.cursor, &text) {
-                    let _ = crate::radio::save_stations(&self.stations);
-                    page.notice = chilpa_i18n::t("Station name saved.");
+                let idx = page.cursor;
+                let prev = self.stations.items.get(idx).map(|s| (s.url.clone(), s.name.clone()));
+                if self.stations.rename(idx, &text) {
+                    match crate::radio::save_stations(&self.stations) {
+                        Ok(()) => {
+                            if let Some((url, old_name)) = prev {
+                                let new_name = self.stations.items.get(idx).map(|s| s.name.clone()).unwrap_or_default();
+                                if let Some(active) = &mut self.radio.active {
+                                    if active.station.url == url {
+                                        let old_shown = if old_name.is_empty() {
+                                            radio::station_host(&url)
+                                        } else {
+                                            old_name
+                                        };
+                                        active.station.name = new_name;
+                                        let new_shown = active.station.display_name();
+                                        if self.now.title == old_shown {
+                                            self.now.title = new_shown.clone();
+                                        }
+                                        if self.now.artist == old_shown {
+                                            self.now.artist = new_shown;
+                                        }
+                                    }
+                                }
+                            }
+                            page.notice = chilpa_i18n::t("Station name saved.");
+                        }
+                        Err(err) => {
+                            if let (Some((_, old_name)), Some(station)) = (prev, self.stations.items.get_mut(idx)) {
+                                station.name = old_name;
+                            }
+                            page.notice = err.to_string();
+                        }
+                    }
                 }
                 page.mode = RadioMode::List;
             }
             _ => {
-                edit_text(&mut text, &mut at, event);
+                edit_text(&mut text, &mut at, event, chilpa_open::MAX_LINK, MAX_TEXT);
                 page.mode = RadioMode::Rename { text, at };
             }
         }
@@ -603,7 +714,7 @@ impl App {
                 }
             }
             _ => {
-                edit_text(&mut text, &mut at, event);
+                edit_text(&mut text, &mut at, event, chilpa_open::MAX_LINK, chilpa_open::MAX_LINK);
                 page.mode = RadioMode::AddUrl { text, at };
             }
         }
@@ -635,7 +746,7 @@ impl App {
                     1 => (&mut country, &mut at[1]),
                     _ => (&mut genre, &mut at[2]),
                 };
-                edit_text(target, cursor, event);
+                edit_text(target, cursor, event, radio::MAX_QUERY_FIELD, radio::MAX_QUERY_FIELD);
                 page.mode = RadioMode::SearchForm { name, country, genre, field, at };
             }
         }
@@ -669,6 +780,7 @@ impl App {
                     let query = match &page.mode { RadioMode::SearchResults { query, .. } => query.clone(), _ => DirectoryQuery::default() };
                     let at = [query.name.len(), query.country.len(), query.genre.len()];
                     page.mode = RadioMode::SearchForm { name: query.name, country: query.country, genre: query.genre, field: 0, at };
+                    page.notice = search_form_notice();
                 }
             }
             KeyCode::Enter if plain_key => {
@@ -760,7 +872,7 @@ impl App {
             KeyCode::Char('/' | 's') if plain_key => {
                 if let Some(page) = &mut self.radio_page {
                     page.mode = RadioMode::SearchForm { name: String::new(), country: String::new(), genre: String::new(), field: 0, at: [0, 0, 0] };
-                    page.notice.clear();
+                    page.notice = search_form_notice();
                 }
             }
             KeyCode::Char(' ') if plain_key => {
@@ -775,9 +887,16 @@ impl App {
         let from = page.cursor;
         let to = (from as isize + dir).clamp(0, self.stations.items.len().saturating_sub(1) as isize) as usize;
         if from != to && self.stations.move_item(from, to) {
-            let _ = crate::radio::save_stations(&self.stations);
-            page.cursor = to;
-            page.notice = chilpa_i18n::t("Station moved.");
+            match crate::radio::save_stations(&self.stations) {
+                Ok(()) => {
+                    page.cursor = to;
+                    page.notice = chilpa_i18n::t("Station moved.");
+                }
+                Err(err) => {
+                    let _ = self.stations.move_item(to, from);
+                    page.notice = err.to_string();
+                }
+            }
         }
     }
 
@@ -785,11 +904,11 @@ impl App {
         let Some(page) = &mut self.radio_page else { return };
         let cleaned: String = text.chars().take_while(|c| !matches!(c, '\r' | '\n')).filter(|c| !c.is_control()).collect();
         match &mut page.mode {
-            RadioMode::Rename { text: field, at } | RadioMode::AddUrl { text: field, at } => {
-                let room = chilpa_open::MAX_LINK.saturating_sub(field.len());
-                let piece: String = cleaned.chars().take(room).collect();
-                field.insert_str(*at, &piece);
-                *at += piece.len();
+            RadioMode::Rename { text: field, at } => {
+                paste_bounded(field, at, &cleaned, chilpa_open::MAX_LINK, MAX_TEXT);
+            }
+            RadioMode::AddUrl { text: field, at } => {
+                paste_bounded(field, at, &cleaned, chilpa_open::MAX_LINK, chilpa_open::MAX_LINK);
             }
             RadioMode::SearchForm { name, country, genre, field, at } => {
                 let (target, cursor) = match field {
@@ -797,10 +916,7 @@ impl App {
                     1 => (country, &mut at[1]),
                     _ => (genre, &mut at[2]),
                 };
-                let room = radio::MAX_QUERY_FIELD.saturating_sub(target.len());
-                let piece: String = cleaned.chars().take(room).collect();
-                target.insert_str(*cursor, &piece);
-                *cursor += piece.len();
+                paste_bounded(target, cursor, &cleaned, radio::MAX_QUERY_FIELD, radio::MAX_QUERY_FIELD);
             }
             _ => {}
         }
@@ -829,4 +945,154 @@ fn parse_search_words(words: &str) -> DirectoryQuery {
     }
     query.name = name_parts.join(" ");
     query
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn test_app() -> App {
+        let api = crate::services::capture_facade();
+        let term = crate::term::Terminal {
+            name: "test".into(),
+            tmux: false,
+            colors: None,
+            text: None,
+            dark: true,
+            art: crate::art::Kind::Off,
+        };
+        App::new(api, term, false)
+    }
+
+    #[test]
+    fn reconnect_exhausts_after_three_retries_and_survives_connect_timeout() {
+        let mut app = test_app();
+        let url = "https://retry.example/live".to_string();
+        app.radio.active = Some(ActiveRadio {
+            station: Station::new("Retry FM", &url, "", "").unwrap(),
+            playing_url: url.clone(),
+            stopped: false,
+            was_playing: true,
+            reconnect: Reconnect::default(),
+            last_error: String::new(),
+            resolved: true,
+            previous_path: String::new(),
+            wire_url: url.clone(),
+            connect_started: None,
+        });
+        // Initial drop schedules retry 1 of 3.
+        app.radio_tick();
+        assert!(app.notice.contains("1 of 3"), "{}", app.notice);
+        assert!(!app.radio.active.as_ref().unwrap().stopped);
+
+        // Retry 1 due -> spawns resolve -> fails with NoNetwork -> schedules retry 2 of 3.
+        app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
+        app.radio_tick();
+        assert!(app.radio.resolving);
+        let gen1 = app.radio.resolve_gen;
+        app.radio.tell.send(Job::Resolved { gen: gen1, request_url: url.clone(), result: Err(RadioError::NoNetwork) }).unwrap();
+        app.radio_tick();
+        assert!(app.notice.contains("2 of 3"), "{}", app.notice);
+        assert!(!app.radio.active.as_ref().unwrap().stopped);
+
+        // Retry 2 due -> resolves Ok -> start_radio sets connect_started -> times out with empty error -> schedules retry 3 of 3.
+        app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
+        app.radio_tick();
+        let gen2 = app.radio.resolve_gen;
+        app.radio.tell.send(Job::Resolved {
+            gen: gen2,
+            request_url: url.clone(),
+            result: Ok(Resolved { url: url.clone(), name: "Retry FM".into(), content_type: "audio/mpeg".into() }),
+        }).unwrap();
+        app.radio_tick();
+        // The case under test: the connect times out with no error from the player.
+        let active = app.radio.active.as_mut().unwrap();
+        active.reconnect.attempts = 2;
+        active.reconnect.next_at = None;
+        active.was_playing = false;
+        active.connect_started = Some(Instant::now() - radio::PROBE_TIMEOUT - Duration::from_secs(1));
+        app.now.playing = false;
+        app.now.error.clear();
+        app.notice.clear();
+        app.radio_tick();
+        assert!(app.notice.contains("3 of 3"), "{}", app.notice);
+        assert!(app.radio.active.as_ref().unwrap().connect_started.is_none());
+        assert!(app.radio.active.as_ref().unwrap().reconnect.next_at.is_some());
+
+        // Retry 3 due -> resolves Err(NoNetwork) -> exhausts and stops!
+        app.radio.active.as_mut().unwrap().reconnect.next_at = Some(Instant::now() - Duration::from_secs(1));
+        app.radio_tick();
+        let gen3 = app.radio.resolve_gen;
+        app.radio.tell.send(Job::Resolved { gen: gen3, request_url: url.clone(), result: Err(RadioError::NoNetwork) }).unwrap();
+        app.radio_tick();
+        assert!(app.notice.contains("after 3 tries"), "{}", app.notice);
+        assert!(app.radio.active.as_ref().unwrap().stopped);
+    }
+
+    #[test]
+    fn stale_resolve_reply_does_not_clear_newer_station_resolving() {
+        let mut app = test_app();
+        app.radio_play_address("https://one.example/live", Some("One".into())).unwrap();
+        let gen_a = app.radio.resolve_gen;
+        app.radio_play_address("https://two.example/live", Some("Two".into())).unwrap();
+        let gen_b = app.radio.resolve_gen;
+        assert_ne!(gen_a, gen_b);
+
+        // Stale reply for A arrives first: must not clear resolving or start A.
+        app.radio.tell.send(Job::Resolved {
+            gen: gen_a,
+            request_url: "https://one.example/live".into(),
+            result: Ok(Resolved { url: "https://one.example/live".into(), name: "One".into(), content_type: "audio/mpeg".into() }),
+        }).unwrap();
+        app.radio_tick();
+        assert!(app.radio.resolving, "stale reply cleared resolving for B");
+        assert_eq!(app.radio.active.as_ref().unwrap().station.url, "https://two.example/live");
+
+        // B's reply arrives and is accepted.
+        app.radio.tell.send(Job::Resolved {
+            gen: gen_b,
+            request_url: "https://two.example/live".into(),
+            result: Ok(Resolved { url: "https://two.example/live".into(), name: "Two".into(), content_type: "audio/mpeg".into() }),
+        }).unwrap();
+        app.radio_tick();
+        assert!(!app.radio.resolving);
+        assert!(app.radio.active.as_ref().unwrap().resolved, "B's reply was dropped");
+    }
+
+    #[test]
+    fn detach_hands_the_relay_over_so_it_outlives_the_window() {
+        let mut app = test_app();
+        // A public address: nothing is asked of it until a client asks the relay.
+        let url = "https://radio.example/live".to_string();
+        let relay = radio::PlayRelay::start(&url, &url).unwrap();
+        let addr = relay.local_url().strip_prefix("http://").unwrap().split('/').next().unwrap().to_string();
+        app.radio.relay = Some(relay);
+        let (relay, _, _) = app.take_detached_radio();
+        drop(app);
+        assert!(std::net::TcpStream::connect(&addr).is_ok(), "the relay closed with the window");
+        drop(relay);
+    }
+
+    #[test]
+    fn radio_paste_respects_utf8_byte_and_char_caps() {
+        let mut app = test_app();
+        app.open_radio();
+        app.radio_page.as_mut().unwrap().mode = RadioMode::AddUrl { text: String::new(), at: 0 };
+        let emoji = "🦀".repeat(chilpa_open::MAX_LINK);
+        app.radio_paste(&emoji);
+        let RadioMode::AddUrl { text, .. } = &app.radio_page.as_ref().unwrap().mode else { panic!() };
+        assert!(text.len() <= chilpa_open::MAX_LINK, "bytes exceeded: {}", text.len());
+
+        app.radio_page.as_mut().unwrap().mode = RadioMode::SearchForm {
+            name: String::new(),
+            country: String::new(),
+            genre: String::new(),
+            field: 0,
+            at: [0, 0, 0],
+        };
+        app.radio_paste(&emoji);
+        let RadioMode::SearchForm { name, .. } = &app.radio_page.as_ref().unwrap().mode else { panic!() };
+        assert!(name.len() <= radio::MAX_QUERY_FIELD, "search bytes exceeded: {}", name.len());
+    }
 }

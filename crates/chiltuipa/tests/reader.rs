@@ -406,7 +406,17 @@ fn radio_prompts_stay_the_field_label_and_the_playing_station_is_named() {
     let _turn = turn();
     let mut app = reading();
     command(&mut app, "radio");
+    let empty_said = sentence(&mut app);
+    assert!(empty_said.contains("No saved stations yet"), "opening empty :radio must speak empty guidance: {empty_said}");
+
+    // Entering SearchForm announces the Radio Browser host before pressing Enter.
+    keys(&mut app, "s");
+    let search_said = sentence(&mut app);
+    assert!(search_said.contains("Radio Browser"), "{search_said}");
+    assert!(search_said.contains("only when you press Enter"), "{search_said}");
+    keys(&mut app, "\x1b");
     look(&mut app);
+
     keys(&mut app, "A");
     let first = sentence(&mut app);
     assert!(first.contains("Station address:"), "{first}");

@@ -168,7 +168,7 @@ impl App {
             (":radio ADDRESS".into(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls)")),
             ("a, A".into(), chilpa_i18n::t("Save the playing station (a) or add an address (A)")),
             ("e, r".into(), chilpa_i18n::t("Rename the selected station")),
-            ("J, K, Alt+↑↓".into(), chilpa_i18n::t("Reorder saved stations")),
+            alt("J, K, Alt+Up, Alt+Down", chilpa_i18n::t("Reorder saved stations")),
             ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
             ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
             ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
