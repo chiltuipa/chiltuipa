@@ -1,5 +1,7 @@
 //! The sign in front of a search row that says where it comes from (#244): letters where no picture can
 //! be drawn, the service's own icon where one can, the word only when asked for or read by a screen reader.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

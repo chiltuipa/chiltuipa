@@ -1,6 +1,8 @@
 //! What the parts of 0.4.0 start (Song Swarm, in a library of its own: it is the only one that needs the made-up styles) goes to the
 //! player and never to the window's own facade, in a window that is attached to a player. Real host and facade
 //! (temporary profile, generated WAV files, the file output: no sound).
+#![cfg(unix)]
+
 
 mod common;
 

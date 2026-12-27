@@ -2,6 +2,8 @@
 //! no obstacle, a hangup does nothing, the quiet period ends it, and the lock outlives the facade.
 //! Every test has folders of its own (a copy of the scanned test profile), the file output and no
 //! session bus; only children a test started are stopped, by handle, also when it fails.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

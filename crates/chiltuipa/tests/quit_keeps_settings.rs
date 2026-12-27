@@ -4,6 +4,8 @@
 //! ends the moment the window is left, so without waiting for that thread the last change is often lost:
 //! a volume set and `:q` typed at once came back as 100 % in three starts out of four. Real program, real
 //! terminal (tmux), a new empty profile for each round, the end by every way there is.
+#![cfg(unix)]
+
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

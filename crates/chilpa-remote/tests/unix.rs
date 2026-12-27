@@ -125,6 +125,7 @@ fn directories_are_0700_and_the_socket_0600_and_no_temporary_name_is_left() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS refuses a read time on a socket whose other end has closed (a test's way, not the program's); the player is Linux only")]
 fn the_socket_is_never_seen_half_made() {
     for _ in 0..30 {
         let rt = Runtime::new();
@@ -266,6 +267,7 @@ fn dropping_an_old_listener_does_not_remove_the_socket_of_its_successor() {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "macOS refuses a read time on a socket whose other end has closed (a test's way, not the program's); the player is Linux only")]
 fn a_peer_of_another_user_is_closed_and_the_listener_carries_on() {
     let rt = Runtime::new();
     let paths = rt.paths("default");

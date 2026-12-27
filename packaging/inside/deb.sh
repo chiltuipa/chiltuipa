@@ -42,7 +42,7 @@ size=$(du -sk --exclude=DEBIAN $root | cut -f1)
 cat > $root/DEBIAN/control <<EOT
 Package: chiltuipa
 Version: $DEB_VERSION
-Architecture: amd64
+Architecture: $DEB_ARCH
 Maintainer: aclater <105859+aclater@users.noreply.github.com>
 Section: sound
 Priority: optional

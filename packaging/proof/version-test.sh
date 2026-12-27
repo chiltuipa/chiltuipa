@@ -12,11 +12,13 @@ git init -q "$dir/r"; cd "$dir/r"
 git config user.name t; git config user.email t@example.invalid
 for i in 1 2 3; do echo "$i" > f; git add f; git commit -q -m "c$i"; done
 unset PKG_VERSION PKG_COMMIT RELEASE RPM_FILE DEB_FILE TAR_FILE FLATPAK_FILE
+export PKG_ARCH=x86_64  # the names do not depend on the machine the test runs on
 check "three commits are 0.1.3" 0.1.3 "$(. "$here/version.sh" && echo "$PKG_VERSION")"
 check "rpm name" chiltuipa-0.1.3-1.x86_64.rpm "$(. "$here/version.sh" && echo "$RPM_FILE")"
 check "deb name" chiltuipa_0.1.3-1_amd64.deb "$(. "$here/version.sh" && echo "$DEB_FILE")"
 check "archive name" chiltuipa-0.1.3-x86_64-linux.tar.gz "$(. "$here/version.sh" && echo "$TAR_FILE")"
 check "flatpak name" io.github.chiltuipa.Chiltuipa-0.1.3.x86_64.flatpak "$(. "$here/version.sh" && echo "$FLATPAK_FILE")"
+check "names for ARM" "chiltuipa-0.1.3-1.aarch64.rpm chiltuipa_0.1.3-1_arm64.deb chiltuipa-0.1.3-aarch64-linux.tar.gz" "$(PKG_ARCH=aarch64; . "$here/version.sh" && echo "$RPM_FILE $DEB_FILE $TAR_FILE")"
 check "commit has 8 characters" 8 "$(. "$here/version.sh" && printf %s "$PKG_COMMIT" | wc -c | tr -d ' ')"
 echo 4 > f; git commit -q -am c4
 check "four commits are 0.1.4" 0.1.4 "$(. "$here/version.sh" && echo "$PKG_VERSION")"

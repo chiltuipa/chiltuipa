@@ -3,6 +3,8 @@
 //! only counts and times, no title or name from the library. Ignored: it needs that file.
 //!
 //! `CT_REAL_DB=/path/library.db cargo test -p chiltuipa --release --test search_real_library -- --ignored --nocapture`
+#![cfg(unix)]
+
 
 mod common;
 

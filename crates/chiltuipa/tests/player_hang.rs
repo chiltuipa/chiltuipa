@@ -1,6 +1,8 @@
 //! A player that hangs (#38): the window's pulse (`Watch`), the process that is ended (`Peer`, `stop`) and real players that are
 //! stopped with SIGSTOP. Real processes: folders of their own, the file output (no sound), no session bus. Every
 //! process a test starts is ended by its PID at the end, a stopped one too (SIGKILL), also after a failed test.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

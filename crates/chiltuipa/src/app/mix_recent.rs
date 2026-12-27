@@ -92,10 +92,9 @@ impl Recents {
         let new = path.with_extension("json.new");
         let written = {
             use std::io::Write as _;
-            use std::os::unix::fs::OpenOptionsExt as _;
             let _ = std::fs::remove_file(&new);
             // Owner only: it holds what somebody listens to.
-            std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).and_then(|mut f| f.write_all(text.as_bytes()))
+            owner_only().open(&new).and_then(|mut f| f.write_all(text.as_bytes()))
         };
         if written.is_ok() {
             let _ = std::fs::rename(new, path);
@@ -119,6 +118,15 @@ impl Recents {
                 .collect(),
         )
     }
+}
+
+/// A new file that only its owner can read. On Windows the profile's folder already is the user's alone.
+fn owner_only() -> std::fs::OpenOptions {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
 }
 
 #[cfg(test)]
@@ -153,7 +161,6 @@ mod tests {
 
     #[test]
     fn written_for_the_owner_alone_and_read_again_and_junk_is_ignored() {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = std::env::temp_dir().join(format!("swarm-recent-{}", fresh_seed()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("swarm-recent.json");
@@ -161,7 +168,8 @@ mod tests {
         r.lists.push(Entry { seed: 4, at: at(1), ids: (0..400).collect() });
         r.lists[0].ids.truncate(MOST_SONGS);
         r.write_to(&path);
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&path).unwrap().permissions()) & 0o777, 0o600);
         assert_eq!(Recents::read_from(&path), Some(r.lists.clone()));
         std::fs::write(&path, "not json").unwrap();
         assert_eq!(Recents::read_from(&path), None);

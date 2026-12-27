@@ -40,8 +40,15 @@ fn a_volume_that_is_not_a_number_is_ignored() {
     }
 }
 
+/// What an absolute path starts with.
+const DRIVE: &str = if cfg!(windows) { "C:" } else { "" };
+
+fn address(path: &str) -> String {
+    format!("file://{}{DRIVE}{path}", if cfg!(windows) { "/" } else { "" })
+}
+
 fn playing() -> Playing {
-    Playing { path: "/m/a.flac".into(), title: "T".into(), artist: "A".into(), album: "B".into(), artwork: "/c/x.jpg".into(), playing: true, total: 120.0, ..Playing::default() }
+    Playing { path: "/m/a.flac".into(), title: "T".into(), artist: "A".into(), album: "B".into(), artwork: format!("{DRIVE}/c/x.jpg"), playing: true, total: 120.0, ..Playing::default() }
 }
 
 #[test]
@@ -50,7 +57,7 @@ fn what_plays_is_told_as_it_is_drawn() {
     let told = track(&now);
     assert_eq!((told.title.as_str(), told.artist.as_str(), told.album.as_str()), ("T", "A", "B"));
     assert_eq!(told.length, Some(Duration::from_secs(120)));
-    assert_eq!(told.art_url.as_deref(), Some("file:///c/x.jpg"));
+    assert_eq!(told.art_url.as_deref(), Some(address("/c/x.jpg").as_str()));
     assert_eq!(status(&now), Status::Playing);
     assert_eq!(status(&Playing { paused: true, ..now.clone() }), Status::Paused);
     assert_eq!(status(&Playing::default()), Status::Stopped);
@@ -60,7 +67,7 @@ fn what_plays_is_told_as_it_is_drawn() {
 #[test]
 fn a_cover_is_only_a_local_path_and_is_percent_encoded() {
     let with = |artwork: &str| track(&Playing { artwork: artwork.into(), ..playing() }).art_url;
-    assert_eq!(with("/music/Some Album/cover?x#1.jpg").as_deref(), Some("file:///music/Some%20Album/cover%3Fx%231.jpg"));
+    assert_eq!(with(&format!("{DRIVE}/music/Some Album/cover?x#1.jpg")).as_deref(), Some(address("/music/Some%20Album/cover%3Fx%231.jpg").as_str()));
     assert_eq!(with("https://example.org/cover.jpg?token=secret"), None);
     assert_eq!(with("http://example.org/c.png"), None);
     assert_eq!(with("cover.jpg"), None);

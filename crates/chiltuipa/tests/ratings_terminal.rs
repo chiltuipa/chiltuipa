@@ -1,5 +1,6 @@
 //! The star key and the number keys on a real terminal (tmux): a rating is set, shown in the
 //! list, said in words and cleared, from an empty profile.
+#![cfg(unix)]
 
 mod common;
 

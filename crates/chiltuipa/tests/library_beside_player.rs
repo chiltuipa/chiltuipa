@@ -1,6 +1,8 @@
 //! A window whose library version is not the player's never opens or upgrades Chilpa's library beside a running player
 //! (the player says its library version in `Welcome`). Real processes: a player, and the program in a tmux pane. The
 //! override of the version works only with CHILPA_DEV=1 (`CHILTUIPA_TEST_LIBRARY`).
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

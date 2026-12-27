@@ -1,6 +1,8 @@
 //! Leaving while an endless play runs: the refill is in the window's tick, so the window queues what a day of it would
 //! give when it goes, and a window that comes back goes on from there. The player is a real host with a real facade
 //! (temporary profile, generated songs, the file output); the window is a client of it, as in `ban_player`.
+#![cfg(unix)]
+
 
 mod common;
 

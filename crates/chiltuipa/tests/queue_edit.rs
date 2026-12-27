@@ -176,7 +176,7 @@ fn next_track_still_works_on_the_queue_page_and_n_never_edits() {
     let mut app = app(false, false);
     app.api.keys_command("keymap", "vi");
     queue(&mut app);
-    assert_eq!(app.now.title, "Dew");
+    wait(&mut app, "the first song plays", |app| app.now.title == "Dew");
     key(&mut app, KeyCode::Down, KeyModifiers::NONE);
     key(&mut app, KeyCode::Char('n'), KeyModifiers::NONE);
     assert_eq!(titles(&mut app), ["Dew", "Gate", "Lark"], "n is not an edit key");

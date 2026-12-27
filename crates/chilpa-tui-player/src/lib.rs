@@ -13,10 +13,14 @@
 //! - [`idle`]: the quiet period, a pure timer.
 //! - [`engine`]: the trait.
 
+// The sockets are Unix sockets: where there are none (Windows) the engine trait is all there is.
+#[cfg(unix)]
 pub mod clients;
 pub mod engine;
+#[cfg(unix)]
 pub mod host;
 pub mod idle;
 
 pub use engine::{Engine, EngineError, EnqueueAt, IntoEngine, PlayerCmd, QueueCmd};
+#[cfg(unix)]
 pub use host::{AcceptSource, Config, EndReason, Host, HostEnd, HostError, HostHandle};

@@ -7,8 +7,35 @@ pub mod engine;
 #[cfg(target_os = "linux")]
 pub mod front;
 pub mod output_watch;
+#[cfg(unix)]
 pub mod process;
+#[cfg(unix)]
 pub mod start;
+
+/// Whether music can play on without a window on this system. It is a process with a socket and a way to find it
+/// again; only Linux has been made and tried so far.
+pub const AVAILABLE: bool = cfg!(target_os = "linux");
+
+/// What every part that would start, find or leave the player says where it does not exist.
+pub fn unavailable() -> String {
+    chilpa_i18n::t("Music that plays without a window is not available on this system yet: it stops when this window closes.")
+}
+
+/// The note printed when `--keep-playing` (or `background_player = on`) is asked for where no background player exists.
+pub fn keep_playing_unavailable(wants_background: bool, plain: bool) -> Option<String> {
+    (wants_background && !AVAILABLE && !plain).then(unavailable)
+}
+
+/// Whether a player of this profile runs now.
+#[cfg(unix)]
+pub fn running() -> bool {
+    AVAILABLE && start::paths().is_ok_and(|p| start::player_runs(&p))
+}
+
+#[cfg(not(unix))]
+pub fn running() -> bool {
+    false
+}
 
 pub use client::RemotePlayer;
 pub use engine::FacadeEngine;
@@ -121,5 +148,40 @@ pub mod front {
         pub fn release(self, _: &str) {
             match self.0 {}
         }
+    }
+}
+
+/// The player process does not exist here: its few names the window uses answer in words.
+#[cfg(not(unix))]
+pub mod process {
+    use crate::overlay::ProfileLock;
+
+    pub struct Ready;
+
+    pub fn settle_settings() {}
+
+    pub fn prepare(_: bool, _: Option<ProfileLock>) -> Result<Ready, String> {
+        Err(super::unavailable())
+    }
+
+    pub fn go_on(_: Ready, _: chilpa_api::Chilpa, _: Option<crate::media::Media>, _: super::front::Front, _: &std::sync::atomic::AtomicBool) -> ! {
+        std::process::exit(2)
+    }
+}
+
+#[cfg(not(unix))]
+pub mod start {
+    use super::client::RemotePlayer;
+
+    pub fn connected() -> String {
+        super::unavailable()
+    }
+
+    pub fn restart() -> Result<RemotePlayer, String> {
+        Err(super::unavailable())
+    }
+
+    pub fn again() -> Result<RemotePlayer, String> {
+        Err(super::unavailable())
     }
 }

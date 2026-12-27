@@ -13,6 +13,7 @@
 //! what the program does (add a folder, scan, queue and play an album), in a
 //! child process. `CHILTUIPA_KILL_RUNS` (default 10) and `CHILTUIPA_KILL_SEED`
 //! (default 1) set how many kills and from which seed; a failure prints both.
+#![cfg(unix)]
 
 mod common;
 
