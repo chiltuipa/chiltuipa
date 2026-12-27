@@ -392,6 +392,7 @@ fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
     assert_eq!(engine.player(bad), Err(EngineError::Failed));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_window_that_attaches_shows_the_players_station_and_next_save_and_mark_work() {
     use chilpa_remote::unix::{Listener, Policy, SocketPaths};
@@ -647,6 +648,7 @@ fn radio_page_persists_scroll_for_clicks_ignores_wheel_in_form_and_help_avoids_a
     assert!(!radio_row.0.contains('↑') && !radio_row.0.contains('↓'), "{radio_row:?}");
 }
 
+#[cfg(unix)]
 #[test]
 fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
     use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};

@@ -105,7 +105,59 @@ pub fn is_relay_address(path: &str) -> bool {
 
 /// The secret in the relay's address. No relay without one from the system's generator.
 fn relay_token() -> Result<String> {
-    token_from(std::fs::File::open("/dev/urandom"))
+    token_from(system_random())
+}
+
+/// Bytes from the operating system's generator. Unix reads `/dev/urandom`; Windows asks `BCryptGenRandom`.
+fn system_random() -> io::Result<SystemRandom> {
+    Ok(SystemRandom)
+}
+
+struct SystemRandom;
+
+impl Read for SystemRandom {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        fill_system(buf)?;
+        Ok(buf.len())
+    }
+}
+
+fn fill_system(buf: &mut [u8]) -> io::Result<()> {
+    if buf.is_empty() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        std::fs::File::open("/dev/urandom")?.read_exact(buf)
+    }
+    #[cfg(windows)]
+    {
+        windows_random(buf)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = buf;
+        Err(io::Error::other("this system has no random generator for the radio relay"))
+    }
+}
+
+/// Windows CNG: a null algorithm handle with `BCRYPT_USE_SYSTEM_PREFERRED_RNG` is the system generator.
+#[cfg(windows)]
+fn windows_random(buf: &mut [u8]) -> io::Result<()> {
+    #[link(name = "bcrypt")]
+    extern "system" {
+        fn BCryptGenRandom(algorithm: *mut std::ffi::c_void, buffer: *mut u8, length: u32, flags: u32) -> i32;
+    }
+    const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+    let length = u32::try_from(buf.len()).map_err(|_| io::Error::other("random request too large"))?;
+    // SAFETY: `buf` is a writable slice of `length` bytes. A null algorithm handle with
+    // `BCRYPT_USE_SYSTEM_PREFERRED_RNG` asks Windows for bytes from the system generator.
+    let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), buf.as_mut_ptr(), length, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::other("the system random generator failed"))
+    }
 }
 
 fn token_from(source: io::Result<impl Read>) -> Result<String> {

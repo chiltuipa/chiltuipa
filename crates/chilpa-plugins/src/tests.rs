@@ -677,7 +677,11 @@ fn a_typed_path_is_submitted_as_a_file_url() {
     p.set_arm(Duration::ZERO);
     p.input(Input::Settings);
     p.update(read(doc).unwrap());
-    for c in "/tmp/plugin-data".chars() {
+    #[cfg(windows)]
+    let typed = r"C:\tmp\plugin-data";
+    #[cfg(not(windows))]
+    let typed = "/tmp/plugin-data";
+    for c in typed.chars() {
         p.input(Input::Char(c));
     }
     p.input(Input::Down);
@@ -691,10 +695,11 @@ fn a_typed_path_is_submitted_as_a_file_url() {
         &serde_json::json!(1),
         |_, json| {
             let v: Value = serde_json::from_str(json).unwrap();
-            assert_eq!(
-                v["submission"]["values"]["folder"],
-                "file:///tmp/plugin-data"
-            );
+            #[cfg(windows)]
+            let expected = "file:///C:/tmp/plugin-data";
+            #[cfg(not(windows))]
+            let expected = "file:///tmp/plugin-data";
+            assert_eq!(v["submission"]["values"]["folder"], expected);
         },
     );
 }
