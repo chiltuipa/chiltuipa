@@ -36,17 +36,17 @@ What chiltuipa 0.4.2 cannot do or has not been tested on. Each line links the op
 
 ## Terminal
 
-- After Ctrl+Z and `fg` the terminal may need a redraw ([#106](https://github.com/chiltuipa/chiltuipa/issues/106)); `TERM=xterm-mono` is drawn in 256 colours ([#107](https://github.com/chiltuipa/chiltuipa/issues/107)).
+- `TERM=xterm-mono` is drawn in 256 colours ([#107](https://github.com/chiltuipa/chiltuipa/issues/107)).
 - Covers: only kitty, xterm (sixel) and VTE (blocks) were seen working; other terminals are not tested (see the [table of terminals](guide.md#covers-in-your-terminal-tmux-and-ssh)).
 
 ## Libraries and servers
 
 - Chilpa 0.1.6 changed the library format (version 72), and chiltuipa 0.4.2 needs exactly that. A library of an older Chilpa is raised once, after a question, with a copy kept beside it (`chiltuipa --upgrade-library`, see "Update" in the [guide](guide.md#update)); afterwards Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it. The step back is the copy ([#228](https://github.com/chiltuipa/chiltuipa/issues/228)).
 - Large libraries are tested with 100,000 synthetic files. On the 0.3.0 program with Chilpa 0.1.6, measured once: first screen 0.94 s, the longest key or tick while scrolling 55 ms, a search 19 ms, peak memory 165 MiB, the first rows of the home page 0.45 s. The first scan is not slower than before: 60,000 songs took 56 s on 0.3.0 and 51 s and 49 s on 0.2.0, on one machine (the scan of 100,000 songs in the same test took longer on a busy machine and is not a comparison). Real libraries of that size were not tested, and the queue was not measured ([#28](https://github.com/chiltuipa/chiltuipa/issues/28)).
-- Compilations that a music server tore into one album for each artist are joined without a limit on the size of the library, when they share title, year and folder (see the guide). Tested with a Navidrome; other servers were not ([#117](https://github.com/chiltuipa/chiltuipa/issues/117)).
+- Compilations that a music server tore into one album for each artist are joined without a limit on the size of the library, when they share title, year and folder (see the guide). Tested with a Navidrome; other servers were not ([#19](https://github.com/chiltuipa/chiltuipa/issues/19)).
 - Beside desktop Chilpa on one library: the media keys go to the program that started last, and if both save the queue the one that saves last wins.
 - When a music server goes away, chiltuipa says so and comes back when it does; what is still known to be wrong with an existing Chilpa setup is in [#10](https://github.com/chiltuipa/chiltuipa/issues/10).
-- There is no ban of our own: what Chilpa's blacklist hides is left out everywhere chiltuipa starts or queues music, but the list is changed only in the desktop Chilpa for now ([#215](https://github.com/chiltuipa/chiltuipa/issues/215)). Songs already in the queue stay in it.
+- There is no ban of our own: what Chilpa's blacklist hides is left out everywhere chiltuipa starts or queues music, and the list is changed here too, with `B` and `:blacklist` ([#215](https://github.com/chiltuipa/chiltuipa/issues/215)). Songs already in the queue stay in it.
 - Song Swarm does not leave out songs you heard a short while ago: Chilpa's interface does not pass on when a song was played. It knows what the tags, your plays, favorites, ratings and playlists say, and who sounds alike when Chilpa has that answer or `:swarm similar on` lets it ask. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests). The first year of a song and what sounds alike by Chilpa's analysis are not in Chilpa's interface. Only songs of your library come in. ([#143](https://github.com/chiltuipa/chiltuipa/issues/143)).
 
 ## Systems
