@@ -123,7 +123,7 @@ if asset macos '^chiltuipa-.*-macos-arm64\.tar\.gz$'; then
     printf '<p>Homebrew follows each release within about an hour or two.</p>\n'
     printf '<p>Without Homebrew:</p>\n'
     { printf 'curl -fLO %s\necho "%s  %s" | shasum -a 256 -c -\ntar -xzf %s\nsudo mkdir -p /usr/local/bin\nsudo install -m 755 chiltuipa/chiltuipa /usr/local/bin/chiltuipa\n' "$a_url" "$a_sha" "$a_name" "$a_name"; } | code; fileinfo
-    macos_update='<li>macOS with Homebrew: <code>brew upgrade chiltuipa</code>; remove with <code>brew uninstall chiltuipa</code>. Without Homebrew: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>'
+    macos_update='<li>macOS with Homebrew: <code>brew update &amp;&amp; brew upgrade chiltuipa</code>; remove with <code>brew uninstall chiltuipa</code>. Without Homebrew: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>'
 else gone "macOS"; macos_update='<li>macOS: remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>'; fi
 endblock
 

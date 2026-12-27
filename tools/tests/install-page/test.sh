@@ -41,7 +41,7 @@ grep -q 'sudo apt install ./chiltuipa_' "$tmp/miss/index.html" && ok "the deb bl
 # 2b. Homebrew: install in the macOS block, update and removal in their lists; without the macOS file no Homebrew line there
 mac() { sed -n '/id="macos"/,/id="windows"/p' "$1"; }
 mac "$page" | grep -q 'brew install chiltuipa/tap/chiltuipa' && ok "Homebrew line in the macOS block" || bad "Homebrew line in the macOS block"
-grep -q 'brew upgrade chiltuipa' "$page" && ok "Homebrew update" || bad "Homebrew update"
+grep -q 'brew update &amp;&amp; brew upgrade chiltuipa' "$page" && ok "Homebrew update" || bad "Homebrew update"
 grep -q 'brew uninstall chiltuipa' "$page" && ok "Homebrew removal" || bad "Homebrew removal"
 jq 'del(.assets[] | select(.name | endswith("-macos-arm64.tar.gz")))' "$here/release-full.json" > "$tmp/nomac.json"
 "$repo/packaging/site/install/build.sh" "$tmp/nomac.json" "$tmp/nomac" >/dev/null 2>&1; rc=$?
