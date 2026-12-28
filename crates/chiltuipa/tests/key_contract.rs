@@ -432,19 +432,19 @@ fn while_a_server_is_asked_esc_cancels_and_what_is_typed_is_no_command() {
         }
         app.servers_page.as_mut().unwrap().step.busy = true;
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.servers_page.as_ref().map(|p| p.mode().clone()), Some(chilpa_serverlist::Mode::List), "{keymap}: Esc cancels");
+        assert_eq!(app.servers_page.as_ref().map(|p| p.mode()), Some(&chilpa_serverlist::Mode::List), "{keymap}: Esc cancels");
     }
 }
 
 #[test]
 fn the_listeners_own_key_for_close_closes_every_page() {
     let _turn = turn();
-    set_keymap("vi", r#"{"ui.escape":"F6"}"#);
+    set_keymap("vi", r#"{"ui.escape":"v"}"#);
     for page in ALL_PAGES {
         let mut app = app(false, false);
         open_page(&mut app, page);
-        assert_eq!(app.api.shortcut_shown("ui.escape"), "F6");
-        app.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE));
+        assert_eq!(app.api.shortcut_shown("ui.escape").to_lowercase(), "v");
+        app.key(KeyEvent::new(KeyCode::Char('v'), KeyModifiers::NONE));
         assert_eq!(app.active_full_page(), None, "{}", page_name(page));
     }
 }
@@ -455,7 +455,13 @@ fn a_page_in_another_state_keeps_the_contract_too() {
     set_keymap("default", "{}");
     let mut app = app(false, false);
     open_page(&mut app, FullPage::Radio);
-    app.radio_page.as_mut().unwrap().mode = RadioMode::SearchResults { stations: vec![Station::new("One", "https://one.example/live", "", "").unwrap()], at: 0 };
+    app.radio_page.as_mut().unwrap().mode = RadioMode::SearchResults {
+        query: Default::default(),
+        rows: vec![Station::new("One", "https://one.example/live", "", "").unwrap()],
+        cursor: 0,
+        top: 0,
+        busy: false,
+    };
     app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
     assert!(app.queue.is_some(), "the queue opens from the found stations");
     app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
