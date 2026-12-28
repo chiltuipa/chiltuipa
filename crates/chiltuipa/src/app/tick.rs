@@ -82,7 +82,9 @@ impl App {
             }
         }
         self.radio_overlay(&mut shown);
-        shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
+        if !shown.live {
+            shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
+        }
         let moved = (shown.index, shown.count, shown.path != self.now.path) != (self.now.index, self.now.count, false);
         self.now = shown;
         self.lyric_at = if own { now.lyrics_line } else { -1 };
@@ -199,7 +201,7 @@ impl App {
 
     /// Whether something is on its way that should not wait for a slow tick.
     pub fn busy(&self) -> bool {
-        self.gallery.waiting() || self.queue_held.is_some() || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
+        self.gallery.waiting() || self.radio_pictures.library_waiting() || self.queue_held.is_some() || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
     }
 }
 
