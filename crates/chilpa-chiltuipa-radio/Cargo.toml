@@ -21,3 +21,9 @@ url = "2"
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 # MPEG-TS PAT/PMT/PES demuxing for HLS segments (zero-copy, forbids unsafe, MIT/Apache-2.0).
 mpeg2ts-reader = "0.18.2"
+# Pure-Rust HE-AAC v1 (SBR) and v2 (PS) decoder for radio streams (Apache-2.0, zero transitive crates).
+rusty_aac = { version = "2.3.1", default-features = false }
+
+[dev-dependencies]
+# Property tests for cut, truncated, and corrupted ADTS frames; already in Chilpa's lock.
+proptest = { version = "1", default-features = false, features = ["std"] }
