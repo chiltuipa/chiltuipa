@@ -136,7 +136,7 @@ want="chiltuipa $PKG_VERSION (${EXPECT_COMMIT:-$PKG_COMMIT})"
 grep -qxF "$want" "$root/version.out" && ok "--version says: $want" || bad "--version is not: $want"
 grep -qxF "$want" "$root/version.out" || { echo "RESULT: FAIL ($kind): the program does not start, so nothing after this was tried"; exit 1; }
 tmux -f /dev/null kill-server 2>/dev/null
-tmux -f /dev/null new-session -d -s probe -x 80 -y 24 "$run --probe > $root/probe.out 2>&1; echo done >> $root/probe.out; sleep 30"
+tmux -f /dev/null new-session -d -s probe -x 80 -y 24 "set -m; $run --probe > $root/probe.out 2>&1; echo done >> $root/probe.out; sleep 30"
 i=0; while ! grep -q '^done' "$root/probe.out" 2>/dev/null && [ $i -lt 150 ]; do sleep 0.2; i=$((i+1)); done
 cat "$root/probe.out"
 grep -q 'every_key=' "$root/probe.out" && ok "--probe answered" || bad "--probe"
