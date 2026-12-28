@@ -475,7 +475,11 @@ impl FacadeEngine {
     /// The station of the last run, at the first look after the start.
     fn look_for_the_station(&mut self) {
         let now = self.api.now_playing();
-        self.station.restore_left(&now.path, now.live, !now.playing || now.paused, self.api.keep_queue(), crate::radio::load_stations);
+        let left = self.station.restore_left(&now.path, now.live, !now.playing || now.paused, self.api.keep_queue(), crate::radio::load_stations);
+        if let Some(left) = left {
+            take_out(&mut self.api, |path| path == left);
+            self.dirty = true;
+        }
     }
 
     /// Other music, or none, is the source now.
@@ -627,11 +631,11 @@ fn found_of(card: chilpa_remote::FoundCard) -> chilpa_api::FoundRow {
 impl Engine for FacadeEngine {
     fn observe(&mut self) -> Observed {
         let _keep = crate::services::Keeping::new();
+        self.look_for_the_station();
         self.refresh();
         let now = self.api.now_playing();
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
         let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
-        self.look_for_the_station();
         let current = self.rows.iter().position(|r| r.index == index);
         let restored = self.station.is_restored_stopped();
         let is_live = self.station.url().is_some()
@@ -699,9 +703,9 @@ impl Engine for FacadeEngine {
 
     fn player(&mut self, cmd: PlayerCmd) -> Result<(), EngineError> {
         let _keep = crate::services::Keeping::new();
+        self.look_for_the_station();
         let now = self.api.now_playing();
         let (playing, paused, live, seconds, total, path) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds, now.path.clone());
-        self.look_for_the_station();
         let on_a_station = self.station.url().is_some() || live || crate::radio::is_relay_address(&path);
         match cmd {
             // As the window does it (app/actions.rs): resume what is paused, else play the chosen queue.
@@ -875,9 +879,9 @@ impl Engine for FacadeEngine {
             self.library_rev += 1;
             self.dirty = true;
         }
+        self.look_for_the_station();
         let now = self.api.now_playing();
         let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
-        self.look_for_the_station();
         let had = self.station.url().is_some();
         let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
         self.order(turn.order);
@@ -902,12 +906,17 @@ impl Drop for FacadeEngine {
 
 /// Takes the address of a station's relay out of every queue. What else is in them stays, in its order.
 pub fn forget_relay(api: &mut Chilpa) {
+    take_out(api, crate::radio::is_relay_address);
+}
+
+/// Takes the addresses out of every queue that `gone` names. What else is in them stays, in its order.
+pub fn take_out(api: &mut Chilpa, gone: impl Fn(&str) -> bool) {
     let lists: serde_json::Value = serde_json::from_str(&api.listen_json()).unwrap_or_default();
     let ids = lists["tabs"].as_array().into_iter().flatten().filter_map(|tab| tab["id"].as_str()?.parse::<u64>().ok());
     for id in ids {
         let mut paths = api.listen_paths(id);
         let before = paths.len();
-        paths.retain(|path| !crate::radio::is_relay_address(path));
+        paths.retain(|path| !gone(path));
         if paths.len() < before {
             api.listen_replace(id, &paths);
         }
