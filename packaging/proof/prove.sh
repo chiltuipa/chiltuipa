@@ -136,7 +136,7 @@ want="chiltuipa $PKG_VERSION (${EXPECT_COMMIT:-$PKG_COMMIT})"
 grep -qxF "$want" "$root/version.out" && ok "--version says: $want" || bad "--version is not: $want"
 grep -qxF "$want" "$root/version.out" || { echo "RESULT: FAIL ($kind): the program does not start, so nothing after this was tried"; exit 1; }
 tmux -f /dev/null kill-server 2>/dev/null
-tmux -f /dev/null new-session -d -s probe -x 80 -y 24 "$run --probe > $root/probe.out 2>&1; echo done >> $root/probe.out; sleep 30"
+tmux -f /dev/null new-session -d -s probe -x 80 -y 24 "set -m; $run --probe > $root/probe.out 2>&1; echo done >> $root/probe.out; sleep 30"
 i=0; while ! grep -q '^done' "$root/probe.out" 2>/dev/null && [ $i -lt 150 ]; do sleep 0.2; i=$((i+1)); done
 cat "$root/probe.out"
 grep -q 'every_key=' "$root/probe.out" && ok "--probe answered" || bad "--probe"
@@ -144,7 +144,8 @@ tmux kill-server 2>/dev/null
 
 say "play to the file output in tmux"
 if [ $kind = flatpak ]; then
-  cmd="$run --output file:capture --log $root/log \"$root/music/Anna Bell/Morning Field/1 Dew.wav\"; echo left with \$?; sleep 60"
+  # set -m: as from a shell. Without it flatpak 1.18.6 leaves its sandbox in the background, where the keyboard cannot be read.
+  cmd="set -m; $run --output file:capture --log $root/log \"$root/music/Anna Bell/Morning Field/1 Dew.wav\"; echo left with \$?; sleep 60"
 else
   cmd="env -u DISPLAY -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null CHILPA_DEV=1 CHILPA_CAPTURE_REALTIME=1 XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache TMPDIR=$root $run --output file:capture --log $root/log \"$root/music/Anna Bell/Morning Field/1 Dew.wav\"; echo left with \$?; sleep 60"
 fi

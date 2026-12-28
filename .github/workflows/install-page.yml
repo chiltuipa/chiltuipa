@@ -48,7 +48,8 @@ jobs:
 
   build:
     name: make the page from the newest release
-    if: github.event_name != 'pull_request'
+    # Not for a test version: GitHub publishes one commit once, so its page would keep the release of the same commit off the site.
+    if: github.event_name != 'pull_request' && !github.event.release.prerelease
     needs: test
     runs-on: ubuntu-24.04
     permissions:
