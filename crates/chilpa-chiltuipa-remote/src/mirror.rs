@@ -15,8 +15,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::state::{
-    notice_ok, now_playing_ok, transport_ok, Change, Event, ItemId, Model, NowPlaying, QueueItem,
-    Repeat, ServerSetup, Sound, Transport, MAX_CHUNK, MAX_ENQUEUE, MAX_QUEUE,
+    notice_ok, now_playing_ok, servers_ok, transport_ok, Change, Event, ItemId, Model, NowPlaying, QueueItem,
+    Repeat, ServerSetup, ServerState, Sound, Transport, MAX_CHUNK, MAX_ENQUEUE, MAX_QUEUE,
 };
 
 /// The head of a snapshot: everything but the queue entries, which come in chunks.
@@ -36,6 +36,7 @@ pub struct SnapshotBegin {
     pub queue_len: usize,
     pub sound: Sound,
     pub server_setup: Box<ServerSetup>,
+    pub servers: Vec<ServerState>,
 }
 
 /// What a client receives about the state, in order.
@@ -170,6 +171,7 @@ impl Mirror {
                     || !transport_ok(&head.transport)
                     || !head.sound.ok()
                     || !head.server_setup.ok()
+                    || !servers_ok(&head.servers)
                     || head
                         .now_playing
                         .as_ref()
@@ -228,6 +230,7 @@ impl Mirror {
                     current: h.current,
                     sound: h.sound,
                     server_setup: *h.server_setup,
+                    servers: h.servers,
                 });
                 self.lost = false;
                 Ok(())
@@ -295,6 +298,12 @@ pub(crate) fn apply_change(m: &mut Model, change: &Change) -> Result<(), ChangeF
                 return Err(ChangeFault::Invalid);
             }
             m.server_setup = s.clone();
+        }
+        Change::Servers(s) => {
+            if !servers_ok(s) {
+                return Err(ChangeFault::Invalid);
+            }
+            m.servers = s.clone();
         }
         // Its `seq` counted in the caller; nothing else happens.
         Change::Unknown => {}

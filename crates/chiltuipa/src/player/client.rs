@@ -203,8 +203,17 @@ struct Inner {
     answers: VecDeque<Failure>,
 }
 
+struct WipedFrame(Vec<u8>);
+
+impl Drop for WipedFrame {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        std::hint::black_box(&self.0);
+    }
+}
+
 struct Outbox {
-    frames: VecDeque<(Vec<u8>, Option<u64>)>,
+    frames: VecDeque<(WipedFrame, Option<u64>)>,
     closed: bool,
 }
 
@@ -432,7 +441,7 @@ impl RemotePlayer {
         for (i, cmd) in cmds.into_iter().enumerate() {
             let req = first + i as u64;
             let bytes = encode_frame(&Message::Command { req, cmd }).map_err(|_| Refused::Invalid)?;
-            frames.push((bytes, Some(req)));
+            frames.push((WipedFrame(bytes), Some(req)));
         }
         let mut inner = lock(&self.shared.inner);
         if matches!(inner.state, State::Lost(_)) {
@@ -462,7 +471,7 @@ impl RemotePlayer {
         let Ok(bytes) = encode_frame(&Message::Shutdown { save }) else { return };
         let mut out = lock(&self.shared.out);
         if !out.closed {
-            out.frames.push_back((bytes, None));
+            out.frames.push_back((WipedFrame(bytes), None));
             self.shared.wake.notify_all();
         }
     }
@@ -529,7 +538,7 @@ fn ask_snapshot(shared: &Shared) -> bool {
     if o.closed || o.frames.len() >= OUTBOX + 4 {
         return false;
     }
-    o.frames.push_back((bytes, None));
+    o.frames.push_back((WipedFrame(bytes), None));
     shared.wake.notify_all();
     true
 }
@@ -631,7 +640,7 @@ fn ping_loop(shared: Arc<Shared>) {
                 let mut o = lock(&shared.out);
                 // Never more than a few waiting: a player that does not read gets no heap of them.
                 if !o.closed && o.frames.len() < OUTBOX + 4 {
-                    o.frames.push_back((bytes, None));
+                    o.frames.push_back((WipedFrame(bytes), None));
                     shared.wake.notify_all();
                 }
             }
@@ -646,7 +655,7 @@ fn ping_loop(shared: Arc<Shared>) {
 fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
     use std::io::Write;
     loop {
-        let mut frame = {
+        let frame = {
             let mut o = lock(&shared.out);
             loop {
                 if o.closed {
@@ -658,8 +667,8 @@ fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
                 o = shared.wake.wait(o).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let write = stream.write_all(&frame.0);
-        frame.0.fill(0);
+        let write = stream.write_all(&frame.0 .0);
+        drop(frame);
         if write.is_err() {
             if !shared.stop.load(Ordering::Acquire) {
                 shared.lose(Why::Closed);

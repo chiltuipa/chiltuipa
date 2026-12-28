@@ -259,6 +259,7 @@ pub fn run_updates(data: &[u8]) -> Result<(), String> {
                 queue_len: usize::from(by.u8() % 6),
                 sound: Sound { muted: by.u8().is_multiple_of(2), ..Sound::default() },
                 server_setup: Default::default(),
+                servers: Default::default(),
             }),
             1 | 2 => Update::Chunk((0..by.u8() % 4).map(|_| item(&mut by)).collect()),
             3 => Update::End,

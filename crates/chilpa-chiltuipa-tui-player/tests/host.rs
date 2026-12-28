@@ -729,3 +729,56 @@ fn found_takes_up_to_a_hundred_rows_and_refuses_the_rest_with_nothing_changed() 
     assert_eq!(w.call(Cmd::Found { act: "queue".into(), rows: vec![escape] }), bad());
     assert_eq!(rig.engine.with(|f| f.queue.len()), 2);
 }
+
+#[test]
+fn window_attaches_when_server_setup_has_max_escaped_choices() {
+    use chilpa_chiltuipa_remote::state::{ServerSetup, MAX_SETUP_CHOICES, MAX_TEXT};
+
+    let escaped = "\x00\"\\\n".repeat(MAX_TEXT / 4);
+    let engine = FakeEngine::new(1, Mode::Stopped);
+    engine.with(|f| {
+        f.server_setup = ServerSetup {
+            step: "libraries".into(),
+            error: escaped.clone(),
+            busy: false,
+            product: escaped.clone(),
+            code: escaped.clone(),
+            link: escaped.clone(),
+            api_key: true,
+            choices: (0..MAX_SETUP_CHOICES).map(|i| (format!("lib-{i:04}"), escaped.clone(), escaped.clone())).collect(),
+        };
+    });
+    let rig = Rig::start(engine, |_| {});
+    let mut w = rig.window();
+    let setup = &w.mirror.model().unwrap().server_setup;
+    assert_eq!(setup.step, "libraries");
+    assert!(!setup.choices.is_empty());
+    assert!(setup.choices.iter().all(|(id, _, _)| id.starts_with("lib-")));
+    assert!(ok(w.call(Cmd::Play)));
+}
+
+#[test]
+fn window_disconnecting_during_server_setup_cancels_setup() {
+    let rig = Rig::start(FakeEngine::new(1, Mode::Stopped), |_| {});
+    let handle = rig.handle();
+    let mut owner = rig.window();
+    let bystander = rig.window();
+
+    assert!(ok(owner.call(Cmd::ServerSetup { action: ServerSetupCmd::Begin { provider: "subsonic".into() } })));
+    assert_eq!(handle.model().server_setup.step, "address");
+
+    // Another window going away must not cancel the owner's setup.
+    drop(bystander);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(rig.engine.with(|f| f.setup_cancels), 0);
+    assert_eq!(handle.model().server_setup.step, "address");
+
+    // When the owning window disconnects without Cancel, the player cancels the setup.
+    drop(owner);
+    let end = Instant::now() + Duration::from_secs(5);
+    while rig.engine.with(|f| f.setup_cancels) == 0 && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(rig.engine.with(|f| f.setup_cancels), 1);
+    assert_eq!(handle.model().server_setup.step, "idle");
+}

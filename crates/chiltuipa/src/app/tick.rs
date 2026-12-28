@@ -149,6 +149,11 @@ impl App {
             self.reload_as(true);
             changed = true;
         }
+        if self.remote_marks_answered() {
+            self.marks = None;
+            self.marks_now();
+            changed = true;
+        }
         changed |= self.ban_tick(library_changed);
         changed |= self.blacklist_follow(library_changed);
         if self.api.artwork_rev() != self.art_revision {

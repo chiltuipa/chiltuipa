@@ -34,12 +34,29 @@ pub fn asked_to_sync(name: &str) -> String {
 }
 
 impl App {
+    fn servers_rows(&mut self) -> Vec<chilpa_api::ServerRow> {
+        let mut servers = self.api.servers();
+        if let super::Playback::Remote(r) = &self.playback {
+            let states = &r.player.model().servers;
+            for row in &mut servers {
+                if let Some(st) = states.iter().find(|s| s.id == row.id) {
+                    row.syncing = st.syncing;
+                    row.reachable = st.reachable;
+                    if !st.state.is_empty() {
+                        row.state = super::remote::clean(&st.state);
+                    }
+                }
+            }
+        }
+        servers
+    }
+
     pub fn open_servers(&mut self) {
         self.close_pages();
         if let super::Playback::Remote(r) = &mut self.playback {
             r.setup_pending = false;
         }
-        let servers = self.api.servers();
+        let servers = self.servers_rows();
         self.servers_page = Some(Model::new(&servers));
         self.servers_ahead = None;
     }
@@ -237,9 +254,14 @@ impl App {
     /// The servers and the setup again, from the facade (or player), only while the page is open. True when what is drawn changed.
     pub fn servers_tick(&mut self) -> bool {
         if self.servers_page.is_none() {
+            if let super::Playback::Remote(r) = &mut self.playback {
+                if r.setup_pending && r.player.waiting() == 0 {
+                    r.setup_pending = false;
+                }
+            }
             return false;
         }
-        let servers = self.api.servers();
+        let servers = self.servers_rows();
         let remote = self.is_remote();
         let setup = if remote {
             self.remote_server_setup()

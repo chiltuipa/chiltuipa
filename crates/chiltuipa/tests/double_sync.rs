@@ -22,6 +22,8 @@ use std::time::{Duration, Instant};
 
 struct Home(PathBuf);
 
+static ENV_TURN: Mutex<()> = Mutex::new(());
+
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
@@ -91,11 +93,14 @@ struct ServerState {
     hold_al2: Mutex<bool>,
     gate: Condvar,
     al2_waiting: AtomicBool,
+    refuse_auth: AtomicBool,
     offers: AtomicUsize,
     scans: AtomicUsize,
     al1_gets: AtomicUsize,
     al2_gets: AtomicUsize,
     playlists_gets: AtomicUsize,
+    playlist_updates: AtomicUsize,
+    playlist_add_queries: Mutex<Vec<String>>,
     set_ratings: AtomicUsize,
     stop: AtomicBool,
 }
@@ -107,6 +112,8 @@ impl ServerState {
         self.al1_gets.store(0, Ordering::SeqCst);
         self.al2_gets.store(0, Ordering::SeqCst);
         self.playlists_gets.store(0, Ordering::SeqCst);
+        self.playlist_updates.store(0, Ordering::SeqCst);
+        self.playlist_add_queries.lock().unwrap().clear();
         self.set_ratings.store(0, Ordering::SeqCst);
     }
 
@@ -128,11 +135,14 @@ fn start_server() -> (String, Arc<ServerState>) {
         hold_al2: Mutex::new(false),
         gate: Condvar::new(),
         al2_waiting: AtomicBool::new(false),
+        refuse_auth: AtomicBool::new(false),
         offers: AtomicUsize::new(0),
         scans: AtomicUsize::new(0),
         al1_gets: AtomicUsize::new(0),
         al2_gets: AtomicUsize::new(0),
         playlists_gets: AtomicUsize::new(0),
+        playlist_updates: AtomicUsize::new(0),
+        playlist_add_queries: Mutex::new(Vec::new()),
         set_ratings: AtomicUsize::new(0),
         stop: AtomicBool::new(false),
     });
@@ -156,7 +166,10 @@ fn start_server() -> (String, Arc<ServerState>) {
                         }
                         let path = first.split_whitespace().nth(1).unwrap_or("");
                         let endpoint = path.split("/rest/").nth(1).unwrap_or("").split(['.', '?']).next().unwrap_or("");
-                        let reply = match endpoint {
+                        let reply = if st.refuse_auth.load(Ordering::SeqCst) {
+                            json_ok(r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}"#)
+                        } else {
+                            match endpoint {
                             "ping" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.0"}}"#),
                             "getOpenSubsonicExtensions" => {
                                 st.offers.fetch_add(1, Ordering::SeqCst);
@@ -194,7 +207,15 @@ fn start_server() -> (String, Arc<ServerState>) {
                             }
                             "getPlaylists" => {
                                 st.playlists_gets.fetch_add(1, Ordering::SeqCst);
-                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[]}}}"#)
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[{"id":"pl1","name":"Server Mix","owner":"user"}]}}}"#)
+                            }
+                            "getPlaylist" => json_ok(
+                                r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl1","name":"Server Mix","entry":[]}}}"#,
+                            ),
+                            "updatePlaylist" => {
+                                st.playlist_add_queries.lock().unwrap().push(path.to_string());
+                                st.playlist_updates.fetch_add(1, Ordering::SeqCst);
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#)
                             }
                             "getLicense" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#),
                             "setRating" => {
@@ -202,6 +223,7 @@ fn start_server() -> (String, Arc<ServerState>) {
                                 json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#)
                             }
                             _ => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#),
+                            }
                         };
                         let _ = stream.write_all(reply.as_bytes());
                     });
@@ -297,14 +319,39 @@ impl Window {
         }
     }
 
+    fn visible(&self) -> String {
+        let raw = String::from_utf8_lossy(&self.seen);
+        let mut out = String::with_capacity(raw.len());
+        let mut it = raw.chars().peekable();
+        while let Some(c) = it.next() {
+            if c == '\x1b' && it.peek() == Some(&'[') {
+                it.next();
+                let mut fin = '\0';
+                for ch in it.by_ref() {
+                    if ('@'..='~').contains(&ch) {
+                        fin = ch;
+                        break;
+                    }
+                }
+                if matches!(fin, 'C' | 'H' | 'G' | 'f') && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
     fn wait_for(&mut self, word: &str) {
         let end = Instant::now() + Duration::from_secs(30);
         loop {
             self.drain();
-            if String::from_utf8_lossy(&self.seen).contains(word) {
+            let text = self.visible();
+            if text.contains(word) {
                 return;
             }
-            assert!(Instant::now() < end, "{word:?} never appeared on window:\n{}", String::from_utf8_lossy(&self.seen));
+            assert!(Instant::now() < end, "{word:?} never appeared on window:\n{text}");
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -324,6 +371,7 @@ impl Drop for Window {
 
 #[test]
 fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
+    let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
     let home = Home::new();
     let (base, state) = start_server();
 
@@ -448,5 +496,128 @@ fn window_on_a_running_player_adds_syncs_and_rates_server_via_player() {
     win.send(b"*3");
     win.wait_for("3 stars");
     until("player delivers rating to server", Duration::from_secs(20), || state.set_ratings.load(Ordering::SeqCst) >= 1);
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn window_on_a_running_player_adds_song_to_server_playlist() {
+    let home = Home::new();
+    let (base, state) = start_server();
+
+    let env = home.env();
+    let refs: Vec<(&str, &Path)> = env.iter().map(|(k, v)| (*k, v.as_path())).collect();
+    let Outcome::Player(player) = start(&home.paths(), Path::new(env!("CARGO_BIN_EXE_chiltuipa")), &refs, "test", Limits::DEFAULT) else {
+        panic!("player did not start");
+    };
+    drop(player);
+
+    let mut win = Window::open(&home);
+    win.wait_for("Albums");
+
+    win.send(b":servers\r");
+    win.wait_for("Music servers");
+    win.send(b"a1");
+    win.wait_for("Address of the server:");
+    win.send(format!("{base}\r").as_bytes());
+    win.wait_for("User:");
+    win.send(b"user\tpass\r");
+    win.wait_for("[x] Music");
+    win.send(b"\r");
+    win.wait_for("Added \"");
+    until("player finishes syncing added server and playlists", Duration::from_secs(20), || state.playlists_gets.load(Ordering::SeqCst) >= 1);
+
+    win.send(b"\x1b");
+    win.wait_for("First Record");
+    win.send(b"\x1b[Hj\r");
+    win.wait_for("First Song");
+    win.send(b"P");
+    win.wait_for("Server Mix");
+    win.send(b"Server Mix\r");
+    win.wait_for("Sent 1 track to Server Mix");
+
+    until("server receives updatePlaylist request", Duration::from_secs(20), || state.playlist_updates.load(Ordering::SeqCst) >= 1);
+    let queries = state.playlist_add_queries.lock().unwrap().clone();
+    assert!(queries.iter().any(|q| q.contains("playlistId=pl1") && q.contains("songIdToAdd=tr1")), "unexpected playlist queries: {queries:?}");
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn servers_page_in_attached_window_shows_held_sync_and_refused_signin() {
+    let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let home = Home::new();
+    let (base, state) = start_server();
+
+    // Add server first and complete its initial sync.
+    {
+        home.apply_env();
+        let mut api = chiltuipa::services::new_facade();
+        api.start_servers();
+        api.use_output("file:capture", false);
+        api.setup_server("subsonic");
+        api.setup_address(&base);
+        until("address accepted", Duration::from_secs(15), || {
+            api.poll();
+            api.server_setup().step == "signin"
+        });
+        api.setup_sign_in("user", "pass", false);
+        until("sign-in accepted", Duration::from_secs(15), || {
+            api.poll();
+            matches!(api.server_setup().step.as_str(), "libraries" | "done")
+        });
+        if api.server_setup().step == "libraries" {
+            let libs: Vec<String> = api.server_setup().choices.iter().map(|c| c.0.clone()).collect();
+            assert!(api.setup_finish(&libs), "{}", api.server_setup().error);
+        }
+        until("setup server synced", Duration::from_secs(30), || {
+            api.poll();
+            api.servers().first().is_some_and(|s| !s.syncing && s.tracks >= 2)
+        });
+        drop(api);
+        chilpa_api::settle_preferences(Duration::from_secs(5));
+    }
+
+    // Hold sync on al2 so the player's sync stays in flight while the window views :servers.
+    let db = home.0.join("data/chilpa/library.db");
+    let sql = Command::new("sqlite3").arg(&db).arg("UPDATE servers SET synced_at = NULL;").output().expect("sqlite3 is needed");
+    assert!(sql.status.success(), "sqlite3: {}", String::from_utf8_lossy(&sql.stderr));
+    state.set_hold(true);
+
+    let env = home.env();
+    let refs: Vec<(&str, &Path)> = env.iter().map(|(k, v)| (*k, v.as_path())).collect();
+    let Outcome::Player(player) = start(&home.paths(), Path::new(env!("CARGO_BIN_EXE_chiltuipa")), &refs, "test", Limits::DEFAULT) else {
+        panic!("player did not start");
+    };
+    drop(player);
+
+    until("player holds sync on al2", Duration::from_secs(20), || state.al2_waiting.load(Ordering::SeqCst));
+
+    let mut win = Window::open(&home);
+    win.wait_for("Albums");
+    win.send(b":servers\r");
+    win.wait_for("Music servers");
+    win.wait_for("syncing");
+
+    // Release sync, wait for completion, then refuse auth and verify :servers shows refused sign-in.
+    state.set_hold(false);
+    until("held sync finishes", Duration::from_secs(20), || state.playlists_gets.load(Ordering::SeqCst) >= 1);
+    win.wait_for("2 tracks in 2 records");
+
+    state.refuse_auth.store(true, Ordering::SeqCst);
+    // Trigger a sync attempt so the window shows the failed sync error from the player.
+    win.send(b"s");
+    win.wait_for("the server did not accept the user or the password");
+
+    // Restart the player while auth is refused so its Watcher runs its initial check and marks sign-in refused.
+    drop(win);
+    assert_ne!(stop(&home.paths(), "test", Duration::from_secs(5)), Stopped::Still);
+    let Outcome::Player(player) = start(&home.paths(), Path::new(env!("CARGO_BIN_EXE_chiltuipa")), &refs, "test", Limits::DEFAULT) else {
+        panic!("player did not restart");
+    };
+    drop(player);
+
+    let mut win2 = Window::open(&home);
+    win2.wait_for("Albums");
+    win2.send(b":servers\r");
+    win2.wait_for("Sign-in was refused");
     state.stop.store(true, Ordering::SeqCst);
 }

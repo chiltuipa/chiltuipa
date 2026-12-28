@@ -19,14 +19,35 @@ pub const MAX_LIST: usize = 5000;
 /// Deepest nesting of arrays and objects.
 pub const MAX_DEPTH: usize = 8;
 
+/// Overwrites a string's bytes with zeroes before dropping them.
+fn wipe_string(s: &mut String) {
+    let mut bytes = std::mem::take(s).into_bytes();
+    bytes.fill(0);
+    std::hint::black_box(&bytes);
+}
+
+/// Recursively overwrites all string buffers inside a `serde_json::Value`.
+fn wipe_value(v: &mut Value) {
+    match v {
+        Value::String(s) => wipe_string(s),
+        Value::Array(a) => a.iter_mut().for_each(wipe_value),
+        Value::Object(o) => o.values_mut().for_each(wipe_value),
+        _ => {}
+    }
+}
+
 /// Bytes of JSON for a message, checked against every limit.
 pub fn encode_message(msg: &Message) -> Result<Vec<u8>> {
     msg.validate()?;
-    let value = serde_json::to_value(msg).map_err(|_| Error::Malformed)?;
-    check_value(&value, 1, None)?;
-    let bytes = serde_json::to_vec(&value).map_err(|_| Error::Malformed)?;
+    let mut value = serde_json::to_value(msg).map_err(|_| Error::Malformed)?;
+    let res = check_value(&value, 1, None).and_then(|()| serde_json::to_vec(&value).map_err(|_| Error::Malformed));
+    wipe_value(&mut value);
+    let mut bytes = res?;
     if bytes.len() > MAX_FRAME {
-        return Err(Error::FrameTooLarge(bytes.len() as u64));
+        let len = bytes.len() as u64;
+        bytes.fill(0);
+        std::hint::black_box(&bytes);
+        return Err(Error::FrameTooLarge(len));
     }
     Ok(bytes)
 }
@@ -38,6 +59,7 @@ pub fn encode_frame(msg: &Message) -> Result<Vec<u8>> {
     out.extend_from_slice(&(body.len() as u32).to_le_bytes());
     out.extend_from_slice(&body);
     body.fill(0);
+    std::hint::black_box(&body);
     Ok(out)
 }
 
@@ -52,9 +74,13 @@ pub fn decode_message(bytes: &[u8]) -> Result<Message> {
     // Depth first, on the bytes, so no parser ever recurses deeper than the limit.
     check_depth(bytes)?;
     let text = std::str::from_utf8(bytes).map_err(|_| Error::Malformed)?;
-    let value: Value = serde_json::from_str(text).map_err(|_| Error::Malformed)?;
-    check_value(&value, 1, None)?;
-    let msg: Message = serde_json::from_value(value).map_err(|_| Error::Malformed)?;
+    let mut value: Value = serde_json::from_str(text).map_err(|_| Error::Malformed)?;
+    let decoded = match check_value(&value, 1, None) {
+        Ok(()) => serde::Deserialize::deserialize(&value).map_err(|_| Error::Malformed),
+        Err(e) => Err(e),
+    };
+    wipe_value(&mut value);
+    let msg: Message = decoded?;
     msg.validate()?;
     Ok(msg)
 }
@@ -64,6 +90,7 @@ pub fn write_frame<W: Write>(w: &mut W, msg: &Message) -> Result<()> {
     let mut frame = encode_frame(msg)?;
     let res = w.write_all(&frame);
     frame.fill(0);
+    std::hint::black_box(&frame);
     res?;
     Ok(())
 }
@@ -95,6 +122,7 @@ pub fn read_frame<R: Read>(r: &mut R) -> Result<Option<Message>> {
     }
     let res = decode_message(&body);
     body.fill(0);
+    std::hint::black_box(&body);
     res.map(Some)
 }
 
@@ -150,6 +178,7 @@ impl FrameDecoder {
         }
         let msg = decode_message(&self.buf[4..4 + len]);
         self.buf[..4 + len].fill(0);
+        std::hint::black_box(&self.buf[..4 + len]);
         self.buf.drain(..4 + len);
         msg.map(Some)
     }

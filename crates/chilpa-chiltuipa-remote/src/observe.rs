@@ -28,8 +28,9 @@ use std::time::Instant;
 
 use crate::mirror::apply_change;
 use crate::state::{
-    Change, Event, ItemId, Mode, NowPlaying, QueueItem, Repeat, ServerSetup, Sound, State, Transport, MAX_ENQUEUE, MAX_POSITION_MS, MAX_QUEUE,
-    MAX_RATE_MILLI, MAX_SETUP_CHOICES, MAX_TEXT, piece_len,
+    piece_len, server_state_weight, setup_choice_weight, Change, Event, ItemId, Mode, NowPlaying, QueueItem, Repeat, ServerSetup,
+    ServerState, Sound, State, Transport, MAX_ENQUEUE, MAX_POSITION_MS, MAX_QUEUE, MAX_RATE_MILLI, MAX_SERVER_STATES,
+    MAX_SERVER_STATES_WEIGHT, MAX_SERVER_STATE_TEXT, MAX_SETUP_CHOICES, MAX_SETUP_CHOICES_WEIGHT, MAX_TEXT,
 };
 
 /// How far the position may be from the expected place before it is a change (milliseconds).
@@ -68,6 +69,8 @@ pub struct Observed {
     pub sound: Sound,
     /// Active music-server setup view on the player.
     pub server_setup: ServerSetup,
+    /// Per-server runtime sync and auth states on the player.
+    pub servers: Vec<ServerState>,
 }
 
 /// What [`State::observe_or_whole`] found.
@@ -233,6 +236,12 @@ impl State {
         if self.model.server_setup != setup {
             self.push(Change::ServerSetup(setup), &mut out);
         }
+
+        // 10. Music-server runtime states.
+        let servers = cut_servers(&o.servers);
+        if self.model.servers != servers {
+            self.push(Change::Servers(servers), &mut out);
+        }
         whole |= out.len() > many;
         Changes { events: out, whole }
     }
@@ -380,6 +389,25 @@ fn cut_sound(s: &Sound) -> Sound {
 }
 
 fn cut_server_setup(s: &ServerSetup) -> ServerSetup {
+    let mut choices = Vec::new();
+    let mut weight = 0usize;
+    for (a, b, c) in &s.choices {
+        if choices.len() >= MAX_SETUP_CHOICES {
+            break;
+        }
+        // Leave out a choice whose id exceeds the limit instead of cutting the id.
+        if a.len() > MAX_TEXT {
+            continue;
+        }
+        let b = cut(b);
+        let c = cut(c);
+        let w = setup_choice_weight(a, &b, &c);
+        if weight + w > MAX_SETUP_CHOICES_WEIGHT {
+            break;
+        }
+        weight += w;
+        choices.push((a.clone(), b, c));
+    }
     ServerSetup {
         step: cut(&s.step),
         error: cut(&s.error),
@@ -388,8 +416,23 @@ fn cut_server_setup(s: &ServerSetup) -> ServerSetup {
         code: cut(&s.code),
         link: cut(&s.link),
         api_key: s.api_key,
-        choices: s.choices.iter().take(MAX_SETUP_CHOICES).map(|(a, b, c)| (cut(a), cut(b), cut(c))).collect(),
+        choices,
     }
+}
+
+fn cut_servers(list: &[ServerState]) -> Vec<ServerState> {
+    let mut out = Vec::new();
+    let mut weight = 0usize;
+    for s in list.iter().take(MAX_SERVER_STATES) {
+        let state = cut_to(&s.state, MAX_SERVER_STATE_TEXT);
+        let w = server_state_weight(&state);
+        if weight + w > MAX_SERVER_STATES_WEIGHT {
+            break;
+        }
+        weight += w;
+        out.push(ServerState { id: s.id, syncing: s.syncing, reachable: s.reachable, state });
+    }
+    out
 }
 
 /// A text within the limit, cut at a character.
@@ -398,10 +441,14 @@ fn cut_text(t: &ObservedText) -> ObservedText {
 }
 
 fn cut(s: &str) -> String {
-    if s.len() <= MAX_TEXT {
+    cut_to(s, MAX_TEXT)
+}
+
+fn cut_to(s: &str, max: usize) -> String {
+    if s.len() <= max {
         return s.to_owned();
     }
-    let mut end = MAX_TEXT;
+    let mut end = max;
     while !s.is_char_boundary(end) {
         end -= 1;
     }
@@ -446,6 +493,7 @@ mod tests {
             texts: Default::default(),
             sound: Sound::default(),
             server_setup: ServerSetup::default(),
+            servers: Vec::new(),
         };
         s.observe(&o, t0 + Duration::from_secs(5));
         s.observe(&o, t0);

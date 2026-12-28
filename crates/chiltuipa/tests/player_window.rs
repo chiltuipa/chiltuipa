@@ -222,7 +222,7 @@ impl Script {
         assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
         let item = QueueItem { id: 1, track: (1u64 << 63).to_string(), title: title.into(), artist: format!("{title}!"), album: title.into(), duration_ms: Some(200_000) };
         let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default() }).unwrap();
+        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
         write_frame(&mut s, &Message::QueueChunk { items: vec![item] }).unwrap();
         write_frame(&mut s, &Message::SnapshotEnd).unwrap();
         let app = window(c.join().unwrap().expect("connected"));
@@ -390,7 +390,7 @@ fn slow_player(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>) -> (
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let items: Vec<QueueItem> = (1..=5).map(library_item).collect();
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(&mut s, &Message::QueueChunk { items: items.clone() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let wire = Arc::new(Wire { out: Mutex::new((s.try_clone().unwrap(), 0)) });
@@ -665,7 +665,7 @@ fn mute_player(answer: Arc<std::sync::atomic::AtomicBool>) -> (Script, App) {
     write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let transport = Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let mut out = s.try_clone().unwrap();
     std::thread::spawn(move || {
@@ -894,4 +894,142 @@ fn a_player_that_does_not_know_found_is_told_once_and_the_window_says_so() {
     }
     assert_eq!(asked, 1);
     silent(&app, "a command the player does not know");
+}
+
+#[test]
+fn rating_in_attached_window_keeps_other_tabs_and_does_not_repeat_search() {
+    let _turn = common::turn();
+    let rig = Rig::start();
+    let mut app = window(rig.client());
+
+    // Keep an Albums tab cached in the background, then open a search tab for "Dew".
+    let albums_visit = app.tabs.visit();
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search results loaded", || {
+        app.tick();
+        !matches!(app.pages.get(&app.tabs.visit()).map(|p| &p.rows), Some(chiltuipa::app::Rows::Loading))
+            && (0..app.page().rows.len()).any(|at| matches!(app.item(at), Some(chiltuipa::app::Item::Track { .. })))
+    });
+    let search_visit = app.tabs.visit();
+    let tabs_before = app.pages.len();
+    assert!(tabs_before >= 2, "expected at least 2 cached tabs, got {tabs_before}");
+
+    // Find a track row on the open search tab so we also verify the active search is not re-run.
+    let mut track_id = None;
+    for at in 0..app.page().rows.len() {
+        if let Some(chiltuipa::app::Item::Track { row, .. }) = app.item(at) {
+            track_id = Some(row.id);
+            app.page().cursor = at;
+            break;
+        }
+    }
+    let track_id = track_id.expect("track row in search");
+
+    // Rate and favorite the track in the attached window.
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('*'), crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('3'), crossterm::event::KeyModifiers::NONE));
+    wait_for("rating saved and visible in marks", || {
+        app.tick();
+        app.stars(track_id).count() == 3
+    });
+    app.run("list.favorite", &Value::Null);
+    wait_for("favorite saved and visible in marks", || {
+        app.tick();
+        app.favorite(track_id)
+    });
+
+    // Neither rating nor favorite may drop other tabs' pages or repeat the search.
+    assert!(app.pages.contains_key(&albums_visit), "other tab page was dropped");
+    assert!(app.pages.contains_key(&search_visit), "search tab page was dropped");
+    assert_eq!(app.pages.len(), tabs_before, "cached pages were dropped");
+    assert!(!app.api.search_changed(), "search was repeated after rating/favorite");
+    silent(&app, "rating and favoriting a track");
+}
+
+#[test]
+fn closing_servers_page_while_setup_pending_clears_busy_after_answer() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+    app.open_servers();
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('a'), crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('1'), crossterm::event::KeyModifiers::NONE));
+    assert!(app.busy(), "setup_pending keeps app busy while command is unanswered");
+
+    // Close :servers while setup command is in flight (Esc leaves setup, second Esc closes page).
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Esc, crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Esc, crossterm::event::KeyModifiers::NONE));
+    assert!(app.servers_page.is_none());
+
+    // Answer both Begin and Cancel from the player.
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut answered = 0;
+    while answered < 2 {
+        if let Some(Message::Command { req, .. }) = read_frame(&mut s).unwrap() {
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Ok }).unwrap();
+            answered += 1;
+        }
+    }
+
+    wait_for("busy clears outside :servers once player answered", || {
+        app.tick();
+        !app.busy()
+    });
+}
+
+#[test]
+fn older_player_that_does_not_know_add_to_playlist_says_so_and_does_not_hang() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    // Add a server playlist and move "Dew" onto that server in SQLite so the picker routes add_to via Cmd::AddToPlaylist.
+    let pid = app.api.create_playlist("Server Mix").expect("create Server Mix");
+    let db = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap()).join("chilpa/library.db");
+    let sql = format!(
+        "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'inst1', 'TestSrv', 'server');
+         INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:1', 0);
+         UPDATE playlists SET source_id = (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), external_id = 'pl1' WHERE id = {pid};
+         UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), external_id = 'tr1' WHERE title = 'Dew';"
+    );
+    let sql_out = std::process::Command::new("sqlite3")
+        .arg(&db)
+        .arg(&sql)
+        .output()
+        .expect("sqlite3 is needed");
+    if !sql_out.status.success() {
+        let schema = std::process::Command::new("sqlite3").arg(&db).arg(".schema playlists").output().unwrap();
+        panic!("sqlite3: {}\n{}", String::from_utf8_lossy(&sql_out.stderr), String::from_utf8_lossy(&schema.stdout));
+    }
+
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search loaded with Dew", || {
+        app.tick();
+        for at in 0..app.page().rows.len() {
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Track { row, .. }) if row.title == "Dew") {
+                app.page().cursor = at;
+                return true;
+            }
+        }
+        false
+    });
+
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('P'), crossterm::event::KeyModifiers::SHIFT));
+    assert!(app.picker.is_some());
+    for c in "Server Mix".chars() {
+        app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char(c), crossterm::event::KeyModifiers::NONE));
+    }
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::NONE));
+    assert!(app.busy(), "waiting for player Done answer");
+
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    loop {
+        if let Some(Message::Command { req, cmd: Cmd::AddToPlaylist { .. } }) = read_frame(&mut s).unwrap() {
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code: Code::Unsupported, args: vec![] } }).unwrap();
+            break;
+        }
+    }
+
+    wait_for("unsupported notice and not busy", || {
+        app.tick();
+        app.notice.contains("The player cannot do that yet") && !app.busy()
+    });
 }

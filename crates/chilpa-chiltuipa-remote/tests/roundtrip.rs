@@ -111,7 +111,9 @@ fn server_and_rating_commands_round_trip_and_redact_secret_debug() {
         Cmd::RemoveServer { id: 3 },
         Cmd::Rate { kind: "track".into(), id: 9, stars: 4 },
         Cmd::SetFavorite { kind: "track".into(), key: "9".into(), on: true },
+        Cmd::AddToPlaylist { playlist: 4, tracks: vec![10, 11] },
         Cmd::ServerSetup { action: ServerSetupCmd::SignIn { user: "alice".into(), secret: SecretText::new("hunter2"), as_key: false } },
+        Cmd::ServerSetup { action: ServerSetupCmd::SendPassword { user: "alice".into(), secret: SecretText::new("hunter2"), only_here: true } },
     ];
     for cmd in cmds {
         let msg = Message::Command { req: 1, cmd };
@@ -119,4 +121,10 @@ fn server_and_rating_commands_round_trip_and_redact_secret_debug() {
         assert_eq!(decode_message(&bytes).unwrap(), msg);
         assert!(!format!("{msg:?}").contains("hunter2"), "secret must not appear in Debug");
     }
+    let state_msg = Message::Change {
+        seq: 1,
+        change: Change::Servers { servers: vec![ServerState { id: 2, syncing: true, reachable: true, state: "Syncing 1".into() }] },
+    };
+    let bytes = encode_message(&state_msg).unwrap();
+    assert_eq!(decode_message(&bytes).unwrap(), state_msg);
 }

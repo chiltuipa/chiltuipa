@@ -540,6 +540,7 @@ fn head() -> SnapshotBegin {
         current: None,
         sound: Default::default(),
         server_setup: Default::default(),
+        servers: Default::default(),
         queue_len: 0,
     }
 }

@@ -61,6 +61,8 @@ pub struct Remote {
     pub(super) library_rev: u64,
     /// True after sending a `ServerSetup` command until the player's command queue drains.
     pub(super) setup_pending: bool,
+    /// True after sending a `Rate` or `SetFavorite` command until the player answers.
+    pub(super) marks_pending: bool,
     /// The question for a player that does not answer (`hang.rs`).
     pub(super) hung: super::hang::Hung,
 }
@@ -75,7 +77,7 @@ impl Remote {
 
     pub fn new(player: RemotePlayer) -> Remote {
         let library_rev = player.model().library_rev;
-        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logos: Vec::new(), library_rev, setup_pending: false, hung: Default::default() }
+        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logos: Vec::new(), library_rev, setup_pending: false, marks_pending: false, hung: Default::default() }
     }
 
     /// Remembers a station logo URL by station URL so looking up an older active
@@ -153,6 +155,16 @@ impl App {
             return false;
         }
         r.library_rev = rev;
+        true
+    }
+
+    /// True once when a pending `Rate` or `SetFavorite` command has been answered by the player.
+    pub(super) fn remote_marks_answered(&mut self) -> bool {
+        let super::Playback::Remote(r) = &mut self.playback else { return false };
+        if !r.marks_pending || r.player.waiting() > 0 {
+            return false;
+        }
+        r.marks_pending = false;
         true
     }
 
@@ -630,6 +642,7 @@ impl App {
                 r.queue_seen = None;
                 r.library_rev = r.player.model().library_rev;
                 r.setup_pending = false;
+                r.marks_pending = false;
                 self.notice.clear();
                 if resume {
                     self.tell(vec![Cmd::Play]);

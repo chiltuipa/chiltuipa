@@ -88,6 +88,15 @@ pub fn server_setup_from_wire(s: &w::ServerSetup) -> Result<m::ServerSetup, Inva
     if setup.ok() { Ok(setup) } else { Err(Invalid("server_setup")) }
 }
 
+pub fn servers_to_wire(list: &[m::ServerState]) -> Vec<w::ServerState> {
+    list.iter().map(|s| w::ServerState { id: s.id, syncing: s.syncing, reachable: s.reachable, state: s.state.clone() }).collect()
+}
+
+pub fn servers_from_wire(list: &[w::ServerState]) -> Result<Vec<m::ServerState>, Invalid> {
+    let out: Vec<m::ServerState> = list.iter().map(|s| m::ServerState { id: s.id, syncing: s.syncing, reachable: s.reachable, state: s.state.clone() }).collect();
+    if m::servers_ok(&out) { Ok(out) } else { Err(Invalid("servers")) }
+}
+
 pub fn volume_to_wire(v: u8) -> u16 {
     u16::from(v.min(100)) * 10
 }
@@ -176,6 +185,7 @@ pub fn change_to_wire(c: &m::Change, model: &Model) -> Result<w::Change, Invalid
         m::Change::Notice { code, args } => w::Change::Notice { code: code.clone(), args: args.clone() },
         m::Change::Sound(s) => w::Change::Sound(sound_to_wire(s)),
         m::Change::ServerSetup(s) => w::Change::ServerSetup(server_setup_to_wire(s)),
+        m::Change::Servers(s) => w::Change::Servers { servers: servers_to_wire(s) },
         // Only a mirror holds one; the state never makes it.
         m::Change::Unknown => return Err(Invalid("change")),
     })
@@ -206,6 +216,7 @@ pub fn change_from_wire(c: &w::Change) -> Result<m::Change, Invalid> {
         w::Change::Notice { code, args } => m::Change::Notice { code: code.clone(), args: args.clone() },
         w::Change::Sound(s) => m::Change::Sound(sound_from_wire(s)?),
         w::Change::ServerSetup(s) => m::Change::ServerSetup(server_setup_from_wire(s)?),
+        w::Change::Servers { servers } => m::Change::Servers(servers_from_wire(servers)?),
         w::Change::Unknown => m::Change::Unknown,
     })
 }
@@ -261,6 +272,7 @@ impl Iterator for SnapshotMessages {
                 current: model.current.map(|c| c.0),
                 sound: Box::new(sound_to_wire(&model.sound)),
                 server_setup: Box::new(server_setup_to_wire(&model.server_setup)),
+                servers: servers_to_wire(&model.servers),
             });
         }
         // A chunk ends at a count or at a weight, whichever comes first: long texts make short chunks.
@@ -281,7 +293,7 @@ impl Iterator for SnapshotMessages {
 /// from `Welcome`. Other messages (and a change this build does not know) give `None`.
 pub fn update_from_wire(msg: &w::Message, run: u64) -> Result<Option<Update>, Invalid> {
     Ok(Some(match msg {
-        w::Message::SnapshotBegin { seq, now_playing, transport, volume, library_rev, queue_len, current, shuffle, repeat, sound, server_setup, .. } => {
+        w::Message::SnapshotBegin { seq, now_playing, transport, volume, library_rev, queue_len, current, shuffle, repeat, sound, server_setup, servers, .. } => {
             let now = now_playing.as_ref().map(now_playing_from_wire).transpose()?;
             // A player without the field: the entry that plays is the current one.
             let current = current.or(now_playing.as_ref().map(|n| n.id)).map(ItemId);
@@ -297,6 +309,7 @@ pub fn update_from_wire(msg: &w::Message, run: u64) -> Result<Option<Update>, In
                 library_rev: *library_rev,
                 sound: sound_from_wire(sound)?,
                 server_setup: Box::new(server_setup_from_wire(server_setup)?),
+                servers: servers_from_wire(servers)?,
                 current,
                 queue_len: usize::try_from(*queue_len).map_err(|_| Invalid("queue length"))?,
             })

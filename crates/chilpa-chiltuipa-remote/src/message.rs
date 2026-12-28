@@ -155,6 +155,8 @@ pub enum Change {
     Sound(Sound),
     /// Server setup state (1.x addition).
     ServerSetup(ServerSetup),
+    /// Per-server runtime sync and auth state (1.x addition).
+    Servers { servers: Vec<ServerState> },
     /// A change of a newer minor version: skipped by the reader.
     #[serde(other)]
     Unknown,
@@ -190,6 +192,18 @@ impl Drop for SecretText {
         bytes.fill(0);
         std::hint::black_box(&bytes);
     }
+}
+
+/// Runtime sync/auth status of one music server sent from the player (1.x addition).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerState {
+    pub id: i64,
+    #[serde(default)]
+    pub syncing: bool,
+    #[serde(default)]
+    pub reachable: bool,
+    #[serde(default)]
+    pub state: String,
 }
 
 /// Music-server setup view sent from the player (1.x addition).
@@ -346,6 +360,8 @@ pub enum Cmd {
     SetFavorite { kind: String, key: String, on: bool },
     /// Interactive server setup steps (sign-in credentials honoured on local Unix socket only).
     ServerSetup { action: ServerSetupCmd },
+    /// Add library tracks to a music-server playlist via the player so its server writer sends them.
+    AddToPlaylist { playlist: i64, tracks: Vec<i64> },
     /// A command of a newer minor version: answered with `unsupported`.
     #[serde(other)]
     Unknown,
@@ -457,6 +473,9 @@ pub enum Message {
         /// Server setup view (1.x addition).
         #[serde(default, skip_serializing_if = "ServerSetup::is_empty")]
         server_setup: Box<ServerSetup>,
+        /// Per-server runtime sync and auth state (1.x addition).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        servers: Vec<ServerState>,
     },
     QueueChunk { items: Vec<QueueItem> },
     SnapshotEnd,
@@ -476,20 +495,26 @@ impl Message {
     pub fn validate(&self) -> Result<()> {
         match self {
             Message::Subscribe { topics } if topics.len() > 16 => Err(Error::ListTooLong),
-            Message::SnapshotBegin { volume, transport, .. } => {
+            Message::SnapshotBegin { volume, transport, servers, .. } => {
                 check_volume(*volume)?;
-                check_transport(transport)
+                check_transport(transport)?;
+                if servers.len() > crate::state::MAX_SERVER_STATES {
+                    return Err(Error::ListTooLong);
+                }
+                Ok(())
             }
             Message::QueueChunk { items } if items.len() > QUEUE_CHUNK => Err(Error::ListTooLong),
             Message::Change { change, .. } => match change {
                 Change::Volume { volume } => check_volume(*volume),
                 Change::Transport(t) => check_transport(t),
                 Change::Notice { args, .. } if args.len() > MAX_ARGS => Err(Error::ListTooLong),
+                Change::Servers { servers } if servers.len() > crate::state::MAX_SERVER_STATES => Err(Error::ListTooLong),
                 _ => Ok(()),
             },
             Message::Command { cmd, .. } => match cmd {
                 Cmd::SetVolume { volume } => check_volume(*volume),
                 Cmd::Query { limit, .. } if *limit == 0 || *limit > MAX_PAGE => Err(Error::Invalid("limit")),
+                Cmd::AddToPlaylist { tracks, .. } if tracks.len() > crate::state::MAX_ENQUEUE => Err(Error::ListTooLong),
                 _ => Ok(()),
             },
             Message::Done { result: CmdResult::Err { args, .. }, .. } if args.len() > MAX_ARGS => {

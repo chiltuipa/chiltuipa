@@ -315,7 +315,13 @@ impl App {
     /// Rates a library or catalog item (routed to the player when remote so server ratings sync).
     pub fn rate_track(&mut self, kind: &str, id: i64, stars: i32) -> bool {
         if self.is_remote() {
-            return self.ask_player(vec![Cmd::Rate { kind: kind.into(), id, stars }]);
+            let sent = self.ask_player(vec![Cmd::Rate { kind: kind.into(), id, stars }]);
+            if sent {
+                if let Playback::Remote(r) = &mut self.playback {
+                    r.marks_pending = true;
+                }
+            }
+            return sent;
         }
         self.api.rate_as(kind, id, stars)
     }
@@ -323,7 +329,13 @@ impl App {
     /// Marks or unmarks a track as favorite (routed to the player when remote so server favorites sync).
     pub fn favorite_track(&mut self, id: i64, on: bool) -> bool {
         if self.is_remote() {
-            return self.ask_player(vec![Cmd::SetFavorite { kind: "track".into(), key: id.to_string(), on }]);
+            let sent = self.ask_player(vec![Cmd::SetFavorite { kind: "track".into(), key: id.to_string(), on }]);
+            if sent {
+                if let Playback::Remote(r) = &mut self.playback {
+                    r.marks_pending = true;
+                }
+            }
+            return sent;
         }
         self.api.set_favorite("track", &id.to_string(), on)
     }

@@ -187,6 +187,10 @@ pub struct FacadeEngine {
     said: String,
     asked: Option<Instant>,
     outputs_seen: (u64, Vec<(String, String)>),
+    /// Per-server runtime sync and auth states as last read from `api.servers()`.
+    servers: Vec<chilpa_chiltuipa_remote::state::ServerState>,
+    servers_at: Option<Instant>,
+    servers_dirty: bool,
 }
 
 impl FacadeEngine {
@@ -225,7 +229,33 @@ impl FacadeEngine {
             said: String::new(),
             asked: None,
             outputs_seen: (u64::MAX, Vec::new()),
+            servers: Vec::new(),
+            servers_at: None,
+            servers_dirty: true,
         }
+    }
+
+    fn read_servers(&mut self) -> Vec<chilpa_chiltuipa_remote::state::ServerState> {
+        let active = self.servers.iter().any(|s| s.syncing);
+        let interval = if active { SOUND_EVERY } else { Duration::from_secs(1) };
+        if !self.servers_dirty && self.servers_at.is_some_and(|t| t.elapsed() < interval) {
+            return self.servers.clone();
+        }
+        self.servers_dirty = false;
+        self.servers_at = Some(Instant::now());
+        self.servers = self
+            .api
+            .servers()
+            .into_iter()
+            .take(chilpa_chiltuipa_remote::state::MAX_SERVER_STATES)
+            .map(|s| chilpa_chiltuipa_remote::state::ServerState {
+                id: s.id,
+                syncing: s.syncing,
+                reachable: s.reachable,
+                state: crate::radio::hide_addresses(&s.state),
+            })
+            .collect();
+        self.servers.clone()
     }
 
     /// Takes over the station of a window that was detached.
@@ -711,6 +741,7 @@ impl Engine for FacadeEngine {
                     choices: s.choices.clone(),
                 }
             },
+            servers: self.read_servers(),
         }
     }
 
@@ -808,30 +839,39 @@ impl Engine for FacadeEngine {
                 RepeatMode::One => FacadeRepeat::One,
                 _ => FacadeRepeat::Off,
             }),
-            PlayerCmd::SyncServer(id) => self.api.sync_server(id),
+            PlayerCmd::SyncServer(id) => {
+                self.api.sync_server(id);
+                self.servers_dirty = true;
+            }
             PlayerCmd::SetServerEnabled(id, on) => {
                 if !self.api.set_server_enabled(id, on) {
                     return Err(EngineError::Failed);
                 }
+                self.servers_dirty = true;
                 self.library_rev += 1;
             }
             PlayerCmd::RemoveServer(id) => {
                 if !self.api.remove_server(id) {
                     return Err(EngineError::Failed);
                 }
+                self.servers_dirty = true;
                 self.library_rev += 1;
             }
             PlayerCmd::Rate { kind, id, stars } => {
                 if !self.api.rate_as(&kind, id, stars) {
                     return Err(EngineError::Failed);
                 }
-                self.library_rev += 1;
             }
             PlayerCmd::SetFavorite { kind, key, on } => {
                 if !self.api.set_favorite(&kind, &key, on) {
                     return Err(EngineError::Failed);
                 }
-                self.library_rev += 1;
+            }
+            PlayerCmd::AddToPlaylist { playlist, tracks } => {
+                let res = self.api.add_track_ids_to_playlist(playlist, &tracks);
+                if res.rejected {
+                    return Err(EngineError::Failed);
+                }
             }
             PlayerCmd::ServerSetup(action) => {
                 use chilpa_chiltuipa_remote::ServerSetupCmd;
@@ -849,6 +889,7 @@ impl Engine for FacadeEngine {
                     ServerSetupCmd::Cancel => self.api.setup_cancel(),
                     ServerSetupCmd::Unknown => return Err(EngineError::Unsupported),
                 }
+                self.servers_dirty = true;
             }
         }
         Ok(())
@@ -933,6 +974,7 @@ impl Engine for FacadeEngine {
         if self.api.library_changed() {
             self.library_rev += 1;
             self.dirty = true;
+            self.servers_dirty = true;
         }
         self.look_for_the_station();
         let now = self.api.now_playing();

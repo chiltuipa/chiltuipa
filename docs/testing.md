@@ -83,6 +83,6 @@ To change a memory guard limit after an intentional improvement or trade-off, me
 
 This prints the measured `peak_bytes` and `end_bytes` and suggested `measured + 10 %` values. Update `crates/chiltuipa/tests/memory_limits.toml` with the new limits in the same pull request (if a figure drops well below the stored limit, `memory_guard` fails until the limit is lowered to match).
 
-For `scripts/small-machine.sh`, pass `-t SECONDS` to shorten the run duration (default `300`), `-d DIR` to keep the generated 100,000-track fixture across runs, or `--generous` for the 2-CPU / 4 GB CI mode.
+For `scripts/small-machine.sh`, pass `-t SECONDS` to shorten the run duration (default `300`), `-d DIR` to keep the generated 100,000-track fixture across runs, or `--generous` for a 2-CPU / 4 GB manual smoke run.
 
 The full list per risk, with the state of each test, is [docs/test-plan.md](test-plan.md).

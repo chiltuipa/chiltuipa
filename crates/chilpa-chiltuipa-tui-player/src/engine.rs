@@ -52,6 +52,8 @@ pub enum PlayerCmd {
     SetFavorite { kind: String, key: String, on: bool },
     /// Forward a server setup step to the player's facade.
     ServerSetup(chilpa_chiltuipa_remote::ServerSetupCmd),
+    /// Add library tracks to a music-server playlist.
+    AddToPlaylist { playlist: i64, tracks: Vec<i64> },
 }
 
 /// Where an enqueued track goes. `After` is an index in the queue as it is when the engine is called.

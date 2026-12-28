@@ -251,6 +251,7 @@ impl Host {
                     socket_seen: Instant::now(),
                     fast_until: None,
                     texts: HashMap::new(),
+                    setup_owner: None,
                 };
                 core.run(accept, &stopping, &*waker)
             })
@@ -424,6 +425,8 @@ struct Core<E> {
     /// The socket path, looked at every few seconds: when it is gone nobody can reach the player.
     socket: Option<std::path::PathBuf>,
     socket_seen: Instant,
+    /// Client id that currently has an open music-server setup on this player.
+    setup_owner: Option<u64>,
 }
 
 impl<E: Engine> Core<E> {
@@ -522,6 +525,9 @@ impl<E: Engine> Core<E> {
         let mut observed = self.engine.observe();
         self.fill_texts(&mut observed);
         let changes = self.state.observe_or_whole(&observed, now, MANY);
+        if matches!(self.state.model().server_setup.step.as_str(), "" | "idle") {
+            self.setup_owner = None;
+        }
         let (mut events, mut whole) = (changes.events, changes.whole);
         let rev = self.engine.library_rev();
         let library = self.state.apply(Op::LibraryChanged { rev }).events;
@@ -552,7 +558,16 @@ impl<E: Engine> Core<E> {
             }
         }
         for id in dead {
-            self.clients.remove(id);
+            self.drop_client(id);
+        }
+    }
+
+    fn drop_client(&mut self, id: u64) {
+        self.clients.remove(id);
+        if self.setup_owner == Some(id) {
+            self.setup_owner = None;
+            let _ = self.engine.player(PlayerCmd::ServerSetup(chilpa_chiltuipa_remote::ServerSetupCmd::Cancel));
+            self.sync();
         }
     }
 
@@ -562,7 +577,7 @@ impl<E: Engine> Core<E> {
             Event::Accepted(stream) => self.accept(stream),
             Event::Gone(id, why) => {
                 let _: Gone = why;
-                self.clients.remove(id);
+                self.drop_client(id);
             }
             Event::Frame(id, msg, bytes) => {
                 self.clients.taken(bytes);
@@ -600,16 +615,16 @@ impl<E: Engine> Core<E> {
                 if let Some(Client { phase: Phase::Welcomed { writer, subscribed }, .. }) = self.clients.get_mut(id) {
                     *subscribed = true;
                     if writer.request_snapshot().is_err() {
-                        self.clients.remove(id);
+                        self.drop_client(id);
                     }
                 }
             }
             (true, Message::Command { req, cmd }) => {
                 let allowed = self.clients.get_mut(id).is_some_and(|c| c.limit.allow(Instant::now()));
-                let result = if allowed { self.command(cmd) } else { CmdResult::Err { code: Code::RateLimited, args: Vec::new() } };
+                let result = if allowed { self.command(id, cmd) } else { CmdResult::Err { code: Code::RateLimited, args: Vec::new() } };
                 if let Some(c) = self.clients.get_mut(id) {
                     if c.send(Message::Done { req, result }).is_err() {
-                        self.clients.remove(id);
+                        self.drop_client(id);
                     }
                 }
             }
@@ -617,7 +632,7 @@ impl<E: Engine> Core<E> {
             // reader and writer threads do. Not a command (no rate limit) and not activity: the quiet period is not touched.
             (true, Message::Ping { n }) => {
                 if self.clients.get_mut(id).is_some_and(|c| c.send(Message::Pong { n }).is_err()) {
-                    self.clients.remove(id);
+                    self.drop_client(id);
                 }
             }
             // From a window that has said `Hello` or not: the player always saves (`save` is kept for old readers).
@@ -625,7 +640,7 @@ impl<E: Engine> Core<E> {
             // A message of a newer version: ignored.
             (_, Message::Unknown) => {}
             // Anything else is not what a window says at this point.
-            _ => self.clients.remove(id),
+            _ => self.drop_client(id),
         }
         None
     }
@@ -638,7 +653,7 @@ impl<E: Engine> Core<E> {
                         self.refuse(s, RefuseReason::Protocol);
                     }
                 }
-                self.clients.remove(id);
+                self.drop_client(id);
             }
             Ok(version) => {
                 let published = Arc::clone(&self.published);
@@ -654,11 +669,11 @@ impl<E: Engine> Core<E> {
                     // A window that was let in and cannot be written to is gone without a word: the log says so.
                     Ok(_) => {
                         eprintln!("chiltuipa player: a window was let go: its welcome could not be sent");
-                        self.clients.remove(id)
+                        self.drop_client(id)
                     }
                     Err(why) => {
                         eprintln!("chiltuipa player: a window was let go: its writer could not be made: {why}");
-                        self.clients.remove(id)
+                        self.drop_client(id)
                     }
                 }
             }
@@ -666,13 +681,24 @@ impl<E: Engine> Core<E> {
     }
 
     /// Does one command of a window and returns the answer.
-    fn command(&mut self, cmd: Cmd) -> CmdResult {
+    fn command(&mut self, client_id: u64, cmd: Cmd) -> CmdResult {
         // The engine moves on by itself: look first, so that the ids are checked against how
         // things are now and not a moment ago.
         self.sync();
         let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. } | Cmd::ServerSetup { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        let setup_action = match &cmd {
+            Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Cancel } => Some(false),
+            Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Unknown } => None,
+            Cmd::ServerSetup { .. } => Some(true),
+            _ => None,
+        };
         let result = self.run_command(cmd);
         if result == CmdResult::Ok {
+            match setup_action {
+                Some(true) => self.setup_owner = Some(client_id),
+                Some(false) => self.setup_owner = None,
+                None => {}
+            }
             if starts {
                 self.fast_until = Some(Instant::now() + START_WATCH);
             }
@@ -795,6 +821,12 @@ impl<E: Engine> Core<E> {
                 chilpa_chiltuipa_remote::ServerSetupCmd::Pick { identity } if identity.is_empty() => bad(),
                 _ => player(&mut self.engine, PlayerCmd::ServerSetup(action)),
             },
+            Cmd::AddToPlaylist { playlist, tracks } => {
+                if playlist <= 0 || tracks.is_empty() || tracks.len() > MAX_ENQUEUE || tracks.iter().any(|t| *t <= 0) {
+                    return bad();
+                }
+                player(&mut self.engine, PlayerCmd::AddToPlaylist { playlist, tracks })
+            }
             // Not in the first version.
             Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => unsupported(),
         }

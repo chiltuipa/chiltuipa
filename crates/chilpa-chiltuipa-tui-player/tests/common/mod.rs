@@ -53,6 +53,8 @@ pub struct Fake {
     pub clock: Option<(Instant, u64)>,
     /// A command of the player blocks this long (a stuck engine); the lock is not held meanwhile.
     pub block_player: Option<Duration>,
+    pub server_setup: chilpa_chiltuipa_remote::state::ServerSetup,
+    pub setup_cancels: u32,
 }
 
 #[derive(Clone)]
@@ -89,6 +91,8 @@ impl FakeEngine {
             run_clock: false,
             clock: None,
             block_player: None,
+            server_setup: Default::default(),
+            setup_cancels: 0,
         })))
     }
 
@@ -147,7 +151,8 @@ impl Engine for FakeEngine {
             now_playing: f.cur.map(|i| ObservedText { title: format!("track {}", f.queue[i].0), artist: "a".into(), album: "b".into(), duration_ms: f.dur }),
             texts: Default::default(),
             sound: Default::default(),
-            server_setup: Default::default(),
+            server_setup: f.server_setup.clone(),
+            servers: Default::default(),
         }
     }
 
@@ -199,7 +204,21 @@ impl Engine for FakeEngine {
             | PlayerCmd::RemoveServer(_)
             | PlayerCmd::Rate { .. }
             | PlayerCmd::SetFavorite { .. }
-            | PlayerCmd::ServerSetup(_) => return Err(EngineError::Unsupported),
+            | PlayerCmd::AddToPlaylist { .. } => return Err(EngineError::Unsupported),
+            PlayerCmd::ServerSetup(action) => {
+                use chilpa_chiltuipa_remote::ServerSetupCmd;
+                match action {
+                    ServerSetupCmd::Begin { .. } => {
+                        f.server_setup.step = "address".into();
+                    }
+                    ServerSetupCmd::Cancel => {
+                        f.setup_cancels += 1;
+                        f.server_setup = chilpa_chiltuipa_remote::state::ServerSetup { step: "idle".into(), ..Default::default() };
+                    }
+                    ServerSetupCmd::Unknown => return Err(EngineError::Unsupported),
+                    _ => {}
+                }
+            }
         }
         Ok(())
     }

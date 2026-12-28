@@ -362,6 +362,35 @@ impl App {
     fn add_to(&mut self, id: i64, ids: &[i64]) {
         let name = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
         let owner = self.owner_of_playlist(id);
+        if self.is_remote() && owner.is_some() {
+            if let Some((origin_name, origin)) = owner {
+                let cmds: Vec<_> = ids
+                    .chunks(chilpa_chiltuipa_remote::state::MAX_ENQUEUE)
+                    .map(|chunk| chilpa_chiltuipa_remote::Cmd::AddToPlaylist { playlist: id, tracks: chunk.to_vec() })
+                    .collect();
+                if cmds.is_empty() {
+                    return;
+                }
+                let super::Playback::Remote(r) = &self.playback else { return };
+                match r.player.send_all(cmds) {
+                    Ok(()) => {
+                        self.notice = self.api.tf(
+                            "Sent {} track to {} on {}; it shows once the server has taken it",
+                            "Sent {} tracks to {} on {}; they show once the server has taken them",
+                            ids.len() as i64,
+                            &strs(&counted(ids.len(), &[&origin_name, &origin])),
+                        );
+                    }
+                    Err(why) => {
+                        self.notice = why.text();
+                        if why == crate::player::client::Refused::Lost {
+                            self.restart_player();
+                        }
+                    }
+                }
+            }
+            return;
+        }
         let result = self.api.add_track_ids_to_playlist(id, ids);
         self.notice = if result.rejected {
             self.api.tf("{} cannot take these tracks", "{} cannot take these tracks", 1, &[&name])

@@ -344,6 +344,7 @@ fn attached_window_resolves_station_cover_artist_logo_and_cycles() {
                     ..Default::default()
                 },
                 server_setup: Default::default(),
+                servers: Default::default(),
             }
         }
         fn player(&mut self, _cmd: PlayerCmd) -> Result<(), EngineError> { Ok(()) }
@@ -1391,6 +1392,7 @@ fn attached_window_keeps_new_station_logo_while_old_station_ticks_and_saves_it()
                     ..Default::default()
                 },
                 server_setup: Default::default(),
+                servers: Default::default(),
             }
         }
         fn player(&mut self, _cmd: PlayerCmd) -> Result<(), EngineError> { Ok(()) }
