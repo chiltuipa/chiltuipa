@@ -144,6 +144,7 @@ impl App {
         let library_changed = self.api.library_changed();
         if library_changed {
             self.play_library_changed();
+            self.artist_pictures.library_changed();
             self.reload_as(true);
             changed = true;
         }
@@ -151,6 +152,7 @@ impl App {
         changed |= self.blacklist_follow(library_changed);
         if self.api.artwork_rev() != self.art_revision {
             self.art_revision = self.api.artwork_rev();
+            self.artist_pictures.artwork_changed(self.art_revision);
             self.gallery.renew(self.terminal.art.clone());
         }
         if self.api.search_changed() {
@@ -188,6 +190,7 @@ impl App {
         // The timer first: a station it stopped is not a broken one.
         changed |= self.timers_tick();
         changed |= self.radio_tick(last);
+        changed |= self.artist_pictures_tick();
         changed |= self.play_tick();
         changed |= self.info_tick();
         changed |= self.folders_tick();
@@ -201,7 +204,12 @@ impl App {
 
     /// Whether something is on its way that should not wait for a slow tick.
     pub fn busy(&self) -> bool {
-        self.gallery.waiting() || self.radio_pictures.library_waiting() || self.queue_held.is_some() || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
+        self.gallery.waiting() || self.radio_pictures.library_waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
+    }
+
+    /// True while waiting for an artist portrait dwell timer to fire.
+    pub fn artist_picture_waiting(&self) -> bool {
+        self.artist_pictures.dwell_waiting()
     }
 }
 

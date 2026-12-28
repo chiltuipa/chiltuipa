@@ -386,7 +386,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             // Keys typed while the terminal was asked something were read by `term`.
             let replayed = chiltuipa::typed::replay(&mut app);
             draw |= replayed;
-            let wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || picture_again.waiting() { SOON } else { TICK };
+            let wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || app.artist_picture_waiting() || picture_again.waiting() { SOON } else { TICK };
             // Every key that is waiting is taken before anything is drawn.
             // Waited for here and not in crossterm, which reads a terminal that
             // went away for ever.
@@ -833,8 +833,8 @@ fn player_command() -> ! {
     {
         let arg = std::env::args_os().nth(2);
         match arg.as_deref().and_then(|a| a.to_str()) {
-            Some(flag) if flag == "--stop" => stop_player(),
-            Some(flag) if flag == "--status" => status_player(),
+            Some("--stop") => stop_player(),
+            Some("--status") => status_player(),
             _ => chiltuipa::player::process::main(),
         }
     }
