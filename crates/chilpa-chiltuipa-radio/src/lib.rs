@@ -21,12 +21,14 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod cover;
+mod flac_mux;
 mod he_aac;
 mod hls;
 mod hls_stream;
 mod last;
 mod net;
 mod now_playing;
+mod ogg;
 mod relay;
 mod ts;
 pub use cover::{
@@ -37,6 +39,8 @@ pub use cover::{
 };
 #[doc(hidden)]
 pub use he_aac::fuzz_relay_audio_stream;
+#[doc(hidden)]
+pub use ogg::fuzz_relay_ogg_stream;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
 pub use hls_stream::HlsCursor;
 pub use last::{

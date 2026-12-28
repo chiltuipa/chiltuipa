@@ -23,6 +23,14 @@ ureq = { version = "3", default-features = false, features = ["rustls", "platfor
 mpeg2ts-reader = "0.18.2"
 # Pure-Rust HE-AAC v1 (SBR) and v2 (PS) decoder for radio streams (Apache-2.0, zero transitive crates).
 rusty_aac = { version = "2.3.1", default-features = false }
+# Ogg page header parsing and CRC-32 checks for chained Ogg radio streams (MIT/Apache-2.0, already in lock).
+ogg_pager = "0.7.2"
+# Pure-Rust scalar Vorbis I packet decoder for chained Ogg streams (Apache-2.0, zero transitive crates).
+rusty_vorbis = { version = "0.6.0", default-features = false }
+# Pure-Rust Opus multistream decoder and OpusTags parser for chained Ogg streams (MIT, zero transitive crates).
+oxideav-opus = { version = "0.1.4", default-features = false }
+# Pure-Rust scalar FLAC frame decoder for Ogg FLAC and fMP4 FLAC streams (Apache-2.0, libm only).
+rusty_flac = { version = "0.7.1", default-features = false, features = ["libm"] }
 
 [dev-dependencies]
 # Property tests for cut, truncated, and corrupted ADTS frames; already in Chilpa's lock.
