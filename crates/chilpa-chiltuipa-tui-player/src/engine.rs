@@ -38,6 +38,10 @@ pub enum PlayerCmd {
     Set { key: String, value: String },
     /// Use the output with this id.
     SetOutput(String),
+    /// Start or stop network speaker discovery (`:outputs` / `:output NAME`).
+    CastWatch(bool),
+    /// Connect to the network speaker `(protocol, id)`.
+    CastConnect { protocol: String, id: String },
     /// Make this built-in radio station the source; the engine resolves it and looks after it.
     Station { url: String, name: String },
     /// Ask the player's server syncer to sync this server id.

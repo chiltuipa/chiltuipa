@@ -172,7 +172,7 @@ impl App {
         self.torn_old = true;
         self.hunt = None;
         self.marks = None;
-        self.mix_forget();
+        self.mix_forget_for(keep);
         let active = self.tabs.visit();
         self.pages.retain(|visit, _| *visit == active);
         super::found::forget_closed(&mut self.searched, |visit| visit == active);

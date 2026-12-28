@@ -176,7 +176,7 @@ fn parts(s: &str) -> Vec<String> {
         .collect()
 }
 
-const EDITION: [&str; 12] = [
+const EDITION: [&str; 19] = [
     "remaster",
     "remastered",
     "mono",
@@ -189,12 +189,19 @@ const EDITION: [&str; 12] = [
     "demo",
     "take",
     "bonus",
+    "deluxe",
+    "edition",
+    "expanded",
+    "anniversary",
+    "reissue",
+    "acoustic",
+    "instrumental",
 ];
 
 /// Whether the title says that it is not the song as it is known: live, a demo, a remix.
 pub fn is_edition(title: &str) -> bool {
     const OTHER: [&str; 9] = ["live", "demo", "take", "remix", "bonus", "instrumental", "karaoke", "rehearsal", "outtake"];
-    let from = [title.find('('), title.find('['), title.find(" - ")].into_iter().flatten().min();
+    let from = [title.find('('), title.find('['), title.find(" - "), title.find(" \u{2013} "), title.find(" \u{2014} ")].into_iter().flatten().min();
     from.is_some_and(|i| title[i..].split(|c: char| !c.is_alphanumeric()).any(|w| OTHER.contains(&w.to_lowercase().as_str())))
 }
 
@@ -209,11 +216,15 @@ pub fn song_key(title: &str) -> String {
             _ => None,
         };
         let cut = open.or_else(|| {
-            t.rfind(" - ").filter(|&i| {
-                t[i..]
-                    .split(|c: char| !c.is_alphanumeric())
-                    .any(|w| EDITION.contains(&w.to_lowercase().as_str()))
-            })
+            [" - ", " \u{2013} ", " \u{2014} "]
+                .into_iter()
+                .filter_map(|sep| t.rfind(sep))
+                .max()
+                .filter(|&i| {
+                    t[i..]
+                        .split(|c: char| !c.is_alphanumeric())
+                        .any(|w| EDITION.contains(&w.to_lowercase().as_str()))
+                })
         });
         match cut {
             Some(i) if !norm(&t[..i]).is_empty() => t = t[..i].trim_end(),
@@ -260,6 +271,15 @@ pub fn is_umbrella(genre: &str) -> bool {
     const WORDS: [&str; 11] = ["rock", "pop", "alternative", "alternatif", "music", "general", "international", "world", "popular", "oldies", "contemporary"];
     let mut words = genre.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).peekable();
     words.peek().is_some() && words.all(|w| WORDS.contains(&w.to_lowercase().as_str()))
+}
+
+/// Specific, non-umbrella words of a genre name (for neighbouring genre widening).
+pub fn genre_words(genre: &str) -> Vec<String> {
+    genre
+        .split(|c: char| !c.is_alphanumeric())
+        .map(|w| w.chars().map(bare).flat_map(|c| c.to_lowercase()).collect::<String>())
+        .filter(|w| w.chars().count() >= 3 && !is_umbrella(w))
+        .collect()
 }
 
 /// Music for a few weeks of the year: it fits only a seed that is the same.

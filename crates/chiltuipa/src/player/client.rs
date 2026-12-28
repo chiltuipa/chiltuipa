@@ -472,6 +472,11 @@ impl RemotePlayer {
         self.send_batch(cmds, false).map(|_| ())
     }
 
+    /// Sends one or more commands of one user action, returning the first request id on success.
+    pub fn send_tracked(&self, cmds: Vec<Cmd>) -> Result<u64, Refused> {
+        self.send_batch(cmds, false)
+    }
+
     /// Sends one query command whose answer arrives as a `Message::Page` + `Message::Done`.
     /// Returns the request id used to poll [`Self::take_page`].
     pub fn send_query(&self, cmd: Cmd) -> Result<u64, Refused> {
@@ -516,6 +521,11 @@ impl RemotePlayer {
         drop(inner);
         self.shared.bump();
         Ok(first)
+    }
+
+    /// Whether the player has not yet answered the given command request id.
+    pub fn req_pending(&self, req: u64) -> bool {
+        lock(&self.shared.inner).pending.contains(&req)
     }
 
     /// Asks the player to end (`save`: write the queue first). Nothing is promised: the caller waits
@@ -859,6 +869,12 @@ impl RemotePlayer {
         match self.0 {}
     }
     pub fn take_page(&self, _: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
+        match self.0 {}
+    }
+    pub fn send_tracked(&self, _: Vec<Cmd>) -> Result<u64, Refused> {
+        match self.0 {}
+    }
+    pub fn req_pending(&self, _: u64) -> bool {
         match self.0 {}
     }
     pub fn shutdown(&self, _: bool) {

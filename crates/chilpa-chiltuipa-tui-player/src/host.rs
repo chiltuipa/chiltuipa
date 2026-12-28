@@ -255,6 +255,7 @@ impl Host {
                     fast_until: None,
                     texts: HashMap::new(),
                     setup_owner: None,
+                    cast_open: false,
                 };
                 core.run(accept, &stopping, &*waker)
             })
@@ -430,6 +431,8 @@ struct Core<E> {
     socket_seen: Instant,
     /// Client id that currently has an open music-server setup on this player.
     setup_owner: Option<u64>,
+    /// Whether any connected client currently has `:outputs` / `:output NAME` speaker discovery open.
+    cast_open: bool,
 }
 
 impl<E: Engine> Core<E> {
@@ -517,7 +520,7 @@ impl<E: Engine> Core<E> {
     }
 
     fn next_poll(&self) -> Instant {
-        let fast = self.playing() || self.fast_until.is_some_and(|t| self.last_sync < t);
+        let fast = self.playing() || self.cast_open || self.fast_until.is_some_and(|t| self.last_sync < t);
         self.last_sync + if fast { self.cfg.poll_playing } else { self.cfg.poll_idle }
     }
 
@@ -571,6 +574,16 @@ impl<E: Engine> Core<E> {
             self.setup_owner = None;
             let _ = self.engine.player(PlayerCmd::ServerSetup(chilpa_chiltuipa_remote::ServerSetupCmd::Cancel));
             self.sync();
+        }
+        self.sync_cast_watch();
+    }
+
+    /// Updates the engine's speaker-discovery watch whenever the set of clients wanting it flips.
+    fn sync_cast_watch(&mut self) {
+        let now_open = self.clients.any_cast_open();
+        if now_open != self.cast_open {
+            self.cast_open = now_open;
+            let _ = self.engine.player(PlayerCmd::CastWatch(now_open));
         }
     }
 
@@ -633,6 +646,13 @@ impl<E: Engine> Core<E> {
                     if end { CmdResult::Ok } else { CmdResult::Err { code: Code::Busy, args: Vec::new() } }
                 } else if let Cmd::SimilarArtists { artist } = cmd {
                     self.similar_artists_reply(id, req, &artist)?
+                } else if let Cmd::CastWatch { open } = &cmd {
+                    if let Some(Client { phase: Phase::Welcomed { cast_open, .. }, .. }) = self.clients.get_mut(id) {
+                        *cast_open = *open;
+                    }
+                    self.sync_cast_watch();
+                    self.sync();
+                    CmdResult::Ok
                 } else {
                     self.command(id, cmd)
                 };
@@ -682,7 +702,7 @@ impl<E: Engine> Core<E> {
                 let Some(c) = self.clients.get_mut(id) else { return };
                 let writer = c.stream.try_clone().and_then(|s| ClientWriter::spawn(s, snapshot));
                 match writer {
-                    Ok(writer) if writer.send(welcome).is_ok() => c.phase = Phase::Welcomed { writer, subscribed: false, kind },
+                    Ok(writer) if writer.send(welcome).is_ok() => c.phase = Phase::Welcomed { writer, subscribed: false, kind, cast_open: false },
                     // A window that was let in and cannot be written to is gone without a word: the log says so.
                     Ok(_) => {
                         eprintln!("chiltuipa player: a window was let go: its welcome could not be sent");
@@ -707,7 +727,7 @@ impl<E: Engine> Core<E> {
         {
             return CmdResult::Err { code: Code::Busy, args: Vec::new() };
         }
-        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. } | Cmd::ServerSetup { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. } | Cmd::ServerSetup { .. } | Cmd::CastConnect { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
         let setup_action = match &cmd {
             Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Cancel } => Some(false),
             Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Unknown } => None,
@@ -825,6 +845,9 @@ impl<E: Engine> Core<E> {
             Cmd::Set { key, value } => player(&mut self.engine, PlayerCmd::Set { key, value }),
             Cmd::SetOutput { id } if id.is_empty() => bad(),
             Cmd::SetOutput { id } => player(&mut self.engine, PlayerCmd::SetOutput(id)),
+            Cmd::CastConnect { protocol, id } if protocol.is_empty() || id.is_empty() => bad(),
+            Cmd::CastConnect { protocol, id } => player(&mut self.engine, PlayerCmd::CastConnect { protocol, id }),
+            Cmd::CastWatch { .. } => CmdResult::Ok,
             Cmd::SaveQueue { name } if name.is_empty() => bad(),
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
             Cmd::Station { url, .. } if url.is_empty() || url.len() > MAX_PATH => bad(),

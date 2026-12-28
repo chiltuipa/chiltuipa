@@ -158,6 +158,51 @@ impl Default for Transport {
     }
 }
 
+/// One discovered network speaker in the model.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CastSpeaker {
+    pub protocol: String,
+    pub id: String,
+    pub name: String,
+    pub detail: String,
+}
+
+/// One network speaker protocol group in the model.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CastGroup {
+    pub label: String,
+    pub caveat: String,
+    pub speakers: Vec<CastSpeaker>,
+}
+
+/// Network speaker status and groups mirrored from the player.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CastState {
+    pub active: bool,
+    pub searching: bool,
+    pub offline: bool,
+    pub name: String,
+    pub protocol: String,
+    pub state: String,
+    pub error: String,
+    pub chosen_id: String,
+    pub groups: Vec<CastGroup>,
+}
+
+impl CastState {
+    pub(crate) fn ok(&self) -> bool {
+        let texts_ok = [&self.name, &self.protocol, &self.state, &self.error, &self.chosen_id].iter().all(|s| s.len() <= MAX_TEXT);
+        let groups_ok = self.groups.len() <= crate::message::MAX_CAST_GROUPS
+            && self.groups.iter().map(|g| g.speakers.len()).sum::<usize>() <= crate::message::MAX_CAST_SPEAKERS
+            && self.groups.iter().all(|g| {
+                g.label.len() <= MAX_TEXT
+                    && g.caveat.len() <= MAX_TEXT
+                    && g.speakers.iter().all(|s| [&s.protocol, &s.id, &s.name, &s.detail].iter().all(|t| t.len() <= MAX_TEXT))
+            });
+        texts_ok && groups_ok
+    }
+}
+
 /// What a window shows about the sound: every text is cut to [`MAX_TEXT`] and may be empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sound {
@@ -181,12 +226,17 @@ pub struct Sound {
     pub station_name: Box<str>,
     /// The last line the station said.
     pub station_said: Box<str>,
+    /// Network speakers and active cast session.
+    /// (Boxed so `Sound`, and the enums that carry it, stay small.)
+    pub cast: Box<CastState>,
 }
 
 impl Sound {
     /// Every text within the limit.
     pub(crate) fn ok(&self) -> bool {
-        [&self.locked, &self.source, &self.output, &self.route, &self.status, &self.summary, &self.processing, &self.trouble, &self.output_id].iter().all(|s| s.len() <= MAX_TEXT) && [&self.station, &self.station_name, &self.station_said].iter().all(|s| s.len() <= MAX_TEXT)
+        [&self.locked, &self.source, &self.output, &self.route, &self.status, &self.summary, &self.processing, &self.trouble, &self.output_id].iter().all(|s| s.len() <= MAX_TEXT)
+            && [&self.station, &self.station_name, &self.station_said].iter().all(|s| s.len() <= MAX_TEXT)
+            && self.cast.ok()
     }
 }
 

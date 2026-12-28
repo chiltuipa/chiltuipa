@@ -289,8 +289,36 @@ pub fn no_catalog_is_fetched() {
     std::fs::write(dir.join("repositories.json"), list.to_string()).unwrap();
 }
 
+/// A silent cast `Network` so tests never touch the real LAN when opening `:outputs` or `:output`.
+#[derive(Default)]
+pub struct SilentNetwork;
+
+impl chilpa_cast::registry::Network for SilentNetwork {
+    fn describe(&self, _location: &str, _limit: Duration) -> chilpa_cast::Result<chilpa_cast::Device> {
+        Err(chilpa_cast::Error::Network)
+    }
+
+    fn search(&self, _window: Duration, _running: &std::sync::atomic::AtomicBool) -> chilpa_cast::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    fn players(&self, _window: Duration, _running: &std::sync::atomic::AtomicBool) -> chilpa_cast::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    fn browse(&self, _window: Duration, _running: &std::sync::atomic::AtomicBool, _found: &mut dyn FnMut(chilpa_cast::discovery::Sighting) -> bool) -> chilpa_cast::Result<()> {
+        Ok(())
+    }
+}
+
+/// Replaces Chilpa's cast `Network` with [`SilentNetwork`] so tests never probe or discover LAN devices.
+pub fn no_network(api: &mut chilpa_api::Chilpa) {
+    api.cast_inventory_over(std::sync::Arc::new(SilentNetwork));
+}
+
 pub fn app(color: bool, art: bool) -> App {
     let mut api = chiltuipa::services::new_facade();
+    no_network(&mut api);
     // The queue of the test before is kept, as it should be.
     api.clear_queue();
     let mut app = App::new(api, terminal(color, art), true);

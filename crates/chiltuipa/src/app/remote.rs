@@ -140,6 +140,8 @@ impl Remote {
         self.current = None;
         self.seen = u64::MAX;
         self.queue_seen = None;
+        self.output_followed.clear();
+        self.station_said.clear();
         self.library_rev = self.player.model().library_rev;
         self.setup_pending = false;
         self.setup_begin = false;
@@ -178,13 +180,23 @@ impl App {
 
     /// Sends the commands of one user action, or says why not.
     pub(super) fn tell(&mut self, cmds: Vec<Cmd>) {
-        let super::Playback::Remote(r) = &self.playback else { return };
+        let _ = self.tell_tracked(cmds);
+    }
+
+    /// Sends the commands of one user action, returning the first request id on success or the refusal text.
+    pub(super) fn tell_tracked(&mut self, cmds: Vec<Cmd>) -> Result<u64, String> {
+        let super::Playback::Remote(r) = &self.playback else { return Ok(0) };
         let kept = cmds.clone();
-        if let Err(why) = r.player.send_all(cmds) {
-            self.notice = why.text();
-            if why == Refused::Lost {
-                self.wish_while_starting(&kept);
-                self.restart_player();
+        match r.player.send_tracked(cmds) {
+            Ok(first) => Ok(first),
+            Err(why) => {
+                let text = why.text();
+                self.notice = text.clone();
+                if why == Refused::Lost {
+                    self.wish_while_starting(&kept);
+                    self.restart_player();
+                }
+                Err(text)
             }
         }
     }
@@ -407,6 +419,30 @@ impl App {
             Repeat::Off => RepeatMode::Off,
             Repeat::All => RepeatMode::All,
             Repeat::One => RepeatMode::One,
+        }
+    }
+
+    /// How many commands sent to the background player have not been answered yet.
+    pub(super) fn remote_waiting(&self) -> usize {
+        match &self.playback {
+            super::Playback::Remote(r) => r.player.waiting(),
+            super::Playback::Own => 0,
+        }
+    }
+
+    /// Whether a specific command request sent to the background player is still awaiting its `Done` reply.
+    pub(super) fn remote_req_pending(&self, req: u64) -> bool {
+        match &self.playback {
+            super::Playback::Remote(r) => r.player.req_pending(req),
+            super::Playback::Own => false,
+        }
+    }
+
+    /// How many commands the background player has refused since this window opened.
+    pub(super) fn remote_failed(&self) -> usize {
+        match &self.playback {
+            super::Playback::Remote(r) => r.failed,
+            super::Playback::Own => 0,
         }
     }
 
@@ -718,6 +754,15 @@ impl App {
         self.notice = starting_text();
     }
 
+    /// Feeds a replacement player into `restart` so tests can exercise `restarted()`.
+    #[doc(hidden)]
+    pub fn inject_restart_for_test(&mut self, player: RemotePlayer) {
+        let super::Playback::Remote(r) = &mut self.playback else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(Ok(player));
+        r.restart = Some(rx);
+    }
+
     /// The new player, when the start has finished: it replaces the lost one and the queue is there.
     pub(super) fn restarted(&mut self) {
         let super::Playback::Remote(r) = &mut self.playback else { return };
@@ -725,7 +770,14 @@ impl App {
         match rx.try_recv() {
             Ok(Ok(player)) => {
                 let resume = r.reset_for_new_player(player);
+                self.cast_watched = false;
+                self.cast_remote_seen = None;
+                self.outputs_asked = None;
+                if let Some(lookup) = &mut self.output_lookup {
+                    lookup.saw_searching = false;
+                }
                 self.notice.clear();
+                self.sync_cast_watch();
                 if resume {
                     self.tell(vec![Cmd::Play]);
                 }

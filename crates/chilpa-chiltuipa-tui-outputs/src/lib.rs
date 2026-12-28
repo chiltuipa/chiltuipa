@@ -45,8 +45,9 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &mut Model, looks: &Looks, fit
     let width = usize::from(area.width);
     let notice = fit(&model.notice, width.saturating_sub(1)).trim_end().to_string();
     let [head, list, said] = Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(u16::from(!notice.is_empty()))]).areas(area);
-    let summary = fit(&model.summary(), width.saturating_sub(1)).trim_end().to_string();
-    frame.render_widget(Text::from(vec![Span::styled(format!(" {} ", chilpa_i18n::t("Outputs")), looks.accent), Span::styled(format!(" {summary}"), looks.dim)]), head);
+    let title = format!(" {} ", chilpa_i18n::t("Outputs"));
+    let summary = fit(&model.summary(), width.saturating_sub(title.width() + 1)).trim_end().to_string();
+    frame.render_widget(Text::from(vec![Span::styled(title, looks.accent), Span::styled(format!(" {summary}"), looks.dim)]), head);
     let (lines, at) = model.lines(usize::from(list.height));
     let rows: Vec<Text> = lines
         .iter()

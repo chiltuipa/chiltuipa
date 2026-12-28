@@ -53,11 +53,43 @@ pub fn repeat_from_wire(r: w::RepeatMode) -> Option<m::Repeat> {
 }
 
 pub fn sound_to_wire(s: &m::Sound) -> w::Sound {
-    w::Sound { muted: s.muted, locked: s.locked.clone(), source: s.source.clone(), output: s.output.clone(), route: s.route.clone(), status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone(), trouble: s.trouble.clone(), output_id: s.output_id.clone(), live: s.live, station: s.station.to_string(), station_name: s.station_name.to_string(), station_said: s.station_said.to_string() }
+    w::Sound {
+        muted: s.muted,
+        locked: s.locked.clone(),
+        source: s.source.clone(),
+        output: s.output.clone(),
+        route: s.route.clone(),
+        status: s.status.clone(),
+        summary: s.summary.clone(),
+        processing: s.processing.clone(),
+        trouble: s.trouble.clone(),
+        output_id: s.output_id.clone(),
+        live: s.live,
+        station: s.station.to_string(),
+        station_name: s.station_name.to_string(),
+        station_said: s.station_said.to_string(),
+        cast: Box::new(cast_to_wire(&s.cast)),
+    }
 }
 
 pub fn sound_from_wire(s: &w::Sound) -> Result<m::Sound, Invalid> {
-    let sound = m::Sound { muted: s.muted, locked: s.locked.clone(), source: s.source.clone(), output: s.output.clone(), route: s.route.clone(), status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone(), trouble: s.trouble.clone(), output_id: s.output_id.clone(), live: s.live, station: s.station.as_str().into(), station_name: s.station_name.as_str().into(), station_said: s.station_said.as_str().into() };
+    let sound = m::Sound {
+        muted: s.muted,
+        locked: s.locked.clone(),
+        source: s.source.clone(),
+        output: s.output.clone(),
+        route: s.route.clone(),
+        status: s.status.clone(),
+        summary: s.summary.clone(),
+        processing: s.processing.clone(),
+        trouble: s.trouble.clone(),
+        output_id: s.output_id.clone(),
+        live: s.live,
+        station: s.station.as_str().into(),
+        station_name: s.station_name.as_str().into(),
+        station_said: s.station_said.as_str().into(),
+        cast: Box::new(cast_from_wire(&s.cast)),
+    };
     if sound.ok() { Ok(sound) } else { Err(Invalid("sound")) }
 }
 
@@ -95,6 +127,58 @@ pub fn servers_to_wire(list: &[m::ServerState]) -> Vec<w::ServerState> {
 pub fn servers_from_wire(list: &[w::ServerState]) -> Result<Vec<m::ServerState>, Invalid> {
     let out: Vec<m::ServerState> = list.iter().map(|s| m::ServerState { id: s.id, syncing: s.syncing, reachable: s.reachable, state: s.state.clone() }).collect();
     if m::servers_ok(&out) { Ok(out) } else { Err(Invalid("servers")) }
+}
+
+fn cast_to_wire(c: &m::CastState) -> w::CastState {
+    w::CastState {
+        active: c.active,
+        searching: c.searching,
+        offline: c.offline,
+        name: c.name.clone(),
+        protocol: c.protocol.clone(),
+        state: c.state.clone(),
+        error: c.error.clone(),
+        chosen_id: c.chosen_id.clone(),
+        groups: c
+            .groups
+            .iter()
+            .map(|g| w::CastGroup {
+                label: g.label.clone(),
+                caveat: g.caveat.clone(),
+                speakers: g
+                    .speakers
+                    .iter()
+                    .map(|sp| w::CastSpeaker { protocol: sp.protocol.clone(), id: sp.id.clone(), name: sp.name.clone(), detail: sp.detail.clone() })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+fn cast_from_wire(c: &w::CastState) -> m::CastState {
+    m::CastState {
+        active: c.active,
+        searching: c.searching,
+        offline: c.offline,
+        name: c.name.clone(),
+        protocol: c.protocol.clone(),
+        state: c.state.clone(),
+        error: c.error.clone(),
+        chosen_id: c.chosen_id.clone(),
+        groups: c
+            .groups
+            .iter()
+            .map(|g| m::CastGroup {
+                label: g.label.clone(),
+                caveat: g.caveat.clone(),
+                speakers: g
+                    .speakers
+                    .iter()
+                    .map(|sp| m::CastSpeaker { protocol: sp.protocol.clone(), id: sp.id.clone(), name: sp.name.clone(), detail: sp.detail.clone() })
+                    .collect(),
+            })
+            .collect(),
+    }
 }
 
 pub fn volume_to_wire(v: u8) -> u16 {

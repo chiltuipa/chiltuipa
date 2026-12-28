@@ -130,3 +130,56 @@ fn the_hint_line_names_the_quit_chord_and_not_the_command_line() {
     let hints = app.hints();
     assert!(hints.contains("quit ") && !hints.contains(":q"), "{hints}");
 }
+
+#[test]
+fn choosing_the_already_named_output_on_a_fresh_profile_stores_the_choice() {
+    let _turn = turn();
+    struct RestoreEnv([(&'static str, Option<std::ffi::OsString>); 3]);
+    impl Drop for RestoreEnv {
+        fn drop(&mut self) {
+            chilpa_api::settle_preferences(std::time::Duration::from_secs(10));
+            for (k, v) in &self.0 {
+                match v {
+                    Some(val) => std::env::set_var(k, val),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+    }
+    let _restore = RestoreEnv([
+        ("XDG_CONFIG_HOME", std::env::var_os("XDG_CONFIG_HOME")),
+        ("XDG_DATA_HOME", std::env::var_os("XDG_DATA_HOME")),
+        ("XDG_CACHE_HOME", std::env::var_os("XDG_CACHE_HOME")),
+    ]);
+    let fresh = common::TempDir::new(common::base_temp().join(format!("ct47a-fresh-{}", std::process::id())));
+    common::set_profile(&fresh);
+    let settings = fresh.join("config/chilpa/settings.conf");
+
+    let api = chiltuipa::services::new_facade();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !api.outputs_listed() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let already = api.chosen_output().0;
+    assert!(!already.is_empty(), "fresh profile must name a default output");
+    let before_conf = std::fs::read_to_string(&settings).unwrap_or_default();
+    assert!(!before_conf.lines().any(|l| l.starts_with("output = ")), "fresh profile must not have a stored output yet: {before_conf:?}");
+
+    let mut app = App::new(api, common::terminal(true, false), true);
+    app.open_outputs();
+    let selected = app.outputs.as_ref().unwrap().current().map(|i| i.id.clone());
+    assert_eq!(selected.as_deref(), Some(already.as_str()));
+    press(&mut app, KeyCode::Enter);
+    let _ = settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Esc);
+    drop(app);
+
+    chilpa_api::settle_preferences(std::time::Duration::from_secs(10));
+    let after_conf = std::fs::read_to_string(&settings).unwrap_or_default();
+    assert!(
+        after_conf.lines().any(|l| l == format!("output = {already}")),
+        "choice must be stored in settings.conf: {after_conf:?}"
+    );
+    let api2 = chiltuipa::services::new_facade();
+    assert_eq!(api2.chosen_output().0, already, "new facade over same profile must keep the stored choice");
+}

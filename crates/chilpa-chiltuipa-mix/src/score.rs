@@ -55,13 +55,13 @@ pub struct Seed<'a> {
     lib: &'a Library,
     ctx: &'a Context,
     row: &'a Row,
-    genres: Vec<f32>,
+    pub(crate) genres: Vec<f32>,
     /// For each group of the library how near its genres are and how much that says, 0 to 1.
-    near: Vec<f32>,
+    pub(crate) near: Vec<f32>,
     /// Whether each group has a genre that says something.
     known: Vec<bool>,
     mates: HashMap<u32, (f32, u32)>,
-    alike: HashMap<u32, Near>,
+    pub(crate) alike: HashMap<u32, Near>,
     /// The genres taken from the similar artists, because the seed has none that says anything.
     learned: Vec<u32>,
     /// The artists on playlists with the seed's: how much that says, and which list.

@@ -22,6 +22,10 @@ pub const COVER_PIECES: u32 = 32;
 pub const VOLUME_MAX: u16 = 1000;
 /// Most arguments of an error or a notice.
 pub const MAX_ARGS: usize = 16;
+/// Most cast protocol groups carried in one `Sound`.
+pub const MAX_CAST_GROUPS: usize = 16;
+/// Most network speakers carried in one `Sound`.
+pub const MAX_CAST_SPEAKERS: usize = 128;
 
 /// Who is connecting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +99,63 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+/// One discovered or remembered network speaker.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CastSpeaker {
+    pub protocol: String,
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+}
+
+/// One network speaker protocol group (`UPnP / DLNA`, `Chromecast`, `BluOS`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CastGroup {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub caveat: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub speakers: Vec<CastSpeaker>,
+}
+
+/// Network speaker state mirrored from the player.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CastState {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub searching: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub offline: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub protocol: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub state: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub error: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub chosen_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<CastGroup>,
+}
+
+impl CastState {
+    pub fn is_empty(&self) -> bool {
+        !self.active
+            && !self.searching
+            && !self.offline
+            && self.name.is_empty()
+            && self.protocol.is_empty()
+            && self.state.is_empty()
+            && self.error.is_empty()
+            && self.chosen_id.is_empty()
+            && self.groups.is_empty()
+    }
+}
+
 /// What a window shows about the sound. Every field has a default, so a window of a newer minor that
 /// adds one still reads an older player, and the other way round.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +193,9 @@ pub struct Sound {
     /// The last line the station said (connecting, joining again, given up).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub station_said: String,
+    /// Discovered network speakers and active cast session (1.x addition; empty for older players).
+    #[serde(default, skip_serializing_if = "CastState::is_empty")]
+    pub cast: Box<CastState>,
 }
 
 /// Most minutes a sleep timer may be set to (a day).
@@ -365,6 +429,10 @@ pub enum Cmd {
     /// Ask the player's artist network for artists similar to `artist`. Answered with `Message::Page`
     /// (`total == 1` while loading, `0` when done) followed by `Done::Ok`.
     SimilarArtists { artist: String },
+    /// Ask the player to start or stop searching for network speakers while `:outputs` or `:output NAME` is open.
+    CastWatch { open: bool },
+    /// Connect to a network speaker by protocol and identifier.
+    CastConnect { protocol: String, id: String },
     /// Closes the player with a save only when nothing is playing and no other window is open; answers `Busy`
     /// otherwise so the caller knows the player stayed alive.
     EndIfIdle,
@@ -501,9 +569,10 @@ impl Message {
     pub fn validate(&self) -> Result<()> {
         match self {
             Message::Subscribe { topics } if topics.len() > 16 => Err(Error::ListTooLong),
-            Message::SnapshotBegin { volume, transport, servers, .. } => {
+            Message::SnapshotBegin { volume, transport, sound, servers, .. } => {
                 check_volume(*volume)?;
                 check_transport(transport)?;
+                check_cast(&sound.cast)?;
                 if servers.len() > crate::state::MAX_SERVER_STATES {
                     return Err(Error::ListTooLong);
                 }
@@ -513,6 +582,7 @@ impl Message {
             Message::Change { change, .. } => match change {
                 Change::Volume { volume } => check_volume(*volume),
                 Change::Transport(t) => check_transport(t),
+                Change::Sound(s) => check_cast(&s.cast),
                 Change::Notice { args, .. } if args.len() > MAX_ARGS => Err(Error::ListTooLong),
                 Change::Servers { servers } if servers.len() > crate::state::MAX_SERVER_STATES => Err(Error::ListTooLong),
                 _ => Ok(()),
@@ -521,6 +591,7 @@ impl Message {
                 Cmd::SetVolume { volume } => check_volume(*volume),
                 Cmd::Query { limit, .. } if *limit == 0 || *limit > MAX_PAGE => Err(Error::Invalid("limit")),
                 Cmd::AddToPlaylist { tracks, .. } if tracks.len() > crate::state::MAX_ENQUEUE => Err(Error::ListTooLong),
+                Cmd::CastConnect { protocol, id } if protocol.is_empty() || id.is_empty() || protocol.len() > 64 => Err(Error::Invalid("cast connect")),
                 _ => Ok(()),
             },
             Message::Done { result: CmdResult::Err { args, .. }, .. } if args.len() > MAX_ARGS => {
@@ -552,6 +623,17 @@ fn check_volume(v: u16) -> Result<()> {
 
 fn check_transport(t: &Transport) -> Result<()> {
     if t.rate_milli == 0 || t.rate_milli > 4000 { Err(Error::Invalid("rate")) } else { Ok(()) }
+}
+
+fn check_cast(cast: &CastState) -> Result<()> {
+    if cast.groups.len() > MAX_CAST_GROUPS {
+        return Err(Error::ListTooLong);
+    }
+    let speakers: usize = cast.groups.iter().map(|g| g.speakers.len()).sum();
+    if speakers > MAX_CAST_SPEAKERS {
+        return Err(Error::ListTooLong);
+    }
+    Ok(())
 }
 
 /// Cuts a queue into the chunks of a snapshot.

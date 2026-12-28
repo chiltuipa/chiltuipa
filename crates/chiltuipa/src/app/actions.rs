@@ -65,7 +65,7 @@ impl App {
             "playback.volumeDown" => self.set_volume(f64::from(self.volume.percent) - 5.0),
             "playback.mute" => {
                 if self.volume.locked {
-                    self.notice = self.volume.why.clone();
+                    self.notice = self.locked_volume_sentence();
                 } else {
                     self.set_muted(!self.volume.muted);
                 }
@@ -251,9 +251,17 @@ impl App {
         }
     }
 
+    fn locked_volume_sentence(&self) -> String {
+        if self.casting_active() {
+            chilpa_i18n::t("This speaker does not let Chilpa change its volume.")
+        } else {
+            self.volume.why.clone()
+        }
+    }
+
     fn set_volume(&mut self, percent: f64) {
         if self.volume.locked {
-            self.notice = self.volume.why.clone();
+            self.notice = self.locked_volume_sentence();
             return;
         }
         self.set_volume_to(percent.clamp(0.0, 100.0) as u8);
