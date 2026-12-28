@@ -835,6 +835,7 @@ version = "0.1.0"
 dependencies = [
  "chilpa-i18n",
  "serde_json",
+ "unicode-segmentation",
  "unicode-width",
  "zeroize",
 ]
@@ -930,7 +931,6 @@ dependencies = [
  "chilpa-i18n",
  "crossterm",
  "ratatui",
- "unicode-width",
 ]
 
 [[package]]

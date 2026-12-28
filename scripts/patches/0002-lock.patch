@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index afad745b0..d6b3a06c4 100644
+index afad745b0..3dc54181b 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -102,17 +102,32 @@ version = "1.0.104"
@@ -241,6 +241,7 @@ index afad745b0..d6b3a06c4 100644
 +dependencies = [
 + "chilpa-i18n",
 + "serde_json",
++ "unicode-segmentation",
 + "unicode-width 0.2.2",
 + "zeroize",
 +]
@@ -336,7 +337,6 @@ index afad745b0..d6b3a06c4 100644
 + "chilpa-i18n",
 + "crossterm",
 + "ratatui",
-+ "unicode-width 0.2.2",
 +]
 +
 +[[package]]

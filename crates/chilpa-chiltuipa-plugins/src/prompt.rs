@@ -2,8 +2,7 @@
 //! logic says nothing there. Never contains a secret's characters.
 
 use crate::form::FormLine;
-use crate::{Input, Line, Model, Step, Tab};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use crate::{text_width, Input, Line, Model, Step, Tab};
 
 /// How far a question was told: one piece after the other, none left out.
 #[derive(Debug, Default)]
@@ -45,7 +44,7 @@ fn pieces(head: &str, body: &[String], allow: bool, width: usize) -> Vec<String>
         fill(&mut out, &keys, width);
         fill(&mut out, head, width);
         for part in body.iter().chain(&foot) {
-            if out.last().is_some_and(|line| line.width() + 2 + part.width() > width) && part.width() <= width {
+            if out.last().is_some_and(|line| text_width(line) + 2 + text_width(part) > width) && text_width(part) <= width {
                 out.push(String::new());
             }
             fill(&mut out, part, width);
@@ -63,32 +62,32 @@ fn pieces(head: &str, body: &[String], allow: bool, width: usize) -> Vec<String>
 /// Puts `text` behind what the last line holds, as a sentence of its own, and goes on in new lines.
 fn fill(out: &mut Vec<String>, text: &str, width: usize) {
     if let Some(line) = out.last_mut().filter(|line| !line.is_empty() && !line.ends_with(['.', '!', '?', ':'])) {
-        if line.width() < width {
+        if text_width(line) < width {
             line.push('.');
         }
     }
     for word in text.split_whitespace() {
-        let line = out.last().map_or(0, |line| line.width());
-        if line > 0 && line + 1 + word.width() > width {
+        let line = out.last().map_or(0, |line| text_width(line));
+        let ww = text_width(word);
+        if line > 0 && line + 1 + ww > width {
             out.push(String::new());
         }
         let Some(line) = out.last_mut() else { return };
         if !line.is_empty() {
             line.push(' ');
         }
-        if line.width() + word.width() <= width {
+        if text_width(line) + ww <= width {
             line.push_str(word);
             continue;
         }
         let mut used = 0;
-        for c in word.chars() {
-            let wide = c.width().unwrap_or(0);
-            if used + wide > width {
+        for (piece, wide) in crate::pieces(word) {
+            if used > 0 && used + wide > width {
                 out.push(String::new());
                 used = 0;
             }
             if let Some(line) = out.last_mut() {
-                line.push(c);
+                line.push_str(&piece);
             }
             used += wide;
         }
