@@ -174,9 +174,8 @@ said_once "the plugins page title is spoken exactly once" 'Plugins'
 no_garbage "no drawing characters on the plugins page"
 rows_speak "plugins" 4
 press Home; press Return; record "Enter on a plugin"
-spoken "what the plugin asks to be allowed is spoken" "asks to be allowed"
-press n; record "n (no)"
-spoken "a refusal is said in words" "The plugin stays off"
+# This part runs as root, where Chilpa starts no plugin; the question and the refusal are in sources.sh, as a plain user.
+spoken "why the plugin does not run is said in words" "do not run while Chilpa runs as root"
 press u; record "u (remove a plugin)"
 spoken "the question before a plugin is removed is spoken" 'Remove .?Bench first'
 press n; record "n (no)"
