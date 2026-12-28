@@ -10,7 +10,7 @@ mod live;
 use chiltuipa::reach::down_notice;
 use common::{library, settle, torn_compilation, wait};
 use crossterm::event::KeyCode;
-use live::{add_server_on_page, capture_bytes, clear_capture, curl, ensure_image, free_port, key, new_app, prepare_profile, random_password, run, songs, sync_cut_short_keeps_albums, to_album, type_text, until, wait_for_capture, Container, Relay};
+use live::{add_server_on_page, capture_bytes, clear_capture, curl, ensure_image, free_port, key, new_app, play_when_back, prepare_profile, random_password, run, songs, sync_cut_short_keeps_albums, to_album, type_text, until, wait_for_capture, Container, Relay};
 
 /// docker.io/deluan/navidrome 0.66.0 (22 Dec 2026). Moved on purpose, with a green run of this
 /// test, never by a floating tag.
@@ -141,10 +141,7 @@ fn chiltuipa_reads_and_plays_a_real_navidrome_and_lives_through_its_restart() {
     relay.reopen_listener();
     let after = settle(&mut app, 110, 30);
     assert_eq!(songs(&mut app), ["Song 1", "Song 2", "Song 3", "Song 4"], "still on the compilation after restart\n{after}");
-    clear_capture(&tmp);
-    key(&mut app, KeyCode::Home);
-    key(&mut app, KeyCode::Enter);
-    wait_for_capture(&mut app, &tmp, "Song 1");
+    play_when_back(&mut app, &tmp, "Song 1");
     app.api.stop();
 
     // 4. The server's playlist on :playlists, and search finds a song of the server.

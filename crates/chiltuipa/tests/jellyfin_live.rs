@@ -11,8 +11,9 @@ mod live;
 use chiltuipa::reach::down_notice;
 use common::{settle, wait};
 use crossterm::event::KeyCode;
-use live::{add_server_on_page, capture_bytes, clear_capture, curl, curl_status, ensure_image, free_port, key, new_app, prepare_profile, random_password, run, songs, sync_cut_short_keeps_albums, to_album, type_text, until, wait_for_capture, Container, Relay};
+use live::{add_server_on_page, capture_bytes, clear_capture, curl, curl_status, ensure_image, free_port, key, new_app, play_when_back, prepare_profile, random_password, run, songs, sync_cut_short_keeps_albums, to_album, type_text, until, wait_for_capture, Container, Relay};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 /// docker.io/jellyfin/jellyfin 12.4. Moved on purpose, with a green run of this test,
 /// never by a floating tag.
@@ -89,7 +90,7 @@ fn post_json(url: &str, body: &str, extra_header: Option<&str>) {
     assert!(code.starts_with('2'), "POST {url} returned HTTP {code}");
 }
 
-fn setup_jellyfin(base: &str, pass: &str) {
+fn setup_jellyfin(base: &str, pass: &str, container: &str) {
     until("Jellyfin is healthy", 120, || curl(&[&format!("{base}/health")]).trim() == "Healthy");
     // Complete the first-run wizard via Jellyfin's Startup API (no browser needed).
     post_json(
@@ -129,7 +130,11 @@ fn setup_jellyfin(base: &str, pass: &str) {
         Some(&token_header),
     );
 
-    until("Jellyfin finishes scanning the generated music", 120, || {
+    // A scan asked for while the first run still settles can end without having read the folder: ask again every 15 s.
+    let mut asked = Instant::now();
+    let end = Instant::now() + Duration::from_secs(180);
+    // None once everything is there, otherwise what is seen now.
+    let mut waiting_for = || -> Option<String> {
         let tasks_raw = curl(&["-H", &token_header, &format!("{base}/ScheduledTasks?isHidden=false")]);
         let tasks: serde_json::Value = serde_json::from_str(&tasks_raw).unwrap_or_default();
         let scanning = tasks
@@ -137,15 +142,30 @@ fn setup_jellyfin(base: &str, pass: &str) {
             .and_then(|list| list.iter().find(|t| t["Key"] == "RefreshLibrary"))
             .is_some_and(|t| t["State"] == "Running");
         if scanning {
-            return false;
+            return Some("the scan runs".into());
         }
         let audio_raw = curl(&["-H", &token_header, &format!("{base}/Items?IncludeItemTypes=Audio&Recursive=true&Limit=1")]);
         let audio: serde_json::Value = serde_json::from_str(&audio_raw).unwrap_or_default();
         let albums_raw = curl(&["-H", &token_header, &format!("{base}/Items?IncludeItemTypes=MusicAlbum&Recursive=true&Limit=1")]);
         let albums: serde_json::Value = serde_json::from_str(&albums_raw).unwrap_or_default();
-        audio["TotalRecordCount"].as_u64().unwrap_or(0) >= 6
-            && albums["TotalRecordCount"].as_u64().unwrap_or(0) >= 2
-    });
+        let (songs, records) = (audio["TotalRecordCount"].as_u64().unwrap_or(0), albums["TotalRecordCount"].as_u64().unwrap_or(0));
+        if songs >= 6 && records >= 2 {
+            return None;
+        }
+        if asked.elapsed() >= Duration::from_secs(15) {
+            asked = Instant::now();
+            let _ = curl_status(&["-X", "POST", "-H", &token_header, &format!("{base}/Library/Refresh")]);
+        }
+        Some(format!("{songs} songs, {records} albums"))
+    };
+    while let Some(seen) = waiting_for() {
+        if Instant::now() >= end {
+            let log = run("podman", &["logs", "--tail", "60", container]);
+            let music = run("podman", &["exec", container, "ls", "-lanR", "/music"]);
+            panic!("never: Jellyfin reads the generated music; {seen}\n{music}\n{log}");
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
 }
 
 #[test]
@@ -173,7 +193,7 @@ fn chiltuipa_reads_and_plays_a_real_jellyfin_and_lives_through_its_restart() {
     let _container = Container(id.clone());
     let backend = format!("http://127.0.0.1:{backend_port}");
     let pass = random_password();
-    setup_jellyfin(&backend, &pass);
+    setup_jellyfin(&backend, &pass, &id);
 
     let relay = Relay::start(backend_port);
     let base = relay.base_url();
@@ -219,10 +239,7 @@ fn chiltuipa_reads_and_plays_a_real_jellyfin_and_lives_through_its_restart() {
     relay.reopen_listener();
     let after = settle(&mut app, 110, 30);
     assert_eq!(songs(&mut app), ["Dew", "Gate", "Lark"], "still on Morning Field after restart\n{after}");
-    clear_capture(&tmp);
-    key(&mut app, KeyCode::Home);
-    key(&mut app, KeyCode::Enter);
-    wait_for_capture(&mut app, &tmp, "Dew");
+    play_when_back(&mut app, &tmp, "Dew");
     app.api.stop();
 
     // 4. Search finds a song of the server.

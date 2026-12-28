@@ -208,6 +208,27 @@ pub fn wait_for_capture(app: &mut App, tmp: &Path, title: &str) {
     });
 }
 
+/// Plays the first song of the open list after its server came back. Chilpa looks once a minute whether a server
+/// answers; a look that fell into the pause keeps its songs unplayable until the next one, and Enter is refused with
+/// a sentence. A listener presses Enter again, and so does this, for two rounds of that look.
+pub fn play_when_back(app: &mut App, tmp: &Path, title: &str) {
+    let end = Instant::now() + Duration::from_secs(130);
+    loop {
+        clear_capture(tmp);
+        key(app, KeyCode::Home);
+        key(app, KeyCode::Enter);
+        let again = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < again {
+            app.tick();
+            if app.now.title == title && app.now.playing && capture_bytes(tmp).iter().any(|&b| b != 0) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(Instant::now() < end, "never: {title} plays after the server came back; {:?}", app.now);
+    }
+}
+
 /// Runs `app.tick()` until `done` returns true, allowing mutable access to `app` (e.g. `app.api.servers()`).
 fn wait_mut(app: &mut App, what: &str, mut done: impl FnMut(&mut App) -> bool) {
     let end = Instant::now() + Duration::from_secs(120);
