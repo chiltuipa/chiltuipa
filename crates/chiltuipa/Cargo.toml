@@ -88,6 +88,11 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Securit
 chilpa-cast.workspace = true
 # Property tests (tests/deep_*.rs).
 proptest = { version = "1", default-features = false, features = ["std"] }
+# Synthetic Ogg Vorbis / Opus / FLAC fixture generation in tests/radio_ogg.rs (already in lock).
+ogg_pager = "0.7.2"
+rusty_vorbis = { version = "0.6.0", default-features = false }
+oxideav-opus = { version = "0.1.4", default-features = false }
+rusty_flac = { version = "0.7.1", default-features = false, features = ["libm"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The pseudo-console of tests/windows_console.rs.

@@ -847,9 +847,14 @@ dependencies = [
  "chilpa-chiltuipa-open",
  "chilpa-i18n",
  "chilpa-stream",
+ "mp4-atom",
  "mpeg2ts-reader",
+ "ogg_pager",
+ "oxideav-opus",
  "proptest",
  "rusty_aac",
+ "rusty_flac",
+ "rusty_vorbis",
  "serde_json",
  "ureq",
  "url",
@@ -1480,10 +1485,14 @@ dependencies = [
  "image",
  "junction",
  "libc",
+ "ogg_pager",
+ "oxideav-opus",
  "proptest",
  "ratatui",
  "ratatui-image",
  "resvg",
+ "rusty_flac",
+ "rusty_vorbis",
  "serde_json",
  "sha2",
  "unicode-width",
@@ -3423,6 +3432,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mp4-atom"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf59a3b55b78fa7b0eeddb49f028a3d120e7582c613e5763719a25ac00531691"
+dependencies = [
+ "derive_more",
+ "num",
+ "pastey",
+ "thiserror 1.0.69",
+ "tracing",
+]
+
+[[package]]
 name = "mpeg2ts-reader"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3869,6 +3891,12 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "oxideav-opus"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d681223b293a4c0964dede54bbc4621a8da31ca14f57395e93980b1156d12ce8"
 
 [[package]]
 name = "palette"
@@ -4661,6 +4689,21 @@ name = "rusty_aac"
 version = "2.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ad17919c00d7ccf33302170fb417709c4090fd76d4c9e842a94043ca371aa33e"
+
+[[package]]
+name = "rusty_flac"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d83eb674332b321e109048407b00a207c43006db618974cd2243ff59e0fdfe1d"
+dependencies = [
+ "libm",
+]
+
+[[package]]
+name = "rusty_vorbis"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af3ee5c30215b1927391f20706fa0840de3e04985cb47672e6b543794d963e95"
 
 [[package]]
 name = "ryu"
