@@ -632,10 +632,7 @@ impl<E: Engine> Core<E> {
                     end = !self.playing() && !self.engine.busy() && self.clients.other_windows(id) == 0;
                     if end { CmdResult::Ok } else { CmdResult::Err { code: Code::Busy, args: Vec::new() } }
                 } else if let Cmd::SimilarArtists { artist } = cmd {
-                    let Some(res) = self.similar_artists_reply(id, req, &artist) else {
-                        return None;
-                    };
-                    res
+                    self.similar_artists_reply(id, req, &artist)?
                 } else {
                     self.command(id, cmd)
                 };
