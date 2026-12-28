@@ -513,6 +513,13 @@ impl App {
         matches!(r.player.state(), State::Connected) && r.player.model().transport.mode != Mode::Stopped
     }
 
+    /// Whether the window is a client of a player whose source is a built-in radio station.
+    pub fn remote_station_on(&self) -> bool {
+        let super::Playback::Remote(r) = &self.playback else { return false };
+        let m = r.player.model();
+        matches!(r.player.state(), State::Connected) && m.sound.live && !m.sound.station.is_empty()
+    }
+
     /// What the player of this window is doing; `None` when it is not connected.
     pub fn remote_mode(&self) -> Option<Mode> {
         let super::Playback::Remote(r) = &self.playback else { return None };
@@ -540,6 +547,12 @@ impl App {
         let super::Playback::Remote(r) = &self.playback else { return false };
         r.player.shutdown(true);
         true
+    }
+
+    /// Asks the player to save and end only when nothing is playing and no other window is open.
+    pub fn leave_if_idle(&self) -> bool {
+        let super::Playback::Remote(r) = &self.playback else { return false };
+        r.player.leave_if_idle()
     }
 
     /// The facade, given up without being dropped: its Drop would write a session (see `overlay::leave_window`).

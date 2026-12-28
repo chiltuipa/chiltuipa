@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use chilpa_chiltuipa_remote::writer::{ClientWriter, Closed};
-use chilpa_chiltuipa_remote::{read_frame, Message};
+use chilpa_chiltuipa_remote::{read_frame, ClientKind, Message};
 
 /// How long a connection may stay silent before it says `Hello`.
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
@@ -119,7 +119,7 @@ impl RateLimit {
 pub(crate) enum Phase {
     /// Connected, `Hello` not answered yet.
     Pending,
-    Welcomed { writer: ClientWriter, subscribed: bool, cast_open: bool },
+    Welcomed { writer: ClientWriter, subscribed: bool, kind: ClientKind, cast_open: bool },
 }
 
 pub(crate) struct Client {
@@ -146,6 +146,10 @@ impl Client {
 
     pub fn cast_open(&self) -> bool {
         matches!(self.phase, Phase::Welcomed { cast_open: true, .. })
+    }
+
+    pub fn is_window(&self) -> bool {
+        matches!(self.phase, Phase::Welcomed { kind: ClientKind::Window, .. })
     }
 }
 
@@ -193,8 +197,14 @@ impl Clients {
         }
     }
 
-    pub fn len(&self) -> usize {
-        self.map.len()
+    /// Number of welcomed interactive windows (CLI status queries do not count).
+    pub fn windows(&self) -> usize {
+        self.map.values().filter(|c| c.is_window()).count()
+    }
+
+    /// Number of welcomed interactive windows other than `except`.
+    pub fn other_windows(&self, except: u64) -> usize {
+        self.map.iter().filter(|(&id, c)| id != except && c.is_window()).count()
     }
 
     pub fn get_mut(&mut self, id: u64) -> Option<&mut Client> {

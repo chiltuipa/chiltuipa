@@ -142,4 +142,9 @@ pub trait Engine: 'static {
     /// Called by the loop every time round, before it looks at the engine, so that an engine that
     /// needs to be run now and then (the facade advances tracks in `poll`) is.
     fn tick(&mut self);
+    /// Whether the engine is busy with work that has not reached `Playing` yet (such as a radio
+    /// station resolving or reconnecting), so the host must not end on `EndIfIdle` or the quiet timer.
+    fn busy(&mut self) -> bool {
+        false
+    }
 }

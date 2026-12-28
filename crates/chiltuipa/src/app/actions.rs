@@ -165,7 +165,10 @@ impl App {
                 self.queue_turn(action == "queue.next");
                 self.read_queue();
             }
-            "nav.quit" => self.quit = true,
+            "nav.quit" => {
+                self.quit = true;
+                self.quit_player = true;
+            }
             "ui.queue" => {
                 let target = args["target"].as_str().unwrap_or_default().to_string();
                 match argument {

@@ -294,6 +294,24 @@ impl App {
         self.api.stop();
     }
 
+    /// Whether music is actively playing in this window (or a radio station is connecting/playing).
+    pub fn playing_for_leave(&self) -> bool {
+        let now = self.api.now_playing();
+        (now.playing && !now.paused)
+            || self.radio.active.as_ref().is_some_and(|a| !a.stopped)
+            || self.pending_tune.is_some()
+    }
+
+    /// Starts any debounced station step before handing playback over to the player process.
+    pub fn start_pending_tune(&mut self) -> bool {
+        if let Some(tune) = self.pending_tune.take() {
+            let _ = self.radio_play_station(tune.station);
+            true
+        } else {
+            false
+        }
+    }
+
     /// Before the window ends: a station's relay ends with it, so its address goes out of the queue that is saved.
     pub fn leave_station(&mut self) {
         if !self.is_remote() && self.radio.opened {

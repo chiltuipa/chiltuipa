@@ -188,7 +188,12 @@ impl App {
                 .map(|l| (l["usage"].as_str().unwrap_or_default().to_string(), l["description"].as_str().unwrap_or_default().to_string()))
                 .filter(|(usage, _)| !matches!(usage.trim_start_matches(':').trim(), "q" | "qa")).collect();
             lines.extend([
-                (":q :quit :q! :qa :qa! :wq :x, ZZ".to_string(), "Quit".to_string()),
+                (":q :quit :q! :wq :x, ZZ".to_string(), if crate::player::AVAILABLE && !self.config.quit_stops_music {
+                    chilpa_i18n::t("Close this window and keep the music playing (ends everything when nothing plays and no other window is open)")
+                } else {
+                    "Quit".to_string()
+                }),
+                (":qa :qa! :qall :wqa :xa".to_string(), chilpa_i18n::t("End everything: music, player and all windows")),
                 (":tabclose :tabc".to_string(), "Close the tab (Ctrl+W)".to_string()),
                 (":detach :headless".to_string(), chilpa_i18n::t("Leave the music playing in the background and give the terminal back")),
                 (":restart".to_string(), chilpa_i18n::t("Start the player in the background again with this program, at the same place")),
@@ -255,7 +260,7 @@ impl App {
         match word {
             "q" | "Q" | "quit" | "q!" | "qa" | "QA" | "qa!" | "qall" | "wq" | "wq!" | "wqa" | "x" | "xa" | "exit" if rest.is_empty() => {
                 self.quit = true;
-                self.quit_player = matches!(word, "qa" | "qa!" | "qall" | "wqa" | "xa");
+                self.quit_player = matches!(word, "qa" | "QA" | "qa!" | "qall" | "wqa" | "xa");
                 Some(Ok(()))
             }
             "detach" | "headless" if rest.is_empty() => {

@@ -55,7 +55,7 @@ use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
 use chilpa_chiltuipa_remote::state::{ItemId, Mode, Model, Op, Snapshot, State, INTERNED_FROM, MAX_ENQUEUE, MAX_POSITION_MS};
 use chilpa_chiltuipa_remote::unix::{Listener, TransportError};
 use chilpa_chiltuipa_remote::writer::{ClientWriter, SnapshotFn};
-use chilpa_chiltuipa_remote::{write_frame, Cmd, CmdResult, Code, Message, RefuseReason, CURRENT, MAX_SLEEP_MINUTES};
+use chilpa_chiltuipa_remote::{write_frame, ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, CURRENT, MAX_SLEEP_MINUTES};
 
 use crate::clients::{Client, Clients, Event, Gone, Phase};
 use crate::engine::{Engine, EngineError, EnqueueAt, IntoEngine, PlayerCmd, QueueCmd};
@@ -469,7 +469,7 @@ impl<E: Engine> Core<E> {
             if now >= self.next_poll() {
                 self.sync();
             }
-            let busy = self.clients.len() > 0 || self.playing();
+            let busy = self.clients.windows() > 0 || self.playing() || self.engine.busy();
             if self.quiet.update(now, busy) {
                 break (EndReason::Quiet, true);
             }
@@ -609,7 +609,7 @@ impl<E: Engine> Core<E> {
     fn frame(&mut self, id: u64, msg: Message) -> Option<(EndReason, bool)> {
         let welcomed = matches!(self.clients.get_mut(id)?.phase, Phase::Welcomed { .. });
         match (welcomed, msg) {
-            (false, Message::Hello { protocol, .. }) => self.hello(id, protocol),
+            (false, Message::Hello { protocol, client, .. }) => self.hello(id, protocol, client),
             (true, Message::Subscribe { .. }) => {
                 // Never a reason to cut a window off: one that asks again after a burst of keys needs its snapshot. The
                 // queue of the writer is bounded (a full one drops the snapshots it holds and asks for one fresh), so asking over
@@ -624,25 +624,31 @@ impl<E: Engine> Core<E> {
             }
             (true, Message::Command { req, cmd }) => {
                 let allowed = self.clients.get_mut(id).is_some_and(|c| c.limit.allow(Instant::now()));
-                let result = if allowed {
-                    if let Cmd::CastWatch { open } = &cmd {
-                        if let Some(Client { phase: Phase::Welcomed { cast_open, .. }, .. }) = self.clients.get_mut(id) {
-                            *cast_open = *open;
-                        }
-                        self.sync_cast_watch();
-                        self.sync();
-                        CmdResult::Ok
-                    } else {
-                        self.command(cmd)
-                    }
-                } else {
+                let mut end = false;
+                let result = if !allowed {
                     CmdResult::Err { code: Code::RateLimited, args: Vec::new() }
+                } else if matches!(cmd, Cmd::EndIfIdle) {
+                    self.sync();
+                    end = !self.playing() && !self.engine.busy() && self.clients.other_windows(id) == 0;
+                    if end { CmdResult::Ok } else { CmdResult::Err { code: Code::Busy, args: Vec::new() } }
+                } else if let Cmd::CastWatch { open } = &cmd {
+                    if let Some(Client { phase: Phase::Welcomed { cast_open, .. }, .. }) = self.clients.get_mut(id) {
+                        *cast_open = *open;
+                    }
+                    self.sync_cast_watch();
+                    self.sync();
+                    CmdResult::Ok
+                } else {
+                    self.command(cmd)
                 };
                 if let Some(c) = self.clients.get_mut(id) {
                     if c.send(Message::Done { req, result }).is_err() {
                         self.clients.remove(id);
                         self.sync_cast_watch();
                     }
+                }
+                if end {
+                    return Some((EndReason::Requested, true));
                 }
             }
             // The answer comes from here, the command loop, in its order: a loop stuck in the engine says nothing, whatever the
@@ -662,7 +668,7 @@ impl<E: Engine> Core<E> {
         None
     }
 
-    fn hello(&mut self, id: u64, theirs: chilpa_chiltuipa_remote::Version) {
+    fn hello(&mut self, id: u64, theirs: chilpa_chiltuipa_remote::Version, kind: ClientKind) {
         match self.cfg.protocol.negotiate(theirs) {
             Err(_) => {
                 if let Some(c) = self.clients.get_mut(id) {
@@ -682,7 +688,7 @@ impl<E: Engine> Core<E> {
                 let Some(c) = self.clients.get_mut(id) else { return };
                 let writer = c.stream.try_clone().and_then(|s| ClientWriter::spawn(s, snapshot));
                 match writer {
-                    Ok(writer) if writer.send(welcome).is_ok() => c.phase = Phase::Welcomed { writer, subscribed: false, cast_open: false },
+                    Ok(writer) if writer.send(welcome).is_ok() => c.phase = Phase::Welcomed { writer, subscribed: false, kind, cast_open: false },
                     // A window that was let in and cannot be written to is gone without a word: the log says so.
                     Ok(_) => {
                         eprintln!("chiltuipa player: a window was let go: its welcome could not be sent");
@@ -816,6 +822,8 @@ impl<E: Engine> Core<E> {
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
             Cmd::Station { url, .. } if url.is_empty() || url.len() > MAX_PATH => bad(),
             Cmd::Station { url, name } => player(&mut self.engine, PlayerCmd::Station { url, name }),
+            // Handled in frame() where the client id and client list are visible.
+            Cmd::EndIfIdle => CmdResult::Err { code: Code::Busy, args: Vec::new() },
             // Not in the first version.
             Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => unsupported(),
         }

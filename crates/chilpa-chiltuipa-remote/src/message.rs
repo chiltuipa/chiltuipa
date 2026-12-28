@@ -326,6 +326,9 @@ pub enum Cmd {
     CastWatch { open: bool },
     /// Connect to a network speaker by protocol and identifier.
     CastConnect { protocol: String, id: String },
+    /// Closes the player with a save only when nothing is playing and no other window is open; answers `Busy`
+    /// otherwise so the caller knows the player stayed alive.
+    EndIfIdle,
     /// A command of a newer minor version: answered with `unsupported`.
     #[serde(other)]
     Unknown,
