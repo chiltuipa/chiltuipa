@@ -78,6 +78,13 @@ fn wait_home_ready(app: &mut App) {
     panic!("app stayed busy");
 }
 
+/// Holds the animation at its start while covers load: a slow machine needs longer for them than the animation lasts.
+fn hold_clock(app: &mut App) {
+    if app.intro.as_ref().is_some_and(|p| p.fixed.is_none()) {
+        app.intro_at(Duration::ZERO);
+    }
+}
+
 fn draw_test(app: &mut App, width: u16, height: u16) -> Buffer {
     let mut screen = Terminal::new(TestBackend::new(width, height)).unwrap();
     screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
@@ -89,6 +96,7 @@ fn wait_previews_and_draw(app: &mut App, width: u16, height: u16) -> Buffer {
     loop {
         app.tick();
         let buf = draw_test(app, width, height);
+        hold_clock(app);
         if !app.gallery.waiting() {
             return buf;
         }
@@ -258,6 +266,7 @@ fn kitty_sends_zero_pictures_during_steps_and_uploads_each_cover_once_at_1_5s() 
     loop {
         app.tick();
         screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+        hold_clock(&mut app);
         let mut bytes = Vec::new();
         whole.send(&mut bytes).unwrap();
         glass.take(&bytes);
@@ -319,6 +328,7 @@ fn sixel_sends_zero_pictures_during_steps_and_uploads_each_cover_once_at_1_5s() 
     loop {
         app.tick();
         chiltuipa::calm::draw(&mut screen, &mut app, &mut drawn).unwrap();
+        hold_clock(&mut app);
         let mut bytes = Vec::new();
         whole.send(&mut bytes).unwrap();
         sixel_count += std::str::from_utf8(&bytes).unwrap_or("").matches("\x1bP").count();
