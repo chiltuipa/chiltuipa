@@ -82,6 +82,8 @@ impl PretendReceiver {
             while !stopped.load(Ordering::Acquire) {
                 match listener.accept() {
                     Ok((stream, _)) => {
+                        // macOS and Windows: an accepted connection inherits this from the listener.
+                        stream.set_nonblocking(false).unwrap();
                         if shared.lock().unwrap().drop_http {
                             drop(stream);
                             continue;
