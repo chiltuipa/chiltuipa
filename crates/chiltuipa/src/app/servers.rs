@@ -59,7 +59,8 @@ impl App {
         self.close_pages();
         if let super::Playback::Remote(r) = &mut self.playback {
             r.setup_pending = false;
-            r.setup_busy = false;
+            r.setup_begin = false;
+            r.setup_refused = None;
         }
         let servers = self.servers_rows();
         self.servers_page = Some(Model::new(&servers));
@@ -262,24 +263,25 @@ impl App {
             if let super::Playback::Remote(r) = &mut self.playback {
                 if r.setup_pending && r.player.waiting() == 0 {
                     r.setup_pending = false;
-                    r.setup_busy = false;
+                    r.setup_begin = false;
+                    r.setup_refused = None;
                 }
             }
             return false;
         }
         let servers = self.servers_rows();
         let remote = self.is_remote();
-        let (setup, busy) = if remote {
+        let (setup, refused) = if remote {
             self.remote_server_setup()
         } else {
-            (Some(self.api.server_setup().clone()), false)
+            (Some(self.api.server_setup().clone()), None)
         };
         let Some(page) = &mut self.servers_page else { return false };
         let rows = page.update(&servers);
         let mut changed = rows;
-        if busy {
+        if let Some(code) = refused {
             page.follow(&chilpa_api::ServerSetup { step: "idle".into(), ..Default::default() });
-            page.notice = crate::player::client::code_text(chilpa_chiltuipa_remote::Code::Busy);
+            page.notice = crate::player::client::code_text(code);
             changed = true;
         } else if let Some(setup) = setup.as_ref() {
             changed |= page.follow(setup);

@@ -61,8 +61,10 @@ pub struct Remote {
     pub(super) library_rev: u64,
     /// True after sending a `ServerSetup` command until the player's command queue drains.
     pub(super) setup_pending: bool,
-    /// True when a pending `ServerSetup` command was refused with `Code::Busy`.
-    pub(super) setup_busy: bool,
+    /// True when the pending `ServerSetup` command is `Begin`.
+    pub(super) setup_begin: bool,
+    /// Refusal code when a pending `ServerSetup` command got `Code::Busy`, or any refusal of `Begin`.
+    pub(super) setup_refused: Option<chilpa_chiltuipa_remote::Code>,
     /// True after sending a `Rate` or `SetFavorite` command until the player answers.
     pub(super) marks_pending: bool,
     /// Pending optimistic favorite states by track id while `SetFavorite` commands are in flight.
@@ -103,7 +105,8 @@ impl Remote {
             station_logos: Vec::new(),
             library_rev,
             setup_pending: false,
-            setup_busy: false,
+            setup_begin: false,
+            setup_refused: None,
             marks_pending: false,
             pending_favorites: HashMap::new(),
             similar_in_flight: HashMap::new(),
@@ -139,7 +142,8 @@ impl Remote {
         self.queue_seen = None;
         self.library_rev = self.player.model().library_rev;
         self.setup_pending = false;
-        self.setup_busy = false;
+        self.setup_begin = false;
+        self.setup_refused = None;
         self.marks_pending = false;
         self.pending_favorites.clear();
         self.similar_in_flight.clear();
@@ -223,24 +227,32 @@ impl App {
 
     /// Sends a music-server setup action to the player and holds `page.follow` until acknowledged.
     pub(super) fn send_server_setup(&mut self, action: chilpa_chiltuipa_remote::ServerSetupCmd) {
+        let begin = matches!(action, chilpa_chiltuipa_remote::ServerSetupCmd::Begin { .. });
         if self.ask_player(vec![Cmd::ServerSetup { action }]) {
             if let super::Playback::Remote(r) = &mut self.playback {
                 r.setup_pending = true;
-                r.setup_busy = false;
+                r.setup_begin = begin;
+                r.setup_refused = None;
             }
         }
     }
 
     /// The player's server setup view once the pending setup command has drained, or `None` locally / while waiting.
-    /// Returns `(setup, busy)` where `busy` is true if the pending setup action was refused with `Code::Busy`.
-    pub(super) fn remote_server_setup(&mut self) -> (Option<chilpa_api::ServerSetup>, bool) {
-        let super::Playback::Remote(r) = &mut self.playback else { return (None, false) };
-        if r.player.waiting() > 0 {
-            return (None, false);
+    /// Returns `(setup, refused)` where `refused` is the error code if `Busy` (or any refusal of `Begin`) ended it.
+    pub(super) fn remote_server_setup(&mut self) -> (Option<chilpa_api::ServerSetup>, Option<chilpa_chiltuipa_remote::Code>) {
+        if !matches!(self.playback, super::Playback::Remote(_)) {
+            return (None, None);
         }
+        if matches!(&self.playback, super::Playback::Remote(r) if r.player.waiting() > 0) {
+            return (None, None);
+        }
+        // Read before checking `setup_refused`: an answer that arrived after `remote_now` is already in `answers`.
+        self.player_said();
+        let super::Playback::Remote(r) = &mut self.playback else { return (None, None) };
         r.setup_pending = false;
-        if std::mem::take(&mut r.setup_busy) {
-            return (None, true);
+        r.setup_begin = false;
+        if let Some(code) = r.setup_refused.take() {
+            return (None, Some(code));
         }
         let s = &r.player.model().server_setup;
         (
@@ -255,7 +267,7 @@ impl App {
                 choices: s.choices.clone(),
                 ..Default::default()
             }),
-            false,
+            None,
         )
     }
 
@@ -403,8 +415,10 @@ impl App {
         let super::Playback::Remote(r) = &mut self.playback else { return };
         let answers = r.player.answers();
         r.failed += answers.len();
-        if r.setup_pending && answers.iter().any(|f| f.code == chilpa_chiltuipa_remote::Code::Busy) {
-            r.setup_busy = true;
+        if r.setup_pending {
+            if let Some(f) = answers.iter().rev().find(|f| f.code == chilpa_chiltuipa_remote::Code::Busy || r.setup_begin) {
+                r.setup_refused = Some(f.code);
+            }
         }
         if let Some(said) = answers.into_iter().last().map(|f| crate::player::client::code_text(f.code)) {
             self.notice = said;
@@ -893,7 +907,8 @@ mod tests {
         remote.similar_cache.insert("Band".into(), vec!["Other".into()]);
         remote.similar_unsupported = true;
         remote.setup_pending = true;
-        remote.setup_busy = true;
+        remote.setup_begin = true;
+        remote.setup_refused = Some(chilpa_chiltuipa_remote::Code::Busy);
         remote.marks_pending = true;
         remote.resume = true;
 
@@ -903,7 +918,8 @@ mod tests {
         assert!(remote.similar_cache.is_empty());
         assert!(!remote.similar_unsupported);
         assert!(!remote.setup_pending);
-        assert!(!remote.setup_busy);
+        assert!(!remote.setup_begin);
+        assert!(remote.setup_refused.is_none());
         assert!(!remote.marks_pending);
         assert_eq!(remote.library_rev, 2);
     }

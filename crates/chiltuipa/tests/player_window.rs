@@ -976,18 +976,17 @@ fn closing_servers_page_while_setup_pending_clears_busy_after_answer() {
     });
 }
 
-#[test]
-fn busy_server_setup_returns_to_server_list_with_notice() {
+fn assert_refused_server_setup_begin(step: &str, product: &str, code: Code) {
     let _turn = common::turn();
     let (_script, mut app, mut s) = Script::join("Song");
 
-    // Another window already holds an active setup at "address".
     write_frame(
         &mut s,
         &Message::Change {
             seq: 1,
             change: Change::ServerSetup(ServerSetup {
-                step: "address".into(),
+                step: step.into(),
+                product: product.into(),
                 ..Default::default()
             }),
         },
@@ -1010,7 +1009,7 @@ fn busy_server_setup_returns_to_server_list_with_notice() {
         },
     )
     .unwrap();
-    wait_for("first window setup arrives", || {
+    wait_for("initial setup arrives", || {
         app.tick();
         app.now.title == "Ready"
     });
@@ -1022,19 +1021,29 @@ fn busy_server_setup_returns_to_server_list_with_notice() {
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     loop {
         if let Some(Message::Command { req, cmd: Cmd::ServerSetup { .. } }) = read_frame(&mut s).unwrap() {
-            write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code: Code::Busy, args: vec![] } }).unwrap();
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code, args: vec![] } }).unwrap();
             break;
         }
     }
 
-    wait_for("busy setup returns to list", || {
-        app.tick();
+    wait_for("refused setup returns to list", || {
+        app.servers_tick();
         !app.busy()
     });
 
     let page = app.servers_page.as_ref().expect(":servers page stays open");
     assert_eq!(*page.mode(), chilpa_chiltuipa_serverlist::Mode::List);
-    assert_eq!(page.notice, chiltuipa::player::client::code_text(Code::Busy));
+    assert_eq!(page.notice, chiltuipa::player::client::code_text(code));
+}
+
+#[test]
+fn busy_server_setup_returns_to_server_list_with_notice() {
+    assert_refused_server_setup_begin("address", "", Code::Busy);
+}
+
+#[test]
+fn refused_begin_server_setup_returns_to_server_list_without_reading_done() {
+    assert_refused_server_setup_begin("done", "OldServer", Code::RateLimited);
 }
 
 #[test]
