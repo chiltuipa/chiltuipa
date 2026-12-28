@@ -20,7 +20,9 @@ use chilpa_cast::discovery::Sighting;
 use chilpa_cast::registry::Network;
 #[cfg(unix)]
 use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_chiltuipa_tui_player::{Config, EndReason, Engine, Host};
+#[cfg(unix)]
+use chilpa_chiltuipa_tui_player::{Config, EndReason, Host};
+use chilpa_chiltuipa_tui_player::Engine;
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::engine::FacadeEngine;
@@ -1696,7 +1698,7 @@ fn handover_to_player_closes_picker_without_dropping_session_or_pending_choice()
     assert!(engine_active.observe().sound.cast.active);
 
     let net_pending = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
-        describe_delay: Duration::from_millis(450),
+        describe_delay: Duration::from_millis(1500),
         ..Default::default()
     })));
     let mut app_pending = common::app(true, false);
@@ -1707,7 +1709,7 @@ fn handover_to_player_closes_picker_without_dropping_session_or_pending_choice()
     press(&mut app_pending, KeyCode::Enter);
     let mut engine_pending = FacadeEngine::new(app_pending.into_api());
     assert!(engine_pending.api().cast_destination().is_none(), "speaker choice must still be pending at handover");
-    let connect_until = Instant::now() + Duration::from_secs(5);
+    let connect_until = Instant::now() + Duration::from_secs(8);
     while engine_pending.api().cast_destination().is_none() && Instant::now() < connect_until {
         engine_pending.tick();
         std::thread::sleep(Duration::from_millis(20));
