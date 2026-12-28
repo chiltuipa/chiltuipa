@@ -633,11 +633,10 @@ impl OggDecoderCore {
 
             let info_copy = info.clone();
             let parsed_title = title.take();
-            let target_ch = if self.flac_mux.is_some() {
-                self.flac_mux.as_ref().map_or(info_copy.channels as u16, |m| m.channels())
-            } else {
-                info_copy.channels as u16
-            };
+            let target_ch = self
+                .flac_mux
+                .as_ref()
+                .map_or(info_copy.channels as u16, |m| m.channels());
             self.ensure_muxer(info_copy.sample_rate, target_ch, info_copy.bits_per_sample as u8, flac_out)?;
             if let Some(t) = parsed_title {
                 titles_out.push_back(t);
@@ -812,11 +811,11 @@ impl OggFlacReader {
             match try_parse_page(&mut self.in_audio, true) {
                 Ok(Some(page)) => {
                     self.flac_scratch.clear();
-                    if let Err(_) = self.core.process_page(
-                        page,
-                        &mut self.flac_scratch,
-                        &mut self.titles,
-                    ) {
+                    if self
+                        .core
+                        .process_page(page, &mut self.flac_scratch, &mut self.titles)
+                        .is_err()
+                    {
                         self.fail_stream("Ogg logical stream format changed or failed");
                         return;
                     }

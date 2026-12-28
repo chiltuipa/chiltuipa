@@ -66,26 +66,32 @@ fn build_moov_init(track_id: u32, codec: Codec, timescale: u32) -> Vec<u8> {
         minor_version: 0x0200,
         compatible_brands: vec![FourCC::new(b"iso6"), FourCC::new(b"mp41")],
     };
-    let mut tkhd = Tkhd::default();
-    tkhd.track_id = track_id;
+    let tkhd = Tkhd {
+        track_id,
+        ..Default::default()
+    };
 
-    let mut trak = Trak::default();
-    trak.tkhd = tkhd;
+    let mut trak = Trak {
+        tkhd,
+        ..Default::default()
+    };
     trak.mdia.mdhd.timescale = timescale;
     trak.mdia.minf.stbl.stsd = Stsd { codecs: vec![codec] };
 
-    let mut moov = Moov::default();
+    let mut moov = Moov {
+        mvex: Some(Mvex {
+            mehd: None,
+            trex: vec![Trex {
+                track_id,
+                default_sample_description_index: 1,
+                default_sample_duration: 1024,
+                default_sample_size: 0,
+                default_sample_flags: 0,
+            }],
+        }),
+        ..Default::default()
+    };
     moov.mvhd.timescale = timescale;
-    moov.mvex = Some(Mvex {
-        mehd: None,
-        trex: vec![Trex {
-            track_id,
-            default_sample_description_index: 1,
-            default_sample_duration: 1024,
-            default_sample_size: 0,
-            default_sample_flags: 0,
-        }],
-    });
     moov.trak.push(trak);
 
     let mut buf = Vec::new();

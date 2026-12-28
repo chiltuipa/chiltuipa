@@ -455,13 +455,11 @@ impl FlvAudioReader {
                                 params.channel_cfg = cfg.channel_config;
                             }
                         }
-                        1 => {
-                            if write_adts_packet(*params, &tag.data[2..], &mut self.out_buf)
-                                .is_err()
-                            {
-                                self.fail("oversized FLV AAC frame");
-                                return;
-                            }
+                        1 if write_adts_packet(*params, &tag.data[2..], &mut self.out_buf)
+                            .is_err() =>
+                        {
+                            self.fail("oversized FLV AAC frame");
+                            return;
                         }
                         _ => {}
                     }
@@ -490,7 +488,7 @@ impl FlvAudioReader {
                         if new_asc != raw_asc.as_slice() {
                             if cfg.sbr || cfg.ps {
                                 if let Ok(new_dec) = AacDecoder::with_config_bytes(new_asc) {
-                                    *decoder = Box::new(new_dec);
+                                    **decoder = new_dec;
                                     *raw_asc = new_asc.to_vec();
                                 }
                             } else {
