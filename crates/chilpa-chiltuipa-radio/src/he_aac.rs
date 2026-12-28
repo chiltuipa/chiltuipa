@@ -14,7 +14,7 @@ use crate::flac_mux::{
 };
 use crate::ogg::{probe_ogg_stream, OggFlacReader, OggProbe, MAX_OGG_PROBE_BYTES};
 use crate::{RadioError, Result};
-use rusty_aac::{config, is_adts, parse_adts, AacDecoder, AdtsHeader, DecodedAudio};
+use rusty_aac::{adts_raw_blocks, config, is_adts, parse_adts, AacDecoder, AdtsHeader, DecodedAudio};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,7 +40,13 @@ fn valid_adts_at(data: &[u8], pos: usize) -> Option<AdtsHeader> {
         return None;
     }
     let hdr = parse_adts(slice).ok()?;
-    if !(hdr.header_len..=MAX_ADTS_FRAME_BYTES).contains(&hdr.frame_length) {
+    let blocks = usize::from(adts_raw_blocks(slice));
+    let min_len = if hdr.header_len == 9 && blocks > 0 {
+        7 + 2 * blocks + 2
+    } else {
+        hdr.header_len
+    };
+    if !(min_len..=MAX_ADTS_FRAME_BYTES).contains(&hdr.frame_length) {
         return None;
     }
     Some(hdr)
@@ -146,6 +152,7 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
     if frames.is_empty() {
         return None;
     }
+    let mut multi_fallback: Option<HeAacMode> = None;
     let mut dec = AacDecoder::new();
     for (idx, &frame) in frames.iter().enumerate() {
         let Ok(hdr) = parse_adts(frame) else {
@@ -163,6 +170,21 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
             if let Some(mode) = he_aac_mode_from_decoded(hdr, &decoded) {
                 return Some(mode);
             }
+            if adts_raw_blocks(frame) > 0 && multi_fallback.is_none() {
+                multi_fallback = Some(HeAacMode {
+                    core_header: hdr,
+                    out_rate: decoded.sample_rate,
+                    sbr: false,
+                    ps: false,
+                });
+            }
+        } else if adts_raw_blocks(frame) > 0 && multi_fallback.is_none() {
+            multi_fallback = Some(HeAacMode {
+                core_header: hdr,
+                out_rate: hdr.sample_rate,
+                sbr: false,
+                ps: false,
+            });
         }
         // `rusty_aac` ignores implicit SBR first appearing after frame 0 once locked.
         // Probe frame `idx > 0` with an unlocked decoder to catch pre-roll streams.
@@ -175,7 +197,7 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
             }
         }
     }
-    None
+    multi_fallback
 }
 
 fn build_he_aac_decoder(mode: HeAacMode) -> AacDecoder {
