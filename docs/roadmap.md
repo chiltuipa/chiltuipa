@@ -18,24 +18,16 @@ Chilpa, then another machine. Its steps are [#38](https://github.com/chiltuipa/c
 
 The releases below stand in the order they are planned; each has a [milestone](https://github.com/chiltuipa/chiltuipa/milestones). There are no dates: every open line says how much work it is (small, medium or large), and a release goes out when its checks and reviews are done. What Chilpa already has or is building we use through its own calls; ours is only the layer on top.
 
-## Now: 0.4.3, works without Chilpa
-
-- [x] Plugins from inside the program: catalog, install, sign in, settings, updates ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)) (since 0.4.3)
-- [x] Radio without a plugin: `:radio`, saved stations, `--radio`, and Radio Browser search ([#340](https://github.com/chiltuipa/chiltuipa/issues/340)) (since 0.4.3)
-- [x] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341)) (since 0.4.3)
-- [x] The macOS program signed and notarised by the release itself (part of [#338](https://github.com/chiltuipa/chiltuipa/issues/338)) (since 0.4.3)
-
-## Next: 0.4.4, the Mac and the radio
+## Now: 0.4.4, the Mac and the radio
 
 - [x] macOS: plugins no longer end the program (part of [#373](https://github.com/chiltuipa/chiltuipa/issues/373)) (since 0.4.4)
 - [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.4)
 - [x] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187)) (since 0.4.4)
-- [ ] Radio: volume keys on its page, a search that ignores capitals, the immersive view with a big radio and a change of station ([#362](https://github.com/chiltuipa/chiltuipa/issues/362)) · medium
+- [x] Radio: volume keys on its page, a search that ignores capitals, the immersive view with a big radio and a change of station, the station of the last run by its name (part of [#362](https://github.com/chiltuipa/chiltuipa/issues/362)) (since 0.4.4)
 - [x] Radio: more stations play (HLS, such as KBS and Voice of Korea), and what cannot be played is not shown ([#372](https://github.com/chiltuipa/chiltuipa/issues/372)) (since 0.4.4)
 - [x] The keys that work everywhere work on every page ([#377](https://github.com/chiltuipa/chiltuipa/issues/377)) (since 0.4.4)
-- [ ] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) · small
 
-## 0.5.0, music without a window
+## Next: 0.5.0, music without a window
 
 - [ ] Our crates get names of their own ([#378](https://github.com/chiltuipa/chiltuipa/issues/378)) · medium
 - [ ] Start and control from the shell, without a window and on the speaker you name; a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232)) · medium
@@ -46,6 +38,8 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 ## 0.5.1, covers, slow servers and small repairs
 
+- [ ] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) · small
+- [ ] Radio: smaller points from its review ([#362](https://github.com/chiltuipa/chiltuipa/issues/362)) · small
 - [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)) · small
 - [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223)) · medium
 - [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301)) · medium
@@ -184,3 +178,7 @@ Finished lines, each with the version it came in.
 - [x] A red theme, `:theme red` (part of [#290](https://github.com/chiltuipa/chiltuipa/issues/290)) (since 0.4.0)
 - [x] The menu on `o` for albums, artists, playlists and results of services, not only songs (since 0.4.0)
 - [x] macOS and Windows (since 0.4.2): on the release page, the macOS program signed by Apple ([#221](https://github.com/chiltuipa/chiltuipa/issues/221), [#224](https://github.com/chiltuipa/chiltuipa/issues/224))
+- [x] Plugins from inside the program: catalog, install, sign in, settings, updates ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)) (since 0.4.3)
+- [x] Radio without a plugin: `:radio`, saved stations, `--radio`, and Radio Browser search ([#340](https://github.com/chiltuipa/chiltuipa/issues/340)) (since 0.4.3)
+- [x] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341)) (since 0.4.3)
+- [x] The macOS program signed and notarised by the release itself (part of [#338](https://github.com/chiltuipa/chiltuipa/issues/338)) (since 0.4.3)
