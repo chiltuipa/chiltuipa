@@ -469,6 +469,55 @@ fn hls_fmp4_skips_damaged_middle_segment_and_reports_broken_first_segment() {
     assert!(!msg.contains("fragmented MP4"), "{msg}");
 }
 
+#[test]
+fn hls_fmp4_skips_short_byterange_init_and_plays_before_and_after() {
+    let total = 44_100usize / 4;
+    let mut interleaved = Vec::with_capacity(total * 2);
+    for i in 0..total {
+        let s = ((2.0 * std::f64::consts::PI * 440.0 * (i as f64) / 44_100.0).sin() * 16_000.0) as i32;
+        interleaved.push(s);
+        interleaved.push(s);
+    }
+    let mut enc = FlacEncoder::new(44_100, 2, 16).unwrap();
+    enc.push_interleaved(&interleaved).unwrap();
+    let (frames, info) = enc.finish_frames();
+    let raw_frames: Vec<Vec<u8>> = frames.into_iter().map(|f| f.data).collect();
+    let mid = (raw_frames.len() / 2).max(1);
+
+    let init_buf = build_moov_init(1, build_flac_codec(&info), 44_100);
+    let init_len = init_buf.len();
+    let short_init = init_buf[..init_len - 10].to_vec();
+    let seg0 = build_fmp4_segment(1, 1, &raw_frames[..mid]);
+    let seg1 = build_fmp4_segment(2, 1, &raw_frames[mid..]);
+    let seg2 = build_fmp4_segment(3, 1, &raw_frames[mid..]);
+    let m3u8 = format!(
+        "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-ENDLIST\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:1,\ns0.m4s\n#EXT-X-MAP:URI=\"short_init.mp4\",BYTERANGE=\"{init_len}@0\"\n#EXTINF:1,\ns1.m4s\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:1,\ns2.m4s\n"
+    )
+    .into_bytes();
+
+    let mut routes = BTreeMap::new();
+    routes.insert("/short_init.m3u8".into(), ("application/vnd.apple.mpegurl", m3u8));
+    routes.insert("/init.mp4".into(), ("audio/mp4", init_buf));
+    routes.insert("/short_init.mp4".into(), ("audio/mp4", short_init));
+    routes.insert("/s0.m4s".into(), ("video/iso.segment", seg0));
+    routes.insert("/s1.m4s".into(), ("video/iso.segment", seg1));
+    routes.insert("/s2.m4s".into(), ("video/iso.segment", seg2));
+
+    let (base, stop, srv) = spawn_hls_server(routes);
+    let relay = PlayRelay::start(&format!("{base}/short_init.m3u8"), &format!("{base}/short_init.m3u8"), true).unwrap();
+    let (head, body) = read_relay_bytes(relay.local_url());
+    let err = relay.last_error();
+    drop(relay);
+    stop.store(true, Ordering::Release);
+    srv.join().unwrap();
+
+    assert_eq!(err, None);
+    assert!(head.to_ascii_lowercase().contains("content-type: audio/flac"), "{head}");
+    let (dec_info, planar) = rusty_flac::decode(&body).unwrap();
+    assert_eq!((dec_info.sample_rate, dec_info.channels, dec_info.bits_per_sample), (44_100, 2, 16));
+    assert_eq!(planar[0].len(), total, "must play segments before and after short BYTERANGE init");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

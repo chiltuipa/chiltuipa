@@ -484,6 +484,39 @@ fn ogg_flac_16bit_then_24bit_ends_with_retryable_error() {
 }
 
 #[test]
+fn ogg_flac_6ch_then_stereo_ends_with_retryable_error() {
+    let rate = 44_100u32;
+    let frames = rate as usize / 4;
+    let mut pcm6 = Vec::with_capacity(frames * 6);
+    for i in 0..frames {
+        let s = ((2.0 * std::f64::consts::PI * 440.0 * (i as f64) / f64::from(rate)).sin() * 14_000.0) as i32;
+        for _ in 0..6 {
+            pcm6.push(s);
+        }
+    }
+    let pcm2: Vec<i32> = (0..frames * 2)
+        .map(|i| ((2.0 * std::f64::consts::PI * 880.0 * (i as f64) / f64::from(rate)).sin() * 14_000.0) as i32)
+        .collect();
+
+    let mut chain = Vec::new();
+    chain.extend_from_slice(&build_ogg_flac_logical(425, rate, 6, 16, &pcm6, "Surround", "One"));
+    chain.extend_from_slice(&build_ogg_flac_logical(426, rate, 2, 16, &pcm2, "Stereo", "Two"));
+
+    let (url, _, srv) = serve_http_counting_connections("application/ogg", chain, 4096);
+    let relay = PlayRelay::start(&url, &url, true).unwrap();
+    let (_head, body) = read_relay_http(relay.local_url());
+    let err = relay.last_error();
+    drop(relay);
+    srv.join().unwrap();
+
+    let (flac, _) = strip_icy_blocks(&body, 16_384);
+    let (info, planar) = rusty_flac::decode(&flac).unwrap();
+    assert_eq!((info.sample_rate, info.channels, info.bits_per_sample), (rate, 6, 16));
+    assert_eq!(planar[0].len(), frames);
+    assert!(err.is_some_and(RadioError::is_retryable), "expected retryable error, got {err:?}");
+}
+
+#[test]
 fn ogg_chained_stream_fed_one_byte_at_a_time_matches_whole_stream() {
     let mut chain = Vec::new();
     chain.extend_from_slice(&build_opus_logical(431, 2, 440.0, 0.25, "Byte", "One"));

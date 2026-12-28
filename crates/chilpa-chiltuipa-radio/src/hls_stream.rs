@@ -494,16 +494,9 @@ impl HlsStream {
                                 return Err(err);
                             }
                         };
-                        let init_slice = match init.range {
-                            Some((off, len)) => {
-                                let start = usize::try_from(off).map_err(|_| RadioError::NotStation)?;
-                                let span = usize::try_from(len).map_err(|_| RadioError::NotStation)?;
-                                let end = start.checked_add(span).ok_or(RadioError::NotStation)?;
-                                init_raw.get(start..end).ok_or(RadioError::HlsFmp4)?
-                            }
-                            None => &init_raw[..],
-                        };
-                        if let Err(err) = self.fmp4.load_init(init_slice) {
+                        let init_res = slice_init_range(&init_raw, init.range)
+                            .and_then(|slice| self.fmp4.load_init(slice));
+                        if let Err(err) = init_res {
                             if self.goes_on_after(err) {
                                 self.demuxer.reset();
                                 self.fmp4.reset();
@@ -627,6 +620,18 @@ impl Read for HlsStream {
                 Err(_) => return Err(io::Error::new(io::ErrorKind::InvalidData, "hls stream error")),
             }
         }
+    }
+}
+
+fn slice_init_range(raw: &[u8], range: Option<(u64, u64)>) -> Result<&[u8]> {
+    match range {
+        Some((off, len)) => {
+            let start = usize::try_from(off).map_err(|_| RadioError::NotStation)?;
+            let span = usize::try_from(len).map_err(|_| RadioError::NotStation)?;
+            let end = start.checked_add(span).ok_or(RadioError::NotStation)?;
+            raw.get(start..end).ok_or(RadioError::HlsFmp4)
+        }
+        None => Ok(raw),
     }
 }
 

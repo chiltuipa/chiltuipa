@@ -15,6 +15,8 @@ use mp4_atom::{Codec, Decode, FlacMetadataBlock, FourCC, Moof, Moov, TrunEntry};
 use rusty_aac::{config, sf_index_for_rate, AacDecoder};
 
 const MAX_FMP4_BOXES: usize = 256;
+const MAX_MOOV_BOX_BYTES: usize = 256 * 1024;
+const MAX_MOOF_BOX_BYTES: usize = 1024 * 1024;
 const MAX_FMP4_TRAFS: usize = 64;
 const MAX_FMP4_TRUNS: usize = 64;
 const MAX_FMP4_SAMPLES_PER_TRUN: usize = 16_384;
@@ -283,6 +285,9 @@ fn build_track_from_mp4a(mp4a: &mp4_atom::Mp4a) -> Result<TrackCodec> {
 }
 
 fn parse_moov_track(moov_bytes: &[u8]) -> Result<TrackConfig> {
+    if moov_bytes.len() > MAX_MOOV_BOX_BYTES {
+        return Err(RadioError::HlsFmp4);
+    }
     let mut slice = moov_bytes;
     let moov = Moov::decode(&mut slice).map_err(|_| RadioError::HlsFmp4)?;
 
@@ -446,6 +451,9 @@ impl Fmp4AudioDemuxer {
                         out_fmt = Some(fmt);
                     }
 
+                    if b.end.saturating_sub(b.start) > MAX_MOOF_BOX_BYTES {
+                        return Err(RadioError::HlsFmp4);
+                    }
                     let mut moof_slice = &data[b.start..b.end];
                     let moof = Moof::decode(&mut moof_slice).map_err(|_| RadioError::HlsFmp4)?;
                     if moof.traf.len() > MAX_FMP4_TRAFS {

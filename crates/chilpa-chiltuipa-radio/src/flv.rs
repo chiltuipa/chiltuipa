@@ -20,6 +20,8 @@ pub(crate) const MAX_FLV_PROBE_BYTES: usize = 256 * 1024;
 const MAX_FLV_HEADER_OFFSET: usize = 1024;
 const MAX_FLV_TAG_BYTES: usize = 512 * 1024;
 const MAX_FLV_BUFFER_BYTES: usize = MAX_FLV_TAG_BYTES + 64 * 1024;
+const MAX_FLV_OUT_BYTES: usize = 64 * 1024;
+const MAX_FLV_OUT_HARD_CAP: usize = 2 * 1024 * 1024;
 const MAX_AAC_CONSECUTIVE_ERRORS: usize = 16;
 const READ_CHUNK_SIZE: usize = 8192;
 
@@ -377,6 +379,8 @@ pub(crate) fn probe_flv_stream(
     let mut out_buf = Vec::with_capacity(16 * 1024);
     icy_mux.emit(&audio_scratch, &mut pending_meta, &mut out_buf);
     audio_scratch.clear();
+    let peak_out_buf = out_buf.len();
+    assert!(peak_out_buf <= MAX_FLV_OUT_HARD_CAP);
 
     let mut reader = FlvAudioReader {
         upstream,
@@ -392,6 +396,7 @@ pub(crate) fn probe_flv_stream(
         mode,
         out_buf,
         out_pos: 0,
+        peak_out_buf,
         finished: false,
         pending_err: None,
     };
@@ -417,6 +422,7 @@ pub(crate) struct FlvAudioReader {
     mode: FlvOutput,
     out_buf: Vec<u8>,
     out_pos: usize,
+    peak_out_buf: usize,
     finished: bool,
     pending_err: Option<io::Error>,
 }
@@ -432,6 +438,8 @@ impl FlvAudioReader {
             self.icy_mux
                 .emit(&self.audio_scratch, &mut self.pending_meta, &mut self.out_buf);
             self.audio_scratch.clear();
+            self.peak_out_buf = self.peak_out_buf.max(self.out_buf.len());
+            assert!(self.out_buf.len() <= MAX_FLV_OUT_HARD_CAP);
         }
     }
 
@@ -450,6 +458,9 @@ impl FlvAudioReader {
             self.out_pos = 0;
         }
         loop {
+            if self.out_buf.len() >= MAX_FLV_OUT_BYTES {
+                return;
+            }
             let tag = match self.bounded.poll_tag() {
                 Ok(Some(t)) => t,
                 Ok(None) => break,
@@ -602,8 +613,8 @@ impl FlvAudioReader {
                     return;
                 }
             }
+            self.emit_audio_into_out();
         }
-        self.emit_audio_into_out();
     }
 }
 
@@ -631,6 +642,10 @@ impl Read for FlvAudioReader {
             }
             if self.stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)) {
                 return Ok(0);
+            }
+            self.drain_buffered_tags();
+            if self.out_pos < self.out_buf.len() || self.pending_err.is_some() || self.finished {
+                continue;
             }
             if self.upstream_eof {
                 if let FlvOutput::HeAac { flac_mux, .. } = &mut self.mode {
@@ -677,12 +692,14 @@ pub fn fuzz_relay_flv_stream(raw: &[u8]) -> Vec<u8> {
     else {
         return Vec::new();
     };
+    assert!(reader.peak_out_buf <= MAX_FLV_OUT_HARD_CAP);
     let mut out = Vec::new();
     let mut buf = [0u8; 4096];
     while let Ok(n) = reader.read(&mut buf) {
         if n == 0 {
             break;
         }
+        assert!(reader.peak_out_buf <= MAX_FLV_OUT_HARD_CAP);
         out.extend_from_slice(&buf[..n]);
         if out.len() > 8 * 1024 * 1024 {
             break;

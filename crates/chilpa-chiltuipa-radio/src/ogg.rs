@@ -28,7 +28,7 @@ const MAX_OGG_BUFFER_BYTES: usize = 512 * 1024;
 const MAX_OGG_PACKET_BYTES: usize = 512 * 1024;
 const MAX_OGG_OUT_BYTES: usize = 64 * 1024;
 const MAX_OGG_OUT_HARD_CAP: usize = 2 * 1024 * 1024;
-const MAX_OGG_RESYNC_BYTES: usize = 16 * 1024;
+const MAX_OGG_RESYNC_BYTES: usize = 72 * 1024;
 const MAX_OGG_CONSECUTIVE_ERRORS: usize = 16;
 const MAX_VORBIS_COMMENTS: usize = 256;
 const MAX_IGNORED_SERIALS: usize = 8;
@@ -324,7 +324,9 @@ impl OggDecoderCore {
             if mux.sample_rate() != sample_rate {
                 return Err(RadioError::UnsupportedFormat);
             }
-            if bps > mux.bits_per_sample() || channels > mux.channels() {
+            let can_carry_ch =
+                channels == mux.channels() || (channels == 1 && mux.channels() == 2);
+            if bps > mux.bits_per_sample() || !can_carry_ch {
                 return Err(RadioError::NoNetwork);
             }
             return Ok(());
@@ -735,7 +737,7 @@ impl OggDecoderCore {
     }
 }
 
-    /// Probes `tail` for a valid Ogg Vorbis, Opus, or FLAC stream (requiring
+/// Probes `tail` for a valid Ogg Vorbis, Opus, or FLAC stream (requiring
 /// valid CRC on the initial page and complete stream-0 headers).
 pub(crate) fn probe_ogg_stream(
     upstream: &mut Option<Box<dyn Read + Send>>,
@@ -1059,6 +1061,33 @@ mod tests {
         let mut partial_resync = page[..28].to_vec();
         assert!(matches!(try_parse_page(&mut partial_resync, true), Ok(None)));
         assert_eq!(partial_resync.len(), 28);
+    }
+
+    #[test]
+    fn try_parse_page_resyncs_past_damaged_large_page() {
+        // Damaged ~64 KiB page (255 * 255 bytes content) followed by a valid page.
+        let mut bad_page = vec![0u8; 27 + 255 + 255 * 255];
+        bad_page[0..4].copy_from_slice(b"OggS");
+        bad_page[26] = 255;
+        bad_page[27..27 + 255].fill(255);
+        // Leave CRC at 0 so it fails CRC check and must resync across the whole ~64 KiB page.
+
+        let mut good_page = vec![0u8; 29];
+        good_page[0..4].copy_from_slice(b"OggS");
+        good_page[5] = CONTAINS_FIRST_PAGE_OF_BITSTREAM;
+        good_page[14..18].copy_from_slice(&42u32.to_le_bytes());
+        good_page[26] = 1;
+        good_page[27] = 1;
+        good_page[28] = 0xAA;
+        let crc = crc32(&good_page);
+        good_page[22..26].copy_from_slice(&crc.to_le_bytes());
+
+        let mut buf = bad_page;
+        buf.extend_from_slice(&good_page);
+        let parsed = try_parse_page(&mut buf, true).expect("must resync past 64 KiB damaged page");
+        let parsed = parsed.expect("must return valid trailing page");
+        assert_eq!(parsed.serial, 42);
+        assert_eq!(parsed.content, vec![0xAA]);
     }
 
     fn test_opus_stream(serial: u32, channels: u8, n_frames: usize, artist: Option<&str>, title: Option<&str>) -> Vec<u8> {
