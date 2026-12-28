@@ -168,6 +168,13 @@ impl App {
             return false;
         }
         self.last_input = Some(std::time::Instant::now());
+        let stopped = if matches!(event.kind, MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown | MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight) {
+            let had_line = !self.intro_line.is_empty();
+            self.intro_line.clear();
+            self.stop_intro() || had_line
+        } else {
+            false
+        };
         // Sideways along a shelf, when shelves are shown; a press on a tile is a press on its row.
         if self.shelf_sideways(&event) {
             return true;
@@ -180,16 +187,16 @@ impl App {
         let now = self.pointer.started.elapsed().as_millis() as u64;
         let act = self.pointer.mouse.handle(&self.pointer.map, pointer, now);
         // A line being typed, a menu or a sheet is answered by its own keys.
-        let Some(act) = act.filter(|_| self.command.is_none() && self.menu.is_none() && self.sheet.is_none() && !self.playlist_asks()) else { return false };
+        let Some(act) = act.filter(|_| self.command.is_none() && self.menu.is_none() && self.sheet.is_none() && !self.playlist_asks()) else { return stopped };
         let over = self.page_over();
         if over && self.page_asks() {
-            return false;
+            return stopped;
         }
         if std::mem::take(&mut self.rating.waiting) {
             self.notice.clear();
         }
         match act {
-            Act::Select(_) | Act::Open(_) if self.page_beneath() => return false,
+            Act::Select(_) | Act::Open(_) if self.page_beneath() => return stopped,
             Act::Select(row) if over => self.page_click(row, false),
             Act::Open(row) if over => self.page_click(row, true),
             Act::Select(row) => {
@@ -231,6 +238,8 @@ impl App {
         if rows == 0 || self.command.is_some() || self.playlist_asks() {
             return false;
         }
+        self.intro_line.clear();
+        self.stop_intro();
         self.pointer.still = false;
         // The immersive view over a page: the list under both is not seen, so it does not move.
         if self.page_beneath() {

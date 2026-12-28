@@ -332,6 +332,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     }
     app.pointer.refused = options.no_mouse;
     app.mouse_start();
+    let started_with_media = begin.is_some() || options.radio.is_some() || options.open.is_some();
     if let Some(outcome) = begin {
         app.play_begin(outcome);
     } else if let Some(address) = &options.radio {
@@ -341,6 +342,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     } else if let Some(given) = &options.open {
         app.open_given(given);
     }
+    app.arm_intro(started_with_media);
     // The player has the media keys; a window of it has none of its own.
     let mut media = if client { None } else { chiltuipa::media::start() };
     // The socket and what it needs, once :q or :detach found that the music can go on alone.
@@ -386,7 +388,10 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             // Keys typed while the terminal was asked something were read by `term`.
             let replayed = chiltuipa::typed::replay(&mut app);
             draw |= replayed;
-            let wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || app.artist_picture_waiting() || picture_again.waiting() { SOON } else { TICK };
+            let mut wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || app.artist_picture_waiting() || picture_again.waiting() { SOON } else { TICK };
+            if let Some(left) = app.intro_wait() {
+                wait = wait.min(left);
+            }
             // Every key that is waiting is taken before anything is drawn.
             // Waited for here and not in crossterm, which reads a terminal that
             // went away for ever.

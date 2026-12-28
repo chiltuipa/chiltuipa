@@ -43,6 +43,8 @@ impl App {
     pub fn key(&mut self, event: KeyEvent) {
         let _keep = crate::services::Keeping::new();
         self.last_input = Some(std::time::Instant::now());
+        self.stop_intro();
+        self.intro_line.clear();
         let event = self.without_altgr(event);
         if self.hang_key(&event) {
             return;
