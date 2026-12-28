@@ -29,7 +29,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 ## Next: 0.5.0, music without a window
 
-- [ ] Our crates get names of their own ([#378](https://github.com/chiltuipa/chiltuipa/issues/378)) · medium
+- [x] Our crates get names of their own ([#378](https://github.com/chiltuipa/chiltuipa/issues/378)) · medium
 - [ ] Start and control from the shell, without a window and on the speaker you name; a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232)) · medium
 - [ ] `:q` closes the window and the music plays on, `:qa` ends everything (part of [#38](https://github.com/chiltuipa/chiltuipa/issues/38)) · medium
 - [ ] Radio: the cover of the song that is on, or a photo of the artist ([#375](https://github.com/chiltuipa/chiltuipa/issues/375)) · small
