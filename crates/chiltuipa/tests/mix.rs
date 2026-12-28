@@ -466,13 +466,23 @@ fn swarm_playing_starts_from_the_playing_song_on_any_page() {
 
 #[test]
 fn reason_column_uses_full_width_when_right_side_has_no_cover() {
-    let root = turn_with(common::styles);
-    keep_similar(&root, "Blue Harbor Trio", &["Nobody Here", "Willow Ferry"]);
-    keep_similar(&root, "Willow Ferry", &["Grid Orchard"]);
+    let _turn = turn_with(common::styles);
     let mut app = app(true, true);
+    let playlist = "Long Evening Drives With Friends";
+    press(&mut app, &format!(":playlist new {playlist}\n"));
+    settle(&mut app, 100, 24);
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, &format!("P{playlist}\n"));
+    settle(&mut app, 100, 24);
+    press(&mut app, ":search Metal song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, &format!("P{playlist}\n"));
+    settle(&mut app, 100, 24);
+
     start(&mut app, 25);
     let page = settle(&mut app, 120, 30);
-    shows(&page, &["Similar to Willow Ferry, who is similar to Blue Harbor"]);
+    shows(&page, &[&format!("Both artists are on your playlist {playlist}")]);
     assert!(!page.contains("no cover"), "right side should not reserve empty space:\n{page}");
 }
 
