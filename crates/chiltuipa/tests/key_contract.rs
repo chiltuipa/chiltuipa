@@ -1,4 +1,4 @@
-//! One table test over every full overlay page, every contract action, and every keymap.
+//! One table over every full overlay page (one test for each), every contract action, and every keymap.
 //!
 //! If a new `FullPage` variant is added, the exhaustive match below fails to compile.
 //! If a new `Scope::Both` action appears in `chilpa-api` or a new id is added to
@@ -228,41 +228,78 @@ fn all_contract_actions_are_listed_and_match_chilpa_scope_both() {
     assert_eq!(actual, expected, "CONTRACT_ACTIONS is out of sync with Chilpa's Scope::Both + EXTRA_EVERYWHERE");
 }
 
-#[test]
-fn every_page_times_every_contract_action_times_every_keymap() {
+/// Every contract action in every keymap on one page. One test for each page: together they take minutes on a slow
+/// machine, and apart they run side by side.
+fn every_contract_action_times_every_keymap(page: FullPage) {
     let _turn = turn();
     for keymap in ["vi", "default", "letters"] {
         set_keymap(keymap, "{}");
-        for page in ALL_PAGES {
-            for &action in CONTRACT_ACTIONS {
-                let mut app = app(false, false);
-                open_page(&mut app, page);
-                app.set_volume_to(50);
-                app.set_muted(false);
-                app.notice.clear();
-                let shown = app.api.shortcut_shown(action);
-                assert!(!shown.is_empty(), "{keymap}: {action} has no binding");
-                let events = presses(&shown);
-                let before = snap(&app);
-                for ev in &events {
-                    app.key(*ev);
-                }
-                let after = snap(&app);
-                let what = format!("page={}, keymap={keymap}, action={action} ({shown})", page_name(page));
-                if page_keeps_key(page, keymap, action) {
-                    assert!(after.page == Some(page), "{what}: page closed unexpectedly");
-                    assert_eq!(after.shuffle, before.shuffle, "{what}: shuffle leaked past page key");
-                    assert_eq!(after.repeat, before.repeat, "{what}: repeat leaked past page key");
-                    assert!(!after.immersive, "{what}: immersive leaked past page key");
-                } else {
-                    assert!(
-                        action_took_effect(action, &before, &after),
-                        "{what}: expected contract action to take effect.\nbefore={before:?}\nafter={after:?}"
-                    );
-                }
+        for &action in CONTRACT_ACTIONS {
+            let mut app = app(false, false);
+            open_page(&mut app, page);
+            app.set_volume_to(50);
+            app.set_muted(false);
+            app.notice.clear();
+            let shown = app.api.shortcut_shown(action);
+            assert!(!shown.is_empty(), "{keymap}: {action} has no binding");
+            let events = presses(&shown);
+            let before = snap(&app);
+            for ev in &events {
+                app.key(*ev);
+            }
+            let after = snap(&app);
+            let what = format!("page={}, keymap={keymap}, action={action} ({shown})", page_name(page));
+            if page_keeps_key(page, keymap, action) {
+                assert!(after.page == Some(page), "{what}: page closed unexpectedly");
+                assert_eq!(after.shuffle, before.shuffle, "{what}: shuffle leaked past page key");
+                assert_eq!(after.repeat, before.repeat, "{what}: repeat leaked past page key");
+                assert!(!after.immersive, "{what}: immersive leaked past page key");
+            } else {
+                assert!(
+                    action_took_effect(action, &before, &after),
+                    "{what}: expected contract action to take effect.\nbefore={before:?}\nafter={after:?}"
+                );
             }
         }
     }
+}
+
+// A new page needs a test of its own here.
+const _: () = assert!(ALL_PAGES.len() == 7);
+
+#[test]
+fn every_contract_action_works_on_the_settings_page() {
+    every_contract_action_times_every_keymap(ALL_PAGES[0]);
+}
+
+#[test]
+fn every_contract_action_works_on_the_outputs_page() {
+    every_contract_action_times_every_keymap(ALL_PAGES[1]);
+}
+
+#[test]
+fn every_contract_action_works_on_the_plugins_page() {
+    every_contract_action_times_every_keymap(ALL_PAGES[2]);
+}
+
+#[test]
+fn every_contract_action_works_on_the_servers_page() {
+    every_contract_action_times_every_keymap(ALL_PAGES[3]);
+}
+
+#[test]
+fn every_contract_action_works_on_the_folders_page() {
+    every_contract_action_times_every_keymap(ALL_PAGES[4]);
+}
+
+#[test]
+fn every_contract_action_works_on_the_blacklist_page() {
+    every_contract_action_times_every_keymap(ALL_PAGES[5]);
+}
+
+#[test]
+fn every_contract_action_works_on_the_radio_page() {
+    every_contract_action_times_every_keymap(ALL_PAGES[6]);
 }
 
 #[test]
