@@ -579,6 +579,11 @@ fn metadata_for(spec: &StartSpec, stream_title: &str) -> Metadata {
 }
 
 fn send_load(transport: &mut dyn RemoteTransport, device: &Device, spec: &StartSpec) -> Result<(), CastError> {
+    // The address that leaves this computer is held to the rule for stations once more: no user name
+    // or password, no odd characters, http(s) only.
+    if chilpa_chiltuipa_radio::check_station_url(&spec.resolved.url).is_err() {
+        return Err(CastError::Unsupported);
+    }
     let load = build_speaker_load(device, &spec.resolved);
     let meta = metadata_for(spec, "");
     match load {

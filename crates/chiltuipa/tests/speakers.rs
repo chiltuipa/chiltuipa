@@ -12,7 +12,7 @@ use std::net::TcpListener;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -471,19 +471,6 @@ fn move_to_label(app: &mut App, want: &str) {
         press(app, KeyCode::Down);
     }
     panic!("output {want:?} not listed");
-}
-
-fn start_fake_station(hits: Arc<AtomicUsize>) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            hits.fetch_add(1, Ordering::SeqCst);
-            let mut s = stream;
-            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n");
-        }
-    });
-    format!("http://{addr}/radio.mp3")
 }
 
 #[test]
