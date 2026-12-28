@@ -147,8 +147,9 @@ impl RadioState {
     }
 
     /// Brings the station of the last run back as a stopped one, without connecting to it. `path` is what Chilpa's
-    /// queue stands on. Returns `true` if a station came back on this call.
-    pub fn restore_if_needed(&mut self, path: &str, playing: bool, paused: bool, saved: &Stations) -> bool {
+    /// queue stands on, `kept` whether the listener lets Chilpa keep the queue: without that no station comes back either.
+    /// Returns `true` if a station came back on this call.
+    pub fn restore_if_needed(&mut self, path: &str, playing: bool, paused: bool, kept: bool, saved: &Stations) -> bool {
         if !path.is_empty() && !radio::is_station_url(path) {
             self.restored_path = None;
         }
@@ -158,7 +159,7 @@ impl RadioState {
         let last = radio::load_last();
         let url = if path.is_empty() {
             self.left_seen = true;
-            let Some(url) = last.on.clone() else { return false };
+            let Some(url) = last.on.clone().filter(|_| kept) else { return false };
             url
         } else {
             path.to_string()

@@ -438,11 +438,9 @@ impl App {
             };
         }
         // Wait for the next key of a multi-key contract binding (such as `gt`/`gT` in vi).
-        if self.starts_extra_sequence(event) && event.kind == KeyEventKind::Press {
-            if self.pressed(Scope::Window, event) == Pressed::Taken {
-                self.chord = true;
-                return ContractDecision::Pending;
-            }
+        if event.kind == KeyEventKind::Press && self.starts_extra_sequence(event) && self.pressed(Scope::Window, event) == Pressed::Taken {
+            self.chord = true;
+            return ContractDecision::Pending;
         }
         ContractDecision::Page
     }

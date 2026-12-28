@@ -626,7 +626,7 @@ impl Engine for FacadeEngine {
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
         let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
         if (!playing || paused) && self.station.may_restore(&path) {
-            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
+            self.station.restore_if_needed(&path, playing, paused, self.api.keep_queue(), &crate::radio::load_stations());
         }
         let current = self.rows.iter().position(|r| r.index == index);
         let restored = self.station.is_restored_stopped();
@@ -698,7 +698,7 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, paused, seconds, total, path) = (now.playing, now.paused, now.seconds, now.total_seconds, now.path.clone());
         if (!playing || paused) && self.station.may_restore(&path) {
-            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
+            self.station.restore_if_needed(&path, playing, paused, self.api.keep_queue(), &crate::radio::load_stations());
         }
         let on_station_or_relay = self.station.url().is_some() || now.live || crate::radio::is_station_url(&path) || crate::radio::is_relay_address(&path);
         match cmd {
@@ -876,7 +876,7 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, paused, seconds, error, path) = (now.playing, now.paused, now.seconds, now.error.clone(), now.path.clone());
         if (!playing || paused) && self.station.may_restore(&path) {
-            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
+            self.station.restore_if_needed(&path, playing, paused, self.api.keep_queue(), &crate::radio::load_stations());
         }
         let had = self.station.url().is_some();
         let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });

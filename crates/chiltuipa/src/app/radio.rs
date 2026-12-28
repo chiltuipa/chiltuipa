@@ -280,7 +280,7 @@ impl App {
             if radio::is_relay_address(&self.now.path) {
                 return true;
             }
-            self.radio.restore_if_needed(&self.now.path, self.now.playing, self.now.paused, &self.stations);
+            self.radio.restore_if_needed(&self.now.path, self.now.playing, self.now.paused, self.api.keep_queue(), &self.stations);
         }
         if self.radio.active.is_none() {
             if self.is_remote() && self.now.live {
@@ -551,7 +551,7 @@ impl App {
     pub(super) fn radio_overlay(&mut self, shown: &mut super::Playing) {
         self.radio.follow(&shown.path);
         if !self.is_remote() {
-            self.radio.restore_if_needed(&shown.path, shown.playing, shown.paused, &self.stations);
+            self.radio.restore_if_needed(&shown.path, shown.playing, shown.paused, self.api.keep_queue(), &self.stations);
         }
         if let Some(pending) = &self.pending_tune {
             shown.live = true;

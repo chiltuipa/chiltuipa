@@ -269,6 +269,15 @@ fn the_station_that_was_on_comes_back_after_a_quit_and_after_a_crash_and_other_m
         drop(a.into_api());
     }
 
+    // Whoever does not keep the queue gets no station back either.
+    let mut api = chiltuipa::services::new_facade();
+    api.set_keep_queue(false);
+    let mut a = chiltuipa::app::App::new(api, common::terminal(false, false), true);
+    settle(&mut a, 80, 24);
+    assert!(!a.radio_active() && !a.now.live, "{:?}", a.now);
+    a.api.set_keep_queue(true);
+    drop(a.into_api());
+
     // Other music is what was on last.
     let mut a = restart_app();
     a.tick();
