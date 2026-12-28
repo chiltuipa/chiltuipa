@@ -8,14 +8,14 @@
 //! truncated, so SSH users can copy them.
 
 use chilpa_chiltuipa_plugins::form::FormLine;
-use chilpa_chiltuipa_plugins::{Input, Line, Model};
+use chilpa_chiltuipa_plugins::{DetailLine, Input, Line, Model, Tab};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line as Text, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// The three looks the page uses.
 pub struct Looks {
@@ -50,7 +50,7 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
             KeyCode::Home => Input::Home,
             KeyCode::End => Input::End,
             KeyCode::Tab if press => Input::Tab,
-            KeyCode::Enter if press => Input::Toggle,
+            KeyCode::Enter if press => Input::Enter,
             KeyCode::Esc if press => Input::Esc,
             KeyCode::Backspace => Input::Backspace,
             KeyCode::Char(c) => Input::Char(c),
@@ -67,7 +67,8 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
         KeyCode::Home => Input::Home,
         KeyCode::End => Input::End,
         KeyCode::Tab if press => Input::Tab,
-        KeyCode::Enter | KeyCode::Char('e') if press => Input::Toggle,
+        KeyCode::Enter if press => Input::Enter,
+        KeyCode::Char('e') if press => Input::Toggle,
         KeyCode::Char('u') | KeyCode::Delete if press => Input::Remove,
         KeyCode::Char('i') if press => Input::Install,
         KeyCode::Char('U') if press => Input::Update,
@@ -86,7 +87,7 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
     })
 }
 
-/// Draws the page in `area`: how many plugins, each with on or off, what the one under the cursor asks, and what was said last. Gives back where the list is, for the mouse.
+/// Draws the page in `area`. Gives back where the interactive list is, for the mouse.
 pub fn draw(
     frame: &mut Frame,
     area: Rect,
@@ -94,16 +95,37 @@ pub fn draw(
     looks: &Looks,
     fit: fn(&str, usize) -> String,
 ) -> Rect {
+    draw_panes(frame, area, model, looks, fit).0
+}
+
+/// Draws the page in `area` and returns `(left_list, right_pane)` areas for mouse hit testing.
+pub fn draw_panes(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
     let width = usize::from(area.width);
+    model.set_width(width);
     let notice = fit(&model.notice, width.saturating_sub(1))
         .trim_end()
         .to_string();
-    let [head, list, said] = Layout::vertical([
+    let reader = model.reader();
+    let narrow = model.narrow();
+    let left_width = (width / 3).clamp(24, 44);
+    let gap = 1usize;
+    let right_width = width.saturating_sub(left_width + gap);
+    let wide = !reader && !narrow && !model.settings_need_full_width(right_width);
+    let show_tabs = if wide { true } else { model.in_list_view() && !model.asking() };
+    let [head, tabs_area, main, said] = Layout::vertical([
         Constraint::Length(1),
+        Constraint::Length(u16::from(show_tabs)),
         Constraint::Min(1),
         Constraint::Length(u16::from(!notice.is_empty())),
     ])
     .areas(area);
+
     let summary = fit(&model.summary(), width.saturating_sub(1))
         .trim_end()
         .to_string();
@@ -117,51 +139,326 @@ pub fn draw(
         ]),
         head,
     );
-    if let Some(question) = model.question(width.saturating_sub(4), usize::from(list.height)) {
-        let mut rows: Vec<Text> = question
-            .head
-            .iter()
-            .map(|l| {
-                Text::styled(
-                    format!(" {}", fit(l, width.saturating_sub(2))),
-                    looks.accent,
-                )
-            })
-            .collect();
-        rows.extend(
-            question.body.iter().map(|l| {
-                Text::styled(format!("   {}", fit(l, width.saturating_sub(3))), looks.dim)
-            }),
+    if show_tabs {
+        frame.render_widget(
+            Text::styled(
+                format!("   {}", fit(&model.tab_bar_line(), width.saturating_sub(4))),
+                looks.accent,
+            ),
+            tabs_area,
         );
-        rows.push(Text::styled(
-            format!(" {}", fit(&question.foot, width.saturating_sub(2))),
-            looks.accent,
-        ));
-        frame.render_widget(Paragraph::new(rows), list);
-        frame.set_cursor_position((list.x + 1, list.y));
-        frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
-        return list;
     }
-    model.set_width(width);
-    let (lines, at) = model.lines(usize::from(list.height));
+
+    let result = if wide {
+        draw_wide(frame, main, left_width, model, looks, fit)
+    } else if reader {
+        draw_reader(frame, main, model, looks, fit)
+    } else {
+        draw_narrow(frame, main, model, looks, fit)
+    };
+
+    frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
+    result
+}
+
+fn draw_wide(
+    frame: &mut Frame,
+    main: Rect,
+    left_width: usize,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
+    let [left_pane, _gap, right_pane] = Layout::horizontal([
+        Constraint::Length(left_width as u16),
+        Constraint::Length(1),
+        Constraint::Min(1),
+    ])
+    .areas(main);
+    let left_focus = model.in_list_view() && !model.asking();
+    let left_list = draw_left_pane(frame, left_pane, model, looks, fit, left_focus);
+    let rw = usize::from(right_pane.width);
+    if let Some(question) = model.question(rw.saturating_sub(4), usize::from(right_pane.height)) {
+        draw_question(frame, right_pane, &question, looks, fit);
+        return (Rect::default(), right_pane);
+    }
+    if !model.in_list_view() {
+        model.set_pane_width(rw);
+        draw_lines_pane(frame, right_pane, model, looks, fit, true);
+        return (right_pane, right_pane);
+    }
+    let (lines, more_below) = model.detail_lines(rw, usize::from(right_pane.height));
+    draw_detail(frame, right_pane, &lines, more_below, false, looks, fit);
+    (left_list, right_pane)
+}
+
+fn draw_narrow(
+    frame: &mut Frame,
+    main: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
+    let w = usize::from(main.width);
+    if let Some(question) = model.question(w.saturating_sub(4), usize::from(main.height)) {
+        draw_question(frame, main, &question, looks, fit);
+        return (Rect::default(), main);
+    }
+    if !model.in_list_view() {
+        model.set_pane_width(w);
+        draw_lines_pane(frame, main, model, looks, fit, true);
+        return (main, main);
+    }
+    if model.in_narrow_right() {
+        let (lines, more_below) = model.detail_lines(w.saturating_sub(2), usize::from(main.height));
+        let inner = Rect {
+            x: main.x + u16::from(main.width > 2),
+            width: main.width.saturating_sub(1),
+            ..main
+        };
+        draw_detail(frame, inner, &lines, more_below, true, looks, fit);
+        frame.set_cursor_position((inner.x, inner.y));
+        return (Rect::default(), main);
+    }
+    let list_area = draw_left_pane(frame, main, model, looks, fit, true);
+    (list_area, Rect::default())
+}
+
+fn draw_reader(
+    frame: &mut Frame,
+    main: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
+    let w = usize::from(main.width);
+    if let Some(question) = model.question(w.saturating_sub(4), usize::from(main.height)) {
+        draw_question(frame, main, &question, looks, fit);
+        return (Rect::default(), main);
+    }
+    if !model.in_list_view() {
+        model.set_pane_width(w);
+        draw_lines_pane(frame, main, model, looks, fit, true);
+        return (main, Rect::default());
+    }
+    let show_search =
+        model.tab() == Tab::Catalog && (model.searching() || !model.query().is_empty());
+    let [search_area, rest] = Layout::vertical([
+        Constraint::Length(u16::from(show_search)),
+        Constraint::Min(1),
+    ])
+    .areas(main);
+    if show_search {
+        draw_search_line(frame, search_area, model, looks, fit, model.searching());
+    }
+    let list_count = model.left_count();
+    let rest_h = usize::from(rest.height);
+    let list_h = list_count.min(rest_h.saturating_sub(6).max(1)).min(rest_h);
+    let [list_area, gap_area, detail_area] = Layout::vertical([
+        Constraint::Length(list_h as u16),
+        Constraint::Length(u16::from(rest_h > list_h + 1)),
+        Constraint::Min(0),
+    ])
+    .areas(rest);
+    let _ = gap_area;
+    let (lines, at) = model.left_lines(usize::from(list_area.height));
+    render_lines(
+        frame,
+        list_area,
+        &lines,
+        at,
+        looks,
+        fit,
+        !model.searching(),
+    );
+    if detail_area.height > 0 {
+        let (dlines, _) = model.detail_lines(w.saturating_sub(2), usize::from(detail_area.height));
+        let inner = Rect {
+            x: detail_area.x + u16::from(detail_area.width > 2),
+            width: detail_area.width.saturating_sub(2),
+            ..detail_area
+        };
+        draw_detail(frame, inner, &dlines, false, false, looks, fit);
+    }
+    (list_area, Rect::default())
+}
+
+fn draw_left_pane(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    set_cursor: bool,
+) -> Rect {
+    let show_search =
+        model.tab() == Tab::Catalog && (model.searching() || !model.query().is_empty());
+    let [search_area, list_area] = Layout::vertical([
+        Constraint::Length(u16::from(show_search)),
+        Constraint::Min(1),
+    ])
+    .areas(area);
+    if show_search {
+        draw_search_line(
+            frame,
+            search_area,
+            model,
+            looks,
+            fit,
+            set_cursor && model.searching(),
+        );
+    }
+    let (lines, at) = model.left_lines(usize::from(list_area.height));
+    render_lines(
+        frame,
+        list_area,
+        &lines,
+        at,
+        looks,
+        fit,
+        set_cursor && !model.searching(),
+    );
+    list_area
+}
+
+fn draw_search_line(
+    frame: &mut Frame,
+    area: Rect,
+    model: &Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    focus_cursor: bool,
+) {
+    let w = usize::from(area.width);
+    let prefix = " /";
+    let room = w.saturating_sub(prefix.len() + 1);
+    let shown = tail_fit(&clean(&fit(model.query(), model.query().len())), room);
+    let style = if model.searching() {
+        looks.accent
+    } else {
+        looks.dim
+    };
+    frame.render_widget(Text::styled(format!("{prefix}{shown}"), style), area);
+    if focus_cursor && area.height > 0 {
+        let cx = (prefix.len() + cols(&shown)).min(w.saturating_sub(1)) as u16;
+        frame.set_cursor_position((area.x + cx, area.y));
+    }
+}
+
+fn draw_question(
+    frame: &mut Frame,
+    area: Rect,
+    question: &chilpa_chiltuipa_plugins::Question,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) {
+    let w = usize::from(area.width);
+    let mut rows: Vec<Text> = question
+        .head
+        .iter()
+        .map(|l| Text::styled(format!(" {}", fit(l, w.saturating_sub(2))), looks.accent))
+        .collect();
+    rows.extend(
+        question
+            .body
+            .iter()
+            .map(|l| Text::styled(format!("   {}", fit(l, w.saturating_sub(3))), looks.dim)),
+    );
+    rows.push(Text::styled(
+        format!(" {}", fit(&question.foot, w.saturating_sub(2))),
+        looks.accent,
+    ));
+    frame.render_widget(Paragraph::new(rows), area);
+    if area.height > 0 && area.width > 1 {
+        frame.set_cursor_position((area.x + 1, area.y));
+    }
+}
+
+fn draw_lines_pane(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    set_cursor: bool,
+) {
+    let (lines, at) = model.lines(usize::from(area.height));
+    render_lines(frame, area, &lines, at, looks, fit, set_cursor);
+}
+
+fn render_lines(
+    frame: &mut Frame,
+    area: Rect,
+    lines: &[Line],
+    at: Option<usize>,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    set_cursor: bool,
+) {
+    let width = usize::from(area.width);
     let mut rows: Vec<Text> = Vec::with_capacity(lines.len());
     let mut cursor_pos: Option<(u16, u16)> = None;
     for (idx, line) in lines.iter().enumerate() {
         let row_y = rows.len();
         let is_at = at == Some(idx);
         let cursor_x = push_line(&mut rows, line, width, looks, fit);
-        if is_at && row_y < usize::from(list.height) {
+        if is_at && row_y < usize::from(area.height) {
             let x = (cursor_x.min(width.saturating_sub(1))) as u16;
-            cursor_pos = Some((list.x + x, list.y + row_y as u16));
+            cursor_pos = Some((area.x + x, area.y + row_y as u16));
         }
     }
-    rows.truncate(usize::from(list.height));
-    frame.render_widget(Paragraph::new(rows), list);
-    if let Some((cx, cy)) = cursor_pos {
-        frame.set_cursor_position((cx, cy));
+    rows.truncate(usize::from(area.height));
+    frame.render_widget(Paragraph::new(rows), area);
+    if set_cursor {
+        if let Some((cx, cy)) = cursor_pos {
+            frame.set_cursor_position((cx, cy));
+        }
     }
-    frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
-    list
+}
+
+fn draw_detail(
+    frame: &mut Frame,
+    area: Rect,
+    lines: &[DetailLine],
+    more_below: bool,
+    narrow: bool,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) {
+    let w = usize::from(area.width);
+    if w == 0 || area.height == 0 {
+        return;
+    }
+    let mut rows: Vec<Text> = lines
+        .iter()
+        .map(|line| match line {
+            DetailLine::Title(t) => Text::styled(
+                fit(t, w).trim_end().to_string(),
+                looks.accent.add_modifier(Modifier::BOLD),
+            ),
+            DetailLine::Heading(t) => {
+                Text::styled(fit(t, w).trim_end().to_string(), looks.accent)
+            }
+            DetailLine::Text(t) => Text::raw(fit(t, w).trim_end().to_string()),
+            DetailLine::Dim(t) => Text::styled(fit(t, w).trim_end().to_string(), looks.dim),
+            DetailLine::Blank => Text::raw(String::new()),
+        })
+        .collect();
+    if more_below && area.height >= 2 {
+        let hint = if narrow {
+            chilpa_i18n::t("More below: Down scrolls.")
+        } else {
+            chilpa_i18n::t("More below: PageDown scrolls.")
+        };
+        if rows.len() >= usize::from(area.height) {
+            rows.truncate(usize::from(area.height) - 1);
+        }
+        rows.push(Text::styled(
+            fit(&hint, w).trim_end().to_string(),
+            looks.dim,
+        ));
+    }
+    frame.render_widget(Paragraph::new(rows), area);
 }
 
 fn push_line<'a>(
@@ -195,8 +492,9 @@ fn push_line<'a>(
             } else {
                 Style::new()
             };
-            let marks = fit(marks, 24).trim_end().to_string();
-            let room = width.saturating_sub(3 + marks.chars().count() + 4);
+            let marks_cap = (width / 2).saturating_sub(4).clamp(6, 16);
+            let marks = fit(marks, marks_cap).trim_end().to_string();
+            let room = width.saturating_sub(2 + marks.width() + 4);
             rows.push(Text::from(vec![
                 Span::styled(if *selected { "> " } else { "  " }, style),
                 Span::styled(fit(text, room), style),
@@ -643,5 +941,203 @@ mod tests {
             let (lines, _) = model.lines(usize::from(height) - 1);
             assert_eq!(lines.iter().filter(|l| matches!(l, Line::Form(FormLine::Url(_)))).count(), 4);
         }
+    }
+
+    fn rich_model() -> Model {
+        let perms: Vec<String> = (1..=18)
+            .map(|n| format!("\"read remote catalog entry number {n} from example.org\""))
+            .collect();
+        let doc = format!(
+            r#"{{
+                "installed": [
+                    {{"id":"a.one","name":"Alpha","version":"1.2.3","author":"Alice","description":"First installed plugin for testing","enabled":true,"settings":true,"permissions":[{}]}},
+                    {{"id":"b.two","name":"Beta","version":"2.0.0","author":"Bob","description":"Second installed plugin","enabled":false,"permissions":["local files"]}}
+                ],
+                "native_catalog": [
+                    {{"id":"c.cat","name":"GammaRadio","version":"0.9.1","author":"Carol","description":"Catalog radio plugin","repository_id":"native","digest":{{"algorithm":"sha256","value":"deadbeef12345678"}}}},
+                    {{"id":"d.pod","name":"DeltaPods","version":"0.4.0","author":"Dan","description":"Podcast catalog plugin","repository_id":"native","third_party":true,"third_party_by":"Dan"}}
+                ],
+                "web_sign_in": false
+            }}"#,
+            perms.join(",")
+        );
+        let mut model = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        model.set_arm(std::time::Duration::ZERO);
+        let updates = chilpa_chiltuipa_plugins::read_updates(
+            r#"{"items":[{"id":"a.one","repository":"native","name":"Alpha","version":"1.3.0","adapter":"native","phase":"review","message":"Adds network access"}]}"#,
+        )
+        .unwrap();
+        model.update_notifications(updates);
+        model
+    }
+
+    fn render_at(model: &mut Model, width: u16, height: u16) -> (Vec<String>, (u16, u16), (Rect, Rect)) {
+        let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
+        let looks = Looks {
+            accent: Style::new(),
+            dim: Style::new(),
+            chosen: Style::new(),
+        };
+        let mut panes = (Rect::default(), Rect::default());
+        term.draw(|frame| {
+            panes = draw_panes(frame, frame.area(), model, &looks, fit);
+        })
+        .unwrap();
+        let screen = screen_of(&term, usize::from(width));
+        let cursor = term.get_cursor_position().map_or((0, 0), |p| (p.x, p.y));
+        (screen, cursor, panes)
+    }
+
+    fn left_slice(row: &str, w: u16) -> String {
+        row.chars().take(usize::from(w)).collect()
+    }
+
+    fn right_slice(row: &str, x: u16) -> String {
+        row.chars().skip(usize::from(x)).collect()
+    }
+
+    #[test]
+    fn two_panes_at_160x45_and_100x30_across_all_three_tabs() {
+        for (w, h, want_left_w) in [(160u16, 45u16, 44u16), (100, 30, 33)] {
+            let mut m = rich_model();
+            let (screen, _, (left, right)) = render_at(&mut m, w, h);
+            assert_eq!(left.width, want_left_w, "{w}x{h}");
+            assert_eq!(right.x, left.right() + 1, "1-col gap expected at {w}x{h}");
+            let joined = screen.join("\n");
+            // Left has one row per plugin (no description/permissions inside left), right has details.
+            let row_a = screen.iter().position(|r| left_slice(r, left.width).contains("Alpha")).unwrap();
+            let row_b = screen.iter().position(|r| left_slice(r, left.width).contains("Beta")).unwrap();
+            assert_eq!(row_b, row_a + 1, "left must be one row per plugin:\n{joined}");
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("Author: Alice")));
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("Version: 1.2.3")));
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("First installed plugin")));
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("It asks to be allowed to:")));
+
+            // Moving down follows selection on the right without moving left rows.
+            m.input(Input::Down);
+            let (after, _, _) = render_at(&mut m, w, h);
+            assert_eq!(after.iter().position(|r| left_slice(r, left.width).contains("Alpha")), Some(row_a));
+            assert_eq!(after.iter().position(|r| left_slice(r, left.width).contains("Beta")), Some(row_b));
+            assert!(after.iter().any(|r| right_slice(r, right.x).contains("Author: Bob")));
+
+            // Catalog tab + search stays on the left.
+            m.input(Input::Tab);
+            m.input(Input::Search);
+            for c in "Delta".chars() {
+                m.input(Input::Char(c));
+            }
+            let (cat, _, _) = render_at(&mut m, w, h);
+            assert!(cat.iter().any(|r| left_slice(r, left.width).contains("/Delta")), "{cat:?}");
+            assert!(cat.iter().any(|r| right_slice(r, right.x).contains("Podcast catalog plugin")), "{cat:?}");
+            assert!(cat.iter().any(|r| right_slice(r, right.x).contains("chilpa-web-sign-in")), "{cat:?}");
+
+            // Updates tab.
+            m.input(Input::Esc);
+            m.input(Input::Tab);
+            let (upd, _, _) = render_at(&mut m, w, h);
+            assert!(upd.iter().any(|r| left_slice(r, left.width).contains("Alpha")), "{upd:?}");
+            assert!(upd.iter().any(|r| right_slice(r, right.x).contains("Permission review required")), "{upd:?}");
+            assert!(upd.iter().any(|r| right_slice(r, right.x).contains("Adds network access")), "{upd:?}");
+        }
+    }
+
+    #[test]
+    fn narrow_70x24_and_40x15_open_right_and_go_back_with_esc() {
+        for (w, h) in [(70u16, 24u16), (40, 15)] {
+            let mut m = rich_model();
+            let (left_screen, _, (left, right)) = render_at(&mut m, w, h);
+            assert_eq!(left.width, w);
+            assert_eq!(right.width, 0);
+            let joined_left = left_screen.join("\n");
+            assert!(joined_left.contains("Alpha") && joined_left.contains("Beta"), "{joined_left}");
+            assert!(!joined_left.contains("First installed plugin"), "{joined_left}");
+
+            m.input(Input::Enter);
+            let (right_screen, _, (left2, right2)) = render_at(&mut m, w, h);
+            assert_eq!(left2.width, 0);
+            assert_eq!(right2.width, w);
+            let joined_right = right_screen.join("\n");
+            assert!(joined_right.contains("Author: Alice"), "{joined_right}");
+            assert!(joined_right.contains("Version: 1.2.3"), "{joined_right}");
+
+            m.input(Input::Esc);
+            let (back_screen, _, _) = render_at(&mut m, w, h);
+            assert!(back_screen.join("\n").contains("Beta"), "{back_screen:?}");
+        }
+    }
+
+    #[test]
+    fn permission_rule_counts_right_side_rows_before_yes_is_accepted() {
+        let mut m = rich_model();
+        m.input(Input::Down); // Beta (off)
+        assert_eq!(m.input(Input::Toggle), chilpa_chiltuipa_plugins::Request::Review("b.two".into()));
+        let mut snap = chilpa_chiltuipa_plugins::read(
+            r#"{"installed":[{"id":"a.one","name":"Alpha","version":"1.0","enabled":true},{"id":"b.two","name":"Beta","version":"2.0","enabled":false}]}"#,
+        )
+        .unwrap();
+        let many_perms: Vec<String> = (0..22)
+            .map(|i| format!("connect to remote audio service host-{i}.example.org"))
+            .collect();
+        snap.approval = Some(chilpa_chiltuipa_plugins::read::Approval {
+            id: "b.two".into(),
+            name: "Beta".into(),
+            version: "2.0".into(),
+            permissions: many_perms,
+            revision: "rev-long".into(),
+            complete: true,
+            update: false,
+            local_update: false,
+            path: String::new(),
+            repository: String::new(),
+        });
+        m.update(snap);
+        let (screen, _, (_, right)) = render_at(&mut m, 100, 18);
+        assert!(screen.iter().any(|r| right_slice(r, right.x).contains("More below: Down scrolls.")), "{screen:?}");
+        assert_eq!(m.input(Input::Yes), chilpa_chiltuipa_plugins::Request::Nothing);
+        m.input(Input::End);
+        let (end_screen, _, _) = render_at(&mut m, 100, 18);
+        assert!(end_screen.iter().any(|r| right_slice(r, right.x).contains("Allow this and turn it on?")), "{end_screen:?}");
+        assert!(matches!(m.input(Input::Yes), chilpa_chiltuipa_plugins::Request::Enable { .. }));
+    }
+
+    #[test]
+    fn ssh_sign_in_gets_full_width_when_right_pane_is_too_narrow_and_stays_right_when_wide_enough() {
+        let short_url = "https://auth.example.test/go?c=ABCD";
+        let long_url = format!("https://auth.example.invalid/authorize?state={}", "0123456789".repeat(12));
+        for (url, w, expect_full) in [(short_url, 160u16, false), (long_url.as_str(), 100u16, true)] {
+            let doc = format!(
+                r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+                    "form":{{"revision":1,"form":{{"fields":[{{"key":"code","label":"Code","control":{{"type":"copy"}}}}]}},"values":{{"code":"ABCD-1234"}},"links":[{{"label":"Sign in","url":"{url}"}}]}}}}"#
+            );
+            let snap = chilpa_chiltuipa_plugins::read(&doc).unwrap();
+            let mut model = Model::new(snap.clone());
+            model.set_ssh(true);
+            model.input(Input::Settings);
+            model.update(snap);
+            let (screen, _, (left, _)) = render_at(&mut model, w, 24);
+            let joined = screen.join("\n");
+            if expect_full {
+                assert_eq!(left.x, 0);
+                assert_eq!(left.width, w);
+                assert!(screen.iter().any(|r| r.starts_with("https://")), "{joined}");
+            } else {
+                assert!(left.width < w);
+                assert!(joined.contains(url), "{joined}");
+            }
+        }
+    }
+
+    #[test]
+    fn screen_reader_mode_draws_one_column_with_cursor_on_selected_row() {
+        let mut m = rich_model();
+        m.set_reader(true);
+        let (screen, cursor, (left, right)) = render_at(&mut m, 100, 30);
+        assert_eq!(right.width, 0);
+        assert_eq!(left.width, 100);
+        assert!(cursor.0 < 4, "cursor must sit at row start for screen reader: {cursor:?}");
+        assert!(screen[usize::from(cursor.1)].contains("Alpha"), "{screen:?}");
+        // Detail appears in fixed order below the list.
+        let detail_y = screen.iter().position(|r| r.contains("Author: Alice")).unwrap();
+        assert!(detail_y > usize::from(cursor.1), "{screen:?}");
     }
 }

@@ -4,7 +4,17 @@
 use crate::form::{destructive_message, FormLine};
 use crate::{with_package_name, Line, Model, Question, Step, Tab};
 use std::time::Instant;
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+/// One rendered line of the right detail pane.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DetailLine {
+    Title(String),
+    Heading(String),
+    Text(String),
+    Dim(String),
+    Blank,
+}
 
 impl Model {
     /// The first line of the page: how many plugins and how many are on, plus catalog/update counts.
@@ -65,6 +75,16 @@ impl Model {
             Step::Repositories { .. } => chilpa_i18n::t("↑↓ move · a add · r refresh · u remove · Esc back"),
             Step::Settings => chilpa_i18n::t("↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"),
             Step::List if self.searching => chilpa_i18n::t("type to search · Enter keep · Esc clear"),
+            Step::List if self.in_narrow_right() => match self.tab {
+                Tab::Installed => chilpa_i18n::t("↑↓ scroll · e turn on or off · s settings · u remove · Esc back"),
+                Tab::Catalog => chilpa_i18n::t("↑↓ scroll · i install · / search · Esc back"),
+                Tab::Updates => chilpa_i18n::t("↑↓ scroll · U install updates · c check · Space automatic · Esc back"),
+            },
+            Step::List if self.narrow() => match self.tab {
+                Tab::Installed => chilpa_i18n::t("↑↓ move · Tab Catalog/Updates · Enter details · e turn on or off · s settings · u remove · z ZIP · R repos · Esc close"),
+                Tab::Catalog => chilpa_i18n::t("↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"),
+                Tab::Updates => chilpa_i18n::t("↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"),
+            },
             Step::List => match self.tab {
                 Tab::Installed => chilpa_i18n::t("↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close"),
                 Tab::Catalog => chilpa_i18n::t("↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"),
@@ -248,16 +268,322 @@ impl Model {
         self.room = height;
         let (all, at) = self.all_lines();
         let (all, at) = self.one_row_each(all, at);
-        let start = at.map_or(0, |a| {
-            // The address under a link stays whole in the window where it has room.
-            let url = all[a + 1..].iter().take_while(|l| matches!(l, Line::Form(FormLine::Url(_)))).count();
-            a.saturating_sub(height.saturating_sub(1))
-                .max(a.saturating_sub(height / 2))
-                .max((a + 1 + url).saturating_sub(height).min(a))
-                .min(all.len().saturating_sub(height))
-        });
-        let end = (start + height).min(all.len());
-        (all[start..end].to_vec(), at.map(|a| a - start))
+        window_lines(all, at, height)
+    }
+
+    /// Only the left plugin list rows (one row per plugin) windowed to `height`.
+    pub fn left_lines(&mut self, height: usize) -> (Vec<Line>, Option<usize>) {
+        self.room = height;
+        let mut all = Vec::new();
+        let mut at = None;
+        match self.tab {
+            Tab::Installed => self.push_installed_lines(&mut all, &mut at),
+            Tab::Catalog => self.push_catalog_lines(&mut all, &mut at),
+            Tab::Updates => self.push_updates_lines(&mut all, &mut at),
+        }
+        window_lines(all, at, height)
+    }
+
+    /// Total lines in the left list (at least 1 for the empty note).
+    pub fn left_count(&self) -> usize {
+        let count = match self.tab {
+            Tab::Installed => self.snapshot.items.len(),
+            Tab::Catalog => self.filtered_catalog().len(),
+            Tab::Updates => self.update_rows().len(),
+        };
+        count.max(1)
+    }
+
+    /// Lines corresponding to the currently clickable list area for mouse hit testing.
+    pub fn interactive_lines(&mut self, height: usize) -> (Vec<Line>, Option<usize>) {
+        if self.in_narrow_right() || self.asking() {
+            return (Vec::new(), None);
+        }
+        if self.in_list_view() {
+            return self.left_lines(height);
+        }
+        self.lines(height)
+    }
+
+    /// Whether `Step::Settings` has a sign-in address or copy code wider than `right_width`.
+    pub fn settings_need_full_width(&self, right_width: usize) -> bool {
+        if !matches!(self.step, Step::Settings) {
+            return false;
+        }
+        let Some(form_state) = &self.form else {
+            return false;
+        };
+        let item = self.snapshot.items.iter().find(|i| i.id == form_state.id);
+        let (flines, _) = form_state.lines(item, !self.snapshot.error.is_empty(), self.ssh);
+        let copy_w = chilpa_i18n::t("copy").width();
+        flines.iter().any(|line| match line {
+            FormLine::Url(url) => url.width() > right_width,
+            FormLine::Copy { label, value, .. } if !value.is_empty() => {
+                4 + label.width() + 2 + value.width() + 4 + copy_w > right_width
+            }
+            _ => false,
+        })
+    }
+
+    /// The right detail pane lines for `width` columns and `height` rows, and whether more lines lie below.
+    pub fn detail_lines(&mut self, width: usize, height: usize) -> (Vec<DetailLine>, bool) {
+        let all = self.all_detail_lines(width);
+        let height = height.max(1);
+        let max_offset = all.len().saturating_sub(height);
+        if self.detail_offset > max_offset {
+            self.detail_offset = max_offset;
+        }
+        let more_below = self.detail_offset < max_offset && height >= 2;
+        let visible = if more_below { height - 1 } else { height };
+        self.detail_room = visible;
+        let start = self.detail_offset;
+        let end = (start + visible).min(all.len());
+        (all[start..end].to_vec(), more_below)
+    }
+
+    fn all_detail_lines(&self, width: usize) -> Vec<DetailLine> {
+        let w = width.max(8);
+        let mut out = Vec::new();
+        let push_wrapped = |out: &mut Vec<DetailLine>, text: &str, dim: bool| {
+            for line in wrap_words(text, w) {
+                out.push(if dim {
+                    DetailLine::Dim(line)
+                } else {
+                    DetailLine::Text(line)
+                });
+            }
+        };
+        let push_perms = |out: &mut Vec<DetailLine>, perms: &[String]| {
+            out.push(DetailLine::Blank);
+            out.push(DetailLine::Heading(chilpa_i18n::t(
+                "It asks to be allowed to:",
+            )));
+            if perms.is_empty() {
+                out.push(DetailLine::Dim(chilpa_i18n::t("nothing")));
+            } else {
+                for perm in perms {
+                    for line in wrap_words(&format!("- {perm}"), w) {
+                        out.push(DetailLine::Text(line));
+                    }
+                }
+            }
+        };
+
+        match self.tab {
+            Tab::Installed => {
+                if let Some(item) = self.current() {
+                    for line in wrap_words(&item.name, w) {
+                        out.push(DetailLine::Title(line));
+                    }
+                    if !item.author.is_empty() {
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t_args("Author: {}", &[&item.author]),
+                            true,
+                        );
+                    }
+                    if !item.version.is_empty() {
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t_args("Version: {}", &[&item.version]),
+                            true,
+                        );
+                    }
+                    if !item.description.is_empty() {
+                        out.push(DetailLine::Blank);
+                        push_wrapped(&mut out, &item.description, false);
+                    }
+                    out.push(DetailLine::Blank);
+                    if !item.unavailable.is_empty() {
+                        out.push(DetailLine::Heading(chilpa_i18n::t("unavailable")));
+                        push_wrapped(&mut out, &with_package_name(&item.unavailable), false);
+                    } else if item.enabled {
+                        out.push(DetailLine::Text(chilpa_i18n::t("on")));
+                    } else {
+                        out.push(DetailLine::Dim(chilpa_i18n::t("off")));
+                    }
+                    if item.third_party {
+                        let tag = if item.third_party_by.is_empty() {
+                            chilpa_i18n::t("Third-party")
+                        } else {
+                            chilpa_i18n::t_args("Third-party by {}", &[&item.third_party_by])
+                        };
+                        push_wrapped(&mut out, &tag, true);
+                    }
+                    if !item.problem.is_empty() {
+                        for line in wrap_words(&with_package_name(&item.problem), w) {
+                            out.push(DetailLine::Heading(line));
+                        }
+                    }
+                    push_perms(&mut out, &item.permissions);
+                    if item.enabled
+                        && (item.settings
+                            || item.has_origin
+                            || item.integration_available
+                            || item.folder_write
+                            || item.downloads
+                            || item.limited_network)
+                    {
+                        out.push(DetailLine::Blank);
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t("Open the selected plugin's settings"),
+                            true,
+                        );
+                    }
+                } else {
+                    push_wrapped(&mut out, &chilpa_i18n::t("No plugin is installed."), true);
+                }
+            }
+            Tab::Catalog => {
+                if let Some(entry) = self.current_catalog() {
+                    for line in wrap_words(&entry.name, w) {
+                        out.push(DetailLine::Title(line));
+                    }
+                    if !entry.author.is_empty() {
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t_args("Author: {}", &[&entry.author]),
+                            true,
+                        );
+                    }
+                    if !entry.version.is_empty() {
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t_args("Version: {}", &[&entry.version]),
+                            true,
+                        );
+                    }
+                    if !entry.description.is_empty() {
+                        out.push(DetailLine::Blank);
+                        push_wrapped(&mut out, &entry.description, false);
+                    }
+                    out.push(DetailLine::Blank);
+                    if !entry.unavailable.is_empty() {
+                        for line in wrap_words(&with_package_name(&entry.unavailable), w) {
+                            out.push(DetailLine::Heading(line));
+                        }
+                    } else if !entry.problem.is_empty() {
+                        for line in wrap_words(&with_package_name(&entry.problem), w) {
+                            out.push(DetailLine::Heading(line));
+                        }
+                    } else {
+                        push_wrapped(&mut out, &chilpa_i18n::t("Runs on this system."), false);
+                    }
+                    if entry.update {
+                        push_wrapped(&mut out, &chilpa_i18n::t("update"), true);
+                    }
+                    if entry.compatible {
+                        push_wrapped(&mut out, &chilpa_i18n::t("compatible"), true);
+                    }
+                    if entry.third_party {
+                        let by = if entry.third_party_by.is_empty() {
+                            chilpa_i18n::t("Third-party plugin by an independent author.")
+                        } else {
+                            chilpa_i18n::t_args("Third-party plugin by {}.", &[&entry.third_party_by])
+                        };
+                        push_wrapped(&mut out, &by, true);
+                    }
+                    if !entry.digest_val.is_empty() {
+                        let short: String = entry.digest_val.chars().take(12).collect();
+                        push_wrapped(&mut out, &format!("{}: {short}…", entry.digest_alg), true);
+                    }
+                    if let Some(inst) = self.snapshot.items.iter().find(|i| i.id == entry.id) {
+                        push_perms(&mut out, &inst.permissions);
+                    }
+                } else {
+                    let msg = if self.query.is_empty() {
+                        chilpa_i18n::t("No plugins in catalog.")
+                    } else {
+                        chilpa_i18n::t("No matching plugins")
+                    };
+                    push_wrapped(&mut out, &msg, true);
+                }
+            }
+            Tab::Updates => {
+                if let Some(row) = self
+                    .updates_cursor
+                    .and_then(|at| self.update_rows().into_iter().nth(at))
+                {
+                    for line in wrap_words(&row.name, w) {
+                        out.push(DetailLine::Title(line));
+                    }
+                    if !row.author.is_empty() {
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t_args("Author: {}", &[&row.author]),
+                            true,
+                        );
+                    }
+                    if !row.version.is_empty() {
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t_args("Version: {}", &[&row.version]),
+                            true,
+                        );
+                    }
+                    if !row.description.is_empty() {
+                        out.push(DetailLine::Blank);
+                        push_wrapped(&mut out, &row.description, false);
+                    }
+                    out.push(DetailLine::Blank);
+                    let phase = update_phase_text(&row.phase);
+                    if matches!(row.phase.as_str(), "review" | "failed") {
+                        for line in wrap_words(&phase, w) {
+                            out.push(DetailLine::Heading(line));
+                        }
+                    } else {
+                        push_wrapped(&mut out, &phase, false);
+                    }
+                    if row.third_party {
+                        push_wrapped(
+                            &mut out,
+                            &chilpa_i18n::t("Third-party plugin, not part of Chilpa."),
+                            true,
+                        );
+                    }
+                    if let Some(inst) = self.snapshot.items.iter().find(|i| i.id == row.id) {
+                        push_perms(&mut out, &inst.permissions);
+                    }
+                    if !row.message.is_empty() {
+                        out.push(DetailLine::Blank);
+                        push_wrapped(&mut out, &row.message, false);
+                    }
+                } else {
+                    push_wrapped(
+                        &mut out,
+                        &chilpa_i18n::t("No plugin updates available."),
+                        true,
+                    );
+                }
+            }
+        }
+
+        if self.waiting() && !self.notice.is_empty() {
+            out.push(DetailLine::Blank);
+            for line in wrap_words(&self.notice, w) {
+                out.push(DetailLine::Heading(line));
+            }
+        }
+        let warns = self.system_warnings();
+        if !warns.is_empty() {
+            out.push(DetailLine::Blank);
+            for warn in warns {
+                push_wrapped(&mut out, &warn, true);
+            }
+        }
+        out.push(DetailLine::Blank);
+        let keys = if self.reader() {
+            self.keys_hint()
+                .replace("↑↓", &chilpa_i18n::t("Up or Down"))
+                .replace('↑', &chilpa_i18n::t("Up"))
+                .replace('↓', &chilpa_i18n::t("Down"))
+                .replace(" · ", ", ")
+        } else {
+            self.keys_hint()
+        };
+        push_wrapped(&mut out, &keys, true);
+        out
     }
 
     /// Every line of the page as it stands, before the window and the wrapping.
@@ -339,7 +665,11 @@ impl Model {
                 }
             }
             Step::List | Step::Reviewing(..) | Step::Installing(..) => {
-                all.push(Line::Heading(self.tab_bar_line()));
+                let mut tab_line = self.tab_bar_line();
+                if self.searching || (self.tab == Tab::Catalog && !self.query.is_empty()) {
+                    tab_line = format!("{tab_line}   /{}", self.query);
+                }
+                all.push(Line::Heading(tab_line));
                 match self.tab {
                     Tab::Installed => self.push_installed_lines(&mut all, &mut at),
                     Tab::Catalog => self.push_catalog_lines(&mut all, &mut at),
@@ -353,11 +683,11 @@ impl Model {
 
     /// Notes and status lines cut into the rows they take at the drawn width, so that the window, the cursor and the mouse count rows.
     fn one_row_each(&self, all: Vec<Line>, at: Option<usize>) -> (Vec<Line>, Option<usize>) {
-        if self.width == 0 {
+        if self.pane_width == 0 {
             return (all, at);
         }
-        let note = self.width.saturating_sub(6).max(8);
-        let status = self.width.saturating_sub(4).max(8);
+        let note = self.pane_width.saturating_sub(6).max(8);
+        let status = self.pane_width.saturating_sub(4).max(8);
         let mut out = Vec::with_capacity(all.len());
         let mut new_at = None;
         for (n, line) in all.into_iter().enumerate() {
@@ -372,7 +702,9 @@ impl Model {
                         .map(|t| Line::Form(FormLine::Note(t))),
                 ),
                 Line::Form(FormLine::Url(url)) => out.extend(
-                    wrap(&url, self.width).into_iter().map(|t| Line::Form(FormLine::Url(t))),
+                    wrap(&url, self.pane_width)
+                        .into_iter()
+                        .map(|t| Line::Form(FormLine::Url(t))),
                 ),
                 Line::Form(FormLine::Status { label, text }) => {
                     let all = if text.is_empty() {
@@ -393,7 +725,8 @@ impl Model {
         (out, new_at)
     }
 
-    fn tab_bar_line(&self) -> String {
+    /// The tab bar `[Installed]  Catalog  Updates`.
+    pub fn tab_bar_line(&self) -> String {
         let mark = |active: bool, label: String| {
             if active {
                 format!("[{label}]")
@@ -404,11 +737,7 @@ impl Model {
         let inst = mark(self.tab == Tab::Installed, chilpa_i18n::t("Installed"));
         let cat = mark(self.tab == Tab::Catalog, chilpa_i18n::t("Catalog"));
         let upd = mark(self.tab == Tab::Updates, chilpa_i18n::t("Updates"));
-        if self.searching || (self.tab == Tab::Catalog && !self.query.is_empty()) {
-            format!("{inst}  {cat}  {upd}   /{}", self.query)
-        } else {
-            format!("{inst}  {cat}  {upd}")
-        }
+        format!("{inst}  {cat}  {upd}")
     }
 
     fn push_installed_lines(&self, all: &mut Vec<Line>, at: &mut Option<usize>) {
@@ -427,49 +756,15 @@ impl Model {
             } else {
                 chilpa_i18n::t("off")
             };
-            let mut row = format!("{} {}", item.name, item.version);
-            if item.third_party {
-                let tag = if item.third_party_by.is_empty() {
-                    chilpa_i18n::t("Third-party")
-                } else {
-                    chilpa_i18n::t_args("Third-party by {}", &[&item.third_party_by])
-                };
-                row = format!("{row} · {tag}");
-            }
-            if !item.problem.is_empty() {
-                row = format!("{row} · {}", with_package_name(&item.problem));
-            }
             all.push(Line::Row {
                 selected,
-                text: row,
+                text: item.name.clone(),
                 marks,
             });
-            if selected {
-                if !item.author.is_empty() {
-                    all.push(Line::Note(chilpa_i18n::t_args(
-                        "Author: {}",
-                        &[&item.author],
-                    )));
-                }
-                if !item.description.is_empty() {
-                    all.push(Line::Note(item.description.clone()));
-                }
-                if !item.unavailable.is_empty() {
-                    all.push(Line::Note(with_package_name(&item.unavailable)));
-                }
-                all.push(Line::Heading(chilpa_i18n::t("It asks to be allowed to:")));
-                if item.permissions.is_empty() {
-                    all.push(Line::Note(chilpa_i18n::t("nothing")));
-                }
-                all.extend(item.permissions.iter().map(|p| Line::Note(p.clone())));
-            }
         }
     }
 
     fn push_catalog_lines(&self, all: &mut Vec<Line>, at: &mut Option<usize>) {
-        for warn in self.system_warnings() {
-            all.push(Line::Note(warn));
-        }
         let entries = self.filtered_catalog();
         if entries.is_empty() {
             all.push(Line::Note(if self.query.is_empty() {
@@ -495,39 +790,11 @@ impl Model {
             } else {
                 chilpa_i18n::t("runs here")
             };
-            let author = if entry.author.is_empty() {
-                String::new()
-            } else {
-                format!(" · {}", entry.author)
-            };
-            let row = format!("{} {}{author}", entry.name, entry.version);
             all.push(Line::Row {
                 selected,
-                text: row,
+                text: entry.name.clone(),
                 marks,
             });
-            if selected {
-                if !entry.description.is_empty() {
-                    all.push(Line::Note(entry.description.clone()));
-                }
-                if !entry.unavailable.is_empty() {
-                    all.push(Line::Note(with_package_name(&entry.unavailable)));
-                } else if !entry.problem.is_empty() {
-                    all.push(Line::Note(with_package_name(&entry.problem)));
-                }
-                if entry.third_party {
-                    let by = if entry.third_party_by.is_empty() {
-                        chilpa_i18n::t("Third-party plugin by an independent author.")
-                    } else {
-                        chilpa_i18n::t_args("Third-party plugin by {}.", &[&entry.third_party_by])
-                    };
-                    all.push(Line::Note(by));
-                }
-                if !entry.digest_val.is_empty() {
-                    let short: String = entry.digest_val.chars().take(12).collect();
-                    all.push(Line::Note(format!("{}: {short}…", entry.digest_alg)));
-                }
-            }
         }
     }
 
@@ -542,28 +809,83 @@ impl Model {
             if selected {
                 *at = Some(all.len());
             }
-            let phase = match row.phase.as_str() {
-                "updated" => chilpa_i18n::t("Updated"),
-                "deferred" => chilpa_i18n::t("Waiting for playback to stop"),
-                "review" => chilpa_i18n::t("Permission review required"),
-                "failed" => chilpa_i18n::t("Update failed; the previous version is kept"),
-                _ => chilpa_i18n::t("Update available"),
+            let marks = if row.phase == "updated" {
+                chilpa_i18n::t("Updated")
+            } else {
+                chilpa_i18n::t("update")
             };
             all.push(Line::Row {
                 selected,
-                text: format!("{} · {}", row.name, row.version),
-                marks: phase,
+                text: row.name.clone(),
+                marks,
             });
-            if selected {
-                if !row.description.is_empty() {
-                    all.push(Line::Note(row.description.clone()));
+        }
+    }
+}
+
+fn update_phase_text(phase: &str) -> String {
+    match phase {
+        "updated" => chilpa_i18n::t("Updated"),
+        "deferred" => chilpa_i18n::t("Waiting for playback to stop"),
+        "review" => chilpa_i18n::t("Permission review required"),
+        "failed" => chilpa_i18n::t("Update failed; the previous version is kept"),
+        _ => chilpa_i18n::t("Update available"),
+    }
+}
+
+fn window_lines(all: Vec<Line>, at: Option<usize>, height: usize) -> (Vec<Line>, Option<usize>) {
+    let start = at.map_or(0, |a| {
+        // The address under a link stays whole in the window where it has room.
+        let url = all[a + 1..]
+            .iter()
+            .take_while(|l| matches!(l, Line::Form(FormLine::Url(_))))
+            .count();
+        a.saturating_sub(height.saturating_sub(1))
+            .max(a.saturating_sub(height / 2))
+            .max((a + 1 + url).saturating_sub(height).min(a))
+            .min(all.len().saturating_sub(height))
+    });
+    let end = (start + height).min(all.len());
+    (all[start..end].to_vec(), at.map(|a| a - start))
+}
+
+/// `text` broken into lines of at most `width` columns, preferring word boundaries.
+fn wrap_words(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut lines = Vec::new();
+    let mut cur = String::new();
+    let mut used = 0;
+    for word in text.split_whitespace() {
+        let ww = word.width();
+        if used > 0 && used + 1 + ww <= width {
+            cur.push(' ');
+            cur.push_str(word);
+            used += 1 + ww;
+        } else if ww <= width {
+            if !cur.is_empty() {
+                lines.push(cur);
+            }
+            cur = word.to_string();
+            used = ww;
+        } else {
+            if !cur.is_empty() {
+                lines.push(cur);
+                cur = String::new();
+                used = 0;
+            }
+            for chunk in wrap(word, width) {
+                if !cur.is_empty() {
+                    lines.push(cur);
                 }
-                if !row.message.is_empty() {
-                    all.push(Line::Note(row.message.clone()));
-                }
+                used = chunk.width();
+                cur = chunk;
             }
         }
     }
+    if !cur.is_empty() || lines.is_empty() {
+        lines.push(cur);
+    }
+    lines
 }
 
 /// `text` broken into lines of at most `width` columns, so nothing of it is cut.

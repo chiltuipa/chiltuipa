@@ -1280,3 +1280,76 @@ fn a_form_with_a_path_that_is_none_is_not_sent() {
     assert_eq!(p.input(Input::Toggle), Request::Nothing);
     assert_eq!(p.notice, "Could not resolve that path.");
 }
+
+#[test]
+fn narrow_mode_enter_opens_right_esc_goes_back_and_e_still_toggles() {
+    let doc = r#"{
+        "installed": [
+            {"id":"a.one","name":"One","version":"1.0","author":"Alice","description":"First plugin","enabled":true,"permissions":["perm 1","perm 2","perm 3","perm 4","perm 5","perm 6"]},
+            {"id":"b.two","name":"Two","version":"2.0","author":"Bob","description":"Second plugin","enabled":false,"permissions":["perm A"]}
+        ]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.set_width(70);
+    assert!(p.narrow());
+    assert!(!p.in_narrow_right());
+
+    // Enter opens the right detail pane without toggling.
+    assert_eq!(p.input(Input::Enter), Request::Nothing);
+    assert!(p.in_narrow_right());
+
+    // Scrolling in narrow right pane works and clamps.
+    let (top, more) = p.detail_lines(68, 5);
+    assert!(more);
+    assert!(matches!(&top[0], DetailLine::Title(t) if t == "One"));
+    p.input(Input::PageDown);
+    let (next, _) = p.detail_lines(68, 5);
+    assert_ne!(top, next);
+    p.input(Input::Home);
+    let (back_top, _) = p.detail_lines(68, 5);
+    assert_eq!(top, back_top);
+
+    // Esc returns to the left list; second Esc closes the page.
+    assert_eq!(p.input(Input::Esc), Request::Nothing);
+    assert!(!p.in_narrow_right());
+    assert_eq!(p.input(Input::Toggle), Request::Disable("a.one".into()));
+    assert_eq!(p.input(Input::Esc), Request::Close);
+}
+
+#[test]
+fn wide_mode_scrolls_right_detail_and_resets_when_selection_changes() {
+    let perms: Vec<String> = (0..25).map(|i| format!("\"permission {i}\"")).collect();
+    let doc = format!(
+        r#"{{"installed":[
+            {{"id":"a.one","name":"One","version":"1.0","author":"Alice","description":"First","enabled":true,"permissions":[{}]}},
+            {{"id":"b.two","name":"Two","version":"2.0","author":"Bob","description":"Second","enabled":false,"permissions":[]}}
+        ]}}"#,
+        perms.join(",")
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_width(100);
+    assert!(!p.narrow());
+
+    let (first, more) = p.detail_lines(66, 8);
+    assert!(more);
+    assert!(matches!(&first[0], DetailLine::Title(t) if t == "One"));
+
+    p.input(Input::PageDown);
+    let (paged, _) = p.detail_lines(66, 8);
+    assert_ne!(first, paged);
+
+    // Moving to another plugin resets detail scroll to the top and follows immediately.
+    p.input(Input::Down);
+    let (second, _) = p.detail_lines(66, 8);
+    assert!(matches!(&second[0], DetailLine::Title(t) if t == "Two"));
+}
+
+#[test]
+fn screen_reader_mode_stays_single_column_under_80_columns() {
+    let mut p = page();
+    p.set_reader(true);
+    p.set_width(70);
+    assert!(!p.narrow());
+    assert_eq!(p.input(Input::Enter), Request::Disable("a.one".into()));
+}

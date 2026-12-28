@@ -147,6 +147,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     }
     app.drawn.clear();
     app.pointer.map.clear();
+    app.pointer.plugins_right = None;
     app.shelf.tile = None;
     app.shelf.stale = false;
     let area = frame.area();
@@ -214,7 +215,11 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
-        chilpa_chiltuipa_tui_plugins::draw(frame, body, plugins, &looks, fit)
+        let (list, right) = chilpa_chiltuipa_tui_plugins::draw_panes(frame, body, plugins, &looks, fit);
+        if right.width > 0 && right.height > 0 {
+            app.pointer.plugins_right = Some(crate::app::area_of(right));
+        }
+        list
     } else if let Some(servers) = &app.servers_page {
         let looks = chilpa_chiltuipa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         let (list, lines) = chilpa_chiltuipa_tui_serverlist::draw(frame, body, servers, &looks, fit);

@@ -22,6 +22,7 @@ pub mod secret;
 mod view;
 
 use form::{FormLine, FormOutcome, FormState};
+pub use view::DetailLine;
 pub use read::{
     automatic, clean, file_url_of, read, read_updates, with_package_name, Error, Item, Snapshot,
     MAX_TEXT,
@@ -83,7 +84,9 @@ pub enum Input {
     Home,
     End,
     Tab,
-    /// Turn the plugin on, or off when it is on; or activate inside a form/dialog.
+    /// Open details in narrow mode, or activate/toggle otherwise (`Enter`).
+    Enter,
+    /// Turn the plugin on, or off when it is on; or activate inside a form/dialog (`e`).
     Toggle,
     /// Remove the plugin or repository (asks once more).
     Remove,
@@ -316,6 +319,7 @@ pub struct Question {
 pub struct UpdateRow {
     pub id: String,
     pub name: String,
+    pub author: String,
     pub version: String,
     pub repository: String,
     /// `native` or the adapter of a compatible plugin, which is inspected before it is updated.
@@ -349,8 +353,15 @@ pub struct Model {
     pub automatic: bool,
     seen_error: String,
     room: usize,
-    /// Columns the page is drawn in; 0 leaves notes in one line each. Notes are cut into rows here so a line is a row.
+    /// Total terminal columns the page is drawn in (used to detect narrow < 80 layout).
     width: usize,
+    /// Wrapping width for `lines` (the active pane width; 0 leaves notes in one line each).
+    pane_width: usize,
+    /// Vertical scroll offset and visible height of the right detail pane in `Step::List`.
+    detail_offset: usize,
+    detail_room: usize,
+    /// In narrow mode (< 80 columns), whether the right pane is currently open.
+    narrow_right: bool,
     /// The question as it was drawn last, for the screen reader.
     shown: Option<Question>,
     /// First line of the question's body on screen, whether its last line was seen, and since when it is drawn.
@@ -392,6 +403,10 @@ impl Model {
             seen_error: String::new(),
             room: 10,
             width: 0,
+            pane_width: 0,
+            detail_offset: 0,
+            detail_room: 10,
+            narrow_right: false,
             shown: None,
             offset: 0,
             seen_last: false,
@@ -411,10 +426,81 @@ impl Model {
         model
     }
 
-    /// Records whether the session runs over SSH (where local browser windows cannot open).
-    /// Tells the page how many columns it is drawn in, so that `lines` hands out one line per terminal row.
+    /// Tells the page how many total columns it is drawn in, and resets pane wrapping width to match.
     pub fn set_width(&mut self, width: usize) {
         self.width = width;
+        self.pane_width = width;
+    }
+
+    /// Sets the wrapping width of the pane where `lines` is drawn (e.g. the right pane in wide mode).
+    pub fn set_pane_width(&mut self, width: usize) {
+        self.pane_width = width;
+    }
+
+    /// Whether the page is narrow (under 80 columns, after at least one draw, outside screen-reader mode).
+    pub fn narrow(&self) -> bool {
+        !self.reader() && self.width > 0 && self.width < 80
+    }
+
+    /// Whether narrow mode is currently showing the right detail pane for `Step::List`.
+    pub fn in_narrow_right(&self) -> bool {
+        self.narrow() && self.narrow_right && matches!(self.step, Step::List)
+    }
+
+    /// Whether the page is showing the plugin list (or waiting for an action on it), rather than settings/prompts/repositories.
+    pub fn in_list_view(&self) -> bool {
+        matches!(
+            self.step,
+            Step::List | Step::Reviewing(..) | Step::Installing(..)
+        )
+    }
+
+    /// Whether the active tab has a selected plugin.
+    pub fn has_selection(&self) -> bool {
+        match self.tab {
+            Tab::Installed => self.current().is_some(),
+            Tab::Catalog => self.current_catalog().is_some(),
+            Tab::Updates => self
+                .updates_cursor
+                .is_some_and(|at| at < self.update_rows().len()),
+        }
+    }
+
+    /// Whether the screen reader mode is active.
+    pub fn reader(&self) -> bool {
+        self.telling.on
+    }
+
+    /// Sets the visible row height of the right detail pane.
+    pub fn set_detail_room(&mut self, room: usize) {
+        self.detail_room = room;
+    }
+
+    /// Scrolls the right pane (detail view, open question, or settings focus) by `rows`.
+    pub fn scroll_detail(&mut self, rows: isize) {
+        if rows == 0 {
+            return;
+        }
+        if self.asking() {
+            let step = if rows > 0 { Input::Down } else { Input::Up };
+            for _ in 0..rows.unsigned_abs() {
+                self.scroll(step);
+            }
+            return;
+        }
+        if matches!(self.step, Step::Settings) {
+            if let Some(form_state) = &mut self.form {
+                let item = self.snapshot.items.iter().find(|i| i.id == form_state.id);
+                let has_error = !self.snapshot.error.is_empty();
+                form_state.move_focus(rows, item, has_error);
+            }
+            return;
+        }
+        if rows < 0 {
+            self.detail_offset = self.detail_offset.saturating_sub(rows.unsigned_abs());
+        } else {
+            self.detail_offset = self.detail_offset.saturating_add(rows as usize);
+        }
     }
 
     pub fn set_ssh(&mut self, ssh: bool) {
@@ -672,9 +758,26 @@ impl Model {
                 .find(|c| c.id == n.id)
                 .map(|c| c.description.clone())
                 .unwrap_or_default();
+            let author = self
+                .snapshot
+                .items
+                .iter()
+                .find(|i| i.id == n.id)
+                .map(|i| i.author.clone())
+                .filter(|a| !a.is_empty())
+                .or_else(|| {
+                    self.snapshot
+                        .native_catalog
+                        .iter()
+                        .chain(&self.snapshot.compatible_catalog)
+                        .find(|c| c.id == n.id)
+                        .map(|c| c.author.clone())
+                })
+                .unwrap_or_default();
             out.push(UpdateRow {
                 id: n.id.clone(),
                 name: n.name.clone(),
+                author,
                 version: n.version.clone(),
                 repository: n.repository.clone(),
                 adapter: n.adapter.clone(),
@@ -689,6 +792,7 @@ impl Model {
                 out.push(UpdateRow {
                     id: c.id.clone(),
                     name: c.name.clone(),
+                    author: c.author.clone(),
                     version: c.version.clone(),
                     repository: c.repository_id.clone(),
                     adapter: c.adapter.clone(),
@@ -972,356 +1076,6 @@ impl Model {
             && self
                 .drawn_since
                 .is_some_and(|since| since.elapsed() >= self.arm)
-    }
-
-    /// Pasted text into the active text input (search, ZIP path, repo URL, export path, or form field).
-    pub fn paste(&mut self, text: &str) {
-        for c in text
-            .trim_start_matches(['\r', '\n'])
-            .chars()
-            .take_while(|c| !matches!(c, '\r' | '\n'))
-        {
-            self.input(Input::Char(c));
-        }
-    }
-
-    pub fn input(&mut self, input: Input) -> Request {
-        match self.step.clone() {
-            Step::Allow {
-                id,
-                version,
-                revision,
-                complete,
-                update,
-                local_update,
-                path,
-                repository,
-                network_only,
-                ..
-            } => {
-                match input {
-                    Input::Yes if !complete => {
-                        self.notice = chilpa_i18n::t(
-                            "Chilpa lists more than can be shown. The plugin stays off.",
-                        )
-                    }
-                    Input::Yes if self.armed() => {
-                        self.step = Step::List;
-                        self.answered_approval = Some(revision.clone());
-                        if network_only {
-                            self.notice =
-                                chilpa_i18n::t("Waiting for Chilpa to grant network access.");
-                            return Request::GrantNetwork { id };
-                        }
-                        if local_update {
-                            self.expect = Some(Expect::Updated { id, version });
-                            self.notice =
-                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
-                            return Request::InstallLocal {
-                                path,
-                                permission_revision: Some(revision),
-                            };
-                        }
-                        if update {
-                            self.expect = Some(Expect::Updated {
-                                id: id.clone(),
-                                version,
-                            });
-                            self.notice =
-                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
-                            return Request::InstallNative {
-                                id,
-                                repository,
-                                permission_revision: Some(revision),
-                            };
-                        }
-                        self.expect = Some(Expect::On(id.clone()));
-                        self.notice = chilpa_i18n::t("Waiting for Chilpa to turn the plugin on.");
-                        return Request::Enable { id, revision };
-                    }
-                    Input::Yes => {
-                        self.notice =
-                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
-                    }
-                    Input::No | Input::Esc => {
-                        self.step = Step::List;
-                        self.answered_approval = Some(revision);
-                        self.notice = chilpa_i18n::t("The plugin stays off.");
-                        return Request::CancelPermissions;
-                    }
-                    other => self.scroll(other),
-                }
-                return Request::Nothing;
-            }
-            Step::ConfirmCompatible(proposal) => {
-                match input {
-                    Input::Yes if !proposal.complete => {
-                        self.notice = chilpa_i18n::t(
-                            "Chilpa lists more than can be shown. The plugin was not installed.",
-                        );
-                    }
-                    Input::Yes if self.armed() => {
-                        self.step = Step::List;
-                        self.expect = Some(Expect::Installed(proposal.id));
-                        self.notice = chilpa_i18n::t("Waiting for Chilpa to install the plugin.");
-                        return Request::InstallCompatible {
-                            domains: proposal.domains,
-                        };
-                    }
-                    Input::Yes => {
-                        self.notice =
-                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
-                    }
-                    Input::No | Input::Esc => {
-                        self.step = Step::List;
-                        self.notice = chilpa_i18n::t("The plugin was not installed.");
-                    }
-                    other => self.scroll(other),
-                }
-                return Request::Nothing;
-            }
-            Step::ConfirmThirdParty(entry) => {
-                match input {
-                    Input::Yes if self.armed() => {
-                        self.step = Step::Installing(entry.id.clone(), Instant::now());
-                        self.notice = chilpa_i18n::t_args("Installing {}…", &[&entry.name]);
-                        return Request::InstallNative {
-                            id: entry.id,
-                            repository: entry.repository_id,
-                            permission_revision: None,
-                        };
-                    }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read the warning first."),
-                    Input::No | Input::Esc => {
-                        self.step = Step::List;
-                        self.notice = chilpa_i18n::t("The plugin was not installed.");
-                    }
-                    other => self.scroll(other),
-                }
-                return Request::Nothing;
-            }
-            Step::ConfirmRemove { id, .. } => {
-                match input {
-                    Input::Yes if self.armed() => {
-                        self.step = Step::List;
-                        self.expect = Some(Expect::Gone(id.clone()));
-                        self.notice = chilpa_i18n::t("Waiting for Chilpa to remove the plugin.");
-                        return Request::Uninstall(id);
-                    }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read the question first."),
-                    Input::No | Input::Esc => {
-                        self.step = Step::List;
-                        self.notice = chilpa_i18n::t("The plugin stays.");
-                    }
-                    other => self.scroll(other),
-                }
-                return Request::Nothing;
-            }
-            Step::ConfirmDestructive {
-                id,
-                plugin_name,
-                action_key,
-                action_label,
-                effect,
-                fields,
-                revision,
-                again,
-            } => {
-                match input {
-                    Input::Yes if self.armed() => {
-                        if form::needs_second_confirmation(effect) && !again {
-                            self.reset_question();
-                            self.step = Step::ConfirmDestructive {
-                                id,
-                                plugin_name,
-                                action_key,
-                                action_label,
-                                effect,
-                                fields,
-                                revision,
-                                again: true,
-                            };
-                            self.notice = chilpa_i18n::t("Confirm again: this cannot be undone.");
-                            return Request::Nothing;
-                        }
-                        self.step = Step::Settings;
-                        self.notice = chilpa_i18n::t("Sending…");
-                        return Request::SubmitSettings {
-                            id,
-                            action: action_key,
-                            fields,
-                            revision,
-                        };
-                    }
-                    Input::Yes => self.notice = chilpa_i18n::t("Read the warning first."),
-                    Input::No | Input::Esc => {
-                        self.step = Step::Settings;
-                        self.notice = chilpa_i18n::t("Cancelled.");
-                    }
-                    other => self.scroll(other),
-                }
-                return Request::Nothing;
-            }
-            Step::Reviewing(..) | Step::Installing(..) => {
-                if matches!(input, Input::Esc | Input::No) {
-                    self.step = Step::List;
-                    self.notice = chilpa_i18n::t("Cancelled.");
-                }
-                return Request::Nothing;
-            }
-            Step::ZipPrompt { input: mut path } => {
-                match input {
-                    Input::Esc => {
-                        self.step = Step::List;
-                        self.notice.clear();
-                    }
-                    Input::Toggle => {
-                        let trimmed = path.trim().to_string();
-                        if trimmed.is_empty() {
-                            self.notice =
-                                chilpa_i18n::t("Enter a path to a local plugin ZIP file.");
-                            self.step = Step::ZipPrompt { input: path };
-                        } else {
-                            self.step = Step::ZipPrompt { input: path };
-                            return Request::InstallLocal {
-                                path: trimmed,
-                                permission_revision: None,
-                            };
-                        }
-                    }
-                    Input::Backspace => {
-                        path.pop();
-                        self.step = Step::ZipPrompt { input: path };
-                    }
-                    Input::Char(c) if !c.is_control() && path.len() < 1024 => {
-                        path.push(c);
-                        self.step = Step::ZipPrompt { input: path };
-                    }
-                    _ => self.step = Step::ZipPrompt { input: path },
-                }
-                return Request::Nothing;
-            }
-            Step::ExportPrompt {
-                id,
-                input: mut path,
-            } => {
-                match input {
-                    Input::Esc => {
-                        self.step = Step::Settings;
-                        self.notice.clear();
-                    }
-                    Input::Toggle => {
-                        let trimmed = path.trim().to_string();
-                        self.step = Step::Settings;
-                        if !trimmed.is_empty() {
-                            return Request::ExportFolder { id, path: trimmed };
-                        }
-                    }
-                    Input::Backspace => {
-                        path.pop();
-                        self.step = Step::ExportPrompt { id, input: path };
-                    }
-                    Input::Char(c) if !c.is_control() && path.len() < 1024 => {
-                        path.push(c);
-                        self.step = Step::ExportPrompt { id, input: path };
-                    }
-                    _ => self.step = Step::ExportPrompt { id, input: path },
-                }
-                return Request::Nothing;
-            }
-            Step::Repositories { .. } => return self.repositories_input(input),
-            Step::Settings => return self.settings_input(input),
-            Step::List => {}
-        }
-
-        if self.searching {
-            return self.search_input(input);
-        }
-
-        match input {
-            Input::Esc if self.tab == Tab::Catalog && !self.query.is_empty() => {
-                self.query.clear();
-                self.reset_catalog_cursor();
-                return Request::FilterCatalog {
-                    text: String::new(),
-                };
-            }
-            Input::Esc => return Request::Close,
-            Input::Tab | Input::Right => {
-                self.tab = match self.tab {
-                    Tab::Installed => Tab::Catalog,
-                    Tab::Catalog => Tab::Updates,
-                    Tab::Updates => Tab::Installed,
-                };
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::Left => {
-                self.tab = match self.tab {
-                    Tab::Installed => Tab::Updates,
-                    Tab::Catalog => Tab::Installed,
-                    Tab::Updates => Tab::Catalog,
-                };
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::Char('1') => {
-                self.tab = Tab::Installed;
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::Char('2') => {
-                self.tab = Tab::Catalog;
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::Char('3') => {
-                self.tab = Tab::Updates;
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::Search => {
-                self.tab = Tab::Catalog;
-                self.searching = true;
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::Zip => {
-                self.step = Step::ZipPrompt {
-                    input: String::new(),
-                };
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::Repositories => {
-                self.step = Step::Repositories {
-                    at: 0,
-                    adding: false,
-                    url: String::new(),
-                    confirm_remove: None,
-                    confirm_again: false,
-                };
-                self.notice.clear();
-                return Request::Nothing;
-            }
-            Input::CheckUpdates => {
-                self.notice = chilpa_i18n::t("Checking for plugin updates…");
-                return Request::UpdatesCheck;
-            }
-            Input::Space if self.tab == Tab::Updates => {
-                return Request::UpdatesAutomatic(!self.automatic);
-            }
-            Input::Update => {
-                return self.apply_update_input();
-            }
-            _ => {}
-        }
-
-        match self.tab {
-            Tab::Installed => self.installed_input(input),
-            Tab::Catalog => self.catalog_input(input),
-            Tab::Updates => self.updates_input(input),
-        }
     }
 }
 

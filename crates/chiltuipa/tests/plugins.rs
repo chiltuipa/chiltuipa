@@ -6,7 +6,8 @@ mod common;
 
 use common::{app, settle, turn, wait};
 use chiltuipa::app::App;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use chiltuipa::reader::{Reader, Wanted};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
 fn press(app: &mut App, code: KeyCode) {
     app.key(KeyEvent::new(code, KeyModifiers::NONE));
@@ -185,4 +186,167 @@ fn the_page_says_when_plugins_are_updated_automatically() {
         assert_eq!(screen.contains("installed, 0 on · Automatic updates are on, here too"), on, "{screen}");
     }
     std::fs::remove_file(&file).unwrap();
+}
+
+fn install_rich() {
+    let root = chilpa_api::Chilpa::plugins_dir();
+    let domains: Vec<String> = (1..=20)
+        .map(|i| format!(r#""domain-{i}.example.org""#))
+        .collect();
+    for (id, name, author, desc, extra) in [
+        (
+            "app.example.first",
+            "First",
+            "Alice",
+            "Detailed first plugin description for testing",
+            format!(r#",{{"type":"network","domains":[{}]}}"#, domains.join(",")),
+        ),
+        (
+            "app.example.second",
+            "Second",
+            "Bob",
+            "Second plugin description",
+            String::new(),
+        ),
+    ] {
+        std::fs::create_dir_all(root.join(id)).unwrap();
+        let manifest = format!(
+            r#"{{"id":"{id}","name":"{name}","version":"1.2.0","author":"{author}","description":"{desc}","api_version":1,"kind":"source","capabilities":[{{"type":"register_source"}}{extra}]}}"#
+        );
+        std::fs::write(root.join(id).join("manifest.json"), manifest).unwrap();
+        std::fs::write(root.join(id).join("plugin.wasm"), b"\0asm\x01\0\0\0").unwrap();
+    }
+}
+
+#[test]
+fn two_panes_at_160x45_100x30_and_narrow_70x24_40x15() {
+    let _turn = turn();
+    install_rich();
+    let mut app = app(true, false);
+    open(&mut app);
+
+    for (w, h) in [(160, 45), (100, 30)] {
+        let screen = settle(&mut app, w, h);
+        assert!(screen.contains("First") && screen.contains("Second"), "{w}x{h}:\n{screen}");
+        assert!(screen.contains("Author: Alice") && screen.contains("Version: 1.2.0"), "{w}x{h}:\n{screen}");
+        assert!(screen.contains("Detailed first plugin description"), "{w}x{h}:\n{screen}");
+    }
+
+    // Moving down follows selection on the right without pressing Enter, and PageDown scrolls long right-side text.
+    press(&mut app, KeyCode::PageDown);
+    let scrolled = settle(&mut app, 100, 20);
+    assert!(scrolled.contains("domain-17"), "{scrolled}");
+    press(&mut app, KeyCode::Down);
+    let second = settle(&mut app, 100, 30);
+    assert!(second.contains("Author: Bob"), "{second}");
+
+    // Narrow (< 80 cols): Enter opens right, Esc goes back, e toggles directly.
+    press(&mut app, KeyCode::Up);
+    for (w, h) in [(70, 24), (40, 15)] {
+        let left_only = settle(&mut app, w, h);
+        assert!(left_only.contains("First") && !left_only.contains("Author: Alice"), "{w}x{h}:\n{left_only}");
+        press(&mut app, KeyCode::Enter);
+        let right_only = settle(&mut app, w, h);
+        assert!(right_only.contains("Author: Alice"), "{w}x{h}:\n{right_only}");
+        press(&mut app, KeyCode::Esc);
+        let back = settle(&mut app, w, h);
+        assert!(back.contains("Second") && !back.contains("Author: Alice"), "{w}x{h}:\n{back}");
+    }
+
+    // `e` still toggles directly in narrow mode.
+    settle(&mut app, 70, 24);
+    press(&mut app, KeyCode::Char('e'));
+    wait(&mut app, "review opened via e", |a| a.plugins.as_ref().is_some_and(|p| p.allowing()));
+    press(&mut app, KeyCode::Char('n'));
+}
+
+#[test]
+fn mouse_click_on_left_selects_and_wheel_scrolls_side_under_pointer() {
+    let _turn = turn();
+    install_rich();
+    let mut app = app(true, false);
+    open(&mut app);
+    let screen = settle(&mut app, 100, 20);
+    assert_eq!(app.plugins.as_ref().unwrap().current().unwrap().id, "app.example.first");
+    let first_y = screen.lines().position(|l| l.starts_with("> First")).unwrap() as u16;
+
+    // Click on row 1 (Second) on the left selects it without opening approval.
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 5,
+        row: first_y + 1,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.plugins.as_ref().unwrap().current().unwrap().id, "app.example.second");
+    assert!(!app.plugins.as_ref().unwrap().asking());
+
+    // Click on the right pane does not change selection.
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 50,
+        row: first_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.plugins.as_ref().unwrap().current().unwrap().id, "app.example.second");
+
+    // Click back on row 0 on the left.
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: 5,
+        row: first_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.plugins.as_ref().unwrap().current().unwrap().id, "app.example.first");
+    settle(&mut app, 100, 20);
+
+    // Wheel down over the right pane scrolls details without moving left selection.
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: 50,
+        row: first_y + 2,
+        modifiers: KeyModifiers::NONE,
+    });
+    app.wheel();
+    assert_eq!(app.plugins.as_ref().unwrap().current().unwrap().id, "app.example.first");
+    let after_right_wheel = settle(&mut app, 100, 20);
+    assert!(!after_right_wheel.contains("Author: Alice"), "right pane did not scroll:\n{after_right_wheel}");
+
+    // Wheel down over the left pane moves selection to Second.
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: 5,
+        row: first_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    app.wheel();
+    assert_eq!(app.plugins.as_ref().unwrap().current().unwrap().id, "app.example.second");
+}
+
+#[test]
+fn screen_reader_mode_draws_single_column_with_cursor_on_selected_row() {
+    let _turn = turn();
+    install_rich();
+    let mut app = app(true, false);
+    app.reader = Reader::new(Wanted::On);
+    app.gallery.renew(chiltuipa::art::Kind::Off);
+    open(&mut app);
+    settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Down);
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let screen = term
+        .backend()
+        .buffer()
+        .content()
+        .chunks(100)
+        .map(|row| row.iter().map(|c| c.symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let cursor = term.backend().cursor_position();
+    assert!(cursor.x < 4, "cursor must sit at row start: {cursor:?}");
+    let row_y = screen.lines().position(|l| l.trim_start().starts_with("Second")).unwrap();
+    assert_eq!(usize::from(cursor.y), row_y, "{screen}");
+    let detail_y = screen.lines().position(|l| l.contains("Author: Bob")).unwrap();
+    assert!(detail_y > row_y, "{screen}");
 }
