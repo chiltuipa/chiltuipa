@@ -1051,7 +1051,7 @@ index aaa40fd67..eeb7884a4 100644
 +msgstr "Alles beenden"
 +
 +msgid "End everything when no other window is open"
-+msgstr "Alles beenden, wenn kein weiteres Fenster offen ist"
++msgstr "Alles beenden, falls kein Fenster offen ist"
 +
 +msgid "End everything: music, player and all windows"
 +msgstr "Alles beenden: Musik, Player und alle Fenster"
@@ -11730,7 +11730,7 @@ index c0a0ccc36..d92af114a 100644
 +msgstr "Terminar todo si no hay otra ventana abierta"
 +
 +msgid "End everything: music, player and all windows"
-+msgstr "Terminar todo: música, reproductor y todas las ventanas"
++msgstr "Terminar todo: música, reproductor y ventanas"
 +
 +msgid "End of list"
 +msgstr ""
@@ -17069,7 +17069,7 @@ index 12d2b4707..1ce7520dd 100644
 +msgstr "Tout arrêter si aucune autre fenêtre n'est ouverte"
 +
 +msgid "End everything: music, player and all windows"
-+msgstr "Tout arrêter : musique, lecteur et toutes les fenêtres"
++msgstr "Tout arrêter : musique, lecteur et fenêtres"
 +
 +msgid "End of list"
 +msgstr ""
@@ -28032,7 +28032,7 @@ index fb298781c..43a6b13f8 100644
 +msgstr ""
 +
 +msgid "Leave the player waiting (even when paused)"
-+msgstr "De speler laten wachten (ook als het gepauzeerd is)"
++msgstr "De speler laten wachten (ook bij pauze)"
 +
  msgid "Leave view"
  msgstr "Weergave verlaten"
@@ -32995,10 +32995,10 @@ index 2a72526af..d3af9fc21 100644
 +msgstr "Encerrar tudo"
 +
 +msgid "End everything when no other window is open"
-+msgstr "Encerrar tudo se nenhuma outra janela estiver aberta"
++msgstr "Encerrar tudo se não houver outra janela aberta"
 +
 +msgid "End everything: music, player and all windows"
-+msgstr "Encerrar tudo: música, reprodutor e todas as janelas"
++msgstr "Encerrar tudo: música, reprodutor e janelas"
 +
 +msgid "End of list"
 +msgstr ""

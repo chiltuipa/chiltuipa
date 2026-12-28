@@ -296,13 +296,22 @@ fn closing_help_rows_fit_at_80_columns() {
     app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
     app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
     let end = settle(&mut app, 80, 24);
-    for expected in [
-        "Close this window; music keeps playing",
-        "End everything when no other window is open",
-        "End everything: music, player and all windows",
-        "Leave the player waiting (even when paused)",
-    ] {
-        assert!(end.contains(expected), "missing {expected:?} in:\n{end}");
+    if chiltuipa::player::AVAILABLE {
+        for expected in [
+            "Close this window; music keeps playing",
+            "End everything when no other window is open",
+            "End everything: music, player and all windows",
+            "Leave the player waiting (even when paused)",
+        ] {
+            assert!(end.contains(expected), "missing {expected:?} in:\n{end}");
+        }
+    } else {
+        for keys in [":q, :wq, :x, ZZ", ":qa, Ctrl+Q, Ctrl+C twice"] {
+            assert!(
+                end.lines().any(|line| line.contains(keys) && line.contains("End everything")),
+                "missing {keys:?} -> \"End everything\" in:\n{end}",
+            );
+        }
     }
 }
 
