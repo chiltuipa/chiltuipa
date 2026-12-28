@@ -12,6 +12,7 @@ use crate::flac_mux::{
     check_id3v2_prefix, parse_icy_metaint, DownstreamIcyMuxer, FlacStreamMuxer, Id3Prefix,
     UpstreamIcyDemuxer, DOWNSTREAM_ICY_METAINT,
 };
+use crate::flv::{probe_flv_stream, FlvAudioReader, FlvProbe, MAX_FLV_PROBE_BYTES};
 use crate::ogg::{probe_ogg_stream, OggFlacReader, OggProbe, MAX_OGG_PROBE_BYTES};
 use crate::{RadioError, Result};
 use rusty_aac::{adts_raw_blocks, config, is_adts, parse_adts, AacDecoder, AdtsHeader, DecodedAudio};
@@ -325,17 +326,22 @@ fn build_he_aac_decoder(mode: HeAacMode) -> AacDecoder {
 }
 
 /// Inspects a stream's initial frames to decide between HE-AAC decoding,
-/// chained Ogg decoding, and byte-for-byte passthrough.
+/// chained Ogg decoding, FLV audio extraction, and byte-for-byte passthrough.
 pub(crate) enum AudioRelayStream {
     Passthrough(PassthroughReader),
     Transcode(Box<HeAacFlacReader>),
     OggFlac(Box<OggFlacReader>),
+    Flv(Box<FlvAudioReader>),
 }
 
 enum ProbeOutcome {
     HeAac { mode: HeAacMode, sync_abs: usize },
     PlainAdts { core_rate: u32, sync_abs: usize },
     Ogg(Box<OggFlacReader>),
+    Flv {
+        reader: Box<FlvAudioReader>,
+        content_type: &'static str,
+    },
     Passthrough,
 }
 
@@ -362,6 +368,7 @@ impl AudioRelayStream {
 
         let outcome = loop {
             let mut ogg_needs_more = false;
+            let mut flv_needs_more = false;
             let skip = match check_id3v2_prefix(&audio_buf) {
                 Id3Prefix::None => Some(0),
                 Id3Prefix::Complete(n) => Some(n),
@@ -385,8 +392,25 @@ impl AudioRelayStream {
                         }
                         OggProbe::NotOgg => break ProbeOutcome::Passthrough,
                     }
+                } else if tail.starts_with(b"FLV") {
+                    match probe_flv_stream(
+                        &mut upstream_opt,
+                        hit_eof,
+                        tail,
+                        &icy_demux,
+                        stop.clone(),
+                    )? {
+                        FlvProbe::Ready {
+                            reader,
+                            content_type,
+                        } => break ProbeOutcome::Flv { reader, content_type },
+                        FlvProbe::NeedMore => {
+                            flv_needs_more = true;
+                        }
+                        FlvProbe::NotFlv => break ProbeOutcome::Passthrough,
+                    }
                 }
-                if !ogg_needs_more {
+                if !ogg_needs_more && !flv_needs_more {
                     if definitely_not_adts(tail) {
                         if !looks_like_incomplete_mpeg(tail) || tail.len() >= MAX_RESYNC_BYTES || hit_eof {
                             break ProbeOutcome::Passthrough;
@@ -417,13 +441,28 @@ impl AudioRelayStream {
                 }
             }
 
-            let raw_cap = if ogg_needs_more { MAX_OGG_PROBE_BYTES * 2 } else { MAX_PROBE_RAW_BYTES };
-            let audio_cap = if ogg_needs_more { MAX_OGG_PROBE_BYTES } else { MAX_PROBE_AUDIO_BYTES };
+            let raw_cap = if flv_needs_more {
+                MAX_FLV_PROBE_BYTES * 2
+            } else if ogg_needs_more {
+                MAX_OGG_PROBE_BYTES * 2
+            } else {
+                MAX_PROBE_RAW_BYTES
+            };
+            let audio_cap = if flv_needs_more {
+                MAX_FLV_PROBE_BYTES
+            } else if ogg_needs_more {
+                MAX_OGG_PROBE_BYTES
+            } else {
+                MAX_PROBE_AUDIO_BYTES
+            };
             if hit_eof
                 || raw_buf.len() >= raw_cap
                 || audio_buf.len() >= audio_cap
                 || Instant::now() >= deadline
             {
+                if flv_needs_more {
+                    return Err(RadioError::UnsupportedFormat);
+                }
                 break ProbeOutcome::Passthrough;
             }
             if stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)) {
@@ -449,6 +488,7 @@ impl AudioRelayStream {
                     }
                     // Stalled short non-ADTS prefix (e.g. "ID3" or banner): pass through promptly.
                     let stalled_non_adts = !ogg_needs_more
+                        && !flv_needs_more
                         && !audio_buf.is_empty()
                         && find_adts_sync(&audio_buf, 0, false).is_none();
                     timeouts += 1;
@@ -468,6 +508,14 @@ impl AudioRelayStream {
                 headers.insert("content-type".to_string(), "audio/flac".to_string());
                 headers.insert("icy-metaint".to_string(), DOWNSTREAM_ICY_METAINT.to_string());
                 Ok(AudioRelayStream::OggFlac(reader))
+            }
+            ProbeOutcome::Flv {
+                reader,
+                content_type,
+            } => {
+                headers.insert("content-type".to_string(), content_type.to_string());
+                headers.retain(|k, _| !k.eq_ignore_ascii_case("icy-metaint"));
+                Ok(AudioRelayStream::Flv(reader))
             }
             ProbeOutcome::HeAac { mode, sync_abs } => {
                 let upstream = upstream_opt.ok_or(RadioError::NoNetwork)?;
@@ -559,6 +607,7 @@ impl Read for AudioRelayStream {
             AudioRelayStream::Passthrough(p) => p.read(buf),
             AudioRelayStream::Transcode(t) => t.read(buf),
             AudioRelayStream::OggFlac(o) => o.read(buf),
+            AudioRelayStream::Flv(f) => f.read(buf),
         }
     }
 }

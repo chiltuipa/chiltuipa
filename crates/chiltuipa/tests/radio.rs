@@ -1133,19 +1133,19 @@ fn directory_search_reports_left_out_stations_and_announces_for_reader() {
     typed(&mut app, ":radio search jazz");
     key(&mut app, KeyCode::Enter);
     wait(&mut app, "search results arrived", |app| {
-        app.radio_page.as_ref().is_some_and(|p| p.notice.contains("Found 2 stations"))
+        app.radio_page.as_ref().is_some_and(|p| p.notice.contains("Found 3 stations"))
     });
     std::env::remove_var(radio::DIRECTORY_ENV);
     handle.join().unwrap();
 
     let notice = app.radio_page.as_ref().unwrap().notice.clone();
-    assert_eq!(notice, "Found 2 stations (3 left out).");
+    assert_eq!(notice, "Found 3 stations (2 left out).");
     let screen = settle(&mut app, 100, 24);
-    assert!(screen.contains("Found 2 stations (3 left out)."), "{screen}");
+    assert!(screen.contains("Found 3 stations (2 left out)."), "{screen}");
     let reader_line: String = screen.lines().skip(usize::from(app.reader.place.y)).map(str::trim).collect();
-    assert!(reader_line.contains("3 left out"), "screen reader did not announce skipped count: {reader_line}");
+    assert!(reader_line.contains("2 left out"), "screen reader did not announce skipped count: {reader_line}");
     assert!(screen.contains("Good HLS"), "{screen}");
-    assert!(!screen.contains("Flash Stream"), "{screen}");
+    assert!(screen.contains("Flash Stream"), "{screen}");
 }
 
 #[test]

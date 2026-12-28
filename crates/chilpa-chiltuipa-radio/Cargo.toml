@@ -33,6 +33,8 @@ oxideav-opus = { version = "0.1.4", default-features = false }
 rusty_flac = { version = "0.7.1", default-features = false, features = ["libm"] }
 # ISO BMFF / fragmented MP4 atom parser for HLS fMP4 AAC and FLAC segments (MIT/Apache-2.0).
 mp4-atom = "0.18.0"
+# Streaming FLV demuxer for extracting AAC and MP3 audio from FLV streams (MIT/Apache-2.0, forbids unsafe).
+flv-core = "0.1.1"
 
 [dev-dependencies]
 # Property tests for cut, truncated, and corrupted ADTS frames; already in Chilpa's lock.

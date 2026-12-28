@@ -22,6 +22,7 @@ use url::Url;
 
 mod cover;
 mod flac_mux;
+mod flv;
 mod fmp4;
 mod he_aac;
 mod hls;
@@ -38,6 +39,8 @@ pub use cover::{
     strip_title_annotations, OnlineCoverHit, OnlineCoverOutcome, COVER_ART_URL, COVER_TIMEOUT,
     MAX_COVER_BYTES, MAX_COVER_RELEASES, MUSICBRAINZ_API, MUSICBRAINZ_PACE, REPOSITORY_URL,
 };
+#[doc(hidden)]
+pub use flv::fuzz_relay_flv_stream;
 #[doc(hidden)]
 pub use fmp4::fuzz_relay_fmp4_segment;
 #[doc(hidden)]
@@ -502,7 +505,8 @@ pub fn classify_content_type(header: &str) -> ContentKind {
         "" | "application/octet-stream" => ContentKind::Unknown,
         "audio/mpeg" | "audio/mp3" | "audio/aac" | "audio/aacp" | "audio/ogg" | "application/ogg"
         | "audio/flac" | "audio/x-flac" | "audio/wav" | "audio/x-wav" | "audio/wave"
-        | "audio/mp4" | "audio/x-m4a" | "audio/opus" | "audio/webm" => ContentKind::Audio,
+        | "audio/mp4" | "audio/x-m4a" | "audio/opus" | "audio/webm"
+        | "video/x-flv" | "application/x-flv" | "flv-application/octet-stream" => ContentKind::Audio,
         "audio/x-mpegurl" | "audio/mpegurl" | "application/x-mpegurl"
         | "application/vnd.apple.mpegurl" | "audio/x-scpls" | "application/pls+xml" => ContentKind::Playlist,
         "audio/x-ms-wma" | "audio/x-pn-realaudio" | "application/x-shockwave-flash" => ContentKind::Unsupported,

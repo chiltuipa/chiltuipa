@@ -1,0 +1,622 @@
+//! FLV audio demuxer for internet radio streams carrying AAC (`sound_format = 10`)
+//! or MP3 (`sound_format = 2` / `14`).
+//!
+//! Uses `flv_core::Demuxer` for spec-compliant tag framing while enforcing
+//! bounded header offsets, tag sizes (`MAX_FLV_TAG_BYTES`), and read buffers so
+//! untrusted FLV bytes cannot grow memory unboundedly or panic. Video and
+//! script tags are discarded cleanly. Plain AAC-LC is framed as ADTS `audio/aac`,
+//! HE-AAC v1/v2 decodes via `rusty_aac` into `audio/flac`, and MP3 payloads pass
+//! through verbatim as `audio/mpeg`.
+
+use crate::flac_mux::{FlacStreamMuxer, UpstreamIcyDemuxer};
+use crate::{RadioError, Result};
+use flv_core::{Demuxer, Tag, TagType};
+use rusty_aac::{config, sample_rate_for_index, sf_index_for_rate, AacDecoder};
+use std::collections::VecDeque;
+use std::io::{self, Read};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+pub(crate) const MAX_FLV_PROBE_BYTES: usize = 256 * 1024;
+const MAX_FLV_HEADER_OFFSET: usize = 1024;
+const MAX_FLV_TAG_BYTES: usize = 512 * 1024;
+const MAX_FLV_BUFFER_BYTES: usize = MAX_FLV_TAG_BYTES + 64 * 1024;
+const MAX_ADTS_FRAME_BYTES: usize = 8191;
+const MAX_AAC_CONSECUTIVE_ERRORS: usize = 16;
+const READ_CHUNK_SIZE: usize = 8192;
+
+const SOUND_FORMAT_MP3: u8 = 2;
+const SOUND_FORMAT_AAC: u8 = 10;
+const SOUND_FORMAT_MP3_8K: u8 = 14;
+
+/// Result of probing leading bytes for an FLV stream.
+pub(crate) enum FlvProbe {
+    NotFlv,
+    NeedMore,
+    Ready {
+        reader: Box<FlvAudioReader>,
+        content_type: &'static str,
+    },
+}
+
+struct BoundedFlvDemux {
+    staging: Vec<u8>,
+    header_fed: bool,
+    demux: Demuxer,
+}
+
+impl BoundedFlvDemux {
+    fn new(initial: &[u8]) -> Result<Self> {
+        let mut d = Self {
+            staging: Vec::with_capacity(initial.len().min(MAX_FLV_BUFFER_BYTES)),
+            header_fed: false,
+            demux: Demuxer::new(),
+        };
+        d.push(initial)?;
+        Ok(d)
+    }
+
+    fn push(&mut self, bytes: &[u8]) -> Result<()> {
+        let next_len = self
+            .staging
+            .len()
+            .checked_add(bytes.len())
+            .ok_or(RadioError::UnsupportedFormat)?;
+        if next_len > MAX_FLV_BUFFER_BYTES {
+            return Err(RadioError::UnsupportedFormat);
+        }
+        self.staging.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn poll_tag(&mut self) -> Result<Option<Tag>> {
+        if !self.header_fed {
+            if self.staging.len() < 9 {
+                return Ok(None);
+            }
+            if &self.staging[..3] != b"FLV" || self.staging[3] != 1 {
+                return Err(RadioError::UnsupportedFormat);
+            }
+            let data_offset = u32::from_be_bytes([
+                self.staging[5],
+                self.staging[6],
+                self.staging[7],
+                self.staging[8],
+            ]) as usize;
+            if !(9..=MAX_FLV_HEADER_OFFSET).contains(&data_offset) {
+                return Err(RadioError::UnsupportedFormat);
+            }
+            let total = data_offset + 4;
+            if self.staging.len() < total {
+                return Ok(None);
+            }
+            self.demux.push_bytes(&self.staging[..total]);
+            self.staging.drain(..total);
+            self.header_fed = true;
+            // Drive flv-core header state machine cleanly.
+            let _ = self
+                .demux
+                .poll_tag()
+                .map_err(|_| RadioError::UnsupportedFormat)?;
+        }
+
+        if self.staging.len() < 11 {
+            return Ok(None);
+        }
+        let tag_type = self.staging[0];
+        if !matches!(tag_type, 8 | 9 | 18) {
+            return Err(RadioError::UnsupportedFormat);
+        }
+        let data_size = (usize::from(self.staging[1]) << 16)
+            | (usize::from(self.staging[2]) << 8)
+            | usize::from(self.staging[3]);
+        if data_size > MAX_FLV_TAG_BYTES {
+            return Err(RadioError::UnsupportedFormat);
+        }
+        let total = 11 + data_size + 4;
+        if self.staging.len() < total {
+            return Ok(None);
+        }
+        self.demux.push_bytes(&self.staging[..total]);
+        self.staging.drain(..total);
+        self.demux
+            .poll_tag()
+            .map_err(|_| RadioError::UnsupportedFormat)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct AdtsParams {
+    profile_bits: u8,
+    sf_idx: u8,
+    channel_cfg: u8,
+    core_rate: u32,
+}
+
+fn write_adts_packet(params: AdtsParams, au: &[u8], out: &mut Vec<u8>) -> Result<()> {
+    let frame_len = au.len().checked_add(7).ok_or(RadioError::UnsupportedFormat)?;
+    if au.is_empty() || frame_len > MAX_ADTS_FRAME_BYTES {
+        return Err(RadioError::UnsupportedFormat);
+    }
+    out.extend_from_slice(&[
+        0xFF,
+        0xF1,
+        ((params.profile_bits & 0x03) << 6)
+            | ((params.sf_idx & 0x0F) << 2)
+            | ((params.channel_cfg >> 2) & 0x01),
+        ((params.channel_cfg & 0x03) << 6) | (((frame_len >> 11) as u8) & 0x03),
+        ((frame_len >> 3) & 0xFF) as u8,
+        (((frame_len & 0x07) as u8) << 5) | 0x1F,
+        0xFC,
+    ]);
+    out.extend_from_slice(au);
+    Ok(())
+}
+
+enum FlvOutput {
+    Mp3,
+    Adts(AdtsParams),
+    HeAac {
+        decoder: Box<AacDecoder>,
+        flac_mux: FlacStreamMuxer,
+        out_rate: u32,
+        core_rate: u32,
+        raw_asc: Vec<u8>,
+        consecutive_errors: usize,
+    },
+}
+
+fn build_aac_output_mode(asc: &[u8], first_raw_au: &[u8]) -> Result<FlvOutput> {
+    let cfg = config::parse(asc).map_err(|_| RadioError::UnsupportedFormat)?;
+    if cfg.sbr || cfg.ps {
+        let dec = AacDecoder::with_config_bytes(asc).map_err(|_| RadioError::UnsupportedFormat)?;
+        let out_rate = if cfg.ext_sample_rate > 0 {
+            cfg.ext_sample_rate
+        } else {
+            cfg.sample_rate
+        };
+        if out_rate == 0 || out_rate > 0xF_FFFF {
+            return Err(RadioError::UnsupportedFormat);
+        }
+        return Ok(FlvOutput::HeAac {
+            decoder: Box::new(dec),
+            flac_mux: FlacStreamMuxer::new(out_rate),
+            out_rate,
+            core_rate: cfg.sample_rate,
+            raw_asc: asc.to_vec(),
+            consecutive_errors: 0,
+        });
+    }
+
+    let Some(sf_idx) = sf_index_for_rate(cfg.sample_rate) else {
+        return Err(RadioError::UnsupportedFormat);
+    };
+    if !(1..=4).contains(&cfg.object_type) || !(1..=7).contains(&cfg.channel_config) {
+        return Err(RadioError::UnsupportedFormat);
+    }
+    let adts_params = AdtsParams {
+        profile_bits: cfg.object_type - 1,
+        sf_idx,
+        channel_cfg: cfg.channel_config,
+        core_rate: cfg.sample_rate,
+    };
+
+    // Detect implicit SBR/PS inside raw AAC frame before selecting passthrough vs FLAC.
+    let mut adts_frame = Vec::with_capacity(7 + first_raw_au.len());
+    if write_adts_packet(adts_params, first_raw_au, &mut adts_frame).is_ok() {
+        let mut probe_dec = AacDecoder::new();
+        if let Ok(decoded) = probe_dec.decode(&adts_frame, None) {
+            let sbr = decoded.sample_rate > cfg.sample_rate;
+            let ps = cfg.channel_config == 1 && decoded.channels > 1;
+            if sbr || ps {
+                let mut sc = config::StreamConfig::lc(
+                    cfg.object_type,
+                    cfg.sample_rate,
+                    cfg.channel_config,
+                );
+                sc.sbr = sbr;
+                sc.ps = ps;
+                sc.ext_sample_rate = decoded.sample_rate;
+                if decoded.sample_rate == 0 || decoded.sample_rate > 0xF_FFFF {
+                    return Err(RadioError::UnsupportedFormat);
+                }
+                return Ok(FlvOutput::HeAac {
+                    decoder: Box::new(AacDecoder::with_stream_config(sc)),
+                    flac_mux: FlacStreamMuxer::new(decoded.sample_rate),
+                    out_rate: decoded.sample_rate,
+                    core_rate: cfg.sample_rate,
+                    raw_asc: asc.to_vec(),
+                    consecutive_errors: 0,
+                });
+            }
+        }
+    }
+
+    Ok(FlvOutput::Adts(adts_params))
+}
+
+/// Probes buffered bytes from `tail` and constructs an `FlvAudioReader` once
+/// the first playable AAC or MP3 payload has been identified.
+pub(crate) fn probe_flv_stream(
+    upstream_opt: &mut Option<Box<dyn Read + Send>>,
+    hit_eof: bool,
+    tail: &[u8],
+    icy_demux: &UpstreamIcyDemuxer,
+    stop: Option<Arc<AtomicBool>>,
+) -> Result<FlvProbe> {
+    if tail.len() < 4 || &tail[..3] != b"FLV" || tail[3] != 1 {
+        return Ok(FlvProbe::NotFlv);
+    }
+    if tail.len() < 13 {
+        return if hit_eof {
+            Err(RadioError::UnsupportedFormat)
+        } else {
+            Ok(FlvProbe::NeedMore)
+        };
+    }
+
+    let mut bounded = BoundedFlvDemux::new(tail)?;
+    let mut asc: Option<Vec<u8>> = None;
+    let mut first_raw_aac: Option<Vec<u8>> = None;
+    let mut queued_mp3: Vec<Vec<u8>> = Vec::new();
+    let mut mode: Option<FlvOutput> = None;
+
+    while let Some(tag) = bounded.poll_tag()? {
+        if tag.tag_type != TagType::Audio || tag.data.is_empty() {
+            continue;
+        }
+        let sound_fmt = tag.data[0] >> 4;
+        match sound_fmt {
+            SOUND_FORMAT_MP3 | SOUND_FORMAT_MP3_8K => {
+                if tag.data.len() > 1 {
+                    queued_mp3.push(tag.data[1..].to_vec());
+                    if mode.is_none() {
+                        mode = Some(FlvOutput::Mp3);
+                    }
+                    break;
+                }
+            }
+            SOUND_FORMAT_AAC => {
+                if tag.data.len() < 2 {
+                    continue;
+                }
+                match tag.data[1] {
+                    0 => {
+                        let raw_cfg = &tag.data[2..];
+                        if !raw_cfg.is_empty() {
+                            asc = Some(raw_cfg.to_vec());
+                            if let Some(first_au) = first_raw_aac.take() {
+                                mode = Some(build_aac_output_mode(raw_cfg, &first_au)?);
+                                first_raw_aac = Some(first_au);
+                                break;
+                            }
+                        }
+                    }
+                    1 => {
+                        let au = &tag.data[2..];
+                        if !au.is_empty() {
+                            if let Some(cfg) = asc.as_deref() {
+                                first_raw_aac = Some(au.to_vec());
+                                mode = Some(build_aac_output_mode(cfg, au)?);
+                                break;
+                            }
+                            if first_raw_aac.is_none() {
+                                first_raw_aac = Some(au.to_vec());
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => return Err(RadioError::UnsupportedFormat),
+        }
+    }
+
+    let Some(mut mode) = mode else {
+        return if hit_eof || tail.len() >= MAX_FLV_PROBE_BYTES {
+            Err(RadioError::UnsupportedFormat)
+        } else {
+            Ok(FlvProbe::NeedMore)
+        };
+    };
+
+    let upstream = upstream_opt.take().ok_or(RadioError::NoNetwork)?;
+    let mut out_buf = Vec::with_capacity(16 * 1024);
+    let content_type = match &mut mode {
+        FlvOutput::Mp3 => {
+            for chunk in queued_mp3 {
+                out_buf.extend_from_slice(&chunk);
+            }
+            "audio/mpeg"
+        }
+        FlvOutput::Adts(params) => {
+            if let Some(au) = first_raw_aac {
+                write_adts_packet(*params, &au, &mut out_buf)?;
+            }
+            "audio/aac"
+        }
+        FlvOutput::HeAac {
+            decoder,
+            flac_mux,
+            out_rate,
+            consecutive_errors,
+            ..
+        } => {
+            flac_mux.write_header(&mut out_buf);
+            if let Some(au) = first_raw_aac {
+                match decoder.decode(&au, None) {
+                    Ok(decoded) => {
+                        if decoded.sample_rate != *out_rate
+                            || !(1..=2).contains(&decoded.channels)
+                        {
+                            return Err(RadioError::UnsupportedFormat);
+                        }
+                        *consecutive_errors = 0;
+                        flac_mux
+                            .push_f32_interleaved(decoded.channels, &decoded.samples, &mut out_buf)
+                            .map_err(|_| RadioError::UnsupportedFormat)?;
+                    }
+                    Err(_) => *consecutive_errors += 1,
+                }
+            }
+            "audio/flac"
+        }
+    };
+
+    let mut reader = FlvAudioReader {
+        upstream,
+        upstream_eof: hit_eof,
+        stop,
+        icy_demux: icy_demux.clone(),
+        icy_scratch: Vec::new(),
+        ignored_meta: VecDeque::new(),
+        bounded,
+        mode,
+        out_buf,
+        out_pos: 0,
+        finished: false,
+        pending_err: None,
+    };
+    reader.drain_buffered_tags();
+    Ok(FlvProbe::Ready {
+        reader: Box::new(reader),
+        content_type,
+    })
+}
+
+/// Streaming FLV audio reader for the relay.
+pub(crate) struct FlvAudioReader {
+    upstream: Box<dyn Read + Send>,
+    upstream_eof: bool,
+    stop: Option<Arc<AtomicBool>>,
+    icy_demux: UpstreamIcyDemuxer,
+    icy_scratch: Vec<u8>,
+    ignored_meta: VecDeque<(u64, Vec<u8>)>,
+    bounded: BoundedFlvDemux,
+    mode: FlvOutput,
+    out_buf: Vec<u8>,
+    out_pos: usize,
+    finished: bool,
+    pending_err: Option<io::Error>,
+}
+
+impl FlvAudioReader {
+    fn fail(&mut self, msg: &'static str) {
+        if let FlvOutput::HeAac { flac_mux, .. } = &mut self.mode {
+            let _ = flac_mux.finish(&mut self.out_buf);
+        }
+        self.finished = true;
+        self.pending_err = Some(io::Error::new(io::ErrorKind::InvalidData, msg));
+    }
+
+    fn drain_buffered_tags(&mut self) {
+        if self.out_pos >= self.out_buf.len() {
+            self.out_buf.clear();
+            self.out_pos = 0;
+        }
+        loop {
+            let tag = match self.bounded.poll_tag() {
+                Ok(Some(t)) => t,
+                Ok(None) => break,
+                Err(_) => {
+                    self.fail("invalid FLV tag framing");
+                    return;
+                }
+            };
+            if tag.tag_type != TagType::Audio || tag.data.is_empty() {
+                continue;
+            }
+            let sound_fmt = tag.data[0] >> 4;
+            match (&mut self.mode, sound_fmt) {
+                (FlvOutput::Mp3, SOUND_FORMAT_MP3 | SOUND_FORMAT_MP3_8K) => {
+                    if tag.data.len() > 1 {
+                        self.out_buf.extend_from_slice(&tag.data[1..]);
+                    }
+                }
+                (FlvOutput::Adts(params), SOUND_FORMAT_AAC) if tag.data.len() >= 2 => {
+                    match tag.data[1] {
+                        0 => {
+                            let Ok(cfg) = config::parse(&tag.data[2..]) else {
+                                self.fail("invalid FLV AAC sequence header");
+                                return;
+                            };
+                            if cfg.sample_rate != params.core_rate
+                                || cfg.sbr
+                                || cfg.ps
+                                || !(1..=4).contains(&cfg.object_type)
+                                || !(1..=7).contains(&cfg.channel_config)
+                            {
+                                self.fail("FLV audio stream format changed");
+                                return;
+                            }
+                            if let Some(sf_idx) = sf_index_for_rate(cfg.sample_rate) {
+                                params.profile_bits = cfg.object_type - 1;
+                                params.sf_idx = sf_idx;
+                                params.channel_cfg = cfg.channel_config;
+                            }
+                        }
+                        1 => {
+                            if write_adts_packet(*params, &tag.data[2..], &mut self.out_buf)
+                                .is_err()
+                            {
+                                self.fail("oversized FLV AAC frame");
+                                return;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                (
+                    FlvOutput::HeAac {
+                        decoder,
+                        flac_mux,
+                        out_rate,
+                        core_rate,
+                        raw_asc,
+                        consecutive_errors,
+                    },
+                    SOUND_FORMAT_AAC,
+                ) if tag.data.len() >= 2 => match tag.data[1] {
+                    0 => {
+                        let new_asc = &tag.data[2..];
+                        let Ok(cfg) = config::parse(new_asc) else {
+                            self.fail("invalid FLV AAC sequence header");
+                            return;
+                        };
+                        if cfg.sample_rate != *core_rate {
+                            self.fail("FLV sample rate changed");
+                            return;
+                        }
+                        if new_asc != raw_asc.as_slice() {
+                            if cfg.sbr || cfg.ps {
+                                if let Ok(new_dec) = AacDecoder::with_config_bytes(new_asc) {
+                                    *decoder = Box::new(new_dec);
+                                    *raw_asc = new_asc.to_vec();
+                                }
+                            } else {
+                                let _ = sample_rate_for_index(0);
+                            }
+                        }
+                    }
+                    1 => match decoder.decode(&tag.data[2..], None) {
+                        Ok(decoded) => {
+                            if decoded.sample_rate != *out_rate
+                                || !(1..=2).contains(&decoded.channels)
+                            {
+                                self.fail("FLV AAC decoded format changed");
+                                return;
+                            }
+                            *consecutive_errors = 0;
+                            if flac_mux
+                                .push_f32_interleaved(
+                                    decoded.channels,
+                                    &decoded.samples,
+                                    &mut self.out_buf,
+                                )
+                                .is_err()
+                            {
+                                self.fail("FLAC frame mux error");
+                                return;
+                            }
+                        }
+                        Err(_) => {
+                            *consecutive_errors += 1;
+                            if *consecutive_errors >= MAX_AAC_CONSECUTIVE_ERRORS {
+                                self.fail("too many corrupted FLV AAC frames");
+                                return;
+                            }
+                        }
+                    },
+                    _ => {}
+                },
+                _ => {
+                    self.fail("unsupported or mixed FLV audio codec");
+                    return;
+                }
+            }
+        }
+    }
+}
+
+impl Read for FlvAudioReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if buf.is_empty() {
+            return Ok(0);
+        }
+        loop {
+            if self.out_pos < self.out_buf.len() {
+                let take = (self.out_buf.len() - self.out_pos).min(buf.len());
+                buf[..take].copy_from_slice(&self.out_buf[self.out_pos..self.out_pos + take]);
+                self.out_pos += take;
+                if self.out_pos == self.out_buf.len() {
+                    self.out_buf.clear();
+                    self.out_pos = 0;
+                }
+                return Ok(take);
+            }
+            if let Some(err) = self.pending_err.take() {
+                return Err(err);
+            }
+            if self.finished {
+                return Ok(0);
+            }
+            if self.stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)) {
+                return Ok(0);
+            }
+            if self.upstream_eof {
+                if let FlvOutput::HeAac { flac_mux, .. } = &mut self.mode {
+                    let _ = flac_mux.finish(&mut self.out_buf);
+                }
+                self.finished = true;
+                if !self.out_buf.is_empty() {
+                    continue;
+                }
+                return Ok(0);
+            }
+
+            let mut raw = [0u8; READ_CHUNK_SIZE];
+            match self.upstream.read(&mut raw) {
+                Ok(0) => {
+                    self.upstream_eof = true;
+                }
+                Ok(n) => {
+                    self.icy_scratch.clear();
+                    self.icy_demux
+                        .feed(&raw[..n], &mut self.icy_scratch, &mut self.ignored_meta);
+                    self.ignored_meta.clear();
+                    if self.bounded.push(&self.icy_scratch).is_err() {
+                        self.fail("FLV tag exceeded buffer bounds");
+                        continue;
+                    }
+                    self.drain_buffered_tags();
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+/// Fuzz entry point: exercises FLV header/tag parsing and AAC/MP3 extraction
+/// over arbitrary untrusted byte slices without panicking or leaking bounds.
+pub fn fuzz_relay_flv_stream(raw: &[u8]) -> Vec<u8> {
+    let mut reader: Option<Box<dyn Read + Send>> = Some(Box::new(io::Cursor::new(raw.to_vec())));
+    let demux = UpstreamIcyDemuxer::new(None);
+    let Ok(FlvProbe::Ready { mut reader, .. }) =
+        probe_flv_stream(&mut reader, true, raw, &demux, None)
+    else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut buf = [0u8; 4096];
+    while let Ok(n) = reader.read(&mut buf) {
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&buf[..n]);
+        if out.len() > 8 * 1024 * 1024 {
+            break;
+        }
+    }
+    out
+}

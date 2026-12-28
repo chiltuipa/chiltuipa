@@ -551,18 +551,15 @@ pub(crate) fn entry_is_hls(entry: &serde_json::Value, url: &str) -> bool {
     flag || Url::parse(url).ok().is_some_and(|u| u.path().to_ascii_lowercase().ends_with(".m3u8"))
 }
 
-/// True when a Radio Browser JSON entry names a playable audio codec (and is not FLV).
-pub(crate) fn directory_codec_playable(codec: Option<&str>, hls: bool, url: &str) -> bool {
-    if Url::parse(url).ok().is_some_and(|u| u.path().to_ascii_lowercase().ends_with(".flv")) {
-        return false;
-    }
+/// True when a Radio Browser JSON entry names a playable audio codec.
+pub(crate) fn directory_codec_playable(codec: Option<&str>, hls: bool, _url: &str) -> bool {
     let Some(raw) = codec else { return !hls };
     let tokens: Vec<String> = raw
         .split([',', ';', '/', ' '])
         .map(|t| t.trim().to_ascii_lowercase())
         .filter(|t| !t.is_empty())
         .collect();
-    if tokens.is_empty() || tokens.iter().any(|t| t == "flv") {
+    if tokens.is_empty() {
         return false;
     }
     // The directory could not tell the format. Many of these play (Bayern 1, BR3), so they are shown.
@@ -581,7 +578,7 @@ pub(crate) fn directory_codec_playable(codec: Option<&str>, hls: bool, url: &str
             matches!(
                 t.as_str(),
                 "mp3" | "mpeg" | "aac" | "aac+" | "aacp" | "ogg" | "vorbis" | "opus"
-                    | "flac" | "wav" | "pcm" | "m4a" | "mp4" | "webm"
+                    | "flac" | "wav" | "pcm" | "m4a" | "mp4" | "webm" | "flv"
             )
         })
     }
@@ -745,7 +742,7 @@ muxed.m3u8
     }
 
     #[test]
-    fn directory_filter_checks_hls_and_codec_fields_and_drops_flv() {
+    fn directory_filter_accepts_flv_and_checks_hls_and_codec_fields() {
         let json = br#"[
             {"name":"MP3 FM","url_resolved":"https://a.example/live","hls":0,"codec":"MP3"},
             {"name":"HLS AAC","url_resolved":"https://b.example/live.m3u8","hls":1,"codec":"AAC+"},
@@ -763,8 +760,8 @@ muxed.m3u8
         ]"#;
         let res = crate::parse_directory_results_with_skipped(crate::DIRECTORY_URL, json).unwrap();
         let names: Vec<_> = res.stations.iter().map(|s| s.name.as_str()).collect();
-        assert_eq!(names, vec!["MP3 FM", "HLS AAC", "HLS Muxed", "HLS MP3", "OGG Direct", "Unknown Codec"]);
-        assert_eq!(res.skipped, 7);
+        assert_eq!(names, vec!["MP3 FM", "HLS AAC", "HLS Muxed", "HLS MP3", "OGG Direct", "FLV Codec", "FLV Url", "Unknown Codec"]);
+        assert_eq!(res.skipped, 5);
     }
 
     /// The lists of the German public stations: hours of rewind, 4,575 segments, more than 400 KiB.
