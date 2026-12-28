@@ -97,7 +97,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 ## Later
 
-- [ ] Choose the output, proven on real devices: USB DACs, exclusive use, native DSD ([#17](https://github.com/chiltuipa/chiltuipa/issues/17)) · large
+- [ ] Outputs page: exclusive and shared use, sample rate and volume lock explained ([#17](https://github.com/chiltuipa/chiltuipa/issues/17)) · large
 - [ ] DSD: our own converter, and raising music to DSD ([#334](https://github.com/chiltuipa/chiltuipa/issues/334)) · large
 - [ ] Song Swarm: never ending, and by how a song sounds ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
 - [ ] The same music in several rooms, in step ([#43](https://github.com/chiltuipa/chiltuipa/issues/43)) · large

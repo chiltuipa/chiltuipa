@@ -17,7 +17,7 @@ its own. The log is in %LOCALAPPDATA%\chiltuipa.
 
 What is tested: the program starts in a console, plays a song to a file bit for bit, ends cleanly, and
 closing the window ends it; the whole test suite passes on GitHub's Windows machines.
-What is NOT tested: a real sound device, NVDA, plugins, Windows on ARM.
+What is NOT tested: NVDA, plugins, Windows on ARM.
 What is not there: media keys and lock screen controls; the music does not keep playing after the window
 closes (:detach, --keep-playing and "chiltuipa player" say so); the program cannot tell that a screen reader runs
 (start it with --screen-reader on).

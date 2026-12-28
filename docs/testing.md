@@ -54,8 +54,7 @@ This page says what each check proves, in plain words, and what it does not. The
 
 Worst first:
 
-- Real sound devices. It has played on one laptop through PipeWire. Exclusive output, DACs, native DSD and loudspeakers were not tested; the tests play to a file.
-- macOS and Windows: built, tested and played to a file on GitHub's machines, and on a MacBook's speakers by hand; not proved: a real sound device on Windows (or DAC/exclusive/DSD on either), VoiceOver, NVDA or Narrator, and plugins. ARM64 runs only `sound`, on pushes (the full ARM64 suite runs on request with `[arm]`).
+- macOS and Windows: built, tested and played to a file on GitHub's machines, and on a MacBook's speakers by hand; not proved: VoiceOver, NVDA or Narrator, and plugins on Windows (on macOS one was turned on and ran). ARM64 runs only `sound`, on pushes (the full ARM64 suite runs on request with `[arm]`).
 - Screen readers other than Orca 51, braille, other terminals than VTE for speech, and real users.
 - Music servers and plugins that stream: the tests use a synthetic local library; no server is contacted.
 - Libraries of 100,000 tracks beyond the grouping of albums (`chilpa-chiltuipa-copies`) and one measurement by hand (see [known limits](known-limits.md)), long play (leaks), memory checks, fuzzing on a schedule, many terminals, and unreadable folders or full disks (next, in progress: [#30](https://github.com/chiltuipa/chiltuipa/issues/30)).

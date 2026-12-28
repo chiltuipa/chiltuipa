@@ -22,7 +22,7 @@ The pictures use `:theme red`.
 
 - **Home** with shelves of covers and Discover; **search** that puts the best result first and shows where each result comes from.
 - **Sources:** your own library, music servers, streaming services through Chilpa's plugins, and built-in internet radio (`:radio`, `--radio`); `:plugins` installs, approves, configures, signs into, and updates plugins without desktop Chilpa.
-- **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Real USB converters, exclusive use and native DSD have not been tested yet.
+- **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Sound cards, converters (DACs), exclusive use and native DSD are the work of Chilpa's own sound engine, which chiltuipa uses unchanged.
 - **Blocking artists**, so they are never heard, and **Song Swarm**: 25 songs that fit the one under the cursor, each with the reason.
 - **Playlists, ratings, lyrics, a sleep timer**, and covers in the terminal (kitty, sixel, or coloured blocks).
 - **A screen reader** (tested with Orca) and **the mouse**; everything also works from the keyboard alone and without colour.
@@ -70,7 +70,7 @@ All keys, the mouse and the options are in the [guide](docs/guide.md#the-keys-al
 
 ## What is missing
 
-Genres and years as pages, other languages, real sound cards with exclusive use and native DSD, Sonos and Roon, Linux on ARM, and the right click of the mouse are not there yet. The whole list is in [docs/known-limits.md](docs/known-limits.md).
+Genres and years as pages, other languages, Sonos and Roon, Linux on ARM, and the right click of the mouse are not there yet. The whole list is in [docs/known-limits.md](docs/known-limits.md).
 
 ## More
 

@@ -16,7 +16,7 @@ macOS may ask once for access to the keychain when Chilpa's key is wanted; that 
 
 What is tested: the program starts, plays a song to a file bit for bit, and ends cleanly in a terminal, and
 closing the window ends it; the whole test suite passes on GitHub's Mac machines.
-What is NOT tested: a real sound device, VoiceOver, plugins, Intel Macs.
+What is NOT tested: VoiceOver, Intel Macs.
 What is not there: media keys and lock screen controls; the music does not keep playing after the window
 closes (:detach, --keep-playing and "chiltuipa player" say so); the program cannot tell that VoiceOver runs
 (start it with --screen-reader on).
