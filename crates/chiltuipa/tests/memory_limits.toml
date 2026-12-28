@@ -1,0 +1,31 @@
+# Heap and growth limits for `crates/chiltuipa/tests/memory_guard.rs` (measured + 10%).
+# Update by running:
+#   CHILTUIPA_MEMORY_GUARD=1 cargo test --locked --release -p chiltuipa --test memory_guard -- --measure
+
+[first_screen_1000]
+peak_bytes = 1390430
+end_bytes = 139503
+
+[first_screen_100000]
+peak_bytes = 96898215
+end_bytes = 19253402
+
+[scroll_albums_100000]
+peak_bytes = 1232179
+end_bytes = 1172700
+
+[search_100000]
+peak_bytes = 3485708
+end_bytes = 1033850
+
+[queue_100000]
+peak_bytes = 312045845
+end_bytes = 82018600
+
+[covers_100]
+peak_bytes = 3596964
+end_bytes = 308888
+
+[play_hour_ticks]
+peak_bytes = 76550
+end_bytes = 16384

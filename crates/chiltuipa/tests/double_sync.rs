@@ -1,0 +1,386 @@
+//! Opening a window on a running background player must not start a second
+//! sync of the music servers: the player owns `start_servers`, and a window
+//! attached to it must leave servers alone.
+#![cfg(target_os = "linux")]
+
+mod common;
+
+use chilpa_chiltuipa_remote::unix::SocketPaths;
+use chiltuipa::player::process::PROFILE;
+use chiltuipa::player::start::{peer_pid, start, stop, Limits, Outcome, Stopped};
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+struct Home(PathBuf);
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+impl Home {
+    fn new() -> Home {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!("cds-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let _ = std::fs::remove_dir_all(&dir);
+        for folder in ["config", "data", "cache"] {
+            copy(&common::turn().join("scanned").join(folder), &dir.join(folder));
+        }
+        for folder in ["runtime", "state"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        std::fs::set_permissions(dir.join("runtime"), std::fs::Permissions::from_mode(0o700)).unwrap();
+        Home(dir)
+    }
+
+    fn paths(&self) -> SocketPaths {
+        SocketPaths::new(Some(&self.0.join("runtime")), PROFILE).unwrap()
+    }
+
+    fn env(&self) -> Vec<(&'static str, PathBuf)> {
+        vec![
+            ("HOME", self.0.clone()),
+            ("XDG_CONFIG_HOME", self.0.join("config")),
+            ("XDG_DATA_HOME", self.0.join("data")),
+            ("XDG_CACHE_HOME", self.0.join("cache")),
+            ("XDG_STATE_HOME", self.0.join("state")),
+            ("XDG_RUNTIME_DIR", self.0.join("runtime")),
+            ("CHILPA_DEV", PathBuf::from("1")),
+            ("CHILPA_CAPTURE_REALTIME", PathBuf::from("1")),
+            ("DBUS_SESSION_BUS_ADDRESS", PathBuf::from("unix:path=/dev/null")),
+        ]
+    }
+
+    fn apply_env(&self) {
+        for (k, v) in self.env() {
+            std::env::set_var(k, v);
+        }
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let paths = self.paths();
+        if stop(&paths, "test", Duration::from_secs(5)) == Stopped::Still {
+            if let Ok(pid) = peer_pid(&paths) {
+                // SAFETY: the PID the kernel names for this test's own socket.
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+            }
+        }
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+struct ServerState {
+    hold_al2: Mutex<bool>,
+    gate: Condvar,
+    al2_waiting: AtomicBool,
+    offers: AtomicUsize,
+    scans: AtomicUsize,
+    al1_gets: AtomicUsize,
+    al2_gets: AtomicUsize,
+    playlists_gets: AtomicUsize,
+    stop: AtomicBool,
+}
+
+impl ServerState {
+    fn reset_counts(&self) {
+        self.offers.store(0, Ordering::SeqCst);
+        self.scans.store(0, Ordering::SeqCst);
+        self.al1_gets.store(0, Ordering::SeqCst);
+        self.al2_gets.store(0, Ordering::SeqCst);
+        self.playlists_gets.store(0, Ordering::SeqCst);
+    }
+
+    fn set_hold(&self, hold: bool) {
+        let mut guard = self.hold_al2.lock().unwrap();
+        *guard = hold;
+        self.gate.notify_all();
+    }
+}
+
+fn json_ok(body: &str) -> String {
+    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body)
+}
+
+fn start_server() -> (String, Arc<ServerState>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let state = Arc::new(ServerState {
+        hold_al2: Mutex::new(false),
+        gate: Condvar::new(),
+        al2_waiting: AtomicBool::new(false),
+        offers: AtomicUsize::new(0),
+        scans: AtomicUsize::new(0),
+        al1_gets: AtomicUsize::new(0),
+        al2_gets: AtomicUsize::new(0),
+        playlists_gets: AtomicUsize::new(0),
+        stop: AtomicBool::new(false),
+    });
+    let shared = Arc::clone(&state);
+    std::thread::spawn(move || {
+        listener.set_nonblocking(true).ok();
+        while !shared.stop.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let st = Arc::clone(&shared);
+                    std::thread::spawn(move || {
+                        let mut reader = BufReader::new(stream.try_clone().unwrap());
+                        let mut first = String::new();
+                        let _ = reader.read_line(&mut first);
+                        loop {
+                            let mut line = String::new();
+                            if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                                break;
+                            }
+                        }
+                        let path = first.split_whitespace().nth(1).unwrap_or("");
+                        let endpoint = path.split("/rest/").nth(1).unwrap_or("").split(['.', '?']).next().unwrap_or("");
+                        let reply = match endpoint {
+                            "ping" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.0"}}"#),
+                            "getOpenSubsonicExtensions" => {
+                                st.offers.fetch_add(1, Ordering::SeqCst);
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[]}}"#)
+                            }
+                            "getMusicFolders" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":1,"name":"Music"}]}}}"#),
+                            "getScanStatus" => {
+                                st.scans.fetch_add(1, Ordering::SeqCst);
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","scanStatus":{"scanning":false,"count":2}}}"#)
+                            }
+                            "getAlbumList2" | "getAlbumList" => json_ok(
+                                r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al1","name":"First Record","artist":"First Band","songCount":1,"duration":10},{"id":"al2","name":"Second Record","artist":"Second Band","songCount":1,"duration":10}]}}}"#,
+                            ),
+                            "getAlbum" if path.contains("id=al2") => {
+                                st.al2_gets.fetch_add(1, Ordering::SeqCst);
+                                {
+                                    let mut guard = st.hold_al2.lock().unwrap();
+                                    if *guard {
+                                        st.al2_waiting.store(true, Ordering::SeqCst);
+                                    }
+                                    while *guard && !st.stop.load(Ordering::Relaxed) {
+                                        guard = st.gate.wait_timeout(guard, Duration::from_millis(50)).unwrap().0;
+                                    }
+                                    st.al2_waiting.store(false, Ordering::SeqCst);
+                                }
+                                json_ok(
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al2","name":"Second Record","artist":"Second Band","song":[{"id":"tr2","title":"Second Song","album":"Second Record","artist":"Second Band","albumId":"al2","duration":10,"track":1,"suffix":"wav"}]}}}"#,
+                                )
+                            }
+                            "getAlbum" => {
+                                st.al1_gets.fetch_add(1, Ordering::SeqCst);
+                                json_ok(
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al1","name":"First Record","artist":"First Band","song":[{"id":"tr1","title":"First Song","album":"First Record","artist":"First Band","albumId":"al1","duration":10,"track":1,"suffix":"wav"}]}}}"#,
+                                )
+                            }
+                            "getPlaylists" => {
+                                st.playlists_gets.fetch_add(1, Ordering::SeqCst);
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[]}}}"#)
+                            }
+                            "getLicense" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#),
+                            _ => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#),
+                        };
+                        let _ = stream.write_all(reply.as_bytes());
+                    });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+    });
+    (base, state)
+}
+
+fn until(what: &str, limit: Duration, mut ok: impl FnMut() -> bool) {
+    let end = Instant::now() + limit;
+    while !ok() {
+        assert!(Instant::now() < end, "timed out waiting for: {what}");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+fn open_pty() -> (OwnedFd, OwnedFd) {
+    // SAFETY: posix_openpt, grantpt, unlockpt and ptsname are the usual pty calls.
+    unsafe {
+        let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+        assert!(master >= 0, "posix_openpt: {}", std::io::Error::last_os_error());
+        assert_eq!(libc::grantpt(master), 0, "grantpt: {}", std::io::Error::last_os_error());
+        assert_eq!(libc::unlockpt(master), 0, "unlockpt: {}", std::io::Error::last_os_error());
+        let named = libc::ptsname(master);
+        assert!(!named.is_null(), "ptsname");
+        let slave = libc::open(named, libc::O_RDWR | libc::O_NOCTTY);
+        assert!(slave >= 0, "open slave: {}", std::io::Error::last_os_error());
+        let size = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
+        assert_eq!(libc::ioctl(slave, libc::TIOCSWINSZ, &size), 0, "TIOCSWINSZ");
+        let flags = libc::fcntl(master, libc::F_GETFL);
+        assert!(flags >= 0);
+        assert_eq!(libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK), 0);
+        (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave))
+    }
+}
+
+struct Window {
+    master: File,
+    child: Child,
+    seen: Vec<u8>,
+}
+
+impl Window {
+    fn open(home: &Home) -> Window {
+        let (master, slave) = open_pty();
+        let slave_in = slave.try_clone().unwrap();
+        let slave_out = slave.try_clone().unwrap();
+        let slave_err = slave.try_clone().unwrap();
+        drop(slave);
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_chiltuipa"));
+        cmd.args(["--log"])
+            .arg(home.0.join("win.log"))
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| k == "PATH" || k == "LD_LIBRARY_PATH"))
+            .env("TERM", "xterm-256color")
+            .env("TMPDIR", &home.0)
+            .stdin(Stdio::from(slave_in))
+            .stdout(Stdio::from(slave_out))
+            .stderr(Stdio::from(slave_err));
+        for (k, v) in home.env() {
+            cmd.env(k, v);
+        }
+        // SAFETY: setsid and TIOCSCTTY run in the child before exec; fd 0 is the slave.
+        unsafe {
+            cmd.pre_exec(|| {
+                if libc::setsid() < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = cmd.spawn().expect("chiltuipa window");
+        Window { master: File::from(master), child, seen: Vec::new() }
+    }
+
+    fn drain(&mut self) {
+        let mut buf = [0u8; 4096];
+        loop {
+            match self.master.read(&mut buf) {
+                Ok(0) => return,
+                Ok(n) => self.seen.extend_from_slice(&buf[..n]),
+                Err(why) if why.kind() == std::io::ErrorKind::WouldBlock => return,
+                Err(why) if why.raw_os_error() == Some(libc::EIO) => return,
+                Err(why) => panic!("read master: {why}"),
+            }
+        }
+    }
+
+    fn wait_for(&mut self, word: &str) {
+        let end = Instant::now() + Duration::from_secs(30);
+        loop {
+            self.drain();
+            if String::from_utf8_lossy(&self.seen).contains(word) {
+                return;
+            }
+            assert!(Instant::now() < end, "{word:?} never appeared on window:\n{}", String::from_utf8_lossy(&self.seen));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
+    let home = Home::new();
+    let (base, state) = start_server();
+
+    // Add the pretend Subsonic server to the profile once and let the setup sync complete.
+    {
+        home.apply_env();
+        let mut api = chiltuipa::services::new_facade();
+        api.start_servers();
+        api.use_output("file:capture", false);
+        api.setup_server("subsonic");
+        api.setup_address(&base);
+        until("address accepted", Duration::from_secs(15), || {
+            api.poll();
+            api.server_setup().step == "signin"
+        });
+        api.setup_sign_in("user", "pass", false);
+        until("sign-in accepted", Duration::from_secs(15), || {
+            api.poll();
+            matches!(api.server_setup().step.as_str(), "libraries" | "done")
+        });
+        if api.server_setup().step == "libraries" {
+            let libs: Vec<String> = api.server_setup().choices.iter().map(|c| c.0.clone()).collect();
+            assert!(api.setup_finish(&libs), "{}", api.server_setup().error);
+        }
+        until("setup server synced", Duration::from_secs(30), || {
+            api.poll();
+            api.servers().first().is_some_and(|s| !s.syncing && s.tracks >= 2)
+        });
+        drop(api);
+        chilpa_api::settle_preferences(Duration::from_secs(5));
+    }
+
+    // Make the server due for sync again (as on a fresh start after STALE or an unfinished first sync),
+    // and park the player's sync mid-flight on al2 so `synced_at` stays NULL when the window opens.
+    let db = home.0.join("data/chilpa/library.db");
+    let sql = Command::new("sqlite3").arg(&db).arg("UPDATE servers SET synced_at = NULL;").output().expect("sqlite3 is needed");
+    assert!(sql.status.success(), "sqlite3: {}", String::from_utf8_lossy(&sql.stderr));
+
+    state.reset_counts();
+    state.set_hold(true);
+
+    let env = home.env();
+    let refs: Vec<(&str, &Path)> = env.iter().map(|(k, v)| (*k, v.as_path())).collect();
+    let Outcome::Player(player) = start(&home.paths(), Path::new(env!("CARGO_BIN_EXE_chiltuipa")), &refs, "test", Limits::DEFAULT) else {
+        panic!("player did not start");
+    };
+    drop(player);
+
+    until("player reaches al2 in its single sync", Duration::from_secs(20), || state.al2_waiting.load(Ordering::SeqCst));
+    assert_eq!(state.offers.load(Ordering::SeqCst), 1, "player started one sync");
+    assert_eq!(state.al1_gets.load(Ordering::SeqCst), 1);
+    assert_eq!(state.al2_gets.load(Ordering::SeqCst), 1);
+
+    // Open a window on the running player in a pty; the window must not call start_servers or sync again.
+    let mut win = Window::open(&home);
+    win.wait_for("Albums");
+    // Give any rogue startup sync thread a moment to hit the server if it were spawned.
+    std::thread::sleep(Duration::from_secs(1));
+
+    assert_eq!(state.offers.load(Ordering::SeqCst), 1, "opening a window must not start a second server sync (offers)");
+    assert_eq!(state.scans.load(Ordering::SeqCst), 1, "opening a window must not call getScanStatus again");
+    assert_eq!(state.al1_gets.load(Ordering::SeqCst), 1, "al1 must be fetched only once");
+    assert_eq!(state.al2_gets.load(Ordering::SeqCst), 1, "al2 must be fetched only once");
+
+    // Let the player finish its single sync and close both cleanly.
+    state.set_hold(false);
+    until("player finishes its sync", Duration::from_secs(20), || state.playlists_gets.load(Ordering::SeqCst) >= 1);
+    assert_eq!(state.al1_gets.load(Ordering::SeqCst), 1);
+    assert_eq!(state.al2_gets.load(Ordering::SeqCst), 1);
+    assert_eq!(state.offers.load(Ordering::SeqCst), 1);
+    state.stop.store(true, Ordering::SeqCst);
+}
