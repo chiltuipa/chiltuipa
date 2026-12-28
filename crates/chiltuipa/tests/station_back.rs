@@ -215,6 +215,54 @@ fn station_from_search_remembers_name_in_chiltuipa_data_only() {
 }
 
 #[test]
+fn music_another_program_left_in_the_queue_after_the_station_is_what_was_on_last() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let song = a_song();
+    let url = "https://stream.zeno.fm/hkrivfrongdvv";
+    let kept = || {
+        let mut last = radio::LastRadio::default();
+        last.remember_station(&Station::new("Kpop Rewind", url, "", "").unwrap());
+        last.on = Some(url.into());
+        radio::save_last(&last).unwrap();
+        write_listenlist(&[&song], 2.0);
+    };
+
+    kept();
+    let mut a = restart_app();
+    a.api.set_keep_queue(true);
+    for _ in 0..3 {
+        a.tick();
+    }
+    assert!(!a.radio_active() && !a.now.live && a.now.paused && a.now.path == song, "{:?}", a.now);
+    assert!(a.now.seconds >= 1.9, "at its place: {:?}", a.now);
+    assert_eq!(radio::load_last().on, None);
+    a.run("playback.toggle", &serde_json::Value::Null);
+    wait(&mut a, "the song goes on", |a| a.now.playing && !a.now.paused && a.now.path == song);
+    drop(a.into_api());
+
+    kept();
+    let mut api = chiltuipa::services::new_facade();
+    api.use_output("file:capture", false);
+    let mut engine = chiltuipa::player::FacadeEngine::new(api);
+    for _ in 0..3 {
+        engine.tick();
+        thread::sleep(Duration::from_millis(120));
+        let seen = engine.observe();
+        assert_eq!((seen.mode, seen.sound.live, seen.sound.station.as_ref()), (chilpa_remote::state::Mode::Paused, false, ""));
+    }
+    assert_eq!(radio::load_last().on, None);
+    engine.player(PlayerCmd::Toggle).unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    while engine.observe().mode != chilpa_remote::state::Mode::Playing {
+        assert!(Instant::now() < end, "the song goes on");
+        engine.tick();
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(engine.api().now_playing().path, song);
+}
+
+#[test]
 fn a_station_that_cannot_be_reached_stays_and_can_be_tried_again() {
     use chilpa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();

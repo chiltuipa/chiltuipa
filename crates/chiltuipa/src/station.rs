@@ -153,6 +153,10 @@ impl RadioState {
         }
         let mut last = radio::load_last();
         let bare = radio::is_station_url(path).then(|| path.to_string());
+        // Chilpa stands on other music: another program put that there after the station, and it is what was on last.
+        if bare.is_none() && !path.is_empty() {
+            return None;
+        }
         let url = bare.clone().or_else(|| last.on.clone().filter(|_| kept))?;
         if bare.is_some() {
             last.on = bare.clone();
@@ -171,8 +175,7 @@ impl RadioState {
             resolved: false,
             private: false,
             public: false,
-            // A song that stood behind the station in the queue does not end it before it plays.
-            previous_path: if bare.is_some() { String::new() } else { path.to_string() },
+            previous_path: String::new(),
             wire_url: String::new(),
             connect_started: None,
             hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(radio::HlsCursor::default())),
