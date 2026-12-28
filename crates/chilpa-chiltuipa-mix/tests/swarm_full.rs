@@ -214,7 +214,7 @@ fn untagged_seed_uses_artists_genre_and_studio_precedes_editions() {
     assert!(m.picks[1..].iter().any(|p| (10..=20).contains(&p.id)), "other artists of the artist's genre pass");
     let studio_pos = m.picks.iter().position(|p| p.id == 2);
     let live_pos = m.picks.iter().position(|p| p.id == 3);
-    assert!(studio_pos.is_some() && live_pos.map_or(true, |l| studio_pos.unwrap() < l), "studio comes before live: {studio_pos:?} vs {live_pos:?}");
+    assert!(studio_pos.is_some() && live_pos.is_none_or(|l| studio_pos.unwrap() < l), "studio comes before live: {studio_pos:?} vs {live_pos:?}");
 }
 
 #[test]

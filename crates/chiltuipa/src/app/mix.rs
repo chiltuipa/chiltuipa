@@ -324,9 +324,7 @@ impl App {
         self.mix.stale = false;
         self.mix.phase = Phase::Idle;
         self.mix.block_seen = self.api.blacklist_summary_json();
-        if !blocks_changed {
-            self.mix.waiting.clear();
-        } else if !self.mix.waiting.is_empty() && self.mix_start().is_err() {
+        if !blocks_changed || (!self.mix.waiting.is_empty() && self.mix_start().is_err()) {
             self.mix.waiting.clear();
         }
     }
