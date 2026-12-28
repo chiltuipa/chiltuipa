@@ -49,7 +49,7 @@ index cae5d4e03..e3ec9b6f4 100644
 +[profile.release.package.crossterm]
 +overflow-checks = false
 diff --git a/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
-index aaa40fd67..2bdf82f1a 100644
+index aaa40fd67..bcf9ac65c 100644
 --- a/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -723,8 +723,8 @@ index aaa40fd67..2bdf82f1a 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatl ist Nahuatl für Hornisse. Chilpa ist ein Musikplayer für den Desktop, in dem lokale Dateien, selbst gehostete Server und Plugins alle einfach Quellen sind."
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "Chiltuipa läuft bereits in einem anderen Terminal. Schließe es dort mit :qa."
 +
  msgid "Chinese"
  msgstr "Chinesisch"
@@ -1949,11 +1949,10 @@ index aaa40fd67..2bdf82f1a 100644
  msgid "Nothing saved yet."
  msgstr "Noch nichts gespeichert."
  
--msgid "Nothing to suggest right now."
 +msgid "Nothing to show information about"
 +msgstr ""
 +
-+msgid "Nothing to suggest right now."
+ msgid "Nothing to suggest right now."
  msgstr "Im Moment gibt es nichts vorzuschlagen."
  
  msgid "Nothing to type here. You need a browser where you can sign in to your Plex account."
@@ -2847,19 +2846,21 @@ index aaa40fd67..2bdf82f1a 100644
  msgid "Show play state"
  msgstr "Wiedergabestatus anzeigen"
  
-@@ -9038,6 +10285,12 @@ msgstr "Alle zufällig wiedergeben"
+@@ -9038,7 +10285,13 @@ msgstr "Alle zufällig wiedergeben"
  msgid "Shuffle moves whole works: their movements play together, in order."
  msgstr "Die Zufallswiedergabe verschiebt ganze Werke: ihre Sätze laufen zusammen und in Reihenfolge."
  
+-msgid "Side by side, all must hold"
 +msgid "Shuffle off"
 +msgstr ""
 +
 +msgid "Shuffle on"
 +msgstr ""
 +
- msgid "Side by side, all must hold"
++msgid "Side by side, all must hold"
  msgstr "Nebeneinander müssen alle zutreffen"
  
+ msgid "Sidebar"
 @@ -9056,6 +10309,9 @@ msgstr "Begleitdatei"
  msgid "Sidechain high-pass"
  msgstr ""
@@ -5353,7 +5354,7 @@ index aaa40fd67..2bdf82f1a 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
-index a4c439c47..fab2380a6 100644
+index a4c439c47..1fddef3c1 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -6027,7 +6028,7 @@ index a4c439c47..fab2380a6 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr ""
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
 +msgstr ""
 +
  msgid "Chinese"
@@ -10662,7 +10663,7 @@ index a4c439c47..fab2380a6 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
-index c0a0ccc36..4f5ffe6a9 100644
+index c0a0ccc36..af68d66d3 100644
 --- a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -11336,8 +11337,8 @@ index c0a0ccc36..4f5ffe6a9 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatl es avispón en náhuatl. Chilpa es un reproductor de música de escritorio, donde los archivos locales, los servidores propios y los plugins son, todos, fuentes."
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "Chiltuipa ya se está ejecutando en otra terminal. Ciérralo allí con :qa."
 +
  msgid "Chinese"
  msgstr "Chino"
@@ -11675,7 +11676,7 @@ index c0a0ccc36..4f5ffe6a9 100644
  msgid "Endpoint readback"
  msgstr "Lectura del destino"
  
-@@ -3382,8 +3813,17 @@ msgstr "Conjuntos"
+@@ -3382,18 +3813,60 @@ msgstr "Conjuntos"
  msgid "Enter"
  msgstr "Enter"
  
@@ -11683,7 +11684,8 @@ index c0a0ccc36..4f5ffe6a9 100644
 -msgstr "Escribe un comando válido; :help muestra los comandos."
 +msgid "Enter a path to a local plugin ZIP file."
 +msgstr ""
-+
+ 
+-msgid "Enter a valid number or time."
 +msgid "Enter a radio station address (http or https)."
 +msgstr ""
 +
@@ -11692,10 +11694,10 @@ index c0a0ccc36..4f5ffe6a9 100644
 +
 +msgid "Enter a valid command; :help lists the commands."
 +msgstr "Escribe un comando válido; :help muestra los comandos."
- 
- msgid "Enter a valid number or time."
++
++msgid "Enter a valid number or time."
  msgstr "Escribe un número o un tiempo válido."
-@@ -3391,9 +3831,42 @@ msgstr "Escribe un número o un tiempo válido."
+ 
  msgid "Enter a valid number."
  msgstr "Escribe un número válido."
  
@@ -12562,10 +12564,11 @@ index c0a0ccc36..4f5ffe6a9 100644
  msgid "Nothing saved yet."
  msgstr "Todavía no guardas nada."
  
+-msgid "Nothing to suggest right now."
 +msgid "Nothing to show information about"
 +msgstr ""
 +
- msgid "Nothing to suggest right now."
++msgid "Nothing to suggest right now."
  msgstr "Nada que sugerir por ahora."
  
  msgid "Nothing to type here. You need a browser where you can sign in to your Plex account."
@@ -13459,21 +13462,19 @@ index c0a0ccc36..4f5ffe6a9 100644
  msgid "Show play state"
  msgstr "Mostrar estado de reproducción"
  
-@@ -9038,7 +10285,13 @@ msgstr "Mezclar todas"
+@@ -9038,6 +10285,12 @@ msgstr "Mezclar todas"
  msgid "Shuffle moves whole works: their movements play together, in order."
  msgstr "El aleatorio mueve obras completas: sus movimientos suenan juntos y en orden."
  
--msgid "Side by side, all must hold"
 +msgid "Shuffle off"
 +msgstr ""
 +
 +msgid "Shuffle on"
 +msgstr ""
 +
-+msgid "Side by side, all must hold"
+ msgid "Side by side, all must hold"
  msgstr "Lado a lado, todas tienen que cumplirse"
  
- msgid "Sidebar"
 @@ -9056,6 +10309,9 @@ msgstr "Sidecar"
  msgid "Sidechain high-pass"
  msgstr "Pasaaltos del detector"
@@ -15967,7 +15968,7 @@ index c0a0ccc36..4f5ffe6a9 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
-index 12d2b4707..d45c9d4cd 100644
+index 12d2b4707..5f60f6b6b 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -16641,8 +16642,8 @@ index 12d2b4707..d45c9d4cd 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatl signifie « frelon » en nahuatl. Chilpa est un lecteur de musique de bureau, où les fichiers locaux, les serveurs auto-hébergés et les plugins ne sont que des sources."
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "Chiltuipa est déjà en cours d'exécution dans un autre terminal. Fermez-le là-bas avec :qa."
 +
  msgid "Chinese"
  msgstr "Chinois"
@@ -16980,7 +16981,7 @@ index 12d2b4707..d45c9d4cd 100644
  msgid "Endpoint readback"
  msgstr "Lecture des paramètres de la sortie"
  
-@@ -3382,8 +3813,17 @@ msgstr "Ensembles"
+@@ -3382,18 +3813,60 @@ msgstr "Ensembles"
  msgid "Enter"
  msgstr "Entrée"
  
@@ -16988,7 +16989,8 @@ index 12d2b4707..d45c9d4cd 100644
 -msgstr "Saisissez une commande valide ; :help liste les commandes."
 +msgid "Enter a path to a local plugin ZIP file."
 +msgstr ""
-+
+ 
+-msgid "Enter a valid number or time."
 +msgid "Enter a radio station address (http or https)."
 +msgstr ""
 +
@@ -16997,10 +16999,10 @@ index 12d2b4707..d45c9d4cd 100644
 +
 +msgid "Enter a valid command; :help lists the commands."
 +msgstr "Saisissez une commande valide ; :help liste les commandes."
- 
- msgid "Enter a valid number or time."
++
++msgid "Enter a valid number or time."
  msgstr "Saisissez un nombre ou une durée valide."
-@@ -3391,9 +3831,42 @@ msgstr "Saisissez un nombre ou une durée valide."
+ 
  msgid "Enter a valid number."
  msgstr "Saisissez un nombre valide."
  
@@ -17867,10 +17869,11 @@ index 12d2b4707..d45c9d4cd 100644
  msgid "Nothing saved yet."
  msgstr "Rien d'enregistré pour le moment."
  
+-msgid "Nothing to suggest right now."
 +msgid "Nothing to show information about"
 +msgstr ""
 +
- msgid "Nothing to suggest right now."
++msgid "Nothing to suggest right now."
  msgstr "Rien à suggérer pour le moment."
  
  msgid "Nothing to type here. You need a browser where you can sign in to your Plex account."
@@ -18764,21 +18767,19 @@ index 12d2b4707..d45c9d4cd 100644
  msgid "Show play state"
  msgstr "Afficher l'état de lecture"
  
-@@ -9038,7 +10285,13 @@ msgstr "Tout lire en aléatoire"
+@@ -9038,6 +10285,12 @@ msgstr "Tout lire en aléatoire"
  msgid "Shuffle moves whole works: their movements play together, in order."
  msgstr "La lecture aléatoire déplace des œuvres entières : leurs mouvements jouent ensemble, dans l'ordre."
  
--msgid "Side by side, all must hold"
 +msgid "Shuffle off"
 +msgstr ""
 +
 +msgid "Shuffle on"
 +msgstr ""
 +
-+msgid "Side by side, all must hold"
+ msgid "Side by side, all must hold"
  msgstr "Côte à côte, toutes doivent être vraies"
  
- msgid "Sidebar"
 @@ -9056,6 +10309,9 @@ msgstr "Fichier annexe"
  msgid "Sidechain high-pass"
  msgstr ""
@@ -21272,7 +21273,7 @@ index 12d2b4707..d45c9d4cd 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
-index f2e1169bf..72272983e 100644
+index f2e1169bf..b217316d2 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -21935,8 +21936,8 @@ index f2e1169bf..72272983e 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatlはナワトル語でスズメバチのことです。Chilpaはデスクトップ向けの音楽プレーヤーで、ローカルファイル、セルフホストのサーバー、プラグインがすべて単なるソースとして扱われます。"
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "Chiltuipa は別のターミナルで既に実行中です。そちらで :qa を実行して閉じてください。"
 +
  msgid "Chinese"
  msgstr "中国語"
@@ -22285,7 +22286,7 @@ index f2e1169bf..72272983e 100644
  msgid "Enter a valid command; :help lists the commands."
  msgstr "有効なコマンドを入力してください。:help でコマンド一覧を表示できます。"
  
-@@ -3388,13 +3812,46 @@ msgstr "有効な数値または時間を入力してください。"
+@@ -3388,16 +3812,49 @@ msgstr "有効な数値または時間を入力してください。"
  msgid "Enter a valid number."
  msgstr "有効な数値を入力してください。"
  
@@ -22305,8 +22306,9 @@ index f2e1169bf..72272983e 100644
  
 -msgid "Episode download was cancelled."
 +msgid "Enter open"
-+msgstr ""
-+
+ msgstr ""
+ 
+-msgid "Episode notes"
 +msgid "Enter opens a playlist or a record; Right opens it too"
 +msgstr ""
 +
@@ -22332,9 +22334,12 @@ index f2e1169bf..72272983e 100644
 +msgstr "環境"
 +
 +msgid "Episode download was cancelled."
- msgstr ""
++msgstr ""
++
++msgid "Episode notes"
+ msgstr "エピソードのノート"
  
- msgid "Episode notes"
+ msgid "Equipment"
 @@ -3412,6 +3869,12 @@ msgstr "エラー"
  msgid "Errors"
  msgstr "エラー"
@@ -23206,7 +23211,7 @@ index f2e1169bf..72272983e 100644
  msgid "Offline"
  msgstr "オフライン"
  
-@@ -6539,14 +7371,32 @@ msgstr "オン"
+@@ -6539,13 +7371,31 @@ msgstr "オン"
  msgid "On Windows the plugin's sandbox cannot reach a model on this computer: choose a provider with a key."
  msgstr "Windows では、プラグインのサンドボックスからこのコンピューター上のモデルにアクセスできません。キーを使うプロバイダーを選んでください。"
  
@@ -23226,7 +23231,6 @@ index f2e1169bf..72272983e 100644
  msgstr "アプリ起動時"
  
 -msgid "On my servers"
--msgstr "マイサーバー"
 +msgid "On its page: Infinite play on or off"
 +msgstr ""
 +
@@ -23237,10 +23241,9 @@ index f2e1169bf..72272983e 100644
 +msgstr ""
 +
 +msgid "On my servers"
-+msgstr "マイサーバー"
+ msgstr "マイサーバー"
  
  msgid "On the sidebar's destinations."
- msgstr "サイドバーの各項目で有効です。"
 @@ -6575,6 +7425,18 @@ msgstr ""
  msgid "One-bit DSD"
  msgstr "1ビットDSD"
@@ -24151,6 +24154,7 @@ index f2e1169bf..72272983e 100644
 +msgstr[0] ""
  
 -msgid "Songs"
+-msgstr "トラック"
 +msgid "Song Swarm from the artist {}"
 +msgid_plural "Song Swarm from the artist {}"
 +msgstr[0] ""
@@ -24173,8 +24177,8 @@ index f2e1169bf..72272983e 100644
 +msgstr "歌曲集"
 +
 +msgid "Songs"
- msgstr "トラック"
- 
++msgstr "トラック"
++
 +msgid "Songs and records of {} at {}, found by a search"
 +msgid_plural "Songs and records of {} at {}, found by a search"
 +msgstr[0] "検索で見つかった曲とアルバム: {}、{}"
@@ -24189,7 +24193,7 @@ index f2e1169bf..72272983e 100644
 +msgid "Songs that fit {}"
 +msgid_plural "Songs that fit {}"
 +msgstr[0] ""
-+
+ 
  msgid "Songs that sound like early Portishead"
  msgstr "初期の Portishead のような曲"
  
@@ -26492,7 +26496,7 @@ index f2e1169bf..72272983e 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
-index fb298781c..3e2734dca 100644
+index fb298781c..836e3dc15 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -27166,8 +27170,8 @@ index fb298781c..3e2734dca 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatl is Nahuatl voor hoornaar. Chilpa is een muziekspeler voor het bureaublad, waar lokale bestanden, zelfgehoste servers en plug-ins allemaal gewoon bronnen zijn."
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "Chiltuipa draait al in een andere terminal. Sluit het daar met :qa."
 +
  msgid "Chinese"
  msgstr "Chinees"
@@ -28392,11 +28396,10 @@ index fb298781c..3e2734dca 100644
  msgid "Nothing saved yet."
  msgstr "Nog niets opgeslagen."
  
--msgid "Nothing to suggest right now."
 +msgid "Nothing to show information about"
 +msgstr ""
 +
-+msgid "Nothing to suggest right now."
+ msgid "Nothing to suggest right now."
  msgstr "Op dit moment niets om voor te stellen."
  
  msgid "Nothing to type here. You need a browser where you can sign in to your Plex account."
@@ -29290,19 +29293,21 @@ index fb298781c..3e2734dca 100644
  msgid "Show play state"
  msgstr "Afspeelstatus tonen"
  
-@@ -9038,6 +10285,12 @@ msgstr "Alles shuffelen"
+@@ -9038,7 +10285,13 @@ msgstr "Alles shuffelen"
  msgid "Shuffle moves whole works: their movements play together, in order."
  msgstr "Shuffle verplaatst hele werken: hun delen spelen samen en op volgorde."
  
+-msgid "Side by side, all must hold"
 +msgid "Shuffle off"
 +msgstr ""
 +
 +msgid "Shuffle on"
 +msgstr ""
 +
- msgid "Side by side, all must hold"
++msgid "Side by side, all must hold"
  msgstr "Naast elkaar moeten ze allemaal gelden"
  
+ msgid "Sidebar"
 @@ -9056,6 +10309,9 @@ msgstr "Sidecar"
  msgid "Sidechain high-pass"
  msgstr ""
@@ -31796,7 +31801,7 @@ index fb298781c..3e2734dca 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
-index 2a72526af..99530d001 100644
+index 2a72526af..4e6b718c2 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -32470,8 +32475,8 @@ index 2a72526af..99530d001 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatl significa vespão em náuatle. O Chilpa é um player de música para o desktop, onde arquivos locais, servidores próprios e plugins são todos apenas fontes."
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "O Chiltuipa já está em execução em outro terminal. Feche-o lá com :qa."
 +
  msgid "Chinese"
  msgstr "Chinês"
@@ -32809,7 +32814,7 @@ index 2a72526af..99530d001 100644
  msgid "Endpoint readback"
  msgstr "Leitura dos parâmetros do destino"
  
-@@ -3382,8 +3813,17 @@ msgstr "Conjuntos"
+@@ -3382,18 +3813,60 @@ msgstr "Conjuntos"
  msgid "Enter"
  msgstr "Enter"
  
@@ -32817,7 +32822,8 @@ index 2a72526af..99530d001 100644
 -msgstr "Digite um comando válido; :help lista os comandos."
 +msgid "Enter a path to a local plugin ZIP file."
 +msgstr ""
-+
+ 
+-msgid "Enter a valid number or time."
 +msgid "Enter a radio station address (http or https)."
 +msgstr ""
 +
@@ -32826,10 +32832,10 @@ index 2a72526af..99530d001 100644
 +
 +msgid "Enter a valid command; :help lists the commands."
 +msgstr "Digite um comando válido; :help lista os comandos."
- 
- msgid "Enter a valid number or time."
++
++msgid "Enter a valid number or time."
  msgstr "Digite um número ou tempo válido."
-@@ -3391,9 +3831,42 @@ msgstr "Digite um número ou tempo válido."
+ 
  msgid "Enter a valid number."
  msgstr "Digite um número válido."
  
@@ -33696,10 +33702,11 @@ index 2a72526af..99530d001 100644
  msgid "Nothing saved yet."
  msgstr "Nada salvo ainda."
  
+-msgid "Nothing to suggest right now."
 +msgid "Nothing to show information about"
 +msgstr ""
 +
- msgid "Nothing to suggest right now."
++msgid "Nothing to suggest right now."
  msgstr "Nada a sugerir por enquanto."
  
  msgid "Nothing to type here. You need a browser where you can sign in to your Plex account."
@@ -34593,21 +34600,19 @@ index 2a72526af..99530d001 100644
  msgid "Show play state"
  msgstr "Mostrar estado de reprodução"
  
-@@ -9038,7 +10285,13 @@ msgstr "Reproduzir tudo em ordem aleatória"
+@@ -9038,6 +10285,12 @@ msgstr "Reproduzir tudo em ordem aleatória"
  msgid "Shuffle moves whole works: their movements play together, in order."
  msgstr "O aleatório move obras inteiras: seus movimentos tocam juntos e em ordem."
  
--msgid "Side by side, all must hold"
 +msgid "Shuffle off"
 +msgstr ""
 +
 +msgid "Shuffle on"
 +msgstr ""
 +
-+msgid "Side by side, all must hold"
+ msgid "Side by side, all must hold"
  msgstr "Lado a lado, todas precisam valer"
  
- msgid "Sidebar"
 @@ -9056,6 +10309,9 @@ msgstr "Arquivo auxiliar"
  msgid "Sidechain high-pass"
  msgstr ""
@@ -37101,7 +37106,7 @@ index 2a72526af..99530d001 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
-index a100af0dc..fe0716776 100644
+index a100af0dc..dbb819f1d 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -37786,8 +37791,8 @@ index a100af0dc..fe0716776 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatl на науатль означает «шершень». Chilpa — музыкальный плеер для рабочего стола, где локальные файлы, собственные серверы и плагины — это просто источники."
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "Chiltuipa уже запущен в другом терминале. Закройте его там с помощью :qa."
 +
  msgid "Chinese"
  msgstr "Китайский"
@@ -38091,18 +38096,16 @@ index a100af0dc..fe0716776 100644
  msgid "Don't ask again"
  msgstr "Больше не спрашивать"
  
-@@ -3151,7 +3580,10 @@ msgstr "Готово. Эту вкладку можно закрыть и вер
+@@ -3151,6 +3580,9 @@ msgstr "Готово. Эту вкладку можно закрыть и вер
  msgid "Double bass"
  msgstr "Контрабас"
  
--msgid "Download"
 +msgid "Down"
 +msgstr ""
 +
-+msgid "Download"
+ msgid "Download"
  msgstr "Скачать"
  
- msgid "Download a private Python environment with beets. A successful installation becomes the default runtime."
 @@ -3172,6 +3604,12 @@ msgstr ""
  msgid "Download cancelled."
  msgstr "Загрузка отменена."
@@ -38980,6 +38983,8 @@ index a100af0dc..fe0716776 100644
  msgid "Nothing in this period."
  msgstr "За этот период ничего нет."
  
+-msgid "Nothing is created until you say so."
+-msgstr "Ничего не создаётся, пока вы не скажете."
 +msgid "Nothing is blocked here, so there is nothing to take off"
 +msgstr ""
 +
@@ -38998,8 +39003,8 @@ index a100af0dc..fe0716776 100644
 +msgstr[1] ""
 +msgstr[2] ""
 +
- msgid "Nothing is created until you say so."
- msgstr "Ничего не создаётся, пока вы не скажете."
++msgid "Nothing is created until you say so."
++msgstr "Ничего не создаётся, пока вы не скажете."
  
  msgid "Nothing is deleted yet: removals wait in Changes until you approve them."
  msgstr "Пока ничего не удаляется: удаления ждут на вкладке «Изменения», пока вы их не подтвердите."
@@ -39777,28 +39782,37 @@ index a100af0dc..fe0716776 100644
  msgid "STATUS"
  msgstr "СТАТУС"
  
-@@ -8353,6 +9565,33 @@ msgstr "ПОВЕРХНОСТИ"
+@@ -8353,19 +9565,46 @@ msgstr "ПОВЕРХНОСТИ"
  msgid "Same DSD bits repackaged as DSF · no transcoding by Chilpa · receiver processing unknown"
  msgstr "Те же биты DSD, переупакованные в DSF · Chilpa не перекодирует · обработка в ресивере неизвестна"
  
+-msgid "Sample format"
+-msgstr "Формат отсчётов"
 +msgid "Same artist"
 +msgstr ""
-+
+ 
+-msgid "Sample rate"
+-msgstr "Частота дискретизации"
 +msgid "Same composer ({})"
 +msgid_plural "Same composer ({})"
 +msgstr[0] ""
 +msgstr[1] ""
 +msgstr[2] ""
-+
+ 
+-msgid "Sample-rate switching (PipeWire)"
+-msgstr "Переключение частоты дискретизации (PipeWire)"
 +msgid "Same decade: the {}s"
 +msgstr ""
-+
+ 
+-msgid "Samples converted to floating point"
+-msgstr "Отсчёты преобразованы в формат с плавающей точкой"
 +msgid "Same genre ({})"
 +msgid_plural "Same genre ({})"
 +msgstr[0] ""
 +msgstr[1] ""
 +msgstr[2] ""
-+
+ 
+-msgid "Sandboxed — host check unavailable"
 +msgid "Same genre: {}"
 +msgstr ""
 +
@@ -39808,9 +39822,22 @@ index a100af0dc..fe0716776 100644
 +msgstr[1] ""
 +msgstr[2] ""
 +
- msgid "Sample format"
- msgstr "Формат отсчётов"
++msgid "Sample format"
++msgstr "Формат отсчётов"
++
++msgid "Sample rate"
++msgstr "Частота дискретизации"
++
++msgid "Sample-rate switching (PipeWire)"
++msgstr "Переключение частоты дискретизации (PipeWire)"
++
++msgid "Samples converted to floating point"
++msgstr "Отсчёты преобразованы в формат с плавающей точкой"
++
++msgid "Sandboxed — host check unavailable"
+ msgstr "В песочнице — проверка хоста недоступна"
  
+ msgid "Sat"
 @@ -8437,6 +9676,9 @@ msgstr "Сохраните ожидающую группировку альбо
  msgid "Save the pending album grouping before changing the release of its files."
  msgstr "Сохраните ожидающую группировку альбомов, прежде чем менять релиз её файлов."
@@ -42501,7 +42528,7 @@ index a100af0dc..fe0716776 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
-index b7bf18337..d4d63d702 100644
+index b7bf18337..9d622c285 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 @@ -12,9 +12,27 @@ msgstr ""
@@ -43164,8 +43191,8 @@ index b7bf18337..d4d63d702 100644
  msgid "Chilpatl is Nahuatl for hornet. Chilpa is a music player for the desktop, where local files, self-hosted servers and plugins are all just sources."
  msgstr "Chilpatl 在納瓦特語中意為黃蜂。Chilpa 是一款桌面音樂播放器，本機檔案、自架伺服器與外掛都只是音樂來源。"
  
-+msgid "Chiltuipa is already running in another terminal. Close it there with :q."
-+msgstr ""
++msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
++msgstr "Chiltuipa 已在另一個終端機中執行。請在那裡輸入 :qa 關閉它。"
 +
  msgid "Chinese"
  msgstr "中文"
@@ -43514,7 +43541,7 @@ index b7bf18337..d4d63d702 100644
  msgid "Enter a valid command; :help lists the commands."
  msgstr "請輸入有效的指令；輸入 :help 可列出指令。"
  
-@@ -3396,13 +3820,46 @@ msgstr "請輸入有效的數字或時間。"
+@@ -3396,14 +3820,47 @@ msgstr "請輸入有效的數字或時間。"
  msgid "Enter a valid number."
  msgstr "請輸入有效的數字。"
  
@@ -43533,6 +43560,7 @@ index b7bf18337..d4d63d702 100644
 +msgstr ""
  
 -msgid "Episode download was cancelled."
+-msgstr "單集下載已取消。"
 +msgid "Enter open"
 +msgstr ""
 +
@@ -43561,9 +43589,10 @@ index b7bf18337..d4d63d702 100644
 +msgstr "環境"
 +
 +msgid "Episode download was cancelled."
- msgstr "單集下載已取消。"
++msgstr "單集下載已取消。"
  
  msgid "Episode notes"
+ msgstr "單集筆記"
 @@ -3420,6 +3877,12 @@ msgstr "錯誤"
  msgid "Errors"
  msgstr "錯誤"
@@ -44435,7 +44464,7 @@ index b7bf18337..d4d63d702 100644
  msgid "Offline"
  msgstr "離線"
  
-@@ -6547,14 +7379,32 @@ msgstr "開啟"
+@@ -6547,13 +7379,31 @@ msgstr "開啟"
  msgid "On Windows the plugin's sandbox cannot reach a model on this computer: choose a provider with a key."
  msgstr "在 Windows 上，外掛程式的沙盒無法連到這台電腦上的模型：請選擇使用金鑰的提供者。"
  
@@ -44455,7 +44484,6 @@ index b7bf18337..d4d63d702 100644
  msgstr "應用程式啟動時"
  
 -msgid "On my servers"
--msgstr "我的伺服器"
 +msgid "On its page: Infinite play on or off"
 +msgstr ""
 +
@@ -44466,10 +44494,9 @@ index b7bf18337..d4d63d702 100644
 +msgstr ""
 +
 +msgid "On my servers"
-+msgstr "我的伺服器"
+ msgstr "我的伺服器"
  
  msgid "On the sidebar's destinations."
- msgstr "於側邊欄的目的地。"
 @@ -6583,6 +7433,18 @@ msgstr "每行一筆值"
  msgid "One-bit DSD"
  msgstr "單位元 DSD"
@@ -45380,6 +45407,7 @@ index b7bf18337..d4d63d702 100644
 +msgstr[0] ""
  
 -msgid "Songs"
+-msgstr "歌曲"
 +msgid "Song Swarm from the artist {}"
 +msgid_plural "Song Swarm from the artist {}"
 +msgstr[0] ""
@@ -45402,8 +45430,8 @@ index b7bf18337..d4d63d702 100644
 +msgstr "聯篇歌曲"
 +
 +msgid "Songs"
- msgstr "歌曲"
- 
++msgstr "歌曲"
++
 +msgid "Songs and records of {} at {}, found by a search"
 +msgid_plural "Songs and records of {} at {}, found by a search"
 +msgstr[0] "{} 的歌曲與專輯，來自 {}，由搜尋找到"
@@ -45418,7 +45446,7 @@ index b7bf18337..d4d63d702 100644
 +msgid "Songs that fit {}"
 +msgid_plural "Songs that fit {}"
 +msgstr[0] ""
-+
+ 
  msgid "Songs that sound like early Portishead"
  msgstr "聽起來像早期 Portishead 的歌曲"
  

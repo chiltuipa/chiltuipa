@@ -373,13 +373,23 @@ fn music_on_and_q_keeps_playing_frees_shell_closes_pty_status_and_reattaches() {
     assert_eq!(code, 0, "{status}");
     assert!(status.contains("State: Playing") && status.contains("Title: Dew"), "{status}");
 
-    // A second start attaches and shows the same song.
+    // A second start attaches, shows the same song, and :q alone leaves the player running.
     let mut s2 = Session::start(&home);
     start_window(&mut s2, &home, "log2", "");
     s2.wait_for("Connected to the player");
     s2.wait_for("Dew");
-    s2.send(b":qa\r");
+    let mark2 = s2.seen.len();
+    s2.send(b":q\r");
     s2.wait_shell_free();
+    s2.wait_for_since(mark2, "The music plays on");
+    assert!(still_alive(pid) && file_grows(&cap), "player stopped when sole client closed on :q");
+
+    // A third start attaches and :qa ends everything.
+    let mut s3 = Session::start(&home);
+    start_window(&mut s3, &home, "log3", "");
+    s3.wait_for("Connected to the player");
+    s3.send(b":qa\r");
+    s3.wait_shell_free();
     wait_player_gone(&home);
 }
 
@@ -596,4 +606,159 @@ fn q_with_radio_station_keeps_station_playing_and_status_shows_it() {
     s2.wait_shell_free();
     wait_player_gone(&home);
     stop.store(true, Ordering::Release);
+}
+
+fn spawn_late_radio_stream(station_name: &'static str) -> (String, Arc<AtomicBool>, Arc<AtomicBool>, Arc<AtomicBool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let probe_seen = Arc::new(AtomicBool::new(false));
+    let allow_reply = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (ps, ar, s) = (probe_seen.clone(), allow_reply.clone(), stop.clone());
+    std::thread::spawn(move || {
+        while !s.load(Ordering::Acquire) {
+            let Ok((mut stream, _)) = listener.accept() else {
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            };
+            let (ps, ar, s) = (ps.clone(), ar.clone(), s.clone());
+            std::thread::spawn(move || {
+                stream.set_nonblocking(false).unwrap();
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                ps.store(true, Ordering::Release);
+                while !ar.load(Ordering::Acquire) && !s.load(Ordering::Acquire) {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                if s.load(Ordering::Acquire) {
+                    return;
+                }
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nicy-name: {station_name}\r\n\r\n");
+                let _ = stream.write_all(head.as_bytes());
+                let chunk = vec![0u8; 4096];
+                while !s.load(Ordering::Acquire) {
+                    if stream.write_all(&chunk).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            });
+        }
+    });
+    (format!("http://127.0.0.1:{port}/late.mp3"), probe_seen, allow_reply, stop)
+}
+
+#[test]
+fn q_in_player_window_keeps_connecting_radio_station_alive_and_plays() {
+    let home = home();
+    let (url, probe_seen, allow_reply, stop) = spawn_late_radio_stream("Late FM");
+
+    // Start a player in the background (idle, with file output) and detach it with :detach.
+    let mut seed = Session::start(&home);
+    start_window(&mut seed, &home, "log0", "--output file:capture");
+    seed.wait_for("Morning Field");
+    seed.send(b":detach\r");
+    seed.wait_shell_free();
+    let pid = player_pid(&home);
+
+    // Attach a window of the player and start a station whose server has not replied yet.
+    let mut s1 = Session::start(&home);
+    start_window(&mut s1, &home, "log1", "");
+    s1.wait_for("Connected to the player");
+    let cmd = format!(":radio {url}\r");
+    s1.send(cmd.as_bytes());
+    wait_until("radio probe reached late server", || probe_seen.load(Ordering::Acquire));
+
+    // Close the window with :q while the station is still connecting: player must stay alive.
+    let mark = s1.seen.len();
+    s1.send(b":q\r");
+    s1.wait_shell_free();
+    s1.wait_for_since(mark, "The music plays on");
+    assert!(still_alive(pid) && player_runs(&home.paths()), "player ended while station was connecting");
+
+    // Let the server reply and wait until the player plays the station.
+    allow_reply.store(true, Ordering::Release);
+    wait_until("player finishes connecting and plays Late FM", || {
+        let (code, status) = home.run_cli(&["player", "--status"]);
+        code == 0 && status.contains("State: Playing") && status.contains("Station: Late FM")
+    });
+
+    let (code, _) = home.run_cli(&["player", "--stop"]);
+    assert_eq!(code, 0);
+    wait_player_gone(&home);
+    stop.store(true, Ordering::Release);
+}
+
+#[test]
+fn q_in_player_window_starts_pending_station_step_and_keeps_playing() {
+    let home = home();
+    let (url1, stop1) = spawn_radio_stream();
+    let (url2, probe_seen, allow_reply, stop2) = spawn_late_radio_stream("Step FM");
+    let mut stations = chilpa_chiltuipa_radio::Stations::default();
+    stations.add(chilpa_chiltuipa_radio::Station::new("Harbor FM", &url1, "", "").unwrap()).unwrap();
+    stations.add(chilpa_chiltuipa_radio::Station::new("Step FM", &url2, "", "").unwrap()).unwrap();
+    std::fs::create_dir_all(home.dir.join("config/chiltuipa")).unwrap();
+    stations.save_to(&home.dir.join("config/chiltuipa/stations.json")).unwrap();
+
+    // Start a player in the background (idle, with file output) and detach it with :detach.
+    let mut seed = Session::start(&home);
+    start_window(&mut seed, &home, "log0", "--output file:capture");
+    seed.wait_for("Morning Field");
+    seed.send(b":detach\r");
+    seed.wait_shell_free();
+    let pid = player_pid(&home);
+
+    // Attach a window, enter immersive radio view, step to Step FM (pending_tune), and press :q at once.
+    let mut s1 = Session::start(&home);
+    start_window(&mut s1, &home, "log1", "");
+    s1.wait_for("Connected to the player");
+    s1.send(b":radio\r");
+    s1.wait_for("Harbor FM");
+    s1.send(b"z");
+    s1.wait_for("station");
+    let mark = s1.seen.len();
+    s1.send(b"j:q\r");
+    s1.wait_shell_free();
+    s1.wait_for_since(mark, "The music plays on");
+    assert!(still_alive(pid) && player_runs(&home.paths()), "player ended while pending station step waited");
+    wait_until("pending station step reached late server", || probe_seen.load(Ordering::Acquire));
+
+    allow_reply.store(true, Ordering::Release);
+    wait_until("player plays stepped station Step FM", || {
+        let (code, status) = home.run_cli(&["player", "--status"]);
+        code == 0 && status.contains("State: Playing") && status.contains("Station: Step FM")
+    });
+
+    let (code, _) = home.run_cli(&["player", "--stop"]);
+    assert_eq!(code, 0);
+    wait_player_gone(&home);
+    stop1.store(true, Ordering::Release);
+    stop2.store(true, Ordering::Release);
+}
+
+#[test]
+fn q_without_runtime_dir_closes_window_ends_music_and_prints_reason() {
+    let home = home();
+    let mut s = Session::start(&home);
+    let bin = env!("CARGO_BIN_EXE_chiltuipa");
+    let root = home.dir.display();
+    let line = format!(
+        "env -u DISPLAY -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null CHILPA_DEV=1 CHILPA_CAPTURE_REALTIME=1 HOME={root} XDG_CONFIG_HOME={root}/config XDG_DATA_HOME={root}/data XDG_CACHE_HOME={root}/cache XDG_STATE_HOME={root}/state TMPDIR={root} {bin} --log {root}/log --output file:capture\n"
+    );
+    s.send(line.as_bytes());
+    s.wait_for("Morning Field");
+    s.send(b"\r");
+    s.wait_for("Dew");
+    s.send(b"\r");
+    s.wait_for("Unchanged samples");
+    let cap = home.capture().expect("capture file");
+    assert!(file_grows(&cap), "sound goes to file output before :q");
+
+    let mark = s.seen.len();
+    s.send(b":q\r");
+    s.wait_shell_free();
+    s.wait_for_since(mark, "The music cannot be left playing:");
+    assert!(!player_runs(&home.paths()), "no player should run without runtime dir");
+    assert!(!home.dir.join("config/chiltuipa/play-leave.json").exists(), "play_leave must not run when prepare fails");
 }

@@ -242,9 +242,12 @@ impl App {
     }
 
     /// Starts any debounced station step before handing playback over to the player process.
-    pub fn start_pending_tune(&mut self) {
+    pub fn start_pending_tune(&mut self) -> bool {
         if let Some(tune) = self.pending_tune.take() {
             let _ = self.radio_play_station(tune.station);
+            true
+        } else {
+            false
         }
     }
 

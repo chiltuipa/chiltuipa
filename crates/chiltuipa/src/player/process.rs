@@ -445,6 +445,7 @@ impl Engine for ProcessEngine {
         }
         self.sync_media();
     }
+    fn busy(&mut self) -> bool { self.inner.busy() }
 }
 
 #[cfg(test)]

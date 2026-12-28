@@ -479,6 +479,13 @@ impl App {
         matches!(r.player.state(), State::Connected) && r.player.model().transport.mode != Mode::Stopped
     }
 
+    /// Whether the window is a client of a player whose source is a built-in radio station.
+    pub fn remote_station_on(&self) -> bool {
+        let super::Playback::Remote(r) = &self.playback else { return false };
+        let m = r.player.model();
+        matches!(r.player.state(), State::Connected) && m.sound.live && !m.sound.station.is_empty()
+    }
+
     /// What the player of this window is doing; `None` when it is not connected.
     pub fn remote_mode(&self) -> Option<Mode> {
         let super::Playback::Remote(r) = &self.playback else { return None };

@@ -466,7 +466,7 @@ impl<E: Engine> Core<E> {
             if now >= self.next_poll() {
                 self.sync();
             }
-            let busy = self.clients.windows() > 0 || self.playing();
+            let busy = self.clients.windows() > 0 || self.playing() || self.engine.busy();
             if self.quiet.update(now, busy) {
                 break (EndReason::Quiet, true);
             }
@@ -604,10 +604,18 @@ impl<E: Engine> Core<E> {
                     }
                 }
             }
-            (true, Message::Command { req, cmd: Cmd::EndIfIdle }) => {
-                self.sync();
-                let end = !self.playing() && self.clients.other_windows(id) == 0;
-                let result = if end { CmdResult::Ok } else { CmdResult::Err { code: Code::Busy, args: Vec::new() } };
+            (true, Message::Command { req, cmd }) => {
+                let allowed = self.clients.get_mut(id).is_some_and(|c| c.limit.allow(Instant::now()));
+                let mut end = false;
+                let result = if !allowed {
+                    CmdResult::Err { code: Code::RateLimited, args: Vec::new() }
+                } else if matches!(cmd, Cmd::EndIfIdle) {
+                    self.sync();
+                    end = !self.playing() && !self.engine.busy() && self.clients.other_windows(id) == 0;
+                    if end { CmdResult::Ok } else { CmdResult::Err { code: Code::Busy, args: Vec::new() } }
+                } else {
+                    self.command(cmd)
+                };
                 if let Some(c) = self.clients.get_mut(id) {
                     if c.send(Message::Done { req, result }).is_err() {
                         self.clients.remove(id);
@@ -615,15 +623,6 @@ impl<E: Engine> Core<E> {
                 }
                 if end {
                     return Some((EndReason::Requested, true));
-                }
-            }
-            (true, Message::Command { req, cmd }) => {
-                let allowed = self.clients.get_mut(id).is_some_and(|c| c.limit.allow(Instant::now()));
-                let result = if allowed { self.command(cmd) } else { CmdResult::Err { code: Code::RateLimited, args: Vec::new() } };
-                if let Some(c) = self.clients.get_mut(id) {
-                    if c.send(Message::Done { req, result }).is_err() {
-                        self.clients.remove(id);
-                    }
                 }
             }
             // The answer comes from here, the command loop, in its order: a loop stuck in the engine says nothing, whatever the
