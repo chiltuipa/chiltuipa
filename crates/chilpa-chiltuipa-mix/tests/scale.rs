@@ -43,6 +43,22 @@ fn a_hundred_thousand_tracks() {
         read.as_secs_f64() < 20.0 && took.as_secs_f64() < 5.0,
         "{read:?}, {took:?}"
     );
+    let start_widen = Instant::now();
+    let widened = ready
+        .mix(
+            0,
+            &Context::default(),
+            &Options {
+                len: 25,
+                widen: true,
+                ..Options::default()
+            },
+        )
+        .unwrap();
+    let took_widen = start_widen.elapsed();
+    eprintln!("100000 tracks (widen): {took_widen:?}");
+    assert_eq!(widened.picks.len(), 25);
+    assert!(took_widen.as_secs_f64() < 5.0, "widen on 100k tracks took {took_widen:?}");
 }
 
 #[test]

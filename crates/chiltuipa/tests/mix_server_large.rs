@@ -1,0 +1,578 @@
+//! Song Swarm on a large made-up Subsonic library: odd/missing genre on the seed, several copies
+//! of the same recording, a server sync running while Song Swarm reads, Chilpa's infinite play
+//! alongside Song Swarm, and a real shortage on a tiny library with copies.
+
+mod common;
+
+use chiltuipa::app::{App, Item, Rows};
+use common::settle;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[derive(Clone)]
+struct ServerAlbum {
+    id: String,
+    name: String,
+    artist: String,
+    genre: String,
+    year: i32,
+    songs: Vec<(String, String)>,
+}
+
+struct SubsonicState {
+    albums: Vec<ServerAlbum>,
+    wav: Vec<u8>,
+    sync_delay_ms: u64,
+    hold_sync: AtomicBool,
+    page_calls: AtomicUsize,
+    sync_seen_busy: AtomicBool,
+}
+
+fn press(app: &mut App, keys: &str) {
+    for c in keys.chars() {
+        let code = match c {
+            '\n' => KeyCode::Enter,
+            '\u{1b}' => KeyCode::Esc,
+            '\t' => KeyCode::Tab,
+            c => KeyCode::Char(c),
+        };
+        app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    }
+}
+
+fn query_param<'a>(path: &'a str, key: &str) -> Option<&'a str> {
+    let q = path.split_once('?')?.1;
+    q.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        (k == key).then_some(v)
+    })
+}
+
+fn json_ok(body: &str) -> String {
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn write_wav(mut stream: TcpStream, wav: &[u8], range: Option<(usize, Option<usize>)>, head: bool) {
+    let (start, end) = match range {
+        Some((s, e)) => (s.min(wav.len()), e.unwrap_or(wav.len() - 1).min(wav.len() - 1)),
+        None => (0, wav.len() - 1),
+    };
+    let slice = if range.is_some() { &wav[start..=end] } else { wav };
+    let head_line = if range.is_some() { "HTTP/1.1 206 Partial Content" } else { "HTTP/1.1 200 OK" };
+    let extra = if range.is_some() {
+        format!("Content-Range: bytes {start}-{end}/{}\r\n", wav.len())
+    } else {
+        String::new()
+    };
+    let header = format!(
+        "{head_line}\r\nContent-Type: audio/wav\r\nAccept-Ranges: bytes\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        slice.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    if !head {
+        let _ = stream.write_all(slice);
+    }
+}
+
+fn answer(stream: TcpStream, state: &SubsonicState) {
+    let _ = stream.set_nonblocking(false);
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut first = String::new();
+    let _ = reader.read_line(&mut first);
+    let mut range = None;
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+            break;
+        }
+        if let Some(r) = line.to_lowercase().strip_prefix("range: bytes=") {
+            let (a, b) = r.trim().split_once('-').unwrap_or(("0", ""));
+            range = Some((a.parse::<usize>().unwrap_or(0), b.parse::<usize>().ok()));
+        }
+    }
+    let path = first.split_whitespace().nth(1).unwrap_or("");
+    let endpoint = path.split("/rest/").nth(1).unwrap_or("").split(['.', '?']).next().unwrap_or("");
+    if endpoint == "stream" || endpoint == "download" {
+        write_wav(stream, &state.wav, range, first.starts_with("HEAD"));
+        return;
+    }
+    let mut stream = stream;
+    let reply = match endpoint {
+        "ping" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.0"}}"#),
+        "getMusicFolders" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":1,"name":"Music"}]}}}"#),
+        "getAlbumList2" | "getAlbumList" => {
+            let offset: usize = query_param(path, "offset").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let size: usize = query_param(path, "size").and_then(|v| v.parse().ok()).unwrap_or(500);
+            let call = state.page_calls.fetch_add(1, Ordering::SeqCst);
+            if state.sync_delay_ms > 0 && call > 0 {
+                state.sync_seen_busy.store(true, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(state.sync_delay_ms));
+            }
+            if state.hold_sync.load(Ordering::SeqCst) && call > 0 {
+                state.sync_seen_busy.store(true, Ordering::SeqCst);
+                let limit = Instant::now() + Duration::from_secs(30);
+                while state.hold_sync.load(Ordering::SeqCst) && Instant::now() < limit {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            }
+            let slice = if offset < state.albums.len() {
+                let end = (offset + size).min(state.albums.len());
+                &state.albums[offset..end]
+            } else {
+                &[]
+            };
+            let list: Vec<serde_json::Value> = slice
+                .iter()
+                .map(|a| serde_json::json!({
+                    "id": a.id,
+                    "name": a.name,
+                    "artist": a.artist,
+                    "genre": a.genre,
+                    "year": a.year,
+                    "songCount": a.songs.len(),
+                    "duration": a.songs.len() * 45,
+                }))
+                .collect();
+            json_ok(&serde_json::json!({"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album": list}}}).to_string())
+        }
+        "getAlbum" => {
+            let id = query_param(path, "id").unwrap_or("");
+            if let Some(a) = state.albums.iter().find(|a| a.id == id) {
+                let songs: Vec<serde_json::Value> = a.songs.iter().enumerate().map(|(i, (sid, title))| {
+                    serde_json::json!({
+                        "id": sid,
+                        "title": title,
+                        "album": a.name,
+                        "artist": a.artist,
+                        "albumId": a.id,
+                        "genre": a.genre,
+                        "year": a.year,
+                        "duration": 45,
+                        "track": i + 1,
+                        "suffix": "wav"
+                    })
+                }).collect();
+                json_ok(&serde_json::json!({"subsonic-response":{"status":"ok","version":"1.16.1","album":{
+                    "id": a.id, "name": a.name, "artist": a.artist, "genre": a.genre, "year": a.year, "song": songs
+                }}}).to_string())
+            } else {
+                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#)
+            }
+        }
+        "getArtists" | "getIndexes" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","artists":{"index":[]},"indexes":{"index":[]}}}"#),
+        "getPlaylists" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[]}}}"#),
+        "getScanStatus" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","scanStatus":{"scanning":false,"count":1}}}"#),
+        "getOpenSubsonicExtensions" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[]}}"#),
+        "getCoverArt" => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+        "getLicense" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#),
+        _ => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#),
+    };
+    let _ = stream.write_all(reply.as_bytes());
+}
+
+fn spawn_subsonic(state: Arc<SubsonicState>) -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let s = state.clone();
+            std::thread::spawn(move || answer(stream, &s));
+        }
+    });
+    addr
+}
+
+fn playable_song(dir: &Path) -> PathBuf {
+    let path = dir.join("fixture.wav");
+    common::long_wav(&path, &[("TIT2", "Tone"), ("TPE1", "Tone"), ("TPE2", "Tone"), ("TALB", "Tone"), ("TRCK", "1")]);
+    path
+}
+
+fn setup_server(app: &mut App, address: &str) {
+    press(app, "s");
+    assert!(app.servers_page.is_some());
+    press(app, "a1");
+    common::wait(app, "address", |app| app.servers_page.as_ref().is_some_and(|p| p.step.name == "address" && !p.step.busy));
+    std::thread::sleep(Duration::from_millis(800));
+    press(app, &format!("{address}\n"));
+    common::wait(app, "signin", |app| app.servers_page.as_ref().is_some_and(|p| p.step.name == "signin" && !p.step.busy));
+    std::thread::sleep(Duration::from_millis(800));
+    press(app, "lab\tlab-password\n");
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        let ready = app.servers_page.as_ref().is_some_and(|p| !p.step.busy && matches!(p.step.name.as_str(), "libraries" | "password" | "done" | "idle"));
+        if ready || !app.library_empty() {
+            break;
+        }
+        app.tick();
+        assert!(Instant::now() < until, "server setup stalled: {:?} {}", app.api.server_setup(), app.notice);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if app.servers_page.as_ref().is_some_and(|p| p.step.name == "password") {
+        press(app, "y");
+    }
+    if app.servers_page.as_ref().is_some_and(|p| p.step.name == "libraries") {
+        press(app, "\n");
+    }
+    let until = Instant::now() + Duration::from_secs(60);
+    while app.library_empty() {
+        app.tick();
+        assert!(Instant::now() < until, "no synced tracks arrived");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if app.servers_page.is_some() {
+        press(app, "\u{1b}");
+    }
+    settle(app, 100, 24);
+}
+
+fn large_server_albums() -> Vec<ServerAlbum> {
+    let mut albums = vec![
+        // Seed song with an odd/rare genre, plus 2 duplicate copies across editions.
+        ServerAlbum {
+            id: "al_seed".into(),
+            name: "First Signal".into(),
+            artist: "Harbor Five".into(),
+            genre: "Skiffle Beat".into(),
+            year: 1974,
+            songs: vec![("tr_seed".into(), "Signal Fire".into()), ("tr_hf1".into(), "Harbor Dawn".into())],
+        },
+        ServerAlbum {
+            id: "al_copy1".into(),
+            name: "First Signal (Deluxe Edition)".into(),
+            artist: "Harbor Five".into(),
+            genre: "Skiffle Beat".into(),
+            year: 1974,
+            songs: vec![("tr_copy1".into(), "Signal Fire (2009 Remaster)".into()), ("tr_hf2".into(), "Harbor Tide".into())],
+        },
+        ServerAlbum {
+            id: "al_copy2".into(),
+            name: "Live at Dock".into(),
+            artist: "Harbor Five".into(),
+            genre: "Skiffle Beat".into(),
+            year: 1976,
+            songs: vec![("tr_copy2".into(), "Signal Fire - Live".into()), ("tr_hf3".into(), "Harbor Fog".into())],
+        },
+        ServerAlbum {
+            id: "al_hf_extra".into(),
+            name: "Harbor Nights".into(),
+            artist: "Harbor Five".into(),
+            genre: String::new(),
+            year: 1978,
+            songs: vec![("tr_hf4".into(), "Night Pier".into()), ("tr_hf5".into(), "Low Bell".into())],
+        },
+    ];
+    // 12 other artists in the 1970s (Synth), and 220 tracks in other genres/decades.
+    for i in 0..12 {
+        albums.push(ServerAlbum {
+            id: format!("al_70s_{i}"),
+            name: format!("Seventies LP {i}"),
+            artist: format!("Seventies Band {i}"),
+            genre: "Synth".into(),
+            year: 1970 + (i % 9),
+            songs: vec![(format!("tr_70s_{i}"), format!("Seventies Track {i}"))],
+        });
+    }
+    for i in 0..220 {
+        let genre = ["Ambient", "Techno", "Classical", "Polka"][i % 4];
+        albums.push(ServerAlbum {
+            id: format!("al_rest_{i}"),
+            name: format!("Rest LP {i}"),
+            artist: format!("Rest Band {i}"),
+            genre: genre.into(),
+            year: 1995 + (i % 25) as i32,
+            songs: vec![(format!("tr_rest_{i}"), format!("Rest Track {i}"))],
+        });
+    }
+    albums
+}
+
+fn swarm_titles(app: &mut App) -> Vec<String> {
+    match &app.page().rows {
+        Rows::Mixed(items) => items.iter().filter_map(|i| if let Item::Pick { row, .. } = i { Some(row.title.clone()) } else { None }).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn new_app_with_servers(dir: &Path) -> App {
+    let config = chiltuipa::config::Config::path().expect("a config folder");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(config, "").unwrap();
+    let _ = dir;
+    let mut app = common::app(false, false);
+    app.api.start_servers();
+    app.api.use_output("file:capture", false);
+    app
+}
+
+fn wait_sync_done(app: &mut App) {
+    let until = Instant::now() + Duration::from_secs(60);
+    while app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        assert!(Instant::now() < until, "sync never finished");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn subsonic_seed_with_odd_genre_and_copies_fills_25_and_does_not_clash_with_infinite() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "full");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: large_server_albums(),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state);
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    // Search for the well-known server song and start a Song Swarm from it.
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    let list = swarm_titles(&mut app);
+    assert_eq!(list.len(), 25, "expected 25 songs, got {}:\n{screen}", list.len());
+    assert_eq!(list[0], "Signal Fire");
+    // Duplicate copies of the seed count once and never appear again.
+    assert!(!list.iter().any(|t| t.contains("2009 Remaster") || t.contains("Live")));
+    assert!(screen.contains("widened to"), "{screen}");
+
+    // Turn Chilpa's infinite play on, start playing the Song Swarm, and verify all 25 go into the queue.
+    press(&mut app, ":infinite on\n");
+    assert!(app.api.infinite());
+    press(&mut app, "\n");
+    common::wait(&mut app, "swarm plays", |a| a.now.playing && a.now.count >= 25);
+    assert_eq!(app.now.count, 25, "full list queued, not 2 or 3");
+
+    // Endless Song Swarm (:swarm WORDS) works alongside Chilpa's infinite play.
+    press(&mut app, ":swarm harbor fog\n");
+    common::wait(&mut app, "endless swarm plays", |a| a.now.playing && a.now.count >= 25 && a.play_running());
+    assert!(app.api.infinite(), "Chilpa setting untouched");
+    assert!(app.play_running(), "endless Song Swarm stays active");
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+#[test]
+fn server_sync_running_does_not_drop_waiting_song_swarm() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "sync");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: large_server_albums(),
+        wav,
+        sync_delay_ms: 400,
+        hold_sync: AtomicBool::new(true),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+
+    // Trigger a fresh sync and open a Song Swarm while the server sync is still running.
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) || !app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    let list = swarm_titles(&mut app);
+    assert_eq!(list.len(), 25, "swarm completed during sync:\n{screen}");
+    assert!(state.sync_seen_busy.load(Ordering::SeqCst), "server sync was busy during swarm");
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+fn swarm_artists(app: &mut App) -> Vec<String> {
+    match &app.page().rows {
+        Rows::Mixed(items) => items.iter().filter_map(|i| if let Item::Pick { row, .. } = i { Some(row.artist.clone()) } else { None }).collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_sync() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "blk-sync");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: large_server_albums(),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    // Confirm "Seventies Band 0" appears before blocking, and prime the cached library.
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    assert!(swarm_artists(&mut app).iter().any(|a| a == "Seventies Band 0"));
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+
+    // Hold a new server sync busy, block "Seventies Band 0" mid-sync, and open a new Song Swarm before sync ends.
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) || !app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(app.api.blacklist_toggle_artist("Seventies Band 0", ""), Some(true));
+    press(&mut app, "R");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let artists = swarm_artists(&mut app);
+        if artists.len() == 25 && !artists.iter().any(|a| a == "Seventies Band 0") {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked artist leaked into swarm during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active after artist block");
+
+    // Unblocking an artist during sync also takes effect before sync ends.
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(app.api.blacklist_toggle_artist("Seventies Band 0", ""), Some(false));
+    press(&mut app, "R");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let artists = swarm_artists(&mut app);
+        if artists.len() == 25 && artists.iter().any(|a| a == "Seventies Band 0") {
+            break;
+        }
+        assert!(Instant::now() < until, "unblocked artist never returned during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active after artist unblock");
+
+    // Blocking a record during sync removes it before sync ends (even when the library read races the DB write).
+    let lp1 = app.api.albums(500, 0).into_iter().find(|a| a.title == "Seventies LP 1").expect("Seventies LP 1").id;
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(app.api.blacklist_album_call("blacklist:block", lp1), Some(true));
+    press(&mut app, "R");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let titles = swarm_titles(&mut app);
+        if titles.len() == 25 && !titles.iter().any(|t| t == "Seventies Track 1") {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked record stayed in swarm during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active after record block");
+
+    // Blocking a genre during sync removes all tracks of that genre before sync ends.
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(app.api.blacklist_toggle_genre("Synth"), Some(true));
+    press(&mut app, "R");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let titles = swarm_titles(&mut app);
+        if titles.len() == 25 && !titles.iter().any(|t| t.starts_with("Seventies Track ")) {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked genre stayed in swarm during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active during assertion");
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+#[test]
+fn tiny_library_with_copies_explains_shortage_in_one_sentence() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "short");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let mut albums = Vec::new();
+    for i in 0..8 {
+        albums.push(ServerAlbum {
+            id: format!("al_c_{i}"),
+            name: format!("Edition {i}"),
+            artist: "Solo Band".into(),
+            genre: "Folk".into(),
+            year: 1972,
+            songs: vec![(format!("tr_c_{i}"), format!("Same Song (Edition {i})"))],
+        });
+    }
+    for i in 0..3 {
+        albums.push(ServerAlbum {
+            id: format!("al_o_{i}"),
+            name: format!("Other {i}"),
+            artist: format!("Other {i}"),
+            genre: "Folk".into(),
+            year: 1972,
+            songs: vec![(format!("tr_o_{i}"), format!("Distinct Song {i}"))],
+        });
+    }
+    let state = Arc::new(SubsonicState {
+        albums,
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state);
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    press(&mut app, ":search Same Song\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    let list = swarm_titles(&mut app);
+    assert_eq!(list.len(), 4, "1 + 3 distinct songs, copies collapsed:\n{screen}");
+    assert!(app.notice.contains("the library has only 4 distinct songs"), "{}", app.notice);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}

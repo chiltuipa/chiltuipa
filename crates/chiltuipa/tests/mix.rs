@@ -64,13 +64,14 @@ fn a_mix_from_a_song_lists_it_first_with_title_artist_and_reason() {
     settle(&mut app, 100, 24);
     press(&mut app, "R");
     let page = settle(&mut app, 100, 24);
-    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1 · 8 songs", "The song you started from", "Same genre (Jazz"]);
+    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1 · 25 songs · widened to the rest of the library", "The song you started from", "Same genre (Jazz"]);
     // The genre carried an escape sequence; none of it reaches the screen.
     assert!(!page.contains('\u{1b}'), "an escape is on\n{page}");
-    // The first song is the one the mix started from, and the others are from its style.
+    // The first song is the one the mix started from, the rest of its style come next, and the list fills to 25.
     let list = titles(&mut app);
-    assert!(list.len() > 4 && list[0].starts_with("Jazz"), "{list:?}");
-    assert!(list.iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+    assert_eq!(list.len(), 25, "{list:?}");
+    assert_eq!(list[0], "Jazz song 1", "{list:?}");
+    assert_eq!(list[..9].iter().filter(|t| t.starts_with("Jazz")).count(), 8, "{list:?}");
     // The cursor is on the selected row, which reads title, artist, reason.
     let ((x, y), screen) = cursor(&mut app);
     let line: &str = screen.lines().nth(usize::from(y)).unwrap();
@@ -330,6 +331,52 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_later()
     app.api.blacklist_toggle_artist(blocked, "");
 }
 
+#[test]
+fn blacklist_switched_off_lets_blocked_artist_start_and_join_swarm() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    let blocked = "Velvet Moth";
+    assert_eq!(app.api.blacklist_toggle_artist(blocked, ""), Some(true));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        start(&mut app, 25);
+        if !artists(&mut app).iter().any(|a| a == blocked) {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "still hidden: {:?}", artists(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    // Switching the blacklist off must let Velvet Moth's song start a swarm and appear first.
+    assert!(app.api.blacklist_set_enabled(false));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        press(&mut app, ":search Jazz song 5\n");
+        let found = settle(&mut app, 100, 24);
+        if found.contains("Jazz song 5") {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "unhidden song never appeared in search:\n{found}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    let list = titles(&mut app);
+    assert_eq!(list.first().map(String::as_str), Some("Jazz song 5"), "seed must be first when blacklist is off:\n{screen}");
+
+    // Turning the blacklist back on hides Velvet Moth again.
+    assert!(app.api.blacklist_set_enabled(true));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        start(&mut app, 25);
+        if !artists(&mut app).iter().any(|a| a == blocked) {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "still shown after turning blacklist on: {:?}", artists(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// Writes what Chilpa would have kept of an artist from an earlier look at its page, in Chilpa's own form.
 /// Written as this program finds it: MusicBrainz on, Chilpa's own online service off (the second word of the key).
 fn keep_similar(root: &std::path::Path, artist: &str, names: &[&str]) {
@@ -356,20 +403,19 @@ fn similar_artists_that_chilpa_keeps_come_first_without_asking_anybody() {
     let page = start(&mut app, 25);
     shows(&page, &["Similar to Blue Harbor Trio (your music server)", "Similar to Willow Ferry, who is similar to Blue Harbor"]);
     let list = titles(&mut app);
+    assert_eq!(list.len(), 25, "{list:?}");
     assert!(list[1].starts_with("Folk song"), "{list:?}");
-    assert!(!list.iter().any(|t| t.starts_with("Metal")), "{list:?}");
-    // Shorter than 25: it says so, and what could help.
-    shows(&page, &["there is little like it in this library", ":swarm similar on"]);
+    // Widened to fill 25: the line says so, and the notice says what could help.
+    shows(&page, &["widened to the rest of the library"]);
+    assert!(app.notice.contains(":swarm similar on"), "{}", app.notice);
 
     // The switch says what leaves the computer; kept answers that are still good are not asked for again.
     press(&mut app, ":swarm similar on\n");
     assert!(app.notice.contains("the names of the song's artist and of up to five like it go to"), "{}", app.notice);
     start(&mut app, 25);
-    // The same songs (fewer than asked for fit); a draw may put them in another order.
-    let (mut now, mut before) = (titles(&mut app), list.clone());
-    now.sort();
-    before.sort();
-    assert_eq!(now, before);
+    let now = titles(&mut app);
+    assert_eq!(now.len(), 25);
+    assert!(now[1].starts_with("Folk song"), "{now:?}");
     assert!(!app.notice.contains(":swarm similar on"), "{}", app.notice);
     press(&mut app, ":swarm similar off\n");
     assert!(app.notice.contains("not asked for"), "{}", app.notice);
@@ -386,12 +432,58 @@ fn every_start_is_a_new_draw_and_each_list_still_fits() {
         press(&mut app, "R");
         settle(&mut app, 100, 24);
         let list = titles(&mut app);
-        assert!(list.len() > 4 && list.iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+        assert_eq!(list.len(), 25, "{list:?}");
+        assert_eq!(list[0], "Jazz song 1", "{list:?}");
+        assert_eq!(list[..9].iter().filter(|t| t.starts_with("Jazz")).count(), 8, "{list:?}");
         lists.insert(list);
         press(&mut app, "\u{1b}");
         settle(&mut app, 100, 24);
     }
     assert!(lists.len() > 1, "six starts from one song gave one list: {lists:?}");
+}
+
+#[test]
+fn swarm_playing_starts_from_the_playing_song_on_any_page() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    press(&mut app, ":swarm playing\n");
+    shows(&settle(&mut app, 100, 24), &["Nothing is playing"]);
+    press(&mut app, "\u{1b}");
+
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "\n");
+    wait(&mut app, "jazz plays", |app| app.now.playing && app.now.title == "Jazz song 1");
+
+    // Move to another page with a different song under the cursor, then run :swarm playing.
+    press(&mut app, ":search Metal song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, ":swarm playing\n");
+    let page = settle(&mut app, 100, 24);
+    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1"]);
+    assert_eq!(titles(&mut app)[0], "Jazz song 1");
+}
+
+#[test]
+fn reason_column_uses_full_width_when_right_side_has_no_cover() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, true);
+    let playlist = "Long Evening Drives With Friends";
+    press(&mut app, &format!(":playlist new {playlist}\n"));
+    settle(&mut app, 100, 24);
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, &format!("P{playlist}\n"));
+    settle(&mut app, 100, 24);
+    press(&mut app, ":search Metal song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, &format!("P{playlist}\n"));
+    settle(&mut app, 100, 24);
+
+    start(&mut app, 25);
+    let page = settle(&mut app, 120, 30);
+    shows(&page, &[&format!("Both artists are on your playlist {playlist}")]);
+    assert!(!page.contains("no cover"), "right side should not reserve empty space:\n{page}");
 }
 
 #[test]

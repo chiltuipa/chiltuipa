@@ -66,6 +66,7 @@ fn opts() -> impl Strategy<Value = Options> {
                 draw: (variation % 2 == 1).then_some(variation * 7),
                 recent: vec![chilpa_chiltuipa_mix::Recent { id: 6, days: variation as u32, same_song: true }],
                 fresh: variation as usize,
+                widen: variation >= 2,
             },
         )
 }
