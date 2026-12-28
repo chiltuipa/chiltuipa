@@ -714,18 +714,21 @@ impl App {
             if page.typing() {
                 return;
             }
-            let over_right = pos.is_some_and(|(x, y)| {
-                self.pointer.plugins_right.is_some_and(|r| r.contains(x, y))
-                    && !self.pointer.map.over_list(x, y)
-            });
-            if page.asking() {
-                if pos.is_none() || over_right {
+            if page.asking() || !page.in_list_view() {
+                let over_right = pos.is_none_or(|(x, y)| {
+                    self.pointer.plugins_right.is_none_or(|r| r.contains(x, y))
+                });
+                if over_right {
                     for _ in 0..rows.unsigned_abs() {
                         self.page_key(if rows > 0 { KeyCode::Down } else { KeyCode::Up });
                     }
                 }
                 return;
             }
+            let over_right = pos.is_some_and(|(x, y)| {
+                self.pointer.plugins_right.is_some_and(|r| r.contains(x, y))
+                    && !self.pointer.map.over_list(x, y)
+            });
             if page.in_narrow_right() || over_right {
                 page.scroll_detail(rows as isize);
                 return;

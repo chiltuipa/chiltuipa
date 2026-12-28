@@ -938,6 +938,8 @@ impl Model {
                     self.notice.clear();
                     return Request::Nothing;
                 }
+                Input::Enter => return Request::Nothing,
+                Input::Toggle if self.tab != Tab::Installed => return Request::Nothing,
                 Input::Up => {
                     self.scroll_detail(-1);
                     return Request::Nothing;
@@ -964,7 +966,7 @@ impl Model {
                 }
                 _ => {}
             }
-        } else if !self.narrow() && !self.reader() {
+        } else if !self.narrow() {
             match input {
                 Input::PageUp => {
                     self.scroll_detail(-(self.detail_room.max(1) as isize));

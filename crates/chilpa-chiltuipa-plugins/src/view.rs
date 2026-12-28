@@ -102,6 +102,37 @@ impl Model {
                 let item = self.snapshot.items.iter().find(|i| i.id == form.id);
                 form.reader_detail(item, !self.snapshot.error.is_empty())
             }
+            Step::List if self.tab == Tab::Installed => {
+                let item = self.current()?;
+                let mut parts = Vec::new();
+                if !item.author.is_empty() {
+                    parts.push(chilpa_i18n::t_args("Author: {}", &[&item.author]));
+                }
+                if !item.description.is_empty() {
+                    parts.push(item.description.clone());
+                }
+                if !item.unavailable.is_empty() {
+                    parts.push(with_package_name(&item.unavailable));
+                } else if !item.problem.is_empty() {
+                    parts.push(with_package_name(&item.problem));
+                }
+                if item.third_party {
+                    let tag = if item.third_party_by.is_empty() {
+                        chilpa_i18n::t("Third-party")
+                    } else {
+                        chilpa_i18n::t_args("Third-party by {}", &[&item.third_party_by])
+                    };
+                    parts.push(tag);
+                }
+                if !item.permissions.is_empty() {
+                    parts.push(format!(
+                        "{} {}",
+                        chilpa_i18n::t("It asks to be allowed to:"),
+                        item.permissions.join(", ")
+                    ));
+                }
+                (!parts.is_empty()).then(|| parts.join(" "))
+            }
             Step::List if self.tab == Tab::Catalog => {
                 let entry = self.current_catalog()?;
                 let mut parts = Vec::new();
@@ -128,13 +159,20 @@ impl Model {
                     .updates_cursor
                     .and_then(|at| self.update_rows().into_iter().nth(at))?;
                 let mut parts = Vec::new();
+                if !row.version.is_empty() {
+                    parts.push(chilpa_i18n::t_args("Version: {}", &[&row.version]));
+                }
+                parts.push(update_phase_text(&row.phase));
                 if !row.description.is_empty() {
                     parts.push(row.description);
                 }
                 if !row.message.is_empty() {
                     parts.push(row.message);
                 }
-                (!parts.is_empty()).then(|| parts.join(" "))
+                if row.third_party {
+                    parts.push(chilpa_i18n::t("Third-party plugin, not part of Chilpa."));
+                }
+                Some(parts.join(" "))
             }
             _ => None,
         }
@@ -216,23 +254,33 @@ impl Model {
     }
 
     fn question_in(&mut self, width: usize, height: usize) -> Option<Question> {
-        let (head, body, foot) = self.question_text()?;
+        let (head_text, body_items, foot) = self.question_text()?;
         let width = width.max(8);
-        let mut head = wrap(&head, width);
-        if head.len() > 3 {
-            head.truncate(3);
-            let last = head.remove(2);
-            head.push(format!(
-                "{}…",
-                last.chars()
-                    .take(width.saturating_sub(1))
-                    .collect::<String>()
-            ));
-        }
-        let body: Vec<String> = body
-            .iter()
-            .flat_map(|p| wrap(&format!("- {p}"), width))
-            .collect();
+        let all_head = wrap_words(&head_text, width);
+        let (head, head_overflow) = if all_head.len() <= 3 {
+            (all_head, Vec::new())
+        } else {
+            // Keep 3 pinned head lines with an ellipsis and move every unshown word into the scrolled body so seen_last gates y.
+            let (shown2, rest2) = split_at_ellipsis(&all_head[2], width);
+            let mut rest_words = String::new();
+            if !rest2.is_empty() {
+                rest_words.push_str(&rest2);
+            }
+            for line in &all_head[3..] {
+                if !rest_words.is_empty() && !line.is_empty() {
+                    rest_words.push(' ');
+                }
+                rest_words.push_str(line);
+            }
+            let overflow = if rest_words.is_empty() {
+                Vec::new()
+            } else {
+                wrap_words(&rest_words, width)
+            };
+            (vec![all_head[0].clone(), all_head[1].clone(), shown2], overflow)
+        };
+        let mut body = head_overflow;
+        body.extend(body_items.iter().flat_map(|p| wrap_bullet(p, width)));
         if height < head.len() + 2 {
             // No room for the head, one line of what it asks and the keys: nothing can be read, so nothing can be allowed.
             self.seen_last = false;
@@ -278,9 +326,17 @@ impl Model {
         let mut at = None;
         match self.tab {
             Tab::Installed => self.push_installed_lines(&mut all, &mut at),
-            Tab::Catalog => self.push_catalog_lines(&mut all, &mut at),
+            Tab::Catalog => {
+                if self.narrow() {
+                    for warn in self.system_warnings() {
+                        all.push(Line::Note(warn));
+                    }
+                }
+                self.push_catalog_lines(&mut all, &mut at);
+            }
             Tab::Updates => self.push_updates_lines(&mut all, &mut at),
         }
+        let (all, at) = self.one_row_each(all, at);
         window_lines(all, at, height)
     }
 
@@ -315,14 +371,19 @@ impl Model {
         };
         let item = self.snapshot.items.iter().find(|i| i.id == form_state.id);
         let (flines, _) = form_state.lines(item, !self.snapshot.error.is_empty(), self.ssh);
-        let copy_w = chilpa_i18n::t("copy").width();
+        let room = copy_text_room(right_width, chilpa_i18n::t("copy").width());
         flines.iter().any(|line| match line {
             FormLine::Url(url) => url.width() > right_width,
             FormLine::Copy { label, value, .. } if !value.is_empty() => {
-                4 + label.width() + 2 + value.width() + 4 + copy_w > right_width
+                format!("{label}: {value}").width() > room
             }
             _ => false,
         })
+    }
+
+    /// Total number of detail lines at `width`.
+    pub fn detail_count(&self, width: usize) -> usize {
+        self.all_detail_lines(width).len()
     }
 
     /// The right detail pane lines for `width` columns and `height` rows, and whether more lines lie below.
@@ -400,7 +461,7 @@ impl Model {
                     } else if item.enabled {
                         out.push(DetailLine::Text(chilpa_i18n::t("on")));
                     } else {
-                        out.push(DetailLine::Dim(chilpa_i18n::t("off")));
+                        out.push(DetailLine::Dim(chilpa_i18n::t("State: off")));
                     }
                     if item.third_party {
                         let tag = if item.third_party_by.is_empty() {
@@ -488,6 +549,13 @@ impl Model {
                         let short: String = entry.digest_val.chars().take(12).collect();
                         push_wrapped(&mut out, &format!("{}: {short}…", entry.digest_alg), true);
                     }
+                    let warns = self.system_warnings();
+                    if !warns.is_empty() {
+                        out.push(DetailLine::Blank);
+                        for warn in warns {
+                            push_wrapped(&mut out, &warn, true);
+                        }
+                    }
                     if let Some(inst) = self.snapshot.items.iter().find(|i| i.id == entry.id) {
                         push_perms(&mut out, &inst.permissions);
                     }
@@ -498,6 +566,13 @@ impl Model {
                         chilpa_i18n::t("No matching plugins")
                     };
                     push_wrapped(&mut out, &msg, true);
+                    let warns = self.system_warnings();
+                    if !warns.is_empty() {
+                        out.push(DetailLine::Blank);
+                        for warn in warns {
+                            push_wrapped(&mut out, &warn, true);
+                        }
+                    }
                 }
             }
             Tab::Updates => {
@@ -565,7 +640,11 @@ impl Model {
                 out.push(DetailLine::Heading(line));
             }
         }
-        let warns = self.system_warnings();
+        let warns = if self.tab != Tab::Catalog {
+            self.system_warnings()
+        } else {
+            Vec::new()
+        };
         if !warns.is_empty() {
             out.push(DetailLine::Blank);
             for warn in warns {
@@ -695,9 +774,9 @@ impl Model {
                 new_at = Some(out.len());
             }
             match line {
-                Line::Note(text) => out.extend(wrap(&text, note).into_iter().map(Line::Note)),
+                Line::Note(text) => out.extend(wrap_words(&text, note).into_iter().map(Line::Note)),
                 Line::Form(FormLine::Note(text)) => out.extend(
-                    wrap(&text, note)
+                    wrap_words(&text, note)
                         .into_iter()
                         .map(|t| Line::Form(FormLine::Note(t))),
                 ),
@@ -756,9 +835,26 @@ impl Model {
             } else {
                 chilpa_i18n::t("off")
             };
+            let text = if self.reader() {
+                let mut row = format!("{} {}", item.name, item.version);
+                if item.third_party {
+                    let tag = if item.third_party_by.is_empty() {
+                        chilpa_i18n::t("Third-party")
+                    } else {
+                        chilpa_i18n::t_args("Third-party by {}", &[&item.third_party_by])
+                    };
+                    row = format!("{row} · {tag}");
+                }
+                if !item.problem.is_empty() {
+                    row = format!("{row} · {}", with_package_name(&item.problem));
+                }
+                row
+            } else {
+                item.name.clone()
+            };
             all.push(Line::Row {
                 selected,
-                text: item.name.clone(),
+                text,
                 marks,
             });
         }
@@ -790,9 +886,19 @@ impl Model {
             } else {
                 chilpa_i18n::t("runs here")
             };
+            let text = if self.reader() {
+                let author = if entry.author.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · {}", entry.author)
+                };
+                format!("{} {}{author}", entry.name, entry.version)
+            } else {
+                entry.name.clone()
+            };
             all.push(Line::Row {
                 selected,
-                text: entry.name.clone(),
+                text,
                 marks,
             });
         }
@@ -809,18 +915,62 @@ impl Model {
             if selected {
                 *at = Some(all.len());
             }
-            let marks = if row.phase == "updated" {
+            let marks = if self.reader() {
+                update_phase_text(&row.phase)
+            } else if row.phase == "updated" {
                 chilpa_i18n::t("Updated")
             } else {
                 chilpa_i18n::t("update")
             };
+            let text = if self.reader() {
+                format!("{} · {}", row.name, row.version)
+            } else {
+                row.name.clone()
+            };
             all.push(Line::Row {
                 selected,
-                text: row.name.clone(),
+                text,
                 marks,
             });
         }
     }
+}
+
+/// Columns available for `label: value` in a [`FormLine::Copy`] row of `width` columns.
+pub fn copy_text_room(width: usize, copy_tag_width: usize) -> usize {
+    width.saturating_sub(4 + copy_tag_width + 6)
+}
+
+/// Wraps a `- {text}` bullet on word boundaries while keeping a single-word token unbroken past `"- "`.
+fn wrap_bullet(text: &str, width: usize) -> Vec<String> {
+    let bullet = format!("- {text}");
+    if bullet.width() <= width || !text.contains(char::is_whitespace) {
+        return wrap(&bullet, width);
+    }
+    wrap_words(&bullet, width)
+}
+
+fn split_at_ellipsis(line: &str, width: usize) -> (String, String) {
+    if line.width() < width {
+        return (format!("{line}…"), String::new());
+    }
+    if let Some((prefix, tail)) = line.rsplit_once(' ') {
+        if prefix.width() < width {
+            return (format!("{prefix}…"), tail.to_string());
+        }
+    }
+    let cap = width.saturating_sub(1);
+    let mut used = 0;
+    let mut cut = line.len();
+    for (idx, c) in line.char_indices() {
+        let w = c.width().unwrap_or(0);
+        if used + w > cap {
+            cut = idx;
+            break;
+        }
+        used += w;
+    }
+    (format!("{}…", &line[..cut]), line[cut..].to_string())
 }
 
 fn update_phase_text(phase: &str) -> String {
@@ -835,6 +985,9 @@ fn update_phase_text(phase: &str) -> String {
 
 fn window_lines(all: Vec<Line>, at: Option<usize>, height: usize) -> (Vec<Line>, Option<usize>) {
     let start = at.map_or(0, |a| {
+        if a < height && all.first().is_some_and(|l| matches!(l, Line::Note(_))) {
+            return 0;
+        }
         // The address under a link stays whole in the window where it has room.
         let url = all[a + 1..]
             .iter()

@@ -350,3 +350,100 @@ fn screen_reader_mode_draws_single_column_with_cursor_on_selected_row() {
     let detail_y = screen.lines().position(|l| l.contains("Author: Bob")).unwrap();
     assert!(detail_y > row_y, "{screen}");
 }
+
+#[test]
+fn wheel_over_left_list_does_not_move_settings_focus() {
+    let _turn = turn();
+    install_rich();
+    let mut app = app(true, false);
+    open(&mut app);
+    let doc = r#"{
+        "installed":[{"id":"app.example.first","name":"First","version":"1.0","enabled":true,"settings":true}],
+        "settings_id":"app.example.first",
+        "form":{"revision":1,"form":{"fields":[
+            {"key":"a","label":"Toggle A","control":{"type":"toggle"}},
+            {"key":"b","label":"Toggle B","control":{"type":"toggle"}}
+        ],"actions":[]},"values":{"a":false,"b":false}}
+    }"#;
+    let snap = chilpa_chiltuipa_plugins::read(doc).unwrap();
+    app.plugins.as_mut().unwrap().update(snap.clone());
+    press(&mut app, KeyCode::Char('s'));
+    app.plugins.as_mut().unwrap().update(snap);
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let screen = common::text(term.backend());
+    let left_y = screen.lines().position(|l| l.starts_with("> First")).unwrap() as u16;
+    assert!(screen.contains("> Toggle A"), "{screen}");
+
+    // Wheel over the left list must NOT move settings focus to Toggle B.
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: 5,
+        row: left_y + 1,
+        modifiers: KeyModifiers::NONE,
+    });
+    app.wheel();
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let after_left = common::text(term.backend());
+    assert!(after_left.contains("> Toggle A"), "wheel over left list moved settings focus:\n{after_left}");
+
+    // Wheel over the right pane DOES move settings focus to Toggle B.
+    app.mouse(MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: 50,
+        row: left_y + 1,
+        modifiers: KeyModifiers::NONE,
+    });
+    app.wheel();
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let after_right = common::text(term.backend());
+    assert!(after_right.contains("> Toggle B"), "wheel over right pane did not move settings focus:\n{after_right}");
+}
+
+#[test]
+fn screen_reader_speaks_failed_and_review_updates_and_installed_problem() {
+    let _turn = turn();
+    install_rich();
+    let mut app = app(true, false);
+    app.reader = Reader::new(Wanted::On);
+    app.gallery.renew(chiltuipa::art::Kind::Off);
+    open(&mut app);
+    let doc = r#"{
+        "installed":[
+            {"id":"app.example.first","name":"First","version":"1.2.0","enabled":true},
+            {"id":"app.example.second","name":"Second","version":"2.0.0","enabled":false,"third_party":true,"third_party_by":"Bob","problem":"Needs restart"}
+        ]
+    }"#;
+    let p = app.plugins.as_mut().unwrap();
+    p.update(chilpa_chiltuipa_plugins::read(doc).unwrap());
+    p.update_notifications(chilpa_chiltuipa_plugins::read_updates(
+        r#"{"items":[
+            {"id":"app.example.first","repository":"native","name":"First","version":"1.3.0","adapter":"native","phase":"failed","message":"Disk full"},
+            {"id":"app.example.second","repository":"native","name":"Second","version":"2.1.0","adapter":"native","phase":"review","message":"Adds network"}
+        ]}"#
+    ).unwrap());
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+
+    // Arrow down to Second on Installed: cursor row contains version, third-party, and problem.
+    press(&mut app, KeyCode::Down);
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let row_y = usize::from(term.backend().cursor_position().y);
+    let screen = term.backend().buffer().content().chunks(100).map(|r| r.iter().map(|c| c.symbol()).collect::<String>()).collect::<Vec<_>>();
+    let inst_row = &screen[row_y];
+    assert!(inst_row.contains("2.0.0") && inst_row.contains("Third-party by Bob") && inst_row.contains("Needs restart"), "installed row lost info: {inst_row}");
+
+    // Tab to Updates: row under cursor says failed phase and version, and Down says review phase and version.
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let upd1_y = usize::from(term.backend().cursor_position().y);
+    let s1 = term.backend().buffer().content().chunks(100).map(|r| r.iter().map(|c| c.symbol()).collect::<String>()).collect::<Vec<_>>();
+    assert!(s1[upd1_y].contains("1.3.0") && s1[upd1_y].contains("Update failed; the previous version is kept"), "{}", s1[upd1_y]);
+
+    press(&mut app, KeyCode::Down);
+    term.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let upd2_y = usize::from(term.backend().cursor_position().y);
+    let s2 = term.backend().buffer().content().chunks(100).map(|r| r.iter().map(|c| c.symbol()).collect::<String>()).collect::<Vec<_>>();
+    assert!(s2[upd2_y].contains("2.1.0") && s2[upd2_y].contains("Permission review required"), "{}", s2[upd2_y]);
+}

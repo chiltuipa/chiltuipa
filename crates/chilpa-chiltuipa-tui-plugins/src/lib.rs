@@ -113,7 +113,7 @@ pub fn draw_panes(
         .to_string();
     let reader = model.reader();
     let narrow = model.narrow();
-    let left_width = (width / 3).clamp(24, 44);
+    let left_width = (width / 3).clamp(28, 44);
     let gap = 1usize;
     let right_width = width.saturating_sub(left_width + gap);
     let wide = !reader && !narrow && !model.settings_need_full_width(right_width);
@@ -253,7 +253,15 @@ fn draw_reader(
     }
     let list_count = model.left_count();
     let rest_h = usize::from(rest.height);
-    let list_h = list_count.min(rest_h.saturating_sub(6).max(1)).min(rest_h);
+    let detail_want = model.detail_count(w.saturating_sub(2));
+    let list_h = if rest_h <= 2 {
+        rest_h
+    } else if list_count + 1 + detail_want <= rest_h {
+        list_count
+    } else {
+        let detail_share = detail_want.min(rest_h.div_ceil(2));
+        list_count.min(rest_h.saturating_sub(detail_share + 1)).max(1)
+    };
     let [list_area, gap_area, detail_area] = Layout::vertical([
         Constraint::Length(list_h as u16),
         Constraint::Length(u16::from(rest_h > list_h + 1)),
@@ -266,19 +274,19 @@ fn draw_reader(
         frame,
         list_area,
         &lines,
-        at,
+        RenderOpts { at, set_cursor: !model.searching(), reader: true },
         looks,
         fit,
-        !model.searching(),
     );
     if detail_area.height > 0 {
-        let (dlines, _) = model.detail_lines(w.saturating_sub(2), usize::from(detail_area.height));
+        let (dlines, more_below) =
+            model.detail_lines(w.saturating_sub(2), usize::from(detail_area.height));
         let inner = Rect {
             x: detail_area.x + u16::from(detail_area.width > 2),
             width: detail_area.width.saturating_sub(2),
             ..detail_area
         };
-        draw_detail(frame, inner, &dlines, false, false, looks, fit);
+        draw_detail(frame, inner, &dlines, more_below, false, looks, fit);
     }
     (list_area, Rect::default())
 }
@@ -308,15 +316,15 @@ fn draw_left_pane(
             set_cursor && model.searching(),
         );
     }
+    model.set_pane_width(usize::from(list_area.width));
     let (lines, at) = model.left_lines(usize::from(list_area.height));
     render_lines(
         frame,
         list_area,
         &lines,
-        at,
+        RenderOpts { at, set_cursor: set_cursor && !model.searching(), reader: false },
         looks,
         fit,
-        set_cursor && !model.searching(),
     );
     list_area
 }
@@ -382,26 +390,33 @@ fn draw_lines_pane(
     fit: fn(&str, usize) -> String,
     set_cursor: bool,
 ) {
+    let reader = model.reader();
     let (lines, at) = model.lines(usize::from(area.height));
-    render_lines(frame, area, &lines, at, looks, fit, set_cursor);
+    render_lines(frame, area, &lines, RenderOpts { at, set_cursor, reader }, looks, fit);
+}
+
+/// Cursor and formatting options for [`render_lines`].
+struct RenderOpts {
+    at: Option<usize>,
+    set_cursor: bool,
+    reader: bool,
 }
 
 fn render_lines(
     frame: &mut Frame,
     area: Rect,
     lines: &[Line],
-    at: Option<usize>,
+    opts: RenderOpts,
     looks: &Looks,
     fit: fn(&str, usize) -> String,
-    set_cursor: bool,
 ) {
     let width = usize::from(area.width);
     let mut rows: Vec<Text> = Vec::with_capacity(lines.len());
     let mut cursor_pos: Option<(u16, u16)> = None;
     for (idx, line) in lines.iter().enumerate() {
         let row_y = rows.len();
-        let is_at = at == Some(idx);
-        let cursor_x = push_line(&mut rows, line, width, looks, fit);
+        let is_at = opts.at == Some(idx);
+        let cursor_x = push_line(&mut rows, line, width, looks, fit, opts.reader);
         if is_at && row_y < usize::from(area.height) {
             let x = (cursor_x.min(width.saturating_sub(1))) as u16;
             cursor_pos = Some((area.x + x, area.y + row_y as u16));
@@ -409,7 +424,7 @@ fn render_lines(
     }
     rows.truncate(usize::from(area.height));
     frame.render_widget(Paragraph::new(rows), area);
-    if set_cursor {
+    if opts.set_cursor {
         if let Some((cx, cy)) = cursor_pos {
             frame.set_cursor_position((cx, cy));
         }
@@ -467,6 +482,7 @@ fn push_line<'a>(
     width: usize,
     looks: &Looks,
     fit: fn(&str, usize) -> String,
+    reader: bool,
 ) -> usize {
     match line {
         Line::Heading(text) => {
@@ -492,7 +508,11 @@ fn push_line<'a>(
             } else {
                 Style::new()
             };
-            let marks_cap = (width / 2).saturating_sub(4).clamp(6, 16);
+            let marks_cap = if reader {
+                width.saturating_sub(20).max(16)
+            } else {
+                (width / 2).clamp(11, 16)
+            };
             let marks = fit(marks, marks_cap).trim_end().to_string();
             let room = width.saturating_sub(2 + marks.width() + 4);
             rows.push(Text::from(vec![
@@ -663,7 +683,7 @@ fn push_form_line<'a>(
                 Style::new()
             };
             let copy_tag = chilpa_i18n::t("copy");
-            let room = width.saturating_sub(4 + cols(&copy_tag) + 6);
+            let room = chilpa_chiltuipa_plugins::copy_text_room(width, cols(&copy_tag));
             let text = if value.is_empty() {
                 label.clone()
             } else {
@@ -1139,5 +1159,239 @@ mod tests {
         // Detail appears in fixed order below the list.
         let detail_y = screen.iter().position(|r| r.contains("Author: Alice")).unwrap();
         assert!(detail_y > usize::from(cursor.1), "{screen:?}");
+    }
+
+    #[test]
+    fn eighty_cols_long_third_party_and_permission_questions_never_hide_words_before_yes() {
+        let long_name = "Very Long Third Party Audio Streaming Plugin Name";
+        let long_author = "Independent Long Author Organization Name";
+        let doc = format!(
+            r#"{{
+                "installed": [{{"id":"com.example.very.long.plugin.id","name":"{long_name}","version":"1.0","enabled":false,"permissions":["stream audio"]}}],
+                "native_catalog": [{{"id":"ext.long","name":"{long_name}","version":"1.0","repository_id":"third-party","third_party":true,"third_party_by":"{long_author}"}}]
+            }}"#
+        );
+        let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        m.set_arm(std::time::Duration::ZERO);
+        m.input(Input::Tab);
+        m.input(Input::Install);
+        let (screen, _, _) = render_at(&mut m, 80, 24);
+        let joined = screen.join("\n");
+        let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(norm.contains("not Chilpa.") && norm.contains(long_author), "{joined}");
+
+        let mut m2 = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        m2.set_arm(std::time::Duration::ZERO);
+        m2.input(Input::Toggle);
+        let mut snap = chilpa_chiltuipa_plugins::read(&doc).unwrap();
+        snap.approval = Some(chilpa_chiltuipa_plugins::read::Approval {
+            id: "com.example.very.long.plugin.id".into(),
+            name: long_name.into(),
+            version: "1.0".into(),
+            permissions: vec!["access network".into()],
+            revision: "rev-80".into(),
+            complete: true,
+            update: false,
+            local_update: false,
+            path: String::new(),
+            repository: String::new(),
+        });
+        m2.update(snap);
+        let (s2, _, _) = render_at(&mut m2, 80, 24);
+        let j2 = s2.join("\n");
+        assert!(j2.contains("com.example.very.long.plugin.id"), "{j2}");
+    }
+
+    #[test]
+    fn reader_mode_catalog_of_30_plugins_at_80x24_shows_details_hint_and_scrolls() {
+        let entries: Vec<String> = (1..=30)
+            .map(|n| format!(r#"{{"id":"p.{n}","name":"Plugin {n}","version":"1.0","author":"Author {n}","description":"Detailed description for plugin {n}","repository_id":"native","unavailable":"Needs helper-{n}"}}"#))
+            .collect();
+        let doc = format!(r#"{{"installed":[],"native_catalog":[{}]}}"#, entries.join(","));
+        let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        m.set_reader(true);
+        m.input(Input::Tab);
+        let (screen, _, _) = render_at(&mut m, 80, 24);
+        let joined = screen.join("\n");
+        assert!(joined.contains("Detailed description for plugin 1"), "description missing:\n{joined}");
+        assert!(joined.contains("More below: PageDown scrolls."), "hint missing:\n{joined}");
+        m.input(Input::PageDown);
+        let (scrolled, _, _) = render_at(&mut m, 80, 24);
+        let j2 = scrolled.join("\n");
+        assert!(j2.contains("Needs helper-1"), "PageDown did not scroll details:\n{j2}");
+    }
+
+    #[test]
+    fn eighty_cols_left_list_does_not_truncate_unavailable_or_third_party() {
+        let doc = r#"{
+            "installed": [{"id":"a","name":"Alpha","version":"1.0","unavailable":"Needs bwrap"}],
+            "native_catalog": [{"id":"b","name":"Beta","version":"1.0","repository_id":"third-party","third_party":true}]
+        }"#;
+        let mut m = Model::new(chilpa_chiltuipa_plugins::read(doc).unwrap());
+        let (s1, _, _) = render_at(&mut m, 80, 24);
+        assert!(s1.join("\n").contains("[unavailable]"), "{}", s1.join("\n"));
+        m.input(Input::Tab);
+        let (s2, _, _) = render_at(&mut m, 80, 24);
+        assert!(s2.join("\n").contains("[third-party]"), "{}", s2.join("\n"));
+    }
+
+    #[test]
+    fn copy_code_at_limit_at_80x24_is_never_truncated() {
+        let code = "0123456789abcdef0123456789abcdef1234"; // 36 chars
+        let doc = format!(
+            r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+                "form":{{"revision":1,"form":{{"fields":[{{"key":"id","label":"ID","control":{{"type":"copy"}}}}]}},"values":{{"id":"{code}"}}}}}}"#
+        );
+        let snap = chilpa_chiltuipa_plugins::read(&doc).unwrap();
+        let mut m = Model::new(snap.clone());
+        m.input(Input::Settings);
+        m.update(snap);
+        let (screen, _, _) = render_at(&mut m, 80, 24);
+        let joined = screen.join("\n");
+        assert!(joined.contains(code), "copy code was truncated at 80x24:\n{joined}");
+    }
+
+    #[test]
+    fn narrow_catalog_shows_missing_system_packages_before_i_installs() {
+        let doc = r#"{
+            "installed": [],
+            "native_catalog": [{"id":"c.cat","name":"Cat","version":"1.0","repository_id":"native"}],
+            "process_plugins": {"available": false, "reason": "Process plugins need /usr/bin/bwrap, which is not installed."},
+            "web_sign_in": false
+        }"#;
+        for (w, h) in [(70u16, 24u16), (40, 15)] {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(doc).unwrap());
+            m.input(Input::Tab);
+            let (screen, _, _) = render_at(&mut m, w, h);
+            let joined = screen.join("\n");
+            let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(norm.contains("bubblewrap"), "{w}x{h} missing bubblewrap before i:\n{joined}");
+            assert!(norm.contains("chilpa-web-sign-in"), "{w}x{h} missing chilpa-web-sign-in before i:\n{joined}");
+        }
+    }
+
+    #[test]
+    fn four_scenarios_drawn_across_five_window_sizes() {
+        let sizes = [(160u16, 45u16), (100, 30), (80, 24), (70, 24), (40, 15)];
+
+        // 1. Plugin with a long description (and State: off).
+        let long_desc = "Streams high-resolution internet radio stations, preserves station metadata across reconnects, verifies playlist redirects against private networks, and stores user favourites locally without touching your music library files.";
+        let doc1 = format!(
+            r#"{{
+                "installed": [
+                    {{"id":"a.radio","name":"World Radio","version":"1.4.2","author":"Alice","description":"{long_desc}","enabled":false,"permissions":["access network"]}},
+                    {{"id":"b.two","name":"Second","version":"2.0.0","author":"Bob","description":"Short description","enabled":true}}
+                ]
+            }}"#
+        );
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc1).unwrap());
+            let (s, _, _) = render_at(&mut m, w, h);
+            if w < 80 {
+                m.input(Input::Enter);
+                let (sr, _, _) = render_at(&mut m, w, h);
+                let mut joined = sr.join("\n");
+                let mut norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                if norm.contains("More below:") && !norm.contains("State: off") {
+                    m.input(Input::PageDown);
+                    let (sr2, _, _) = render_at(&mut m, w, h);
+                    joined = sr2.join("\n");
+                    norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                }
+                assert!(norm.contains("State: off"), "1-long-desc {w}x{h}:\n{joined}");
+                if h >= 24 {
+                    assert!(norm.contains("without touching"), "1-long-desc {w}x{h}:\n{joined}");
+                }
+                eprintln!("=== SCENARIO 1 ({w}x{h} left/right) ===\n{}\n--- right ---\n{}", s.join("\n"), sr.join("\n"));
+            } else {
+                let joined = s.join("\n");
+                let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(norm.contains("State: off") && norm.contains("without touching"), "1-long-desc {w}x{h}:\n{joined}");
+                eprintln!("=== SCENARIO 1 ({w}x{h}) ===\n{joined}");
+            }
+        }
+
+        // 2. Third-party question with long names.
+        let long_name = "Community High-Resolution Live Radio Streamer";
+        let long_author = "Independent Audio Collective Worldwide";
+        let doc2 = format!(
+            r#"{{"installed":[],"native_catalog":[{{"id":"ext.long","name":"{long_name}","version":"1.0","repository_id":"third-party","third_party":true,"third_party_by":"{long_author}"}}]}}"#
+        );
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc2).unwrap());
+            m.set_arm(std::time::Duration::ZERO);
+            m.input(Input::Tab);
+            m.input(Input::Install);
+            let (s, _, _) = render_at(&mut m, w, h);
+            let joined = s.join("\n");
+            let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(norm.contains("Install third-party plugin"), "2-third-party {w}x{h}:\n{joined}");
+            assert!(
+                norm.contains("not Chilpa.") && long_author.split_whitespace().all(|word| norm.contains(word)),
+                "2-third-party {w}x{h}:\n{joined}"
+            );
+            eprintln!("=== SCENARIO 2 ({w}x{h}): third-party question ===\n{joined}");
+        }
+
+        // 3. Permission question that needs scrolling.
+        let many_perms: Vec<String> = (1..=45)
+            .map(|i| format!("connect to streaming mirror host-{i:02}.example.org"))
+            .collect();
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc1).unwrap());
+            m.set_arm(std::time::Duration::ZERO);
+            m.input(Input::Toggle);
+            let mut snap = chilpa_chiltuipa_plugins::read(&doc1).unwrap();
+            snap.approval = Some(chilpa_chiltuipa_plugins::read::Approval {
+                id: "a.radio".into(),
+                name: "World Radio".into(),
+                version: "1.4.2".into(),
+                permissions: many_perms.clone(),
+                revision: "rev-scroll".into(),
+                complete: true,
+                update: false,
+                local_update: false,
+                path: String::new(),
+                repository: String::new(),
+            });
+            m.update(snap);
+            let (s, _, _) = render_at(&mut m, w, h);
+            let joined = s.join("\n");
+            assert!(joined.contains("More below:"), "3-perms {w}x{h} must need scrolling:\n{joined}");
+            assert_eq!(m.input(Input::Yes), chilpa_chiltuipa_plugins::Request::Nothing, "3-perms {w}x{h} y before scroll");
+            eprintln!("=== SCENARIO 3 ({w}x{h}): permission question ===\n{joined}");
+        }
+
+        // 4. Failed update.
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc1).unwrap());
+            let updates = chilpa_chiltuipa_plugins::read_updates(
+                r#"{"items":[{"id":"a.radio","repository":"native","name":"World Radio","version":"1.5.0","adapter":"native","phase":"failed","message":"Checksum verification failed for downloaded archive; keeping 1.4.2."}]}"#,
+            )
+            .unwrap();
+            m.update_notifications(updates);
+            m.input(Input::Tab);
+            m.input(Input::Tab);
+            let (s, _, _) = render_at(&mut m, w, h);
+            if w < 80 {
+                m.input(Input::Enter);
+                let (sr, _, _) = render_at(&mut m, w, h);
+                let mut joined = sr.join("\n");
+                let mut norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                if norm.contains("More below:") && !norm.contains("Update failed;") {
+                    m.input(Input::PageDown);
+                    let (sr2, _, _) = render_at(&mut m, w, h);
+                    joined = sr2.join("\n");
+                    norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                }
+                assert!(norm.contains("Update failed; the previous version is kept"), "4-failed {w}x{h}:\n{joined}");
+                eprintln!("=== SCENARIO 4 ({w}x{h} left/right) ===\n{}\n--- right ---\n{}", s.join("\n"), sr.join("\n"));
+            } else {
+                let joined = s.join("\n");
+                let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(norm.contains("Update failed; the previous version is kept") && norm.contains("Checksum verification failed"), "4-failed {w}x{h}:\n{joined}");
+                eprintln!("=== SCENARIO 4 ({w}x{h}) ===\n{joined}");
+            }
+        }
     }
 }
