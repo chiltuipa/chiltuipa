@@ -226,8 +226,10 @@ impl App {
         }
         self.notice = chilpa_i18n::t("Connecting to radio station.");
         if self.is_remote() {
-            if let super::Playback::Remote(r) = &mut self.playback {
-                r.station_logo = Some((station.url.clone(), station.logo.clone()));
+            if !station.logo.is_empty() {
+                if let super::Playback::Remote(r) = &mut self.playback {
+                    r.remember_station_logo(&station.url, &station.logo);
+                }
             }
             self.radio_pictures.clear();
             self.tell(vec![Cmd::Station { url: station.url, name: station.name }]);
@@ -358,13 +360,25 @@ impl App {
     pub fn radio_add_current(&mut self) -> Result<String, String> {
         let station = match (&self.radio.active, self.radio_active_url()) {
             (Some(active), _) => active.station.clone(),
-            (None, Some(url)) => self.stations.items.iter().find(|s| s.url == url).cloned().unwrap_or_else(|| Station {
-                name: plain(&self.remote_sound().map(|s| s.station_name.to_string()).unwrap_or_default(), MAX_TEXT),
-                url,
-                country: String::new(),
-                genre: String::new(),
-                logo: String::new(),
-            }),
+            (None, Some(url)) => {
+                let saved = self.stations.items.iter().find(|s| s.url == url).cloned();
+                let logo = self.remote_station_logo(&url, saved.as_ref());
+                match saved {
+                    Some(mut s) => {
+                        if s.logo.is_empty() && !logo.is_empty() {
+                            s.logo = logo;
+                        }
+                        s
+                    }
+                    None => Station {
+                        name: plain(&self.remote_sound().map(|s| s.station_name.to_string()).unwrap_or_default(), MAX_TEXT),
+                        url,
+                        country: String::new(),
+                        genre: String::new(),
+                        logo,
+                    },
+                }
+            }
             (None, None) => return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press A to add one.")),
         };
         let name = station.display_name();
@@ -670,6 +684,22 @@ impl App {
         self.notice = slot.notice_label();
     }
 
+    fn remote_station_logo(&mut self, station_url: &str, saved: Option<&Station>) -> String {
+        if let Some(logo) = saved.map(|s| s.logo.as_str()).filter(|l| !l.is_empty()) {
+            return logo.to_string();
+        }
+        let super::Playback::Remote(r) = &mut self.playback else { return String::new() };
+        if let Some(logo) = r.station_logo_for(station_url) {
+            return logo.to_string();
+        }
+        let found = radio::load_last()
+            .find(station_url)
+            .map(|s| s.logo.clone())
+            .unwrap_or_default();
+        r.remember_station_logo(station_url, &found);
+        found
+    }
+
     /// Adjusts `Playing` for the player bar when a radio station is active.
     pub(super) fn radio_overlay(&mut self, shown: &mut super::Playing) {
         if let Some(left) = self.radio.restore_left(&shown.path, shown.live, !shown.playing || shown.paused, self.api.keep_queue(), || self.stations.clone()) {
@@ -712,27 +742,7 @@ impl App {
                         sound.station_name.to_string()
                     }
                 });
-            let station_logo = saved
-                .as_ref()
-                .map(|s| s.logo.clone())
-                .filter(|l| !l.is_empty())
-                .unwrap_or_else(|| {
-                    if let super::Playback::Remote(r) = &mut self.playback {
-                        if let Some((u, l)) = &r.station_logo {
-                            if u == &station_url {
-                                return l.clone();
-                            }
-                        }
-                        let found = radio::load_last()
-                            .find(&station_url)
-                            .map(|s| s.logo.clone())
-                            .unwrap_or_default();
-                        r.station_logo = Some((station_url.clone(), found.clone()));
-                        found
-                    } else {
-                        String::new()
-                    }
-                });
+            let station_logo = self.remote_station_logo(&station_url, saved.as_ref());
             let stream_title = if shown.title.is_empty()
                 || shown.title == station_name
                 || shown.artist == chilpa_i18n::t("Live radio")

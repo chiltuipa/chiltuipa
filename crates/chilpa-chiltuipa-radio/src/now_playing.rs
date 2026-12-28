@@ -501,6 +501,14 @@ mod tests {
         std::fs::write(&last_path, last_json).unwrap();
         let dir_json = serde_json::json!([
             {
+                "name": "Dir Private",
+                "url_resolved": "https://dir-private.invalid/live.mp3",
+                "country": "US",
+                "tags": "jazz",
+                "codec": "MP3",
+                "favicon": "https://dir-logo.invalid/private.png"
+            },
+            {
                 "name": "Dir Jazz",
                 "url_resolved": "https://dir-station.invalid/live.mp3",
                 "country": "US",
@@ -511,7 +519,7 @@ mod tests {
         ])
         .to_string();
 
-        let ((stations, loaded, dir_res), lookups) = crate::count_dns_lookups(|| {
+        let ((stations, loaded), lookups) = crate::count_dns_lookups(|| {
             let stations = crate::Stations::parse(&stations_json);
             let loaded = crate::LastRadio::load_from(&last_path);
             let mut last = crate::LastRadio::default();
@@ -525,19 +533,33 @@ mod tests {
             )
             .unwrap();
             last.remember_station(&s);
-            let dir_res = crate::parse_directory_results_with_skipped(
-                crate::DIRECTORY_URL,
-                dir_json.as_bytes(),
-            )
-            .unwrap();
-            (stations, loaded, dir_res)
+            (stations, loaded)
         });
         assert_eq!(lookups, 0, "parsing, loading and remembering stations must do zero DNS lookups");
         assert_eq!(stations.items.len(), 2);
         assert_eq!(stations.items[0].logo, "https://logo-one.invalid/logo.png");
         assert_eq!(stations.items[1].logo, "");
         assert_eq!(loaded.recent[0].logo, "https://recent-logo.invalid/logo.png");
+
+        let mut looked_up = Vec::new();
+        let dir_res = crate::parse_directory_results_with_lookup(
+            crate::DIRECTORY_URL,
+            dir_json.as_bytes(),
+            |host, port| {
+                looked_up.push(host.to_string());
+                let ip = if host == "dir-private.invalid" {
+                    [127, 0, 0, 1]
+                } else {
+                    [93, 184, 216, 34]
+                };
+                Ok(vec![std::net::SocketAddr::from((ip, port))])
+            },
+        )
+        .unwrap();
+        assert_eq!(dir_res.stations.len(), 1, "row resolving to private IP must be dropped");
+        assert_eq!(dir_res.stations[0].name, "Dir Jazz");
         assert_eq!(dir_res.stations[0].logo, "https://dir-logo.invalid/logo.png");
+        assert!(!looked_up.iter().any(|h| h == "dir-logo.invalid"), "logo host must not be looked up: {looked_up:?}");
 
         // fetch_logo still refuses a logo host that resolves to a private IP for a public station.
         let mut opened = false;
