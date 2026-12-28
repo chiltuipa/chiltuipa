@@ -55,9 +55,9 @@ fn pack_multi_adts(single_adts: &[u8], blocks_per_packet: usize, with_crc: bool)
         if with_crc {
             // ISO 14496-3 §1.A.2.2.2: raw_data_block_position[1..=num_blocks] + header crc_check (2B) + per-block 2B CRC.
             let mut offset = hdr_len + chunk[0].1.len() + 2;
-            for idx in 1..blocks_per_packet {
+            for (_, raw) in chunk.iter().take(blocks_per_packet).skip(1) {
                 out.extend_from_slice(&(offset as u16).to_be_bytes());
-                offset += chunk[idx].1.len() + 2;
+                offset += raw.len() + 2;
             }
             out.extend_from_slice(&[0u8; 2]); // header crc_check
             for (_, raw) in chunk {

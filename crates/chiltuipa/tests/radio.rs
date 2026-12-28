@@ -1197,7 +1197,7 @@ fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
     let mut engine = player();
     engine.player(PlayerCmd::Station { url, name: "Box FM".into() }).unwrap();
     until(&mut engine, "fMP4 error reported", |seen| {
-        seen.sound.station_said.contains("fragmented MP4 HLS")
+        seen.sound.station_said.contains("format chiltuipa cannot play")
     });
     let before = count(&asked);
     go_on(2.6, || engine.tick());

@@ -14,6 +14,32 @@ const MAX_META_QUEUE: usize = 32;
 
 pub(crate) const FLAC_BLOCK_SIZE: usize = 2048;
 const MAX_FLAC_FRAME_INDEX: u32 = 0x7FFF_FFFF;
+const MAX_ADTS_FRAME_BYTES: usize = 8191;
+
+/// Encodes one raw AAC access unit as a 7-byte (no-CRC) ADTS frame into `out`.
+pub(crate) fn write_adts_frame(
+    profile_bits: u8,
+    sf_idx: u8,
+    channel_cfg: u8,
+    au: &[u8],
+    out: &mut Vec<u8>,
+) -> Result<()> {
+    let frame_len = au.len().checked_add(7).ok_or(RadioError::UnsupportedFormat)?;
+    if au.is_empty() || frame_len > MAX_ADTS_FRAME_BYTES {
+        return Err(RadioError::UnsupportedFormat);
+    }
+    out.extend_from_slice(&[
+        0xFF,
+        0xF1, // MPEG-4 ADTS, protection_absent = 1 (no CRC)
+        ((profile_bits & 0x03) << 6) | ((sf_idx & 0x0F) << 2) | ((channel_cfg >> 2) & 0x01),
+        ((channel_cfg & 0x03) << 6) | (((frame_len >> 11) as u8) & 0x03),
+        ((frame_len >> 3) & 0xFF) as u8,
+        (((frame_len & 0x07) as u8) << 5) | 0x1F,
+        0xFC,
+    ]);
+    out.extend_from_slice(au);
+    Ok(())
+}
 
 const CRC16_TABLE: [u16; 256] = build_crc16_table();
 
@@ -141,6 +167,13 @@ impl FlacStreamMuxer {
 
     pub(crate) fn bits_per_sample(&self) -> u8 {
         self.bits_per_sample
+    }
+
+    pub(crate) fn max_flush_bytes(&self, in_frames: usize) -> usize {
+        let blocks = (self.chans[0].len().saturating_add(in_frames)) / FLAC_BLOCK_SIZE;
+        let sample_bytes = usize::from(self.bits_per_sample / 8);
+        let max_block_bytes = 16 + usize::from(self.channels) * (1 + FLAC_BLOCK_SIZE * sample_bytes);
+        blocks.saturating_mul(max_block_bytes)
     }
 
     pub(crate) fn write_header(&self, out: &mut Vec<u8>) {
@@ -281,7 +314,8 @@ impl FlacStreamMuxer {
             44_100 => 0b1001,
             48_000 => 0b1010,
             96_000 => 0b1011,
-            _ => 0b0000, // From STREAMINFO.
+            // Uncommon sample rate: stored in STREAMINFO, frame header uses 0b0000.
+            _ => 0b0000,
         };
         let bs_code: u8 = if count == FLAC_BLOCK_SIZE { 0b1011 } else { 0b0111 };
         let bps_code: u8 = match self.bits_per_sample {
@@ -299,9 +333,6 @@ impl FlacStreamMuxer {
         push_utf8_u32(out, self.frame_index);
         if bs_code == 0b0111 {
             out.extend_from_slice(&((count - 1) as u16).to_be_bytes());
-        }
-        if sr_code == 0b0000 {
-            // Uncommon sample rate: stored in STREAMINFO, frame header uses 0b0000.
         }
         let crc8 = flac_crc8(&out[frame_start..]);
         out.push(crc8);

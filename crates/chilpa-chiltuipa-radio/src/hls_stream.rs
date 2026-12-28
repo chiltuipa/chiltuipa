@@ -450,7 +450,7 @@ impl HlsStream {
         self.has_format
             && !matches!(
                 err,
-                RadioError::Refused | RadioError::MixedAddress | RadioError::HlsEncrypted | RadioError::HlsFmp4 | RadioError::BadUrl | RadioError::BadScheme | RadioError::HasCredentials
+                RadioError::Refused | RadioError::MixedAddress | RadioError::HlsEncrypted | RadioError::BadUrl | RadioError::BadScheme | RadioError::HasCredentials
             )
     }
 

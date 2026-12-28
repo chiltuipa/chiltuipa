@@ -412,6 +412,110 @@ fn ogg_vorbis_rate_change_mid_chain_stops_cleanly_as_unsupported_format() {
     assert_eq!(err, Some(RadioError::UnsupportedFormat));
 }
 
+#[test]
+fn ogg_flac_mono_then_stereo_plays_on_one_connection() {
+    let rate = 44_100u32;
+    let frames = rate as usize / 4;
+    let mono_samples: Vec<i32> = (0..frames)
+        .map(|i| ((2.0 * std::f64::consts::PI * 440.0 * (i as f64) / f64::from(rate)).sin() * 14_000.0) as i32)
+        .collect();
+    let mut stereo_samples = Vec::with_capacity(frames * 2);
+    let mut exp_l = mono_samples.clone();
+    let mut exp_r = mono_samples.clone();
+    for i in 0..frames {
+        let l = ((2.0 * std::f64::consts::PI * 880.0 * (i as f64) / f64::from(rate)).sin() * 14_000.0) as i32;
+        let r = ((2.0 * std::f64::consts::PI * 660.0 * (i as f64) / f64::from(rate)).cos() * 14_000.0) as i32;
+        exp_l.push(l);
+        exp_r.push(r);
+        stereo_samples.push(l);
+        stereo_samples.push(r);
+    }
+
+    let mut chain = Vec::new();
+    chain.extend_from_slice(&build_ogg_flac_logical(411, rate, 1, 16, &mono_samples, "Mono", "First"));
+    chain.extend_from_slice(&build_ogg_flac_logical(412, rate, 2, 16, &stereo_samples, "Stereo", "Second"));
+
+    let (url, conns, srv) = serve_http_counting_connections("application/ogg", chain, 4096);
+    let relay = PlayRelay::start(&url, &url, true).unwrap();
+    let (head, body) = read_relay_http(relay.local_url());
+    let err = relay.last_error();
+    drop(relay);
+    srv.join().unwrap();
+
+    assert_eq!(conns.load(Ordering::SeqCst), 1);
+    assert_eq!(err, None);
+    assert!(head.to_ascii_lowercase().contains("content-type: audio/flac"), "{head}");
+    let (flac, metas) = strip_icy_blocks(&body, 16_384);
+    assert!(metas.iter().any(|m| m.contains("Mono - First")), "{metas:?}");
+    assert!(metas.iter().any(|m| m.contains("Stereo - Second")), "{metas:?}");
+    let (info, planar) = rusty_flac::decode(&flac).unwrap();
+    assert_eq!((info.sample_rate, info.channels, info.bits_per_sample), (rate, 2, 16));
+    assert_eq!(planar[0], exp_l);
+    assert_eq!(planar[1], exp_r);
+}
+
+#[test]
+fn ogg_flac_16bit_then_24bit_ends_with_retryable_error() {
+    let rate = 44_100u32;
+    let frames = rate as usize / 4;
+    let pcm16: Vec<i32> = (0..frames * 2)
+        .map(|i| ((2.0 * std::f64::consts::PI * 440.0 * (i as f64) / f64::from(rate)).sin() * 14_000.0) as i32)
+        .collect();
+    let pcm24: Vec<i32> = (0..frames * 2)
+        .map(|i| ((2.0 * std::f64::consts::PI * 880.0 * (i as f64) / f64::from(rate)).sin() * 3_500_000.0) as i32)
+        .collect();
+
+    let mut chain = Vec::new();
+    chain.extend_from_slice(&build_ogg_flac_logical(421, rate, 2, 16, &pcm16, "Bit16", "One"));
+    chain.extend_from_slice(&build_ogg_flac_logical(422, rate, 2, 24, &pcm24, "Bit24", "Two"));
+
+    let (url, _, srv) = serve_http_counting_connections("application/ogg", chain, 4096);
+    let relay = PlayRelay::start(&url, &url, true).unwrap();
+    let (_head, body) = read_relay_http(relay.local_url());
+    let err = relay.last_error();
+    drop(relay);
+    srv.join().unwrap();
+
+    let (flac, _) = strip_icy_blocks(&body, 16_384);
+    let (info, planar) = rusty_flac::decode(&flac).unwrap();
+    assert_eq!((info.sample_rate, info.channels, info.bits_per_sample), (rate, 2, 16));
+    assert_eq!(planar[0].len(), frames);
+    assert!(err.is_some_and(RadioError::is_retryable), "expected retryable error, got {err:?}");
+}
+
+#[test]
+fn ogg_chained_stream_fed_one_byte_at_a_time_matches_whole_stream() {
+    let mut chain = Vec::new();
+    chain.extend_from_slice(&build_opus_logical(431, 2, 440.0, 0.25, "Byte", "One"));
+    chain.extend_from_slice(&build_opus_logical(432, 1, 880.0, 0.25, "Byte", "Two"));
+
+    let (url_whole, _, srv_whole) = serve_http_counting_connections("application/ogg", chain.clone(), 64 * 1024);
+    let relay_whole = PlayRelay::start(&url_whole, &url_whole, true).unwrap();
+    let (_h_w, body_whole) = read_relay_http(relay_whole.local_url());
+    let err_whole = relay_whole.last_error();
+    drop(relay_whole);
+    srv_whole.join().unwrap();
+    assert_eq!(err_whole, None);
+
+    let (url_byte, _, srv_byte) = serve_http_counting_connections("application/ogg", chain, 1);
+    let relay_byte = PlayRelay::start(&url_byte, &url_byte, true).unwrap();
+    let (head_byte, body_byte) = read_relay_http(relay_byte.local_url());
+    let err_byte = relay_byte.last_error();
+    drop(relay_byte);
+    srv_byte.join().unwrap();
+
+    assert_eq!(err_byte, None);
+    assert!(head_byte.to_ascii_lowercase().contains("content-type: audio/flac"), "{head_byte}");
+    let (flac_whole, _) = strip_icy_blocks(&body_whole, 16_384);
+    let (flac_byte, metas_byte) = strip_icy_blocks(&body_byte, 16_384);
+    assert!(metas_byte.iter().any(|m| m.contains("Byte - One")), "{metas_byte:?}");
+    assert!(metas_byte.iter().any(|m| m.contains("Byte - Two")), "{metas_byte:?}");
+    let (info_w, planar_w) = rusty_flac::decode(&flac_whole).unwrap();
+    let (info_b, planar_b) = rusty_flac::decode(&flac_byte).unwrap();
+    assert_eq!((info_b.sample_rate, info_b.channels, info_b.bits_per_sample), (info_w.sample_rate, info_w.channels, info_w.bits_per_sample));
+    assert_eq!(planar_b, planar_w);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

@@ -116,7 +116,6 @@ dependencies = [
  "chilpa-chiltuipa-open",
  "chilpa-i18n",
  "chilpa-stream",
- "flv-core",
  "mp4-atom",
  "mpeg2ts-reader",
  "ogg_pager",
@@ -259,16 +258,6 @@ name = "fixedbitset"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
-
-[[package]]
-name = "flv-core"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "138ba0b5060d10cfaf09a20bcd13bab907023eb12b73a16921dc8582bf120226"
-dependencies = [
- "bytes",
- "thiserror 2.0.27",
-]
 
 [[package]]
 name = "form_urlencoded"

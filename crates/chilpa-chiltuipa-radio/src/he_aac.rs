@@ -398,6 +398,8 @@ impl AudioRelayStream {
                         hit_eof,
                         tail,
                         &icy_demux,
+                        &mut meta_queue,
+                        upstream_metaint.is_some(),
                         stop.clone(),
                     )? {
                         FlvProbe::Ready {
@@ -514,7 +516,11 @@ impl AudioRelayStream {
                 content_type,
             } => {
                 headers.insert("content-type".to_string(), content_type.to_string());
-                headers.retain(|k, _| !k.eq_ignore_ascii_case("icy-metaint"));
+                if upstream_metaint.is_some() {
+                    headers.insert("icy-metaint".to_string(), DOWNSTREAM_ICY_METAINT.to_string());
+                } else {
+                    headers.retain(|k, _| !k.eq_ignore_ascii_case("icy-metaint"));
+                }
                 Ok(AudioRelayStream::Flv(reader))
             }
             ProbeOutcome::HeAac { mode, sync_abs } => {

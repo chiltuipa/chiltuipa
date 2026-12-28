@@ -845,7 +845,6 @@ dependencies = [
  "chilpa-chiltuipa-open",
  "chilpa-i18n",
  "chilpa-stream",
- "flv-core",
  "mp4-atom",
  "mpeg2ts-reader",
  "ogg_pager",
@@ -2332,16 +2331,6 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "spin",
-]
-
-[[package]]
-name = "flv-core"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "138ba0b5060d10cfaf09a20bcd13bab907023eb12b73a16921dc8582bf120226"
-dependencies = [
- "bytes",
- "thiserror 2.0.20",
 ]
 
 [[package]]

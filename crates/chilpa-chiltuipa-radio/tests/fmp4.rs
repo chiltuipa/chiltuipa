@@ -413,6 +413,62 @@ fn hls_fmp4_encrypted_pssh_and_senc_are_refused() {
     srv.join().unwrap();
 }
 
+#[test]
+fn hls_fmp4_skips_damaged_middle_segment_and_reports_broken_first_segment() {
+    let total = 44_100usize / 4;
+    let mut interleaved = Vec::with_capacity(total * 2);
+    for i in 0..total {
+        let s = ((2.0 * std::f64::consts::PI * 440.0 * (i as f64) / 44_100.0).sin() * 16_000.0) as i32;
+        interleaved.push(s);
+        interleaved.push(s);
+    }
+    let mut enc = FlacEncoder::new(44_100, 2, 16).unwrap();
+    enc.push_interleaved(&interleaved).unwrap();
+    let (frames, info) = enc.finish_frames();
+    let raw_frames: Vec<Vec<u8>> = frames.into_iter().map(|f| f.data).collect();
+    let mid = (raw_frames.len() / 2).max(1);
+
+    let init_buf = build_moov_init(1, build_flac_codec(&info), 44_100);
+    let seg0 = build_fmp4_segment(1, 1, &raw_frames[..mid]);
+    let seg_broken = b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isom\x00\x00\x00\x10moof".to_vec();
+    let seg2 = build_fmp4_segment(2, 1, &raw_frames[mid..]);
+    let m3u8_good_bad_good = b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-ENDLIST\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:1,\ns0.m4s\n#EXTINF:1,\nbad.m4s\n#EXTINF:1,\ns2.m4s\n".to_vec();
+    let m3u8_bad_first = b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-ENDLIST\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:1,\nbad.m4s\n#EXTINF:1,\ns0.m4s\n".to_vec();
+
+    let mut routes = BTreeMap::new();
+    routes.insert("/skip.m3u8".into(), ("application/vnd.apple.mpegurl", m3u8_good_bad_good));
+    routes.insert("/badfirst.m3u8".into(), ("application/vnd.apple.mpegurl", m3u8_bad_first));
+    routes.insert("/init.mp4".into(), ("audio/mp4", init_buf));
+    routes.insert("/s0.m4s".into(), ("video/iso.segment", seg0));
+    routes.insert("/bad.m4s".into(), ("video/iso.segment", seg_broken));
+    routes.insert("/s2.m4s".into(), ("video/iso.segment", seg2));
+
+    let (base, stop, srv) = spawn_hls_server(routes);
+
+    let relay_ok = PlayRelay::start(&format!("{base}/skip.m3u8"), &format!("{base}/skip.m3u8"), true).unwrap();
+    let (head_ok, body_ok) = read_relay_bytes(relay_ok.local_url());
+    let err_ok = relay_ok.last_error();
+    drop(relay_ok);
+    assert_eq!(err_ok, None);
+    assert!(head_ok.to_ascii_lowercase().contains("content-type: audio/flac"), "{head_ok}");
+    let (dec_info, planar) = rusty_flac::decode(&body_ok).unwrap();
+    assert_eq!((dec_info.sample_rate, dec_info.channels, dec_info.bits_per_sample), (44_100, 2, 16));
+    assert_eq!(planar[0].len(), total, "must play first and third segments across damaged middle segment");
+
+    let relay_bad = PlayRelay::start(&format!("{base}/badfirst.m3u8"), &format!("{base}/badfirst.m3u8"), true).unwrap();
+    let (head_bad, body_bad) = read_relay_bytes(relay_bad.local_url());
+    let err_bad = relay_bad.last_error();
+    drop(relay_bad);
+    stop.store(true, Ordering::Release);
+    srv.join().unwrap();
+
+    assert!(!head_bad.starts_with("HTTP/1.1 200"), "{head_bad}");
+    assert_eq!(err_bad, Some(RadioError::HlsFmp4));
+    let msg = String::from_utf8_lossy(&body_bad);
+    assert_eq!(msg, RadioError::UnsupportedFormat.to_string());
+    assert!(!msg.contains("fragmented MP4"), "{msg}");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

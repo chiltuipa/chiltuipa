@@ -7,7 +7,7 @@
 //! (`enca`, `sinf`, `pssh`, `senc`) fail immediately with [`RadioError::HlsEncrypted`],
 //! and sample offsets/counts are checked against the containing `mdat` box.
 
-use crate::flac_mux::FlacStreamMuxer;
+use crate::flac_mux::{write_adts_frame, FlacStreamMuxer};
 use crate::hls::MAX_HLS_SEGMENT_BYTES;
 use crate::ts::AudioFormat;
 use crate::{RadioError, Result};
@@ -18,7 +18,8 @@ const MAX_FMP4_BOXES: usize = 256;
 const MAX_FMP4_TRAFS: usize = 64;
 const MAX_FMP4_TRUNS: usize = 64;
 const MAX_FMP4_SAMPLES_PER_TRUN: usize = 16_384;
-const MAX_ADTS_FRAME_BYTES: usize = 8191;
+const MAX_FMP4_SAMPLES_PER_SEGMENT: usize = 32_768;
+pub(crate) const MAX_FMP4_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_AAC_CONSECUTIVE_ERRORS: usize = 16;
 
 const FOURCC_FTYP: FourCC = FourCC::new(b"ftyp");
@@ -333,36 +334,13 @@ fn parse_moov_track(moov_bytes: &[u8]) -> Result<TrackConfig> {
     chosen.ok_or(RadioError::HlsFmp4)
 }
 
-fn write_adts_frame(
-    profile_bits: u8,
-    sf_idx: u8,
-    channel_cfg: u8,
-    au: &[u8],
-    out: &mut Vec<u8>,
-) -> Result<()> {
-    let frame_len = au.len().checked_add(7).ok_or(RadioError::NotStation)?;
-    if au.is_empty() || frame_len > MAX_ADTS_FRAME_BYTES {
-        return Err(RadioError::NotStation);
-    }
-    out.extend_from_slice(&[
-        0xFF,
-        0xF1, // MPEG-4 ADTS, protection_absent = 1 (no CRC)
-        ((profile_bits & 0x03) << 6) | ((sf_idx & 0x0F) << 2) | ((channel_cfg >> 2) & 0x01),
-        ((channel_cfg & 0x03) << 6) | (((frame_len >> 11) as u8) & 0x03),
-        ((frame_len >> 3) & 0xFF) as u8,
-        (((frame_len & 0x07) as u8) << 5) | 0x1F,
-        0xFC,
-    ]);
-    out.extend_from_slice(au);
-    Ok(())
-}
-
 /// Stateful fragmented MP4 audio demuxer for HLS playlists.
 pub(crate) struct Fmp4AudioDemuxer {
     track: Option<TrackConfig>,
     emitted_flac_header: bool,
     emitted_flac_params: Option<FlacParams>,
     emitted_he_rate: Option<u32>,
+    peak_output_bytes: usize,
 }
 
 impl Fmp4AudioDemuxer {
@@ -372,6 +350,7 @@ impl Fmp4AudioDemuxer {
             emitted_flac_header: false,
             emitted_flac_params: None,
             emitted_he_rate: None,
+            peak_output_bytes: 0,
         }
     }
 
@@ -444,11 +423,11 @@ impl Fmp4AudioDemuxer {
             .map(|b| (b.start + b.header_len, b.end))
             .collect();
 
-        let out = std::mem::take(&mut self.track);
-        self.track = out;
         let mut emit_header = !self.emitted_flac_header;
         let mut out_bytes = Vec::new();
         let mut out_fmt: Option<AudioFormat> = None;
+        let mut total_samples = 0usize;
+        let mut max_used_end = 0usize;
 
         for b in boxes {
             match b.kind {
@@ -497,6 +476,12 @@ impl Fmp4AudioDemuxer {
                             if trun.samples.len() > MAX_FMP4_SAMPLES_PER_TRUN {
                                 return Err(RadioError::HlsFmp4);
                             }
+                            total_samples = total_samples
+                                .checked_add(trun.samples.len())
+                                .ok_or(RadioError::HlsFmp4)?;
+                            if total_samples > MAX_FMP4_SAMPLES_PER_SEGMENT {
+                                return Err(RadioError::HlsFmp4);
+                            }
                             let mut pos = match trun.data_offset {
                                 Some(rel) => {
                                     let signed = i64::try_from(base_offset)
@@ -511,13 +496,17 @@ impl Fmp4AudioDemuxer {
                             for entry in trun.samples.iter() {
                                 let size = sample_size(&entry, default_size)?;
                                 let end = pos.checked_add(size).ok_or(RadioError::HlsFmp4)?;
-                                if end > data.len()
+                                if pos < max_used_end
+                                    || end > data.len()
                                     || !mdat_ranges.iter().any(|&(ms, me)| pos >= ms && end <= me)
                                 {
                                     return Err(RadioError::HlsFmp4);
                                 }
+                                max_used_end = end;
                                 let sample = &data[pos..end];
-                                emit_sample(track, sample, &mut emit_header, &mut out_bytes)?;
+                                let res = emit_sample(track, sample, &mut emit_header, &mut out_bytes);
+                                self.peak_output_bytes = self.peak_output_bytes.max(out_bytes.len());
+                                res?;
                                 pos = end;
                             }
                             implicit_cursor = pos;
@@ -556,9 +545,21 @@ fn emit_sample(
             profile_bits,
             sf_idx,
             channel_cfg,
-        } => write_adts_frame(*profile_bits, *sf_idx, *channel_cfg, sample, out),
+        } => {
+            let need = sample.len().checked_add(7).ok_or(RadioError::NotStation)?;
+            if out.len().checked_add(need).is_none_or(|n| n > MAX_FMP4_OUTPUT_BYTES) {
+                return Err(RadioError::HlsFmp4);
+            }
+            write_adts_frame(*profile_bits, *sf_idx, *channel_cfg, sample, out)
+                .map_err(|_| RadioError::NotStation)
+        }
         TrackCodec::Flac(params) => {
             if sample.len() < 6 || sample[0] != 0xFF || (sample[1] & 0xFE) != 0xF8 {
+                return Err(RadioError::HlsFmp4);
+            }
+            let header_need: usize = if *emit_flac_header { 42 } else { 0 };
+            let need = header_need.checked_add(sample.len()).ok_or(RadioError::HlsFmp4)?;
+            if out.len().checked_add(need).is_none_or(|n| n > MAX_FMP4_OUTPUT_BYTES) {
                 return Err(RadioError::HlsFmp4);
             }
             if *emit_flac_header {
@@ -570,8 +571,14 @@ fn emit_sample(
         }
         TrackCodec::HeAac(state) => {
             if *emit_flac_header {
+                if out.len().checked_add(42).is_none_or(|n| n > MAX_FMP4_OUTPUT_BYTES) {
+                    return Err(RadioError::HlsFmp4);
+                }
                 state.flac_mux.write_header(out);
                 *emit_flac_header = false;
+            }
+            if out.len() >= MAX_FMP4_OUTPUT_BYTES {
+                return Err(RadioError::HlsFmp4);
             }
             match state.decoder.decode(sample, None) {
                 Ok(decoded) => {
@@ -580,10 +587,17 @@ fn emit_sample(
                         return Err(RadioError::UnsupportedFormat);
                     }
                     state.consecutive_errors = 0;
+                    let max_add = state.flac_mux.max_flush_bytes(decoded.frames());
+                    if out.len().checked_add(max_add).is_none_or(|n| n > MAX_FMP4_OUTPUT_BYTES) {
+                        return Err(RadioError::HlsFmp4);
+                    }
                     state
                         .flac_mux
                         .push_f32_interleaved(decoded.channels, &decoded.samples, out)
                         .map_err(|_| RadioError::UnsupportedFormat)?;
+                    if out.len() > MAX_FMP4_OUTPUT_BYTES {
+                        return Err(RadioError::HlsFmp4);
+                    }
                 }
                 Err(_) => {
                     state.consecutive_errors += 1;
@@ -610,17 +624,274 @@ fn sample_size(entry: &TrunEntry, default_size: u32) -> Result<usize> {
 pub fn fuzz_relay_fmp4_segment(data: &[u8]) -> Vec<u8> {
     let mut demux = Fmp4AudioDemuxer::new();
     // Mode 0: whole slice as single self-contained segment; Mode 1: split into init + segment.
-    if data.first().copied().unwrap_or(0) & 1 == 1 && data.len() > 3 {
+    let out = if data.first().copied().unwrap_or(0) & 1 == 1 && data.len() > 3 {
         let split_hi = usize::from(data[1]);
         let split_lo = usize::from(data[2]);
         let split = ((split_hi << 8) | split_lo).min(data.len() - 3);
         let (init, seg) = data[3..].split_at(split);
         if demux.load_init(init).is_ok() {
-            if let Ok((_, out)) = demux.extract_segment(seg) {
-                return out;
-            }
+            demux.extract_segment(seg).map(|(_, out)| out).unwrap_or_default()
+        } else {
+            Vec::new()
         }
-        return Vec::new();
+    } else {
+        demux.extract_segment(data).map(|(_, out)| out).unwrap_or_default()
+    };
+    assert!(demux.peak_output_bytes <= MAX_FMP4_OUTPUT_BYTES);
+    assert!(out.len() <= MAX_FMP4_OUTPUT_BYTES);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mp4_atom::esds::{DecoderConfig, DecoderSpecific, EsDescriptor, SLConfig};
+    use mp4_atom::{
+        Audio, Encode, Esds, FixedPoint, Mdat, Mfhd, Mp4a, Mvex, Stsd, Tfhd, Tkhd, Traf, Trak,
+        Trex, Trun, TrunSamples,
+    };
+
+    fn test_he_aac_moov() -> Vec<u8> {
+        let bits: u32 = (5u32 << 27) | (6u32 << 23) | (2u32 << 19) | (3u32 << 15) | (2u32 << 10);
+        let asc = bits.to_be_bytes().to_vec();
+        let codec = Codec::Mp4a(Mp4a {
+            audio: Audio {
+                data_reference_index: 1,
+                channel_count: 2,
+                sample_size: 16,
+                sample_rate: FixedPoint::from(24_000u16),
+            },
+            esds: Esds {
+                es_desc: EsDescriptor {
+                    es_id: 1,
+                    depends_on_es_id: None,
+                    url: None,
+                    ocr_es_id: None,
+                    stream_priority: 0,
+                    dec_config: DecoderConfig {
+                        object_type_indication: 0x40,
+                        stream_type: 5,
+                        up_stream: 0,
+                        buffer_size_db: Default::default(),
+                        max_bitrate: 64_000,
+                        avg_bitrate: 64_000,
+                        dec_specific: Some(DecoderSpecific {
+                            raw: asc,
+                            profile: 0,
+                            freq_index: 0,
+                            chan_conf: 0,
+                        }),
+                    },
+                    sl_config: SLConfig::default(),
+                },
+            },
+            btrt: None,
+            taic: None,
+        });
+        let mut trak = Trak {
+            tkhd: Tkhd { track_id: 1, ..Default::default() },
+            ..Default::default()
+        };
+        trak.mdia.mdhd.timescale = 24_000;
+        trak.mdia.minf.stbl.stsd = Stsd { codecs: vec![codec] };
+        let mut moov = Moov {
+            mvex: Some(Mvex {
+                mehd: None,
+                trex: vec![Trex {
+                    track_id: 1,
+                    default_sample_description_index: 1,
+                    default_sample_duration: 1024,
+                    default_sample_size: 0,
+                    default_sample_flags: 0,
+                }],
+            }),
+            ..Default::default()
+        };
+        moov.mvhd.timescale = 24_000;
+        moov.trak.push(trak);
+        let mut out = Vec::new();
+        moov.encode(&mut out).unwrap();
+        out
     }
-    demux.extract_segment(data).map(|(_, out)| out).unwrap_or_default()
+
+    #[test]
+    fn fmp4_rejects_overlapping_backward_sample_ranges() {
+        let mut demux = Fmp4AudioDemuxer::new();
+        let asc = vec![0x12u8, 0x10]; // AAC-LC 44.1kHz stereo
+        let codec = Codec::Mp4a(Mp4a {
+            audio: Audio {
+                data_reference_index: 1,
+                channel_count: 2,
+                sample_size: 16,
+                sample_rate: FixedPoint::from(44_100u16),
+            },
+            esds: Esds {
+                es_desc: EsDescriptor {
+                    es_id: 1,
+                    depends_on_es_id: None,
+                    url: None,
+                    ocr_es_id: None,
+                    stream_priority: 0,
+                    dec_config: DecoderConfig {
+                        object_type_indication: 0x40,
+                        stream_type: 5,
+                        up_stream: 0,
+                        buffer_size_db: Default::default(),
+                        max_bitrate: 128_000,
+                        avg_bitrate: 128_000,
+                        dec_specific: Some(DecoderSpecific {
+                            raw: asc,
+                            profile: 0,
+                            freq_index: 0,
+                            chan_conf: 0,
+                        }),
+                    },
+                    sl_config: SLConfig::default(),
+                },
+            },
+            btrt: None,
+            taic: None,
+        });
+        let mut trak = Trak {
+            tkhd: Tkhd { track_id: 1, ..Default::default() },
+            ..Default::default()
+        };
+        trak.mdia.minf.stbl.stsd = Stsd { codecs: vec![codec] };
+        let mut moov = Moov {
+            mvex: Some(Mvex {
+                mehd: None,
+                trex: vec![Trex {
+                    track_id: 1,
+                    default_sample_description_index: 1,
+                    default_sample_duration: 1024,
+                    default_sample_size: 0,
+                    default_sample_flags: 0,
+                }],
+            }),
+            ..Default::default()
+        };
+        moov.trak.push(trak);
+        let mut init = Vec::new();
+        moov.encode(&mut init).unwrap();
+        demux.load_init(&init).unwrap();
+
+        let sample = vec![0x21u8, 0x10, 0x04, 0x60, 0x8C, 0x1C];
+        let probe_moof = Moof {
+            mfhd: Mfhd { sequence_number: 1 },
+            traf: vec![Traf {
+                tfhd: Tfhd { track_id: 1, default_base_is_moof: true, ..Default::default() },
+                tfdt: None,
+                trun: vec![
+                    Trun {
+                        data_offset: Some(0),
+                        samples: TrunSamples::Explicit(vec![TrunEntry {
+                            duration: Some(1024),
+                            size: Some(sample.len() as u32),
+                            flags: None,
+                            cts: None,
+                        }]),
+                    },
+                    Trun {
+                        data_offset: Some(0),
+                        samples: TrunSamples::Explicit(vec![TrunEntry {
+                            duration: Some(1024),
+                            size: Some(sample.len() as u32),
+                            flags: None,
+                            cts: None,
+                        }]),
+                    },
+                ],
+                ..Default::default()
+            }],
+        };
+        let mut tmp = Vec::new();
+        probe_moof.encode(&mut tmp).unwrap();
+        let data_off = (tmp.len() + 8) as i32;
+        let moof = Moof {
+            mfhd: Mfhd { sequence_number: 1 },
+            traf: vec![Traf {
+                tfhd: Tfhd { track_id: 1, default_base_is_moof: true, ..Default::default() },
+                tfdt: None,
+                trun: vec![
+                    Trun {
+                        data_offset: Some(data_off),
+                        samples: TrunSamples::Explicit(vec![TrunEntry {
+                            duration: Some(1024),
+                            size: Some(sample.len() as u32),
+                            flags: None,
+                            cts: None,
+                        }]),
+                    },
+                    // Second trun rewinds back to the same first sample bytes in mdat.
+                    Trun {
+                        data_offset: Some(data_off),
+                        samples: TrunSamples::Explicit(vec![TrunEntry {
+                            duration: Some(1024),
+                            size: Some(sample.len() as u32),
+                            flags: None,
+                            cts: None,
+                        }]),
+                    },
+                ],
+                ..Default::default()
+            }],
+        };
+        let mut seg = Vec::new();
+        moof.encode(&mut seg).unwrap();
+        Mdat { data: sample }.encode(&mut seg).unwrap();
+        assert_eq!(demux.extract_segment(&seg), Err(RadioError::HlsFmp4));
+    }
+
+    #[test]
+    fn fmp4_caps_he_aac_output_bytes_and_records_peak() {
+        let mut demux = Fmp4AudioDemuxer::new();
+        demux.load_init(&test_he_aac_moov()).unwrap();
+
+        let adts_bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/tones_hev1.aac"),
+        )
+        .unwrap();
+        let hdr = rusty_aac::parse_adts(&adts_bytes).unwrap();
+        let first_au = adts_bytes[hdr.header_len..hdr.frame_length].to_vec();
+
+        // 2,200 tiny HE-AAC frames (~370 KB segment) would expand past MAX_FMP4_OUTPUT_BYTES (~18 MB FLAC).
+        let n_samples = 2200usize;
+        let entries = vec![
+            TrunEntry {
+                duration: Some(1024),
+                size: Some(first_au.len() as u32),
+                flags: None,
+                cts: None,
+            };
+            n_samples
+        ];
+        let mut mdat_payload = Vec::with_capacity(first_au.len() * n_samples);
+        for _ in 0..n_samples {
+            mdat_payload.extend_from_slice(&first_au);
+        }
+
+        let make_moof = |data_off: i32| Moof {
+            mfhd: Mfhd { sequence_number: 1 },
+            traf: vec![Traf {
+                tfhd: Tfhd { track_id: 1, default_base_is_moof: true, ..Default::default() },
+                tfdt: None,
+                trun: vec![Trun {
+                    data_offset: Some(data_off),
+                    samples: TrunSamples::Explicit(entries.clone()),
+                }],
+                ..Default::default()
+            }],
+        };
+        let mut tmp = Vec::new();
+        make_moof(0).encode(&mut tmp).unwrap();
+        let mut seg = Vec::new();
+        make_moof((tmp.len() + 8) as i32).encode(&mut seg).unwrap();
+        Mdat { data: mdat_payload }.encode(&mut seg).unwrap();
+        assert!(seg.len() < 1024 * 1024, "test segment must be small: {}", seg.len());
+
+        assert_eq!(demux.extract_segment(&seg), Err(RadioError::HlsFmp4));
+        assert!(demux.peak_output_bytes <= MAX_FMP4_OUTPUT_BYTES);
+        assert!(demux.peak_output_bytes > MAX_FMP4_OUTPUT_BYTES - 32 * 1024);
+    }
 }

@@ -6,13 +6,25 @@ use chilpa_chiltuipa_radio::{
     classify_content_type, fuzz_relay_flv_stream, parse_directory_results_with_skipped,
     ContentKind, PlayRelay, RadioError, DIRECTORY_URL,
 };
-use flv_core::{Muxer, Tag, TagType};
 use proptest::prelude::*;
 use rusty_aac::{is_adts, parse_adts};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
+
+#[derive(Clone, Copy)]
+enum TagType {
+    Audio = 8,
+    Video = 9,
+    ScriptData = 18,
+}
+
+struct Tag {
+    tag_type: TagType,
+    timestamp_ms: u32,
+    data: Vec<u8>,
+}
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -60,11 +72,21 @@ fn read_relay(local_url: &str) -> (String, Vec<u8>) {
 }
 
 fn build_flv(has_video: bool, tags: Vec<Tag>) -> Vec<u8> {
-    let mut mux = Muxer::new();
     let mut out = Vec::new();
-    mux.write_header(true, has_video, &mut out);
+    let flags = 0x04 | if has_video { 0x01 } else { 0x00 };
+    out.extend_from_slice(b"FLV\x01");
+    out.push(flags);
+    out.extend_from_slice(&9u32.to_be_bytes());
+    out.extend_from_slice(&0u32.to_be_bytes());
     for t in tags {
-        mux.write_tag(&t, &mut out).unwrap();
+        let len = t.data.len() as u32;
+        out.push(t.tag_type as u8);
+        out.extend_from_slice(&len.to_be_bytes()[1..4]);
+        out.extend_from_slice(&t.timestamp_ms.to_be_bytes()[1..4]);
+        out.push((t.timestamp_ms >> 24) as u8);
+        out.extend_from_slice(&[0u8; 3]);
+        out.extend_from_slice(&t.data);
+        out.extend_from_slice(&(11 + len).to_be_bytes());
     }
     out
 }
@@ -92,11 +114,11 @@ fn flv_extracts_mp3_and_ignores_video_and_script_tags() {
     let flv = build_flv(
         true,
         vec![
-            Tag { tag_type: TagType::ScriptData, timestamp_ms: 0, data: vec![0x02, 0x00, 0x02, b'h', b'i'].into() },
-            Tag { tag_type: TagType::Video, timestamp_ms: 0, data: vec![0x17, 0x00, 0x00, 0x00, 0x00].into() },
-            Tag { tag_type: TagType::Audio, timestamp_ms: 0, data: audio_tag1.into() },
-            Tag { tag_type: TagType::Video, timestamp_ms: 26, data: vec![0x27; 64].into() },
-            Tag { tag_type: TagType::Audio, timestamp_ms: 26, data: audio_tag2.into() },
+            Tag { tag_type: TagType::ScriptData, timestamp_ms: 0, data: vec![0x02, 0x00, 0x02, b'h', b'i'] },
+            Tag { tag_type: TagType::Video, timestamp_ms: 0, data: vec![0x17, 0x00, 0x00, 0x00, 0x00] },
+            Tag { tag_type: TagType::Audio, timestamp_ms: 0, data: audio_tag1 },
+            Tag { tag_type: TagType::Video, timestamp_ms: 26, data: vec![0x27; 64] },
+            Tag { tag_type: TagType::Audio, timestamp_ms: 26, data: audio_tag2 },
         ],
     );
 
@@ -117,13 +139,12 @@ fn flv_extracts_aac_lc_to_adts_and_he_aac_to_flac() {
     // 1. Plain AAC-LC in FLV -> audio/aac
     let raw_lc = fixture("lc_44k.aac");
     let aus_lc = split_adts_units(&raw_lc);
-    let mut tags_lc = Vec::new();
     // Sequence header: AOT=2, 44.1kHz (4), ch=2 -> 0x12 0x10
-    tags_lc.push(Tag { tag_type: TagType::Audio, timestamp_ms: 0, data: vec![0xAF, 0x00, 0x12, 0x10].into() });
+    let mut tags_lc = vec![Tag { tag_type: TagType::Audio, timestamp_ms: 0, data: vec![0xAF, 0x00, 0x12, 0x10] }];
     for (i, au) in aus_lc.iter().take(12).enumerate() {
         let mut data = vec![0xAF, 0x01];
         data.extend_from_slice(au);
-        tags_lc.push(Tag { tag_type: TagType::Audio, timestamp_ms: (i as u32) * 23, data: data.into() });
+        tags_lc.push(Tag { tag_type: TagType::Audio, timestamp_ms: (i as u32) * 23, data });
     }
     let flv_lc = build_flv(false, tags_lc);
     let (url_lc, srv_lc) = serve_once("video/x-flv", flv_lc);
@@ -144,14 +165,13 @@ fn flv_extracts_aac_lc_to_adts_and_he_aac_to_flac() {
     // AOT=5 (00101), core 24kHz (idx=6 -> 0110), ch=2 (0010), ext 48kHz (idx=3 -> 0011), core AOT=2 (00010)
     let bits: u32 = (5u32 << 27) | (6u32 << 23) | (2u32 << 19) | (3u32 << 15) | (2u32 << 10);
     let asc_he = bits.to_be_bytes();
-    let mut tags_he = Vec::new();
     let mut seq_data = vec![0xAF, 0x00];
     seq_data.extend_from_slice(&asc_he);
-    tags_he.push(Tag { tag_type: TagType::Audio, timestamp_ms: 0, data: seq_data.into() });
+    let mut tags_he = vec![Tag { tag_type: TagType::Audio, timestamp_ms: 0, data: seq_data }];
     for (i, au) in aus_he.iter().enumerate() {
         let mut data = vec![0xAF, 0x01];
         data.extend_from_slice(au);
-        tags_he.push(Tag { tag_type: TagType::Audio, timestamp_ms: (i as u32) * 42, data: data.into() });
+        tags_he.push(Tag { tag_type: TagType::Audio, timestamp_ms: (i as u32) * 42, data });
     }
     let flv_he = build_flv(false, tags_he);
     let (url_he, srv_he) = serve_once("flv-application/octet-stream", flv_he);
@@ -194,6 +214,135 @@ fn oversized_or_video_only_flv_fails_without_panicking() {
     assert_eq!(relay.last_error(), Some(RadioError::UnsupportedFormat));
     drop(relay);
     srv.join().unwrap();
+}
+
+#[test]
+fn flv_implicit_he_aac_handles_mono_to_stereo_sequence_header_switch() {
+    let raw_v2 = fixture("tones_hev2.aac");
+    let raw_v1 = fixture("tones_hev1.aac");
+    let aus_v2 = split_adts_units(&raw_v2);
+    let aus_v1 = split_adts_units(&raw_v1);
+
+    // Implicit AAC-LC sequence headers (24 kHz core: idx=6): mono (ch=1) -> stereo (ch=2).
+    let asc_mono = [0x13u8, 0x08];
+    let asc_stereo = [0x13u8, 0x10];
+
+    let mut tags = vec![Tag {
+        tag_type: TagType::Audio,
+        timestamp_ms: 0,
+        data: vec![0xAF, 0x00, asc_mono[0], asc_mono[1]],
+    }];
+    for (i, au) in aus_v2.iter().enumerate() {
+        let mut data = vec![0xAF, 0x01];
+        data.extend_from_slice(au);
+        tags.push(Tag {
+            tag_type: TagType::Audio,
+            timestamp_ms: (i as u32) * 42,
+            data,
+        });
+    }
+    tags.push(Tag {
+        tag_type: TagType::Audio,
+        timestamp_ms: 4000,
+        data: vec![0xAF, 0x00, asc_stereo[0], asc_stereo[1]],
+    });
+    for (i, au) in aus_v1.iter().enumerate() {
+        let mut data = vec![0xAF, 0x01];
+        data.extend_from_slice(au);
+        tags.push(Tag {
+            tag_type: TagType::Audio,
+            timestamp_ms: 4000 + (i as u32) * 42,
+            data,
+        });
+    }
+
+    let flv = build_flv(false, tags);
+    let (url, srv) = serve_once("video/x-flv", flv);
+    let relay = PlayRelay::start(&url, &url, true).unwrap();
+    let (head, body) = read_relay(relay.local_url());
+    let err = relay.last_error();
+    drop(relay);
+    srv.join().unwrap();
+
+    assert_eq!(err, None);
+    assert!(head.to_ascii_lowercase().contains("content-type: audio/flac"), "{head}");
+    let (info, planar) = rusty_flac::decode(&body).unwrap();
+    assert_eq!((info.sample_rate, info.channels, info.bits_per_sample), (48_000, 2, 16));
+    assert!(
+        planar[0].len() > 360_000,
+        "expected both mono PS and stereo SBR segments, got {} samples",
+        planar[0].len()
+    );
+}
+
+#[test]
+fn flv_implicit_he_aac_stereo_to_mono_ps_preserves_stereo_separation_and_icy() {
+    let raw_v1 = fixture("tones_hev1.aac");
+    let raw_lr = fixture("lr_hev2.aac");
+    let aus_v1 = split_adts_units(&raw_v1);
+    let aus_lr = split_adts_units(&raw_lr);
+
+    let asc_stereo = [0x13u8, 0x10];
+    let asc_mono = [0x13u8, 0x08];
+
+    let mut tags = vec![Tag {
+        tag_type: TagType::Audio,
+        timestamp_ms: 0,
+        data: vec![0xAF, 0x00, asc_stereo[0], asc_stereo[1]],
+    }];
+    for (i, au) in aus_v1.iter().enumerate() {
+        let mut data = vec![0xAF, 0x01];
+        data.extend_from_slice(au);
+        tags.push(Tag {
+            tag_type: TagType::Audio,
+            timestamp_ms: (i as u32) * 42,
+            data,
+        });
+    }
+    tags.push(Tag {
+        tag_type: TagType::Audio,
+        timestamp_ms: 4000,
+        data: vec![0xAF, 0x00, asc_mono[0], asc_mono[1]],
+    });
+    for (i, au) in aus_lr.iter().enumerate() {
+        let mut data = vec![0xAF, 0x01];
+        data.extend_from_slice(au);
+        tags.push(Tag {
+            tag_type: TagType::Audio,
+            timestamp_ms: 4000 + (i as u32) * 42,
+            data,
+        });
+    }
+
+    let flv = build_flv(false, tags);
+    let (url, srv) = serve_once("video/x-flv", flv);
+    let relay = PlayRelay::start(&url, &url, true).unwrap();
+    let (head, body) = read_relay(relay.local_url());
+    let err = relay.last_error();
+    drop(relay);
+    srv.join().unwrap();
+
+    assert_eq!(err, None);
+    assert!(head.to_ascii_lowercase().contains("content-type: audio/flac"), "{head}");
+    let (info, planar) = rusty_flac::decode(&body).unwrap();
+    assert_eq!((info.sample_rate, info.channels, info.bits_per_sample), (48_000, 2, 16));
+    assert!(planar[0].len() > 360_000, "got {} samples", planar[0].len());
+    // In the second half (lr_hev2.aac), left has 440 Hz and right has 1320 Hz.
+    let tail_l = &planar[0][planar[0].len() - 48_000..];
+    let tail_r = &planar[1][planar[1].len() - 48_000..];
+    let energy = |samples: &[i32], freq: f64| -> f64 {
+        let coeff = 2.0 * (2.0 * std::f64::consts::PI * freq / 48_000.0).cos();
+        let (mut s1, mut s2) = (0.0f64, 0.0f64);
+        for &s in samples {
+            let v = f64::from(s) / 32768.0;
+            let s0 = v + coeff * s1 - s2;
+            s2 = s1;
+            s1 = s0;
+        }
+        (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0).sqrt()
+    };
+    assert!(energy(tail_l, 440.0) > energy(tail_r, 440.0) * 2.0);
+    assert!(energy(tail_r, 1320.0) > energy(tail_l, 1320.0) * 2.0);
 }
 
 proptest! {

@@ -292,6 +292,14 @@ fn handle_client(
                             break;
                         }
                     }
+                    Err(e) if matches!(e.kind(), io::ErrorKind::ConnectionReset | io::ErrorKind::BrokenPipe) => {
+                        if !shared.stop.load(Ordering::Acquire) {
+                            if let Ok(mut guard) = shared.last_error.lock() {
+                                guard.get_or_insert(RadioError::NoNetwork);
+                            }
+                        }
+                        break;
+                    }
                     Err(e) if e.kind() == io::ErrorKind::InvalidData => {
                         if !shared.stop.load(Ordering::Acquire) {
                             if let Ok(mut guard) = shared.last_error.lock() {
