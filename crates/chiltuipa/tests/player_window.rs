@@ -1033,3 +1033,137 @@ fn older_player_that_does_not_know_add_to_playlist_says_so_and_does_not_hang() {
         app.notice.contains("The player cannot do that yet") && !app.busy()
     });
 }
+
+#[test]
+fn adding_more_than_5000_tracks_to_server_playlist_refuses_before_sending() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    let pid = app.api.create_playlist("Big Server Mix").expect("create Big Server Mix");
+    let db = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap()).join("chilpa/library.db");
+    let sql = format!(
+        "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'inst1', 'TestSrv', 'server');
+         INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:1', 0);
+         UPDATE playlists SET source_id = (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), external_id = 'pl1' WHERE id = {pid};
+         INSERT INTO albums (title, album_artist) VALUES ('Big Album', 'Big Band');
+         WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n < 5001)
+         INSERT INTO tracks (source_id, external_id, title, artist, album_id, track_number, disc_number, duration_ms, sample_rate_hz, bit_depth, channels, codec, present, added_at)
+         SELECT (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), 'big_' || n, 'Big Track ' || n, 'Big Band', (SELECT id FROM albums WHERE title='Big Album'), n, 1, 1000, 44100, 16, 2, 'flac', 1, 0 FROM c;"
+    );
+    let sql_out = std::process::Command::new("sqlite3").arg(&db).arg(&sql).output().expect("sqlite3 is needed");
+    assert!(sql_out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&sql_out.stderr));
+
+    app.run("nav.search", &json!({"argument": "Big Album", "target": "local"}));
+    wait_for("search loaded with Big Album", || {
+        app.tick();
+        for at in 0..app.page().rows.len() {
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Album(a) | chiltuipa::app::Item::Found { album: a, .. }) if a.title == "Big Album") {
+                app.page().cursor = at;
+                return true;
+            }
+        }
+        false
+    });
+
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('P'), crossterm::event::KeyModifiers::SHIFT));
+    assert!(app.picker.is_some());
+    for c in "Big Server Mix".chars() {
+        app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char(c), crossterm::event::KeyModifiers::NONE));
+    }
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::NONE));
+
+    assert!(app.notice.contains("cannot take these tracks"), "expected refusal notice, got: {}", app.notice);
+    assert!(!app.busy(), "must not wait on player when refusing > 5000 tracks");
+
+    s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+    while let Ok(Some(msg)) = read_frame(&mut s) {
+        assert!(!matches!(msg, Message::Command { cmd: Cmd::AddToPlaylist { .. }, .. }), "must not send AddToPlaylist when > 5000 tracks");
+    }
+}
+
+#[test]
+fn two_quick_favorite_presses_in_attached_window_toggle_both_ways() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search loaded with Dew", || {
+        app.tick();
+        for at in 0..app.page().rows.len() {
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Track { row, .. }) if row.title == "Dew") {
+                app.page().cursor = at;
+                return true;
+            }
+        }
+        false
+    });
+
+    // Two quick favorite presses before the player processes or answers the first one.
+    app.run("list.favorite", &Value::Null);
+    assert!(app.notice.starts_with("Favorite:"), "first press: {}", app.notice);
+    app.run("list.favorite", &Value::Null);
+    assert!(app.notice.starts_with("Not a favorite:"), "second press: {}", app.notice);
+
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut sent = Vec::new();
+    while sent.len() < 2 {
+        if let Some(Message::Command { cmd: Cmd::SetFavorite { on, .. }, .. }) = read_frame(&mut s).unwrap() {
+            sent.push(on);
+        }
+    }
+    assert_eq!(sent, vec![true, false], "two quick presses must send true then false");
+}
+
+#[test]
+fn older_player_that_does_not_know_similar_artists_falls_back_cleanly() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search loaded with Dew", || {
+        app.tick();
+        for at in 0..app.page().rows.len() {
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Track { row, .. }) if row.title == "Dew") {
+                app.page().cursor = at;
+                return true;
+            }
+        }
+        false
+    });
+
+    for c in ":swarm similar on\n".chars() {
+        app.key(crossterm::event::KeyEvent::new(
+            if c == '\n' { crossterm::event::KeyCode::Enter } else { crossterm::event::KeyCode::Char(c) },
+            crossterm::event::KeyModifiers::NONE,
+        ));
+    }
+    assert!(app.notice.contains("Similar artists are asked for"), "{}", app.notice);
+
+    for c in ":swarm\n".chars() {
+        app.key(crossterm::event::KeyEvent::new(
+            if c == '\n' { crossterm::event::KeyCode::Enter } else { crossterm::event::KeyCode::Char(c) },
+            crossterm::event::KeyModifiers::NONE,
+        ));
+    }
+
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let answered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let answered_clone = std::sync::Arc::clone(&answered);
+    let responder = std::thread::spawn(move || {
+        while let Ok(Some(msg)) = read_frame(&mut s) {
+            if let Message::Command { req, cmd: Cmd::SimilarArtists { .. } } = msg {
+                answered_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                let _ = write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code: Code::Unsupported, args: vec![] } });
+                break;
+            }
+        }
+    });
+
+    wait_for("swarm finishes loading after Unsupported", || {
+        app.tick();
+        matches!(&app.page().rows, chiltuipa::app::Rows::Mixed(items) if items.iter().any(|i| matches!(i, chiltuipa::app::Item::Pick { .. })))
+    });
+    assert!(answered.load(std::sync::atomic::Ordering::SeqCst), "Cmd::SimilarArtists was not sent");
+    let _ = responder.join();
+    assert!(!app.notice.contains("The player cannot do that yet"), "unexpected error notice: {}", app.notice);
+}

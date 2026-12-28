@@ -444,6 +444,9 @@ impl Engine for ProcessEngine {
         }
         self.sync_media();
     }
+    fn similar_artists(&mut self, artist: &str) -> Result<(Vec<String>, bool), EngineError> {
+        self.inner.similar_artists(artist)
+    }
 }
 
 #[cfg(test)]

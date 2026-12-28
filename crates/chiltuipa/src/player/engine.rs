@@ -989,6 +989,12 @@ impl Engine for FacadeEngine {
             self.station_said_at = None;
         }
     }
+
+    fn similar_artists(&mut self, artist: &str) -> Result<(Vec<String>, bool), EngineError> {
+        let _keep = crate::services::Keeping::new();
+        let text = self.api.artist_network(artist);
+        Ok(crate::app::similar_names_in(&text))
+    }
 }
 
 impl Drop for FacadeEngine {

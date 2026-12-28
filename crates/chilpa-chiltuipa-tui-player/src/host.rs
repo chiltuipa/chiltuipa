@@ -55,7 +55,7 @@ use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
 use chilpa_chiltuipa_remote::state::{ItemId, Mode, Model, Op, Snapshot, State, INTERNED_FROM, MAX_ENQUEUE, MAX_POSITION_MS};
 use chilpa_chiltuipa_remote::unix::{Listener, TransportError};
 use chilpa_chiltuipa_remote::writer::{ClientWriter, SnapshotFn};
-use chilpa_chiltuipa_remote::{write_frame, Cmd, CmdResult, Code, Message, RefuseReason, CURRENT, MAX_SLEEP_MINUTES};
+use chilpa_chiltuipa_remote::{write_frame, Cmd, CmdResult, Code, Message, RefuseReason, Row, CURRENT, MAX_SLEEP_MINUTES};
 
 use crate::clients::{Client, Clients, Event, Gone, Phase};
 use crate::engine::{Engine, EngineError, EnqueueAt, IntoEngine, PlayerCmd, QueueCmd};
@@ -73,6 +73,9 @@ pub const POLL_IDLE: Duration = Duration::from_secs(1);
 const MANY: usize = chilpa_chiltuipa_remote::observe::MANY;
 /// Frames waiting for the command loop.
 const INBOX: usize = 1024;
+/// Most similar artists returned in one `Page` reply, and longest name in bytes.
+const MAX_SIMILAR_ARTISTS: usize = 64;
+const MAX_SIMILAR_NAME_BYTES: usize = 512;
 
 /// How the host is set up.
 #[derive(Clone, Debug)]
@@ -621,7 +624,24 @@ impl<E: Engine> Core<E> {
             }
             (true, Message::Command { req, cmd }) => {
                 let allowed = self.clients.get_mut(id).is_some_and(|c| c.limit.allow(Instant::now()));
-                let result = if allowed { self.command(id, cmd) } else { CmdResult::Err { code: Code::RateLimited, args: Vec::new() } };
+                if !allowed {
+                    if let Some(c) = self.clients.get_mut(id) {
+                        if c.send(Message::Done { req, result: CmdResult::Err { code: Code::RateLimited, args: Vec::new() } }).is_err() {
+                            self.drop_client(id);
+                        }
+                    }
+                    return None;
+                }
+                if let Cmd::SimilarArtists { artist } = cmd {
+                    let result = self.similar_artists_reply(id, req, &artist)?;
+                    if let Some(c) = self.clients.get_mut(id) {
+                        if c.send(Message::Done { req, result }).is_err() {
+                            self.drop_client(id);
+                        }
+                    }
+                    return None;
+                }
+                let result = self.command(id, cmd);
                 if let Some(c) = self.clients.get_mut(id) {
                     if c.send(Message::Done { req, result }).is_err() {
                         self.drop_client(id);
@@ -828,9 +848,48 @@ impl<E: Engine> Core<E> {
                 player(&mut self.engine, PlayerCmd::AddToPlaylist { playlist, tracks })
             }
             // Not in the first version.
-            Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => unsupported(),
+            Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::SimilarArtists { .. } | Cmd::Unknown => unsupported(),
         }
     }
+
+    /// Queries the engine's artist network and sends a bounded `Message::Page` before `Done`.
+    /// Returns `None` if sending failed and the client was dropped.
+    fn similar_artists_reply(&mut self, id: u64, req: u64, artist: &str) -> Option<CmdResult> {
+        if artist.trim().is_empty() || artist.chars().any(char::is_control) {
+            return Some(CmdResult::Err { code: Code::BadRequest, args: Vec::new() });
+        }
+        match self.engine.similar_artists(artist) {
+            Ok((names, loading)) => {
+                let rows: Vec<Row> = names
+                    .into_iter()
+                    .map(|n| cut_clean_text(&n, MAX_SIMILAR_NAME_BYTES))
+                    .filter(|n| !n.is_empty())
+                    .take(MAX_SIMILAR_ARTISTS)
+                    .map(|label| Row { id: String::new(), label, detail: String::new() })
+                    .collect();
+                let page = Message::Page { req, offset: 0, total: u64::from(loading), rows };
+                if let Some(c) = self.clients.get_mut(id) {
+                    if c.send(page).is_err() {
+                        self.drop_client(id);
+                        return None;
+                    }
+                }
+                Some(CmdResult::Ok)
+            }
+            Err(e) => Some(answer(Err(e))),
+        }
+    }
+}
+
+fn cut_clean_text(s: &str, max_bytes: usize) -> String {
+    let mut out = String::with_capacity(s.len().min(max_bytes));
+    for c in s.chars().filter(|c| !c.is_control()) {
+        if out.len() + c.len_utf8() > max_bytes {
+            break;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Longest path a window may send as `path:...` (bytes).

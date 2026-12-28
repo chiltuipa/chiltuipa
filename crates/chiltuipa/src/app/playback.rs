@@ -333,6 +333,7 @@ impl App {
             if sent {
                 if let Playback::Remote(r) = &mut self.playback {
                     r.marks_pending = true;
+                    r.pending_favorites.insert(id, on);
                 }
             }
             return sent;
@@ -345,7 +346,10 @@ impl App {
     pub fn like_playing_now(&mut self) -> (bool, bool) {
         if self.is_remote() {
             let Some(id) = self.playing_id("") else { return (false, false) };
-            let was = self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
+            let was = match &self.playback {
+                Playback::Remote(r) if r.pending_favorites.contains_key(&id) => r.pending_favorites[&id],
+                _ => self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string())),
+            };
             return (self.favorite_track(id, !was), was);
         }
         let id = self.api.playing_track_id();

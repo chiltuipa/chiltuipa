@@ -112,6 +112,7 @@ fn server_and_rating_commands_round_trip_and_redact_secret_debug() {
         Cmd::Rate { kind: "track".into(), id: 9, stars: 4 },
         Cmd::SetFavorite { kind: "track".into(), key: "9".into(), on: true },
         Cmd::AddToPlaylist { playlist: 4, tracks: vec![10, 11] },
+        Cmd::SimilarArtists { artist: "First Band".into() },
         Cmd::ServerSetup { action: ServerSetupCmd::SignIn { user: "alice".into(), secret: SecretText::new("hunter2"), as_key: false } },
         Cmd::ServerSetup { action: ServerSetupCmd::SendPassword { user: "alice".into(), secret: SecretText::new("hunter2"), only_here: true } },
     ];

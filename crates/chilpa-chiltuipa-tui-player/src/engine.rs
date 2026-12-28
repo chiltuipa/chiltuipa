@@ -152,4 +152,8 @@ pub trait Engine: 'static {
     /// Called by the loop every time round, before it looks at the engine, so that an engine that
     /// needs to be run now and then (the facade advances tracks in `poll`) is.
     fn tick(&mut self);
+    /// Ask the engine's artist network for artists similar to `artist`. Returns `(names, loading)`.
+    fn similar_artists(&mut self, _artist: &str) -> Result<(Vec<String>, bool), EngineError> {
+        Err(EngineError::Unsupported)
+    }
 }

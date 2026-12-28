@@ -240,7 +240,7 @@ impl App {
         if !stars.is_none() {
             parts.push(self.said(stars));
         }
-        if self.marks.as_ref().is_some_and(|marks| marks.favorite("track", &id.to_string())) {
+        if self.favorite(id) {
             parts.push(self.api.t("Favorite"));
         }
         parts.join(" \u{b7} ")

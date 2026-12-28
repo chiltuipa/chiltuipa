@@ -258,7 +258,7 @@ fn main() {
             if remote.is_none() {
                 api.start_servers();
             }
-            chiltuipa::app::play_words::wait_for_servers(&mut api, |line| println!("chiltuipa: {line}"));
+            chiltuipa::app::play_words::wait_for_servers_on(&mut api, remote.as_ref(), |line| println!("chiltuipa: {line}"));
             Some(chiltuipa::app::play_words::understand(&mut api, words))
         }
         (None, Some(words)) => Some(chiltuipa::app::play_words::understand_swarm(&mut api, words)),

@@ -26,7 +26,7 @@ const LOOK: Duration = Duration::from_millis(250);
 pub(super) type Asked = HashMap<String, (Instant, Instant)>;
 
 /// The names in Chilpa's page of an artist (`shelves`) or in its answer about one (`similar`).
-fn names_in(text: &str) -> (Vec<String>, bool) {
+pub(crate) fn names_in(text: &str) -> (Vec<String>, bool) {
     let page: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
     let named = |list: &serde_json::Value, key: Option<&str>| -> Vec<String> {
         let one = |v: &serde_json::Value| key.map_or(v.as_str(), |k| v[k].as_str()).map(str::to_string);
@@ -63,10 +63,62 @@ impl App {
 
     /// Whether switching it on could help the list that is open.
     pub(super) fn similar_could_help(&self) -> bool {
-        !self.similar_on() && self.api.artist_network_allowed()
+        !self.similar_on()
+            && self.api.artist_network_allowed()
+            && !matches!(&self.playback, super::Playback::Remote(r) if r.similar_unsupported)
     }
 
     fn names_like(&mut self, artist: &str, ask: bool) -> (Vec<String>, bool) {
+        if ask {
+            if let super::Playback::Remote(r) = &mut self.playback {
+                if r.similar_unsupported {
+                    return names_in(&self.api.artist_document(artist));
+                }
+                if let Some(cached) = r.similar_cache.get(artist) {
+                    return (cached.clone(), false);
+                }
+                if let Some(&req) = r.similar_in_flight.get(artist) {
+                    return match r.player.take_page(req) {
+                        None => (Vec::new(), true),
+                        Some(Err(chilpa_chiltuipa_remote::Code::Unsupported)) => {
+                            r.similar_unsupported = true;
+                            r.similar_in_flight.clear();
+                            r.similar_cache.clear();
+                            names_in(&self.api.artist_document(artist))
+                        }
+                        Some(Err(_)) => {
+                            r.similar_in_flight.remove(artist);
+                            (Vec::new(), false)
+                        }
+                        Some(Ok((loading, raw_names))) => {
+                            r.similar_in_flight.remove(artist);
+                            let names: Vec<String> = raw_names.into_iter().map(|n| super::remote::clean(&n)).filter(|n| !n.is_empty()).collect();
+                            if loading {
+                                if let Ok(next_req) = r.player.send_query(chilpa_chiltuipa_remote::Cmd::SimilarArtists { artist: artist.to_string() }) {
+                                    r.similar_in_flight.insert(artist.to_string(), next_req);
+                                }
+                            } else {
+                                if r.similar_cache.len() >= 64 {
+                                    r.similar_cache.clear();
+                                }
+                                r.similar_cache.insert(artist.to_string(), names.clone());
+                            }
+                            (names, loading)
+                        }
+                    };
+                }
+                if artist.trim().is_empty() {
+                    return (Vec::new(), false);
+                }
+                return match r.player.send_query(chilpa_chiltuipa_remote::Cmd::SimilarArtists { artist: artist.to_string() }) {
+                    Ok(req) => {
+                        r.similar_in_flight.insert(artist.to_string(), req);
+                        (Vec::new(), true)
+                    }
+                    Err(_) => (Vec::new(), false),
+                };
+            }
+        }
         let text = if ask { self.api.artist_network(artist) } else { self.api.artist_document(artist) };
         names_in(&text)
     }
@@ -98,6 +150,10 @@ impl App {
             return None;
         }
         self.mix_asked.remove(artist);
+        if let super::Playback::Remote(r) = &mut self.playback {
+            r.similar_in_flight.clear();
+            r.similar_cache.clear();
+        }
         Some(alike)
     }
 }

@@ -462,9 +462,21 @@ pub fn must_wait(servers: &[chilpa_api::ServerRow]) -> bool {
 /// (its playlists count as well as Chilpa's own): `say` is told once, in a line, that it waits. Nothing is waited for when
 /// no server reads.
 pub fn wait_for_servers(api: &mut Chilpa, say: impl Fn(&str)) {
+    wait_for_servers_on(api, None, say);
+}
+
+/// Like [`wait_for_servers`], overlaying runtime sync states from a running player when attached.
+pub fn wait_for_servers_on(api: &mut Chilpa, remote: Option<&crate::player::RemotePlayer>, say: impl Fn(&str)) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
     let mut said = false;
-    while must_wait(&api.servers()) && std::time::Instant::now() < until {
+    loop {
+        let mut servers = api.servers();
+        if let Some(player) = remote {
+            super::servers::overlay_server_states(&mut servers, &player.model().servers);
+        }
+        if !must_wait(&servers) || std::time::Instant::now() >= until {
+            break;
+        }
         if !said {
             said = true;
             say(&api.t("Waiting for the music server's playlists…"));
@@ -851,5 +863,13 @@ mod wait_tests {
         // Never read: the flag may not be set at the first look, the server is waited for anyway.
         assert!(must_wait(&[server(true, false, 0)]));
         assert!(!must_wait(&[server(false, true, 0)]));
+
+        // Attached window: facade syncing is false, player ServerState reports syncing true.
+        let mut rows = [server(true, false, 900)];
+        crate::app::servers::overlay_server_states(
+            &mut rows,
+            &[chilpa_chiltuipa_remote::state::ServerState { id: 1, syncing: true, reachable: true, state: "syncing".into() }],
+        );
+        assert!(must_wait(&rows));
     }
 }

@@ -10,7 +10,7 @@
 
 // Windows has no player process: only what a window needs to say that is compiled there.
 #![cfg_attr(not(unix), allow(dead_code, unused_imports))]
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -201,6 +201,9 @@ struct Inner {
     state: State,
     pending: HashSet<u64>,
     answers: VecDeque<Failure>,
+    page_reqs: HashSet<u64>,
+    pages: HashMap<u64, (bool, Vec<String>)>,
+    page_answers: HashMap<u64, std::result::Result<(bool, Vec<String>), Code>>,
 }
 
 struct WipedFrame(Vec<u8>);
@@ -247,6 +250,9 @@ impl Shared {
             }
             g.state = State::Lost(why);
             g.pending.clear();
+            g.page_reqs.clear();
+            g.pages.clear();
+            g.page_answers.clear();
         }
         self.bump();
         self.close_out();
@@ -329,7 +335,16 @@ impl RemotePlayer {
             return Err(Why::Closed);
         }
         let shared = Arc::new(Shared {
-            inner: Mutex::new(Inner { model, anchor: Instant::now(), state: State::Connected, pending: HashSet::new(), answers: VecDeque::new() }),
+            inner: Mutex::new(Inner {
+                model,
+                anchor: Instant::now(),
+                state: State::Connected,
+                pending: HashSet::new(),
+                answers: VecDeque::new(),
+                page_reqs: HashSet::new(),
+                pages: HashMap::new(),
+                page_answers: HashMap::new(),
+            }),
             rev: AtomicU64::new(1),
             out: Mutex::new(Outbox { frames: VecDeque::new(), closed: false }),
             wake: Condvar::new(),
@@ -436,6 +451,21 @@ impl RemotePlayer {
 
     /// Several commands of one user action: all queued in this order, or none.
     pub fn send_all(&self, cmds: Vec<Cmd>) -> Result<(), Refused> {
+        self.send_batch(cmds, false).map(|_| ())
+    }
+
+    /// Sends one query command whose answer arrives as a `Message::Page` + `Message::Done`.
+    /// Returns the request id used to poll [`Self::take_page`].
+    pub fn send_query(&self, cmd: Cmd) -> Result<u64, Refused> {
+        self.send_batch(vec![cmd], true)
+    }
+
+    /// Takes the completed page answer for `req` (`Ok((loading, rows))` or `Err(code)`).
+    pub fn take_page(&self, req: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
+        lock(&self.shared.inner).page_answers.remove(&req)
+    }
+
+    fn send_batch(&self, cmds: Vec<Cmd>, is_page: bool) -> Result<u64, Refused> {
         let mut frames = Vec::with_capacity(cmds.len());
         let first = self.shared.next_req.fetch_add(cmds.len() as u64, Ordering::Relaxed);
         for (i, cmd) in cmds.into_iter().enumerate() {
@@ -455,14 +485,19 @@ impl RemotePlayer {
             return Err(Refused::Full);
         }
         for (_, req) in &frames {
-            inner.pending.extend(*req);
+            if let Some(r) = *req {
+                inner.pending.insert(r);
+                if is_page {
+                    inner.page_reqs.insert(r);
+                }
+            }
         }
         out.frames.extend(frames);
         self.shared.wake.notify_all();
         drop(out);
         drop(inner);
         self.shared.bump();
-        Ok(())
+        Ok(first)
     }
 
     /// Asks the player to end (`save`: write the queue first). Nothing is promised: the caller waits
@@ -563,9 +598,32 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
             }
             Message::Shutdown { save } => return shared.lose(Why::Shutdown { save }),
             Message::Refused { reason, player_protocol, player_build } => return shared.lose(Why::Refused { reason, protocol: player_protocol, build: player_build }),
+            Message::Page { req, total, rows, .. } => {
+                let mut g = lock(&shared.inner);
+                if g.pending.contains(&req) && g.page_reqs.contains(&req) {
+                    let labels = rows.into_iter().map(|r| r.label).collect();
+                    g.pages.insert(req, (total != 0, labels));
+                }
+            }
             Message::Done { req, result } => {
                 let mut g = lock(&shared.inner);
                 if g.pending.remove(&req) {
+                    if g.page_reqs.remove(&req) {
+                        let page = g.pages.remove(&req);
+                        let ans = match result {
+                            CmdResult::Ok => Ok(page.unwrap_or((false, Vec::new()))),
+                            CmdResult::Err { code, .. } => Err(code),
+                            CmdResult::Stale => Ok((false, Vec::new())),
+                            CmdResult::Unknown => Err(Code::Other),
+                        };
+                        if g.page_answers.len() >= ANSWERS_KEPT {
+                            g.page_answers.clear();
+                        }
+                        g.page_answers.insert(req, ans);
+                        drop(g);
+                        shared.bump();
+                        continue;
+                    }
                     if let CmdResult::Err { code, args } = result {
                         let args = args.iter().map(|a| a.chars().filter(|c| !c.is_control()).collect()).collect();
                         if g.answers.len() >= ANSWERS_KEPT {
@@ -717,6 +775,12 @@ impl RemotePlayer {
         match self.0 {}
     }
     pub fn send_all(&self, _: Vec<Cmd>) -> Result<(), Refused> {
+        match self.0 {}
+    }
+    pub fn send_query(&self, _: Cmd) -> Result<u64, Refused> {
+        match self.0 {}
+    }
+    pub fn take_page(&self, _: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
         match self.0 {}
     }
     pub fn shutdown(&self, _: bool) {

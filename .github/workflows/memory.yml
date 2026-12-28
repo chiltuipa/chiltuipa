@@ -1,7 +1,7 @@
 # Deterministic heap and growth guard on every pull request (crates/chiltuipa/tests/memory_guard.rs).
 # Measures peak heap and heap left at the end across seven scenes (1,000 and 100,000 tracks,
 # album scroll, search, 100,000-track queue, 100 covers, and an hour of playback ticks) against
-# crates/chiltuipa/tests/memory_limits.toml. Needs no secrets and stays under 10 minutes.
+# crates/chiltuipa/tests/memory_limits.toml. Needs no secrets; 45-minute limit fits a cold release build.
 name: memory
 
 on:
@@ -26,7 +26,7 @@ jobs:
   memory:
     name: heap guard
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

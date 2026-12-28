@@ -63,6 +63,14 @@ pub struct Remote {
     pub(super) setup_pending: bool,
     /// True after sending a `Rate` or `SetFavorite` command until the player answers.
     pub(super) marks_pending: bool,
+    /// Pending optimistic favorite states by track id while `SetFavorite` commands are in flight.
+    pub(super) pending_favorites: HashMap<i64, bool>,
+    /// In-flight `Cmd::SimilarArtists` requests by artist name.
+    pub(super) similar_in_flight: HashMap<String, u64>,
+    /// Completed `Cmd::SimilarArtists` answers for the current lookup (`loading == false`).
+    pub(super) similar_cache: HashMap<String, Vec<String>>,
+    /// True if the player returned `Code::Unsupported` for `Cmd::SimilarArtists`.
+    pub(super) similar_unsupported: bool,
     /// The question for a player that does not answer (`hang.rs`).
     pub(super) hung: super::hang::Hung,
 }
@@ -77,7 +85,29 @@ impl Remote {
 
     pub fn new(player: RemotePlayer) -> Remote {
         let library_rev = player.model().library_rev;
-        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logos: Vec::new(), library_rev, setup_pending: false, marks_pending: false, hung: Default::default() }
+        Remote {
+            player,
+            current: None,
+            rows: HashMap::new(),
+            seen: u64::MAX,
+            queue_seen: None,
+            said_lost: false,
+            restart: None,
+            resume: false,
+            failed: 0,
+            rebuilds: 0,
+            output_followed: String::new(),
+            station_said: String::new(),
+            station_logos: Vec::new(),
+            library_rev,
+            setup_pending: false,
+            marks_pending: false,
+            pending_favorites: HashMap::new(),
+            similar_in_flight: HashMap::new(),
+            similar_cache: HashMap::new(),
+            similar_unsupported: false,
+            hung: Default::default(),
+        }
     }
 
     /// Remembers a station logo URL by station URL so looking up an older active
@@ -165,6 +195,7 @@ impl App {
             return false;
         }
         r.marks_pending = false;
+        r.pending_favorites.clear();
         true
     }
 

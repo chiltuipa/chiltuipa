@@ -33,20 +33,24 @@ pub fn asked_to_sync(name: &str) -> String {
     chilpa_i18n::t_args("Asked to sync \"{}\".", &[name])
 }
 
+/// Overlays player-reported runtime sync/auth states onto facade server rows.
+pub(super) fn overlay_server_states(servers: &mut [chilpa_api::ServerRow], states: &[chilpa_chiltuipa_remote::state::ServerState]) {
+    for row in servers {
+        if let Some(st) = states.iter().find(|s| s.id == row.id) {
+            row.syncing = st.syncing;
+            row.reachable = st.reachable;
+            if !st.state.is_empty() {
+                row.state = super::remote::clean(&st.state);
+            }
+        }
+    }
+}
+
 impl App {
     fn servers_rows(&mut self) -> Vec<chilpa_api::ServerRow> {
         let mut servers = self.api.servers();
         if let super::Playback::Remote(r) = &self.playback {
-            let states = &r.player.model().servers;
-            for row in &mut servers {
-                if let Some(st) = states.iter().find(|s| s.id == row.id) {
-                    row.syncing = st.syncing;
-                    row.reachable = st.reachable;
-                    if !st.state.is_empty() {
-                        row.state = super::remote::clean(&st.state);
-                    }
-                }
-            }
+            overlay_server_states(&mut servers, &r.player.model().servers);
         }
         servers
     }

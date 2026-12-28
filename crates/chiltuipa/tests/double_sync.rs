@@ -94,6 +94,8 @@ struct ServerState {
     gate: Condvar,
     al2_waiting: AtomicBool,
     refuse_auth: AtomicBool,
+    pl1_holds_tr1: AtomicBool,
+    al1_has_tr3: AtomicBool,
     offers: AtomicUsize,
     scans: AtomicUsize,
     al1_gets: AtomicUsize,
@@ -102,6 +104,7 @@ struct ServerState {
     playlist_updates: AtomicUsize,
     playlist_add_queries: Mutex<Vec<String>>,
     set_ratings: AtomicUsize,
+    artist_info_gets: AtomicUsize,
     stop: AtomicBool,
 }
 
@@ -115,6 +118,7 @@ impl ServerState {
         self.playlist_updates.store(0, Ordering::SeqCst);
         self.playlist_add_queries.lock().unwrap().clear();
         self.set_ratings.store(0, Ordering::SeqCst);
+        self.artist_info_gets.store(0, Ordering::SeqCst);
     }
 
     fn set_hold(&self, hold: bool) {
@@ -136,6 +140,8 @@ fn start_server() -> (String, Arc<ServerState>) {
         gate: Condvar::new(),
         al2_waiting: AtomicBool::new(false),
         refuse_auth: AtomicBool::new(false),
+        pl1_holds_tr1: AtomicBool::new(false),
+        al1_has_tr3: AtomicBool::new(false),
         offers: AtomicUsize::new(0),
         scans: AtomicUsize::new(0),
         al1_gets: AtomicUsize::new(0),
@@ -144,6 +150,7 @@ fn start_server() -> (String, Arc<ServerState>) {
         playlist_updates: AtomicUsize::new(0),
         playlist_add_queries: Mutex::new(Vec::new()),
         set_ratings: AtomicUsize::new(0),
+        artist_info_gets: AtomicUsize::new(0),
         stop: AtomicBool::new(false),
     });
     let shared = Arc::clone(&state);
@@ -181,7 +188,7 @@ fn start_server() -> (String, Arc<ServerState>) {
                                 json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","scanStatus":{"scanning":false,"count":2}}}"#)
                             }
                             "getAlbumList2" | "getAlbumList" => json_ok(
-                                r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al1","name":"First Record","artist":"First Band","songCount":1,"duration":10},{"id":"al2","name":"Second Record","artist":"Second Band","songCount":1,"duration":10}]}}}"#,
+                                r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al1","name":"First Record","artist":"First Band","songCount":1,"duration":180},{"id":"al2","name":"Second Record","artist":"Second Band","songCount":1,"duration":180}]}}}"#,
                             ),
                             "getAlbum" if path.contains("id=al2") => {
                                 st.al2_gets.fetch_add(1, Ordering::SeqCst);
@@ -196,22 +203,51 @@ fn start_server() -> (String, Arc<ServerState>) {
                                     st.al2_waiting.store(false, Ordering::SeqCst);
                                 }
                                 json_ok(
-                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al2","name":"Second Record","artist":"Second Band","song":[{"id":"tr2","title":"Second Song","album":"Second Record","artist":"Second Band","albumId":"al2","duration":10,"track":1,"suffix":"wav"}]}}}"#,
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al2","name":"Second Record","artist":"Second Band","song":[{"id":"tr2","title":"Second Song","album":"Second Record","artist":"Second Band","albumId":"al2","duration":180,"track":1,"suffix":"wav"}]}}}"#,
                                 )
                             }
                             "getAlbum" => {
                                 st.al1_gets.fetch_add(1, Ordering::SeqCst);
-                                json_ok(
-                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al1","name":"First Record","artist":"First Band","song":[{"id":"tr1","title":"First Song","album":"First Record","artist":"First Band","albumId":"al1","duration":10,"track":1,"suffix":"wav"}]}}}"#,
-                                )
+                                if st.al1_has_tr3.load(Ordering::SeqCst) {
+                                    json_ok(
+                                        r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al1","name":"First Record","artist":"First Band","song":[{"id":"tr1","title":"First Song","album":"First Record","artist":"First Band","albumId":"al1","duration":180,"track":1,"suffix":"wav"},{"id":"tr3","title":"Third Song","album":"First Record","artist":"First Band","albumId":"al1","duration":180,"track":2,"suffix":"wav"}]}}}"#,
+                                    )
+                                } else {
+                                    json_ok(
+                                        r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al1","name":"First Record","artist":"First Band","song":[{"id":"tr1","title":"First Song","album":"First Record","artist":"First Band","albumId":"al1","duration":180,"track":1,"suffix":"wav"}]}}}"#,
+                                    )
+                                }
                             }
                             "getPlaylists" => {
                                 st.playlists_gets.fetch_add(1, Ordering::SeqCst);
                                 json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[{"id":"pl1","name":"Server Mix","owner":"user"}]}}}"#)
                             }
-                            "getPlaylist" => json_ok(
-                                r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl1","name":"Server Mix","entry":[]}}}"#,
-                            ),
+                            "getPlaylist" => {
+                                if st.pl1_holds_tr1.load(Ordering::SeqCst) {
+                                    json_ok(
+                                        r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl1","name":"Server Mix","entry":[{"id":"tr1","title":"First Song","album":"First Record","artist":"First Band","albumId":"al1","duration":180,"track":1,"suffix":"wav"}]}}}"#,
+                                    )
+                                } else {
+                                    json_ok(
+                                        r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl1","name":"Server Mix","entry":[]}}}"#,
+                                    )
+                                }
+                            }
+                            "search3" => {
+                                if path.contains("First") {
+                                    json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[{"id":"ar1","name":"First Band"}]}}}"#)
+                                } else {
+                                    json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[]}}}"#)
+                                }
+                            }
+                            "getArtistInfo2" => {
+                                st.artist_info_gets.fetch_add(1, Ordering::SeqCst);
+                                if path.contains("id=ar1") {
+                                    json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","artistInfo2":{"similarArtist":[{"id":"ar2","name":"Second Band"}]}}}"#)
+                                } else {
+                                    json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","artistInfo2":{"similarArtist":[]}}}"#)
+                                }
+                            }
                             "updatePlaylist" => {
                                 st.playlist_add_queries.lock().unwrap().push(path.to_string());
                                 st.playlist_updates.fetch_add(1, Ordering::SeqCst);
@@ -619,5 +655,100 @@ fn servers_page_in_attached_window_shows_held_sync_and_refused_signin() {
     win2.wait_for("Albums");
     win2.send(b":servers\r");
     win2.wait_for("Sign-in was refused");
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn window_on_a_running_player_says_held_song_is_already_in_server_playlist() {
+    let home = Home::new();
+    let (base, state) = start_server();
+    state.pl1_holds_tr1.store(true, Ordering::SeqCst);
+    state.al1_has_tr3.store(true, Ordering::SeqCst);
+
+    let env = home.env();
+    let refs: Vec<(&str, &Path)> = env.iter().map(|(k, v)| (*k, v.as_path())).collect();
+    let Outcome::Player(player) = start(&home.paths(), Path::new(env!("CARGO_BIN_EXE_chiltuipa")), &refs, "test", Limits::DEFAULT) else {
+        panic!("player did not start");
+    };
+    drop(player);
+
+    let mut win = Window::open(&home);
+    win.wait_for("Albums");
+
+    win.send(b":servers\r");
+    win.wait_for("Music servers");
+    win.send(b"a1");
+    win.wait_for("Address of the server:");
+    win.send(format!("{base}\r").as_bytes());
+    win.wait_for("User:");
+    win.send(b"user\tpass\r");
+    win.wait_for("[x] Music");
+    win.send(b"\r");
+    win.wait_for("Added \"");
+    until("player finishes syncing added server and playlists", Duration::from_secs(20), || state.playlists_gets.load(Ordering::SeqCst) >= 1);
+
+    // Adding a track that is already in Server Mix must say so and send no updatePlaylist.
+    win.send(b"\x1b");
+    win.wait_for("First Record");
+    win.send(b"\x1b[Hj\r");
+    win.wait_for("First Song");
+    win.send(b"P");
+    win.wait_for("Server Mix");
+    win.send(b"Server Mix\r");
+    win.wait_for("1 track is already in Server Mix");
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(state.playlist_updates.load(Ordering::SeqCst), 0, "no updatePlaylist when all tracks are already held");
+
+    // Adding First Record (tr1 held + tr3 new) must say Sent 1 track and send only tr3.
+    win.seen.clear();
+    win.send(b"\x1b");
+    win.wait_for("First Record");
+    win.send(b"\x1b[HjP");
+    win.wait_for("Server Mix");
+    win.send(b"Server Mix\r");
+    win.wait_for("Sent 1 track to Server Mix");
+
+    until("server receives updatePlaylist for tr3 only", Duration::from_secs(20), || state.playlist_updates.load(Ordering::SeqCst) >= 1);
+    let queries = state.playlist_add_queries.lock().unwrap().clone();
+    assert!(queries.iter().any(|q| q.contains("playlistId=pl1") && q.contains("songIdToAdd=tr3") && !q.contains("songIdToAdd=tr1")), "expected only tr3 in queries: {queries:?}");
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn swarm_similar_on_in_attached_window_asks_server_via_player() {
+    let home = Home::new();
+    let (base, state) = start_server();
+
+    let env = home.env();
+    let refs: Vec<(&str, &Path)> = env.iter().map(|(k, v)| (*k, v.as_path())).collect();
+    let Outcome::Player(player) = start(&home.paths(), Path::new(env!("CARGO_BIN_EXE_chiltuipa")), &refs, "test", Limits::DEFAULT) else {
+        panic!("player did not start");
+    };
+    drop(player);
+
+    let mut win = Window::open(&home);
+    win.wait_for("Albums");
+
+    win.send(b":servers\r");
+    win.wait_for("Music servers");
+    win.send(b"a1");
+    win.wait_for("Address of the server:");
+    win.send(format!("{base}\r").as_bytes());
+    win.wait_for("User:");
+    win.send(b"user\tpass\r");
+    win.wait_for("[x] Music");
+    win.send(b"\r");
+    win.wait_for("Added \"");
+    until("player finishes syncing added server", Duration::from_secs(20), || state.playlists_gets.load(Ordering::SeqCst) >= 1);
+
+    win.send(b"\x1b");
+    win.wait_for("First Record");
+    win.send(b":swarm similar on\r");
+    win.wait_for("Similar artists are asked for");
+    win.send(b"\x1b[Hj\r");
+    win.wait_for("First Song");
+    win.send(b":swarm\r");
+    win.wait_for("Second Song");
+    assert!(state.artist_info_gets.load(Ordering::SeqCst) >= 1, "expected getArtistInfo2 call on pretend server");
     state.stop.store(true, Ordering::SeqCst);
 }
