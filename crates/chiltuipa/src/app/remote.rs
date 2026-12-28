@@ -125,6 +125,24 @@ impl Remote {
     pub(super) fn station_logo_for(&self, url: &str) -> Option<&str> {
         self.station_logos.iter().rev().find(|(u, _)| u == url).map(|(_, l)| l.as_str())
     }
+
+    /// Resets cached per-player state after `:restart` or reconnect to a new player.
+    fn reset_for_new_player(&mut self, player: RemotePlayer) -> bool {
+        self.player = player;
+        self.restart = None;
+        self.said_lost = false;
+        self.current = None;
+        self.seen = u64::MAX;
+        self.queue_seen = None;
+        self.library_rev = self.player.model().library_rev;
+        self.setup_pending = false;
+        self.marks_pending = false;
+        self.pending_favorites.clear();
+        self.similar_in_flight.clear();
+        self.similar_cache.clear();
+        self.similar_unsupported = false;
+        std::mem::take(&mut self.resume)
+    }
 }
 
 /// Text from the player or a tag, without control characters.
@@ -664,16 +682,7 @@ impl App {
         let Some(rx) = &r.restart else { return };
         match rx.try_recv() {
             Ok(Ok(player)) => {
-                r.player = player;
-                r.restart = None;
-                let resume = std::mem::take(&mut r.resume);
-                r.said_lost = false;
-                r.current = None;
-                r.seen = u64::MAX;
-                r.queue_seen = None;
-                r.library_rev = r.player.model().library_rev;
-                r.setup_pending = false;
-                r.marks_pending = false;
+                let resume = r.reset_for_new_player(player);
                 self.notice.clear();
                 if resume {
                     self.tell(vec![Cmd::Play]);
@@ -796,5 +805,76 @@ mod tests {
         assert!(resume_after(true, &[Cmd::Next { from: 1 }]), "other keys change nothing");
         assert!(!resume_after(false, &[Cmd::Stop]));
         assert!(!resume_after(false, &[Cmd::Toggle, Cmd::Toggle]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restarting_player_clears_pending_favorites_and_similar_state() {
+        use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+        use chilpa_chiltuipa_remote::{read_frame, write_frame, Message, Transport, CURRENT};
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::Duration;
+
+        struct Lock;
+        impl HoldsProfileLock for Lock {}
+        struct DirGuard(std::path::PathBuf);
+        impl Drop for DirGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let dir = DirGuard(std::env::temp_dir().join(format!("remote-reset-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&dir.0);
+        std::fs::create_dir_all(&dir.0).unwrap();
+        std::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let connect_one = |name: &str, rev: u64| {
+            let paths = SocketPaths::new(Some(&dir.0), name).unwrap();
+            let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
+            let join_paths = paths.clone();
+            let client = std::thread::spawn(move || RemotePlayer::connect(&join_paths, "test", Duration::from_secs(5)).unwrap());
+            let mut s = listener.accept().unwrap();
+            assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Hello { .. })));
+            write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: rev, library: None }).unwrap();
+            assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
+            write_frame(&mut s, &Message::SnapshotBegin {
+                seq: 0,
+                now_playing: None,
+                transport: Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 },
+                volume: 50,
+                outputs: vec![],
+                library_rev: rev,
+                queue_len: 0,
+                current: None,
+                shuffle: false,
+                repeat: RepeatMode::Off,
+                sound: Default::default(),
+                server_setup: Default::default(),
+                servers: Default::default(),
+            }).unwrap();
+            write_frame(&mut s, &Message::SnapshotEnd).unwrap();
+            (client.join().unwrap(), s, listener)
+        };
+
+        let (p1, _s1, _l1) = connect_one("one", 1);
+        let (p2, _s2, _l2) = connect_one("two", 2);
+        let mut remote = Remote::new(p1);
+        remote.pending_favorites.insert(42, true);
+        remote.similar_in_flight.insert("Band".into(), 9);
+        remote.similar_cache.insert("Band".into(), vec!["Other".into()]);
+        remote.similar_unsupported = true;
+        remote.setup_pending = true;
+        remote.marks_pending = true;
+        remote.resume = true;
+
+        assert!(remote.reset_for_new_player(p2));
+        assert!(remote.pending_favorites.is_empty());
+        assert!(remote.similar_in_flight.is_empty());
+        assert!(remote.similar_cache.is_empty());
+        assert!(!remote.similar_unsupported);
+        assert!(!remote.setup_pending);
+        assert!(!remote.marks_pending);
+        assert_eq!(remote.library_rev, 2);
     }
 }

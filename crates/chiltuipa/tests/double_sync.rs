@@ -600,6 +600,7 @@ fn servers_page_in_attached_window_shows_held_sync_and_refused_signin() {
     // Add server first, complete its initial sync, and hold sync on al2 so the player's
     // sync stays in flight while the window views :servers.
     seed_server_due_for_sync(&home, &base);
+    state.reset_counts();
     state.set_hold(true);
 
     let env = home.env();

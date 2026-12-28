@@ -359,6 +359,12 @@ impl App {
         }
     }
 
+    /// For tests: runs the add-to-playlist path for `ids` on `playlist`.
+    #[doc(hidden)]
+    pub fn add_ids_to_playlist(&mut self, playlist: i64, ids: &[i64]) {
+        self.add_to(playlist, ids);
+    }
+
     fn add_to(&mut self, id: i64, ids: &[i64]) {
         if ids.is_empty() {
             return;

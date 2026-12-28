@@ -237,7 +237,7 @@ impl FacadeEngine {
 
     fn read_servers(&mut self) -> Vec<chilpa_chiltuipa_remote::state::ServerState> {
         let active = self.servers.iter().any(|s| s.syncing);
-        let interval = if active { SOUND_EVERY } else { Duration::from_secs(1) };
+        let interval = if active { Duration::from_secs(1) } else { Duration::from_secs(5) };
         if !self.servers_dirty && self.servers_at.is_some_and(|t| t.elapsed() < interval) {
             return self.servers.clone();
         }

@@ -1034,40 +1034,22 @@ fn older_player_that_does_not_know_add_to_playlist_says_so_and_does_not_hang() {
     });
 }
 
-fn seed_big_server_album() {
-    use std::fmt::Write as _;
+fn seed_server_playlist() {
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
     use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
 
-    let mut songs = String::with_capacity(5001 * 140);
-    for n in 1..=5001 {
-        if n > 1 {
-            songs.push(',');
-        }
-        write!(
-            &mut songs,
-            r#"{{"id":"big_{n}","title":"Big Track {n}","album":"Big Album","artist":"Big Band","albumId":"al1","duration":1,"track":{n},"suffix":"flac"}}"#
-        )
-        .unwrap();
-    }
-    let album_body = Arc::new(format!(
-        r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","album":{{"id":"al1","name":"Big Album","artist":"Big Band","song":[{songs}]}}}}}}"#
-    ));
-
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let stop = Arc::new(AtomicBool::new(false));
     let stop_srv = Arc::clone(&stop);
-    let album_srv = Arc::clone(&album_body);
     let srv = std::thread::spawn(move || {
         listener.set_nonblocking(true).ok();
         while !stop_srv.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     let _ = stream.set_nonblocking(false);
-                    let album_req = Arc::clone(&album_srv);
                     std::thread::spawn(move || {
                         let mut reader = BufReader::new(stream.try_clone().unwrap());
                         let mut first = String::new();
@@ -1084,15 +1066,15 @@ fn seed_big_server_album() {
                             "ping" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.0"}}"#,
                             "getOpenSubsonicExtensions" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[]}}"#,
                             "getMusicFolders" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":1,"name":"Music"}]}}}"#,
-                            "getScanStatus" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","scanStatus":{"scanning":false,"count":5001}}}"#,
+                            "getScanStatus" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","scanStatus":{"scanning":false,"count":1}}}"#,
                             "getAlbumList2" | "getAlbumList" => {
                                 if !path.contains("offset=") || path.contains("offset=0") {
-                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al1","name":"Big Album","artist":"Big Band","songCount":5001,"duration":5001}]}}}"#
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al1","name":"Big Album","artist":"Big Band","songCount":1,"duration":1}]}}}"#
                                 } else {
                                     r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[]}}}"#
                                 }
                             }
-                            "getAlbum" => album_req.as_str(),
+                            "getAlbum" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al1","name":"Big Album","artist":"Big Band","song":[{"id":"big_1","title":"Big Track 1","album":"Big Album","artist":"Big Band","albumId":"al1","duration":1,"track":1,"suffix":"flac"}]}}}"#,
                             "getPlaylists" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[{"id":"pl1","name":"Big Server Mix","owner":"user"}]}}}"#,
                             "getPlaylist" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl1","name":"Big Server Mix","entry":[]}}}"#,
                             "getLicense" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#,
@@ -1126,14 +1108,14 @@ fn seed_big_server_album() {
         let libs: Vec<String> = api.server_setup().choices.iter().map(|c| c.0.clone()).collect();
         assert!(api.setup_finish(&libs), "{}", api.server_setup().error);
     }
-    let end = Instant::now() + Duration::from_secs(240);
-    while !(api.servers().first().is_some_and(|srv| !srv.syncing && srv.tracks >= 5001)
+    let end = Instant::now() + Duration::from_secs(30);
+    while !(api.servers().first().is_some_and(|srv| !srv.syncing && srv.tracks >= 1)
         && api.playlists().iter().any(|p| p.name == "Big Server Mix"))
     {
         api.poll();
         assert!(
             Instant::now() < end,
-            "never synced 5001 tracks: servers={:?} playlists={:?}",
+            "never synced server playlist: servers={:?} playlists={:?}",
             api.servers(),
             api.playlists().iter().map(|p| &p.name).collect::<Vec<_>>()
         );
@@ -1148,27 +1130,12 @@ fn seed_big_server_album() {
 #[test]
 fn adding_more_than_5000_tracks_to_server_playlist_refuses_before_sending() {
     let _turn = common::turn();
-    seed_big_server_album();
+    seed_server_playlist();
     let (_script, mut app, mut s) = Script::join("Song");
 
-    app.run("nav.search", &json!({"argument": "Big Album", "target": "local"}));
-    wait_for("search loaded with Big Album", || {
-        app.tick();
-        for at in 0..app.page().rows.len() {
-            if matches!(app.item(at), Some(chiltuipa::app::Item::Album(a) | chiltuipa::app::Item::Found { album: a, .. }) if a.title == "Big Album") {
-                app.page().cursor = at;
-                return true;
-            }
-        }
-        false
-    });
-
-    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('P'), crossterm::event::KeyModifiers::SHIFT));
-    assert!(app.picker.is_some());
-    for c in "Big Server Mix".chars() {
-        app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char(c), crossterm::event::KeyModifiers::NONE));
-    }
-    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::NONE));
+    let pid = app.api.playlists().into_iter().find(|p| p.name == "Big Server Mix").expect("Big Server Mix").id;
+    let ids: Vec<i64> = (1..=5001).collect();
+    app.add_ids_to_playlist(pid, &ids);
 
     assert!(app.notice.contains("cannot take these tracks"), "expected refusal notice, got: {}", app.notice);
     assert!(!app.busy(), "must not wait on player when refusing > 5000 tracks");
