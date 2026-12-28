@@ -103,7 +103,10 @@ impl Home {
     }
 
     fn socket_present(&self) -> bool {
-        self.dir.join("runtime").join("chiltuipa.sock").exists()
+        chilpa_chiltuipa_remote::unix::SocketPaths::new(Some(&self.dir.join("runtime")), chiltuipa::player::process::PROFILE)
+            .unwrap()
+            .socket()
+            .exists()
     }
 }
 
@@ -427,4 +430,93 @@ fn headless_playback_controls_status_watch_and_playlist_cli_work_end_to_end() {
     let stop = home.run(&["headless", "--stop"]);
     assert!(stop.status.success(), "headless --stop failed: {}", String::from_utf8_lossy(&stop.stderr));
     assert!(!home.run(&["status"]).status.success(), "status after stop must fail");
+}
+
+/// An address on this machine where nothing listens.
+fn dead_station() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    format!("http://127.0.0.1:{}/dead.mp3", listener.local_addr().unwrap().port())
+}
+
+/// A station on this machine: a minute of silence, as a stream.
+fn live_station() -> String {
+    use std::io::{Read, Write};
+    let data: u32 = 60 * 16_000;
+    let mut wav = b"RIFF".to_vec();
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    for part in [16u32.to_le_bytes().to_vec(), 1u16.to_le_bytes().to_vec(), 1u16.to_le_bytes().to_vec(), 8_000u32.to_le_bytes().to_vec(), 16_000u32.to_le_bytes().to_vec(), 2u16.to_le_bytes().to_vec(), 16u16.to_le_bytes().to_vec()] {
+        wav.extend(part);
+    }
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    wav.resize(wav.len() + data as usize, 0);
+    let mut reply = format!("HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", wav.len()).into_bytes();
+    reply.extend_from_slice(&wav);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let reply = reply.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(&reply);
+            });
+        }
+    });
+    format!("http://127.0.0.1:{port}/live.wav")
+}
+
+#[test]
+fn headless_radio_that_never_plays_fails_with_a_reason_and_leaves_no_player() {
+    let home = home();
+    let out = home.run(&["headless", "--radio", &dead_station()]);
+    assert_eq!(out.status.code(), Some(1), "stdout={} stderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.stdout.is_empty(), "a station that never played prints no 'playing' line: {}", String::from_utf8_lossy(&out.stdout));
+    assert!(!String::from_utf8_lossy(&out.stderr).trim().is_empty(), "the reason goes to stderr");
+    assert!(!home.socket_present(), "the player started here must be ended");
+}
+
+#[test]
+fn headless_radio_that_never_plays_leaves_the_music_that_was_on() {
+    let home = home();
+    let first = home.run(&["--headless", "--play", "90s alt rock", "--output", "Write to a file"]);
+    assert!(first.status.success(), "stderr={}", String::from_utf8_lossy(&first.stderr));
+    let out = home.run(&["headless", "--radio", &dead_station()]);
+    assert_eq!(out.status.code(), Some(1), "stdout={} stderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
+    assert!(!String::from_utf8_lossy(&out.stderr).trim().is_empty());
+    assert!(home.socket_present(), "a player that was already there stays");
+    let status: serde_json::Value = serde_json::from_slice(&home.run(&["status", "--json"]).stdout).unwrap();
+    assert_eq!(status["state"], "playing", "{status}");
+}
+
+#[test]
+fn headless_radio_that_plays_says_so() {
+    let home = home();
+    let out = home.run(&["headless", "--radio", &live_station(), "--output", "Write to a file"]);
+    assert!(out.status.success(), "stdout={} stderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim().lines().count(), 1, "{}", String::from_utf8_lossy(&out.stdout));
+    let status: serde_json::Value = serde_json::from_slice(&home.run(&["status", "--json"]).stdout).unwrap();
+    assert_eq!(status["state"], "playing", "{status}");
+}
+
+#[test]
+fn the_headless_flag_is_dropped_only_before_the_separator() {
+    use std::ffi::OsString;
+    let args: Vec<OsString> = ["--headless", "--play", "x", "--", "--headless", "a.flac"].iter().map(OsString::from).collect();
+    let kept: Vec<String> = chiltuipa::shell::without_headless(&args).iter().map(|a| a.to_string_lossy().into_owned()).collect();
+    assert_eq!(kept, ["--play", "x", "--", "--headless", "a.flac"]);
+}
+
+#[test]
+fn playlist_new_play_that_starts_nothing_says_the_playlist_was_made() {
+    let home = home();
+    let out = home.run(&["playlist", "new", "Empty Years", "--rules", "year:1900..1901", "--play"]);
+    assert_eq!(out.status.code(), Some(1), "stdout={} stderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("Empty Years") && err.contains("Created smart playlist"), "the failure also says that the playlist was made: {err}");
+    assert!(!home.socket_present(), "no player must remain");
 }

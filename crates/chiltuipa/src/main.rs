@@ -838,14 +838,20 @@ fn player_command(args: &[std::ffi::OsString]) -> ! {
     }
     #[cfg(unix)]
     {
-        match args.get(1).and_then(|a| a.to_str()) {
-            Some("--stop") => stop_player(),
-            Some("--status") => status_player(),
-            _ => chiltuipa::player::process::main(),
+        let arg = args.get(1);
+        if arg.is_some_and(|a| a == "--stop") {
+            stop_player();
+        } else if arg.is_some_and(|a| a == "--status") {
+            status_player();
+        } else {
+            chiltuipa::player::process::main();
         }
     }
     #[cfg(not(unix))]
-    std::process::exit(0)
+    {
+        let _ = args;
+        std::process::exit(0)
+    }
 }
 
 #[cfg(unix)]

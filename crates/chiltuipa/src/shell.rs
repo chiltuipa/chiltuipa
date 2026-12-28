@@ -69,7 +69,7 @@ pub fn try_run(args: &[OsString]) {
             "playlist" => run_playlist(&args[1..]),
             _ => {
                 if before_sep.iter().any(|a| *a == "--headless") {
-                    let rest: Vec<OsString> = args.iter().filter(|a| *a != "--headless").cloned().collect();
+                    let rest = without_headless(args);
                     run_headless(&rest)
                 } else {
                     return;
@@ -79,7 +79,7 @@ pub fn try_run(args: &[OsString]) {
         std::process::exit(code);
     }
     if before_sep.iter().any(|a| *a == "--headless") {
-        let rest: Vec<OsString> = args.iter().filter(|a| *a != "--headless").cloned().collect();
+        let rest = without_headless(args);
         std::process::exit(run_headless(&rest));
     }
 }
@@ -201,7 +201,8 @@ struct PlaybackBaseline {
     current: Option<u64>,
     failed: usize,
     notice: String,
-    station: String,
+    trouble: String,
+    station_said: String,
 }
 
 #[cfg(unix)]
@@ -214,52 +215,87 @@ impl PlaybackBaseline {
             current: model.as_ref().and_then(|m| m.current.map(|id| id.0)),
             failed: app.remote_failed(),
             notice: app.notice.clone(),
-            station: model.as_ref().map_or_else(String::new, |m| m.sound.station.to_string()),
+            trouble: model.as_ref().map_or_else(String::new, |m| m.sound.trouble.clone()),
+            station_said: model.as_ref().map_or_else(String::new, |m| m.sound.station_said.to_string()),
         }
     }
 }
 
 #[cfg(unix)]
-fn confirm_started(app: &mut crate::app::App, baseline: &PlaybackBaseline, require_theme: bool, is_radio: bool) -> Result<(), String> {
+fn start_error(app: &crate::app::App, baseline: &PlaybackBaseline, use_station_said: bool) -> String {
+    if let Some(model) = app.remote_model() {
+        if !model.sound.trouble.is_empty() && model.sound.trouble != baseline.trouble {
+            return model.sound.trouble.clone();
+        }
+        if use_station_said && !model.sound.station_said.is_empty() && *model.sound.station_said != *baseline.station_said.as_str() {
+            return model.sound.station_said.to_string();
+        }
+    }
+    if !app.notice.is_empty() && app.notice != baseline.notice {
+        return app.notice.clone();
+    }
+    chilpa_i18n::t("Nothing was started")
+}
+
+#[cfg(unix)]
+fn confirm_started(app: &mut crate::app::App, baseline: &PlaybackBaseline, require_theme: bool) -> Result<(), String> {
     pump_while(app, Duration::from_secs(2), |a| a.remote_waiting() > 0);
     let _ = app.tick();
-    let error_msg = |app: &crate::app::App| -> String {
-        let trouble = app.remote_model().map(|m| m.sound.trouble.clone()).unwrap_or_default();
-        if !trouble.is_empty() {
-            return trouble;
-        }
-        if !app.notice.is_empty() && app.notice != baseline.notice {
-            return app.notice.clone();
-        }
-        chilpa_i18n::t("Nothing was started")
-    };
     if app.remote_failed() > baseline.failed {
-        return Err(error_msg(app));
+        return Err(start_error(app, baseline, false));
     }
     if require_theme && (!app.play_running() || app.swarm_fresh() || app.mix_busy()) {
         if app.swarm_fresh() || app.mix_busy() {
             return Err(chilpa_i18n::t("Nothing was started"));
         }
-        return Err(error_msg(app));
+        return Err(start_error(app, baseline, false));
     }
     if app.opening_busy() {
         return Err(chilpa_i18n::t("Nothing was started"));
     }
     let Some(model) = app.remote_model() else {
-        return Err(error_msg(app));
+        return Err(start_error(app, baseline, false));
     };
-    if is_radio {
-        let active = !model.sound.station.is_empty() && (*model.sound.station != *baseline.station.as_str() || model.seq != baseline.seq);
-        if !active && model.transport.mode != Mode::Playing {
-            return Err(error_msg(app));
-        }
-        return Ok(());
-    }
     let progressed = model.current.map(|id| id.0) != baseline.current || (baseline.mode != Mode::Playing && model.seq != baseline.seq);
     if model.transport.mode != Mode::Playing || !progressed {
-        return Err(error_msg(app));
+        return Err(start_error(app, baseline, false));
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn confirm_radio_started(app: &mut crate::app::App, baseline: &PlaybackBaseline, url: &str) -> Result<(), String> {
+    let until = Instant::now() + SETTLE;
+    let mut seen_station = false;
+    while Instant::now() < until {
+        app.tick();
+        if app.remote_failed() > baseline.failed {
+            return Err(start_error(app, baseline, true));
+        }
+        if let Some(model) = app.remote_model() {
+            if !model.sound.trouble.is_empty() && model.sound.trouble != baseline.trouble {
+                return Err(model.sound.trouble.clone());
+            }
+            let on_url = *model.sound.station == *url;
+            if on_url {
+                seen_station = true;
+                let playing_new = model.transport.mode == Mode::Playing
+                    && (baseline.mode != Mode::Playing || model.current.map(|id| id.0) != baseline.current);
+                if playing_new {
+                    return Ok(());
+                }
+            } else if seen_station {
+                return Err(start_error(app, baseline, true));
+            } else if app.remote_waiting() == 0
+                && !model.sound.station_said.is_empty()
+                && *model.sound.station_said != *baseline.station_said.as_str()
+            {
+                return Err(model.sound.station_said.to_string());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    Err(start_error(app, baseline, false))
 }
 
 #[cfg(unix)]
@@ -528,7 +564,7 @@ fn run_swarm(args: &[OsString]) -> i32 {
         leave_err(app, &why, false, 1);
     }
     pump_while(&mut app, SETTLE, |a| a.swarm_fresh() || a.mix_busy() || a.remote_waiting() > 0);
-    if let Err(why) = confirm_started(&mut app, &baseline, true, false) {
+    if let Err(why) = confirm_started(&mut app, &baseline, true) {
         leave_err(app, &why, false, 1);
     }
     let _ = app.leave_with_music();
@@ -755,10 +791,10 @@ fn run_playlist(args: &[OsString]) -> i32 {
             let summary = created_sentence(&app.api, &name, matched);
             let baseline = PlaybackBaseline::capture(&app);
             if let Err(why) = app.play_smart_of(id, &name) {
-                leave_err(app, &why, started_player, 1);
+                leave_err(app, &format!("{summary} {why}"), started_player, 1);
             }
-            if let Err(why) = confirm_started(&mut app, &baseline, false, false) {
-                leave_err(app, &why, started_player, 1);
+            if let Err(why) = confirm_started(&mut app, &baseline, false) {
+                leave_err(app, &format!("{summary} {why}"), started_player, 1);
             }
             let _ = write_line(&clean_line(&summary));
             finish_app(app, Some(&name), "");
@@ -953,7 +989,7 @@ fn run_headless(args: &[OsString]) -> i32 {
             outcome => {
                 app.play_begin(outcome);
                 pump_while(&mut app, SETTLE, |a| a.swarm_fresh() || a.mix_busy() || a.remote_waiting() > 0);
-                if let Err(why) = confirm_started(&mut app, &baseline, true, false) {
+                if let Err(why) = confirm_started(&mut app, &baseline, true) {
                     leave_err(app, &why, started_player, 1);
                 }
                 let _ = app.leave_with_music();
@@ -965,7 +1001,7 @@ fn run_headless(args: &[OsString]) -> i32 {
             leave_err(app, &why, started_player, 1);
         }
         pump_while(&mut app, SETTLE, |a| a.swarm_fresh() || a.mix_busy() || a.remote_waiting() > 0);
-        if let Err(why) = confirm_started(&mut app, &baseline, true, false) {
+        if let Err(why) = confirm_started(&mut app, &baseline, true) {
             leave_err(app, &why, started_player, 1);
         }
         let _ = app.leave_with_music();
@@ -974,14 +1010,14 @@ fn run_headless(args: &[OsString]) -> i32 {
         if let Err(why) = app.radio_play_address(url, None) {
             leave_err(app, &why, started_player, 1);
         }
-        if let Err(why) = confirm_started(&mut app, &baseline, false, true) {
+        if let Err(why) = confirm_radio_started(&mut app, &baseline, url) {
             leave_err(app, &why, started_player, 1);
         }
         fallback = Some(crate::radio::hide_addresses(url));
     } else if let Some(target) = open_target {
         app.open_given(&target);
         pump_while(&mut app, SETTLE, |a| a.opening_busy() || a.remote_waiting() > 0);
-        if let Err(why) = confirm_started(&mut app, &baseline, false, false) {
+        if let Err(why) = confirm_started(&mut app, &baseline, false) {
             leave_err(app, &why, started_player, 1);
         }
     } else if output_label.is_none() {
@@ -1011,4 +1047,19 @@ fn run_headless(args: &[OsString]) -> i32 {
 #[cfg(not(unix))]
 fn run_headless(_args: &[OsString]) -> i32 {
     fail(&crate::player::unavailable(), 1)
+}
+/// Removes `--headless` before `--`, keeping any later argument of that name as a file.
+pub fn without_headless(args: &[OsString]) -> Vec<OsString> {
+    let mut kept = Vec::with_capacity(args.len());
+    let mut after_sep = false;
+    for arg in args {
+        if !after_sep && arg == "--" {
+            after_sep = true;
+        }
+        if !after_sep && arg == "--headless" {
+            continue;
+        }
+        kept.push(arg.clone());
+    }
+    kept
 }

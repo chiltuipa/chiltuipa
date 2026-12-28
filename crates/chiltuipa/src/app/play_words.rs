@@ -452,7 +452,9 @@ pub fn understand(api: &mut Chilpa, typed: &str) -> Outcome {
                 format!("{} + \"{left}\" ({})", hit.names[0], period.label)
             };
             let rules = theme_rules_with_period(&hit.names, &left, range);
-            return theme_from(api, &reader, Made { typed, label: &label, rules: Some(&rules), lists: &lists, alone_of: None });
+            if matched(&reader, &rules).is_ok_and(|n| n > 0) || !lists.is_empty() {
+                return theme_from(api, &reader, Made { typed, label: &label, rules: Some(&rules), lists: &lists, alone_of: None });
+            }
         } else {
             let rem_text = rest_words.join(" ");
             let label = format!("\"{rem_text}\" ({})", period.label);
@@ -460,9 +462,6 @@ pub fn understand(api: &mut Chilpa, typed: &str) -> Outcome {
             if matched(&reader, &rules).is_ok_and(|n| n > 0) || !lists.is_empty() {
                 return theme_from(api, &reader, Made { typed, label: &label, rules: Some(&rules), lists: &lists, alone_of: None });
             }
-            let near = nearest_genres(&rem_text, &genres, NEAREST);
-            let said = api.tf("Nothing fits \"{}\"", "Nothing fits \"{}\"", 1, &[&plain(&text, 40)]);
-            return Outcome::Nothing(if near.is_empty() { said } else { format!("{said}. {} {}", api.t("Nearest genres:"), near.iter().map(|g| plain(g, 30)).collect::<Vec<_>>().join(", ")) });
         }
     }
     if let Some(hit) = find_genre_or_alias(&words, &genres, &reader) {

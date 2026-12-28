@@ -259,9 +259,12 @@ pub fn theme_rules(genres: &[String], rest: &str) -> String {
 }
 
 /// [`theme_rules`], optionally constrained to a year or decade `(from, to)`.
+/// When a period is given, the remaining words also match the artist.
 pub fn theme_rules_with_period(genres: &[String], rest: &str, period: Option<(i64, i64)>) -> String {
     let near: Vec<String> = if rest.is_empty() {
         Vec::new()
+    } else if period.is_some() {
+        vec![condition("genre", "contains", rest), condition("artist", "has_words", rest), condition("album", "has_words", rest), condition("title", "has_words", rest)]
     } else {
         vec![condition("genre", "contains", rest), condition("album", "has_words", rest), condition("title", "has_words", rest)]
     };
@@ -409,5 +412,7 @@ mod tests {
         assert!(decade_rules.contains(r#""field":"year","op":"between""#) && decade_rules.contains(r#""from":1990,"to":1999"#), "{decade_rules}");
         let year_rules = theme_rules_with_period(&[], "", Some((1994, 1994)));
         assert!(year_rules.contains(r#""field":"year","op":"eq""#) && year_rules.contains(r#""value":1994"#), "{year_rules}");
+        let artist_rules = theme_rules_with_period(&[], "dana ross", Some((1990, 1999)));
+        assert!(artist_rules.contains(r#""field":"artist","op":"has_words""#), "{artist_rules}");
     }
 }
