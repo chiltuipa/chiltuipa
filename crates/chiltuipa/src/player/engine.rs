@@ -33,19 +33,26 @@ use chilpa_chiltuipa_remote::state::{CastGroup, CastSpeaker, CastState, Mode, Re
 use chilpa_chiltuipa_remote::RepeatMode;
 
 /// Switches back to a local computer output, disconnecting any active cast session (or withdrawing a pending speaker choice) and resuming playback if casting was active.
-pub fn use_local_output(api: &mut Chilpa, id: &str) {
+pub fn use_local_output(api: &mut Chilpa, id: &str, cast_pending: bool) {
     let was_casting = api.cast_destination().is_some();
     let (was_playing, was_paused) = {
         let now = api.now_playing();
         (now.playing, now.paused)
     };
+    let still_waiting = !was_casting
+        && cast_pending
+        && !api.offline()
+        && chilpa_chiltuipa_outputs::read_cast_json(&api.cast_json(), false).error.is_empty();
+    let withdrawing_only = still_waiting && api.chosen_output().0 == id;
     if was_casting {
         api.cast_disconnect();
     } else if !api.offline() {
         // Withdraw any pending speaker selection without disrupting local playback.
         api.cast_connect("upnp", "");
     }
-    if was_casting || api.chosen_output().0 != id {
+    if withdrawing_only {
+        api.remember(id, false);
+    } else {
         api.use_output_as_chosen(id);
     }
     if was_casting && was_playing && !was_paused {
@@ -248,6 +255,8 @@ pub struct FacadeEngine {
     outputs_seen: (u64, Vec<(String, String)>),
     /// Whether any attached client currently wants speaker discovery open.
     cast_open: bool,
+    /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
+    cast_pending: bool,
 }
 
 impl FacadeEngine {
@@ -287,6 +296,7 @@ impl FacadeEngine {
             asked: None,
             outputs_seen: (u64::MAX, Vec::new()),
             cast_open: false,
+            cast_pending: false,
         }
     }
 
@@ -309,6 +319,9 @@ impl FacadeEngine {
     fn read_sound(&mut self) -> Sound {
         let seen = (self.api.volume_revision(), self.api.outputs_revision());
         let (cast_status, cast) = read_cast_state(&self.api);
+        if cast_status.active || !cast_status.error.is_empty() {
+            self.cast_pending = false;
+        }
         if seen == self.sound_seen
             && cast == *self.sound.cast
             && !cast.active
@@ -900,7 +913,8 @@ impl Engine for FacadeEngine {
                 if !chilpa_chiltuipa_outputs::read(&self.api).iter().any(|group| group.outputs.iter().any(|item| item.id == id)) {
                     return Err(EngineError::NotFound);
                 }
-                use_local_output(&mut self.api, &id);
+                let cast_pending = std::mem::take(&mut self.cast_pending);
+                use_local_output(&mut self.api, &id, cast_pending);
             }
             PlayerCmd::CastWatch(open) => {
                 self.cast_open = open;
@@ -912,6 +926,7 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::CastConnect { protocol, id } => {
+                self.cast_pending = !id.is_empty();
                 self.api.cast_connect(&protocol, &id);
                 self.stop_station_on_cast();
             }

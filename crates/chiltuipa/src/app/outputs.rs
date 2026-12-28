@@ -27,6 +27,17 @@ pub(super) struct OutputLookup {
     pub(super) saw_searching: bool,
 }
 
+/// Output or speaker choice awaiting engine confirmation or error.
+#[derive(Clone)]
+pub(super) struct OutputAsked {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) stale_error: String,
+    pub(super) stale_cast: String,
+    pub(super) stale_failed: usize,
+    pub(super) cast_req: Option<u64>,
+}
+
 fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bool) -> CastStatus {
     let c = &sound.cast;
     let mut chosen_id = c.chosen_id.clone();
@@ -129,7 +140,7 @@ impl App {
     /// Closes the page and lets the facade stop watching the devices.
     pub(super) fn close_outputs(&mut self) {
         self.outputs = None;
-        if self.outputs_asked.as_ref().is_some_and(|(id, ..)| parse_speaker_id(id).is_none()) {
+        if self.outputs_asked.as_ref().is_some_and(|a| parse_speaker_id(&a.id).is_none()) {
             self.outputs_asked = None;
         }
         self.api.watch_outputs(false);
@@ -137,16 +148,29 @@ impl App {
         self.sync_cast_watch();
     }
 
-    /// Switches playback to `id` (local computer output or network speaker) and returns the status notice.
-    fn activate_output(&mut self, id: &str, name: &str) -> String {
-        if let Some((protocol, sp_id)) = parse_speaker_id(id) {
-            self.connect_speaker(protocol, sp_id);
-            self.outputs_seen = u64::MAX;
-            chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[name])
+    /// Switches playback to `id` (local computer output or network speaker), records `outputs_asked`, and returns the status notice.
+    fn begin_output_choice(&mut self, id: String, name: String, mut stale_cast: String) -> String {
+        let stale_error = self.now.error.clone();
+        let stale_failed = self.remote_failed();
+        let result = if let Some((protocol, sp_id)) = parse_speaker_id(&id) {
+            self.connect_speaker(protocol, sp_id)
         } else {
-            self.choose_output(id);
-            self.outputs_seen = u64::MAX;
-            chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[name])
+            self.choose_output(&id).map(|()| None)
+        };
+        self.outputs_seen = u64::MAX;
+        match result {
+            Ok(cast_req) => {
+                // In Own mode, `cast_connect` may clear the old cast error synchronously before the first tick.
+                if !self.is_remote() && parse_speaker_id(&id).is_some() && self.cast_status().error.is_empty() {
+                    stale_cast.clear();
+                }
+                self.outputs_asked = Some(OutputAsked { id, name: name.clone(), stale_error, stale_cast, stale_failed, cast_req });
+                chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[&name])
+            }
+            Err(why) => {
+                self.outputs_asked = None;
+                why
+            }
         }
     }
 
@@ -160,12 +184,11 @@ impl App {
         let (groups, _, _, cast) = self.combined_outputs();
         match match_name(&groups, &query) {
             NameMatch::Found(item) => {
-                let msg = self.activate_output(&item.id, &item.label);
+                let msg = self.begin_output_choice(item.id, item.label, cast.error);
                 self.notice = msg.clone();
                 if let Some(page) = &mut self.outputs {
                     page.notice = msg;
                 }
-                self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), cast.error, self.remote_failed()));
                 return Ok(());
             }
             other @ NameMatch::Doubled { .. } => {
@@ -198,6 +221,8 @@ impl App {
         if self.output_lookup.is_none() {
             return false;
         }
+        // Read `remote_waiting` before `cast_status` so an answer and state arriving between the two cannot finish the lookup early with old state.
+        let waiting = self.remote_waiting();
         let cast = self.cast_status();
         let (saw_searching, timed_out) = {
             let pending = self.output_lookup.as_mut().unwrap();
@@ -210,7 +235,7 @@ impl App {
             if cast.searching {
                 return false;
             }
-            if self.is_remote() && !saw_searching && self.remote_waiting() > 0 {
+            if self.is_remote() && !saw_searching && waiting > 0 {
                 return false;
             }
         }
@@ -219,12 +244,11 @@ impl App {
         let (groups, _, _, _) = self.combined_outputs();
         match match_name(&groups, &pending.query) {
             NameMatch::Found(item) => {
-                let msg = self.activate_output(&item.id, &item.label);
+                let msg = self.begin_output_choice(item.id, item.label, cast.error);
                 self.notice = msg.clone();
                 if let Some(page) = &mut self.outputs {
                     page.notice = msg;
                 }
-                self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), cast.error, self.remote_failed()));
             }
             other => {
                 let msg = name_error_sentence(&pending.query, &other);
@@ -262,12 +286,9 @@ impl App {
             Request::Close => return self.close_outputs(),
             Request::Use(id) => {
                 let name = page.current().map(|i| i.label.clone()).unwrap_or_default();
-                let stale = self.now.error.clone();
                 let stale_cast = self.cast_status().error;
-                let stale_failed = self.remote_failed();
-                page.notice = self.activate_output(&id, &name);
-                // An error already showing belongs to something before this choice.
-                self.outputs_asked = Some((id, name, stale, stale_cast, stale_failed));
+                // Put the page back after `begin_output_choice` so `self.outputs` stays consistent.
+                page.notice = self.begin_output_choice(id, name, stale_cast);
             }
         }
         self.outputs = Some(page);
@@ -275,23 +296,42 @@ impl App {
 
     /// The lists, the choice and the route again, from the facade; what the engine said about the last choice goes under the list.
     pub fn outputs_refresh(&mut self) {
+        let waiting = self.is_remote() && self.remote_waiting() > 0;
+        let cast_answered = self
+            .outputs_asked
+            .as_ref()
+            .and_then(|a| a.cast_req)
+            .is_some_and(|req| !self.remote_req_pending(req));
+        let failed_now = self.remote_failed();
         let (groups, chosen, route, cast) = self.combined_outputs();
+        if !self.is_remote() && (cast.active || !cast.error.is_empty()) {
+            self.cast_pending = false;
+        }
         let error = self.now.error.clone();
         if let Some(page) = &mut self.outputs {
             page.update(groups, chosen.clone(), route);
         }
-        let Some((id, name, stale, stale_cast, stale_failed)) = self.outputs_asked.clone() else { return };
-        let waiting = self.is_remote() && self.remote_waiting() > 0;
-        let resolved = if !cast.error.is_empty() && cast.error != stale_cast {
-            Some(cast.error)
-        } else if !error.is_empty() && error != stale {
-            Some(error)
-        } else if self.remote_failed() > stale_failed {
-            Some(self.notice.clone()).filter(|s| !s.is_empty()).or_else(|| Some(chilpa_i18n::t("The player could not do that")))
-        } else if !waiting && chosen == id {
-            Some(chilpa_i18n::t_args("Now using \"{}\".", &[&name]))
-        } else {
-            None
+        let resolved = {
+            let Some(asked) = self.outputs_asked.as_mut() else { return };
+            if failed_now > asked.stale_failed {
+                Some(Some(self.notice.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| chilpa_i18n::t("The player could not do that")))
+            } else {
+                if cast_answered {
+                    asked.cast_req = None;
+                    asked.stale_cast.clear();
+                } else if !asked.stale_cast.is_empty() && (cast.error.is_empty() || cast.error != asked.stale_cast) {
+                    asked.stale_cast.clear();
+                }
+                if !cast.error.is_empty() && cast.error != asked.stale_cast {
+                    Some(cast.error)
+                } else if !error.is_empty() && error != asked.stale_error {
+                    Some(error)
+                } else if !waiting && chosen == asked.id {
+                    Some(chilpa_i18n::t_args("Now using \"{}\".", &[&asked.name]))
+                } else {
+                    None
+                }
+            }
         };
         if let Some(msg) = resolved {
             self.outputs_asked = None;

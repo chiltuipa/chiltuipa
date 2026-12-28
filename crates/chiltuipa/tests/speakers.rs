@@ -1198,6 +1198,15 @@ fn late_speaker_description_withdrawn_when_local_output_chosen() {
     }
     assert!(app_own.now.playing && app_own.device.0 == "Write to a file");
     drop(app_own);
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let conf = std::fs::read_to_string(
+        PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap()).join("chilpa/settings.conf"),
+    )
+    .unwrap_or_default();
+    assert!(
+        conf.lines().any(|l| l == "output = file:capture"),
+        "withdrawing waiting speaker must store local output choice: {conf:?}"
+    );
 
     // Remote mode: same scenario through player host.
     let net_rem = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
@@ -1499,6 +1508,68 @@ fn attached_window_local_output_switch_waits_for_player_confirmation() {
     press(&mut app, KeyCode::Esc);
 
     drop(app);
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    let _ = std::fs::remove_dir_all(&runtime);
+}
+
+#[test]
+fn unreachable_speaker_twice_reports_sentence_both_times() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:dead-twice", "Dead Twice");
+    remember_speaker(&speaker, "Dead Twice");
+    speaker.shutdown();
+
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        fail_describe: true,
+        ..Default::default()
+    })));
+
+    // 1. Window of its own: twice from :outputs and twice from :output NAME.
+    let mut app_own = common::app(true, false);
+    app_own.api.cast_inventory_over(Arc::new(net.clone()));
+    app_own.open_outputs();
+    wait_until(&mut app_own, "Dead Twice listed in own", |a| a.cast_status_text_contains("Dead Twice"));
+    move_to_label(&mut app_own, "Dead Twice");
+    press(&mut app_own, KeyCode::Enter);
+    wait_until(&mut app_own, "own 1st unreachable sentence", |a| {
+        a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
+    });
+    press(&mut app_own, KeyCode::Enter);
+    assert!(app_own.outputs.as_ref().unwrap().notice.starts_with("Asked Chilpa to use"));
+    wait_until(&mut app_own, "own 2nd unreachable sentence", |a| {
+        a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
+    });
+    press(&mut app_own, KeyCode::Esc);
+
+    run_cmd(&mut app_own, "output \"Dead Twice\"");
+    wait_until(&mut app_own, "own :output 1st unreachable sentence", |a| a.notice.contains("did not answer"));
+    run_cmd(&mut app_own, "output \"Dead Twice\"");
+    wait_until(&mut app_own, "own :output 2nd unreachable sentence", |a| a.notice.contains("did not answer"));
+    drop(app_own);
+
+    // 2. Attached window: twice from :outputs and twice from :output NAME.
+    let (host, mut app_rem, runtime) = start_attached_player("twice", net);
+    app_rem.open_outputs();
+    wait_until(&mut app_rem, "Dead Twice listed in remote", |a| a.cast_status_text_contains("Dead Twice"));
+    move_to_label(&mut app_rem, "Dead Twice");
+    press(&mut app_rem, KeyCode::Enter);
+    wait_until(&mut app_rem, "remote 1st unreachable sentence", |a| {
+        a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
+    });
+    press(&mut app_rem, KeyCode::Enter);
+    assert!(app_rem.outputs.as_ref().unwrap().notice.starts_with("Asked Chilpa to use"));
+    wait_until(&mut app_rem, "remote 2nd unreachable sentence", |a| {
+        a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
+    });
+    press(&mut app_rem, KeyCode::Esc);
+
+    run_cmd(&mut app_rem, "output \"Dead Twice\"");
+    wait_until(&mut app_rem, "remote :output 1st unreachable sentence", |a| a.notice.contains("did not answer"));
+    run_cmd(&mut app_rem, "output \"Dead Twice\"");
+    wait_until(&mut app_rem, "remote :output 2nd unreachable sentence", |a| a.notice.contains("did not answer"));
+
+    drop(app_rem);
     host.handle().shutdown(false);
     let _ = host.wait();
     let _ = std::fs::remove_dir_all(&runtime);

@@ -427,6 +427,11 @@ impl RemotePlayer {
 
     /// Several commands of one user action: all queued in this order, or none.
     pub fn send_all(&self, cmds: Vec<Cmd>) -> Result<(), Refused> {
+        self.send_tracked(cmds).map(|_| ())
+    }
+
+    /// Sends one or more commands of one user action, returning the first request id on success.
+    pub fn send_tracked(&self, cmds: Vec<Cmd>) -> Result<u64, Refused> {
         let mut frames = Vec::with_capacity(cmds.len());
         let first = self.shared.next_req.fetch_add(cmds.len() as u64, Ordering::Relaxed);
         for (i, cmd) in cmds.into_iter().enumerate() {
@@ -453,7 +458,12 @@ impl RemotePlayer {
         drop(out);
         drop(inner);
         self.shared.bump();
-        Ok(())
+        Ok(first)
+    }
+
+    /// Whether the player has not yet answered the given command request id.
+    pub fn req_pending(&self, req: u64) -> bool {
+        lock(&self.shared.inner).pending.contains(&req)
     }
 
     /// Asks the player to end (`save`: write the queue first). Nothing is promised: the caller waits
@@ -706,6 +716,12 @@ impl RemotePlayer {
         match self.0 {}
     }
     pub fn send_all(&self, _: Vec<Cmd>) -> Result<(), Refused> {
+        match self.0 {}
+    }
+    pub fn send_tracked(&self, _: Vec<Cmd>) -> Result<u64, Refused> {
+        match self.0 {}
+    }
+    pub fn req_pending(&self, _: u64) -> bool {
         match self.0 {}
     }
     pub fn shutdown(&self, _: bool) {

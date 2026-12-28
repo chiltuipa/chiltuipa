@@ -52,13 +52,16 @@ impl App {
         }
     }
 
-    /// Connects to a network speaker `(protocol, id)`.
-    pub(super) fn connect_speaker(&mut self, protocol: &str, id: &str) {
+    /// Connects to a network speaker `(protocol, id)`, returning the remote request id when sent to a background player.
+    pub(super) fn connect_speaker(&mut self, protocol: &str, id: &str) -> Result<Option<u64>, String> {
         if self.is_remote() {
-            self.tell(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }]);
+            let req = self.tell_tracked(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }])?;
+            Ok(Some(req))
         } else {
+            self.cast_pending = !id.is_empty();
             self.api.cast_connect(protocol, id);
             self.stop_radio_on_cast();
+            Ok(None)
         }
     }
 
@@ -483,12 +486,14 @@ impl App {
     }
 
     /// The output chosen on the outputs page: in remote mode, wait for the player's confirmation rather than flipping local state prematurely.
-    pub(super) fn choose_output(&mut self, id: &str) {
+    pub(super) fn choose_output(&mut self, id: &str) -> Result<(), String> {
         if self.is_remote() {
-            self.tell(vec![Cmd::SetOutput { id: id.to_string() }]);
-            return;
+            self.tell_tracked(vec![Cmd::SetOutput { id: id.to_string() }])?;
+            return Ok(());
         }
-        crate::player::engine::use_local_output(&mut self.api, id);
+        let cast_pending = std::mem::take(&mut self.cast_pending);
+        crate::player::engine::use_local_output(&mut self.api, id, cast_pending);
+        Ok(())
     }
 
     /// The output the player says it uses becomes the one this window's own facade has chosen, so that the outputs page and

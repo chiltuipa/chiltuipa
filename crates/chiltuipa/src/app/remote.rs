@@ -115,13 +115,23 @@ impl App {
 
     /// Sends the commands of one user action, or says why not.
     pub(super) fn tell(&mut self, cmds: Vec<Cmd>) {
-        let super::Playback::Remote(r) = &self.playback else { return };
+        let _ = self.tell_tracked(cmds);
+    }
+
+    /// Sends the commands of one user action, returning the first request id on success or the refusal text.
+    pub(super) fn tell_tracked(&mut self, cmds: Vec<Cmd>) -> Result<u64, String> {
+        let super::Playback::Remote(r) = &self.playback else { return Ok(0) };
         let kept = cmds.clone();
-        if let Err(why) = r.player.send_all(cmds) {
-            self.notice = why.text();
-            if why == Refused::Lost {
-                self.wish_while_starting(&kept);
-                self.restart_player();
+        match r.player.send_tracked(cmds) {
+            Ok(first) => Ok(first),
+            Err(why) => {
+                let text = why.text();
+                self.notice = text.clone();
+                if why == Refused::Lost {
+                    self.wish_while_starting(&kept);
+                    self.restart_player();
+                }
+                Err(text)
             }
         }
     }
@@ -279,6 +289,14 @@ impl App {
         match &self.playback {
             super::Playback::Remote(r) => r.player.waiting(),
             super::Playback::Own => 0,
+        }
+    }
+
+    /// Whether a specific command request sent to the background player is still awaiting its `Done` reply.
+    pub(super) fn remote_req_pending(&self, req: u64) -> bool {
+        match &self.playback {
+            super::Playback::Remote(r) => r.player.req_pending(req),
+            super::Playback::Own => false,
         }
     }
 
@@ -606,6 +624,7 @@ impl App {
                 r.station_said.clear();
                 self.cast_watched = false;
                 self.cast_remote_seen = None;
+                self.outputs_asked = None;
                 if let Some(lookup) = &mut self.output_lookup {
                     lookup.saw_searching = false;
                 }
