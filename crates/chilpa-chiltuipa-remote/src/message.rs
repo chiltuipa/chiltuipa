@@ -258,6 +258,9 @@ pub enum Cmd {
     /// Play a built-in radio station. The player resolves the address, keeps the station as the source, steps through
     /// the saved list on next and previous and joins again after a break.
     Station { url: String, name: String },
+    /// Closes the player with a save only when nothing is playing and no other window is open; answers `Busy`
+    /// otherwise so the caller knows the player stayed alive.
+    EndIfIdle,
     /// A command of a newer minor version: answered with `unsupported`.
     #[serde(other)]
     Unknown,
