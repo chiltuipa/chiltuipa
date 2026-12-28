@@ -127,6 +127,118 @@ fn definitely_not_adts(audio: &[u8]) -> bool {
     false
 }
 
+/// Bitrates in kbps indexed by `[version_group][layer_index][bitrate_index]`:
+/// `version_group`: 0 = MPEG-1, 1 = MPEG-2/2.5.
+/// `layer_index`: 0 = Layer I, 1 = Layer II, 2 = Layer III.
+const MPEG_BITRATES_KBPS: [[[u16; 15]; 3]; 2] = [
+    [
+        [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+        [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+        [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+    ],
+    [
+        [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+        [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+        [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+    ],
+];
+
+const MPEG_RATES_V1: [u32; 3] = [44_100, 48_000, 32_000];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct MpegFrameHdr {
+    version_id: u8,
+    layer_id: u8,
+    sr_idx: u8,
+    len: usize,
+}
+
+fn parse_mpeg_frame_header(data: &[u8]) -> Option<MpegFrameHdr> {
+    if data.len() < 4 || data[0] != 0xFF || (data[1] & 0xE0) != 0xE0 {
+        return None;
+    }
+    let version_id = (data[1] >> 3) & 0x03;
+    let layer_id = (data[1] >> 1) & 0x03;
+    let bitrate_idx = ((data[2] >> 4) & 0x0F) as usize;
+    let sr_idx = (data[2] >> 2) & 0x03;
+    let padding = usize::from((data[2] >> 1) & 0x01);
+    if version_id == 1 || layer_id == 0 || bitrate_idx == 0 || bitrate_idx == 15 || sr_idx == 3 {
+        return None;
+    }
+    // Reject ADTS (layer 00 already excluded above; version_id != 1 ensures real MPEG version).
+    let v_group = usize::from(version_id != 3);
+    let l_idx = usize::from(3 - layer_id);
+    let bitrate_kbps = u32::from(MPEG_BITRATES_KBPS[v_group][l_idx][bitrate_idx]);
+    let base_rate = MPEG_RATES_V1[usize::from(sr_idx)];
+    let sample_rate = match version_id {
+        3 => base_rate,
+        2 => base_rate / 2,
+        0 => base_rate / 4,
+        _ => return None,
+    };
+    let len = if layer_id == 3 {
+        // Layer I: 384 samples -> 4-byte slots
+        ((12 * bitrate_kbps * 1000 / sample_rate) as usize + padding) * 4
+    } else if layer_id == 1 && version_id != 3 {
+        // MPEG-2/2.5 Layer III: 576 samples
+        (72 * bitrate_kbps * 1000 / sample_rate) as usize + padding
+    } else {
+        // Layer II or MPEG-1 Layer III: 1152 samples
+        (144 * bitrate_kbps * 1000 / sample_rate) as usize + padding
+    };
+    (len >= 4).then_some(MpegFrameHdr {
+        version_id,
+        layer_id,
+        sr_idx,
+        len,
+    })
+}
+
+fn has_proven_mpeg_chain(data: &[u8]) -> bool {
+    let limit = data.len().min(MAX_RESYNC_BYTES);
+    let mut pos = 0usize;
+    while pos + 4 <= limit {
+        if let Some(first) = parse_mpeg_frame_header(&data[pos..]) {
+            let second_off = pos + first.len;
+            if second_off + 4 <= data.len() {
+                if let Some(second) = parse_mpeg_frame_header(&data[second_off..]) {
+                    if second.version_id == first.version_id
+                        && second.layer_id == first.layer_id
+                        && second.sr_idx == first.sr_idx
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        pos += 1;
+    }
+    false
+}
+
+fn looks_like_incomplete_mpeg(data: &[u8]) -> bool {
+    if let Some(first) = parse_mpeg_frame_header(data) {
+        return first.len + 4 > data.len();
+    }
+    false
+}
+
+fn sniff_passthrough_content_type(tail: &[u8], current_mime: &str) -> Option<&'static str> {
+    if tail.starts_with(b"fLaC") {
+        return (!matches!(current_mime, "audio/flac" | "audio/x-flac")).then_some("audio/flac");
+    }
+    if tail.starts_with(b"OggS") {
+        return (!matches!(current_mime, "audio/ogg" | "application/ogg")).then_some("application/ogg");
+    }
+    if tail.len() >= 12 && &tail[..4] == b"RIFF" && &tail[8..12] == b"WAVE" {
+        return (!matches!(current_mime, "audio/wav" | "audio/x-wav" | "audio/wave")).then_some("audio/wav");
+    }
+    if has_proven_mpeg_chain(tail) {
+        return (!matches!(current_mime, "audio/mpeg" | "audio/mp3")).then_some("audio/mpeg");
+    }
+    None
+}
+
 #[derive(Clone, Copy, Debug)]
 struct HeAacMode {
     core_header: AdtsHeader,
@@ -276,9 +388,10 @@ impl AudioRelayStream {
                 }
                 if !ogg_needs_more {
                     if definitely_not_adts(tail) {
-                        break ProbeOutcome::Passthrough;
-                    }
-                    if let Some((sync_rel, frames)) =
+                        if !looks_like_incomplete_mpeg(tail) || tail.len() >= MAX_RESYNC_BYTES || hit_eof {
+                            break ProbeOutcome::Passthrough;
+                        }
+                    } else if let Some((sync_rel, frames)) =
                         find_proven_adts_chain(tail, MIN_PROVEN_ADTS_FRAMES, MAX_PROBE_FRAMES)
                     {
                         let sync_abs = after_id3 + sync_rel;
@@ -379,6 +492,14 @@ impl AudioRelayStream {
             }
             ProbeOutcome::PlainAdts { core_rate, sync_abs } => {
                 let upstream = upstream_opt.ok_or(RadioError::NoNetwork)?;
+                let current_mime = headers
+                    .get("content-type")
+                    .and_then(|s| s.split(';').next())
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .unwrap_or_default();
+                if !matches!(current_mime.as_str(), "audio/aac" | "audio/aacp") {
+                    headers.insert("content-type".to_string(), "audio/aac".to_string());
+                }
                 let mut passthrough = PassthroughReader {
                     prefix: raw_buf,
                     prefix_pos: 0,
@@ -398,6 +519,23 @@ impl AudioRelayStream {
             }
             ProbeOutcome::Passthrough => {
                 let upstream = upstream_opt.ok_or(RadioError::NoNetwork)?;
+                let current_mime = headers
+                    .get("content-type")
+                    .and_then(|s| s.split(';').next())
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .unwrap_or_default();
+                let after = match check_id3v2_prefix(&audio_buf) {
+                    Id3Prefix::Complete(n) => Some(n),
+                    Id3Prefix::None => Some(0),
+                    Id3Prefix::Incomplete => None,
+                };
+                if let Some(after_id3) = after {
+                    if let Some(detected) =
+                        sniff_passthrough_content_type(&audio_buf[after_id3..], &current_mime)
+                    {
+                        headers.insert("content-type".to_string(), detected.to_string());
+                    }
+                }
                 Ok(AudioRelayStream::Passthrough(PassthroughReader {
                     prefix: raw_buf,
                     prefix_pos: 0,
