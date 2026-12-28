@@ -458,10 +458,68 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     }
     assert_eq!(app.api.blacklist_toggle_artist("Seventies Band 0", ""), Some(true));
     press(&mut app, "R");
-    let screen = settle(&mut app, 100, 24);
-    let artists = swarm_artists(&mut app);
-    assert_eq!(artists.len(), 25, "expected 25 songs after blocking during sync:\n{screen}");
-    assert!(!artists.iter().any(|a| a == "Seventies Band 0"), "blocked artist leaked into swarm during sync: {artists:?}");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let artists = swarm_artists(&mut app);
+        if artists.len() == 25 && !artists.iter().any(|a| a == "Seventies Band 0") {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked artist leaked into swarm during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active after artist block");
+
+    // Unblocking an artist during sync also takes effect before sync ends.
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(app.api.blacklist_toggle_artist("Seventies Band 0", ""), Some(false));
+    press(&mut app, "R");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let artists = swarm_artists(&mut app);
+        if artists.len() == 25 && artists.iter().any(|a| a == "Seventies Band 0") {
+            break;
+        }
+        assert!(Instant::now() < until, "unblocked artist never returned during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active after artist unblock");
+
+    // Blocking a record during sync removes it before sync ends (even when the library read races the DB write).
+    let lp1 = app.api.albums(500, 0).into_iter().find(|a| a.title == "Seventies LP 1").expect("Seventies LP 1").id;
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(app.api.blacklist_album_call("blacklist:block", lp1), Some(true));
+    press(&mut app, "R");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let titles = swarm_titles(&mut app);
+        if titles.len() == 25 && !titles.iter().any(|t| t == "Seventies Track 1") {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked record stayed in swarm during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active after record block");
+
+    // Blocking a genre during sync removes all tracks of that genre before sync ends.
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(app.api.blacklist_toggle_genre("Synth"), Some(true));
+    press(&mut app, "R");
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let titles = swarm_titles(&mut app);
+        if titles.len() == 25 && !titles.iter().any(|t| t.starts_with("Seventies Track ")) {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked genre stayed in swarm during sync:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active during assertion");
     state.hold_sync.store(false, Ordering::SeqCst);
     wait_sync_done(&mut app);

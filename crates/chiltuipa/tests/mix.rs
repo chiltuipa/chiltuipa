@@ -331,6 +331,52 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_later()
     app.api.blacklist_toggle_artist(blocked, "");
 }
 
+#[test]
+fn blacklist_switched_off_lets_blocked_artist_start_and_join_swarm() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    let blocked = "Velvet Moth";
+    assert_eq!(app.api.blacklist_toggle_artist(blocked, ""), Some(true));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        start(&mut app, 25);
+        if !artists(&mut app).iter().any(|a| a == blocked) {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "still hidden: {:?}", artists(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
+    // Switching the blacklist off must let Velvet Moth's song start a swarm and appear first.
+    assert!(app.api.blacklist_set_enabled(false));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        press(&mut app, ":search Jazz song 5\n");
+        let found = settle(&mut app, 100, 24);
+        if found.contains("Jazz song 5") {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "unhidden song never appeared in search:\n{found}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    let list = titles(&mut app);
+    assert_eq!(list.first().map(String::as_str), Some("Jazz song 5"), "seed must be first when blacklist is off:\n{screen}");
+
+    // Turning the blacklist back on hides Velvet Moth again.
+    assert!(app.api.blacklist_set_enabled(true));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        start(&mut app, 25);
+        if !artists(&mut app).iter().any(|a| a == blocked) {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "still shown after turning blacklist on: {:?}", artists(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// Writes what Chilpa would have kept of an artist from an earlier look at its page, in Chilpa's own form.
 /// Written as this program finds it: MusicBrainz on, Chilpa's own online service off (the second word of the key).
 fn keep_similar(root: &std::path::Path, artist: &str, names: &[&str]) {

@@ -76,13 +76,17 @@ pub(super) struct MixState {
     lists_left: Vec<(i64, String)>,
     /// The library changed since it was read, in a scan that still ran.
     stale: bool,
+    /// When `library_syncing` was last asked while `stale` waits for a sync to finish.
+    sync_checked: Option<std::time::Instant>,
     /// Snapshot of Chilpa's blacklist when the library was read, so blacklist changes always reload.
     block_seen: String,
+    /// A blacklist change was seen; the next library change must reload even during a sync once the DB write lands.
+    block_pending: bool,
 }
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, block_seen: String::new() }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_pending: false }
     }
 }
 
@@ -199,12 +203,16 @@ impl App {
         }
     }
 
-    fn mix_from_playing(&mut self, len: usize) -> Result<(), String> {
-        let (seed, note) = self.playing_seed()?;
+    fn mix_open(&mut self, seed: i64, len: usize, note: Option<String>) {
         self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{}", fresh_seed())));
         if let Some(note) = note {
             self.notice = note;
         }
+    }
+
+    fn mix_from_playing(&mut self, len: usize) -> Result<(), String> {
+        let (seed, note) = self.playing_seed()?;
+        self.mix_open(seed, len, note);
         Ok(())
     }
 
@@ -225,19 +233,8 @@ impl App {
             Some(Item::Playlist { id, .. }) => self.api.playlist_rows(id).into_iter().map(|row| row.id).find(|id| *id > 0),
             _ => self.chosen_ids().first().copied(),
         };
-        let playing = found.is_none() && !self.now.path.is_empty();
-        let found = match found {
-            None if playing => {
-                let path = self.now.path.clone();
-                self.playing_id(&path)
-            }
-            found => found,
-        };
-        // The song that plays is a service's (or a file from outside): the library's own copy, or its artist.
-        if playing && found.is_none_or(|id| id <= 0) && !self.now.title.is_empty() {
-            let (title, by) = (self.now.title.clone(), self.now.artist.clone());
-            let (id, note) = self.seed_for_service_song(&title, &by)?;
-            return Ok((Some(id), note));
+        if found.is_none() && !self.now.path.is_empty() {
+            return self.playing_seed().map(|(id, note)| (Some(id), note));
         }
         match found {
             Some(id) if id <= 0 => Err(self.api.t("Only a song of the library can start a Song Swarm")),
@@ -250,10 +247,7 @@ impl App {
         let Some(seed) = seed else {
             return Err(self.api.t("Put the cursor on a song, a record, an artist or a playlist, or play a song, to start a Song Swarm from it"));
         };
-        self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{}", fresh_seed())));
-        if let Some(note) = note {
-            self.notice = note;
-        }
+        self.mix_open(seed, len, note);
         Ok(())
     }
 
@@ -314,17 +308,21 @@ impl App {
     /// Drops the cached library unless a scan or server sync is running and the blacklist did not change.
     pub(super) fn mix_forget_for(&mut self, sync_change: bool) {
         self.mix.made.clear();
-        let blocks_changed = self.api.blacklist_summary_json() != self.mix.block_seen;
+        let summary = self.api.blacklist_summary_json();
+        let blocks_changed = summary != self.mix.block_seen;
+        let force_block = blocks_changed || self.mix.block_pending;
         // A scan or server sync says so again and again; keep reading or keep what was read until it is through,
-        // unless the blacklist changed (which must take effect at once).
-        if sync_change && !blocks_changed && !matches!(self.mix.phase, Phase::Idle) && self.library_syncing() {
+        // unless the blacklist changed (or its background write is still landing, which must take effect at once).
+        if sync_change && !force_block && !matches!(self.mix.phase, Phase::Idle) && self.library_syncing() {
             self.mix.stale = true;
             return;
         }
         self.mix.stale = false;
+        self.mix.sync_checked = None;
         self.mix.phase = Phase::Idle;
-        self.mix.block_seen = self.api.blacklist_summary_json();
-        if !blocks_changed || (!self.mix.waiting.is_empty() && self.mix_start().is_err()) {
+        self.mix.block_seen = summary;
+        self.mix.block_pending = blocks_changed;
+        if !force_block || (!self.mix.waiting.is_empty() && self.mix_start().is_err()) {
             self.mix.waiting.clear();
         }
     }
@@ -334,6 +332,9 @@ impl App {
         let Some((seed, len, variation)) = parse_key(&at.key) else {
             return self.fill(visit, Rows::Failed(self.api.t("That is not a Song Swarm")));
         };
+        if self.mix.stale && matches!(self.mix.phase, Phase::Ready(_)) && !self.library_syncing() {
+            self.mix_forget();
+        }
         let queue_wait = |waiting: &mut Vec<(u64, Route)>, visit: u64, at: Route| {
             if !waiting.iter().any(|(v, _)| *v == visit) {
                 waiting.push((visit, at));
@@ -391,7 +392,11 @@ impl App {
         let own = |l: &chilpa_api::Playlist| l.mixed && (2..=LIST_SONGS).contains(&l.track_count) && !l.name.starts_with(saved.trim());
         self.mix.lists_left = self.api.playlists().into_iter().filter(own).take(LISTS_READ).map(|l| (l.id, l.name)).collect();
         self.mix.playlists.clear();
-        self.mix.block_seen = self.api.blacklist_summary_json();
+        let summary = self.api.blacklist_summary_json();
+        if !self.mix.block_seen.is_empty() && summary != self.mix.block_seen {
+            self.mix.block_pending = true;
+        }
+        self.mix.block_seen = summary;
         self.mix.phase = Phase::Reading(told);
         Ok(())
     }
@@ -422,11 +427,25 @@ impl App {
     /// Takes what the query thread brought and reads the songs a chunk at a
     /// time. True when the page changed.
     pub(super) fn mix_tick(&mut self) -> bool {
-        if !matches!(self.mix.phase, Phase::Idle) && self.api.blacklist_summary_json() != self.mix.block_seen {
-            self.mix_forget_for(false);
+        let summary = self.api.blacklist_summary_json();
+        if self.mix.block_seen.is_empty() {
+            self.mix.block_seen = summary;
+        } else if summary != self.mix.block_seen {
+            if matches!(self.mix.phase, Phase::Idle) {
+                self.mix.block_seen = summary;
+                self.mix.block_pending = true;
+            } else {
+                self.mix_forget_for(false);
+            }
         }
-        if self.mix.stale && matches!(self.mix.phase, Phase::Ready(_)) && !self.library_syncing() {
-            self.mix_forget();
+        if self.mix.stale
+            && matches!(self.mix.phase, Phase::Ready(_))
+            && self.mix.sync_checked.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1))
+        {
+            self.mix.sync_checked = Some(std::time::Instant::now());
+            if !self.library_syncing() {
+                self.mix_forget();
+            }
         }
         match std::mem::replace(&mut self.mix.phase, Phase::Idle) {
             Phase::Reading(told) => match told.try_recv() {
@@ -680,7 +699,7 @@ impl App {
         } else {
             self.api.track_rows(&[seed]).into_iter().flatten().next().and_then(|row| library.same_song(&row.title, &row.artist, ""))
         };
-        let allow = ApiAllow(std::cell::RefCell::new(&mut self.api));
+        let allow = ApiAllow::new(&mut self.api);
         let found = match stand {
             None => library.mix_allowed(seed, context, &options, &allow).ok()?,
             Some(stand) => {
@@ -781,11 +800,31 @@ fn read_bulk(reader: &chilpa_api::Reader) -> Bulk {
     Bulk { ids, genres }
 }
 
-struct ApiAllow<'a>(std::cell::RefCell<&'a mut chilpa_api::Chilpa>);
+fn blacklist_enabled(api: &mut chilpa_api::Chilpa) -> bool {
+    serde_json::from_str::<serde_json::Value>(&api.blacklist_summary_json())
+        .ok()
+        .and_then(|v| v.get("enabled").and_then(serde_json::Value::as_bool))
+        .unwrap_or(true)
+}
+
+struct ApiAllow<'a> {
+    enabled: bool,
+    api: std::cell::RefCell<&'a mut chilpa_api::Chilpa>,
+}
+
+impl<'a> ApiAllow<'a> {
+    fn new(api: &'a mut chilpa_api::Chilpa) -> Self {
+        let enabled = blacklist_enabled(api);
+        Self { enabled, api: std::cell::RefCell::new(api) }
+    }
+}
 
 impl Allow for ApiAllow<'_> {
     fn may_be_chosen(&self, _: i64, artists: &[&str]) -> bool {
-        let mut api = self.0.borrow_mut();
+        if !self.enabled {
+            return true;
+        }
+        let mut api = self.api.borrow_mut();
         !artists.iter().any(|a| api.blacklist_artist_blocked(a))
     }
 }
