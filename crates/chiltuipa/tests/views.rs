@@ -222,18 +222,34 @@ fn enter_opens_and_escape_and_backspace_go_back() {
 
 #[test]
 fn every_way_of_quitting_quits() {
-    for line in ["q", "Q", "quit", "q!", "qa", "QA", "qa!", "wq", "x"] {
+    for line in ["q", "Q", "quit", "q!", "wq", "wq!", "x", "exit"] {
         let _turn = turn();
         let mut app = app(true, false);
         settle(&mut app, 80, 24);
         type_line(&mut app, line);
-        assert!(app.quit, ":{line} did not quit");
+        assert!(app.quit && !app.quit_player, ":{line} did not close window only");
     }
-    let _turn = turn();
-    let mut app = app(true, false);
-    settle(&mut app, 80, 24);
-    press(&mut app, "ZZ");
-    assert!(app.quit, "ZZ did not quit");
+    for line in ["qa", "QA", "qa!", "qall", "wqa", "xa"] {
+        let _turn = turn();
+        let mut app = app(true, false);
+        settle(&mut app, 80, 24);
+        type_line(&mut app, line);
+        assert!(app.quit && app.quit_player, ":{line} did not quit everything");
+    }
+    {
+        let _turn = turn();
+        let mut app = app(true, false);
+        settle(&mut app, 80, 24);
+        press(&mut app, "ZZ");
+        assert!(app.quit && !app.quit_player, "ZZ did not close window only");
+    }
+    {
+        let _turn = turn();
+        let mut app = app(true, false);
+        settle(&mut app, 80, 24);
+        app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL));
+        assert!(app.quit && app.quit_player, "Ctrl+Q did not quit everything");
+    }
 }
 
 #[test]
@@ -246,7 +262,57 @@ fn ctrl_c_twice_quits_and_the_first_says_so() {
     assert!(!app.quit);
     assert!(settle(&mut app, 80, 24).contains("Ctrl+C again"));
     app.key(ctrl_c);
-    assert!(app.quit);
+    assert!(app.quit && app.quit_player);
+}
+
+#[test]
+fn quit_stops_music_setting_changes_key_line_help_and_ctrl_c_wording() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    app.config.quit_stops_music = true;
+    settle(&mut app, 80, 24);
+    assert!(app.hints().contains("or :q"), "hints: {}", app.hints());
+    app.key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+    assert!(app.notice.contains("or :q") && !app.notice.contains(":qa"), "notice: {}", app.notice);
+    press(&mut app, "?");
+    settle(&mut app, 80, 24);
+    let lines = &app.sheet.as_ref().expect("help sheet").lines;
+    assert!(lines.iter().any(|(keys, text)| keys == ":q, :wq, :x, ZZ" && text == "End everything"), "help: {lines:?}");
+    assert!(lines.iter().any(|(keys, text)| keys == ":qa, Ctrl+Q, Ctrl+C twice" && text == "End everything"), "help: {lines:?}");
+    assert!(!lines.iter().any(|(_, text)| text.contains("Close this window; music keeps playing")), "help: {lines:?}");
+    app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+    app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+    let end = settle(&mut app, 80, 24);
+    assert!(end.contains("End everything") && end.contains("the same number again clears it"), "{end}");
+}
+
+#[test]
+fn closing_help_rows_fit_at_80_columns() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    settle(&mut app, 80, 24);
+    press(&mut app, "?");
+    settle(&mut app, 80, 24);
+    app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+    app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+    let end = settle(&mut app, 80, 24);
+    if chiltuipa::player::AVAILABLE {
+        for expected in [
+            "Close this window; music keeps playing",
+            "End everything when no other window is open",
+            "End everything: music, player and all windows",
+            "Leave the player waiting (even when paused)",
+        ] {
+            assert!(end.contains(expected), "missing {expected:?} in:\n{end}");
+        }
+    } else {
+        for keys in [":q, :wq, :x, ZZ", ":qa, Ctrl+Q, Ctrl+C twice"] {
+            assert!(
+                end.lines().any(|line| line.contains(keys) && line.contains("End everything")),
+                "missing {keys:?} -> \"End everything\" in:\n{end}",
+            );
+        }
+    }
 }
 
 #[test]

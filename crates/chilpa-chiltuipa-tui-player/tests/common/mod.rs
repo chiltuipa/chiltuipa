@@ -53,6 +53,8 @@ pub struct Fake {
     pub clock: Option<(Instant, u64)>,
     /// A command of the player blocks this long (a stuck engine); the lock is not held meanwhile.
     pub block_player: Option<Duration>,
+    /// True while the engine is busy (such as connecting a station) even when `mode` is `Stopped`.
+    pub busy: bool,
 }
 
 #[derive(Clone)]
@@ -89,6 +91,7 @@ impl FakeEngine {
             run_clock: false,
             clock: None,
             block_player: None,
+            busy: false,
         })))
     }
 
@@ -303,6 +306,10 @@ impl Engine for FakeEngine {
             drop(f);
             panic!("the fake engine fails in tick");
         }
+    }
+
+    fn busy(&mut self) -> bool {
+        self.0.lock().unwrap().busy
     }
 }
 

@@ -282,14 +282,15 @@ pub fn go_on(
     if stopped.load(Ordering::Relaxed) {
         STOP.store(true, Ordering::Relaxed);
     }
-    let line = if api.now_playing().playing && !api.now_playing().paused { super::start::plays_on() } else { super::start::stays() };
+    let playing = (api.now_playing().playing && !api.now_playing().paused) || radio.active.as_ref().is_some_and(|a| !a.stopped);
+    let line = if playing { super::start::plays_on() } else { super::start::stays() };
     let mut config = Config::new(super::identity().0, run_number());
     config.protocol = super::identity().1;
     config.quiet = quiet();
     config.library = super::library_version();
     watch_login(&mut config);
     let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media), config);
-    // "The music plays on" is said only once the host runs. If it did not start, the terminal is still the
+    // The line about the background is said only once the host runs. If it did not start, the terminal is still the
     // user's: the facade went with the closure (its Drop wrote the queue), and the words say so.
     let host = release_when_started(host, || front.release(&line)).unwrap_or_else(|why| {
         let cannot = chilpa_i18n::t_args("The music cannot be left playing: {}", &[&why.to_string()]);
@@ -444,6 +445,7 @@ impl Engine for ProcessEngine {
         }
         self.sync_media();
     }
+    fn busy(&mut self) -> bool { self.inner.busy() }
 }
 
 #[cfg(test)]
