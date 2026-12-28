@@ -1167,11 +1167,9 @@ impl RadioPictures {
         let song_key = SongKey::of(&song);
         let cb_key = key.clone();
         let cb_song_key = song_key.clone();
-        let req = start(&song.artist, Box::new(move |image| {
-            let path = (image.outcome == PortraitOutcome::Found && !image.path.is_empty())
-                .then_some(image.path);
+        let req = request_portrait_with(&song.artist, start, move |path, _outcome| {
             let _ = tx.send(Answer::Portrait { key: cb_key, gen, song_key: cb_song_key, path });
-        }));
+        });
         if req.is_none() {
             if self.portrait_pending.as_ref().is_some_and(|(k, g, _)| *k == key && *g == gen) {
                 self.portrait_pending = None;
@@ -1188,6 +1186,31 @@ impl RadioPictures {
     pub fn current_gen(&self) -> u64 {
         self.current_gen
     }
+}
+
+/// Starts an artist portrait request using `start`, converting the result into
+/// `(validated_path_opt, outcome)` without checking disk on the drawing thread.
+pub(crate) fn request_portrait_with(
+    artist: &str,
+    start: impl FnOnce(&str, Box<dyn FnOnce(chilpa_api::PortraitImage) + Send>) -> Option<PortraitRequest>,
+    done: impl FnOnce(Option<String>, PortraitOutcome) + Send + 'static,
+) -> Option<PortraitRequest> {
+    start(artist, Box::new(move |image| {
+        let path = (image.outcome == PortraitOutcome::Found && !image.path.is_empty())
+            .then_some(image.path);
+        done(path, image.outcome);
+    }))
+}
+
+/// Sends an artist portrait request through Chilpa's facade when online lookups are allowed.
+pub(crate) fn request_portrait(
+    artist: &str,
+    done: impl FnOnce(Option<String>, PortraitOutcome) + Send + 'static,
+) -> Option<PortraitRequest> {
+    if !online_pictures_allowed() {
+        return None;
+    }
+    request_portrait_with(artist, |name, cb| chilpa_api::request_artist_portrait(name, "", false, cb), done)
 }
 
 /// Converts a `SongTitle` into its cache key (helper for dispatch).

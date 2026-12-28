@@ -234,6 +234,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
         let path = match item {
             Item::Album(album) | Item::Found { album, .. } => app.standin(album.id, path),
             Item::Track { row, .. } | Item::Pick { row, .. } => app.standin(row.album_id, path),
+            Item::Artist(artist) => app.artist_picture(&artist.name, &artist.artwork_path),
             _ => path,
         };
         let cover = Rect::new(x, y, tile.cover_cols, tile.cover_rows);
