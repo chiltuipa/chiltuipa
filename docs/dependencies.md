@@ -104,3 +104,7 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 ## `mpeg2ts-reader`, for `chilpa-chiltuipa-radio`
 
 `chilpa-chiltuipa-radio` extracts ADTS AAC and MP3 audio from HLS MPEG-TS segments (PAT, PMT, PES) with `mpeg2ts-reader` 0.18.2 (`#![forbid(unsafe_code)]`, zero-copy, MIT/Apache-2.0, active upstream with no open bug or data-loss issues). It adds `fixedbitset` 0.5.9, `smptera-format-identifiers-rust` 0.4.0, and `four-cc` 0.3.0 (all MIT or Apache-2.0); `encoding_rs` 0.8 and `log` 0.4 are already in the lock. The lock patch `scripts/patches/0002-lock.patch` carries the same four packages for the copy-into-Chilpa build.
+
+## `rusty_aac`, for `chilpa-chiltuipa-radio`
+
+`chilpa-chiltuipa-radio` decodes HE-AAC v1 (SBR) and HE-AAC v2 (PS) radio streams in the loopback relay with `rusty_aac` 2.3.1 (`default-features = false`, pure Rust with SIMD kernels disabled, Apache-2.0, zero transitive crates, active upstream with no open decoder or data-loss issues). Its fuzz target (`crates/chilpa-chiltuipa-radio/fuzz/`) uses `libfuzzer-sys` in its own workspace, like `chilpa-chiltuipa-remote` and `chilpa-chiltuipa-open`. The lock patch `scripts/patches/0002-lock.patch` carries `rusty_aac` 2.3.1 for the copy-into-Chilpa build.

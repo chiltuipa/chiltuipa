@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod cover;
+mod he_aac;
 mod hls;
 mod hls_stream;
 mod last;
@@ -34,6 +35,8 @@ pub use cover::{
     strip_title_annotations, OnlineCoverHit, OnlineCoverOutcome, COVER_ART_URL, COVER_TIMEOUT,
     MAX_COVER_BYTES, MAX_COVER_RELEASES, MUSICBRAINZ_API, MUSICBRAINZ_PACE, REPOSITORY_URL,
 };
+#[doc(hidden)]
+pub use he_aac::fuzz_relay_audio_stream;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
 pub use hls_stream::HlsCursor;
 pub use last::{
