@@ -216,12 +216,14 @@ impl App {
 
     pub(super) fn ctrl_c_press(&mut self) {
         // The key itself is nobody's: a second one within two
-        // seconds leaves, as in any program that takes it.
+        // seconds leaves everything, as Ctrl+Q and :qa do.
         if self.ctrl_c.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
             self.quit = true;
+            self.quit_player = true;
         } else {
             self.ctrl_c = Some(Instant::now());
-            self.notice = format!("Press Ctrl+C again to quit, or {} or :q", self.api.shortcut_shown("nav.quit"));
+            let cmd = if crate::player::AVAILABLE && !self.config.quit_stops_music { ":qa" } else { ":q" };
+            self.notice = format!("Press Ctrl+C again to quit, or {} or {cmd}", self.api.shortcut_shown("nav.quit"));
         }
     }
 

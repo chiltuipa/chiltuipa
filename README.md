@@ -6,7 +6,7 @@
 
 **Chilpa in your terminal, and headless: your library, your music servers and your plugins, with vi keys and real album covers.**
 
-**Headless:** `:headless` or `:detach` closes the window and the music plays on. `chiltuipa` opens it again, with the song, the queue and the position. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
+**Headless:** `:q` (while music plays), `:headless` or `:detach` closes the window and the music plays on. `chiltuipa` opens it again, with the song, the queue and the position; `:qa`, `Ctrl+Q` or `Ctrl+C` twice ends everything. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
 
 chiltuipa is a terminal frontend for [Chilpa](https://github.com/vicrodh/chilpa), the music player. It is an independent project, not part of Chilpa, and it runs on its own: Chilpa does not have to be installed. If you have it, your library and settings are simply there.
 
@@ -64,7 +64,7 @@ After the install line, four ways begin when there is no music yet. Chilpa does 
 1. `/` and a word to search; `Enter` opens a result, and on a track it plays.
 2. `j` and `k` move, `h` or `Esc` goes back, `Space` pauses.
 3. `o` opens the menu with everything you can do with the row under the cursor; `R` makes a Song Swarm; `?` shows all keys; `:` is the command line.
-4. `:q` quits (or `Ctrl+Q`); `:detach` leaves the music playing.
+4. `:q` closes the window and leaves the music playing (`:qa` or `Ctrl+Q` ends everything); `:detach` leaves even paused music waiting.
 
 All keys, the mouse and the options are in the [guide](docs/guide.md#the-keys-all-of-them).
 

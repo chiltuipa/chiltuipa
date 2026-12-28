@@ -149,8 +149,8 @@ impl App {
             return None;
         }
         Some(self.api.tf(
-            "The music plays on, about {} hour. chiltuipa opens the window again, chiltuipa player --stop ends it.",
-            "The music plays on, about {} hours. chiltuipa opens the window again, chiltuipa player --stop ends it.",
+            "The music plays on, about {} hour. chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.",
+            "The music plays on, about {} hours. chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.",
             hours as i64,
             &[&hours.to_string()],
         ))

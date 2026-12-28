@@ -508,6 +508,12 @@ impl App {
         true
     }
 
+    /// Asks the player to save and end only when nothing is playing and no other window is open.
+    pub fn leave_if_idle(&self) -> bool {
+        let super::Playback::Remote(r) = &self.playback else { return false };
+        r.player.leave_if_idle()
+    }
+
     /// The facade, given up without being dropped: its Drop would write a session (see `overlay::leave_window`).
     pub fn into_api(self) -> chilpa_api::Chilpa {
         self.api

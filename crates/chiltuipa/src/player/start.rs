@@ -428,23 +428,23 @@ pub fn refused() -> String {
 /// After the window has gone and music plays on.
 pub fn plays_on() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("The music plays on and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it.");
+        return chilpa_i18n::t("The music plays on and ends when you log out. chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.");
     }
-    chilpa_i18n::t("The music plays on. chiltuipa opens the window again, chiltuipa player --stop ends it.")
+    chilpa_i18n::t("The music plays on. chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.")
 }
 /// After the window has gone and the music is paused.
 pub fn paused_waits() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("Paused. The player waits in the background and ends when you log out; chiltuipa opens the window again, chiltuipa player --stop ends it.");
+        return chilpa_i18n::t("Paused. The player waits in the background and ends when you log out; chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.");
     }
-    chilpa_i18n::t("Paused. The player waits in the background; chiltuipa opens the window again, chiltuipa player --stop ends it.")
+    chilpa_i18n::t("Paused. The player waits in the background; chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.")
 }
 /// The same when nothing plays at that moment.
 pub fn stays() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("The queue waits in the background and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it.");
+        return chilpa_i18n::t("The queue waits in the background and ends when you log out. chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.");
     }
-    chilpa_i18n::t("The queue waits in the background. chiltuipa opens the window again, chiltuipa player --stop ends it.")
+    chilpa_i18n::t("The queue waits in the background. chiltuipa opens the window again; :qa there or chiltuipa player --stop ends it.")
 }
 /// The question for a player that does not answer, in the window and on the plain terminal.
 pub fn silent() -> String {
@@ -456,10 +456,80 @@ pub fn no_output() -> String {
 }
 /// The first words of a window of the player.
 pub fn connected() -> String {
-    chilpa_i18n::t("Connected to the player in the background; :q ends it, :detach leaves it running")
+    chilpa_i18n::t("Connected to the player in the background; :q closes this window, :qa ends it")
 }
 pub fn nothing_playing() -> String {
     chilpa_i18n::t("Nothing is playing in the background.")
+}
+
+fn plain_text(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control() && !crate::ui::is_format(*c)).collect()
+}
+
+fn clock(ms: u64) -> String {
+    let total = ms / 1000;
+    let m = total / 60;
+    let s = total % 60;
+    format!("{m}:{s:02}")
+}
+
+/// Formats the running player's state one field per line, stripping control characters from every tag.
+pub fn format_status(model: &chilpa_chiltuipa_remote::state::Model, position_ms: u64) -> String {
+    use chilpa_chiltuipa_remote::state::Mode;
+    let state = match model.transport.mode {
+        Mode::Playing => chilpa_i18n::t("Playing"),
+        Mode::Paused => chilpa_i18n::t("Paused"),
+        Mode::Stopped => chilpa_i18n::t("Stopped"),
+    };
+    let mut lines = vec![chilpa_i18n::t_args("State: {}", &[&state])];
+    let station = plain_text(&model.sound.station_name);
+    let now = model.now_playing.as_ref();
+    let title = now.map(|n| plain_text(&n.title)).unwrap_or_default();
+    let artist = now.map(|n| plain_text(&n.artist)).unwrap_or_default();
+    let album = now.map(|n| plain_text(&n.album)).unwrap_or_default();
+    if model.sound.live && !station.is_empty() {
+        lines.push(chilpa_i18n::t_args("Station: {}", &[&station]));
+        if !title.is_empty() && title != station {
+            lines.push(chilpa_i18n::t_args("Title: {}", &[&title]));
+        }
+    } else if !title.is_empty() {
+        lines.push(chilpa_i18n::t_args("Title: {}", &[&title]));
+    }
+    if !artist.is_empty() {
+        lines.push(chilpa_i18n::t_args("Artist: {}", &[&artist]));
+    }
+    if !album.is_empty() {
+        lines.push(chilpa_i18n::t_args("Album: {}", &[&album]));
+    }
+    if model.transport.mode != Mode::Stopped {
+        let pos = clock(position_ms);
+        let dur = now.map_or(0, |n| n.duration_ms);
+        if model.sound.live || dur == 0 {
+            lines.push(chilpa_i18n::t_args("Position: {}", &[&pos]));
+        } else {
+            let total = clock(dur);
+            lines.push(chilpa_i18n::t_args("Position: {} / {}", &[&pos, &total]));
+        }
+    }
+    if model.sound.muted {
+        lines.push(chilpa_i18n::t("Volume: Muted"));
+    } else {
+        lines.push(chilpa_i18n::t_args("Volume: {}%", &[&model.volume.to_string()]));
+    }
+    lines.push(chilpa_i18n::t_args("Queue: {}", &[&model.queue.len().to_string()]));
+    lines.join("\n")
+}
+
+/// `chiltuipa player --status`: finds the running player without counting as a window and prints its state.
+pub fn status(paths: &SocketPaths, build: &str) -> (String, i32) {
+    match RemotePlayer::connect_as(paths, build, Duration::from_secs(3), chilpa_chiltuipa_remote::ClientKind::Cli, || Ok(()), None) {
+        Ok(player) => {
+            let text = format_status(&player.model(), player.position());
+            (text, 0)
+        }
+        Err(Why::NoPlayer) => (nothing_playing(), 1),
+        Err(other) => (other.text(), 1),
+    }
 }
 
 /// What the plain terminal says before it asks about a player of another major version.
@@ -507,6 +577,28 @@ pub fn replace(paths: &SocketPaths, exe: &Path, env: &[(&str, &Path)], build: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_strips_control_characters_from_tags() {
+        use chilpa_chiltuipa_remote::state::{Mode, NowPlaying, State, Transport};
+        let mut model = State::new(1).model().clone();
+        model.transport = Transport { mode: Mode::Playing, position_ms: 65_000, rate_milli: 1000 };
+        model.volume = 75;
+        model.now_playing = Some(NowPlaying {
+            item: chilpa_chiltuipa_remote::state::ItemId(1),
+            title: "Song\x1b]0;evil\x07".into(),
+            artist: "Art\nist".into(),
+            album: "Alb\r\u{202e}um".into(),
+            duration_ms: 185_000,
+        });
+        let text = format_status(&model, 65_000);
+        assert!(!text.chars().any(|c| c != '\n' && c.is_control()), "{text:?}");
+        assert!(!text.contains('\u{202e}'), "{text:?}");
+        assert!(text.contains("State: Playing"), "{text}");
+        assert!(text.contains("Title: Song]0;evil"), "{text}");
+        assert!(text.contains("Position: 1:05 / 3:05"), "{text}");
+        assert!(text.contains("Volume: 75%"), "{text}");
+    }
 
     #[test]
     fn a_player_that_is_full_says_so_and_does_not_blame_a_version() {

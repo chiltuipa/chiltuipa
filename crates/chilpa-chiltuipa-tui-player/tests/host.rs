@@ -729,3 +729,37 @@ fn found_takes_up_to_a_hundred_rows_and_refuses_the_rest_with_nothing_changed() 
     assert_eq!(w.call(Cmd::Found { act: "queue".into(), rows: vec![escape] }), bad());
     assert_eq!(rig.engine.with(|f| f.queue.len()), 2);
 }
+
+#[test]
+fn end_if_idle_closes_only_when_paused_or_stopped_and_alone() {
+    // Playing: stays alive and answers Busy.
+    let rig = Rig::start(FakeEngine::new(2, Mode::Playing), |_| {});
+    let mut w = rig.window();
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Err { code: Code::Busy, args: vec![] });
+    assert!(!rig.host.as_ref().unwrap().has_ended());
+
+    // Paused with another window open: stays alive and answers Busy.
+    w.call(Cmd::Pause);
+    let w2 = rig.window();
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Err { code: Code::Busy, args: vec![] });
+    assert!(!rig.host.as_ref().unwrap().has_ended());
+
+    // A CLI client alone does not count as another window; once w2 leaves, w's EndIfIdle ends the host.
+    drop(w2);
+    let mut cli = rig.raw();
+    write_frame(&mut cli, &Message::Hello { protocol: CURRENT, build: "test".into(), client: ClientKind::Cli }).unwrap();
+    assert!(matches!(recv(&mut cli, Duration::from_secs(5)), Some(Message::Welcome { .. })));
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Ok);
+    let end = rig.host.unwrap().wait();
+    assert_eq!(end.reason, EndReason::Requested);
+}
+
+#[test]
+fn a_cli_client_does_not_hold_back_the_quiet_timer() {
+    let rig = Rig::start(FakeEngine::new(2, Mode::Paused), |c| c.quiet = Duration::from_millis(250));
+    let mut cli = rig.raw();
+    write_frame(&mut cli, &Message::Hello { protocol: CURRENT, build: "test".into(), client: ClientKind::Cli }).unwrap();
+    assert!(matches!(recv(&mut cli, Duration::from_secs(5)), Some(Message::Welcome { .. })));
+    let end = rig.host.unwrap().wait();
+    assert_eq!(end.reason, EndReason::Quiet);
+}

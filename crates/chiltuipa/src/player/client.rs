@@ -218,6 +218,9 @@ struct Shared {
     /// The player has not answered a `Ping` for [`SILENT_AFTER`] of the window's own time (not a lost connection).
     silent: AtomicBool,
     watch: Mutex<Watch>,
+    /// Result of an in-flight `EndIfIdle` check: `(req, Option<should_end>)`.
+    leave: Mutex<Option<(u64, Option<bool>)>>,
+    leave_wake: Condvar,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -231,6 +234,7 @@ impl Shared {
 
     /// The first loss counts; later ones change nothing.
     fn lose(&self, why: Why) {
+        let ended = matches!(why, Why::Shutdown { .. });
         {
             let mut g = lock(&self.inner);
             if matches!(g.state, State::Lost(_)) {
@@ -238,6 +242,13 @@ impl Shared {
             }
             g.state = State::Lost(why);
             g.pending.clear();
+        }
+        {
+            let mut lv = lock(&self.leave);
+            if let Some((_, ref mut done @ None)) = *lv {
+                *done = Some(ended);
+                self.leave_wake.notify_all();
+            }
         }
         self.bump();
         self.close_out();
@@ -279,6 +290,11 @@ impl RemotePlayer {
     /// [`RemotePlayer::connect_with`], and with `library` the version of Chilpa's library this window works with: a player that
     /// says another one, or none, is left (`Why::Library`) before the snapshot is read and before `before_threads`.
     pub fn connect_checked(paths: &SocketPaths, build: &str, wait: Duration, before_threads: fn() -> Result<(), String>, library: Option<u32>) -> Result<RemotePlayer, Why> {
+        RemotePlayer::connect_as(paths, build, wait, ClientKind::Window, before_threads, library)
+    }
+
+    /// Connects to the player as `kind` (`ClientKind::Window` or `ClientKind::Cli`).
+    pub fn connect_as(paths: &SocketPaths, build: &str, wait: Duration, kind: ClientKind, before_threads: fn() -> Result<(), String>, library: Option<u32>) -> Result<RemotePlayer, Why> {
         let end = Instant::now() + wait;
         let mut stream = connect_retry(paths, Policy::current(), wait, || {}).map_err(|e| match e {
             TransportError::NoPlayer => Why::NoPlayer,
@@ -286,7 +302,7 @@ impl RemotePlayer {
         })?;
         let left = || end.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
         stream.set_write_timeout(Some(left())).map_err(|_| Why::Closed)?;
-        let hello = Message::Hello { protocol: super::identity().1, build: build.to_owned(), client: ClientKind::Window };
+        let hello = Message::Hello { protocol: super::identity().1, build: build.to_owned(), client: kind };
         send_now(&mut stream, &hello)?;
         let (run, player_build) = loop {
             match next(&mut stream, left(), end)? {
@@ -328,6 +344,8 @@ impl RemotePlayer {
             stop: AtomicBool::new(false),
             silent: AtomicBool::new(false),
             watch: Mutex::new(Watch::new(Instant::now())),
+            leave: Mutex::new(None),
+            leave_wake: Condvar::new(),
         });
         stream.set_read_timeout(None).map_err(|_| Why::Closed)?;
         stream.set_write_timeout(Some(Duration::from_secs(10))).map_err(|_| Why::Closed)?;
@@ -467,6 +485,56 @@ impl RemotePlayer {
         }
     }
 
+    /// Asks the player to save and end only if nothing is playing and no other window is open.
+    /// Returns `true` when the player confirmed it is ending, `false` when music is playing,
+    /// another window is open, or the player does not support the check (an older build).
+    pub fn leave_if_idle(&self) -> bool {
+        let req = self.shared.next_req.fetch_add(1, Ordering::Relaxed);
+        let Ok(bytes) = encode_frame(&Message::Command { req, cmd: Cmd::EndIfIdle }) else {
+            return false;
+        };
+        {
+            let mut lv = lock(&self.shared.leave);
+            *lv = Some((req, None));
+        }
+        {
+            let inner = lock(&self.shared.inner);
+            if matches!(inner.state, State::Lost(_)) {
+                return false;
+            }
+            let mut out = lock(&self.shared.out);
+            if out.closed {
+                return false;
+            }
+            out.frames.push_back((bytes, Some(req)));
+            self.shared.wake.notify_all();
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut lv = lock(&self.shared.leave);
+        loop {
+            match *lv {
+                Some((id, Some(ended))) if id == req => return ended,
+                Some((id, None)) if id == req => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return false;
+                    }
+                    let (guard, timeout) = self.shared.leave_wake.wait_timeout(lv, left).unwrap_or_else(|e| e.into_inner());
+                    lv = guard;
+                    if timeout.timed_out() {
+                        if let Some((id, Some(ended))) = *lv {
+                            if id == req {
+                                return ended;
+                            }
+                        }
+                        return false;
+                    }
+                }
+                _ => return false,
+            }
+        }
+    }
+
     /// Replaces the queue with `refs` and starts at `start` (a library id as digits, or
     /// `path:` and a path). What does not fit one command (5,000 tracks, 1 MiB) goes as the part
     /// that starts at `start` in `PlayTracks`, then `Enqueue` at the end in parts, all queued in
@@ -555,6 +623,16 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
             Message::Shutdown { save } => return shared.lose(Why::Shutdown { save }),
             Message::Refused { reason, player_protocol, player_build } => return shared.lose(Why::Refused { reason, protocol: player_protocol, build: player_build }),
             Message::Done { req, result } => {
+                {
+                    let mut lv = lock(&shared.leave);
+                    if let Some((id, ref mut done @ None)) = *lv {
+                        if id == req {
+                            *done = Some(result == CmdResult::Ok);
+                            shared.leave_wake.notify_all();
+                            continue;
+                        }
+                    }
+                }
                 let mut g = lock(&shared.inner);
                 if g.pending.remove(&req) {
                     if let CmdResult::Err { code, args } = result {
@@ -709,6 +787,9 @@ impl RemotePlayer {
         match self.0 {}
     }
     pub fn shutdown(&self, _: bool) {
+        match self.0 {}
+    }
+    pub fn leave_if_idle(&self) -> bool {
         match self.0 {}
     }
     pub fn play(&self, _: &[String], _: usize) -> Result<Played, Refused> {

@@ -282,7 +282,8 @@ pub fn go_on(
     if stopped.load(Ordering::Relaxed) {
         STOP.store(true, Ordering::Relaxed);
     }
-    let line = if api.now_playing().playing && !api.now_playing().paused { super::start::plays_on() } else { super::start::stays() };
+    let playing = (api.now_playing().playing && !api.now_playing().paused) || radio.active.as_ref().is_some_and(|a| !a.stopped);
+    let line = if playing { super::start::plays_on() } else { super::start::stays() };
     let mut config = Config::new(super::identity().0, run_number());
     config.protocol = super::identity().1;
     config.quiet = quiet();

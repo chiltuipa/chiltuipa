@@ -365,9 +365,11 @@ window --keep-playing; wait_for "Hour" 15; sleep 1; typeline ":q"; sleep 3
 n=$(players | wc -l); [ "$n" = 1 ]; check "H16 nothing plays, --keep-playing: the player stays" $? "$n players"
 window; wait_for "Hour" 15; typeline ":q"; sleep 3
 n=$(players | wc -l); [ "$n" = 0 ]; check "H16 nothing plays, an ordinary window: the player ends with it" $? "$n players"
-# :q in a window of the player ends the music and the player within 2 seconds (the next start goes on from the saved place).
+# :q in a window of the player leaves playing music running; :qa ends the music and the player within 2 seconds.
 window; wait_for "Hour" 15; key Space; mp_wait_status Playing 10; typeline ":q"; sleep 2
-n=$(players | wc -l); [ "$n" = 0 ]; check "H16b :q in a window of the player ends the player" $? "$n players"
+n=$(players | wc -l); [ "$n" = 1 ]; check "H16b :q in a window of the player leaves playing music running" $? "$n players"
+window; wait_for "Hour" 15; typeline ":qa"; sleep 2
+n=$(players | wc -l); [ "$n" = 0 ]; check "H16b :qa in a window of the player ends the player" $? "$n players"
 window --keep-playing; wait_for "Hour" 15; key Space; mp_wait_status Playing 10; typeline ":q"; sleep 2
 n=$(players | wc -l); [ "$n" = 1 ]; check "H16c --keep-playing: :q leaves the music on" $? "$n players"
 in_profile "$BIN" player --stop >/dev/null 2>&1
