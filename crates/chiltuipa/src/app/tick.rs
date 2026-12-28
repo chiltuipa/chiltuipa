@@ -49,7 +49,16 @@ impl App {
         self.hang_watch();
         let last = crate::station::is_last(&self.api);
         let lyrics_seen = self.lyrics_seen;
-        let now = chilpa_api::playback_view::PlaybackView::read(self.api.poll(), lyrics_seen);
+        let now = if self.is_remote() {
+            chilpa_api::playback_view::PlaybackView::read(self.api.poll(), lyrics_seen)
+        } else {
+            let _ = self.api.poll();
+            self.stop_radio_on_cast();
+            chilpa_api::playback_view::PlaybackView::read(self.api.now_playing(), lyrics_seen)
+        };
+        if self.casting_active() {
+            self.pending_tune = None;
+        }
         // A window that is a client shows the player's state; the facade's own is idle and ignored.
         let remote = self.remote_now();
         // A window of a player shows the cover of the player's song: its own cover, else the stand-in of its record.
@@ -76,7 +85,12 @@ impl App {
             error: if !self.chilpa_said.is_empty() && now.error == self.chilpa_said { String::new() } else { now.error },
         });
         if own {
-            let gone = self.output_gone(shown.playing, shown.paused, shown.seconds);
+            let gone = if self.api.cast_destination().is_some() {
+                self.api.watch_outputs(false);
+                String::new()
+            } else {
+                self.output_gone(shown.playing, shown.paused, shown.seconds)
+            };
             if !gone.is_empty() && shown.error.is_empty() {
                 shown.error = gone;
             }
@@ -107,16 +121,27 @@ impl App {
             Verdict { status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone() }
         } else if own { Verdict { status: text(&path["status"]), summary: text(&path["summary"]), processing: self.processing_words(&path) } } else { Verdict::default() };
 
-        if own && self.api.outputs_changed() || own && self.api.outputs_revision() != self.outputs_seen {
+        if own && (self.api.outputs_changed() || self.api.outputs_revision() != self.outputs_seen) {
             self.outputs_seen = self.api.outputs_revision();
             self.device = self.api.output_route();
             self.outputs_refresh();
+        }
+        let cast_changed = self.outputs_cast_changed();
+        if cast_changed || (!own && (self.outputs_seen == u64::MAX || self.outputs_asked.is_some())) {
+            if !own {
+                self.outputs_seen = self.api.outputs_revision();
+            }
+            self.outputs_refresh();
+        }
+        if own && self.api.cast_destination().is_some() {
+            let cast = self.cast_status();
+            self.device = chilpa_chiltuipa_outputs::cast_route(&cast);
         }
         if let Some(s) = sound {
             self.device = (s.output, s.route);
         }
         self.outputs_trouble = self.api.outputs_failure().unwrap_or_default();
-        if own && (self.api.volume_revision() != self.volume_seen || moved) {
+        if own && (self.api.volume_revision() != self.volume_seen || moved || self.api.cast_destination().is_some()) {
             self.volume_seen = self.api.volume_revision();
             self.volume = self.api.player_volume();
         }
@@ -178,6 +203,7 @@ impl App {
             self.show_hits();
             changed = true;
         }
+        changed |= self.poll_output_lookup();
         changed |= self.follow_marks();
         changed |= self.discover_tick();
         changed |= self.home_tick();
@@ -208,7 +234,7 @@ impl App {
 
     /// Whether something is on its way that should not wait for a slow tick.
     pub fn busy(&self) -> bool {
-        self.gallery.waiting() || self.radio_pictures.library_waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
+        self.output_lookup.is_some() || (self.outputs.is_some() && self.cast_status().searching) || self.gallery.waiting() || self.radio_pictures.library_waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
     }
 
     /// True while waiting for an artist portrait dwell timer to fire.

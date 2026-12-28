@@ -178,7 +178,11 @@ In the program, Tab after `:set ` is meant to list every key Chilpa knows (**not
 
 ## Choose the sound output
 
-In the program: `:outputs` lists the sound stacks and their outputs; Up and Down move, Enter uses the one under the cursor, Esc closes.
+In the program: `:outputs` lists the sound stacks and their outputs on this computer, followed by any speakers found on your network (Sonos, other UPnP/DLNA, Chromecast, BluOS) by their own names; Up and Down move, Enter uses the one under the cursor, Esc closes. Speakers appear as answers arrive while `:outputs` is open (discovery stays off in offline mode), and speakers that leave the network are marked `Unavailable`. Choosing an output of this computer brings music back from a speaker.
+
+You can also switch by name with `:output "Sonos Move"`; if a name is not found or matches more than one output, chiltuipa explains with the names there are.
+
+While music plays on a speaker, play, pause, next, previous, seek, volume, and mute act on the speaker, and the bottom line names it. If a speaker refuses a format or volume command, chiltuipa shows one sentence and stops there without skipping through the queue. Music server and plugin songs stream to a speaker when they provide original byte ranges; built-in internet radio plays on this computer only (a new start does not reconnect to a speaker by itself).
 
 From the shell, list the outputs and leave:
 

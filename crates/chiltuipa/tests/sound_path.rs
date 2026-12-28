@@ -160,6 +160,9 @@ fn flac_24_bit_192_khz_is_bit_identical() {
 #[ignore = "run by sound.yml (cargo test --test sound_path -- --ignored), not twice by ci.yml"]
 fn a_gapless_album_loses_and_adds_nothing_at_the_boundary() {
     let room = room("gapless");
+    // Unpaced capture decodes and finishes the first track in tens of milliseconds,
+    // so a poll after a brief OS pause can miss its title before the second starts.
+    std::env::set_var("CHILPA_CAPTURE_REALTIME", "1");
     // Lengths that are not a multiple of the block size, so the boundary
     // falls inside a block of the engine and of the decoder.
     let first = signal(0xa1b2_c3d4, 2 * 44_100 + 1_234, 16);
@@ -169,6 +172,7 @@ fn a_gapless_album_loses_and_adds_nothing_at_the_boundary() {
         flac_file(&room.dir, "2 second.flac", &second, 44_100, 16),
     ];
     let (captured, seen) = play(&room, &files, true);
+    std::env::remove_var("CHILPA_CAPTURE_REALTIME");
     let joined = [
         [first[0].clone(), second[0].clone()].concat(),
         [first[1].clone(), second[1].clone()].concat(),

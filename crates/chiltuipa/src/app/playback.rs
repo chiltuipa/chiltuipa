@@ -32,11 +32,72 @@ impl App {
     /// Plays a station's loopback relay with this window's own facade. A window of a player never
     /// comes here: the player resolves and plays its stations itself.
     pub fn play_radio_url(&mut self, url: &str) {
+        if self.casting_active() {
+            self.notice = chilpa_i18n::t("Radio plays on this computer only.");
+            return;
+        }
         if self.is_remote() {
             return;
         }
         let (device, exact) = self.api.chosen_output();
         self.api.play_url(url, &device, exact);
+    }
+
+    /// Whether playback is currently directed to a network speaker (casting).
+    pub fn casting_active(&self) -> bool {
+        if self.is_remote() {
+            self.remote_sound().is_some_and(|s| s.cast.active)
+        } else {
+            self.api.cast_destination().is_some()
+        }
+    }
+
+    /// Connects to a network speaker `(protocol, id)`, returning the remote request id when sent to a background player.
+    pub(super) fn connect_speaker(&mut self, protocol: &str, id: &str) -> Result<Option<u64>, String> {
+        if self.is_remote() {
+            let req = self.tell_tracked(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }])?;
+            Ok(Some(req))
+        } else {
+            self.cast_pending = !id.is_empty();
+            self.api.cast_connect(protocol, id);
+            self.stop_radio_on_cast();
+            Ok(None)
+        }
+    }
+
+    /// Starts or stops network speaker discovery while `:outputs` or `:output NAME` is active.
+    pub(super) fn set_cast_watch(&mut self, open: bool) {
+        if self.is_remote() {
+            self.tell(vec![chilpa_chiltuipa_remote::Cmd::CastWatch { open }]);
+        } else if open && !self.api.offline() {
+            self.api.cast_picker(true);
+            self.api.cast_discover();
+        } else {
+            self.api.cast_picker(false);
+        }
+    }
+
+    /// Stops computer radio playback once a speaker has actually taken over, ensuring the loopback relay is removed without interrupting radio while a connection is pending.
+    pub(super) fn stop_radio_on_cast(&mut self) -> bool {
+        if self.is_remote() || self.api.cast_destination().is_none() {
+            return false;
+        }
+        let now = self.api.now_playing();
+        let live = self.radio_active()
+            || self.pending_tune.is_some()
+            || (now.playing && (now.live || crate::radio::is_relay_address(&now.path)))
+            || self.api.queue_paths().iter().any(|p| crate::radio::is_relay_address(p));
+        if !live {
+            return false;
+        }
+        self.pending_tune = None;
+        self.radio_pictures.clear();
+        self.radio.stop();
+        self.radio.clear();
+        self.api.stop();
+        crate::player::engine::forget_relay(&mut self.api);
+        self.notice = chilpa_i18n::t("Radio plays on this computer only.");
+        true
     }
 
     pub fn play_from(&mut self, paths: &[String], start: usize) {
@@ -442,17 +503,23 @@ impl App {
         true
     }
 
-    /// The output chosen on the outputs page: the player is asked, and this window's own facade follows so that the page shows it.
-    pub(super) fn choose_output(&mut self, id: &str) {
+    /// The output chosen on the outputs page: in remote mode, wait for the player's confirmation rather than flipping local state prematurely.
+    pub(super) fn choose_output(&mut self, id: &str) -> Result<(), String> {
         if self.is_remote() {
-            self.tell(vec![Cmd::SetOutput { id: id.to_string() }]);
+            self.tell_tracked(vec![Cmd::SetOutput { id: id.to_string() }])?;
+            return Ok(());
         }
-        self.api.use_output_as_chosen(id);
+        let cast_pending = std::mem::take(&mut self.cast_pending);
+        crate::player::engine::use_local_output(&mut self.api, id, cast_pending);
+        Ok(())
     }
 
     /// The output the player says it uses becomes the one this window's own facade has chosen, so that the outputs page and
     /// the settings page show the player's and not the window's own (the facade of a window plays nothing).
     pub(super) fn follow_player_output(&mut self, id: &str) {
+        if chilpa_chiltuipa_outputs::parse_speaker_id(id).is_some() {
+            return;
+        }
         let Playback::Remote(r) = &mut self.playback else { return };
         if r.output_followed == id {
             return;
