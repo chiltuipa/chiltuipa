@@ -453,10 +453,10 @@ pub enum Message {
         repeat: RepeatMode,
         /// Sound and output (1.0, a missing one is empty).
         #[serde(default)]
-        sound: Sound,
+        sound: Box<Sound>,
         /// Server setup view (1.x addition).
         #[serde(default, skip_serializing_if = "ServerSetup::is_empty")]
-        server_setup: ServerSetup,
+        server_setup: Box<ServerSetup>,
     },
     QueueChunk { items: Vec<QueueItem> },
     SnapshotEnd,

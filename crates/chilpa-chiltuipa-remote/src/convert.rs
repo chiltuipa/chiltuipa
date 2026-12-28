@@ -259,8 +259,8 @@ impl Iterator for SnapshotMessages {
                 library_rev: model.library_rev,
                 queue_len: model.queue.len() as u64,
                 current: model.current.map(|c| c.0),
-                sound: sound_to_wire(&model.sound),
-                server_setup: server_setup_to_wire(&model.server_setup),
+                sound: Box::new(sound_to_wire(&model.sound)),
+                server_setup: Box::new(server_setup_to_wire(&model.server_setup)),
             });
         }
         // A chunk ends at a count or at a weight, whichever comes first: long texts make short chunks.
@@ -296,7 +296,7 @@ pub fn update_from_wire(msg: &w::Message, run: u64) -> Result<Option<Update>, In
                 repeat: repeat_from_wire(*repeat).unwrap_or_default(),
                 library_rev: *library_rev,
                 sound: sound_from_wire(sound)?,
-                server_setup: server_setup_from_wire(server_setup)?,
+                server_setup: Box::new(server_setup_from_wire(server_setup)?),
                 current,
                 queue_len: usize::try_from(*queue_len).map_err(|_| Invalid("queue length"))?,
             })

@@ -270,6 +270,10 @@ fn load_limits(path: &Path) -> std::collections::BTreeMap<String, Limit> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // cargo-nextest asks every test program for its tests and reads each line as a name. This one has none to offer.
+    if args.iter().any(|a| a == "--list") {
+        return;
+    }
     let run = std::env::var_os("CHILTUIPA_MEMORY_GUARD").is_some()
         || args.iter().any(|a| matches!(a.as_str(), "--run" | "--ignored" | "--measure"));
     if !run {

@@ -35,7 +35,7 @@ pub struct SnapshotBegin {
     /// How many entries the chunks add up to.
     pub queue_len: usize,
     pub sound: Sound,
-    pub server_setup: ServerSetup,
+    pub server_setup: Box<ServerSetup>,
 }
 
 /// What a client receives about the state, in order.
@@ -227,7 +227,7 @@ impl Mirror {
                     queue: std::sync::Arc::new(l.items),
                     current: h.current,
                     sound: h.sound,
-                    server_setup: h.server_setup,
+                    server_setup: *h.server_setup,
                 });
                 self.lost = false;
                 Ok(())

@@ -621,7 +621,7 @@ impl Snapshot {
             current: m.current,
             queue_len: m.queue.len(),
             sound: m.sound.clone(),
-            server_setup: m.server_setup.clone(),
+            server_setup: Box::new(m.server_setup.clone()),
         });
         std::iter::once(begin)
             .chain(
