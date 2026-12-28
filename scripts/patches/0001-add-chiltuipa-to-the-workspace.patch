@@ -5473,7 +5473,7 @@ index aaa40fd67..7576f3750 100644
  msgid "{}s"
  msgstr "{}er"
  
-@@ -14430,3 +17050,66 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
+@@ -14430,3 +17050,97 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
  
  msgid "“{}” saved"
  msgstr "„{}“ gespeichert"
@@ -5540,6 +5540,37 @@ index aaa40fd67..7576f3750 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "Sprache wählen"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "Intelligente Playlist „{}“ erstellt ({} Titel)."
++msgstr[1] "Intelligente Playlist „{}“ erstellt ({} Titel)."
++
++msgid "Language: {}"
++msgstr "Sprache: {}"
++
++msgid "Languages could not be read"
++msgstr "Die Sprachen konnten nicht gelesen werden"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "Intelligente Playlist „{}“ mit {} Titel erstellt."
++msgstr[1] "Intelligente Playlist „{}“ mit {} Titeln erstellt."
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "Intelligente Playlist nach Regeln erstellen (zum Beispiel :playlist new \"90s\" year:1990..1999)"
++
++msgid "The output did not answer in time."
++msgstr "Das Ausgabegerät hat nicht rechtzeitig geantwortet."
++
++msgid "Write rules for the smart playlist"
++msgstr "Regeln für die intelligente Playlist eingeben"
++
++msgid "chiltuipa needs a terminal"
++msgstr "chiltuipa benötigt ein Terminal"
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..70539f219 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -10964,7 +10995,7 @@ index a4c439c47..70539f219 100644
  msgid "{}s"
  msgstr ""
  
-@@ -14430,3 +17050,66 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
+@@ -14430,3 +17050,97 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
  
  msgid "“{}” saved"
  msgstr ""
@@ -11030,6 +11061,37 @@ index a4c439c47..70539f219 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Choose the language"
++msgstr ""
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] ""
++msgstr[1] ""
++
++msgid "Language: {}"
++msgstr ""
++
++msgid "Languages could not be read"
++msgstr ""
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] ""
++msgstr[1] ""
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr ""
++
++msgid "The output did not answer in time."
++msgstr ""
++
++msgid "Write rules for the smart playlist"
++msgstr ""
++
++msgid "chiltuipa needs a terminal"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..cdc1c78c6 100644
@@ -16447,7 +16509,7 @@ index c0a0ccc36..cdc1c78c6 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17050,66 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
+@@ -14430,3 +17050,97 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
  
  msgid "“{}” saved"
  msgstr "«{}» guardada"
@@ -16514,6 +16576,37 @@ index c0a0ccc36..cdc1c78c6 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "Elegir el idioma"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "Lista inteligente «{}» creada ({} canción)."
++msgstr[1] "Lista inteligente «{}» creada ({} canciones)."
++
++msgid "Language: {}"
++msgstr "Idioma: {}"
++
++msgid "Languages could not be read"
++msgstr "No se pudieron leer los idiomas"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "Lista inteligente «{}» creada con {} canción."
++msgstr[1] "Lista inteligente «{}» creada con {} canciones."
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "Crear una lista inteligente con reglas (por ejemplo :playlist new \"90s\" year:1990..1999)"
++
++msgid "The output did not answer in time."
++msgstr "La salida no respondió a tiempo."
++
++msgid "Write rules for the smart playlist"
++msgstr "Escribe reglas para la lista inteligente"
++
++msgid "chiltuipa needs a terminal"
++msgstr "chiltuipa necesita una terminal"
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..4c43a7e3b 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -21932,7 +22025,7 @@ index 12d2b4707..4c43a7e3b 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17050,66 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
+@@ -14430,3 +17050,97 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
  
  msgid "“{}” saved"
  msgstr "« {} » enregistrée"
@@ -21999,6 +22092,37 @@ index 12d2b4707..4c43a7e3b 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "Choisir la langue"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "Liste intelligente « {} » créée ({} morceau)."
++msgstr[1] "Liste intelligente « {} » créée ({} morceaux)."
++
++msgid "Language: {}"
++msgstr "Langue : {}"
++
++msgid "Languages could not be read"
++msgstr "Les langues n'ont pas pu être lues"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "Liste intelligente « {} » créée avec {} morceau."
++msgstr[1] "Liste intelligente « {} » créée avec {} morceaux."
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "Créer une liste intelligente à partir de règles (par exemple :playlist new \"90s\" year:1990..1999)"
++
++msgid "The output did not answer in time."
++msgstr "La sortie n'a pas répondu à temps."
++
++msgid "Write rules for the smart playlist"
++msgstr "Saisissez les règles de la liste intelligente"
++
++msgid "chiltuipa needs a terminal"
++msgstr "chiltuipa a besoin d'un terminal"
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..915ec68fb 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -27311,7 +27435,7 @@ index f2e1169bf..915ec68fb 100644
  msgid "{}s"
  msgstr "{}年代"
  
-@@ -14328,3 +16850,66 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
+@@ -14328,3 +16850,95 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
  
  msgid "“{}” saved"
  msgstr "「{}」を保存しました"
@@ -27378,6 +27502,35 @@ index f2e1169bf..915ec68fb 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "言語を選択"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "スマートプレイリスト「{}」を作成しました（{} 曲）。"
++
++msgid "Language: {}"
++msgstr "言語: {}"
++
++msgid "Languages could not be read"
++msgstr "言語を読み込めませんでした"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "スマートプレイリスト「{}」を作成しました（{} 曲）。"
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "ルールからスマートプレイリストを作成する（例: :playlist new \"90s\" year:1990..1999）"
++
++msgid "The output did not answer in time."
++msgstr "出力先が時間内に応答しませんでした。"
++
++msgid "Write rules for the smart playlist"
++msgstr "スマートプレイリストのルールを入力してください"
++
++msgid "chiltuipa needs a terminal"
++msgstr "chiltuipa には端末が必要です"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..eab1320f7 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -32803,7 +32956,7 @@ index fb298781c..eab1320f7 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17050,66 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
+@@ -14430,3 +17050,97 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
  
  msgid "“{}” saved"
  msgstr "“{}” opgeslagen"
@@ -32870,6 +33023,37 @@ index fb298781c..eab1320f7 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "Taal kiezen"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "Slimme afspeellijst ‘{}’ aangemaakt ({} nummer)."
++msgstr[1] "Slimme afspeellijst ‘{}’ aangemaakt ({} nummers)."
++
++msgid "Language: {}"
++msgstr "Taal: {}"
++
++msgid "Languages could not be read"
++msgstr "De talen konden niet worden gelezen"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "Slimme afspeellijst ‘{}’ gemaakt met {} nummer."
++msgstr[1] "Slimme afspeellijst ‘{}’ gemaakt met {} nummers."
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "Slimme afspeellijst maken met regels (bijvoorbeeld :playlist new \"90s\" year:1990..1999)"
++
++msgid "The output did not answer in time."
++msgstr "De uitvoer heeft niet op tijd gereageerd."
++
++msgid "Write rules for the smart playlist"
++msgstr "Voer regels in voor de slimme afspeellijst"
++
++msgid "chiltuipa needs a terminal"
++msgstr "chiltuipa heeft een terminal nodig"
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..5e3684138 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -38288,7 +38472,7 @@ index 2a72526af..5e3684138 100644
  msgid "{}s"
  msgstr "anos {}"
  
-@@ -14430,3 +17050,66 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
+@@ -14430,3 +17050,97 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
  
  msgid "“{}” saved"
  msgstr "“{}” salva"
@@ -38355,6 +38539,37 @@ index 2a72526af..5e3684138 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "Escolher o idioma"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "Lista inteligente “{}” criada ({} faixa)."
++msgstr[1] "Lista inteligente “{}” criada ({} faixas)."
++
++msgid "Language: {}"
++msgstr "Idioma: {}"
++
++msgid "Languages could not be read"
++msgstr "Não foi possível ler os idiomas"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "Lista inteligente “{}” criada com {} faixa."
++msgstr[1] "Lista inteligente “{}” criada com {} faixas."
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "Criar uma lista inteligente com regras (por exemplo :playlist new \"90s\" year:1990..1999)"
++
++msgid "The output did not answer in time."
++msgstr "A saída não respondeu a tempo."
++
++msgid "Write rules for the smart playlist"
++msgstr "Escreva regras para a lista inteligente"
++
++msgid "chiltuipa needs a terminal"
++msgstr "chiltuipa precisa de um terminal"
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..bacccec8c 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -43880,7 +44095,7 @@ index a100af0dc..bacccec8c 100644
  msgid "{}s"
  msgstr "{}-е"
  
-@@ -14532,3 +17250,66 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
+@@ -14532,3 +17250,99 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
  
  msgid "“{}” saved"
  msgstr "«{}» сохранён"
@@ -43947,6 +44162,39 @@ index a100af0dc..bacccec8c 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "Выбрать язык"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "Умный плейлист «{}» создан ({} трек)."
++msgstr[1] "Умный плейлист «{}» создан ({} трека)."
++msgstr[2] "Умный плейлист «{}» создан ({} треков)."
++
++msgid "Language: {}"
++msgstr "Язык: {}"
++
++msgid "Languages could not be read"
++msgstr "Не удалось прочитать список языков"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "Создан умный плейлист «{}» с {} треком."
++msgstr[1] "Создан умный плейлист «{}» с {} треками."
++msgstr[2] "Создан умный плейлист «{}» с {} треками."
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "Создать умный плейлист по правилам (например: :playlist new \"90s\" year:1990..1999)"
++
++msgid "The output did not answer in time."
++msgstr "Устройство вывода не ответило вовремя."
++
++msgid "Write rules for the smart playlist"
++msgstr "Введите правила для умного плейлиста"
++
++msgid "chiltuipa needs a terminal"
++msgstr "Для работы chiltuipa требуется терминал"
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..e5fc4bce0 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -49259,7 +49507,7 @@ index b7bf18337..e5fc4bce0 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14336,3 +16858,66 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
+@@ -14336,3 +16858,95 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
  
  msgid "“{}” saved"
  msgstr "已儲存「{}」"
@@ -49326,6 +49574,35 @@ index b7bf18337..e5fc4bce0 100644
 +
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
++
++msgid "Choose the language"
++msgstr "選擇語言"
++
++msgid "Created smart playlist \"{}\" ({} song)."
++msgid_plural "Created smart playlist \"{}\" ({} songs)."
++msgstr[0] "已建立智慧播放清單「{}」（{} 首歌曲）。"
++
++msgid "Language: {}"
++msgstr "語言：{}"
++
++msgid "Languages could not be read"
++msgstr "無法讀取語言清單"
++
++msgid "Made the smart playlist \"{}\" with {} song."
++msgid_plural "Made the smart playlist \"{}\" with {} songs."
++msgstr[0] "已建立智慧播放清單「{}」，共 {} 首歌曲。"
++
++msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
++msgstr "依規則建立智慧播放清單（例如 :playlist new \"90s\" year:1990..1999）"
++
++msgid "The output did not answer in time."
++msgstr "輸出裝置未能在時限內回應。"
++
++msgid "Write rules for the smart playlist"
++msgstr "請輸入智慧播放清單的規則"
++
++msgid "chiltuipa needs a terminal"
++msgstr "chiltuipa 需要終端機"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
 --- a/tools/lint/arquitectura

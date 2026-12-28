@@ -178,6 +178,9 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
         sheet(frame, app, &look, body);
     } else if app.page_over() {
         page_over(frame, app, &look, body);
+    } else if app.active_full_page().is_some() && app.menu.is_some() {
+        page_over(frame, app, &look, body);
+        menu(frame, app, &look, body);
     } else {
         page(frame, app, &look, body);
     }

@@ -68,10 +68,37 @@ impl Drop for Keeping {
     }
 }
 
+static LANGUAGE_OVERRIDE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Validates a `--language CODE` value against `chilpa_i18n::languages()` and applies it for this run only.
+pub fn parse_language_code(raw: &str) -> Result<&'static str, String> {
+    let codes = chilpa_i18n::languages();
+    if let Some(&code) = codes.iter().find(|&&c| c == raw) {
+        return Ok(code);
+    }
+    let mut list = codes.to_vec();
+    list.sort_unstable();
+    Err(format!("Unknown language \"{}\"; choose one of: {}.", chilpa_chiltuipa_open::plain(raw, 40), list.join(", ")))
+}
+
+/// Remembers `--language CODE` for this run and applies it now (nothing saved).
+pub fn set_language_override(code: &'static str) {
+    chilpa_i18n::set_language(code);
+    let _ = LANGUAGE_OVERRIDE.set(code.to_string());
+}
+
+/// Re-applies `--language CODE` after a `Chilpa` facade has loaded the saved or environment language.
+pub fn apply_language_override() {
+    if let Some(code) = LANGUAGE_OVERRIDE.get() {
+        chilpa_i18n::set_language(code);
+    }
+}
+
 /// Chilpa's facade, made the way every part of this program makes it. A program that was killed on a station has
 /// left the address of its relay in the queue: it is taken out.
 pub fn new_facade() -> chilpa_api::Chilpa {
     let mut api = chilpa_api::Chilpa::new();
+    apply_language_override();
     crate::player::engine::forget_relay(&mut api);
     keep();
     api

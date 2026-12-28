@@ -24,6 +24,7 @@ How it was checked: every command below was run in a fresh Fedora 45 container w
 15. [Song Swarm](#song-swarm)
     - [Play a kind of music without end](#play-a-kind-of-music-without-end)
 16. [Music in the background](#music-in-the-background)
+    - [Control from the shell and status bars](#control-from-the-shell-and-status-bars)
 17. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
 18. [Problems](#problems)
 19. [Back up](#back-up)
@@ -151,6 +152,8 @@ The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the 
 `:enter play` (`enter = play` in the file; the default is `open`, as in Chilpa) makes Enter play a playlist or a record from its first song, in the order shown; Right and `l` open it. A service's playlist says that it is loading, then starts. Artists always open, and so does everything on the shelves of the home page, where Right moves along the shelf. `:enter` says which is on.
 
 `:skipsilent on` (`skip_silent = on` in the file, off by default) leaves runs of silent filler tracks out of playback. It applies only when a track is started on a record's page; playing a whole record (the record's row in a list, or the play and queue actions of the whole record) does not honour it.
+
+**Language:** `:language` or `:go language` opens the language menu with each language named in itself ("Deutsch", "日本語") and saves your choice in Chilpa's settings (`appearance.language` on `:go settings` does the same). To override the language for one run only without saving it, start with `--language CODE` (`de`, `en`, `es`, `fr`, `ja`, `nl`, `pt`, `ru`, `zh_TW`).
 
 ### What chiltuipa does not ask online
 
@@ -368,6 +371,8 @@ These actions work on every page (and in the immersive view over a page), using 
 | `:loop a`, `:loop b`, `:loop off` | repeat a part of the track |
 | `:infinite on`, `:infinite off`, `E` on the Song Swarm page | Chilpa's infinite play: it adds songs like the last one when the queue runs out |
 | `:skipsilent on` | leave runs of silent filler tracks out of playback |
+| `:language`, `:go language` | choose the display language (saves it) |
+| `:playlist new NAME RULES` | make a smart playlist from rules (for example `:playlist new "90s" year:1990..1999`) |
 | `:keyline off` | hide the line with the keys at the bottom |
 | `:mouse off` | leave the mouse to the terminal (`:mouse on` reads it again) |
 | `:go settings`, `:outputs`, `:plugins`, `:lyrics` | the pages for the settings, the sound output, the plugins and the words of the song; `Esc` closes them |
@@ -488,10 +493,12 @@ What it cannot do yet: songs you heard in the last hours are not left out, becau
 
 Say what you want in words, in the shell or in the window:
 
-    chiltuipa --play "hip hop christmas"
-    :play hip hop christmas
+    chiltuipa --play "90s alt rock"
+    :play 90s alt rock
 
-The words are matched against your library: a genre first (Hip-Hop, hip hop and HipHop are one), then an artist, an album and a song. With several words, the genre is taken out and the rest has to be in the genre, the album or the title: "hip hop christmas" is hip hop with Christmas in its genre, album or title. Christmas words find Christmas music in July as well; no date is looked at.
+The words are matched against your library: decades (like `90s` or `1990s`) and years (like `1994`) filter by release year, genres and genre aliases (like `alt rock` or `hip hop`) match genres, and remaining words narrow by artist, album or title. For example, `"90s alt rock"` plays Alternative Rock from the 1990s, and `"90s"` plays music from the 1990s.
+
+With several words, the genre is taken out and the rest has to be in the genre, the album or the title: "hip hop christmas" is hip hop with Christmas in its genre, album or title. Christmas words find Christmas music in July as well; no date is looked at.
 
 A playlist counts too. When all your words stand in the name of a playlist (Chilpa's own, one imported from a file, or one from a server; hyphens, spaces and case do not matter, only whole words do: "cosyfi" is "Cosy-Fi", "love" is not "Lovely"), its songs are the theme or join it. The order of meanings is simple: a playlist whose name is exactly your words wins and plays alone, because you named it yourself. Otherwise the genre with the words, and the playlists whose names hold all of them, are one theme, each song once. This is what finds music that is tagged "Electronic" or "Miscellaneous" but sits in a playlist called "Cosy-Fi Hip Hop Snow". One line says it, for example `Playlist "Cosy-Fi Hip Hop Snow": 92 songs`. The playlist is never changed; songs you add to it later join at the next round; what Chilpa's blacklist hides is not played. Playlist files (.m3u, .m3u8) are not read by Chilpa 0.1.6, which only writes them; a music server that reads them (Navidrome does, from the music folder) shows them as its playlists, and those count here.
 
@@ -521,6 +528,41 @@ Type `:q` (or `:wq`, `:x`, `ZZ`, `:detach`, `:headless`) while music plays and t
 `:q`, `:wq`, `:x` and `ZZ` close only this window while music plays or another window is open (so `:q` in a second window never stops the first). When nothing plays (paused or stopped) and no other window is open, `:q` ends everything and saves the queue and the place. `:qa`, `Ctrl+Q` and `Ctrl+C` twice always end everything: music, player and all windows. `:detach` and `:headless` stay as they are and also leave a paused player waiting. Put `quit_stops_music = on` in `~/.config/chiltuipa/config` to make `:q` end everything again. A closed terminal or a lost connection in a player window is no `:q`: the music goes on. The queue and the place are saved when the player ends, and a player with no window and nothing playing ends by itself after 30 minutes.
 
 In a window of the player you start songs, records and playlists of a service (a plugin such as Qobuz or Spotify) as you do in an ordinary window: Enter on a song in the search or on a record's or playlist's page, and the queue keys of your own songs to queue it. The player loads the plugin itself, plays the song and the list that follows it, and keeps playing when the window is gone; if the service cannot play a song the window says "Skipped ..." and what plays goes on. The player must be of the same version (`:restart`).
+
+### Control from the shell and status bars
+
+On Linux you can start playback headless and control the running player directly from any terminal or over SSH without opening the TUI window:
+
+    chiltuipa headless --play "90s alt rock" --output "Sonos Move"
+    chiltuipa headless --stop
+    chiltuipa toggle
+    chiltuipa next
+    chiltuipa previous
+    chiltuipa seek +30
+    chiltuipa volume -5
+    chiltuipa queue add ~/Music/song.flac
+    chiltuipa swarm "ball and biscuit"
+    chiltuipa playlist new "90s Rock" --rules 'year:1990..1999' --play
+    chiltuipa status
+    chiltuipa status --json
+    chiltuipa status --format '{artist} - {title}' --watch
+
+Both `chiltuipa headless` and `chiltuipa --headless` work. If you pass `--output NAME`, it matches both local outputs and discovered network speakers by name and refuses to start if nothing or more than one output matches. If you have a file named like a command (such as `status`), pass `chiltuipa -- status` to open the file instead.
+
+`status --watch` waits for player events without polling and prints a line whenever the output changes, so status bars can read it directly:
+
+Waybar module example (`~/.config/waybar/config`):
+
+    "custom/music": {
+      "exec": "chiltuipa status --format '{state}: {artist} - {title}' --watch",
+      "on-click": "chiltuipa toggle",
+      "on-scroll-up": "chiltuipa volume +5",
+      "on-scroll-down": "chiltuipa volume -5"
+    }
+
+tmux status bar example (`~/.tmux.conf`):
+
+    set -g status-right '#(chiltuipa status --format "{artist} - {title}" 2>/dev/null)'
 
 When the player that runs is of another build than the window (after an update, say), the window connects anyway and says so; `:restart` saves, ends it, starts the player of this build and goes on at the same place, playing again only if it played. When the player is of another major version of the protocol, `chiltuipa` says on the plain terminal which version runs and asks `[y/N]`: "no" leaves the music alone and the program ends; "yes" ends that player (its queue and place are saved) and starts this one.
 

@@ -36,11 +36,20 @@ impl App {
                 // A setting may be the switch for ratings: read the marks and the switch again.
                 self.marks = None;
                 let refused = std::mem::take(&mut self.notice);
-                let fresh = crate::services::told(chilpa_chiltuipa_settings::read_section(&mut self.api, &title.1));
-                // Say "Changed" only when the setting reads back as asked.
-                let now = fresh.iter().find(|e| e.key == key).map(|e| (e.value.clone(), e.shown()));
-                page.notice = chilpa_chiltuipa_settings::saved_notice(&title.0, &value, !refused.is_empty(), now.as_ref().map(|(r, s)| (r.as_str(), s.as_str())));
-                page.replace(&title.1, fresh);
+                if key == "appearance.language" && refused.is_empty() {
+                    let entries = crate::services::told(chilpa_chiltuipa_settings::read(&mut self.api));
+                    let now = entries.iter().find(|e| e.key == key).map(|e| (e.title.clone(), e.value.clone(), e.shown()));
+                    page = Model::new(entries);
+                    page.select_key(&key);
+                    let heading = now.as_ref().map_or(title.0.as_str(), |(t, _, _)| t.as_str());
+                    page.notice = chilpa_chiltuipa_settings::saved_notice(heading, &value, false, now.as_ref().map(|(_, r, s)| (r.as_str(), s.as_str())));
+                } else {
+                    let fresh = crate::services::told(chilpa_chiltuipa_settings::read_section(&mut self.api, &title.1));
+                    // Say "Changed" only when the setting reads back as asked.
+                    let now = fresh.iter().find(|e| e.key == key).map(|e| (e.value.clone(), e.shown()));
+                    page.notice = chilpa_chiltuipa_settings::saved_notice(&title.0, &value, !refused.is_empty(), now.as_ref().map(|(r, s)| (r.as_str(), s.as_str())));
+                    page.replace(&title.1, fresh);
+                }
             }
             Request::Maintain { key } => {
                 if key == "blacklist.manage" {

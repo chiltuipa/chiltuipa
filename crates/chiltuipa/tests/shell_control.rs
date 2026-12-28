@@ -1,0 +1,313 @@
+//! Shell control (`headless`, `--headless`, `headless --stop`, `toggle`, `next`, `previous`, `seek`,
+//! `volume`, `queue add`, `swarm`, `status`, `playlist new`) and decades / `:playlist new` smart rules.
+#![cfg(target_os = "linux")]
+
+mod common;
+
+use chiltuipa::app::play_words::{understand, Outcome};
+use chiltuipa::app::App;
+use chiltuipa::shell::{format_status_line, parse_seek, parse_volume, status_json, SeekSpec};
+use chilpa_chiltuipa_remote::state::{ItemId, Mode, Model, NowPlaying, Repeat, Sound, Transport};
+use common::{app, long_wav, turn_with};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+struct Home {
+    dir: PathBuf,
+}
+
+fn add_nineties_alt_rock(root: &Path) {
+    for (artist, album, title) in [
+        ("Velvet Static", "Split Sky", "Copper Wire"),
+        ("Velvet Static", "Split Sky", "Static Glow"),
+        ("Cedar Lane", "Rainy Tape", "Old Radio"),
+    ] {
+        let folder = root.join(artist).join(album);
+        std::fs::create_dir_all(&folder).unwrap();
+        long_wav(
+            &folder.join(format!("{title}.wav")),
+            &[
+                ("TIT2", title),
+                ("TPE1", artist),
+                ("TPE2", artist),
+                ("TALB", album),
+                ("TCON", "Alternative Rock"),
+                ("TYER", "1994"),
+                ("TRCK", "1"),
+            ],
+        );
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).into_iter().flatten().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+fn home() -> Home {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let root = turn_with(add_nineties_alt_rock);
+    let scanned = root.join("scanned");
+    let dir = common::base_temp().join(format!("ct-shell-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let _ = std::fs::remove_dir_all(&dir);
+    for folder in ["config", "data", "cache"] {
+        copy(&scanned.join(folder), &dir.join(folder));
+    }
+    std::fs::create_dir_all(dir.join("runtime")).unwrap();
+    std::fs::create_dir_all(dir.join("state")).unwrap();
+    std::fs::create_dir_all(dir.join("extra")).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir.join("runtime"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    Home { dir }
+}
+
+impl Home {
+    fn cmd(&self, args: &[&str]) -> Command {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_chiltuipa"));
+        c.args(args)
+            .env_clear()
+            .envs(std::env::vars().filter(|(k, _)| matches!(k.as_str(), "PATH" | "LD_LIBRARY_PATH" | "LANG" | "LC_ALL")))
+            .env("HOME", &self.dir)
+            .env("XDG_CONFIG_HOME", self.dir.join("config"))
+            .env("XDG_DATA_HOME", self.dir.join("data"))
+            .env("XDG_CACHE_HOME", self.dir.join("cache"))
+            .env("XDG_STATE_HOME", self.dir.join("state"))
+            .env("XDG_RUNTIME_DIR", self.dir.join("runtime"))
+            .env("CHILPA_DEV", "1")
+            .env("CHILPA_CAPTURE_REALTIME", "1")
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
+            .stdin(Stdio::null());
+        c
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.cmd(args).output().expect("run chiltuipa")
+    }
+
+    fn spawn(&self, args: &[&str]) -> Child {
+        self.cmd(args).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("spawn chiltuipa")
+    }
+
+    fn socket_present(&self) -> bool {
+        self.dir.join("runtime").join("chiltuipa.sock").exists()
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let _ = self.cmd(&["headless", "--stop"]).output();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn press(app: &mut App, keys: &str) {
+    for c in keys.chars() {
+        let code = match c {
+            '\n' => KeyCode::Enter,
+            '\u{1b}' => KeyCode::Esc,
+            c => KeyCode::Char(c),
+        };
+        app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    }
+}
+
+#[test]
+fn seek_volume_and_status_format_parse_cleanly() {
+    assert_eq!(parse_seek("+30").unwrap(), SeekSpec::RelativeMs(30_000));
+    assert_eq!(parse_seek("-1:15").unwrap(), SeekSpec::RelativeMs(-75_000));
+    assert_eq!(parse_seek("90").unwrap(), SeekSpec::AbsoluteMs(90_000));
+    assert_eq!(parse_seek("1:30").unwrap(), SeekSpec::AbsoluteMs(90_000));
+    assert!(parse_seek("").is_err());
+    assert!(parse_seek("1:99").is_err());
+
+    assert_eq!(parse_volume("40", 80).unwrap(), 40);
+    assert_eq!(parse_volume("+15", 90).unwrap(), 100);
+    assert_eq!(parse_volume("-25", 10).unwrap(), 0);
+    assert!(parse_volume("120", 50).is_err());
+    assert!(parse_volume("loud", 50).is_err());
+
+    let model = Model {
+        run: 1,
+        seq: 1,
+        now_playing: Some(NowPlaying {
+            item: ItemId(1),
+            title: "Copper Wire".into(),
+            artist: "Velvet Static".into(),
+            album: "Split Sky".into(),
+            duration_ms: 185_000,
+        }),
+        transport: Transport { mode: Mode::Playing, position_ms: 42_000, rate_milli: 1000 },
+        volume: 65,
+        shuffle: false,
+        repeat: Repeat::All,
+        library_rev: 0,
+        queue: Default::default(),
+        current: Some(ItemId(1)),
+        sound: Sound { output: "Sonos Move".into(), ..Default::default() },
+    };
+    let line = format_status_line("{artist} - {title} ({volume} on {output})", &model, 42_000);
+    assert_eq!(line, "Velvet Static - Copper Wire (65% on Sonos Move)");
+    let parsed: serde_json::Value = serde_json::from_str(&status_json(&model, 42_000)).unwrap();
+    assert_eq!(parsed["state"], "playing");
+    assert_eq!(parsed["artist"], "Velvet Static");
+    assert_eq!(parsed["title"], "Copper Wire");
+    assert_eq!(parsed["output"], "Sonos Move");
+    assert_eq!(parsed["position_ms"], 42_000);
+}
+
+#[test]
+fn decades_work_in_play_words_and_tui_smart_playlist_creation() {
+    let _root = turn_with(add_nineties_alt_rock);
+    let mut app = app(false, false);
+
+    match understand(&mut app.api, "90s alt rock") {
+        Outcome::Theme(theme) => {
+            assert!(theme.line().contains("Alternative Rock"), "line={}", theme.line());
+            assert!(theme.line().contains("1990s"), "line={}", theme.line());
+        }
+        other => panic!("expected Theme for 90s alt rock, got {}", match other {
+            Outcome::Nothing(s) => s,
+            _ => "non-theme".into(),
+        }),
+    }
+
+    match understand(&mut app.api, "90s") {
+        Outcome::Theme(theme) => assert!(theme.line().contains("1990s"), "line={}", theme.line()),
+        _ => panic!("expected Theme for bare decade 90s"),
+    }
+
+    // `:playlist new NAME RULES` creates a smart playlist, while `:playlist new PLAIN` creates an empty plain playlist.
+    press(&mut app, ":playlist new \"Nineties Alt\" year:1990..1999\n");
+    let smart: Vec<serde_json::Value> = serde_json::from_str(&app.api.smart_lists_json()).unwrap();
+    let eighties = smart.iter().find(|l| l["name"] == "Nineties Alt").expect("expected smart playlist Nineties Alt");
+    let eighties_id = eighties["id"].as_i64().unwrap();
+    assert!(!app.api.reader().unwrap().smart_list_page(eighties_id).1.is_empty(), "smart playlist should match 1994 tracks");
+
+    press(&mut app, ":playlist new EmptyBox\n");
+    let plain_lists = app.api.cached_playlists();
+    assert!(plain_lists.iter().any(|p| p.name == "EmptyBox"), "expected plain playlist EmptyBox in {plain_lists:?}");
+}
+
+#[test]
+fn shell_commands_fail_cleanly_when_no_player_is_running() {
+    let home = home();
+    for args in [
+        &["status"][..],
+        &["toggle"][..],
+        &["next"][..],
+        &["previous"][..],
+        &["seek", "+10"][..],
+        &["volume", "50"][..],
+    ] {
+        let out = home.run(args);
+        assert!(!out.status.success(), "{args:?} must fail when player is absent");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(err.trim().lines().count(), 1, "{args:?} stderr should be one plain sentence: {err:?}");
+    }
+    // `-- <name>` keeps a subcommand name as a file argument (reaching terminal check here instead of shell dispatch).
+    let out = home.run(&["--", "status"]);
+    assert_eq!(out.status.code(), Some(2), "headless stdin should reach terminal check, not status command: stderr={:?}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn bad_output_lists_available_outputs_and_starts_nothing() {
+    let home = home();
+    let out = home.run(&["headless", "--play", "90s alt rock", "--output", "Nonexistent Speaker"]);
+    assert!(!out.status.success(), "missing output must fail");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("Nonexistent Speaker"), "{err}");
+    assert!(!home.socket_present(), "no background player must remain running when --output fails");
+}
+
+#[test]
+fn headless_playback_controls_status_watch_and_playlist_cli_work_end_to_end() {
+    let home = home();
+    let extra = home.dir.join("extra/Guest Track.wav");
+    long_wav(&extra, &[("TIT2", "Guest Track"), ("TPE1", "Guest"), ("TALB", "Single"), ("TYER", "1995"), ("TRCK", "1")]);
+
+    // 1. Start headless playback with decades + genre alias + `--output` by name.
+    let out = home.run(&["--headless", "--play", "90s alt rock", "--output", "Write to a file"]);
+    assert!(out.status.success(), "headless failed: stderr={}", String::from_utf8_lossy(&out.stderr));
+    let line = String::from_utf8_lossy(&out.stdout);
+    assert!(line.contains("Write to a file"), "one line should name what plays and where: {line:?}");
+
+    // 2. Check status (plain, JSON, format).
+    let st = home.run(&["status", "--json"]);
+    assert!(st.status.success(), "status --json failed: {}", String::from_utf8_lossy(&st.stderr));
+    let json: serde_json::Value = serde_json::from_slice(&st.stdout).expect("valid status JSON");
+    assert_eq!(json["state"], "playing", "expected playing in {json}");
+
+    let fmt = home.run(&["status", "--format", "{state}:{artist} - {title}"]);
+    assert!(fmt.status.success());
+    let fmt_str = String::from_utf8_lossy(&fmt.stdout);
+    assert!(fmt_str.contains(':'), "{fmt_str:?}");
+
+    // 3. Start `status --watch` before sending volume change, verify it receives initial + changed line.
+    let mut watcher = home.spawn(&["status", "--format", "v={volume}", "--watch"]);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let stdout = watcher.stdout.take().unwrap();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap_or(0) > 0 {
+            let _ = tx.send(std::mem::take(&mut line));
+        }
+    });
+    let first_watch = rx.recv_timeout(Duration::from_secs(5)).expect("initial status --watch line");
+    assert!(first_watch.starts_with("v="), "{first_watch:?}");
+
+    // 4. Volume, seek, queue add, toggle, next, previous, swarm.
+    let vol = home.run(&["volume", "42"]);
+    assert!(vol.status.success(), "volume 42 failed: {}", String::from_utf8_lossy(&vol.stderr));
+    let mut saw_42 = false;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if let Ok(line) = rx.recv_timeout(Duration::from_millis(500)) {
+            if line.trim() == "v=42%" {
+                saw_42 = true;
+                break;
+            }
+        }
+    }
+    let _ = watcher.kill();
+    let _ = watcher.wait();
+    assert!(saw_42, "status --watch should see volume change to 42%");
+
+    assert!(home.run(&["seek", "+5"]).status.success());
+    assert!(home.run(&["next"]).status.success());
+    assert!(home.run(&["previous"]).status.success());
+    assert!(home.run(&["queue", "add", extra.to_str().unwrap()]).status.success());
+    let after_add: serde_json::Value = serde_json::from_slice(&home.run(&["status", "--json"]).stdout).unwrap();
+    assert!(after_add["queue_len"].as_u64().unwrap_or(0) >= 2, "{after_add}");
+
+    assert!(home.run(&["toggle"]).status.success());
+    let paused: serde_json::Value = serde_json::from_slice(&home.run(&["status", "--json"]).stdout).unwrap();
+    assert_eq!(paused["state"], "paused", "{paused}");
+
+    // 5. `chiltuipa swarm` on running player and `playlist new`.
+    let sw = home.run(&["swarm", "Velvet Static"]);
+    assert!(sw.status.success(), "swarm failed: {}", String::from_utf8_lossy(&sw.stderr));
+
+    let pl = home.run(&["playlist", "new", "Nineties List", "--rules", "year:1990..1999", "--play"]);
+    assert!(pl.status.success(), "playlist new --play failed: {}", String::from_utf8_lossy(&pl.stderr));
+    let pl_out = String::from_utf8_lossy(&pl.stdout);
+    assert!(pl_out.contains("Nineties List"), "{pl_out}");
+
+    // 6. Stop headless player.
+    let stop = home.run(&["headless", "--stop"]);
+    assert!(stop.status.success(), "headless --stop failed: {}", String::from_utf8_lossy(&stop.stderr));
+    assert!(!home.run(&["status"]).status.success(), "status after stop must fail");
+}

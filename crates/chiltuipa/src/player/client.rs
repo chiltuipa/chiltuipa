@@ -211,6 +211,8 @@ struct Outbox {
 struct Shared {
     inner: Mutex<Inner>,
     rev: AtomicU64,
+    rev_lock: Mutex<()>,
+    rev_wake: Condvar,
     out: Mutex<Outbox>,
     wake: Condvar,
     next_req: AtomicU64,
@@ -229,7 +231,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Shared {
     fn bump(&self) {
+        let _guard = lock(&self.rev_lock);
         self.rev.fetch_add(1, Ordering::Release);
+        self.rev_wake.notify_all();
     }
 
     /// The first loss counts; later ones change nothing.
@@ -338,6 +342,8 @@ impl RemotePlayer {
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner { model, anchor: Instant::now(), state: State::Connected, pending: HashSet::new(), answers: VecDeque::new() }),
             rev: AtomicU64::new(1),
+            rev_lock: Mutex::new(()),
+            rev_wake: Condvar::new(),
             out: Mutex::new(Outbox { frames: VecDeque::new(), closed: false }),
             wake: Condvar::new(),
             next_req: AtomicU64::new(1),
@@ -482,6 +488,65 @@ impl RemotePlayer {
     /// Whether the player has not yet answered the given command request id.
     pub fn req_pending(&self, req: u64) -> bool {
         lock(&self.shared.inner).pending.contains(&req)
+    }
+
+    /// Blocks without polling until `rev` differs from `seen`, the connection is lost, or `timeout` expires.
+    pub fn wait_change(&self, seen: u64, timeout: Option<Duration>) -> u64 {
+        let mut guard = lock(&self.shared.rev_lock);
+        let deadline = timeout.map(|d| Instant::now() + d);
+        loop {
+            let now_rev = self.shared.rev.load(Ordering::Acquire);
+            if now_rev != seen || matches!(lock(&self.shared.inner).state, State::Lost(_)) {
+                return now_rev;
+            }
+            match deadline {
+                Some(until) => {
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return now_rev;
+                    }
+                    let (g, to) = self.shared.rev_wake.wait_timeout(guard, left).unwrap_or_else(|e| e.into_inner());
+                    guard = g;
+                    if to.timed_out() {
+                        return self.shared.rev.load(Ordering::Acquire);
+                    }
+                }
+                None => {
+                    guard = self.shared.rev_wake.wait(guard).unwrap_or_else(|e| e.into_inner());
+                }
+            }
+        }
+    }
+
+    /// Sends commands and waits for the player to answer all of them, returning the first failure sentence if any.
+    pub fn send_and_wait(&self, cmds: Vec<Cmd>, timeout: Duration) -> Result<(), String> {
+        let count = cmds.len() as u64;
+        if count == 0 {
+            return Ok(());
+        }
+        let first = self.send_tracked(cmds).map_err(|e| e.text())?;
+        let deadline = Instant::now() + timeout;
+        let mut rev = self.rev();
+        loop {
+            let still_waiting = {
+                let inner = lock(&self.shared.inner);
+                if let State::Lost(why) = &inner.state {
+                    return Err(why.text());
+                }
+                (first..first + count).any(|id| inner.pending.contains(&id))
+            };
+            if !still_waiting {
+                if let Some(sentence) = self.sentences().into_iter().next() {
+                    return Err(sentence);
+                }
+                return Ok(());
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(chilpa_i18n::t("The player does not answer"));
+            }
+            rev = self.wait_change(rev, Some(left));
+        }
     }
 
     /// Asks the player to end (`save`: write the queue first). Nothing is promised: the caller waits
@@ -800,6 +865,12 @@ impl RemotePlayer {
         match self.0 {}
     }
     pub fn req_pending(&self, _: u64) -> bool {
+        match self.0 {}
+    }
+    pub fn wait_change(&self, _: u64, _: Option<Duration>) -> u64 {
+        match self.0 {}
+    }
+    pub fn send_and_wait(&self, _: Vec<Cmd>, _: Duration) -> Result<(), String> {
         match self.0 {}
     }
     pub fn shutdown(&self, _: bool) {

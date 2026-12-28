@@ -24,6 +24,8 @@ pub enum Command {
     /// The list narrowed to the names that hold these words (control characters left out).
     Find(String),
     New(String),
+    /// A smart playlist made from library query rules.
+    NewSmart { name: String, rules: String },
     /// The text the picker starts with.
     Add(String),
     Play,
@@ -41,6 +43,8 @@ pub enum CommandError {
     Unknown,
     /// A word that takes nothing was given something.
     NoArgument,
+    /// Smart playlist rules were asked for with `--rules` and left empty.
+    NoRules,
 }
 
 impl fmt::Display for CommandError {
@@ -50,6 +54,7 @@ impl fmt::Display for CommandError {
             CommandError::Name(why) => why.fmt(f),
             CommandError::Unknown => f.write_str("playlist: new NAME, add, play, queue, freeze, delete, or playlists to list them"),
             CommandError::NoArgument => f.write_str("That playlist word takes no argument"),
+            CommandError::NoRules => f.write_str("Write rules for the smart playlist"),
         }
     }
 }
@@ -67,6 +72,48 @@ pub fn words(text: &str) -> String {
     text.chars().filter(|c| !c.is_control() && !crate::name::is_invisible(*c)).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ").chars().take(crate::name::MAX_NAME).collect()
 }
 
+/// Splits `argument` into a playlist name and optional smart playlist rules:
+/// - `"NAME" RULES` or `'NAME' RULES` (or `"NAME" --rules RULES`)
+/// - `NAME --rules RULES`
+/// - `WORD RULES` where `RULES` begins with a library query filter token (contains `:` or starts with `(`, `-`, `"`).
+fn parse_new(argument: &str) -> Result<Command, CommandError> {
+    let argument = argument.trim();
+    if let Some(quote) = argument.chars().next().filter(|c| *c == '"' || *c == '\'') {
+        if let Some(end) = argument[quote.len_utf8()..].find(quote) {
+            let raw_name = &argument[quote.len_utf8()..quote.len_utf8() + end];
+            let after = argument[quote.len_utf8() + end + quote.len_utf8()..].trim();
+            if after.is_empty() {
+                return Ok(Command::New(clean(raw_name)?));
+            }
+            let rules = if let Some(r) = after.strip_prefix("--rules") {
+                let r = r.trim();
+                if r.is_empty() {
+                    return Err(CommandError::NoRules);
+                }
+                r
+            } else {
+                after
+            };
+            return Ok(Command::NewSmart { name: clean(raw_name)?, rules: rules.to_string() });
+        }
+    }
+    if let Some((before, after)) = argument.split_once("--rules") {
+        let rules = after.trim();
+        if rules.is_empty() {
+            return Err(CommandError::NoRules);
+        }
+        return Ok(Command::NewSmart { name: clean(before)?, rules: rules.to_string() });
+    }
+    if let Some((first, after)) = argument.split_once(char::is_whitespace) {
+        let rules = after.trim();
+        let first_rule = rules.split_whitespace().next().unwrap_or_default();
+        if first_rule.contains(':') || first_rule.starts_with(['(', '-', '"']) {
+            return Ok(Command::NewSmart { name: clean(first)?, rules: rules.to_string() });
+        }
+    }
+    Ok(Command::New(clean(argument)?))
+}
+
 /// What the typed line (without its colon) asks of the playlists. `Ok(None)`
 /// when the line is not about playlists.
 pub fn parse(typed: &str) -> Result<Option<Command>, CommandError> {
@@ -82,7 +129,7 @@ pub fn parse(typed: &str) -> Result<Option<Command>, CommandError> {
             let (verb, argument) = rest.split_once(char::is_whitespace).map_or((rest, ""), |(verb, argument)| (verb, argument.trim()));
             match verb {
                 "" | "list" if argument.is_empty() => Ok(Some(Command::List)),
-                "new" | "create" => Ok(Some(Command::New(clean(argument)?))),
+                "new" | "create" => Ok(Some(parse_new(argument)?)),
                 "add" => Ok(Some(Command::Add(argument.chars().filter(|c| !c.is_control()).collect()))),
                 "play" if argument.is_empty() => Ok(Some(Command::Play)),
                 "delete" | "remove" if argument.is_empty() => Ok(Some(Command::Delete)),
@@ -120,5 +167,19 @@ mod tests {
         assert_eq!(parse("playlists lo fi"), Ok(Some(Command::Find("lo fi".into()))));
         assert_eq!(parse("playlists  Lo\u{7}-Fi \u{1b}"), Ok(Some(Command::Find("Lo-Fi".into()))), "no control character gets in");
         assert_eq!(parse("playlists \u{7}"), Ok(Some(Command::List)));
+        assert_eq!(
+            parse("playlist new \"90s alt rock\" genre:\"alternative rock\" year:1990..1999"),
+            Ok(Some(Command::NewSmart { name: "90s alt rock".into(), rules: "genre:\"alternative rock\" year:1990..1999".into() }))
+        );
+        assert_eq!(
+            parse("playlist new Jazz --rules genre:jazz"),
+            Ok(Some(Command::NewSmart { name: "Jazz".into(), rules: "genre:jazz".into() }))
+        );
+        assert_eq!(
+            parse("playlist new Nineties year:1990..1999"),
+            Ok(Some(Command::NewSmart { name: "Nineties".into(), rules: "year:1990..1999".into() }))
+        );
+        assert_eq!(parse("playlist new \"Late night\""), Ok(Some(Command::New("Late night".into()))));
+        assert_eq!(parse("playlist new Jazz --rules "), Err(CommandError::NoRules));
     }
 }

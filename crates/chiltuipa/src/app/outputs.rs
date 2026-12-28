@@ -176,6 +176,37 @@ impl App {
 
     /// Implements `:output NAME`: switches immediately if known or offline, otherwise runs discovery briefly until resolved.
     pub(super) fn output_command(&mut self, raw: &str) -> Result<(), String> {
+        self.output_command_inner(raw, false)
+    }
+
+    /// Resolves `raw` for the shell, returning `Err` on ambiguity or when nothing matched offline/idle.
+    pub fn output_name_command(&mut self, raw: &str) -> Result<(), String> {
+        self.output_command_inner(raw, true)
+    }
+
+    pub fn output_pending(&self) -> bool {
+        self.output_lookup.is_some() || self.outputs_asked.is_some()
+    }
+
+    pub fn take_output_verdict(&mut self) -> Option<Result<String, String>> {
+        self.output_verdict.take()
+    }
+
+    pub fn chosen_output_label(&self) -> String {
+        let (groups, chosen, _, cast) = self.combined_outputs();
+        if !cast.name.is_empty() && cast.active {
+            return cast.name;
+        }
+        groups
+            .into_iter()
+            .flat_map(|g| g.outputs)
+            .find(|o| o.id == chosen)
+            .map(|o| o.label)
+            .unwrap_or_else(|| self.remote_sound().map(|s| s.output).unwrap_or_default())
+    }
+
+    fn output_command_inner(&mut self, raw: &str, fail_on_miss: bool) -> Result<(), String> {
+        self.output_verdict = None;
         let query = clean_query(raw);
         if query.is_empty() {
             return Err(chilpa_i18n::t("Use :output NAME"));
@@ -187,12 +218,23 @@ impl App {
                 let msg = self.begin_output_choice(item.id, item.label, cast.error);
                 self.notice = msg.clone();
                 if let Some(page) = &mut self.outputs {
-                    page.notice = msg;
+                    page.notice = msg.clone();
+                }
+                if self.outputs_asked.is_none() {
+                    self.output_verdict = Some(Err(msg));
+                    if fail_on_miss {
+                        return Err(self.notice.clone());
+                    }
                 }
                 return Ok(());
             }
             other @ NameMatch::Doubled { .. } => {
-                self.notice = name_error_sentence(&query, &other);
+                let msg = name_error_sentence(&query, &other);
+                self.notice = msg.clone();
+                self.output_verdict = Some(Err(msg.clone()));
+                if fail_on_miss {
+                    return Err(msg);
+                }
                 return Ok(());
             }
             other @ NameMatch::NotFound { .. } => {
@@ -201,11 +243,16 @@ impl App {
                     && !(self.is_remote() && self.remote_waiting() > 0);
                 if offline || already_idle {
                     let msg = name_error_sentence(&query, &other);
-                    self.notice = if offline {
+                    let msg = if offline {
                         format!("{msg} {}", chilpa_i18n::t("Offline mode is on, so network speakers were not searched."))
                     } else {
                         msg
                     };
+                    self.notice = msg.clone();
+                    self.output_verdict = Some(Err(msg.clone()));
+                    if fail_on_miss {
+                        return Err(msg);
+                    }
                     return Ok(());
                 }
             }
@@ -247,11 +294,15 @@ impl App {
                 let msg = self.begin_output_choice(item.id, item.label, cast.error);
                 self.notice = msg.clone();
                 if let Some(page) = &mut self.outputs {
-                    page.notice = msg;
+                    page.notice = msg.clone();
+                }
+                if self.outputs_asked.is_none() {
+                    self.output_verdict = Some(Err(msg));
                 }
             }
             other => {
                 let msg = name_error_sentence(&pending.query, &other);
+                self.output_verdict = Some(Err(msg.clone()));
                 self.notice = msg;
             }
         }
@@ -314,7 +365,7 @@ impl App {
         let resolved = {
             let Some(asked) = self.outputs_asked.as_mut() else { return };
             if failed_now > asked.stale_failed {
-                Some(Some(self.notice.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| chilpa_i18n::t("The player could not do that")))
+                Err(Some(self.notice.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| chilpa_i18n::t("The player could not do that")))
             } else {
                 if cast_answered {
                     asked.cast_req = None;
@@ -323,23 +374,26 @@ impl App {
                     asked.stale_cast.clear();
                 }
                 if !cast.error.is_empty() && cast.error != asked.stale_cast {
-                    Some(cast.error)
+                    Err(cast.error)
                 } else if !error.is_empty() && error != asked.stale_error {
-                    Some(error)
+                    Err(error)
                 } else if !waiting && chosen == asked.id {
-                    Some(chilpa_i18n::t_args("Now using \"{}\".", &[&asked.name]))
+                    Ok(asked.name.clone())
                 } else {
-                    None
+                    return;
                 }
             }
         };
-        if let Some(msg) = resolved {
-            self.outputs_asked = None;
-            if let Some(page) = &mut self.outputs {
-                page.notice = msg;
-            } else {
-                self.notice = msg;
-            }
+        let msg = match &resolved {
+            Ok(name) => chilpa_i18n::t_args("Now using \"{}\".", &[name]),
+            Err(why) => why.clone(),
+        };
+        self.outputs_asked = None;
+        self.output_verdict = Some(resolved);
+        if let Some(page) = &mut self.outputs {
+            page.notice = msg;
+        } else {
+            self.notice = msg;
         }
     }
 }

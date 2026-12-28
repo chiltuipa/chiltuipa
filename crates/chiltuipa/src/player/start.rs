@@ -379,7 +379,7 @@ pub fn paths() -> Result<SocketPaths, String> {
 }
 
 /// The program that is started as a player: this one; a development run (CHILPA_DEV=1) may name another in CHILTUIPA_PLAYER_EXE for a test.
-fn own_exe() -> Result<std::path::PathBuf, String> {
+pub fn own_exe() -> Result<std::path::PathBuf, String> {
     if std::env::var_os("CHILPA_DEV").is_some_and(|v| v == "1") {
         if let Some(exe) = std::env::var_os("CHILTUIPA_PLAYER_EXE") {
             return Ok(exe.into());

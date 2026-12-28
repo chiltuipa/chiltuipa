@@ -274,7 +274,15 @@ impl App {
                     let act = menu.entries[menu.cursor].0.clone();
                     return self.row_menu_do(item, &act);
                 }
-                let (act, _) = &menu.entries[menu.cursor];
+                let (act, label) = &menu.entries[menu.cursor];
+                if let Some(code) = act.strip_prefix("language:") {
+                    if let Some(why) = self.choose_language(code) {
+                        self.notice = why;
+                    } else {
+                        self.notice = label.clone();
+                    }
+                    return;
+                }
                 let Some(row) = &menu.row else { return };
                 let song = std::slice::from_ref(row);
                 // What the facade names the row by: its key in a queue, else its file.

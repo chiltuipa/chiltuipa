@@ -94,6 +94,16 @@ pub fn rest(words: &[String], hit: Option<&GenreHit>) -> String {
     words.iter().enumerate().filter(|(i, _)| hit.is_none_or(|h| *i < h.from || *i >= h.to)).map(|(_, w)| w.as_str()).collect::<Vec<_>>().join(" ")
 }
 
+/// Whether `typed` looks like a minor typo of `genre` (rather than an alias like "alt rock").
+pub fn is_genre_typo(typed: &str, genre: &str) -> bool {
+    let a: Vec<char> = key(typed).chars().collect();
+    let b: Vec<char> = key(genre).chars().collect();
+    if a.len() < 4 || b.len() < 4 || a == b {
+        return false;
+    }
+    a.len().abs_diff(b.len()) <= 2 && distance(&a, &b) <= 2 && typed.split_whitespace().count() == genre.split_whitespace().count()
+}
+
 fn distance(a: &[char], b: &[char]) -> usize {
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.iter().enumerate() {
@@ -182,10 +192,74 @@ pub fn has_words(text: &str, words: &[String]) -> bool {
     words.iter().map(|w| key(w)).filter(|k| !k.is_empty()).all(|k| have.iter().any(|h| h.starts_with(&k)))
 }
 
+/// A decade or year asked for in `--play` / `:play` ("90s", "1990s", "1994").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Period {
+    pub from: i64,
+    pub to: i64,
+    pub label: String,
+    pub is_decade: bool,
+}
+
+/// Parses one word as a decade ("90s", "90's", "1990s", "1990's", "00s", "20s") or a four-digit year ("1994").
+pub fn parse_period(word: &str) -> Option<Period> {
+    let w = word.trim().trim_start_matches('\'');
+    let lower = w.to_ascii_lowercase();
+    if let Some(stem) = lower.strip_suffix("'s").or_else(|| lower.strip_suffix('s')) {
+        if stem.len() == 2 && stem.bytes().all(|b| b.is_ascii_digit()) {
+            let two: i64 = stem.parse().ok()?;
+            if two % 10 == 0 {
+                let from = if two <= 20 { 2000 + two } else { 1900 + two };
+                return Some(Period { from, to: from + 9, label: format!("{from}s"), is_decade: true });
+            }
+        }
+        if stem.len() == 4 && stem.bytes().all(|b| b.is_ascii_digit()) {
+            let year: i64 = stem.parse().ok()?;
+            if (1900..=2090).contains(&year) && year % 10 == 0 {
+                return Some(Period { from: year, to: year + 9, label: format!("{year}s"), is_decade: true });
+            }
+        }
+        return None;
+    }
+    if lower.len() == 4 && lower.bytes().all(|b| b.is_ascii_digit()) {
+        let year: i64 = lower.parse().ok()?;
+        if (1900..=2099).contains(&year) {
+            return Some(Period { from: year, to: year, label: year.to_string(), is_decade: false });
+        }
+    }
+    None
+}
+
+/// Extracts the first decade or year token from `words`, returning it and the remaining words.
+pub fn extract_period(words: &[String]) -> Option<(Period, Vec<String>)> {
+    for (i, w) in words.iter().enumerate() {
+        if let Some(period) = parse_period(w) {
+            let mut rest = Vec::with_capacity(words.len() - 1);
+            rest.extend(words[..i].iter().cloned());
+            rest.extend(words[i + 1..].iter().cloned());
+            return Some((period, rest));
+        }
+    }
+    None
+}
+
+fn year_condition(from: i64, to: i64) -> String {
+    if from == to {
+        format!(r#"{{"kind":"condition","field":"year","op":"eq","value":{{"type":"int","value":{from}}}}}"#)
+    } else {
+        format!(r#"{{"kind":"condition","field":"year","op":"between","value":{{"type":"int_range","value":{{"from":{from},"to":{to}}}}}}}"#)
+    }
+}
+
 /// The rules of a theme. The genres (the library's names for the one named) and the rest of the words:
-/// the rest is in the genre, the album or the title, never tied to a date, so Christmas words find
-/// Christmas music in July.
+/// the rest is in the genre, the album or the title, never tied to a date unless a decade or year was
+/// asked for (`period`), so Christmas words find Christmas music in July.
 pub fn theme_rules(genres: &[String], rest: &str) -> String {
+    theme_rules_with_period(genres, rest, None)
+}
+
+/// [`theme_rules`], optionally constrained to a year or decade `(from, to)`.
+pub fn theme_rules_with_period(genres: &[String], rest: &str, period: Option<(i64, i64)>) -> String {
     let near: Vec<String> = if rest.is_empty() {
         Vec::new()
     } else {
@@ -195,11 +269,21 @@ pub fn theme_rules(genres: &[String], rest: &str) -> String {
         let names: Vec<String> = genres.iter().map(|g| text(g)).collect();
         format!(r#"{{"kind":"condition","field":"genre","op":"in","value":{{"type":"text_list","value":[{}]}}}}"#, names.join(","))
     });
-    match (genre, near.is_empty()) {
-        (Some(genre), true) => document("all", &[genre]),
-        (Some(genre), false) => document("all", &[genre, group("any", &near)]),
-        (None, _) => document("any", &near),
+    let year = period.map(|(from, to)| year_condition(from, to));
+    let mut all_rules: Vec<String> = Vec::new();
+    if let Some(g) = genre {
+        all_rules.push(g);
     }
+    if let Some(y) = year {
+        all_rules.push(y);
+    }
+    if !near.is_empty() {
+        if all_rules.is_empty() {
+            return document("any", &near);
+        }
+        all_rules.push(group("any", &near));
+    }
+    document("all", &all_rules)
 }
 
 #[cfg(test)]
@@ -297,5 +381,33 @@ mod tests {
         assert!(theme_rules(&[], "christmas").contains(r#""match_mode":"any""#));
         let quoted = exact_rules("artist", "Say \"hi\" \\ there\n");
         assert!(quoted.contains(r#"Say \"hi\" \\ there "#), "{quoted}");
+    }
+
+    #[test]
+    fn decades_and_years_are_parsed_and_kept_in_rules() {
+        for (input, from, to, is_decade, label) in [
+            ("90s", 1990, 1999, true, "1990s"),
+            ("90's", 1990, 1999, true, "1990s"),
+            ("'90s", 1990, 1999, true, "1990s"),
+            ("1990s", 1990, 1999, true, "1990s"),
+            ("00s", 2000, 2009, true, "2000s"),
+            ("10s", 2010, 2019, true, "2010s"),
+            ("20s", 2020, 2029, true, "2020s"),
+            ("60s", 1960, 1969, true, "1960s"),
+            ("1994", 1994, 1994, false, "1994"),
+        ] {
+            let got = parse_period(input).unwrap_or_else(|| panic!("{input}"));
+            assert_eq!((got.from, got.to, got.is_decade, got.label.as_str()), (from, to, is_decade, label), "{input}");
+        }
+        for bad in ["95s", "abc", "90", "12345", "1800s", "90ss"] {
+            assert!(parse_period(bad).is_none(), "{bad}");
+        }
+        let (p, rest) = extract_period(&split("90s alt rock")).unwrap();
+        assert_eq!((p.from, p.to), (1990, 1999));
+        assert_eq!(rest, ["alt", "rock"]);
+        let decade_rules = theme_rules_with_period(&all(&["Alternative Rock"]), "", Some((1990, 1999)));
+        assert!(decade_rules.contains(r#""field":"year","op":"between""#) && decade_rules.contains(r#""from":1990,"to":1999"#), "{decade_rules}");
+        let year_rules = theme_rules_with_period(&[], "", Some((1994, 1994)));
+        assert!(year_rules.contains(r#""field":"year","op":"eq""#) && year_rules.contains(r#""value":1994"#), "{year_rules}");
     }
 }
