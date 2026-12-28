@@ -27,7 +27,9 @@ Where today's code does not yet follow a rule, [conventions-deviations.md](conve
 
 **Errors.** A user-visible error is an enum whose `Display` calls `t()`, with a crate-level `Result<T>` alias, as in `chilpa-cast`.
 
-**Playback is shielded.** Sound cards, DACs, exclusive output and native DSD are Chilpa's work and Chilpa's to test: never listed as missing or untested in our texts. Nothing here changes a path listed in [`tools/lint/playback-shield-paths.txt`](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/tools/lint/playback-shield-paths.txt) (the core, audio, decode, DSD, SACD, CD and stream crates, the device backends and several vendored decoders). A change there needs two independent reviews and a listening test on a real DAC, and this project does not make it. Playback is reached only through `chilpa-api`.
+**No list of what is missing on the front.** The README, the install page, the release notes and the START texts say what the program does. What it does not do is in the open issues, the roadmap and [known limits](known-limits.md), for whoever looks.
+
+**Playback is shielded.** Sound cards, DACs, exclusive output and native DSD are Chilpa's work and Chilpa's to test. Nothing here changes a path listed in [`tools/lint/playback-shield-paths.txt`](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/tools/lint/playback-shield-paths.txt) (the core, audio, decode, DSD, SACD, CD and stream crates, the device backends and several vendored decoders). A change there needs two independent reviews and a listening test on a real DAC, and this project does not make it. Playback is reached only through `chilpa-api`.
 
 **Python.** Chilpa's lint, i18n and release scripts are Python. They are Chilpa's to run; this project runs them unmodified and writes no Python of its own (this project's rule).
 

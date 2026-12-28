@@ -68,10 +68,6 @@ After the install line, four ways begin when there is no music yet. Chilpa does 
 
 All keys, the mouse and the options are in the [guide](docs/guide.md#the-keys-all-of-them).
 
-## What is missing
-
-Genres and years as pages, other languages, Sonos and Roon, Linux on ARM, and the right click of the mouse are not there yet. The whole list is in [docs/known-limits.md](docs/known-limits.md).
-
 ## More
 
 [User guide](docs/guide.md) · [Install](docs/install.md) · [Roadmap](docs/roadmap.md) · [Building and testing](docs/building.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/chiltuipa/chiltuipa/issues)
