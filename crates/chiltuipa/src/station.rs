@@ -98,22 +98,103 @@ pub struct RadioState {
     failed: Option<String>,
     /// A relay's address was handed to the facade, so it may be in the queue.
     pub(crate) opened: bool,
+    /// Remember stations, and which one is on, in `chiltuipa/last-radio.json`.
+    persist: bool,
+    /// Restored station URL already handled so a cleared or replaced station is not re-restored.
+    restored_path: Option<String>,
+    /// The station that was on in the last run was looked for; that happens once.
+    left_seen: bool,
 }
 
 
 impl Default for RadioState {
     fn default() -> Self {
         let (tell, told) = channel();
-        RadioState { tell, told, active: None, resolving: false, resolve_gen: 0, resolve_cancel: None, relay: None, before: None, failed: None, opened: false }
+        RadioState {
+            tell,
+            told,
+            active: None,
+            resolving: false,
+            resolve_gen: 0,
+            resolve_cancel: None,
+            relay: None,
+            before: None,
+            failed: None,
+            opened: false,
+            persist: false,
+            restored_path: None,
+            left_seen: false,
+        }
     }
 }
 
 impl RadioState {
+    /// A [`RadioState`] that remembers stations, and which one is on, in `chiltuipa/last-radio.json`.
+    pub fn persisting() -> Self {
+        RadioState { persist: true, ..Default::default() }
+    }
+
+    /// True when the active station was restored from the kept queue and has not been joined live yet.
+    pub fn is_restored_stopped(&self) -> bool {
+        self.active.as_ref().is_some_and(|a| a.stopped && !a.was_playing && !a.resolved)
+    }
+
+    /// Whether [`RadioState::restore_if_needed`] may have something to do: a station's address is what Chilpa's kept
+    /// queue stands on, or nothing is, and the station of the last run was not looked for yet.
+    pub fn may_restore(&self, path: &str) -> bool {
+        self.active.is_none()
+            && if path.is_empty() { self.persist && !self.left_seen } else { radio::is_station_url(path) && self.restored_path.as_deref() != Some(path) }
+    }
+
+    /// Brings the station of the last run back as a stopped one, without connecting to it. `path` is what Chilpa's
+    /// queue stands on. Returns `true` if a station came back on this call.
+    pub fn restore_if_needed(&mut self, path: &str, playing: bool, paused: bool, saved: &Stations) -> bool {
+        if !path.is_empty() && !radio::is_station_url(path) {
+            self.restored_path = None;
+        }
+        if (playing && !paused) || !self.may_restore(path) {
+            return false;
+        }
+        let last = radio::load_last();
+        let url = if path.is_empty() {
+            self.left_seen = true;
+            let Some(url) = last.on.clone() else { return false };
+            url
+        } else {
+            path.to_string()
+        };
+        let station = radio::station_for(&url, saved, &last);
+        let mut reconnect = Reconnect::default();
+        reconnect.on_user_stop();
+        self.active = Some(ActiveRadio {
+            playing_url: station.url.clone(),
+            station,
+            stopped: true,
+            was_playing: false,
+            reconnect,
+            last_error: String::new(),
+            resolved: false,
+            private: false,
+            public: false,
+            previous_path: String::new(),
+            wire_url: String::new(),
+            connect_started: None,
+            hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(radio::HlsCursor::default())),
+        });
+        self.restored_path = Some(url);
+        true
+    }
+
     /// Makes `station` the source and starts to resolve it. `previous_path` is what plays now.
     pub fn play(&mut self, station: Station, previous_path: String) {
         let url = station.url.clone();
         let name = station.name.clone();
+        if self.persist {
+            let remembered = station.clone();
+            let _ = radio::update_last(|last| last.remember_station(&remembered));
+        }
         self.failed = None;
+        self.restored_path = None;
         match self.active.take() {
             // Another one was on its way: what plays is still what played before that.
             Some(old) if old.is_new() && !old.stopped => {}
@@ -167,8 +248,22 @@ impl RadioState {
 
     /// Something else is the source now.
     pub fn clear(&mut self) {
+        if let (true, Some(url)) = (self.persist, self.url()) {
+            let _ = radio::update_last(|last| {
+                if last.on.as_deref() == Some(url) {
+                    last.on = None;
+                }
+            });
+        }
+        self.leave();
+    }
+
+    /// The program ends: the relay goes, and the station is remembered as the one that was on.
+    pub fn leave(&mut self) {
         self.drop_resolve();
-        self.active = None;
+        if let Some(old) = self.active.take() {
+            self.restored_path = Some(old.station.url);
+        }
     }
 
     /// The station's own address while a built-in station is the source.
@@ -251,6 +346,13 @@ impl RadioState {
         let Some(active) = &mut self.active else { return Err(RadioError::BadUrl) };
         let relay = radio::PlayRelay::start_with_cursor(&active.station.url, url, active.private, active.hls_cursor.clone())?;
         let wire = relay.local_url().to_string();
+        if self.persist {
+            let remembered = active.station.clone();
+            let _ = radio::update_last(|last| {
+                last.remember_station(&remembered);
+                last.on = Some(remembered.url.clone());
+            });
+        }
         self.relay = Some(relay);
         self.before = None;
         self.opened = true;
@@ -383,7 +485,15 @@ impl RadioState {
         match result {
             Ok(resolved) => {
                 if active.station.name.is_empty() {
-                    active.station.name = resolved.name.clone();
+                    let origin_host = radio::station_host(&active.station.url);
+                    let final_host = radio::station_host(&resolved.url);
+                    if !resolved.name.is_empty() && resolved.name != origin_host && resolved.name != final_host {
+                        active.station.name = resolved.name.clone();
+                        if self.persist {
+                            let remembered = active.station.clone();
+                            let _ = radio::update_last(|last| last.remember_station(&remembered));
+                        }
+                    }
                 }
                 active.last_error.clear();
                 active.private = resolved.private;

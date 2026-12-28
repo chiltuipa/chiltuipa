@@ -236,7 +236,7 @@ impl App {
     /// Before the window ends: a station's relay ends with it, so its address goes out of the queue that is saved.
     pub fn leave_station(&mut self) {
         if !self.is_remote() && self.radio.opened {
-            self.radio.clear();
+            self.radio.leave();
             crate::player::engine::forget_relay(&mut self.api);
         }
     }

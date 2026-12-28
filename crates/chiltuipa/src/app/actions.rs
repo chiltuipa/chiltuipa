@@ -26,7 +26,7 @@ impl App {
             "search.next" => self.step_result(1),
             "search.previous" => self.step_result(-1),
             "playback.play" => {
-                if self.radio_active() && !self.now.playing {
+                if self.radio_active() && (!self.now.playing || self.now.paused) {
                     let _ = self.radio_toggle();
                 } else if self.now.paused {
                     self.hold_still(false);
@@ -51,6 +51,9 @@ impl App {
                 }
             }
             "playback.seek" => {
+                if self.radio_active() || self.now.live {
+                    return;
+                }
                 let from = if args["relative"] == true { self.place().0 } else { 0.0 };
                 self.seek((from + args["value"].as_f64().unwrap_or(0.0)).max(0.0));
             }
@@ -224,6 +227,9 @@ impl App {
     }
 
     fn nudge(&mut self, by: f64) {
+        if self.radio_active() || self.now.live {
+            return;
+        }
         let (at, end) = self.place();
         if end > 0.0 {
             self.seek((at + by).clamp(0.0, end));

@@ -213,7 +213,7 @@ impl FacadeEngine {
             cursor_text: None,
             volume: (u64::MAX, 100),
             last_poll: None,
-            station: Default::default(),
+            station: crate::station::RadioState::persisting(),
             station_said: String::new(),
             station_said_at: None,
             sleep: Default::default(),
@@ -625,7 +625,11 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
         let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
+        if (!playing || paused) && self.station.may_restore(&path) {
+            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
+        }
         let current = self.rows.iter().position(|r| r.index == index);
+        let restored = self.station.is_restored_stopped();
         let is_live = self.station.url().is_some()
             || ((playing || current.is_some()) && (now_live || path.starts_with("http://") || path.starts_with("https://")));
         let revision = self.api.volume_revision();
@@ -637,16 +641,20 @@ impl Engine for FacadeEngine {
             FacadeRepeat::All => Repeat::All,
             FacadeRepeat::One => Repeat::One,
         };
-        let mode = match (playing, paused) {
-            (true, false) => Mode::Playing,
-            (true, true) => Mode::Paused,
-            _ => Mode::Stopped,
+        let mode = if restored {
+            Mode::Stopped
+        } else {
+            match (playing, paused) {
+                (true, false) => Mode::Playing,
+                (true, true) => Mode::Paused,
+                _ => Mode::Stopped,
+            }
         };
         let gone = self.output_gone(mode, seconds);
         let live = if is_live {
             let station_name = self.station.name().unwrap_or_default();
-            // Until the station's stream is what plays, the title is still the one of what played before.
-            let title = if self.station.url().is_none() || self.station.on_stream(&path) { title.as_str() } else { "" };
+            // Until the station's stream is what plays (or while restored stopped), the title is not an announced song.
+            let title = if self.station.url().is_none() || (!restored && self.station.on_stream(&path)) { title.as_str() } else { "" };
             let (shown_title, shown_artist) = crate::radio::format_now_playing(&station_name, title, &path);
             Some(ObservedText { title: shown_title, artist: shown_artist, album: String::new(), duration_ms: 0 })
         } else {
@@ -656,7 +664,7 @@ impl Engine for FacadeEngine {
             queue: self.items.clone(),
             current,
             mode,
-            position_ms: (seconds.max(0.0) * 1000.0) as u64,
+            position_ms: if restored { 0 } else { (seconds.max(0.0) * 1000.0) as u64 },
             rate_milli: 1000,
             volume: self.volume.1,
             shuffle: self.api.shuffle(),
@@ -688,15 +696,20 @@ impl Engine for FacadeEngine {
     fn player(&mut self, cmd: PlayerCmd) -> Result<(), EngineError> {
         let _keep = crate::services::Keeping::new();
         let now = self.api.now_playing();
-        let (playing, paused, seconds, total) = (now.playing, now.paused, now.seconds, now.total_seconds);
+        let (playing, paused, seconds, total, path) = (now.playing, now.paused, now.seconds, now.total_seconds, now.path.clone());
+        if (!playing || paused) && self.station.may_restore(&path) {
+            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
+        }
+        let on_station_or_relay = self.station.url().is_some() || now.live || crate::radio::is_station_url(&path) || crate::radio::is_relay_address(&path);
         match cmd {
             // As the window does it (app/actions.rs): resume what is paused, else play the chosen queue.
-            PlayerCmd::Play if paused => self.api.set_paused(false),
-            PlayerCmd::Play if !playing && self.station.url().is_some() => {
-                if !self.station.busy(false) {
+            PlayerCmd::Play if self.station.url().is_some() && (!playing || paused || self.station.is_restored_stopped()) => {
+                if !self.station.busy(playing && !paused) {
                     self.station.start();
                 }
             }
+            PlayerCmd::Play if crate::radio::is_relay_address(&path) => {}
+            PlayerCmd::Play if paused => self.api.set_paused(false),
             PlayerCmd::Play if !playing => {
                 self.api.listen_command("play", "", "");
             }
@@ -704,14 +717,15 @@ impl Engine for FacadeEngine {
             PlayerCmd::Pause if playing && !paused => self.api.set_paused(true),
             PlayerCmd::Pause => {}
             PlayerCmd::Toggle if self.station.url().is_some() => {
-                if paused {
+                if paused && !self.station.is_restored_stopped() {
                     self.api.set_paused(false);
                 } else {
-                    let (order, said) = self.station.toggle(playing);
+                    let (order, said) = self.station.toggle(playing && !paused);
                     self.order(order);
                     self.say(said);
                 }
             }
+            PlayerCmd::Toggle if crate::radio::is_relay_address(&path) => {}
             PlayerCmd::Toggle => {
                 if now.live {
                     if playing && !paused {
@@ -742,6 +756,7 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Station { url, name } => self.play_station(&url, &name)?,
+            PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_station_or_relay => {}
             PlayerCmd::Seek { to_ms } => self.api.seek(to_ms as f64 / 1000.0),
             PlayerCmd::SeekBy { by_ms } => {
                 let to = (seconds + by_ms as f64 / 1000.0).max(0.0);
@@ -859,7 +874,10 @@ impl Engine for FacadeEngine {
             self.dirty = true;
         }
         let now = self.api.now_playing();
-        let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
+        let (playing, paused, seconds, error, path) = (now.playing, now.paused, now.seconds, now.error.clone(), now.path.clone());
+        if (!playing || paused) && self.station.may_restore(&path) {
+            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
+        }
         let had = self.station.url().is_some();
         let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
         self.order(turn.order);
@@ -876,7 +894,7 @@ impl Drop for FacadeEngine {
     /// The relay ends with the player: its address goes out of the queue before the facade saves that.
     fn drop(&mut self) {
         if self.station.opened {
-            self.station.clear();
+            self.station.leave();
             forget_relay(&mut self.api);
         }
     }
