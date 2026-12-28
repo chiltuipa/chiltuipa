@@ -50,6 +50,8 @@ fn spawn_stream(icy_name: &str) -> (String, Arc<AtomicUsize>, Arc<AtomicBool>) {
                 thread::sleep(Duration::from_millis(10));
                 continue;
             };
+            // On macOS and Windows a connection takes over that the listener does not wait.
+            stream.set_nonblocking(false).unwrap();
             h.fetch_add(1, Ordering::SeqCst);
             let mut buf = [0u8; 2048];
             let _ = stream.read(&mut buf);

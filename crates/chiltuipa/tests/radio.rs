@@ -560,6 +560,8 @@ fn spawn_http_loop(reply: Vec<u8>) -> (String, thread::JoinHandle<()>) {
         while std::time::Instant::now() < until {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    // On macOS and Windows a connection takes over that the listener does not wait.
+                    stream.set_nonblocking(false).unwrap();
                     let mut buf = [0u8; 2048];
                     let _ = stream.read(&mut buf);
                     let _ = stream.write_all(&reply);
@@ -1163,6 +1165,8 @@ fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
                 thread::sleep(std::time::Duration::from_millis(10));
                 continue;
             };
+            // On macOS and Windows a connection takes over that the listener does not wait.
+            s.set_nonblocking(false).unwrap();
             let mut req = [0u8; 1024];
             let n = s.read(&mut req).unwrap_or(0);
             let path = String::from_utf8_lossy(&req[..n])

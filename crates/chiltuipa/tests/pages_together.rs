@@ -89,6 +89,7 @@ fn window() -> App {
 #[test]
 fn a_page_opened_from_any_other_or_from_the_cover_is_the_only_one_seen_and_escape_goes_back() {
     let _turn = turn();
+    common::no_catalog_is_fetched();
     install();
     for from in ["the cover", "Settings", "Outputs", "Plugins", "Library folders", "Lyrics"] {
         for page in PAGES.into_iter().filter(|page| *page != from) {

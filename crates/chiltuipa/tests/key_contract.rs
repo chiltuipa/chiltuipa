@@ -11,7 +11,7 @@ use chiltuipa::app::radio::RadioMode;
 use chiltuipa::app::{key_rows, App, FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
 use chiltuipa::keys::to_qt;
 use chiltuipa::radio::Station;
-use common::{app, settle, turn};
+use common::{app, no_catalog_is_fetched, settle, turn};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
@@ -232,6 +232,7 @@ fn all_contract_actions_are_listed_and_match_chilpa_scope_both() {
 /// machine, and apart they run side by side.
 fn every_contract_action_times_every_keymap(page: FullPage) {
     let _turn = turn();
+    no_catalog_is_fetched();
     for keymap in ["vi", "default", "letters"] {
         set_keymap(keymap, "{}");
         for &action in CONTRACT_ACTIONS {
