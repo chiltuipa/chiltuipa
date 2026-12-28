@@ -224,7 +224,18 @@ impl App {
         changed |= self.open_tick();
         // The timer first: a station it stopped is not a broken one.
         changed |= self.timers_tick();
+        let was_casting = own && self.casting_active();
         changed |= self.radio_tick(last);
+        if own && self.casting_active() != was_casting {
+            if self.casting_active() {
+                let cast = self.cast_status();
+                self.device = chilpa_chiltuipa_outputs::cast_route(&cast);
+            } else {
+                self.device = self.api.output_route();
+            }
+            self.outputs_refresh();
+            changed = true;
+        }
         changed |= self.artist_pictures_tick();
         changed |= self.play_tick();
         changed |= self.info_tick();

@@ -498,10 +498,17 @@ impl PretendBluos {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
                         stream.set_nonblocking(false).unwrap();
+                        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
                         let mut reader = BufReader::new(stream.try_clone().unwrap());
                         let mut req = String::new();
                         if reader.read_line(&mut req).unwrap_or(0) == 0 {
                             continue;
+                        }
+                        loop {
+                            let mut hdr = String::new();
+                            if reader.read_line(&mut hdr).unwrap_or(0) == 0 || hdr == "\r\n" || hdr == "\n" {
+                                break;
+                            }
                         }
                         let (path, query) = req
                             .split_whitespace()
