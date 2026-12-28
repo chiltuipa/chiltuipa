@@ -140,24 +140,47 @@ fn read(path: &str, longest: u32) -> Option<RgbImage> {
     Some(image::ImageReader::open(small).ok()?.with_guessed_format().ok()?.decode().ok()?.into_rgb8())
 }
 
+struct Ask {
+    wish: Wish,
+    preview: Option<(Shapes, Depth)>,
+    preview_only: bool,
+}
+
 pub fn make(kind: &Kind, wish: &Wish) -> Option<Picture> {
+    make_with_preview(kind, wish, None).0
+}
+
+fn make_with_preview(kind: &Kind, wish: &Wish, preview: Option<(Shapes, Depth)>) -> (Option<Picture>, Option<CellPicture>) {
+    let (cell_w, cell_h) = kind.cell();
+    let (cell_w, cell_h) = (u32::from(cell_w.max(1)), u32::from(cell_h.max(1)));
+    let room = (u32::from(wish.columns) * cell_w, u32::from(wish.rows) * cell_h);
+    if room.0 == 0 || room.1 == 0 {
+        return (None, None);
+    }
+    match kind {
+        Kind::Off => (None, None),
+        Kind::Pictures(picker) => {
+            let Some(art) = read(&wish.path, room.0.max(room.1)) else { return (None, None) };
+            let picture = pixels(picker, &art, room, (cell_w, cell_h)).map(|p| Picture::Protocol(Box::new(p)));
+            let cells = preview.map(|(shapes, depth)| in_cells(&art, room, (cell_w, cell_h), shapes, depth));
+            (picture, cells)
+        }
+        Kind::Cells { shapes, depth, .. } => {
+            let Some(art) = read(&wish.path, 512) else { return (None, None) };
+            (Some(Picture::Cells(in_cells(&art, room, (cell_w, cell_h), *shapes, *depth))), None)
+        }
+    }
+}
+
+fn make_preview_only(kind: &Kind, wish: &Wish, shapes: Shapes, depth: Depth) -> Option<CellPicture> {
     let (cell_w, cell_h) = kind.cell();
     let (cell_w, cell_h) = (u32::from(cell_w.max(1)), u32::from(cell_h.max(1)));
     let room = (u32::from(wish.columns) * cell_w, u32::from(wish.rows) * cell_h);
     if room.0 == 0 || room.1 == 0 {
         return None;
     }
-    match kind {
-        Kind::Off => None,
-        Kind::Pictures(picker) => {
-            let art = read(&wish.path, room.0.max(room.1))?;
-            pixels(picker, &art, room, (cell_w, cell_h)).map(|p| Picture::Protocol(Box::new(p)))
-        }
-        Kind::Cells { shapes, depth, .. } => {
-            let art = read(&wish.path, 512)?;
-            Some(Picture::Cells(in_cells(&art, room, (cell_w, cell_h), *shapes, *depth)))
-        }
-    }
+    let art = read(&wish.path, room.0.max(room.1))?;
+    Some(in_cells(&art, room, (cell_w, cell_h), shapes, depth))
 }
 
 /// The picture at the terminal's own pixels, on a canvas of whole cells: the
@@ -190,7 +213,7 @@ fn in_cells(art: &RgbImage, room: (u32, u32), cell: (u32, u32), shapes: Shapes, 
 }
 
 enum Made {
-    Done(Option<Picture>),
+    Done { picture: Option<Picture>, preview: Option<CellPicture>, preview_only: bool },
     /// Scrolled past before its turn came.
     Passed,
 }
@@ -198,7 +221,7 @@ enum Made {
 /// The thread that makes covers and what it made.
 pub struct Gallery {
     kind: Kind,
-    ask: Sender<Wish>,
+    ask: Sender<Ask>,
     made: Receiver<(Wish, Made)>,
     ready: HashMap<Wish, Option<Picture>>,
     order: VecDeque<Wish>,
@@ -206,13 +229,17 @@ pub struct Gallery {
     held: usize,
     /// What was asked for in the last frame and is not made yet.
     waiting: Vec<Wish>,
+    /// Temporary low-resolution cells kept only during the start animation on pixel terminals.
+    preview_mode: Option<(Shapes, Depth)>,
+    previews: HashMap<Wish, CellPicture>,
+    preview_waiting: Vec<Wish>,
     /// Counts the times every cover was sent anew; what else is sent once to the terminal follows it.
     pub generation: u64,
 }
 
 impl Gallery {
     pub fn new(kind: Kind) -> Gallery {
-        let (ask, asked) = channel::<Wish>();
+        let (ask, asked) = channel::<Ask>();
         let (made, taken) = channel();
         let with = kind.clone();
         std::thread::Builder::new()
@@ -222,25 +249,105 @@ impl Gallery {
                 while let Ok(first) = asked.recv() {
                     // Scrolling asks for more covers than it stops at. Only
                     // those of the last frame are still on screen: all of them, up to a cap.
-                    let mut wishes: VecDeque<Wish> = std::iter::once(first).chain(asked.try_iter()).collect();
-                    while wishes.len() > ASKED {
-                        if let Some(old) = wishes.pop_front() {
-                            if made.send((old, Made::Passed)).is_err() { return; }
+                    let mut requests: VecDeque<Ask> = std::iter::once(first).chain(asked.try_iter()).collect();
+                    while requests.len() > ASKED {
+                        if let Some(old) = requests.pop_front() {
+                            if made.send((old.wish, Made::Passed)).is_err() { return; }
                         }
                     }
-                    for wish in wishes {
-                        let picture = Made::Done(make(&with, &wish));
+                    for req in requests {
+                        let answer = if req.preview_only {
+                            let preview = req.preview.and_then(|(s, d)| make_preview_only(&with, &req.wish, s, d));
+                            Made::Done { picture: None, preview, preview_only: true }
+                        } else {
+                            let (picture, preview) = make_with_preview(&with, &req.wish, req.preview);
+                            Made::Done { picture, preview, preview_only: false }
+                        };
                         // An unreadable cover is an answer too.
-                        if made.send((wish, picture)).is_err() { return; }
+                        if made.send((req.wish, answer)).is_err() { return; }
                     }
                 }
             })
             .expect("the art thread starts");
-        Gallery { kind, ask, made: taken, ready: HashMap::new(), order: VecDeque::new(), held: 0, waiting: Vec::new(), generation: 0 }
+        Gallery {
+            kind,
+            ask,
+            made: taken,
+            ready: HashMap::new(),
+            order: VecDeque::new(),
+            held: 0,
+            waiting: Vec::new(),
+            preview_mode: None,
+            previews: HashMap::new(),
+            preview_waiting: Vec::new(),
+            generation: 0,
+        }
     }
 
     pub fn kind(&self) -> &Kind {
         &self.kind
+    }
+
+    /// Enables or drops temporary start-animation previews (frees memory immediately when cleared).
+    pub fn set_preview(&mut self, spec: Option<(Shapes, Depth)>) {
+        self.preview_mode = spec;
+        if spec.is_none() {
+            self.previews = HashMap::new();
+            self.preview_waiting = Vec::new();
+        }
+    }
+
+    /// True if `path` at `columns x rows` was already decoded and found broken or missing.
+    pub fn missing(&self, path: &str, columns: u16, rows: u16) -> bool {
+        let wish = Wish { path: path.to_string(), columns, rows };
+        matches!(self.ready.get(&wish), Some(None))
+    }
+
+    /// Reads an already-ready start-animation preview without mutating `self` or cloning the picture.
+    pub fn peek_preview(&self, path: &str, columns: u16, rows: u16) -> Option<&CellPicture> {
+        if path.is_empty() || columns == 0 || rows == 0 || matches!(self.kind, Kind::Off) {
+            return None;
+        }
+        let wish = Wish { path: path.to_string(), columns, rows };
+        if matches!(self.kind, Kind::Cells { .. }) {
+            return match self.ready.get(&wish)?.as_ref()? {
+                Picture::Cells(cells) => Some(cells),
+                Picture::Protocol(_) => None,
+            };
+        }
+        self.previews.get(&wish)
+    }
+
+    /// Low-resolution cells for the start animation: from `ready` when in cell mode, or from the temporary preview map.
+    pub fn get_preview(&mut self, path: &str, columns: u16, rows: u16) -> Option<&CellPicture> {
+        if path.is_empty() || columns == 0 || rows == 0 || matches!(self.kind, Kind::Off) {
+            return None;
+        }
+        let wish = Wish { path: path.to_string(), columns, rows };
+        if matches!(self.kind, Kind::Cells { .. }) {
+            let _ = self.get(path, columns, rows);
+            return match self.ready.get(&wish)?.as_ref()? {
+                Picture::Cells(cells) => Some(cells),
+                Picture::Protocol(_) => None,
+            };
+        }
+        if self.previews.contains_key(&wish) {
+            return self.previews.get(&wish);
+        }
+        if !self.ready.contains_key(&wish) {
+            if !self.waiting.contains(&wish) && self.ask.send(Ask { wish: wish.clone(), preview: self.preview_mode, preview_only: false }).is_ok() {
+                self.waiting.push(wish);
+            }
+            return None;
+        }
+        if let (Some(spec), Some(Some(_))) = (self.preview_mode, self.ready.get(&wish)) {
+            if !self.preview_waiting.contains(&wish) && !self.waiting.contains(&wish)
+                && self.ask.send(Ask { wish: wish.clone(), preview: Some(spec), preview_only: true }).is_ok()
+            {
+                self.preview_waiting.push(wish);
+            }
+        }
+        None
     }
 
     /// The cover at `path` for that many cells: ready, or asked for.
@@ -250,7 +357,7 @@ impl Gallery {
         }
         let wish = Wish { path: path.to_string(), columns, rows };
         if !self.ready.contains_key(&wish) {
-            if !self.waiting.contains(&wish) && self.ask.send(wish.clone()).is_ok() {
+            if !self.waiting.contains(&wish) && self.ask.send(Ask { wish: wish.clone(), preview: self.preview_mode, preview_only: false }).is_ok() {
                 self.waiting.push(wish);
             }
             return None;
@@ -263,18 +370,24 @@ impl Gallery {
     /// Takes what was made since; true if there is something new to draw.
     pub fn collect(&mut self) -> bool {
         let mut new = false;
-        for (wish, picture) in self.made.try_iter() {
+        for (wish, made) in self.made.try_iter() {
             self.waiting.retain(|w| *w != wish);
+            self.preview_waiting.retain(|w| *w != wish);
             // One passed over is asked for again if it is still wanted.
             new = true;
-            if let Made::Done(picture) = picture {
-                // A cover made twice (asked again after a renewal) is in the order once.
-                self.order.retain(|w| *w != wish);
-                self.order.push_back(wish.clone());
-                self.held += weight(&wish, self.kind.cell());
-                // A cover made twice (asked again after a renewal) is held once.
-                if let Some(_before) = self.ready.insert(wish.clone(), picture) {
-                    self.held = self.held.saturating_sub(weight(&wish, self.kind.cell()));
+            if let Made::Done { picture, preview, preview_only } = made {
+                if !preview_only {
+                    // A cover made twice (asked again after a renewal) is in the order once.
+                    self.order.retain(|w| *w != wish);
+                    self.order.push_back(wish.clone());
+                    self.held += weight(&wish, self.kind.cell());
+                    // A cover made twice (asked again after a renewal) is held once.
+                    if let Some(_before) = self.ready.insert(wish.clone(), picture) {
+                        self.held = self.held.saturating_sub(weight(&wish, self.kind.cell()));
+                    }
+                }
+                if let (true, Some(cell_pic)) = (self.preview_mode.is_some(), preview) {
+                    self.previews.insert(wish, cell_pic);
                 }
             }
         }
@@ -299,14 +412,16 @@ impl Gallery {
     }
 
     pub fn waiting(&self) -> bool {
-        !self.waiting.is_empty()
+        !self.waiting.is_empty() || !self.preview_waiting.is_empty()
     }
 
     /// Every cover again: another cell size, or a cover the listener chose.
     pub fn renew(&mut self, kind: Kind) {
         let generation = self.generation + 1;
+        let preview_mode = self.preview_mode;
         *self = Gallery::new(kind);
         self.generation = generation;
+        self.preview_mode = preview_mode;
     }
 }
 

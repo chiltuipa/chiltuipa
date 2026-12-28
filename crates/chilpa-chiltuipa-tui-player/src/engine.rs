@@ -156,4 +156,9 @@ pub trait Engine: 'static {
     fn similar_artists(&mut self, _artist: &str) -> Result<(Vec<String>, bool), EngineError> {
         Err(EngineError::Unsupported)
     }
+    /// Whether the engine is busy with work that has not reached `Playing` yet (such as a radio
+    /// station resolving or reconnecting), so the host must not end on `EndIfIdle` or the quiet timer.
+    fn busy(&mut self) -> bool {
+        false
+    }
 }

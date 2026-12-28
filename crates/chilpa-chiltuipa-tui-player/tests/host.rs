@@ -443,6 +443,7 @@ fn the_engine_is_made_on_the_loop_thread_and_need_not_be_send() {
         fn intern(&mut self, p: &str) -> Option<u64> { self.1.intern(p) }
         fn text(&mut self, t: u64) -> Option<chilpa_chiltuipa_remote::observe::ObservedText> { self.1.text(t) }
         fn tick(&mut self) { self.1.tick() }
+        fn busy(&mut self) -> bool { self.1.busy() }
     }
     let fake = FakeEngine::new(3, Mode::Paused);
     let inner = fake.clone();
@@ -762,9 +763,21 @@ fn window_disconnecting_during_server_setup_cancels_setup() {
     let rig = Rig::start(FakeEngine::new(1, Mode::Stopped), |_| {});
     let handle = rig.handle();
     let mut owner = rig.window();
-    let bystander = rig.window();
+    let mut bystander = rig.window();
 
     assert!(ok(owner.call(Cmd::ServerSetup { action: ServerSetupCmd::Begin { provider: "subsonic".into() } })));
+    assert_eq!(handle.model().server_setup.step, "address");
+
+    // Another window cannot hijack or cancel the owner's active setup.
+    assert_eq!(
+        bystander.call(Cmd::ServerSetup { action: ServerSetupCmd::Address { address: "https://other.example".into() } }),
+        CmdResult::Err { code: Code::Busy, args: vec![] }
+    );
+    assert_eq!(
+        bystander.call(Cmd::ServerSetup { action: ServerSetupCmd::Cancel }),
+        CmdResult::Err { code: Code::Busy, args: vec![] }
+    );
+    assert_eq!(rig.engine.with(|f| f.setup_cancels), 0);
     assert_eq!(handle.model().server_setup.step, "address");
 
     // Another window going away must not cancel the owner's setup.
@@ -781,4 +794,85 @@ fn window_disconnecting_during_server_setup_cancels_setup() {
     }
     assert_eq!(rig.engine.with(|f| f.setup_cancels), 1);
     assert_eq!(handle.model().server_setup.step, "idle");
+}
+
+#[test]
+fn end_if_idle_closes_only_when_paused_or_stopped_and_alone() {
+    // Playing: stays alive and answers Busy.
+    let rig = Rig::start(FakeEngine::new(2, Mode::Playing), |_| {});
+    let mut w = rig.window();
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Err { code: Code::Busy, args: vec![] });
+    assert!(!rig.host.as_ref().unwrap().has_ended());
+
+    // Paused with another window open: stays alive and answers Busy.
+    w.call(Cmd::Pause);
+    let w2 = rig.window();
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Err { code: Code::Busy, args: vec![] });
+    assert!(!rig.host.as_ref().unwrap().has_ended());
+
+    // A CLI client alone does not count as another window; once w2 leaves, w's EndIfIdle ends the host.
+    drop(w2);
+    let mut cli = rig.raw();
+    write_frame(&mut cli, &Message::Hello { protocol: CURRENT, build: "test".into(), client: ClientKind::Cli }).unwrap();
+    assert!(matches!(recv(&mut cli, Duration::from_secs(5)), Some(Message::Welcome { .. })));
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Ok);
+    let end = rig.host.unwrap().wait();
+    assert_eq!(end.reason, EndReason::Requested);
+}
+
+#[test]
+fn a_cli_client_does_not_hold_back_the_quiet_timer() {
+    let rig = Rig::start(FakeEngine::new(2, Mode::Paused), |c| c.quiet = Duration::from_millis(250));
+    let mut cli = rig.raw();
+    write_frame(&mut cli, &Message::Hello { protocol: CURRENT, build: "test".into(), client: ClientKind::Cli }).unwrap();
+    assert!(matches!(recv(&mut cli, Duration::from_secs(5)), Some(Message::Welcome { .. })));
+    let end = rig.host.unwrap().wait();
+    assert_eq!(end.reason, EndReason::Quiet);
+}
+
+#[test]
+fn end_if_idle_and_quiet_wait_when_engine_is_busy_even_while_stopped() {
+    let engine = FakeEngine::new(0, Mode::Stopped);
+    engine.with(|f| f.busy = true);
+    let rig = Rig::start(engine.clone(), |c| c.quiet = Duration::from_millis(250));
+    let mut w = rig.window();
+    // Stopped, alone, but the engine has a station on its way: EndIfIdle answers Busy and keeps the host alive.
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Err { code: Code::Busy, args: vec![] });
+    assert!(!rig.host.as_ref().unwrap().has_ended());
+
+    // Even with no window open, the quiet timer waits while the engine is busy.
+    drop(w);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!rig.host.as_ref().unwrap().has_ended(), "quiet timer ended while engine was busy");
+
+    // Once the engine is no longer busy, EndIfIdle ends the host (and quiet timer would too).
+    engine.with(|f| f.busy = false);
+    let mut w = rig.window();
+    assert_eq!(w.call(Cmd::EndIfIdle), CmdResult::Ok);
+    assert_eq!(rig.host.unwrap().wait().reason, EndReason::Requested);
+}
+
+#[test]
+fn end_if_idle_is_rate_limited() {
+    let rig = Rig::start(FakeEngine::new(2, Mode::Stopped), |_| {});
+    let mut s = rig.raw();
+    write_frame(&mut s, &hello(CURRENT)).unwrap();
+    assert!(matches!(recv(&mut s, Duration::from_secs(5)), Some(Message::Welcome { .. })));
+    // Burn the per-client burst (200 commands) with a harmless command, then send EndIfIdle.
+    for req in 0..200 {
+        write_frame(&mut s, &Message::Command { req, cmd: Cmd::Stop }).unwrap();
+    }
+    for _ in 0..200 {
+        assert!(matches!(recv(&mut s, Duration::from_secs(5)), Some(Message::Done { .. })));
+    }
+    write_frame(&mut s, &Message::Command { req: 200, cmd: Cmd::EndIfIdle }).unwrap();
+    match recv(&mut s, Duration::from_secs(5)).expect("an answer") {
+        Message::Done { req: 200, result } => {
+            assert_eq!(result, CmdResult::Err { code: Code::RateLimited, args: vec![] });
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(!rig.host.as_ref().unwrap().has_ended(), "rate-limited EndIfIdle must not end the host");
+    rig.handle().shutdown(false);
+    assert_eq!(rig.host.unwrap().wait().reason, EndReason::Requested);
 }

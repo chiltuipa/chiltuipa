@@ -300,10 +300,217 @@ fn open_pty() -> (OwnedFd, OwnedFd) {
     }
 }
 
+struct Screen {
+    cells: Vec<Vec<Option<char>>>,
+    row: usize,
+    col: usize,
+    pending: Vec<u8>,
+    history: Vec<String>,
+    last_frame: String,
+}
+
+impl Screen {
+    const ROWS: usize = 30;
+    const COLS: usize = 100;
+
+    fn new() -> Self {
+        Self {
+            cells: vec![vec![Some(' '); Self::COLS]; Self::ROWS],
+            row: 0,
+            col: 0,
+            pending: Vec::new(),
+            history: Vec::new(),
+            last_frame: String::new(),
+        }
+    }
+
+    fn text(&self) -> String {
+        let mut out = String::with_capacity(Self::ROWS * (Self::COLS + 1));
+        for row in &self.cells {
+            for cell in row.iter().flatten() {
+                out.push(*cell);
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    fn snapshot(&mut self) {
+        let frame = self.text();
+        if frame != self.last_frame {
+            self.last_frame = frame.clone();
+            self.history.push(frame);
+        }
+    }
+
+    fn clear_history(&mut self) {
+        self.history.clear();
+        self.last_frame = self.text();
+    }
+
+    fn scroll_up(&mut self) {
+        self.cells.remove(0);
+        self.cells.push(vec![Some(' '); Self::COLS]);
+    }
+
+    fn feed(&mut self, bytes: &[u8]) {
+        let mut buf = std::mem::take(&mut self.pending);
+        buf.extend_from_slice(bytes);
+        let mut i = 0;
+        let len = buf.len();
+        while i < len {
+            let b = buf[i];
+            if b == 0x1b {
+                if i + 1 >= len {
+                    break;
+                }
+                match buf[i + 1] {
+                    b'[' => {
+                        let Some(end_rel) = buf[i + 2..].iter().position(|c| (0x40..=0x7e).contains(c)) else {
+                            break;
+                        };
+                        let final_idx = i + 2 + end_rel;
+                        let final_byte = buf[final_idx];
+                        let params = std::str::from_utf8(&buf[i + 2..final_idx]).unwrap_or("");
+                        self.apply_csi(params, final_byte);
+                        i = final_idx + 1;
+                    }
+                    b']' | b'_' | b'P' => {
+                        let is_osc = buf[i + 1] == b']';
+                        let mut j = i + 2;
+                        let mut end = None;
+                        while j < len {
+                            if is_osc && buf[j] == 0x07 {
+                                end = Some(j + 1);
+                                break;
+                            }
+                            if buf[j] == 0x1b && j + 1 < len && buf[j + 1] == b'\\' {
+                                end = Some(j + 2);
+                                break;
+                            }
+                            j += 1;
+                        }
+                        let Some(next_i) = end else { break };
+                        i = next_i;
+                    }
+                    b'(' | b')' | b'*' | b'+' => {
+                        if i + 2 >= len {
+                            break;
+                        }
+                        i += 3;
+                    }
+                    _ => i += 2,
+                }
+            } else if b == b'\r' {
+                self.col = 0;
+                i += 1;
+            } else if b == b'\n' {
+                if self.row + 1 < Self::ROWS {
+                    self.row += 1;
+                } else {
+                    self.scroll_up();
+                }
+                i += 1;
+            } else if b == 0x08 {
+                self.col = self.col.saturating_sub(1);
+                i += 1;
+            } else if b < 0x20 {
+                i += 1;
+            } else {
+                match std::str::from_utf8(&buf[i..]) {
+                    Ok(s) => {
+                        let ch = s.chars().next().unwrap();
+                        self.put_char(ch);
+                        i += ch.len_utf8();
+                    }
+                    Err(e) if e.valid_up_to() > 0 => {
+                        let s = std::str::from_utf8(&buf[i..i + e.valid_up_to()]).unwrap();
+                        for ch in s.chars() {
+                            self.put_char(ch);
+                        }
+                        i += e.valid_up_to();
+                    }
+                    Err(e) if e.error_len().is_none() => break,
+                    Err(e) => i += e.error_len().unwrap_or(1),
+                }
+            }
+        }
+        self.pending = buf.split_off(i);
+        self.snapshot();
+    }
+
+    fn put_char(&mut self, ch: char) {
+        let w = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(1);
+        if w == 0 || self.col >= Self::COLS {
+            return;
+        }
+        // Clear any leftover continuation cell if overwriting the second half of a wide char.
+        if self.cells[self.row][self.col].is_none() && self.col > 0 {
+            self.cells[self.row][self.col - 1] = Some(' ');
+        }
+        self.cells[self.row][self.col] = Some(ch);
+        if w == 2 && self.col + 1 < Self::COLS {
+            self.cells[self.row][self.col + 1] = None;
+        }
+        self.col = (self.col + w).min(Self::COLS);
+    }
+
+    fn apply_csi(&mut self, params: &str, final_byte: u8) {
+        if params.starts_with('?') {
+            if params == "?2026" && final_byte == b'l' {
+                self.snapshot();
+            }
+            return;
+        }
+        let nums: Vec<usize> = params.split(';').map(|p| p.parse::<usize>().unwrap_or(0)).collect();
+        let n0 = nums.first().copied().unwrap_or(0);
+        let n1 = nums.get(1).copied().unwrap_or(0);
+        match final_byte {
+            b'H' | b'f' => {
+                self.row = n0.saturating_sub(1).min(Self::ROWS - 1);
+                self.col = n1.saturating_sub(1).min(Self::COLS - 1);
+            }
+            b'G' => self.col = n0.saturating_sub(1).min(Self::COLS - 1),
+            b'd' => self.row = n0.saturating_sub(1).min(Self::ROWS - 1),
+            b'A' => self.row = self.row.saturating_sub(n0.max(1)),
+            b'B' => self.row = (self.row + n0.max(1)).min(Self::ROWS - 1),
+            b'C' => self.col = (self.col + n0.max(1)).min(Self::COLS - 1),
+            b'D' => self.col = self.col.saturating_sub(n0.max(1)),
+            b'K' => match n0 {
+                0 => self.cells[self.row][self.col.min(Self::COLS)..].fill(Some(' ')),
+                1 => self.cells[self.row][..=self.col.min(Self::COLS - 1)].fill(Some(' ')),
+                2 => self.cells[self.row].fill(Some(' ')),
+                _ => {}
+            },
+            b'J' => match n0 {
+                0 => {
+                    self.cells[self.row][self.col.min(Self::COLS)..].fill(Some(' '));
+                    for r in &mut self.cells[self.row + 1..] {
+                        r.fill(Some(' '));
+                    }
+                }
+                1 => {
+                    for r in &mut self.cells[..self.row] {
+                        r.fill(Some(' '));
+                    }
+                    self.cells[self.row][..=self.col.min(Self::COLS - 1)].fill(Some(' '));
+                }
+                2 | 3 => {
+                    for r in &mut self.cells {
+                        r.fill(Some(' '));
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+}
+
 struct Window {
     master: File,
     child: Child,
-    seen: Vec<u8>,
+    screen: Screen,
 }
 
 impl Window {
@@ -339,7 +546,7 @@ impl Window {
             });
         }
         let child = cmd.spawn().expect("chiltuipa window");
-        Window { master: File::from(master), child, seen: Vec::new() }
+        Window { master: File::from(master), child, screen: Screen::new() }
     }
 
     fn drain(&mut self) {
@@ -347,7 +554,7 @@ impl Window {
         loop {
             match self.master.read(&mut buf) {
                 Ok(0) => return,
-                Ok(n) => self.seen.extend_from_slice(&buf[..n]),
+                Ok(n) => self.screen.feed(&buf[..n]),
                 Err(why) if why.kind() == std::io::ErrorKind::WouldBlock => return,
                 Err(why) if why.raw_os_error() == Some(libc::EIO) => return,
                 Err(why) => panic!("read master: {why}"),
@@ -355,39 +562,19 @@ impl Window {
         }
     }
 
-    fn visible(&self) -> String {
-        let raw = String::from_utf8_lossy(&self.seen);
-        let mut out = String::with_capacity(raw.len());
-        let mut it = raw.chars().peekable();
-        while let Some(c) = it.next() {
-            if c == '\x1b' && it.peek() == Some(&'[') {
-                it.next();
-                let mut final_byte = '\0';
-                for ch in it.by_ref() {
-                    if ('@'..='~').contains(&ch) {
-                        final_byte = ch;
-                        break;
-                    }
-                }
-                if matches!(final_byte, 'C' | 'H' | 'G' | 'f') && !out.ends_with(' ') {
-                    out.push(' ');
-                }
-            } else {
-                out.push(c);
-            }
-        }
-        out
+    fn clear_seen(&mut self) {
+        self.drain();
+        self.screen.clear_history();
     }
 
     fn wait_for(&mut self, word: &str) {
         let end = Instant::now() + Duration::from_secs(30);
         loop {
             self.drain();
-            let text = self.visible();
-            if text.contains(word) {
+            if self.screen.history.iter().any(|frame| frame.contains(word)) {
                 return;
             }
-            assert!(Instant::now() < end, "{word:?} never appeared on window:\n{text}");
+            assert!(Instant::now() < end, "{word:?} never appeared on window:\n{}", self.screen.text());
             std::thread::sleep(Duration::from_millis(50));
         }
     }
@@ -685,7 +872,7 @@ fn window_on_a_running_player_says_held_song_is_already_in_server_playlist() {
     assert_eq!(state.playlist_updates.load(Ordering::SeqCst), 0, "no updatePlaylist when all tracks are already held");
 
     // Adding First Record (tr1 held + tr3 new) must say Sent 1 track and send only tr3.
-    win.seen.clear();
+    win.clear_seen();
     win.send(b"\x1b");
     win.wait_for("First Record");
     win.send(b"\x1b[HjP");

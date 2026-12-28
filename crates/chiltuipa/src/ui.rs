@@ -139,6 +139,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
         frame.render_widget(ratatui::widgets::Block::new().style(base), frame.area());
     }
     app.drawn.clear();
+    app.intro_slots.clear();
     app.pointer.map.clear();
     app.pointer.plugins_right = None;
     app.shelf.tile = None;
@@ -181,6 +182,39 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
         page(frame, app, &look, body);
     }
     playlists::draw(frame, app, &look, body);
+    if let Some(playing) = &app.intro {
+        if !app.intro_slots.is_empty()
+            && app.tabs.current().screen == Screen::Home
+            && app.queue.is_none()
+            && app.sheet.is_none()
+            && app.menu.is_none()
+            && !app.immersive
+            && !app.page_over()
+            && !app.playlist_asks()
+        {
+            let target = frame.buffer_mut().clone();
+            let is_pictures = matches!(app.gallery.kind(), crate::art::Kind::Pictures(_));
+            let shapes = match app.gallery.kind() {
+                crate::art::Kind::Cells { shapes, .. } => *shapes,
+                _ => crate::cells::Shapes::Quadrants,
+            };
+            let covers: Vec<crate::intro::CoverSlot<'_>> = app.intro_slots.iter().map(|slot| crate::intro::CoverSlot {
+                area: slot.area,
+                lines: slot.lines,
+                cells: app.gallery.peek_preview(&slot.path, slot.area.width, slot.area.height),
+            }).collect();
+            let ctx = crate::intro::Context {
+                elapsed: playing.elapsed(),
+                area: body,
+                depth: app.terminal.colors,
+                shapes,
+                dark: app.terminal.dark,
+                is_pictures,
+                covers: &covers,
+            };
+            playing.animation.draw(&ctx, &target, frame.buffer_mut());
+        }
+    }
     player(frame, app, &look, bar);
     if keyline > 0 {
         let text = app.hints();
@@ -711,10 +745,13 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     lines.push(Line::from(path));
     let state = [transport(app), app.playing_marks()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
     let rest = width.saturating_sub(state.width() + 2);
+    let has_trouble = trouble.is_some();
     let (last, style) = trouble.unwrap_or_else(|| (format!("{device} · {route}"), look.dim));
     if app.question_waits() && !app.reader.on {
         // A question that waits comes first and alone: the rest of the line gives way, so it fits in 40 columns.
         lines.push(Line::styled(fit(&app.notice, width), look.accent.add_modifier(Modifier::BOLD)));
+    } else if !app.reader.on && !app.intro_line.is_empty() && !has_trouble {
+        lines.push(Line::styled(fit(&app.intro_line, width), look.accent));
     } else {
         lines.push(Line::from(vec![Span::raw(state), Span::styled(format!("  {}", fit(&last, rest)), style)]));
     }

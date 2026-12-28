@@ -378,10 +378,12 @@ fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
     let mut engine = chiltuipa::player::FacadeEngine::new(api);
 
     engine.player(PlayerCmd::Station { url: one.clone(), name: String::new() }).unwrap();
+    assert!(engine.busy(), "busy while connecting");
     assert_eq!(engine.observe().sound.station_name.as_ref(), "One", "the name of the saved list");
     until(&mut engine, "joined again after the stream ended", |seen| {
         seen.sound.station_said.contains("trying again") || seen.sound.station_said.contains("Reconnecting")
     });
+    assert!(engine.busy(), "busy while joining again");
     until(&mut engine, "the station is asked again", |_| asked.load(std::sync::atomic::Ordering::SeqCst) >= 3);
 
     engine.player(PlayerCmd::Next).unwrap();
@@ -389,6 +391,7 @@ fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
     engine.player(PlayerCmd::Previous).unwrap();
     assert_eq!(*engine.observe().sound.station, *one);
     engine.player(PlayerCmd::Stop).unwrap();
+    assert!(!engine.busy(), "not busy after stop");
     // A request that was on its way when the stop came still arrives.
     thread::sleep(std::time::Duration::from_secs(1));
     let after = asked.load(std::sync::atomic::Ordering::SeqCst);

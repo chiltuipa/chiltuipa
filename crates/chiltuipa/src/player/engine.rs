@@ -995,6 +995,14 @@ impl Engine for FacadeEngine {
         let text = self.api.artist_network(artist);
         Ok(crate::app::similar_names_in(&text))
     }
+
+    fn busy(&mut self) -> bool {
+        let _keep = crate::services::Keeping::new();
+        self.look_for_the_station();
+        let now = self.api.now_playing();
+        let playing = !self.station.is_restored_stopped() && now.playing && !now.paused;
+        self.station.busy(playing)
+    }
 }
 
 impl Drop for FacadeEngine {

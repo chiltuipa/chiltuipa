@@ -31,8 +31,14 @@ pub struct Config {
     pub home_discover: bool,
     /// Keep the music playing when the window closes (experimental, off unless asked for).
     pub background_player: bool,
+    /// Make `:q`, `:wq`, `:x`, `ZZ` end the music and player again (vim-style close leaves music playing when off).
+    pub quit_stops_music: bool,
     /// A banned artist is never played, also as a guest and from a queue made before; on. Off, Chilpa alone decides.
     pub ban_strict: bool,
+    /// First-start animation when a new version opens: on unless switched off (`intro = off`).
+    pub intro: bool,
+    /// Version whose first-start animation or notice has already been shown.
+    pub intro_seen: String,
 }
 
 /// How a search row shows its source (#244): `:source icon | word | off`.
@@ -63,7 +69,7 @@ pub const DOUBLE_CLICK: std::ops::RangeInclusive<u64> = 100..=1500;
 
 impl Default for Config {
     fn default() -> Config {
-        Config { keyline: true, mouse: true, double_click: chilpa_chiltuipa_mouse::DOUBLE_MS, theme: Theme::default(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, ban_strict: true }
+        Config { keyline: true, mouse: true, double_click: chilpa_chiltuipa_mouse::DOUBLE_MS, theme: Theme::default(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, quit_stops_music: false, ban_strict: true, intro: true, intro_seen: String::new() }
     }
 }
 
@@ -91,6 +97,7 @@ impl Config {
                 "mouse" => config.mouse = !is_off(value),
                 "skip_silent" => config.skip_silent = matches!(value.trim().to_ascii_lowercase().as_str(), "on" | "true" | "yes" | "1"),
                 "background_player" => config.background_player = matches!(value.trim().to_ascii_lowercase().as_str(), "on" | "true" | "yes" | "1"),
+                "quit_stops_music" => config.quit_stops_music = matches!(value.trim().to_ascii_lowercase().as_str(), "on" | "true" | "yes" | "1"),
                 // Anything but a clear off keeps the strict meaning.
                 "ban_strict" => config.ban_strict = !is_off(&value.to_ascii_lowercase()),
                 "theme" => config.theme = Theme::parse(value).unwrap_or_default(),
@@ -102,6 +109,8 @@ impl Config {
                 "screen_reader" => config.screen_reader = crate::reader::Wanted::named(value).unwrap_or_default(),
                 // A number out of range or not a number leaves the default.
                 "double_click" => config.double_click = value.trim().parse().ok().filter(|ms| DOUBLE_CLICK.contains(ms)).unwrap_or(config.double_click),
+                "intro" => config.intro = !is_off(&value.to_ascii_lowercase()),
+                "intro_seen" => config.intro_seen = value.trim().to_string(),
                 _ => {}
             }
         }
@@ -110,7 +119,8 @@ impl Config {
 
     pub fn write(&self) -> String {
         let on = |on: bool| if on { "on" } else { "off" };
-        format!("keyline = {}\nmouse = {}\ndouble_click = {}\ntheme = {}\nstart = {}\nscreen_reader = {}\nskip_silent = {}\nsource = {}\nui.home.view = {}\nui.home.discover = {}\nbackground_player = {}\nban_strict = {}\nenter = {}\n", on(self.keyline), on(self.mouse), self.double_click, self.theme.name(), self.start.name(), self.screen_reader.name(), on(self.skip_silent), self.source.name(), self.home_view.name(), on(self.home_discover), on(self.background_player), on(self.ban_strict), if self.enter_plays { "play" } else { "open" })
+        let seen = self.intro_seen.replace(['\r', '\n'], "");
+        format!("keyline = {}\nmouse = {}\ndouble_click = {}\ntheme = {}\nstart = {}\nscreen_reader = {}\nskip_silent = {}\nsource = {}\nui.home.view = {}\nui.home.discover = {}\nbackground_player = {}\nquit_stops_music = {}\nban_strict = {}\nenter = {}\nintro = {}\nintro_seen = {}\n", on(self.keyline), on(self.mouse), self.double_click, self.theme.name(), self.start.name(), self.screen_reader.name(), on(self.skip_silent), self.source.name(), self.home_view.name(), on(self.home_discover), on(self.background_player), on(self.quit_stops_music), on(self.ban_strict), if self.enter_plays { "play" } else { "open" }, on(self.intro), seen.trim())
     }
 
     /// Written to a file beside the config and renamed over it, so a failed write never leaves half a file.
@@ -227,5 +237,24 @@ mod tests {
         assert!(!Config::parse("").background_player, "off unless asked for");
         assert!(Config::parse("background_player = on").background_player);
         assert!(!Config::parse("background_player = maybe").background_player);
+    }
+
+    #[test]
+    fn quit_stops_music_is_off_unless_asked_for() {
+        let kept = Config { quit_stops_music: true, ..Config::default() };
+        assert_eq!(Config::parse(&kept.write()), kept);
+        assert!(!Config::parse("").quit_stops_music);
+        assert!(Config::parse("quit_stops_music = on").quit_stops_music);
+        assert!(!Config::parse("quit_stops_music = off").quit_stops_music);
+    }
+
+    #[test]
+    fn the_start_intro_is_on_unless_switched_off_and_keeps_the_seen_version() {
+        assert!(Config::parse("").intro);
+        assert!(!Config::parse("intro = off\n").intro);
+        assert!(!Config::parse("intro = OFF\n").intro);
+        assert_eq!(Config::parse("intro_seen = 0.5.0\n").intro_seen, "0.5.0");
+        let off = Config { intro: false, intro_seen: "0.5.0".into(), ..Config::default() };
+        assert_eq!(Config::parse(&off.write()), off);
     }
 }

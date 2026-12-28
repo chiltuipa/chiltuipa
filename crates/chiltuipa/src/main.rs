@@ -335,6 +335,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     }
     app.pointer.refused = options.no_mouse;
     app.mouse_start();
+    let started_with_media = begin.is_some() || options.radio.is_some() || options.open.is_some();
     if let Some(outcome) = begin {
         app.play_begin(outcome);
     } else if let Some(address) = &options.radio {
@@ -344,11 +345,13 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     } else if let Some(given) = &options.open {
         app.open_given(given);
     }
+    app.arm_intro(started_with_media);
     // The player has the media keys; a window of it has none of its own.
     let mut media = if client { None } else { chiltuipa::media::start() };
-    // The socket and what it needs, once :detach found that the music can go on alone.
+    // The socket and what it needs, once :q or :detach found that the music can go on alone.
     let mut alone = None;
     let mut detach_line = None;
+    let mut leave_note = None;
     let mut drawn = Vec::new();
     let mut draw = true;
     let mut first = true;
@@ -388,7 +391,10 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             // Keys typed while the terminal was asked something were read by `term`.
             let replayed = chiltuipa::typed::replay(&mut app);
             draw |= replayed;
-            let wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || app.artist_picture_waiting() || picture_again.waiting() { SOON } else { TICK };
+            let mut wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || app.artist_picture_waiting() || picture_again.waiting() { SOON } else { TICK };
+            if let Some(left) = app.intro_wait() {
+                wait = wait.min(left);
+            }
             // Every key that is waiting is taken before anything is drawn.
             // Waited for here and not in crossterm, which reads a terminal that
             // went away for ever.
@@ -434,15 +440,34 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
                 break;
             }
             if std::mem::take(&mut app.detach) {
-                detach_line = app.play_leave();
                 match chiltuipa::player::process::prepare(plays.front.is_some(), plays.lock.clone()) {
                     Ok(ready) => {
+                        detach_line = app.play_leave();
                         alone = Some(ready);
                         break;
                     }
                     Err(why) => app.notice = why,
                 }
                 draw = true;
+            }
+            if !client && app.quit && !app.quit_player && !app.config.quit_stops_music && app.playing_for_leave() {
+                if !chiltuipa::player::AVAILABLE {
+                    leave_note = Some(chiltuipa::player::unavailable());
+                    break;
+                }
+                match chiltuipa::player::process::prepare(plays.front.is_some(), plays.lock.clone()) {
+                    Ok(ready) => {
+                        app.start_pending_tune();
+                        detach_line = app.play_leave();
+                        app.ban_leaving();
+                        alone = Some(ready);
+                        break;
+                    }
+                    Err(why) => {
+                        leave_note = Some(why);
+                        break;
+                    }
+                }
             }
         }
         Ok(())
@@ -457,6 +482,9 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     let _ = write!(stdout(), "{}", app.gallery.kind().farewell());
     let _ = stdout().flush();
     drop(restore);
+    if let Some(note) = leave_note {
+        println!("{note}");
+    }
     if let Some(line) = detach_line.filter(|_| alone.is_some()) {
         println!("{line}");
     }
@@ -697,18 +725,30 @@ fn silent_player(exe: &std::path::Path, ours: &(String, chilpa_chiltuipa_remote:
 
 #[cfg(unix)]
 /// The end of a window that is a client: the screen is given back, one line says that the music
-/// goes on, and the program leaves without dropping its facade. `:q` ends the player first, `:detach` does not.
+/// goes on, and the program leaves without dropping its facade. `:qa`, `Ctrl+Q` and double `Ctrl+C`
+/// end the player; `:q` leaves it playing when something plays or another window is open, and ends
+/// it when nothing plays and no other window is open.
 fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> std::io::Result<()> {
-    // `:q` and every other end the listener asks for ends the player, unless the program was started to keep playing;
-    // `:detach`, a closed terminal and a lost connection leave the music on. Nothing plays and nothing is paused
-    // (an empty queue, or stopped): the player ends with the window, as a program of its own would.
     let idle = matches!(app.remote_mode(), Some(chilpa_chiltuipa_remote::state::Mode::Stopped));
-    let asked = app.quit && !app.window_only;
-    let ending = (app.quit_player || (asked || idle) && !app.keep_player) && app.end_player();
+    let force_end = app.quit_player || (app.quit && !app.window_only && app.config.quit_stops_music);
+    let asked_q = app.quit && !app.window_only && !app.quit_player && !app.config.quit_stops_music;
+    let tuned = if !force_end && (asked_q || app.window_only) {
+        app.start_pending_tune()
+    } else {
+        false
+    };
+    let ending = if force_end {
+        app.end_player()
+    } else if asked_q {
+        !app.keep_player && app.leave_if_idle()
+    } else {
+        idle && !app.keep_player && app.leave_if_idle()
+    };
     // The deck is filled and then the ban's sweep goes over the queue (in this order, see `leave_with_music`).
     let left = if ending { None } else { app.leave_with_music() };
     let playing = app.remote_playing();
     let paused = matches!(app.remote_mode(), Some(chilpa_chiltuipa_remote::state::Mode::Paused));
+    let connecting = tuned || (!ending && !paused && !app.keep_player && app.remote_station_on());
     let _ = write!(stdout(), "{}", app.gallery.kind().farewell());
     let _ = stdout().flush();
     drop(restore);
@@ -722,10 +762,14 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
         if !gone {
             let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
         }
-    } else if paused {
-        let _ = writeln!(stdout(), "{}", chiltuipa::player::start::paused_waits());
-    } else if playing {
+    } else if paused && !tuned {
+        if app.window_only || app.keep_player {
+            let _ = writeln!(stdout(), "{}", chiltuipa::player::start::paused_waits());
+        }
+    } else if playing || connecting {
         let _ = writeln!(stdout(), "{}", left.unwrap_or_else(chiltuipa::player::start::plays_on));
+    } else if app.keep_player {
+        let _ = writeln!(stdout(), "{}", chiltuipa::player::start::stays());
     }
     let _ = stdout().flush();
     chiltuipa::overlay::leave_window(app.into_api(), code)
@@ -778,6 +822,19 @@ fn stop_player() -> ! {
 }
 
 
+#[cfg(unix)]
+/// `chiltuipa player --status`: says whether a player runs and what it plays.
+fn status_player() -> ! {
+    use chiltuipa::player::start::{paths, status};
+    let paths = paths().unwrap_or_else(|why| {
+        println!("{why}");
+        std::process::exit(1)
+    });
+    let (text, code) = status(&paths, &chiltuipa::player::identity().0);
+    println!("{text}");
+    std::process::exit(code)
+}
+
 /// `chiltuipa player ...`: the player without a window, where there is one; where there is none, one sentence and no failure of
 /// the program (it is not something that went wrong).
 fn player_command() -> ! {
@@ -787,10 +844,14 @@ fn player_command() -> ! {
     }
     #[cfg(unix)]
     {
-        if std::env::args_os().nth(2).is_some_and(|a| a == "--stop") {
+        let arg = std::env::args_os().nth(2);
+        if arg.as_deref().is_some_and(|a| a == "--stop") {
             stop_player();
+        } else if arg.as_deref().is_some_and(|a| a == "--status") {
+            status_player();
+        } else {
+            chiltuipa::player::process::main();
         }
-        chiltuipa::player::process::main();
     }
     #[cfg(not(unix))]
     std::process::exit(0)

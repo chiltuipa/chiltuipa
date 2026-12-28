@@ -36,7 +36,12 @@ impl App {
     }
 
     fn hints_of_page(&mut self) -> String {
-        let quit = format!("quit {} or :q", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+        let nav_quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
+        let quit = if crate::player::AVAILABLE && !self.config.quit_stops_music {
+            chilpa_i18n::t_args("quit {} · :q", &[&nav_quit])
+        } else {
+            chilpa_i18n::t_args("quit {} or :q", &[&nav_quit])
+        };
         if self.immersive && self.sheet.is_none() && self.menu.is_none() && self.picker.is_none() && self.confirm.is_none() {
             let focus = self.api.shortcut_shown("ui.focusMode");
             let back = if focus.is_empty() {
@@ -183,7 +188,26 @@ impl App {
             ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
             ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
             ("↑↓, j/k".into(), chilpa_i18n::t("In cover view: next or previous station (connects after half a second)")),
+            (String::new(), chilpa_i18n::t("Closing")),
         ]);
+        if crate::player::AVAILABLE && !self.config.quit_stops_music {
+            lines.extend([
+                (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("Close this window; music keeps playing")),
+                (":q (when nothing plays)".into(), chilpa_i18n::t("End everything when no other window is open")),
+                (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything: music, player and all windows")),
+                (":detach, :headless".into(), chilpa_i18n::t("Leave the player waiting (even when paused)")),
+            ]);
+        } else {
+            lines.extend([
+                (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("End everything")),
+                (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything")),
+                (":detach, :headless".into(), if crate::player::AVAILABLE {
+                    chilpa_i18n::t("Close this window and leave the player waiting")
+                } else {
+                    crate::player::unavailable()
+                }),
+            ]);
+        }
     }
 
     /// With the vi keys the letters are the arrows, and the way forward in the history has its own keys (#243).
@@ -211,7 +235,9 @@ impl App {
                 lines.push((String::new(), group.clone()));
             }
             let mut said = row.label.clone();
-            if !row.command.is_empty() {
+            if row.id == "nav.quit" && crate::player::AVAILABLE && !self.config.quit_stops_music {
+                said = format!("{said} ({})", chilpa_i18n::t("End everything: music, player and all windows"));
+            } else if !row.command.is_empty() {
                 said = format!("{said}  {}", row.command);
             }
             if !self.every_key && !keys::plain_terminal_sends(&row.shown) {

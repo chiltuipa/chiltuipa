@@ -169,7 +169,7 @@ fn what() -> impl Strategy<Value = What> {
 }
 
 fn cmd() -> impl Strategy<Value = Cmd> {
-    let simple = prop_oneof![Just(Cmd::Play), Just(Cmd::Pause), Just(Cmd::Toggle), Just(Cmd::Stop), Just(Cmd::Clear)];
+    let simple = prop_oneof![Just(Cmd::Play), Just(Cmd::Pause), Just(Cmd::Toggle), Just(Cmd::Stop), Just(Cmd::Clear), Just(Cmd::EndIfIdle)];
     let transport = prop_oneof![
         any::<u64>().prop_map(|from| Cmd::Next { from }),
         any::<u64>().prop_map(|from| Cmd::Previous { from }),

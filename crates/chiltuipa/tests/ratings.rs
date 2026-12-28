@@ -161,6 +161,18 @@ fn the_keys_sheet_names_the_rating_keys_and_a_number_there_rates_nothing() {
 }
 
 #[test]
+fn the_keys_sheet_fits_rating_row_at_80_columns_when_quit_stops_music_is_on() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    app.config.quit_stops_music = true;
+    press(&mut app, "\n?");
+    screen(&mut app);
+    app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+    let end = screen(&mut app);
+    assert!(end.contains("0-5") && end.contains("the same number again clears it"), "{end}");
+}
+
+#[test]
 fn where_the_keymap_leaves_the_digits_free_a_lone_digit_rates() {
     let _turn = turn();
     let mut app = app(true, false);

@@ -365,6 +365,9 @@ pub enum Cmd {
     /// Ask the player's artist network for artists similar to `artist`. Answered with `Message::Page`
     /// (`total == 1` while loading, `0` when done) followed by `Done::Ok`.
     SimilarArtists { artist: String },
+    /// Closes the player with a save only when nothing is playing and no other window is open; answers `Busy`
+    /// otherwise so the caller knows the player stayed alive.
+    EndIfIdle,
     /// A command of a newer minor version: answered with `unsupported`.
     #[serde(other)]
     Unknown,

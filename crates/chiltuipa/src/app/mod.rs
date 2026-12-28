@@ -26,6 +26,7 @@ mod help;
 mod home_view;
 mod info;
 mod input;
+pub(crate) mod intro;
 mod lists;
 mod lyricpage;
 mod mix;
@@ -314,6 +315,14 @@ pub struct App {
     opening: open::Opening,
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
+    /// Active first-start animation (`0.5.0` "sharpen", or `:intro NAME`).
+    pub intro: Option<crate::intro::Playing>,
+    /// One-line "New in VERSION: ..." summary shown alongside the start animation.
+    pub intro_line: String,
+    /// Armed to start the animation on the first Home shelves draw if any cover exists.
+    pub intro_armed: bool,
+    /// Cover rectangles recorded during `shelves::draw` for the current frame.
+    pub(crate) intro_slots: Vec<intro::IntroSlot>,
 }
 
 /// Optional hook for opening a sign-in URL without spawning a local browser process.
@@ -483,6 +492,10 @@ impl App {
             reading: None,
             opening: Default::default(),
             play: Default::default(),
+            intro: None,
+            intro_line: String::new(),
+            intro_armed: false,
+            intro_slots: Vec::new(),
         };
         if let Some(said) = volume_notice {
             app.notice = said;
