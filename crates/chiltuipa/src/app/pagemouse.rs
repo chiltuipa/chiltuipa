@@ -388,6 +388,11 @@ impl App {
         if self.page_typing() {
             return ContractDecision::Page;
         }
+        // The same while a music server is being added: every step has keys of its own, and while the server is asked
+        // only Esc does something. What is typed too early (a password, maybe) must not become a command.
+        if self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List) {
+            return ContractDecision::Page;
+        }
         // Exception (b): while a question is open, hold back contract keys (except quit above, and
         // commands.open / ui.showShortcuts on the plugins page's question).
         if self.page_asks() {
@@ -449,6 +454,8 @@ impl App {
     pub(super) fn page_dispatch(&mut self, event: KeyEvent, chord: bool) {
         match self.contract_action(&event, chord) {
             ContractDecision::QuitChord => self.ctrl_c_press(),
+            // Whatever key the listener has for it, "close" is the page's own Esc: it goes back a step or closes.
+            ContractDecision::Run("ui.escape") => self.page_press(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),
             ContractDecision::Run(action) => {
                 self.notice.clear();
                 self.run(action, &Value::Null);
@@ -469,7 +476,7 @@ impl App {
                 return true;
             }
         }
-        if self.page_typing() {
+        if self.page_typing() || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List) {
             return false;
         }
         if self.page_asks() {

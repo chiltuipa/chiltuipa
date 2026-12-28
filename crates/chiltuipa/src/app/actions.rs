@@ -174,7 +174,8 @@ impl App {
                         let name = save[5..].trim().trim_matches(['"', '\'']).to_string();
                         self.queue_command("saveNamed", &target, &name);
                     }
-                    None if self.queue.is_some() => {
+                    // Under the immersive view the queue is not seen: then the key shows it.
+                    None if self.queue.is_some() && !self.immersive => {
                         self.queue = None;
                         return;
                     }

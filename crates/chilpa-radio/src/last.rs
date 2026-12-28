@@ -22,7 +22,6 @@ const LAST_VERSION: u64 = 1;
 /// Remembered station names, and the station that was on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LastRadio {
-    pub station: Option<Station>,
     /// The address of the station that was the source when the program was last there; `None` after other music.
     pub on: Option<String>,
     pub recent: Vec<Station>,
@@ -85,7 +84,6 @@ impl LastRadio {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
             return LastRadio::default();
         };
-        let station = value.get("station").and_then(parse_station);
         let on = value.get("on").and_then(serde_json::Value::as_str).filter(|url| is_station_url(url)).map(str::to_owned);
         let mut recent = Vec::new();
         if let Some(list) = value.get("recent").and_then(serde_json::Value::as_array) {
@@ -100,17 +98,16 @@ impl LastRadio {
                 }
             }
         }
-        LastRadio { station, on, recent }
+        LastRadio { on, recent }
     }
 
     pub fn to_json(&self) -> String {
         let doc = serde_json::json!({
             "version": LAST_VERSION,
-            "station": self.station.as_ref().map(station_json),
             "on": self.on,
             "recent": self.recent.iter().map(station_json).collect::<Vec<_>>(),
         });
-        let mut out = serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{\"version\":1,\"station\":null,\"on\":null,\"recent\":[]}".into());
+        let mut out = serde_json::to_string_pretty(&doc).unwrap_or_else(|_| "{\"version\":1,\"on\":null,\"recent\":[]}".into());
         out.push('\n');
         out
     }
@@ -146,22 +143,14 @@ impl LastRadio {
             let mut prev = self.recent.remove(pos);
             merge_station(&mut prev, &entry);
             entry = prev;
-        } else if let Some(prev) = self.station.as_ref().filter(|s| s.url == url) {
-            let mut merged = prev.clone();
-            merge_station(&mut merged, &entry);
-            entry = merged;
         }
-        self.station = Some(entry.clone());
         self.recent.insert(0, entry);
         self.recent.truncate(MAX_RECENT);
     }
 
     /// Finds a remembered station by exact URL.
     pub fn find(&self, url: &str) -> Option<&Station> {
-        self.station
-            .as_ref()
-            .filter(|s| s.url == url)
-            .or_else(|| self.recent.iter().find(|s| s.url == url))
+        self.recent.iter().find(|s| s.url == url)
     }
 }
 
@@ -236,10 +225,10 @@ mod tests {
 
         // Addresses with credentials, of Chilpa's services, of a relay or of a file are dropped.
         for bad in ["https://a:b@radio.example/live", "https://api.chilpa.app/live", "http://127.0.0.1:41711/e0337314c51cb1e5dfb126732780e330", "file:///etc/passwd"] {
-            let text = serde_json::json!({"version": 1, "station": {"name": "Bad", "url": bad}, "on": bad,
+            let text = serde_json::json!({"version": 1, "on": bad,
                 "recent": [{"name": "Bad", "url": bad}, {"name": "Ok", "url": "https://ok.example/live"}]}).to_string();
             let parsed = LastRadio::parse(&text);
-            assert_eq!((parsed.station, parsed.on), (None, None), "{bad}");
+            assert_eq!(parsed.on, None, "{bad}");
             assert_eq!(parsed.recent.iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), ["https://ok.example/live"], "{bad}");
         }
     }

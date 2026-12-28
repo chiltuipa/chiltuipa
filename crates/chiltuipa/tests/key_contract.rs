@@ -404,3 +404,66 @@ fn immersive_over_a_page_includes_lyrics_shuffle_repeat_favorite_queue_and_tabs(
     app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert!(app.queue.is_none() && app.page_over() && app.active_full_page() == Some(FullPage::Radio));
 }
+
+#[test]
+fn while_a_server_is_asked_esc_cancels_and_what_is_typed_is_no_command() {
+    let _turn = turn();
+    for keymap in ["vi", "default", "letters"] {
+        set_keymap(keymap, "{}");
+        let mut app = app(false, false);
+        open_page(&mut app, FullPage::Servers);
+        for c in ['a', '1'] {
+            app.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        // Each step without a text field, and the wait for the server.
+        for (step, busy) in [("password", true), ("servers", false), ("libraries", false)] {
+            let page = app.servers_page.as_mut().unwrap();
+            assert_eq!(*page.mode(), chilpa_serverlist::Mode::Setup);
+            (page.step.name, page.step.busy) = (step.into(), busy);
+            let before = (snap(&app).queue, app.shuffle, app.repeat, app.volume.percent, app.tabs.active(), app.tabs.routes().len());
+            for code in [KeyCode::Char('q'), KeyCode::Char(' '), KeyCode::Char('s'), KeyCode::Char('r'), KeyCode::Char('+')] {
+                app.key(KeyEvent::new(code, KeyModifiers::NONE));
+                let page = app.servers_page.as_mut().expect("the page stays");
+                (page.step.name, page.step.busy) = (step.into(), busy);
+            }
+            let after = (snap(&app).queue, app.shuffle, app.repeat, app.volume.percent, app.tabs.active(), app.tabs.routes().len());
+            assert_eq!(before, after, "{keymap}: {step}");
+            assert!(!app.now.playing, "{keymap}: {step}");
+        }
+        app.servers_page.as_mut().unwrap().step.busy = true;
+        app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert_eq!(app.servers_page.as_ref().map(|p| p.mode().clone()), Some(chilpa_serverlist::Mode::List), "{keymap}: Esc cancels");
+    }
+}
+
+#[test]
+fn the_listeners_own_key_for_close_closes_every_page() {
+    let _turn = turn();
+    set_keymap("vi", r#"{"ui.escape":"F6"}"#);
+    for page in ALL_PAGES {
+        let mut app = app(false, false);
+        open_page(&mut app, page);
+        assert_eq!(app.api.shortcut_shown("ui.escape"), "F6");
+        app.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::NONE));
+        assert_eq!(app.active_full_page(), None, "{}", page_name(page));
+    }
+}
+
+#[test]
+fn a_page_in_another_state_keeps_the_contract_too() {
+    let _turn = turn();
+    set_keymap("default", "{}");
+    let mut app = app(false, false);
+    open_page(&mut app, FullPage::Radio);
+    app.radio_page.as_mut().unwrap().mode = RadioMode::SearchResults { stations: vec![Station::new("One", "https://one.example/live", "", "").unwrap()], at: 0 };
+    app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
+    assert!(app.queue.is_some(), "the queue opens from the found stations");
+    app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert!(matches!(app.radio_page.as_ref().unwrap().mode, RadioMode::SearchResults { .. }), "and closes back to them");
+
+    // The queue under the immersive view is not seen: its key shows it.
+    app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
+    app.immersive = true;
+    app.key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
+    assert!(app.queue.is_some() && !app.immersive);
+}
