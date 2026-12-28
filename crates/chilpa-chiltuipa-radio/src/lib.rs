@@ -22,6 +22,7 @@ use url::Url;
 
 mod cover;
 mod flac_mux;
+mod fmp4;
 mod he_aac;
 mod hls;
 mod hls_stream;
@@ -37,6 +38,8 @@ pub use cover::{
     strip_title_annotations, OnlineCoverHit, OnlineCoverOutcome, COVER_ART_URL, COVER_TIMEOUT,
     MAX_COVER_BYTES, MAX_COVER_RELEASES, MUSICBRAINZ_API, MUSICBRAINZ_PACE, REPOSITORY_URL,
 };
+#[doc(hidden)]
+pub use fmp4::fuzz_relay_fmp4_segment;
 #[doc(hidden)]
 pub use he_aac::fuzz_relay_audio_stream;
 #[doc(hidden)]

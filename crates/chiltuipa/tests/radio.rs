@@ -115,7 +115,8 @@ fn non_station_hls_and_http_errors_say_why_in_one_sentence() {
 
     let fmp4 = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\nchunk0.m4s\n";
     let (fmp4_base, t_fmp4) = spawn_http(http_reply("200 OK", "application/vnd.apple.mpegurl", "", fmp4));
-    assert_eq!(radio::resolve_address(&format!("{fmp4_base}/fmp4.m3u8"), ""), Err(RadioError::HlsFmp4));
+    let resolved_fmp4 = radio::resolve_address(&format!("{fmp4_base}/fmp4.m3u8"), "").unwrap();
+    assert_eq!(resolved_fmp4.url, format!("{fmp4_base}/fmp4.m3u8"));
     t_fmp4.join().unwrap();
 
     let (deny_base, t3) = spawn_http(http_reply("403 Forbidden", "text/plain", "", b"nope"));

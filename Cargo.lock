@@ -845,6 +845,7 @@ dependencies = [
  "chilpa-chiltuipa-open",
  "chilpa-i18n",
  "chilpa-stream",
+ "mp4-atom",
  "mpeg2ts-reader",
  "ogg_pager",
  "oxideav-opus",
@@ -3426,6 +3427,19 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mp4-atom"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf59a3b55b78fa7b0eeddb49f028a3d120e7582c613e5763719a25ac00531691"
+dependencies = [
+ "derive_more",
+ "num",
+ "pastey",
+ "thiserror 1.0.69",
+ "tracing",
 ]
 
 [[package]]

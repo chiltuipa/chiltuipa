@@ -71,11 +71,19 @@ pub(crate) struct HlsMaster {
     pub(crate) audio_renditions: Vec<HlsAudioRendition>,
 }
 
+/// Optional initialization segment (`#EXT-X-MAP`) prepended before fragmented MP4 segments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HlsInit {
+    pub(crate) url: String,
+    pub(crate) range: Option<(u64, u64)>,
+}
+
 /// One media segment entry in an HLS media playlist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HlsSegment {
     pub(crate) sequence: u64,
     pub(crate) url: String,
+    pub(crate) init: Option<HlsInit>,
     pub(crate) duration: Duration,
     pub(crate) discontinuity: bool,
     pub(crate) discontinuity_seq: u64,
@@ -263,6 +271,7 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
     let ended = text.lines().any(|line| line.trim() == "#EXT-X-ENDLIST");
     let mut pending_duration: Option<Duration> = None;
     let mut pending_discontinuity = false;
+    let mut current_init: Option<HlsInit> = None;
     let mut next_seq: Option<u64> = Some(0);
     let mut saw_media_sequence = false;
     let mut cur_disc_seq: u64 = 0;
@@ -273,8 +282,18 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         if line.is_empty() {
             continue;
         }
-        if line.starts_with("#EXT-X-MAP:") {
-            return Err(RadioError::HlsFmp4);
+        if let Some(rest) = line.strip_prefix("#EXT-X-MAP:") {
+            let attrs = parse_attrs(rest);
+            let Some(raw_uri) = attr_val(&attrs, "URI").filter(|u| !u.trim().is_empty()) else {
+                return Err(RadioError::NotStation);
+            };
+            let init_url = resolve_entry(raw_uri, base).ok_or(RadioError::Refused)?;
+            let range = match attr_val(&attrs, "BYTERANGE") {
+                Some(raw_br) => Some(parse_byterange(raw_br)?),
+                None => None,
+            };
+            current_init = Some(HlsInit { url: init_url, range });
+            continue;
         }
         if line.starts_with("#EXT-X-BYTERANGE:") {
             return Err(RadioError::UnsupportedFormat);
@@ -340,9 +359,6 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
             break;
         }
         let url = resolve_entry(line, base).ok_or(RadioError::Refused)?;
-        if is_fmp4_url(&url) {
-            return Err(RadioError::HlsFmp4);
-        }
         let duration = pending_duration.take().unwrap_or(target_duration);
         let discontinuity = std::mem::take(&mut pending_discontinuity);
         let sequence = next_seq.ok_or(RadioError::NotStation)?;
@@ -353,6 +369,7 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
         segments.push_back(HlsSegment {
             sequence,
             url,
+            init: current_init.clone(),
             duration,
             discontinuity,
             discontinuity_seq: cur_disc_seq,
@@ -373,31 +390,38 @@ fn parse_media(text: &str, base: &Url) -> Result<HlsMedia> {
     })
 }
 
-/// Refuses service hosts and, when `public` is true, private or loopback hosts on every segment URL.
-pub(crate) fn check_segments_allowed(media: &HlsMedia, public: bool) -> Result<()> {
-    for seg in &media.segments {
-        let host = Url::parse(&seg.url)
-            .ok()
-            .and_then(|u| u.host_str().map(crate::bare_host))
-            .ok_or(RadioError::BadUrl)?;
-        if crate::refused_service(&host)
-            || (public && (crate::name_blocked(&host) || crate::parse_ip(&host).is_some_and(crate::ip_blocked)))
-        {
-            return Err(RadioError::Refused);
-        }
+fn parse_byterange(raw: &str) -> Result<(u64, u64)> {
+    let (len_s, off_s) = raw.split_once('@').unwrap_or((raw, "0"));
+    let len = len_s.trim().parse::<u64>().map_err(|_| RadioError::NotStation)?;
+    let offset = off_s.trim().parse::<u64>().map_err(|_| RadioError::NotStation)?;
+    if len == 0 || len > MAX_HLS_SEGMENT_BYTES as u64 || offset.checked_add(len).is_none() {
+        return Err(RadioError::NotStation);
+    }
+    Ok((offset, len))
+}
+
+fn check_url_allowed(raw: &str, public: bool) -> Result<()> {
+    let host = Url::parse(raw)
+        .ok()
+        .and_then(|u| u.host_str().map(crate::bare_host))
+        .ok_or(RadioError::BadUrl)?;
+    if crate::refused_service(&host)
+        || (public && (crate::name_blocked(&host) || crate::parse_ip(&host).is_some_and(crate::ip_blocked)))
+    {
+        return Err(RadioError::Refused);
     }
     Ok(())
 }
 
-/// True when a segment URL clearly points to fragmented MP4 media.
-pub(crate) fn is_fmp4_url(raw: &str) -> bool {
-    let Ok(parsed) = Url::parse(raw) else { return false };
-    let path = parsed.path().to_ascii_lowercase();
-    path.ends_with(".m4s")
-        || path.ends_with(".mp4")
-        || path.ends_with(".m4a")
-        || path.ends_with(".cmfa")
-        || path.ends_with(".cmfv")
+/// Refuses service hosts and, when `public` is true, private or loopback hosts on every segment and init URL.
+pub(crate) fn check_segments_allowed(media: &HlsMedia, public: bool) -> Result<()> {
+    for seg in &media.segments {
+        check_url_allowed(&seg.url, public)?;
+        if let Some(init) = &seg.init {
+            check_url_allowed(&init.url, public)?;
+        }
+    }
+    Ok(())
 }
 
 /// Parses an RFC 8216 attribute list like `BANDWIDTH=128000,CODECS="mp4a.40.2"`.
@@ -495,7 +519,7 @@ fn is_video_codec(codec: &str) -> bool {
         || codec.starts_with("dvh1")
 }
 
-/// Codecs that carry ADTS AAC or MPEG-1/2 Layer III (MP3) inside TS or packed audio segments.
+/// Codecs that carry AAC, MP3, or FLAC inside TS, packed, or fMP4 segments.
 fn is_playable_hls_audio_codec(codec: &str) -> bool {
     matches!(
         codec,
@@ -512,6 +536,7 @@ fn is_playable_hls_audio_codec(codec: &str) -> bool {
             | "aac"
             | "aac+"
             | "aacp"
+            | "flac"
     )
 }
 
@@ -548,7 +573,7 @@ pub(crate) fn directory_codec_playable(codec: Option<&str>, hls: bool, url: &str
         tokens.iter().any(|t| {
             matches!(
                 t.as_str(),
-                "aac" | "aac+" | "aacp" | "mp3" | "mpeg" | "mp4a.40.2" | "mp4a.40.5" | "mp4a.40.29"
+                "aac" | "aac+" | "aacp" | "mp3" | "mpeg" | "flac" | "mp4a.40.2" | "mp4a.40.5" | "mp4a.40.29"
             )
         })
     } else {
@@ -657,14 +682,27 @@ seg43.ts
         let sample_aes = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"key.bin\"\n#EXTINF:6,\nseg0.ts\n";
         assert_eq!(parse_hls(sample_aes, &base), Err(RadioError::HlsEncrypted));
 
-        let fmp4_map = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\nseg0.m4s\n";
-        assert_eq!(parse_hls(fmp4_map, &base), Err(RadioError::HlsFmp4));
-
-        let fmp4_ext = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nseg0.m4s\n";
-        assert_eq!(parse_hls(fmp4_ext, &base), Err(RadioError::HlsFmp4));
+        let fmp4_map = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"720@0\"\n#EXTINF:6,\nseg0.m4s\n";
+        let HlsPlaylist::Media(media) = parse_hls(fmp4_map, &base).unwrap() else {
+            panic!("expected fmp4 media playlist");
+        };
+        assert_eq!(media.segments[0].url, "https://radio.example/hls/seg0.m4s");
+        assert_eq!(
+            media.segments[0].init,
+            Some(HlsInit {
+                url: "https://radio.example/hls/init.mp4".into(),
+                range: Some((0, 720)),
+            })
+        );
 
         let byterange = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-BYTERANGE:1000@0\n#EXTINF:6,\nseg0.ts\n";
         assert_eq!(parse_hls(byterange, &base), Err(RadioError::UnsupportedFormat));
+
+        let ssrf_map = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"http://127.0.0.1:9/init.mp4\"\n#EXTINF:6,\nhttps://radio.example/hls/seg0.m4s\n";
+        let HlsPlaylist::Media(ssrf_media) = parse_hls(ssrf_map, &base).unwrap() else {
+            panic!("expected media");
+        };
+        assert_eq!(check_segments_allowed(&ssrf_media, true), Err(RadioError::Refused));
     }
 
     #[test]

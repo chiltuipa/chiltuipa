@@ -31,6 +31,8 @@ rusty_vorbis = { version = "0.6.0", default-features = false }
 oxideav-opus = { version = "0.1.4", default-features = false }
 # Pure-Rust scalar FLAC frame decoder for Ogg FLAC and fMP4 FLAC streams (Apache-2.0, libm only).
 rusty_flac = { version = "0.7.1", default-features = false, features = ["libm"] }
+# ISO BMFF / fragmented MP4 atom parser for HLS fMP4 AAC and FLAC segments (MIT/Apache-2.0).
+mp4-atom = "0.18.0"
 
 [dev-dependencies]
 # Property tests for cut, truncated, and corrupted ADTS frames; already in Chilpa's lock.

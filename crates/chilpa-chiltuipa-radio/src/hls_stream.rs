@@ -5,10 +5,11 @@
 //! through `net::follow_redirects` with the sticky `public` flag, bounded body
 //! reads, per-request and per-list timeouts, and immediate abort on `stop`.
 
+use crate::fmp4::{is_fmp4_box, Fmp4AudioDemuxer};
 use crate::hls::{
-    check_segments_allowed, parse_hls, HlsMedia, HlsPlaylist, HlsSegment, LIVE_START_SEGMENTS,
-    MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, PLAYLIST_TIMEOUT,
-    SEGMENT_TIMEOUT,
+    check_segments_allowed, parse_hls, HlsInit, HlsMedia, HlsPlaylist, HlsSegment,
+    LIVE_START_SEGMENTS, MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES,
+    PLAYLIST_TIMEOUT, SEGMENT_TIMEOUT,
 };
 use crate::net::{self, RequestOptions};
 use crate::ts::{AudioFormat, TsAudioDemuxer};
@@ -177,6 +178,8 @@ pub(crate) struct HlsStream {
     cursor: Option<Arc<Mutex<HlsCursor>>>,
     last_error: Option<Arc<Mutex<Option<RadioError>>>>,
     demuxer: TsAudioDemuxer,
+    fmp4: Fmp4AudioDemuxer,
+    cached_init: Option<HlsInit>,
     pending: VecDeque<HlsSegment>,
     seen_uris: VecDeque<String>,
     last_seq: Option<u64>,
@@ -241,6 +244,8 @@ impl HlsStream {
             cursor,
             last_error,
             demuxer: TsAudioDemuxer::new(),
+            fmp4: Fmp4AudioDemuxer::new(),
+            cached_init: None,
             pending: VecDeque::new(),
             seen_uris,
             last_seq,
@@ -461,9 +466,56 @@ impl HlsStream {
             if let Some(seg) = self.pending.pop_front() {
                 if seg.discontinuity {
                     self.demuxer.reset();
+                    self.fmp4.reset();
+                    self.cached_init = None;
                 }
                 let seg_timeout = SEGMENT_TIMEOUT.max(self.target_duration).min(Duration::from_secs(15));
                 let mut seg_public = self.public || seg.from_public;
+                if let Some(init) = &seg.init {
+                    if self.cached_init.as_ref() != Some(init) {
+                        let mut init_public = seg_public;
+                        let init_raw = match fetch_segment_http(
+                            &init.url,
+                            &mut init_public,
+                            seg_timeout,
+                            self.stop.as_ref(),
+                            self.active_upstream.as_ref(),
+                        ) {
+                            Ok(raw) => raw,
+                            Err(_) if self.stopped() => return Err(RadioError::Timeout),
+                            Err(err) if !err.is_retryable() && self.goes_on_after(err) => {
+                                self.demuxer.reset();
+                                self.fmp4.reset();
+                                self.cached_init = None;
+                                continue;
+                            }
+                            Err(err) => {
+                                self.record_error(err);
+                                return Err(err);
+                            }
+                        };
+                        let init_slice = match init.range {
+                            Some((off, len)) => {
+                                let start = usize::try_from(off).map_err(|_| RadioError::NotStation)?;
+                                let span = usize::try_from(len).map_err(|_| RadioError::NotStation)?;
+                                let end = start.checked_add(span).ok_or(RadioError::NotStation)?;
+                                init_raw.get(start..end).ok_or(RadioError::HlsFmp4)?
+                            }
+                            None => &init_raw[..],
+                        };
+                        if let Err(err) = self.fmp4.load_init(init_slice) {
+                            if self.goes_on_after(err) {
+                                self.demuxer.reset();
+                                self.fmp4.reset();
+                                self.cached_init = None;
+                                continue;
+                            }
+                            self.record_error(err);
+                            return Err(err);
+                        }
+                        self.cached_init = Some(init.clone());
+                    }
+                }
                 let raw = match fetch_segment_http(
                     &seg.url,
                     &mut seg_public,
@@ -477,6 +529,8 @@ impl HlsStream {
                     // which asks for this same segment again.
                     Err(err) if !err.is_retryable() && self.goes_on_after(err) => {
                         self.demuxer.reset();
+                        self.fmp4.reset();
+                        self.cached_init = None;
                         continue;
                     }
                     Err(err) => {
@@ -484,10 +538,17 @@ impl HlsStream {
                         return Err(err);
                     }
                 };
-                let (fmt, audio) = match self.demuxer.extract_segment(&raw) {
+                let extracted = if seg.init.is_some() || is_fmp4_box(&raw) {
+                    self.fmp4.extract_segment(&raw)
+                } else {
+                    self.demuxer.extract_segment(&raw)
+                };
+                let (fmt, audio) = match extracted {
                     Ok(pair) => pair,
                     Err(err) if self.goes_on_after(err) => {
                         self.demuxer.reset();
+                        self.fmp4.reset();
+                        self.cached_init = None;
                         continue;
                     }
                     Err(err) => {
@@ -585,6 +646,8 @@ mod tests {
             cursor: None,
             last_error: None,
             demuxer: TsAudioDemuxer::new(),
+            fmp4: Fmp4AudioDemuxer::new(),
+            cached_init: None,
             pending: VecDeque::new(),
             seen_uris: VecDeque::new(),
             last_seq: None,
@@ -619,6 +682,7 @@ mod tests {
                 HlsSegment {
                     sequence: seq + i as u64,
                     url: format!("http://127.0.0.1:9/{name}"),
+                    init: None,
                     duration: Duration::from_secs(1),
                     discontinuity: disc,
                     discontinuity_seq: cur_disc,

@@ -734,17 +734,32 @@ mod tests {
         assert_eq!(follow_stream(&mut false, &url, None).err(), Some(RadioError::HlsEncrypted));
         h.join().unwrap();
 
-        let fmp4 = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\ns0.m4s\n";
-        let reply2 = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            fmp4.len()
-        )
-        .into_bytes()
-        .into_iter()
-        .chain(fmp4.iter().copied())
-        .collect::<Vec<_>>();
-        let (url2, h2) = serve_once(reply2);
-        assert_eq!(follow_stream(&mut false, &url2, None).err(), Some(RadioError::HlsFmp4));
+        // Uninitialized fMP4 segment (no #EXT-X-MAP and no moov box) returns HlsFmp4 clearly.
+        let bare_fmp4_m3u8 = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\ns0.m4s\n";
+        let bare_seg = b"\x00\x00\x00\x14ftypisom\0\0\x02\0isom";
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let h2 = thread::spawn(move || {
+            for (ct, body) in [
+                ("application/vnd.apple.mpegurl", &bare_fmp4_m3u8[..]),
+                ("video/iso.segment", &bare_seg[..]),
+            ] {
+                if let Ok((mut s, _)) = listener.accept() {
+                    let mut req = [0u8; 1024];
+                    let _ = s.read(&mut req);
+                    let hdr = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = s.write_all(hdr.as_bytes());
+                    let _ = s.write_all(body);
+                }
+            }
+        });
+        assert_eq!(
+            follow_stream(&mut false, &format!("http://127.0.0.1:{port}/list.m3u8"), None).err(),
+            Some(RadioError::HlsFmp4)
+        );
         h2.join().unwrap();
     }
 
