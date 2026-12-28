@@ -97,11 +97,13 @@ const K_CAP_C: &[KeySpec] = &[key(KeyCode::Char('C'))];
 const K_D: &[KeySpec] = &[key(KeyCode::Char('d'))];
 const K_D_DEL: &[KeySpec] = &[key(KeyCode::Char('d')), key(KeyCode::Delete)];
 const K_E: &[KeySpec] = &[key(KeyCode::Char('e'))];
+const K_I: &[KeySpec] = &[key(KeyCode::Char('i'))];
 const K_I_ENTER: &[KeySpec] = &[key(KeyCode::Char('i')), key(KeyCode::Enter)];
 const K_R: &[KeySpec] = &[key(KeyCode::Char('r'))];
 const K_CAP_R: &[KeySpec] = &[key(KeyCode::Char('R'))];
 const K_S: &[KeySpec] = &[key(KeyCode::Char('s'))];
 const K_U_DEL: &[KeySpec] = &[key(KeyCode::Char('u')), key(KeyCode::Delete)];
+const K_CAP_U: &[KeySpec] = &[key(KeyCode::Char('U'))];
 const K_CAP_U_ENTER: &[KeySpec] = &[key(KeyCode::Char('U')), key(KeyCode::Enter)];
 const K_X: &[KeySpec] = &[key(KeyCode::Char('x'))];
 const K_Z: &[KeySpec] = &[key(KeyCode::Char('z'))];
@@ -250,6 +252,16 @@ impl App {
                 match line.as_str() {
                     _ if p.in_settings() => zip_hints(&line, &[MOVE_FULL, TAB, SETTINGS_CHANGE, K_C, ESC]),
                     _ if p.in_repositories() => zip_hints(&line, &[MOVE_FULL, K_A, K_R, K_U_DEL, ESC]),
+                    _ if p.in_narrow_right() => match p.tab() {
+                        chilpa_chiltuipa_plugins::Tab::Installed => zip_hints(&line, &[MOVE_FULL, K_E, K_S, K_U_DEL, ESC]),
+                        chilpa_chiltuipa_plugins::Tab::Catalog => zip_hints(&line, &[MOVE_FULL, K_I, SLASH, ESC]),
+                        chilpa_chiltuipa_plugins::Tab::Updates => zip_hints(&line, &[MOVE_FULL, K_CAP_U, K_C, SPACE, ESC]),
+                    },
+                    _ if p.narrow() => match p.tab() {
+                        chilpa_chiltuipa_plugins::Tab::Installed => zip_hints(&line, &[MOVE_FULL, TAB, ENTER, K_E, K_S, K_U_DEL, K_Z, K_CAP_R, ESC]),
+                        chilpa_chiltuipa_plugins::Tab::Catalog => zip_hints(&line, &[MOVE_FULL, TAB, ENTER, K_I, SLASH, K_Z, K_CAP_R, ESC]),
+                        chilpa_chiltuipa_plugins::Tab::Updates => zip_hints(&line, &[MOVE_FULL, TAB, ENTER, K_CAP_U, K_C, SPACE, ESC]),
+                    },
                     _ => match p.tab() {
                         chilpa_chiltuipa_plugins::Tab::Installed => zip_hints(&line, &[MOVE_FULL, TAB, ENTER, K_S, K_U_DEL, K_Z, K_CAP_R, ESC]),
                         chilpa_chiltuipa_plugins::Tab::Catalog => zip_hints(&line, &[MOVE_FULL, TAB, K_I_ENTER, SLASH, K_Z, K_CAP_R, ESC]),
@@ -619,7 +631,7 @@ impl App {
             let (lines, at) = page.lines(room);
             (lines.iter().map(|l| matches!(l, chilpa_chiltuipa_outputs::Line::Row { .. })).collect(), at)
         } else if let Some(page) = &mut self.plugins {
-            let (lines, at) = page.lines(room);
+            let (lines, at) = page.interactive_lines(room);
             (
                 lines
                     .iter()
@@ -693,6 +705,40 @@ impl App {
         for _ in 0..steps {
             self.page_key(if line > at { KeyCode::Down } else { KeyCode::Up });
         }
+    }
+
+    /// The wheel over the open page. A question of the settings page is left alone (any key but `y` cancels
+    /// it); the plugins page scrolls whichever side the pointer is over.
+    pub(super) fn page_wheel_at(&mut self, rows: i32, pos: Option<(u16, u16)>) {
+        if let Some(page) = &mut self.plugins {
+            if page.typing() {
+                return;
+            }
+            if page.asking() || !page.in_list_view() {
+                let over_right = pos.is_none_or(|(x, y)| {
+                    self.pointer.plugins_right.is_none_or(|r| r.contains(x, y))
+                });
+                if over_right {
+                    for _ in 0..rows.unsigned_abs() {
+                        self.page_key(if rows > 0 { KeyCode::Down } else { KeyCode::Up });
+                    }
+                }
+                return;
+            }
+            let over_right = pos.is_some_and(|(x, y)| {
+                self.pointer.plugins_right.is_some_and(|r| r.contains(x, y))
+                    && !self.pointer.map.over_list(x, y)
+            });
+            if page.in_narrow_right() || over_right {
+                page.scroll_detail(rows as isize);
+                return;
+            }
+            for _ in 0..rows.unsigned_abs() {
+                self.page_key(if rows > 0 { KeyCode::Down } else { KeyCode::Up });
+            }
+            return;
+        }
+        self.page_wheel(rows);
     }
 
     /// The wheel over the open page. A question of the settings page is left alone (any key but `y` cancels

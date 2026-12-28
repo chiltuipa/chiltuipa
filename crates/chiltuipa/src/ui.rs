@@ -93,14 +93,7 @@ pub(crate) fn is_placeholder(c: char) -> bool {
 /// The graphemes of `text` without what must not reach the terminal, each with the columns it takes there.
 /// A joiner at the end of one joins nothing here, but a terminal could join the next one to it and shift the row.
 pub(crate) fn pieces(text: &str) -> Vec<(String, usize)> {
-    let text: String = text.chars().filter(|c| !c.is_control() && !is_format(*c) && !is_placeholder(*c)).collect();
-    let span = Span::raw(text);
-    let pieces = span
-        .styled_graphemes(Style::default())
-        .map(|g| g.symbol.trim_end_matches('\u{200D}'))
-        .map(|symbol| (symbol.to_string(), symbol.width()))
-        .collect();
-    pieces
+    chilpa_chiltuipa_plugins::pieces(text)
 }
 
 /// Draws the window. The one place every frame passes: no text from outside (a tag, a playlist, a notice) gets a
@@ -147,6 +140,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     }
     app.drawn.clear();
     app.pointer.map.clear();
+    app.pointer.plugins_right = None;
     app.shelf.tile = None;
     app.shelf.stale = false;
     let area = frame.area();
@@ -214,7 +208,11 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
-        chilpa_chiltuipa_tui_plugins::draw(frame, body, plugins, &looks, fit)
+        let (list, right) = chilpa_chiltuipa_tui_plugins::draw_panes(frame, body, plugins, &looks, fit);
+        if right.width > 0 && right.height > 0 {
+            app.pointer.plugins_right = Some(crate::app::area_of(right));
+        }
+        list
     } else if let Some(servers) = &app.servers_page {
         let looks = chilpa_chiltuipa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         let (list, lines) = chilpa_chiltuipa_tui_serverlist::draw(frame, body, servers, &looks, fit);
