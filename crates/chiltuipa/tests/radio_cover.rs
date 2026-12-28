@@ -108,13 +108,8 @@ fn serve_logo_and_directory() -> (String, String, Arc<AtomicUsize>, std::thread:
 #[test]
 fn directory_logo_fetches_once_caches_rejects_svg_and_blocks_offline() {
     let _turn = turn();
-<<<<<<< HEAD
-    let room = TempRoom::new("logo");
-    let cache_dir = room.path().join("cache/chiltuipa/radio-logos");
-=======
     let tmp = common::TempDir::new(common::base_temp().join(format!("chiltuipa-rcover-logo-{}", std::process::id())));
     let cache_dir = tmp.join("cache/chiltuipa/radio-logos");
->>>>>>> origin/main
     let (dir_url, logo_url, logo_hits, handle) = serve_logo_and_directory();
     let origin = dir_url.replace("/search", "/live.mp3");
 
