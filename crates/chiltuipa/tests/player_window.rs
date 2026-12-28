@@ -1034,24 +1034,122 @@ fn older_player_that_does_not_know_add_to_playlist_says_so_and_does_not_hang() {
     });
 }
 
+fn seed_big_server_album() {
+    use std::fmt::Write as _;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    let mut songs = String::with_capacity(5001 * 140);
+    for n in 1..=5001 {
+        if n > 1 {
+            songs.push(',');
+        }
+        write!(
+            &mut songs,
+            r#"{{"id":"big_{n}","title":"Big Track {n}","album":"Big Album","artist":"Big Band","albumId":"al1","duration":1,"track":{n},"suffix":"flac"}}"#
+        )
+        .unwrap();
+    }
+    let album_body = Arc::new(format!(
+        r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","album":{{"id":"al1","name":"Big Album","artist":"Big Band","song":[{songs}]}}}}}}"#
+    ));
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_srv = Arc::clone(&stop);
+    let album_srv = Arc::clone(&album_body);
+    let srv = std::thread::spawn(move || {
+        listener.set_nonblocking(true).ok();
+        while !stop_srv.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let album_req = Arc::clone(&album_srv);
+                    std::thread::spawn(move || {
+                        let mut reader = BufReader::new(stream.try_clone().unwrap());
+                        let mut first = String::new();
+                        let _ = reader.read_line(&mut first);
+                        loop {
+                            let mut line = String::new();
+                            if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                                break;
+                            }
+                        }
+                        let path = first.split_whitespace().nth(1).unwrap_or("");
+                        let endpoint = path.split("/rest/").nth(1).unwrap_or("").split(['.', '?']).next().unwrap_or("");
+                        let body: &str = match endpoint {
+                            "ping" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.0"}}"#,
+                            "getOpenSubsonicExtensions" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[]}}"#,
+                            "getMusicFolders" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":1,"name":"Music"}]}}}"#,
+                            "getScanStatus" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","scanStatus":{"scanning":false,"count":5001}}}"#,
+                            "getAlbumList2" | "getAlbumList" => {
+                                if !path.contains("offset=") || path.contains("offset=0") {
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al1","name":"Big Album","artist":"Big Band","songCount":5001,"duration":5001}]}}}"#
+                                } else {
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[]}}}"#
+                                }
+                            }
+                            "getAlbum" => album_req.as_str(),
+                            "getPlaylists" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[{"id":"pl1","name":"Big Server Mix","owner":"user"}]}}}"#,
+                            "getPlaylist" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl1","name":"Big Server Mix","entry":[]}}}"#,
+                            "getLicense" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#,
+                            _ => r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#,
+                        };
+                        let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                        let _ = stream.write_all(reply.as_bytes());
+                    });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+    });
+
+    let mut api = chiltuipa::services::new_facade();
+    api.start_servers();
+    api.use_output("file:capture", false);
+    api.setup_server("subsonic");
+    api.setup_address(&base);
+    wait_for("address accepted", || {
+        api.poll();
+        api.server_setup().step == "signin"
+    });
+    api.setup_sign_in("user", "pass", false);
+    wait_for("sign-in accepted", || {
+        api.poll();
+        matches!(api.server_setup().step.as_str(), "libraries" | "done")
+    });
+    if api.server_setup().step == "libraries" {
+        let libs: Vec<String> = api.server_setup().choices.iter().map(|c| c.0.clone()).collect();
+        assert!(api.setup_finish(&libs), "{}", api.server_setup().error);
+    }
+    let end = Instant::now() + Duration::from_secs(240);
+    while !(api.servers().first().is_some_and(|srv| !srv.syncing && srv.tracks >= 5001)
+        && api.playlists().iter().any(|p| p.name == "Big Server Mix"))
+    {
+        api.poll();
+        assert!(
+            Instant::now() < end,
+            "never synced 5001 tracks: servers={:?} playlists={:?}",
+            api.servers(),
+            api.playlists().iter().map(|p| &p.name).collect::<Vec<_>>()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(api);
+    chilpa_api::settle_preferences(Duration::from_secs(5));
+    stop.store(true, Ordering::SeqCst);
+    let _ = srv.join();
+}
+
 #[test]
 fn adding_more_than_5000_tracks_to_server_playlist_refuses_before_sending() {
     let _turn = common::turn();
+    seed_big_server_album();
     let (_script, mut app, mut s) = Script::join("Song");
-
-    let pid = app.api.create_playlist("Big Server Mix").expect("create Big Server Mix");
-    let db = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap()).join("chilpa/library.db");
-    let sql = format!(
-        "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'inst1', 'TestSrv', 'server');
-         INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:1', 0);
-         UPDATE playlists SET source_id = (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), external_id = 'pl1' WHERE id = {pid};
-         INSERT INTO albums (title, album_artist) VALUES ('Big Album', 'Big Band');
-         WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM c WHERE n < 5001)
-         INSERT INTO tracks (source_id, external_id, title, artist, album_id, track_number, disc_number, duration_ms, sample_rate_hz, bit_depth, channels, codec, present, added_at)
-         SELECT (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), 'big_' || n, 'Big Track ' || n, 'Big Band', (SELECT id FROM albums WHERE title='Big Album'), n, 1, 1000, 44100, 16, 2, 'flac', 1, 0 FROM c;"
-    );
-    let sql_out = std::process::Command::new("sqlite3").arg(&db).arg(&sql).output().expect("sqlite3 is needed");
-    assert!(sql_out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&sql_out.stderr));
 
     app.run("nav.search", &json!({"argument": "Big Album", "target": "local"}));
     wait_for("search loaded with Big Album", || {

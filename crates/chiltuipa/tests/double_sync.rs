@@ -362,14 +362,14 @@ impl Window {
         while let Some(c) = it.next() {
             if c == '\x1b' && it.peek() == Some(&'[') {
                 it.next();
-                let mut fin = '\0';
+                let mut final_byte = '\0';
                 for ch in it.by_ref() {
                     if ('@'..='~').contains(&ch) {
-                        fin = ch;
+                        final_byte = ch;
                         break;
                     }
                 }
-                if matches!(fin, 'C' | 'H' | 'G' | 'f') && !out.ends_with(' ') {
+                if matches!(final_byte, 'C' | 'H' | 'G' | 'f') && !out.ends_with(' ') {
                     out.push(' ');
                 }
             } else {
