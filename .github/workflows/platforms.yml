@@ -423,7 +423,40 @@ jobs:
             mkdir -p "$HOME"
           fi
           command -v tmux || [ "$RUNNER_OS" = Windows ] || without="not binary(end_to_end) and not binary(mouse_pty) and not binary(ratings_terminal) and not test(in_the_program_a_playlist)"
-          cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" ${without:+-E "$without"} 2>&1 | tee logs/test.log
+          extra=()
+          if [ -n "${without:-}" ]; then
+            extra=(-E "$without")
+          fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Run workspace tests in batches and delete finished test executables over 20 MB in between so
+            # GitHub's Mac disk does not fill while linking and running ~180 test programs.
+            status=0
+            cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
+              --workspace --exclude chiltuipa "${extra[@]}" 2>&1 | tee logs/test.log || status=$?
+            find target/debug/build/chilpa-chiltuipa-* \
+              -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' -delete
+            cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
+              -p chiltuipa --lib --bins "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
+            find target/debug/build/chiltuipa \
+              -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' -delete
+            files=(crates/chiltuipa/tests/*.rs)
+            n=${#files[@]}
+            step=$(( (n + 2) / 3 ))
+            for start in 0 "$step" "$((step * 2))"; do
+              args=()
+              for f in "${files[@]:start:step}"; do
+                args+=(--test "$(basename "$f" .rs)")
+              done
+              [ ${#args[@]} -gt 0 ] || continue
+              cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
+                -p chiltuipa "${args[@]}" "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
+              find target/debug/build/chiltuipa \
+                -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' ! -name 'sound_path-*' -delete
+            done
+            exit "$status"
+          else
+            cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" "${extra[@]}" 2>&1 | tee logs/test.log
+          fi
       - name: sound path
         if: "!cancelled()"
         env: { CHILTUIPA_KEEP_SOUND: "${{ github.workspace }}/logs/dsd.raw" }
