@@ -945,3 +945,27 @@ fn contains_adts_chain(mut data: &[u8], min_frames: usize) -> bool {
     }
     false
 }
+
+#[test]
+fn mid_stream_channel_count_change_in_he_aac_keeps_playing() {
+    // Switch mono core (HE-AAC v2 PS) -> stereo core (HE-AAC v1 SBR) -> mono core (HE-AAC v2 PS)
+    // at the same 24 kHz core rate (48 kHz output); the relay must rebuild its decoder cleanly.
+    let mut mixed = fixture("tones_hev2.aac");
+    let v2_len_samples_approx = 150_000usize;
+    mixed.extend_from_slice(&fixture("tones_hev1.aac"));
+    mixed.extend_from_slice(&fixture("tones_hev2.aac"));
+
+    let (url, srv) = serve_http_once(http_response("audio/aacp", "", &mixed));
+    let relay = PlayRelay::start(&url, &url, true).unwrap();
+    let (head, body) = read_relay_http(relay.local_url());
+    let err = relay.last_error();
+    drop(relay);
+    srv.join().unwrap();
+
+    assert_eq!(err, None);
+    assert!(head.to_ascii_lowercase().contains("content-type: audio/flac"), "{head}");
+    let (rate, l, r) = decode_verbatim_flac(&body);
+    assert_eq!(rate, 48_000);
+    assert!(l.len() > v2_len_samples_approx * 2, "expected all three concatenated segments, got {}", l.len());
+    assert!(rms_db(&l) > -20.0 && rms_db(&r) > -20.0);
+}

@@ -753,6 +753,8 @@ pub(crate) struct HeAacFlacReader {
     upstream_eof: bool,
     stop: Option<Arc<AtomicBool>>,
     core_rate: u32,
+    core_channels: u16,
+    mode: HeAacMode,
     out_rate: u32,
     decoder: AacDecoder,
     in_audio: Vec<u8>,
@@ -803,6 +805,8 @@ impl HeAacFlacReader {
             upstream_eof,
             stop,
             core_rate: mode.core_header.sample_rate,
+            core_channels: mode.core_header.channels,
+            mode,
             out_rate: mode.out_rate,
             decoder,
             in_audio: audio_buf,
@@ -898,6 +902,21 @@ impl HeAacFlacReader {
             let frame = &avail[..hdr.frame_length];
             self.in_pos += hdr.frame_length;
             self.audio_consumed = self.audio_consumed.saturating_add(hdr.frame_length as u64);
+
+            if hdr.channels != self.core_channels {
+                // Rebuild decoder so an inline channel-count switch (e.g. mono PS <-> stereo SBR)
+                // preserves SBR/PS state and ext_sample_rate instead of dropping back to LC.
+                self.core_channels = hdr.channels;
+                let probed =
+                    detect_he_aac_in_frames(&[frame]).filter(|m| m.out_rate == self.out_rate);
+                self.mode = probed.unwrap_or(HeAacMode {
+                    core_header: hdr,
+                    out_rate: self.out_rate,
+                    sbr: self.mode.sbr,
+                    ps: hdr.channels == 1 && self.mode.sbr,
+                });
+                self.decoder = build_he_aac_decoder(self.mode);
+            }
 
             while let Some((at, _)) = self.meta_queue.front() {
                 if *at <= self.audio_consumed {

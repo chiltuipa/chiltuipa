@@ -171,7 +171,7 @@ jobs:
   # A smoke run of each fuzz target, so that a target that no longer builds or that falls over at
   # once is seen in the pull request. The long runs are not here.
   fuzz-smoke:
-    name: fuzz smoke (chilpa-chiltuipa-info)
+    name: fuzz smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
