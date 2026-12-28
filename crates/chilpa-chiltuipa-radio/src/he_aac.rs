@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 const MAX_PROBE_RAW_BYTES: usize = 64 * 1024;
 const MAX_PROBE_AUDIO_BYTES: usize = 48 * 1024;
 const MAX_PROBE_FRAMES: usize = 8;
+const MIN_PROVEN_ADTS_FRAMES: usize = 3;
+const MIN_RATE_CHANGE_FRAMES: usize = 3;
 const MAX_PROBE_ID3_BYTES: usize = 256 * 1024;
 const MAX_ADTS_FRAME_BYTES: usize = 8192;
 const MAX_IN_BUFFER_BYTES: usize = 32 * 1024;
@@ -400,16 +402,63 @@ fn find_adts_sync(data: &[u8], start: usize, require_two_when_available: bool) -
     while pos + 7 <= limit {
         if let Some(hdr) = valid_adts_at(data, pos) {
             let next = pos + hdr.frame_length;
-            if !require_two_when_available || next + 7 > data.len() {
+            if !require_two_when_available {
                 return Some(pos);
             }
-            if valid_adts_at(data, next).is_some() {
+            if next + 7 <= data.len() && valid_adts_at(data, next).is_some() {
                 return Some(pos);
             }
         }
         pos += 1;
     }
     None
+}
+
+fn find_proven_adts_chain(
+    data: &[u8],
+    min_frames: usize,
+    max_frames: usize,
+) -> Option<(usize, Vec<&[u8]>)> {
+    let limit = data.len().min(MAX_RESYNC_BYTES);
+    let mut pos = 0;
+    while pos + 7 <= limit {
+        if valid_adts_at(data, pos).is_some() {
+            let frames = collect_complete_frames(&data[pos..], max_frames);
+            if frames.len() >= min_frames {
+                return Some((pos, frames));
+            }
+        }
+        pos += 1;
+    }
+    None
+}
+
+fn consistent_adts_rate(frames: &[&[u8]]) -> Option<u32> {
+    let first = parse_adts(frames.first()?).ok()?;
+    for &frame in &frames[1..] {
+        if parse_adts(frame).ok()?.sample_rate != first.sample_rate {
+            return None;
+        }
+    }
+    Some(first.sample_rate)
+}
+
+fn all_prefix_frames_match(data: &[u8], rate: u32) -> bool {
+    let mut pos = 0usize;
+    while pos + 7 <= data.len() {
+        let Some(hdr) = valid_adts_at(data, pos) else {
+            return false;
+        };
+        if hdr.sample_rate != rate {
+            return false;
+        }
+        let end = pos + hdr.frame_length;
+        if end > data.len() {
+            return true;
+        }
+        pos = end;
+    }
+    true
 }
 
 enum Id3Prefix {
@@ -466,6 +515,19 @@ struct HeAacMode {
     ps: bool,
 }
 
+fn he_aac_mode_from_decoded(hdr: AdtsHeader, decoded: &DecodedAudio) -> Option<HeAacMode> {
+    let sbr = decoded.sample_rate > hdr.sample_rate;
+    // Parametric Stereo upgrades a mono core (channel_config == 1) to stereo.
+    // ADTS channel_config == 0 signals an in-band PCE layout and is plain AAC-LC when rates match.
+    let ps = hdr.channels == 1 && decoded.channels > hdr.channels;
+    (sbr || ps).then_some(HeAacMode {
+        core_header: hdr,
+        out_rate: decoded.sample_rate,
+        sbr,
+        ps,
+    })
+}
+
 fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
     if frames.is_empty() {
         return None;
@@ -484,13 +546,8 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
             });
         }
         if let Ok(decoded) = dec.decode(frame, None) {
-            if decoded.sample_rate > hdr.sample_rate || decoded.channels > hdr.channels {
-                return Some(HeAacMode {
-                    core_header: hdr,
-                    out_rate: decoded.sample_rate,
-                    sbr: decoded.sample_rate > hdr.sample_rate,
-                    ps: decoded.channels > hdr.channels,
-                });
+            if let Some(mode) = he_aac_mode_from_decoded(hdr, &decoded) {
+                return Some(mode);
             }
         }
         // `rusty_aac` ignores implicit SBR first appearing after frame 0 once locked.
@@ -498,13 +555,8 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
         if idx > 0 {
             let mut fresh = AacDecoder::new();
             if let Ok(decoded) = fresh.decode(frame, None) {
-                if decoded.sample_rate > hdr.sample_rate || decoded.channels > hdr.channels {
-                    return Some(HeAacMode {
-                        core_header: hdr,
-                        out_rate: decoded.sample_rate,
-                        sbr: decoded.sample_rate > hdr.sample_rate,
-                        ps: decoded.channels > hdr.channels,
-                    });
+                if let Some(mode) = he_aac_mode_from_decoded(hdr, &decoded) {
+                    return Some(mode);
                 }
             }
         }
@@ -531,6 +583,12 @@ pub(crate) enum AudioRelayStream {
     Transcode(Box<HeAacFlacReader>),
 }
 
+enum ProbeOutcome {
+    HeAac { mode: HeAacMode, sync_abs: usize },
+    PlainAdts { core_rate: u32, sync_abs: usize },
+    Passthrough,
+}
+
 impl AudioRelayStream {
     /// Reads just enough of `upstream` to distinguish HE-AAC v1/v2 from plain
     /// AAC-LC, MP3, and other containers, updating response `headers` to
@@ -550,7 +608,7 @@ impl AudioRelayStream {
         let mut hit_eof = false;
         let mut chunk = [0u8; READ_CHUNK_SIZE];
 
-        let detected = loop {
+        let outcome = loop {
             let skip = match check_id3v2_prefix(&audio_buf) {
                 Id3Prefix::None => Some(0),
                 Id3Prefix::Complete(n) => Some(n),
@@ -560,19 +618,30 @@ impl AudioRelayStream {
             if let Some(after_id3) = skip {
                 let tail = &audio_buf[after_id3..];
                 if definitely_not_adts(tail) {
-                    break None;
+                    break ProbeOutcome::Passthrough;
                 }
-                if let Some(sync_rel) = find_adts_sync(tail, 0, !hit_eof) {
+                if let Some((sync_rel, frames)) =
+                    find_proven_adts_chain(tail, MIN_PROVEN_ADTS_FRAMES, MAX_PROBE_FRAMES)
+                {
                     let sync_abs = after_id3 + sync_rel;
-                    let frames = collect_complete_frames(&audio_buf[sync_abs..], MAX_PROBE_FRAMES);
                     if let Some(mode) = detect_he_aac_in_frames(&frames) {
-                        break Some((mode, sync_abs));
+                        break ProbeOutcome::HeAac { mode, sync_abs };
                     }
-                    if frames.len() >= MAX_PROBE_FRAMES || hit_eof {
-                        break None;
+                    if frames.len() >= MAX_PROBE_FRAMES
+                        || hit_eof
+                        || raw_buf.len() >= MAX_PROBE_RAW_BYTES
+                        || audio_buf.len() >= MAX_PROBE_AUDIO_BYTES
+                        || Instant::now() >= deadline
+                    {
+                        if let Some(core_rate) =
+                            consistent_adts_rate(&frames[..MIN_PROVEN_ADTS_FRAMES])
+                        {
+                            break ProbeOutcome::PlainAdts { core_rate, sync_abs };
+                        }
+                        break ProbeOutcome::Passthrough;
                     }
                 } else if tail.len() >= MAX_RESYNC_BYTES || hit_eof {
-                    break None;
+                    break ProbeOutcome::Passthrough;
                 }
             }
 
@@ -581,7 +650,7 @@ impl AudioRelayStream {
                 || audio_buf.len() >= MAX_PROBE_AUDIO_BYTES
                 || Instant::now() >= deadline
             {
-                break None;
+                break ProbeOutcome::Passthrough;
             }
             if stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)) {
                 return Err(RadioError::Timeout);
@@ -606,7 +675,7 @@ impl AudioRelayStream {
                         && find_adts_sync(&audio_buf, 0, false).is_none();
                     timeouts += 1;
                     if stalled_non_adts || timeouts >= MAX_READ_TIMEOUTS_IN_PROBE || Instant::now() >= deadline {
-                        break None;
+                        break ProbeOutcome::Passthrough;
                     }
                 }
                 Err(_) if !raw_buf.is_empty() => {
@@ -616,40 +685,57 @@ impl AudioRelayStream {
             }
         };
 
-        if let Some((mode, audio_offset)) = detected {
-            headers.insert("content-type".to_string(), "audio/flac".to_string());
-            if upstream_metaint.is_some() {
-                headers.insert("icy-metaint".to_string(), DOWNSTREAM_ICY_METAINT.to_string());
-            } else {
-                headers.retain(|k, _| !k.eq_ignore_ascii_case("icy-metaint"));
+        match outcome {
+            ProbeOutcome::HeAac { mode, sync_abs } => {
+                headers.insert("content-type".to_string(), "audio/flac".to_string());
+                if upstream_metaint.is_some() {
+                    headers.insert("icy-metaint".to_string(), DOWNSTREAM_ICY_METAINT.to_string());
+                } else {
+                    headers.retain(|k, _| !k.eq_ignore_ascii_case("icy-metaint"));
+                }
+                let pipe = HeAacFlacReader::new(
+                    upstream,
+                    hit_eof,
+                    mode,
+                    audio_buf,
+                    sync_abs,
+                    icy_demux,
+                    meta_queue,
+                    upstream_metaint.is_some(),
+                    stop,
+                )?;
+                Ok(AudioRelayStream::Transcode(Box::new(pipe)))
             }
-            let pipe = HeAacFlacReader::new(
-                upstream,
-                hit_eof,
-                mode,
-                audio_buf,
-                audio_offset,
-                icy_demux,
-                meta_queue,
-                upstream_metaint.is_some(),
-                stop,
-            )?;
-            Ok(AudioRelayStream::Transcode(Box::new(pipe)))
-        } else {
-            let monitor = find_adts_header_after_id3(&audio_buf);
-            let mut passthrough = PassthroughReader {
+            ProbeOutcome::PlainAdts { core_rate, sync_abs } => {
+                let mut passthrough = PassthroughReader {
+                    prefix: raw_buf,
+                    prefix_pos: 0,
+                    upstream,
+                    upstream_eof: hit_eof,
+                    stop,
+                    icy_demux,
+                    adts_buf: audio_buf.split_off(sync_abs),
+                    expected_core_rate: Some(core_rate),
+                    sync_locked: true,
+                    pending_err: None,
+                };
+                if let Err(err) = passthrough.check_passthrough_continuity(&[]) {
+                    passthrough.pending_err = Some(err);
+                }
+                Ok(AudioRelayStream::Passthrough(passthrough))
+            }
+            ProbeOutcome::Passthrough => Ok(AudioRelayStream::Passthrough(PassthroughReader {
                 prefix: raw_buf,
                 prefix_pos: 0,
                 upstream,
                 upstream_eof: hit_eof,
                 stop,
                 icy_demux,
-                adts_buf: audio_buf,
-                expected_core_rate: monitor.map(|h| h.sample_rate),
-                sync_locked: monitor.is_some(),
-            };
-            let _ = passthrough.check_passthrough_continuity(&[]);
-            Ok(AudioRelayStream::Passthrough(passthrough))
+                adts_buf: Vec::new(),
+                expected_core_rate: None,
+                sync_locked: false,
+                pending_err: None,
+            })),
         }
     }
 }
@@ -680,17 +766,6 @@ fn collect_complete_frames(data: &[u8], limit: usize) -> Vec<&[u8]> {
     frames
 }
 
-fn find_adts_header_after_id3(audio: &[u8]) -> Option<AdtsHeader> {
-    let start = match check_id3v2_prefix(audio) {
-        Id3Prefix::Complete(n) => n,
-        Id3Prefix::None => 0,
-        Id3Prefix::Incomplete => return None,
-    };
-    let tail = audio.get(start..)?;
-    let sync_rel = find_adts_sync(tail, 0, true)?;
-    valid_adts_at(tail, sync_rel)
-}
-
 pub(crate) struct PassthroughReader {
     prefix: Vec<u8>,
     prefix_pos: usize,
@@ -701,6 +776,7 @@ pub(crate) struct PassthroughReader {
     adts_buf: Vec<u8>,
     expected_core_rate: Option<u32>,
     sync_locked: bool,
+    pending_err: Option<io::Error>,
 }
 
 impl PassthroughReader {
@@ -708,41 +784,69 @@ impl PassthroughReader {
         if !self.sync_locked {
             return Ok(());
         }
-        let mut ignored_meta = VecDeque::new();
-        self.icy_demux.feed(bytes, &mut self.adts_buf, &mut ignored_meta);
-        if self.adts_buf.len() > MAX_IN_BUFFER_BYTES * 2 {
-            // Keep tail bounded while scanning ADTS headers.
-            let drop_len = self.adts_buf.len() - MAX_IN_BUFFER_BYTES;
-            self.adts_buf.drain(..drop_len);
+        if !bytes.is_empty() {
+            let mut ignored_meta = VecDeque::new();
+            self.icy_demux.feed(bytes, &mut self.adts_buf, &mut ignored_meta);
         }
         let Some(expected_rate) = self.expected_core_rate else {
+            self.sync_locked = false;
+            self.adts_buf.clear();
             return Ok(());
         };
-        let mut pos = match check_id3v2_prefix(&self.adts_buf) {
-            Id3Prefix::Complete(n) => n,
-            Id3Prefix::Incomplete => return Ok(()),
-            Id3Prefix::None => 0,
-        };
-        if valid_adts_at(&self.adts_buf, pos).is_none() {
-            if let Some(rel) = find_adts_sync(&self.adts_buf[pos..], 0, true) {
-                pos += rel;
+        let mut pos = 0usize;
+        while pos + 7 <= self.adts_buf.len() {
+            match check_id3v2_prefix(&self.adts_buf[pos..]) {
+                Id3Prefix::Complete(n) => {
+                    pos += n;
+                    continue;
+                }
+                Id3Prefix::Incomplete => break,
+                Id3Prefix::None => {}
             }
-        }
-        while let Some(hdr) = valid_adts_at(&self.adts_buf, pos) {
-            if hdr.sample_rate != expected_rate {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "audio stream sample rate changed",
-                ));
+            if let Some(hdr) = valid_adts_at(&self.adts_buf, pos) {
+                let end = pos + hdr.frame_length;
+                if end > self.adts_buf.len() {
+                    break;
+                }
+                if hdr.sample_rate == expected_rate {
+                    pos = end;
+                    continue;
+                }
+                let candidate = collect_complete_frames(&self.adts_buf[pos..], MIN_RATE_CHANGE_FRAMES);
+                if candidate.len() >= MIN_RATE_CHANGE_FRAMES {
+                    if consistent_adts_rate(&candidate) == Some(hdr.sample_rate) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            "audio stream sample rate changed",
+                        ));
+                    }
+                } else if all_prefix_frames_match(&self.adts_buf[pos..], hdr.sample_rate)
+                    && self.adts_buf.len() - pos < MAX_RESYNC_BYTES
+                {
+                    break;
+                }
             }
-            let end = pos + hdr.frame_length;
-            if end > self.adts_buf.len() {
+
+            if let Some((rel, _)) = find_proven_adts_chain(
+                &self.adts_buf[pos + 1..],
+                MIN_PROVEN_ADTS_FRAMES,
+                MIN_PROVEN_ADTS_FRAMES,
+            ) {
+                pos += 1 + rel;
+            } else if self.adts_buf.len() - pos >= MAX_RESYNC_BYTES {
+                self.sync_locked = false;
+                self.adts_buf.clear();
+                return Ok(());
+            } else {
                 break;
             }
-            pos = end;
         }
         if pos > 0 {
             self.adts_buf.drain(..pos);
+        }
+        if self.adts_buf.len() > MAX_IN_BUFFER_BYTES * 2 {
+            self.sync_locked = false;
+            self.adts_buf.clear();
         }
         Ok(())
     }
@@ -761,6 +865,9 @@ impl Read for PassthroughReader {
                 self.prefix = Vec::new();
             }
             return Ok(take);
+        }
+        if let Some(err) = self.pending_err.take() {
+            return Err(err);
         }
         if self.upstream_eof {
             return Ok(0);
@@ -897,14 +1004,18 @@ impl HeAacFlacReader {
             let hdr = match valid_adts_at(avail, 0) {
                 Some(h) => h,
                 None => {
+                    if at_eof && avail.len() < MAX_RESYNC_BYTES {
+                        // Do not fail on trailing non-ADTS metadata (e.g. ID3v1 TAG) at end of stream.
+                        break;
+                    }
                     // Resync within bounded scan window across cut or corrupted bytes.
                     let scan = &avail[..avail.len().min(MAX_RESYNC_BYTES)];
-                    if let Some(rel) = find_adts_sync(scan, 1, !at_eof) {
+                    if let Some(rel) = find_adts_sync(scan, 1, true) {
                         self.in_pos += rel;
                         self.audio_consumed = self.audio_consumed.saturating_add(rel as u64);
                         continue;
                     }
-                    if at_eof || avail.len() >= MAX_RESYNC_BYTES {
+                    if avail.len() >= MAX_RESYNC_BYTES {
                         self.fail_stream("lost ADTS frame sync");
                         return;
                     }
@@ -1173,5 +1284,28 @@ mod tests {
         }
         assert_eq!(total_decoded_samples, 1920 + 2548);
         assert_eq!(frame_idx, 3);
+    }
+
+    #[test]
+    fn channel_config_zero_plain_aac_lc_is_not_misdetected_as_parametric_stereo() {
+        let hdr = AdtsHeader {
+            object_type: config::aot::AAC_LC,
+            sample_rate: 44_100,
+            channels: 0,
+            frame_length: 256,
+            header_len: 7,
+        };
+        let decoded = DecodedAudio {
+            sample_rate: 44_100,
+            channels: 2,
+            samples: Vec::new(),
+            pts: None,
+        };
+        assert!(he_aac_mode_from_decoded(hdr, &decoded).is_none());
+
+        let mono_ps_hdr = AdtsHeader { channels: 1, ..hdr };
+        let mode = he_aac_mode_from_decoded(mono_ps_hdr, &decoded).expect("mono + stereo out is PS");
+        assert!(mode.ps);
+        assert!(!mode.sbr);
     }
 }
