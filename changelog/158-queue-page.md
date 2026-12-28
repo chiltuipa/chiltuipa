@@ -1,2 +1,0 @@
-type: Fixed
-Queue page: the counter beside the volume ("2/12") no longer counts songs you took out, and shows the place of the song as the page lists it, also after an undo, a move or with shuffle. An empty queue says so and how to fill it, instead of "No music yet". Enter on a queued song of a music server that is away says that the server does not accept a connection, as on a record's page, and nothing is skipped. The guide now says that `:queue clear` also stops the song that plays, as "Clear queue" does in Chilpa.

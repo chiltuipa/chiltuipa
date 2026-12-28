@@ -474,17 +474,16 @@ fn a_queue_edit_does_not_hold_the_window_and_is_taken_up_when_the_answer_comes()
     press(&mut app, crossterm::event::KeyCode::Char('d'));
     assert_eq!(app.notice, "The player is still changing the queue");
     assert_eq!(titles(&app), all, "nothing changed before the answer");
-    settle_queue(&mut app, "the song is gone", |app| titles(app).len() == 4);
+    // The new queue can be there a moment before the answer that names the edit.
+    settle_queue(&mut app, "the song is gone, and it is said", |app| titles(app).len() == 4 && app.notice == "Remove from queue");
     let kept: Vec<String> = all.iter().filter(|t| **t != all[2]).cloned().collect();
     assert_eq!(titles(&app), kept);
-    assert_eq!(app.notice, "Remove from queue");
     // The undo is slow too, and puts the song back where it stood.
     let started = Instant::now();
     press(&mut app, crossterm::event::KeyCode::Char('u'));
     assert!(started.elapsed() < Duration::from_millis(250), "the undo held the window for {:?}", started.elapsed());
-    settle_queue(&mut app, "the song is back", |app| titles(app).len() == 5);
+    settle_queue(&mut app, "the song is back, and it is said", |app| titles(app).len() == 5 && app.notice == "Undo queue edit");
     assert_eq!(titles(&app), all);
-    assert_eq!(app.notice, "Undo queue edit");
     silent(&app, "slow queue edits");
 }
 
