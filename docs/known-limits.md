@@ -20,7 +20,7 @@ What chiltuipa 0.4.4 cannot do or has not been tested on. Each line links the op
 
 ## Sound
 
-- Radio: a station in HE-AAC ("AAC+", about one in six) plays without its upper half, and some of them in mono; an Ogg station can stop at a change of song; HLS in fragmented MP4 does not play ([#382](https://github.com/chiltuipa/chiltuipa/issues/382)).
+- Radio: encrypted HLS streams (`#EXT-X-KEY` or copy-locked fMP4) and stations requiring an account are refused; stations whose song changes change the audio sample rate mid-stream stop cleanly ([#382](https://github.com/chiltuipa/chiltuipa/issues/382)).
 - Sound cards, converters (DACs), exclusive output and native DSD are the work of Chilpa's own sound engine. chiltuipa uses it unchanged and has no code of its own there.
 - Where the sound is calculated (DSD to PCM, volume below 100 %) it is measured against stored limits; where nothing may change it is compared bit for bit.
 - Playback may stop when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)).

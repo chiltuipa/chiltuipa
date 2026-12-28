@@ -1,0 +1,2 @@
+type: Changed
+Radio streams now play through the loopback relay across chained Ogg Vorbis, Opus, and lossless FLAC song changes without reconnecting, fragmented MP4 HLS streams (AAC and lossless FLAC), multi-frame ADTS AAC packets, FLV stations carrying AAC or MP3 (including FLV results in directory search), mid-stream channel count changes in HE-AAC streams, and stations whose HTTP Content-Type header disagrees with their actual stream bytes.
