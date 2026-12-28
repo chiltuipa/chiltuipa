@@ -20,12 +20,15 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use url::Url;
 
+mod he_aac;
 mod hls;
 mod hls_stream;
 mod last;
 mod net;
 mod relay;
 mod ts;
+#[doc(hidden)]
+pub use he_aac::fuzz_relay_audio_stream;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
 pub use hls_stream::HlsCursor;
 pub use last::{

@@ -257,7 +257,7 @@ Plugins that run as separate programs need `bubblewrap` and user namespaces, as 
 
 ## Radio without a plugin
 
-`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` (including live HLS with ADTS AAC or MP3 in MPEG-TS or packed segments) and `.pls` station lists (picking the best playable quality or first address that answers). From a shell, `chiltuipa --radio ADDRESS` starts directly on the station. Encrypted HLS (`#EXT-X-KEY` other than `NONE`) and fragmented MP4 HLS are refused with a clear message.
+`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` (including live HLS with ADTS AAC or MP3 in MPEG-TS or packed segments) and `.pls` station lists (picking the best playable quality or first address that answers). HE-AAC v1 (SBR) and HE-AAC v2 (Parametric Stereo) stations — both direct streams and HLS streams, whether announced explicitly or implicitly — are decoded by the relay to stereo lossless audio so high frequencies and stereo separation are preserved along with announced song titles, while plain AAC-LC, MP3, and other formats pass through unchanged. From a shell, `chiltuipa --radio ADDRESS` starts directly on the station. Encrypted HLS (`#EXT-X-KEY` other than `NONE`) and fragmented MP4 HLS are refused with a clear message.
 
 - **The queue:** a station takes the place of the queue: what was in it is gone when the station starts to play. A station that cannot be opened changes nothing; what played goes on, and `Space`, next and previous stay with it.
 - **Player bar:** shows a radio sign (in words in screen reader mode, never an emoji), the station name, the song it announces, and `Live` with no progress line.

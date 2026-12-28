@@ -257,7 +257,9 @@ impl Transport for StreamTcpTransport {
     }
 
     fn await_input(&mut self, timeout: NextTimeout) -> std::result::Result<bool, ureq::Error> {
-        let desired = if timeout.reason == ureq::Timeout::RecvBody {
+        let in_body_read = timeout.reason == ureq::Timeout::RecvBody
+            || (timeout.reason == ureq::Timeout::Global && timeout.not_zero().is_none());
+        let desired = if in_body_read {
             match (timeout.not_zero().map(|t| *t), self.body_read_timeout) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (Some(a), None) => Some(a),
@@ -275,7 +277,7 @@ impl Transport for StreamTcpTransport {
                 Ok(n > 0)
             }
             Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => {
-                if timeout.reason == ureq::Timeout::RecvBody && self.body_read_timeout.is_some() {
+                if in_body_read && self.body_read_timeout.is_some() {
                     Err(ureq::Error::Io(io::Error::new(io::ErrorKind::TimedOut, "stream read timed out")))
                 } else {
                     Err(ureq::Error::Timeout(timeout.reason))
