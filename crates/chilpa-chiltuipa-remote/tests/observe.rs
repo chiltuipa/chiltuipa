@@ -573,6 +573,7 @@ fn server_setup_with_most_and_longest_escaped_choices_fits_one_frame() {
         station: escaped.clone().into(),
         station_name: escaped.clone().into(),
         station_said: escaped.clone().into(),
+        ..Sound::default()
     };
     let mut choices = Vec::with_capacity(MAX_SETUP_CHOICES + 1);
     choices.push(("oversized-id-".to_string() + &"x".repeat(MAX_TEXT), "Dropped".into(), "Detail".into()));
