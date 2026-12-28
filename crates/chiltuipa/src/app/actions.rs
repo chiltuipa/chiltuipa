@@ -51,7 +51,7 @@ impl App {
                 }
             }
             "playback.seek" => {
-                if self.radio_active() || self.now.live {
+                if self.no_seek_in_radio() {
                     return;
                 }
                 let from = if args["relative"] == true { self.place().0 } else { 0.0 };
@@ -226,15 +226,22 @@ impl App {
         key_rows(&self.api.keys_json()).into_iter().find(|row| row.id == id).map_or_else(|| id.to_string(), |row| row.label)
     }
 
+    /// Whether a live station is the source; the listener is told that there is no seeking in it.
+    fn no_seek_in_radio(&mut self) -> bool {
+        let live = self.radio_active() || self.now.live;
+        if live {
+            self.notice = chilpa_i18n::t("Cannot seek in live radio.");
+        }
+        live
+    }
+
     fn nudge(&mut self, by: f64) {
-        if self.radio_active() || self.now.live {
+        if self.no_seek_in_radio() {
             return;
         }
         let (at, end) = self.place();
         if end > 0.0 {
             self.seek((at + by).clamp(0.0, end));
-        } else if self.now.live || self.radio_active() {
-            self.notice = chilpa_i18n::t("Cannot seek in live radio.");
         } else {
             self.notice = chilpa_i18n::t("Nothing is playing");
         }
