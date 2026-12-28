@@ -337,7 +337,8 @@ fn page(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     // title and the artist need the whole width, so the cover is left out there. An icon takes three cells
     // and gives the cover back at every width.
     let crowded = !app.lyrics && body.width < 100 && app.tabs.current().screen == Screen::Search && app.source_show() == crate::config::SourceShow::Word;
-    if body.width >= BESIDE_FROM && rows >= 6 && (art || app.lyrics) && !crowded {
+    let side_empty = app.is_mix_page() && !app.lyrics && app.beside().0.is_empty();
+    if body.width >= BESIDE_FROM && rows >= 6 && (art || app.lyrics) && !crowded && !side_empty {
         list.width = body.width - columns - 2;
         let side = Rect::new(list.right() + 1, body.y, columns, body.height);
         if app.lyrics { lyrics(frame, app, look, side) } else { cover(frame, app, look, side, rows) }
