@@ -47,7 +47,7 @@ pub(super) fn overlay_server_states(servers: &mut [chilpa_api::ServerRow], state
 }
 
 impl App {
-    fn servers_rows(&mut self) -> Vec<chilpa_api::ServerRow> {
+    pub(super) fn servers_rows(&mut self) -> Vec<chilpa_api::ServerRow> {
         let mut servers = self.api.servers();
         if let super::Playback::Remote(r) = &self.playback {
             overlay_server_states(&mut servers, &r.player.model().servers);
