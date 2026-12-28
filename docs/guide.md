@@ -682,7 +682,7 @@ In this mode:
 - The cursor of the terminal is on the row you are on, or on that sentence.
 - A long list turns page by page and does not scroll line by line. The playing time is the one at your last key, so nothing is spoken while you press nothing.
 
-First steps: Down and Up, or `j` and `k`, move; Enter opens or plays; Esc goes back; Space pauses; `a` adds to the queue and `q` opens it; `/` searches; `*` and then `0` to `5` rates a song; `g t` goes to the next tab; `?` lists all keys; `:q` closes the window while music plays on; `Ctrl+Q` or `:qa` quits everything. The pages are opened with `:go settings`, `:outputs`, `:plugins` and `:lyrics`.
+First steps: Down and Up, or `j` and `k`, move; Enter opens or plays; Esc goes back; Space pauses; `a` adds to the queue and `q` opens it; `/` searches; `*` and then `0` to `5` rates a song; `g t` goes to the next tab; `?` lists all keys; `:q` closes the window and leaves chiltuipa running in the background; `Ctrl+Q` or `:qa` quits everything. The pages are opened with `:go settings`, `:outputs`, `:plugins` and `:lyrics`.
 
 ### Which terminals work with Orca
 

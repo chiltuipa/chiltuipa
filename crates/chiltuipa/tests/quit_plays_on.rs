@@ -358,7 +358,7 @@ fn music_on_and_q_keeps_playing_frees_shell_closes_pty_status_and_reattaches() {
     s1.wait_shell_free();
     s1.wait_for_since(mark, "chiltuipa is still running in the background");
     let shell_text = String::from_utf8_lossy(&s1.seen[mark..]).into_owned();
-    assert!(shell_text.contains(":qa") && shell_text.contains("chiltuipa player --stop"), "shell line must name both ways to end it: {shell_text}");
+    assert!(shell_text.contains("To open it again, type chiltuipa.") && shell_text.contains("To stop it, type chiltuipa player --stop."), "shell line must say how to open and how to stop it: {shell_text}");
 
     let pid = player_pid(&home);
     // SSH-like session: shell exits and the pty master must reach EOF while the player stays alive.
