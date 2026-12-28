@@ -729,3 +729,26 @@ fn found_takes_up_to_a_hundred_rows_and_refuses_the_rest_with_nothing_changed() 
     assert_eq!(w.call(Cmd::Found { act: "queue".into(), rows: vec![escape] }), bad());
     assert_eq!(rig.engine.with(|f| f.queue.len()), 2);
 }
+
+#[test]
+fn cast_watch_tracks_multiple_windows_and_stops_when_last_closes_or_drops() {
+    let rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
+    let mut a = rig.window();
+    let mut b = rig.window();
+    assert!(ok(a.call(Cmd::CastWatch { open: true })));
+    assert!(ok(b.call(Cmd::CastWatch { open: true })));
+    assert_eq!(rig.engine.with(|f| f.cast_watches.clone()), vec![true]);
+
+    assert!(ok(a.call(Cmd::CastWatch { open: false })));
+    assert_eq!(rig.engine.with(|f| f.cast_watches.clone()), vec![true]);
+
+    assert!(ok(b.call(Cmd::CastConnect { protocol: "dlna".into(), id: "uuid:1".into() })));
+    assert_eq!(rig.engine.with(|f| f.cast_connects.clone()), vec![("dlna".into(), "uuid:1".into())]);
+
+    drop(b);
+    let until = Instant::now() + Duration::from_secs(3);
+    while rig.engine.with(|f| f.cast_watches.len()) < 2 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(rig.engine.with(|f| f.cast_watches.clone()), vec![true, false]);
+}

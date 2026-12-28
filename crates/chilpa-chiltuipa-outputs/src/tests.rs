@@ -99,6 +99,70 @@ fn enter_on_an_empty_list_says_so() {
 }
 
 #[test]
+fn cast_json_groups_speakers_below_local_and_marks_unavailable_or_in_use() {
+    let raw = serde_json::json!({
+        "entries": [
+            {"act": "local", "text": "USB DAC", "checked": false},
+            {"separator": true},
+            {"text": "Chromecast", "note": true},
+            {"text": "No devices found", "note": true},
+            {"separator": true},
+            {"text": "UPnP / DLNA", "note": true},
+            {"act": "connect", "protocol": "dlna", "id": "uuid:sonos-1", "text": "Sonos Move", "detail": "Playing", "checked": true},
+            {"act": "connect", "protocol": "dlna", "id": "uuid:vanished", "text": "Kitchen", "detail": "Model X · Unavailable", "checked": false},
+            {"act": "address", "text": "Not listed?"},
+            {"separator": true},
+            {"act": "discover", "text": "Search"}
+        ],
+        "searching": false,
+        "active": true,
+        "name": "Sonos Move",
+        "protocol": "dlna",
+        "state": "Playing",
+        "error": ""
+    })
+    .to_string();
+    let cast = read_cast_json(&raw, false);
+    assert!(cast.active);
+    assert_eq!(cast.chosen_id, "cast:dlna:uuid:sonos-1");
+    assert_eq!(cast.groups.len(), 2);
+    assert_eq!(cast.groups[0].outputs.len(), 0);
+    assert_eq!(cast.groups[0].caveat, "No devices found");
+    assert_eq!(cast.groups[1].outputs[0].label, "Sonos Move");
+    assert_eq!(cast.groups[1].outputs[1].detail, "Model X · Unavailable");
+
+    let combined = combine_groups(groups(), &cast);
+    let mut model = Model::new(combined, cast.chosen_id.clone(), cast_route(&cast));
+    assert_eq!(model.summary(), "In use: Sonos Move · UPnP / DLNA · Playing");
+    let (lines, _) = model.lines(30);
+    assert!(lines.contains(&Line::Heading("UPnP / DLNA".into())));
+    assert!(lines.contains(&Line::Row { selected: true, text: "Sonos Move · Playing".into(), marks: "in use".into() }));
+    assert!(lines.contains(&Line::Row { selected: false, text: "Kitchen · Model X · Unavailable".into(), marks: String::new() }));
+}
+
+#[test]
+fn name_lookup_handles_found_doubled_and_unknown_sentences() {
+    let sp = |p: &str, id: &str, label: &str| Item { id: speaker_id(p, id), label: label.into(), detail: String::new(), fidelity: String::new() };
+    let all = vec![
+        Group { label: "ALSA".into(), present: true, missing: String::new(), fidelity: "exact".into(), caveat: String::new(), outputs: vec![item("hw:0", "exact")] },
+        Group { label: "Chromecast".into(), present: true, missing: String::new(), fidelity: String::new(), caveat: String::new(), outputs: vec![sp("chromecast", "cc-1", "Living Room")] },
+        Group { label: "UPnP / DLNA".into(), present: true, missing: String::new(), fidelity: String::new(), caveat: String::new(), outputs: vec![sp("dlna", "uuid:1", "Sonos Move"), sp("dlna", "uuid:2", "Living Room")] },
+    ];
+    assert_eq!(match_name(&all, "\"Sonos Move\""), NameMatch::Found(sp("dlna", "uuid:1", "Sonos Move")));
+    let doubled = match_name(&all, "Living Room");
+    let err = name_error_sentence("Living Room", &doubled);
+    assert!(err.contains("more than one"));
+    assert!(err.contains("Living Room (Chromecast)"));
+    assert!(err.contains("Living Room (UPnP / DLNA)"));
+    assert!(err.contains("Sonos Move"));
+
+    let missing = match_name(&all, "Attic");
+    let err = name_error_sentence("Attic", &missing);
+    assert!(err.contains("No output named \"Attic\""));
+    assert!(err.contains("Sonos Move"));
+}
+
+#[test]
 fn when_the_output_under_the_cursor_goes_away_the_cursor_moves_to_the_one_in_use_and_says_so() {
     let mut p = page();
     p.input(Input::Down);

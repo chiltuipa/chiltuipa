@@ -285,8 +285,16 @@ pub struct App {
     /// The last key or mouse press: a pause so soon after is the listener's.
     pub(super) last_input: Option<std::time::Instant>,
     gone_said: String,
-    /// The choice made on the outputs page and the error showing then, until the engine answers: (id, name, stale error).
-    outputs_asked: Option<(String, String, String)>,
+    /// The choice made on the outputs page and the errors showing then, until the engine answers: (id, name, stale error, stale cast error).
+    outputs_asked: Option<(String, String, String, String)>,
+    /// Whether speaker discovery is currently kept active by this window (`:outputs` or `:output NAME`).
+    cast_watched: bool,
+    /// Last `cast_json` seen in `Own` mode so incremental discovery updates refresh `:outputs`.
+    cast_seen: String,
+    /// Last `CastState` mirrored from the background player so `:outputs` refreshes in `Remote` mode.
+    cast_remote_seen: Option<chilpa_chiltuipa_remote::state::CastState>,
+    /// Pending `:output NAME` lookup waiting on network speaker discovery.
+    output_lookup: Option<outputs::OutputLookup>,
     /// The plugins page while it is open; it takes every key.
     pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
@@ -462,6 +470,10 @@ impl App {
             last_input: None,
             gone_said: String::new(),
             outputs_asked: None,
+            cast_watched: false,
+            cast_seen: String::new(),
+            cast_remote_seen: None,
+            output_lookup: None,
             plugins: None,
             plugins_seen: None,
             plugins_updates: None,

@@ -211,6 +211,14 @@ impl App {
     pub fn radio_play_station(&mut self, mut station: Station) -> Result<(), String> {
         station.url = radio::check_station_url(&station.url).map_err(|e| e.to_string())?;
         self.pending_tune = None;
+        if self.casting_active() {
+            let msg = chilpa_i18n::t("Radio plays on this computer only.");
+            self.notice = msg.clone();
+            if let Some(page) = &mut self.radio_page {
+                page.notice = msg.clone();
+            }
+            return Err(msg);
+        }
         if let Some(saved) = self.stations.items.iter().find(|s| s.url == station.url) {
             let mut merged = saved.clone();
             if merged.logo.is_empty() && !station.logo.is_empty() {
@@ -305,6 +313,11 @@ impl App {
     /// Handles `Space` (stop/start) while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_toggle(&mut self) -> bool {
         self.pending_tune = None;
+        if self.casting_active() && (self.radio.active.is_some() || self.now.live) {
+            self.radio_clear();
+            self.notice = chilpa_i18n::t("Radio plays on this computer only.");
+            return true;
+        }
         // A relay of an earlier run is not there any more.
         if !self.is_remote() && self.radio.active.is_none() && radio::is_relay_address(&self.now.path) {
             return true;

@@ -251,6 +251,7 @@ impl Host {
                     socket_seen: Instant::now(),
                     fast_until: None,
                     texts: HashMap::new(),
+                    cast_open: false,
                 };
                 core.run(accept, &stopping, &*waker)
             })
@@ -424,6 +425,8 @@ struct Core<E> {
     /// The socket path, looked at every few seconds: when it is gone nobody can reach the player.
     socket: Option<std::path::PathBuf>,
     socket_seen: Instant,
+    /// Whether any connected client currently has `:outputs` / `:output NAME` speaker discovery open.
+    cast_open: bool,
 }
 
 impl<E: Engine> Core<E> {
@@ -511,7 +514,7 @@ impl<E: Engine> Core<E> {
     }
 
     fn next_poll(&self) -> Instant {
-        let fast = self.playing() || self.fast_until.is_some_and(|t| self.last_sync < t);
+        let fast = self.playing() || self.cast_open || self.fast_until.is_some_and(|t| self.last_sync < t);
         self.last_sync + if fast { self.cfg.poll_playing } else { self.cfg.poll_idle }
     }
 
@@ -551,8 +554,21 @@ impl<E: Engine> Core<E> {
                 dead.push(*id);
             }
         }
+        let had_dead = !dead.is_empty();
         for id in dead {
             self.clients.remove(id);
+        }
+        if had_dead {
+            self.sync_cast_watch();
+        }
+    }
+
+    /// Updates the engine's speaker-discovery watch whenever the set of clients wanting it flips.
+    fn sync_cast_watch(&mut self) {
+        let now_open = self.clients.any_cast_open();
+        if now_open != self.cast_open {
+            self.cast_open = now_open;
+            let _ = self.engine.player(PlayerCmd::CastWatch(now_open));
         }
     }
 
@@ -563,6 +579,7 @@ impl<E: Engine> Core<E> {
             Event::Gone(id, why) => {
                 let _: Gone = why;
                 self.clients.remove(id);
+                self.sync_cast_watch();
             }
             Event::Frame(id, msg, bytes) => {
                 self.clients.taken(bytes);
@@ -597,19 +614,34 @@ impl<E: Engine> Core<E> {
                 // Never a reason to cut a window off: one that asks again after a burst of keys needs its snapshot. The
                 // queue of the writer is bounded (a full one drops the snapshots it holds and asks for one fresh), so asking over
                 // and over cannot grow memory; only a peer of the same user can do it.
-                if let Some(Client { phase: Phase::Welcomed { writer, subscribed }, .. }) = self.clients.get_mut(id) {
+                if let Some(Client { phase: Phase::Welcomed { writer, subscribed, .. }, .. }) = self.clients.get_mut(id) {
                     *subscribed = true;
                     if writer.request_snapshot().is_err() {
                         self.clients.remove(id);
+                        self.sync_cast_watch();
                     }
                 }
             }
             (true, Message::Command { req, cmd }) => {
                 let allowed = self.clients.get_mut(id).is_some_and(|c| c.limit.allow(Instant::now()));
-                let result = if allowed { self.command(cmd) } else { CmdResult::Err { code: Code::RateLimited, args: Vec::new() } };
+                let result = if allowed {
+                    if let Cmd::CastWatch { open } = &cmd {
+                        if let Some(Client { phase: Phase::Welcomed { cast_open, .. }, .. }) = self.clients.get_mut(id) {
+                            *cast_open = *open;
+                        }
+                        self.sync_cast_watch();
+                        self.sync();
+                        CmdResult::Ok
+                    } else {
+                        self.command(cmd)
+                    }
+                } else {
+                    CmdResult::Err { code: Code::RateLimited, args: Vec::new() }
+                };
                 if let Some(c) = self.clients.get_mut(id) {
                     if c.send(Message::Done { req, result }).is_err() {
                         self.clients.remove(id);
+                        self.sync_cast_watch();
                     }
                 }
             }
@@ -650,7 +682,7 @@ impl<E: Engine> Core<E> {
                 let Some(c) = self.clients.get_mut(id) else { return };
                 let writer = c.stream.try_clone().and_then(|s| ClientWriter::spawn(s, snapshot));
                 match writer {
-                    Ok(writer) if writer.send(welcome).is_ok() => c.phase = Phase::Welcomed { writer, subscribed: false },
+                    Ok(writer) if writer.send(welcome).is_ok() => c.phase = Phase::Welcomed { writer, subscribed: false, cast_open: false },
                     // A window that was let in and cannot be written to is gone without a word: the log says so.
                     Ok(_) => {
                         eprintln!("chiltuipa player: a window was let go: its welcome could not be sent");
@@ -670,7 +702,7 @@ impl<E: Engine> Core<E> {
         // The engine moves on by itself: look first, so that the ids are checked against how
         // things are now and not a moment ago.
         self.sync();
-        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. } | Cmd::CastConnect { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
         let result = self.run_command(cmd);
         if result == CmdResult::Ok {
             if starts {
@@ -777,6 +809,9 @@ impl<E: Engine> Core<E> {
             Cmd::Set { key, value } => player(&mut self.engine, PlayerCmd::Set { key, value }),
             Cmd::SetOutput { id } if id.is_empty() => bad(),
             Cmd::SetOutput { id } => player(&mut self.engine, PlayerCmd::SetOutput(id)),
+            Cmd::CastConnect { protocol, id } if protocol.is_empty() || id.is_empty() => bad(),
+            Cmd::CastConnect { protocol, id } => player(&mut self.engine, PlayerCmd::CastConnect { protocol, id }),
+            Cmd::CastWatch { .. } => CmdResult::Ok,
             Cmd::SaveQueue { name } if name.is_empty() => bad(),
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
             Cmd::Station { url, .. } if url.is_empty() || url.len() > MAX_PATH => bad(),

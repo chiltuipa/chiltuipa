@@ -119,7 +119,7 @@ impl RateLimit {
 pub(crate) enum Phase {
     /// Connected, `Hello` not answered yet.
     Pending,
-    Welcomed { writer: ClientWriter, subscribed: bool },
+    Welcomed { writer: ClientWriter, subscribed: bool, cast_open: bool },
 }
 
 pub(crate) struct Client {
@@ -142,6 +142,10 @@ impl Client {
 
     pub fn subscribed(&self) -> bool {
         matches!(self.phase, Phase::Welcomed { subscribed: true, .. })
+    }
+
+    pub fn cast_open(&self) -> bool {
+        matches!(self.phase, Phase::Welcomed { cast_open: true, .. })
     }
 }
 
@@ -199,6 +203,10 @@ impl Clients {
 
     pub fn iter(&self) -> impl Iterator<Item = (&u64, &Client)> {
         self.map.iter()
+    }
+
+    pub fn any_cast_open(&self) -> bool {
+        self.map.values().any(Client::cast_open)
     }
 
     /// Takes a new connection in, or gives it back when the limit is reached. The reader thread

@@ -10,17 +10,119 @@
 //! `outputs_trouble` and drawn in the bar.
 
 use super::App;
-use chilpa_chiltuipa_outputs::{Model, Request};
+use chilpa_chiltuipa_outputs::{
+    clean_query, match_name, name_error_sentence, parse_speaker_id, read_cast_json,
+    resolve_all, speaker_id, CastStatus, Group, Model, NameMatch, Request,
+};
 use crossterm::event::KeyEvent;
+use std::time::{Duration, Instant};
+
+/// Upper bound on waiting for a remote `:output NAME` discovery pass that stalls.
+const OUTPUT_LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Pending `:output NAME` request waiting on network speaker discovery.
+pub(super) struct OutputLookup {
+    pub(super) query: String,
+    pub(super) started: Instant,
+}
+
+fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bool) -> CastStatus {
+    let c = &sound.cast;
+    let mut chosen_id = c.chosen_id.clone();
+    let groups: Vec<Group> = if offline || c.offline {
+        vec![Group {
+            label: chilpa_i18n::t("Speakers on the network"),
+            present: false,
+            missing: chilpa_i18n::t("offline mode"),
+            fidelity: String::new(),
+            caveat: String::new(),
+            outputs: Vec::new(),
+        }]
+    } else {
+        c.groups
+            .iter()
+            .map(|g| Group {
+                label: g.label.clone(),
+                present: true,
+                missing: String::new(),
+                fidelity: String::new(),
+                caveat: g.caveat.clone(),
+                outputs: g
+                    .speakers
+                    .iter()
+                    .map(|sp| chilpa_chiltuipa_outputs::Item {
+                        id: speaker_id(&sp.protocol, &sp.id),
+                        label: sp.name.clone(),
+                        detail: sp.detail.clone(),
+                        fidelity: String::new(),
+                    })
+                    .collect(),
+            })
+            .collect()
+    };
+    if chosen_id.is_empty() && c.active {
+        chosen_id = groups
+            .iter()
+            .flat_map(|g| g.outputs.iter())
+            .find(|i| parse_speaker_id(&i.id).is_some_and(|(p, _)| p == c.protocol) && i.label == c.name)
+            .map(|i| i.id.clone())
+            .unwrap_or_default();
+    }
+    CastStatus {
+        active: c.active,
+        chosen_id,
+        name: c.name.clone(),
+        protocol: c.protocol.clone(),
+        state: c.state.clone(),
+        error: c.error.clone(),
+        searching: !offline && !c.offline && c.searching,
+        groups,
+        offline: offline || c.offline,
+    }
+}
 
 impl App {
+    /// Current speaker inventory and active cast state, whether playback is local or in a background player.
+    pub(super) fn cast_status(&self) -> CastStatus {
+        if self.is_remote() {
+            match self.remote_sound() {
+                Some(sound) => remote_cast_status(&sound, self.api.offline()),
+                None => CastStatus { offline: self.api.offline(), ..Default::default() },
+            }
+        } else {
+            read_cast_json(&self.api.cast_json(), self.api.offline())
+        }
+    }
+
+    /// Reads combined `(groups, chosen, route, cast)` uniformly across Own and Remote modes.
+    fn combined_outputs(&self) -> (Vec<Group>, String, (String, String), CastStatus) {
+        let local = chilpa_chiltuipa_outputs::read(&self.api);
+        let cast = self.cast_status();
+        let (groups, chosen, route) = resolve_all(local, &cast, self.api.chosen_output().0, self.api.output_route());
+        (groups, chosen, route, cast)
+    }
+
+    /// Ensures speaker discovery is active iff we are online and either `:outputs` or `:output NAME` needs it.
+    pub(super) fn sync_cast_watch(&mut self) {
+        let want = !self.api.offline() && (self.outputs.is_some() || self.output_lookup.is_some());
+        if want != self.cast_watched {
+            self.cast_watched = want;
+            self.set_cast_watch(want);
+        }
+    }
+
     pub fn open_outputs(&mut self) {
         self.close_pages();
         self.outputs_asked = None;
+        self.output_lookup = None;
         self.api.watch_outputs(true);
         self.outputs_watched = true;
-        let (chosen, _) = self.api.chosen_output();
-        self.outputs = Some(Model::new(chilpa_chiltuipa_outputs::read(&self.api), chosen, self.api.output_route()));
+        let (groups, chosen, route, _) = self.combined_outputs();
+        self.cast_seen = if self.is_remote() { String::new() } else { self.api.cast_json() };
+        self.outputs = Some(Model::new(groups, chosen, route));
+        // Set `self.outputs = Some(...)` first so `sync_cast_watch` sees the page is open.
+        self.sync_cast_watch();
+        self.outputs_refresh();
     }
 
     /// Closes the page and lets the facade stop watching the devices.
@@ -29,6 +131,110 @@ impl App {
         self.outputs_asked = None;
         self.api.watch_outputs(false);
         self.outputs_watched = false;
+        self.sync_cast_watch();
+    }
+
+    /// Switches playback to `id` (local computer output or network speaker) and returns the status notice.
+    fn activate_output(&mut self, id: &str, name: &str) -> String {
+        if let Some((protocol, sp_id)) = parse_speaker_id(id) {
+            let stopped_radio = self.stop_radio_before_cast();
+            self.connect_speaker(protocol, sp_id);
+            self.outputs_seen = u64::MAX;
+            let asked = chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[name]);
+            if stopped_radio {
+                format!("{asked} {}", chilpa_i18n::t("Radio plays on this computer only."))
+            } else {
+                asked
+            }
+        } else {
+            self.choose_output(id);
+            self.outputs_seen = u64::MAX;
+            chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[name])
+        }
+    }
+
+    /// Implements `:output NAME`: switches immediately if known or offline, otherwise runs discovery briefly until resolved.
+    pub(super) fn output_command(&mut self, raw: &str) -> Result<(), String> {
+        let query = clean_query(raw);
+        if query.is_empty() {
+            return Err(chilpa_i18n::t("Use :output NAME"));
+        }
+        let offline = self.api.offline();
+        let already_idle = self.outputs.is_some() && !self.cast_status().searching;
+        if offline || already_idle {
+            let (groups, _, _, _) = self.combined_outputs();
+            match match_name(&groups, &query) {
+                NameMatch::Found(item) => {
+                    let msg = self.activate_output(&item.id, &item.label);
+                    self.notice = msg.clone();
+                    if let Some(page) = &mut self.outputs {
+                        page.notice = msg;
+                    }
+                    self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), self.cast_status().error));
+                    return Ok(());
+                }
+                other => {
+                    let msg = name_error_sentence(&query, &other);
+                    self.notice = if offline && matches!(other, NameMatch::NotFound { .. }) {
+                        format!("{msg} {}", chilpa_i18n::t("Offline mode is on, so network speakers were not searched."))
+                    } else {
+                        msg
+                    };
+                    return Ok(());
+                }
+            }
+        }
+        self.output_lookup = Some(OutputLookup { query: query.clone(), started: Instant::now() });
+        self.sync_cast_watch();
+        self.notice = chilpa_i18n::t_args("Looking for output \"{}\"…", &[&query]);
+        Ok(())
+    }
+
+    /// Resolves a pending `:output NAME` lookup once discovery completes (or times out).
+    pub(super) fn poll_output_lookup(&mut self) -> bool {
+        let Some(pending) = &self.output_lookup else { return false };
+        let cast = self.cast_status();
+        if cast.searching && pending.started.elapsed() < OUTPUT_LOOKUP_TIMEOUT {
+            return false;
+        }
+        let pending = self.output_lookup.take().unwrap();
+        self.sync_cast_watch();
+        let (groups, _, _, _) = self.combined_outputs();
+        match match_name(&groups, &pending.query) {
+            NameMatch::Found(item) => {
+                let msg = self.activate_output(&item.id, &item.label);
+                self.notice = msg.clone();
+                if let Some(page) = &mut self.outputs {
+                    page.notice = msg;
+                }
+                self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), cast.error));
+            }
+            other => {
+                let msg = name_error_sentence(&pending.query, &other);
+                self.notice = msg;
+            }
+        }
+        true
+    }
+
+    /// Whether cast discovery or active speaker state changed since the last tick.
+    pub(super) fn outputs_cast_changed(&mut self) -> bool {
+        if self.is_remote() {
+            let now = self.remote_sound().map(|s| *s.cast);
+            if now != self.cast_remote_seen {
+                self.cast_remote_seen = now;
+                return true;
+            }
+            return false;
+        }
+        if self.outputs.is_some() || self.outputs_asked.is_some() || self.api.cast_destination().is_some() || self.output_lookup.is_some() {
+            let json = self.api.cast_json();
+            if json != self.cast_seen {
+                self.cast_seen = json;
+                return true;
+            }
+        }
+        false
     }
 
     pub(super) fn outputs_key(&mut self, event: KeyEvent) {
@@ -39,11 +245,11 @@ impl App {
             Request::Close => return self.close_outputs(),
             Request::Use(id) => {
                 let name = page.current().map(|i| i.label.clone()).unwrap_or_default();
-                self.choose_output(&id);
-                self.outputs_seen = u64::MAX;
-                page.notice = chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[&name]);
+                let stale = self.now.error.clone();
+                let stale_cast = self.cast_status().error;
+                page.notice = self.activate_output(&id, &name);
                 // An error already showing belongs to something before this choice.
-                self.outputs_asked = Some((id, name, self.now.error.clone()));
+                self.outputs_asked = Some((id, name, stale, stale_cast));
             }
         }
         self.outputs = Some(page);
@@ -51,17 +257,28 @@ impl App {
 
     /// The lists, the choice and the route again, from the facade; what the engine said about the last choice goes under the list.
     pub fn outputs_refresh(&mut self) {
-        let (chosen, _) = self.api.chosen_output();
-        let (groups, route, error) = (chilpa_chiltuipa_outputs::read(&self.api), self.api.output_route(), self.now.error.clone());
-        let Some(page) = &mut self.outputs else { return };
-        page.update(groups, chosen.clone(), route);
-        let Some((id, name, stale)) = self.outputs_asked.clone() else { return };
-        if !error.is_empty() && error != stale {
-            page.notice = error;
-            self.outputs_asked = None;
+        let (groups, chosen, route, cast) = self.combined_outputs();
+        let error = self.now.error.clone();
+        if let Some(page) = &mut self.outputs {
+            page.update(groups, chosen.clone(), route);
+        }
+        let Some((id, name, stale, stale_cast)) = self.outputs_asked.clone() else { return };
+        let resolved = if !cast.error.is_empty() && cast.error != stale_cast {
+            Some(cast.error)
+        } else if !error.is_empty() && error != stale {
+            Some(error)
         } else if chosen == id {
-            page.notice = chilpa_i18n::t_args("Now using \"{}\".", &[&name]);
+            Some(chilpa_i18n::t_args("Now using \"{}\".", &[&name]))
+        } else {
+            None
+        };
+        if let Some(msg) = resolved {
             self.outputs_asked = None;
+            if let Some(page) = &mut self.outputs {
+                page.notice = msg;
+            } else {
+                self.notice = msg;
+            }
         }
     }
 }
