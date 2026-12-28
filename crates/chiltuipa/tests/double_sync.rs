@@ -96,6 +96,7 @@ struct ServerState {
     al1_gets: AtomicUsize,
     al2_gets: AtomicUsize,
     playlists_gets: AtomicUsize,
+    set_ratings: AtomicUsize,
     stop: AtomicBool,
 }
 
@@ -106,6 +107,7 @@ impl ServerState {
         self.al1_gets.store(0, Ordering::SeqCst);
         self.al2_gets.store(0, Ordering::SeqCst);
         self.playlists_gets.store(0, Ordering::SeqCst);
+        self.set_ratings.store(0, Ordering::SeqCst);
     }
 
     fn set_hold(&self, hold: bool) {
@@ -131,6 +133,7 @@ fn start_server() -> (String, Arc<ServerState>) {
         al1_gets: AtomicUsize::new(0),
         al2_gets: AtomicUsize::new(0),
         playlists_gets: AtomicUsize::new(0),
+        set_ratings: AtomicUsize::new(0),
         stop: AtomicBool::new(false),
     });
     let shared = Arc::clone(&state);
@@ -194,6 +197,10 @@ fn start_server() -> (String, Arc<ServerState>) {
                                 json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[]}}}"#)
                             }
                             "getLicense" => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#),
+                            "setRating" => {
+                                st.set_ratings.fetch_add(1, Ordering::SeqCst);
+                                json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#)
+                            }
                             _ => json_ok(r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#),
                         };
                         let _ = stream.write_all(reply.as_bytes());
@@ -301,6 +308,11 @@ impl Window {
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+
+    fn send(&mut self, bytes: &[u8]) {
+        self.master.write_all(bytes).unwrap();
+        self.master.flush().unwrap();
+    }
 }
 
 impl Drop for Window {
@@ -382,5 +394,59 @@ fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
     assert_eq!(state.al1_gets.load(Ordering::SeqCst), 1);
     assert_eq!(state.al2_gets.load(Ordering::SeqCst), 1);
     assert_eq!(state.offers.load(Ordering::SeqCst), 1);
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn window_on_a_running_player_adds_syncs_and_rates_server_via_player() {
+    let home = Home::new();
+    let (base, state) = start_server();
+
+    let env = home.env();
+    let refs: Vec<(&str, &Path)> = env.iter().map(|(k, v)| (*k, v.as_path())).collect();
+    let Outcome::Player(player) = start(&home.paths(), Path::new(env!("CARGO_BIN_EXE_chiltuipa")), &refs, "test", Limits::DEFAULT) else {
+        panic!("player did not start");
+    };
+    drop(player);
+
+    let mut win = Window::open(&home);
+    win.wait_for("Albums");
+
+    // Open :servers and add the Subsonic server from the attached window (routed to the player).
+    win.send(b":servers\r");
+    win.wait_for("Music servers");
+    win.send(b"a1");
+    win.wait_for("Address of the server:");
+    win.send(format!("{base}\r").as_bytes());
+    win.wait_for("User:");
+    win.send(b"user\tpass\r");
+    win.wait_for("[x] Music");
+    // Reset counts after setup probing so assertions below count only the syncs after setup_finish.
+    state.reset_counts();
+    win.send(b"\r");
+    win.wait_for("Added \"");
+
+    // The player's single syncer performs the initial sync of the newly added server.
+    until("player finishes syncing added server", Duration::from_secs(20), || state.playlists_gets.load(Ordering::SeqCst) >= 1);
+    assert_eq!(state.offers.load(Ordering::SeqCst), 1, "expected exactly one initial sync");
+    assert_eq!(state.al1_gets.load(Ordering::SeqCst), 1);
+    assert_eq!(state.al2_gets.load(Ordering::SeqCst), 1);
+
+    // Pressing `s` on the :servers page triggers a sync on the player.
+    win.send(b"s");
+    win.wait_for("to sync");
+    until("player syncs server after s", Duration::from_secs(20), || state.playlists_gets.load(Ordering::SeqCst) >= 2);
+    assert_eq!(state.offers.load(Ordering::SeqCst), 2);
+    assert_eq!(state.al1_gets.load(Ordering::SeqCst), 2);
+    assert_eq!(state.al2_gets.load(Ordering::SeqCst), 2);
+
+    // Close :servers, open the synced server album, and rate a server track: player delivers setRating.
+    win.send(b"\x1b");
+    win.wait_for("First Record");
+    win.send(b"\x1b[Hj\r");
+    win.wait_for("First Song");
+    win.send(b"*3");
+    win.wait_for("3 stars");
+    until("player delivers rating to server", Duration::from_secs(20), || state.set_ratings.load(Ordering::SeqCst) >= 1);
     state.stop.store(true, Ordering::SeqCst);
 }

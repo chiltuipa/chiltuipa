@@ -670,7 +670,7 @@ impl<E: Engine> Core<E> {
         // The engine moves on by itself: look first, so that the ids are checked against how
         // things are now and not a moment ago.
         self.sync();
-        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. } | Cmd::ServerSetup { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
         let result = self.run_command(cmd);
         if result == CmdResult::Ok {
             if starts {
@@ -781,6 +781,20 @@ impl<E: Engine> Core<E> {
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
             Cmd::Station { url, .. } if url.is_empty() || url.len() > MAX_PATH => bad(),
             Cmd::Station { url, name } => player(&mut self.engine, PlayerCmd::Station { url, name }),
+            Cmd::SyncServer { id } => player(&mut self.engine, PlayerCmd::SyncServer(id)),
+            Cmd::SetServerEnabled { id, on } => player(&mut self.engine, PlayerCmd::SetServerEnabled(id, on)),
+            Cmd::RemoveServer { id } => player(&mut self.engine, PlayerCmd::RemoveServer(id)),
+            Cmd::Rate { kind, stars, .. } if kind.is_empty() || !(0..=5).contains(&stars) => bad(),
+            Cmd::Rate { kind, id, stars } => player(&mut self.engine, PlayerCmd::Rate { kind, id, stars }),
+            Cmd::SetFavorite { kind, key, .. } if kind.is_empty() || key.is_empty() => bad(),
+            Cmd::SetFavorite { kind, key, on } => player(&mut self.engine, PlayerCmd::SetFavorite { kind, key, on }),
+            Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Unknown } => unsupported(),
+            Cmd::ServerSetup { action } => match &action {
+                chilpa_chiltuipa_remote::ServerSetupCmd::Begin { provider } if provider.is_empty() => bad(),
+                chilpa_chiltuipa_remote::ServerSetupCmd::Address { address } if address.is_empty() => bad(),
+                chilpa_chiltuipa_remote::ServerSetupCmd::Pick { identity } if identity.is_empty() => bad(),
+                _ => player(&mut self.engine, PlayerCmd::ServerSetup(action)),
+            },
             // Not in the first version.
             Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => unsupported(),
         }

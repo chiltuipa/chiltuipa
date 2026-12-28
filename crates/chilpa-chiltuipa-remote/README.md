@@ -177,3 +177,5 @@ Where Chilpa's own interface (`chilpa-api`) has a call, our command means the sa
 `Cmd::Station { url, name }` plays a built-in radio station: the player owns it (saved list, next and previous, joining again), and `Sound` says which (`station`, `station_name`, `station_said`).
 
 `Cmd::Found { act, rows }` (a window sends hits of a service: `act` is `play`, `queue`, `next` or `later`, at most `MAX_FOUND` = 100 rows, each a `FoundCard`) is part of 1.0: the protocol has not been in a release. A player that does not know the command answers `unsupported` (the tag decodes to `Cmd::Unknown`), and the window says so once and does not send it again.
+
+`Cmd::SyncServer`, `Cmd::SetServerEnabled`, `Cmd::RemoveServer`, `Cmd::Rate`, `Cmd::SetFavorite`, and `Cmd::ServerSetup` (with `Change::ServerSetup` and `SnapshotBegin.server_setup`) route music-server management and rating/favorite writes from an attached window to the player so one syncer, watcher, and credential store remain in the player. Sign-in credentials in `ServerSetup` are redacted in `Debug`, wiped on drop, and honoured on the local UID-checked Unix socket only.

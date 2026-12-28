@@ -539,6 +539,7 @@ fn head() -> SnapshotBegin {
         library_rev: 0,
         current: None,
         sound: Default::default(),
+        server_setup: Default::default(),
         queue_len: 0,
     }
 }

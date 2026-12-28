@@ -150,7 +150,8 @@ mod linux {
         std::fs::write(profile.join("config/chiltuipa/config"), "start = albums\nui.home.discover = off\n").unwrap();
 
         let made = synth::make(&music, synth::Spec { tracks, seed: 1, seconds: 0 });
-        println!("small-machine: generated {} tracks ({} albums)", made.tracks, made.albums);
+        write_probe_album(&music);
+        println!("small-machine: generated {} tracks ({} albums) plus probe audio album", made.tracks, made.albums);
 
         let stop = if port > 0 { Some(start_pretend_server(port)) } else { None };
         let mut api = chiltuipa::services::new_facade();
@@ -200,6 +201,177 @@ mod linux {
         let db = profile.join("data/chilpa/library.db");
         let _ = Command::new("sqlite3").arg(&db).arg("UPDATE servers SET synced_at = NULL;").output();
         std::fs::write(&marker, "ok\n").unwrap();
+    }
+
+    /// Writes two 30-second 16-bit 8 kHz mono 440 Hz tone tracks under `000 Probe Band/000 Probe Tone`
+    /// so the album sorts first and produces non-silent PCM output in `chilpa-capture.raw`.
+    fn write_probe_album(music: &Path) {
+        let album_dir = music.join("000 Probe Band").join("000 Probe Tone");
+        std::fs::create_dir_all(&album_dir).unwrap();
+        let specs = [("01 Probe Signal.wav", "Probe Signal", "1"), ("02 Probe Signal Two.wav", "Probe Signal Two", "2")];
+        for (file, title, trck) in specs {
+            write_tone_wav(
+                &album_dir.join(file),
+                30,
+                &[("TIT2", title), ("TPE1", "000 Probe Band"), ("TPE2", "000 Probe Band"), ("TALB", "000 Probe Tone"), ("TYER", "2024"), ("TRCK", trck)],
+            );
+        }
+    }
+
+    fn write_tone_wav(path: &Path, seconds: u32, tags: &[(&str, &str)]) {
+        let rate = 8_000u32;
+        let samples = rate as usize * seconds as usize;
+        let mut sound = Vec::with_capacity(samples * 2);
+        for i in 0..samples {
+            let phase = 2.0 * std::f64::consts::PI * 440.0 * (i as f64) / f64::from(rate);
+            let val = (phase.sin() * 12_000.0) as i16;
+            sound.extend_from_slice(&val.to_le_bytes());
+        }
+        let mut frames = Vec::new();
+        for (id, text) in tags {
+            let mut body = vec![1u8, 0xff, 0xfe];
+            body.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
+            frames.extend(id.as_bytes());
+            frames.extend((body.len() as u32).to_be_bytes());
+            frames.extend([0, 0]);
+            frames.extend(body);
+        }
+        let size = frames.len() as u32;
+        let mut id3 = b"ID3\x03\x00\x00".to_vec();
+        id3.extend([21, 14, 7, 0].map(|by| (size >> by & 0x7f) as u8));
+        id3.extend(frames);
+        if !id3.len().is_multiple_of(2) {
+            id3.push(0);
+        }
+        let mut file = Vec::new();
+        let mut chunk = |name: &[u8], body: &[u8]| {
+            file.extend(name);
+            file.extend((body.len() as u32).to_le_bytes());
+            file.extend(body);
+            if !body.len().is_multiple_of(2) {
+                file.push(0);
+            }
+        };
+        let mut format = Vec::new();
+        format.extend(1u16.to_le_bytes());
+        format.extend(1u16.to_le_bytes());
+        format.extend(rate.to_le_bytes());
+        format.extend((rate * 2).to_le_bytes());
+        format.extend(2u16.to_le_bytes());
+        format.extend(16u16.to_le_bytes());
+        chunk(b"fmt ", &format);
+        chunk(b"data", &sound);
+        chunk(b"id3 ", &id3);
+        let mut out = b"RIFF".to_vec();
+        out.extend((file.len() as u32 + 4).to_le_bytes());
+        out.extend(b"WAVE");
+        out.extend(file);
+        std::fs::write(path, out).unwrap();
+    }
+
+    fn strip_ansi(raw: &[u8]) -> String {
+        let s = String::from_utf8_lossy(raw);
+        let mut out = String::with_capacity(s.len());
+        let mut chars = s.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                match chars.peek().copied() {
+                    Some('[') => {
+                        chars.next();
+                        let mut end = '\0';
+                        for ch in chars.by_ref() {
+                            if ('@'..='~').contains(&ch) {
+                                end = ch;
+                                break;
+                            }
+                        }
+                        if matches!(end, 'H' | 'f') {
+                            out.push('\n');
+                        } else if matches!(end, 'A'..='G' | 'd') {
+                            out.push(' ');
+                        }
+                    }
+                    Some(']') => {
+                        chars.next();
+                        while let Some(ch) = chars.next() {
+                            if ch == '\x07' || (ch == '\x1b' && chars.peek() == Some(&'\\')) {
+                                if ch == '\x1b' {
+                                    chars.next();
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
+    }
+
+    fn parse_clock_positions(raw: &[u8]) -> (Vec<u64>, usize) {
+        let text = strip_ansi(raw);
+        let mut seen = Vec::new();
+        for line in text.lines() {
+            if let Some((left, right)) = line.split_once(" / ") {
+                let lhs = left.split_whitespace().last().unwrap_or("");
+                let rhs = right.split_whitespace().next().unwrap_or("");
+                if let (Some(a), Some(b)) = (parse_mm_ss(lhs), parse_mm_ss(rhs)) {
+                    if b > 0 {
+                        seen.push(a);
+                    }
+                }
+            }
+        }
+        let tokens: Vec<&str> = text.split_whitespace().collect();
+        for w in tokens.windows(3) {
+            let is_bar = !w[1].is_empty() && w[1].chars().all(|c| matches!(c, '━' | '╸' | '─'));
+            if is_bar {
+                if let (Some(a), Some(b)) = (parse_mm_ss(w[0]), parse_mm_ss(w[2])) {
+                    if b > 0 {
+                        seen.push(a);
+                    }
+                }
+            }
+        }
+        let mut bar_ticks = 0usize;
+        for w in tokens.windows(2) {
+            let is_sec = (1..=2).contains(&w[0].len()) && w[0].bytes().all(|b| b.is_ascii_digit());
+            let is_fill = !w[1].is_empty() && w[1].chars().all(|c| matches!(c, '━' | '╸'));
+            if is_sec && is_fill {
+                bar_ticks += 1;
+            }
+        }
+        (seen, bar_ticks)
+    }
+
+    fn parse_mm_ss(token: &str) -> Option<u64> {
+        let (m, s) = token.split_once(':')?;
+        let mins: u64 = m.parse().ok()?;
+        let secs: u64 = s.parse().ok()?;
+        (secs < 60).then_some(mins * 60 + secs)
+    }
+
+    fn file_len(path: &Path) -> u64 {
+        std::fs::metadata(path).map_or(0, |m| m.len())
+    }
+
+    fn has_nonzero_audio(path: &Path) -> bool {
+        let Ok(mut f) = File::open(path) else { return false };
+        let mut buf = [0u8; 65_536];
+        loop {
+            match f.read(&mut buf) {
+                Ok(0) => return false,
+                Ok(n) => {
+                    if buf[..n].iter().any(|&b| b != 0) {
+                        return true;
+                    }
+                }
+                Err(_) => return false,
+            }
+        }
     }
 
     fn copy_dir(from: &Path, to: &Path) {
@@ -311,7 +483,7 @@ mod linux {
         master.flush().ok()?;
         let mut saw_output = false;
         let mut last_out = start;
-        let deadline = start + Duration::from_secs(15);
+        let deadline = start + Duration::from_secs(30);
         while Instant::now() < deadline {
             if child_alive(child) == Some(false) {
                 return None;
@@ -325,6 +497,18 @@ mod linux {
             std::thread::sleep(Duration::from_millis(1));
         }
         saw_output.then(|| last_out.duration_since(start).as_secs_f64() * 1000.0)
+    }
+
+    fn wait_screen_text(master: &mut File, child: &mut Child, out: &mut Vec<u8>, from: usize, needle: &str, max_wait: Duration) -> bool {
+        let until = Instant::now() + max_wait;
+        while Instant::now() < until && child_alive(child) == Some(true) {
+            drain(master, out);
+            if strip_ansi(&out[from.min(out.len())..]).contains(needle) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        false
     }
 
     fn run(bin: &Path, profile_tpl: &Path, work: &Path, port: u16, seconds: u64, label: &str) {
@@ -380,14 +564,14 @@ mod linux {
         let mut max_threads: u64 = 0;
 
         let mut first_screen_s: Option<f64> = None;
-        let first_deadline = started + Duration::from_secs(seconds.clamp(60, 180));
+        let first_deadline = started + Duration::from_secs(seconds.max(300));
         while Instant::now() < first_deadline {
             if let Some(t) = proc_threads(pid) {
                 max_threads = max_threads.max(t);
             }
             drain(&mut master, &mut out);
-            let tail = String::from_utf8_lossy(&out[out.len().saturating_sub(8192)..]);
-            if tail.contains("Albums") && !tail.contains("Loading") && (tail.contains("19") || tail.contains("20") || tail.contains("Server Band")) {
+            let tail = strip_ansi(&out[out.len().saturating_sub(16_384)..]);
+            if tail.contains("Albums") && !tail.contains("Loading") && (tail.contains("19") || tail.contains("20") || tail.contains("000 Probe") || tail.contains("Server Band")) {
                 first_screen_s = Some(started.elapsed().as_secs_f64());
                 break;
             }
@@ -398,11 +582,12 @@ mod linux {
         }
 
         let mut key_latencies = Vec::new();
+        let mut started_play_cmd = false;
         if first_screen_s.is_some() && child_alive(&mut child) == Some(true) {
             let keys: &[&[u8]] = &[
                 b"j", b"j", b"j", b"\x1b[6~", b"\x1b[6~", b"\x1b[5~", b"\x1b[H",
                 b"/", b"H", b"a", b"r", b"b", b"o", b"r", b"\r",
-                b"\x1b", b"j", b"\r",
+                b"\x1b",
             ];
             for k in keys {
                 if let Some(ms) = measure_key(&mut master, &mut child, &mut out, k) {
@@ -413,24 +598,40 @@ mod linux {
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
-            // Start playing the first song of the opened album and enable repeat all.
-            let _ = master.write_all(b"r\r");
+            // Go to the first album (`000 Probe Tone`), wait for its track list (`0:30` / `WAV16-8`), enable repeat all, and play.
+            let album_from = out.len();
+            let _ = master.write_all(b"\x1b[H\r");
             let _ = master.flush();
+            if wait_screen_text(&mut master, &mut child, &mut out, album_from, "0:30", Duration::from_secs(60)) {
+                let _ = master.write_all(b"r\r");
+                let _ = master.flush();
+                started_play_cmd = true;
+            }
         }
 
-        // Measure CPU while playing for up to 15 s (staying within the configured duration).
+        // Verify a song really plays (symbol ▶, capture file grows and is non-silent, position advances).
+        let capture_path = run_dir.join("chilpa-capture.raw");
         let mut play_cpu_pct: Option<f64> = None;
-        if child_alive(&mut child) == Some(true) {
-            let wait_play = Instant::now() + Duration::from_secs(10);
+        let mut saw_play_symbol = false;
+        let mut capture_grew = false;
+        let mut audio_non_silent = false;
+        let mut pos_moved = false;
+        let mut positions: Vec<u64> = Vec::new();
+        let mut play_from = out.len();
+
+        if started_play_cmd && child_alive(&mut child) == Some(true) {
+            play_from = out.len();
+            let wait_play = Instant::now() + Duration::from_secs(60);
             while Instant::now() < wait_play && child_alive(&mut child) == Some(true) {
                 drain(&mut master, &mut out);
-                if String::from_utf8_lossy(&out[out.len().saturating_sub(4096)..]).contains("▶") {
+                if strip_ansi(&out[play_from.min(out.len())..]).contains("▶") && file_len(&capture_path) > 0 {
+                    saw_play_symbol = true;
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
-            // Wait for startup server sync & hunt to settle briefly before measuring pure playing CPU.
-            let play_window = Duration::from_secs(15.min(seconds.saturating_sub(started.elapsed().as_secs()).max(1)));
+            let size_a = file_len(&capture_path);
+            let play_window = Duration::from_secs(15.min(seconds.saturating_sub(started.elapsed().as_secs()).max(5)));
             if let Some(t0) = proc_cpu_ticks(pid) {
                 let w0 = Instant::now();
                 while w0.elapsed() < play_window && child_alive(&mut child) == Some(true) {
@@ -447,9 +648,12 @@ mod linux {
                     }
                 }
             }
+            let size_b = file_len(&capture_path);
+            capture_grew = size_a > 0 && size_b > size_a;
+            audio_non_silent = has_nonzero_audio(&capture_path);
         }
 
-        // Stay active (periodic browsing + playing) until `seconds` (up to 5 minutes) to capture 5-minute CPU and peak memory.
+        // Stay active (periodic browsing + playing) until `seconds` to capture 5-minute CPU and peak memory.
         let total_window = Duration::from_secs(seconds);
         let mut step = 0usize;
         let mut proc_cpu_s = proc_cpu_ticks(pid).map(|t| t as f64 / clk_tck());
@@ -470,6 +674,7 @@ mod linux {
         }
         // Re-measure steady playing CPU after 5 minutes of running if we ran >= 60s.
         if seconds >= 60 && child_alive(&mut child) == Some(true) {
+            let late_a = file_len(&capture_path);
             if let Some(t0) = proc_cpu_ticks(pid) {
                 let w0 = Instant::now();
                 while w0.elapsed() < Duration::from_secs(10) && child_alive(&mut child) == Some(true) {
@@ -484,20 +689,33 @@ mod linux {
                     proc_cpu_s = Some(t1 as f64 / clk_tck());
                 }
             }
+            capture_grew &= file_len(&capture_path) > late_a;
+        }
+        let (parsed_pos, bar_ticks) = parse_clock_positions(&out[play_from.min(out.len())..]);
+        positions.extend(parsed_pos);
+        if let (Some(&lo), Some(&hi)) = (positions.iter().min(), positions.iter().max()) {
+            pos_moved = hi > lo;
+        }
+        pos_moved |= bar_ticks >= 3;
+        let played_ok = saw_play_symbol && capture_grew && audio_non_silent && pos_moved;
+        if !played_ok {
+            play_cpu_pct = None;
         }
 
         if let Some(t) = proc_cpu_ticks(pid) {
             proc_cpu_s = Some(t as f64 / clk_tck());
         }
         let mut killed_oom = oom_killed();
+        let mut sent_kill = false;
         if child_alive(&mut child) == Some(true) {
             let _ = master.write_all(b"\x11");
-            let quit_end = Instant::now() + Duration::from_secs(5);
+            let quit_end = Instant::now() + Duration::from_secs(15);
             while Instant::now() < quit_end && child_alive(&mut child) == Some(true) {
                 drain(&mut master, &mut out);
                 std::thread::sleep(Duration::from_millis(50));
             }
             if child_alive(&mut child) == Some(true) {
+                sent_kill = true;
                 let _ = child.kill();
             }
         }
@@ -505,7 +723,7 @@ mod linux {
             #[cfg(unix)]
             {
                 use std::os::unix::process::ExitStatusExt;
-                if status.signal() == Some(libc::SIGKILL) || status.code() == Some(137) {
+                if !sent_kill && (status.signal() == Some(libc::SIGKILL) || status.code() == Some(137)) {
                     killed_oom = true;
                 }
             }
@@ -539,6 +757,13 @@ mod linux {
         println!(
             "| {label} | {first_str} | {key_str} | {peak_mb:.1} MiB ({peak_bytes}) | {cpu_s:.1} s | {play_str} | {max_threads} | {oom_str} |"
         );
+        if first_screen_s.is_none() || !played_ok || killed_oom {
+            eprintln!(
+                "small-machine {label} FAILED: first_screen={}, played_ok={played_ok} (symbol={saw_play_symbol}, capture_grew={capture_grew}, non_silent={audio_non_silent}, pos_moved={pos_moved}, positions={positions:?}), killed_oom={killed_oom}",
+                first_screen_s.is_some()
+            );
+            std::process::exit(1);
+        }
     }
 }
 

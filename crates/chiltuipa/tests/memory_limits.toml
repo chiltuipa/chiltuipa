@@ -27,5 +27,5 @@ peak_bytes = 3596964
 end_bytes = 308888
 
 [play_hour_ticks]
-peak_bytes = 76550
+peak_bytes = 81500
 end_bytes = 16384

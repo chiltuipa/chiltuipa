@@ -646,7 +646,7 @@ fn ping_loop(shared: Arc<Shared>) {
 fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
     use std::io::Write;
     loop {
-        let frame = {
+        let mut frame = {
             let mut o = lock(&shared.out);
             loop {
                 if o.closed {
@@ -658,7 +658,9 @@ fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
                 o = shared.wake.wait(o).unwrap_or_else(|e| e.into_inner());
             }
         };
-        if stream.write_all(&frame.0).is_err() {
+        let write = stream.write_all(&frame.0);
+        frame.0.fill(0);
+        if write.is_err() {
             if !shared.stop.load(Ordering::Acquire) {
                 shared.lose(Why::Closed);
             }

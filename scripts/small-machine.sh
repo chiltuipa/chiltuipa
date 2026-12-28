@@ -7,12 +7,18 @@
 # Default rounds (no swap: --memory-swap equals --memory):
 #   1. 0.25 CPU, 512 MiB RAM, no swap
 #   2. 1 CPU, 1 GiB RAM, no swap
-# With --generous (for nightly/manual CI): 2 CPUs, 4 GiB RAM, no swap.
+# With --generous (for fast manual smoke runs): 2 CPUs, 4 GiB RAM, no swap.
 set -euo pipefail
 
 BIN=
 PROBE=
-DIR=${SMALL_MACHINE_DIR:-/tmp/chiltuipa-small-machine}
+DIR=${SMALL_MACHINE_DIR:-}
+CLEAN_DIR=0
+if [ -z "$DIR" ]; then
+    DIR=$(mktemp -d "${TMPDIR:-/tmp}/chiltuipa-small-machine.XXXXXX")
+    CLEAN_DIR=1
+fi
+trap 'if [ "$CLEAN_DIR" = 1 ]; then rm -rf "$DIR"; fi' EXIT
 IMAGE=${SMALL_MACHINE_IMAGE:-}
 SECONDS_PER_ROUND=${SMALL_MACHINE_SECONDS:-300}
 [ -n "$SECONDS_PER_ROUND" ] || SECONDS_PER_ROUND=300

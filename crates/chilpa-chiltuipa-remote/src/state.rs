@@ -190,6 +190,30 @@ impl Sound {
     }
 }
 
+/// Most choices in a server setup step.
+pub const MAX_SETUP_CHOICES: usize = 500;
+
+/// Music-server setup view held by the player's state model.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerSetup {
+    pub step: String,
+    pub error: String,
+    pub busy: bool,
+    pub product: String,
+    pub code: String,
+    pub link: String,
+    pub api_key: bool,
+    pub choices: Vec<(String, String, String)>,
+}
+
+impl ServerSetup {
+    pub(crate) fn ok(&self) -> bool {
+        [&self.step, &self.error, &self.product, &self.code, &self.link].iter().all(|s| s.len() <= MAX_TEXT)
+            && self.choices.len() <= MAX_SETUP_CHOICES
+            && self.choices.iter().all(|(a, b, c)| a.len() <= MAX_TEXT && b.len() <= MAX_TEXT && c.len() <= MAX_TEXT)
+    }
+}
+
 /// Whether and how the queue repeats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Repeat {
@@ -220,6 +244,8 @@ pub struct Model {
     pub current: Option<ItemId>,
     /// Sound, output and why the volume is fixed (see [`Sound`]).
     pub sound: Sound,
+    /// Active music-server setup view on the player.
+    pub server_setup: ServerSetup,
 }
 
 impl Model {
@@ -236,6 +262,7 @@ impl Model {
             queue: Default::default(),
             current: None,
             sound: Sound::default(),
+            server_setup: ServerSetup::default(),
         }
     }
 
@@ -332,6 +359,7 @@ pub enum Change {
         id: Option<ItemId>,
     },
     Sound(Sound),
+    ServerSetup(ServerSetup),
     /// A change of a newer minor version: its `seq` counts and nothing else happens.
     Unknown,
     LibraryChanged {
@@ -593,6 +621,7 @@ impl Snapshot {
             current: m.current,
             queue_len: m.queue.len(),
             sound: m.sound.clone(),
+            server_setup: m.server_setup.clone(),
         });
         std::iter::once(begin)
             .chain(

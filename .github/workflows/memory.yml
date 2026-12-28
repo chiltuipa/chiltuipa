@@ -39,9 +39,9 @@ jobs:
           save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          path: /tmp/chiltuipa-memory-guard
-          key: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs') }}-${{ github.run_id }}
-          restore-keys: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs') }}-
+          path: ~/.cache/chiltuipa-memory-guard
+          key: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs', 'Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs', 'Cargo.lock') }}-
       - name: heap and growth guard
         env:
           CHILTUIPA_MEMORY_GUARD: "1"
@@ -49,5 +49,5 @@ jobs:
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         if: contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref)
         with:
-          path: /tmp/chiltuipa-memory-guard
-          key: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs') }}-${{ github.run_id }}
+          path: ~/.cache/chiltuipa-memory-guard
+          key: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs', 'Cargo.lock') }}-${{ github.run_id }}

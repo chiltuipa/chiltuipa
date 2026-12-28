@@ -102,3 +102,21 @@ fn found_goes_over_the_wire_and_a_tag_of_a_newer_player_is_unknown() {
     assert!(matches!(serde_json::from_str::<Cmd>(newer), Ok(Cmd::Found { .. })));
     assert_eq!(serde_json::from_str::<Cmd>(r#"{"cmd":"found_later_thing"}"#).unwrap(), Cmd::Unknown);
 }
+
+#[test]
+fn server_and_rating_commands_round_trip_and_redact_secret_debug() {
+    let cmds = [
+        Cmd::SyncServer { id: 3 },
+        Cmd::SetServerEnabled { id: 3, on: false },
+        Cmd::RemoveServer { id: 3 },
+        Cmd::Rate { kind: "track".into(), id: 9, stars: 4 },
+        Cmd::SetFavorite { kind: "track".into(), key: "9".into(), on: true },
+        Cmd::ServerSetup { action: ServerSetupCmd::SignIn { user: "alice".into(), secret: SecretText::new("hunter2"), as_key: false } },
+    ];
+    for cmd in cmds {
+        let msg = Message::Command { req: 1, cmd };
+        let bytes = encode_message(&msg).unwrap();
+        assert_eq!(decode_message(&bytes).unwrap(), msg);
+        assert!(!format!("{msg:?}").contains("hunter2"), "secret must not appear in Debug");
+    }
+}

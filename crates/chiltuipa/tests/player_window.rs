@@ -222,7 +222,7 @@ impl Script {
         assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
         let item = QueueItem { id: 1, track: (1u64 << 63).to_string(), title: title.into(), artist: format!("{title}!"), album: title.into(), duration_ms: Some(200_000) };
         let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default() }).unwrap();
+        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default() }).unwrap();
         write_frame(&mut s, &Message::QueueChunk { items: vec![item] }).unwrap();
         write_frame(&mut s, &Message::SnapshotEnd).unwrap();
         let app = window(c.join().unwrap().expect("connected"));
@@ -336,10 +336,16 @@ fn the_favorite_key_marks_the_song_the_player_plays() {
     assert!(!favorite(&mut app));
     app.run("playback.favorite", &Value::Null);
     assert!(app.notice.starts_with("Favorite: "), "{}", app.notice);
-    assert!(favorite(&mut app), "the library does not hold the favorite");
+    wait_for("favorite saved in library", || {
+        app.tick();
+        favorite(&mut app)
+    });
     app.run("playback.favorite", &Value::Null);
     assert!(app.notice.starts_with("Not a favorite: "), "{}", app.notice);
-    assert!(!favorite(&mut app), "the favorite is still there");
+    wait_for("favorite cleared in library", || {
+        app.tick();
+        !favorite(&mut app)
+    });
     silent(&app, "the favorite key");
 }
 
@@ -384,7 +390,7 @@ fn slow_player(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>) -> (
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let items: Vec<QueueItem> = (1..=5).map(library_item).collect();
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default() }).unwrap();
     write_frame(&mut s, &Message::QueueChunk { items: items.clone() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let wire = Arc::new(Wire { out: Mutex::new((s.try_clone().unwrap(), 0)) });
@@ -659,7 +665,7 @@ fn mute_player(answer: Arc<std::sync::atomic::AtomicBool>) -> (Script, App) {
     write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let transport = Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, repeat: RepeatMode::Off, sound: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let mut out = s.try_clone().unwrap();
     std::thread::spawn(move || {

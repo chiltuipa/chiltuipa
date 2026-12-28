@@ -33,10 +33,11 @@ pub fn encode_message(msg: &Message) -> Result<Vec<u8>> {
 
 /// A whole frame (prefix and JSON) of a message.
 pub fn encode_frame(msg: &Message) -> Result<Vec<u8>> {
-    let body = encode_message(msg)?;
+    let mut body = encode_message(msg)?;
     let mut out = Vec::with_capacity(4 + body.len());
     out.extend_from_slice(&(body.len() as u32).to_le_bytes());
     out.extend_from_slice(&body);
+    body.fill(0);
     Ok(out)
 }
 
@@ -60,8 +61,10 @@ pub fn decode_message(bytes: &[u8]) -> Result<Message> {
 
 /// Writes one frame.
 pub fn write_frame<W: Write>(w: &mut W, msg: &Message) -> Result<()> {
-    let frame = encode_frame(msg)?;
-    w.write_all(&frame)?;
+    let mut frame = encode_frame(msg)?;
+    let res = w.write_all(&frame);
+    frame.fill(0);
+    res?;
     Ok(())
 }
 
@@ -86,10 +89,13 @@ pub fn read_frame<R: Read>(r: &mut R) -> Result<Option<Message>> {
         return Err(Error::FrameTooLarge(len as u64));
     }
     let mut body = vec![0u8; len];
-    r.read_exact(&mut body).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::UnexpectedEof { Error::Truncated } else { e.into() }
-    })?;
-    decode_message(&body).map(Some)
+    if let Err(e) = r.read_exact(&mut body) {
+        body.fill(0);
+        return Err(if e.kind() == std::io::ErrorKind::UnexpectedEof { Error::Truncated } else { e.into() });
+    }
+    let res = decode_message(&body);
+    body.fill(0);
+    res.map(Some)
 }
 
 /// Builds frames from bytes that arrive in any pieces (a non-blocking socket). After an error
@@ -122,6 +128,7 @@ impl FrameDecoder {
         let r = self.take();
         if r.is_err() {
             self.failed = true;
+            self.buf.fill(0);
             self.buf = Vec::new();
         }
         r
@@ -142,6 +149,7 @@ impl FrameDecoder {
             return Ok(None);
         }
         let msg = decode_message(&self.buf[4..4 + len]);
+        self.buf[..4 + len].fill(0);
         self.buf.drain(..4 + len);
         msg.map(Some)
     }

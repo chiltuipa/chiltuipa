@@ -40,6 +40,18 @@ pub enum PlayerCmd {
     SetOutput(String),
     /// Make this built-in radio station the source; the engine resolves it and looks after it.
     Station { url: String, name: String },
+    /// Ask the player's server syncer to sync this server id.
+    SyncServer(i64),
+    /// Enable or disable a music server on the player.
+    SetServerEnabled(i64, bool),
+    /// Remove a music server and its credentials via the player.
+    RemoveServer(i64),
+    /// Rate a library or catalog item (stars 0..=5).
+    Rate { kind: String, id: i64, stars: i32 },
+    /// Mark or unmark a library item as favorite.
+    SetFavorite { kind: String, key: String, on: bool },
+    /// Forward a server setup step to the player's facade.
+    ServerSetup(chilpa_chiltuipa_remote::ServerSetupCmd),
 }
 
 /// Where an enqueued track goes. `After` is an index in the queue as it is when the engine is called.

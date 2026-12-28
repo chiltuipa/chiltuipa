@@ -281,7 +281,14 @@ fn main() {
 
     let base_dir = std::env::var_os("MEMORY_GUARD_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("chiltuipa-memory-guard"));
+        .unwrap_or_else(|| {
+            std::env::var_os("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+                .unwrap_or_else(std::env::temp_dir)
+                .join("chiltuipa-memory-guard")
+        });
     let dir_1k = base_dir.join("lib-1k");
     let dir_100k = base_dir.join("lib-100k");
     let dir_covers = base_dir.join("covers-100");

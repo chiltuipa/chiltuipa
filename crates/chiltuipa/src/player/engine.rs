@@ -698,6 +698,19 @@ impl Engine for FacadeEngine {
                 }
                 sound
             },
+            server_setup: {
+                let s = self.api.server_setup();
+                chilpa_chiltuipa_remote::state::ServerSetup {
+                    step: s.step.clone(),
+                    error: s.error.clone(),
+                    busy: s.busy,
+                    product: s.product.clone(),
+                    code: s.code.clone(),
+                    link: s.link.clone(),
+                    api_key: s.api_key,
+                    choices: s.choices.clone(),
+                }
+            },
         }
     }
 
@@ -795,6 +808,48 @@ impl Engine for FacadeEngine {
                 RepeatMode::One => FacadeRepeat::One,
                 _ => FacadeRepeat::Off,
             }),
+            PlayerCmd::SyncServer(id) => self.api.sync_server(id),
+            PlayerCmd::SetServerEnabled(id, on) => {
+                if !self.api.set_server_enabled(id, on) {
+                    return Err(EngineError::Failed);
+                }
+                self.library_rev += 1;
+            }
+            PlayerCmd::RemoveServer(id) => {
+                if !self.api.remove_server(id) {
+                    return Err(EngineError::Failed);
+                }
+                self.library_rev += 1;
+            }
+            PlayerCmd::Rate { kind, id, stars } => {
+                if !self.api.rate_as(&kind, id, stars) {
+                    return Err(EngineError::Failed);
+                }
+                self.library_rev += 1;
+            }
+            PlayerCmd::SetFavorite { kind, key, on } => {
+                if !self.api.set_favorite(&kind, &key, on) {
+                    return Err(EngineError::Failed);
+                }
+                self.library_rev += 1;
+            }
+            PlayerCmd::ServerSetup(action) => {
+                use chilpa_chiltuipa_remote::ServerSetupCmd;
+                match action {
+                    ServerSetupCmd::Begin { provider } => self.api.setup_server(&provider),
+                    ServerSetupCmd::Address { address } => self.api.setup_address(&address),
+                    ServerSetupCmd::SignIn { user, secret, as_key } => self.api.setup_sign_in(&user, secret.as_str(), as_key),
+                    ServerSetupCmd::SendPassword { user, secret, only_here } => self.api.setup_send_password(&user, secret.as_str(), only_here),
+                    ServerSetupCmd::Pick { identity } => self.api.setup_pick_server(&identity),
+                    ServerSetupCmd::Finish { libraries } => {
+                        if !self.api.setup_finish(&libraries) && self.api.server_setup().error.is_empty() {
+                            return Err(EngineError::Failed);
+                        }
+                    }
+                    ServerSetupCmd::Cancel => self.api.setup_cancel(),
+                    ServerSetupCmd::Unknown => return Err(EngineError::Unsupported),
+                }
+            }
         }
         Ok(())
     }

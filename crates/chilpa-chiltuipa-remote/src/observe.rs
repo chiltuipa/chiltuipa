@@ -28,8 +28,8 @@ use std::time::Instant;
 
 use crate::mirror::apply_change;
 use crate::state::{
-    Change, Event, ItemId, Mode, NowPlaying, QueueItem, Repeat, Sound, State, Transport, MAX_ENQUEUE, MAX_POSITION_MS, MAX_QUEUE,
-    MAX_RATE_MILLI, MAX_TEXT, piece_len,
+    Change, Event, ItemId, Mode, NowPlaying, QueueItem, Repeat, ServerSetup, Sound, State, Transport, MAX_ENQUEUE, MAX_POSITION_MS, MAX_QUEUE,
+    MAX_RATE_MILLI, MAX_SETUP_CHOICES, MAX_TEXT, piece_len,
 };
 
 /// How far the position may be from the expected place before it is a change (milliseconds).
@@ -66,6 +66,8 @@ pub struct Observed {
     pub texts: HashMap<u64, ObservedText>,
     /// The sound and its output; texts are cut to the limit like the others.
     pub sound: Sound,
+    /// Active music-server setup view on the player.
+    pub server_setup: ServerSetup,
 }
 
 /// What [`State::observe_or_whole`] found.
@@ -225,6 +227,12 @@ impl State {
         if self.model.sound != sound {
             self.push(Change::Sound(sound), &mut out);
         }
+
+        // 9. Server setup.
+        let setup = cut_server_setup(&o.server_setup);
+        if self.model.server_setup != setup {
+            self.push(Change::ServerSetup(setup), &mut out);
+        }
         whole |= out.len() > many;
         Changes { events: out, whole }
     }
@@ -371,6 +379,19 @@ fn cut_sound(s: &Sound) -> Sound {
     Sound { muted: s.muted, locked: cut(&s.locked), source: cut(&s.source), output: cut(&s.output), route: cut(&s.route), status: cut(&s.status), summary: cut(&s.summary), processing: cut(&s.processing), trouble: cut(&s.trouble), output_id: cut(&s.output_id), live: s.live, station: cut(&s.station).into(), station_name: cut(&s.station_name).into(), station_said: cut(&s.station_said).into() }
 }
 
+fn cut_server_setup(s: &ServerSetup) -> ServerSetup {
+    ServerSetup {
+        step: cut(&s.step),
+        error: cut(&s.error),
+        busy: s.busy,
+        product: cut(&s.product),
+        code: cut(&s.code),
+        link: cut(&s.link),
+        api_key: s.api_key,
+        choices: s.choices.iter().take(MAX_SETUP_CHOICES).map(|(a, b, c)| (cut(a), cut(b), cut(c))).collect(),
+    }
+}
+
 /// A text within the limit, cut at a character.
 fn cut_text(t: &ObservedText) -> ObservedText {
     ObservedText { title: cut(&t.title), artist: cut(&t.artist), album: cut(&t.album), duration_ms: t.duration_ms.min(MAX_POSITION_MS) }
@@ -424,6 +445,7 @@ mod tests {
             now_playing: None,
             texts: Default::default(),
             sound: Sound::default(),
+            server_setup: ServerSetup::default(),
         };
         s.observe(&o, t0 + Duration::from_secs(5));
         s.observe(&o, t0);

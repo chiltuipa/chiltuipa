@@ -25,6 +25,7 @@ fn observed(queue: &[ObservedItem], current: Option<usize>, mode: Mode, position
         now_playing: current.map(|i| ObservedText { title: format!("t{}", queue[i].track), artist: "a".into(), album: "b".into(), duration_ms: 1000 }),
         texts: Default::default(),
         sound: Default::default(),
+        server_setup: Default::default(),
     }
 }
 

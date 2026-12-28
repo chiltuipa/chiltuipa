@@ -61,6 +61,33 @@ pub fn sound_from_wire(s: &w::Sound) -> Result<m::Sound, Invalid> {
     if sound.ok() { Ok(sound) } else { Err(Invalid("sound")) }
 }
 
+pub fn server_setup_to_wire(s: &m::ServerSetup) -> w::ServerSetup {
+    w::ServerSetup {
+        step: s.step.clone(),
+        error: s.error.clone(),
+        busy: s.busy,
+        product: s.product.clone(),
+        code: s.code.clone(),
+        link: s.link.clone(),
+        api_key: s.api_key,
+        choices: s.choices.clone(),
+    }
+}
+
+pub fn server_setup_from_wire(s: &w::ServerSetup) -> Result<m::ServerSetup, Invalid> {
+    let setup = m::ServerSetup {
+        step: s.step.clone(),
+        error: s.error.clone(),
+        busy: s.busy,
+        product: s.product.clone(),
+        code: s.code.clone(),
+        link: s.link.clone(),
+        api_key: s.api_key,
+        choices: s.choices.clone(),
+    };
+    if setup.ok() { Ok(setup) } else { Err(Invalid("server_setup")) }
+}
+
 pub fn volume_to_wire(v: u8) -> u16 {
     u16::from(v.min(100)) * 10
 }
@@ -148,6 +175,7 @@ pub fn change_to_wire(c: &m::Change, model: &Model) -> Result<w::Change, Invalid
         m::Change::LibraryChanged { rev } => w::Change::LibraryChanged { rev: *rev },
         m::Change::Notice { code, args } => w::Change::Notice { code: code.clone(), args: args.clone() },
         m::Change::Sound(s) => w::Change::Sound(sound_to_wire(s)),
+        m::Change::ServerSetup(s) => w::Change::ServerSetup(server_setup_to_wire(s)),
         // Only a mirror holds one; the state never makes it.
         m::Change::Unknown => return Err(Invalid("change")),
     })
@@ -177,6 +205,7 @@ pub fn change_from_wire(c: &w::Change) -> Result<m::Change, Invalid> {
         w::Change::LibraryChanged { rev } => m::Change::LibraryChanged { rev: *rev },
         w::Change::Notice { code, args } => m::Change::Notice { code: code.clone(), args: args.clone() },
         w::Change::Sound(s) => m::Change::Sound(sound_from_wire(s)?),
+        w::Change::ServerSetup(s) => m::Change::ServerSetup(server_setup_from_wire(s)?),
         w::Change::Unknown => m::Change::Unknown,
     })
 }
@@ -231,6 +260,7 @@ impl Iterator for SnapshotMessages {
                 queue_len: model.queue.len() as u64,
                 current: model.current.map(|c| c.0),
                 sound: sound_to_wire(&model.sound),
+                server_setup: server_setup_to_wire(&model.server_setup),
             });
         }
         // A chunk ends at a count or at a weight, whichever comes first: long texts make short chunks.
@@ -251,7 +281,7 @@ impl Iterator for SnapshotMessages {
 /// from `Welcome`. Other messages (and a change this build does not know) give `None`.
 pub fn update_from_wire(msg: &w::Message, run: u64) -> Result<Option<Update>, Invalid> {
     Ok(Some(match msg {
-        w::Message::SnapshotBegin { seq, now_playing, transport, volume, library_rev, queue_len, current, shuffle, repeat, sound, .. } => {
+        w::Message::SnapshotBegin { seq, now_playing, transport, volume, library_rev, queue_len, current, shuffle, repeat, sound, server_setup, .. } => {
             let now = now_playing.as_ref().map(now_playing_from_wire).transpose()?;
             // A player without the field: the entry that plays is the current one.
             let current = current.or(now_playing.as_ref().map(|n| n.id)).map(ItemId);
@@ -266,6 +296,7 @@ pub fn update_from_wire(msg: &w::Message, run: u64) -> Result<Option<Update>, In
                 repeat: repeat_from_wire(*repeat).unwrap_or_default(),
                 library_rev: *library_rev,
                 sound: sound_from_wire(sound)?,
+                server_setup: server_setup_from_wire(server_setup)?,
                 current,
                 queue_len: usize::try_from(*queue_len).map_err(|_| Invalid("queue length"))?,
             })

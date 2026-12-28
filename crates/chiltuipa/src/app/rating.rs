@@ -197,7 +197,7 @@ impl App {
             return true;
         }
         let want = self.stars(id).after(pressed);
-        if self.api.rate_as("track", id, i32::from(want.count())) {
+        if self.rate_track("track", id, i32::from(want.count())) {
             self.marks = None;
             self.notice = format!("{}: {title}", self.said(want));
         } else {

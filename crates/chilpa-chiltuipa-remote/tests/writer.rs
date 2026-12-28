@@ -28,6 +28,7 @@ fn begin(seq: u64, queue_len: u64) -> Message {
         shuffle: false,
         repeat: RepeatMode::Off,
         sound: Default::default(),
+        server_setup: Default::default(),
     }
 }
 

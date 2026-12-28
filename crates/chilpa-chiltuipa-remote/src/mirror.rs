@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use crate::state::{
     notice_ok, now_playing_ok, transport_ok, Change, Event, ItemId, Model, NowPlaying, QueueItem,
-    Repeat, Sound, Transport, MAX_CHUNK, MAX_ENQUEUE, MAX_QUEUE,
+    Repeat, ServerSetup, Sound, Transport, MAX_CHUNK, MAX_ENQUEUE, MAX_QUEUE,
 };
 
 /// The head of a snapshot: everything but the queue entries, which come in chunks.
@@ -35,6 +35,7 @@ pub struct SnapshotBegin {
     /// How many entries the chunks add up to.
     pub queue_len: usize,
     pub sound: Sound,
+    pub server_setup: ServerSetup,
 }
 
 /// What a client receives about the state, in order.
@@ -168,6 +169,7 @@ impl Mirror {
                     || head.seq == u64::MAX
                     || !transport_ok(&head.transport)
                     || !head.sound.ok()
+                    || !head.server_setup.ok()
                     || head
                         .now_playing
                         .as_ref()
@@ -225,6 +227,7 @@ impl Mirror {
                     queue: std::sync::Arc::new(l.items),
                     current: h.current,
                     sound: h.sound,
+                    server_setup: h.server_setup,
                 });
                 self.lost = false;
                 Ok(())
@@ -286,6 +289,12 @@ pub(crate) fn apply_change(m: &mut Model, change: &Change) -> Result<(), ChangeF
                 return Err(ChangeFault::Invalid);
             }
             m.sound = s.clone();
+        }
+        Change::ServerSetup(s) => {
+            if !s.ok() {
+                return Err(ChangeFault::Invalid);
+            }
+            m.server_setup = s.clone();
         }
         // Its `seq` counted in the caller; nothing else happens.
         Change::Unknown => {}

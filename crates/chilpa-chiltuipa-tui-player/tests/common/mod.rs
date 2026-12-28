@@ -147,6 +147,7 @@ impl Engine for FakeEngine {
             now_playing: f.cur.map(|i| ObservedText { title: format!("track {}", f.queue[i].0), artist: "a".into(), album: "b".into(), duration_ms: f.dur }),
             texts: Default::default(),
             sound: Default::default(),
+            server_setup: Default::default(),
         }
     }
 
@@ -192,7 +193,13 @@ impl Engine for FakeEngine {
                 f.sets.push((key, value));
             }
             PlayerCmd::SetOutput(id) => f.outputs.push(id),
-            PlayerCmd::Station { .. } => return Err(EngineError::Unsupported),
+            PlayerCmd::Station { .. }
+            | PlayerCmd::SyncServer(_)
+            | PlayerCmd::SetServerEnabled(..)
+            | PlayerCmd::RemoveServer(_)
+            | PlayerCmd::Rate { .. }
+            | PlayerCmd::SetFavorite { .. }
+            | PlayerCmd::ServerSetup(_) => return Err(EngineError::Unsupported),
         }
         Ok(())
     }

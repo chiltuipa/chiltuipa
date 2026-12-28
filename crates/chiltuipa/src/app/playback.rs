@@ -312,13 +312,29 @@ impl App {
         self.api.listen_menu(key)
     }
 
+    /// Rates a library or catalog item (routed to the player when remote so server ratings sync).
+    pub fn rate_track(&mut self, kind: &str, id: i64, stars: i32) -> bool {
+        if self.is_remote() {
+            return self.ask_player(vec![Cmd::Rate { kind: kind.into(), id, stars }]);
+        }
+        self.api.rate_as(kind, id, stars)
+    }
+
+    /// Marks or unmarks a track as favorite (routed to the player when remote so server favorites sync).
+    pub fn favorite_track(&mut self, id: i64, on: bool) -> bool {
+        if self.is_remote() {
+            return self.ask_player(vec![Cmd::SetFavorite { kind: "track".into(), key: id.to_string(), on }]);
+        }
+        self.api.set_favorite("track", &id.to_string(), on)
+    }
+
     /// The favorite key for what plays: whether the mark was kept, and whether the song was a favorite before.
     /// In a window of a player the song is the player's, found by its library id: the window's own facade plays nothing.
     pub fn like_playing_now(&mut self) -> (bool, bool) {
         if self.is_remote() {
             let Some(id) = self.playing_id("") else { return (false, false) };
             let was = self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
-            return (self.api.set_favorite("track", &id.to_string(), !was), was);
+            return (self.favorite_track(id, !was), was);
         }
         let id = self.api.playing_track_id();
         let was = id != 0 && self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));

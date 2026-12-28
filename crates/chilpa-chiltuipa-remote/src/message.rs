@@ -153,7 +153,83 @@ pub enum Change {
     LibraryChanged { rev: u64 },
     Notice { code: String, #[serde(default)] args: Vec<String> },
     Sound(Sound),
+    /// Server setup state (1.x addition).
+    ServerSetup(ServerSetup),
     /// A change of a newer minor version: skipped by the reader.
+    #[serde(other)]
+    Unknown,
+}
+
+/// A secret sent only from a local window to the player over the Unix socket;
+/// redacted in `Debug` and zeroed on drop.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SecretText(String);
+
+impl SecretText {
+    pub fn new(s: impl Into<String>) -> Self {
+        Self(s.into())
+    }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl std::fmt::Debug for SecretText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
+impl Drop for SecretText {
+    fn drop(&mut self) {
+        let mut bytes = std::mem::take(&mut self.0).into_bytes();
+        bytes.fill(0);
+        std::hint::black_box(&bytes);
+    }
+}
+
+/// Music-server setup view sent from the player (1.x addition).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerSetup {
+    #[serde(default)]
+    pub step: String,
+    #[serde(default)]
+    pub error: String,
+    #[serde(default)]
+    pub busy: bool,
+    #[serde(default)]
+    pub product: String,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub api_key: bool,
+    #[serde(default)]
+    pub choices: Vec<(String, String, String)>,
+}
+
+impl ServerSetup {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Interactive server-setup action forwarded to the player (credentials honoured on local Unix socket only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "step", rename_all = "snake_case")]
+pub enum ServerSetupCmd {
+    Begin { provider: String },
+    Address { address: String },
+    SignIn { user: String, secret: SecretText, as_key: bool },
+    SendPassword { user: String, secret: SecretText, only_here: bool },
+    Pick { identity: String },
+    Finish { libraries: Vec<String> },
+    Cancel,
     #[serde(other)]
     Unknown,
 }
@@ -258,6 +334,18 @@ pub enum Cmd {
     /// Play a built-in radio station. The player resolves the address, keeps the station as the source, steps through
     /// the saved list on next and previous and joins again after a break.
     Station { url: String, name: String },
+    /// Ask the player's server syncer to sync this server id.
+    SyncServer { id: i64 },
+    /// Enable or disable a music server on the player.
+    SetServerEnabled { id: i64, on: bool },
+    /// Remove a music server and its credentials via the player.
+    RemoveServer { id: i64 },
+    /// Rate a library or catalog item (stars 0..=5) via the player so server ratings sync.
+    Rate { kind: String, id: i64, stars: i32 },
+    /// Mark or unmark a library item as favorite via the player so server favorites sync.
+    SetFavorite { kind: String, key: String, on: bool },
+    /// Interactive server setup steps (sign-in credentials honoured on local Unix socket only).
+    ServerSetup { action: ServerSetupCmd },
     /// A command of a newer minor version: answered with `unsupported`.
     #[serde(other)]
     Unknown,
@@ -366,6 +454,9 @@ pub enum Message {
         /// Sound and output (1.0, a missing one is empty).
         #[serde(default)]
         sound: Sound,
+        /// Server setup view (1.x addition).
+        #[serde(default, skip_serializing_if = "ServerSetup::is_empty")]
+        server_setup: ServerSetup,
     },
     QueueChunk { items: Vec<QueueItem> },
     SnapshotEnd,

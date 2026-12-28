@@ -57,6 +57,10 @@ pub struct Remote {
     station_said: String,
     /// Station URLs and logo URLs cached for an attached window (`radio_overlay` and `radio_add_current`).
     pub(super) station_logos: Vec<(String, String)>,
+    /// Last library revision observed from the player, so marks and lists refresh when servers/ratings change.
+    pub(super) library_rev: u64,
+    /// True after sending a `ServerSetup` command until the player's command queue drains.
+    pub(super) setup_pending: bool,
     /// The question for a player that does not answer (`hang.rs`).
     pub(super) hung: super::hang::Hung,
 }
@@ -70,7 +74,8 @@ impl Remote {
     }
 
     pub fn new(player: RemotePlayer) -> Remote {
-        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logos: Vec::new(), hung: Default::default() }
+        let library_rev = player.model().library_rev;
+        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logos: Vec::new(), library_rev, setup_pending: false, hung: Default::default() }
     }
 
     /// Remembers a station logo URL by station URL so looking up an older active
@@ -133,6 +138,52 @@ impl App {
         if r.restart.is_some() {
             r.resume = resume_after(r.resume, cmds);
         }
+    }
+
+    /// Whether a remote command is still waiting for the player's acknowledgement.
+    pub(super) fn remote_waiting(&self) -> bool {
+        matches!(&self.playback, super::Playback::Remote(r) if r.player.waiting() > 0 || r.setup_pending)
+    }
+
+    /// True once when the player's library revision advances (server sync, add/remove, remote rating).
+    pub(super) fn remote_library_changed(&mut self) -> bool {
+        let super::Playback::Remote(r) = &mut self.playback else { return false };
+        let rev = r.player.model().library_rev;
+        if rev == r.library_rev {
+            return false;
+        }
+        r.library_rev = rev;
+        true
+    }
+
+    /// Sends a music-server setup action to the player and holds `page.follow` until acknowledged.
+    pub(super) fn send_server_setup(&mut self, action: chilpa_chiltuipa_remote::ServerSetupCmd) {
+        if self.ask_player(vec![Cmd::ServerSetup { action }]) {
+            if let super::Playback::Remote(r) = &mut self.playback {
+                r.setup_pending = true;
+            }
+        }
+    }
+
+    /// The player's server setup view once the pending setup command has drained, or `None` locally / while waiting.
+    pub(super) fn remote_server_setup(&mut self) -> Option<chilpa_api::ServerSetup> {
+        let super::Playback::Remote(r) = &mut self.playback else { return None };
+        if r.player.waiting() > 0 {
+            return None;
+        }
+        r.setup_pending = false;
+        let s = &r.player.model().server_setup;
+        Some(chilpa_api::ServerSetup {
+            step: s.step.clone(),
+            error: s.error.clone(),
+            busy: s.busy,
+            product: s.product.clone(),
+            code: s.code.clone(),
+            link: s.link.clone(),
+            api_key: s.api_key,
+            choices: s.choices.clone(),
+            ..Default::default()
+        })
     }
 
     /// Sends the commands and goes on: the answer is taken up at a later tick (`queue_held_tick`), and the
@@ -577,6 +628,8 @@ impl App {
                 r.current = None;
                 r.seen = u64::MAX;
                 r.queue_seen = None;
+                r.library_rev = r.player.model().library_rev;
+                r.setup_pending = false;
                 self.notice.clear();
                 if resume {
                     self.tell(vec![Cmd::Play]);

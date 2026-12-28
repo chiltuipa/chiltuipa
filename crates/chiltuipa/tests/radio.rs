@@ -798,6 +798,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
                 }),
                 texts,
                 sound: Sound { live: true, source: "MP3 128".into(), ..Default::default() },
+                server_setup: Default::default(),
             }
         }
         fn player(&mut self, cmd: PlayerCmd) -> Result<(), EngineError> {
