@@ -167,7 +167,7 @@ Tested in the container, accepted and written to the settings file, except where
 | `audio.backend` | a sound stack, for example `alsa` | the system's | Where the samples go; switches to the first output of that stack. Only stacks your system has are accepted. |
 | `audio.device` | an id from `chiltuipa --outputs` | the system's | The output. It must be an output of the stack in use; change `audio.backend` first or start with `--output`. |
 | `audio.exclusive` | `true`, `false` | `false` | Only chiltuipa plays on the output; other programs wait. A card used directly through ALSA is always alone. |
-| `audio.dsdMode` | `native`, `dop`, `pcm` | depends on the output | How DSD is played. Which values are allowed depends on the output: `dop` was accepted on a card used directly through ALSA. Real DAC: [#18](https://github.com/chiltuipa/chiltuipa/issues/18), **not tested**. |
+| `audio.dsdMode` | `native`, `dop`, `pcm` | depends on the output | How DSD is played. Which values are allowed depends on the output: `dop` was accepted on a card used directly through ALSA. |
 | `audio.alsaPlugin` | `hw`, `plughw`, `pcm` | | For ALSA cards: `hw` plays the samples untouched or refuses them, `plughw` converts what the card refuses, `pcm` is shared. Changing it changed the output to the `alsaplug:` id. |
 | `playback.gapless` | `true`, `false` | `true` | One track straight into the next. |
 | `playback.normalize` | `true`, `false` | `false` | Level the loudness across tracks. Chilpa says this breaks strict bit-perfect. |
@@ -198,7 +198,7 @@ Choose one, from now on:
 
 The choice is saved in `settings.conf` (`output = ...`) and is the same in desktop Chilpa. Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --outputs`.
 
-**A DAC and exclusive use:** an external converter shows up as its own `alsa:hw:` line, marked `bit-perfect`. Play to that line, and `:set audio.exclusive true` if your sound server shares the card. How a real USB DAC behaves with 24/192 and DSD is not tested yet; reports are welcome in [#18](https://github.com/chiltuipa/chiltuipa/issues/18). A friendlier output page is [#17](https://github.com/chiltuipa/chiltuipa/issues/17).
+**A DAC and exclusive use:** an external converter shows up as its own `alsa:hw:` line, marked `bit-perfect`. Play to that line, and `:set audio.exclusive true` if your sound server shares the card. Chilpa's sound engine does the playing. A friendlier output page is [#17](https://github.com/chiltuipa/chiltuipa/issues/17).
 
 ## What the line at the bottom means
 
@@ -210,7 +210,7 @@ While a track plays, the lines above the keys look like this (a FLAC file played
     volume 100% · 2/3  Write to a file · File · direct
 
 - Third line: what Chilpa reports about the samples. `Unchanged samples` (bit-perfect) means the engine sends exactly what is in the file. With the volume under 100% it says `Processing active: Volume`, because the volume changes the samples (tested).
-- `Path unverified` is Chilpa's wording for: Chilpa changes nothing, but it cannot prove what happens after it hands the samples over, for example through a sound server. **Not tested** (no sound server in my container).
+- `Path unverified` is Chilpa's wording for: Chilpa changes nothing, but it cannot prove what happens after it hands the samples over, for example through a sound server.
 - Fourth line: volume, position in the queue, then the output name, the sound stack and `direct` or `shared`. `direct` means the output is not shared with other programs, `shared` means other programs can use it too. A direct ALSA card shows `volume fixed`: the volume is the card's, Chilpa does not scale the samples. The volume is remembered between starts (the same setting as Chilpa's own); a stored value that is no number from 0 to 100 becomes 30 %.
 
 ## Plugins

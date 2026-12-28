@@ -820,7 +820,7 @@ pub(crate) fn is_literal_private_host(url: &str) -> bool {
 }
 
 /// Text-only private/service guard for parsing saved lists, remembered
-/// stations, and directory rows without performing DNS lookups.
+/// stations, and logo URLs without performing DNS lookups.
 pub(crate) fn candidate_allowed_text(endpoint: &str, candidate_url: &str) -> bool {
     !url_is_refused_service(endpoint)
         && !url_is_refused_service(candidate_url)
@@ -852,12 +852,20 @@ where
     addrs.into_iter().any(|addr| ip_blocked(addr.ip()))
 }
 
+pub(crate) fn candidate_allowed_with<F>(playlist_url: &str, candidate_url: &str, mut lookup: F) -> bool
+where
+    F: FnMut(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+{
+    !url_is_refused_service(playlist_url)
+        && !url_is_refused_service(candidate_url)
+        && (is_local_or_private_host_with(playlist_url, &mut lookup)
+            || !is_local_or_private_host_with(candidate_url, &mut lookup))
+}
+
 /// Blocks playlist redirects from a public station list to loopback/LAN addresses (SSRF guard)
 /// and always refuses Chilpa's own online services.
 pub fn candidate_allowed(playlist_url: &str, candidate_url: &str) -> bool {
-    !url_is_refused_service(playlist_url)
-        && !url_is_refused_service(candidate_url)
-        && (is_local_or_private_host(playlist_url) || !is_local_or_private_host(candidate_url))
+    candidate_allowed_with(playlist_url, candidate_url, net::system_lookup)
 }
 
 pub(crate) const MAX_HOPS: usize = 5;
@@ -1164,10 +1172,19 @@ pub fn parse_directory_results_for(endpoint: &str, body: &[u8]) -> Result<Vec<St
 /// Parses a Radio Browser JSON response from `endpoint`, returning playable stations
 /// and the count left out for FLV or missing/unplayable audio codec.
 pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Result<SearchResults> {
+    parse_directory_results_with_lookup(endpoint, body, net::system_lookup)
+}
+
+pub(crate) fn parse_directory_results_with_lookup<F>(endpoint: &str, body: &[u8], mut lookup: F) -> Result<SearchResults>
+where
+    F: FnMut(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+{
     let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| RadioError::SearchFailed)?;
     let list = value.as_array().ok_or(RadioError::SearchFailed)?;
     let mut stations = Vec::new();
     let mut skipped = 0usize;
+    let endpoint_refused = url_is_refused_service(endpoint);
+    let mut endpoint_private: Option<bool> = None;
     for entry in list.iter().take(MAX_SEARCH_RESULTS * 4) {
         let raw_url = entry
             .get("url_resolved")
@@ -1184,7 +1201,12 @@ pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Resu
             .unwrap_or_default();
         let favicon = entry.get("favicon").and_then(serde_json::Value::as_str).unwrap_or_default();
         let Ok(station) = Station::with_logo(name, raw_url, country, &genre, endpoint, favicon) else { continue };
-        if !candidate_allowed_text(endpoint, &station.url) {
+        let allowed = !endpoint_refused && !url_is_refused_service(&station.url) && {
+            let ep_private = *endpoint_private
+                .get_or_insert_with(|| is_local_or_private_host_with(endpoint, &mut lookup));
+            ep_private || !is_local_or_private_host_with(&station.url, &mut lookup)
+        };
+        if !allowed {
             continue;
         }
         let hls = hls::entry_is_hls(entry, &station.url);

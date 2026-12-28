@@ -108,8 +108,13 @@ fn serve_logo_and_directory() -> (String, String, Arc<AtomicUsize>, std::thread:
 #[test]
 fn directory_logo_fetches_once_caches_rejects_svg_and_blocks_offline() {
     let _turn = turn();
+<<<<<<< HEAD
     let room = TempRoom::new("logo");
     let cache_dir = room.path().join("cache/chiltuipa/radio-logos");
+=======
+    let tmp = common::TempDir::new(common::base_temp().join(format!("chiltuipa-rcover-logo-{}", std::process::id())));
+    let cache_dir = tmp.join("cache/chiltuipa/radio-logos");
+>>>>>>> origin/main
     let (dir_url, logo_url, logo_hits, handle) = serve_logo_and_directory();
     let origin = dir_url.replace("/search", "/live.mp3");
 
@@ -1323,4 +1328,142 @@ fn online_cover_two_songs_in_a_row_keep_one_question_a_second() {
         gap >= Duration::from_secs(1),
         "MusicBrainz requests must stay at least 1s apart, got {gap:?}"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn attached_window_keeps_new_station_logo_while_old_station_ticks_and_saves_it() {
+    use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
+    use chilpa_chiltuipa_remote::state::{Mode, Repeat, Sound, State, INTERNED_FROM};
+    use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Engine, EngineError, Host, PlayerCmd, QueueCmd};
+    use std::sync::Mutex;
+
+    let _turn = turn();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let base = format!("http://127.0.0.1:{port}");
+    let a_url = format!("{base}/a.mp3");
+    let b_url = format!("{base}/b.mp3");
+    let b_logo_url = format!("{base}/b-logo.png");
+    let png = png_bytes([20, 120, 220]);
+    let srv = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else { break };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let path = req.lines().next().and_then(|l| l.split_whitespace().nth(1)).unwrap_or("/");
+            if path == "/b-logo.png" {
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    png.len()
+                );
+                let _ = stream.write_all(header.as_bytes());
+                let _ = stream.write_all(&png);
+            } else {
+                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        }
+    });
+
+    let active_station = Arc::new(Mutex::new((a_url.clone(), "Unsaved A".to_string())));
+    let eng_station = active_station.clone();
+
+    struct SwitchEngine {
+        station: Arc<Mutex<(String, String)>>,
+    }
+    impl Engine for SwitchEngine {
+        fn observe(&mut self) -> Observed {
+            let (url, name) = self.station.lock().unwrap().clone();
+            let mut texts = std::collections::HashMap::new();
+            texts.insert(INTERNED_FROM, ObservedText {
+                title: name.clone(),
+                artist: name.clone(),
+                album: String::new(),
+                duration_ms: 0,
+            });
+            Observed {
+                queue: vec![ObservedItem { track: INTERNED_FROM, key: Some(1) }],
+                current: Some(0),
+                mode: Mode::Playing,
+                position_ms: 1000,
+                rate_milli: 1000,
+                volume: 80,
+                shuffle: false,
+                repeat: Repeat::Off,
+                now_playing: Some(ObservedText {
+                    title: name.clone(),
+                    artist: name.clone(),
+                    album: String::new(),
+                    duration_ms: 0,
+                }),
+                texts,
+                sound: Sound {
+                    live: true,
+                    station: url.into(),
+                    station_name: name.into(),
+                    source: "MP3 128".into(),
+                    ..Default::default()
+                },
+            }
+        }
+        fn player(&mut self, _cmd: PlayerCmd) -> Result<(), EngineError> { Ok(()) }
+        fn queue(&mut self, _cmd: QueueCmd) -> Result<(), EngineError> { Ok(()) }
+        fn found(&mut self, _act: &str, _rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> { Ok(()) }
+        fn save(&mut self) -> Result<(), EngineError> { Ok(()) }
+        fn library_rev(&mut self) -> u64 { 1 }
+        fn intern(&mut self, _path: &str) -> Option<u64> { None }
+        fn text(&mut self, _track: u64) -> Option<ObservedText> { None }
+        fn tick(&mut self) {}
+    }
+    struct TestLock;
+    impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
+    let _ = State::new(1);
+    use std::os::unix::fs::PermissionsExt;
+    let runtime = common::base_temp().join(format!("chiltuipa-rcover-switch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&runtime);
+    std::fs::create_dir_all(&runtime).unwrap();
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths = SocketPaths::new(Some(&runtime), "rcover-switch").unwrap();
+    let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
+    let mut cfg = Config::new("test", 1);
+    cfg.quiet = Duration::from_secs(60);
+    let host = Host::start(listener, move || SwitchEngine { station: eng_station.clone() }, cfg).unwrap();
+
+    let player = chiltuipa::player::RemotePlayer::connect(&paths, "test", Duration::from_secs(5)).unwrap();
+    let api = chiltuipa::services::new_facade();
+    let mut app = App::with_playback(api, common::terminal(true, true), true, chiltuipa::app::Playback::remote(player));
+    app.immersive = true;
+
+    common::wait(&mut app, "attached window sees unsaved station A", |a| {
+        a.radio_active_url().as_deref() == Some(a_url.as_str())
+    });
+
+    // Play station B with a logo while the player still reports unsaved station A,
+    // and run tick() before the player switches to B.
+    let b = Station::with_logo("Station B", &b_url, "US", "jazz", &b_url, &b_logo_url).unwrap();
+    app.radio_play_station(b).unwrap();
+    app.tick();
+    assert_eq!(app.radio_active_url().as_deref(), Some(a_url.as_str()));
+
+    // Now the player switches to B: B's logo must still be there and show up.
+    *active_station.lock().unwrap() = (b_url.clone(), "Station B".into());
+    common::wait(&mut app, "attached window keeps B's logo after tick on A", |a| {
+        a.radio_active_url().as_deref() == Some(b_url.as_str())
+            && a.radio_pictures.available_slots().contains(&PictureSlot::Logo)
+            && !a.now.artwork.is_empty()
+    });
+
+    // Saving the current station in an attached window must save the logo it knows.
+    app.radio_add_current().unwrap();
+    let saved = app.stations.items.iter().find(|s| s.url == b_url).expect("station B saved");
+    assert_eq!(saved.logo, b_logo_url);
+
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    drop(srv);
+    let _ = std::fs::remove_dir_all(&runtime);
 }
