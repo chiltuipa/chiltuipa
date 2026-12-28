@@ -276,11 +276,9 @@ impl App {
     /// Handles `Space` (stop/start) while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_toggle(&mut self) -> bool {
         self.pending_tune = None;
-        if !self.is_remote() && self.radio.active.is_none() {
-            if radio::is_relay_address(&self.now.path) {
-                return true;
-            }
-            self.radio.restore_if_needed(&self.now.path, self.now.playing, self.now.paused, &self.stations);
+        // A relay of an earlier run is not there any more.
+        if !self.is_remote() && self.radio.active.is_none() && radio::is_relay_address(&self.now.path) {
+            return true;
         }
         if self.radio.active.is_none() {
             if self.is_remote() && self.now.live {
@@ -549,10 +547,8 @@ impl App {
 
     /// Adjusts `Playing` for the player bar when a radio station is active.
     pub(super) fn radio_overlay(&mut self, shown: &mut super::Playing) {
+        self.radio.restore_left(&shown.path, shown.live, !shown.playing || shown.paused, self.api.keep_queue(), || self.stations.clone());
         self.radio.follow(&shown.path);
-        if !self.is_remote() {
-            self.radio.restore_if_needed(&shown.path, shown.playing, shown.paused, &self.stations);
-        }
         if let Some(pending) = &self.pending_tune {
             shown.live = true;
             shown.title = pending.station.display_name();

@@ -266,6 +266,15 @@ fn the_station_that_was_on_comes_back_after_a_quit_and_after_a_crash_and_other_m
         drop(a.into_api());
     }
 
+    // Whoever does not keep the queue gets no station back either.
+    let mut api = chiltuipa::services::new_facade();
+    api.set_keep_queue(false);
+    let mut a = chiltuipa::app::App::new(api, common::terminal(false, false), true);
+    settle(&mut a, 80, 24);
+    assert!(!a.radio_active() && !a.now.live, "{:?}", a.now);
+    a.api.set_keep_queue(true);
+    drop(a.into_api());
+
     // Other music is what was on last.
     let mut a = restart_app();
     a.tick();
@@ -282,17 +291,104 @@ fn the_station_that_was_on_comes_back_after_a_quit_and_after_a_crash_and_other_m
     stop.store(true, Ordering::Release);
 }
 
+/// The path of a track of the library, found by playing it.
+fn a_song() -> String {
+    let mut a = app(false, false);
+    a.key(KeyEvent::from(KeyCode::Enter));
+    settle(&mut a, 80, 24);
+    a.key(KeyEvent::from(KeyCode::Enter));
+    wait(&mut a, "library track", |a| a.now.playing && a.now.path.ends_with(".wav"));
+    a.now.path.clone()
+}
+
+#[test]
+fn a_song_behind_the_station_does_not_hide_it_and_playing_it_ends_the_station_for_good() {
+    let _turn = turn();
+    let (url, _hits, stop) = spawn_stream("");
+    let song = a_song();
+    let mut a = app(false, false);
+    a.api.set_keep_queue(true);
+    a.radio_play_address(&url, Some("Kpop Rewind".into())).unwrap();
+    wait(&mut a, "the station's relay", |a| radio::is_relay_address(&a.api.now_playing().path));
+    a.enqueue_here(std::slice::from_ref(&song));
+    a.leave_station();
+    drop(a.into_api());
+
+    let mut a = restart_app();
+    a.tick();
+    assert_radio_bar(&mut a, "Kpop Rewind");
+    a.key(KeyEvent::from(KeyCode::Enter));
+    settle(&mut a, 80, 24);
+    a.key(KeyEvent::from(KeyCode::Enter));
+    wait(&mut a, "library track", |a| a.now.playing && a.now.path.ends_with(".wav"));
+    assert_eq!(radio::load_last().on, None);
+    a.run("ui.queue", &serde_json::json!({"argument": "clear"}));
+    settle(&mut a, 80, 24);
+    assert!(!a.radio_active() && !a.now.live, "{:?}", a.now);
+    drop(a.into_api());
+
+    // Not brought back at the start, and so not later either: the first look is the only one.
+    let mut last = radio::load_last();
+    last.on = Some(url.clone());
+    radio::save_last(&last).unwrap();
+    write_listenlist(&[&song], 2.0);
+    let mut api = chiltuipa::services::new_facade();
+    api.set_keep_queue(false);
+    let mut a = chiltuipa::app::App::new(api, common::terminal(false, false), true);
+    settle(&mut a, 80, 24);
+    a.api.set_keep_queue(true);
+    a.run("ui.queue", &serde_json::json!({"argument": "clear"}));
+    settle(&mut a, 80, 24);
+    assert!(!a.radio_active() && !a.now.live, "{:?}", a.now);
+    stop.store(true, Ordering::Release);
+}
+
+#[test]
+fn a_station_of_chilpas_own_radio_plugin_stays_chilpas() {
+    use chilpa_tui_player::Engine;
+    let _turn = turn();
+    let data = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("chilpa");
+    let (url, _hits, stop) = spawn_stream("");
+    let card = serde_json::json!({"url": url, "source": "radio", "picture": "",
+        "entry": {"id": "one", "title": "Plugin FM", "subtitle": "", "kind": "item", "live": true, "playable": true}});
+    let kept = || {
+        write_listenlist(&[&url], 24.0);
+        std::fs::write(data.join("sounding.json"), card.to_string()).unwrap();
+    };
+    kept();
+    let mut a = restart_app();
+    a.api.set_keep_queue(true);
+    a.tick();
+    let known = a.api.now_playing();
+    assert!(known.live && known.title == "Plugin FM", "Chilpa knows its station: {known:?}");
+    assert!(!a.radio_active());
+    assert_eq!(a.now.title, "Plugin FM");
+    // Space is Chilpa's own: it plays the address itself, and a pause does not make it ours either.
+    a.run("playback.toggle", &serde_json::Value::Null);
+    wait(&mut a, "Chilpa plays it", |a| a.api.now_playing().playing && !a.api.now_playing().paused);
+    assert_eq!(a.api.now_playing().path, url);
+    a.set_paused(true);
+    a.tick();
+    // The stream of this test holds no sound, so what is said of it then is Chilpa's; it is shown as it is.
+    assert!(!a.radio_active(), "{:?}", a.now);
+    let said = a.api.now_playing().title.clone();
+    assert_eq!(a.now.title, said);
+    drop(a.into_api());
+
+    kept();
+    let mut api = chiltuipa::services::new_facade();
+    api.use_output("file:capture", false);
+    let mut engine = chiltuipa::player::FacadeEngine::new(api);
+    let seen = engine.observe();
+    assert_eq!(seen.sound.station.as_ref(), "", "not one of ours");
+    assert!(seen.now_playing.is_some_and(|now| now.title.contains("Plugin FM")));
+    stop.store(true, Ordering::Release);
+}
+
 #[test]
 fn normal_file_is_untouched_after_restart() {
     let _turn = turn();
-    let song = {
-        let mut a = app(false, false);
-        a.key(KeyEvent::from(KeyCode::Enter));
-        settle(&mut a, 80, 24);
-        a.key(KeyEvent::from(KeyCode::Enter));
-        wait(&mut a, "library track", |a| a.now.playing && !a.now.title.is_empty() && a.now.path.ends_with(".wav"));
-        a.now.path.clone()
-    };
+    let song = a_song();
 
     write_listenlist(&[&song], 2.0);
     let mut a = restart_app();

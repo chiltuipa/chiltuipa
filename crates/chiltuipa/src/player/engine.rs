@@ -472,6 +472,12 @@ impl FacadeEngine {
         (self.station_said, self.station_said_at) = (line, Some(Instant::now()));
     }
 
+    /// The station of the last run, at the first look after the start.
+    fn look_for_the_station(&mut self) {
+        let now = self.api.now_playing();
+        self.station.restore_left(&now.path, now.live, !now.playing || now.paused, self.api.keep_queue(), crate::radio::load_stations);
+    }
+
     /// Other music, or none, is the source now.
     fn let_station_go(&mut self) {
         self.station.clear();
@@ -625,9 +631,7 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
         let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
-        if (!playing || paused) && self.station.may_restore(&path) {
-            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
-        }
+        self.look_for_the_station();
         let current = self.rows.iter().position(|r| r.index == index);
         let restored = self.station.is_restored_stopped();
         let is_live = self.station.url().is_some()
@@ -696,11 +700,9 @@ impl Engine for FacadeEngine {
     fn player(&mut self, cmd: PlayerCmd) -> Result<(), EngineError> {
         let _keep = crate::services::Keeping::new();
         let now = self.api.now_playing();
-        let (playing, paused, seconds, total, path) = (now.playing, now.paused, now.seconds, now.total_seconds, now.path.clone());
-        if (!playing || paused) && self.station.may_restore(&path) {
-            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
-        }
-        let on_station_or_relay = self.station.url().is_some() || now.live || crate::radio::is_station_url(&path) || crate::radio::is_relay_address(&path);
+        let (playing, paused, live, seconds, total, path) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds, now.path.clone());
+        self.look_for_the_station();
+        let on_a_station = self.station.url().is_some() || live || crate::radio::is_relay_address(&path);
         match cmd {
             // As the window does it (app/actions.rs): resume what is paused, else play the chosen queue.
             PlayerCmd::Play if self.station.url().is_some() && (!playing || paused || self.station.is_restored_stopped()) => {
@@ -727,7 +729,7 @@ impl Engine for FacadeEngine {
             }
             PlayerCmd::Toggle if crate::radio::is_relay_address(&path) => {}
             PlayerCmd::Toggle => {
-                if now.live {
+                if live {
                     if playing && !paused {
                         self.api.stop();
                     } else if !playing {
@@ -756,7 +758,7 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Station { url, name } => self.play_station(&url, &name)?,
-            PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_station_or_relay => {}
+            PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {}
             PlayerCmd::Seek { to_ms } => self.api.seek(to_ms as f64 / 1000.0),
             PlayerCmd::SeekBy { by_ms } => {
                 let to = (seconds + by_ms as f64 / 1000.0).max(0.0);
@@ -874,10 +876,8 @@ impl Engine for FacadeEngine {
             self.dirty = true;
         }
         let now = self.api.now_playing();
-        let (playing, paused, seconds, error, path) = (now.playing, now.paused, now.seconds, now.error.clone(), now.path.clone());
-        if (!playing || paused) && self.station.may_restore(&path) {
-            self.station.restore_if_needed(&path, playing, paused, &crate::radio::load_stations());
-        }
+        let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
+        self.look_for_the_station();
         let had = self.station.url().is_some();
         let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
         self.order(turn.order);
