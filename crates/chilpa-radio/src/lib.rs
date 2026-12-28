@@ -1548,6 +1548,8 @@ mod tests {
             while Instant::now() < until {
                 match list_listener.accept() {
                     Ok((mut s, _)) => {
+                        // On macOS an accepted connection takes over the listener's non-blocking mode.
+                        let _ = s.set_nonblocking(false);
                         hits_srv.fetch_add(1, Ordering::SeqCst);
                         let mut buf = [0u8; 1024];
                         let _ = s.read(&mut buf);

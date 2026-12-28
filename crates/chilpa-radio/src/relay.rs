@@ -651,6 +651,8 @@ mod tests {
                     thread::sleep(Duration::from_millis(10));
                     continue;
                 };
+                // On macOS an accepted connection takes over the listener's non-blocking mode.
+                let _ = s.set_nonblocking(false);
                 let mut req = [0u8; 2048];
                 let n = s.read(&mut req).unwrap_or(0);
                 let head = String::from_utf8_lossy(&req[..n]);
@@ -749,6 +751,8 @@ mod tests {
                     thread::sleep(Duration::from_millis(10));
                     continue;
                 };
+                // On macOS an accepted connection takes over the listener's non-blocking mode.
+                let _ = s.set_nonblocking(false);
                 let mut req = [0u8; 1024];
                 let n = s.read(&mut req).unwrap_or(0);
                 let head = String::from_utf8_lossy(&req[..n]);
