@@ -261,8 +261,11 @@ pub struct FacadeEngine {
 
 impl FacadeEngine {
     /// Takes a facade that has had `start_services` and an output chosen.
-    pub fn new(api: Chilpa) -> FacadeEngine {
+    pub fn new(mut api: Chilpa) -> FacadeEngine {
         crate::services::keep();
+        // A window handing its facade over may have left `:outputs` or `:output NAME` open;
+        // `cast_open` starts `false`, so close the picker here without dropping a running or waiting speaker.
+        api.cast_picker(false);
         FacadeEngine {
             api,
             rows: Vec::new(),

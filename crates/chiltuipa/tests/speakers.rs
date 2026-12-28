@@ -20,8 +20,7 @@ use chilpa_cast::discovery::Sighting;
 use chilpa_cast::registry::Network;
 #[cfg(unix)]
 use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-#[cfg(unix)]
-use chilpa_chiltuipa_tui_player::{Config, EndReason, Host};
+use chilpa_chiltuipa_tui_player::{Config, EndReason, Engine, Host};
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::engine::FacadeEngine;
@@ -299,6 +298,8 @@ struct NetworkPlan {
     describe_delay: Duration,
     fail_describe: bool,
     sightings: Vec<Sighting>,
+    describe_calls: usize,
+    described_urls: Vec<String>,
     search_calls: usize,
     browse_calls: usize,
     player_calls: usize,
@@ -312,6 +313,11 @@ impl TestNetwork {
         let p = self.0.lock().unwrap();
         p.search_calls + p.browse_calls + p.player_calls
     }
+
+    fn total_network_calls(&self) -> usize {
+        let p = self.0.lock().unwrap();
+        p.describe_calls + p.search_calls + p.browse_calls + p.player_calls
+    }
 }
 
 impl Network for TestNetwork {
@@ -320,7 +326,9 @@ impl Network for TestNetwork {
             return Err(chilpa_cast::Error::Network);
         }
         let (delay, fail) = {
-            let p = self.0.lock().unwrap();
+            let mut p = self.0.lock().unwrap();
+            p.describe_calls += 1;
+            p.described_urls.push(location.to_string());
             (p.describe_delay, p.fail_describe)
         };
         if !delay.is_zero() {
@@ -1597,4 +1605,112 @@ fn unreachable_speaker_twice_reports_sentence_both_times() {
     host.handle().shutdown(false);
     let _ = host.wait();
     let _ = std::fs::remove_dir_all(&runtime);
+}
+
+#[test]
+fn handover_to_player_closes_picker_without_dropping_session_or_pending_choice() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:handover-sonos", "Handover Sonos");
+    remember_speaker(&speaker, "Handover Sonos");
+
+    // 1. Window of its own opens `:outputs`, initial check finishes, then facade is handed to FacadeEngine.
+    let net_outputs = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let mut app_outputs = common::app(true, false);
+    app_outputs.api.cast_inventory_over(Arc::new(net_outputs.clone()));
+    app_outputs.open_outputs();
+    wait_until(&mut app_outputs, "Handover Sonos checked in :outputs", |a| {
+        let load = a.api.cast_inventory_load();
+        a.cast_status_text_contains("Handover Sonos") && !a.busy() && load.probes == 0 && load.scans == 0 && load.queued == 0
+    });
+    let calls_outputs = net_outputs.total_network_calls();
+    let mut engine_outputs = FacadeEngine::new(app_outputs.into_api());
+
+    // 2. Window of its own starts `:output NAME` lookup, then hands facade to FacadeEngine while still pending.
+    let delayed_speaker = PretendReceiver::new("uuid:delayed-only", "Delayed Only");
+    let net_lookup = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        delayed_search_url: Some((delayed_speaker.description_url.clone(), Duration::from_millis(300))),
+        ..Default::default()
+    })));
+    let mut app_lookup = common::app(true, false);
+    app_lookup.api.cast_inventory_over(Arc::new(net_lookup.clone()));
+    run_cmd(&mut app_lookup, "output \"Missing Speaker\"");
+    let wait_start = Instant::now() + Duration::from_secs(5);
+    while net_lookup.total_discovery_calls() == 0 && Instant::now() < wait_start {
+        app_lookup.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(net_lookup.total_discovery_calls() > 0 && app_lookup.busy());
+    let mut engine_lookup = FacadeEngine::new(app_lookup.into_api());
+    assert!(
+        !chilpa_chiltuipa_outputs::read_cast_json(&engine_lookup.api().cast_json(), false).searching,
+        "pending :output search must stop on handover"
+    );
+    let settle_scans = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < settle_scans {
+        engine_lookup.tick();
+        let load = engine_lookup.api().cast_inventory_load();
+        if load.scans == 0 && load.probes == 0 && load.queued == 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        !net_lookup.0.lock().unwrap().described_urls.contains(&delayed_speaker.description_url),
+        "cancelled lookup must not describe delayed result"
+    );
+    let calls_lookup = net_lookup.total_network_calls();
+
+    // Tick both engines past Chilpa's 30 s freshness window + 5 s recheck period.
+    let until = Instant::now() + Duration::from_secs(36);
+    while Instant::now() < until {
+        engine_outputs.tick();
+        engine_lookup.tick();
+        assert_eq!(
+            net_outputs.total_network_calls(),
+            calls_outputs,
+            "remembered speaker must not be re-checked after :outputs handover"
+        );
+        assert_eq!(
+            net_lookup.total_network_calls(),
+            calls_lookup,
+            "no further search or check may start after :output handover"
+        );
+        std::thread::sleep(Duration::from_millis(110));
+    }
+
+    // 3. Handover keeps a running speaker session and a waiting speaker choice.
+    let net_active = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let mut app_active = common::app(true, false);
+    app_active.api.cast_inventory_over(Arc::new(net_active));
+    run_cmd(&mut app_active, "output \"Handover Sonos\"");
+    wait_until(&mut app_active, "Handover Sonos active before handover", |a| a.casting_active());
+    app_active.open_outputs();
+    let mut engine_active = FacadeEngine::new(app_active.into_api());
+    assert_eq!(engine_active.api().cast_destination().as_deref(), Some("Handover Sonos"));
+    assert!(engine_active.observe().sound.cast.active);
+
+    let net_pending = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        describe_delay: Duration::from_millis(450),
+        ..Default::default()
+    })));
+    let mut app_pending = common::app(true, false);
+    app_pending.api.cast_inventory_over(Arc::new(net_pending));
+    app_pending.open_outputs();
+    wait_until(&mut app_pending, "Handover Sonos listed in pending test", |a| a.cast_status_text_contains("Handover Sonos"));
+    move_to_label(&mut app_pending, "Handover Sonos");
+    press(&mut app_pending, KeyCode::Enter);
+    let mut engine_pending = FacadeEngine::new(app_pending.into_api());
+    assert!(engine_pending.api().cast_destination().is_none(), "speaker choice must still be pending at handover");
+    let connect_until = Instant::now() + Duration::from_secs(5);
+    while engine_pending.api().cast_destination().is_none() && Instant::now() < connect_until {
+        engine_pending.tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(engine_pending.api().cast_destination().as_deref(), Some("Handover Sonos"));
 }
