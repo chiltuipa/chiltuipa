@@ -600,30 +600,16 @@ fn wait_rp(rp: &mut RadioPictures, what: &str, done: impl Fn(&RadioPictures) -> 
     }
 }
 
-struct TempRoom(std::path::PathBuf);
-impl TempRoom {
-    fn new(name: &str) -> Self {
-        let dir = common::base_temp().join(format!("chiltuipa-rcover-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-impl Drop for TempRoom {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+fn temp_room(name: &str) -> common::TempDir {
+    common::TempDir::new(common::base_temp().join(format!("chiltuipa-rcover-{}-{name}", std::process::id())))
 }
 
 #[test]
 fn online_cover_exact_hit_ranks_album_follows_redirect_and_uses_cache() {
     let _turn = turn();
     let _policy = PolicyGuard::allow_online();
-    let room = TempRoom::new("online-hit");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("online-hit");
+    let cache_dir = room.join("radio-covers");
     let png = png_bytes([220, 80, 40]);
 
     let rel_comp = "11111111-1111-4111-8111-111111111111";
@@ -654,7 +640,7 @@ fn online_cover_exact_hit_ranks_album_follows_redirect_and_uses_cache() {
                 "title": "Kind of Blue",
                 "status": "Official",
                 "date": "1959-08-17",
-                "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": []}
+                "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": [], "first-release-date": "1959-08-17"}
             }
         ]),
     );
@@ -678,7 +664,7 @@ fn online_cover_exact_hit_ranks_album_follows_redirect_and_uses_cache() {
     app.radio_pictures.set_cover_cache_dir(&cache_dir);
     let url = "https://jazz.example/live";
     let logo_url = "https://jazz.example/logo.png";
-    let logo_file = room.path().join("logo.png");
+    let logo_file = room.join("logo.png");
     std::fs::write(&logo_file, png_bytes([40, 120, 220])).unwrap();
     app.stations.add(Station::with_logo("Jazz FM", url, "US", "jazz", url, logo_url).unwrap()).unwrap();
     app.now.live = true;
@@ -763,8 +749,8 @@ fn online_cover_exact_hit_ranks_album_follows_redirect_and_uses_cache() {
 fn online_cover_refuses_same_title_by_another_artist() {
     let _turn = turn();
     let _policy = PolicyGuard::allow_online();
-    let room = TempRoom::new("wrong-artist");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("wrong-artist");
+    let cache_dir = room.join("radio-covers");
 
     let mb_body = mb_recording_json(
         "Hurt",
@@ -802,8 +788,8 @@ fn online_cover_refuses_same_title_by_another_artist() {
 fn online_cover_accepts_remastered_radio_edit_live_and_feat() {
     let _turn = turn();
     let _policy = PolicyGuard::allow_online();
-    let room = TempRoom::new("remastered");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("remastered");
+    let cache_dir = room.join("radio-covers");
     let png = png_bytes([90, 190, 90]);
     let rel_queen = "55555555-5555-4555-8555-555555555555";
     let rel_daft = "55555555-5555-4555-8555-555555555556";
@@ -817,7 +803,7 @@ fn online_cover_accepts_remastered_radio_edit_live_and_feat() {
             "title": "A Night at the Opera",
             "status": "Official",
             "date": "1975",
-            "release-group": {"id": "g5", "primary-type": "Album", "secondary-types": []}
+            "release-group": {"id": "g5", "primary-type": "Album", "secondary-types": [], "first-release-date": "1975"}
         }]),
     );
     let mb_daft = mb_recording_json(
@@ -828,7 +814,7 @@ fn online_cover_accepts_remastered_radio_edit_live_and_feat() {
             "title": "Random Access Memories",
             "status": "Official",
             "date": "2013",
-            "release-group": {"id": "g6", "primary-type": "Album", "secondary-types": []}
+            "release-group": {"id": "g6", "primary-type": "Album", "secondary-types": [], "first-release-date": "2013"}
         }]),
     );
     let mb_nirvana = mb_recording_json(
@@ -839,7 +825,7 @@ fn online_cover_accepts_remastered_radio_edit_live_and_feat() {
             "title": "Nevermind",
             "status": "Official",
             "date": "1991",
-            "release-group": {"id": "g7", "primary-type": "Album", "secondary-types": []}
+            "release-group": {"id": "g7", "primary-type": "Album", "secondary-types": [], "first-release-date": "1991"}
         }]),
     );
 
@@ -895,8 +881,8 @@ fn online_cover_accepts_remastered_radio_edit_live_and_feat() {
 fn online_cover_tries_next_release_up_to_three_when_first_has_no_front_picture() {
     let _turn = turn();
     let _policy = PolicyGuard::allow_online();
-    let room = TempRoom::new("next-rel");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("next-rel");
+    let cache_dir = room.join("radio-covers");
     let png = png_bytes([180, 60, 180]);
 
     let r1 = "66666666-6666-4666-8666-666666666661";
@@ -969,8 +955,8 @@ fn online_cover_tries_next_release_up_to_three_when_first_has_no_front_picture()
 fn online_cover_503_then_success_and_persistent_503_not_marked_miss() {
     let _turn = turn();
     let _policy = PolicyGuard::allow_online();
-    let room = TempRoom::new("503");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("503");
+    let cache_dir = room.join("radio-covers");
     let png = png_bytes([30, 140, 210]);
     let rel_id = "77777777-7777-4777-8777-777777777777";
 
@@ -1096,8 +1082,8 @@ fn online_cover_offline_and_disabled_send_zero_requests() {
         musicbrainz: true,
         ..prev
     });
-    let room = TempRoom::new("offline");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("offline");
+    let cache_dir = room.join("radio-covers");
     let png = png_bytes([10, 90, 200]);
     let rel_id = "88888888-8888-4888-8888-888888888888";
 
@@ -1174,8 +1160,8 @@ fn online_cover_offline_and_disabled_send_zero_requests() {
 fn online_cover_late_answer_never_lands_on_next_song() {
     let _turn = turn();
     let _policy = PolicyGuard::allow_online();
-    let room = TempRoom::new("late");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("late");
+    let cache_dir = room.join("radio-covers");
     let png = png_bytes([210, 150, 30]);
     let rel_id = "99999999-9999-4999-8999-999999999999";
 
@@ -1255,8 +1241,8 @@ fn online_cover_late_answer_never_lands_on_next_song() {
 fn online_cover_two_songs_in_a_row_keep_one_question_a_second() {
     let _turn = turn();
     let _policy = PolicyGuard::allow_online();
-    let room = TempRoom::new("pace");
-    let cache_dir = room.path().join("radio-covers");
+    let room = temp_room("pace");
+    let cache_dir = room.join("radio-covers");
     let png = png_bytes([120, 120, 120]);
     let rel_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -1461,4 +1447,342 @@ fn attached_window_keeps_new_station_logo_while_old_station_ticks_and_saves_it()
     let _ = host.wait();
     drop(srv);
     let _ = std::fs::remove_dir_all(&runtime);
+}
+
+#[test]
+fn online_cover_does_not_use_reissue_date_when_first_release_date_missing() {
+    let _turn = turn();
+    let _policy = PolicyGuard::allow_online();
+    let room = temp_room("reissue-year");
+    let cache_dir = room.join("radio-covers");
+    let png = png_bytes([210, 40, 40]);
+    let rel_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    let rg_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+    let mb_body = mb_recording_json(
+        "Bohemian Rhapsody",
+        "Queen",
+        serde_json::json!([{
+            "id": rel_id,
+            "title": "A Night at the Opera",
+            "status": "Official",
+            "date": "2005",
+            "release-group": {"id": rg_id, "primary-type": "Album", "secondary-types": []}
+        }]),
+    );
+    let srv = MockServices::start(move |path, _| {
+        if path.starts_with("/ws/2/recording") {
+            (Duration::ZERO, MockReply::Json(200, vec![], mb_body.clone()))
+        } else if path.starts_with("/caa/release/") {
+            (
+                Duration::ZERO,
+                MockReply::Bytes(200, vec![("Content-Type".into(), "image/png".into())], png.clone()),
+            )
+        } else {
+            (Duration::ZERO, MockReply::Json(404, vec![], "{}".into()))
+        }
+    });
+
+    let out = fetch_and_cache_cover_at(
+        &cache_dir,
+        &srv.mb_api(),
+        &srv.caa_url(),
+        &SongTitle { artist: "Queen".into(), title: "Bohemian Rhapsody".into() },
+        "0.5.0",
+        None,
+    );
+    match out {
+        OnlineCoverOutcome::Found(hit) => {
+            assert_eq!(hit.album, "A Night at the Opera");
+            assert_eq!(hit.year, None, "must not show reissue date 2005 when first-release-date is unknown");
+        }
+        other => panic!("expected cover hit without wrong year, got {other:?}"),
+    }
+
+    // When the paced release-group lookup succeeds, the real first release year is used.
+    let rg_json = serde_json::json!({
+        "id": rg_id,
+        "first-release-date": "1975-11-21"
+    })
+    .to_string();
+    let mb_body2 = mb_recording_json(
+        "Bohemian Rhapsody",
+        "Queen",
+        serde_json::json!([{
+            "id": rel_id,
+            "title": "A Night at the Opera",
+            "status": "Official",
+            "date": "2005",
+            "release-group": {"id": rg_id, "primary-type": "Album", "secondary-types": []}
+        }]),
+    );
+    let png2 = png_bytes([210, 40, 40]);
+    let srv_rg = MockServices::start(move |path, _| {
+        if path.starts_with("/ws/2/recording") {
+            (Duration::ZERO, MockReply::Json(200, vec![], mb_body2.clone()))
+        } else if path.starts_with(&format!("/ws/2/release-group/{rg_id}")) {
+            (Duration::ZERO, MockReply::Json(200, vec![], rg_json.clone()))
+        } else if path.starts_with("/caa/release/") {
+            (
+                Duration::ZERO,
+                MockReply::Bytes(200, vec![("Content-Type".into(), "image/png".into())], png2.clone()),
+            )
+        } else {
+            (Duration::ZERO, MockReply::Bytes(404, vec![], vec![]))
+        }
+    });
+    let out_rg = fetch_and_cache_cover_at(
+        &room.join("rg-cache"),
+        &srv_rg.mb_api(),
+        &srv_rg.caa_url(),
+        &SongTitle { artist: "Queen".into(), title: "Bohemian Rhapsody".into() },
+        "0.5.0",
+        None,
+    );
+    match out_rg {
+        OnlineCoverOutcome::Found(hit) => {
+            assert_eq!(hit.album, "A Night at the Opera");
+            assert_eq!(hit.year, Some(1975));
+        }
+        other => panic!("expected cover hit with release-group year, got {other:?}"),
+    }
+    let all_mb: Vec<_> = srv_rg.requests().into_iter().filter(|r| r.path.starts_with("/ws/2/")).collect();
+    assert_eq!(all_mb.len(), 2);
+    assert!(all_mb[1].at.duration_since(all_mb[0].at) >= Duration::from_secs(1));
+}
+
+#[test]
+fn caa_500_transient_still_requests_artist_photo_for_current_song() {
+    let _turn = turn();
+    let _policy = PolicyGuard::allow_online();
+    let room = temp_room("caa-500");
+    let cache_dir = room.join("radio-covers");
+    let rel_id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+    let mb_body = mb_recording_json(
+        "So What",
+        "Miles Davis",
+        serde_json::json!([{
+            "id": rel_id,
+            "title": "Kind of Blue",
+            "status": "Official",
+            "release-group": {"id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", "primary-type": "Album", "secondary-types": []}
+        }]),
+    );
+    let srv = MockServices::start(move |path, _| {
+        if path.starts_with("/ws/2/recording") {
+            (Duration::ZERO, MockReply::Json(200, vec![], mb_body.clone()))
+        } else if path.starts_with("/caa/release/") {
+            (Duration::ZERO, MockReply::Bytes(500, vec![], vec![]))
+        } else {
+            (Duration::ZERO, MockReply::Bytes(404, vec![], vec![]))
+        }
+    });
+
+    let mut rp = RadioPictures::default();
+    rp.set_cover_endpoints(srv.mb_api(), srv.caa_url());
+    rp.set_cover_cache_dir(&cache_dir);
+    let url = "https://jazz.example/live";
+
+    let w1 = rp.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
+    let (k1, g1, s1) = w1.library.unwrap();
+    rp.sender().send(Answer::Library {
+        key: k1,
+        gen: g1,
+        song_key: SongKey::of(&s1),
+        found: LibraryMatch::default(),
+    }).unwrap();
+    let res1 = rp.collect(|_| LibraryExtras::default());
+    let (ck, cg, cs) = res1.online_cover.unwrap();
+    rp.spawn_online_cover(ck, cg, cs);
+
+    // Wait for cover lookup to finish with Transient (CAA 500), then wait for paced portrait.
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut portrait_at = None;
+    while Instant::now() < until {
+        let res = rp.collect(|_| LibraryExtras::default());
+        if res.portrait.is_some() {
+            portrait_at = Some(Instant::now());
+            break;
+        }
+        let w = rp.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
+        if w.portrait.is_some() {
+            portrait_at = Some(Instant::now());
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let p_at = portrait_at.expect("CAA 500 transient failure must still request artist photo for this announcement");
+    let mb_at = srv.mb_requests()[0].at;
+    assert!(
+        p_at.duration_since(mb_at) >= Duration::from_millis(1_050),
+        "artist photo after transient cover error must still respect 1.1 s pace"
+    );
+
+    // Cover is still asked again on the next announcement of the song.
+    let _ = rp.observe(url, "Jazz FM", "", "Jazz FM", false, true);
+    let next = rp.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
+    assert!(next.online_cover.is_some(), "transient cover error must still retry at next announcement");
+}
+
+#[test]
+fn cover_miss_waits_for_musicbrainz_pace_before_starting_artist_photo() {
+    let _turn = turn();
+    let _policy = PolicyGuard::allow_online();
+    let room = temp_room("pace-photo");
+    let cache_dir = room.join("radio-covers");
+
+    let empty_mb = serde_json::json!({ "recordings": [] }).to_string();
+    let srv = MockServices::start(move |path, _| {
+        if path.starts_with("/ws/2/recording") {
+            (Duration::ZERO, MockReply::Json(200, vec![], empty_mb.clone()))
+        } else {
+            (Duration::ZERO, MockReply::Bytes(404, vec![], vec![]))
+        }
+    });
+
+    let mut rp = RadioPictures::default();
+    rp.set_cover_endpoints(srv.mb_api(), srv.caa_url());
+    rp.set_cover_cache_dir(&cache_dir);
+    let url = "https://jazz.example/live";
+
+    let w1 = rp.observe(url, "Jazz FM", "", "Nina Simone - Feeling Good", false, true);
+    let (k1, g1, s1) = w1.library.unwrap();
+    rp.sender().send(Answer::Library {
+        key: k1,
+        gen: g1,
+        song_key: SongKey::of(&s1),
+        found: LibraryMatch::default(),
+    }).unwrap();
+    let res1 = rp.collect(|_| LibraryExtras::default());
+    let (ck, cg, cs) = res1.online_cover.unwrap();
+    rp.spawn_online_cover(ck, cg, cs);
+
+    // Wait for the MusicBrainz miss to return, verifying portrait does NOT start before 1.1 s.
+    let until = Instant::now() + Duration::from_secs(5);
+    let portrait_at;
+    loop {
+        let res = rp.collect(|_| LibraryExtras::default());
+        if res.portrait.is_some() {
+            portrait_at = Some(Instant::now());
+            break;
+        }
+        let w = rp.observe(url, "Jazz FM", "", "Nina Simone - Feeling Good", false, true);
+        if w.portrait.is_some() {
+            portrait_at = Some(Instant::now());
+            break;
+        }
+        assert!(Instant::now() < until, "timed out waiting for portrait after cover miss");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let mb_at = srv.mb_requests()[0].at;
+    let p_at = portrait_at.expect("portrait should start after pace");
+    let gap = p_at.duration_since(mb_at);
+    assert!(
+        gap >= Duration::from_millis(1_050),
+        "artist photo request started too soon after cover MusicBrainz miss: {gap:?}"
+    );
+}
+
+#[test]
+fn online_cover_503_retries_same_song_and_replaces_logo() {
+    let _turn = turn();
+    let _policy = PolicyGuard::allow_online();
+    let room = temp_room("in-song-retry");
+    let cache_dir = room.join("radio-covers");
+    let png = png_bytes([40, 200, 160]);
+    let logo_file = room.join("logo.png");
+    std::fs::write(&logo_file, png_bytes([40, 80, 200])).unwrap();
+    let rel_id = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    let rg_id = "12121212-1212-4121-8121-121212121212";
+
+    let mb_body = mb_recording_json(
+        "Time Out",
+        "Dave Brubeck",
+        serde_json::json!([{
+            "id": rel_id,
+            "title": "Time Out",
+            "status": "Official",
+            "date": "1959",
+            "release-group": {"id": rg_id, "primary-type": "Album", "secondary-types": [], "first-release-date": "1959"}
+        }]),
+    );
+    let phase_ok = Arc::new(AtomicBool::new(false));
+    let phase_ok_srv = phase_ok.clone();
+    let srv = MockServices::start(move |path, _| {
+        if path.starts_with("/ws/2/recording") {
+            if !phase_ok_srv.load(Ordering::Acquire) {
+                (
+                    Duration::ZERO,
+                    MockReply::Json(503, vec![("Retry-After".into(), "1".into())], "{}".into()),
+                )
+            } else {
+                (Duration::ZERO, MockReply::Json(200, vec![], mb_body.clone()))
+            }
+        } else if path == format!("/caa/release/{rel_id}/front-500") {
+            (
+                Duration::ZERO,
+                MockReply::Bytes(200, vec![("Content-Type".into(), "image/png".into())], png.clone()),
+            )
+        } else {
+            (Duration::ZERO, MockReply::Bytes(404, vec![], vec![]))
+        }
+    });
+
+    let mut rp = RadioPictures::default();
+    rp.set_cover_endpoints(srv.mb_api(), srv.caa_url());
+    rp.set_cover_cache_dir(&cache_dir);
+    rp.set_cover_retry_delays([Duration::from_millis(200), Duration::from_millis(400)]);
+    let url = "https://jazz.example/live";
+    let logo_url = "https://jazz.example/logo.png";
+
+    rp.sender().send(Answer::Logo {
+        logo_url: logo_url.into(),
+        path: Some(logo_file.to_string_lossy().into()),
+    }).unwrap();
+
+    let w1 = rp.observe(url, "Jazz FM", logo_url, "Dave Brubeck - Time Out", false, true);
+    let (k1, g1, s1) = w1.library.unwrap();
+    rp.sender().send(Answer::Library {
+        key: k1,
+        gen: g1,
+        song_key: SongKey::of(&s1),
+        found: LibraryMatch::default(),
+    }).unwrap();
+    let res1 = rp.collect(|_| LibraryExtras::default());
+    let (ck1, cg1, cs1) = res1.online_cover.unwrap();
+    rp.spawn_online_cover(ck1, cg1, cs1);
+
+    // Wait for initial 3 503 attempts to fail transiently; station logo shows meanwhile.
+    let until = Instant::now() + Duration::from_secs(15);
+    while srv.mb_requests().len() < 3 {
+        let _ = rp.collect(|_| LibraryExtras::default());
+        assert!(Instant::now() < until);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = rp.collect(|_| LibraryExtras::default());
+    assert_eq!(rp.shown().slot, PictureSlot::Logo);
+    assert_eq!(rp.shown().path, logo_file.to_string_lossy());
+
+    // Service recovers; keep observing the SAME song (no new announcement!) until retry succeeds.
+    phase_ok.store(true, Ordering::Release);
+    let until_cover = Instant::now() + Duration::from_secs(10);
+    while rp.shown().slot != PictureSlot::Cover {
+        let res = rp.collect(|_| LibraryExtras::default());
+        if let Some((ck, cg, cs)) = res.online_cover {
+            rp.spawn_online_cover(ck, cg, cs);
+        }
+        let w = rp.observe(url, "Jazz FM", logo_url, "Dave Brubeck - Time Out", false, true);
+        if let Some((ck, cg, cs)) = w.online_cover {
+            rp.spawn_online_cover(ck, cg, cs);
+        }
+        assert!(Instant::now() < until_cover, "in-song retry should replace logo with cover");
+        std::thread::sleep(Duration::from_millis(25));
+    }
+
+    let art = rp.shown();
+    assert_eq!(art.slot, PictureSlot::Cover);
+    assert_eq!(art.album, "Time Out · 1959");
+    assert!(Path::new(&art.path).is_file());
 }

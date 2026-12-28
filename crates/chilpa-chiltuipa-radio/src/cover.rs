@@ -106,9 +106,37 @@ impl Pace {
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         *last = Some(Instant::now());
     }
+
+    fn next_allowed(&self) -> Option<Instant> {
+        let last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        last.map(|at| at + self.every)
+    }
+
+    fn delay_for(&self, dur: Duration) {
+        let now = Instant::now();
+        let target = now + dur.max(self.every);
+        let shifted = target.checked_sub(self.every).unwrap_or(now);
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        *last = Some(match *last {
+            Some(prev) if prev > shifted => prev,
+            _ => shifted,
+        });
+    }
 }
 
 static MUSICBRAINZ_LIMIT: Pace = Pace::new(MUSICBRAINZ_PACE);
+
+/// Earliest instant when the next MusicBrainz request may start under the
+/// cover lookup's 1.1 s pace (`None` if no MusicBrainz cover request ran yet).
+pub fn musicbrainz_next_allowed() -> Option<Instant> {
+    MUSICBRAINZ_LIMIT.next_allowed()
+}
+
+/// Records that another MusicBrainz caller (such as artist portrait lookup)
+/// just started a request, so cover lookups also respect the 1.1 s pace.
+pub fn musicbrainz_note_external_request() {
+    MUSICBRAINZ_LIMIT.note_finished();
+}
 
 fn online_allowed_now() -> bool {
     let policy = chilpa_stream::network::current();
@@ -216,12 +244,9 @@ fn is_edition_or_feat_tag(tag: &str, allow_with: bool) -> bool {
 
 fn find_inline_feat(text: &str) -> Option<(usize, usize)> {
     let lower = text.to_ascii_lowercase();
-    let bytes = lower.as_bytes();
     for marker in [", feat. ", ", feat ", ", ft. ", ", ft ", " feat. ", " feat ", " ft. ", " ft ", " featuring "] {
         if let Some(pos) = lower.find(marker) {
             if pos > 0 {
-                // Ensure the character right before a non-comma marker is whitespace (already in marker).
-                let _ = bytes;
                 return Some((pos, pos + marker.len()));
             }
         }
@@ -461,7 +486,7 @@ pub fn build_recording_search_url(mb_api: &str, song: &SongTitle) -> Option<Stri
         return None;
     }
     let query = format!(
-        "recording:\"{}\" AND artist:\"{}\"",
+        "recording:\"{}\" AND artist:\"{}\" AND status:official",
         query_escape(&base_title),
         query_escape(&primary_artist)
     );
@@ -472,6 +497,7 @@ pub fn build_recording_search_url(mb_api: &str, song: &SongTitle) -> Option<Stri
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CandidateRelease {
     pub id: String,
+    pub release_group_id: Option<String>,
     pub album: String,
     pub year: Option<i32>,
     rank: (u8, bool, u8, bool, bool, String, u8, usize),
@@ -577,9 +603,13 @@ pub fn parse_and_rank_releases(song: &SongTitle, mb_json: &[u8]) -> Result<Vec<C
                 _ => 5,
             };
 
+            let rg_id = rg["id"].as_str().unwrap_or_default().trim().to_ascii_lowercase();
+            let release_group_id = is_uuid(&rg_id).then_some(rg_id);
             let date_raw = rel["date"].as_str().unwrap_or_default().trim();
             let first_date = rg["first-release-date"].as_str().unwrap_or_default().trim();
-            let year = parse_year(date_raw).or_else(|| parse_year(first_date));
+            // Release `date` can be a reissue pressing; only use `first-release-date`
+            // when present so a pressing date is never shown as the album's year.
+            let year = parse_year(first_date);
             let undated = date_raw.is_empty();
             let date_key = if undated { String::from("9999") } else { date_raw.to_string() };
 
@@ -602,7 +632,7 @@ pub fn parse_and_rank_releases(song: &SongTitle, mb_json: &[u8]) -> Result<Vec<C
             );
             seq += 1;
 
-            let cand = CandidateRelease { id: id.clone(), album, year, rank };
+            let cand = CandidateRelease { id: id.clone(), release_group_id, album, year, rank };
             match best_by_id.get(&id) {
                 Some(prev) if prev.rank <= cand.rank => {}
                 _ => {
@@ -726,14 +756,23 @@ where
 
     let caa_base = caa_url.trim_end_matches('/');
     let mut saw_transient = false;
+    let mut transient_err = RadioError::NoNetwork;
 
     for cand in candidates.into_iter().take(MAX_COVER_RELEASES) {
+        if stop.is_some_and(|s| s.load(Ordering::Acquire)) {
+            return OnlineCoverOutcome::Transient(RadioError::Timeout);
+        }
         let front_url = format!("{caa_base}/release/{}/front-500", cand.id);
         if let Some(path) = cache_lookup(&front_url) {
+            let year = cand.year.or_else(|| {
+                cand.release_group_id
+                    .as_deref()
+                    .and_then(|rg_id| fetch_release_group_first_year(mb_api, rg_id, stop, &mut lookup, &mut open))
+            });
             return OnlineCoverOutcome::Found(OnlineCoverHit {
                 path,
                 album: cand.album,
-                year: cand.year,
+                year,
             });
         }
         if !online_allowed_now() {
@@ -742,12 +781,19 @@ where
         match fetch_caa_image(&front_url, &mut lookup, &mut open) {
             Ok(Some(bytes)) => {
                 if let Some(path) = cache_store(&front_url, &bytes) {
+                    let year = cand.year.or_else(|| {
+                        cand.release_group_id.as_deref().and_then(|rg_id| {
+                            fetch_release_group_first_year(mb_api, rg_id, stop, &mut lookup, &mut open)
+                        })
+                    });
                     return OnlineCoverOutcome::Found(OnlineCoverHit {
                         path,
                         album: cand.album,
-                        year: cand.year,
+                        year,
                     });
                 }
+                saw_transient = true;
+                transient_err = RadioError::SaveFailed;
             }
             Ok(None) => {}
             Err(err) => {
@@ -755,15 +801,66 @@ where
                     return OnlineCoverOutcome::Transient(err);
                 }
                 saw_transient = true;
+                transient_err = err;
             }
         }
     }
 
     if saw_transient {
-        OnlineCoverOutcome::Transient(RadioError::NoNetwork)
+        OnlineCoverOutcome::Transient(transient_err)
     } else {
         OnlineCoverOutcome::Miss
     }
+}
+
+fn build_release_group_url(mb_api: &str, rg_id: &str) -> Option<String> {
+    if !is_uuid(rg_id) {
+        return None;
+    }
+    let checked = check_station_url(mb_api).ok()?;
+    if (!checked.starts_with("https://") && !is_loopback_http(&checked))
+        || url_is_refused_service(&checked)
+    {
+        return None;
+    }
+    let base = checked.trim_end_matches('/');
+    Some(format!("{base}/release-group/{rg_id}?fmt=json"))
+}
+
+/// Fetches the release group's `first-release-date` via one paced MusicBrainz request.
+/// Failure leaves the year as `None` rather than guessing from a reissue pressing.
+fn fetch_release_group_first_year<F, O>(
+    mb_api: &str,
+    rg_id: &str,
+    stop: Option<&AtomicBool>,
+    lookup: &mut F,
+    open: &mut O,
+) -> Option<i32>
+where
+    F: FnMut(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+    O: FnMut(&str, Vec<std::net::SocketAddr>, &net::RequestOptions<'_>) -> Result<net::OpenResponse>,
+{
+    let url = build_release_group_url(mb_api, rg_id)?;
+    if !online_allowed_now() || !MUSICBRAINZ_LIMIT.wait(stop) || !online_allowed_now() {
+        return None;
+    }
+    let opts = net::RequestOptions {
+        accept: "application/json",
+        icy_metadata: false,
+        body_read_timeout: Some(COVER_TIMEOUT),
+        stop: None,
+        active_socket: None,
+    };
+    let mut public = !is_local_or_private_host_with(&url, &mut *lookup);
+    let reply = net::follow_redirects_with(&url, &mut public, &opts, &mut *lookup, &mut *open);
+    MUSICBRAINZ_LIMIT.note_finished();
+    let reply = reply.ok()?;
+    if !(200..300).contains(&reply.status) {
+        return None;
+    }
+    let bytes = net::read_bounded_body(reply.body, MAX_MB_BYTES, COVER_TIMEOUT, RadioError::SearchFailed).ok()?;
+    let doc: Value = serde_json::from_slice(&bytes).ok()?;
+    parse_year(doc["first-release-date"].as_str().unwrap_or_default())
 }
 
 fn fetch_musicbrainz_json<F, O>(
@@ -818,10 +915,11 @@ where
         }
         if reply.status == 429 || reply.status == 503 {
             attempts += 1;
+            let wait = retry_after_secs(&reply, attempts as u64, 5);
             if attempts >= 3 {
+                MUSICBRAINZ_LIMIT.delay_for(wait);
                 return Err(RadioError::NoNetwork);
             }
-            let wait = retry_after_secs(&reply, attempts as u64, 5);
             drop(reply);
             if !sleep_stoppable(wait, stop) {
                 return Err(RadioError::Timeout);
@@ -949,7 +1047,7 @@ mod tests {
                         "status": "Official",
                         "date": "1959-08-17",
                         "artist-credit": [{"name": "Miles Davis", "joinphrase": "", "artist": {"id": "a1", "name": "Miles Davis"}}],
-                        "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": []}
+                        "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": [], "first-release-date": "1959-08-17"}
                     },
                     {
                         "id": "44444444-4444-4444-8444-444444444444",
@@ -997,7 +1095,7 @@ mod tests {
                     "title": "Kind of Blue",
                     "status": "Official",
                     "date": "1959",
-                    "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": []}
+                    "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": [], "first-release-date": "1959"}
                 }]
             }]
         })
@@ -1097,5 +1195,163 @@ mod tests {
         );
 
         chilpa_stream::network::configure(prev);
+    }
+
+    #[test]
+    fn reissue_date_without_first_release_date_leaves_year_empty() {
+        let song = SongTitle { artist: "Queen".into(), title: "Bohemian Rhapsody".into() };
+        let json = serde_json::json!({
+            "recordings": [{
+                "id": "r1",
+                "score": 100,
+                "title": "Bohemian Rhapsody",
+                "artist-credit": [{"name": "Queen", "joinphrase": "", "artist": {"id": "a1", "name": "Queen"}}],
+                "releases": [{
+                    "id": "33333333-3333-4333-8333-333333333333",
+                    "title": "A Night at the Opera",
+                    "status": "Official",
+                    "date": "2005",
+                    "release-group": {
+                        "id": "12345678-1234-4123-8123-1234567890ab",
+                        "primary-type": "Album",
+                        "secondary-types": []
+                    }
+                }]
+            }]
+        })
+        .to_string();
+        let ranked = parse_and_rank_releases(&song, json.as_bytes()).unwrap();
+        assert_eq!(ranked.len(), 1);
+        assert_eq!(ranked[0].album, "A Night at the Opera");
+        assert_eq!(ranked[0].year, None, "reissue date must not be treated as the album's first release year");
+    }
+
+    #[test]
+    fn stop_flag_after_mb_answer_skips_caa_downloads() {
+        let prev = chilpa_stream::network::current();
+        chilpa_stream::network::configure(chilpa_stream::network::Policy {
+            offline: false,
+            musicbrainz: true,
+            ..prev
+        });
+
+        let mb_body = serde_json::json!({
+            "recordings": [{
+                "id": "r1",
+                "score": 100,
+                "title": "So What",
+                "artist-credit": [{"name": "Miles Davis", "joinphrase": "", "artist": {"id": "a1", "name": "Miles Davis"}}],
+                "releases": [{
+                    "id": "33333333-3333-4333-8333-333333333333",
+                    "title": "Kind of Blue",
+                    "status": "Official",
+                    "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": []}
+                }]
+            }]
+        })
+        .to_string();
+
+        let stop = AtomicBool::new(false);
+        let mut caa_calls = 0usize;
+        let out = fetch_song_cover_with(
+            MUSICBRAINZ_API,
+            COVER_ART_URL,
+            &SongTitle { artist: "Miles Davis".into(), title: "So What".into() },
+            Some(&stop),
+            |_, port| Ok(vec![SocketAddr::from(([93, 184, 216, 34], port))]),
+            |url, _, _| {
+                if url.contains("musicbrainz.org") {
+                    stop.store(true, Ordering::Release);
+                    Ok(net::OpenResponse {
+                        final_url: url.into(),
+                        status: 200,
+                        headers: BTreeMap::new(),
+                        body: ureq::Body::builder().data(mb_body.clone()),
+                        private: false,
+                    })
+                } else {
+                    caa_calls += 1;
+                    Ok(net::OpenResponse {
+                        final_url: url.into(),
+                        status: 404,
+                        headers: BTreeMap::new(),
+                        body: ureq::Body::builder().data(""),
+                        private: false,
+                    })
+                }
+            },
+            |_| None,
+            |_, _| None,
+        );
+        assert_eq!(caa_calls, 0, "stop set after MB answer must skip CAA downloads");
+        assert!(matches!(out, OnlineCoverOutcome::Transient(_)));
+        chilpa_stream::network::configure(prev);
+    }
+
+    #[test]
+    fn cache_store_failure_returns_transient_instead_of_miss() {
+        let prev = chilpa_stream::network::current();
+        chilpa_stream::network::configure(chilpa_stream::network::Policy {
+            offline: false,
+            musicbrainz: true,
+            ..prev
+        });
+
+        let mb_body = serde_json::json!({
+            "recordings": [{
+                "id": "r1",
+                "score": 100,
+                "title": "So What",
+                "artist-credit": [{"name": "Miles Davis", "joinphrase": "", "artist": {"id": "a1", "name": "Miles Davis"}}],
+                "releases": [{
+                    "id": "33333333-3333-4333-8333-333333333333",
+                    "title": "Kind of Blue",
+                    "status": "Official",
+                    "release-group": {"id": "g3", "primary-type": "Album", "secondary-types": []}
+                }]
+            }]
+        })
+        .to_string();
+
+        let out = fetch_song_cover_with(
+            MUSICBRAINZ_API,
+            COVER_ART_URL,
+            &SongTitle { artist: "Miles Davis".into(), title: "So What".into() },
+            None,
+            |_, port| Ok(vec![SocketAddr::from(([93, 184, 216, 34], port))]),
+            |url, _, _| {
+                if url.contains("musicbrainz.org") {
+                    Ok(net::OpenResponse {
+                        final_url: url.into(),
+                        status: 200,
+                        headers: BTreeMap::new(),
+                        body: ureq::Body::builder().data(mb_body.clone()),
+                        private: false,
+                    })
+                } else {
+                    Ok(net::OpenResponse {
+                        final_url: url.into(),
+                        status: 200,
+                        headers: BTreeMap::from([("content-type".into(), "image/png".into())]),
+                        body: ureq::Body::builder().data("PNGDATA"),
+                        private: false,
+                    })
+                }
+            },
+            |_| None,
+            |_, _| None,
+        );
+        assert!(matches!(out, OnlineCoverOutcome::Transient(_)), "cache store failure must be Transient, got {out:?}");
+        chilpa_stream::network::configure(prev);
+    }
+
+    #[test]
+    fn recording_search_query_filters_official_releases() {
+        let url = build_recording_search_url(
+            MUSICBRAINZ_API,
+            &SongTitle { artist: "Nirvana".into(), title: "Smells Like Teen Spirit - Live".into() },
+        )
+        .unwrap();
+        assert!(url.contains("status%3Aofficial"), "expected status:official filter in {url}");
     }
 }
