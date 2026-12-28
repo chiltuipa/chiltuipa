@@ -240,7 +240,7 @@ impl App {
 
     /// Whether something is on its way that should not wait for a slow tick.
     pub fn busy(&self) -> bool {
-        self.output_lookup.is_some() || (self.outputs.is_some() && self.cast_status().searching) || self.gallery.waiting() || self.radio_pictures.library_waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.remote_waiting() || self.servers_page.as_ref().is_some_and(|p| p.step.busy) || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
+        self.output_lookup.is_some() || (self.outputs.is_some() && self.cast_status().searching) || self.gallery.waiting() || self.radio_pictures.library_waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.remote_busy() || self.servers_page.as_ref().is_some_and(|p| p.step.busy) || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
     }
 
     /// True while waiting for an artist portrait dwell timer to fire.

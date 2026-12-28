@@ -210,8 +210,8 @@ impl App {
         }
     }
 
-    /// Whether a remote command is still waiting for the player's acknowledgement.
-    pub(super) fn remote_waiting(&self) -> bool {
+    /// Whether a remote command, or the setup of a server, is still waiting for the player's answer.
+    pub(super) fn remote_busy(&self) -> bool {
         matches!(&self.playback, super::Playback::Remote(r) if r.player.waiting() > 0 || r.setup_pending)
     }
 
