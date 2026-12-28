@@ -797,6 +797,29 @@ fn window_disconnecting_during_server_setup_cancels_setup() {
 }
 
 #[test]
+fn after_server_setup_reaches_done_another_window_can_begin() {
+    let rig = Rig::start(FakeEngine::new(1, Mode::Stopped), |_| {});
+    let handle = rig.handle();
+    let mut owner = rig.window();
+    let mut other = rig.window();
+
+    assert!(ok(owner.call(Cmd::ServerSetup { action: ServerSetupCmd::Begin { provider: "subsonic".into() } })));
+    assert_eq!(handle.model().server_setup.step, "address");
+    assert!(ok(owner.call(Cmd::ServerSetup { action: ServerSetupCmd::Finish { libraries: vec!["1".into()] } })));
+    assert_eq!(handle.model().server_setup.step, "done");
+
+    // Owner stays connected; another window can begin a new setup without Busy.
+    assert!(ok(other.call(Cmd::ServerSetup { action: ServerSetupCmd::Begin { provider: "subsonic".into() } })));
+    assert_eq!(handle.model().server_setup.step, "address");
+
+    // Dropping the previous owner after done must not cancel the new setup.
+    drop(owner);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(rig.engine.with(|f| f.setup_cancels), 0);
+    assert_eq!(handle.model().server_setup.step, "address");
+}
+
+#[test]
 fn end_if_idle_closes_only_when_paused_or_stopped_and_alone() {
     // Playing: stays alive and answers Busy.
     let rig = Rig::start(FakeEngine::new(2, Mode::Playing), |_| {});

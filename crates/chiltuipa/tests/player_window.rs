@@ -977,6 +977,67 @@ fn closing_servers_page_while_setup_pending_clears_busy_after_answer() {
 }
 
 #[test]
+fn busy_server_setup_returns_to_server_list_with_notice() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    // Another window already holds an active setup at "address".
+    write_frame(
+        &mut s,
+        &Message::Change {
+            seq: 1,
+            change: Change::ServerSetup(ServerSetup {
+                step: "address".into(),
+                ..Default::default()
+            }),
+        },
+    )
+    .unwrap();
+    write_frame(
+        &mut s,
+        &Message::Change {
+            seq: 2,
+            change: Change::NowPlaying {
+                item: Some(QueueItem {
+                    id: 1,
+                    track: (1u64 << 63).to_string(),
+                    title: "Ready".into(),
+                    artist: "A".into(),
+                    album: "B".into(),
+                    duration_ms: Some(1000),
+                }),
+            },
+        },
+    )
+    .unwrap();
+    wait_for("first window setup arrives", || {
+        app.tick();
+        app.now.title == "Ready"
+    });
+
+    app.open_servers();
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('a'), crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('1'), crossterm::event::KeyModifiers::NONE));
+
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    loop {
+        if let Some(Message::Command { req, cmd: Cmd::ServerSetup { .. } }) = read_frame(&mut s).unwrap() {
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code: Code::Busy, args: vec![] } }).unwrap();
+            break;
+        }
+    }
+
+    wait_for("busy setup returns to list", || {
+        app.tick();
+        !app.busy()
+    });
+
+    let page = app.servers_page.as_ref().expect(":servers page stays open");
+    assert_eq!(*page.mode(), chilpa_chiltuipa_serverlist::Mode::List);
+    assert_eq!(page.notice, chiltuipa::player::client::code_text(Code::Busy));
+}
+
+#[test]
 fn older_player_that_does_not_know_add_to_playlist_says_so_and_does_not_hang() {
     let _turn = common::turn();
     let (_script, mut app, mut s) = Script::join("Song");

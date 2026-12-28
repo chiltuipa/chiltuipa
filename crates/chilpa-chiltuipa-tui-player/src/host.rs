@@ -528,7 +528,7 @@ impl<E: Engine> Core<E> {
         let mut observed = self.engine.observe();
         self.fill_texts(&mut observed);
         let changes = self.state.observe_or_whole(&observed, now, MANY);
-        if matches!(self.state.model().server_setup.step.as_str(), "" | "idle") {
+        if matches!(self.state.model().server_setup.step.as_str(), "" | "idle" | "done") {
             self.setup_owner = None;
         }
         let (mut events, mut whole) = (changes.events, changes.whole);

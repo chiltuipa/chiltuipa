@@ -214,6 +214,9 @@ impl Engine for FakeEngine {
                     ServerSetupCmd::Begin { .. } => {
                         f.server_setup.step = "address".into();
                     }
+                    ServerSetupCmd::Finish { .. } => {
+                        f.server_setup.step = "done".into();
+                    }
                     ServerSetupCmd::Cancel => {
                         f.setup_cancels += 1;
                         f.server_setup = chilpa_chiltuipa_remote::state::ServerSetup { step: "idle".into(), ..Default::default() };
