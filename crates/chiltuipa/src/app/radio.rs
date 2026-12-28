@@ -475,7 +475,7 @@ impl App {
     }
 
     fn radio_pictures_tick(&mut self) -> bool {
-        let (changed, portrait) = self.radio_pictures.collect(|found| {
+        let res = self.radio_pictures.collect(|found| {
             let standin_cover = if found.cover.is_none() && found.album_id > 0 {
                 let p = super::standin::standin_in(&mut self.api, &mut self.standins, self.standin_kept, found.album_id, String::new());
                 (!p.is_empty() && std::path::Path::new(&p).is_file()).then_some(p)
@@ -494,15 +494,18 @@ impl App {
             });
             super::radio_cover::LibraryExtras { standin_cover, album_certain, year, artist_photo }
         });
-        if changed && (self.radio.active.is_some() || self.is_remote() && self.now.live) && self.pending_tune.is_none() {
+        if res.changed && (self.radio.active.is_some() || self.is_remote() && self.now.live) && self.pending_tune.is_none() {
             let art = self.radio_pictures.shown();
             self.now.artwork = art.path;
             self.now.album = art.album;
         }
-        if let Some((key, gen, song)) = portrait {
+        if let Some((key, gen, song)) = res.online_cover {
+            self.radio_pictures.spawn_online_cover(key, gen, song);
+        }
+        if let Some((key, gen, song)) = res.portrait {
             self.radio_pictures.spawn_portrait(key, gen, song);
         }
-        changed
+        res.changed
     }
 
     fn radio_pictures_observe(
@@ -554,6 +557,9 @@ impl App {
                     found: super::radio_cover::LibraryMatch::default(),
                 });
             }
+        }
+        if let Some((key, gen, song)) = work.online_cover {
+            self.radio_pictures.spawn_online_cover(key, gen, song);
         }
         if let Some((key, gen, song)) = work.portrait {
             self.radio_pictures.spawn_portrait(key, gen, song);
@@ -1380,6 +1386,6 @@ mod tests {
         assert!(!app.radio_pictures.library_waiting(), "library_pending must not stay stuck when worker cannot open library");
         let next = app.radio_pictures.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
         assert!(next.library.is_none(), "library query should already be marked done");
-        assert!(next.portrait.is_some(), "portrait must not stay blocked by stuck library_pending");
+        assert!(next.online_cover.is_some(), "online cover must not stay blocked by stuck library_pending");
     }
 }
