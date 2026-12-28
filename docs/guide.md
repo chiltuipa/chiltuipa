@@ -528,6 +528,8 @@ What a window of the player cannot do yet: it does not show the words of a song 
 
 chiltuipa asks your terminal what it can show and picks the best way. `chiltuipa --probe` prints what it found. `--art kitty`, `--art iterm`, `--art sixel`, `--art cells` or `--art off` forces one way.
 
+When an artist is selected in Search or Artists, chiltuipa shows the picture you chose in Chilpa, an artist photo (looked up only after the cursor rests on the artist and only while online lookups are on), or the cover of their most played or largest credited album (non-compilations first).
+
 | Terminal | What is drawn | Seen working |
 | --- | --- | --- |
 | kitty | kitty protocol, full resolution | yes, also inside tmux (reported by the project's own checks) |

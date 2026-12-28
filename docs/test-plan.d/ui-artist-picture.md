@@ -1,0 +1,5 @@
+order: 73
+risk: A selected artist in Search or Artists shows an unrelated album cover whose path sorts last, asks online while scrolling or offline, leaks a late picture onto the next artist, or blocks the drawing thread with many albums
+test: `crates/chiltuipa/src/app/artist_cover.rs` unit tests and `crates/chiltuipa/tests/artist_picture.rs` (each step of the priority order in Artists and Search: chosen picture, portrait after cursor dwell with cached hits and misses, best credited album by plays then songs with a picture file then year then title preferring non-compilations, fallback to today's picture; offline and MusicBrainz-off make zero portrait requests and do not cache a miss; late portrait and album answers never land on another artist; moving quickly between two artists asks only for the resting artist; 300-album artist resolves off the drawing thread; Home shelf artist tiles draw resolved pictures without asking for a whole list; screen reader output unchanged)
+where: `cargo test --locked`
+state: exists
