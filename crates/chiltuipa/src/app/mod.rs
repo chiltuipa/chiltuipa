@@ -37,12 +37,14 @@ mod outputs;
 mod pagemouse;
 mod open;
 mod pages;
+pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
 mod playlists;
 mod playback;
 pub mod radio;
+pub mod radio_cover;
 mod remote;
 mod row_menu;
 mod rating;
@@ -157,6 +159,14 @@ pub struct App {
     pub stations: crate::radio::Stations,
     /// Active radio playback and background resolution/search channel.
     pub(super) radio: radio::RadioState,
+    /// Cover, artist photo and station logo lookup for live radio (#375).
+    pub radio_pictures: radio_cover::RadioPictures,
+    /// Chosen picture, artist photo and credited album cover lookup for selected artists (#394).
+    pub artist_pictures: artist_cover::ArtistPictures,
+    /// Cursor dwell before requesting an online artist portrait.
+    pub artist_dwell: std::time::Duration,
+    /// Cursor dwell before starting the off-thread credited album lookup.
+    pub artist_album_dwell: std::time::Duration,
     /// Station stepped to in immersive view, waiting briefly before connecting.
     pub(super) pending_tune: Option<radio::PendingTune>,
     /// Delay after the last immersive station-step key before connecting.
@@ -388,6 +398,10 @@ impl App {
             radio_page: None,
             stations: crate::radio::load_stations(),
             radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
+            radio_pictures: Default::default(),
+            artist_pictures: Default::default(),
+            artist_dwell: artist_cover::PORTRAIT_DWELL,
+            artist_album_dwell: artist_cover::ALBUM_DWELL,
             pending_tune: None,
             immersive_tune_delay: radio::IMMERSIVE_TUNE_DELAY,
             servers_ahead: None,

@@ -55,9 +55,13 @@ pub struct Remote {
     pub(super) output_followed: String,
     /// The last line of the player's station that was put in the notice.
     station_said: String,
+    /// Station URLs and logo URLs cached for an attached window (`radio_overlay` and `radio_add_current`).
+    pub(super) station_logos: Vec<(String, String)>,
     /// The question for a player that does not answer (`hang.rs`).
     pub(super) hung: super::hang::Hung,
 }
+
+const MAX_STATION_LOGOS: usize = 16;
 
 impl Remote {
     /// The record of the entry that plays, when the library has it.
@@ -66,7 +70,23 @@ impl Remote {
     }
 
     pub fn new(player: RemotePlayer) -> Remote {
-        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), hung: Default::default() }
+        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logos: Vec::new(), hung: Default::default() }
+    }
+
+    /// Remembers a station logo URL by station URL so looking up an older active
+    /// station does not overwrite a newly requested station's logo.
+    pub(super) fn remember_station_logo(&mut self, url: &str, logo: &str) {
+        if let Some(pos) = self.station_logos.iter().position(|(u, _)| u == url) {
+            self.station_logos.remove(pos);
+        }
+        if self.station_logos.len() >= MAX_STATION_LOGOS {
+            self.station_logos.remove(0);
+        }
+        self.station_logos.push((url.to_string(), logo.to_string()));
+    }
+
+    pub(super) fn station_logo_for(&self, url: &str) -> Option<&str> {
+        self.station_logos.iter().rev().find(|(u, _)| u == url).map(|(_, l)| l.as_str())
     }
 }
 

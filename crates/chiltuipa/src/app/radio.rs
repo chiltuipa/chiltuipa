@@ -196,7 +196,6 @@ impl App {
     /// Validates `raw`, then resolves and plays it on a background thread, here or in the player.
     pub fn radio_play_address(&mut self, raw: &str, name: Option<String>) -> Result<(), String> {
         let url = radio::check_station_url(raw).map_err(|e| e.to_string())?;
-        self.pending_tune = None;
         let hint = name.unwrap_or_default();
         let station = self
             .stations
@@ -204,17 +203,46 @@ impl App {
             .iter()
             .find(|s| s.url == url)
             .cloned()
-            .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url: url.clone(), country: String::new(), genre: String::new() });
+            .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url, country: String::new(), genre: String::new(), logo: String::new() });
+        self.radio_play_station(station)
+    }
+
+    /// Validates and plays `station`, preserving any directory logo when not saved yet.
+    pub fn radio_play_station(&mut self, mut station: Station) -> Result<(), String> {
+        station.url = radio::check_station_url(&station.url).map_err(|e| e.to_string())?;
+        self.pending_tune = None;
+        if let Some(saved) = self.stations.items.iter().find(|s| s.url == station.url) {
+            let mut merged = saved.clone();
+            if merged.logo.is_empty() && !station.logo.is_empty() {
+                merged.logo = station.logo;
+            }
+            if merged.country.is_empty() && !station.country.is_empty() {
+                merged.country = station.country;
+            }
+            if merged.genre.is_empty() && !station.genre.is_empty() {
+                merged.genre = station.genre;
+            }
+            station = merged;
+        }
         self.notice = chilpa_i18n::t("Connecting to radio station.");
         if self.is_remote() {
-            self.tell(vec![Cmd::Station { url, name: station.name }]);
+            if !station.logo.is_empty() {
+                if let super::Playback::Remote(r) = &mut self.playback {
+                    r.remember_station_logo(&station.url, &station.logo);
+                }
+            }
+            self.radio_pictures.clear();
+            self.tell(vec![Cmd::Station { url: station.url, name: station.name }]);
             return Ok(());
         }
         let previous_path = self.now.path.clone();
         if self.radio.active.is_some() || self.now.live {
             self.now.title.clear();
             self.now.artist.clear();
+            self.now.album.clear();
+            self.now.artwork.clear();
         }
+        self.radio_pictures.clear();
         self.radio.play(station, previous_path);
         Ok(())
     }
@@ -228,6 +256,7 @@ impl App {
     /// Clears active radio state when normal library/playlist playback starts.
     pub(super) fn radio_clear(&mut self) {
         self.pending_tune = None;
+        self.radio_pictures.clear();
         self.radio.clear();
     }
 
@@ -331,12 +360,25 @@ impl App {
     pub fn radio_add_current(&mut self) -> Result<String, String> {
         let station = match (&self.radio.active, self.radio_active_url()) {
             (Some(active), _) => active.station.clone(),
-            (None, Some(url)) => self.stations.items.iter().find(|s| s.url == url).cloned().unwrap_or_else(|| Station {
-                name: plain(&self.remote_sound().map(|s| s.station_name.to_string()).unwrap_or_default(), MAX_TEXT),
-                url,
-                country: String::new(),
-                genre: String::new(),
-            }),
+            (None, Some(url)) => {
+                let saved = self.stations.items.iter().find(|s| s.url == url).cloned();
+                let logo = self.remote_station_logo(&url, saved.as_ref());
+                match saved {
+                    Some(mut s) => {
+                        if s.logo.is_empty() && !logo.is_empty() {
+                            s.logo = logo;
+                        }
+                        s
+                    }
+                    None => Station {
+                        name: plain(&self.remote_sound().map(|s| s.station_name.to_string()).unwrap_or_default(), MAX_TEXT),
+                        url,
+                        country: String::new(),
+                        genre: String::new(),
+                        logo,
+                    },
+                }
+            }
             (None, None) => return Err(chilpa_i18n::t("No radio station is playing. Use :radio ADDRESS or press A to add one.")),
         };
         let name = station.display_name();
@@ -401,7 +443,7 @@ impl App {
     pub(super) fn radio_tick(&mut self, last: bool) -> bool {
         let tuned = if self.pending_tune.as_ref().is_some_and(|p| Instant::now() >= p.due) {
             if let Some(pending) = self.pending_tune.take() {
-                let _ = self.radio_play_address(&pending.station.url, Some(pending.station.name));
+                let _ = self.radio_play_station(pending.station);
                 true
             } else {
                 false
@@ -415,7 +457,103 @@ impl App {
         if let Some(said) = turn.said {
             self.notice = said;
         }
-        tuned || searched || turn.changed
+        let art_changed = self.radio_pictures_tick();
+        tuned || searched || turn.changed || art_changed
+    }
+
+    fn radio_pictures_tick(&mut self) -> bool {
+        let res = self.radio_pictures.collect(|found| {
+            let standin_cover = if found.cover.is_none() && found.album_id > 0 {
+                let p = super::standin::standin_in(&mut self.api, &mut self.standins, self.standin_kept, found.album_id, String::new());
+                (!p.is_empty() && std::path::Path::new(&p).is_file()).then_some(p)
+            } else {
+                None
+            };
+            let (album_certain, year) = super::radio_cover::resolve_certain_year(
+                found.album_certain,
+                found.album_id,
+                &found.album_ids,
+                |id| self.api.album(id).and_then(|a| a.year),
+            );
+            let artist_photo = found.artist_exact_name.as_deref().and_then(|name| {
+                let p = self.api.artist_art(name);
+                (!p.is_empty() && std::path::Path::new(&p).is_file()).then_some(p)
+            });
+            super::radio_cover::LibraryExtras { standin_cover, album_certain, year, artist_photo }
+        });
+        if res.changed && (self.radio.active.is_some() || self.is_remote() && self.now.live) && self.pending_tune.is_none() {
+            let art = self.radio_pictures.shown();
+            self.now.artwork = art.path;
+            self.now.album = art.album;
+        }
+        if let Some((key, gen, song)) = res.online_cover {
+            self.radio_pictures.spawn_online_cover(key, gen, song);
+        }
+        if let Some((key, gen, song)) = res.portrait {
+            self.radio_pictures.spawn_portrait(key, gen, song);
+        }
+        res.changed
+    }
+
+    fn radio_pictures_observe(
+        &mut self,
+        station_url: &str,
+        station_name: &str,
+        logo_url: &str,
+        stream_title: &str,
+        restored: bool,
+    ) {
+        let online = super::radio_cover::online_pictures_allowed();
+        let work = self.radio_pictures.observe(
+            station_url,
+            station_name,
+            logo_url,
+            stream_title,
+            restored,
+            online,
+        );
+        if let Some((key, gen, song)) = work.library {
+            if self.worker.is_none() {
+                self.worker = self.api.query_worker();
+            }
+            let tx = self.radio_pictures.sender();
+            let song_key = super::radio_cover::song_key_of(&song);
+            let tx_cb = tx.clone();
+            let key_cb = key.clone();
+            let song_key_cb = song_key.clone();
+            let sent = self.worker.as_ref().is_some_and(|worker| {
+                worker.submit_checked(move |result| {
+                    let found = match result {
+                        Ok(reader) => super::radio_cover::lookup_library(reader, &song),
+                        Err(_) => super::radio_cover::LibraryMatch::default(),
+                    };
+                    let _ = tx_cb.send(super::radio_cover::Answer::Library {
+                        key: key_cb,
+                        gen,
+                        song_key: song_key_cb,
+                        found,
+                    });
+                })
+            });
+            if !sent {
+                self.worker = None;
+                let _ = tx.send(super::radio_cover::Answer::Library {
+                    key,
+                    gen,
+                    song_key,
+                    found: super::radio_cover::LibraryMatch::default(),
+                });
+            }
+        }
+        if let Some((key, gen, song)) = work.online_cover {
+            self.radio_pictures.spawn_online_cover(key, gen, song);
+        }
+        if let Some((key, gen, song)) = work.portrait {
+            self.radio_pictures.spawn_portrait(key, gen, song);
+        }
+        if let Some((origin_url, logo_url)) = work.logo {
+            self.radio_pictures.spawn_logo(origin_url, logo_url);
+        }
     }
 
     /// Handles `j`/`k`, `Up`/`Down` (station change with debounced connect) and `h`/`l`,
@@ -534,15 +672,38 @@ impl App {
         self.notice = chilpa_i18n::t_args("Tuning to {}…", &[&name]);
     }
 
-    /// Steps between available pictures for what plays in immersive view (`h`/`l`, `Left`/`Right`).
-    /// Currently only one artwork path (`app.now.artwork`) is provided by the backend, so this
-    /// keeps those keys from closing immersive view or seeking a live stream.
-    fn immersive_picture_step(&mut self, _dir: isize) {
-        if self.now.artwork.is_empty() {
-            self.notice = chilpa_i18n::t("No other picture for this station.");
-        } else {
-            self.notice = chilpa_i18n::t("Only one picture is available for this station.");
+    /// Steps between available pictures for what plays in immersive view (`h`/`l`, `Left`/`Right`):
+    /// cover, artist photo, station logo, and the drawn radio.
+    fn immersive_picture_step(&mut self, dir: isize) {
+        let (count, slot) = self.radio_pictures.step(dir);
+        if count <= 1 {
+            if self.now.artwork.is_empty() {
+                self.notice = chilpa_i18n::t("No other picture for this station.");
+            } else {
+                self.notice = chilpa_i18n::t("Only one picture is available for this station.");
+            }
+            return;
         }
+        let art = self.radio_pictures.shown();
+        self.now.artwork = art.path;
+        self.now.album = art.album;
+        self.notice = slot.notice_label();
+    }
+
+    fn remote_station_logo(&mut self, station_url: &str, saved: Option<&Station>) -> String {
+        if let Some(logo) = saved.map(|s| s.logo.as_str()).filter(|l| !l.is_empty()) {
+            return logo.to_string();
+        }
+        let super::Playback::Remote(r) = &mut self.playback else { return String::new() };
+        if let Some(logo) = r.station_logo_for(station_url) {
+            return logo.to_string();
+        }
+        let found = radio::load_last()
+            .find(station_url)
+            .map(|s| s.logo.clone())
+            .unwrap_or_default();
+        r.remember_station_logo(station_url, &found);
+        found
     }
 
     /// Adjusts `Playing` for the player bar when a radio station is active.
@@ -566,32 +727,76 @@ impl App {
         if self.radio.active.is_some() && !shown.path.is_empty() && !self.radio.on_stream(&shown.path) {
             shown.title.clear();
         }
-        let Some(active) = &self.radio.active else { return };
+        let Some(active) = &self.radio.active else {
+            // Window attached to a background player: resolve cover, artist photo, and station logo too.
+            let Some(sound) = self.remote_sound().filter(|s| shown.live && !s.station.is_empty()) else {
+                if self.radio_pictures.has_station() {
+                    self.radio_pictures.clear();
+                }
+                return;
+            };
+            let station_url = sound.station.to_string();
+            let saved = self.stations.items.iter().find(|s| s.url == station_url).cloned();
+            let station_name = saved
+                .as_ref()
+                .map(Station::display_name)
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| {
+                    if sound.station_name.is_empty() {
+                        radio::station_host(&station_url)
+                    } else {
+                        sound.station_name.to_string()
+                    }
+                });
+            let station_logo = self.remote_station_logo(&station_url, saved.as_ref());
+            let stream_title = if shown.title.is_empty()
+                || shown.title == station_name
+                || shown.artist == chilpa_i18n::t("Live radio")
+            {
+                String::new()
+            } else {
+                shown.title.clone()
+            };
+            let restored = !shown.playing && !shown.paused && stream_title.is_empty();
+            self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored);
+            let art = self.radio_pictures.shown();
+            shown.artwork = art.path;
+            shown.album = art.album;
+            return;
+        };
         shown.live = true;
         let restored = self.radio.is_restored_stopped();
-        let stream_title = if restored { "" } else { shown.title.as_str() };
-        let (title, subtitle) = radio::format_now_playing(&active.station.display_name(), stream_title, &active.playing_url);
+        let stream_title = if restored { String::new() } else { shown.title.clone() };
+        let station_url = active.station.url.clone();
+        let station_name = active.station.display_name();
+        let station_logo = active.station.logo.clone();
+        let (title, subtitle) = radio::format_now_playing(&station_name, &stream_title, &active.playing_url);
         shown.title = title;
         shown.artist = subtitle;
-        shown.album.clear();
         shown.total = 0.0;
-        if restored {
-            shown.seconds = 0.0;
-            shown.paused = false;
-            if !active.was_playing {
-                shown.playing = false;
-            }
-            if active.last_error.is_empty() {
-                shown.error.clear();
-            }
-        }
         if shown.path.is_empty() {
             shown.path = active.playing_url.clone();
         }
+        let active_last_err = active.last_error.clone();
+        let was_playing = active.was_playing;
+        self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored);
+        let art = self.radio_pictures.shown();
+        shown.artwork = art.path;
+        shown.album = art.album;
+        if restored {
+            shown.seconds = 0.0;
+            shown.paused = false;
+            if !was_playing {
+                shown.playing = false;
+            }
+            if active_last_err.is_empty() {
+                shown.error.clear();
+            }
+        }
         if !shown.error.is_empty() {
             shown.error = radio::classify_error(&shown.error).to_string();
-        } else if !active.last_error.is_empty() && !shown.playing {
-            shown.error = active.last_error.clone();
+        } else if !active_last_err.is_empty() && !shown.playing {
+            shown.error = active_last_err;
         }
     }
 
@@ -783,7 +988,7 @@ impl App {
                     _ => None,
                 });
                 if let Some(station) = station {
-                    if let Err(err) = self.radio_play_address(&station.url, Some(station.name)) {
+                    if let Err(err) = self.radio_play_station(station) {
                         if let Some(page) = &mut self.radio_page { page.notice = err; }
                     }
                 }
@@ -1084,5 +1289,90 @@ mod tests {
         app.radio_paste(&emoji);
         let RadioMode::SearchForm { name, .. } = &app.radio_page.as_ref().unwrap().mode else { panic!() };
         assert!(name.len() <= radio::MAX_QUERY_FIELD, "search bytes exceeded: {}", name.len());
+    }
+
+    #[test]
+    fn restored_station_without_error_clears_leftover_player_error() {
+        let (_profile, mut app) = test_app();
+        let url = "https://jazz.example/live".to_string();
+        app.radio.active = Some(ActiveRadio {
+            station: Station::new("Jazz FM", &url, "", "").unwrap(),
+            playing_url: url.clone(),
+            stopped: true,
+            was_playing: false,
+            reconnect: Reconnect::default(),
+            last_error: String::new(),
+            resolved: false,
+            private: false,
+            public: false,
+            previous_path: String::new(),
+            wire_url: String::new(),
+            connect_started: None,
+            hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(crate::radio::HlsCursor::default())),
+        });
+        let mut shown = super::super::Playing {
+            path: url,
+            error: "stale player error".into(),
+            ..Default::default()
+        };
+        app.radio_overlay(&mut shown);
+        assert!(shown.error.is_empty(), "restored station with empty last_error must clear leftover error, got: {:?}", shown.error);
+    }
+
+    #[test]
+    fn immersive_step_in_search_results_preserves_station_logo_after_delay() {
+        let (_profile, mut app) = test_app();
+        app.open_radio();
+        app.immersive = true;
+        app.now.live = true;
+        app.immersive_tune_delay = Duration::ZERO;
+        let s1 = Station::with_logo(
+            "One FM",
+            "https://one.example/live",
+            "US",
+            "jazz",
+            "https://one.example/live",
+            "https://one.example/logo.png",
+        ).unwrap();
+        let s2 = Station::with_logo(
+            "Two FM",
+            "https://two.example/live",
+            "US",
+            "jazz",
+            "https://two.example/live",
+            "https://two.example/logo.png",
+        ).unwrap();
+        app.radio_page.as_mut().unwrap().mode = RadioMode::SearchResults {
+            query: DirectoryQuery { name: "jazz".into(), ..Default::default() },
+            rows: vec![s1, s2],
+            cursor: 0,
+            top: 0,
+            busy: false,
+        };
+        let key = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+        assert!(app.immersive_radio_key(&key));
+        app.radio_tick(false);
+        let active = app.radio.active.as_ref().expect("station should be active after delay");
+        assert_eq!(active.station.url, "https://two.example/live");
+        assert_eq!(active.station.logo, "https://two.example/logo.png");
+    }
+
+    #[test]
+    fn unavailable_library_worker_does_not_leave_library_pending_stuck() {
+        let (_profile, mut app) = test_app();
+        let prev = chilpa_stream::network::current();
+        chilpa_stream::network::configure(chilpa_stream::network::Policy { offline: true, ..prev });
+        let url = "https://jazz.example/live";
+        app.radio_pictures_observe(url, "Jazz FM", "", "Miles Davis - So What", false);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.radio_pictures.library_waiting() && Instant::now() < deadline {
+            app.radio_tick(false);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        chilpa_stream::network::configure(prev);
+        assert!(!app.radio_pictures.library_waiting(), "library_pending must not stay stuck when worker cannot open library");
+        let next = app.radio_pictures.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
+        assert!(next.library.is_none(), "library query should already be marked done");
+        assert!(next.online_cover.is_some(), "online cover must not stay blocked by stuck library_pending");
     }
 }

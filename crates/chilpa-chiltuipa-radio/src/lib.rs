@@ -15,18 +15,26 @@
 
 use chilpa_chiltuipa_open::{plain, MAX_LINK};
 use std::fmt;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use url::Url;
 
+mod cover;
 mod he_aac;
 mod hls;
 mod hls_stream;
 mod last;
 mod net;
+mod now_playing;
 mod relay;
 mod ts;
+pub use cover::{
+    cover_user_agent, fetch_song_cover, fetch_song_cover_at, musicbrainz_next_allowed,
+    musicbrainz_note_external_request, parse_and_rank_releases, split_artist_feat,
+    strip_title_annotations, OnlineCoverHit, OnlineCoverOutcome, COVER_ART_URL, COVER_TIMEOUT,
+    MAX_COVER_BYTES, MAX_COVER_RELEASES, MUSICBRAINZ_API, MUSICBRAINZ_PACE, REPOSITORY_URL,
+};
 #[doc(hidden)]
 pub use he_aac::fuzz_relay_audio_stream;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
@@ -35,6 +43,10 @@ pub use last::{
     is_station_url, station_for, LastRadio, MAX_LAST_BYTES, MAX_RECENT,
 };
 pub use net::ResolveCancel;
+pub use now_playing::{
+    check_logo_url, classify_announcement, fetch_logo, normalize_exact, parse_announced_song,
+    Announcement, SongTitle, LOGO_TIMEOUT, MAX_LOGO_BYTES,
+};
 pub use relay::{is_relay_address, PlayRelay};
 
 /// Crate-level result: every failure is a [`RadioError`].
@@ -153,6 +165,8 @@ pub struct Station {
     pub url: String,
     pub country: String,
     pub genre: String,
+    /// Optional validated station logo URL (from Radio Browser `favicon`).
+    pub logo: String,
 }
 
 impl Station {
@@ -163,7 +177,15 @@ impl Station {
             url,
             country: plain(country.trim(), MAX_TEXT),
             genre: plain(genre.trim(), MAX_TEXT),
+            logo: String::new(),
         })
+    }
+
+    /// Creates a station with an optional logo URL checked against `endpoint`.
+    pub fn with_logo(name: &str, url: &str, country: &str, genre: &str, endpoint: &str, raw_logo: &str) -> Result<Station> {
+        let mut station = Self::new(name, url, country, genre)?;
+        station.logo = now_playing::check_logo_url(endpoint, raw_logo).unwrap_or_default();
+        Ok(station)
     }
 
     /// What to show as the station's title: its name, or the safe host of its address.
@@ -255,7 +277,8 @@ impl Stations {
             let name = entry.get("name").and_then(serde_json::Value::as_str).unwrap_or_default();
             let country = entry.get("country").and_then(serde_json::Value::as_str).unwrap_or_default();
             let genre = entry.get("genre").and_then(serde_json::Value::as_str).unwrap_or_default();
-            if let Ok(station) = Station::new(name, raw_url, country, genre) {
+            let logo = entry.get("logo").and_then(serde_json::Value::as_str).unwrap_or_default();
+            if let Ok(station) = Station::with_logo(name, raw_url, country, genre, raw_url, logo) {
                 items.push(station);
             }
         }
@@ -267,12 +290,16 @@ impl Stations {
             .items
             .iter()
             .map(|s| {
-                serde_json::json!({
+                let mut obj = serde_json::json!({
                     "name": s.name,
                     "url": s.url,
                     "country": s.country,
                     "genre": s.genre,
-                })
+                });
+                if !s.logo.is_empty() {
+                    obj["logo"] = serde_json::Value::String(s.logo.clone());
+                }
+                obj
             })
             .collect();
         let doc = serde_json::json!({
@@ -316,6 +343,9 @@ impl Stations {
             }
             if !station.genre.is_empty() {
                 existing.genre = station.genre;
+            }
+            if !station.logo.is_empty() {
+                existing.logo = station.logo;
             }
             return Ok(false);
         }
@@ -762,10 +792,55 @@ fn url_is_refused_service(url: &str) -> bool {
         .is_some_and(|bare| refused_service(&bare))
 }
 
+#[cfg(test)]
+thread_local! {
+    static DNS_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn note_dns_lookup() {
+    DNS_LOOKUPS.with(|c| c.set(c.get() + 1));
+}
+
+#[cfg(test)]
+pub(crate) fn count_dns_lookups<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    let before = DNS_LOOKUPS.with(|c| c.get());
+    let res = f();
+    let after = DNS_LOOKUPS.with(|c| c.get());
+    (res, after - before)
+}
+
+/// True when the host is literally a loopback, private, link-local,
+/// unspecified address or `.localhost`/`.local` name, with no DNS lookup.
+pub(crate) fn is_literal_private_host(url: &str) -> bool {
+    let Ok(parsed) = Url::parse(url) else { return true };
+    let Some(host) = parsed.host_str() else { return true };
+    let bare = bare_host(host);
+    if name_blocked(&bare) {
+        return true;
+    }
+    parse_ip(&bare).is_some_and(ip_blocked)
+}
+
+/// Text-only private/service guard for parsing saved lists, remembered
+/// stations, and logo URLs without performing DNS lookups.
+pub(crate) fn candidate_allowed_text(endpoint: &str, candidate_url: &str) -> bool {
+    !url_is_refused_service(endpoint)
+        && !url_is_refused_service(candidate_url)
+        && (is_literal_private_host(endpoint) || !is_literal_private_host(candidate_url))
+}
+
 /// True when the host is loopback, private, link-local, unspecified, or a
 /// name that resolves to any of those. A name that does not resolve is not
 /// treated as private: the later connect fails on its own.
 pub fn is_local_or_private_host(url: &str) -> bool {
+    is_local_or_private_host_with(url, net::system_lookup)
+}
+
+pub(crate) fn is_local_or_private_host_with<F>(url: &str, lookup: F) -> bool
+where
+    F: FnOnce(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+{
     let Ok(parsed) = Url::parse(url) else { return true };
     let Some(host) = parsed.host_str() else { return true };
     let bare = bare_host(host);
@@ -776,16 +851,24 @@ pub fn is_local_or_private_host(url: &str) -> bool {
         return ip_blocked(ip);
     }
     let port = parsed.port_or_known_default().unwrap_or(80);
-    let Ok(addrs) = (bare.as_str(), port).to_socket_addrs() else { return false };
+    let Ok(addrs) = lookup(&bare, port) else { return false };
     addrs.into_iter().any(|addr| ip_blocked(addr.ip()))
+}
+
+pub(crate) fn candidate_allowed_with<F>(playlist_url: &str, candidate_url: &str, mut lookup: F) -> bool
+where
+    F: FnMut(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+{
+    !url_is_refused_service(playlist_url)
+        && !url_is_refused_service(candidate_url)
+        && (is_local_or_private_host_with(playlist_url, &mut lookup)
+            || !is_local_or_private_host_with(candidate_url, &mut lookup))
 }
 
 /// Blocks playlist redirects from a public station list to loopback/LAN addresses (SSRF guard)
 /// and always refuses Chilpa's own online services.
 pub fn candidate_allowed(playlist_url: &str, candidate_url: &str) -> bool {
-    !url_is_refused_service(playlist_url)
-        && !url_is_refused_service(candidate_url)
-        && (is_local_or_private_host(playlist_url) || !is_local_or_private_host(candidate_url))
+    candidate_allowed_with(playlist_url, candidate_url, net::system_lookup)
 }
 
 pub(crate) const MAX_HOPS: usize = 5;
@@ -1092,10 +1175,19 @@ pub fn parse_directory_results_for(endpoint: &str, body: &[u8]) -> Result<Vec<St
 /// Parses a Radio Browser JSON response from `endpoint`, returning playable stations
 /// and the count left out for FLV or missing/unplayable audio codec.
 pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Result<SearchResults> {
+    parse_directory_results_with_lookup(endpoint, body, net::system_lookup)
+}
+
+pub(crate) fn parse_directory_results_with_lookup<F>(endpoint: &str, body: &[u8], mut lookup: F) -> Result<SearchResults>
+where
+    F: FnMut(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+{
     let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| RadioError::SearchFailed)?;
     let list = value.as_array().ok_or(RadioError::SearchFailed)?;
     let mut stations = Vec::new();
     let mut skipped = 0usize;
+    let endpoint_refused = url_is_refused_service(endpoint);
+    let mut endpoint_private: Option<bool> = None;
     for entry in list.iter().take(MAX_SEARCH_RESULTS * 4) {
         let raw_url = entry
             .get("url_resolved")
@@ -1110,8 +1202,14 @@ pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Resu
             .and_then(serde_json::Value::as_str)
             .map(|tags| tags.split(',').take(3).map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "))
             .unwrap_or_default();
-        let Ok(station) = Station::new(name, raw_url, country, &genre) else { continue };
-        if !candidate_allowed(endpoint, &station.url) {
+        let favicon = entry.get("favicon").and_then(serde_json::Value::as_str).unwrap_or_default();
+        let Ok(station) = Station::with_logo(name, raw_url, country, &genre, endpoint, favicon) else { continue };
+        let allowed = !endpoint_refused && !url_is_refused_service(&station.url) && {
+            let ep_private = *endpoint_private
+                .get_or_insert_with(|| is_local_or_private_host_with(endpoint, &mut lookup));
+            ep_private || !is_local_or_private_host_with(&station.url, &mut lookup)
+        };
+        if !allowed {
             continue;
         }
         let hls = hls::entry_is_hls(entry, &station.url);
@@ -1270,7 +1368,7 @@ mod tests {
         let url = build_search_url("https://de1.api.radio-browser.info/json/stations/search", &q).unwrap();
         assert!(url.contains("name=groove") && url.contains("countrycode=US") && !url.contains("country=") && url.contains("tag=ambient"), "{url}");
         let json = br#"[
-            {"name":"Groove \u001b[31mFM","url_resolved":"https://g.example/live","country":"US","tags":"ambient, chill, electronic, extra"},
+            {"name":"Groove \u001b[31mFM","url_resolved":"https://g.example/live","country":"US","tags":"ambient, chill, electronic, extra","favicon":"https://g.example/logo.png"},
             {"name":"Creds","url_resolved":"https://a:b@g.example/live","country":"US","tags":"ambient"},
             {"name":"File","url":"file:///etc/passwd","country":"US","tags":"ambient"}
         ]"#;
@@ -1278,6 +1376,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name, "Groove [31mFM");
         assert_eq!(rows[0].genre, "ambient, chill, electronic");
+        assert_eq!(rows[0].logo, "https://g.example/logo.png");
     }
 
     #[test]

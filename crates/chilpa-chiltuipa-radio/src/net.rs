@@ -70,6 +70,8 @@ pub(crate) struct RequestOptions<'a> {
 }
 
 pub(crate) fn system_lookup(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    #[cfg(test)]
+    crate::note_dns_lookup();
     Ok((host, port).to_socket_addrs()?.collect())
 }
 
@@ -355,6 +357,16 @@ where
 }
 
 pub(crate) fn open_once_pinned(url: &str, addrs: Vec<SocketAddr>, opts: &RequestOptions<'_>) -> Result<OpenResponse> {
+    open_once_pinned_with(url, addrs, opts, None, PROBE_TIMEOUT)
+}
+
+pub(crate) fn open_once_pinned_with(
+    url: &str,
+    addrs: Vec<SocketAddr>,
+    opts: &RequestOptions<'_>,
+    custom_agent: Option<&str>,
+    timeout: Duration,
+) -> Result<OpenResponse> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(RadioError::BadScheme);
     }
@@ -362,8 +374,8 @@ pub(crate) fn open_once_pinned(url: &str, addrs: Vec<SocketAddr>, opts: &Request
         .root_certs(RootCerts::PlatformVerifier)
         .build();
     let config = Config::builder()
-        .timeout_connect(Some(PROBE_TIMEOUT))
-        .timeout_recv_response(Some(PROBE_TIMEOUT))
+        .timeout_connect(Some(timeout))
+        .timeout_recv_response(Some(timeout))
         .http_status_as_error(false)
         .max_redirects(0)
         .proxy(None)
@@ -375,9 +387,10 @@ pub(crate) fn open_once_pinned(url: &str, addrs: Vec<SocketAddr>, opts: &Request
         body_read_timeout: opts.body_read_timeout,
     }).chain(RustlsConnector::default());
     let agent = ureq::Agent::with_parts(config, connector, PinnedResolver { addrs });
+    let ua = custom_agent.map(str::to_owned).unwrap_or_else(user_agent);
     let mut req = agent
         .get(url)
-        .header("User-Agent", &user_agent())
+        .header("User-Agent", &ua)
         .header("Accept", opts.accept);
     if opts.icy_metadata {
         req = req.header("Icy-MetaData", "1");

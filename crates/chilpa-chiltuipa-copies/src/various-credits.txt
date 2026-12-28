@@ -1,11 +1,29 @@
 # Spellings of the compilation credit, one per line, compared after words() (lower case, no punctuation).
 # A data file, not source text: they are Spanish, German and French credits that real tags carry.
 various artists
+various artist
 various
+various interprets
+various interpreters
+various performers
 va
 v a
 varios artistas
+varios
+varios intérpretes
+varios interpretes
+artistas varios
+vários artistas
+vários
 verschiedene interpreten
+verschiedene künstler
 divers
 artistes divers
+divers artistes
+artisti vari
+diverse artiesten
+blandade artister
+ヴァリアス アーティスト
+オムニバス
+群星
 vv aa
