@@ -28,6 +28,7 @@ struct SubsonicState {
     albums: Vec<ServerAlbum>,
     wav: Vec<u8>,
     sync_delay_ms: u64,
+    hold_sync: AtomicBool,
     page_calls: AtomicUsize,
     sync_seen_busy: AtomicBool,
 }
@@ -114,6 +115,13 @@ fn answer(stream: TcpStream, state: &SubsonicState) {
             if state.sync_delay_ms > 0 && call > 0 {
                 state.sync_seen_busy.store(true, Ordering::SeqCst);
                 std::thread::sleep(Duration::from_millis(state.sync_delay_ms));
+            }
+            if state.hold_sync.load(Ordering::SeqCst) && call > 0 {
+                state.sync_seen_busy.store(true, Ordering::SeqCst);
+                let limit = Instant::now() + Duration::from_secs(30);
+                while state.hold_sync.load(Ordering::SeqCst) && Instant::now() < limit {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
             }
             let slice = if offset < state.albums.len() {
                 let end = (offset + size).min(state.albums.len());
@@ -323,6 +331,7 @@ fn subsonic_seed_with_odd_genre_and_copies_fills_25_and_does_not_clash_with_infi
         albums: large_server_albums(),
         wav,
         sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
         page_calls: AtomicUsize::new(0),
         sync_seen_busy: AtomicBool::new(false),
     });
@@ -368,22 +377,93 @@ fn server_sync_running_does_not_drop_waiting_song_swarm() {
         albums: large_server_albums(),
         wav,
         sync_delay_ms: 400,
+        hold_sync: AtomicBool::new(true),
         page_calls: AtomicUsize::new(0),
         sync_seen_busy: AtomicBool::new(false),
     });
     let address = spawn_subsonic(state.clone());
     let mut app = new_app_with_servers(&room.dir);
     setup_server(&mut app, &address);
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
 
     // Trigger a fresh sync and open a Song Swarm while the server sync is still running.
     let id = app.api.servers()[0].id;
     app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) || !app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     press(&mut app, ":search Signal Fire\n");
     settle(&mut app, 100, 24);
     press(&mut app, "R");
     let screen = settle(&mut app, 100, 24);
     let list = swarm_titles(&mut app);
     assert_eq!(list.len(), 25, "swarm completed during sync:\n{screen}");
+    assert!(state.sync_seen_busy.load(Ordering::SeqCst), "server sync was busy during swarm");
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+fn swarm_artists(app: &mut App) -> Vec<String> {
+    match &app.page().rows {
+        Rows::Mixed(items) => items.iter().filter_map(|i| if let Item::Pick { row, .. } = i { Some(row.artist.clone()) } else { None }).collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_sync() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "blk-sync");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: large_server_albums(),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    // Confirm "Seventies Band 0" appears before blocking, and prime the cached library.
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    assert!(swarm_artists(&mut app).iter().any(|a| a == "Seventies Band 0"));
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+
+    // Hold a new server sync busy, block "Seventies Band 0" mid-sync, and open a new Song Swarm before sync ends.
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) || !app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(app.api.blacklist_toggle_artist("Seventies Band 0", ""), Some(true));
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    let artists = swarm_artists(&mut app);
+    assert_eq!(artists.len(), 25, "expected 25 songs after blocking during sync:\n{screen}");
+    assert!(!artists.iter().any(|a| a == "Seventies Band 0"), "blocked artist leaked into swarm during sync: {artists:?}");
+    assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active during assertion");
+    state.hold_sync.store(false, Ordering::SeqCst);
     wait_sync_done(&mut app);
 
     chilpa_api::settle_preferences(Duration::from_secs(10));
@@ -419,6 +499,7 @@ fn tiny_library_with_copies_explains_shortage_in_one_sentence() {
         albums,
         wav,
         sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
         page_calls: AtomicUsize::new(0),
         sync_seen_busy: AtomicBool::new(false),
     });

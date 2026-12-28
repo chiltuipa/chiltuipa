@@ -454,7 +454,7 @@ The options of the program itself (`chiltuipa --help`) are also in the manual pa
 
 ## Song Swarm
 
-Put the cursor on a song and press `R` (or type `:swarm`): you get 25 songs of your library that fit it, each with the reason in words, for example "Similar to Miles Davis (your music server)" or "Same genre (Hard Bop)". On a record, an artist or a playlist it starts from the first song there; anywhere else from the song that plays. `:swarm 50` makes a longer list, up to 100 songs.
+Put the cursor on a song and press `R` (or type `:swarm`): you get 25 songs of your library that fit it, each with the reason in words, for example "Similar to Miles Davis (your music server)" or "Same genre (Hard Bop)". On a record, an artist or a playlist it starts from the first song there; anywhere else from the song that plays. `:swarm playing` starts from the song that plays on any page; `:swarm 50` makes a longer list, up to 100 songs.
 
 | Key on its page | What it does |
 | --- | --- |

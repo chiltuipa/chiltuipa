@@ -22,11 +22,12 @@ fn track(id: i64, artist: &str, album: &str, title: &str, genre: &str, year: Opt
 /// - 6 other distinct songs by the seed's artist across 3 albums (no other artist shares "Skiffle Beat").
 /// - 20 tracks in the 1970s decade, and ~960 unrelated tracks.
 fn large_odd_library() -> Vec<Track> {
-    let mut lib = Vec::new();
-    lib.push(track(1, "Harbor Five", "First Light", "Signal Fire", "Skiffle Beat", Some(1974)));
-    lib.push(track(2, "Harbor Five", "First Light (Deluxe Edition)", "Signal Fire (2009 Remaster)", "Skiffle Beat", Some(1974)));
-    lib.push(track(3, "Harbor Five", "Live at Dock", "Signal Fire - Live", "Skiffle Beat", Some(1976)));
-    lib.push(track(4, "Harbor Five", "Best Of", "Signal Fire [Bonus Track]", "Skiffle Beat", Some(1982)));
+    let mut lib = vec![
+        track(1, "Harbor Five", "First Light", "Signal Fire", "Skiffle Beat", Some(1974)),
+        track(2, "Harbor Five", "First Light (Deluxe Edition)", "Signal Fire (2009 Remaster)", "Skiffle Beat", Some(1974)),
+        track(3, "Harbor Five", "Live at Dock", "Signal Fire - Live", "Skiffle Beat", Some(1976)),
+        track(4, "Harbor Five", "Best Of", "Signal Fire [Bonus Track]", "Skiffle Beat", Some(1982)),
+    ];
     for i in 0..6i64 {
         lib.push(track(10 + i, "Harbor Five", &format!("Album {}", i / 2), &format!("Harbor Song {i}"), "", Some(1975)));
     }
@@ -192,4 +193,44 @@ fn real_shortage_counts_copies_blocked_and_non_music() {
     assert_eq!(m.shortage.copies, 10);
     assert_eq!(m.shortage.blocked, 1);
     assert_eq!(m.shortage.other, 1);
+}
+
+#[test]
+fn untagged_seed_uses_artists_genre_and_studio_precedes_editions() {
+    let mut lib = vec![
+        track(1, "Harbor Five", "New LP", "Untagged Seed", "", Some(1975)),
+        track(2, "Harbor Five", "Old LP", "Tagged Song", "Skiffle Beat", Some(1974)),
+        track(3, "Harbor Five", "Live LP", "Live Cut - Live", "Skiffle Beat", Some(1976)),
+    ];
+    for i in 10..=20i64 {
+        lib.push(track(i, &format!("Peer {i}"), &format!("Peer LP {i}"), &format!("Peer Song {i}"), "Skiffle Beat", Some(1980)));
+    }
+    for i in 100..=140i64 {
+        lib.push(track(i, &format!("Rock {i}"), &format!("Rock LP {i}"), &format!("Rock Song {i}"), "Rock", Some(2005)));
+    }
+    let m = mix(1, &lib, &Context::default(), &Options { len: 12, widen: true, ..Options::default() }).unwrap();
+    assert_eq!(m.picks.len(), 12);
+    assert_eq!(m.widened, None, "artist's genre should match peers without widening: {:?}", m.widened);
+    assert!(m.picks[1..].iter().any(|p| (10..=20).contains(&p.id)), "other artists of the artist's genre pass");
+    let studio_pos = m.picks.iter().position(|p| p.id == 2);
+    let live_pos = m.picks.iter().position(|p| p.id == 3);
+    assert!(studio_pos.is_some() && live_pos.map_or(true, |l| studio_pos.unwrap() < l), "studio comes before live: {studio_pos:?} vs {live_pos:?}");
+}
+
+#[test]
+fn artist_widening_only_adds_seed_artist_not_other_artists_in_list() {
+    let mut lib = vec![track(1, "Seed Band", "S1", "Seed Song", "Rare Genre", Some(1974))];
+    // One other artist in the same genre with 5 songs (2 chosen in strict pass, 3 extra).
+    for i in 2..=6i64 {
+        lib.push(track(i, "Guest Band", &format!("G{i}"), &format!("Guest Song {i}"), "Rare Genre", Some(1985)));
+    }
+    // Unrelated tracks so Widened::Rest is needed if Guest Band's extra tracks aren't taken by Widened::Artist.
+    for i in 10..=40i64 {
+        lib.push(track(i, &format!("Other {i}"), &format!("O{i}"), &format!("Other Song {i}"), "Jazz", Some(2005)));
+    }
+    let m = mix(1, &lib, &Context::default(), &Options { len: 25, widen: true, ..Options::default() }).unwrap();
+    assert_eq!(m.picks.len(), 25);
+    assert_eq!(m.widened, Some(Widened::Rest));
+    let guest_count = m.picks.iter().filter(|p| (2..=6).contains(&p.id)).count();
+    assert_eq!(guest_count, 3, "strict loosen allows 3 of Guest Band, Widened::Artist must not add more");
 }

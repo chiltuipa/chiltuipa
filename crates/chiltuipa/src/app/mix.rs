@@ -19,7 +19,7 @@ use super::mix_recent::{fresh_seed, now, Recents};
 use super::{route, App, Item, Rows};
 use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::{Filter, TrackOrder};
-use chilpa_chiltuipa_mix::{Context, Library, Options, Playlist, Why, Widened};
+use chilpa_chiltuipa_mix::{Allow, Context, Library, Options, Playlist, Why, Widened};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
@@ -76,11 +76,13 @@ pub(super) struct MixState {
     lists_left: Vec<(i64, String)>,
     /// The library changed since it was read, in a scan that still ran.
     stale: bool,
+    /// Snapshot of Chilpa's blacklist when the library was read, so blacklist changes always reload.
+    block_seen: String,
 }
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, block_seen: String::new() }
     }
 }
 
@@ -99,6 +101,7 @@ impl App {
         match rest {
             "" => self.mix_from_song(DEFAULT_LEN),
             "again" => self.mix_again(),
+            "playing" => self.mix_from_playing(DEFAULT_LEN),
             "save" | "keep" => self.mix_keep_one(),
             "on" => self.infinite_play(true),
             "off" => self.infinite_play(false),
@@ -175,8 +178,34 @@ impl App {
         lines.push(("W".into(), self.api.t("On its page: save it as a playlist")));
     }
 
-    pub(super) fn is_mix_page(&self) -> bool {
+    pub(crate) fn is_mix_page(&self) -> bool {
         self.queue.is_none() && self.tabs.current().screen == Screen::Source && self.tabs.current().key.starts_with(KEY)
+    }
+
+    fn playing_seed(&mut self) -> Result<(i64, Option<String>), String> {
+        if self.now.path.is_empty() {
+            return Err(self.api.t("Nothing is playing"));
+        }
+        let path = self.now.path.clone();
+        let found = self.playing_id(&path);
+        if found.is_none_or(|id| id <= 0) && !self.now.title.is_empty() {
+            let (title, by) = (self.now.title.clone(), self.now.artist.clone());
+            let (id, note) = self.seed_for_service_song(&title, &by)?;
+            return Ok((id, note));
+        }
+        match found {
+            Some(id) if id > 0 => Ok((id, None)),
+            _ => Err(self.api.t("Only a song of the library can start a Song Swarm")),
+        }
+    }
+
+    fn mix_from_playing(&mut self, len: usize) -> Result<(), String> {
+        let (seed, note) = self.playing_seed()?;
+        self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{}", fresh_seed())));
+        if let Some(note) = note {
+            self.notice = note;
+        }
+        Ok(())
     }
 
     /// The song a list starts from: the one under the cursor, the first of the record, artist or
@@ -279,16 +308,27 @@ impl App {
 
     /// The library changed underneath: what was read is out of date.
     pub(super) fn mix_forget(&mut self) {
-        // Lists made from what was read are out of date with it.
+        self.mix_forget_for(false);
+    }
+
+    /// Drops the cached library unless a scan or server sync is running and the blacklist did not change.
+    pub(super) fn mix_forget_for(&mut self, sync_change: bool) {
         self.mix.made.clear();
-        // A scan or server sync says so again and again; keep reading or keep what was read until it is through.
-        if !matches!(self.mix.phase, Phase::Idle) && self.library_syncing() {
+        let blocks_changed = self.api.blacklist_summary_json() != self.mix.block_seen;
+        // A scan or server sync says so again and again; keep reading or keep what was read until it is through,
+        // unless the blacklist changed (which must take effect at once).
+        if sync_change && !blocks_changed && !matches!(self.mix.phase, Phase::Idle) && self.library_syncing() {
             self.mix.stale = true;
             return;
         }
         self.mix.stale = false;
         self.mix.phase = Phase::Idle;
-        self.mix.waiting.clear();
+        self.mix.block_seen = self.api.blacklist_summary_json();
+        if !blocks_changed {
+            self.mix.waiting.clear();
+        } else if !self.mix.waiting.is_empty() && self.mix_start().is_err() {
+            self.mix.waiting.clear();
+        }
     }
 
     /// Reads a mix page: at once when the library is in, else it waits and says so.
@@ -353,6 +393,7 @@ impl App {
         let own = |l: &chilpa_api::Playlist| l.mixed && (2..=LIST_SONGS).contains(&l.track_count) && !l.name.starts_with(saved.trim());
         self.mix.lists_left = self.api.playlists().into_iter().filter(own).take(LISTS_READ).map(|l| (l.id, l.name)).collect();
         self.mix.playlists.clear();
+        self.mix.block_seen = self.api.blacklist_summary_json();
         self.mix.phase = Phase::Reading(told);
         Ok(())
     }
@@ -383,6 +424,9 @@ impl App {
     /// Takes what the query thread brought and reads the songs a chunk at a
     /// time. True when the page changed.
     pub(super) fn mix_tick(&mut self) -> bool {
+        if !matches!(self.mix.phase, Phase::Idle) && self.api.blacklist_summary_json() != self.mix.block_seen {
+            self.mix_forget_for(false);
+        }
         if self.mix.stale && matches!(self.mix.phase, Phase::Ready(_)) && !self.library_syncing() {
             self.mix_forget();
         }
@@ -532,6 +576,12 @@ impl App {
 
     /// The rows of one list: a heading, then the songs with their reasons. `None` while it is asked who sounds alike.
     fn mix_rows(&mut self, seed: i64, len: usize, variation: u64) -> Option<Rows> {
+        if self.api.blacklist_summary_json() != self.mix.block_seen {
+            self.mix_forget_for(false);
+            if matches!(self.mix.phase, Phase::Idle) && self.mix_start().is_ok() {
+                return None;
+            }
+        }
         if !matches!(self.mix.phase, Phase::Ready(_)) {
             return Some(Rows::Loading);
         }
@@ -579,7 +629,7 @@ impl App {
             Widened::Rest => self.api.t("widened to the rest of the library"),
         });
         let shortage = little.then(|| {
-            if mix.shortage.blocked > 0 && mix.shortage.recordings >= len.saturating_sub(1) {
+            if mix.shortage.blocked > 0 && mix.shortage.recordings + mix.shortage.blocked >= len.saturating_sub(1) {
                 self.api.t("blocked artists left out the rest")
             } else if mix.shortage.copies > 0 {
                 self.api.tf("the library has only {} distinct song", "the library has only {} distinct songs", items.len() as i64, &[&items.len().to_string()])
@@ -632,14 +682,16 @@ impl App {
         } else {
             self.api.track_rows(&[seed]).into_iter().flatten().next().and_then(|row| library.same_song(&row.title, &row.artist, ""))
         };
+        let allow = ApiAllow(std::cell::RefCell::new(&mut self.api));
         let found = match stand {
-            None => library.mix(seed, context, &options).ok()?,
+            None => library.mix_allowed(seed, context, &options, &allow).ok()?,
             Some(stand) => {
-                let mut mix = library.mix(stand, context, &options).ok()?;
+                let mut mix = library.mix_allowed(stand, context, &options, &allow).ok()?;
                 mix.picks.iter_mut().filter(|p| p.id == stand).for_each(|p| p.id = seed);
                 mix
             }
         };
+        eprintln!("{}", mix_log_line(&found, len));
         let ids: Vec<i64> = found.picks.iter().map(|p| p.id).collect();
         self.mix.recents.add(today, seed, &ids);
         if self.mix.made.len() >= MADE {
@@ -693,6 +745,9 @@ impl App {
     /// in the first list. `Ok(None)` is "not yet" (the library is read, or Chilpa is asked who sounds alike); `Err` is a song
     /// that is not in the library.
     pub(super) fn swarm_songs(&mut self, seed: i64, len: usize, variation: u64) -> Result<Option<Vec<(String, i64)>>, String> {
+        if !matches!(self.mix.phase, Phase::Idle) && self.api.blacklist_summary_json() != self.mix.block_seen {
+            self.mix_forget_for(false);
+        }
         self.mix_prepare()?;
         if !matches!(self.mix.phase, Phase::Ready(_)) {
             return Ok(None);
@@ -728,9 +783,41 @@ fn read_bulk(reader: &chilpa_api::Reader) -> Bulk {
     Bulk { ids, genres }
 }
 
+struct ApiAllow<'a>(std::cell::RefCell<&'a mut chilpa_api::Chilpa>);
+
+impl Allow for ApiAllow<'_> {
+    fn may_be_chosen(&self, _: i64, artists: &[&str]) -> bool {
+        let mut api = self.0.borrow_mut();
+        !artists.iter().any(|a| api.blacklist_artist_blocked(a))
+    }
+}
+
+fn mix_log_line(mix: &chilpa_chiltuipa_mix::Mix, asked: usize) -> String {
+    let widened = match mix.widened {
+        None => "strict",
+        Some(Widened::Genre) => "genre",
+        Some(Widened::NearGenre) => "near-genre",
+        Some(Widened::Decade) => "decade",
+        Some(Widened::Artist) => "artist",
+        Some(Widened::Rest) => "rest",
+    };
+    format!(
+        "chiltuipa: song-swarm: {}/{} songs (considered {}, widened: {}, shortage: recordings={}, copies={}, blocked={}, other={})",
+        mix.picks.len(),
+        asked,
+        mix.considered,
+        widened,
+        mix.shortage.recordings,
+        mix.shortage.copies,
+        mix.shortage.blocked,
+        mix.shortage.other,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chilpa_chiltuipa_mix::{Mix, Shortage};
 
     #[test]
     fn keys_round_trip_and_junk_is_none() {
@@ -740,4 +827,18 @@ mod tests {
         assert_eq!(parse_key("other"), None);
     }
 
+    #[test]
+    fn mix_log_line_has_counts_and_rules_only() {
+        let m = Mix {
+            picks: Vec::new(),
+            considered: 1200,
+            widened: Some(Widened::Decade),
+            shortage: Shortage { recordings: 5, copies: 3, blocked: 2, other: 1 },
+        };
+        let line = mix_log_line(&m, 25);
+        assert_eq!(
+            line,
+            "chiltuipa: song-swarm: 0/25 songs (considered 1200, widened: decade, shortage: recordings=5, copies=3, blocked=2, other=1)"
+        );
+    }
 }

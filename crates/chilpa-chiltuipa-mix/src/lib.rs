@@ -501,9 +501,6 @@ impl Library {
         let near_genres = self.neighbouring_genres(&seed_genres, scoring);
         let seed_decade = start.decade();
         let seed_artists: HashSet<u32> = start.artists.iter().copied().collect();
-        let mut seen_artists: HashSet<u32> = chosen.iter().map(|r| r.artist()).filter(|&a| a != 0).collect();
-        seen_artists.extend(seed_artists.iter().copied());
-        seen_artists.extend(scoring.alike.keys().copied());
 
         let eligible: Vec<&'a Row> = self
             .rows
@@ -518,7 +515,6 @@ impl Library {
             have: &mut have,
             chosen,
             reasons,
-            seen_artists: &mut seen_artists,
             step_back: &step_back,
             shuffle,
             room,
@@ -567,32 +563,12 @@ impl Library {
             }
         }
 
-        // 4. Artist: more recordings by the seed's artist and matched/similar artists (caps lifted).
+        // 4. Artist: more recordings by the seed's artist (artist and album limits lifted).
         if step.chosen.len() < room {
             let candidates: Vec<_> = eligible
                 .iter()
-                .filter(|&&r| r.artists.iter().any(|a| seed_artists.contains(a)) || step.seen_artists.contains(&r.artist()))
-                .map(|&r| {
-                    let same_seed = r.artists.iter().any(|a| seed_artists.contains(a));
-                    let bonus = if same_seed { 400 } else { 100 };
-                    let why = if same_seed {
-                        with_marks(r, Why::SameArtist)
-                    } else {
-                        let w = scoring.why(r);
-                        if !w.is_empty() {
-                            w
-                        } else if let Some((_, gw)) = self.match_genre(r, &seed_genres) {
-                            with_marks(r, gw)
-                        } else if let Some(nw) = self.match_near_genre(r, &near_genres) {
-                            with_marks(r, nw)
-                        } else if seed_decade.is_some() && r.decade() == seed_decade {
-                            with_marks(r, Why::SameDecade(seed_decade.unwrap_or(0)))
-                        } else {
-                            with_marks(r, Why::FromLibrary)
-                        }
-                    };
-                    (r, bonus, why)
-                })
+                .filter(|&&r| r.artists.iter().any(|a| seed_artists.contains(a)))
+                .map(|&r| (r, 400, with_marks(r, Why::SameArtist)))
                 .collect();
             if step.take(candidates, true) {
                 furthest = Some(Widened::Artist);
@@ -693,7 +669,6 @@ struct WidenState<'a, 'b> {
     have: &'b mut HashSet<i64>,
     chosen: &'b mut Vec<&'a Row>,
     reasons: &'b mut HashMap<i64, Vec<Why>>,
-    seen_artists: &'b mut HashSet<u32>,
     step_back: &'b HashMap<i64, f64>,
     shuffle: u64,
     room: usize,
@@ -731,9 +706,6 @@ impl<'a, 'b> WidenState<'a, 'b> {
                 let ok = if lift_caps { self.limits.take_song_only(r) } else { self.limits.take(r) };
                 if ok {
                     self.have.insert(r.id);
-                    if r.artist() != 0 {
-                        self.seen_artists.insert(r.artist());
-                    }
                     self.chosen.push(r);
                     self.reasons.insert(r.id, why.clone());
                 }

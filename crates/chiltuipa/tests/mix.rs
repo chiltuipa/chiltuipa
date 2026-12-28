@@ -70,7 +70,8 @@ fn a_mix_from_a_song_lists_it_first_with_title_artist_and_reason() {
     // The first song is the one the mix started from, the rest of its style come next, and the list fills to 25.
     let list = titles(&mut app);
     assert_eq!(list.len(), 25, "{list:?}");
-    assert!(list[..8].iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+    assert_eq!(list[0], "Jazz song 1", "{list:?}");
+    assert_eq!(list[..9].iter().filter(|t| t.starts_with("Jazz")).count(), 8, "{list:?}");
     // The cursor is on the selected row, which reads title, artist, reason.
     let ((x, y), screen) = cursor(&mut app);
     let line: &str = screen.lines().nth(usize::from(y)).unwrap();
@@ -386,12 +387,47 @@ fn every_start_is_a_new_draw_and_each_list_still_fits() {
         settle(&mut app, 100, 24);
         let list = titles(&mut app);
         assert_eq!(list.len(), 25, "{list:?}");
-        assert!(list[..8].iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+        assert_eq!(list[0], "Jazz song 1", "{list:?}");
+        assert_eq!(list[..9].iter().filter(|t| t.starts_with("Jazz")).count(), 8, "{list:?}");
         lists.insert(list);
         press(&mut app, "\u{1b}");
         settle(&mut app, 100, 24);
     }
     assert!(lists.len() > 1, "six starts from one song gave one list: {lists:?}");
+}
+
+#[test]
+fn swarm_playing_starts_from_the_playing_song_on_any_page() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    press(&mut app, ":swarm playing\n");
+    shows(&settle(&mut app, 100, 24), &["Nothing is playing"]);
+    press(&mut app, "\u{1b}");
+
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "\n");
+    wait(&mut app, "jazz plays", |app| app.now.playing && app.now.title == "Jazz song 1");
+
+    // Move to another page with a different song under the cursor, then run :swarm playing.
+    press(&mut app, ":search Metal song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, ":swarm playing\n");
+    let page = settle(&mut app, 100, 24);
+    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1"]);
+    assert_eq!(titles(&mut app)[0], "Jazz song 1");
+}
+
+#[test]
+fn reason_column_uses_full_width_when_right_side_has_no_cover() {
+    let root = turn_with(common::styles);
+    keep_similar(&root, "Blue Harbor Trio", &["Nobody Here", "Willow Ferry"]);
+    keep_similar(&root, "Willow Ferry", &["Grid Orchard"]);
+    let mut app = app(true, true);
+    start(&mut app, 25);
+    let page = settle(&mut app, 120, 30);
+    shows(&page, &["Similar to Willow Ferry, who is similar to Blue Harbor"]);
+    assert!(!page.contains("no cover"), "right side should not reserve empty space:\n{page}");
 }
 
 #[test]
