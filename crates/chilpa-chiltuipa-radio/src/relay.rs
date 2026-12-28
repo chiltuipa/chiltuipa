@@ -8,9 +8,11 @@
 //! station that was public once stays public for this relay, so a name that
 //! changes its answer later cannot open the door.
 
+use crate::he_aac::AudioRelayStream;
 use crate::hls::{MAX_HLS_PLAYLIST_BYTES, PLAYLIST_TIMEOUT};
 use crate::hls_stream::{fetch_media_playlist_with, fetch_playlist_http, HlsCursor, HlsStream};
 use crate::net::{follow_redirects, read_bounded_body_stop, RequestOptions};
+use crate::ts::AudioFormat;
 use crate::{
     bare_host, check_station_url, classify_content_type, ip_blocked, is_hls, is_playlist_url,
     name_blocked, parse_ip, status_error, ContentKind, RadioError, Result,
@@ -290,6 +292,14 @@ fn handle_client(
                             break;
                         }
                     }
+                    Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+                        if !shared.stop.load(Ordering::Acquire) {
+                            if let Ok(mut guard) = shared.last_error.lock() {
+                                guard.get_or_insert(RadioError::UnsupportedFormat);
+                            }
+                        }
+                        break;
+                    }
                     Err(_) => break,
                 }
             }
@@ -453,11 +463,18 @@ fn follow_stream(
         if let Some(name) = orig_headers.get("icy-name") {
             headers.insert("icy-name".to_string(), name.clone());
         }
-        return Ok(OpenStream { headers, body: Box::new(hls) });
+        let body: Box<dyn Read + Send> = if format == AudioFormat::Aac {
+            Box::new(AudioRelayStream::open(Box::new(hls), &mut headers, stop.cloned())?)
+        } else {
+            Box::new(hls)
+        };
+        return Ok(OpenStream { headers, body });
     }
+    let mut headers = reply.headers;
+    let body = AudioRelayStream::open(Box::new(reply.body.into_reader()), &mut headers, stop.cloned())?;
     Ok(OpenStream {
-        headers: reply.headers,
-        body: Box::new(reply.body.into_reader()),
+        headers,
+        body: Box::new(body),
     })
 }
 
