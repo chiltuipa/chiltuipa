@@ -24,6 +24,7 @@ mod hls;
 mod hls_stream;
 mod last;
 mod net;
+mod now_playing;
 mod relay;
 mod ts;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
@@ -32,6 +33,10 @@ pub use last::{
     is_station_url, station_for, LastRadio, MAX_LAST_BYTES, MAX_RECENT,
 };
 pub use net::ResolveCancel;
+pub use now_playing::{
+    check_logo_url, fetch_logo, normalize_exact, parse_announced_song, SongTitle, LOGO_TIMEOUT,
+    MAX_LOGO_BYTES,
+};
 pub use relay::{is_relay_address, PlayRelay};
 
 /// Crate-level result: every failure is a [`RadioError`].
@@ -150,6 +155,8 @@ pub struct Station {
     pub url: String,
     pub country: String,
     pub genre: String,
+    /// Optional validated station logo URL (from Radio Browser `favicon`).
+    pub logo: String,
 }
 
 impl Station {
@@ -160,7 +167,15 @@ impl Station {
             url,
             country: plain(country.trim(), MAX_TEXT),
             genre: plain(genre.trim(), MAX_TEXT),
+            logo: String::new(),
         })
+    }
+
+    /// Creates a station with an optional logo URL checked against `endpoint`.
+    pub fn with_logo(name: &str, url: &str, country: &str, genre: &str, endpoint: &str, raw_logo: &str) -> Result<Station> {
+        let mut station = Self::new(name, url, country, genre)?;
+        station.logo = now_playing::check_logo_url(endpoint, raw_logo).unwrap_or_default();
+        Ok(station)
     }
 
     /// What to show as the station's title: its name, or the safe host of its address.
@@ -252,7 +267,8 @@ impl Stations {
             let name = entry.get("name").and_then(serde_json::Value::as_str).unwrap_or_default();
             let country = entry.get("country").and_then(serde_json::Value::as_str).unwrap_or_default();
             let genre = entry.get("genre").and_then(serde_json::Value::as_str).unwrap_or_default();
-            if let Ok(station) = Station::new(name, raw_url, country, genre) {
+            let logo = entry.get("logo").and_then(serde_json::Value::as_str).unwrap_or_default();
+            if let Ok(station) = Station::with_logo(name, raw_url, country, genre, raw_url, logo) {
                 items.push(station);
             }
         }
@@ -264,12 +280,16 @@ impl Stations {
             .items
             .iter()
             .map(|s| {
-                serde_json::json!({
+                let mut obj = serde_json::json!({
                     "name": s.name,
                     "url": s.url,
                     "country": s.country,
                     "genre": s.genre,
-                })
+                });
+                if !s.logo.is_empty() {
+                    obj["logo"] = serde_json::Value::String(s.logo.clone());
+                }
+                obj
             })
             .collect();
         let doc = serde_json::json!({
@@ -313,6 +333,9 @@ impl Stations {
             }
             if !station.genre.is_empty() {
                 existing.genre = station.genre;
+            }
+            if !station.logo.is_empty() {
+                existing.logo = station.logo;
             }
             return Ok(false);
         }
@@ -1107,7 +1130,8 @@ pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Resu
             .and_then(serde_json::Value::as_str)
             .map(|tags| tags.split(',').take(3).map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "))
             .unwrap_or_default();
-        let Ok(station) = Station::new(name, raw_url, country, &genre) else { continue };
+        let favicon = entry.get("favicon").and_then(serde_json::Value::as_str).unwrap_or_default();
+        let Ok(station) = Station::with_logo(name, raw_url, country, &genre, endpoint, favicon) else { continue };
         if !candidate_allowed(endpoint, &station.url) {
             continue;
         }
@@ -1267,7 +1291,7 @@ mod tests {
         let url = build_search_url("https://de1.api.radio-browser.info/json/stations/search", &q).unwrap();
         assert!(url.contains("name=groove") && url.contains("countrycode=US") && !url.contains("country=") && url.contains("tag=ambient"), "{url}");
         let json = br#"[
-            {"name":"Groove \u001b[31mFM","url_resolved":"https://g.example/live","country":"US","tags":"ambient, chill, electronic, extra"},
+            {"name":"Groove \u001b[31mFM","url_resolved":"https://g.example/live","country":"US","tags":"ambient, chill, electronic, extra","favicon":"https://g.example/logo.png"},
             {"name":"Creds","url_resolved":"https://a:b@g.example/live","country":"US","tags":"ambient"},
             {"name":"File","url":"file:///etc/passwd","country":"US","tags":"ambient"}
         ]"#;
@@ -1275,6 +1299,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name, "Groove [31mFM");
         assert_eq!(rows[0].genre, "ambient, chill, electronic");
+        assert_eq!(rows[0].logo, "https://g.example/logo.png");
     }
 
     #[test]
