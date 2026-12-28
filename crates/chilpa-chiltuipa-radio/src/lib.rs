@@ -15,7 +15,7 @@
 
 use chilpa_chiltuipa_open::{plain, MAX_LINK};
 use std::fmt;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use url::Url;
@@ -34,8 +34,8 @@ pub use last::{
 };
 pub use net::ResolveCancel;
 pub use now_playing::{
-    check_logo_url, fetch_logo, normalize_exact, parse_announced_song, SongTitle, LOGO_TIMEOUT,
-    MAX_LOGO_BYTES,
+    check_logo_url, classify_announcement, fetch_logo, normalize_exact, parse_announced_song,
+    Announcement, SongTitle, LOGO_TIMEOUT, MAX_LOGO_BYTES,
 };
 pub use relay::{is_relay_address, PlayRelay};
 
@@ -782,10 +782,55 @@ fn url_is_refused_service(url: &str) -> bool {
         .is_some_and(|bare| refused_service(&bare))
 }
 
+#[cfg(test)]
+thread_local! {
+    static DNS_LOOKUPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(crate) fn note_dns_lookup() {
+    DNS_LOOKUPS.with(|c| c.set(c.get() + 1));
+}
+
+#[cfg(test)]
+pub(crate) fn count_dns_lookups<T>(f: impl FnOnce() -> T) -> (T, usize) {
+    let before = DNS_LOOKUPS.with(|c| c.get());
+    let res = f();
+    let after = DNS_LOOKUPS.with(|c| c.get());
+    (res, after - before)
+}
+
+/// True when the host is literally a loopback, private, link-local,
+/// unspecified address or `.localhost`/`.local` name, with no DNS lookup.
+pub(crate) fn is_literal_private_host(url: &str) -> bool {
+    let Ok(parsed) = Url::parse(url) else { return true };
+    let Some(host) = parsed.host_str() else { return true };
+    let bare = bare_host(host);
+    if name_blocked(&bare) {
+        return true;
+    }
+    parse_ip(&bare).is_some_and(ip_blocked)
+}
+
+/// Text-only private/service guard for parsing saved lists, remembered
+/// stations, and directory rows without performing DNS lookups.
+pub(crate) fn candidate_allowed_text(endpoint: &str, candidate_url: &str) -> bool {
+    !url_is_refused_service(endpoint)
+        && !url_is_refused_service(candidate_url)
+        && (is_literal_private_host(endpoint) || !is_literal_private_host(candidate_url))
+}
+
 /// True when the host is loopback, private, link-local, unspecified, or a
 /// name that resolves to any of those. A name that does not resolve is not
 /// treated as private: the later connect fails on its own.
 pub fn is_local_or_private_host(url: &str) -> bool {
+    is_local_or_private_host_with(url, net::system_lookup)
+}
+
+pub(crate) fn is_local_or_private_host_with<F>(url: &str, lookup: F) -> bool
+where
+    F: FnOnce(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+{
     let Ok(parsed) = Url::parse(url) else { return true };
     let Some(host) = parsed.host_str() else { return true };
     let bare = bare_host(host);
@@ -796,7 +841,7 @@ pub fn is_local_or_private_host(url: &str) -> bool {
         return ip_blocked(ip);
     }
     let port = parsed.port_or_known_default().unwrap_or(80);
-    let Ok(addrs) = (bare.as_str(), port).to_socket_addrs() else { return false };
+    let Ok(addrs) = lookup(&bare, port) else { return false };
     addrs.into_iter().any(|addr| ip_blocked(addr.ip()))
 }
 
@@ -1132,7 +1177,7 @@ pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Resu
             .unwrap_or_default();
         let favicon = entry.get("favicon").and_then(serde_json::Value::as_str).unwrap_or_default();
         let Ok(station) = Station::with_logo(name, raw_url, country, &genre, endpoint, favicon) else { continue };
-        if !candidate_allowed(endpoint, &station.url) {
+        if !candidate_allowed_text(endpoint, &station.url) {
             continue;
         }
         let hls = hls::entry_is_hls(entry, &station.url);

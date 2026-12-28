@@ -70,6 +70,8 @@ pub(crate) struct RequestOptions<'a> {
 }
 
 pub(crate) fn system_lookup(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    #[cfg(test)]
+    crate::note_dns_lookup();
     Ok((host, port).to_socket_addrs()?.collect())
 }
 

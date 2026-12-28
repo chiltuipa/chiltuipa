@@ -8,8 +8,8 @@
 //! hop-by-hop redirect checks, private-host blocking and bounded reads.
 
 use crate::{
-    candidate_allowed, check_station_url, is_local_or_private_host, net, plain, RadioError,
-    Result, MAX_TEXT, PROBE_TIMEOUT,
+    candidate_allowed_text, check_station_url, is_local_or_private_host_with, net, plain,
+    RadioError, Result, MAX_TEXT, PROBE_TIMEOUT,
 };
 use std::time::Duration;
 
@@ -23,6 +23,21 @@ pub const LOGO_TIMEOUT: Duration = PROBE_TIMEOUT;
 pub struct SongTitle {
     pub artist: String,
     pub title: String,
+}
+
+/// Classification of an announced stream title from a live radio station.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Announcement {
+    /// A real `Artist - Title` song. `allow_online` is `false` when the parsed
+    /// artist equals the station name, so the station name or slogan is never
+    /// sent to an online artist service (a local library match can still hit).
+    Song { song: SongTitle, allow_online: bool },
+    /// Advertisement, news, jingle, or station ID: must force the drawn radio
+    /// and hide the station logo.
+    Filler,
+    /// Empty, URL, station name alone, or non-song programme text: makes no
+    /// song lookup and falls through to the station logo, then the drawn radio.
+    Other,
 }
 
 /// Normalizes text for strict equality checks: Unicode lowercase, keeping
@@ -132,7 +147,6 @@ const NON_SONG_LABELS: &[&str] = &[
     "news",
     "bbc news",
     "weather",
-    "traffic",
     "sports",
     "sport",
     "announcement",
@@ -145,7 +159,6 @@ const NON_SONG_LABELS: &[&str] = &[
     "unknown artist",
     "various",
     "various artists",
-    "live",
     "live radio",
     "on air",
     "radio",
@@ -172,9 +185,7 @@ const NON_SONG_TITLES: &[&str] = &[
     "id",
     "news",
     "weather",
-    "traffic",
     "sports",
-    "live",
     "live radio",
     "on air",
     "stream",
@@ -182,8 +193,25 @@ const NON_SONG_TITLES: &[&str] = &[
     "interlude",
 ];
 
+fn contains_phrase(haystack: &str, needle: &str) -> bool {
+    let mut start = 0;
+    while let Some(pos) = haystack[start..].find(needle) {
+        let idx = start + pos;
+        let end = idx + needle.len();
+        let before_ok = !needle.chars().next().is_some_and(char::is_alphanumeric)
+            || haystack[..idx].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+        let after_ok = !needle.chars().last().is_some_and(char::is_alphanumeric)
+            || haystack[end..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+        if before_ok && after_ok {
+            return true;
+        }
+        start = idx + needle.chars().next().map_or(1, char::len_utf8);
+    }
+    false
+}
+
 fn has_non_song_phrase(lower: &str) -> bool {
-    NON_SONG_PHRASES.iter().any(|p| lower.contains(p))
+    NON_SONG_PHRASES.iter().any(|p| contains_phrase(lower, p))
 }
 
 fn is_non_song_label(norm: &str) -> bool {
@@ -194,18 +222,23 @@ fn is_non_song_title(norm: &str) -> bool {
     norm.is_empty() || NON_SONG_TITLES.contains(&norm)
 }
 
-/// Splits an announced title on `" - "`, `" – "`, or `" — "`, trimming a
-/// trailing `" - <station_name>"` suffix when stations append their own name.
-fn split_artist_title(song: &str, station_norm: &str) -> Option<(String, String)> {
-    let mut text = song.trim().to_string();
-    for sep in [" - ", " \u{2013} ", " \u{2014} "] {
-        if let Some((head, tail)) = text.rsplit_once(sep) {
-            if !station_norm.is_empty() && normalize_exact(tail) == station_norm {
-                text = head.trim().to_string();
-                break;
+/// Trims a trailing `" - <station_name>"` suffix when stations append their own name.
+fn strip_station_suffix(song: &str, station_norm: &str) -> String {
+    let text = song.trim();
+    if !station_norm.is_empty() {
+        for sep in [" - ", " \u{2013} ", " \u{2014} "] {
+            if let Some((head, tail)) = text.rsplit_once(sep) {
+                if normalize_exact(tail) == station_norm {
+                    return head.trim().to_string();
+                }
             }
         }
     }
+    text.to_string()
+}
+
+/// Splits an announced title on `" - "`, `" – "`, or `" — "`.
+fn split_artist_title(text: &str) -> Option<(String, String)> {
     let (artist, title) = [" - ", " \u{2013} ", " \u{2014} "]
         .into_iter()
         .find_map(|sep| text.split_once(sep))?;
@@ -216,11 +249,11 @@ fn split_artist_title(song: &str, station_norm: &str) -> Option<(String, String)
     Some((artist.to_string(), title.to_string()))
 }
 
-/// Parses a station's announced stream title into `(artist, title)` when it
-/// looks like a real song. Returns `None` for empty strings, URLs, the station
-/// name itself, ads, news, jingles, promos, or announcements without a clear
-/// `Artist - Title` separator.
-pub fn parse_announced_song(station_name: &str, stream_title: &str, url: &str) -> Option<SongTitle> {
+/// Classifies a station's announced stream title into a song (noting whether
+/// online artist lookup is allowed), explicit filler (ads, news, jingles,
+/// station IDs), or other non-song text (programme names, URLs, station name)
+/// that falls through to the station logo.
+pub fn classify_announcement(station_name: &str, stream_title: &str, url: &str) -> Announcement {
     let station = plain(station_name.trim(), MAX_TEXT);
     let station_norm = normalize_exact(&station);
     let song = plain(stream_title.trim(), MAX_TEXT);
@@ -229,45 +262,60 @@ pub fn parse_announced_song(station_name: &str, stream_title: &str, url: &str) -
         || song.starts_with("http://")
         || song.starts_with("https://")
     {
-        return None;
+        return Announcement::Other;
     }
     let song_norm = normalize_exact(&song);
-    if song_norm.is_empty()
-        || (!station_norm.is_empty() && song_norm == station_norm)
-        || is_non_song_label(&song_norm)
-    {
-        return None;
+    if song_norm.is_empty() || (!station_norm.is_empty() && song_norm == station_norm) {
+        return Announcement::Other;
     }
-    let lower = song.to_lowercase();
-    if has_non_song_phrase(&lower) {
-        return None;
+    if is_non_song_label(&song_norm) || has_non_song_phrase(&song.to_lowercase()) {
+        return Announcement::Filler;
     }
-    let (artist, title) = split_artist_title(&song, &station_norm)?;
+    let stripped = strip_station_suffix(&song, &station_norm);
+    let stripped_norm = normalize_exact(&stripped);
+    if is_non_song_label(&stripped_norm) {
+        return Announcement::Filler;
+    }
+    let Some((artist, title)) = split_artist_title(&stripped) else {
+        return Announcement::Other;
+    };
     let artist_norm = normalize_exact(&artist);
     let title_norm = normalize_exact(&title);
+    if artist.contains("://") || title.contains("://") {
+        return Announcement::Other;
+    }
     if is_non_song_label(&artist_norm) || is_non_song_title(&title_norm) {
-        return None;
+        return Announcement::Filler;
     }
     if !station_norm.is_empty() && title_norm == station_norm {
-        return None;
+        return Announcement::Other;
     }
-    // Reject obvious URLs inside either field.
-    if artist.contains("://") || title.contains("://") {
-        return None;
-    }
-    Some(SongTitle { artist, title })
+    let allow_online = station_norm.is_empty() || artist_norm != station_norm;
+    Announcement::Song { song: SongTitle { artist, title }, allow_online }
 }
 
-/// Validates a station logo URL from a directory response against `endpoint`.
-/// Empty input returns `None`. Refuses credentials, control characters,
-/// Chilpa's own services, and private/loopback hosts for public endpoints.
+/// Parses a station's announced stream title into `(artist, title)` when it
+/// looks like a real song. Returns `None` for empty strings, URLs, the station
+/// name itself, ads, news, jingles, promos, or announcements without a clear
+/// `Artist - Title` separator.
+pub fn parse_announced_song(station_name: &str, stream_title: &str, url: &str) -> Option<SongTitle> {
+    match classify_announcement(station_name, stream_title, url) {
+        Announcement::Song { song, .. } => Some(song),
+        _ => None,
+    }
+}
+
+/// Validates a station logo URL from a directory response against `endpoint`
+/// using text-only checks (no DNS lookup). Empty input returns `None`. Refuses
+/// credentials, control characters, Chilpa's own services, and literal private
+/// or local hosts for public endpoints.
 pub fn check_logo_url(endpoint: &str, raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
     let checked = check_station_url(trimmed).ok()?;
-    candidate_allowed(endpoint, &checked).then_some(checked)
+    candidate_allowed_text(endpoint, &checked).then_some(checked)
 }
 
 /// Downloads a station logo image as raw bounded bytes (`<= MAX_LOGO_BYTES`),
@@ -277,11 +325,24 @@ pub fn check_logo_url(endpoint: &str, raw: &str) -> Option<String> {
 /// Does not send the station URL or announced song title. Caller must decode
 /// and verify the bytes are a safe image before caching or showing them.
 pub fn fetch_logo(origin_url: &str, logo_url: &str) -> Result<Vec<u8>> {
+    fetch_logo_with(origin_url, logo_url, net::system_lookup, net::open_once_pinned)
+}
+
+pub(crate) fn fetch_logo_with<F, O>(
+    origin_url: &str,
+    logo_url: &str,
+    mut lookup: F,
+    open: O,
+) -> Result<Vec<u8>>
+where
+    F: FnMut(&str, u16) -> std::io::Result<Vec<std::net::SocketAddr>>,
+    O: FnMut(&str, Vec<std::net::SocketAddr>, &net::RequestOptions<'_>) -> Result<net::OpenResponse>,
+{
     if chilpa_stream::network::current().offline {
         return Err(RadioError::Offline);
     }
     let checked = check_logo_url(origin_url, logo_url).ok_or(RadioError::Refused)?;
-    let mut public = !is_local_or_private_host(origin_url);
+    let mut public = !is_local_or_private_host_with(origin_url, &mut lookup);
     let opts = net::RequestOptions {
         accept: "image/png, image/jpeg, image/*;q=0.5",
         icy_metadata: false,
@@ -289,7 +350,7 @@ pub fn fetch_logo(origin_url: &str, logo_url: &str) -> Result<Vec<u8>> {
         stop: None,
         active_socket: None,
     };
-    let reply = net::follow_redirects(&checked, &mut public, &opts)?;
+    let reply = net::follow_redirects_with(&checked, &mut public, &opts, lookup, open)?;
     if !(200..300).contains(&reply.status) {
         return Err(crate::status_error(reply.status));
     }
@@ -397,6 +458,149 @@ mod tests {
         assert_eq!(
             check_logo_url("http://127.0.0.1:9000/live", "http://127.0.0.1:9001/logo.png").as_deref(),
             Some("http://127.0.0.1:9001/logo.png")
+        );
+    }
+
+    #[test]
+    fn parsers_and_remember_do_no_dns_lookup() {
+        let dir = std::env::temp_dir().join(format!("chilpa-radio-nodns-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let stations_json = serde_json::json!({
+            "version": 1,
+            "stations": [
+                {
+                    "name": "One",
+                    "url": "https://station-one.invalid/live",
+                    "country": "US",
+                    "genre": "jazz",
+                    "logo": "https://logo-one.invalid/logo.png"
+                },
+                {
+                    "name": "BadLogo",
+                    "url": "https://station-two.invalid/live",
+                    "logo": "http://127.0.0.1:8080/secret.png"
+                }
+            ]
+        })
+        .to_string();
+        let last_path = dir.join("last-radio.json");
+        let last_json = serde_json::json!({
+            "version": 1,
+            "on": "https://station-one.invalid/live",
+            "recent": [
+                {
+                    "name": "Recent",
+                    "url": "https://recent-station.invalid/live",
+                    "logo": "https://recent-logo.invalid/logo.png"
+                }
+            ]
+        })
+        .to_string();
+        std::fs::write(&last_path, last_json).unwrap();
+        let dir_json = serde_json::json!([
+            {
+                "name": "Dir Jazz",
+                "url_resolved": "https://dir-station.invalid/live.mp3",
+                "country": "US",
+                "tags": "jazz",
+                "codec": "MP3",
+                "favicon": "https://dir-logo.invalid/logo.png"
+            }
+        ])
+        .to_string();
+
+        let ((stations, loaded, dir_res), lookups) = crate::count_dns_lookups(|| {
+            let stations = crate::Stations::parse(&stations_json);
+            let loaded = crate::LastRadio::load_from(&last_path);
+            let mut last = crate::LastRadio::default();
+            let s = crate::Station::with_logo(
+                "Remembered",
+                "https://remember-station.invalid/live",
+                "",
+                "",
+                "https://remember-station.invalid/live",
+                "https://remember-logo.invalid/logo.png",
+            )
+            .unwrap();
+            last.remember_station(&s);
+            let dir_res = crate::parse_directory_results_with_skipped(
+                crate::DIRECTORY_URL,
+                dir_json.as_bytes(),
+            )
+            .unwrap();
+            (stations, loaded, dir_res)
+        });
+        assert_eq!(lookups, 0, "parsing, loading and remembering stations must do zero DNS lookups");
+        assert_eq!(stations.items.len(), 2);
+        assert_eq!(stations.items[0].logo, "https://logo-one.invalid/logo.png");
+        assert_eq!(stations.items[1].logo, "");
+        assert_eq!(loaded.recent[0].logo, "https://recent-logo.invalid/logo.png");
+        assert_eq!(dir_res.stations[0].logo, "https://dir-logo.invalid/logo.png");
+
+        // fetch_logo still refuses a logo host that resolves to a private IP for a public station.
+        let mut opened = false;
+        let err = fetch_logo_with(
+            "https://public-station.invalid/live",
+            "https://rebind-logo.invalid/logo.png",
+            |host, port| {
+                if host == "public-station.invalid" {
+                    Ok(vec![std::net::SocketAddr::from(([93, 184, 216, 34], port))])
+                } else {
+                    Ok(vec![std::net::SocketAddr::from(([127, 0, 0, 1], port))])
+                }
+            },
+            |_, _, _| {
+                opened = true;
+                unreachable!("private logo host must be refused before opening socket");
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err, RadioError::Refused);
+        assert!(!opened);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn classifies_station_artist_programme_and_filler_announcements() {
+        let url = "https://jazz.example/live";
+        assert_eq!(
+            classify_announcement("Jazz FM", "Jazz FM - Smooth sounds all night", url),
+            Announcement::Song {
+                song: SongTitle { artist: "Jazz FM".into(), title: "Smooth sounds all night".into() },
+                allow_online: false,
+            }
+        );
+        assert_eq!(
+            classify_announcement("Jazz FM", "Morning Show with Anna", url),
+            Announcement::Other
+        );
+        for filler in [
+            "Advertisement - Buy Now",
+            "News - Top of the Hour",
+            "Jingle - Jazz FM",
+            "Jazz FM - Commercial Break",
+            "Miles Davis - So What [ad]",
+        ] {
+            assert_eq!(classify_announcement("Jazz FM", filler, url), Announcement::Filler, "{filler}");
+        }
+    }
+
+    #[test]
+    fn bands_live_and_traffic_and_bad_break_are_songs() {
+        let url = "https://rock.example/live";
+        assert_eq!(
+            parse_announced_song("Rock FM", "Live - Lightning Crashes", url),
+            Some(SongTitle { artist: "Live".into(), title: "Lightning Crashes".into() })
+        );
+        assert_eq!(
+            parse_announced_song("Rock FM", "Traffic - Dear Mr. Fantasy", url),
+            Some(SongTitle { artist: "Traffic".into(), title: "Dear Mr. Fantasy".into() })
+        );
+        assert_eq!(
+            parse_announced_song("Rock FM", "Artist - Bad Break", url),
+            Some(SongTitle { artist: "Artist".into(), title: "Bad Break".into() })
         );
     }
 }
