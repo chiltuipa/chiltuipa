@@ -58,14 +58,20 @@ fn assert_os_texts(help: &str, man: &str, linux: bool) {
     if linux {
         assert!(help.contains("turns its screen reader mode on by itself"), "{help}");
         assert!(help.contains("the music goes on when the window closes"), "{help}");
+        assert!(help.contains("--status"), "{help}");
+        assert!(help.contains("quit_stops_music"), "{help}");
         assert!(man.contains("turns itself on when the desktop reports"), "{man}");
+        assert!(man.contains("chiltuipa player \\-\\-status"), "{man}");
+        assert!(man.contains("quit_stops_music = on"), "{man}");
     } else {
         assert!(help.contains("cannot tell whether a screen reader runs"), "{help}");
         assert!(help.contains("--screen-reader on"), "{help}");
         assert!(help.contains("not available on this system yet"), "{help}");
+        assert!(help.contains(":q while playing say so"), "{help}");
         assert!(man.contains("Automatic screen reader detection is not available"), "{man}");
         assert!(man.contains("\\-\\-screen\\-reader on"), "{man}");
         assert!(man.contains("not available on this system yet"), "{man}");
+        assert!(man.contains(":q\\fR while playing say so"), "{man}");
     }
 }
 

@@ -161,7 +161,7 @@ impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for ProfileLock {}
 
 /// What a second chiltuipa on one profile is told; it says nothing of Chilpa or a window.
 pub fn already_running() -> String {
-    chilpa_i18n::t("Chiltuipa is already running in another terminal. Close it there with :q.")
+    chilpa_i18n::t("Chiltuipa is already running in another terminal. Close it there with :qa.")
 }
 
 /// How long a start waits for a lock held by a player that is ending: the player saves, then waits for the settings
@@ -721,7 +721,7 @@ mod lock_tests {
             }
         }
         let refused = lock_at(&root).unwrap_err();
-        assert_eq!(refused, "Chiltuipa is already running in another terminal. Close it there with :q.");
+        assert_eq!(refused, "Chiltuipa is already running in another terminal. Close it there with :qa.");
         assert!(!refused.contains("Chilpa") && !refused.to_lowercase().contains("window"), "{refused}");
         assert!(lock_at(&root).is_err(), "a second holder got the lock");
         child.kill().unwrap();

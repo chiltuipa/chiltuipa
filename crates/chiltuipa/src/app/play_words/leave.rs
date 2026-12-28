@@ -149,8 +149,8 @@ impl App {
             return None;
         }
         Some(self.api.tf(
-            "The music plays on, about {} hour. chiltuipa opens the window again, chiltuipa player --stop ends it.",
-            "The music plays on, about {} hours. chiltuipa opens the window again, chiltuipa player --stop ends it.",
+            "chiltuipa is still running in the background, with about {} hour of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.",
+            "chiltuipa is still running in the background, with about {} hours of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.",
             hours as i64,
             &[&hours.to_string()],
         ))
