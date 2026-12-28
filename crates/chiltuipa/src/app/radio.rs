@@ -43,7 +43,7 @@ pub enum RadioMode {
 /// State of the `:radio` overlay page.
 pub struct RadioPage {
     /// The directory search that is on its way.
-    searching: Option<Receiver<Result<Vec<Station>, RadioError>>>,
+    searching: Option<Receiver<Result<radio::SearchResults, RadioError>>>,
     pub mode: RadioMode,
     pub cursor: usize,
     pub top: usize,
@@ -362,7 +362,7 @@ impl App {
             page.searching = Some(told);
         }
         let _ = std::thread::Builder::new().name("chiltuipa-radio-search".into()).spawn(move || {
-            let _ = tell.send(radio::search_directory(&query));
+            let _ = tell.send(radio::search_directory_with_skipped(&query));
         });
     }
 
@@ -374,13 +374,15 @@ impl App {
         *busy = false;
         match result {
             Ok(found) => {
-                *rows = found;
+                let skipped = found.skipped;
+                *rows = found.stations;
                 *cursor = 0;
                 *top = 0;
-                page.notice = if rows.is_empty() {
-                    chilpa_i18n::t("No stations matched that search.")
-                } else {
-                    chilpa_i18n::t_args("Found {} stations.", &[&rows.len().to_string()])
+                page.notice = match (rows.len(), skipped) {
+                    (0, 0) => chilpa_i18n::t("No stations matched that search."),
+                    (0, s) => chilpa_i18n::t_args("No stations matched that search ({} left out).", &[&s.to_string()]),
+                    (n, 0) => chilpa_i18n::t_args("Found {} stations.", &[&n.to_string()]),
+                    (n, s) => chilpa_i18n::t_args("Found {} stations ({} left out).", &[&n.to_string(), &s.to_string()]),
                 };
             }
             Err(err) => {
@@ -950,6 +952,7 @@ mod tests {
             previous_path: String::new(),
             wire_url: url.clone(),
             connect_started: None,
+            hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(crate::radio::HlsCursor::default())),
         });
         // Initial drop schedules retry 1 of 3.
         app.radio_tick(false);

@@ -20,8 +20,14 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use url::Url;
 
+mod hls;
+mod hls_stream;
 mod net;
 mod relay;
+mod ts;
+pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
+pub use hls_stream::HlsCursor;
+pub use net::ResolveCancel;
 pub use relay::{is_relay_address, PlayRelay};
 
 /// Crate-level result: every failure is a [`RadioError`].
@@ -82,6 +88,10 @@ pub enum RadioError {
     NotFound,
     NotStation,
     UnsupportedFormat,
+    /// HLS manifest uses encryption (`#EXT-X-KEY` other than `METHOD=NONE`).
+    HlsEncrypted,
+    /// HLS manifest or segments use fragmented MP4 (`#EXT-X-MAP` / `.m4s` / ISOBMFF).
+    HlsFmp4,
     Offline,
     EmptyQuery,
     SearchFailed,
@@ -114,6 +124,8 @@ impl fmt::Display for RadioError {
             RadioError::NotFound => chilpa_i18n::t("That station address was not found."),
             RadioError::NotStation => chilpa_i18n::t("That address is not a radio station."),
             RadioError::UnsupportedFormat => chilpa_i18n::t("This station uses a format chiltuipa cannot play."),
+            RadioError::HlsEncrypted => chilpa_i18n::t("This station uses encrypted HLS, which chiltuipa cannot play."),
+            RadioError::HlsFmp4 => chilpa_i18n::t("This station uses fragmented MP4 HLS, which chiltuipa cannot play."),
             RadioError::Offline => chilpa_i18n::t("Network access is disabled in settings."),
             RadioError::EmptyQuery => chilpa_i18n::t("Enter a station name, country or kind to search."),
             RadioError::SearchFailed => chilpa_i18n::t("The radio directory could not be reached."),
@@ -464,6 +476,8 @@ pub fn is_hls(body: &str) -> bool {
         line.starts_with("#EXT-X-TARGETDURATION")
             || line.starts_with("#EXT-X-STREAM-INF")
             || line.starts_with("#EXT-X-MEDIA-SEQUENCE")
+            || line.starts_with("#EXT-X-MAP:")
+            || line.starts_with("#EXT-X-KEY:")
     })
 }
 
@@ -585,7 +599,11 @@ pub fn classify_error(raw: &str) -> RadioError {
         RadioError::Timeout
     } else if lower.contains("no audio") || lower.contains("not audio") || lower.contains("text/html") || lower.contains("html") {
         RadioError::NotStation
-    } else if lower.contains("unsupported") || lower.contains("codec") || lower.contains("decode") || lower.contains("format") {
+    } else if lower.contains("encrypted hls") {
+        RadioError::HlsEncrypted
+    } else if lower.contains("fragmented mp4") {
+        RadioError::HlsFmp4
+    } else if lower.contains("415") || lower.contains("unsupported") || lower.contains("codec") || lower.contains("decode") || lower.contains("format") {
         RadioError::UnsupportedFormat
     } else {
         // DNS, refused, reset, EOF, socket and any other transport failure.
@@ -809,19 +827,22 @@ pub fn resolve_address(raw: &str, hint_name: &str) -> Result<Resolved> {
 /// [`resolve_address`] for a station that is joined again. `public` true: it was public before and may not be a
 /// private one now. It is set when the station turns out to be public, also when it then fails.
 pub fn resolve_address_again(raw: &str, hint_name: &str, public: &mut bool) -> Result<Resolved> {
-    resolve_with(raw, hint_name, public, |url, public| {
-        let opts = net::RequestOptions {
-            accept: "*/*",
-            icy_metadata: false,
-            body_read_timeout: Some(PROBE_TIMEOUT),
-            stop: None,
-            active_socket: None,
-        };
+    resolve_with(raw, hint_name, public, None, |url, public| {
+        let opts = net::RequestOptions { accept: "*/*", icy_metadata: false, body_read_timeout: Some(PROBE_TIMEOUT), stop: None, active_socket: None };
         net::follow_redirects(url, public, &opts)
     })
 }
 
-fn resolve_with<G>(raw: &str, hint_name: &str, public: &mut bool, mut get: G) -> Result<Resolved>
+/// [`resolve_address_again`] with a [`ResolveCancel`] handle so a stop aborts in-flight playlist and variant fetches.
+pub fn resolve_address_stoppable(raw: &str, hint_name: &str, public: &mut bool, cancel: &ResolveCancel) -> Result<Resolved> {
+    let (stop, socket) = (cancel.stop_flag(), cancel.active_socket());
+    resolve_with(raw, hint_name, public, Some(stop), |url, public| {
+        let opts = net::RequestOptions { accept: "*/*", icy_metadata: false, body_read_timeout: Some(Duration::from_millis(250)), stop: Some(stop), active_socket: Some(socket) };
+        net::follow_redirects(url, public, &opts)
+    })
+}
+
+fn resolve_with<G>(raw: &str, hint_name: &str, public: &mut bool, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, mut get: G) -> Result<Resolved>
 where
     G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
 {
@@ -836,10 +857,24 @@ where
     }
     let (kind, ct, icy_name) = inspect_response(&reply.headers)?;
     if is_playlist_url(&reply.final_url) || kind == ContentKind::Playlist {
-        let bytes = net::read_bounded_body(reply.body, MAX_PLAYLIST_BYTES, PROBE_TIMEOUT, RadioError::NotStation)?;
+        let bytes = net::read_bounded_body_stop(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT, stop, RadioError::NotStation)?;
         let body = String::from_utf8_lossy(&bytes);
+        if is_hls(&body) {
+            let (media_url, _, media_private) = hls_stream::fetch_media_playlist_with(
+                &reply.final_url,
+                &body,
+                reply.private,
+                public,
+                |u, p| hls_stream::fetch_playlist_via(u, p, stop, &mut get),
+            )?;
+            let name = if !hint.is_empty() { hint } else if !icy_name.is_empty() { icy_name } else { station_host(&media_url) };
+            return Ok(Resolved { url: media_url, name, content_type: "application/vnd.apple.mpegurl".into(), private: media_private });
+        }
+        if bytes.len() > MAX_PLAYLIST_BYTES {
+            return Err(RadioError::NotStation);
+        }
         let candidates = parse_playlist(&reply.final_url, &ct, &body)?;
-        return pick_first_working(reply.private, &candidates, &hint, get);
+        return pick_first_working(reply.private && !*public, &candidates, &hint, stop, get);
     }
     // Live audio or unknown stream: inspect headers only and drop the unread body immediately.
     drop(reply.body);
@@ -854,12 +889,15 @@ where
 }
 
 /// `inside`: the list itself came from the listener's own network, so its entries may be there too.
-fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, mut get: G) -> Result<Resolved>
+fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, mut get: G) -> Result<Resolved>
 where
     G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
 {
     let mut last_err = RadioError::NotStation;
     for candidate in candidates {
+        if stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire)) {
+            return Err(RadioError::Timeout);
+        }
         if check_station_url(&candidate.url).is_err() {
             last_err = RadioError::Refused;
             continue;
@@ -876,6 +914,24 @@ where
             continue;
         }
         match inspect_response(&reply.headers) {
+            Ok((kind, _, icy_name)) if kind == ContentKind::Playlist || (kind == ContentKind::Unknown && is_playlist_url(&reply.final_url)) => {
+                let bytes = match net::read_bounded_body_stop(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT, stop, RadioError::NotStation) {
+                    Ok(bytes) => bytes,
+                    Err(err) => { last_err = err; continue; }
+                };
+                let body = String::from_utf8_lossy(&bytes);
+                if is_hls(&body) {
+                    let mut cand_public = !inside;
+                    match hls_stream::fetch_media_playlist_with(&reply.final_url, &body, reply.private, &mut cand_public, |u, p| hls_stream::fetch_playlist_via(u, p, stop, &mut get)) {
+                        Ok((media_url, _, media_private)) => {
+                            let name = if !hint.is_empty() { hint.to_string() } else if !icy_name.is_empty() { icy_name } else if !candidate.title.is_empty() { candidate.title.clone() } else { station_host(&media_url) };
+                            return Ok(Resolved { url: media_url, name, content_type: "application/vnd.apple.mpegurl".into(), private: media_private });
+                        }
+                        Err(err) => { last_err = err; continue; }
+                    }
+                }
+                last_err = RadioError::NotStation;
+            }
             Ok((ContentKind::Audio | ContentKind::Unknown, ct, icy_name)) => {
                 drop(reply.body);
                 let name = if !hint.is_empty() {
@@ -1006,6 +1062,14 @@ pub fn build_search_url(endpoint: &str, query: &DirectoryQuery) -> Result<String
     Ok(url.into())
 }
 
+/// Directory search results together with how many stations were left out
+/// because they use FLV or have no playable audio codec.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchResults {
+    pub stations: Vec<Station>,
+    pub skipped: usize,
+}
+
 /// Parses a Radio Browser JSON response into validated `Station` entries,
 /// dropping loopback/private/link-local hosts as for the public directory.
 pub fn parse_directory_results(body: &[u8]) -> Result<Vec<Station>> {
@@ -1013,15 +1077,19 @@ pub fn parse_directory_results(body: &[u8]) -> Result<Vec<Station>> {
 }
 
 /// Parses a Radio Browser JSON response from `endpoint`, dropping loopback/private/link-local
-/// stations when `endpoint` is public.
+/// stations when `endpoint` is public, plus FLV and unplayable codecs.
 pub fn parse_directory_results_for(endpoint: &str, body: &[u8]) -> Result<Vec<Station>> {
+    Ok(parse_directory_results_with_skipped(endpoint, body)?.stations)
+}
+
+/// Parses a Radio Browser JSON response from `endpoint`, returning playable stations
+/// and the count left out for FLV or missing/unplayable audio codec.
+pub fn parse_directory_results_with_skipped(endpoint: &str, body: &[u8]) -> Result<SearchResults> {
     let value: serde_json::Value = serde_json::from_slice(body).map_err(|_| RadioError::SearchFailed)?;
     let list = value.as_array().ok_or(RadioError::SearchFailed)?;
-    let mut out = Vec::new();
-    for entry in list {
-        if out.len() >= MAX_SEARCH_RESULTS {
-            break;
-        }
+    let mut stations = Vec::new();
+    let mut skipped = 0usize;
+    for entry in list.iter().take(MAX_SEARCH_RESULTS * 4) {
         let raw_url = entry
             .get("url_resolved")
             .and_then(serde_json::Value::as_str)
@@ -1035,22 +1103,40 @@ pub fn parse_directory_results_for(endpoint: &str, body: &[u8]) -> Result<Vec<St
             .and_then(serde_json::Value::as_str)
             .map(|tags| tags.split(',').take(3).map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "))
             .unwrap_or_default();
-        if let Ok(station) = Station::new(name, raw_url, country, &genre) {
-            if candidate_allowed(endpoint, &station.url) {
-                out.push(station);
-            }
+        let Ok(station) = Station::new(name, raw_url, country, &genre) else { continue };
+        if !candidate_allowed(endpoint, &station.url) {
+            continue;
+        }
+        let hls = hls::entry_is_hls(entry, &station.url);
+        let codec = entry.get("codec").and_then(serde_json::Value::as_str);
+        if !hls::directory_codec_playable(codec, hls, &station.url) {
+            skipped += 1;
+            continue;
+        }
+        if stations.len() < MAX_SEARCH_RESULTS {
+            stations.push(station);
         }
     }
-    Ok(out)
+    Ok(SearchResults { stations, skipped })
 }
 
 /// Searches the open radio directory once, only when the listener asks.
 pub fn search_directory(query: &DirectoryQuery) -> Result<Vec<Station>> {
-    search_directory_at(&directory_endpoint(), query)
+    Ok(search_directory_with_skipped(query)?.stations)
+}
+
+/// Searches the open radio directory once, returning playable stations and how many were left out.
+pub fn search_directory_with_skipped(query: &DirectoryQuery) -> Result<SearchResults> {
+    search_directory_at_with_skipped(&directory_endpoint(), query)
 }
 
 /// Searches `endpoint` once with `query`.
 pub fn search_directory_at(endpoint: &str, query: &DirectoryQuery) -> Result<Vec<Station>> {
+    Ok(search_directory_at_with_skipped(endpoint, query)?.stations)
+}
+
+/// Searches `endpoint` once with `query`, returning playable stations and how many were left out.
+pub fn search_directory_at_with_skipped(endpoint: &str, query: &DirectoryQuery) -> Result<SearchResults> {
     if chilpa_stream::network::current().offline {
         return Err(RadioError::Offline);
     }
@@ -1068,7 +1154,7 @@ pub fn search_directory_at(endpoint: &str, query: &DirectoryQuery) -> Result<Vec
     }
     let bytes = net::read_bounded_body(reply.body, MAX_SEARCH_BYTES, PROBE_TIMEOUT, RadioError::SearchFailed)
         .map_err(|_| RadioError::SearchFailed)?;
-    parse_directory_results_for(endpoint, &bytes)
+    parse_directory_results_with_skipped(endpoint, &bytes)
 }
 
 #[cfg(test)]
@@ -1399,7 +1485,7 @@ mod tests {
     fn a_list_that_came_from_outside_names_no_private_stream_whatever_its_name_resolved_to_before() {
         let (list, stream) = ("http://rebind.example/list.m3u", "http://192.168.1.1/admin");
         // `inside`: what the addresses the list was fetched from were.
-        let resolve = |inside: bool, asked: &mut Vec<String>| resolve_with(list, "", &mut false, |url, public| {
+        let resolve = |inside: bool, asked: &mut Vec<String>| resolve_with(list, "", &mut false, None, |url, public| {
             asked.push(url.to_string());
             if url == list {
                 *public |= !inside;
@@ -1462,6 +1548,8 @@ mod tests {
             while Instant::now() < until {
                 match list_listener.accept() {
                     Ok((mut s, _)) => {
+                        // On macOS an accepted connection takes over the listener's non-blocking mode.
+                        let _ = s.set_nonblocking(false);
                         hits_srv.fetch_add(1, Ordering::SeqCst);
                         let mut buf = [0u8; 1024];
                         let _ = s.read(&mut buf);

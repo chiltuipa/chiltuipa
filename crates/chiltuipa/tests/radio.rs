@@ -103,8 +103,20 @@ fn non_station_hls_and_http_errors_say_why_in_one_sentence() {
 
     let hls = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nchunk0.ts\n";
     let (hls_base, t2) = spawn_http(http_reply("200 OK", "application/vnd.apple.mpegurl", "", hls));
-    assert_eq!(radio::resolve_address(&format!("{hls_base}/live.m3u8"), ""), Err(RadioError::UnsupportedFormat));
+    let resolved = radio::resolve_address(&format!("{hls_base}/live.m3u8"), "").unwrap();
+    assert_eq!(resolved.url, format!("{hls_base}/live.m3u8"));
+    assert_eq!(resolved.content_type, "application/vnd.apple.mpegurl");
     t2.join().unwrap();
+
+    let enc = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"\n#EXTINF:6,\nchunk0.ts\n";
+    let (enc_base, t_enc) = spawn_http(http_reply("200 OK", "application/vnd.apple.mpegurl", "", enc));
+    assert_eq!(radio::resolve_address(&format!("{enc_base}/enc.m3u8"), ""), Err(RadioError::HlsEncrypted));
+    t_enc.join().unwrap();
+
+    let fmp4 = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\nchunk0.m4s\n";
+    let (fmp4_base, t_fmp4) = spawn_http(http_reply("200 OK", "application/vnd.apple.mpegurl", "", fmp4));
+    assert_eq!(radio::resolve_address(&format!("{fmp4_base}/fmp4.m3u8"), ""), Err(RadioError::HlsFmp4));
+    t_fmp4.join().unwrap();
 
     let (deny_base, t3) = spawn_http(http_reply("403 Forbidden", "text/plain", "", b"nope"));
     assert_eq!(radio::resolve_address(&format!("{deny_base}/list.m3u"), ""), Err(RadioError::Refused));
@@ -1098,4 +1110,93 @@ fn the_line_of_a_station_goes_with_the_station() {
     until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
     engine.queue(QueueCmd::Clear).unwrap();
     assert_eq!(engine.observe().sound.station_said.as_ref(), "");
+}
+
+#[test]
+fn directory_search_reports_left_out_stations_and_announces_for_reader() {
+    let _turn = turn();
+    let body = br#"[
+        {"name":"Good MP3","url_resolved":"https://mp3.example/live","hls":0,"codec":"MP3","country":"US","tags":"jazz"},
+        {"name":"Good HLS","url_resolved":"https://hls.example/live.m3u8","hls":1,"codec":"AAC+","country":"KR","tags":"news"},
+        {"name":"Flash Stream","url_resolved":"https://flv.example/live","hls":0,"codec":"FLV","country":"US","tags":"pop"},
+        {"name":"Windows Audio","url_resolved":"https://wma.example/live","hls":0,"codec":"WMA","country":"US","tags":"rock"},
+        {"name":"No Codec","url_resolved":"https://none.example/live","hls":0,"codec":"","country":"US","tags":"talk"}
+    ]"#;
+    let (base, handle) = spawn_http(http_reply("200 OK", "application/json", "", body));
+    let endpoint = format!("{base}/json/stations/search");
+    std::env::set_var(radio::DIRECTORY_ENV, &endpoint);
+    let mut app = app(false, false);
+    app.reader.on = true;
+    typed(&mut app, ":radio search jazz");
+    key(&mut app, KeyCode::Enter);
+    wait(&mut app, "search results arrived", |app| {
+        app.radio_page.as_ref().is_some_and(|p| p.notice.contains("Found 2 stations"))
+    });
+    std::env::remove_var(radio::DIRECTORY_ENV);
+    handle.join().unwrap();
+
+    let notice = app.radio_page.as_ref().unwrap().notice.clone();
+    assert_eq!(notice, "Found 2 stations (3 left out).");
+    let screen = settle(&mut app, 100, 24);
+    assert!(screen.contains("Found 2 stations (3 left out)."), "{screen}");
+    let reader_line: String = screen.lines().skip(usize::from(app.reader.place.y)).map(str::trim).collect();
+    assert!(reader_line.contains("3 left out"), "screen reader did not announce skipped count: {reader_line}");
+    assert!(screen.contains("Good HLS"), "{screen}");
+    assert!(!screen.contains("Flash Stream"), "{screen}");
+}
+
+#[test]
+fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let asked_bg = asked.clone();
+    let stop_srv = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_bg = stop_srv.clone();
+    let srv = thread::spawn(move || {
+        while !stop_bg.load(std::sync::atomic::Ordering::Acquire) {
+            let Ok((mut s, _)) = listener.accept() else {
+                thread::sleep(std::time::Duration::from_millis(10));
+                continue;
+            };
+            let mut req = [0u8; 1024];
+            let n = s.read(&mut req).unwrap_or(0);
+            let path = String::from_utf8_lossy(&req[..n])
+                .lines()
+                .next()
+                .and_then(|l| l.split_whitespace().nth(1))
+                .unwrap_or("/")
+                .to_string();
+            let reply = match path.as_str() {
+                "/live.m3u8" => {
+                    asked_bg.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    http_reply(
+                        "200 OK",
+                        "application/vnd.apple.mpegurl",
+                        "",
+                        b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nchunk0\n",
+                    )
+                }
+                "/chunk0" => http_reply("200 OK", "video/mp2t", "", b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isom"),
+                _ => http_reply("404 Not Found", "text/plain", "", b""),
+            };
+            let _ = s.write_all(&reply);
+        }
+    });
+
+    let url = format!("http://127.0.0.1:{port}/live.m3u8");
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Box FM".into() }).unwrap();
+    until(&mut engine, "fMP4 error reported", |seen| {
+        seen.sound.station_said.contains("fragmented MP4 HLS")
+    });
+    let before = count(&asked);
+    go_on(2.6, || engine.tick());
+    stop_srv.store(true, std::sync::atomic::Ordering::Release);
+    srv.join().unwrap();
+    assert_eq!(count(&asked), before, "non-retryable fMP4 error must not trigger reconnect retries");
 }

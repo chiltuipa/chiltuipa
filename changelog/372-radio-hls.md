@@ -1,0 +1,2 @@
+type: Added
+Radio: play HLS stations (`.m3u8` master and media playlists) carrying ADTS AAC or MP3 audio in MPEG-TS or packed segments, dropping video and refusing encrypted or fragmented MP4 streams with a clear message. Every variant, segment and redirect goes through the same private-host and hop checks as other radio streams. Directory search now reads `hls` and `codec`, leaves out FLV and unplayable stations, and reports how many were left out (including for screen readers).
