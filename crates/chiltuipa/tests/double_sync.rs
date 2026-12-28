@@ -405,20 +405,16 @@ impl Drop for Window {
     }
 }
 
-#[test]
-fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
-    let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let home = Home::new();
-    let (base, state) = start_server();
-
-    // Add the pretend Subsonic server to the profile once and let the setup sync complete.
+/// Adds the pretend Subsonic server once, waits for its catalogue and playlists
+/// to sync, and clears `synced_at` so the background player starts a fresh sync.
+fn seed_server_due_for_sync(home: &Home, base: &str) {
     {
         home.apply_env();
         let mut api = chiltuipa::services::new_facade();
         api.start_servers();
         api.use_output("file:capture", false);
         api.setup_server("subsonic");
-        api.setup_address(&base);
+        api.setup_address(base);
         until("address accepted", Duration::from_secs(15), || {
             api.poll();
             api.server_setup().step == "signin"
@@ -432,19 +428,37 @@ fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
             let libs: Vec<String> = api.server_setup().choices.iter().map(|c| c.0.clone()).collect();
             assert!(api.setup_finish(&libs), "{}", api.server_setup().error);
         }
+        // Wait for both the catalogue sync and the trailing playlist sync so the
+        // syncer thread is not still writing to `library.db` when `api` drops.
         until("setup server synced", Duration::from_secs(30), || {
             api.poll();
             api.servers().first().is_some_and(|s| !s.syncing && s.tracks >= 2)
+                && api.playlists().iter().any(|p| p.name == "Server Mix")
         });
         drop(api);
         chilpa_api::settle_preferences(Duration::from_secs(5));
     }
 
-    // Make the server due for sync again (as on a fresh start after STALE or an unfinished first sync),
-    // and park the player's sync mid-flight on al2 so `synced_at` stays NULL when the window opens.
+    // Wait on any background worker (`chilpa-reach`) finishing its last transaction.
     let db = home.0.join("data/chilpa/library.db");
-    let sql = Command::new("sqlite3").arg(&db).arg("UPDATE servers SET synced_at = NULL;").output().expect("sqlite3 is needed");
+    let sql = Command::new("sqlite3")
+        .arg(&db)
+        .arg("PRAGMA busy_timeout = 10000; UPDATE servers SET synced_at = NULL;")
+        .output()
+        .expect("sqlite3 is needed");
     assert!(sql.status.success(), "sqlite3: {}", String::from_utf8_lossy(&sql.stderr));
+}
+
+#[test]
+fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
+    let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let home = Home::new();
+    let (base, state) = start_server();
+
+    // Add the pretend Subsonic server to the profile once and make it due for sync again
+    // (as on a fresh start after STALE or an unfinished first sync), then park the
+    // player's sync mid-flight on al2 so `synced_at` stays NULL when the window opens.
+    seed_server_due_for_sync(&home, &base);
 
     state.reset_counts();
     state.set_hold(true);
@@ -583,39 +597,9 @@ fn servers_page_in_attached_window_shows_held_sync_and_refused_signin() {
     let home = Home::new();
     let (base, state) = start_server();
 
-    // Add server first and complete its initial sync.
-    {
-        home.apply_env();
-        let mut api = chiltuipa::services::new_facade();
-        api.start_servers();
-        api.use_output("file:capture", false);
-        api.setup_server("subsonic");
-        api.setup_address(&base);
-        until("address accepted", Duration::from_secs(15), || {
-            api.poll();
-            api.server_setup().step == "signin"
-        });
-        api.setup_sign_in("user", "pass", false);
-        until("sign-in accepted", Duration::from_secs(15), || {
-            api.poll();
-            matches!(api.server_setup().step.as_str(), "libraries" | "done")
-        });
-        if api.server_setup().step == "libraries" {
-            let libs: Vec<String> = api.server_setup().choices.iter().map(|c| c.0.clone()).collect();
-            assert!(api.setup_finish(&libs), "{}", api.server_setup().error);
-        }
-        until("setup server synced", Duration::from_secs(30), || {
-            api.poll();
-            api.servers().first().is_some_and(|s| !s.syncing && s.tracks >= 2)
-        });
-        drop(api);
-        chilpa_api::settle_preferences(Duration::from_secs(5));
-    }
-
-    // Hold sync on al2 so the player's sync stays in flight while the window views :servers.
-    let db = home.0.join("data/chilpa/library.db");
-    let sql = Command::new("sqlite3").arg(&db).arg("UPDATE servers SET synced_at = NULL;").output().expect("sqlite3 is needed");
-    assert!(sql.status.success(), "sqlite3: {}", String::from_utf8_lossy(&sql.stderr));
+    // Add server first, complete its initial sync, and hold sync on al2 so the player's
+    // sync stays in flight while the window views :servers.
+    seed_server_due_for_sync(&home, &base);
     state.set_hold(true);
 
     let env = home.env();
