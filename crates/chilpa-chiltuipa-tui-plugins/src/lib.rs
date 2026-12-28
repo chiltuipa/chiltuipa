@@ -8,14 +8,13 @@
 //! truncated, so SSH users can copy them.
 
 use chilpa_chiltuipa_plugins::form::FormLine;
-use chilpa_chiltuipa_plugins::{Input, Line, Model};
+use chilpa_chiltuipa_plugins::{DetailLine, Input, Line, Model, Tab};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line as Text, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
-use unicode_width::UnicodeWidthChar;
 
 /// The three looks the page uses.
 pub struct Looks {
@@ -50,7 +49,7 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
             KeyCode::Home => Input::Home,
             KeyCode::End => Input::End,
             KeyCode::Tab if press => Input::Tab,
-            KeyCode::Enter if press => Input::Toggle,
+            KeyCode::Enter if press => Input::Enter,
             KeyCode::Esc if press => Input::Esc,
             KeyCode::Backspace => Input::Backspace,
             KeyCode::Char(c) => Input::Char(c),
@@ -67,7 +66,8 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
         KeyCode::Home => Input::Home,
         KeyCode::End => Input::End,
         KeyCode::Tab if press => Input::Tab,
-        KeyCode::Enter | KeyCode::Char('e') if press => Input::Toggle,
+        KeyCode::Enter if press => Input::Enter,
+        KeyCode::Char('e') if press => Input::Toggle,
         KeyCode::Char('u') | KeyCode::Delete if press => Input::Remove,
         KeyCode::Char('i') if press => Input::Install,
         KeyCode::Char('U') if press => Input::Update,
@@ -86,7 +86,7 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
     })
 }
 
-/// Draws the page in `area`: how many plugins, each with on or off, what the one under the cursor asks, and what was said last. Gives back where the list is, for the mouse.
+/// Draws the page in `area`. Gives back where the interactive list is, for the mouse.
 pub fn draw(
     frame: &mut Frame,
     area: Rect,
@@ -94,16 +94,37 @@ pub fn draw(
     looks: &Looks,
     fit: fn(&str, usize) -> String,
 ) -> Rect {
+    draw_panes(frame, area, model, looks, fit).0
+}
+
+/// Draws the page in `area` and returns `(left_list, right_pane)` areas for mouse hit testing.
+pub fn draw_panes(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
     let width = usize::from(area.width);
+    model.set_width(width);
     let notice = fit(&model.notice, width.saturating_sub(1))
         .trim_end()
         .to_string();
-    let [head, list, said] = Layout::vertical([
+    let reader = model.reader();
+    let narrow = model.narrow();
+    let left_width = (width / 3).clamp(28, 44);
+    let gap = 1usize;
+    let right_width = width.saturating_sub(left_width + gap);
+    let wide = !reader && !narrow && !model.settings_need_full_width(right_width);
+    let show_tabs = if wide { true } else { model.in_list_view() && !model.asking() };
+    let [head, tabs_area, main, said] = Layout::vertical([
         Constraint::Length(1),
+        Constraint::Length(u16::from(show_tabs)),
         Constraint::Min(1),
         Constraint::Length(u16::from(!notice.is_empty())),
     ])
     .areas(area);
+
     let summary = fit(&model.summary(), width.saturating_sub(1))
         .trim_end()
         .to_string();
@@ -117,51 +138,341 @@ pub fn draw(
         ]),
         head,
     );
-    if let Some(question) = model.question(width.saturating_sub(4), usize::from(list.height)) {
-        let mut rows: Vec<Text> = question
-            .head
-            .iter()
-            .map(|l| {
-                Text::styled(
-                    format!(" {}", fit(l, width.saturating_sub(2))),
-                    looks.accent,
-                )
-            })
-            .collect();
-        rows.extend(
-            question.body.iter().map(|l| {
-                Text::styled(format!("   {}", fit(l, width.saturating_sub(3))), looks.dim)
-            }),
+    if show_tabs {
+        frame.render_widget(
+            Text::styled(
+                format!("   {}", fit(&model.tab_bar_line(), width.saturating_sub(4))),
+                looks.accent,
+            ),
+            tabs_area,
         );
-        rows.push(Text::styled(
-            format!(" {}", fit(&question.foot, width.saturating_sub(2))),
-            looks.accent,
-        ));
-        frame.render_widget(Paragraph::new(rows), list);
-        frame.set_cursor_position((list.x + 1, list.y));
-        frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
-        return list;
     }
-    model.set_width(width);
-    let (lines, at) = model.lines(usize::from(list.height));
+
+    let result = if wide {
+        draw_wide(frame, main, left_width, model, looks, fit)
+    } else if reader {
+        draw_reader(frame, main, model, looks, fit)
+    } else {
+        draw_narrow(frame, main, model, looks, fit)
+    };
+
+    frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
+    result
+}
+
+fn draw_wide(
+    frame: &mut Frame,
+    main: Rect,
+    left_width: usize,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
+    let [left_pane, _gap, right_pane] = Layout::horizontal([
+        Constraint::Length(left_width as u16),
+        Constraint::Length(1),
+        Constraint::Min(1),
+    ])
+    .areas(main);
+    let left_focus = model.in_list_view() && !model.asking();
+    let left_list = draw_left_pane(frame, left_pane, model, looks, fit, left_focus);
+    let rw = usize::from(right_pane.width);
+    if let Some(question) = model.question(rw.saturating_sub(4), usize::from(right_pane.height)) {
+        draw_question(frame, right_pane, &question, looks, fit);
+        return (Rect::default(), right_pane);
+    }
+    if !model.in_list_view() {
+        model.set_pane_width(rw);
+        draw_lines_pane(frame, right_pane, model, looks, fit, true);
+        return (right_pane, right_pane);
+    }
+    let (lines, more_below) = model.detail_lines(rw, usize::from(right_pane.height));
+    draw_detail(frame, right_pane, &lines, more_below, false, looks, fit);
+    (left_list, right_pane)
+}
+
+fn draw_narrow(
+    frame: &mut Frame,
+    main: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
+    let w = usize::from(main.width);
+    if let Some(question) = model.question(w.saturating_sub(4), usize::from(main.height)) {
+        draw_question(frame, main, &question, looks, fit);
+        return (Rect::default(), main);
+    }
+    if !model.in_list_view() {
+        model.set_pane_width(w);
+        draw_lines_pane(frame, main, model, looks, fit, true);
+        return (main, main);
+    }
+    if model.in_narrow_right() {
+        let (lines, more_below) = model.detail_lines(w.saturating_sub(2), usize::from(main.height));
+        let inner = Rect {
+            x: main.x + u16::from(main.width > 2),
+            width: main.width.saturating_sub(1),
+            ..main
+        };
+        draw_detail(frame, inner, &lines, more_below, true, looks, fit);
+        frame.set_cursor_position((inner.x, inner.y));
+        return (Rect::default(), main);
+    }
+    let list_area = draw_left_pane(frame, main, model, looks, fit, true);
+    (list_area, Rect::default())
+}
+
+fn draw_reader(
+    frame: &mut Frame,
+    main: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) -> (Rect, Rect) {
+    let w = usize::from(main.width);
+    if let Some(question) = model.question(w.saturating_sub(4), usize::from(main.height)) {
+        draw_question(frame, main, &question, looks, fit);
+        return (Rect::default(), main);
+    }
+    if !model.in_list_view() {
+        model.set_pane_width(w);
+        draw_lines_pane(frame, main, model, looks, fit, true);
+        return (main, Rect::default());
+    }
+    let show_search =
+        model.tab() == Tab::Catalog && (model.searching() || !model.query().is_empty());
+    let [search_area, rest] = Layout::vertical([
+        Constraint::Length(u16::from(show_search)),
+        Constraint::Min(1),
+    ])
+    .areas(main);
+    if show_search {
+        draw_search_line(frame, search_area, model, looks, fit, model.searching());
+    }
+    let list_count = model.left_count();
+    let rest_h = usize::from(rest.height);
+    let detail_want = model.detail_count(w.saturating_sub(2));
+    let list_h = if rest_h <= 2 {
+        rest_h
+    } else if list_count + 1 + detail_want <= rest_h {
+        list_count
+    } else {
+        let detail_share = detail_want.min(rest_h.div_ceil(2));
+        list_count.min(rest_h.saturating_sub(detail_share + 1)).max(1)
+    };
+    let [list_area, gap_area, detail_area] = Layout::vertical([
+        Constraint::Length(list_h as u16),
+        Constraint::Length(u16::from(rest_h > list_h + 1)),
+        Constraint::Min(0),
+    ])
+    .areas(rest);
+    let _ = gap_area;
+    let (lines, at) = model.left_lines(usize::from(list_area.height));
+    render_lines(
+        frame,
+        list_area,
+        &lines,
+        RenderOpts { at, set_cursor: !model.searching(), reader: true },
+        looks,
+        fit,
+    );
+    if detail_area.height > 0 {
+        let (dlines, more_below) =
+            model.detail_lines(w.saturating_sub(2), usize::from(detail_area.height));
+        let inner = Rect {
+            x: detail_area.x + u16::from(detail_area.width > 2),
+            width: detail_area.width.saturating_sub(2),
+            ..detail_area
+        };
+        draw_detail(frame, inner, &dlines, more_below, false, looks, fit);
+    }
+    (list_area, Rect::default())
+}
+
+fn draw_left_pane(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    set_cursor: bool,
+) -> Rect {
+    let show_search =
+        model.tab() == Tab::Catalog && (model.searching() || !model.query().is_empty());
+    let [search_area, list_area] = Layout::vertical([
+        Constraint::Length(u16::from(show_search)),
+        Constraint::Min(1),
+    ])
+    .areas(area);
+    if show_search {
+        draw_search_line(
+            frame,
+            search_area,
+            model,
+            looks,
+            fit,
+            set_cursor && model.searching(),
+        );
+    }
+    model.set_pane_width(usize::from(list_area.width));
+    let (lines, at) = model.left_lines(usize::from(list_area.height));
+    render_lines(
+        frame,
+        list_area,
+        &lines,
+        RenderOpts { at, set_cursor: set_cursor && !model.searching(), reader: false },
+        looks,
+        fit,
+    );
+    list_area
+}
+
+fn draw_search_line(
+    frame: &mut Frame,
+    area: Rect,
+    model: &Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    focus_cursor: bool,
+) {
+    let w = usize::from(area.width);
+    let prefix = " /";
+    let room = w.saturating_sub(prefix.len() + 1);
+    let shown = tail_fit(&clean(&fit(model.query(), model.query().len())), room);
+    let style = if model.searching() {
+        looks.accent
+    } else {
+        looks.dim
+    };
+    frame.render_widget(Text::styled(format!("{prefix}{shown}"), style), area);
+    if focus_cursor && area.height > 0 {
+        let cx = (prefix.len() + cols(&shown)).min(w.saturating_sub(1)) as u16;
+        frame.set_cursor_position((area.x + cx, area.y));
+    }
+}
+
+fn draw_question(
+    frame: &mut Frame,
+    area: Rect,
+    question: &chilpa_chiltuipa_plugins::Question,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) {
+    let w = usize::from(area.width);
+    let mut rows: Vec<Text> = question
+        .head
+        .iter()
+        .map(|l| Text::styled(format!(" {}", fit(l, w.saturating_sub(2))), looks.accent))
+        .collect();
+    rows.extend(
+        question
+            .body
+            .iter()
+            .map(|l| Text::styled(format!("   {}", fit(l, w.saturating_sub(3))), looks.dim)),
+    );
+    rows.push(Text::styled(
+        format!(" {}", fit(&question.foot, w.saturating_sub(2))),
+        looks.accent,
+    ));
+    frame.render_widget(Paragraph::new(rows), area);
+    if area.height > 0 && area.width > 1 {
+        frame.set_cursor_position((area.x + 1, area.y));
+    }
+}
+
+fn draw_lines_pane(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    set_cursor: bool,
+) {
+    let reader = model.reader();
+    let (lines, at) = model.lines(usize::from(area.height));
+    render_lines(frame, area, &lines, RenderOpts { at, set_cursor, reader }, looks, fit);
+}
+
+/// Cursor and formatting options for [`render_lines`].
+struct RenderOpts {
+    at: Option<usize>,
+    set_cursor: bool,
+    reader: bool,
+}
+
+fn render_lines(
+    frame: &mut Frame,
+    area: Rect,
+    lines: &[Line],
+    opts: RenderOpts,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) {
+    let width = usize::from(area.width);
     let mut rows: Vec<Text> = Vec::with_capacity(lines.len());
     let mut cursor_pos: Option<(u16, u16)> = None;
     for (idx, line) in lines.iter().enumerate() {
         let row_y = rows.len();
-        let is_at = at == Some(idx);
-        let cursor_x = push_line(&mut rows, line, width, looks, fit);
-        if is_at && row_y < usize::from(list.height) {
+        let is_at = opts.at == Some(idx);
+        let cursor_x = push_line(&mut rows, line, width, looks, fit, opts.reader);
+        if is_at && row_y < usize::from(area.height) {
             let x = (cursor_x.min(width.saturating_sub(1))) as u16;
-            cursor_pos = Some((list.x + x, list.y + row_y as u16));
+            cursor_pos = Some((area.x + x, area.y + row_y as u16));
         }
     }
-    rows.truncate(usize::from(list.height));
-    frame.render_widget(Paragraph::new(rows), list);
-    if let Some((cx, cy)) = cursor_pos {
-        frame.set_cursor_position((cx, cy));
+    rows.truncate(usize::from(area.height));
+    frame.render_widget(Paragraph::new(rows), area);
+    if opts.set_cursor {
+        if let Some((cx, cy)) = cursor_pos {
+            frame.set_cursor_position((cx, cy));
+        }
     }
-    frame.render_widget(Text::styled(format!(" {notice}"), looks.accent), said);
-    list
+}
+
+fn draw_detail(
+    frame: &mut Frame,
+    area: Rect,
+    lines: &[DetailLine],
+    more_below: bool,
+    narrow: bool,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+) {
+    let w = usize::from(area.width);
+    if w == 0 || area.height == 0 {
+        return;
+    }
+    let mut rows: Vec<Text> = lines
+        .iter()
+        .map(|line| match line {
+            DetailLine::Title(t) => Text::styled(
+                fit(t, w).trim_end().to_string(),
+                looks.accent.add_modifier(Modifier::BOLD),
+            ),
+            DetailLine::Heading(t) => {
+                Text::styled(fit(t, w).trim_end().to_string(), looks.accent)
+            }
+            DetailLine::Text(t) => Text::raw(fit(t, w).trim_end().to_string()),
+            DetailLine::Dim(t) => Text::styled(fit(t, w).trim_end().to_string(), looks.dim),
+            DetailLine::Blank => Text::raw(String::new()),
+        })
+        .collect();
+    if more_below && area.height >= 2 {
+        let hint = if narrow {
+            chilpa_i18n::t("More below: Down scrolls.")
+        } else {
+            chilpa_i18n::t("More below: PageDown scrolls.")
+        };
+        if rows.len() >= usize::from(area.height) {
+            rows.truncate(usize::from(area.height) - 1);
+        }
+        rows.push(Text::styled(
+            fit(&hint, w).trim_end().to_string(),
+            looks.dim,
+        ));
+    }
+    frame.render_widget(Paragraph::new(rows), area);
 }
 
 fn push_line<'a>(
@@ -170,6 +481,7 @@ fn push_line<'a>(
     width: usize,
     looks: &Looks,
     fit: fn(&str, usize) -> String,
+    reader: bool,
 ) -> usize {
     match line {
         Line::Heading(text) => {
@@ -195,8 +507,13 @@ fn push_line<'a>(
             } else {
                 Style::new()
             };
-            let marks = fit(marks, 24).trim_end().to_string();
-            let room = width.saturating_sub(3 + marks.chars().count() + 4);
+            let marks_cap = if reader {
+                width.saturating_sub(20).max(16)
+            } else {
+                (width / 2).clamp(11, 16)
+            };
+            let marks = fit(marks, marks_cap).trim_end().to_string();
+            let room = width.saturating_sub(2 + cols(&marks) + 4);
             rows.push(Text::from(vec![
                 Span::styled(if *selected { "> " } else { "  " }, style),
                 Span::styled(fit(text, room), style),
@@ -365,7 +682,7 @@ fn push_form_line<'a>(
                 Style::new()
             };
             let copy_tag = chilpa_i18n::t("copy");
-            let room = width.saturating_sub(4 + cols(&copy_tag) + 6);
+            let room = chilpa_chiltuipa_plugins::copy_text_room(width, cols(&copy_tag));
             let text = if value.is_empty() {
                 label.clone()
             } else {
@@ -428,7 +745,7 @@ fn clean(text: &str) -> String {
 }
 
 fn cols(text: &str) -> usize {
-    text.chars().map(|c| c.width().unwrap_or(0)).sum()
+    chilpa_chiltuipa_plugins::text_width(text)
 }
 
 fn tail_fit(text: &str, room: usize) -> String {
@@ -437,13 +754,12 @@ fn tail_fit(text: &str, room: usize) -> String {
     }
     let mut kept = Vec::new();
     let mut used = 0;
-    for c in text.chars().rev() {
-        let w = c.width().unwrap_or(0);
+    for (piece, w) in chilpa_chiltuipa_plugins::pieces(text).into_iter().rev() {
         if used + w > room {
             break;
         }
         used += w;
-        kept.push(c);
+        kept.push(piece);
     }
     kept.into_iter().rev().collect()
 }
@@ -452,14 +768,13 @@ fn wrap_plain(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut out = vec![String::new()];
     let mut used = 0;
-    for c in text.chars() {
-        let w = c.width().unwrap_or(0);
+    for (piece, w) in chilpa_chiltuipa_plugins::pieces(text) {
         if used + w > width && !out.last().is_some_and(String::is_empty) {
             out.push(String::new());
             used = 0;
         }
         if let Some(last) = out.last_mut() {
-            last.push(c);
+            last.push_str(&piece);
         }
         used += w;
     }
@@ -642,6 +957,438 @@ mod tests {
             assert_eq!(screen[first..first + 4].concat().trim_end(), url, "{}", screen.join("\n"));
             let (lines, _) = model.lines(usize::from(height) - 1);
             assert_eq!(lines.iter().filter(|l| matches!(l, Line::Form(FormLine::Url(_)))).count(), 4);
+        }
+    }
+
+    fn rich_model() -> Model {
+        let perms: Vec<String> = (1..=18)
+            .map(|n| format!("\"read remote catalog entry number {n} from example.org\""))
+            .collect();
+        let doc = format!(
+            r#"{{
+                "installed": [
+                    {{"id":"a.one","name":"Alpha","version":"1.2.3","author":"Alice","description":"First installed plugin for testing","enabled":true,"settings":true,"permissions":[{}]}},
+                    {{"id":"b.two","name":"Beta","version":"2.0.0","author":"Bob","description":"Second installed plugin","enabled":false,"permissions":["local files"]}}
+                ],
+                "native_catalog": [
+                    {{"id":"c.cat","name":"GammaRadio","version":"0.9.1","author":"Carol","description":"Catalog radio plugin","repository_id":"native","digest":{{"algorithm":"sha256","value":"deadbeef12345678"}}}},
+                    {{"id":"d.pod","name":"DeltaPods","version":"0.4.0","author":"Dan","description":"Podcast catalog plugin","repository_id":"native","third_party":true,"third_party_by":"Dan"}}
+                ],
+                "web_sign_in": false
+            }}"#,
+            perms.join(",")
+        );
+        let mut model = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        model.set_arm(std::time::Duration::ZERO);
+        let updates = chilpa_chiltuipa_plugins::read_updates(
+            r#"{"items":[{"id":"a.one","repository":"native","name":"Alpha","version":"1.3.0","adapter":"native","phase":"review","message":"Adds network access"}]}"#,
+        )
+        .unwrap();
+        model.update_notifications(updates);
+        model
+    }
+
+    fn render_at(model: &mut Model, width: u16, height: u16) -> (Vec<String>, (u16, u16), (Rect, Rect)) {
+        let mut term = Terminal::new(TestBackend::new(width, height)).unwrap();
+        let looks = Looks {
+            accent: Style::new(),
+            dim: Style::new(),
+            chosen: Style::new(),
+        };
+        let mut panes = (Rect::default(), Rect::default());
+        term.draw(|frame| {
+            panes = draw_panes(frame, frame.area(), model, &looks, fit);
+        })
+        .unwrap();
+        let screen = screen_of(&term, usize::from(width));
+        let cursor = term.get_cursor_position().map_or((0, 0), |p| (p.x, p.y));
+        (screen, cursor, panes)
+    }
+
+    fn left_slice(row: &str, w: u16) -> String {
+        row.chars().take(usize::from(w)).collect()
+    }
+
+    fn right_slice(row: &str, x: u16) -> String {
+        row.chars().skip(usize::from(x)).collect()
+    }
+
+    #[test]
+    fn two_panes_at_160x45_and_100x30_across_all_three_tabs() {
+        for (w, h, want_left_w) in [(160u16, 45u16, 44u16), (100, 30, 33)] {
+            let mut m = rich_model();
+            let (screen, _, (left, right)) = render_at(&mut m, w, h);
+            assert_eq!(left.width, want_left_w, "{w}x{h}");
+            assert_eq!(right.x, left.right() + 1, "1-col gap expected at {w}x{h}");
+            let joined = screen.join("\n");
+            // Left has one row per plugin (no description/permissions inside left), right has details.
+            let row_a = screen.iter().position(|r| left_slice(r, left.width).contains("Alpha")).unwrap();
+            let row_b = screen.iter().position(|r| left_slice(r, left.width).contains("Beta")).unwrap();
+            assert_eq!(row_b, row_a + 1, "left must be one row per plugin:\n{joined}");
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("Author: Alice")));
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("Version: 1.2.3")));
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("First installed plugin")));
+            assert!(screen.iter().any(|r| right_slice(r, right.x).contains("It asks to be allowed to:")));
+
+            // Moving down follows selection on the right without moving left rows.
+            m.input(Input::Down);
+            let (after, _, _) = render_at(&mut m, w, h);
+            assert_eq!(after.iter().position(|r| left_slice(r, left.width).contains("Alpha")), Some(row_a));
+            assert_eq!(after.iter().position(|r| left_slice(r, left.width).contains("Beta")), Some(row_b));
+            assert!(after.iter().any(|r| right_slice(r, right.x).contains("Author: Bob")));
+
+            // Catalog tab + search stays on the left.
+            m.input(Input::Tab);
+            m.input(Input::Search);
+            for c in "Delta".chars() {
+                m.input(Input::Char(c));
+            }
+            let (cat, _, _) = render_at(&mut m, w, h);
+            assert!(cat.iter().any(|r| left_slice(r, left.width).contains("/Delta")), "{cat:?}");
+            assert!(cat.iter().any(|r| right_slice(r, right.x).contains("Podcast catalog plugin")), "{cat:?}");
+            assert!(cat.iter().any(|r| right_slice(r, right.x).contains("chilpa-web-sign-in")), "{cat:?}");
+
+            // Updates tab.
+            m.input(Input::Esc);
+            m.input(Input::Tab);
+            let (upd, _, _) = render_at(&mut m, w, h);
+            assert!(upd.iter().any(|r| left_slice(r, left.width).contains("Alpha")), "{upd:?}");
+            assert!(upd.iter().any(|r| right_slice(r, right.x).contains("Permission review required")), "{upd:?}");
+            assert!(upd.iter().any(|r| right_slice(r, right.x).contains("Adds network access")), "{upd:?}");
+        }
+    }
+
+    #[test]
+    fn narrow_70x24_and_40x15_open_right_and_go_back_with_esc() {
+        for (w, h) in [(70u16, 24u16), (40, 15)] {
+            let mut m = rich_model();
+            let (left_screen, _, (left, right)) = render_at(&mut m, w, h);
+            assert_eq!(left.width, w);
+            assert_eq!(right.width, 0);
+            let joined_left = left_screen.join("\n");
+            assert!(joined_left.contains("Alpha") && joined_left.contains("Beta"), "{joined_left}");
+            assert!(!joined_left.contains("First installed plugin"), "{joined_left}");
+
+            m.input(Input::Enter);
+            let (right_screen, _, (left2, right2)) = render_at(&mut m, w, h);
+            assert_eq!(left2.width, 0);
+            assert_eq!(right2.width, w);
+            let joined_right = right_screen.join("\n");
+            assert!(joined_right.contains("Author: Alice"), "{joined_right}");
+            assert!(joined_right.contains("Version: 1.2.3"), "{joined_right}");
+
+            m.input(Input::Esc);
+            let (back_screen, _, _) = render_at(&mut m, w, h);
+            assert!(back_screen.join("\n").contains("Beta"), "{back_screen:?}");
+        }
+    }
+
+    #[test]
+    fn permission_rule_counts_right_side_rows_before_yes_is_accepted() {
+        let mut m = rich_model();
+        m.input(Input::Down); // Beta (off)
+        assert_eq!(m.input(Input::Toggle), chilpa_chiltuipa_plugins::Request::Review("b.two".into()));
+        let mut snap = chilpa_chiltuipa_plugins::read(
+            r#"{"installed":[{"id":"a.one","name":"Alpha","version":"1.0","enabled":true},{"id":"b.two","name":"Beta","version":"2.0","enabled":false}]}"#,
+        )
+        .unwrap();
+        let many_perms: Vec<String> = (0..22)
+            .map(|i| format!("connect to remote audio service host-{i}.example.org"))
+            .collect();
+        snap.approval = Some(chilpa_chiltuipa_plugins::read::Approval {
+            id: "b.two".into(),
+            name: "Beta".into(),
+            version: "2.0".into(),
+            permissions: many_perms,
+            revision: "rev-long".into(),
+            complete: true,
+            update: false,
+            local_update: false,
+            path: String::new(),
+            repository: String::new(),
+        });
+        m.update(snap);
+        let (screen, _, (_, right)) = render_at(&mut m, 100, 18);
+        assert!(screen.iter().any(|r| right_slice(r, right.x).contains("More below: Down scrolls.")), "{screen:?}");
+        assert_eq!(m.input(Input::Yes), chilpa_chiltuipa_plugins::Request::Nothing);
+        m.input(Input::End);
+        let (end_screen, _, _) = render_at(&mut m, 100, 18);
+        assert!(end_screen.iter().any(|r| right_slice(r, right.x).contains("Allow this and turn it on?")), "{end_screen:?}");
+        assert!(matches!(m.input(Input::Yes), chilpa_chiltuipa_plugins::Request::Enable { .. }));
+    }
+
+    #[test]
+    fn ssh_sign_in_gets_full_width_when_right_pane_is_too_narrow_and_stays_right_when_wide_enough() {
+        let short_url = "https://auth.example.test/go?c=ABCD";
+        let long_url = format!("https://auth.example.invalid/authorize?state={}", "0123456789".repeat(12));
+        for (url, w, expect_full) in [(short_url, 160u16, false), (long_url.as_str(), 100u16, true)] {
+            let doc = format!(
+                r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+                    "form":{{"revision":1,"form":{{"fields":[{{"key":"code","label":"Code","control":{{"type":"copy"}}}}]}},"values":{{"code":"ABCD-1234"}},"links":[{{"label":"Sign in","url":"{url}"}}]}}}}"#
+            );
+            let snap = chilpa_chiltuipa_plugins::read(&doc).unwrap();
+            let mut model = Model::new(snap.clone());
+            model.set_ssh(true);
+            model.input(Input::Settings);
+            model.update(snap);
+            let (screen, _, (left, _)) = render_at(&mut model, w, 24);
+            let joined = screen.join("\n");
+            if expect_full {
+                assert_eq!(left.x, 0);
+                assert_eq!(left.width, w);
+                assert!(screen.iter().any(|r| r.starts_with("https://")), "{joined}");
+            } else {
+                assert!(left.width < w);
+                assert!(joined.contains(url), "{joined}");
+            }
+        }
+    }
+
+    #[test]
+    fn screen_reader_mode_draws_one_column_with_cursor_on_selected_row() {
+        let mut m = rich_model();
+        m.set_reader(true);
+        let (screen, cursor, (left, right)) = render_at(&mut m, 100, 30);
+        assert_eq!(right.width, 0);
+        assert_eq!(left.width, 100);
+        assert!(cursor.0 < 4, "cursor must sit at row start for screen reader: {cursor:?}");
+        assert!(screen[usize::from(cursor.1)].contains("Alpha"), "{screen:?}");
+        // Detail appears in fixed order below the list.
+        let detail_y = screen.iter().position(|r| r.contains("Author: Alice")).unwrap();
+        assert!(detail_y > usize::from(cursor.1), "{screen:?}");
+    }
+
+    #[test]
+    fn eighty_cols_long_third_party_and_permission_questions_never_hide_words_before_yes() {
+        let long_name = "Very Long Third Party Audio Streaming Plugin Name";
+        let long_author = "Independent Long Author Organization Name";
+        let doc = format!(
+            r#"{{
+                "installed": [{{"id":"com.example.very.long.plugin.id","name":"{long_name}","version":"1.0","enabled":false,"permissions":["stream audio"]}}],
+                "native_catalog": [{{"id":"ext.long","name":"{long_name}","version":"1.0","repository_id":"third-party","third_party":true,"third_party_by":"{long_author}"}}]
+            }}"#
+        );
+        let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        m.set_arm(std::time::Duration::ZERO);
+        m.input(Input::Tab);
+        m.input(Input::Install);
+        let (screen, _, _) = render_at(&mut m, 80, 24);
+        let joined = screen.join("\n");
+        let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(norm.contains("not Chilpa.") && norm.contains(long_author), "{joined}");
+
+        let mut m2 = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        m2.set_arm(std::time::Duration::ZERO);
+        m2.input(Input::Toggle);
+        let mut snap = chilpa_chiltuipa_plugins::read(&doc).unwrap();
+        snap.approval = Some(chilpa_chiltuipa_plugins::read::Approval {
+            id: "com.example.very.long.plugin.id".into(),
+            name: long_name.into(),
+            version: "1.0".into(),
+            permissions: vec!["access network".into()],
+            revision: "rev-80".into(),
+            complete: true,
+            update: false,
+            local_update: false,
+            path: String::new(),
+            repository: String::new(),
+        });
+        m2.update(snap);
+        let (s2, _, _) = render_at(&mut m2, 80, 24);
+        let j2 = s2.join("\n");
+        assert!(j2.contains("com.example.very.long.plugin.id"), "{j2}");
+    }
+
+    #[test]
+    fn reader_mode_catalog_of_30_plugins_at_80x24_shows_details_hint_and_scrolls() {
+        let entries: Vec<String> = (1..=30)
+            .map(|n| format!(r#"{{"id":"p.{n}","name":"Plugin {n}","version":"1.0","author":"Author {n}","description":"Detailed description for plugin {n}","repository_id":"native","unavailable":"Needs helper-{n}"}}"#))
+            .collect();
+        let doc = format!(r#"{{"installed":[],"native_catalog":[{}]}}"#, entries.join(","));
+        let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
+        m.set_reader(true);
+        m.input(Input::Tab);
+        let (screen, _, _) = render_at(&mut m, 80, 24);
+        let joined = screen.join("\n");
+        assert!(joined.contains("Detailed description for plugin 1"), "description missing:\n{joined}");
+        assert!(joined.contains("More below: PageDown scrolls."), "hint missing:\n{joined}");
+        m.input(Input::PageDown);
+        let (scrolled, _, _) = render_at(&mut m, 80, 24);
+        let j2 = scrolled.join("\n");
+        assert!(j2.contains("Needs helper-1"), "PageDown did not scroll details:\n{j2}");
+    }
+
+    #[test]
+    fn eighty_cols_left_list_does_not_truncate_unavailable_or_third_party() {
+        let doc = r#"{
+            "installed": [{"id":"a","name":"Alpha","version":"1.0","unavailable":"Needs bwrap"}],
+            "native_catalog": [{"id":"b","name":"Beta","version":"1.0","repository_id":"third-party","third_party":true}]
+        }"#;
+        let mut m = Model::new(chilpa_chiltuipa_plugins::read(doc).unwrap());
+        let (s1, _, _) = render_at(&mut m, 80, 24);
+        assert!(s1.join("\n").contains("[unavailable]"), "{}", s1.join("\n"));
+        m.input(Input::Tab);
+        let (s2, _, _) = render_at(&mut m, 80, 24);
+        assert!(s2.join("\n").contains("[third-party]"), "{}", s2.join("\n"));
+    }
+
+    #[test]
+    fn copy_code_at_limit_at_80x24_is_never_truncated() {
+        let code = "0123456789abcdef0123456789abcdef1234"; // 36 chars
+        let doc = format!(
+            r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+                "form":{{"revision":1,"form":{{"fields":[{{"key":"id","label":"ID","control":{{"type":"copy"}}}}]}},"values":{{"id":"{code}"}}}}}}"#
+        );
+        let snap = chilpa_chiltuipa_plugins::read(&doc).unwrap();
+        let mut m = Model::new(snap.clone());
+        m.input(Input::Settings);
+        m.update(snap);
+        let (screen, _, _) = render_at(&mut m, 80, 24);
+        let joined = screen.join("\n");
+        assert!(joined.contains(code), "copy code was truncated at 80x24:\n{joined}");
+    }
+
+    #[test]
+    fn narrow_catalog_shows_missing_system_packages_before_i_installs() {
+        let doc = r#"{
+            "installed": [],
+            "native_catalog": [{"id":"c.cat","name":"Cat","version":"1.0","repository_id":"native"}],
+            "process_plugins": {"available": false, "reason": "Process plugins need /usr/bin/bwrap, which is not installed."},
+            "web_sign_in": false
+        }"#;
+        for (w, h) in [(70u16, 24u16), (40, 15)] {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(doc).unwrap());
+            m.input(Input::Tab);
+            let (screen, _, _) = render_at(&mut m, w, h);
+            let joined = screen.join("\n");
+            let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(norm.contains("bubblewrap"), "{w}x{h} missing bubblewrap before i:\n{joined}");
+            assert!(norm.contains("chilpa-web-sign-in"), "{w}x{h} missing chilpa-web-sign-in before i:\n{joined}");
+        }
+    }
+
+    #[test]
+    fn four_scenarios_drawn_across_five_window_sizes() {
+        let sizes = [(160u16, 45u16), (100, 30), (80, 24), (70, 24), (40, 15)];
+
+        // 1. Plugin with a long description (and State: off).
+        let long_desc = "Streams high-resolution internet radio stations, preserves station metadata across reconnects, verifies playlist redirects against private networks, and stores user favourites locally without touching your music library files.";
+        let doc1 = format!(
+            r#"{{
+                "installed": [
+                    {{"id":"a.radio","name":"World Radio","version":"1.4.2","author":"Alice","description":"{long_desc}","enabled":false,"permissions":["access network"]}},
+                    {{"id":"b.two","name":"Second","version":"2.0.0","author":"Bob","description":"Short description","enabled":true}}
+                ]
+            }}"#
+        );
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc1).unwrap());
+            let (s, _, _) = render_at(&mut m, w, h);
+            if w < 80 {
+                m.input(Input::Enter);
+                let (sr, _, _) = render_at(&mut m, w, h);
+                let mut joined = sr.join("\n");
+                let mut norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                if norm.contains("More below:") && !norm.contains("State: off") {
+                    m.input(Input::PageDown);
+                    let (sr2, _, _) = render_at(&mut m, w, h);
+                    joined = sr2.join("\n");
+                    norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                }
+                assert!(norm.contains("State: off"), "1-long-desc {w}x{h}:\n{joined}");
+                if h >= 24 {
+                    assert!(norm.contains("without touching"), "1-long-desc {w}x{h}:\n{joined}");
+                }
+                eprintln!("=== SCENARIO 1 ({w}x{h} left/right) ===\n{}\n--- right ---\n{}", s.join("\n"), sr.join("\n"));
+            } else {
+                let joined = s.join("\n");
+                let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(norm.contains("State: off") && norm.contains("without touching"), "1-long-desc {w}x{h}:\n{joined}");
+                eprintln!("=== SCENARIO 1 ({w}x{h}) ===\n{joined}");
+            }
+        }
+
+        // 2. Third-party question with long names.
+        let long_name = "Community High-Resolution Live Radio Streamer";
+        let long_author = "Independent Audio Collective Worldwide";
+        let doc2 = format!(
+            r#"{{"installed":[],"native_catalog":[{{"id":"ext.long","name":"{long_name}","version":"1.0","repository_id":"third-party","third_party":true,"third_party_by":"{long_author}"}}]}}"#
+        );
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc2).unwrap());
+            m.set_arm(std::time::Duration::ZERO);
+            m.input(Input::Tab);
+            m.input(Input::Install);
+            let (s, _, _) = render_at(&mut m, w, h);
+            let joined = s.join("\n");
+            let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(norm.contains("Install third-party plugin"), "2-third-party {w}x{h}:\n{joined}");
+            assert!(
+                norm.contains("not Chilpa.") && long_author.split_whitespace().all(|word| norm.contains(word)),
+                "2-third-party {w}x{h}:\n{joined}"
+            );
+            eprintln!("=== SCENARIO 2 ({w}x{h}): third-party question ===\n{joined}");
+        }
+
+        // 3. Permission question that needs scrolling.
+        let many_perms: Vec<String> = (1..=45)
+            .map(|i| format!("connect to streaming mirror host-{i:02}.example.org"))
+            .collect();
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc1).unwrap());
+            m.set_arm(std::time::Duration::ZERO);
+            m.input(Input::Toggle);
+            let mut snap = chilpa_chiltuipa_plugins::read(&doc1).unwrap();
+            snap.approval = Some(chilpa_chiltuipa_plugins::read::Approval {
+                id: "a.radio".into(),
+                name: "World Radio".into(),
+                version: "1.4.2".into(),
+                permissions: many_perms.clone(),
+                revision: "rev-scroll".into(),
+                complete: true,
+                update: false,
+                local_update: false,
+                path: String::new(),
+                repository: String::new(),
+            });
+            m.update(snap);
+            let (s, _, _) = render_at(&mut m, w, h);
+            let joined = s.join("\n");
+            assert!(joined.contains("More below:"), "3-perms {w}x{h} must need scrolling:\n{joined}");
+            assert_eq!(m.input(Input::Yes), chilpa_chiltuipa_plugins::Request::Nothing, "3-perms {w}x{h} y before scroll");
+            eprintln!("=== SCENARIO 3 ({w}x{h}): permission question ===\n{joined}");
+        }
+
+        // 4. Failed update.
+        for &(w, h) in &sizes {
+            let mut m = Model::new(chilpa_chiltuipa_plugins::read(&doc1).unwrap());
+            let updates = chilpa_chiltuipa_plugins::read_updates(
+                r#"{"items":[{"id":"a.radio","repository":"native","name":"World Radio","version":"1.5.0","adapter":"native","phase":"failed","message":"Checksum verification failed for downloaded archive; keeping 1.4.2."}]}"#,
+            )
+            .unwrap();
+            m.update_notifications(updates);
+            m.input(Input::Tab);
+            m.input(Input::Tab);
+            let (s, _, _) = render_at(&mut m, w, h);
+            if w < 80 {
+                m.input(Input::Enter);
+                let (sr, _, _) = render_at(&mut m, w, h);
+                let mut joined = sr.join("\n");
+                let mut norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                if norm.contains("More below:") && !norm.contains("Update failed;") {
+                    m.input(Input::PageDown);
+                    let (sr2, _, _) = render_at(&mut m, w, h);
+                    joined = sr2.join("\n");
+                    norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                }
+                assert!(norm.contains("Update failed; the previous version is kept"), "4-failed {w}x{h}:\n{joined}");
+                eprintln!("=== SCENARIO 4 ({w}x{h} left/right) ===\n{}\n--- right ---\n{}", s.join("\n"), sr.join("\n"));
+            } else {
+                let joined = s.join("\n");
+                let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
+                assert!(norm.contains("Update failed; the previous version is kept") && norm.contains("Checksum verification failed"), "4-failed {w}x{h}:\n{joined}");
+                eprintln!("=== SCENARIO 4 ({w}x{h}) ===\n{joined}");
+            }
         }
     }
 }
