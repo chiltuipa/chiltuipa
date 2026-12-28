@@ -115,7 +115,8 @@ fn non_station_hls_and_http_errors_say_why_in_one_sentence() {
 
     let fmp4 = b"#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\nchunk0.m4s\n";
     let (fmp4_base, t_fmp4) = spawn_http(http_reply("200 OK", "application/vnd.apple.mpegurl", "", fmp4));
-    assert_eq!(radio::resolve_address(&format!("{fmp4_base}/fmp4.m3u8"), ""), Err(RadioError::HlsFmp4));
+    let resolved_fmp4 = radio::resolve_address(&format!("{fmp4_base}/fmp4.m3u8"), "").unwrap();
+    assert_eq!(resolved_fmp4.url, format!("{fmp4_base}/fmp4.m3u8"));
     t_fmp4.join().unwrap();
 
     let (deny_base, t3) = spawn_http(http_reply("403 Forbidden", "text/plain", "", b"nope"));
@@ -1135,19 +1136,19 @@ fn directory_search_reports_left_out_stations_and_announces_for_reader() {
     typed(&mut app, ":radio search jazz");
     key(&mut app, KeyCode::Enter);
     wait(&mut app, "search results arrived", |app| {
-        app.radio_page.as_ref().is_some_and(|p| p.notice.contains("Found 2 stations"))
+        app.radio_page.as_ref().is_some_and(|p| p.notice.contains("Found 3 stations"))
     });
     std::env::remove_var(radio::DIRECTORY_ENV);
     handle.join().unwrap();
 
     let notice = app.radio_page.as_ref().unwrap().notice.clone();
-    assert_eq!(notice, "Found 2 stations (3 left out).");
+    assert_eq!(notice, "Found 3 stations (2 left out).");
     let screen = settle(&mut app, 100, 24);
-    assert!(screen.contains("Found 2 stations (3 left out)."), "{screen}");
+    assert!(screen.contains("Found 3 stations (2 left out)."), "{screen}");
     let reader_line: String = screen.lines().skip(usize::from(app.reader.place.y)).map(str::trim).collect();
-    assert!(reader_line.contains("3 left out"), "screen reader did not announce skipped count: {reader_line}");
+    assert!(reader_line.contains("2 left out"), "screen reader did not announce skipped count: {reader_line}");
     assert!(screen.contains("Good HLS"), "{screen}");
-    assert!(!screen.contains("Flash Stream"), "{screen}");
+    assert!(screen.contains("Flash Stream"), "{screen}");
 }
 
 #[test]
@@ -1199,7 +1200,7 @@ fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
     let mut engine = player();
     engine.player(PlayerCmd::Station { url, name: "Box FM".into() }).unwrap();
     until(&mut engine, "fMP4 error reported", |seen| {
-        seen.sound.station_said.contains("fragmented MP4 HLS")
+        seen.sound.station_said.contains("format chiltuipa cannot play")
     });
     let before = count(&asked);
     go_on(2.6, || engine.tick());
