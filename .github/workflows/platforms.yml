@@ -470,7 +470,9 @@ jobs:
         if: "!cancelled() && runner.os == 'macOS'"
         run: |
           df -h . | tee logs/disk.log
-          find target/debug/deps target/debug/examples -type f -perm -u+x ! -name '*.dylib' -delete
+          # Since Rust 1.100 cargo keeps them in build/PACKAGE/HASH/out. Only those of our own packages, over 20 MB.
+          find target/debug/build/chiltuipa target/debug/build/chilpa-chiltuipa-* \
+            -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' -print -delete | wc -l
           df -h . | tee -a logs/disk.log
       - name: clippy
         if: "!cancelled()"
