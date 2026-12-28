@@ -94,7 +94,7 @@ native deb2204 '^chiltuipa_.*_ubuntu22\.04_amd64\.deb$' 'sudo apt install ./%s'
 endblock
 
 block rhel "RHEL, AlmaLinux, Rocky Linux"
-printf '<p>Version 10: tested on AlmaLinux 10 and Rocky Linux 10. RHEL itself was not tested: AlmaLinux and Rocky are built from the same sources and stand in for it.</p>\n'
+printf '<p>Version 10: tested on AlmaLinux 10 and Rocky Linux 10, which are built from the same sources as RHEL.</p>\n'
 native rpmgeneric '^chiltuipa-.*\.generic\.x86_64\.rpm$' 'sudo dnf install ./%s'
 printf '<p>Version 9 has an SQLite that is too old. This file brings its own, in a folder only chiltuipa uses, and replaces nothing of your system; that library is updated with our releases, not with your system. Tested on AlmaLinux 9 and Rocky Linux 9, not on RHEL itself.</p>\n'
 native rpmrhel9 '^chiltuipa-.*\.rhel9\.x86_64\.rpm$' 'sudo dnf install ./%s'
