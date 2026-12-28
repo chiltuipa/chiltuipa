@@ -36,13 +36,22 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+fn base_env() -> &'static (PathBuf, Option<std::ffi::OsString>, Option<std::ffi::OsString>) {
+    static BASE: std::sync::OnceLock<(PathBuf, Option<std::ffi::OsString>, Option<std::ffi::OsString>)> = std::sync::OnceLock::new();
+    BASE.get_or_init(|| {
+        let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        (common::base_temp(), std::env::var_os("PATH"), std::env::var_os("LD_LIBRARY_PATH"))
+    })
+}
+
 impl Home {
     fn new() -> Home {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("cds-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let scanned = common::turn().join("scanned");
+        let dir = base_env().0.join(format!("cds-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         let _ = std::fs::remove_dir_all(&dir);
         for folder in ["config", "data", "cache"] {
-            copy(&common::turn().join("scanned").join(folder), &dir.join(folder));
+            copy(&scanned.join(folder), &dir.join(folder));
         }
         for folder in ["runtime", "state"] {
             std::fs::create_dir_all(dir.join(folder)).unwrap();
@@ -281,15 +290,16 @@ fn until(what: &str, limit: Duration, mut ok: impl FnMut() -> bool) {
 }
 
 fn open_pty() -> (OwnedFd, OwnedFd) {
-    // SAFETY: posix_openpt, grantpt, unlockpt and ptsname are the usual pty calls.
+    // SAFETY: posix_openpt, grantpt, unlockpt and ptsname_r are the usual pty calls.
     unsafe {
         let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
         assert!(master >= 0, "posix_openpt: {}", std::io::Error::last_os_error());
         assert_eq!(libc::grantpt(master), 0, "grantpt: {}", std::io::Error::last_os_error());
         assert_eq!(libc::unlockpt(master), 0, "unlockpt: {}", std::io::Error::last_os_error());
-        let named = libc::ptsname(master);
-        assert!(!named.is_null(), "ptsname");
-        let slave = libc::open(named, libc::O_RDWR | libc::O_NOCTTY);
+        let mut name: [libc::c_char; 128] = [0; 128];
+        let rc = libc::ptsname_r(master, name.as_mut_ptr(), name.len());
+        assert_eq!(rc, 0, "ptsname_r: {}", std::io::Error::from_raw_os_error(rc));
+        let slave = libc::open(name.as_ptr(), libc::O_RDWR | libc::O_NOCTTY);
         assert!(slave >= 0, "open slave: {}", std::io::Error::last_os_error());
         let size = libc::winsize { ws_row: 30, ws_col: 100, ws_xpixel: 0, ws_ypixel: 0 };
         assert_eq!(libc::ioctl(slave, libc::TIOCSWINSZ, &size), 0, "TIOCSWINSZ");
@@ -520,11 +530,13 @@ impl Window {
         let slave_out = slave.try_clone().unwrap();
         let slave_err = slave.try_clone().unwrap();
         drop(slave);
+        let (_, path_env, ld_env) = base_env();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_chiltuipa"));
         cmd.args(["--log"])
             .arg(home.0.join("win.log"))
             .env_clear()
-            .envs(std::env::vars().filter(|(k, _)| k == "PATH" || k == "LD_LIBRARY_PATH"))
+            .envs(path_env.iter().map(|v| ("PATH", v)))
+            .envs(ld_env.iter().map(|v| ("LD_LIBRARY_PATH", v)))
             .env("TERM", "xterm-256color")
             .env("TMPDIR", &home.0)
             .stdin(Stdio::from(slave_in))
@@ -595,6 +607,7 @@ impl Drop for Window {
 /// Adds the pretend Subsonic server once, waits for its catalogue and playlists
 /// to sync, and clears `synced_at` so the background player starts a fresh sync.
 fn seed_server_due_for_sync(home: &Home, base: &str) {
+    let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
     {
         home.apply_env();
         let mut api = chiltuipa::services::new_facade();
@@ -638,7 +651,6 @@ fn seed_server_due_for_sync(home: &Home, base: &str) {
 
 #[test]
 fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
-    let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
     let home = Home::new();
     let (base, state) = start_server();
 
@@ -780,7 +792,6 @@ fn window_on_a_running_player_adds_song_to_server_playlist() {
 
 #[test]
 fn servers_page_in_attached_window_shows_held_sync_and_refused_signin() {
-    let _turn = ENV_TURN.lock().unwrap_or_else(|e| e.into_inner());
     let home = Home::new();
     let (base, state) = start_server();
 
