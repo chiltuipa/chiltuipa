@@ -392,9 +392,11 @@ impl App {
                 }
                 let added = new_ids.len();
                 let cmd = chilpa_chiltuipa_remote::Cmd::AddToPlaylist { playlist: id, tracks: new_ids };
-                let super::Playback::Remote(r) = &self.playback else { return };
+                let super::Playback::Remote(r) = &mut self.playback else { return };
                 match r.player.send(cmd) {
                     Ok(()) => {
+                        // Until the player answers, the window is busy: it ticks fast and shows the answer (or the refusal of an older player) at once.
+                        r.marks_pending = true;
                         self.notice = self.api.tf(
                             "Sent {} track to {} on {}; it shows once the server has taken it",
                             "Sent {} tracks to {} on {}; they show once the server has taken them",

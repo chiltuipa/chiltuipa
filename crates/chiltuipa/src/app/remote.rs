@@ -210,9 +210,11 @@ impl App {
         }
     }
 
-    /// Whether a remote command, or the setup of a server, is still waiting for the player's answer.
+    /// Whether the setup of a music server, a mark or an add to a server playlist still waits for the player's answer.
+    /// Other commands do not count: a window that only waits for an answer is not busy (`busy` decides how fast the
+    /// window ticks, and `:output` of a window of a player resolves at once).
     pub(super) fn remote_busy(&self) -> bool {
-        matches!(&self.playback, super::Playback::Remote(r) if r.player.waiting() > 0 || r.setup_pending)
+        matches!(&self.playback, super::Playback::Remote(r) if r.setup_pending || r.marks_pending)
     }
 
     /// True once when the player's library revision advances (server sync, add/remove, remote rating).
