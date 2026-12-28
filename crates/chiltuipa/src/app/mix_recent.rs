@@ -1,11 +1,11 @@
 //! What the last Song Swarms had, kept for some days so that the next one steps back from it (#311).
 //!
-//! `chilpa-mix` has no clock and no files: this file keeps the lists, the page of `mix.rs` hands them to the draw with the
+//! `chilpa-chiltuipa-mix` has no clock and no files: this file keeps the lists, the page of `mix.rs` hands them to the draw with the
 //! days since. The file `swarm-recent.json` lies beside the other state of the program, belongs to its owner alone (0600),
 //! is never larger than a few hundred kilobytes (the newest lists, none older than three weeks) and is read with a limit;
 //! one that is damaged or too big is ignored and written new.
 
-use chilpa_mix::Recent;
+use chilpa_chiltuipa_mix::Recent;
 use std::path::{Path, PathBuf};
 
 /// So many lists are kept, so many days, and so many songs of each.

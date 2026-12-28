@@ -9,8 +9,8 @@ use super::state::{Item, Playing};
 use super::App;
 use crate::player::client::{lookup_window, plan_add, Refused, RemotePlayer, State};
 use chilpa_api::{Repeat, TrackRow, VolumeView};
-use chilpa_remote::state::{Mode, INTERNED_FROM};
-use chilpa_remote::{At, Cmd, RepeatMode};
+use chilpa_chiltuipa_remote::state::{Mode, INTERNED_FROM};
+use chilpa_chiltuipa_remote::{At, Cmd, RepeatMode};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -28,7 +28,7 @@ pub fn starting_text() -> String {
 }
 
 /// The queue, the entry that plays, whether nothing plays, and the library revision of the last page built.
-type QueueSeen = (std::sync::Arc<Vec<chilpa_remote::state::QueueItem>>, Option<chilpa_remote::state::ItemId>, bool, u64);
+type QueueSeen = (std::sync::Arc<Vec<chilpa_chiltuipa_remote::state::QueueItem>>, Option<chilpa_chiltuipa_remote::state::ItemId>, bool, u64);
 
 /// The player and what the window keeps of it between ticks.
 pub struct Remote {
@@ -323,9 +323,9 @@ impl App {
         let total = if live { 0 } else { shown.map_or(0, |n| n.duration_ms) / 1000 };
         let at = if lost { 0 } else { r.player.position() / 1000 };
         let (shuffle, repeat) = (model.shuffle, match model.repeat {
-            chilpa_remote::state::Repeat::Off => Repeat::Off,
-            chilpa_remote::state::Repeat::All => Repeat::All,
-            chilpa_remote::state::Repeat::One => Repeat::One,
+            chilpa_chiltuipa_remote::state::Repeat::Off => Repeat::Off,
+            chilpa_chiltuipa_remote::state::Repeat::All => Repeat::All,
+            chilpa_chiltuipa_remote::state::Repeat::One => Repeat::One,
         });
         let (volume, count) = (model.volume, model.queue.len());
         let out = Playing {
@@ -354,7 +354,7 @@ impl App {
     }
 
     /// The player's sound as its own words: source, device, verdict. None when the window plays by itself.
-    pub(super) fn remote_sound(&self) -> Option<chilpa_remote::state::Sound> {
+    pub(super) fn remote_sound(&self) -> Option<chilpa_chiltuipa_remote::state::Sound> {
         let super::Playback::Remote(r) = &self.playback else { return None };
         let mut sound = r.player.model().sound.clone();
         for text in [&mut sound.output, &mut sound.output_id, &mut sound.route, &mut sound.status, &mut sound.summary, &mut sound.processing] {
@@ -583,19 +583,19 @@ fn resume_after(resume: bool, cmds: &[Cmd]) -> bool {
 }
 
 /// What the window knows of a hit of a service, as the player takes it (`Cmd::Found`).
-pub fn card_of_hit(hit: &chilpa_api::Hit) -> chilpa_remote::FoundCard {
-    chilpa_remote::FoundCard {
+pub fn card_of_hit(hit: &chilpa_api::Hit) -> chilpa_chiltuipa_remote::FoundCard {
+    chilpa_chiltuipa_remote::FoundCard {
         source: hit.source.clone(), id: hit.id.clone(), title: hit.title.clone(), detail: hit.artist.clone(),
         duration_ms: hit.duration_ms, entity: "track".into(), ..Default::default()
     }
 }
 
 /// The same for a row of the results that a service found.
-pub fn card_of_row(row: &chilpa_api::FoundRow) -> Option<chilpa_remote::FoundCard> {
+pub fn card_of_row(row: &chilpa_api::FoundRow) -> Option<chilpa_chiltuipa_remote::FoundCard> {
     let chilpa_api::FoundRow::Remote(r) = row else { return None };
     // The hit's own JSON helps the player (cover, album); one that would not fit a frame is left out.
-    let item = r.item.as_ref().map(|v| v.to_string()).filter(|s| s.len() <= chilpa_remote::MAX_STRING / 2).unwrap_or_default();
-    Some(chilpa_remote::FoundCard {
+    let item = r.item.as_ref().map(|v| v.to_string()).filter(|s| s.len() <= chilpa_chiltuipa_remote::MAX_STRING / 2).unwrap_or_default();
+    Some(chilpa_chiltuipa_remote::FoundCard {
         source: r.source.clone(), id: r.id.clone(), title: r.title.clone(), detail: r.detail.clone(), art: r.art.clone(),
         duration_ms: r.duration_ms, collection: r.collection, entity: r.entity.clone(), item,
     })
@@ -627,7 +627,7 @@ fn unescape(text: &str) -> Option<String> {
 impl App {
     /// Sends songs, records or stations of services to the player: the first part as `act`, the rest after it.
     /// For `next` the parts go last to first, as the player puts each right after the song that plays.
-    pub(super) fn send_found(&mut self, act: &str, cards: Vec<chilpa_remote::FoundCard>) {
+    pub(super) fn send_found(&mut self, act: &str, cards: Vec<chilpa_chiltuipa_remote::FoundCard>) {
         // A banned artist is never heard: the songs the window knows are asked before they go; records and playlists are
         // not sent here at all while there are bans (`act_on_found` takes them over their page).
         let before = cards.len();
@@ -642,7 +642,7 @@ impl App {
         if cards.is_empty() {
             return;
         }
-        let parts: Vec<Vec<chilpa_remote::FoundCard>> = cards.chunks(chilpa_remote::MAX_FOUND).map(<[_]>::to_vec).collect();
+        let parts: Vec<Vec<chilpa_chiltuipa_remote::FoundCard>> = cards.chunks(chilpa_chiltuipa_remote::MAX_FOUND).map(<[_]>::to_vec).collect();
         let cmds: Vec<Cmd> = match act {
             "play" => parts.into_iter().enumerate().map(|(i, rows)| Cmd::Found { act: if i == 0 { "play" } else { "queue" }.into(), rows }).collect(),
             "next" => parts.into_iter().rev().map(|rows| Cmd::Found { act: "next".into(), rows }).collect(),
@@ -652,7 +652,7 @@ impl App {
     }
 
     /// Cards for these queue entries when every one of them is a song of a service the page lists, `None` otherwise.
-    pub(super) fn service_cards(&mut self, paths: &[String], play_start: Option<usize>) -> Option<Vec<chilpa_remote::FoundCard>> {
+    pub(super) fn service_cards(&mut self, paths: &[String], play_start: Option<usize>) -> Option<Vec<chilpa_chiltuipa_remote::FoundCard>> {
         if paths.is_empty() || !paths.iter().all(|p| service_of_entry(p).is_some()) {
             return None;
         }
@@ -661,7 +661,7 @@ impl App {
         paths.iter().map(|p| {
             let (source, id) = service_of_entry(p)?;
             let row = by_path.get(p.as_str())?;
-            Some(chilpa_remote::FoundCard { source, id, title: row.title.clone(), detail: row.artist.clone(), art: String::new(), duration_ms: row.duration_ms, collection: false, entity: "track".into(), item: String::new() })
+            Some(chilpa_chiltuipa_remote::FoundCard { source, id, title: row.title.clone(), detail: row.artist.clone(), art: String::new(), duration_ms: row.duration_ms, collection: false, entity: "track".into(), item: String::new() })
         }).collect()
     }
 }

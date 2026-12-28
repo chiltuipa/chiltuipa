@@ -17,37 +17,37 @@ check() {
 check "docs only skips"                  pull_request all false docs/guide.md changelog/1-a.md README.md
 check "not affected says so"             pull_request all false docs/guide.md
 grep -q "not affected" "$work/log" || { echo "FAIL: log has no 'not affected'"; failures=$((failures + 1)); }
-check "lower crate runs itself"          pull_request chilpa-media true crates/chilpa-media/src/lib.rs
-check "lower crate runs the dependent"   pull_request chiltuipa true crates/chilpa-media/src/lib.rs
-check "unrelated crate skips"            pull_request chilpa-remote false crates/chilpa-media/src/lib.rs
-check "dependent change skips the lower" pull_request chilpa-media false crates/chiltuipa/src/main.rs
-check "all variant runs on any crate"    pull_request all true crates/chilpa-remote/src/lib.rs
-check "lock file runs everything"        pull_request chilpa-remote true Cargo.lock
-check "root manifest runs everything"    pull_request chilpa-remote true Cargo.toml
-check "workflow runs everything"         pull_request chilpa-remote true .github/workflows/ci.yml
-check "script runs everything"           pull_request chilpa-remote true .github/scripts/affected.sh
-check "patches run everything"           pull_request chilpa-remote true scripts/patches/a.patch
-check "deny.toml runs everything"        pull_request chilpa-remote true deny.toml
-check "scripts/setup.sh runs everything"         pull_request chilpa-remote true scripts/setup.sh
-check "rust-toolchain runs everything"           pull_request chilpa-remote true rust-toolchain
-check "rust-toolchain.toml runs everything"      pull_request chilpa-remote true rust-toolchain.toml
-check ".cargo/* runs everything"                 pull_request chilpa-remote true .cargo/config.toml
-check "tools/* runs everything"                  pull_request chilpa-remote true tools/lint/fast
-check "root tests/* runs everything"             pull_request chilpa-remote true tests/foo.rs
-check "rename between crates runs both"          pull_request chilpa-media true crates/chilpa-remote/src/a.rs crates/chilpa-media/src/a.rs
-check "rename from docs into crate runs crate"   pull_request chilpa-media true docs/old.md crates/chilpa-media/src/new.rs
-check "rename from docs into crate skips other"  pull_request chilpa-remote false docs/old.md crates/chilpa-media/src/new.rs
-check "unknown crate name runs"                  pull_request no-such-crate true crates/chilpa-media/src/lib.rs
+check "lower crate runs itself"          pull_request chilpa-chiltuipa-media true crates/chilpa-chiltuipa-media/src/lib.rs
+check "lower crate runs the dependent"   pull_request chiltuipa true crates/chilpa-chiltuipa-media/src/lib.rs
+check "unrelated crate skips"            pull_request chilpa-chiltuipa-remote false crates/chilpa-chiltuipa-media/src/lib.rs
+check "dependent change skips the lower" pull_request chilpa-chiltuipa-media false crates/chiltuipa/src/main.rs
+check "all variant runs on any crate"    pull_request all true crates/chilpa-chiltuipa-remote/src/lib.rs
+check "lock file runs everything"        pull_request chilpa-chiltuipa-remote true Cargo.lock
+check "root manifest runs everything"    pull_request chilpa-chiltuipa-remote true Cargo.toml
+check "workflow runs everything"         pull_request chilpa-chiltuipa-remote true .github/workflows/ci.yml
+check "script runs everything"           pull_request chilpa-chiltuipa-remote true .github/scripts/affected.sh
+check "patches run everything"           pull_request chilpa-chiltuipa-remote true scripts/patches/a.patch
+check "deny.toml runs everything"        pull_request chilpa-chiltuipa-remote true deny.toml
+check "scripts/setup.sh runs everything"         pull_request chilpa-chiltuipa-remote true scripts/setup.sh
+check "rust-toolchain runs everything"           pull_request chilpa-chiltuipa-remote true rust-toolchain
+check "rust-toolchain.toml runs everything"      pull_request chilpa-chiltuipa-remote true rust-toolchain.toml
+check ".cargo/* runs everything"                 pull_request chilpa-chiltuipa-remote true .cargo/config.toml
+check "tools/* runs everything"                  pull_request chilpa-chiltuipa-remote true tools/lint/fast
+check "root tests/* runs everything"             pull_request chilpa-chiltuipa-remote true tests/foo.rs
+check "rename between crates runs both"          pull_request chilpa-chiltuipa-media true crates/chilpa-chiltuipa-remote/src/a.rs crates/chilpa-chiltuipa-media/src/a.rs
+check "rename from docs into crate runs crate"   pull_request chilpa-chiltuipa-media true docs/old.md crates/chilpa-chiltuipa-media/src/new.rs
+check "rename from docs into crate skips other"  pull_request chilpa-chiltuipa-remote false docs/old.md crates/chilpa-chiltuipa-media/src/new.rs
+check "unknown crate name runs"                  pull_request no-such-crate true crates/chilpa-chiltuipa-media/src/lib.rs
 check "unknown crate name runs on docs only"     pull_request no-such-crate true docs/guide.md
-check "chain A->B->C: A runs A"                  pull_request chilpa-open true crates/chilpa-open/src/lib.rs
-check "chain A->B->C: A runs B"                  pull_request chilpa-radio true crates/chilpa-open/src/lib.rs
-check "chain A->B->C: A runs C"                  pull_request chilpa-tui-radio true crates/chilpa-open/src/lib.rs
-check "chain A->B->C: A runs D (chiltuipa)"      pull_request chiltuipa true crates/chilpa-open/src/lib.rs
-check "chain A->B->C: A skips unrelated"         pull_request chilpa-media false crates/chilpa-open/src/lib.rs
-check "nested md in a crate is a crate"  pull_request chilpa-remote true crates/chilpa-remote/README.md
-check "push runs everything"             push chilpa-remote true docs/guide.md
-check "schedule runs everything"         schedule chilpa-remote true docs/guide.md
-check "empty file list runs everything"  pull_request chilpa-remote true ""
+check "chain A->B->C: A runs A"                  pull_request chilpa-chiltuipa-open true crates/chilpa-chiltuipa-open/src/lib.rs
+check "chain A->B->C: A runs B"                  pull_request chilpa-chiltuipa-radio true crates/chilpa-chiltuipa-open/src/lib.rs
+check "chain A->B->C: A runs C"                  pull_request chilpa-chiltuipa-tui-radio true crates/chilpa-chiltuipa-open/src/lib.rs
+check "chain A->B->C: A runs D (chiltuipa)"      pull_request chiltuipa true crates/chilpa-chiltuipa-open/src/lib.rs
+check "chain A->B->C: A skips unrelated"         pull_request chilpa-chiltuipa-media false crates/chilpa-chiltuipa-open/src/lib.rs
+check "nested md in a crate is a crate"  pull_request chilpa-chiltuipa-remote true crates/chilpa-chiltuipa-remote/README.md
+check "push runs everything"             push chilpa-chiltuipa-remote true docs/guide.md
+check "schedule runs everything"         schedule chilpa-chiltuipa-remote true docs/guide.md
+check "empty file list runs everything"  pull_request chilpa-chiltuipa-remote true ""
 
 # API rename path: gh --jq must read previous_filename as well as filename.
 mkdir -p "$work/bin"
@@ -57,10 +57,10 @@ jq_expr=""
 while [ $# -gt 0 ]; do
     if [ "$1" = "--jq" ]; then jq_expr=$2; shift 2; else shift; fi
 done
-printf '[{"filename":"docs/new.md","previous_filename":"crates/chilpa-media/src/old.rs"}]\n' | jq -r "$jq_expr"
+printf '[{"filename":"docs/new.md","previous_filename":"crates/chilpa-chiltuipa-media/src/old.rs"}]\n' | jq -r "$jq_expr"
 EOF
 chmod +x "$work/bin/gh"
-for pair in "chilpa-media:true" "chilpa-remote:false"; do
+for pair in "chilpa-chiltuipa-media:true" "chilpa-chiltuipa-remote:false"; do
     c=${pair%%:*}; want=${pair#*:}
     : > "$work/out"
     PATH="$work/bin:$PATH" EVENT_NAME=pull_request GITHUB_REPOSITORY=example/repo PR_NUMBER=1 GITHUB_OUTPUT=$work/out "$tool" --for "$c" > "$work/log" 2>&1

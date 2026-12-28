@@ -7,8 +7,8 @@
 mod common;
 
 use chilpa_api::TrackRow;
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;

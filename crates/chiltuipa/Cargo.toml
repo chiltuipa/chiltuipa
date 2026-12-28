@@ -16,50 +16,50 @@ bundled-opus = ["chilpa-api/bundled-opus"]
 # The only part of Chilpa a frontend may use (ADR-001).
 chilpa-api.workspace = true
 # The desktop's media controls under this program's name, not Chilpa's.
-chilpa-media = { path = "../chilpa-media", version = "0.1.0" }
+chilpa-chiltuipa-media = { path = "../chilpa-chiltuipa-media", version = "0.1.0" }
 # What the playlist screens decide apart from drawing.
-chilpa-playlists = { path = "../chilpa-playlists", version = "0.1.0" }
+chilpa-chiltuipa-playlists = { path = "../chilpa-chiltuipa-playlists", version = "0.1.0" }
 # What a click and the wheel mean, from where things were drawn.
-chilpa-mouse = { path = "../chilpa-mouse", version = "0.1.0" }
+chilpa-chiltuipa-mouse = { path = "../chilpa-chiltuipa-mouse", version = "0.1.0" }
 # The scale of a rating and what a number key does to it; no terminal code, no dependency.
-chilpa-ratings = { path = "../chilpa-ratings", version = "0.1.0" }
+chilpa-chiltuipa-ratings = { path = "../chilpa-chiltuipa-ratings", version = "0.1.0" }
 # The playlist from one song: the score, the rules and the reasons as data; no terminal code, no dependency.
-chilpa-mix = { path = "../chilpa-mix", version = "0.1.0" }
-chilpa-silent = { path = "../chilpa-silent", version = "0.1.0" }
-chilpa-timers = { path = "../chilpa-timers", version = "0.1.0" }
-chilpa-rank = { path = "../chilpa-rank", version = "0.1.0" }
+chilpa-chiltuipa-mix = { path = "../chilpa-chiltuipa-mix", version = "0.1.0" }
+chilpa-chiltuipa-silent = { path = "../chilpa-chiltuipa-silent", version = "0.1.0" }
+chilpa-chiltuipa-timers = { path = "../chilpa-chiltuipa-timers", version = "0.1.0" }
+chilpa-chiltuipa-rank = { path = "../chilpa-chiltuipa-rank", version = "0.1.0" }
 # What is one album when a server tore a compilation apart.
-chilpa-copies = { path = "../chilpa-copies", version = "0.1.0" }
-chilpa-ban = { path = "../chilpa-ban", version = "0.1.0" }
+chilpa-chiltuipa-copies = { path = "../chilpa-chiltuipa-copies", version = "0.1.0" }
+chilpa-chiltuipa-ban = { path = "../chilpa-chiltuipa-ban", version = "0.1.0" }
 # The outputs page: its data and its drawing.
 chilpa-i18n.workspace = true
 # The network policy the facade keeps: this program turns the two switches for Chilpa's own services off in its process (services.rs).
 chilpa-stream.workspace = true
-chilpa-outputs = { path = "../chilpa-outputs", version = "0.1.0" }
-chilpa-tui-outputs = { path = "../chilpa-tui-outputs", version = "0.1.0" }
+chilpa-chiltuipa-outputs = { path = "../chilpa-chiltuipa-outputs", version = "0.1.0" }
+chilpa-chiltuipa-tui-outputs = { path = "../chilpa-chiltuipa-tui-outputs", version = "0.1.0" }
 # The settings page: its data and questions, and its drawing.
-chilpa-settings = { path = "../chilpa-settings", version = "0.1.0" }
-chilpa-tui-settings = { path = "../chilpa-tui-settings", version = "0.1.0" }
+chilpa-chiltuipa-settings = { path = "../chilpa-chiltuipa-settings", version = "0.1.0" }
+chilpa-chiltuipa-tui-settings = { path = "../chilpa-chiltuipa-tui-settings", version = "0.1.0" }
 # The lyrics page: rows for the words of the song.
-chilpa-lyricview = { path = "../chilpa-lyricview", version = "0.1.0" }
+chilpa-chiltuipa-lyricview = { path = "../chilpa-chiltuipa-lyricview", version = "0.1.0" }
 # The plugins page: its data and its drawing.
-chilpa-plugins = { path = "../chilpa-plugins", version = "0.1.0" }
-chilpa-tui-plugins = { path = "../chilpa-tui-plugins", version = "0.1.0" }
+chilpa-chiltuipa-plugins = { path = "../chilpa-chiltuipa-plugins", version = "0.1.0" }
+chilpa-chiltuipa-tui-plugins = { path = "../chilpa-chiltuipa-tui-plugins", version = "0.1.0" }
 # The data of the home page; no terminal code.
-chilpa-home = { path = "../chilpa-home", version = "0.1.0" }
+chilpa-chiltuipa-home = { path = "../chilpa-chiltuipa-home", version = "0.1.0" }
 # What a launch or :open asks for, checked before anything is read.
-chilpa-open = { path = "../chilpa-open", version = "0.1.0" }
+chilpa-chiltuipa-open = { path = "../chilpa-chiltuipa-open", version = "0.1.0" }
 # The page about a track and an album: its rows.
-chilpa-info = { path = "../chilpa-info", version = "0.1.0" }
+chilpa-chiltuipa-info = { path = "../chilpa-chiltuipa-info", version = "0.1.0" }
 # The music servers page: its data and its drawing.
-chilpa-serverlist = { path = "../chilpa-serverlist", version = "0.1.0" }
-chilpa-tui-serverlist = { path = "../chilpa-tui-serverlist", version = "0.1.0" }
+chilpa-chiltuipa-serverlist = { path = "../chilpa-chiltuipa-serverlist", version = "0.1.0" }
+chilpa-chiltuipa-tui-serverlist = { path = "../chilpa-chiltuipa-tui-serverlist", version = "0.1.0" }
 # Built-in internet radio: station data and the page that draws it.
-chilpa-radio = { path = "../chilpa-radio", version = "0.1.0" }
-chilpa-tui-radio = { path = "../chilpa-tui-radio", version = "0.1.0" }
+chilpa-chiltuipa-radio = { path = "../chilpa-chiltuipa-radio", version = "0.1.0" }
+chilpa-chiltuipa-tui-radio = { path = "../chilpa-chiltuipa-tui-radio", version = "0.1.0" }
 # The player process: the host the engine here is made for, and the protocol it speaks.
-chilpa-tui-player = { path = "../chilpa-tui-player", version = "0.1.0" }
-chilpa-remote = { path = "../chilpa-remote", version = "0.1.0" }
+chilpa-chiltuipa-tui-player = { path = "../chilpa-chiltuipa-tui-player", version = "0.1.0" }
+chilpa-chiltuipa-remote = { path = "../chilpa-chiltuipa-remote", version = "0.1.0" }
 ratatui = { version = "0.30.1", default-features = false, features = ["crossterm"] }
 crossterm = "0.29"
 # Kitty, iTerm2 and sixel pictures. Its chafa feature is LGPL and stays off.

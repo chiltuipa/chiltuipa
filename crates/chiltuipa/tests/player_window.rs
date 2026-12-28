@@ -8,13 +8,13 @@
 mod common;
 
 use chilpa_api::Chilpa;
-use chilpa_remote::state::Mode;
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_remote::*;
+use chilpa_chiltuipa_remote::state::Mode;
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::*;
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
@@ -177,7 +177,7 @@ fn enter_on_a_song_plays_the_album_in_the_player() {
         watcher.model()
     };
     assert!(m.queue.len() >= 2, "the album is the queue: {}", m.queue.len());
-    assert!(m.queue.iter().all(|q| q.track < chilpa_remote::state::INTERNED_FROM), "library tracks go by their number");
+    assert!(m.queue.iter().all(|q| q.track < chilpa_chiltuipa_remote::state::INTERNED_FROM), "library tracks go by their number");
     silent(&app, "enter");
     wait_for("shown", || {
         app.tick();

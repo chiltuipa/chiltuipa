@@ -1,11 +1,11 @@
 //! Opening what comes from outside: files and folders given on the command line or to `:open`, and
 //! music links.
 //!
-//! Files are checked and read away from the window (`chilpa_open::check_paths`, then
+//! Files are checked and read away from the window (`chilpa_chiltuipa_open::check_paths`, then
 //! `chilpa_api::open_media::read`) and come back through a channel with the next tick; nothing is
 //! imported or written. A link is resolved by the facade on its own thread and looked at on each
-//! tick until it leads somewhere or fails. The text is checked by `chilpa-open` first, and every
-//! text of outside origin that reaches the notice line goes through `chilpa_open::plain`.
+//! tick until it leads somewhere or fails. The text is checked by `chilpa-chiltuipa-open` first, and every
+//! text of outside origin that reaches the notice line goes through `chilpa_chiltuipa_open::plain`.
 //!
 //! Invariants: at most one reader runs at a time (a request while one runs is refused with a
 //! sentence); the open media is shown on the page `Screen::OpenMedia`, whose rows are the facade's.
@@ -13,7 +13,7 @@
 use super::{route, App, Rows};
 use chilpa_api::navigation::Screen;
 use chilpa_api::{open_media, Leads};
-use chilpa_open::{plain, OpenError, Target, MAX_NOTICE, MAX_TRACKS};
+use chilpa_chiltuipa_open::{plain, OpenError, Target, MAX_NOTICE, MAX_TRACKS};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -71,7 +71,7 @@ impl App {
             return Err("open needs a file, a folder or a link, for example :open ~/Music/Album".into());
         }
         let home = std::env::var_os("HOME").map(PathBuf::from);
-        match chilpa_open::lexical(typed, home.as_deref()).map_err(|why| why.to_string())? {
+        match chilpa_chiltuipa_open::lexical(typed, home.as_deref()).map_err(|why| why.to_string())? {
             Target::Paths(paths) => self.open_paths(&paths),
             Target::Link(link) => self.open_link(&link),
         }
@@ -94,9 +94,9 @@ impl App {
         self.notice = "Reading what was opened".into();
         let started = std::thread::Builder::new().name("chiltuipa-open".into()).spawn(move || {
             let texts: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-            let _ = tell.send(match chilpa_open::check_paths(&texts) {
+            let _ = tell.send(match chilpa_chiltuipa_open::check_paths(&texts) {
                 Err(why) => Err(why.to_string()),
-                Ok(paths) => open_media::read("launch", &chilpa_open::launch_text(&paths)),
+                Ok(paths) => open_media::read("launch", &chilpa_chiltuipa_open::launch_text(&paths)),
             });
         });
         match started {

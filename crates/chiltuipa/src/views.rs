@@ -1,6 +1,6 @@
 //! How the home page is drawn: covers on shelves, or the plain list of lines.
 //! This is the terminal frontend's own choice, not Chilpa's (Chilpa's Home has
-//! cards and a compact grid per section: see `chilpa_home::Section`); it is
+//! cards and a compact grid per section: see `chilpa_chiltuipa_home::Section`); it is
 //! kept in chiltuipa's own config as `ui.home.view`, never in Chilpa's settings.
 
 /// Covers on shelves, or plain compact lines (what a screen reader gets).

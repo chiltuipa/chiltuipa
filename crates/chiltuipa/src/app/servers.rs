@@ -13,7 +13,7 @@
 //! notice says what the facade answered, not what was asked.
 
 use super::App;
-use chilpa_serverlist::{Input, Mode, Model, Request};
+use chilpa_chiltuipa_serverlist::{Input, Mode, Model, Request};
 use crossterm::event::{KeyEvent, KeyEventKind};
 use std::time::{Duration, Instant};
 
@@ -49,7 +49,7 @@ impl App {
 
     /// A held key moves in the list and types; it never starts, answers or changes anything.
     pub(super) fn servers_key(&mut self, event: KeyEvent) {
-        let Some(input) = chilpa_tui_serverlist::input(event) else { return };
+        let Some(input) = chilpa_chiltuipa_tui_serverlist::input(event) else { return };
         let Some(page) = &self.servers_page else { return };
         let held = if page.typing() { matches!(input, Input::Char(_) | Input::Backspace) } else { matches!(input, Input::Up | Input::Down | Input::Char('j' | 'k')) };
         if event.kind == KeyEventKind::Repeat && !held || input != Input::Esc && self.typed_ahead(matches!(input, Input::Tab | Input::Down)) {

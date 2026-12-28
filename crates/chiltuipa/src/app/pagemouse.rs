@@ -216,7 +216,7 @@ impl App {
 
     /// Whether the open page is currently reading typed text (exception (a)).
     fn page_typing(&self) -> bool {
-        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Search)
+        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Search)
             || self.servers_page.as_ref().is_some_and(|p| p.typing())
             || self.plugins.as_ref().is_some_and(|p| p.typing())
             || self.blocklist.as_ref().is_some_and(|p| p.typing)
@@ -230,8 +230,8 @@ impl App {
             FullPage::Settings => {
                 let Some(p) = &self.settings else { return Vec::new() };
                 match p.mode() {
-                    chilpa_settings::Mode::Search | chilpa_settings::Mode::Ask => Vec::new(),
-                    chilpa_settings::Mode::List => zip_hints(
+                    chilpa_chiltuipa_settings::Mode::Search | chilpa_chiltuipa_settings::Mode::Ask => Vec::new(),
+                    chilpa_chiltuipa_settings::Mode::List => zip_hints(
                         &self.api.t("↑↓ move · Enter change · / search · Esc close"),
                         &[MOVE_FULL, SETTINGS_CHANGE, SLASH, ESC],
                     ),
@@ -251,9 +251,9 @@ impl App {
                     _ if p.in_settings() => zip_hints(&line, &[MOVE_FULL, TAB, SETTINGS_CHANGE, K_C, ESC]),
                     _ if p.in_repositories() => zip_hints(&line, &[MOVE_FULL, K_A, K_R, K_U_DEL, ESC]),
                     _ => match p.tab() {
-                        chilpa_plugins::Tab::Installed => zip_hints(&line, &[MOVE_FULL, TAB, ENTER, K_S, K_U_DEL, K_Z, K_CAP_R, ESC]),
-                        chilpa_plugins::Tab::Catalog => zip_hints(&line, &[MOVE_FULL, TAB, K_I_ENTER, SLASH, K_Z, K_CAP_R, ESC]),
-                        chilpa_plugins::Tab::Updates => zip_hints(&line, &[MOVE_FULL, TAB, K_CAP_U_ENTER, K_C, SPACE, ESC]),
+                        chilpa_chiltuipa_plugins::Tab::Installed => zip_hints(&line, &[MOVE_FULL, TAB, ENTER, K_S, K_U_DEL, K_Z, K_CAP_R, ESC]),
+                        chilpa_chiltuipa_plugins::Tab::Catalog => zip_hints(&line, &[MOVE_FULL, TAB, K_I_ENTER, SLASH, K_Z, K_CAP_R, ESC]),
+                        chilpa_chiltuipa_plugins::Tab::Updates => zip_hints(&line, &[MOVE_FULL, TAB, K_CAP_U_ENTER, K_C, SPACE, ESC]),
                     },
                 }
             }
@@ -261,15 +261,15 @@ impl App {
                 let Some(p) = &self.servers_page else { return Vec::new() };
                 let line = p.keys();
                 match (p.mode(), p.step.name.as_str()) {
-                    (chilpa_serverlist::Mode::List, _) => zip_hints(&line, &[MOVE_UD, K_A, K_S, K_D, K_X, ESC]),
-                    (chilpa_serverlist::Mode::Kind, _) => zip_hints(&line, &[K_1, K_2, K_3, ESC]),
-                    (chilpa_serverlist::Mode::Remove(..), _) => zip_hints(&line, &[]),
-                    (chilpa_serverlist::Mode::Setup, "libraries") => zip_hints(&line, &[MOVE_UD, SPACE, ENTER, ESC]),
-                    (chilpa_serverlist::Mode::Setup, "servers") => zip_hints(&line, &[MOVE_UD, ENTER, ESC]),
-                    (chilpa_serverlist::Mode::Setup, "password") => zip_hints(&line, &[]),
-                    (chilpa_serverlist::Mode::Setup, "code") => zip_hints(&line, &[NONE, ESC]),
-                    (chilpa_serverlist::Mode::Setup, "signin") if !p.typing() => zip_hints(&line, &[SIGNIN_TOGGLE, SIGNIN_TOGGLE, ESC]),
-                    (chilpa_serverlist::Mode::Setup, _) => zip_hints(&line, &[]),
+                    (chilpa_chiltuipa_serverlist::Mode::List, _) => zip_hints(&line, &[MOVE_UD, K_A, K_S, K_D, K_X, ESC]),
+                    (chilpa_chiltuipa_serverlist::Mode::Kind, _) => zip_hints(&line, &[K_1, K_2, K_3, ESC]),
+                    (chilpa_chiltuipa_serverlist::Mode::Remove(..), _) => zip_hints(&line, &[]),
+                    (chilpa_chiltuipa_serverlist::Mode::Setup, "libraries") => zip_hints(&line, &[MOVE_UD, SPACE, ENTER, ESC]),
+                    (chilpa_chiltuipa_serverlist::Mode::Setup, "servers") => zip_hints(&line, &[MOVE_UD, ENTER, ESC]),
+                    (chilpa_chiltuipa_serverlist::Mode::Setup, "password") => zip_hints(&line, &[]),
+                    (chilpa_chiltuipa_serverlist::Mode::Setup, "code") => zip_hints(&line, &[NONE, ESC]),
+                    (chilpa_chiltuipa_serverlist::Mode::Setup, "signin") if !p.typing() => zip_hints(&line, &[SIGNIN_TOGGLE, SIGNIN_TOGGLE, ESC]),
+                    (chilpa_chiltuipa_serverlist::Mode::Setup, _) => zip_hints(&line, &[]),
                 }
             }
             FullPage::Folders => {
@@ -390,7 +390,7 @@ impl App {
         }
         // The same while a music server is being added: every step has keys of its own, and while the server is asked
         // only Esc does something. What is typed too early (a password, maybe) must not become a command.
-        if self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List) {
+        if self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_chiltuipa_serverlist::Mode::List) {
             return ContractDecision::Page;
         }
         // Exception (b): while a question is open, hold back contract keys (except quit above, and
@@ -476,7 +476,7 @@ impl App {
                 return true;
             }
         }
-        if self.page_typing() || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List) {
+        if self.page_typing() || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_chiltuipa_serverlist::Mode::List) {
             return false;
         }
         if self.page_asks() {
@@ -545,7 +545,7 @@ impl App {
 
     /// Whether the open page waits for an answer to a question (exception (b)).
     pub(super) fn page_asks(&self) -> bool {
-        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Ask)
+        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Ask)
             || self.plugins.as_ref().is_some_and(|p| p.asking())
             || self.servers_page.as_ref().is_some_and(|p| p.asking())
             || self.folders.as_ref().is_some_and(|p| p.asking())
@@ -560,8 +560,8 @@ impl App {
             || self.picker.is_some()
             || self.asks()
             || self.page_typing()
-            || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
-            || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+            || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_chiltuipa_settings::Mode::List)
+            || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_chiltuipa_serverlist::Mode::List)
             || self.plugins.as_ref().is_some_and(|p| p.in_settings())
     }
 
@@ -614,10 +614,10 @@ impl App {
         let room = self.pointer.map.list.map_or(0, |list| usize::from(list.area.height));
         if let Some(page) = &mut self.settings {
             let (lines, at) = page.lines(room);
-            (lines.iter().map(|l| matches!(l, chilpa_settings::Line::Row { .. })).collect(), at)
+            (lines.iter().map(|l| matches!(l, chilpa_chiltuipa_settings::Line::Row { .. })).collect(), at)
         } else if let Some(page) = &mut self.outputs {
             let (lines, at) = page.lines(room);
-            (lines.iter().map(|l| matches!(l, chilpa_outputs::Line::Row { .. })).collect(), at)
+            (lines.iter().map(|l| matches!(l, chilpa_chiltuipa_outputs::Line::Row { .. })).collect(), at)
         } else if let Some(page) = &mut self.plugins {
             let (lines, at) = page.lines(room);
             (
@@ -626,15 +626,15 @@ impl App {
                     .map(|l| {
                         matches!(
                             l,
-                            chilpa_plugins::Line::Row { .. }
-                                | chilpa_plugins::Line::Form(
-                                    chilpa_plugins::form::FormLine::Text { .. }
-                                        | chilpa_plugins::form::FormLine::Secret { .. }
-                                        | chilpa_plugins::form::FormLine::Toggle { .. }
-                                        | chilpa_plugins::form::FormLine::Select { .. }
-                                        | chilpa_plugins::form::FormLine::Copy { .. }
-                                        | chilpa_plugins::form::FormLine::Link { .. }
-                                        | chilpa_plugins::form::FormLine::Button { .. }
+                            chilpa_chiltuipa_plugins::Line::Row { .. }
+                                | chilpa_chiltuipa_plugins::Line::Form(
+                                    chilpa_chiltuipa_plugins::form::FormLine::Text { .. }
+                                        | chilpa_chiltuipa_plugins::form::FormLine::Secret { .. }
+                                        | chilpa_chiltuipa_plugins::form::FormLine::Toggle { .. }
+                                        | chilpa_chiltuipa_plugins::form::FormLine::Select { .. }
+                                        | chilpa_chiltuipa_plugins::form::FormLine::Copy { .. }
+                                        | chilpa_chiltuipa_plugins::form::FormLine::Link { .. }
+                                        | chilpa_chiltuipa_plugins::form::FormLine::Button { .. }
                                 )
                         )
                     })
@@ -676,7 +676,7 @@ impl App {
             return;
         }
         // A search that is being typed is finished first, as Enter does, or the page would not take the arrows.
-        if self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Search) {
+        if self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Search) {
             self.page_key(KeyCode::Enter);
         }
         let (rows, Some(at)) = self.page_lines() else { return };
@@ -698,7 +698,7 @@ impl App {
     /// The wheel over the open page. A question of the settings page is left alone (any key but `y` cancels
     /// it); the plugins page is scrolled by it, because what a plugin asks must be read to the end.
     pub(super) fn page_wheel(&mut self, rows: i32) {
-        if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
+        if self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_chiltuipa_settings::Mode::List)
             || self.servers_page.as_ref().is_some_and(|p| p.selected().is_none())
             || self.radio_page.as_ref().is_some_and(|p| p.typing() || p.asking())
             || self.plugins.as_ref().is_some_and(|p| p.typing())

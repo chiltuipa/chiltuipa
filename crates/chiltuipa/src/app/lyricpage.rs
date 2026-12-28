@@ -9,7 +9,7 @@
 
 use super::{App, Sheet};
 use crate::ui::fit;
-use chilpa_lyricview::{parse, rows, Page, Status};
+use chilpa_chiltuipa_lyricview::{parse, rows, Page, Status};
 
 const FOLLOW: &str = "ui.lyrics.follow";
 
@@ -32,7 +32,7 @@ impl LyricPage {
     }
 }
 
-fn same_words(was: &[chilpa_lyricview::Line], now: &[chilpa_lyricview::Line]) -> bool {
+fn same_words(was: &[chilpa_chiltuipa_lyricview::Line], now: &[chilpa_chiltuipa_lyricview::Line]) -> bool {
     was.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.start_ms == b.start_ms && a.text == b.text)
 }
 

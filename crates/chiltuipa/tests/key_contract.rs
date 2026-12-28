@@ -456,7 +456,7 @@ fn while_a_server_is_asked_esc_cancels_and_what_is_typed_is_no_command() {
         // Each step without a text field, and the wait for the server.
         for (step, busy) in [("password", true), ("servers", false), ("libraries", false)] {
             let page = app.servers_page.as_mut().unwrap();
-            assert_eq!(*page.mode(), chilpa_serverlist::Mode::Setup);
+            assert_eq!(*page.mode(), chilpa_chiltuipa_serverlist::Mode::Setup);
             (page.step.name, page.step.busy) = (step.into(), busy);
             let before = (snap(&app).queue, app.shuffle, app.repeat, app.volume.percent, app.tabs.active(), app.tabs.routes().len());
             for code in [KeyCode::Char('q'), KeyCode::Char(' '), KeyCode::Char('s'), KeyCode::Char('r'), KeyCode::Char('+')] {
@@ -470,7 +470,7 @@ fn while_a_server_is_asked_esc_cancels_and_what_is_typed_is_no_command() {
         }
         app.servers_page.as_mut().unwrap().step.busy = true;
         app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-        assert_eq!(app.servers_page.as_ref().map(|p| p.mode()), Some(&chilpa_serverlist::Mode::List), "{keymap}: Esc cancels");
+        assert_eq!(app.servers_page.as_ref().map(|p| p.mode()), Some(&chilpa_chiltuipa_serverlist::Mode::List), "{keymap}: Esc cancels");
     }
 }
 

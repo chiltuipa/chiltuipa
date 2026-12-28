@@ -11,7 +11,7 @@ use super::App;
 use chilpa_api::{Leads, Repeat, TrackEntry};
 use super::remote::Remote;
 use crate::player::client::RemotePlayer;
-use chilpa_remote::Cmd;
+use chilpa_chiltuipa_remote::Cmd;
 use serde_json::Value;
 
 /// Who makes the sound.
@@ -58,7 +58,7 @@ impl App {
 
     pub fn enqueue_here(&mut self, paths: &[String]) {
         if self.is_remote() {
-            self.remote_add(paths, chilpa_remote::At::Later);
+            self.remote_add(paths, chilpa_chiltuipa_remote::At::Later);
             return;
         }
         self.api.enqueue_here(paths);
@@ -66,7 +66,7 @@ impl App {
 
     pub fn play_next_here(&mut self, paths: &[String]) {
         if self.is_remote() {
-            self.remote_add(paths, chilpa_remote::At::Next);
+            self.remote_add(paths, chilpa_chiltuipa_remote::At::Next);
             return;
         }
         self.api.play_next_here(paths);
@@ -74,7 +74,7 @@ impl App {
 
     pub fn play_later_here(&mut self, paths: &[String]) {
         if self.is_remote() {
-            self.remote_add(paths, chilpa_remote::At::Later);
+            self.remote_add(paths, chilpa_chiltuipa_remote::At::Later);
             return;
         }
         self.api.play_later_here(paths, "");
@@ -189,7 +189,7 @@ impl App {
 
     pub fn set_volume_to(&mut self, percent: u8) {
         if self.is_remote() {
-            self.tell(vec![Cmd::SetVolume { volume: chilpa_remote::convert::volume_to_wire(percent) }]);
+            self.tell(vec![Cmd::SetVolume { volume: chilpa_chiltuipa_remote::convert::volume_to_wire(percent) }]);
             return;
         }
         self.api.set_player_volume(percent);
@@ -348,7 +348,7 @@ impl App {
             let _ = path;
             let super::Playback::Remote(r) = &self.playback else { return None };
             let model = r.player.model();
-            return model.current.and_then(|id| model.queue.iter().find(|q| q.id == id)).map(|q| q.track).filter(|t| *t < chilpa_remote::state::INTERNED_FROM && *t > 0).map(|t| t as i64);
+            return model.current.and_then(|id| model.queue.iter().find(|q| q.id == id)).map(|q| q.track).filter(|t| *t < chilpa_chiltuipa_remote::state::INTERNED_FROM && *t > 0).map(|t| t as i64);
         }
         self.api.queue_rows().into_iter().find(|row| row.path == path).map(|row| row.id).filter(|id| *id != 0)
     }
@@ -401,8 +401,8 @@ impl App {
                 format!("path:{path}")
             };
             let at = match after.and_then(|id| id.parse().ok()) {
-                Some(id) => chilpa_remote::At::After { id },
-                None => chilpa_remote::At::Next,
+                Some(id) => chilpa_chiltuipa_remote::At::After { id },
+                None => chilpa_chiltuipa_remote::At::Next,
             };
             return self.ask_player(vec![Cmd::Enqueue { tracks: vec![reference], at }]);
         }

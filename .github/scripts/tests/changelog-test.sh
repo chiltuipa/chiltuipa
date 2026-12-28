@@ -94,8 +94,8 @@ fi
 fresh; frag 5-good Added "A line."
 expect "notes: the unreleased entries" 0 "- A line." "$tool" notes
 
-printf 'crates/chilpa-media/src/lib.rs\n' > "$work/src.txt"; printf 'docs/x.md\n' > "$work/docs.txt"
-printf 'crates/chilpa-media/src/lib.rs\nchangelog/12-x.md\n' > "$work/withfrag.txt"
+printf 'crates/chilpa-chiltuipa-media/src/lib.rs\n' > "$work/src.txt"; printf 'docs/x.md\n' > "$work/docs.txt"
+printf 'crates/chilpa-chiltuipa-media/src/lib.rs\nchangelog/12-x.md\n' > "$work/withfrag.txt"
 printf 'fix: x\n' > "$work/plain.txt"; printf 'fix: x\n\nNo changelog: internal.\n' > "$work/nochange.txt"
 expect "pr: code without a fragment fails" 1 "no changelog/<number>-<slug>.md fragment" "$tool" pr --files "$work/src.txt" --text "$work/plain.txt"
 expect "pr: the same, advisory, only warns" 0 "::warning" "$tool" pr --files "$work/src.txt" --text "$work/plain.txt" --advisory

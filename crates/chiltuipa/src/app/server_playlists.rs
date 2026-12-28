@@ -17,7 +17,7 @@
 use super::{App, Item, Rows};
 use chilpa_api::Playlist;
 use super::playlists::{counted, strs};
-use chilpa_playlists::{delete_refusal, marked, plain, DeleteRefusal, Target, Why, MAX_ORIGIN};
+use chilpa_chiltuipa_playlists::{delete_refusal, marked, plain, DeleteRefusal, Target, Why, MAX_ORIGIN};
 use std::collections::{HashMap, HashSet};
 
 impl App {
@@ -69,7 +69,7 @@ impl App {
             return self.api.album_track_rows(id);
         }
         let (order, ascending) = self.song_order(id);
-        if order == chilpa_playlists::SongOrder::Own { self.api.playlist_rows(id) } else { self.api.playlist_rows_sorted(id, order.key(), ascending) }
+        if order == chilpa_chiltuipa_playlists::SongOrder::Own { self.api.playlist_rows(id) } else { self.api.playlist_rows_sorted(id, order.key(), ascending) }
     }
 
     /// The rows of one playlist: a heading (with its owner) and its tracks in its order.

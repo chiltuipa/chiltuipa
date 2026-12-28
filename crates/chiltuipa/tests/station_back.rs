@@ -221,7 +221,7 @@ fn station_from_search_remembers_name_in_chiltuipa_data_only() {
 
 #[test]
 fn music_another_program_left_in_the_queue_after_the_station_is_what_was_on_last() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
     let song = a_song();
     let url = "https://stream.zeno.fm/hkrivfrongdvv";
@@ -254,12 +254,12 @@ fn music_another_program_left_in_the_queue_after_the_station_is_what_was_on_last
         engine.tick();
         thread::sleep(Duration::from_millis(120));
         let seen = engine.observe();
-        assert_eq!((seen.mode, seen.sound.live, seen.sound.station.as_ref()), (chilpa_remote::state::Mode::Paused, false, ""));
+        assert_eq!((seen.mode, seen.sound.live, seen.sound.station.as_ref()), (chilpa_chiltuipa_remote::state::Mode::Paused, false, ""));
     }
     assert_eq!(radio::load_last().on, None);
     engine.player(PlayerCmd::Toggle).unwrap();
     let end = Instant::now() + Duration::from_secs(10);
-    while engine.observe().mode != chilpa_remote::state::Mode::Playing {
+    while engine.observe().mode != chilpa_chiltuipa_remote::state::Mode::Playing {
         assert!(Instant::now() < end, "the song goes on");
         engine.tick();
         thread::sleep(Duration::from_millis(25));
@@ -269,7 +269,7 @@ fn music_another_program_left_in_the_queue_after_the_station_is_what_was_on_last
 
 #[test]
 fn a_station_that_cannot_be_reached_stays_and_can_be_tried_again() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
     // Nothing listens there.
     let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -304,7 +304,7 @@ fn a_station_that_cannot_be_reached_stays_and_can_be_tried_again() {
             let seen = engine.observe();
             assert_eq!(seen.sound.station_name.as_ref(), "Kpop Rewind");
             if !seen.sound.station_said.is_empty() && !seen.sound.station_said.contains("Connecting") {
-                assert_eq!(seen.mode, chilpa_remote::state::Mode::Stopped);
+                assert_eq!(seen.mode, chilpa_chiltuipa_remote::state::Mode::Stopped);
                 break;
             }
             assert!(Instant::now() < end, "no error: {:?}", seen.sound);
@@ -445,7 +445,7 @@ fn a_song_behind_the_station_does_not_hide_it_and_playing_it_ends_the_station_fo
 
 #[test]
 fn a_station_of_chilpas_own_radio_plugin_stays_chilpas() {
-    use chilpa_tui_player::Engine;
+    use chilpa_chiltuipa_tui_player::Engine;
     let _turn = turn();
     let data = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("chilpa");
     let (url, _hits, stop) = spawn_stream("");
@@ -506,7 +506,7 @@ fn normal_file_is_untouched_after_restart() {
 
 #[test]
 fn background_player_restores_station_and_rejoins_live_on_toggle() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
     let (url, hits, stop) = spawn_stream("");
 
@@ -522,7 +522,7 @@ fn background_player_restores_station_and_rejoins_live_on_toggle() {
 
     let seen = engine.observe();
     assert!(seen.sound.live, "player must mark restored station live");
-    assert_eq!(seen.mode, chilpa_remote::state::Mode::Stopped);
+    assert_eq!(seen.mode, chilpa_chiltuipa_remote::state::Mode::Stopped);
     assert_eq!(seen.position_ms, 0);
     assert_eq!(seen.sound.station.as_ref(), url.as_str());
     assert_eq!(seen.sound.station_name.as_ref(), "Kpop Rewind");
@@ -540,7 +540,7 @@ fn background_player_restores_station_and_rejoins_live_on_toggle() {
         engine.tick();
         thread::sleep(Duration::from_millis(120));
         let seen = engine.observe();
-        assert_eq!((seen.mode, seen.position_ms, seen.sound.station_name.as_ref()), (chilpa_remote::state::Mode::Stopped, 0, "Kpop Rewind"));
+        assert_eq!((seen.mode, seen.position_ms, seen.sound.station_name.as_ref()), (chilpa_chiltuipa_remote::state::Mode::Stopped, 0, "Kpop Rewind"));
         assert_ne!(engine.api().now_playing().path, url);
     }
     assert_eq!(hits.load(Ordering::SeqCst), 0);
@@ -565,8 +565,8 @@ fn background_player_restores_station_and_rejoins_live_on_toggle() {
 #[cfg(unix)]
 #[test]
 fn attached_window_shows_restored_station_and_space_rejoins_live() {
-    use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-    use chilpa_tui_player::{Config, Host};
+    use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Host};
     use std::os::unix::fs::PermissionsExt;
 
     struct Lock;

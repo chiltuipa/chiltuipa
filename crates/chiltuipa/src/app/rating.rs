@@ -2,7 +2,7 @@
 //! lists and beside the transport, set and cleared with the number keys,
 //! and said in the notice line when they change.
 //!
-//! The rule for a key is `chilpa_ratings`'s; the rating itself is Chilpa's,
+//! The rule for a key is `chilpa_chiltuipa_ratings`'s; the rating itself is Chilpa's,
 //! read with `Chilpa::marks` and written with `Chilpa::rate_as`, so it goes
 //! wherever Chilpa keeps it (and to a server that keeps its own) and never
 //! into a music file.
@@ -14,7 +14,7 @@
 //! track row; every change is said once in the notice with the track's name.
 
 use super::{App, Item};
-use chilpa_ratings::Stars;
+use chilpa_chiltuipa_ratings::Stars;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// What this file remembers between keys.

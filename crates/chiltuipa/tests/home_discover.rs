@@ -4,7 +4,7 @@
 
 mod common;
 
-use chilpa_mix::Allow;
+use chilpa_chiltuipa_mix::Allow;
 use chiltuipa::app::{App, Item, Rows};
 use chiltuipa::reader::{Reader, Wanted};
 use common::{app, settle, turn_with};

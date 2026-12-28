@@ -2,7 +2,7 @@
 //! track or record, making one and deleting one.
 //!
 //! The decisions (names, command words, the picker, the question before a
-//! delete) are in `chilpa-playlists`; this file reads and writes the
+//! delete) are in `chilpa-chiltuipa-playlists`; this file reads and writes the
 //! playlists through `chilpa-api` (Chilpa's own storage, no format of ours)
 //! and keeps the window's state for them.
 //!
@@ -15,7 +15,7 @@
 
 use super::{App, Item, Rows};
 use chilpa_api::navigation::{Route, Screen};
-use chilpa_playlists::{parse, Choice, Command, CommandError, Confirm, NameError, PickError, Picker, Why};
+use chilpa_chiltuipa_playlists::{parse, Choice, Command, CommandError, Confirm, NameError, PickError, Picker, Why};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 impl App {
@@ -230,17 +230,17 @@ impl App {
             return;
         }
         let answer = match event.code {
-            KeyCode::Esc => chilpa_playlists::confirm::Answer::No,
+            KeyCode::Esc => chilpa_chiltuipa_playlists::confirm::Answer::No,
             KeyCode::Char(c) if !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => ask.answer(c),
-            _ => chilpa_playlists::confirm::Answer::Open,
+            _ => chilpa_chiltuipa_playlists::confirm::Answer::Open,
         };
         match answer {
-            chilpa_playlists::confirm::Answer::Open => {}
-            chilpa_playlists::confirm::Answer::No => {
+            chilpa_chiltuipa_playlists::confirm::Answer::Open => {}
+            chilpa_chiltuipa_playlists::confirm::Answer::No => {
                 self.confirm = None;
                 self.notice = self.api.tf("Kept {}", "Kept {}", 1, &[&ask.name]);
             }
-            chilpa_playlists::confirm::Answer::Yes => {
+            chilpa_chiltuipa_playlists::confirm::Answer::Yes => {
                 self.confirm = None;
                 if ask.smart {
                     self.delete_smart(ask.id, &ask.name);

@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index afad745b0..58c1221cb 100644
+index afad745b0..45767a109 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -102,17 +102,32 @@ version = "1.0.104"
@@ -148,66 +148,33 @@ index afad745b0..58c1221cb 100644
  [[package]]
  name = "cbc"
  version = "0.1.2"
-@@ -636,6 +702,13 @@ dependencies = [
-  "tempfile",
+@@ -692,6 +758,221 @@ dependencies = [
+  "libc",
  ]
  
 +[[package]]
-+name = "chilpa-ban"
++name = "chilpa-chiltuipa-ban"
 +version = "0.1.0"
 +dependencies = [
 + "icu_normalizer",
 +]
 +
- [[package]]
- name = "chilpa-bluos"
- version = "0.1.6"
-@@ -696,6 +769,13 @@ dependencies = [
- name = "chilpa-collate"
- version = "0.1.6"
- 
 +[[package]]
-+name = "chilpa-copies"
++name = "chilpa-chiltuipa-copies"
 +version = "0.1.0"
 +dependencies = [
 + "proptest",
 +]
 +
- [[package]]
- name = "chilpa-core"
- version = "0.1.6"
-@@ -835,10 +915,25 @@ dependencies = [
-  "sha2",
- ]
- 
 +[[package]]
-+name = "chilpa-home"
++name = "chilpa-chiltuipa-home"
 +version = "0.1.0"
 +dependencies = [
 + "serde_json",
 +]
 +
- [[package]]
- name = "chilpa-i18n"
- version = "0.1.6"
- 
 +[[package]]
-+name = "chilpa-info"
-+version = "0.1.0"
-+dependencies = [
-+ "chilpa-i18n",
-+ "serde_json",
-+]
-+
- [[package]]
- name = "chilpa-jack"
- version = "0.1.6"
-@@ -887,6 +982,23 @@ dependencies = [
-  "sha2",
- ]
- 
-+[[package]]
-+name = "chilpa-lyricview"
++name = "chilpa-chiltuipa-info"
 +version = "0.1.0"
 +dependencies = [
 + "chilpa-i18n",
@@ -215,7 +182,15 @@ index afad745b0..58c1221cb 100644
 +]
 +
 +[[package]]
-+name = "chilpa-media"
++name = "chilpa-chiltuipa-lyricview"
++version = "0.1.0"
++dependencies = [
++ "chilpa-i18n",
++ "serde_json",
++]
++
++[[package]]
++name = "chilpa-chiltuipa-media"
 +version = "0.1.0"
 +dependencies = [
 + "async-channel",
@@ -223,88 +198,44 @@ index afad745b0..58c1221cb 100644
 + "pollster",
 +]
 +
- [[package]]
- name = "chilpa-meta"
- version = "0.1.6"
-@@ -909,6 +1021,13 @@ dependencies = [
-  "chilpa-tags",
- ]
- 
 +[[package]]
-+name = "chilpa-mix"
++name = "chilpa-chiltuipa-mix"
 +version = "0.1.0"
 +dependencies = [
 + "proptest",
 +]
 +
- [[package]]
- name = "chilpa-models"
- version = "0.1.6"
-@@ -916,6 +1035,13 @@ dependencies = [
-  "serde",
- ]
- 
 +[[package]]
-+name = "chilpa-mouse"
++name = "chilpa-chiltuipa-mouse"
 +version = "0.1.0"
 +dependencies = [
 + "proptest",
 +]
 +
- [[package]]
- name = "chilpa-mpris"
- version = "0.1.6"
-@@ -932,6 +1058,13 @@ dependencies = [
-  "zbus 5.19.0",
- ]
- 
 +[[package]]
-+name = "chilpa-open"
++name = "chilpa-chiltuipa-open"
 +version = "0.1.0"
 +dependencies = [
 + "url",
 +]
 +
- [[package]]
- name = "chilpa-output-routing"
- version = "0.1.6"
-@@ -942,7 +1075,15 @@ dependencies = [
-  "serde_json",
-  "tempfile",
-  "windows 0.62.2",
-- "windows-core",
-+ "windows-core 0.62.2",
-+]
-+
 +[[package]]
-+name = "chilpa-outputs"
++name = "chilpa-chiltuipa-outputs"
 +version = "0.1.0"
 +dependencies = [
 + "chilpa-api",
 + "chilpa-i18n",
- ]
- 
- [[package]]
-@@ -959,6 +1100,13 @@ dependencies = [
-  "tempfile",
- ]
- 
++]
++
 +[[package]]
-+name = "chilpa-playlists"
++name = "chilpa-chiltuipa-playlists"
 +version = "0.1.0"
 +dependencies = [
 + "proptest",
 +]
 +
- [[package]]
- name = "chilpa-plugin"
- version = "0.1.6"
-@@ -998,6 +1146,16 @@ dependencies = [
-  "tempfile",
- ]
- 
 +[[package]]
-+name = "chilpa-plugins"
++name = "chilpa-chiltuipa-plugins"
 +version = "0.1.0"
 +dependencies = [
 + "chilpa-i18n",
@@ -313,19 +244,12 @@ index afad745b0..58c1221cb 100644
 + "zeroize",
 +]
 +
- [[package]]
- name = "chilpa-portraits"
- version = "0.1.6"
-@@ -1518,6 +1676,41 @@ dependencies = [
-  "cxx-qt-lib",
- ]
- 
 +[[package]]
-+name = "chilpa-radio"
++name = "chilpa-chiltuipa-radio"
 +version = "0.1.0"
 +dependencies = [
++ "chilpa-chiltuipa-open",
 + "chilpa-i18n",
-+ "chilpa-open",
 + "chilpa-stream",
 + "mpeg2ts-reader",
 + "serde_json",
@@ -334,18 +258,18 @@ index afad745b0..58c1221cb 100644
 +]
 +
 +[[package]]
-+name = "chilpa-rank"
++name = "chilpa-chiltuipa-rank"
 +version = "0.1.0"
 +
 +[[package]]
-+name = "chilpa-ratings"
++name = "chilpa-chiltuipa-ratings"
 +version = "0.1.0"
 +dependencies = [
 + "proptest",
 +]
 +
 +[[package]]
-+name = "chilpa-remote"
++name = "chilpa-chiltuipa-remote"
 +version = "0.1.0"
 +dependencies = [
 + "base64 0.22.1",
@@ -355,15 +279,8 @@ index afad745b0..58c1221cb 100644
 + "serde_json",
 +]
 +
- [[package]]
- name = "chilpa-repertoire"
- version = "0.1.6"
-@@ -1561,6 +1754,15 @@ dependencies = [
-  "zbus 5.19.0",
- ]
- 
 +[[package]]
-+name = "chilpa-serverlist"
++name = "chilpa-chiltuipa-serverlist"
 +version = "0.1.0"
 +dependencies = [
 + "chilpa-api",
@@ -371,15 +288,8 @@ index afad745b0..58c1221cb 100644
 + "serde_json",
 +]
 +
- [[package]]
- name = "chilpa-servers"
- version = "0.1.6"
-@@ -1574,6 +1776,18 @@ dependencies = [
-  "serde_json",
- ]
- 
 +[[package]]
-+name = "chilpa-settings"
++name = "chilpa-chiltuipa-settings"
 +version = "0.1.0"
 +dependencies = [
 + "chilpa-api",
@@ -387,86 +297,88 @@ index afad745b0..58c1221cb 100644
 +]
 +
 +[[package]]
-+name = "chilpa-silent"
++name = "chilpa-chiltuipa-silent"
 +version = "0.1.0"
 +
- [[package]]
- name = "chilpa-smart-lists"
- version = "0.1.6"
-@@ -1633,6 +1847,73 @@ dependencies = [
-  "serde_json",
- ]
- 
 +[[package]]
-+name = "chilpa-timers"
++name = "chilpa-chiltuipa-timers"
 +version = "0.1.0"
 +dependencies = [
 + "proptest",
 +]
 +
 +[[package]]
-+name = "chilpa-tui-outputs"
++name = "chilpa-chiltuipa-tui-outputs"
 +version = "0.1.0"
 +dependencies = [
++ "chilpa-chiltuipa-outputs",
 + "chilpa-i18n",
-+ "chilpa-outputs",
 + "crossterm",
 + "ratatui",
 + "unicode-width 0.2.2",
 +]
 +
 +[[package]]
-+name = "chilpa-tui-player"
++name = "chilpa-chiltuipa-tui-player"
 +version = "0.1.0"
 +dependencies = [
-+ "chilpa-remote",
++ "chilpa-chiltuipa-remote",
 +]
 +
 +[[package]]
-+name = "chilpa-tui-plugins"
++name = "chilpa-chiltuipa-tui-plugins"
 +version = "0.1.0"
 +dependencies = [
++ "chilpa-chiltuipa-plugins",
 + "chilpa-i18n",
-+ "chilpa-plugins",
 + "crossterm",
 + "ratatui",
 + "unicode-width 0.2.2",
 +]
 +
 +[[package]]
-+name = "chilpa-tui-radio"
++name = "chilpa-chiltuipa-tui-radio"
 +version = "0.1.0"
 +dependencies = [
++ "chilpa-chiltuipa-radio",
 + "chilpa-i18n",
-+ "chilpa-radio",
 + "ratatui",
 + "unicode-width 0.2.2",
 +]
 +
 +[[package]]
-+name = "chilpa-tui-serverlist"
++name = "chilpa-chiltuipa-tui-serverlist"
 +version = "0.1.0"
 +dependencies = [
++ "chilpa-chiltuipa-serverlist",
 + "chilpa-i18n",
-+ "chilpa-serverlist",
 + "crossterm",
 + "ratatui",
 + "unicode-width 0.2.2",
 +]
 +
 +[[package]]
-+name = "chilpa-tui-settings"
++name = "chilpa-chiltuipa-tui-settings"
 +version = "0.1.0"
 +dependencies = [
-+ "chilpa-settings",
++ "chilpa-chiltuipa-settings",
 + "crossterm",
 + "ratatui",
 + "unicode-width 0.2.2",
 +]
 +
  [[package]]
- name = "chilpa-upnp-locate"
+ name = "chilpa-collate"
  version = "0.1.6"
+@@ -942,7 +1223,7 @@ dependencies = [
+  "serde_json",
+  "tempfile",
+  "windows 0.62.2",
+- "windows-core",
++ "windows-core 0.62.2",
+ ]
+ 
+ [[package]]
 @@ -1664,6 +1945,54 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
@@ -476,34 +388,34 @@ index afad745b0..58c1221cb 100644
 +version = "0.1.0"
 +dependencies = [
 + "chilpa-api",
-+ "chilpa-ban",
-+ "chilpa-copies",
-+ "chilpa-home",
++ "chilpa-chiltuipa-ban",
++ "chilpa-chiltuipa-copies",
++ "chilpa-chiltuipa-home",
++ "chilpa-chiltuipa-info",
++ "chilpa-chiltuipa-lyricview",
++ "chilpa-chiltuipa-media",
++ "chilpa-chiltuipa-mix",
++ "chilpa-chiltuipa-mouse",
++ "chilpa-chiltuipa-open",
++ "chilpa-chiltuipa-outputs",
++ "chilpa-chiltuipa-playlists",
++ "chilpa-chiltuipa-plugins",
++ "chilpa-chiltuipa-radio",
++ "chilpa-chiltuipa-rank",
++ "chilpa-chiltuipa-ratings",
++ "chilpa-chiltuipa-remote",
++ "chilpa-chiltuipa-serverlist",
++ "chilpa-chiltuipa-settings",
++ "chilpa-chiltuipa-silent",
++ "chilpa-chiltuipa-timers",
++ "chilpa-chiltuipa-tui-outputs",
++ "chilpa-chiltuipa-tui-player",
++ "chilpa-chiltuipa-tui-plugins",
++ "chilpa-chiltuipa-tui-radio",
++ "chilpa-chiltuipa-tui-serverlist",
++ "chilpa-chiltuipa-tui-settings",
 + "chilpa-i18n",
-+ "chilpa-info",
-+ "chilpa-lyricview",
-+ "chilpa-media",
-+ "chilpa-mix",
-+ "chilpa-mouse",
-+ "chilpa-open",
-+ "chilpa-outputs",
-+ "chilpa-playlists",
-+ "chilpa-plugins",
-+ "chilpa-radio",
-+ "chilpa-rank",
-+ "chilpa-ratings",
-+ "chilpa-remote",
-+ "chilpa-serverlist",
-+ "chilpa-settings",
-+ "chilpa-silent",
 + "chilpa-stream",
-+ "chilpa-timers",
-+ "chilpa-tui-outputs",
-+ "chilpa-tui-player",
-+ "chilpa-tui-plugins",
-+ "chilpa-tui-radio",
-+ "chilpa-tui-serverlist",
-+ "chilpa-tui-settings",
 + "crossterm",
 + "image",
 + "junction",

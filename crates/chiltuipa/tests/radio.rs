@@ -311,8 +311,8 @@ fn space_stops_and_starts_next_prev_switch_stations_and_external_track_clears_ra
 }
 
 /// Ticks the engine until what it shows passes `done`.
-fn until(engine: &mut chiltuipa::player::FacadeEngine, what: &str, done: impl Fn(&chilpa_remote::observe::Observed) -> bool) {
-    use chilpa_tui_player::Engine;
+fn until(engine: &mut chiltuipa::player::FacadeEngine, what: &str, done: impl Fn(&chilpa_chiltuipa_remote::observe::Observed) -> bool) {
+    use chilpa_chiltuipa_tui_player::Engine;
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         engine.tick();
@@ -365,7 +365,7 @@ fn station_server(seconds: u32) -> (String, std::sync::Arc<std::sync::atomic::At
 
 #[test]
 fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
-    use chilpa_tui_player::{Engine, EngineError, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, EngineError, PlayerCmd};
     let _turn = turn();
     let (one, asked) = station_server(1);
     let (two, _) = station_server(1);
@@ -407,11 +407,11 @@ fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
 #[cfg(unix)]
 #[test]
 fn a_window_that_attaches_shows_the_players_station_and_next_save_and_mark_work() {
-    use chilpa_remote::unix::{Listener, Policy, SocketPaths};
-    use chilpa_tui_player::{Config, Engine, Host, PlayerCmd};
+    use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Engine, Host, PlayerCmd};
     use std::os::unix::fs::PermissionsExt;
     struct TestLock;
-    impl chilpa_remote::unix::HoldsProfileLock for TestLock {}
+    impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
     let _turn = turn();
     let (one, _) = station_server(60);
     let (two, _) = station_server(60);
@@ -758,10 +758,10 @@ fn radio_page_persists_scroll_for_clicks_ignores_wheel_in_form_and_help_avoids_a
 #[cfg(unix)]
 #[test]
 fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
-    use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};
-    use chilpa_remote::state::{Mode, Repeat, Sound, State, INTERNED_FROM};
-    use chilpa_remote::unix::{Listener, Policy, SocketPaths};
-    use chilpa_tui_player::{Config, Engine, EngineError, Host, PlayerCmd, QueueCmd};
+    use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
+    use chilpa_chiltuipa_remote::state::{Mode, Repeat, Sound, State, INTERNED_FROM};
+    use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Engine, EngineError, Host, PlayerCmd, QueueCmd};
     use std::sync::{Arc, Mutex};
 
     let _turn = turn();
@@ -810,7 +810,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
             Ok(())
         }
         fn queue(&mut self, _cmd: QueueCmd) -> Result<(), EngineError> { Ok(()) }
-        fn found(&mut self, _act: &str, _rows: Vec<chilpa_remote::FoundCard>) -> Result<(), EngineError> { Ok(()) }
+        fn found(&mut self, _act: &str, _rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> { Ok(()) }
         fn save(&mut self) -> Result<(), EngineError> { Ok(()) }
         fn library_rev(&mut self) -> u64 { 1 }
         fn intern(&mut self, _path: &str) -> Option<u64> { None }
@@ -818,7 +818,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
         fn tick(&mut self) {}
     }
     struct TestLock;
-    impl chilpa_remote::unix::HoldsProfileLock for TestLock {}
+    impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
     let _ = State::new(1);
     use std::os::unix::fs::PermissionsExt;
     let runtime = std::env::temp_dir().join(format!("chiltuipa-radio-reattach-{}", std::process::id()));
@@ -853,7 +853,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
 
 #[test]
 fn a_detached_radio_relay_keeps_serving_in_the_player_until_the_queue_is_cleared() {
-    use chilpa_tui_player::{Engine, QueueCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, QueueCmd};
     let _turn = turn();
     let mut window = app(false, false);
     let (base, _server) = spawn_http_loop(http_reply("200 OK", "audio/mpeg", "", b"ID3\x03\x00\x00\x00\x00\x00\x00"));
@@ -967,7 +967,7 @@ fn the_sleep_timer_and_a_cleared_queue_and_the_last_track_mark_end_a_station_in_
 
 #[test]
 fn the_sleep_timer_ends_a_station_in_the_player_also_when_it_broke_before() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
     // One that plays when the time comes, and one whose stream ended before: the facade forgets its timer there.
     for (seconds, timer) in [(60, 1500), (1, 2500)] {
@@ -1008,7 +1008,7 @@ fn a_station_that_fails_leaves_the_music_that_plays_alone() {
 
 #[test]
 fn a_station_that_fails_leaves_the_station_that_plays_alone_and_next_gets_past_it() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
     let ((one, _), dead, (three, _)) = (station_server(60), dead_address(), station_server(60));
     let mut saved = radio::Stations::default();
@@ -1037,7 +1037,7 @@ fn a_station_that_fails_leaves_the_station_that_plays_alone_and_next_gets_past_i
 
 #[test]
 fn a_station_that_always_ends_after_a_second_is_given_up_after_three_tries() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
     let (url, asked) = station_server(1);
     let mut engine = player();
@@ -1064,7 +1064,7 @@ fn a_station_that_always_ends_after_a_second_is_given_up_after_three_tries() {
 
 #[test]
 fn no_relay_address_stays_in_the_saved_queue_after_quitting_or_a_crash() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
     let data = std::path::PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap()).join("chilpa");
     let (url, _) = station_server(60);
@@ -1104,7 +1104,7 @@ fn no_relay_address_stays_in_the_saved_queue_after_quitting_or_a_crash() {
 
 #[test]
 fn the_line_of_a_station_goes_with_the_station() {
-    use chilpa_tui_player::{Engine, PlayerCmd, QueueCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd, QueueCmd};
     let _turn = turn();
     let (url, _) = station_server(60);
     let mut engine = player();
@@ -1149,7 +1149,7 @@ fn directory_search_reports_left_out_stations_and_announces_for_reader() {
 
 #[test]
 fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
-    use chilpa_tui_player::{Engine, PlayerCmd};
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
     let _turn = turn();
 
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -1,4 +1,4 @@
-//! Draws the `:radio` page through `chilpa-tui-radio`.
+//! Draws the `:radio` page through `chilpa-chiltuipa-tui-radio`.
 
 use super::{fit, Look};
 use crate::app::{radio::RadioMode, App};
@@ -20,11 +20,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
     let summary;
     let head;
     let mode = match &page.mode {
-        RadioMode::List => chilpa_tui_radio::Mode::List,
-        RadioMode::ConfirmRemove => chilpa_tui_radio::Mode::ConfirmRemove,
-        RadioMode::Rename { text, at } => chilpa_tui_radio::Mode::Rename { text, at: *at },
-        RadioMode::AddUrl { text, at } => chilpa_tui_radio::Mode::AddUrl { text, at: *at },
-        RadioMode::SearchForm { name, country, genre, field, at } => chilpa_tui_radio::Mode::SearchForm {
+        RadioMode::List => chilpa_chiltuipa_tui_radio::Mode::List,
+        RadioMode::ConfirmRemove => chilpa_chiltuipa_tui_radio::Mode::ConfirmRemove,
+        RadioMode::Rename { text, at } => chilpa_chiltuipa_tui_radio::Mode::Rename { text, at: *at },
+        RadioMode::AddUrl { text, at } => chilpa_chiltuipa_tui_radio::Mode::AddUrl { text, at: *at },
+        RadioMode::SearchForm { name, country, genre, field, at } => chilpa_chiltuipa_tui_radio::Mode::SearchForm {
             name,
             country,
             genre,
@@ -38,11 +38,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
             } else {
                 chilpa_i18n::t_args(" Radio Browser ({}) · {}", &[&host, &summary])
             };
-            chilpa_tui_radio::Mode::SearchResults { head: &head, rows, cursor: *cursor, top: *top, busy: *busy }
+            chilpa_chiltuipa_tui_radio::Mode::SearchResults { head: &head, rows, cursor: *cursor, top: *top, busy: *busy }
         }
     };
     let active = app.radio_active_url();
-    let view = chilpa_tui_radio::View {
+    let view = chilpa_chiltuipa_tui_radio::View {
         title: &title,
         notice: &notice,
         question: &question,
@@ -55,17 +55,17 @@ pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
         reader: app.reader.on,
         directory_host: &host,
     };
-    let looks = chilpa_tui_radio::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-    let list = chilpa_tui_radio::draw(frame, area, &view, &looks, fit);
+    let looks = chilpa_chiltuipa_tui_radio::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+    let list = chilpa_chiltuipa_tui_radio::draw(frame, area, &view, &looks, fit);
     let reader = app.reader.on;
     let stations_len = app.stations.items.len();
     if let Some(page) = &mut app.radio_page {
         match &mut page.mode {
             RadioMode::List | RadioMode::ConfirmRemove => {
-                page.top = chilpa_tui_radio::list_top(page.cursor, page.top, stations_len, usize::from(list.height), reader);
+                page.top = chilpa_chiltuipa_tui_radio::list_top(page.cursor, page.top, stations_len, usize::from(list.height), reader);
             }
             RadioMode::SearchResults { rows, cursor, top, busy, .. } if !*busy => {
-                *top = chilpa_tui_radio::list_top(*cursor, *top, rows.len(), usize::from(list.height), reader);
+                *top = chilpa_chiltuipa_tui_radio::list_top(*cursor, *top, rows.len(), usize::from(list.height), reader);
             }
             _ => {}
         }

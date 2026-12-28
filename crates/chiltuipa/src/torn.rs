@@ -1,6 +1,6 @@
 //! A compilation a music server tore into one album for each track artist, found
 //! again from the albums and their songs. The rule that decides what is one
-//! compilation is `chilpa_copies::compilations`; this file reads the library's
+//! compilation is `chilpa_chiltuipa_copies::compilations`; this file reads the library's
 //! rows for it in small slices, and joins lists and search results by what it finds.
 
 use chilpa_api::{Album, TrackRow};
@@ -38,7 +38,7 @@ pub struct Hunt {
     queue: std::collections::VecDeque<Vec<Album>>,
     current: Vec<Album>,
     next: usize,
-    parts: Vec<chilpa_copies::Part>,
+    parts: Vec<chilpa_chiltuipa_copies::Part>,
 }
 
 impl Hunt {
@@ -94,7 +94,7 @@ impl Hunt {
         while spent < budget {
             if self.next >= self.current.len() {
                 if !self.parts.is_empty() {
-                    found.extend(chilpa_copies::compilations(&self.parts));
+                    found.extend(chilpa_chiltuipa_copies::compilations(&self.parts));
                     self.parts.clear();
                 }
                 let Some(group) = self.queue.pop_front() else { break };
@@ -109,12 +109,12 @@ impl Hunt {
             self.next += 1;
             let rows = rows(album.id);
             spent += rows.len().max(LEAST_COST);
-            let songs = rows.iter().map(|r| chilpa_copies::Place { disc: r.disc, number: r.number, path: r.path.clone() }).collect();
-            self.parts.push(chilpa_copies::Part { id: album.id, title: album.title.clone(), year: album.year, album_artist: album.artist.clone(), songs });
+            let songs = rows.iter().map(|r| chilpa_chiltuipa_copies::Place { disc: r.disc, number: r.number, path: r.path.clone() }).collect();
+            self.parts.push(chilpa_chiltuipa_copies::Part { id: album.id, title: album.title.clone(), year: album.year, album_artist: album.artist.clone(), songs });
         }
         // A budget spent on the last album of the last group: the group is judged now, not a slice later.
         if self.next >= self.current.len() && !self.parts.is_empty() {
-            found.extend(chilpa_copies::compilations(&self.parts));
+            found.extend(chilpa_chiltuipa_copies::compilations(&self.parts));
             self.parts.clear();
         }
         found
@@ -126,13 +126,13 @@ impl Hunt {
 fn candidates(albums: &[Album]) -> Vec<Vec<Album>> {
     let mut by_name: std::collections::BTreeMap<(String, Option<i32>), Vec<Album>> = std::collections::BTreeMap::new();
     for album in albums {
-        let title = chilpa_copies::title_key(&album.title);
+        let title = chilpa_chiltuipa_copies::title_key(&album.title);
         if !title.is_empty() && !album.artist.trim().is_empty() {
             by_name.entry((title, album.year)).or_default().push(album.clone());
         }
     }
-    let distinct = |g: &Vec<Album>| g.iter().map(|a| chilpa_copies::credit_key(&a.artist)).collect::<HashSet<_>>().len();
-    by_name.into_values().filter(|g| g.len() <= MOST_PARTS && distinct(g) >= chilpa_copies::LEAST_PARTS).collect()
+    let distinct = |g: &Vec<Album>| g.iter().map(|a| chilpa_chiltuipa_copies::credit_key(&a.artist)).collect::<HashSet<_>>().len();
+    by_name.into_values().filter(|g| g.len() <= MOST_PARTS && distinct(g) >= chilpa_chiltuipa_copies::LEAST_PARTS).collect()
 }
 
 /// The compilations of `albums`, found in one go (the slices of `Hunt` run to the end).
@@ -171,7 +171,7 @@ pub fn merge(known: &mut Vec<Vec<i64>>, new: Vec<Vec<i64>>) {
 
 /// Whether a list of `albums` albums could hold a whole group.
 pub fn could_hold_group(albums: usize) -> bool {
-    albums >= chilpa_copies::LEAST_PARTS
+    albums >= chilpa_chiltuipa_copies::LEAST_PARTS
 }
 
 /// The groups of which every part is in `present`: a list that lacks a part

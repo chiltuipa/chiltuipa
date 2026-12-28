@@ -6,7 +6,7 @@
 
 mod common;
 
-use chilpa_remote::unix::SocketPaths;
+use chilpa_chiltuipa_remote::unix::SocketPaths;
 use chiltuipa::player::process::PROFILE;
 use chiltuipa::player::start::{peer_pid, player_runs, start, stop, Limits, Outcome, Stopped};
 use sha2::{Digest, Sha256};

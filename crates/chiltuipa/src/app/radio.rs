@@ -11,8 +11,8 @@ use super::App;
 use crate::radio::{self, DirectoryQuery, RadioError, Station, MAX_TEXT};
 pub(super) use crate::station::RadioState;
 use crate::station::{Heard, Order};
-use chilpa_open::plain;
-use chilpa_remote::Cmd;
+use chilpa_chiltuipa_open::plain;
+use chilpa_chiltuipa_remote::Cmd;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
@@ -680,7 +680,7 @@ impl App {
                 page.mode = RadioMode::List;
             }
             _ => {
-                edit_text(&mut text, &mut at, event, chilpa_open::MAX_LINK, MAX_TEXT);
+                edit_text(&mut text, &mut at, event, chilpa_chiltuipa_open::MAX_LINK, MAX_TEXT);
                 page.mode = RadioMode::Rename { text, at };
             }
         }
@@ -708,7 +708,7 @@ impl App {
                 }
             }
             _ => {
-                edit_text(&mut text, &mut at, event, chilpa_open::MAX_LINK, chilpa_open::MAX_LINK);
+                edit_text(&mut text, &mut at, event, chilpa_chiltuipa_open::MAX_LINK, chilpa_chiltuipa_open::MAX_LINK);
                 page.mode = RadioMode::AddUrl { text, at };
             }
         }
@@ -901,10 +901,10 @@ impl App {
         let cleaned: String = text.chars().take_while(|c| !matches!(c, '\r' | '\n')).filter(|c| !c.is_control()).collect();
         match &mut page.mode {
             RadioMode::Rename { text: field, at } => {
-                paste_bounded(field, at, &cleaned, chilpa_open::MAX_LINK, MAX_TEXT);
+                paste_bounded(field, at, &cleaned, chilpa_chiltuipa_open::MAX_LINK, MAX_TEXT);
             }
             RadioMode::AddUrl { text: field, at } => {
-                paste_bounded(field, at, &cleaned, chilpa_open::MAX_LINK, chilpa_open::MAX_LINK);
+                paste_bounded(field, at, &cleaned, chilpa_chiltuipa_open::MAX_LINK, chilpa_chiltuipa_open::MAX_LINK);
             }
             RadioMode::SearchForm { name, country, genre, field, at } => {
                 let (target, cursor) = match field {
@@ -1069,10 +1069,10 @@ mod tests {
         let (_profile, mut app) = test_app();
         app.open_radio();
         app.radio_page.as_mut().unwrap().mode = RadioMode::AddUrl { text: String::new(), at: 0 };
-        let emoji = "🦀".repeat(chilpa_open::MAX_LINK);
+        let emoji = "🦀".repeat(chilpa_chiltuipa_open::MAX_LINK);
         app.radio_paste(&emoji);
         let RadioMode::AddUrl { text, .. } = &app.radio_page.as_ref().unwrap().mode else { panic!() };
-        assert!(text.len() <= chilpa_open::MAX_LINK, "bytes exceeded: {}", text.len());
+        assert!(text.len() <= chilpa_chiltuipa_open::MAX_LINK, "bytes exceeded: {}", text.len());
 
         app.radio_page.as_mut().unwrap().mode = RadioMode::SearchForm {
             name: String::new(),

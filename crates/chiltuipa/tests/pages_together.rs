@@ -202,7 +202,7 @@ fn a_question_of_the_settings_is_not_cancelled_or_answered_by_the_mouse() {
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Enter);
     settle(&mut app, 100, 30);
-    let asks = |app: &App| app.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Ask);
+    let asks = |app: &App| app.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Ask);
     assert!(asks(&app), "the button did not ask");
     click(&mut app, 10, 2);
     mouse(&mut app, MouseEventKind::ScrollDown, 10, 3);
@@ -316,7 +316,7 @@ fn on_every_page_no_key_reaches_what_lies_under_it() {
                 }
                 assert_eq!(on_top(&app), page, "{what}");
                 // A search or a question the key opened on the page is left before the next key.
-                if app.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List) || (!asking && app.plugins.as_ref().is_some_and(|p| p.asking())) {
+                if app.settings.as_ref().is_some_and(|p| p.mode() != chilpa_chiltuipa_settings::Mode::List) || (!asking && app.plugins.as_ref().is_some_and(|p| p.asking())) {
                     press(&mut app, KeyCode::Esc);
                 }
             }

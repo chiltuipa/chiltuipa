@@ -337,7 +337,7 @@ fn text_from_outside_never_puts_a_control_or_direction_character_on_the_screen()
     for y in 0..30 {
         for x in 0..100 {
             let symbol = screen.backend().buffer()[(x, y)].symbol();
-            assert!(!symbol.chars().any(|c| c.is_control() || chilpa_playlists::is_invisible(c)), "{x},{y}: {symbol:?}");
+            assert!(!symbol.chars().any(|c| c.is_control() || chilpa_chiltuipa_playlists::is_invisible(c)), "{x},{y}: {symbol:?}");
             if y >= place.y { said.push_str(symbol); }
         }
     }

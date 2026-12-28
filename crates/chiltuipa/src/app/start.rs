@@ -103,7 +103,7 @@ impl App {
         self.radio_clear();
         // A plugin's playlist is a card and no saved list. Chilpa plays a saved list in its own order only, so
         // a list shown in another order plays the rows as shown (Chilpa then does not count the play).
-        if id < 0 || self.song_order(id).0 != chilpa_playlists::SongOrder::Own {
+        if id < 0 || self.song_order(id).0 != chilpa_chiltuipa_playlists::SongOrder::Own {
             return self.start_all(rows);
         }
         if self.bans_any() {

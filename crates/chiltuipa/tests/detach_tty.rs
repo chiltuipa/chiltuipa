@@ -5,7 +5,7 @@
 //! player is still alive. The player is then ended by the PID of its socket.
 #![cfg(target_os = "linux")]
 
-use chilpa_remote::unix::SocketPaths;
+use chilpa_chiltuipa_remote::unix::SocketPaths;
 use chiltuipa::player::process::PROFILE;
 use chiltuipa::player::start::{peer_pid, player_runs};
 use std::fs::File;

@@ -58,7 +58,7 @@ pub(crate) fn cube(v: u8) -> u8 {
 
 /// The characters that draw nothing and change the order text reads in or hide text. The two joiners stay: Persian and emoji need them.
 pub(crate) fn is_format(c: char) -> bool {
-    chilpa_playlists::is_invisible(c) && !matches!(c, '\u{200c}' | '\u{200d}')
+    chilpa_chiltuipa_playlists::is_invisible(c) && !matches!(c, '\u{200c}' | '\u{200d}')
 }
 
 /// `text` in exactly `width` columns, cut with an ellipsis. Columns are counted for each grapheme, as ratatui's buffer
@@ -206,18 +206,18 @@ pub(crate) fn cover_view(app: &App) -> bool {
 /// The page that lies over the tab, and where its list is, so that the mouse reaches it and not the list under it.
 fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     let list = if let Some(outputs) = &mut app.outputs {
-        let looks = chilpa_tui_outputs::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-        chilpa_tui_outputs::draw(frame, body, outputs, &looks, fit)
+        let looks = chilpa_chiltuipa_tui_outputs::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+        chilpa_chiltuipa_tui_outputs::draw(frame, body, outputs, &looks, fit)
     } else if let Some(settings) = &mut app.settings {
-        let looks = chilpa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
-        chilpa_tui_settings::draw(frame, body, settings, &looks, fit)
+        let looks = chilpa_chiltuipa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
+        chilpa_chiltuipa_tui_settings::draw(frame, body, settings, &looks, fit)
     } else if let Some(plugins) = &mut app.plugins {
-        let looks = chilpa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+        let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
-        chilpa_tui_plugins::draw(frame, body, plugins, &looks, fit)
+        chilpa_chiltuipa_tui_plugins::draw(frame, body, plugins, &looks, fit)
     } else if let Some(servers) = &app.servers_page {
-        let looks = chilpa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-        let (list, lines) = chilpa_tui_serverlist::draw(frame, body, servers, &looks, fit);
+        let looks = chilpa_chiltuipa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+        let (list, lines) = chilpa_chiltuipa_tui_serverlist::draw(frame, body, servers, &looks, fit);
         app.servers_lines = lines;
         list
     } else if app.folders.is_some() {
@@ -230,7 +230,7 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
         return;
     };
     app.room = usize::from(body.height.saturating_sub(2));
-    app.pointer.map.list = Some(chilpa_mouse::List { area: crate::app::area_of(list), first: 0, count: usize::from(list.height) });
+    app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: crate::app::area_of(list), first: 0, count: usize::from(list.height) });
 }
 
 fn tabs(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
@@ -419,7 +419,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let top = if reads { page.cursor / height.max(1) * height.max(1) } else { page.top.min(page.cursor.saturating_sub(margin)).max((page.cursor + margin + 1).min(count).saturating_sub(height)) };
     page.top = top;
     let cursor = page.cursor;
-    app.pointer.map.list = Some(chilpa_mouse::List { area: crate::app::area_of(area), first: top, count });
+    app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: crate::app::area_of(area), first: top, count });
     // A search says where each row comes from, in a column of its own: the library or the source's name (#244).
     let library_word = app.api.t("Library").to_lowercase();
     let show = app.source_show();

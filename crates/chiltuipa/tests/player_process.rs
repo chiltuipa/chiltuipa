@@ -7,10 +7,10 @@
 
 mod common;
 
-use chilpa_remote::convert::update_from_wire;
-use chilpa_remote::mirror::Mirror;
-use chilpa_remote::unix::{connect_retry, Listener, Policy, SocketPaths};
-use chilpa_remote::*;
+use chilpa_chiltuipa_remote::convert::update_from_wire;
+use chilpa_chiltuipa_remote::mirror::Mirror;
+use chilpa_chiltuipa_remote::unix::{connect_retry, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::*;
 use chiltuipa::overlay::{already_running, lock_at};
 use chiltuipa::player::process::{wait_then_release, EXIT_HELD, PROFILE};
 use sha2::{Digest, Sha256};
@@ -191,7 +191,7 @@ impl Win {
     }
 
     /// Reads until the condition holds on this window's copy.
-    fn until(&mut self, what: &str, done: impl Fn(&chilpa_remote::state::Model) -> bool) {
+    fn until(&mut self, what: &str, done: impl Fn(&chilpa_chiltuipa_remote::state::Model) -> bool) {
         let end = Instant::now() + Duration::from_secs(30);
         while !self.mirror.model().is_some_and(&done) {
             assert!(Instant::now() < end, "never: {what}");
@@ -226,7 +226,7 @@ fn six_playing(w: &mut Win) -> Vec<u64> {
     let ids = ids();
     let tracks = ids.iter().map(u64::to_string).collect();
     assert_eq!(w.call(Cmd::PlayTracks { tracks, start: 2 }), CmdResult::Ok);
-    w.until("playing the third", |m| m.transport.mode == chilpa_remote::state::Mode::Playing && m.queue.len() == 6);
+    w.until("playing the third", |m| m.transport.mode == chilpa_chiltuipa_remote::state::Mode::Playing && m.queue.len() == 6);
     assert_eq!(w.place(), Some(2));
     ids
 }
@@ -352,20 +352,20 @@ fn the_quiet_period_ends_an_idle_player_but_not_one_that_plays() {
 /// An engine that takes a while to be dropped, as the facade does while it writes the queue.
 struct Slow(Arc<AtomicBool>);
 
-impl chilpa_tui_player::Engine for Slow {
-    fn observe(&mut self) -> chilpa_remote::observe::Observed {
-        chilpa_remote::observe::Observed {
-            queue: Vec::new(), current: None, mode: chilpa_remote::state::Mode::Stopped, position_ms: 0, rate_milli: 1000, volume: 50,
-            shuffle: false, repeat: chilpa_remote::state::Repeat::Off, now_playing: None, texts: Default::default(), sound: Default::default(),
+impl chilpa_chiltuipa_tui_player::Engine for Slow {
+    fn observe(&mut self) -> chilpa_chiltuipa_remote::observe::Observed {
+        chilpa_chiltuipa_remote::observe::Observed {
+            queue: Vec::new(), current: None, mode: chilpa_chiltuipa_remote::state::Mode::Stopped, position_ms: 0, rate_milli: 1000, volume: 50,
+            shuffle: false, repeat: chilpa_chiltuipa_remote::state::Repeat::Off, now_playing: None, texts: Default::default(), sound: Default::default(),
         }
     }
-    fn player(&mut self, _: chilpa_tui_player::PlayerCmd) -> std::result::Result<(), chilpa_tui_player::EngineError> { Ok(()) }
-    fn queue(&mut self, _: chilpa_tui_player::QueueCmd) -> std::result::Result<(), chilpa_tui_player::EngineError> { Ok(()) }
-    fn save(&mut self) -> std::result::Result<(), chilpa_tui_player::EngineError> { Ok(()) }
+    fn player(&mut self, _: chilpa_chiltuipa_tui_player::PlayerCmd) -> std::result::Result<(), chilpa_chiltuipa_tui_player::EngineError> { Ok(()) }
+    fn queue(&mut self, _: chilpa_chiltuipa_tui_player::QueueCmd) -> std::result::Result<(), chilpa_chiltuipa_tui_player::EngineError> { Ok(()) }
+    fn save(&mut self) -> std::result::Result<(), chilpa_chiltuipa_tui_player::EngineError> { Ok(()) }
     fn library_rev(&mut self) -> u64 { 1 }
-    fn found(&mut self, _: &str, _: Vec<chilpa_remote::FoundCard>) -> std::result::Result<(), chilpa_tui_player::EngineError> { Ok(()) }
+    fn found(&mut self, _: &str, _: Vec<chilpa_chiltuipa_remote::FoundCard>) -> std::result::Result<(), chilpa_chiltuipa_tui_player::EngineError> { Ok(()) }
     fn intern(&mut self, _: &str) -> Option<u64> { None }
-    fn text(&mut self, _: u64) -> Option<chilpa_remote::observe::ObservedText> { None }
+    fn text(&mut self, _: u64) -> Option<chilpa_chiltuipa_remote::observe::ObservedText> { None }
     fn tick(&mut self) {}
 }
 
@@ -388,7 +388,7 @@ fn the_profile_lock_is_held_after_the_socket_is_gone_and_freed_after_the_facade_
     let listener = Listener::bind(&paths, Policy::current(), lock.clone()).unwrap();
     let dropped = Arc::new(AtomicBool::new(false));
     let engine = Slow(dropped.clone());
-    let host = chilpa_tui_player::Host::start(listener, move || engine, chilpa_tui_player::Config::new("t", 1)).unwrap();
+    let host = chilpa_chiltuipa_tui_player::Host::start(listener, move || engine, chilpa_chiltuipa_tui_player::Config::new("t", 1)).unwrap();
     let handle = host.handle();
     let ending = std::thread::spawn(move || wait_then_release(host, lock));
     handle.shutdown(false);

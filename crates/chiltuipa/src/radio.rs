@@ -1,7 +1,7 @@
-//! Re-exports `chilpa-radio` and keeps the saved-stations file on the real
+//! Re-exports `chilpa-chiltuipa-radio` and keeps the saved-stations file on the real
 //! configuration folder (not the overlay profile).
 
-pub use chilpa_radio::*;
+pub use chilpa_chiltuipa_radio::*;
 
 use std::path::PathBuf;
 

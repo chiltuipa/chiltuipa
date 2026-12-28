@@ -3,8 +3,8 @@
 //! [`stop`] ends it.
 
 use super::client::{RemotePlayer, Why};
-use chilpa_remote::unix::{connect, Policy, SocketPaths, TransportError};
-use chilpa_remote::RefuseReason;
+use chilpa_chiltuipa_remote::unix::{connect, Policy, SocketPaths, TransportError};
+use chilpa_chiltuipa_remote::RefuseReason;
 use std::io::Read;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -60,7 +60,7 @@ pub enum Outcome {
 pub struct Refusal {
     pub reason: RefuseReason,
     /// The protocol version the player speaks.
-    pub protocol: chilpa_remote::Version,
+    pub protocol: chilpa_chiltuipa_remote::Version,
     /// The build of the player.
     pub build: String,
 }
@@ -193,7 +193,7 @@ pub enum Stopped {
 #[cfg(target_os = "linux")]
 pub fn peer_pid(paths: &SocketPaths) -> Result<i32, String> {
     let stream = connect(paths, Policy::current()).map_err(|e| format!("{e:?}"))?;
-    if chilpa_remote::unix::peer_uid(&stream).map_err(|e| e.to_string())? != unsafe { libc::geteuid() } {
+    if chilpa_chiltuipa_remote::unix::peer_uid(&stream).map_err(|e| e.to_string())? != unsafe { libc::geteuid() } {
         return Err("the socket belongs to another user".into());
     }
     use std::os::fd::AsRawFd;
@@ -226,7 +226,7 @@ impl Peer {
     /// The process behind `stream`, if it is of the user `own_uid`.
     pub fn of_as(stream: &UnixStream, own_uid: u32) -> Result<Peer, String> {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-        if chilpa_remote::unix::peer_uid(stream).map_err(|e| e.to_string())? != own_uid {
+        if chilpa_chiltuipa_remote::unix::peer_uid(stream).map_err(|e| e.to_string())? != own_uid {
             return Err("the socket belongs to another user".into());
         }
         let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
@@ -330,7 +330,7 @@ pub fn stop(paths: &SocketPaths, _build: &str, wait: Duration) -> Stopped {
     // SAFETY: geteuid has no arguments.
     let peer = Peer::of_as(&stream, unsafe { libc::geteuid() });
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    let sent = chilpa_remote::write_frame(&mut stream, &chilpa_remote::Message::Shutdown { save: true }).is_ok();
+    let sent = chilpa_chiltuipa_remote::write_frame(&mut stream, &chilpa_chiltuipa_remote::Message::Shutdown { save: true }).is_ok();
     drop(stream);
     let term_at = TERM_AFTER.min(wait / 4);
     if sent && wait_gone(paths, term_at) {
@@ -427,21 +427,21 @@ pub fn refused() -> String {
 }
 /// After the window has gone and music plays on.
 pub fn plays_on() -> String {
-    if chilpa_media::ends_with_login() {
+    if chilpa_chiltuipa_media::ends_with_login() {
         return chilpa_i18n::t("The music plays on and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it.");
     }
     chilpa_i18n::t("The music plays on. chiltuipa opens the window again, chiltuipa player --stop ends it.")
 }
 /// After the window has gone and the music is paused.
 pub fn paused_waits() -> String {
-    if chilpa_media::ends_with_login() {
+    if chilpa_chiltuipa_media::ends_with_login() {
         return chilpa_i18n::t("Paused. The player waits in the background and ends when you log out; chiltuipa opens the window again, chiltuipa player --stop ends it.");
     }
     chilpa_i18n::t("Paused. The player waits in the background; chiltuipa opens the window again, chiltuipa player --stop ends it.")
 }
 /// The same when nothing plays at that moment.
 pub fn stays() -> String {
-    if chilpa_media::ends_with_login() {
+    if chilpa_chiltuipa_media::ends_with_login() {
         return chilpa_i18n::t("The queue waits in the background and ends when you log out. chiltuipa opens the window again, chiltuipa player --stop ends it.");
     }
     chilpa_i18n::t("The queue waits in the background. chiltuipa opens the window again, chiltuipa player --stop ends it.")
@@ -463,7 +463,7 @@ pub fn nothing_playing() -> String {
 }
 
 /// What the plain terminal says before it asks about a player of another major version.
-pub fn refusal_words(refusal: &Refusal, ours: &(String, chilpa_remote::Version)) -> String {
+pub fn refusal_words(refusal: &Refusal, ours: &(String, chilpa_chiltuipa_remote::Version)) -> String {
     format!(
         "A player of another version of chiltuipa is running: version {} (protocol {}.{}); this program is version {} (protocol {}.{}).\n\
          They cannot talk to each other. Ending the player saves its queue and its place; the music stops, and the new player has them when you start it.\n\
@@ -510,7 +510,7 @@ mod tests {
 
     #[test]
     fn a_player_that_is_full_says_so_and_does_not_blame_a_version() {
-        let refusal = |reason| Outcome::Refused(Refusal { reason, protocol: chilpa_remote::CURRENT, build: "x".into() });
+        let refusal = |reason| Outcome::Refused(Refusal { reason, protocol: chilpa_chiltuipa_remote::CURRENT, build: "x".into() });
         let full = sentence(refusal(RefuseReason::Busy));
         assert!(full.contains("no place") && !full.contains("--stop") && !full.contains("another version"), "{full}");
         assert_eq!(sentence(refusal(RefuseReason::Protocol)), refused(), "a version that does not fit still says that");
@@ -532,8 +532,8 @@ mod tests {
 
     #[test]
     fn the_question_names_both_versions_and_has_no_control_characters() {
-        let refusal = Refusal { reason: RefuseReason::Protocol, protocol: chilpa_remote::Version { major: 2, minor: 1 }, build: "9.0.0".into() };
-        let words = refusal_words(&refusal, &("1.0.0".to_string(), chilpa_remote::Version { major: 1, minor: 0 }));
+        let refusal = Refusal { reason: RefuseReason::Protocol, protocol: chilpa_chiltuipa_remote::Version { major: 2, minor: 1 }, build: "9.0.0".into() };
+        let words = refusal_words(&refusal, &("1.0.0".to_string(), chilpa_chiltuipa_remote::Version { major: 1, minor: 0 }));
         for part in ["9.0.0", "2.1", "1.0.0", "1.0", "[y/N]"] {
             assert!(words.contains(part), "{part} in {words}");
         }

@@ -12,7 +12,7 @@ its line in the same change, and a new wish gets a line when it is accepted. A t
 since which version, as "(since 0.1.0-2)"; a script checks this (see [releasing](releasing.md)).
 Finished lines move to the section "Done" at the end of this page, by hand, with their "since" text.
 
-One piece of work runs through the page: the player protocol (`chilpa-remote`), one protocol that
+One piece of work runs through the page: the player protocol (`chilpa-chiltuipa-remote`), one protocol that
 first lets a window talk to a player in the background, then the shell and status bars, then
 Chilpa, then another machine. Its steps are [#38](https://github.com/chiltuipa/chiltuipa/issues/38), [#232](https://github.com/chiltuipa/chiltuipa/issues/232), [#9](https://github.com/chiltuipa/chiltuipa/issues/9), and [#357](https://github.com/chiltuipa/chiltuipa/issues/357) with [#41](https://github.com/chiltuipa/chiltuipa/issues/41).
 
@@ -29,7 +29,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 ## Next: 0.5.0, music without a window
 
-- [ ] Our crates get names of their own ([#378](https://github.com/chiltuipa/chiltuipa/issues/378)) · medium
+- [x] Our crates get names of their own ([#378](https://github.com/chiltuipa/chiltuipa/issues/378)) (since 0.5.0) · medium
 - [ ] Start and control from the shell, without a window and on the speaker you name; a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232)) · medium
 - [ ] `:q` closes the window and the music plays on, `:qa` ends everything (part of [#38](https://github.com/chiltuipa/chiltuipa/issues/38)) · medium
 - [ ] Radio: the cover of the song that is on, or a photo of the artist ([#375](https://github.com/chiltuipa/chiltuipa/issues/375)) · small

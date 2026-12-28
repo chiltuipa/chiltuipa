@@ -23,7 +23,7 @@ impl App {
             || self.blocklist.as_ref().is_some_and(|page| page.typing)
             || self.picker.is_some()
             || self.finding
-            || self.settings.as_ref().is_some_and(|page| page.mode() == chilpa_settings::Mode::Search)
+            || self.settings.as_ref().is_some_and(|page| page.mode() == chilpa_chiltuipa_settings::Mode::Search)
             || self.servers_page.as_ref().is_some_and(|page| page.typing())
             || self.radio_page.as_ref().is_some_and(|page| page.typing())
             || self.plugins.as_ref().is_some_and(|page| page.typing())
