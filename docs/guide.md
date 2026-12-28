@@ -547,7 +547,7 @@ On Linux you can start playback headless and control the running player directly
     chiltuipa status --json
     chiltuipa status --format '{artist} - {title}' --watch
 
-Both `chiltuipa headless` and `chiltuipa --headless` work. If you pass `--output NAME`, it matches both local outputs and discovered network speakers by name and refuses to start if nothing or more than one output matches. If you have a file named like a command (such as `status`), pass `chiltuipa -- status` to open the file instead.
+Both `chiltuipa headless` and `chiltuipa --headless` work. If you pass `--output NAME`, it matches both local outputs and discovered network speakers by name and refuses to start if nothing or more than one output matches. `headless` plays files, folders, `--play`, `--swarm` and `--radio`; it does not open music links, and says so with exit code 2. When the music you asked for does not start, `headless`, `swarm` and `playlist new --play` print the reason on stderr, stop a player they started themselves and exit with code 1. If you have a file named like a command (such as `status`), pass `chiltuipa -- status` to open the file instead.
 
 `status --watch` waits for player events without polling and prints a line whenever the output changes, so status bars can read it directly:
 
@@ -555,6 +555,7 @@ Waybar module example (`~/.config/waybar/config`):
 
     "custom/music": {
       "exec": "chiltuipa status --format '{state}: {artist} - {title}' --watch",
+      "escape": true,
       "on-click": "chiltuipa toggle",
       "on-scroll-up": "chiltuipa volume +5",
       "on-scroll-down": "chiltuipa volume -5"

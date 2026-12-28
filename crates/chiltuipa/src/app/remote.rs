@@ -301,7 +301,7 @@ impl App {
     }
 
     /// How many commands the background player has refused since this window opened.
-    pub(super) fn remote_failed(&self) -> usize {
+    pub fn remote_failed(&self) -> usize {
         match &self.playback {
             super::Playback::Remote(r) => r.failed,
             super::Playback::Own => 0,

@@ -6,7 +6,7 @@ mod common;
 
 use chiltuipa::app::play_words::{understand, Outcome};
 use chiltuipa::app::App;
-use chiltuipa::shell::{format_status_line, parse_seek, parse_volume, status_json, SeekSpec};
+use chiltuipa::shell::{clean_line, format_status_line, parse_seek, parse_volume, status_json, SeekSpec};
 use chilpa_chiltuipa_remote::state::{ItemId, Mode, Model, NowPlaying, Repeat, Sound, Transport};
 use common::{app, long_wav, turn_with};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -21,10 +21,11 @@ struct Home {
 }
 
 fn add_nineties_alt_rock(root: &Path) {
-    for (artist, album, title) in [
-        ("Velvet Static", "Split Sky", "Copper Wire"),
-        ("Velvet Static", "Split Sky", "Static Glow"),
-        ("Cedar Lane", "Rainy Tape", "Old Radio"),
+    for (artist, album, title, genre, year) in [
+        ("Velvet Static", "Split Sky", "Copper Wire", "Alternative Rock", "1994"),
+        ("Velvet Static", "Split Sky", "Static Glow", "Alternative Rock", "1994"),
+        ("Cedar Lane", "Rainy Tape", "Old Radio", "Alternative Rock", "1994"),
+        ("Lone Artist", "Quiet Room", "Solo Cut (feat. Blocked Guest)", "Ambient", "2005"),
     ] {
         let folder = root.join(artist).join(album);
         std::fs::create_dir_all(&folder).unwrap();
@@ -35,8 +36,8 @@ fn add_nineties_alt_rock(root: &Path) {
                 ("TPE1", artist),
                 ("TPE2", artist),
                 ("TALB", album),
-                ("TCON", "Alternative Rock"),
-                ("TYER", "1994"),
+                ("TCON", genre),
+                ("TYER", year),
                 ("TRCK", "1"),
             ],
         );
@@ -136,6 +137,8 @@ fn seek_volume_and_status_format_parse_cleanly() {
     assert_eq!(parse_volume("40", 80).unwrap(), 40);
     assert_eq!(parse_volume("+15", 90).unwrap(), 100);
     assert_eq!(parse_volume("-25", 10).unwrap(), 0);
+    assert_eq!(parse_volume("+2147483647", 80).unwrap(), 100);
+    assert_eq!(parse_volume("-2147483648", 20).unwrap(), 0);
     assert!(parse_volume("120", 50).is_err());
     assert!(parse_volume("loud", 50).is_err());
 
@@ -160,6 +163,10 @@ fn seek_volume_and_status_format_parse_cleanly() {
     };
     let line = format_status_line("{artist} - {title} ({volume} on {output})", &model, 42_000);
     assert_eq!(line, "Velvet Static - Copper Wire (65% on Sonos Move)");
+
+    let mut literal_model = model.clone();
+    literal_model.now_playing.as_mut().unwrap().title = "{artist}".into();
+    assert_eq!(format_status_line("{title} by {artist}", &literal_model, 42_000), "{artist} by Velvet Static");
     let parsed: serde_json::Value = serde_json::from_str(&status_json(&model, 42_000)).unwrap();
     assert_eq!(parsed["state"], "playing");
     assert_eq!(parsed["artist"], "Velvet Static");
@@ -233,6 +240,102 @@ fn bad_output_lists_available_outputs_and_starts_nothing() {
 }
 
 #[test]
+fn speaker_names_with_control_characters_are_cleaned_in_shell_sentences() {
+    let raw = serde_json::json!({
+        "entries": [
+            {"separator": true},
+            {"text": "DLNA / UPnP", "note": true},
+            {"act": "connect", "protocol": "upnp", "id": "uuid:evil", "text": "Living\x1b]0;evil\x07\u{202e} Room", "detail": "", "checked": false}
+        ],
+        "searching": false,
+        "active": false
+    })
+    .to_string();
+    let cast = chilpa_chiltuipa_outputs::read_cast_json(&raw, false);
+    let (groups, _, _) = chilpa_chiltuipa_outputs::resolve_all(Vec::new(), &cast, String::new(), Default::default());
+    let matched = chilpa_chiltuipa_outputs::match_name(&groups, "Missing Speaker");
+    let sentence = chilpa_chiltuipa_outputs::name_error_sentence("Missing Speaker", &matched);
+    let cleaned = clean_line(&sentence);
+    assert!(!cleaned.chars().any(char::is_control), "{cleaned:?}");
+    assert!(!cleaned.contains('\u{202e}'), "{cleaned:?}");
+    assert!(cleaned.contains("Living]0;evil Room"), "{cleaned:?}");
+    assert_eq!(clean_line("bad\x1b[31m\nline\u{202e}"), "bad[31mline");
+}
+
+#[test]
+fn headless_refuses_links_before_starting_player() {
+    let home = home();
+    let out = home.run(&["headless", "https://open.spotify.com/album/123"]);
+    assert_eq!(out.status.code(), Some(2), "stderr={}", String::from_utf8_lossy(&out.stderr));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.trim().is_empty(), "expected clear refusal sentence on stderr");
+    assert!(!home.socket_present(), "no player should start when headless refuses a link");
+}
+
+#[test]
+fn headless_file_open_and_swarm_that_start_nothing_fail_and_leave_no_player() {
+    let home = home();
+    let bad_file = home.dir.join("extra/not-audio.txt");
+    std::fs::write(&bad_file, "hello").unwrap();
+    let out = home.run(&["headless", bad_file.to_str().unwrap()]);
+    assert!(!out.status.success(), "non-audio file must fail: stdout={}", String::from_utf8_lossy(&out.stdout));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.trim().is_empty(), "expected failure notice on stderr for non-audio file");
+    assert!(!home.socket_present(), "no player must remain after failed file open");
+
+    let empty_dir = home.dir.join("extra/empty");
+    std::fs::create_dir_all(&empty_dir).unwrap();
+    let out = home.run(&["headless", empty_dir.to_str().unwrap()]);
+    assert!(!out.status.success(), "empty folder must fail: stdout={}", String::from_utf8_lossy(&out.stdout));
+    assert!(!String::from_utf8_lossy(&out.stderr).trim().is_empty());
+    assert!(!home.socket_present(), "no player must remain after failed folder open");
+
+    // Block all artists so `Solo Cut (feat. Blocked Guest)` matches as seed, then `swarm_refill` finds nothing playable.
+    {
+        let _guard = common::turn();
+        common::set_profile(&home.dir);
+        let mut api = chiltuipa::services::new_facade();
+        for artist in ["Velvet Static", "Cedar Lane", "Blocked Guest"] {
+            api.blacklist_toggle_artist(artist, "");
+        }
+        chilpa_api::settle_preferences(Duration::from_secs(5));
+        drop(api);
+        common::set_profile(&_guard);
+    }
+    let out = home.run(&["headless", "--swarm", "Solo Cut"]);
+    assert!(!out.status.success(), "blocked swarm must fail: stdout={}", String::from_utf8_lossy(&out.stdout));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!err.trim().is_empty(), "expected swarm failure notice on stderr");
+    assert!(!home.socket_present(), "no player must remain after failed swarm");
+}
+
+#[test]
+fn playlist_new_play_with_bad_output_leaves_no_playlist() {
+    let home = home();
+    let out = home.run(&[
+        "playlist",
+        "new",
+        "Aborted List",
+        "--rules",
+        "year:1990..1999",
+        "--play",
+        "--output",
+        "Nonexistent Speaker",
+    ]);
+    assert!(!out.status.success(), "bad --output must fail");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Nonexistent Speaker"));
+    assert!(!home.socket_present(), "no player must remain when playlist --play --output fails");
+
+    let _guard = common::turn();
+    common::set_profile(&home.dir);
+    let mut api = chiltuipa::services::new_facade();
+    let smart: Vec<serde_json::Value> = serde_json::from_str(&api.smart_lists_json()).unwrap();
+    drop(api);
+    common::set_profile(&_guard);
+    assert!(!smart.iter().any(|l| l["name"] == "Aborted List"), "playlist should not be saved on bad --output: {smart:?}");
+}
+
+#[test]
 fn headless_playback_controls_status_watch_and_playlist_cli_work_end_to_end() {
     let home = home();
     let extra = home.dir.join("extra/Guest Track.wav");
@@ -297,9 +400,23 @@ fn headless_playback_controls_status_watch_and_playlist_cli_work_end_to_end() {
     let paused: serde_json::Value = serde_json::from_slice(&home.run(&["status", "--json"]).stdout).unwrap();
     assert_eq!(paused["state"], "paused", "{paused}");
 
-    // 5. `chiltuipa swarm` on running player and `playlist new`.
+    // 5. `chiltuipa swarm` on running player (failure leaves existing playback alone, success switches) and `playlist new`.
+    let bad_sw = home.run(&["swarm", "zzzz qqqq"]);
+    assert!(!bad_sw.status.success(), "unknown swarm must fail even when already playing");
+    assert!(!String::from_utf8_lossy(&bad_sw.stderr).trim().is_empty());
+
     let sw = home.run(&["swarm", "Velvet Static"]);
     assert!(sw.status.success(), "swarm failed: {}", String::from_utf8_lossy(&sw.stderr));
+
+    // `status --watch` exits 0 cleanly when the reader closes the pipe.
+    let mut pipe_watch = home.spawn(&["status", "--watch"]);
+    let pipe_out = pipe_watch.stdout.take().unwrap();
+    let mut pipe_reader = BufReader::new(pipe_out);
+    let mut first_line = String::new();
+    assert!(pipe_reader.read_line(&mut first_line).unwrap() > 0);
+    drop(pipe_reader);
+    let _ = home.run(&["volume", "45"]);
+    assert!(pipe_watch.wait().unwrap().success(), "status --watch must exit 0 on broken pipe");
 
     let pl = home.run(&["playlist", "new", "Nineties List", "--rules", "year:1990..1999", "--play"]);
     assert!(pl.status.success(), "playlist new --play failed: {}", String::from_utf8_lossy(&pl.stderr));
