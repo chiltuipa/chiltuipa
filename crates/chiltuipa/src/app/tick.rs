@@ -49,7 +49,16 @@ impl App {
         self.hang_watch();
         let last = crate::station::is_last(&self.api);
         let lyrics_seen = self.lyrics_seen;
-        let now = chilpa_api::playback_view::PlaybackView::read(self.api.poll(), lyrics_seen);
+        let now = if self.is_remote() {
+            chilpa_api::playback_view::PlaybackView::read(self.api.poll(), lyrics_seen)
+        } else {
+            let _ = self.api.poll();
+            self.stop_radio_on_cast();
+            chilpa_api::playback_view::PlaybackView::read(self.api.now_playing(), lyrics_seen)
+        };
+        if self.casting_active() {
+            self.pending_tune = None;
+        }
         // A window that is a client shows the player's state; the facade's own is idle and ignored.
         let remote = self.remote_now();
         // A window of a player shows the cover of the player's song: its own cover, else the stand-in of its record.
@@ -118,7 +127,10 @@ impl App {
             self.outputs_refresh();
         }
         let cast_changed = self.outputs_cast_changed();
-        if cast_changed {
+        if cast_changed || (!own && (self.outputs_seen == u64::MAX || self.outputs_asked.is_some())) {
+            if !own {
+                self.outputs_seen = self.api.outputs_revision();
+            }
             self.outputs_refresh();
         }
         if own && self.api.cast_destination().is_some() {

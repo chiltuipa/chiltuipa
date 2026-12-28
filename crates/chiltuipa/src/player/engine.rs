@@ -32,7 +32,7 @@ use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_chiltuipa_remote::state::{CastGroup, CastSpeaker, CastState, Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
 use chilpa_chiltuipa_remote::RepeatMode;
 
-/// Switches back to a local computer output, disconnecting any active cast session first and resuming playback if it was playing.
+/// Switches back to a local computer output, disconnecting any active cast session (or withdrawing a pending speaker choice) and resuming playback if casting was active.
 pub fn use_local_output(api: &mut Chilpa, id: &str) {
     let was_casting = api.cast_destination().is_some();
     let (was_playing, was_paused) = {
@@ -41,8 +41,13 @@ pub fn use_local_output(api: &mut Chilpa, id: &str) {
     };
     if was_casting {
         api.cast_disconnect();
+    } else if !api.offline() {
+        // Withdraw any pending speaker selection without disrupting local playback.
+        api.cast_connect("upnp", "");
     }
-    api.use_output_as_chosen(id);
+    if was_casting || api.chosen_output().0 != id {
+        api.use_output_as_chosen(id);
+    }
     if was_casting && was_playing && !was_paused {
         api.set_paused(false);
     }
@@ -324,7 +329,13 @@ impl FacadeEngine {
         };
         let path: serde_json::Value = serde_json::from_str(&self.api.audio_signal_path()).unwrap_or_default();
         let text = |v: &serde_json::Value| cut(v.as_str().unwrap_or_default());
-        let err_text = if error.is_empty() { &cast_status.error } else { &error };
+        let err_text = if !error.is_empty() {
+            &error
+        } else if cast_status.active {
+            &cast_status.error
+        } else {
+            ""
+        };
         let sound = Sound {
             muted: view.muted,
             locked: if view.locked { cut(&if view.why.is_empty() { "fixed".to_string() } else { view.why }) } else { String::new() },
@@ -548,6 +559,26 @@ impl FacadeEngine {
             take_out(&mut self.api, |path| path == left);
             self.dirty = true;
         }
+    }
+
+    /// Stops computer radio playback once a speaker has taken over, without dropping the station while a connection is pending.
+    fn stop_station_on_cast(&mut self) {
+        if self.api.cast_destination().is_none() {
+            return;
+        }
+        let now = self.api.now_playing();
+        let live = self.station.url().is_some()
+            || (now.playing && (now.live || crate::radio::is_relay_address(&now.path)))
+            || self.api.queue_paths().iter().any(|p| crate::radio::is_relay_address(p));
+        if !live {
+            return;
+        }
+        self.station.stop();
+        self.api.stop();
+        self.let_station_go();
+        forget_relay(&mut self.api);
+        self.dirty = true;
+        self.say(chilpa_i18n::t("Radio plays on this computer only."));
     }
 
     /// Other music, or none, is the source now.
@@ -881,14 +912,8 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::CastConnect { protocol, id } => {
-                if self.station.url().is_some() || live || crate::radio::is_relay_address(&path) {
-                    self.station.stop();
-                    self.api.stop();
-                    self.let_station_go();
-                    forget_relay(&mut self.api);
-                    self.say(chilpa_i18n::t("Radio plays on this computer only."));
-                }
                 self.api.cast_connect(&protocol, &id);
+                self.stop_station_on_cast();
             }
             PlayerCmd::Shuffle(on) => self.api.set_shuffle(on),
             PlayerCmd::Repeat(mode) => self.api.set_repeat(match mode {
@@ -975,6 +1000,7 @@ impl Engine for FacadeEngine {
         self.last_poll = Some(now);
         let last = crate::station::is_last(&self.api);
         self.api.poll();
+        self.stop_station_on_cast();
         self.sleep_look(Instant::now());
         if self.api.library_changed() {
             self.library_rev += 1;

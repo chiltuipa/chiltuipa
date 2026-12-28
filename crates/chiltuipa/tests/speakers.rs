@@ -7,6 +7,7 @@ mod common;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -287,6 +288,8 @@ fn write_http_xml(stream: &mut std::net::TcpStream, (status, body): (u16, String
 struct NetworkPlan {
     search_urls: Vec<String>,
     delayed_search_url: Option<(String, Duration)>,
+    describe_delay: Duration,
+    fail_describe: bool,
     sightings: Vec<Sighting>,
     search_calls: usize,
     browse_calls: usize,
@@ -306,6 +309,16 @@ impl TestNetwork {
 impl Network for TestNetwork {
     fn describe(&self, location: &str, limit: Duration) -> chilpa_cast::Result<chilpa_cast::Device> {
         if !location.starts_with("http://127.0.0.1:") {
+            return Err(chilpa_cast::Error::Network);
+        }
+        let (delay, fail) = {
+            let p = self.0.lock().unwrap();
+            (p.describe_delay, p.fail_describe)
+        };
+        if !delay.is_zero() {
+            std::thread::sleep(delay);
+        }
+        if fail {
             return Err(chilpa_cast::Error::Network);
         }
         chilpa_cast::dlna::describe_within(location, limit)
@@ -955,4 +968,538 @@ fn start_ranged_subsonic(wav: Vec<u8>) -> String {
         }
     });
     addr
+}
+
+fn spawn_radio_stream() -> (String, Arc<AtomicBool>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let s = Arc::clone(&stop);
+    // Valid 8 kHz 16-bit stereo WAV header with a long data size so Symphonia starts playing immediately.
+    let mut wav_header = Vec::with_capacity(44);
+    let data_bytes: u32 = 8000 * 4 * 60;
+    wav_header.extend_from_slice(b"RIFF");
+    wav_header.extend_from_slice(&(data_bytes + 36).to_le_bytes());
+    wav_header.extend_from_slice(b"WAVEfmt ");
+    wav_header.extend_from_slice(&16u32.to_le_bytes());
+    wav_header.extend_from_slice(&1u16.to_le_bytes());
+    wav_header.extend_from_slice(&2u16.to_le_bytes());
+    wav_header.extend_from_slice(&8000u32.to_le_bytes());
+    wav_header.extend_from_slice(&(8000u32 * 4).to_le_bytes());
+    wav_header.extend_from_slice(&4u16.to_le_bytes());
+    wav_header.extend_from_slice(&16u16.to_le_bytes());
+    wav_header.extend_from_slice(b"data");
+    wav_header.extend_from_slice(&data_bytes.to_le_bytes());
+    std::thread::spawn(move || {
+        while !s.load(Ordering::Acquire) {
+            let Ok((mut stream, _)) = listener.accept() else {
+                std::thread::sleep(Duration::from_millis(10));
+                continue;
+            };
+            stream.set_nonblocking(false).unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nicy-name: Test Radio\r\n\r\n");
+            let _ = stream.write_all(&wav_header);
+            let chunk = vec![0u8; 1600];
+            for _ in 0..200 {
+                if s.load(Ordering::Acquire) || stream.write_all(&chunk).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+    });
+    (format!("http://127.0.0.1:{port}/live.wav"), stop)
+}
+
+fn start_attached_player(
+    runtime_name: &str,
+    net: TestNetwork,
+) -> (Host, App, PathBuf) {
+    let runtime = common::base_temp().join(format!("ct47a-rt-{runtime_name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&runtime);
+    std::fs::create_dir_all(&runtime).unwrap();
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths = SocketPaths::new(Some(&runtime), "spk").unwrap();
+    let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
+    let mut player_api = chiltuipa::services::new_facade();
+    player_api.use_output_as_chosen("file:capture");
+    player_api.cast_inventory_over(Arc::new(net));
+    let mut cfg = Config::new("test", 99);
+    cfg.poll_playing = Duration::from_millis(40);
+    cfg.poll_idle = Duration::from_millis(80);
+    let host = Host::start(listener, move || FacadeEngine::new(player_api), cfg).unwrap();
+    let remote = RemotePlayer::connect(&paths, "test", Duration::from_secs(5)).unwrap();
+    let mut win_api = chiltuipa::services::new_facade();
+    common::no_network(&mut win_api);
+    let app = App::with_playback(win_api, common::terminal(true, false), true, Playback::remote(remote));
+    (host, app, runtime)
+}
+
+fn remember_speaker(speaker: &PretendReceiver, name: &str) {
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let mut app0 = common::app(true, false);
+    app0.api.cast_inventory_over(Arc::new(net));
+    app0.open_outputs();
+    wait_until(&mut app0, "speaker remembered", |a| a.cast_status_text_contains(name));
+    press(&mut app0, KeyCode::Esc);
+    drop(app0);
+    let stored = PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap())
+        .join("chilpa")
+        .join("network-endpoints.json");
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until {
+        if std::fs::read_to_string(&stored).is_ok_and(|s| s.contains(name)) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn attached_window_output_command_waits_for_discovery_and_older_player_ends_in_sentence() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:undiscovered", "Speaker");
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        delayed_search_url: Some((speaker.description_url.clone(), Duration::from_millis(180))),
+        ..Default::default()
+    })));
+    let (host, mut app, runtime) = start_attached_player("pt1", net);
+
+    // `:outputs` was never opened; `:output "Speaker"` must wait for discovery and connect.
+    run_cmd(&mut app, "output \"Speaker\"");
+    app.tick();
+    assert!(!app.notice.contains("No output named"), "must not fail before player answers CastWatch: {:?}", app.notice);
+    wait_until(&mut app, "attached window connects to newly discovered speaker", |a| {
+        a.casting_active() && a.device.0 == "Speaker"
+    });
+
+    drop(app);
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    let _ = std::fs::remove_dir_all(&runtime);
+
+    // An older player that replies Unsupported to CastWatch must still end in a sentence.
+    let rt_old = common::base_temp().join(format!("ct47a-pt1-old-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&rt_old);
+    std::fs::create_dir_all(&rt_old).unwrap();
+    std::fs::set_permissions(&rt_old, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths_old = SocketPaths::new(Some(&rt_old), "spk-old").unwrap();
+    let listener_old = Listener::bind(&paths_old, Policy::current(), TestLock).unwrap();
+    let stop_old = Arc::new(AtomicBool::new(false));
+    let stop_srv = Arc::clone(&stop_old);
+    let srv = std::thread::spawn(move || {
+        let waker = chilpa_chiltuipa_remote::unix::Waker::new().unwrap();
+        if let Ok(Some(mut stream)) = listener_old.accept_or_wake(&waker) {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let _ = chilpa_chiltuipa_remote::read_frame(&mut stream);
+            let _ = chilpa_chiltuipa_remote::write_frame(
+                &mut stream,
+                &chilpa_chiltuipa_remote::Message::Welcome {
+                    protocol: chilpa_chiltuipa_remote::CURRENT,
+                    build: "old".into(),
+                    player_run: 1,
+                    library: None,
+                },
+            );
+            while !stop_srv.load(Ordering::Acquire) {
+                match chilpa_chiltuipa_remote::read_frame(&mut stream) {
+                    Ok(Some(chilpa_chiltuipa_remote::Message::Subscribe { .. })) => {
+                        let _ = chilpa_chiltuipa_remote::write_frame(
+                            &mut stream,
+                            &chilpa_chiltuipa_remote::Message::SnapshotBegin {
+                                seq: 1,
+                                now_playing: None,
+                                transport: chilpa_chiltuipa_remote::Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 },
+                                volume: 1000,
+                                outputs: vec![],
+                                library_rev: 1,
+                                queue_len: 0,
+                                current: None,
+                                shuffle: false,
+                                repeat: chilpa_chiltuipa_remote::RepeatMode::Off,
+                                sound: Default::default(),
+                            },
+                        );
+                        let _ = chilpa_chiltuipa_remote::write_frame(&mut stream, &chilpa_chiltuipa_remote::Message::SnapshotEnd);
+                    }
+                    Ok(Some(chilpa_chiltuipa_remote::Message::Command { req, .. })) => {
+                        let _ = chilpa_chiltuipa_remote::write_frame(
+                            &mut stream,
+                            &chilpa_chiltuipa_remote::Message::Done {
+                                req,
+                                result: chilpa_chiltuipa_remote::CmdResult::Err { code: chilpa_chiltuipa_remote::Code::Unsupported, args: vec![] },
+                            },
+                        );
+                    }
+                    Ok(Some(chilpa_chiltuipa_remote::Message::Ping { n })) => {
+                        let _ = chilpa_chiltuipa_remote::write_frame(&mut stream, &chilpa_chiltuipa_remote::Message::Pong { n });
+                    }
+                    Ok(Some(_)) => {}
+                    _ => break,
+                }
+            }
+        }
+    });
+    let remote_old = RemotePlayer::connect(&paths_old, "test", Duration::from_secs(5)).unwrap();
+    let mut win_api_old = chiltuipa::services::new_facade();
+    common::no_network(&mut win_api_old);
+    let mut app_old = App::with_playback(win_api_old, common::terminal(true, false), true, Playback::remote(remote_old));
+    run_cmd(&mut app_old, "output \"Speaker\"");
+    wait_until(&mut app_old, "older player ends lookup in a sentence", |a| !a.busy());
+    assert!(!app_old.notice.is_empty() && !app_old.notice.contains("Looking for output"), "{:?}", app_old.notice);
+    stop_old.store(true, Ordering::Release);
+    drop(app_old);
+    let _ = srv.join();
+    let _ = std::fs::remove_dir_all(&rt_old);
+}
+
+#[test]
+fn late_speaker_description_withdrawn_when_local_output_chosen() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:late-sonos", "Late Sonos");
+    remember_speaker(&speaker, "Late Sonos");
+
+    let tmp = common::base_temp().join(format!("ct47a-pt2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let t1 = tmp.join("01 Local.wav");
+    common::long_wav(&t1, &[("TIT2", "Local Track"), ("TPE1", "Local Band")]);
+
+    // Own mode: speaker description answers late (450 ms).
+    let net_own = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        describe_delay: Duration::from_millis(450),
+        ..Default::default()
+    })));
+    let mut app_own = common::app(true, false);
+    app_own.api.cast_inventory_over(Arc::new(net_own));
+    app_own.play_from(&[t1.display().to_string()], 0);
+    wait_until(&mut app_own, "own local playback started", |a| a.now.playing);
+
+    app_own.open_outputs();
+    wait_until(&mut app_own, "Late Sonos listed", |a| a.cast_status_text_contains("Late Sonos"));
+    move_to_label(&mut app_own, "Late Sonos");
+    press(&mut app_own, KeyCode::Enter);
+    move_to_label(&mut app_own, "Write to a file");
+    press(&mut app_own, KeyCode::Enter);
+    assert!(app_own.now.playing, "choosing local output must not interrupt local playback");
+    press(&mut app_own, KeyCode::Esc);
+
+    let deadline = Instant::now() + Duration::from_millis(750);
+    while Instant::now() < deadline {
+        app_own.tick();
+        assert!(!app_own.casting_active(), "speaker must not take over after local output was chosen");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app_own.now.playing && app_own.device.0 == "Write to a file");
+    drop(app_own);
+
+    // Remote mode: same scenario through player host.
+    let net_rem = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        describe_delay: Duration::from_millis(450),
+        ..Default::default()
+    })));
+    let (host, mut app_rem, runtime) = start_attached_player("pt2", net_rem);
+    app_rem.play_from(&[t1.display().to_string()], 0);
+    wait_until(&mut app_rem, "remote local playback started", |a| a.now.playing);
+
+    app_rem.open_outputs();
+    wait_until(&mut app_rem, "Late Sonos listed in remote", |a| a.cast_status_text_contains("Late Sonos"));
+    move_to_label(&mut app_rem, "Late Sonos");
+    press(&mut app_rem, KeyCode::Enter);
+    move_to_label(&mut app_rem, "Write to a file");
+    press(&mut app_rem, KeyCode::Enter);
+    press(&mut app_rem, KeyCode::Esc);
+
+    let deadline = Instant::now() + Duration::from_millis(750);
+    while Instant::now() < deadline {
+        app_rem.tick();
+        assert!(!app_rem.casting_active(), "speaker must not take over in player after local output was chosen");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app_rem.now.playing && app_rem.device.0 == "Write to a file");
+
+    drop(app_rem);
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    let _ = std::fs::remove_dir_all(&runtime);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn attached_unreachable_speaker_clears_error_when_playing_locally_and_shows_later_notice() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:dead-sonos", "Dead Sonos");
+    remember_speaker(&speaker, "Dead Sonos");
+    speaker.shutdown();
+
+    let tmp = common::base_temp().join(format!("ct47a-pt3-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let t1 = tmp.join("01 Local.wav");
+    common::playable_wav(&t1, &[("TIT2", "Local Track"), ("TPE1", "Local Band")]);
+
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        fail_describe: true,
+        ..Default::default()
+    })));
+    let (host, mut app, runtime) = start_attached_player("pt3", net);
+
+    app.open_outputs();
+    wait_until(&mut app, "Dead Sonos listed", |a| a.cast_status_text_contains("Dead Sonos"));
+    move_to_label(&mut app, "Dead Sonos");
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "unreachable speaker notice shown", |a| {
+        a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
+    });
+    press(&mut app, KeyCode::Esc);
+
+    app.play_from(&[t1.display().to_string()], 0);
+    wait_until(&mut app, "playing locally after unreachable speaker", |a| a.now.playing);
+    assert!(app.now.error.is_empty(), "cast error leaked into now.error: {:?}", app.now.error);
+
+    app.run("playback.loop", &serde_json::Value::Null);
+    let mut screen = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    screen.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+    let drawn = common::text(screen.backend());
+    assert!(drawn.contains("The loop is not in the background player yet"), "later notice hidden:\n{drawn}");
+
+    drop(app);
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    let _ = std::fs::remove_dir_all(&runtime);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn output_command_switches_known_output_without_searching() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:known-sonos", "Known Sonos");
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let mut app = common::app(true, false);
+    app.api.cast_inventory_over(Arc::new(net.clone()));
+
+    // Local output with :outputs closed must switch immediately without searching.
+    run_cmd(&mut app, "output \"Write to a file\"");
+    assert_eq!(net.total_discovery_calls(), 0, "local :output must not trigger speaker search");
+    assert!(!app.notice.contains("Looking for output"), "{:?}", app.notice);
+    assert!(!app.busy(), "local :output must resolve immediately");
+
+    // Discover speaker once, close :outputs, then switch to it by name without searching.
+    app.open_outputs();
+    wait_until(&mut app, "Known Sonos discovered", |a| a.cast_status_text_contains("Known Sonos"));
+    press(&mut app, KeyCode::Esc);
+    let calls_before = net.total_discovery_calls();
+
+    run_cmd(&mut app, "output \"Known Sonos\"");
+    assert_eq!(net.total_discovery_calls(), calls_before, "already-seen speaker must switch without searching");
+    assert!(!app.notice.contains("Looking for output"), "{:?}", app.notice);
+    wait_until(&mut app, "Known Sonos active", |a| a.casting_active() && a.device.0 == "Known Sonos");
+    drop(app);
+
+    // Remote mode: known local output and already-seen speaker also switch without triggering discovery.
+    let net_rem = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let (host, mut app_rem, runtime) = start_attached_player("note1-rem", net_rem.clone());
+    common::settle(&mut app_rem, 80, 24);
+    run_cmd(&mut app_rem, "output \"Write to a file\"");
+    assert_eq!(net_rem.total_discovery_calls(), 0, "remote local :output must not trigger discovery");
+    assert!(!app_rem.notice.contains("Looking for output"), "{:?}", app_rem.notice);
+    assert!(!app_rem.busy(), "remote local :output must resolve immediately");
+
+    app_rem.open_outputs();
+    wait_until(&mut app_rem, "Known Sonos discovered in remote", |a| a.cast_status_text_contains("Known Sonos"));
+    press(&mut app_rem, KeyCode::Esc);
+    let rem_calls_before = net_rem.total_discovery_calls();
+    run_cmd(&mut app_rem, "output \"Known Sonos\"");
+    assert_eq!(net_rem.total_discovery_calls(), rem_calls_before, "remote already-seen speaker must switch without searching");
+    assert!(!app_rem.notice.contains("Looking for output"), "{:?}", app_rem.notice);
+    wait_until(&mut app_rem, "Known Sonos active in remote", |a| a.casting_active() && a.device.0 == "Known Sonos");
+
+    drop(app_rem);
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    let _ = std::fs::remove_dir_all(&runtime);
+}
+
+#[test]
+fn restarted_player_resumes_discovery_when_outputs_open() {
+    let _turn = common::turn();
+    let s1 = PretendReceiver::new("uuid:first-sonos", "First Sonos");
+    let s2 = PretendReceiver::new("uuid:restarted-sonos", "Restarted Sonos");
+    let net1 = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![s1.description_url.clone()],
+        ..Default::default()
+    })));
+    let net2 = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![s2.description_url.clone()],
+        ..Default::default()
+    })));
+
+    let (host1, mut app, rt1) = start_attached_player("note2-1", net1);
+    app.open_outputs();
+    wait_until(&mut app, "first speaker listed", |a| a.cast_status_text_contains("First Sonos"));
+
+    // Start replacement player host and connect a fresh RemotePlayer for it.
+    let rt2 = common::base_temp().join(format!("ct47a-note2-2-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&rt2);
+    std::fs::create_dir_all(&rt2).unwrap();
+    std::fs::set_permissions(&rt2, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths2 = SocketPaths::new(Some(&rt2), "spk2").unwrap();
+    let listener2 = Listener::bind(&paths2, Policy::current(), TestLock).unwrap();
+    let mut player_api2 = chiltuipa::services::new_facade();
+    player_api2.use_output_as_chosen("file:capture");
+    player_api2.cast_inventory_over(Arc::new(net2.clone()));
+    let mut cfg2 = Config::new("test", 100);
+    cfg2.poll_playing = Duration::from_millis(40);
+    cfg2.poll_idle = Duration::from_millis(80);
+    let host2 = Host::start(listener2, move || FacadeEngine::new(player_api2), cfg2).unwrap();
+    let remote2 = RemotePlayer::connect(&paths2, "test", Duration::from_secs(5)).unwrap();
+
+    app.inject_restart_for_test(remote2);
+    wait_until(&mut app, "open :outputs searches again after restart", |a| {
+        a.cast_status_text_contains("Restarted Sonos")
+    });
+    assert!(net2.total_discovery_calls() > 0, "new player must receive CastWatch after restart");
+
+    drop(app);
+    host1.handle().shutdown(false);
+    let _ = host1.wait();
+    host2.handle().shutdown(false);
+    let _ = host2.wait();
+    let _ = std::fs::remove_dir_all(&rt1);
+    let _ = std::fs::remove_dir_all(&rt2);
+}
+
+#[test]
+fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker() {
+    let _turn = common::turn();
+    let (station_url, stop_stream) = spawn_radio_stream();
+    let speaker = PretendReceiver::new("uuid:radio-late", "Radio Late Sonos");
+    remember_speaker(&speaker, "Radio Late Sonos");
+
+    // 1. Own mode: unreachable speaker leaves radio playing and reports one sentence.
+    let net_fail = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        describe_delay: Duration::from_millis(200),
+        fail_describe: true,
+        ..Default::default()
+    })));
+    let mut app_own = common::app(true, false);
+    app_own.api.cast_inventory_over(Arc::new(net_fail));
+    app_own.radio_play_address(&station_url, Some("Test Radio".into())).unwrap();
+    wait_until(&mut app_own, "own radio playing", |a| a.now.playing && a.now.live);
+
+    app_own.open_outputs();
+    wait_until(&mut app_own, "Radio Late Sonos listed", |a| a.cast_status_text_contains("Radio Late Sonos"));
+    move_to_label(&mut app_own, "Radio Late Sonos");
+    press(&mut app_own, KeyCode::Enter);
+    assert!(app_own.now.playing && app_own.now.live, "radio must keep playing while waiting for speaker");
+    wait_until(&mut app_own, "unreachable sentence shown", |a| {
+        a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
+    });
+    assert!(app_own.now.playing && app_own.now.live, "radio must keep playing when speaker is unreachable");
+    press(&mut app_own, KeyCode::Esc);
+
+    // 2. Own mode: reachable speaker keeps radio playing until it answers, then takes over cleanly.
+    let net_ok = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        describe_delay: Duration::from_millis(250),
+        ..Default::default()
+    })));
+    app_own.api.cast_inventory_over(Arc::new(net_ok));
+    app_own.open_outputs();
+    wait_until(&mut app_own, "Radio Late Sonos listed again", |a| a.cast_status_text_contains("Radio Late Sonos"));
+    move_to_label(&mut app_own, "Radio Late Sonos");
+    press(&mut app_own, KeyCode::Enter);
+    assert!(app_own.now.playing && app_own.now.live, "radio must keep playing until speaker answers");
+    wait_until(&mut app_own, "speaker took over from radio", |a| a.casting_active() && !a.radio_active());
+    assert!(!app_own.now.live);
+    assert!(!app_own.api.queue_paths().iter().any(|p| chiltuipa::radio::is_relay_address(p)), "relay must be removed from queue");
+    assert_eq!(speaker.state.lock().unwrap().loads, 0, "loopback relay must not be offered to speaker");
+    drop(app_own);
+
+    // 3. Remote mode: unreachable leaves radio playing with one sentence; reachable stops radio on takeover.
+    let net_rem_fail = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        describe_delay: Duration::from_millis(200),
+        fail_describe: true,
+        ..Default::default()
+    })));
+    let (host_f, mut app_f, rt_f) = start_attached_player("note3-fail", net_rem_fail);
+    app_f.radio_play_address(&station_url, Some("Test Radio".into())).unwrap();
+    wait_until(&mut app_f, "remote radio playing", |a| a.now.playing && a.now.live);
+    app_f.open_outputs();
+    wait_until(&mut app_f, "Radio Late Sonos listed remote fail", |a| a.cast_status_text_contains("Radio Late Sonos"));
+    move_to_label(&mut app_f, "Radio Late Sonos");
+    press(&mut app_f, KeyCode::Enter);
+    wait_until(&mut app_f, "remote unreachable sentence", |a| {
+        a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
+    });
+    assert!(app_f.now.playing && app_f.now.live, "remote radio must keep playing on unreachable speaker");
+    assert!(app_f.now.error.is_empty(), "now.error must stay clear on unreachable speaker: {:?}", app_f.now.error);
+    drop(app_f);
+    host_f.handle().shutdown(false);
+    let _ = host_f.wait();
+    let _ = std::fs::remove_dir_all(&rt_f);
+
+    let net_rem_ok = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        describe_delay: Duration::from_millis(250),
+        ..Default::default()
+    })));
+    let (host_ok, mut app_ok, rt_ok) = start_attached_player("note3-ok", net_rem_ok);
+    app_ok.radio_play_address(&station_url, Some("Test Radio".into())).unwrap();
+    wait_until(&mut app_ok, "remote radio playing before takeover", |a| a.now.playing && a.now.live);
+    app_ok.open_outputs();
+    wait_until(&mut app_ok, "Radio Late Sonos listed remote ok", |a| a.cast_status_text_contains("Radio Late Sonos"));
+    move_to_label(&mut app_ok, "Radio Late Sonos");
+    press(&mut app_ok, KeyCode::Enter);
+    std::thread::sleep(Duration::from_millis(60));
+    app_ok.tick();
+    assert!(app_ok.now.playing && app_ok.now.live, "remote radio must stay playing while speaker answer is pending");
+    wait_until(&mut app_ok, "remote speaker took over", |a| a.casting_active() && !a.now.live);
+    assert_eq!(speaker.state.lock().unwrap().loads, 0, "remote relay must not be offered to speaker");
+    drop(app_ok);
+    host_ok.handle().shutdown(false);
+    let _ = host_ok.wait();
+    let _ = std::fs::remove_dir_all(&rt_ok);
+
+    stop_stream.store(true, Ordering::Release);
+}
+
+#[test]
+fn attached_window_local_output_switch_waits_for_player_confirmation() {
+    let _turn = common::turn();
+    let net = TestNetwork::default();
+    let (host, mut app, runtime) = start_attached_player("nb", net);
+    let other = app
+        .api
+        .stacks()
+        .into_iter()
+        .flat_map(|s| app.api.stack_outputs(&s.key))
+        .find(|o| o.id != "file:capture")
+        .expect("at least one non-capture output");
+
+    // Switching to another local output in remote mode must wait for player confirmation,
+    // not flip win_api immediately, and then report "Now using" once confirmed.
+    app.open_outputs();
+    move_to_label(&mut app, &other.label);
+    press(&mut app, KeyCode::Enter);
+    assert_ne!(app.api.chosen_output().0, other.id, "must not overwrite window chosen output before player answers");
+    wait_until(&mut app, "attached window confirmed local output", |a| {
+        a.api.chosen_output().0 == other.id && a.outputs.as_ref().is_some_and(|p| p.notice.contains("Now using"))
+    });
+    press(&mut app, KeyCode::Esc);
+
+    drop(app);
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    let _ = std::fs::remove_dir_all(&runtime);
 }

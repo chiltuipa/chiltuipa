@@ -285,8 +285,8 @@ pub struct App {
     /// The last key or mouse press: a pause so soon after is the listener's.
     pub(super) last_input: Option<std::time::Instant>,
     gone_said: String,
-    /// The choice made on the outputs page and the errors showing then, until the engine answers: (id, name, stale error, stale cast error).
-    outputs_asked: Option<(String, String, String, String)>,
+    /// The choice made on the outputs page and the errors showing then, until the engine answers: (id, name, stale error, stale cast error, stale remote failures).
+    outputs_asked: Option<(String, String, String, String, usize)>,
     /// Whether speaker discovery is currently kept active by this window (`:outputs` or `:output NAME`).
     cast_watched: bool,
     /// Last `cast_json` seen in `Own` mode so incremental discovery updates refresh `:outputs`.

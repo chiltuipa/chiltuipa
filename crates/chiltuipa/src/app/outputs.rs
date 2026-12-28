@@ -24,6 +24,7 @@ const OUTPUT_LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
 pub(super) struct OutputLookup {
     pub(super) query: String,
     pub(super) started: Instant,
+    pub(super) saw_searching: bool,
 }
 
 fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bool) -> CastStatus {
@@ -139,15 +140,9 @@ impl App {
     /// Switches playback to `id` (local computer output or network speaker) and returns the status notice.
     fn activate_output(&mut self, id: &str, name: &str) -> String {
         if let Some((protocol, sp_id)) = parse_speaker_id(id) {
-            let stopped_radio = self.stop_radio_before_cast();
             self.connect_speaker(protocol, sp_id);
             self.outputs_seen = u64::MAX;
-            let asked = chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[name]);
-            if stopped_radio {
-                format!("{asked} {}", chilpa_i18n::t("Radio plays on this computer only."))
-            } else {
-                asked
-            }
+            chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[name])
         } else {
             self.choose_output(id);
             self.outputs_seen = u64::MAX;
@@ -162,22 +157,28 @@ impl App {
             return Err(chilpa_i18n::t("Use :output NAME"));
         }
         let offline = self.api.offline();
-        let already_idle = self.outputs.is_some() && !self.cast_status().searching;
-        if offline || already_idle {
-            let (groups, _, _, _) = self.combined_outputs();
-            match match_name(&groups, &query) {
-                NameMatch::Found(item) => {
-                    let msg = self.activate_output(&item.id, &item.label);
-                    self.notice = msg.clone();
-                    if let Some(page) = &mut self.outputs {
-                        page.notice = msg;
-                    }
-                    self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), self.cast_status().error));
-                    return Ok(());
+        let (groups, _, _, cast) = self.combined_outputs();
+        match match_name(&groups, &query) {
+            NameMatch::Found(item) => {
+                let msg = self.activate_output(&item.id, &item.label);
+                self.notice = msg.clone();
+                if let Some(page) = &mut self.outputs {
+                    page.notice = msg;
                 }
-                other => {
+                self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), cast.error, self.remote_failed()));
+                return Ok(());
+            }
+            other @ NameMatch::Doubled { .. } => {
+                self.notice = name_error_sentence(&query, &other);
+                return Ok(());
+            }
+            other @ NameMatch::NotFound { .. } => {
+                let already_idle = self.outputs.is_some()
+                    && !cast.searching
+                    && !(self.is_remote() && self.remote_waiting() > 0);
+                if offline || already_idle {
                     let msg = name_error_sentence(&query, &other);
-                    self.notice = if offline && matches!(other, NameMatch::NotFound { .. }) {
+                    self.notice = if offline {
                         format!("{msg} {}", chilpa_i18n::t("Offline mode is on, so network speakers were not searched."))
                     } else {
                         msg
@@ -186,7 +187,7 @@ impl App {
                 }
             }
         }
-        self.output_lookup = Some(OutputLookup { query: query.clone(), started: Instant::now() });
+        self.output_lookup = Some(OutputLookup { query: query.clone(), started: Instant::now(), saw_searching: false });
         self.sync_cast_watch();
         self.notice = chilpa_i18n::t_args("Looking for output \"{}\"…", &[&query]);
         Ok(())
@@ -194,10 +195,24 @@ impl App {
 
     /// Resolves a pending `:output NAME` lookup once discovery completes (or times out).
     pub(super) fn poll_output_lookup(&mut self) -> bool {
-        let Some(pending) = &self.output_lookup else { return false };
-        let cast = self.cast_status();
-        if cast.searching && pending.started.elapsed() < OUTPUT_LOOKUP_TIMEOUT {
+        if self.output_lookup.is_none() {
             return false;
+        }
+        let cast = self.cast_status();
+        let (saw_searching, timed_out) = {
+            let pending = self.output_lookup.as_mut().unwrap();
+            if cast.searching {
+                pending.saw_searching = true;
+            }
+            (pending.saw_searching, pending.started.elapsed() >= OUTPUT_LOOKUP_TIMEOUT)
+        };
+        if !timed_out {
+            if cast.searching {
+                return false;
+            }
+            if self.is_remote() && !saw_searching && self.remote_waiting() > 0 {
+                return false;
+            }
         }
         let pending = self.output_lookup.take().unwrap();
         self.sync_cast_watch();
@@ -209,7 +224,7 @@ impl App {
                 if let Some(page) = &mut self.outputs {
                     page.notice = msg;
                 }
-                self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), cast.error));
+                self.outputs_asked = Some((item.id, item.label, self.now.error.clone(), cast.error, self.remote_failed()));
             }
             other => {
                 let msg = name_error_sentence(&pending.query, &other);
@@ -249,9 +264,10 @@ impl App {
                 let name = page.current().map(|i| i.label.clone()).unwrap_or_default();
                 let stale = self.now.error.clone();
                 let stale_cast = self.cast_status().error;
+                let stale_failed = self.remote_failed();
                 page.notice = self.activate_output(&id, &name);
                 // An error already showing belongs to something before this choice.
-                self.outputs_asked = Some((id, name, stale, stale_cast));
+                self.outputs_asked = Some((id, name, stale, stale_cast, stale_failed));
             }
         }
         self.outputs = Some(page);
@@ -264,12 +280,15 @@ impl App {
         if let Some(page) = &mut self.outputs {
             page.update(groups, chosen.clone(), route);
         }
-        let Some((id, name, stale, stale_cast)) = self.outputs_asked.clone() else { return };
+        let Some((id, name, stale, stale_cast, stale_failed)) = self.outputs_asked.clone() else { return };
+        let waiting = self.is_remote() && self.remote_waiting() > 0;
         let resolved = if !cast.error.is_empty() && cast.error != stale_cast {
             Some(cast.error)
         } else if !error.is_empty() && error != stale {
             Some(error)
-        } else if chosen == id {
+        } else if self.remote_failed() > stale_failed {
+            Some(self.notice.clone()).filter(|s| !s.is_empty()).or_else(|| Some(chilpa_i18n::t("The player could not do that")))
+        } else if !waiting && chosen == id {
             Some(chilpa_i18n::t_args("Now using \"{}\".", &[&name]))
         } else {
             None

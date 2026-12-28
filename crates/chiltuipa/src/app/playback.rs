@@ -58,6 +58,7 @@ impl App {
             self.tell(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }]);
         } else {
             self.api.cast_connect(protocol, id);
+            self.stop_radio_on_cast();
         }
     }
 
@@ -73,26 +74,27 @@ impl App {
         }
     }
 
-    /// Stops any active computer radio playback before switching output to a speaker, returning whether radio was playing.
-    pub(super) fn stop_radio_before_cast(&mut self) -> bool {
-        if self.is_remote() {
-            let live = self.now.live || self.radio_active_url().is_some();
-            if live {
-                self.pending_tune = None;
-                self.radio_pictures.clear();
-            }
-            return live;
+    /// Stops computer radio playback once a speaker has actually taken over, ensuring the loopback relay is removed without interrupting radio while a connection is pending.
+    pub(super) fn stop_radio_on_cast(&mut self) -> bool {
+        if self.is_remote() || self.api.cast_destination().is_none() {
+            return false;
         }
+        let now = self.api.now_playing();
         let live = self.radio_active()
             || self.pending_tune.is_some()
-            || self.api.now_playing().live
-            || crate::radio::is_relay_address(&self.api.now_playing().path);
-        if live {
-            self.stop_playing();
-            self.radio_clear();
-            crate::player::engine::forget_relay(&mut self.api);
+            || (now.playing && (now.live || crate::radio::is_relay_address(&now.path)))
+            || self.api.queue_paths().iter().any(|p| crate::radio::is_relay_address(p));
+        if !live {
+            return false;
         }
-        live
+        self.pending_tune = None;
+        self.radio_pictures.clear();
+        self.radio.stop();
+        self.radio.clear();
+        self.api.stop();
+        crate::player::engine::forget_relay(&mut self.api);
+        self.notice = chilpa_i18n::t("Radio plays on this computer only.");
+        true
     }
 
     pub fn play_from(&mut self, paths: &[String], start: usize) {
@@ -480,11 +482,10 @@ impl App {
         true
     }
 
-    /// The output chosen on the outputs page: the player is asked, and this window's own facade follows so that the page shows it.
+    /// The output chosen on the outputs page: in remote mode, wait for the player's confirmation rather than flipping local state prematurely.
     pub(super) fn choose_output(&mut self, id: &str) {
         if self.is_remote() {
             self.tell(vec![Cmd::SetOutput { id: id.to_string() }]);
-            self.api.use_output_as_chosen(id);
             return;
         }
         crate::player::engine::use_local_output(&mut self.api, id);

@@ -274,6 +274,22 @@ impl App {
         }
     }
 
+    /// How many commands sent to the background player have not been answered yet.
+    pub(super) fn remote_waiting(&self) -> usize {
+        match &self.playback {
+            super::Playback::Remote(r) => r.player.waiting(),
+            super::Playback::Own => 0,
+        }
+    }
+
+    /// How many commands the background player has refused since this window opened.
+    pub(super) fn remote_failed(&self) -> usize {
+        match &self.playback {
+            super::Playback::Remote(r) => r.failed,
+            super::Playback::Own => 0,
+        }
+    }
+
     /// Takes the sentences of the commands the player refused: the last one is the notice, and each is counted.
     pub(super) fn player_said(&mut self) {
         let super::Playback::Remote(r) = &mut self.playback else { return };
@@ -564,6 +580,15 @@ impl App {
         self.notice = starting_text();
     }
 
+    /// Feeds a replacement player into `restart` so tests can exercise `restarted()`.
+    #[doc(hidden)]
+    pub fn inject_restart_for_test(&mut self, player: RemotePlayer) {
+        let super::Playback::Remote(r) = &mut self.playback else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send(Ok(player));
+        r.restart = Some(rx);
+    }
+
     /// The new player, when the start has finished: it replaces the lost one and the queue is there.
     pub(super) fn restarted(&mut self) {
         let super::Playback::Remote(r) = &mut self.playback else { return };
@@ -577,7 +602,15 @@ impl App {
                 r.current = None;
                 r.seen = u64::MAX;
                 r.queue_seen = None;
+                r.output_followed.clear();
+                r.station_said.clear();
+                self.cast_watched = false;
+                self.cast_remote_seen = None;
+                if let Some(lookup) = &mut self.output_lookup {
+                    lookup.saw_searching = false;
+                }
                 self.notice.clear();
+                self.sync_cast_watch();
                 if resume {
                     self.tell(vec![Cmd::Play]);
                 }
