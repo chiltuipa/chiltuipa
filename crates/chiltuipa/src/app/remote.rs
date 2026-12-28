@@ -55,6 +55,8 @@ pub struct Remote {
     pub(super) output_followed: String,
     /// The last line of the player's station that was put in the notice.
     station_said: String,
+    /// Station URL and logo URL cached for an attached window (`radio_overlay`).
+    pub(super) station_logo: Option<(String, String)>,
     /// The question for a player that does not answer (`hang.rs`).
     pub(super) hung: super::hang::Hung,
 }
@@ -66,7 +68,7 @@ impl Remote {
     }
 
     pub fn new(player: RemotePlayer) -> Remote {
-        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), hung: Default::default() }
+        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logo: None, hung: Default::default() }
     }
 }
 

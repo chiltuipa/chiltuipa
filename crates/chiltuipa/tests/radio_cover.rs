@@ -6,7 +6,7 @@
 mod common;
 
 use chiltuipa::app::radio_cover::{
-    fetch_and_cache_logo, lookup_library, Answer, LibraryMatch, PictureSlot, SongKey,
+    fetch_and_cache_logo, lookup_library, Answer, LibraryExtras, LibraryMatch, PictureSlot, SongKey,
 };
 use chiltuipa::app::App;
 use chiltuipa::radio::{self, DirectoryQuery, Station, SongTitle};
@@ -183,6 +183,7 @@ fn immersive_view_cycles_cover_artist_logo_and_radio_and_shows_certain_album_yea
             album: "Kind of Blue".into(),
             album_certain: true,
             artist_exact_name: None,
+            ..Default::default()
         },
     }).unwrap();
     app.radio_pictures.sender().send(Answer::Portrait {
@@ -218,7 +219,11 @@ fn immersive_view_cycles_cover_artist_logo_and_radio_and_shows_certain_album_yea
     assert_eq!(app.api.album(hit.album_id).and_then(|a| a.year), Some(2020));
 
     // Cycle with Left/Right and h/l in immersive view; Radio slot draws big radio.
-    let _ = app.radio_pictures.collect(|_| (None, Some(1959), None));
+    let _ = app.radio_pictures.collect(|_| LibraryExtras {
+        album_certain: true,
+        year: Some(1959),
+        ..Default::default()
+    });
     assert_eq!(
         app.radio_pictures.available_slots(),
         [PictureSlot::Cover, PictureSlot::Artist, PictureSlot::Logo, PictureSlot::Radio]
@@ -280,4 +285,119 @@ fn screen_reader_hears_nothing_new_when_picture_arrives() {
     app.now.artwork = "/tmp/some-cover.png".into();
     let after = draw(&mut app, 100, 30);
     assert_eq!(before, after, "screen reader output must not change when a cover arrives");
+}
+
+#[cfg(unix)]
+#[test]
+fn attached_window_resolves_station_cover_artist_logo_and_cycles() {
+    use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
+    use chilpa_chiltuipa_remote::state::{Mode, Repeat, Sound, State, INTERNED_FROM};
+    use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Engine, EngineError, Host, PlayerCmd, QueueCmd};
+    use std::sync::Mutex;
+
+    let _turn = turn();
+    let (dir_url, logo_url, _hits, srv) = serve_logo_and_directory();
+    let station_url = dir_url.replace("/search", "/live.mp3");
+
+    let current_title = Arc::new(Mutex::new("Anna Bell - Dew".to_string()));
+    let title_eng = current_title.clone();
+    let station_eng = station_url.clone();
+
+    struct MockStationEngine {
+        station_url: String,
+        title: Arc<Mutex<String>>,
+    }
+    impl Engine for MockStationEngine {
+        fn observe(&mut self) -> Observed {
+            let song = self.title.lock().unwrap().clone();
+            let mut texts = std::collections::HashMap::new();
+            texts.insert(INTERNED_FROM, ObservedText {
+                title: song.clone(),
+                artist: "Local Jazz FM".into(),
+                album: String::new(),
+                duration_ms: 0,
+            });
+            Observed {
+                queue: vec![ObservedItem { track: INTERNED_FROM, key: Some(1) }],
+                current: Some(0),
+                mode: Mode::Playing,
+                position_ms: 5000,
+                rate_milli: 1000,
+                volume: 80,
+                shuffle: false,
+                repeat: Repeat::Off,
+                now_playing: Some(ObservedText {
+                    title: song,
+                    artist: "Local Jazz FM".into(),
+                    album: String::new(),
+                    duration_ms: 0,
+                }),
+                texts,
+                sound: Sound {
+                    live: true,
+                    station: self.station_url.clone().into(),
+                    station_name: "Local Jazz FM".into(),
+                    source: "MP3 128".into(),
+                    ..Default::default()
+                },
+            }
+        }
+        fn player(&mut self, _cmd: PlayerCmd) -> Result<(), EngineError> { Ok(()) }
+        fn queue(&mut self, _cmd: QueueCmd) -> Result<(), EngineError> { Ok(()) }
+        fn found(&mut self, _act: &str, _rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> { Ok(()) }
+        fn save(&mut self) -> Result<(), EngineError> { Ok(()) }
+        fn library_rev(&mut self) -> u64 { 1 }
+        fn intern(&mut self, _path: &str) -> Option<u64> { None }
+        fn text(&mut self, _track: u64) -> Option<ObservedText> { None }
+        fn tick(&mut self) {}
+    }
+    struct TestLock;
+    impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
+    let _ = State::new(1);
+    use std::os::unix::fs::PermissionsExt;
+    let runtime = common::base_temp().join(format!("chiltuipa-rcover-attach-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&runtime);
+    std::fs::create_dir_all(&runtime).unwrap();
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths = SocketPaths::new(Some(&runtime), "rcover-attach").unwrap();
+    let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
+    let mut cfg = Config::new("test", 1);
+    cfg.quiet = Duration::from_secs(60);
+    let host = Host::start(listener, move || MockStationEngine {
+        station_url: station_eng.clone(),
+        title: title_eng.clone(),
+    }, cfg).unwrap();
+
+    let player = chiltuipa::player::RemotePlayer::connect(&paths, "test", Duration::from_secs(5)).unwrap();
+    let api = chiltuipa::services::new_facade();
+    let mut app = App::with_playback(api, common::terminal(true, true), true, chiltuipa::app::Playback::remote(player));
+    app.stations.add(Station::with_logo("Local Jazz FM", &station_url, "US", "jazz", &station_url, &logo_url).unwrap()).unwrap();
+    app.immersive = true;
+
+    common::wait(&mut app, "attached window resolves library cover and logo", |a| {
+        !a.now.artwork.is_empty() && a.now.album == "Morning Field · 2020" && a.radio_pictures.available_slots().contains(&PictureSlot::Logo)
+    });
+
+    // Step through Cover -> Logo -> Radio in the attached window.
+    let cover_path = app.now.artwork.clone();
+    assert!(Path::new(&cover_path).is_file());
+    app.key(key(KeyCode::Char('l')));
+    assert_ne!(app.now.artwork, cover_path);
+    assert!(!app.now.artwork.is_empty(), "must cycle to station logo, not stop at one picture");
+    app.key(key(KeyCode::Char('l')));
+    assert_eq!(app.now.artwork, "");
+    app.key(key(KeyCode::Char('h')));
+    assert!(!app.now.artwork.is_empty());
+
+    // Clear title to non-song / no announcement -> falls back to station logo.
+    *current_title.lock().unwrap() = "Local Jazz FM".into();
+    common::wait(&mut app, "attached window falls back to logo", |a| {
+        !a.now.artwork.is_empty() && a.now.artwork != cover_path
+    });
+
+    host.handle().shutdown(false);
+    let _ = host.wait();
+    drop(srv);
+    let _ = std::fs::remove_dir_all(&runtime);
 }

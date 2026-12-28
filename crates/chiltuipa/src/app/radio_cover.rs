@@ -25,9 +25,11 @@
 
 use crate::radio;
 use chilpa_api::{PortraitOutcome, PortraitRequest, Reader};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::time::{Duration, Instant};
 
 /// Maximum song outcomes remembered in memory.
 const MAX_SONG_CACHE: usize = 128;
@@ -106,12 +108,23 @@ pub struct LibraryMatch {
     pub cover: Option<String>,
     /// Album ID of the exact match (for year lookup and edition stand-ins).
     pub album_id: i64,
+    /// All distinct positive album IDs among exact track matches (to check year agreement).
+    pub album_ids: Vec<i64>,
     /// Album title when all exact matches agree on a single album.
     pub album: String,
     /// True when the album match is unambiguous across all exact track hits.
     pub album_certain: bool,
     /// Exact library artist name when exactly one distinct artist matches.
     pub artist_exact_name: Option<String>,
+}
+
+/// Library metadata resolved on the UI thread from `LibraryMatch`.
+#[derive(Clone, Debug, Default)]
+pub struct LibraryExtras {
+    pub standin_cover: Option<String>,
+    pub album_certain: bool,
+    pub year: Option<i32>,
+    pub artist_photo: Option<String>,
 }
 
 /// Background answer arriving on `RadioPictures`'s channel.
@@ -151,6 +164,35 @@ pub struct ShownArt {
 pub fn online_pictures_allowed() -> bool {
     let policy = chilpa_stream::network::current();
     !policy.offline && policy.musicbrainz
+}
+
+/// Resolves `(album_certain, year)` across all matching album IDs so two
+/// records with the same title and different years do not count as certain.
+pub fn resolve_certain_year(
+    album_certain: bool,
+    album_id: i64,
+    album_ids: &[i64],
+    mut year_of: impl FnMut(i64) -> Option<i32>,
+) -> (bool, Option<i32>) {
+    if !album_certain {
+        return (false, None);
+    }
+    let mut ids = album_ids.to_vec();
+    if album_id > 0 && !ids.contains(&album_id) {
+        ids.push(album_id);
+    }
+    let mut years: Vec<i32> = ids
+        .into_iter()
+        .filter_map(&mut year_of)
+        .filter(|&y| y > 0)
+        .collect();
+    years.sort_unstable();
+    years.dedup();
+    if years.len() > 1 {
+        (false, None)
+    } else {
+        (true, years.into_iter().next())
+    }
 }
 
 /// Formats album title and year for display when a match is certain.
@@ -199,6 +241,9 @@ pub fn lookup_library(reader: &Reader, song: &radio::SongTitle) -> LibraryMatch 
         // Album certainty: all exact matches must agree on one non-empty album title.
         let mut albums: Vec<(String, String, i64)> = Vec::new();
         for t in &exact_tracks {
+            if t.album_id > 0 && !out.album_ids.contains(&t.album_id) {
+                out.album_ids.push(t.album_id);
+            }
             let norm = radio::normalize_exact(&t.album);
             if norm.is_empty() {
                 continue;
@@ -231,14 +276,15 @@ pub fn lookup_library(reader: &Reader, song: &radio::SongTitle) -> LibraryMatch 
     out
 }
 
-/// Deterministic 64-bit FNV-1a hash for logo cache filenames.
-fn fnv1a64(text: &str) -> u64 {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in text.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x100000001b3);
+/// Collision-resistant SHA-256 hex stem for logo cache filenames.
+fn logo_cache_stem(text: &str) -> String {
+    use std::fmt::Write;
+    let digest = Sha256::digest(text.as_bytes());
+    let mut out = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        let _ = write!(out, "{b:02x}");
     }
-    hash
+    out
 }
 
 /// Directory holding cached station logos under the user's cache folder.
@@ -251,7 +297,7 @@ pub fn logo_cache_dir() -> Option<PathBuf> {
 }
 
 fn existing_logo(dir: &Path, logo_url: &str) -> Option<PathBuf> {
-    let stem = format!("{:016x}", fnv1a64(logo_url));
+    let stem = logo_cache_stem(logo_url);
     ["png", "jpg"].into_iter().find_map(|ext| {
         let path = dir.join(format!("{stem}.{ext}"));
         path.is_file().then_some(path)
@@ -352,7 +398,7 @@ pub fn store_logo_in(dir: &Path, logo_url: &str, bytes: &[u8]) -> Option<String>
     }
     let ext = validate_logo_bytes(bytes)?;
     std::fs::create_dir_all(dir).ok()?;
-    let path = dir.join(format!("{:016x}.{ext}", fnv1a64(logo_url)));
+    let path = dir.join(format!("{}.{ext}", logo_cache_stem(logo_url)));
     write_private_atomic(&path, bytes).ok()?;
     trim_logo_dir(dir, MAX_LOGO_FILES, MAX_LOGO_CACHE_BYTES);
     Some(path.to_string_lossy().into_owned())
@@ -375,11 +421,14 @@ pub struct RadioPictures {
     current_gen: u64,
     current_song: Option<radio::SongTitle>,
     current_song_key: Option<SongKey>,
+    current_allow_online: bool,
     current_logo_url: String,
-    current_is_non_song: bool,
+    current_is_filler: bool,
     selected_slot: Option<PictureSlot>,
     library_pending: bool,
     portrait_req: Option<PortraitRequest>,
+    portrait_pending: Option<(LookupKey, u64, SongKey)>,
+    portrait_retry_after: Option<(u64, Instant)>,
     logo_pending: Option<String>,
     last_online: bool,
     songs: HashMap<SongKey, SongEntry>,
@@ -398,11 +447,14 @@ impl Default for RadioPictures {
             current_gen: 0,
             current_song: None,
             current_song_key: None,
+            current_allow_online: false,
             current_logo_url: String::new(),
-            current_is_non_song: false,
+            current_is_filler: false,
             selected_slot: None,
             library_pending: false,
             portrait_req: None,
+            portrait_pending: None,
+            portrait_retry_after: None,
             logo_pending: None,
             last_online: false,
             songs: HashMap::new(),
@@ -425,17 +477,36 @@ impl RadioPictures {
         self.tx.clone()
     }
 
+    pub fn has_station(&self) -> bool {
+        !self.current_key.station_url.is_empty()
+    }
+
+    pub fn library_waiting(&self) -> bool {
+        self.library_pending
+    }
+
+    fn cancel_pending_portrait(&mut self) {
+        if let Some((_, _, song_key)) = self.portrait_pending.take() {
+            if let Some(entry) = self.songs.get_mut(&song_key) {
+                entry.artist_asked = false;
+            }
+        }
+        self.portrait_req = None;
+    }
+
     pub fn clear(&mut self) {
         self.current_key = LookupKey::default();
         self.current_gen = self.current_gen.wrapping_add(1);
         self.current_song = None;
         self.current_song_key = None;
+        self.current_allow_online = false;
         self.current_logo_url.clear();
-        self.current_is_non_song = false;
+        self.current_is_filler = false;
         self.selected_slot = None;
         self.library_pending = false;
-        // Dropping cancels any in-flight artist portrait request.
-        self.portrait_req = None;
+        // Dropping cancels any in-flight artist portrait request without marking it missed.
+        self.cancel_pending_portrait();
+        self.portrait_retry_after = None;
         self.logo_pending = None;
     }
 
@@ -470,23 +541,32 @@ impl RadioPictures {
             self.current_logo_url = logo_url.to_string();
             self.selected_slot = None;
             self.library_pending = false;
-            self.portrait_req = None;
-            self.current_song = if restored {
-                None
+            self.cancel_pending_portrait();
+            self.portrait_retry_after = None;
+            if restored {
+                self.current_song = None;
+                self.current_allow_online = false;
+                self.current_is_filler = false;
             } else {
-                radio::parse_announced_song(station_name, stream_title, station_url)
-            };
+                match radio::classify_announcement(station_name, stream_title, station_url) {
+                    radio::Announcement::Song { song, allow_online } => {
+                        self.current_song = Some(song);
+                        self.current_allow_online = allow_online;
+                        self.current_is_filler = false;
+                    }
+                    radio::Announcement::Filler => {
+                        self.current_song = None;
+                        self.current_allow_online = false;
+                        self.current_is_filler = true;
+                    }
+                    radio::Announcement::Other => {
+                        self.current_song = None;
+                        self.current_allow_online = false;
+                        self.current_is_filler = false;
+                    }
+                }
+            }
             self.current_song_key = self.current_song.as_ref().map(SongKey::of);
-            // Non-empty announcement that does not parse as a song (ad, news,
-            // jingle, station ID) must show the radio.
-            self.current_is_non_song = !restored
-                && !key.stream_title.is_empty()
-                && key.stream_title != station_url
-                && !key.stream_title.starts_with("http://")
-                && !key.stream_title.starts_with("https://")
-                && !radio::normalize_exact(&key.stream_title).is_empty()
-                && radio::normalize_exact(&key.stream_title) != radio::normalize_exact(station_name)
-                && self.current_song.is_none();
         }
 
         if restored {
@@ -501,6 +581,9 @@ impl RadioPictures {
             let has_cover = entry.is_some_and(|e| e.cover.is_some());
             let has_artist = entry.is_some_and(|e| e.artist_photo.is_some());
             let artist_asked = entry.is_some_and(|e| e.artist_asked);
+            let retry_ok = self
+                .portrait_retry_after
+                .is_none_or(|(g, at)| g != self.current_gen || Instant::now() >= at);
             if !library_done && !self.library_pending && (key_changed || entry.is_none()) {
                 self.library_pending = true;
                 work.library = Some((key.clone(), self.current_gen, song.clone()));
@@ -508,10 +591,13 @@ impl RadioPictures {
                 && !has_cover
                 && !has_artist
                 && !artist_asked
+                && self.current_allow_online
                 && online_allowed
+                && retry_ok
                 && (key_changed || online_turned_on || self.portrait_req.is_none())
             {
                 mark_asked = Some(song_key.clone());
+                self.portrait_pending = Some((key.clone(), self.current_gen, song_key.clone()));
                 work.portrait = Some((key.clone(), self.current_gen, song.clone()));
             }
         }
@@ -532,14 +618,10 @@ impl RadioPictures {
         work
     }
 
-    /// Drains finished background answers. Returns `(changed, library_artist_check)`
-    /// where `library_artist_check` is `(key, gen, song_key, artist_name)` when the
-    /// UI thread should check `api.artist_art(name)`, and `album_lookup` is
-    /// `(key, gen, song_key, album_id)` when the UI thread should check `api.album(id)`.
-    #[allow(clippy::type_complexity)]
+    /// Drains finished background answers. Returns `(changed, need_portrait)`.
     pub fn collect(
         &mut self,
-        mut resolve_library_extras: impl FnMut(&LibraryMatch) -> (Option<String>, Option<i32>, Option<String>),
+        mut resolve_library_extras: impl FnMut(&LibraryMatch) -> LibraryExtras,
     ) -> (bool, Option<(LookupKey, u64, radio::SongTitle)>) {
         let mut changed = false;
         let mut need_portrait = None;
@@ -552,34 +634,40 @@ impl RadioPictures {
                     if is_current {
                         self.library_pending = false;
                     }
-                    let (standin_cover, year, artist_photo) = resolve_library_extras(&found);
-                    let cover = found.cover.or(standin_cover);
+                    let extras = resolve_library_extras(&found);
+                    let cover = found.cover.or(extras.standin_cover);
                     let current_song = self.current_song.clone();
+                    let allow_online = self.current_allow_online;
                     let entry = self.entry_mut(song_key.clone());
                     entry.library_done = true;
                     entry.cover = cover.clone();
                     entry.album_id = found.album_id;
                     entry.album = found.album;
-                    entry.year = year;
-                    entry.album_certain = found.album_certain;
-                    if artist_photo.is_some() {
-                        entry.artist_photo = artist_photo.clone();
+                    entry.year = extras.year;
+                    entry.album_certain = found.album_certain && extras.album_certain;
+                    if extras.artist_photo.is_some() {
+                        entry.artist_photo = extras.artist_photo.clone();
                     }
                     if is_current {
                         changed = true;
                         if cover.is_none()
-                            && artist_photo.is_none()
+                            && extras.artist_photo.is_none()
                             && !entry.artist_asked
+                            && allow_online
                             && online_allowed
                         {
                             if let Some(song) = current_song {
                                 entry.artist_asked = true;
+                                self.portrait_pending = Some((key.clone(), gen, song_key));
                                 need_portrait = Some((key, gen, song));
                             }
                         }
                     }
                 }
                 Answer::Portrait { key, gen, song_key, path } => {
+                    if self.portrait_pending.as_ref().is_some_and(|(k, g, _)| *k == key && *g == gen) {
+                        self.portrait_pending = None;
+                    }
                     let valid = path.filter(|p| !p.is_empty() && Path::new(p).is_file());
                     let entry = self.entry_mut(song_key);
                     entry.artist_asked = true;
@@ -647,7 +735,7 @@ impl RadioPictures {
     /// Lists all available picture slots in priority order: cover, artist, logo, radio.
     /// Ads, news and jingles always show only the radio.
     pub fn available_slots(&self) -> Vec<PictureSlot> {
-        if self.current_is_non_song {
+        if self.current_is_filler {
             return vec![PictureSlot::Radio];
         }
         let mut slots = Vec::with_capacity(4);
@@ -688,7 +776,7 @@ impl RadioPictures {
             .selected_slot
             .filter(|s| slots.contains(s))
             .unwrap_or_else(|| slots[0]);
-        let album = if self.current_is_non_song {
+        let album = if self.current_is_filler {
             String::new()
         } else {
             self.current_entry()
@@ -731,15 +819,47 @@ impl RadioPictures {
     /// Sends an artist portrait request through Chilpa's facade (only when allowed).
     pub fn spawn_portrait(&mut self, key: LookupKey, gen: u64, song: radio::SongTitle) {
         if !online_pictures_allowed() {
+            let song_key = SongKey::of(&song);
+            if self.portrait_pending.as_ref().is_some_and(|(k, g, _)| *k == key && *g == gen) {
+                self.portrait_pending = None;
+            }
+            if let Some(entry) = self.songs.get_mut(&song_key) {
+                entry.artist_asked = false;
+            }
             return;
         }
+        self.spawn_portrait_with(key, gen, song, |artist, done| {
+            chilpa_api::request_artist_portrait(artist, "", false, done)
+        });
+    }
+
+    /// Starts an artist portrait request using `start`; if not accepted (`None`),
+    /// resets `artist_asked` so the song is not remembered as a miss.
+    pub(crate) fn spawn_portrait_with(
+        &mut self,
+        key: LookupKey,
+        gen: u64,
+        song: radio::SongTitle,
+        start: impl FnOnce(&str, Box<dyn FnOnce(chilpa_api::PortraitImage) + Send>) -> Option<PortraitRequest>,
+    ) {
         let tx = self.tx.clone();
         let song_key = SongKey::of(&song);
-        let req = chilpa_api::request_artist_portrait(&song.artist, "", false, move |image| {
+        let cb_key = key.clone();
+        let cb_song_key = song_key.clone();
+        let req = start(&song.artist, Box::new(move |image| {
             let path = (image.outcome == PortraitOutcome::Found && !image.path.is_empty())
                 .then_some(image.path);
-            let _ = tx.send(Answer::Portrait { key, gen, song_key, path });
-        });
+            let _ = tx.send(Answer::Portrait { key: cb_key, gen, song_key: cb_song_key, path });
+        }));
+        if req.is_none() {
+            if self.portrait_pending.as_ref().is_some_and(|(k, g, _)| *k == key && *g == gen) {
+                self.portrait_pending = None;
+            }
+            if let Some(entry) = self.songs.get_mut(&song_key) {
+                entry.artist_asked = false;
+            }
+            self.portrait_retry_after = Some((gen, Instant::now() + Duration::from_secs(2)));
+        }
         self.portrait_req = req;
     }
 
@@ -794,10 +914,11 @@ mod tests {
                     album: "Kind of Blue".into(),
                     album_certain: true,
                     artist_exact_name: None,
+                    ..Default::default()
                 },
             })
             .unwrap();
-        let (changed, _) = rp.collect(|_| (None, Some(1959), None));
+        let (changed, _) = rp.collect(|_| LibraryExtras::default());
         assert!(!changed, "late reply must not change current song");
         let shown_b = rp.shown();
         assert_eq!(shown_b.slot, PictureSlot::Radio);
@@ -814,7 +935,7 @@ mod tests {
                 found: LibraryMatch::default(),
             })
             .unwrap();
-        let (changed, portrait) = rp.collect(|_| (None, None, None));
+        let (changed, portrait) = rp.collect(|_| LibraryExtras::default());
         assert!(changed);
         assert!(portrait.is_some(), "should ask for portrait once on library miss");
         rp.sender()
@@ -825,7 +946,7 @@ mod tests {
                 path: None,
             })
             .unwrap();
-        rp.collect(|_| (None, None, None));
+        rp.collect(|_| LibraryExtras::default());
 
         // Observing song B again must NOT ask library or portrait again.
         let again = rp.observe(url, "Jazz FM", "", "John Coltrane - Giant Steps", false, true);
@@ -842,6 +963,24 @@ mod tests {
         let back_a = rp.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
         assert!(back_a.library.is_none());
         assert_eq!(rp.shown().path, cover_a);
+
+        // If the library had matched multiple years for one title, `extras.album_certain` clears it.
+        rp.sender()
+            .send(Answer::Library {
+                key: back_a.library.map(|(k, _, _)| k).unwrap_or(LookupKey { station_url: url.into(), stream_title: "Miles Davis - So What".into() }),
+                gen: rp.current_gen(),
+                song_key: song_key_of(&song_a),
+                found: LibraryMatch {
+                    cover: Some(cover_a.clone()),
+                    album_id: 1,
+                    album_ids: vec![1, 2],
+                    album: "Kind of Blue".into(),
+                    album_certain: true,
+                    artist_exact_name: None,
+                },
+            })
+            .unwrap();
+        rp.collect(|_| LibraryExtras { standin_cover: None, album_certain: true, year: Some(1959), artist_photo: None });
         assert_eq!(rp.shown().album, "Kind of Blue · 1959");
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -858,7 +997,7 @@ mod tests {
         let logo = temp_png(&dir, "logo.png");
         let logo_url = "https://jazz.example/logo.png";
         rp.sender().send(Answer::Logo { logo_url: logo_url.into(), path: Some(logo.clone()) }).unwrap();
-        rp.collect(|_| (None, None, None));
+        rp.collect(|_| LibraryExtras::default());
 
         for ad in ["Advertisement - Buy Now", "News - Top of the Hour", "Jingle - Jazz FM", "Jazz FM - Commercial Break"] {
             let work = rp.observe(url, "Jazz FM", logo_url, ad, false, true);
@@ -896,7 +1035,7 @@ mod tests {
                 key: key.clone(),
                 gen,
                 song_key: song_key_of(&song),
-                found: LibraryMatch { cover: Some(cover.clone()), album_id: 1, album: "Kind of Blue".into(), album_certain: true, artist_exact_name: None },
+                found: LibraryMatch { cover: Some(cover.clone()), album_id: 1, album: "Kind of Blue".into(), album_certain: true, ..Default::default() },
             })
             .unwrap();
         rp.sender()
@@ -905,7 +1044,7 @@ mod tests {
         rp.sender()
             .send(Answer::Logo { logo_url: logo_url.into(), path: Some(logo.clone()) })
             .unwrap();
-        rp.collect(|_| (None, Some(1959), None));
+        rp.collect(|_| LibraryExtras { standin_cover: None, album_certain: true, year: Some(1959), artist_photo: None });
 
         assert_eq!(
             rp.available_slots(),
@@ -939,7 +1078,7 @@ mod tests {
         rp.sender()
             .send(Answer::Library { key, gen, song_key: song_key_of(&song), found: LibraryMatch::default() })
             .unwrap();
-        let (_, portrait) = rp.collect(|_| (None, None, None));
+        let (_, portrait) = rp.collect(|_| LibraryExtras::default());
         assert!(portrait.is_none(), "portrait must not be requested offline");
 
         // When online turns back on, the song was NOT permanently marked missed.
@@ -978,5 +1117,112 @@ mod tests {
         assert_eq!(format_album_year("", Some(1959)), "1959");
         assert_eq!(format_album_year("Kind of Blue", Some(0)), "Kind of Blue");
         assert_eq!(format_album_year("", None), "");
+    }
+
+    #[test]
+    fn cancelled_portrait_request_is_retried_when_song_returns() {
+        let mut rp = RadioPictures::default();
+        let url = "https://jazz.example/live";
+
+        let w1 = rp.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
+        let (k1, g1, s1) = w1.library.unwrap();
+        rp.sender()
+            .send(Answer::Library {
+                key: k1,
+                gen: g1,
+                song_key: song_key_of(&s1),
+                found: LibraryMatch::default(),
+            })
+            .unwrap();
+        let (_, p1) = rp.collect(|_| LibraryExtras::default());
+        let (pk1, pg1, ps1) = p1.expect("first observation starts portrait request");
+
+        // Announcement changes before Answer::Portrait arrives (cancels in-flight request).
+        let _ = rp.observe(url, "Jazz FM", "", "Jazz FM", false, true);
+
+        // Song returns: must ask for portrait again because the earlier request was cancelled unanswered.
+        let back = rp.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
+        let (pk2, pg2, ps2) = back.portrait.expect("cancelled portrait request must not be remembered as a miss");
+
+        // When the queue rejects the request (returns None), it also must not be remembered as a miss.
+        rp.spawn_portrait_with(pk2, pg2, ps2, |_, _| None);
+        let _ = rp.observe(url, "Jazz FM", "", "Jazz FM", false, true);
+        let back2 = rp.observe(url, "Jazz FM", "", "Miles Davis - So What", false, true);
+        assert!(back2.portrait.is_some(), "unaccepted portrait request (queue full) must be retried");
+        let _ = (pk1, pg1, ps1);
+    }
+
+    #[test]
+    fn station_name_as_artist_never_requests_online_portrait() {
+        let mut rp = RadioPictures::default();
+        let url = "https://jazz.example/live";
+
+        let w = rp.observe(url, "Jazz FM", "", "Jazz FM - Smooth sounds all night", false, true);
+        if let Some((k, g, s)) = w.library {
+            rp.sender()
+                .send(Answer::Library {
+                    key: k,
+                    gen: g,
+                    song_key: song_key_of(&s),
+                    found: LibraryMatch::default(),
+                })
+                .unwrap();
+            let (_, portrait) = rp.collect(|_| LibraryExtras::default());
+            assert!(portrait.is_none(), "station name must never be sent as an artist to MusicBrainz");
+        }
+        assert!(w.portrait.is_none());
+        let again = rp.observe(url, "Jazz FM", "", "Jazz FM - Smooth sounds all night", false, true);
+        assert!(again.portrait.is_none());
+    }
+
+    #[test]
+    fn programme_name_falls_through_to_cached_logo() {
+        let dir = std::env::temp_dir().join(format!("chiltuipa-rcover-prog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let logo = temp_png(&dir, "logo.png");
+        let url = "https://jazz.example/live";
+        let logo_url = "https://jazz.example/logo.png";
+
+        let mut rp = RadioPictures::default();
+        rp.sender().send(Answer::Logo { logo_url: logo_url.into(), path: Some(logo.clone()) }).unwrap();
+        rp.collect(|_| LibraryExtras::default());
+
+        let w = rp.observe(url, "Jazz FM", logo_url, "Morning Show with Anna", false, true);
+        assert!(w.library.is_none());
+        assert!(w.portrait.is_none());
+        assert_eq!(rp.available_slots(), [PictureSlot::Logo, PictureSlot::Radio]);
+        assert_eq!(rp.shown().path, logo);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn store_logo_uses_sha256_cache_filename() {
+        let dir = std::env::temp_dir().join(format!("chiltuipa-rcover-sha-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut png = Vec::new();
+        image::RgbImage::from_pixel(8, 8, image::Rgb([10, 200, 30]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let logo_url = "https://cdn.example/station/logo.png";
+        let saved = store_logo_in(&dir, logo_url, &png).expect("saved");
+        let stem = Path::new(&saved).file_stem().unwrap().to_str().unwrap();
+        assert_eq!(stem.len(), 64);
+        assert!(stem.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+        assert_eq!(stem, logo_cache_stem(logo_url));
+        assert_eq!(existing_logo(&dir, logo_url).as_deref(), Some(Path::new(&saved)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_certain_year_rejects_conflicting_years_for_same_title() {
+        assert_eq!(resolve_certain_year(true, 1, &[1], |_| Some(1959)), (true, Some(1959)));
+        assert_eq!(resolve_certain_year(true, 1, &[1, 2], |_| Some(1959)), (true, Some(1959)));
+        assert_eq!(
+            resolve_certain_year(true, 1, &[1, 2], |id| if id == 1 { Some(1995) } else { Some(2005) }),
+            (false, None)
+        );
+        assert_eq!(resolve_certain_year(false, 1, &[1], |_| Some(1959)), (false, None));
     }
 }
