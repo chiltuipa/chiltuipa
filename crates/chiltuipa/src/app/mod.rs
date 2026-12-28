@@ -384,7 +384,7 @@ impl App {
             servers_page: None,
             radio_page: None,
             stations: crate::radio::load_stations(),
-            radio: radio::RadioState::default(),
+            radio: radio::RadioState::persisting(),
             pending_tune: None,
             immersive_tune_delay: radio::IMMERSIVE_TUNE_DELAY,
             servers_ahead: None,
