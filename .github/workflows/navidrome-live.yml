@@ -1,0 +1,83 @@
+# chiltuipa against real music servers (Navidrome and Jellyfin): public images pinned by digest,
+# generated songs and throwaway users made on the spot (`crates/chiltuipa/tests/navidrome_live.rs`
+# and `crates/chiltuipa/tests/jellyfin_live.rs`). Runs when the server pages, reach code, or tests
+# change, every night, and by hand. No secrets, nothing of anyone's music.
+#
+# Images are pulled before `cargo test` because `.cargo/config.toml` sets `HTTPS_PROXY=http://127.0.0.1:9`
+# for test binaries so ordinary tests never reach the internet.
+name: navidrome-live
+
+on:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/chiltuipa/src/**"
+      - "crates/chilpa-chiltuipa-serverlist/**"
+      - "crates/chilpa-chiltuipa-tui-serverlist/**"
+      - "crates/chilpa-chiltuipa-copies/**"
+      - "crates/chiltuipa/tests/navidrome_live.rs"
+      - "crates/chiltuipa/tests/jellyfin_live.rs"
+      - "crates/chiltuipa/tests/common/**"
+      - ".github/workflows/navidrome-live.yml"
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_STABLE: 1.100.0
+  NAVIDROME_IMAGE: docker.io/deluan/navidrome@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f
+  JELLYFIN_IMAGE: docker.io/jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+
+jobs:
+  navidrome:
+    name: navidrome in a container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: navidrome-live
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Pull Navidrome image
+        run: |
+          podman --version
+          podman pull "$NAVIDROME_IMAGE" || { sleep 5; podman pull "$NAVIDROME_IMAGE"; }
+      - run: cargo test --locked -p chiltuipa --test navidrome_live -- --ignored --nocapture
+        env:
+          CHILTUIPA_NAVIDROME: "1"
+
+  jellyfin:
+    name: jellyfin in a container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: navidrome-live
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Pull Jellyfin image
+        run: |
+          podman --version
+          podman pull "$JELLYFIN_IMAGE" || { sleep 5; podman pull "$JELLYFIN_IMAGE"; }
+      - run: cargo test --locked -p chiltuipa --test jellyfin_live -- --ignored --nocapture
+        env:
+          CHILTUIPA_JELLYFIN: "1"
