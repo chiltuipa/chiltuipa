@@ -427,18 +427,22 @@ impl Screen {
             } else if b < 0x20 {
                 i += 1;
             } else {
-                match std::str::from_utf8(&buf[i..]) {
+                let seq_len = match b {
+                    0x00..=0x7f => 1,
+                    0xc2..=0xdf => 2,
+                    0xe0..=0xef => 3,
+                    0xf0..=0xf4 => 4,
+                    _ => {
+                        i += 1;
+                        continue;
+                    }
+                };
+                let end = (i + seq_len).min(len);
+                match std::str::from_utf8(&buf[i..end]) {
                     Ok(s) => {
                         let ch = s.chars().next().unwrap();
                         self.put_char(ch);
-                        i += ch.len_utf8();
-                    }
-                    Err(e) if e.valid_up_to() > 0 => {
-                        let s = std::str::from_utf8(&buf[i..i + e.valid_up_to()]).unwrap();
-                        for ch in s.chars() {
-                            self.put_char(ch);
-                        }
-                        i += e.valid_up_to();
+                        i += seq_len;
                     }
                     Err(e) if e.error_len().is_none() => break,
                     Err(e) => i += e.error_len().unwrap_or(1),
@@ -454,9 +458,12 @@ impl Screen {
         if w == 0 || self.col >= Self::COLS {
             return;
         }
-        // Clear any leftover continuation cell if overwriting the second half of a wide char.
+        // Clear any leftover half of a wide char overlapped on the left or right.
         if self.cells[self.row][self.col].is_none() && self.col > 0 {
             self.cells[self.row][self.col - 1] = Some(' ');
+        }
+        if self.col + w < Self::COLS && self.cells[self.row][self.col + w].is_none() {
+            self.cells[self.row][self.col + w] = Some(' ');
         }
         self.cells[self.row][self.col] = Some(ch);
         if w == 2 && self.col + 1 < Self::COLS {
@@ -934,4 +941,34 @@ fn swarm_similar_on_in_attached_window_asks_server_via_player() {
     win.wait_for("Second Song");
     assert!(state.artist_info_gets.load(Ordering::SeqCst) >= 1, "expected getArtistInfo2 call on pretend server");
     state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn screen_overwriting_wide_characters_keeps_narrow_text() {
+    let mut screen = Screen::new();
+    screen.feed(b"\x1b[1;1HStones  \xe5\xa4\x9c\xe3\x81\xae\xe5\xba\xad\xe5\x9c\x92");
+    screen.feed(b"\x1b[1;1HFirst Record  First Band");
+    let first_row = screen.text().lines().next().unwrap().to_owned();
+    assert!(first_row.starts_with("First Record  First Band"), "row was: {first_row:?}");
+}
+
+#[test]
+fn screen_split_multibyte_char_keeps_cursor_moves() {
+    let drawing = b"\x1b[1;1H\xe2\x96\x80\x1b[2;5H\xe2\x96\x80\x1b[3;10HFirst";
+    let mut whole = Screen::new();
+    whole.feed(drawing);
+    let expected = whole.text();
+
+    for split in 1..drawing.len() {
+        let mut screen = Screen::new();
+        screen.feed(&drawing[..split]);
+        screen.feed(&drawing[split..]);
+        assert_eq!(screen.text(), expected, "mismatch when split at byte {split}");
+    }
+
+    let mut byte_by_byte = Screen::new();
+    for b in drawing {
+        byte_by_byte.feed(std::slice::from_ref(b));
+    }
+    assert_eq!(byte_by_byte.text(), expected, "mismatch when fed one byte at a time");
 }
