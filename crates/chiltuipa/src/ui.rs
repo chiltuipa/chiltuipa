@@ -93,14 +93,7 @@ pub(crate) fn is_placeholder(c: char) -> bool {
 /// The graphemes of `text` without what must not reach the terminal, each with the columns it takes there.
 /// A joiner at the end of one joins nothing here, but a terminal could join the next one to it and shift the row.
 pub(crate) fn pieces(text: &str) -> Vec<(String, usize)> {
-    let text: String = text.chars().filter(|c| !c.is_control() && !is_format(*c) && !is_placeholder(*c)).collect();
-    let span = Span::raw(text);
-    let pieces = span
-        .styled_graphemes(Style::default())
-        .map(|g| g.symbol.trim_end_matches('\u{200D}'))
-        .map(|symbol| (symbol.to_string(), symbol.width()))
-        .collect();
-    pieces
+    chilpa_chiltuipa_plugins::pieces(text)
 }
 
 /// Draws the window. The one place every frame passes: no text from outside (a tag, a playlist, a notice) gets a

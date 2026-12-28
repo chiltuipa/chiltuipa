@@ -1469,7 +1469,8 @@ fn screen_reader_keeps_row_and_detail_for_updates_and_installed_problems() {
     p.update_notifications(read_updates(
         r#"{"items":[
             {"id":"u.fail","repository":"native","name":"FailPlug","version":"2.0.0","adapter":"native","phase":"failed","message":"Checksum mismatch"},
-            {"id":"u.rev","repository":"native","name":"RevPlug","version":"3.0.0","adapter":"native","phase":"review","message":"Adds network"}
+            {"id":"u.rev","repository":"native","name":"RevPlug","version":"3.0.0","adapter":"native","phase":"review","message":"Adds network"},
+            {"id":"a.one","repository":"native","name":"One","version":"1.3.0","adapter":"native","phase":"available"}
         ]}"#
     ).unwrap());
 
@@ -1482,7 +1483,7 @@ fn screen_reader_keeps_row_and_detail_for_updates_and_installed_problems() {
     let det = p.reader_detail().unwrap_or_default();
     assert!(det.contains("Missing libfoo"), "missing problem in detail: {det}");
 
-    // Updates failed & review rows & detail.
+    // Updates failed & review rows & detail, plus installed author and permissions.
     p.input(Input::Tab);
     p.input(Input::Tab);
     let (ulines, uat) = p.left_lines(10);
@@ -1499,6 +1500,11 @@ fn screen_reader_keeps_row_and_detail_for_updates_and_installed_problems() {
     assert_eq!(um2, "Permission review required");
     let udet2 = p.reader_detail().unwrap_or_default();
     assert!(udet2.contains("3.0.0") && udet2.contains("Permission review required"), "{udet2}");
+
+    p.input(Input::Down);
+    let udet3 = p.reader_detail().unwrap_or_default();
+    assert!(udet3.contains("Author: Alice"), "updates reader_detail missing author: {udet3}");
+    assert!(udet3.contains("It asks to be allowed to: use network"), "updates reader_detail missing permissions: {udet3}");
 }
 
 #[test]
@@ -1519,9 +1525,61 @@ fn settings_need_full_width_matches_copy_row_drawing_at_limit() {
 }
 
 #[test]
-fn disabled_installed_plugin_detail_reads_state_off() {
+fn installed_plugin_detail_reads_state_on_and_state_off() {
     let mut p = page();
+    let (on_lines, _) = p.detail_lines(60, 20);
+    assert!(on_lines.contains(&DetailLine::Text("State: on".into())), "{on_lines:?}");
     p.input(Input::Down); // Two (enabled: false)
-    let (lines, _) = p.detail_lines(60, 20);
-    assert!(lines.contains(&DetailLine::Dim("State: off".into())), "{lines:?}");
+    let (off_lines, _) = p.detail_lines(60, 20);
+    assert!(off_lines.contains(&DetailLine::Dim("State: off".into())), "{off_lines:?}");
+}
+
+#[test]
+fn long_plugin_id_split_at_third_head_line_gets_no_space_in_body() {
+    let long_id = "com.example.very.long.plugin.identifier.without.any.spaces.spanning.past.the.third.head.line.end";
+    let doc = format!(
+        r#"{{"installed":[{{"id":"{long_id}","name":"Plugin Name That Wraps Onto Two Lines Easily","version":"1.0","enabled":false,"permissions":["access network"]}}]}}"#
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Toggle);
+    let mut snap = read(&doc).unwrap();
+    snap.approval = Some(Approval {
+        id: long_id.into(),
+        name: "Plugin Name That Wraps Onto Two Lines Easily".into(),
+        version: "1.0".into(),
+        permissions: vec!["access network".into()],
+        revision: "rev-long-id".into(),
+        complete: true,
+        update: false,
+        local_update: false,
+        path: String::new(),
+        repository: String::new(),
+    });
+    p.update(snap);
+    let q = drawn(&mut p, 32, 20);
+    assert_eq!(q.head.len(), 3, "{q:?}");
+    assert!(q.head[2].ends_with('…'), "{q:?}");
+    let head_prefix = q.head[2].trim_end_matches('…');
+    let body_joined = q.body.join("");
+    let combined = format!("{}{head_prefix}{body_joined}", q.head[1]);
+    assert!(combined.contains(long_id), "long id was broken with a space or dropped:\ncombined={combined}\nq={q:?}");
+}
+
+#[test]
+fn settings_need_full_width_uses_grapheme_width_for_arabic_pairs() {
+    // 18 "لا" pairs: str::width() is 18, grapheme text_width() is 36.
+    let label = "لا".repeat(18);
+    let code = "1234567890";
+    // At right_w = 53, copy_text_room(53, 4) = 43.
+    // format!("{label}: {code}") has text_width 36 + 2 + 10 = 48 > 43 (whereas str::width() is 18 + 2 + 10 = 30 <= 43).
+    let doc = format!(
+        r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+            "form":{{"revision":1,"form":{{"fields":[{{"key":"id","label":"{label}","control":{{"type":"copy"}}}}]}},"values":{{"id":"{code}"}}}}}}"#
+    );
+    let snap = read(&doc).unwrap();
+    let mut p = Model::new(snap.clone());
+    p.input(Input::Settings);
+    p.update(snap);
+    assert!(p.settings_need_full_width(53));
 }

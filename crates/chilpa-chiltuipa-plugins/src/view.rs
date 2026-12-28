@@ -4,7 +4,8 @@
 use crate::form::{destructive_message, FormLine};
 use crate::{with_package_name, Line, Model, Question, Step, Tab};
 use std::time::Instant;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 /// One rendered line of the right detail pane.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,6 +160,9 @@ impl Model {
                     .updates_cursor
                     .and_then(|at| self.update_rows().into_iter().nth(at))?;
                 let mut parts = Vec::new();
+                if !row.author.is_empty() {
+                    parts.push(chilpa_i18n::t_args("Author: {}", &[&row.author]));
+                }
                 if !row.version.is_empty() {
                     parts.push(chilpa_i18n::t_args("Version: {}", &[&row.version]));
                 }
@@ -171,6 +175,15 @@ impl Model {
                 }
                 if row.third_party {
                     parts.push(chilpa_i18n::t("Third-party plugin, not part of Chilpa."));
+                }
+                if let Some(inst) = self.snapshot.items.iter().find(|i| i.id == row.id) {
+                    if !inst.permissions.is_empty() {
+                        parts.push(format!(
+                            "{} {}",
+                            chilpa_i18n::t("It asks to be allowed to:"),
+                            inst.permissions.join(", ")
+                        ));
+                    }
                 }
                 Some(parts.join(" "))
             }
@@ -256,28 +269,30 @@ impl Model {
     fn question_in(&mut self, width: usize, height: usize) -> Option<Question> {
         let (head_text, body_items, foot) = self.question_text()?;
         let width = width.max(8);
-        let all_head = wrap_words(&head_text, width);
+        let all_head = wrap_words_marked(&head_text, width);
         let (head, head_overflow) = if all_head.len() <= 3 {
-            (all_head, Vec::new())
+            (all_head.into_iter().map(|(line, _)| line).collect(), Vec::new())
         } else {
             // Keep 3 pinned head lines with an ellipsis and move every unshown word into the scrolled body so seen_last gates y.
-            let (shown2, rest2) = split_at_ellipsis(&all_head[2], width);
+            let (shown2, rest2) = split_at_ellipsis(&all_head[2].0, width);
             let mut rest_words = String::new();
+            let mut continues_word = all_head[2].1;
             if !rest2.is_empty() {
                 rest_words.push_str(&rest2);
             }
-            for line in &all_head[3..] {
-                if !rest_words.is_empty() && !line.is_empty() {
+            for (line, line_continues) in &all_head[3..] {
+                if !rest_words.is_empty() && !line.is_empty() && !continues_word {
                     rest_words.push(' ');
                 }
                 rest_words.push_str(line);
+                continues_word = *line_continues;
             }
             let overflow = if rest_words.is_empty() {
                 Vec::new()
             } else {
                 wrap_words(&rest_words, width)
             };
-            (vec![all_head[0].clone(), all_head[1].clone(), shown2], overflow)
+            (vec![all_head[0].0.clone(), all_head[1].0.clone(), shown2], overflow)
         };
         let mut body = head_overflow;
         body.extend(body_items.iter().flat_map(|p| wrap_bullet(p, width)));
@@ -371,11 +386,11 @@ impl Model {
         };
         let item = self.snapshot.items.iter().find(|i| i.id == form_state.id);
         let (flines, _) = form_state.lines(item, !self.snapshot.error.is_empty(), self.ssh);
-        let room = copy_text_room(right_width, chilpa_i18n::t("copy").width());
+        let room = copy_text_room(right_width, text_width(&chilpa_i18n::t("copy")));
         flines.iter().any(|line| match line {
-            FormLine::Url(url) => url.width() > right_width,
+            FormLine::Url(url) => text_width(url) > right_width,
             FormLine::Copy { label, value, .. } if !value.is_empty() => {
-                format!("{label}: {value}").width() > room
+                text_width(&format!("{label}: {value}")) > room
             }
             _ => false,
         })
@@ -459,7 +474,7 @@ impl Model {
                         out.push(DetailLine::Heading(chilpa_i18n::t("unavailable")));
                         push_wrapped(&mut out, &with_package_name(&item.unavailable), false);
                     } else if item.enabled {
-                        out.push(DetailLine::Text(chilpa_i18n::t("on")));
+                        out.push(DetailLine::Text(chilpa_i18n::t("State: on")));
                     } else {
                         out.push(DetailLine::Dim(chilpa_i18n::t("State: off")));
                     }
@@ -936,6 +951,43 @@ impl Model {
     }
 }
 
+/// Characters that draw nothing and change the order text reads in or hide text; joiners stay.
+fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'
+            | '\u{200E}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+    )
+}
+
+/// Graphemes of `text` without control, format or placeholder characters, each with its terminal column width.
+/// Trailing joiners are stripped so a terminal cannot join the next grapheme onto the end of a piece.
+pub fn pieces(text: &str) -> Vec<(String, usize)> {
+    let cleaned: String = text
+        .chars()
+        .filter(|c| !c.is_control() && !is_format(*c) && *c != '\u{10EEEE}')
+        .collect();
+    cleaned
+        .graphemes(true)
+        .map(|g| g.trim_end_matches('\u{200D}'))
+        .map(|symbol| (symbol.to_string(), symbol.width()))
+        .collect()
+}
+
+/// Display width of `text` in terminal columns, matching [`pieces`] and `ui::fit`.
+pub fn text_width(text: &str) -> usize {
+    pieces(text).iter().map(|(_, wide)| wide).sum()
+}
+
 /// Columns available for `label: value` in a [`FormLine::Copy`] row of `width` columns.
 pub fn copy_text_room(width: usize, copy_tag_width: usize) -> usize {
     width.saturating_sub(4 + copy_tag_width + 6)
@@ -944,33 +996,36 @@ pub fn copy_text_room(width: usize, copy_tag_width: usize) -> usize {
 /// Wraps a `- {text}` bullet on word boundaries while keeping a single-word token unbroken past `"- "`.
 fn wrap_bullet(text: &str, width: usize) -> Vec<String> {
     let bullet = format!("- {text}");
-    if bullet.width() <= width || !text.contains(char::is_whitespace) {
+    if text_width(&bullet) <= width || !text.contains(char::is_whitespace) {
         return wrap(&bullet, width);
     }
     wrap_words(&bullet, width)
 }
 
 fn split_at_ellipsis(line: &str, width: usize) -> (String, String) {
-    if line.width() < width {
+    if text_width(line) < width {
         return (format!("{line}…"), String::new());
     }
     if let Some((prefix, tail)) = line.rsplit_once(' ') {
-        if prefix.width() < width {
+        if text_width(prefix) < width {
             return (format!("{prefix}…"), tail.to_string());
         }
     }
     let cap = width.saturating_sub(1);
     let mut used = 0;
-    let mut cut = line.len();
-    for (idx, c) in line.char_indices() {
-        let w = c.width().unwrap_or(0);
-        if used + w > cap {
-            cut = idx;
-            break;
+    let mut shown = String::new();
+    let mut rest = String::new();
+    let mut cutting = false;
+    for (piece, w) in pieces(line) {
+        if !cutting && used + w <= cap {
+            shown.push_str(&piece);
+            used += w;
+        } else {
+            cutting = true;
+            rest.push_str(&piece);
         }
-        used += w;
     }
-    (format!("{}…", &line[..cut]), line[cut..].to_string())
+    (format!("{shown}…"), rest)
 }
 
 fn update_phase_text(phase: &str) -> String {
@@ -1004,55 +1059,66 @@ fn window_lines(all: Vec<Line>, at: Option<usize>, height: usize) -> (Vec<Line>,
 
 /// `text` broken into lines of at most `width` columns, preferring word boundaries.
 fn wrap_words(text: &str, width: usize) -> Vec<String> {
+    wrap_words_marked(text, width)
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect()
+}
+
+/// `text` broken into lines of at most `width` columns, noting whether each line continues mid-word.
+fn wrap_words_marked(text: &str, width: usize) -> Vec<(String, bool)> {
     let width = width.max(1);
-    let mut lines = Vec::new();
+    let mut lines: Vec<(String, bool)> = Vec::new();
     let mut cur = String::new();
     let mut used = 0;
     for word in text.split_whitespace() {
-        let ww = word.width();
+        let ww = text_width(word);
         if used > 0 && used + 1 + ww <= width {
             cur.push(' ');
             cur.push_str(word);
             used += 1 + ww;
         } else if ww <= width {
             if !cur.is_empty() {
-                lines.push(cur);
+                lines.push((cur, false));
             }
             cur = word.to_string();
             used = ww;
         } else {
             if !cur.is_empty() {
-                lines.push(cur);
+                lines.push((cur, false));
                 cur = String::new();
                 used = 0;
             }
-            for chunk in wrap(word, width) {
-                if !cur.is_empty() {
-                    lines.push(cur);
+            let chunks = wrap(word, width);
+            let last_idx = chunks.len().saturating_sub(1);
+            for (idx, chunk) in chunks.into_iter().enumerate() {
+                if idx < last_idx {
+                    lines.push((chunk, true));
+                } else {
+                    used = text_width(&chunk);
+                    cur = chunk;
                 }
-                used = chunk.width();
-                cur = chunk;
             }
         }
     }
     if !cur.is_empty() || lines.is_empty() {
-        lines.push(cur);
+        lines.push((cur, false));
     }
     lines
 }
 
-/// `text` broken into lines of at most `width` columns, so nothing of it is cut.
+/// `text` broken into lines of at most `width` columns on grapheme boundaries, so nothing of it is cut.
 fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
     let mut lines = vec![String::new()];
     let mut used = 0;
-    for c in text.chars() {
-        let w = c.width().unwrap_or(0);
-        if used + w > width {
+    for (piece, w) in pieces(text) {
+        if used > 0 && used + w > width {
             lines.push(String::new());
             used = 0;
         }
         if let Some(line) = lines.last_mut() {
-            line.push(c);
+            line.push_str(&piece);
         }
         used += w;
     }

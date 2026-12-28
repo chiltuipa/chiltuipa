@@ -15,7 +15,6 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line as Text, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// The three looks the page uses.
 pub struct Looks {
@@ -514,7 +513,7 @@ fn push_line<'a>(
                 (width / 2).clamp(11, 16)
             };
             let marks = fit(marks, marks_cap).trim_end().to_string();
-            let room = width.saturating_sub(2 + marks.width() + 4);
+            let room = width.saturating_sub(2 + cols(&marks) + 4);
             rows.push(Text::from(vec![
                 Span::styled(if *selected { "> " } else { "  " }, style),
                 Span::styled(fit(text, room), style),
@@ -746,7 +745,7 @@ fn clean(text: &str) -> String {
 }
 
 fn cols(text: &str) -> usize {
-    text.chars().map(|c| c.width().unwrap_or(0)).sum()
+    chilpa_chiltuipa_plugins::text_width(text)
 }
 
 fn tail_fit(text: &str, room: usize) -> String {
@@ -755,13 +754,12 @@ fn tail_fit(text: &str, room: usize) -> String {
     }
     let mut kept = Vec::new();
     let mut used = 0;
-    for c in text.chars().rev() {
-        let w = c.width().unwrap_or(0);
+    for (piece, w) in chilpa_chiltuipa_plugins::pieces(text).into_iter().rev() {
         if used + w > room {
             break;
         }
         used += w;
-        kept.push(c);
+        kept.push(piece);
     }
     kept.into_iter().rev().collect()
 }
@@ -770,14 +768,13 @@ fn wrap_plain(text: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
     let mut out = vec![String::new()];
     let mut used = 0;
-    for c in text.chars() {
-        let w = c.width().unwrap_or(0);
+    for (piece, w) in chilpa_chiltuipa_plugins::pieces(text) {
         if used + w > width && !out.last().is_some_and(String::is_empty) {
             out.push(String::new());
             used = 0;
         }
         if let Some(last) = out.last_mut() {
-            last.push(c);
+            last.push_str(&piece);
         }
         used += w;
     }

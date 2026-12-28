@@ -22,7 +22,7 @@ pub mod secret;
 mod view;
 
 use form::{FormLine, FormOutcome, FormState};
-pub use view::{copy_text_room, DetailLine};
+pub use view::{copy_text_room, pieces, text_width, DetailLine};
 pub use read::{
     automatic, clean, file_url_of, read, read_updates, with_package_name, Error, Item, Snapshot,
     MAX_TEXT,
