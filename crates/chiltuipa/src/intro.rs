@@ -39,7 +39,7 @@ pub struct Release {
 }
 
 fn headline_050() -> String {
-    chilpa_i18n::t(":q closes the window, the music plays on. :qa ends it.")
+    chilpa_i18n::t(":q closes the window, chiltuipa keeps running in the background. :qa ends it.")
 }
 
 /// All release intros, oldest first, newest last.
@@ -694,7 +694,7 @@ mod tests {
         assert!(repair.repair);
 
         let line = line_for(&dev.version, dev.release);
-        assert!(line.starts_with("New in 0.5.0: :q closes the window, the music plays on. :qa ends it."));
+        assert!(line.starts_with("New in 0.5.0: :q closes the window, chiltuipa keeps running in the background. :qa ends it."));
         assert!(line.contains(CHANGES_URL));
 
         assert!(find_animation("").is_some());

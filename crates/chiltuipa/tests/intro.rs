@@ -139,8 +139,8 @@ fn sharpen_steps_progress_at_fixed_clock_and_release_no_memory_afterwards() {
     let f0 = wait_previews_and_draw(&mut app, 120, 34);
     assert!(app.intro.is_some(), "animation starts on first home shelves draw");
     assert_eq!(Config::load().intro_seen, "0.5.0");
-    assert!(buffer_text(&f0).contains("New in 0.5.0: :q closes the window, the music plays on. :qa ends it."), "release line should be shown");
-    assert!(buffer_text(&f0).contains("https://github.com/chiltuipa"));
+    assert!(buffer_text(&f0).contains("New in 0.5.0: :q closes the window, chiltuipa keeps running in the background. :qa ends it."), "release line should be shown");
+    assert!(buffer_text(&f0).contains("https://github.co"));
     let wide = draw_test(&mut app, 200, 34);
     assert!(buffer_text(&wide).contains(CHANGES_URL), "full changes URL visible at 200 cols");
 
@@ -566,4 +566,41 @@ fn exclusions_and_intro_commands_work_as_specified() {
     app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(app.intro.is_none());
     assert!(app.command.as_ref().is_some_and(|l| l.error.contains("sharpen")), "error lists sharpen: {:?}", app.command.as_ref().map(|l| &l.error));
+}
+
+#[test]
+fn starts_with_default_config_when_first_frame_draws_before_shelves_arrive() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let _turn = turn_with(covered);
+    // Default config: ui.home.discover is on and recentPlaylists answers at once,
+    // so the first frame draws before the album shelves arrive.
+    std::fs::write(Config::path().expect("config path"), "").unwrap();
+    let mut api = chiltuipa::services::new_facade();
+    api.clear_queue();
+    let mut app = App::new(api, common::terminal(true, true), true);
+    app.discover_pace(Duration::ZERO, Duration::ZERO);
+    app.arm_intro(false);
+    assert!(app.intro_armed);
+
+    // Draw the first frame immediately without settling; intro must either stay armed
+    // while the page is still waiting or already be playing if shelves answered.
+    draw_test(&mut app, 120, 34);
+    assert!(app.intro_armed || app.intro.is_some(), "must not disarm while shelves are still loading");
+
+    // Tick until the shelves arrive, then draw again; the animation must start.
+    wait_home_ready(&mut app);
+    draw_test(&mut app, 120, 34);
+    assert!(app.intro.is_some(), "intro animation must start once shelves arrive");
+}
+
+#[test]
+fn unreadable_config_is_not_overwritten_by_arm_intro() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let _turn = turn_with(covered);
+    let path = Config::path().expect("config path");
+    std::fs::write(&path, b"\xff\xfeinvalid-utf8").unwrap();
+    let mut app = App::new(chiltuipa::services::new_facade(), common::terminal(true, true), true);
+    wait_home_ready(&mut app);
+    app.arm_intro(false);
+    assert_eq!(std::fs::read(&path).unwrap(), b"\xff\xfeinvalid-utf8");
 }

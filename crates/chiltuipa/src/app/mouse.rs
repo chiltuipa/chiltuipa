@@ -73,11 +73,23 @@ pub struct State {
     /// A click put the cursor on a row: the list is not scrolled to keep a margin, or the row a second
     /// click lands on would not be the row of the first. Ends with the next key or turn of the wheel.
     pub still: bool,
+    /// Right pane rectangle of `:plugins` when drawn side-by-side (or full right pane), for mouse wheel routing.
+    pub plugins_right: Option<Area>,
+    last_wheel_pos: Option<(u16, u16)>,
 }
 
 impl Default for State {
     fn default() -> State {
-        State { map: Map::default(), mouse: Mouse::default(), started: Instant::now(), refused: false, reporting: false, still: false }
+        State {
+            map: Map::default(),
+            mouse: Mouse::default(),
+            started: Instant::now(),
+            refused: false,
+            reporting: false,
+            still: false,
+            plugins_right: None,
+            last_wheel_pos: None,
+        }
     }
 }
 
@@ -168,6 +180,9 @@ impl App {
             return true;
         }
         let pointer = self.shelf_pointer(pointer_of(&event));
+        if matches!(pointer.kind, Kind::Wheel(Direction::Up | Direction::Down)) && !pointer.modified {
+            self.pointer.last_wheel_pos = Some((pointer.x, pointer.y));
+        }
         self.pointer.mouse.double_ms = self.config.double_click;
         let now = self.pointer.started.elapsed().as_millis() as u64;
         let act = self.pointer.mouse.handle(&self.pointer.map, pointer, now);
@@ -219,6 +234,7 @@ impl App {
     /// window needs drawing again.
     pub fn wheel(&mut self) -> bool {
         let rows = self.pointer.mouse.scroll(self.room.max(1));
+        let wheel_pos = self.pointer.last_wheel_pos.take();
         if rows == 0 || self.command.is_some() || self.playlist_asks() {
             return false;
         }
@@ -230,7 +246,7 @@ impl App {
             return false;
         }
         if self.page_over() {
-            self.page_wheel(rows);
+            self.page_wheel_at(rows, wheel_pos);
             return true;
         }
         if self.shelf_wheel(rows) {

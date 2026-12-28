@@ -2,6 +2,32 @@
 
 use super::*;
 
+fn move_cursor(
+    cursor: &mut Option<usize>,
+    detail_offset: &mut usize,
+    last: usize,
+    jump: usize,
+    input: Input,
+) -> bool {
+    let Some(at) = *cursor else {
+        return false;
+    };
+    let next = match input {
+        Input::Up => at.saturating_sub(1),
+        Input::Down => (at + 1).min(last),
+        Input::PageUp => at.saturating_sub(jump),
+        Input::PageDown => (at + jump).min(last),
+        Input::Home => 0,
+        Input::End => last,
+        _ => return false,
+    };
+    if next != at {
+        *detail_offset = 0;
+    }
+    *cursor = Some(next);
+    true
+}
+
 impl Model {
     pub(crate) fn search_input(&mut self, input: Input) -> Request {
         match input {
@@ -13,9 +39,10 @@ impl Model {
                     text: String::new(),
                 };
             }
-            Input::Toggle => {
+            Input::Toggle | Input::Enter => {
                 self.searching = false;
                 self.reset_catalog_cursor();
+                self.detail_offset = 0;
                 return Request::FilterCatalog {
                     text: self.query.clone(),
                 };
@@ -23,6 +50,7 @@ impl Model {
             Input::Backspace => {
                 self.query.pop();
                 self.reset_catalog_cursor();
+                self.detail_offset = 0;
                 return Request::FilterCatalog {
                     text: self.query.clone(),
                 };
@@ -30,6 +58,7 @@ impl Model {
             Input::Char(c) if !c.is_control() && self.query.len() < 120 => {
                 self.query.push(c);
                 self.reset_catalog_cursor();
+                self.detail_offset = 0;
                 return Request::FilterCatalog {
                     text: self.query.clone(),
                 };
@@ -47,17 +76,14 @@ impl Model {
     pub(crate) fn installed_input(&mut self, input: Input) -> Request {
         let last = self.count().saturating_sub(1);
         let jump = self.room.max(1);
-        let Some(at) = self.cursor else {
+        if move_cursor(&mut self.cursor, &mut self.detail_offset, last, jump, input) {
             return Request::Nothing;
-        };
+        }
+        if self.cursor.is_none() {
+            return Request::Nothing;
+        }
         match input {
-            Input::Up => self.cursor = Some(at.saturating_sub(1)),
-            Input::Down => self.cursor = Some((at + 1).min(last)),
-            Input::PageUp => self.cursor = Some(at.saturating_sub(jump)),
-            Input::PageDown => self.cursor = Some((at + jump).min(last)),
-            Input::Home => self.cursor = Some(0),
-            Input::End => self.cursor = Some(last),
-            Input::Toggle => {
+            Input::Toggle | Input::Enter => {
                 let Some(item) = self.current().cloned() else {
                     return Request::Nothing;
                 };
@@ -125,17 +151,20 @@ impl Model {
         let list = self.filtered_catalog();
         let last = list.len().saturating_sub(1);
         let jump = self.room.max(1);
+        if move_cursor(
+            &mut self.catalog_cursor,
+            &mut self.detail_offset,
+            last,
+            jump,
+            input,
+        ) {
+            return Request::Nothing;
+        }
         let Some(at) = self.catalog_cursor else {
             return Request::Nothing;
         };
         match input {
-            Input::Up => self.catalog_cursor = Some(at.saturating_sub(1)),
-            Input::Down => self.catalog_cursor = Some((at + 1).min(last)),
-            Input::PageUp => self.catalog_cursor = Some(at.saturating_sub(jump)),
-            Input::PageDown => self.catalog_cursor = Some((at + jump).min(last)),
-            Input::Home => self.catalog_cursor = Some(0),
-            Input::End => self.catalog_cursor = Some(last),
-            Input::Install | Input::Toggle => {
+            Input::Install | Input::Toggle | Input::Enter => {
                 let Some(entry) = list.get(at).cloned() else {
                     return Request::Nothing;
                 };
@@ -177,17 +206,20 @@ impl Model {
         let list = self.update_rows();
         let last = list.len().saturating_sub(1);
         let jump = self.room.max(1);
-        let Some(at) = self.updates_cursor else {
+        if move_cursor(
+            &mut self.updates_cursor,
+            &mut self.detail_offset,
+            last,
+            jump,
+            input,
+        ) {
             return Request::Nothing;
-        };
+        }
+        if self.updates_cursor.is_none() {
+            return Request::Nothing;
+        }
         match input {
-            Input::Up => self.updates_cursor = Some(at.saturating_sub(1)),
-            Input::Down => self.updates_cursor = Some((at + 1).min(last)),
-            Input::PageUp => self.updates_cursor = Some(at.saturating_sub(jump)),
-            Input::PageDown => self.updates_cursor = Some((at + jump).min(last)),
-            Input::Home => self.updates_cursor = Some(0),
-            Input::End => self.updates_cursor = Some(last),
-            Input::Toggle => return self.apply_update_input(),
+            Input::Toggle | Input::Enter => return self.apply_update_input(),
             _ => {}
         }
         Request::Nothing
@@ -348,7 +380,7 @@ impl Model {
                     adding = false;
                     url.clear();
                 }
-                Input::Toggle => {
+                Input::Toggle | Input::Enter => {
                     let trimmed = url.trim().to_string();
                     adding = false;
                     url.clear();
@@ -400,7 +432,7 @@ impl Model {
                 adding = true;
                 url.clear();
             }
-            Input::Toggle | Input::Char('r') => {
+            Input::Toggle | Input::Enter | Input::Char('r') => {
                 if let Some((id, ..)) = entries.get(at) {
                     let id = id.clone();
                     self.step = Step::Repositories {
@@ -492,7 +524,7 @@ impl Model {
             Input::Left if !typing => form_state.activate(-1, item.as_ref(), has_error),
             Input::Right if !typing => form_state.activate(1, item.as_ref(), has_error),
             Input::Space if !typing => form_state.activate(1, item.as_ref(), has_error),
-            Input::Toggle => form_state.activate(1, item.as_ref(), has_error),
+            Input::Toggle | Input::Enter => form_state.activate(1, item.as_ref(), has_error),
             Input::CheckUpdates if !typing => {
                 match form_state.current_target(item.as_ref(), has_error) {
                     Some(form::FormTarget::Link(_)) | Some(form::FormTarget::Field(_)) => {
@@ -632,6 +664,429 @@ impl Model {
                 id: plugin_id,
                 page: None,
             },
+        }
+    }
+
+    /// Pasted text into the active text input (search, ZIP path, repo URL, export path, or form field).
+    pub fn paste(&mut self, text: &str) {
+        for c in text
+            .trim_start_matches(['\r', '\n'])
+            .chars()
+            .take_while(|c| !matches!(c, '\r' | '\n'))
+        {
+            self.input(Input::Char(c));
+        }
+    }
+
+    pub fn input(&mut self, input: Input) -> Request {
+        match self.step.clone() {
+            Step::Allow {
+                id,
+                version,
+                revision,
+                complete,
+                update,
+                local_update,
+                path,
+                repository,
+                network_only,
+                ..
+            } => {
+                match input {
+                    Input::Yes if !complete => {
+                        self.notice = chilpa_i18n::t(
+                            "Chilpa lists more than can be shown. The plugin stays off.",
+                        )
+                    }
+                    Input::Yes if self.armed() => {
+                        self.step = Step::List;
+                        self.answered_approval = Some(revision.clone());
+                        if network_only {
+                            self.notice =
+                                chilpa_i18n::t("Waiting for Chilpa to grant network access.");
+                            return Request::GrantNetwork { id };
+                        }
+                        if local_update {
+                            self.expect = Some(Expect::Updated { id, version });
+                            self.notice =
+                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
+                            return Request::InstallLocal {
+                                path,
+                                permission_revision: Some(revision),
+                            };
+                        }
+                        if update {
+                            self.expect = Some(Expect::Updated {
+                                id: id.clone(),
+                                version,
+                            });
+                            self.notice =
+                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
+                            return Request::InstallNative {
+                                id,
+                                repository,
+                                permission_revision: Some(revision),
+                            };
+                        }
+                        self.expect = Some(Expect::On(id.clone()));
+                        self.notice = chilpa_i18n::t("Waiting for Chilpa to turn the plugin on.");
+                        return Request::Enable { id, revision };
+                    }
+                    Input::Yes => {
+                        self.notice =
+                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
+                    }
+                    Input::No | Input::Esc => {
+                        self.step = Step::List;
+                        self.answered_approval = Some(revision);
+                        self.notice = chilpa_i18n::t("The plugin stays off.");
+                        return Request::CancelPermissions;
+                    }
+                    other => self.scroll(other),
+                }
+                return Request::Nothing;
+            }
+            Step::ConfirmCompatible(proposal) => {
+                match input {
+                    Input::Yes if !proposal.complete => {
+                        self.notice = chilpa_i18n::t(
+                            "Chilpa lists more than can be shown. The plugin was not installed.",
+                        );
+                    }
+                    Input::Yes if self.armed() => {
+                        self.step = Step::List;
+                        self.expect = Some(Expect::Installed(proposal.id));
+                        self.notice = chilpa_i18n::t("Waiting for Chilpa to install the plugin.");
+                        return Request::InstallCompatible {
+                            domains: proposal.domains,
+                        };
+                    }
+                    Input::Yes => {
+                        self.notice =
+                            chilpa_i18n::t("Read all of what it asks first: Down scrolls.")
+                    }
+                    Input::No | Input::Esc => {
+                        self.step = Step::List;
+                        self.notice = chilpa_i18n::t("The plugin was not installed.");
+                    }
+                    other => self.scroll(other),
+                }
+                return Request::Nothing;
+            }
+            Step::ConfirmThirdParty(entry) => {
+                match input {
+                    Input::Yes if self.armed() => {
+                        self.step = Step::Installing(entry.id.clone(), Instant::now());
+                        self.notice = chilpa_i18n::t_args("Installing {}…", &[&entry.name]);
+                        return Request::InstallNative {
+                            id: entry.id,
+                            repository: entry.repository_id,
+                            permission_revision: None,
+                        };
+                    }
+                    Input::Yes => self.notice = chilpa_i18n::t("Read the warning first."),
+                    Input::No | Input::Esc => {
+                        self.step = Step::List;
+                        self.notice = chilpa_i18n::t("The plugin was not installed.");
+                    }
+                    other => self.scroll(other),
+                }
+                return Request::Nothing;
+            }
+            Step::ConfirmRemove { id, .. } => {
+                match input {
+                    Input::Yes if self.armed() => {
+                        self.step = Step::List;
+                        self.expect = Some(Expect::Gone(id.clone()));
+                        self.notice = chilpa_i18n::t("Waiting for Chilpa to remove the plugin.");
+                        return Request::Uninstall(id);
+                    }
+                    Input::Yes => self.notice = chilpa_i18n::t("Read the question first."),
+                    Input::No | Input::Esc => {
+                        self.step = Step::List;
+                        self.notice = chilpa_i18n::t("The plugin stays.");
+                    }
+                    other => self.scroll(other),
+                }
+                return Request::Nothing;
+            }
+            Step::ConfirmDestructive {
+                id,
+                plugin_name,
+                action_key,
+                action_label,
+                effect,
+                fields,
+                revision,
+                again,
+            } => {
+                match input {
+                    Input::Yes if self.armed() => {
+                        if form::needs_second_confirmation(effect) && !again {
+                            self.reset_question();
+                            self.step = Step::ConfirmDestructive {
+                                id,
+                                plugin_name,
+                                action_key,
+                                action_label,
+                                effect,
+                                fields,
+                                revision,
+                                again: true,
+                            };
+                            self.notice = chilpa_i18n::t("Confirm again: this cannot be undone.");
+                            return Request::Nothing;
+                        }
+                        self.step = Step::Settings;
+                        self.notice = chilpa_i18n::t("Sending…");
+                        return Request::SubmitSettings {
+                            id,
+                            action: action_key,
+                            fields,
+                            revision,
+                        };
+                    }
+                    Input::Yes => self.notice = chilpa_i18n::t("Read the warning first."),
+                    Input::No | Input::Esc => {
+                        self.step = Step::Settings;
+                        self.notice = chilpa_i18n::t("Cancelled.");
+                    }
+                    other => self.scroll(other),
+                }
+                return Request::Nothing;
+            }
+            Step::Reviewing(..) | Step::Installing(..) => {
+                if matches!(input, Input::Esc | Input::No) {
+                    self.step = Step::List;
+                    self.notice = chilpa_i18n::t("Cancelled.");
+                }
+                return Request::Nothing;
+            }
+            Step::ZipPrompt { input: mut path } => {
+                match input {
+                    Input::Esc => {
+                        self.step = Step::List;
+                        self.notice.clear();
+                    }
+                    Input::Toggle | Input::Enter => {
+                        let trimmed = path.trim().to_string();
+                        if trimmed.is_empty() {
+                            self.notice =
+                                chilpa_i18n::t("Enter a path to a local plugin ZIP file.");
+                            self.step = Step::ZipPrompt { input: path };
+                        } else {
+                            self.step = Step::ZipPrompt { input: path };
+                            return Request::InstallLocal {
+                                path: trimmed,
+                                permission_revision: None,
+                            };
+                        }
+                    }
+                    Input::Backspace => {
+                        path.pop();
+                        self.step = Step::ZipPrompt { input: path };
+                    }
+                    Input::Char(c) if !c.is_control() && path.len() < 1024 => {
+                        path.push(c);
+                        self.step = Step::ZipPrompt { input: path };
+                    }
+                    _ => self.step = Step::ZipPrompt { input: path },
+                }
+                return Request::Nothing;
+            }
+            Step::ExportPrompt {
+                id,
+                input: mut path,
+            } => {
+                match input {
+                    Input::Esc => {
+                        self.step = Step::Settings;
+                        self.notice.clear();
+                    }
+                    Input::Toggle | Input::Enter => {
+                        let trimmed = path.trim().to_string();
+                        self.step = Step::Settings;
+                        if !trimmed.is_empty() {
+                            return Request::ExportFolder { id, path: trimmed };
+                        }
+                    }
+                    Input::Backspace => {
+                        path.pop();
+                        self.step = Step::ExportPrompt { id, input: path };
+                    }
+                    Input::Char(c) if !c.is_control() && path.len() < 1024 => {
+                        path.push(c);
+                        self.step = Step::ExportPrompt { id, input: path };
+                    }
+                    _ => self.step = Step::ExportPrompt { id, input: path },
+                }
+                return Request::Nothing;
+            }
+            Step::Repositories { .. } => return self.repositories_input(input),
+            Step::Settings => return self.settings_input(input),
+            Step::List => {}
+        }
+
+        if self.searching {
+            return self.search_input(input);
+        }
+
+        if self.in_narrow_right() {
+            match input {
+                Input::Esc => {
+                    self.narrow_right = false;
+                    self.notice.clear();
+                    return Request::Nothing;
+                }
+                Input::Enter => return Request::Nothing,
+                Input::Toggle if self.tab != Tab::Installed => return Request::Nothing,
+                Input::Up => {
+                    self.scroll_detail(-1);
+                    return Request::Nothing;
+                }
+                Input::Down => {
+                    self.scroll_detail(1);
+                    return Request::Nothing;
+                }
+                Input::PageUp => {
+                    self.scroll_detail(-(self.detail_room.max(1) as isize));
+                    return Request::Nothing;
+                }
+                Input::PageDown => {
+                    self.scroll_detail(self.detail_room.max(1) as isize);
+                    return Request::Nothing;
+                }
+                Input::Home => {
+                    self.detail_offset = 0;
+                    return Request::Nothing;
+                }
+                Input::End => {
+                    self.detail_offset = usize::MAX / 2;
+                    return Request::Nothing;
+                }
+                _ => {}
+            }
+        } else if !self.narrow() {
+            match input {
+                Input::PageUp => {
+                    self.scroll_detail(-(self.detail_room.max(1) as isize));
+                    return Request::Nothing;
+                }
+                Input::PageDown => {
+                    self.scroll_detail(self.detail_room.max(1) as isize);
+                    return Request::Nothing;
+                }
+                _ => {}
+            }
+        }
+
+        if self.narrow()
+            && !self.narrow_right
+            && input == Input::Enter
+            && (self.has_selection() || !self.system_warnings().is_empty())
+        {
+            self.narrow_right = true;
+            self.detail_offset = 0;
+            self.notice.clear();
+            return Request::Nothing;
+        }
+
+        match input {
+            Input::Esc if self.tab == Tab::Catalog && !self.query.is_empty() => {
+                self.query.clear();
+                self.reset_catalog_cursor();
+                self.detail_offset = 0;
+                return Request::FilterCatalog {
+                    text: String::new(),
+                };
+            }
+            Input::Esc => return Request::Close,
+            Input::Tab | Input::Right => {
+                self.tab = match self.tab {
+                    Tab::Installed => Tab::Catalog,
+                    Tab::Catalog => Tab::Updates,
+                    Tab::Updates => Tab::Installed,
+                };
+                self.detail_offset = 0;
+                self.narrow_right = false;
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::Left => {
+                self.tab = match self.tab {
+                    Tab::Installed => Tab::Updates,
+                    Tab::Catalog => Tab::Installed,
+                    Tab::Updates => Tab::Catalog,
+                };
+                self.detail_offset = 0;
+                self.narrow_right = false;
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::Char('1') => {
+                self.tab = Tab::Installed;
+                self.detail_offset = 0;
+                self.narrow_right = false;
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::Char('2') => {
+                self.tab = Tab::Catalog;
+                self.detail_offset = 0;
+                self.narrow_right = false;
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::Char('3') => {
+                self.tab = Tab::Updates;
+                self.detail_offset = 0;
+                self.narrow_right = false;
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::Search => {
+                self.tab = Tab::Catalog;
+                self.searching = true;
+                self.detail_offset = 0;
+                self.narrow_right = false;
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::Zip => {
+                self.step = Step::ZipPrompt {
+                    input: String::new(),
+                };
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::Repositories => {
+                self.step = Step::Repositories {
+                    at: 0,
+                    adding: false,
+                    url: String::new(),
+                    confirm_remove: None,
+                    confirm_again: false,
+                };
+                self.notice.clear();
+                return Request::Nothing;
+            }
+            Input::CheckUpdates => {
+                self.notice = chilpa_i18n::t("Checking for plugin updates…");
+                return Request::UpdatesCheck;
+            }
+            Input::Space if self.tab == Tab::Updates => {
+                return Request::UpdatesAutomatic(!self.automatic);
+            }
+            Input::Update => {
+                return self.apply_update_input();
+            }
+            _ => {}
+        }
+
+        match self.tab {
+            Tab::Installed => self.installed_input(input),
+            Tab::Catalog => self.catalog_input(input),
+            Tab::Updates => self.updates_input(input),
         }
     }
 }

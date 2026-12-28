@@ -36,7 +36,14 @@ impl App {
     fn mark_intro_seen(&mut self, version: &str) {
         if self.config.intro_seen != version {
             self.config.intro_seen = version.to_string();
-            let _ = self.config.save();
+            // Do not overwrite an existing settings file that could not be read (e.g. non-UTF-8 bytes):
+            // `Config::load` fell back to defaults, so saving here would make those defaults permanent.
+            let unreadable = crate::config::Config::path().is_some_and(|path| {
+                matches!(std::fs::read_to_string(&path), Err(err) if err.kind() != std::io::ErrorKind::NotFound)
+            });
+            if !unreadable {
+                let _ = self.config.save();
+            }
         }
     }
 
@@ -83,16 +90,33 @@ impl App {
         }
     }
 
+    fn home_still_loading(&self) -> bool {
+        self.home_waiting()
+            || matches!(
+                self.pages.get(&self.tabs.visit()).map(|page| &page.rows),
+                Some(super::Rows::Mixed(items)) if items.iter().any(|item| matches!(item, super::Item::Waiting(_)))
+            )
+    }
+
     /// Called by `ui::shelves::draw` before drawing cover pictures so pixel terminals do not emit anything
     /// while an intro animation is armed or running, and skips cleanly if no tile has a cover.
     pub(crate) fn intro_maybe_start_on_home(&mut self, paths: &[&str]) {
         if !self.intro_armed {
             return;
         }
-        self.intro_armed = false;
-        if self.home_begin() || paths.iter().all(|p| p.is_empty()) {
+        if self.home_begin() {
+            self.intro_armed = false;
             return;
         }
+        if paths.iter().all(|p| p.is_empty()) {
+            // Shelves or Discover may still be arriving while an already-cached section (e.g. recent playlists)
+            // or a Waiting tile caused the first frame to draw; stay armed until the page is complete.
+            if !self.home_still_loading() {
+                self.intro_armed = false;
+            }
+            return;
+        }
+        self.intro_armed = false;
         let Some((release, anim)) = find_animation("") else { return };
         if self.intro_line.is_empty() {
             self.intro_line = line_for(release.version, Some(release));

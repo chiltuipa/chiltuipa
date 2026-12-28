@@ -140,7 +140,17 @@ fn long_permissions_are_wrapped_not_cut() {
     let mut p = page();
     ask_to_enable(&mut p, vec!["x".repeat(25)]);
     let q = drawn(&mut p, 10, 20);
-    assert_eq!(q.body, ["- xxxxxxxx", "xxxxxxxxxx", "xxxxxxx"]);
+    assert_eq!(
+        q.body,
+        [
+            "It asks to",
+            "be allowed",
+            "to:",
+            "- xxxxxxxx",
+            "xxxxxxxxxx",
+            "xxxxxxx"
+        ]
+    );
 }
 
 #[test]
@@ -1279,4 +1289,297 @@ fn a_form_with_a_path_that_is_none_is_not_sent() {
     p.input(Input::Down);
     assert_eq!(p.input(Input::Toggle), Request::Nothing);
     assert_eq!(p.notice, "Could not resolve that path.");
+}
+
+#[test]
+fn narrow_mode_enter_opens_right_esc_goes_back_and_e_still_toggles() {
+    let doc = r#"{
+        "installed": [
+            {"id":"a.one","name":"One","version":"1.0","author":"Alice","description":"First plugin","enabled":true,"permissions":["perm 1","perm 2","perm 3","perm 4","perm 5","perm 6"]},
+            {"id":"b.two","name":"Two","version":"2.0","author":"Bob","description":"Second plugin","enabled":false,"permissions":["perm A"]}
+        ]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.set_width(70);
+    assert!(p.narrow());
+    assert!(!p.in_narrow_right());
+
+    // Enter opens the right detail pane without toggling.
+    assert_eq!(p.input(Input::Enter), Request::Nothing);
+    assert!(p.in_narrow_right());
+
+    // Scrolling in narrow right pane works and clamps.
+    let (top, more) = p.detail_lines(68, 5);
+    assert!(more);
+    assert!(matches!(&top[0], DetailLine::Title(t) if t == "One"));
+    p.input(Input::PageDown);
+    let (next, _) = p.detail_lines(68, 5);
+    assert_ne!(top, next);
+    p.input(Input::Home);
+    let (back_top, _) = p.detail_lines(68, 5);
+    assert_eq!(top, back_top);
+
+    // Esc returns to the left list; second Esc closes the page.
+    assert_eq!(p.input(Input::Esc), Request::Nothing);
+    assert!(!p.in_narrow_right());
+    assert_eq!(p.input(Input::Toggle), Request::Disable("a.one".into()));
+    assert_eq!(p.input(Input::Esc), Request::Close);
+}
+
+#[test]
+fn wide_mode_scrolls_right_detail_and_resets_when_selection_changes() {
+    let perms: Vec<String> = (0..25).map(|i| format!("\"permission {i}\"")).collect();
+    let doc = format!(
+        r#"{{"installed":[
+            {{"id":"a.one","name":"One","version":"1.0","author":"Alice","description":"First","enabled":true,"permissions":[{}]}},
+            {{"id":"b.two","name":"Two","version":"2.0","author":"Bob","description":"Second","enabled":false,"permissions":[]}}
+        ]}}"#,
+        perms.join(",")
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_width(100);
+    assert!(!p.narrow());
+
+    let (first, more) = p.detail_lines(66, 8);
+    assert!(more);
+    assert!(matches!(&first[0], DetailLine::Title(t) if t == "One"));
+
+    p.input(Input::PageDown);
+    let (paged, _) = p.detail_lines(66, 8);
+    assert_ne!(first, paged);
+
+    // Moving to another plugin resets detail scroll to the top and follows immediately.
+    p.input(Input::Down);
+    let (second, _) = p.detail_lines(66, 8);
+    assert!(matches!(&second[0], DetailLine::Title(t) if t == "Two"));
+}
+
+#[test]
+fn screen_reader_mode_stays_single_column_under_80_columns() {
+    let mut p = page();
+    p.set_reader(true);
+    p.set_width(70);
+    assert!(!p.narrow());
+    assert_eq!(p.input(Input::Enter), Request::Disable("a.one".into()));
+}
+
+#[test]
+fn y_never_counts_when_any_word_of_a_question_head_was_not_shown() {
+    let long_name = "Very Long Third Party Audio Streaming Plugin Name";
+    let long_author = "Independent Long Author Organization Name";
+    let doc = format!(
+        r#"{{
+            "installed": [{{"id":"com.example.very.long.plugin.identifier.name","name":"{long_name}","version":"1.0","enabled":false,"permissions":["read library"]}}],
+            "native_catalog": [{{"id":"ext.long","name":"{long_name}","version":"1.0","repository_id":"third-party","third_party":true,"third_party_by":"{long_author}"}}]
+        }}"#
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Tab);
+    p.input(Input::Install);
+    assert!(p.asking());
+
+    // At 49 cols (right pane of 80-col terminal) and height 16: every word of the warning must appear in head+body.
+    let q = drawn(&mut p, 49, 16);
+    let shown_words = format!("{} {}", q.head.join(" "), q.body.join(" "));
+    assert!(shown_words.contains("not Chilpa."), "missing tail of warning:\n{q:?}");
+    assert!(shown_words.contains(long_author), "missing author:\n{q:?}");
+
+    // At short height (5 rows, only 1 body row), 2+ lines of head overflow cannot all fit yet: y must do nothing until scrolled to the end.
+    let mut p_short = Model::new(read(&doc).unwrap());
+    p_short.set_arm(Duration::ZERO);
+    p_short.input(Input::Tab);
+    p_short.input(Input::Install);
+    let q_short = drawn(&mut p_short, 36, 5);
+    assert!(!q_short.body.is_empty(), "overflow should spill into scrollable body: {q_short:?}");
+    assert_eq!(p_short.input(Input::Yes), Request::Nothing, "y must not count before overflow is read");
+    p_short.input(Input::End);
+    drawn(&mut p_short, 36, 5);
+    assert!(matches!(p_short.input(Input::Yes), Request::InstallNative { .. }));
+
+    // Permission question with long name and id: id must be readable before y counts.
+    let mut p_allow = Model::new(read(&doc).unwrap());
+    p_allow.set_arm(Duration::ZERO);
+    p_allow.input(Input::Toggle);
+    let mut snap = read(&doc).unwrap();
+    snap.approval = Some(Approval {
+        id: "com.example.very.long.plugin.identifier.name".into(),
+        name: long_name.into(),
+        version: "1.0".into(),
+        permissions: vec!["access network".into()],
+        revision: "rev-x".into(),
+        complete: true,
+        update: false,
+        local_update: false,
+        path: String::new(),
+        repository: String::new(),
+    });
+    p_allow.update(snap);
+    let q_allow = drawn(&mut p_allow, 49, 16);
+    let allow_words = format!("{} {}", q_allow.head.join(" "), q_allow.body.join(" "));
+    assert!(allow_words.contains("com.example.very.long.plugin.identifier.name"), "{q_allow:?}");
+    assert!(allow_words.contains("access network"), "{q_allow:?}");
+}
+
+#[test]
+fn narrow_right_enter_does_nothing_while_named_keys_act() {
+    let doc = r#"{
+        "installed": [{"id":"a.one","name":"One","version":"1.0","enabled":true,"settings":true}],
+        "native_catalog": [{"id":"c.cat","name":"Cat","version":"1.0","repository_id":"native"}]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.update_notifications(read_updates(r#"{"items":[{"id":"a.one","repository":"native","name":"One","version":"2.0","adapter":"native","phase":"available"}]}"#).unwrap());
+    p.set_width(70);
+
+    // Installed open right: Enter does nothing; e disables.
+    assert_eq!(p.input(Input::Enter), Request::Nothing);
+    assert!(p.in_narrow_right());
+    assert_eq!(p.input(Input::Enter), Request::Nothing, "Enter must do nothing on open right side");
+    assert_eq!(p.input(Input::Toggle), Request::Disable("a.one".into()));
+    assert_eq!(p.input(Input::Esc), Request::Nothing);
+
+    // Catalog open right: Enter does nothing; i installs.
+    p.input(Input::Tab);
+    assert_eq!(p.input(Input::Enter), Request::Nothing);
+    assert!(p.in_narrow_right());
+    assert_eq!(p.input(Input::Enter), Request::Nothing, "Enter must do nothing on open right side in Catalog");
+    assert!(matches!(p.input(Input::Install), Request::InstallNative { id, .. } if id == "c.cat"));
+    p.update(read(doc).unwrap());
+    assert_eq!(p.input(Input::Esc), Request::Nothing);
+
+    // Updates open right: Enter does nothing; U updates.
+    p.input(Input::Tab);
+    assert_eq!(p.input(Input::Enter), Request::Nothing);
+    assert!(p.in_narrow_right());
+    assert_eq!(p.input(Input::Enter), Request::Nothing, "Enter must do nothing on open right side in Updates");
+    assert!(matches!(p.input(Input::Update), Request::InstallNative { id, .. } if id == "a.one"));
+}
+
+#[test]
+fn screen_reader_keeps_row_and_detail_for_updates_and_installed_problems() {
+    let doc = r#"{
+        "installed": [
+            {"id":"a.one","name":"One","version":"1.2.3","author":"Alice","description":"First","enabled":false,"third_party":true,"third_party_by":"Bob","problem":"Missing libfoo","permissions":["use network"]}
+        ]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_reader(true);
+    p.update_notifications(read_updates(
+        r#"{"items":[
+            {"id":"u.fail","repository":"native","name":"FailPlug","version":"2.0.0","adapter":"native","phase":"failed","message":"Checksum mismatch"},
+            {"id":"u.rev","repository":"native","name":"RevPlug","version":"3.0.0","adapter":"native","phase":"review","message":"Adds network"},
+            {"id":"a.one","repository":"native","name":"One","version":"1.3.0","adapter":"native","phase":"available"}
+        ]}"#
+    ).unwrap());
+
+    // Installed row & detail.
+    let (lines, at) = p.left_lines(10);
+    let Line::Row { text, .. } = &lines[at.unwrap()] else { panic!("expected row"); };
+    assert!(text.contains("1.2.3"), "missing version in row: {text}");
+    assert!(text.contains("Third-party by Bob"), "missing third-party in row: {text}");
+    assert!(text.contains("Missing libfoo"), "missing problem in row: {text}");
+    let det = p.reader_detail().unwrap_or_default();
+    assert!(det.contains("Missing libfoo"), "missing problem in detail: {det}");
+
+    // Updates failed & review rows & detail, plus installed author and permissions.
+    p.input(Input::Tab);
+    p.input(Input::Tab);
+    let (ulines, uat) = p.left_lines(10);
+    let Line::Row { text: ut1, marks: um1, .. } = &ulines[uat.unwrap()] else { panic!("expected row"); };
+    assert!(ut1.contains("2.0.0"), "missing update version in row: {ut1}");
+    assert_eq!(um1, "Update failed; the previous version is kept");
+    let udet1 = p.reader_detail().unwrap_or_default();
+    assert!(udet1.contains("2.0.0") && udet1.contains("Update failed; the previous version is kept"), "{udet1}");
+
+    p.input(Input::Down);
+    let (ulines2, uat2) = p.left_lines(10);
+    let Line::Row { text: ut2, marks: um2, .. } = &ulines2[uat2.unwrap()] else { panic!("expected row"); };
+    assert!(ut2.contains("3.0.0"), "missing review version in row: {ut2}");
+    assert_eq!(um2, "Permission review required");
+    let udet2 = p.reader_detail().unwrap_or_default();
+    assert!(udet2.contains("3.0.0") && udet2.contains("Permission review required"), "{udet2}");
+
+    p.input(Input::Down);
+    let udet3 = p.reader_detail().unwrap_or_default();
+    assert!(udet3.contains("Author: Alice"), "updates reader_detail missing author: {udet3}");
+    assert!(udet3.contains("It asks to be allowed to: use network"), "updates reader_detail missing permissions: {udet3}");
+}
+
+#[test]
+fn settings_need_full_width_matches_copy_row_drawing_at_limit() {
+    let code_36 = "0123456789abcdef0123456789abcdef1234";
+    let code_35 = "0123456789abcdef0123456789abcdef123";
+    for (val, right_w, want_full) in [(code_36, 53usize, true), (code_35, 53usize, false)] {
+        let doc = format!(
+            r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+                "form":{{"revision":1,"form":{{"fields":[{{"key":"id","label":"ID","control":{{"type":"copy"}}}}]}},"values":{{"id":"{val}"}}}}}}"#
+        );
+        let snap = read(&doc).unwrap();
+        let mut p = Model::new(snap.clone());
+        p.input(Input::Settings);
+        p.update(snap);
+        assert_eq!(p.settings_need_full_width(right_w), want_full, "len={}, right_w={right_w}", val.len());
+    }
+}
+
+#[test]
+fn installed_plugin_detail_reads_state_on_and_state_off() {
+    let mut p = page();
+    let (on_lines, _) = p.detail_lines(60, 20);
+    assert!(on_lines.contains(&DetailLine::Text("State: on".into())), "{on_lines:?}");
+    p.input(Input::Down); // Two (enabled: false)
+    let (off_lines, _) = p.detail_lines(60, 20);
+    assert!(off_lines.contains(&DetailLine::Dim("State: off".into())), "{off_lines:?}");
+}
+
+#[test]
+fn long_plugin_id_split_at_third_head_line_gets_no_space_in_body() {
+    let long_id = "com.example.very.long.plugin.identifier.without.any.spaces.spanning.past.the.third.head.line.end";
+    let doc = format!(
+        r#"{{"installed":[{{"id":"{long_id}","name":"Plugin Name That Wraps Onto Two Lines Easily","version":"1.0","enabled":false,"permissions":["access network"]}}]}}"#
+    );
+    let mut p = Model::new(read(&doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Toggle);
+    let mut snap = read(&doc).unwrap();
+    snap.approval = Some(Approval {
+        id: long_id.into(),
+        name: "Plugin Name That Wraps Onto Two Lines Easily".into(),
+        version: "1.0".into(),
+        permissions: vec!["access network".into()],
+        revision: "rev-long-id".into(),
+        complete: true,
+        update: false,
+        local_update: false,
+        path: String::new(),
+        repository: String::new(),
+    });
+    p.update(snap);
+    let q = drawn(&mut p, 32, 20);
+    assert_eq!(q.head.len(), 3, "{q:?}");
+    assert!(q.head[2].ends_with('…'), "{q:?}");
+    let head_prefix = q.head[2].trim_end_matches('…');
+    let body_joined = q.body.join("");
+    let combined = format!("{}{head_prefix}{body_joined}", q.head[1]);
+    assert!(combined.contains(long_id), "long id was broken with a space or dropped:\ncombined={combined}\nq={q:?}");
+}
+
+#[test]
+fn settings_need_full_width_uses_grapheme_width_for_arabic_pairs() {
+    // 18 "لا" pairs: str::width() is 18, grapheme text_width() is 36.
+    let label = "لا".repeat(18);
+    let code = "1234567890";
+    // At right_w = 53, copy_text_room(53, 4) = 43.
+    // format!("{label}: {code}") has text_width 36 + 2 + 10 = 48 > 43 (whereas str::width() is 18 + 2 + 10 = 30 <= 43).
+    let doc = format!(
+        r#"{{"installed":[{{"id":"demo","name":"Demo","version":"1.0","enabled":true,"settings":true}}],"settings_id":"demo",
+            "form":{{"revision":1,"form":{{"fields":[{{"key":"id","label":"{label}","control":{{"type":"copy"}}}}]}},"values":{{"id":"{code}"}}}}}}"#
+    );
+    let snap = read(&doc).unwrap();
+    let mut p = Model::new(snap.clone());
+    p.input(Input::Settings);
+    p.update(snap);
+    assert!(p.settings_need_full_width(53));
 }
