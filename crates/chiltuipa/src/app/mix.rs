@@ -26,6 +26,8 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 /// A song of the open list: its place on the page, its path and its id.
 type Listed = (usize, String, i64);
 
+/// How long after a blacklist change sync reloads stay un-deferred so Chilpa's background DB write cannot be masked by a sync progress step.
+const BLOCK_SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
 /// Songs read from the library in one go, and how long one tick may keep reading.
 const CHUNK: usize = 250;
 const BUDGET: std::time::Duration = std::time::Duration::from_millis(6);
@@ -80,13 +82,38 @@ pub(super) struct MixState {
     sync_checked: Option<std::time::Instant>,
     /// Snapshot of Chilpa's blacklist when the library was read, so blacklist changes always reload.
     block_seen: String,
-    /// A blacklist change was seen; the next library change must reload even during a sync once the DB write lands.
-    block_pending: bool,
+    /// Deadline until which library changes are not deferred as sync noise so Chilpa's blacklist DB write always lands.
+    block_until: Option<std::time::Instant>,
+}
+
+impl MixState {
+    /// Decides whether a library change is deferred during a running sync, or resets the cached library.
+    /// Returns `None` when deferred (`stale = true`), or `Some(keep_waiting)` when reset.
+    fn forget_step(&mut self, sync_change: bool, summary: String, syncing: bool, now: std::time::Instant) -> Option<bool> {
+        let blocks_changed = summary != self.block_seen;
+        if blocks_changed {
+            self.block_until = Some(now + BLOCK_SETTLE);
+        } else if self.block_until.is_some_and(|until| now >= until) {
+            self.block_until = None;
+        }
+        let force_block = blocks_changed || self.block_until.is_some();
+        // A scan or server sync says so again and again; keep reading or keep what was read until it is through,
+        // unless the blacklist changed (or its background write is still settling, which must take effect at once).
+        if sync_change && !force_block && !matches!(self.phase, Phase::Idle) && syncing {
+            self.stale = true;
+            return None;
+        }
+        self.stale = false;
+        self.sync_checked = None;
+        self.phase = Phase::Idle;
+        self.block_seen = summary;
+        Some(force_block)
+    }
 }
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_pending: false }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
     }
 }
 
@@ -309,20 +336,11 @@ impl App {
     pub(super) fn mix_forget_for(&mut self, sync_change: bool) {
         self.mix.made.clear();
         let summary = self.api.blacklist_summary_json();
-        let blocks_changed = summary != self.mix.block_seen;
-        let force_block = blocks_changed || self.mix.block_pending;
-        // A scan or server sync says so again and again; keep reading or keep what was read until it is through,
-        // unless the blacklist changed (or its background write is still landing, which must take effect at once).
-        if sync_change && !force_block && !matches!(self.mix.phase, Phase::Idle) && self.library_syncing() {
-            self.mix.stale = true;
+        let syncing = sync_change && !matches!(self.mix.phase, Phase::Idle) && self.library_syncing();
+        let Some(keep_waiting) = self.mix.forget_step(sync_change, summary, syncing, std::time::Instant::now()) else {
             return;
-        }
-        self.mix.stale = false;
-        self.mix.sync_checked = None;
-        self.mix.phase = Phase::Idle;
-        self.mix.block_seen = summary;
-        self.mix.block_pending = blocks_changed;
-        if !force_block || (!self.mix.waiting.is_empty() && self.mix_start().is_err()) {
+        };
+        if !keep_waiting || (!self.mix.waiting.is_empty() && self.mix_start().is_err()) {
             self.mix.waiting.clear();
         }
     }
@@ -394,7 +412,7 @@ impl App {
         self.mix.playlists.clear();
         let summary = self.api.blacklist_summary_json();
         if !self.mix.block_seen.is_empty() && summary != self.mix.block_seen {
-            self.mix.block_pending = true;
+            self.mix.block_until = Some(std::time::Instant::now() + BLOCK_SETTLE);
         }
         self.mix.block_seen = summary;
         self.mix.phase = Phase::Reading(told);
@@ -433,7 +451,7 @@ impl App {
         } else if summary != self.mix.block_seen {
             if matches!(self.mix.phase, Phase::Idle) {
                 self.mix.block_seen = summary;
-                self.mix.block_pending = true;
+                self.mix.block_until = Some(std::time::Instant::now() + BLOCK_SETTLE);
             } else {
                 self.mix_forget_for(false);
             }
@@ -877,5 +895,27 @@ mod tests {
             line,
             "chiltuipa: song-swarm: 0/25 songs (considered 1200, widened: decade, shortage: recordings=5, copies=3, blocked=2, other=1)"
         );
+    }
+
+    #[test]
+    fn sync_progress_does_not_consume_pending_blacklist_reload() {
+        let t0 = std::time::Instant::now();
+        let mut mix = MixState {
+            phase: Phase::Ready(Box::new(Library::new(&[]))),
+            block_seen: "v1".into(),
+            ..Default::default()
+        };
+        // 1. Blacklist changes during a running sync: reloads immediately and enters settle window.
+        assert_eq!(mix.forget_step(false, "v2".into(), true, t0), Some(true));
+        mix.phase = Phase::Ready(Box::new(Library::new(&[])));
+        // 2. A sync progress step arrives 10ms later before Chilpa's background write lands: still resets.
+        assert_eq!(mix.forget_step(true, "v2".into(), true, t0 + std::time::Duration::from_millis(10)), Some(true));
+        mix.phase = Phase::Ready(Box::new(Library::new(&[])));
+        // 3. Chilpa's blacklist write lands 40ms later: must STILL reset and not defer as stale!
+        assert_eq!(mix.forget_step(true, "v2".into(), true, t0 + std::time::Duration::from_millis(40)), Some(true));
+        mix.phase = Phase::Ready(Box::new(Library::new(&[])));
+        // 4. After the settle window expires, a later sync progress step defers as stale.
+        assert_eq!(mix.forget_step(true, "v2".into(), true, t0 + std::time::Duration::from_secs(10)), None);
+        assert!(mix.stale);
     }
 }
