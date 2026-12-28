@@ -22,11 +22,15 @@ use url::Url;
 
 mod hls;
 mod hls_stream;
+mod last;
 mod net;
 mod relay;
 mod ts;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
 pub use hls_stream::HlsCursor;
+pub use last::{
+    is_station_url, station_for, LastRadio, MAX_LAST_BYTES, MAX_RECENT,
+};
 pub use net::ResolveCancel;
 pub use relay::{is_relay_address, PlayRelay};
 
@@ -341,7 +345,7 @@ impl Stations {
 }
 
 #[cfg(unix)]
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
@@ -350,7 +354,7 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, bytes)
 }
 

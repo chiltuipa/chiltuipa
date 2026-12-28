@@ -333,6 +333,8 @@ impl App {
             tabs.open(Route::of(screen));
         }
         tabs.activate(usize::from(config.start == chilpa_home::Start::Albums));
+        // A window of the player leaves what is remembered of the radio to the player.
+        let own = matches!(playback, Playback::Own);
         let (tell, told) = channel();
         let gallery = Gallery::new(terminal.art.clone());
         let mut app = App {
@@ -384,7 +386,7 @@ impl App {
             servers_page: None,
             radio_page: None,
             stations: crate::radio::load_stations(),
-            radio: radio::RadioState::default(),
+            radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
             pending_tune: None,
             immersive_tune_delay: radio::IMMERSIVE_TUNE_DELAY,
             servers_ahead: None,

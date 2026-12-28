@@ -276,9 +276,13 @@ impl App {
     /// Handles `Space` (stop/start) while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_toggle(&mut self) -> bool {
         self.pending_tune = None;
+        // A relay of an earlier run is not there any more.
+        if !self.is_remote() && self.radio.active.is_none() && radio::is_relay_address(&self.now.path) {
+            return true;
+        }
         if self.radio.active.is_none() {
             if self.is_remote() && self.now.live {
-                if self.now.playing {
+                if self.now.playing && !self.now.paused {
                     let name = self.now.title.clone();
                     self.stop_playing();
                     self.notice = if name.is_empty() {
@@ -294,7 +298,7 @@ impl App {
             }
             return false;
         }
-        let (order, said) = self.radio.toggle(self.now.playing);
+        let (order, said) = self.radio.toggle(self.now.playing && !self.now.paused);
         self.radio_order(order);
         self.notice = said;
         true
@@ -543,6 +547,10 @@ impl App {
 
     /// Adjusts `Playing` for the player bar when a radio station is active.
     pub(super) fn radio_overlay(&mut self, shown: &mut super::Playing) {
+        if let Some(left) = self.radio.restore_left(&shown.path, shown.live, !shown.playing || shown.paused, self.api.keep_queue(), || self.stations.clone()) {
+            crate::player::engine::take_out(&mut self.api, |path| path == left);
+            (shown.path, shown.playing, shown.paused) = (String::new(), false, false);
+        }
         self.radio.follow(&shown.path);
         if let Some(pending) = &self.pending_tune {
             shown.live = true;
@@ -560,11 +568,23 @@ impl App {
         }
         let Some(active) = &self.radio.active else { return };
         shown.live = true;
-        let (title, subtitle) = radio::format_now_playing(&active.station.display_name(), &shown.title, &active.playing_url);
+        let restored = self.radio.is_restored_stopped();
+        let stream_title = if restored { "" } else { shown.title.as_str() };
+        let (title, subtitle) = radio::format_now_playing(&active.station.display_name(), stream_title, &active.playing_url);
         shown.title = title;
         shown.artist = subtitle;
         shown.album.clear();
         shown.total = 0.0;
+        if restored {
+            shown.seconds = 0.0;
+            shown.paused = false;
+            if !active.was_playing {
+                shown.playing = false;
+            }
+            if active.last_error.is_empty() {
+                shown.error.clear();
+            }
+        }
         if shown.path.is_empty() {
             shown.path = active.playing_url.clone();
         }
