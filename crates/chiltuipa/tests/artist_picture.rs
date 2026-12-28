@@ -486,6 +486,34 @@ fn home_shelf_artist_tiles_use_resolved_picture_without_requesting_for_list() {
     assert_eq!(calls.load(Ordering::SeqCst), 0, "Step 1 tile and non-cursor tiles must not trigger portrait lookup");
 }
 
+#[test]
+fn artist_picture_while_drawing_reads_cached_state_only() {
+    let _turn = turn_with(fixture_music);
+    let mut app = app(true, true);
+    set_online(&mut app, true, false);
+    app.artist_album_dwell = Duration::ZERO;
+
+    let tmp = common::TempDir::new(common::base_temp().join(format!("chiltuipa-artpic-cache-{}", std::process::id())));
+    let chosen = tmp.join("chosen_tile.png");
+    png_file(&chosen, [120, 40, 200]);
+    assert!(app.api.choose_artist_art("Title Tie", Some(&chosen)));
+    let expected = app.api.artist_art("Title Tie");
+    assert!(!expected.is_empty());
+
+    // An unvisited artist has nothing cached in ArtistPictures yet: drawing must not read the library
+    // or check files on disk, so it returns the passed fallback verbatim.
+    assert_eq!(
+        app.artist_picture("Title Tie", "uncached-fallback.png"),
+        "uncached-fallback.png",
+        "artist_picture must read cached state only and never hit the library while drawing"
+    );
+
+    // Once visited under the cursor and settled, Step 1 is cached off-thread and artist_picture returns it.
+    open_artists_tab(&mut app);
+    select_artist_in_artists(&mut app, "Title Tie");
+    assert_eq!(app.artist_picture("Title Tie", "uncached-fallback.png"), expected);
+}
+
 fn find_library_db(dir: &Path) -> Option<std::path::PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let path = entry.path();

@@ -5,7 +5,7 @@
 //! 2. An artist photo via Chilpa's `PortraitRequest`, reusing `radio_cover`'s
 //!    portrait helper: asked only after the cursor rests on one artist for
 //!    `artist_dwell`, never for a whole list, only while online lookups are on,
-//!    caching both hits and misses.
+//!    caching hits and misses (never `Silent`, and skipping stand-in names).
 //! 3. The cover of one album credited to the artist, always the same one for
 //!    the same library: most played, else most songs with an existing picture
 //!    file, ties broken by newest year then title; non-compilations before
@@ -76,42 +76,9 @@ pub fn artist_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-/// Whether `artist` is one of the compilation stand-in names Chilpa uses.
+/// Whether `name` is one of the compilation stand-in names Chilpa uses.
 fn is_various_artist(name: &str) -> bool {
-    let folded: String = name.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-    matches!(
-        folded.as_str(),
-        "various artists"
-            | "various artist"
-            | "various"
-            | "various interprets"
-            | "various interpreters"
-            | "various performers"
-            | "[various artists]"
-            | "<various artists>"
-            | "va"
-            | "v.a."
-            | "v.a"
-            | "v/a"
-            | "v. a."
-            | "varios artistas"
-            | "varios"
-            | "varios intérpretes"
-            | "varios interpretes"
-            | "artistas varios"
-            | "vários artistas"
-            | "vários"
-            | "artistes divers"
-            | "divers artistes"
-            | "artisti vari"
-            | "verschiedene interpreten"
-            | "verschiedene künstler"
-            | "diverse artiesten"
-            | "blandade artister"
-            | "ヴァリアス・アーティスト"
-            | "オムニバス"
-            | "群星"
-    )
+    chilpa_chiltuipa_copies::credit_key(name) == "various artists"
 }
 
 /// Whether an album is a compilation (either a Various Artists stand-in or a torn server compilation).
@@ -185,6 +152,7 @@ pub struct ArtistPictures {
     album_pending: Option<(String, u64)>,
     portrait_req: Option<PortraitRequest>,
     portrait_pending: Option<(String, u64)>,
+    portrait_silent_gen: Option<u64>,
     portrait_retry_after: Option<(u64, Instant)>,
     entries: HashMap<String, ArtistEntry>,
     order: VecDeque<String>,
@@ -210,6 +178,7 @@ impl Default for ArtistPictures {
             album_pending: None,
             portrait_req: None,
             portrait_pending: None,
+            portrait_silent_gen: None,
             portrait_retry_after: None,
             entries: HashMap::new(),
             order: VecDeque::new(),
@@ -254,7 +223,10 @@ impl ArtistPictures {
     /// True while waiting for the portrait dwell timer to fire (wakes the event loop at `SOON`).
     pub fn dwell_waiting(&self) -> bool {
         let Some(key) = &self.current_key else { return false };
-        if self.portrait_pending.is_some() {
+        if self.portrait_pending.is_some()
+            || self.portrait_silent_gen == Some(self.current_gen)
+            || is_various_artist(&self.current_name)
+        {
             return false;
         }
         let entry = self.entries.get(key);
@@ -346,11 +318,17 @@ impl ArtistPictures {
                         continue;
                     }
                     self.portrait_req = None;
-                    if outcome != PortraitOutcome::Off {
-                        let entry = self.entry_mut(key);
-                        entry.portrait_done = true;
-                        entry.portrait_path = path;
-                        changed = true;
+                    match outcome {
+                        PortraitOutcome::Found | PortraitOutcome::Missing => {
+                            let entry = self.entry_mut(key);
+                            entry.portrait_done = true;
+                            entry.portrait_path = path;
+                            changed = true;
+                        }
+                        PortraitOutcome::Silent => {
+                            self.portrait_silent_gen = Some(gen);
+                        }
+                        PortraitOutcome::Off => {}
                     }
                 }
                 Answer::AlbumCover { key, gen, library_gen, path } => {
@@ -388,6 +366,7 @@ impl ArtistPictures {
         // Dropping cancels any in-flight PortraitRequest without recording a miss.
         self.portrait_req = None;
         self.portrait_pending = None;
+        self.portrait_silent_gen = None;
         self.portrait_retry_after = None;
         self.chosen_pending = None;
         self.album_shelf_waiting = false;
@@ -409,10 +388,17 @@ impl ArtistPictures {
     /// Triggers Step 2 portrait lookup when dwell has elapsed and online lookups are allowed.
     fn maybe_start_portrait(&mut self, online_allowed: bool) -> bool {
         let Some(key) = self.current_key.clone() else { return false };
-        if !online_allowed || self.portrait_pending.is_some() || self.chosen_pending.is_some() {
+        if !online_allowed
+            || self.portrait_pending.is_some()
+            || self.chosen_pending.is_some()
+            || is_various_artist(&self.current_name)
+        {
             return false;
         }
         let gen = self.current_gen;
+        if self.portrait_silent_gen == Some(gen) {
+            return false;
+        }
         let now = Instant::now();
         if self.portrait_dwell_until.is_some_and(|at| now < at) {
             return false;
@@ -448,6 +434,7 @@ impl ArtistPictures {
         // A synchronous hook or fast mock can answer before returning; collect it on this tick.
         let collected = self.collect();
         if self.portrait_req.is_none()
+            && self.portrait_silent_gen != Some(gen)
             && !self.entries.get(&key).is_some_and(|e| e.portrait_done)
         {
             self.portrait_pending = None;
@@ -458,18 +445,11 @@ impl ArtistPictures {
 }
 
 impl App {
-    /// The picture to draw for an `Item::Artist` (Steps 1-4). Never starts network or disk scans.
-    pub fn artist_picture(&mut self, name: &str, fallback: &str) -> String {
-        if let Some(found) = self.artist_pictures.resolved(name, self.art_revision) {
-            return found;
-        }
-        if !self.artist_pictures.chosen_resolved(name, self.art_revision) {
-            let chosen = self.api.artist_art(name);
-            if !chosen.is_empty() && Path::new(&chosen).is_file() {
-                return chosen;
-            }
-        }
-        fallback.to_string()
+    /// The picture to draw for an `Item::Artist` (Steps 1-4). Reads cached state only.
+    pub fn artist_picture(&self, name: &str, fallback: &str) -> String {
+        self.artist_pictures
+            .resolved(name, self.art_revision)
+            .unwrap_or_else(|| fallback.to_string())
     }
 
     /// Drives background resolution of Step 1 file check, Step 2 dwell+PortraitRequest, and Step 3 album lookup.
@@ -717,6 +697,88 @@ mod tests {
         ap.observe(Some("Artist B"), Duration::ZERO, Duration::ZERO, 0);
         ap.maybe_start_portrait(true);
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn non_english_compilation_credit_and_standin_row_skip_portrait_lookup() {
+        let torn = HashSet::new();
+        let albums = vec![
+            album(1, "German Mix", "Verschiedene Künstler", Some(2023), 20, 50, "/mix.png"),
+            album(2, "Own Record", "Artist", Some(2015), 8, 1, "/own.png"),
+        ];
+        assert_eq!(
+            ranked_album_cover_candidates(&albums, &torn),
+            vec!["/own.png", "/mix.png"]
+        );
+        assert!(is_various_artist("Verschiedene Künstler"));
+        assert!(is_various_artist("オムニバス"));
+
+        let mut ap = ArtistPictures::default();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_c = calls.clone();
+        ap.set_portrait_hook(Some(Box::new(move |_name, cb| {
+            calls_c.fetch_add(1, Ordering::SeqCst);
+            cb(PortraitImage { path: String::new(), outcome: PortraitOutcome::Missing, ..Default::default() });
+            None
+        })));
+
+        for standin in ["Various Artists", "Verschiedene Künstler"] {
+            ap.observe(Some(standin), Duration::ZERO, Duration::ZERO, 0);
+            assert!(!ap.dwell_waiting(), "stand-in {standin} must not wait for portrait dwell");
+            ap.maybe_start_portrait(true);
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "stand-in names must never ask for a portrait");
+        assert_eq!(ap.portrait_requests_sent(), 0);
+    }
+
+    #[test]
+    fn silent_portrait_does_not_retry_while_resting_and_asks_again_on_next_visit() {
+        let dir = std::env::temp_dir().join(format!("chiltuipa-artist-silent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("found.png");
+        image::RgbImage::from_pixel(8, 8, image::Rgb([30, 60, 90])).save(&photo).unwrap();
+
+        let mut ap = ArtistPictures::default();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_c = calls.clone();
+        let photo_s = photo.to_string_lossy().to_string();
+        ap.set_portrait_hook(Some(Box::new(move |_name, cb| {
+            let n = calls_c.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                cb(PortraitImage { path: String::new(), outcome: PortraitOutcome::Silent, ..Default::default() });
+            } else {
+                cb(PortraitImage { path: photo_s.clone(), outcome: PortraitOutcome::Found, ..Default::default() });
+            }
+            None
+        })));
+
+        // First visit: service is Silent. Must ask once and stay quiet while cursor rests.
+        ap.observe(Some("Miles Davis"), Duration::ZERO, Duration::ZERO, 0);
+        ap.maybe_start_portrait(true);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(ap.portrait_requests_sent(), 1);
+        assert_eq!(ap.resolved("Miles Davis", 0), None);
+        assert!(!ap.dwell_waiting(), "must not keep waiting after Silent while resting");
+        for _ in 0..5 {
+            ap.maybe_start_portrait(true);
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "must not retry while resting after Silent");
+
+        // Second visit (leave and return): asks again and gets Found.
+        ap.observe(Some("John Coltrane"), Duration::ZERO, Duration::ZERO, 0);
+        ap.observe(Some("Miles Davis"), Duration::ZERO, Duration::ZERO, 0);
+        ap.maybe_start_portrait(true);
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "must ask again on next visit after Silent");
+        assert_eq!(ap.resolved("Miles Davis", 0).as_deref(), Some(photo.to_string_lossy().as_ref()));
+
+        // Third visit: Found is remembered, so no new request is made.
+        ap.observe(Some("John Coltrane"), Duration::ZERO, Duration::ZERO, 0);
+        ap.observe(Some("Miles Davis"), Duration::ZERO, Duration::ZERO, 0);
+        ap.maybe_start_portrait(true);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
