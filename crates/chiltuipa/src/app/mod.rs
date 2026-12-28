@@ -64,6 +64,7 @@ mod timers;
 mod volume_start;
 
 pub use focus::Focus;
+pub use pagemouse::{FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;

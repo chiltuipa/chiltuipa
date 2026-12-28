@@ -49,51 +49,29 @@ impl App {
             }
             return format!("{back} · {} · {quit}", chilpa_i18n::t("Space play/pause · ? keys"));
         }
-        if self.outputs.is_some() && self.sheet.is_none() {
-            let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            return format!("↑↓ move · Enter use · Esc close · {quit}");
-        }
-        if self.settings.is_some() && self.sheet.is_none() {
-            let quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
-            return format!("{} · {} {quit}", self.api.t("↑↓ move · Enter change · / search · Esc close"), self.api.t("quit"));
-        }
-        if let Some(page) = self.plugins.as_ref().filter(|_| self.sheet.is_none()) {
-            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            return format!("{} · {quit}", page.keys_hint());
-        }
-        if self.servers_page.is_some() && self.sheet.is_none() {
-            // The page has a line of its own with the keys of each step.
-            return format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-        }
-        if let Some(page) = self.folders.as_ref().filter(|_| self.sheet.is_none()) {
-            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            if page.asking() {
-                return format!("{} · {quit}", self.api.t("y yes · n or Esc no"));
-            }
-            return format!("{} · {quit}", self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"));
-        }
-        if let Some(page) = self.radio_page.as_ref().filter(|_| self.sheet.is_none()) {
-            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            let focus = self.api.shortcut_shown("ui.focusMode");
-            let cover = if focus.is_empty() { String::new() } else { format!(" · {}", chilpa_i18n::t_args("{} cover", &[&keys::typed(&focus)])) };
-            return match &page.mode {
-                super::radio::RadioMode::ConfirmRemove => format!("{} · {quit}", chilpa_i18n::t("y remove · n or Esc keep")),
-                super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => format!("{} · {quit}", chilpa_i18n::t("type · Enter save · Esc cancel")),
-                super::radio::RadioMode::SearchForm { .. } => format!("{} · {quit}", chilpa_i18n::t("Tab field · Enter search · Esc back")),
-                super::radio::RadioMode::SearchResults { .. } => format!("{}{cover} · {quit}", chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back")),
-                super::radio::RadioMode::List => {
-                    let mut keys = chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close");
-                    // With no station as the source, Space does nothing here: the third hint goes.
-                    if self.radio_active_url().is_none() {
-                        keys = keys.split(" · ").enumerate().filter(|(at, _)| *at != 2).map(|(_, key)| key).collect::<Vec<_>>().join(" · ");
-                    }
-                    format!("{keys}{cover} · {quit}")
+        if let Some(page) = self.active_full_page().filter(|_| self.sheet.is_none() && self.queue.is_none()) {
+            let line = self.page_key_line(page);
+            return match page {
+                super::FullPage::Outputs => {
+                    let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    format!("{line} · {quit}")
+                }
+                super::FullPage::Servers => {
+                    // The page has a line of its own with the keys of each step.
+                    format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"))
+                }
+                super::FullPage::Radio => {
+                    let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    let focus = self.api.shortcut_shown("ui.focusMode");
+                    let show_cover = self.radio_page.as_ref().is_some_and(|p| matches!(p.mode, super::radio::RadioMode::List | super::radio::RadioMode::SearchResults { .. }));
+                    let cover = if !show_cover || focus.is_empty() { String::new() } else { format!(" · {}", chilpa_i18n::t_args("{} cover", &[&keys::typed(&focus)])) };
+                    format!("{line}{cover} · {quit}")
+                }
+                _ => {
+                    let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    format!("{line} · {quit}")
                 }
             };
-        }
-        if let Some(page) = self.blocklist.as_ref().filter(|_| self.sheet.is_none()) {
-            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            return if page.asking() { format!("{} · {quit}", self.api.t("y yes · n or Esc no")) } else if page.typing { format!("{} · {quit}", self.api.t("type to search · Enter done · Esc clear")) } else { format!("{} · {quit}", self.api.t("↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close")) };
         }
         if self.sheet.is_some() {
             if self.lyrics_paused() {
@@ -199,7 +177,7 @@ impl App {
             (":radio".into(), chilpa_i18n::t("Open saved radio stations")),
             (":radio ADDRESS".into(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls)")),
             ("a, A".into(), chilpa_i18n::t("Save the playing station (a) or add an address (A)")),
-            ("e, r".into(), chilpa_i18n::t("Rename the selected station")),
+            ("e".into(), chilpa_i18n::t("Rename the selected station")),
             alt("Alt+Up, Alt+Down", chilpa_i18n::t("Reorder saved stations")),
             ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
             ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),

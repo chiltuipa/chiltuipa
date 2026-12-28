@@ -262,7 +262,7 @@ Plugins that run as separate programs need `bubblewrap` and user namespaces, as 
 - **The queue:** a station takes the place of the queue: what was in it is gone when the station starts to play. A station that cannot be opened changes nothing; what played goes on, and `Space`, next and previous stay with it.
 - **Player bar:** shows a radio sign (in words in screen reader mode, never an emoji), the station name, the song it announces, and `Live` with no progress line.
 - **Keys while playing:** `Space` stops and restarts the station; next and previous switch between saved stations. This also works with no window: the background player holds the station, steps through your saved list and joins a broken stream again, and a window that attaches shows it. Pressing your immersive view key (`z` in the vi keymap) on `:radio` covers the page with the immersive view, and the same key or `Esc` returns to the same row. Inside the immersive view for a live station (or opened from `:radio`), `j`/`k` and `↑`/`↓` step to the next and previous saved station (or search result when opened from search results): the station name shows at once, and it connects about half a second after the last key (pressing `Esc` or the immersive key before then cancels the connect). `h`/`l` and `←`/`→` are reserved for pictures and do not close the immersive view or seek a live stream (currently only one picture path is provided by the backend). When a live station has no cover, artist photo or station logo, the immersive view and the queue/lyrics cover box draw a large table radio with characters in every terminal (or as a cached pixel picture in kitty; `NO_COLOR` and `:theme none` fall back to characters); screen reader mode skips the drawing.
-- **Saved stations:** `:radio` alone opens your saved list (`chiltuipa/stations.json` in the config folder, which can be copied; an entry whose address is not valid is left out at the next save): `Enter` plays, `a` saves the playing station, `A` adds an address, `e` or `r` renames, `Alt+↑`/`Alt+↓` reorders, and `d` removes after a confirmation question.
+- **Saved stations:** `:radio` alone opens your saved list (`chiltuipa/stations.json` in the config folder, which can be copied; an entry whose address is not valid is left out at the next save): `Enter` plays, `a` saves the playing station, `A` adds an address, `e` renames, `Alt+↑`/`Alt+↓` reorders, and `d` removes after a confirmation question.
 - **Directory search:** press `s` or `/` on `:radio` (or run `:radio search`) to search Radio Browser (`de1.api.radio-browser.info`) by name, country and kind. Nothing is sent until you press Enter, and the page states who is asked; each result shows its host. Name, country and kind do not depend on capitals (each word of a country is capitalised, `US Virgin Islands` keeps `US`, two-letter countries and `usa`/`u.s.a.`, `uk`/`u.k.`, `uae` are sent as `countrycode` `US`, `GB`, `AE`, and kinds are lower-cased), and what you typed stays as typed on the screen. FLV stations and stations without a playable audio codec are left out, and the page and screen reader say how many were left out.
 - **Errors and reconnect:** failures are shown as one sentence (no network, not a station, unsupported format). A station that breaks off is joined again up to three times; the count starts anew after ten seconds of sound. What you end yourself is not joined again: stop, `:queue clear`, the sleep timer, "Stop after this track". Addresses with embedded user names or passwords are refused, and queries are redacted from logs. A public playlist or stream cannot send the player to a loopback or private address (the shared range `100.64.0.0/10` counts as private), including through redirects during fetch, probe, and playback. A name that answers with both public and private addresses is not opened, and the message says so (a `.local` name is always your own). A station that was public when you started it may not turn private when it is joined again. A `stations.json` over 4 MiB is not read.
 - **Background player:** works with `:detach` and `chiltuipa player`. Stations from Chilpa's radio plugin stay where they are.
@@ -281,7 +281,7 @@ Navidrome, Jellyfin, Plex and Subsonic servers (and DLNA) are Chilpa sources. Th
 
 ## Keys
 
-chiltuipa uses vi keys unless you chose another keymap; the table is [below](#the-keys-all-of-them). In the vi keymap `h`, `j`, `k` and `l` do exactly what Left, Down, Up and Right do on every page (`l` opens the row or plays the song, `h` goes back); while text is typed they are letters, and a letter you gave to an action in Chilpa's keymap editor keeps that action. The volume, mute and immersive view keys of the keymap in use also work on the full pages (`:radio`, `:go settings`, `:outputs`, `:plugins`, `:folders`, `:blacklist`, `:servers`) when no text is being typed and no question is open; an unshifted letter or a navigation key the page itself uses stays the page's (so on `:plugins`, `z` stays ZIP install while a rebound immersive key works), and on `:radio` saved stations are reordered with `Alt+↑` and `Alt+↓` so `J` and `K` change the volume in the vi keymap. Pressing the immersive key or `Esc` inside the immersive view returns to the full page with the same row selected. With a live station, the immersive view shows the station name, the announced song and `Live` without an empty progress bar, empty route arrow or empty cover error, and announces the same details to a screen reader. Forward in the history is `Alt + Right` or `Ctrl + I`. Press `?` for all keys of the keymap in use, with their command names.
+chiltuipa uses vi keys unless you chose another keymap; the tables are [below](#works-everywhere). In the vi keymap `h`, `j`, `k` and `l` do exactly what Left, Down, Up and Right do on every page (`l` opens the row or plays the song, `h` goes back); while text is typed they are letters, and a letter you gave to an action in Chilpa's keymap editor keeps that action. One key contract governs every full page (`:radio`, `:go settings`, `:outputs`, `:plugins`, `:folders`, `:blacklist`, `:servers`) and the immersive view opened over one: every action that works everywhere works there too, with your own bindings. Only three exceptions hold a key back: while text is being typed, while a question is open (quit always works, and `:` and `?` work over a plugins question), and for an unshifted letter or navigation key that the page itself shows in its key line (each page's key line is built from the same table). Opening the queue, lyrics, keys sheet or immersive view from a page returns to that page on the same row. An action that cannot run at the moment says why in one short line instead of doing nothing. On `:radio`, saved stations are reordered with `Alt+↑` and `Alt+↓` so `J` and `K` change the volume in the vi keymap, and `e` renames so `r` cycles repeat in the `vi` and `letters` keymaps. With a live station, the immersive view shows the station name, the announced song and `Live` without an empty progress bar, empty route arrow or empty cover error, and announces the same details to a screen reader. Forward in the history is `Alt + Right` or `Ctrl + I`. Press `?` for all keys of the keymap in use, with their command names.
 
 **Another keymap:**
 
@@ -301,6 +301,31 @@ This is chiltuipa's own setting; desktop Chilpa keeps the one it has.
         ui.keys.own = {"playback.toggle":"p"}
 
    Other ids, from Chilpa's code (only the one above was tested): `playback.next`, `playback.prev`, `playback.mute`, `playback.shuffle`, `playback.repeat`, `playback.favorite`, `nav.search`, `ui.queue`, `ui.showShortcuts`, `nav.quit`. Keys are written like `p`, `Space`, `Shift+S`, `Ctrl+q`, `Ctrl+ArrowRight`, `Escape`.
+
+### Works everywhere
+
+These actions work on every page (and in the immersive view over a page), using your own binding from the keymap in use. The only exceptions are typing text, answering an open question, and an unshifted letter or navigation key shown in that page's key line.
+
+| Action | Default | Vi | Letters | Page clashes (page wins) |
+| --- | --- | --- | --- | --- |
+| Play / pause | `Space` | `Space` | `Space` | `:plugins` Updates (`Space` automatic), `:servers` libraries (`Space` choose), `:radio` List when playing (same stop/start) |
+| Next / previous track | `Ctrl+→` / `Ctrl+←` | `Ctrl+→` / `p` | `n` / `p` | none |
+| Volume up / down | `Ctrl+↑` / `Ctrl+↓` | `Shift+K` / `Shift+J` | `Shift+K` / `Shift+J` | none |
+| Mute / unmute | `m` | `m` | `m` | none |
+| Shuffle | `Ctrl+s` | `s` | `s` | in `vi`/`letters`: `:plugins` Installed, `:blacklist`, `:servers`, `:radio` (`s` shown) |
+| Repeat | `Ctrl+r` | `r` | `r` | in `vi`/`letters`: `:folders`, `:plugins` Repositories (`r` shown) |
+| Like track | `Alt+Shift+B` | `Alt+Shift+B` | `f` | none |
+| Seek forward / back | `Ctrl+Shift+→` / `Ctrl+Shift+←` | `Ctrl+Shift+→` / `Ctrl+Shift+←` | `l` / `h` | none |
+| Mini player | `Shift+M` | `Shift+M` | `Shift+M` | none (says it is not in the console version) |
+| Immersive view | `Shift+I` | `z` | `Shift+I` | in `vi`: `:plugins` Installed/Catalog (`z` ZIP) |
+| Close / back | `Esc` | `Esc` | `Esc` | closes the page step or sheet first |
+| Queue | `q` | `q` | `q` | none (returns to same row) |
+| Lyrics | `Shift+L` | `Shift+L` | `Shift+L` | none (returns to same row) |
+| Keys sheet | `?` | `?` | `?` | none (returns to same row) |
+| Command line | `:` | `:` | `:` | none |
+| New / close tab | `Ctrl+t` / `Ctrl+w` | `Ctrl+t` / `Ctrl+w` | `Ctrl+t` / `Ctrl+w` | none |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `gt` / `gT` | `Ctrl+Tab` / `Ctrl+Shift+Tab` | none |
+| Quit | `Ctrl+q`, `Ctrl+C` twice | `Ctrl+q`, `Ctrl+C` twice | `Ctrl+q`, `Ctrl+C` twice | never overridden |
 
 ### The keys, all of them
 

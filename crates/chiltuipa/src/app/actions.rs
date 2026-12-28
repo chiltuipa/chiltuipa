@@ -43,7 +43,11 @@ impl App {
             }
             "playback.toggle" => {
                 if !self.radio_toggle() {
-                    self.toggle();
+                    if !self.now.playing && !self.now.paused && self.queue_length() == 0 {
+                        self.notice = chilpa_i18n::t("Nothing is playing");
+                    } else {
+                        self.toggle();
+                    }
                 }
             }
             "playback.seek" => {
@@ -67,12 +71,20 @@ impl App {
             "playback.loop" => self.loop_action(argument),
             "playback.next" => {
                 if !self.radio_step(1) {
-                    self.go_next();
+                    if self.queue_length() == 0 {
+                        self.notice = chilpa_i18n::t("Nothing is playing");
+                    } else {
+                        self.go_next();
+                    }
                 }
             }
             "playback.prev" => {
                 if !self.radio_step(-1) {
-                    self.go_back();
+                    if self.queue_length() == 0 {
+                        self.notice = chilpa_i18n::t("Nothing is playing");
+                    } else {
+                        self.go_back();
+                    }
                 }
             }
             "playback.shuffle" => self.set_shuffle(!self.shuffle),
@@ -122,12 +134,18 @@ impl App {
             "nav.settings" => self.open_settings(),
             "nav.newTab" => {
                 self.leave_page();
+                self.queue = None;
                 self.tabs.open(Route::of(Screen::Albums));
                 self.load();
                 self.announce_tab();
             }
             "nav.closeTab" => {
+                if self.tabs.routes().len() <= 1 {
+                    self.notice = chilpa_i18n::t("Cannot close the last tab.");
+                    return;
+                }
                 self.leave_page();
+                self.queue = None;
                 let at = self.tabs.active();
                 self.tabs.close(at);
                 self.load();
@@ -159,9 +177,23 @@ impl App {
                     }
                     _ => {}
                 }
+                if self.immersive {
+                    self.immersive = false;
+                    self.pending_tune = None;
+                }
                 self.read_queue();
             }
-            "ui.lyrics" => self.lyrics = !self.lyrics,
+            "ui.lyrics" => {
+                let lyrics_sheet = self.lyricpage.as_ref().is_some_and(|l| self.sheet.as_ref().is_some_and(|s| l.is_title(&s.title)));
+                if lyrics_sheet {
+                    self.sheet = None;
+                    self.lyricpage = None;
+                } else if self.active_full_page().is_some() || self.immersive || self.queue.is_some() {
+                    self.open_lyrics();
+                } else {
+                    self.lyrics = !self.lyrics;
+                }
+            }
             "ui.focusMode" => {
                 self.immersive = !self.immersive;
                 if !self.immersive {
@@ -170,8 +202,12 @@ impl App {
             }
             "ui.showShortcuts" => self.show_keys(),
             "ui.escape" => {
-                if self.menu.take().is_none() && self.sheet.take().is_none() {
-                    if self.immersive {
+                if self.menu.take().is_none() {
+                    if let Some(sheet) = self.sheet.take() {
+                        if self.lyricpage.as_ref().is_some_and(|l| l.is_title(&sheet.title)) {
+                            self.lyricpage = None;
+                        }
+                    } else if self.immersive {
                         self.immersive = false;
                         self.pending_tune = None;
                     } else {
@@ -191,6 +227,10 @@ impl App {
         let (at, end) = self.place();
         if end > 0.0 {
             self.seek((at + by).clamp(0.0, end));
+        } else if self.now.live || self.radio_active() {
+            self.notice = chilpa_i18n::t("Cannot seek in live radio.");
+        } else {
+            self.notice = chilpa_i18n::t("Nothing is playing");
         }
     }
 

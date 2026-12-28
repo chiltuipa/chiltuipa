@@ -1,29 +1,182 @@
-//! The pages that lie over the tab (settings, outputs, plugins, music servers, folders) as one kind of thing: which one is
-//! open, that there is never a second one under it, and what the keys and the mouse do to it.
+//! The pages that lie over the tab (settings, outputs, plugins, music servers, folders, blacklist, radio)
+//! as one kind of thing: which one is open, that there is never a second one under it, the single key
+//! contract that lets everywhere-actions through on every page, and what the keys and the mouse do.
 //!
-//! Invariants: at most one of these pages is open; it takes every key but the global ones and volume and mute
-//! (`page_passes`), so nothing under it is played, rated, moved or changed by a key; when what lies
-//! under it changes (another tab, another page of the tab, the queue), it is closed; the mouse does only what the page's own keys do
-//! (a click is the arrow keys to that row, a second click is Enter, the wheel is the arrow keys), and
-//! goes through the same key functions; a click never answers or cancels a question, which waits for
-//! its own keys; a second click counts only on the row that is already selected, because the page may
-//! have moved a line between the two.
+//! Invariants: at most one of these pages is open; the one contract (`contract_action`) decides every key
+//! on every page and in the immersive view over a page, asking Chilpa's keymap through `Chilpa` (`Scope::Mini`
+//! for `Scope::Both`, `shortcut_shown` for `EXTRA_EVERYWHERE`, `Scope::Window` only for multi-key contract
+//! sequences like `gt`/`gT`); only three exceptions hold a contract key back: (a) text is being typed,
+//! (b) a question is open (except quit, and `commands.open`/`ui.showShortcuts` on a plugins question),
+//! (c) an unshifted letter or navigation key that the page shows in its key line (`page_own_hints`);
+//! every page's key line is built from that same `page_own_hints` table so the two cannot differ;
+//! when what lies under the page changes (another tab, another page of the tab), it is closed;
+//! sheets (queue, lyrics, keys, immersive) opened from a page leave it intact and return to the same row.
 
 use super::App;
 use chilpa_api::{Pressed, Scope};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use serde_json::Value;
 
-/// What a key may still do in the immersive view when a page lies under it.
-fn over_a_page(action: &str) -> bool {
-    action.starts_with("focus.")
-        || matches!(
-            action,
-            "playback.toggle" | "playback.next" | "playback.prev" | "playback.volumeUp" | "playback.volumeDown" | "playback.mute"
-                | "playback.seekForward" | "playback.seekBack" | "ui.focusMode" | "ui.escape" | "ui.showShortcuts" | "commands.open"
-        )
+/// Every full overlay page that can lie over the tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FullPage {
+    Settings,
+    Outputs,
+    Plugins,
+    Servers,
+    Folders,
+    Blacklist,
+    Radio,
+}
+
+/// All full overlay pages, for exhaustive checks and table tests.
+pub const ALL_PAGES: [FullPage; 7] = [
+    FullPage::Settings,
+    FullPage::Outputs,
+    FullPage::Plugins,
+    FullPage::Servers,
+    FullPage::Folders,
+    FullPage::Blacklist,
+    FullPage::Radio,
+];
+
+/// Contract actions beyond Chilpa's `Scope::Both`.
+/// `Scope::Both` itself is queried directly through `api.key_pressed_in(Scope::Mini, ...)`
+/// so Chilpa's own table is never copied here.
+pub const EXTRA_EVERYWHERE: &[&str] = &[
+    "ui.queue",
+    "ui.lyrics",
+    "ui.showShortcuts",
+    "commands.open",
+    "nav.newTab",
+    "nav.closeTab",
+    "nav.nextTab",
+    "nav.previousTab",
+    "nav.quit",
+];
+
+/// A single key pattern a page claims for itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct KeySpec {
+    code: KeyCode,
+    modifiers: KeyModifiers,
+}
+
+const fn key(code: KeyCode) -> KeySpec {
+    KeySpec { code, modifiers: KeyModifiers::NONE }
+}
+
+const fn alt(code: KeyCode) -> KeySpec {
+    KeySpec { code, modifiers: KeyModifiers::ALT }
+}
+
+const MOVE_FULL: &[KeySpec] = &[
+    key(KeyCode::Up),
+    key(KeyCode::Down),
+    key(KeyCode::PageUp),
+    key(KeyCode::PageDown),
+    key(KeyCode::Home),
+    key(KeyCode::End),
+];
+const MOVE_UD: &[KeySpec] = &[key(KeyCode::Up), key(KeyCode::Down)];
+const ALT_UD: &[KeySpec] = &[alt(KeyCode::Up), alt(KeyCode::Down)];
+const SETTINGS_CHANGE: &[KeySpec] = &[key(KeyCode::Enter), key(KeyCode::Left), key(KeyCode::Right)];
+const ENTER: &[KeySpec] = &[key(KeyCode::Enter)];
+const ENTER_RIGHT: &[KeySpec] = &[key(KeyCode::Enter), key(KeyCode::Right)];
+const LEFT_BS: &[KeySpec] = &[key(KeyCode::Left), key(KeyCode::Backspace)];
+const ESC: &[KeySpec] = &[key(KeyCode::Esc)];
+const ESC_LEFT: &[KeySpec] = &[key(KeyCode::Esc), key(KeyCode::Left)];
+const TAB: &[KeySpec] = &[key(KeyCode::Tab)];
+const LIST_LR: &[KeySpec] = &[key(KeyCode::Left), key(KeyCode::Right), key(KeyCode::Tab), key(KeyCode::BackTab)];
+const SPACE: &[KeySpec] = &[key(KeyCode::Char(' '))];
+const SLASH: &[KeySpec] = &[key(KeyCode::Char('/'))];
+const K_A: &[KeySpec] = &[key(KeyCode::Char('a'))];
+const K_CAP_A: &[KeySpec] = &[key(KeyCode::Char('A'))];
+const K_C: &[KeySpec] = &[key(KeyCode::Char('c'))];
+const K_CAP_C: &[KeySpec] = &[key(KeyCode::Char('C'))];
+const K_D: &[KeySpec] = &[key(KeyCode::Char('d'))];
+const K_D_DEL: &[KeySpec] = &[key(KeyCode::Char('d')), key(KeyCode::Delete)];
+const K_E: &[KeySpec] = &[key(KeyCode::Char('e'))];
+const K_I_ENTER: &[KeySpec] = &[key(KeyCode::Char('i')), key(KeyCode::Enter)];
+const K_R: &[KeySpec] = &[key(KeyCode::Char('r'))];
+const K_CAP_R: &[KeySpec] = &[key(KeyCode::Char('R'))];
+const K_S: &[KeySpec] = &[key(KeyCode::Char('s'))];
+const K_U_DEL: &[KeySpec] = &[key(KeyCode::Char('u')), key(KeyCode::Delete)];
+const K_CAP_U_ENTER: &[KeySpec] = &[key(KeyCode::Char('U')), key(KeyCode::Enter)];
+const K_X: &[KeySpec] = &[key(KeyCode::Char('x'))];
+const K_Z: &[KeySpec] = &[key(KeyCode::Char('z'))];
+const K_1: &[KeySpec] = &[key(KeyCode::Char('1'))];
+const K_2: &[KeySpec] = &[key(KeyCode::Char('2'))];
+const K_3: &[KeySpec] = &[key(KeyCode::Char('3'))];
+const SIGNIN_TOGGLE: &[KeySpec] = &[key(KeyCode::Tab), key(KeyCode::Up), key(KeyCode::Down), key(KeyCode::Char(' ')), key(KeyCode::Enter), key(KeyCode::Esc)];
+const NONE: &[KeySpec] = &[];
+
+fn matches_spec(event: &KeyEvent, spec: &KeySpec) -> bool {
+    if spec.modifiers.is_empty() {
+        if event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+            return false;
+        }
+        match (event.code, spec.code) {
+            (KeyCode::BackTab, KeyCode::BackTab) => true,
+            (KeyCode::Char(a), KeyCode::Char(b)) if b.is_ascii_uppercase() => a == b,
+            (a, b) => a == b && !event.modifiers.contains(KeyModifiers::SHIFT),
+        }
+    } else {
+        event.code == spec.code && event.modifiers == spec.modifiers
+    }
+}
+
+/// Pairs each key slice with its matching `" · "` segment from a translated key line.
+fn zip_hints(line: &str, keys: &[&'static [KeySpec]]) -> Vec<(&'static [KeySpec], String)> {
+    line.split(" · ")
+        .enumerate()
+        .map(|(at, part)| (keys.get(at).copied().unwrap_or(NONE), part.to_string()))
+        .collect()
+}
+
+/// Continuous actions that repeat while a key is held down.
+fn repeats_action(action: &str) -> bool {
+    matches!(
+        action,
+        "playback.volumeUp" | "playback.volumeDown"
+            | "playback.seekForward" | "playback.seekBack"
+            | "focus.seekForward" | "focus.seekBack"
+            | "focus.seekForwardLong" | "focus.seekBackLong"
+    )
+}
+
+/// What the single key contract decided for a key pressed on a full page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ContractDecision {
+    Run(&'static str),
+    QuitChord,
+    Pending,
+    Swallow,
+    Page,
 }
 
 impl App {
+    /// Which full overlay page is open right now, if any.
+    pub fn active_full_page(&self) -> Option<FullPage> {
+        if self.settings.is_some() {
+            Some(FullPage::Settings)
+        } else if self.outputs.is_some() {
+            Some(FullPage::Outputs)
+        } else if self.plugins.is_some() {
+            Some(FullPage::Plugins)
+        } else if self.servers_page.is_some() {
+            Some(FullPage::Servers)
+        } else if self.folders.is_some() {
+            Some(FullPage::Folders)
+        } else if self.blocklist.is_some() {
+            Some(FullPage::Blacklist)
+        } else if self.radio_page.is_some() {
+            Some(FullPage::Radio)
+        } else {
+            None
+        }
+    }
+
     /// Closes every page that lies over the tab, and what else is open over it (the cover view too), before another page opens.
     pub(super) fn close_pages(&mut self) {
         self.leave_page();
@@ -42,7 +195,7 @@ impl App {
     /// Closes the open page, and the sheet above it, because what lies under it is about to change and must be seen.
     pub(super) fn leave_page(&mut self) {
         self.question_seen = false;
-        if self.settings.is_none() && self.outputs.is_none() && self.plugins.is_none() && self.servers_page.is_none() && self.folders.is_none() && self.blocklist.is_none() && self.radio_page.is_none() {
+        if self.active_full_page().is_none() {
             return;
         }
         if self.outputs.is_some() {
@@ -61,118 +214,306 @@ impl App {
         self.sheet = None;
     }
 
-    /// Whether the open page is reading text or waiting for an answer.
-    fn page_reads(&self) -> bool {
-        self.page_asks()
-            || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
-            || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
+    /// Whether the open page is currently reading typed text (exception (a)).
+    fn page_typing(&self) -> bool {
+        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Search)
+            || self.servers_page.as_ref().is_some_and(|p| p.typing())
             || self.plugins.as_ref().is_some_and(|p| p.typing())
             || self.blocklist.as_ref().is_some_and(|p| p.typing)
             || self.radio_page.as_ref().is_some_and(|p| p.typing())
     }
 
-    /// Whether a key leaves the open page alone. These are the global keys: the quit chords, so the program can
-    /// always be left, and the keys of the command line and of the keys sheet, unless the settings or the servers page
-    /// has a text or an answer to read, or another page is typing. A question of the plugins page lets them through.
+    /// The single table pairing each page's own keys with the segments of its key line.
+    /// Both `page_key_line` and `page_owns_key` read this exact table so the two cannot differ.
+    fn page_own_hints(&self, page: FullPage) -> Vec<(&'static [KeySpec], String)> {
+        match page {
+            FullPage::Settings => {
+                let Some(p) = &self.settings else { return Vec::new() };
+                match p.mode() {
+                    chilpa_settings::Mode::Search | chilpa_settings::Mode::Ask => Vec::new(),
+                    chilpa_settings::Mode::List => zip_hints(
+                        &self.api.t("↑↓ move · Enter change · / search · Esc close"),
+                        &[MOVE_FULL, SETTINGS_CHANGE, SLASH, ESC],
+                    ),
+                }
+            }
+            FullPage::Outputs => zip_hints(
+                "↑↓ move · Enter use · Esc close",
+                &[MOVE_FULL, ENTER, ESC],
+            ),
+            FullPage::Plugins => {
+                let Some(p) = &self.plugins else { return Vec::new() };
+                let line = p.keys_hint();
+                if p.asking() || p.typing() {
+                    return zip_hints(&line, &[]);
+                }
+                match line.as_str() {
+                    _ if p.in_settings() => zip_hints(&line, &[MOVE_FULL, TAB, SETTINGS_CHANGE, K_C, ESC]),
+                    _ if p.in_repositories() => zip_hints(&line, &[MOVE_FULL, K_A, K_R, K_U_DEL, ESC]),
+                    _ => match p.tab() {
+                        chilpa_plugins::Tab::Installed => zip_hints(&line, &[MOVE_FULL, TAB, ENTER, K_S, K_U_DEL, K_Z, K_CAP_R, ESC]),
+                        chilpa_plugins::Tab::Catalog => zip_hints(&line, &[MOVE_FULL, TAB, K_I_ENTER, SLASH, K_Z, K_CAP_R, ESC]),
+                        chilpa_plugins::Tab::Updates => zip_hints(&line, &[MOVE_FULL, TAB, K_CAP_U_ENTER, K_C, SPACE, ESC]),
+                    },
+                }
+            }
+            FullPage::Servers => {
+                let Some(p) = &self.servers_page else { return Vec::new() };
+                let line = p.keys();
+                match (p.mode(), p.step.name.as_str()) {
+                    (chilpa_serverlist::Mode::List, _) => zip_hints(&line, &[MOVE_UD, K_A, K_S, K_D, K_X, ESC]),
+                    (chilpa_serverlist::Mode::Kind, _) => zip_hints(&line, &[K_1, K_2, K_3, ESC]),
+                    (chilpa_serverlist::Mode::Remove(..), _) => zip_hints(&line, &[]),
+                    (chilpa_serverlist::Mode::Setup, "libraries") => zip_hints(&line, &[MOVE_UD, SPACE, ENTER, ESC]),
+                    (chilpa_serverlist::Mode::Setup, "servers") => zip_hints(&line, &[MOVE_UD, ENTER, ESC]),
+                    (chilpa_serverlist::Mode::Setup, "password") => zip_hints(&line, &[]),
+                    (chilpa_serverlist::Mode::Setup, "code") => zip_hints(&line, &[NONE, ESC]),
+                    (chilpa_serverlist::Mode::Setup, "signin") if !p.typing() => zip_hints(&line, &[SIGNIN_TOGGLE, SIGNIN_TOGGLE, ESC]),
+                    (chilpa_serverlist::Mode::Setup, _) => zip_hints(&line, &[]),
+                }
+            }
+            FullPage::Folders => {
+                let Some(p) = &self.folders else { return Vec::new() };
+                if p.asking() {
+                    return zip_hints(&self.api.t("y yes · n or Esc no"), &[]);
+                }
+                zip_hints(
+                    &self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"),
+                    &[MOVE_FULL, ENTER_RIGHT, LEFT_BS, K_A, K_R, K_D_DEL, ESC],
+                )
+            }
+            FullPage::Blacklist => {
+                let Some(p) = &self.blocklist else { return Vec::new() };
+                if p.asking() {
+                    return zip_hints(&self.api.t("y yes · n or Esc no"), &[]);
+                }
+                if p.typing {
+                    return zip_hints(&self.api.t("type to search · Enter done · Esc clear"), &[]);
+                }
+                zip_hints(
+                    &self.api.t("↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"),
+                    &[MOVE_FULL, LIST_LR, K_U_DEL, K_CAP_C, K_S, ESC],
+                )
+            }
+            FullPage::Radio => {
+                let Some(p) = &self.radio_page else { return Vec::new() };
+                match &p.mode {
+                    super::radio::RadioMode::ConfirmRemove => zip_hints(&chilpa_i18n::t("y remove · n or Esc keep"), &[]),
+                    super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => zip_hints(&chilpa_i18n::t("type · Enter save · Esc cancel"), &[]),
+                    super::radio::RadioMode::SearchForm { .. } => zip_hints(&chilpa_i18n::t("Tab field · Enter search · Esc back"), &[]),
+                    super::radio::RadioMode::SearchResults { .. } => zip_hints(
+                        &chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back"),
+                        &[MOVE_UD, ENTER, K_A, K_S, ESC_LEFT],
+                    ),
+                    super::radio::RadioMode::List => {
+                        let mut hints = zip_hints(
+                            &chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"),
+                            &[MOVE_UD, ENTER, SPACE, K_A, K_CAP_A, K_E, ALT_UD, K_D_DEL, K_S, ESC_LEFT],
+                        );
+                        // With no station as the source, Space is not the radio's key: both its hint and its claim go.
+                        if self.radio_active_url().is_none() && hints.len() > 2 {
+                            hints.remove(2);
+                        }
+                        hints
+                    }
+                }
+            }
+        }
+    }
+
+    /// The key line shown at the bottom for `page`, built directly from `page_own_hints`.
+    pub(super) fn page_key_line(&self, page: FullPage) -> String {
+        self.page_own_hints(page)
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+
+    /// Whether the open page claims `event` in its key line (exception (c)).
+    fn page_owns_key(&self, event: &KeyEvent) -> bool {
+        let Some(page) = self.active_full_page() else { return false };
+        self.page_own_hints(page)
+            .iter()
+            .any(|(specs, _)| specs.iter().any(|spec| matches_spec(event, spec)))
+    }
+
+    /// Queries Chilpa's `Scope::Both` table via `Scope::Mini` without touching pending vi sequences.
+    fn both_scope_action(&mut self, event: &KeyEvent) -> Option<&'static str> {
+        let key = crate::keys::to_qt(event)?;
+        match self.api.key_pressed_in(Scope::Mini, key.key, key.modifiers, &key.text, false) {
+            Pressed::Run(id) if !id.starts_with("mini.") => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Matches `event` against `EXTRA_EVERYWHERE` using Chilpa's active bindings without touching vi sequences.
+    fn extra_everywhere_action(&mut self, event: &KeyEvent) -> Option<&'static str> {
+        let pressed = crate::keys::shown(event)?;
+        EXTRA_EVERYWHERE
+            .iter()
+            .copied()
+            .find(|id| self.api.shortcut_shown(id) == pressed)
+    }
+
+    /// Whether `event` is the first key of a multi-key binding in `EXTRA_EVERYWHERE` (such as `gt`/`gT` in vi).
+    fn starts_extra_sequence(&mut self, event: &KeyEvent) -> bool {
+        if !event.modifiers.is_empty() {
+            return false;
+        }
+        let KeyCode::Char(c) = event.code else { return false };
+        EXTRA_EVERYWHERE.iter().any(|id| {
+            let shown = crate::keys::typed(&self.api.shortcut_shown(id));
+            shown.chars().count() > 1 && shown.starts_with(c)
+        })
+    }
+
+    /// Whether `action` is in the everywhere contract (Chilpa's `Scope::Both` or `EXTRA_EVERYWHERE`).
+    fn is_contract_id(&mut self, action: &str, event: &KeyEvent) -> bool {
+        EXTRA_EVERYWHERE.contains(&action) || self.both_scope_action(event) == Some(action)
+    }
+
+    /// The single decision function for every key on a full page.
+    fn contract_action(&mut self, event: &KeyEvent, chord: bool) -> ContractDecision {
+        if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL {
+            return ContractDecision::QuitChord;
+        }
+        if event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+            let scope = if self.immersive { Scope::Immersive } else { Scope::Window };
+            if self.pressed(scope, event) == Pressed::Run("nav.quit") {
+                return if event.kind == KeyEventKind::Press { ContractDecision::Run("nav.quit") } else { ContractDecision::Swallow };
+            }
+        }
+        // Exception (a): while text is being typed, letters and editing keys belong to the text field.
+        if self.page_typing() {
+            return ContractDecision::Page;
+        }
+        // Exception (b): while a question is open, hold back contract keys (except quit above, and
+        // commands.open / ui.showShortcuts on the plugins page's question).
+        if self.page_asks() {
+            if self.plugins.as_ref().is_some_and(|p| p.asking()) {
+                let is_sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
+                if is_sign || event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+                    if let Some(id @ ("commands.open" | "ui.showShortcuts")) = self.extra_everywhere_action(event) {
+                        return if event.kind == KeyEventKind::Press { ContractDecision::Run(id) } else { ContractDecision::Swallow };
+                    }
+                }
+            }
+            return ContractDecision::Page;
+        }
+        // Continue a pending multi-key contract sequence (e.g. `gt`/`gT` in vi).
+        if chord {
+            let mut pressed = self.pressed(Scope::Window, event);
+            if pressed == Pressed::Pass && !self.every_key {
+                if let Some(other) = crate::keys::same_byte(event) {
+                    pressed = self.pressed(Scope::Window, &other);
+                }
+            }
+            match pressed {
+                Pressed::Taken => {
+                    self.chord = true;
+                    return ContractDecision::Pending;
+                }
+                Pressed::Run(id) if self.is_contract_id(id, event) => {
+                    return if event.kind == KeyEventKind::Press || (event.kind == KeyEventKind::Repeat && repeats_action(id)) {
+                        ContractDecision::Run(id)
+                    } else {
+                        ContractDecision::Swallow
+                    };
+                }
+                Pressed::Run(_) => return ContractDecision::Swallow,
+                Pressed::Pass => {}
+            }
+        }
+        // Exception (c): a key the page shows in its key line belongs to the page.
+        if self.page_owns_key(event) {
+            return ContractDecision::Page;
+        }
+        // Ask Chilpa's keymap for Scope::Both (via Scope::Mini) and EXTRA_EVERYWHERE.
+        if let Some(id) = self.both_scope_action(event).or_else(|| self.extra_everywhere_action(event)) {
+            return if event.kind == KeyEventKind::Press || (event.kind == KeyEventKind::Repeat && repeats_action(id)) {
+                ContractDecision::Run(id)
+            } else {
+                ContractDecision::Swallow
+            };
+        }
+        // Wait for the next key of a multi-key contract binding (such as `gt`/`gT` in vi).
+        if self.starts_extra_sequence(event) && event.kind == KeyEventKind::Press {
+            if self.pressed(Scope::Window, event) == Pressed::Taken {
+                self.chord = true;
+                return ContractDecision::Pending;
+            }
+        }
+        ContractDecision::Page
+    }
+
+    /// Dispatches a key while a full page lies over the tab, through the single contract.
+    pub(super) fn page_dispatch(&mut self, event: KeyEvent, chord: bool) {
+        match self.contract_action(&event, chord) {
+            ContractDecision::QuitChord => self.ctrl_c_press(),
+            ContractDecision::Run(action) => {
+                self.notice.clear();
+                self.run(action, &Value::Null);
+            }
+            ContractDecision::Pending | ContractDecision::Swallow => {}
+            ContractDecision::Page => self.page_press(event),
+        }
+    }
+
+    /// Whether a key leaves the open page to the contract (asked without mutating pending state).
     pub fn page_passes(&mut self, event: &KeyEvent) -> bool {
         if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL {
             return true;
         }
-        let chord = event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
-        // A letter or a digit is never asked of the keymap here: it could be the first half of a sequence.
-        let sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
-        // A question of the plugins page holds back volume and mute, but not these keys.
-        let reads = self.page_reads() && !self.plugins.as_ref().is_some_and(|p| p.asking() && !p.typing());
-        if !chord && (!sign || reads) {
+        if event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+            let scope = if self.immersive { Scope::Immersive } else { Scope::Window };
+            if self.pressed(scope, event) == Pressed::Run("nav.quit") {
+                return true;
+            }
+        }
+        if self.page_typing() {
             return false;
         }
-        match self.pressed(if self.immersive { Scope::Immersive } else { Scope::Window }, event) {
-            Pressed::Run(action) => action == "nav.quit" || (!reads && matches!(action, "commands.open" | "ui.showShortcuts")),
-            _ => false,
+        if self.page_asks() {
+            if self.plugins.as_ref().is_some_and(|p| p.asking()) {
+                let is_sign = matches!(event.code, KeyCode::F(_)) || matches!(event.code, KeyCode::Char(c) if !c.is_alphanumeric());
+                if is_sign || event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) {
+                    return matches!(self.extra_everywhere_action(event), Some("commands.open" | "ui.showShortcuts"));
+                }
+            }
+            return false;
         }
-    }
-
-    /// Whether `event` matches the listener's binding for volume up, volume down, mute or immersive view,
-    /// without touching any pending key sequence.
-    fn page_shortcut_action(&mut self, event: &KeyEvent) -> Option<&'static str> {
-        let pressed = crate::keys::shown(event)?;
-        ["playback.volumeUp", "playback.volumeDown", "playback.mute", "ui.focusMode"]
-            .into_iter()
-            .find(|id| self.api.shortcut_shown(id) == pressed)
-    }
-
-    /// Whether the open page itself claims `event` (called only when `!self.page_reads()`).
-    fn page_uses_key(&self, event: &KeyEvent) -> bool {
-        let no_chord = !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
-        if self.settings.is_some() {
-            no_chord && matches!(
-                event.code,
-                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
-                    | KeyCode::Left | KeyCode::Right | KeyCode::Enter | KeyCode::Esc | KeyCode::Char('j' | 'k' | 'q' | '/')
-            )
-        } else if self.outputs.is_some() {
-            no_chord && matches!(
-                event.code,
-                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
-                    | KeyCode::Enter | KeyCode::Esc | KeyCode::Char('j' | 'k')
-            )
-        } else if self.plugins.is_some() {
-            no_chord && matches!(
-                event.code,
-                KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right | KeyCode::PageUp | KeyCode::PageDown
-                    | KeyCode::Home | KeyCode::End | KeyCode::Tab | KeyCode::Enter | KeyCode::Delete | KeyCode::Esc
-                    | KeyCode::Backspace | KeyCode::Char('j' | 'k' | 'e' | 'u' | 'i' | 'U' | 'c' | 's' | 'z' | 'R' | '/' | ' ' | '1' | '2' | '3' | 'a' | 'r')
-            )
-        } else if self.folders.is_some() {
-            no_chord && matches!(
-                event.code,
-                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
-                    | KeyCode::Esc | KeyCode::Left | KeyCode::Backspace | KeyCode::Enter | KeyCode::Right | KeyCode::Delete
-                    | KeyCode::Char('j' | 'k' | 'h' | 'l' | 'a' | 'r' | 'd')
-            )
-        } else if self.blocklist.is_some() {
-            no_chord && matches!(
-                event.code,
-                KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
-                    | KeyCode::Esc | KeyCode::Right | KeyCode::Tab | KeyCode::Left | KeyCode::BackTab | KeyCode::Delete
-                    | KeyCode::Char('/' | 'u' | 'x' | 'C' | 's')
-            )
-        } else if let Some(page) = &self.radio_page {
-            radio_uses_key(page, event)
-        } else {
-            no_chord && matches!(
-                event.code,
-                KeyCode::Up | KeyCode::Down | KeyCode::Esc | KeyCode::Char('j' | 'k' | 'a' | 's' | 'd' | 'x' | 'q')
-            )
+        if self.page_owns_key(event) {
+            return false;
         }
+        self.both_scope_action(event).is_some() || self.extra_everywhere_action(event).is_some()
     }
 
-    /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics) or the immersive view
-    /// opened from it lies above it.
+    /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics), the queue,
+    /// or the immersive view opened from it lies above it.
     pub fn page_over(&self) -> bool {
-        !self.immersive && self.sheet.is_none() && self.any_page()
-    }
-
-    fn any_page(&self) -> bool {
-        self.settings.is_some() || self.outputs.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some()
+        !self.immersive && self.sheet.is_none() && self.queue.is_none() && self.active_full_page().is_some()
     }
 
     /// Whether the immersive view covers one of these pages: the page is not seen, and the list under it even less.
     pub(super) fn page_beneath(&self) -> bool {
-        self.immersive && self.sheet.is_none() && self.any_page()
+        self.immersive && self.sheet.is_none() && self.active_full_page().is_some()
     }
 
-    /// A key in the immersive view over a page: only what is meant for the view and for what plays. The page and the
-    /// list under it are not seen, so nothing there is played, rated, moved or changed.
+    /// A key in the immersive view over a page: only what is in the everywhere contract (plus `focus.*`).
+    /// The page and the list under it are not seen, so nothing there is played, rated, moved or changed.
     pub(super) fn beneath_key(&mut self, event: &KeyEvent, chord: bool) {
         let plain = event.modifiers.is_empty();
         if !chord {
             if event.code == KeyCode::Esc && plain {
-                return self.run("ui.escape", &serde_json::Value::Null);
+                return self.run("ui.escape", &Value::Null);
             }
             if self.immersive_radio_key(event) {
                 return;
             }
+        }
+        if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL {
+            return self.ctrl_c_press();
         }
         let mut pressed = self.pressed(Scope::Immersive, event);
         if pressed == Pressed::Pass && !self.every_key {
@@ -182,24 +523,28 @@ impl App {
         }
         self.chord = pressed == Pressed::Taken;
         match pressed {
-            Pressed::Run("ui.focusMode" | "playback.mute" | "playback.toggle") if event.kind != KeyEventKind::Press => {}
-            Pressed::Run(action) if over_a_page(action) => {
-                self.notice.clear();
-                for _ in 0..self.api.key_repeat() {
-                    self.run(action, &serde_json::Value::Null);
+            Pressed::Run(action) if action.starts_with("focus.") || self.is_contract_id(action, event) => {
+                if event.kind == KeyEventKind::Press || (event.kind == KeyEventKind::Repeat && repeats_action(action)) {
+                    self.notice.clear();
+                    for _ in 0..self.api.key_repeat() {
+                        self.run(action, &Value::Null);
+                    }
                 }
             }
             Pressed::Pass if plain && matches!(event.code, KeyCode::Left | KeyCode::Backspace) => {
-                self.run("ui.escape", &serde_json::Value::Null);
+                self.run("ui.escape", &Value::Null);
             }
             _ => {}
         }
     }
 
-    /// Whether the open page waits for an answer to a question.
+    /// Whether the open page waits for an answer to a question (exception (b)).
     pub(super) fn page_asks(&self) -> bool {
-        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Ask) || self.plugins.as_ref().is_some_and(|p| p.asking())
-            || self.servers_page.as_ref().is_some_and(|p| p.asking()) || self.folders.as_ref().is_some_and(|p| p.asking()) || self.blocklist.as_ref().is_some_and(|p| p.asking())
+        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Ask)
+            || self.plugins.as_ref().is_some_and(|p| p.asking())
+            || self.servers_page.as_ref().is_some_and(|p| p.asking())
+            || self.folders.as_ref().is_some_and(|p| p.asking())
+            || self.blocklist.as_ref().is_some_and(|p| p.asking())
             || self.radio_page.as_ref().is_some_and(|p| p.asking())
     }
 
@@ -209,11 +554,10 @@ impl App {
         self.command.is_some()
             || self.picker.is_some()
             || self.asks()
-            || self.blocklist.as_ref().is_some_and(|p| p.typing)
-            || self.radio_page.as_ref().is_some_and(|p| p.typing())
+            || self.page_typing()
             || self.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List)
             || self.servers_page.as_ref().is_some_and(|p| *p.mode() != chilpa_serverlist::Mode::List)
-            || self.plugins.as_ref().is_some_and(|p| p.typing() || p.in_settings())
+            || self.plugins.as_ref().is_some_and(|p| p.in_settings())
     }
 
     /// Whether any yes/no question is open: a setting, a plugin, a server, a folder, or the delete of a playlist.
@@ -248,28 +592,15 @@ impl App {
         if self.page_asks() && !self.may_answer(&event) {
             return;
         }
-        if !self.page_reads() && event.kind != KeyEventKind::Release && !self.page_uses_key(&event) {
-            if let Some(action) = self.page_shortcut_action(&event) {
-                if !matches!(action, "playback.mute" | "ui.focusMode") || event.kind == KeyEventKind::Press {
-                    self.run(action, &serde_json::Value::Null);
-                }
-                return;
-            }
-        }
-        if self.settings.is_some() {
-            self.settings_key(event);
-        } else if self.outputs.is_some() {
-            self.outputs_key(event);
-        } else if self.plugins.is_some() {
-            self.plugins_key(event);
-        } else if self.folders.is_some() {
-            self.folders_key(event);
-        } else if self.blocklist.is_some() {
-            self.blacklist_key(event);
-        } else if self.radio_page.is_some() {
-            self.radio_key(event);
-        } else {
-            self.servers_key(event);
+        match self.active_full_page() {
+            Some(FullPage::Settings) => self.settings_key(event),
+            Some(FullPage::Outputs) => self.outputs_key(event),
+            Some(FullPage::Plugins) => self.plugins_key(event),
+            Some(FullPage::Folders) => self.folders_key(event),
+            Some(FullPage::Blacklist) => self.blacklist_key(event),
+            Some(FullPage::Radio) => self.radio_key(event),
+            Some(FullPage::Servers) => self.servers_key(event),
+            None => {}
         }
     }
 
@@ -372,26 +703,5 @@ impl App {
         for _ in 0..rows.unsigned_abs() {
             self.page_key(if rows > 0 { KeyCode::Down } else { KeyCode::Up });
         }
-    }
-}
-
-fn radio_uses_key(page: &super::radio::RadioPage, event: &KeyEvent) -> bool {
-    let plain = event.modifiers.is_empty();
-    let alt = event.modifiers == KeyModifiers::ALT;
-    let shift = event.modifiers == KeyModifiers::SHIFT;
-    match &page.mode {
-        super::radio::RadioMode::List => match event.code {
-            KeyCode::Esc | KeyCode::Left | KeyCode::Enter | KeyCode::Delete => plain,
-            KeyCode::Down | KeyCode::Up => plain || alt,
-            KeyCode::Char('j' | 'k' | 'a' | 'e' | 'r' | 'd' | '/' | 's' | ' ') => plain,
-            KeyCode::Char('A') => shift || plain,
-            _ => false,
-        },
-        super::radio::RadioMode::SearchResults { .. } => match event.code {
-            KeyCode::Esc | KeyCode::Left | KeyCode::Down | KeyCode::Up | KeyCode::Enter => plain,
-            KeyCode::Char('j' | 'k' | '/' | 's' | 'a') => plain,
-            _ => false,
-        },
-        _ => true,
     }
 }

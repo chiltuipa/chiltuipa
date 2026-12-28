@@ -213,7 +213,11 @@ impl App {
 
     /// The favorite key for what plays, with the answer said.
     pub(super) fn like_playing_said(&mut self) {
-        if self.is_remote() && self.playing_id("").is_none() {
+        if self.now.path.is_empty() && !self.radio_active() && !self.now.live {
+            self.notice = self.api.t("Nothing is playing");
+            return;
+        }
+        if self.radio_active() || self.now.live || (self.is_remote() && self.playing_id("").is_none()) {
             self.notice = self.api.t("Only tracks in the library can be marked");
             return;
         }
