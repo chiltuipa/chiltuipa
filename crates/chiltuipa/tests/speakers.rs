@@ -1507,6 +1507,10 @@ fn attached_window_local_output_switch_waits_for_player_confirmation() {
     let _turn = common::turn();
     let net = TestNetwork::default();
     let (host, mut app, runtime) = start_attached_player("nb", net);
+    let until = Instant::now() + Duration::from_secs(20);
+    while !app.api.outputs_listed() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let other = app
         .api
         .stacks()
