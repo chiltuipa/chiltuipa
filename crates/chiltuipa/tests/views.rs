@@ -277,8 +277,33 @@ fn quit_stops_music_setting_changes_key_line_help_and_ctrl_c_wording() {
     press(&mut app, "?");
     settle(&mut app, 80, 24);
     let lines = &app.sheet.as_ref().expect("help sheet").lines;
-    assert!(lines.iter().any(|(_, text)| text == "End everything"), "help: {lines:?}");
+    assert!(lines.iter().any(|(keys, text)| keys == ":q, :wq, :x, ZZ" && text == "End everything"), "help: {lines:?}");
+    assert!(lines.iter().any(|(keys, text)| keys == ":qa, Ctrl+Q, Ctrl+C twice" && text == "End everything"), "help: {lines:?}");
     assert!(!lines.iter().any(|(_, text)| text.contains("Close this window; music keeps playing")), "help: {lines:?}");
+    app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+    app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+    let end = settle(&mut app, 80, 24);
+    assert!(end.contains("End everything") && end.contains("the same number again clears it"), "{end}");
+}
+
+#[test]
+fn closing_help_rows_fit_at_80_columns() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    settle(&mut app, 80, 24);
+    press(&mut app, "?");
+    settle(&mut app, 80, 24);
+    app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+    app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+    let end = settle(&mut app, 80, 24);
+    for expected in [
+        "Close this window; music keeps playing",
+        "End everything when no other window is open",
+        "End everything: music, player and all windows",
+        "Leave the player waiting (even when paused)",
+    ] {
+        assert!(end.contains(expected), "missing {expected:?} in:\n{end}");
+    }
 }
 
 #[test]

@@ -192,13 +192,15 @@ impl App {
         ]);
         if crate::player::AVAILABLE && !self.config.quit_stops_music {
             lines.extend([
-                (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("Close this window; music keeps playing (ends everything when nothing plays and no other window is open)")),
+                (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("Close this window; music keeps playing")),
+                (":q (when nothing plays)".into(), chilpa_i18n::t("End everything when no other window is open")),
                 (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything: music, player and all windows")),
-                (":detach, :headless".into(), chilpa_i18n::t("Close this window and leave the player waiting (even when paused)")),
+                (":detach, :headless".into(), chilpa_i18n::t("Leave the player waiting (even when paused)")),
             ]);
         } else {
             lines.extend([
-                (":q, :wq, :x, ZZ, :qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything")),
+                (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("End everything")),
+                (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything")),
                 (":detach, :headless".into(), if crate::player::AVAILABLE {
                     chilpa_i18n::t("Close this window and leave the player waiting")
                 } else {

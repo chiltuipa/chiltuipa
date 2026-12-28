@@ -428,23 +428,23 @@ pub fn refused() -> String {
 /// After the window has gone and music plays on.
 pub fn plays_on() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type chiltuipa player --stop.");
+        return chilpa_i18n::t("chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
     }
-    chilpa_i18n::t("chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type chiltuipa player --stop.")
+    chilpa_i18n::t("chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
 /// After the window has gone and the music is paused.
 pub fn paused_waits() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type chiltuipa player --stop.");
+        return chilpa_i18n::t("chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
     }
-    chilpa_i18n::t("chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type chiltuipa player --stop.")
+    chilpa_i18n::t("chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
 /// The same when nothing plays at that moment.
 pub fn stays() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type chiltuipa player --stop.");
+        return chilpa_i18n::t("chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
     }
-    chilpa_i18n::t("chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type chiltuipa player --stop.")
+    chilpa_i18n::t("chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
 /// The question for a player that does not answer, in the window and on the plain terminal.
 pub fn silent() -> String {
