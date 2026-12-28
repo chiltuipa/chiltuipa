@@ -6,7 +6,7 @@
 
 **Chilpa in your terminal, and headless: your library, your music servers and your plugins, with vi keys and real album covers.**
 
-**Headless:** `:q` (while music plays), `:headless` or `:detach` closes the window and the music plays on. `chiltuipa` opens it again, with the song, the queue and the position; `:qa`, `Ctrl+Q` or `Ctrl+C` twice ends everything. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
+**Headless:** `:q` (while music plays), `:headless` or `:detach` closes the window; chiltuipa keeps running in the background with the music. `chiltuipa` opens it again, with the song, the queue and the position; `:qa`, `Ctrl+Q` or `Ctrl+C` twice ends everything. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
 
 chiltuipa is a terminal frontend for [Chilpa](https://github.com/vicrodh/chilpa), the music player. It is an independent project, not part of Chilpa, and it runs on its own: Chilpa does not have to be installed. If you have it, your library and settings are simply there.
 

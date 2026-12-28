@@ -754,7 +754,7 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
         if !gone {
             let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
         }
-    } else if paused {
+    } else if paused && !tuned {
         if app.window_only || app.keep_player {
             let _ = writeln!(stdout(), "{}", chiltuipa::player::start::paused_waits());
         }

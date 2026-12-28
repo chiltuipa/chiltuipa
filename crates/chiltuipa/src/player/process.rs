@@ -290,7 +290,7 @@ pub fn go_on(
     config.library = super::library_version();
     watch_login(&mut config);
     let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media), config);
-    // "The music plays on" is said only once the host runs. If it did not start, the terminal is still the
+    // The line about the background is said only once the host runs. If it did not start, the terminal is still the
     // user's: the facade went with the closure (its Drop wrote the queue), and the words say so.
     let host = release_when_started(host, || front.release(&line)).unwrap_or_else(|why| {
         let cannot = chilpa_i18n::t_args("The music cannot be left playing: {}", &[&why.to_string()]);

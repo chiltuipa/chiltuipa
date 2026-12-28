@@ -356,7 +356,7 @@ fn music_on_and_q_keeps_playing_frees_shell_closes_pty_status_and_reattaches() {
     let mark = s1.seen.len();
     s1.send(b":q\r");
     s1.wait_shell_free();
-    s1.wait_for_since(mark, "The music plays on");
+    s1.wait_for_since(mark, "chiltuipa is still running in the background");
     let shell_text = String::from_utf8_lossy(&s1.seen[mark..]).into_owned();
     assert!(shell_text.contains(":qa") && shell_text.contains("chiltuipa player --stop"), "shell line must name both ways to end it: {shell_text}");
 
@@ -381,7 +381,7 @@ fn music_on_and_q_keeps_playing_frees_shell_closes_pty_status_and_reattaches() {
     let mark2 = s2.seen.len();
     s2.send(b":q\r");
     s2.wait_shell_free();
-    s2.wait_for_since(mark2, "The music plays on");
+    s2.wait_for_since(mark2, "chiltuipa is still running in the background");
     assert!(still_alive(pid) && file_grows(&cap), "player stopped when sole client closed on :q");
 
     // A third start attaches and :qa ends everything.
@@ -488,7 +488,7 @@ fn wq_x_and_zz_close_window_and_keep_music_playing() {
         let mark = s.seen.len();
         s.send(keys);
         s.wait_shell_free();
-        s.wait_for_since(mark, "The music plays on");
+        s.wait_for_since(mark, "chiltuipa is still running in the background");
         assert!(player_runs(&home.paths()) && file_grows(&cap), "music stopped after {keys:?}");
         let (code, _) = home.run_cli(&["player", "--stop"]);
         assert_eq!(code, 0);
@@ -590,7 +590,7 @@ fn q_with_radio_station_keeps_station_playing_and_status_shows_it() {
     let mark = s1.seen.len();
     s1.send(b":q\r");
     s1.wait_shell_free();
-    s1.wait_for_since(mark, "The music plays on");
+    s1.wait_for_since(mark, "chiltuipa is still running in the background");
     let pid = player_pid(&home);
     assert!(still_alive(pid));
 
@@ -674,7 +674,7 @@ fn q_in_player_window_keeps_connecting_radio_station_alive_and_plays() {
     let mark = s1.seen.len();
     s1.send(b":q\r");
     s1.wait_shell_free();
-    s1.wait_for_since(mark, "The music plays on");
+    s1.wait_for_since(mark, "chiltuipa is still running in the background");
     assert!(still_alive(pid) && player_runs(&home.paths()), "player ended while station was connecting");
 
     // Let the server reply and wait until the player plays the station.
@@ -720,7 +720,7 @@ fn q_in_player_window_starts_pending_station_step_and_keeps_playing() {
     let mark = s1.seen.len();
     s1.send(b"j:q\r");
     s1.wait_shell_free();
-    s1.wait_for_since(mark, "The music plays on");
+    s1.wait_for_since(mark, "chiltuipa is still running in the background");
     assert!(still_alive(pid) && player_runs(&home.paths()), "player ended while pending station step waited");
     wait_until("pending station step reached late server", || probe_seen.load(Ordering::Acquire));
 

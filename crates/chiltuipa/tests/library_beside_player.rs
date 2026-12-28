@@ -277,7 +277,7 @@ fn q_in_a_window_of_the_player_ends_the_player_and_detach_does_not() {
     first.wait("left with 0");
     assert!(gone_in_2s(&h), "the player runs after :qa\n{}", first.screen());
     let third = Pane::named(&h, "w3", "", "");
-    third.wait("No music yet");
+    third.wait("Morning Field");
     third.type_line(":qa");
     third.wait("left with 0");
 
