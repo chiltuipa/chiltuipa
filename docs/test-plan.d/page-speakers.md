@@ -1,5 +1,5 @@
 order: 352
 risk: Network speakers do not appear or stay searched after close, controls or volume fail to follow the speaker, refused formats skip tracks, radio leaks through a local relay, or attached windows / offline mode / screen readers misbehave
-test: `crates/chiltuipa/tests/speakers.rs`, `crates/chilpa-chiltuipa-outputs/src/tests.rs`, `crates/chilpa-chiltuipa-tui-player/tests/host.rs` against a pretend UPnP receiver and injectable `Network` on `127.0.0.1`
+test: `crates/chiltuipa/tests/speakers.rs`, `crates/chilpa-chiltuipa-outputs/src/tests.rs`, `crates/chilpa-chiltuipa-tui-player/tests/host.rs` against a pretend DLNA receiver and injectable `Network` on `127.0.0.1`
 where: CI (unit and integration tests; no real LAN devices probed)
 state: exists for: incremental discovery only while open, vanished marked Unavailable, byte transfer verification, pause/next/prev/seek/volume both ways/mute, refused format stops without skipping, refused/locked volume sentence, receiver disconnect during playback, returning to computer output, `:output` unknown and doubled names, radio refusal before trying, server ranged stream playback, attached window over unix socket, no auto-reconnect on fresh start, screen reader layout, offline mode skips discovery. Partial: live plugin sandbox streams depend on container bubblewrap support (non-blocking).
