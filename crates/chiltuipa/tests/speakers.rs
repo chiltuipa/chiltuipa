@@ -1,11 +1,15 @@
 //! Network speakers in `:outputs`, via `:output NAME`, through controls, in attached windows,
 //! with screen readers, and in offline mode. Every test uses a pretend UPnP receiver and injectable
-//! `Network` on `127.0.0.1`, never touching real LAN devices.
+//! `Network` on `127.0.0.1`, never touching real LAN devices. A second window needs the player
+//! process, which is there on Unix; the other tests run on Windows too.
+
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 mod common;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -14,7 +18,9 @@ use std::time::{Duration, Instant};
 
 use chilpa_cast::discovery::Sighting;
 use chilpa_cast::registry::Network;
+#[cfg(unix)]
 use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+#[cfg(unix)]
 use chilpa_chiltuipa_tui_player::{Config, EndReason, Host};
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
@@ -391,7 +397,9 @@ fn wait_until(app: &mut App, what: &str, mut cond: impl FnMut(&mut App) -> bool)
     }
 }
 
+#[cfg(unix)]
 struct TestLock;
+#[cfg(unix)]
 impl HoldsProfileLock for TestLock {}
 
 fn move_to_label(app: &mut App, want: &str) {
@@ -735,6 +743,7 @@ fn radio_refuses_on_speaker_before_trying_and_server_song_plays_to_speaker() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+#[cfg(unix)]
 #[test]
 fn attached_window_controls_speaker_and_new_start_does_not_reconnect() {
     let turn = common::turn();
@@ -1014,6 +1023,7 @@ fn spawn_radio_stream() -> (String, Arc<AtomicBool>) {
     (format!("http://127.0.0.1:{port}/live.wav"), stop)
 }
 
+#[cfg(unix)]
 fn start_attached_player(
     runtime_name: &str,
     net: TestNetwork,
@@ -1061,6 +1071,7 @@ fn remember_speaker(speaker: &PretendReceiver, name: &str) {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn attached_window_output_command_waits_for_discovery_and_older_player_ends_in_sentence() {
     let _turn = common::turn();
@@ -1159,6 +1170,7 @@ fn attached_window_output_command_waits_for_discovery_and_older_player_ends_in_s
     let _ = std::fs::remove_dir_all(&rt_old);
 }
 
+#[cfg(unix)]
 #[test]
 fn late_speaker_description_withdrawn_when_local_output_chosen() {
     let _turn = common::turn();
@@ -1240,6 +1252,7 @@ fn late_speaker_description_withdrawn_when_local_output_chosen() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+#[cfg(unix)]
 #[test]
 fn attached_unreachable_speaker_clears_error_when_playing_locally_and_shows_later_notice() {
     let _turn = common::turn();
@@ -1285,6 +1298,7 @@ fn attached_unreachable_speaker_clears_error_when_playing_locally_and_shows_late
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
+#[cfg(unix)]
 #[test]
 fn output_command_switches_known_output_without_searching() {
     let _turn = common::turn();
@@ -1341,6 +1355,7 @@ fn output_command_switches_known_output_without_searching() {
     let _ = std::fs::remove_dir_all(&runtime);
 }
 
+#[cfg(unix)]
 #[test]
 fn restarted_player_resumes_discovery_when_outputs_open() {
     let _turn = common::turn();
@@ -1390,6 +1405,7 @@ fn restarted_player_resumes_discovery_when_outputs_open() {
     let _ = std::fs::remove_dir_all(&rt2);
 }
 
+#[cfg(unix)]
 #[test]
 fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker() {
     let _turn = common::turn();
@@ -1483,6 +1499,7 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     stop_stream.store(true, Ordering::Release);
 }
 
+#[cfg(unix)]
 #[test]
 fn attached_window_local_output_switch_waits_for_player_confirmation() {
     let _turn = common::turn();
@@ -1513,6 +1530,7 @@ fn attached_window_local_output_switch_waits_for_player_confirmation() {
     let _ = std::fs::remove_dir_all(&runtime);
 }
 
+#[cfg(unix)]
 #[test]
 fn unreachable_speaker_twice_reports_sentence_both_times() {
     let _turn = common::turn();
