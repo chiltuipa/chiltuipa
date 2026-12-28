@@ -368,7 +368,56 @@ fn longest_increasing(seq: &[usize]) -> Vec<bool> {
 }
 
 fn cut_sound(s: &Sound) -> Sound {
-    Sound { muted: s.muted, locked: cut(&s.locked), source: cut(&s.source), output: cut(&s.output), route: cut(&s.route), status: cut(&s.status), summary: cut(&s.summary), processing: cut(&s.processing), trouble: cut(&s.trouble), output_id: cut(&s.output_id), live: s.live, station: cut(&s.station).into(), station_name: cut(&s.station_name).into(), station_said: cut(&s.station_said).into() }
+    Sound {
+        muted: s.muted,
+        locked: cut(&s.locked),
+        source: cut(&s.source),
+        output: cut(&s.output),
+        route: cut(&s.route),
+        status: cut(&s.status),
+        summary: cut(&s.summary),
+        processing: cut(&s.processing),
+        trouble: cut(&s.trouble),
+        output_id: cut(&s.output_id),
+        live: s.live,
+        station: cut(&s.station).into(),
+        station_name: cut(&s.station_name).into(),
+        station_said: cut(&s.station_said).into(),
+        cast: Box::new(cut_cast(&s.cast)),
+    }
+}
+
+fn cut_cast(c: &crate::state::CastState) -> crate::state::CastState {
+    let mut left = crate::message::MAX_CAST_SPEAKERS;
+    let mut groups = Vec::with_capacity(c.groups.len().min(crate::message::MAX_CAST_GROUPS));
+    for g in c.groups.iter().take(crate::message::MAX_CAST_GROUPS) {
+        let take = g.speakers.len().min(left);
+        left -= take;
+        groups.push(crate::state::CastGroup {
+            label: cut(&g.label),
+            caveat: cut(&g.caveat),
+            speakers: g.speakers[..take]
+                .iter()
+                .map(|sp| crate::state::CastSpeaker {
+                    protocol: cut(&sp.protocol),
+                    id: cut(&sp.id),
+                    name: cut(&sp.name),
+                    detail: cut(&sp.detail),
+                })
+                .collect(),
+        });
+    }
+    crate::state::CastState {
+        active: c.active,
+        searching: c.searching,
+        offline: c.offline,
+        name: cut(&c.name),
+        protocol: cut(&c.protocol),
+        state: cut(&c.state),
+        error: cut(&c.error),
+        chosen_id: cut(&c.chosen_id),
+        groups,
+    }
 }
 
 /// A text within the limit, cut at a character.

@@ -43,6 +43,8 @@ pub struct Fake {
     pub sleeps: Vec<u32>,
     pub sets: Vec<(String, String)>,
     pub outputs: Vec<String>,
+    pub cast_watches: Vec<bool>,
+    pub cast_connects: Vec<(String, String)>,
     pub saved_as: Vec<String>,
     /// Panic in this call: "observe", "player", "queue" or "tick".
     pub panic_in: Option<&'static str>,
@@ -85,6 +87,8 @@ impl FakeEngine {
             sleeps: Vec::new(),
             sets: Vec::new(),
             outputs: Vec::new(),
+            cast_watches: Vec::new(),
+            cast_connects: Vec::new(),
             saved_as: Vec::new(),
             panic_in: None,
             save_panics: false,
@@ -195,6 +199,8 @@ impl Engine for FakeEngine {
                 f.sets.push((key, value));
             }
             PlayerCmd::SetOutput(id) => f.outputs.push(id),
+            PlayerCmd::CastWatch(open) => f.cast_watches.push(open),
+            PlayerCmd::CastConnect { protocol, id } => f.cast_connects.push((protocol, id)),
             PlayerCmd::Station { .. } => return Err(EngineError::Unsupported),
         }
         Ok(())
