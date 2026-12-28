@@ -387,7 +387,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             // Keys typed while the terminal was asked something were read by `term`.
             let replayed = chiltuipa::typed::replay(&mut app);
             draw |= replayed;
-            let mut wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || picture_again.waiting() { SOON } else { TICK };
+            let mut wait = if replayed { Duration::ZERO } else if app.busy() || app.pending_tune_waiting() || app.artist_picture_waiting() || picture_again.waiting() { SOON } else { TICK };
             if let Some(left) = app.intro_wait() {
                 wait = wait.min(left);
             }

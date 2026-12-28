@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn every_listed_spelling_is_the_compilation_credit() {
         let all = spellings();
-        assert_eq!(all.len(), 9);
+        assert_eq!(all.len(), 27);
         for s in all {
             assert_eq!(credit_key(s), VARIOUS, "{s:?}");
             assert_eq!(credit_key(&s.to_uppercase()), VARIOUS, "{s:?}");
@@ -174,7 +174,7 @@ mod tests {
 
     proptest! {
         #[test]
-        fn spelling_with_noise_still_matches(i in 0usize..9, pad in "[ .,;]{0,3}", up in any::<bool>()) {
+        fn spelling_with_noise_still_matches(i in 0usize..27, pad in "[ .,;]{0,3}", up in any::<bool>()) {
             let s = spellings()[i];
             let s = if up { s.to_uppercase() } else { s.to_string() };
             prop_assert_eq!(credit_key(&format!("{pad}{s}{pad}")), VARIOUS);
@@ -224,6 +224,7 @@ mod tests {
         for (raw, want) in [
             ("Miles Davis", "miles davis"), ("MILES  DAVIS", "miles davis"), ("The Beatles", "beatles"), ("Beatles", "beatles"),
             ("Herbie Hancock feat. Chick Corea", "herbie hancock"), ("Herbie Hancock ft. X", "herbie hancock"), ("Various Artists", VARIOUS), ("various", VARIOUS),
+            ("Verschiedene Künstler", VARIOUS), ("オムニバス", VARIOUS),
             ("V.A.", VARIOUS), ("", ""), ("  ", ""), ("AC/DC", "ac dc"),
         ] {
             assert_eq!(credit_key(raw), want, "{raw:?}");

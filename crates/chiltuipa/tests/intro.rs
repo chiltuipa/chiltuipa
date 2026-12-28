@@ -399,7 +399,7 @@ fn handles_40_and_200_columns_and_resize_and_key_and_mouse_in_the_middle() {
     wait_previews_and_draw(&mut app, 120, 34);
     app.intro_at(Duration::from_millis(800));
     assert!(app.intro.is_some());
-    let second = app.shelf.placed.iter().find(|p| !p.heading && p.row > before).expect("a second tile").clone();
+    let second = *app.shelf.placed.iter().find(|p| !p.heading && p.row > before).expect("a second tile");
     let col = app.shelf.area.x + second.x + 1;
     let row = app.shelf.area.y + second.y + 1;
     app.mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: col, row, modifiers: KeyModifiers::NONE });
