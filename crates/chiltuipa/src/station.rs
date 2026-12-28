@@ -143,14 +143,25 @@ impl RadioState {
     /// to it; every later call does nothing. `path` is what Chilpa's queue stands on, `live` whether Chilpa knows that
     /// as a station of its own (its radio plugin), which stays Chilpa's. `kept` is whether the listener lets Chilpa keep
     /// the queue: without that no station comes back either.
-    pub fn restore_left(&mut self, path: &str, live: bool, quiet: bool, kept: bool, saved: impl FnOnce() -> Stations) {
+    ///
+    /// Returns an address that must leave Chilpa's queue now: an earlier version left the station's own there, which
+    /// Chilpa takes for a paused file and would play itself, without the lookup and the relay.
+    #[must_use]
+    pub fn restore_left(&mut self, path: &str, live: bool, quiet: bool, kept: bool, saved: impl FnOnce() -> Stations) -> Option<String> {
         if !self.persist || std::mem::replace(&mut self.left_seen, true) || self.active.is_some() || !quiet || live {
-            return;
+            return None;
         }
-        let last = radio::load_last();
-        // A bare address in the queue was left there by an earlier version.
-        let bare = radio::is_station_url(path);
-        let Some(url) = bare.then(|| path.to_string()).or_else(|| last.on.clone().filter(|_| kept)) else { return };
+        let mut last = radio::load_last();
+        let bare = radio::is_station_url(path).then(|| path.to_string());
+        // Chilpa stands on other music: another program put that there after the station, and it is what was on last.
+        if bare.is_none() && !path.is_empty() {
+            return None;
+        }
+        let url = bare.clone().or_else(|| last.on.clone().filter(|_| kept))?;
+        if bare.is_some() {
+            last.on = bare.clone();
+            let _ = radio::save_last(&last);
+        }
         let station = radio::station_for(&url, &saved(), &last);
         let mut reconnect = Reconnect::default();
         reconnect.on_user_stop();
@@ -164,12 +175,12 @@ impl RadioState {
             resolved: false,
             private: false,
             public: false,
-            // A song that stood behind the station in the queue does not end it before it plays.
-            previous_path: if bare { String::new() } else { path.to_string() },
+            previous_path: String::new(),
             wire_url: String::new(),
             connect_started: None,
             hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(radio::HlsCursor::default())),
         });
+        bare
     }
 
     /// Makes `station` the source and starts to resolve it. `previous_path` is what plays now.

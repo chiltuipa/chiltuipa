@@ -306,8 +306,12 @@ impl App {
                     }
                 }
             }
+            // A station that is not in the queue yet has its name only here.
             if title.is_empty() {
                 title = old.to_string();
+                if artist.is_empty() {
+                    artist = chilpa_i18n::t("Live radio");
+                }
             }
         }
         if *r.station_said != *model.sound.station_said {
@@ -325,7 +329,7 @@ impl App {
         });
         let (volume, count) = (model.volume, model.queue.len());
         let out = Playing {
-            path: row.map(|r| r.path.clone()).or_else(|| current.map(|id| format!("player:{id}"))).unwrap_or_default(),
+            path: row.map(|r| r.path.clone()).or_else(|| current.map(|id| format!("player:{id}"))).unwrap_or_else(|| url.to_string()),
             title: clean(&title),
             artist: clean(&artist),
             album: clean(&album),

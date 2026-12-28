@@ -118,7 +118,12 @@ impl LastRadio {
             std::fs::create_dir_all(folder).map_err(|_| RadioError::SaveFailed)?;
         }
         let part = path.with_extension("json.part");
-        let bytes = self.to_json();
+        let mut fits = self.clone();
+        let mut bytes = fits.to_json();
+        // What is larger than the limit would not be read again: the oldest stations go first.
+        while bytes.len() as u64 > MAX_LAST_BYTES && fits.recent.pop().is_some() {
+            bytes = fits.to_json();
+        }
         let write = write_private(&part, bytes.as_bytes()).and_then(|()| std::fs::rename(&part, path));
         if write.is_err() {
             let _ = std::fs::remove_file(&part);
@@ -248,6 +253,17 @@ mod tests {
         last.save_to(&path).unwrap();
         let loaded = LastRadio::load_from(&path);
         assert_eq!(loaded, last);
+
+        // Longest addresses and texts: the newest stay, and the file can be read again.
+        for i in 0..MAX_RECENT {
+            let text = "\u{1D11E}".repeat(MAX_TEXT);
+            let url = format!("https://s{i}.example/{}", "a".repeat(8000));
+            last.remember_station(&Station { name: text.clone(), url, country: text.clone(), genre: text });
+        }
+        last.save_to(&path).unwrap();
+        assert!(std::fs::metadata(&path).unwrap().len() <= MAX_LAST_BYTES);
+        let loaded = LastRadio::load_from(&path);
+        assert!(!loaded.recent.is_empty() && loaded.recent[..] == last.recent[..loaded.recent.len()]);
         std::fs::write(&path, "not json").unwrap();
         assert_eq!(LastRadio::load_from(&path), LastRadio::default());
         let _ = std::fs::remove_dir_all(&folder);

@@ -547,7 +547,10 @@ impl App {
 
     /// Adjusts `Playing` for the player bar when a radio station is active.
     pub(super) fn radio_overlay(&mut self, shown: &mut super::Playing) {
-        self.radio.restore_left(&shown.path, shown.live, !shown.playing || shown.paused, self.api.keep_queue(), || self.stations.clone());
+        if let Some(left) = self.radio.restore_left(&shown.path, shown.live, !shown.playing || shown.paused, self.api.keep_queue(), || self.stations.clone()) {
+            crate::player::engine::take_out(&mut self.api, |path| path == left);
+            (shown.path, shown.playing, shown.paused) = (String::new(), false, false);
+        }
         self.radio.follow(&shown.path);
         if let Some(pending) = &self.pending_tune {
             shown.live = true;

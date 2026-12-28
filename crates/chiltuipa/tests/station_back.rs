@@ -218,6 +218,101 @@ fn station_from_search_remembers_name_in_chiltuipa_data_only() {
 }
 
 #[test]
+fn music_another_program_left_in_the_queue_after_the_station_is_what_was_on_last() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let song = a_song();
+    let url = "https://stream.zeno.fm/hkrivfrongdvv";
+    let kept = || {
+        let mut last = radio::LastRadio::default();
+        last.remember_station(&Station::new("Kpop Rewind", url, "", "").unwrap());
+        last.on = Some(url.into());
+        radio::save_last(&last).unwrap();
+        write_listenlist(&[&song], 2.0);
+    };
+
+    kept();
+    let mut a = restart_app();
+    a.api.set_keep_queue(true);
+    for _ in 0..3 {
+        a.tick();
+    }
+    assert!(!a.radio_active() && !a.now.live && a.now.paused && a.now.path == song, "{:?}", a.now);
+    assert!(a.now.seconds >= 1.9, "at its place: {:?}", a.now);
+    assert_eq!(radio::load_last().on, None);
+    a.run("playback.toggle", &serde_json::Value::Null);
+    wait(&mut a, "the song goes on", |a| a.now.playing && !a.now.paused && a.now.path == song);
+    drop(a.into_api());
+
+    kept();
+    let mut api = chiltuipa::services::new_facade();
+    api.use_output("file:capture", false);
+    let mut engine = chiltuipa::player::FacadeEngine::new(api);
+    for _ in 0..3 {
+        engine.tick();
+        thread::sleep(Duration::from_millis(120));
+        let seen = engine.observe();
+        assert_eq!((seen.mode, seen.sound.live, seen.sound.station.as_ref()), (chilpa_remote::state::Mode::Paused, false, ""));
+    }
+    assert_eq!(radio::load_last().on, None);
+    engine.player(PlayerCmd::Toggle).unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    while engine.observe().mode != chilpa_remote::state::Mode::Playing {
+        assert!(Instant::now() < end, "the song goes on");
+        engine.tick();
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(engine.api().now_playing().path, song);
+}
+
+#[test]
+fn a_station_that_cannot_be_reached_stays_and_can_be_tried_again() {
+    use chilpa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    // Nothing listens there.
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let url = format!("http://127.0.0.1:{port}/hkrivfrongdvv");
+    let mut last = radio::LastRadio::default();
+    last.remember_station(&Station::new("Kpop Rewind", &url, "", "").unwrap());
+    radio::save_last(&last).unwrap();
+
+    write_listenlist(&[&url], 24.0);
+    let mut a = restart_app();
+    a.api.set_keep_queue(true);
+    a.tick();
+    for _ in 0..2 {
+        a.run("playback.toggle", &serde_json::Value::Null);
+        assert!(a.notice.contains("Connecting to Kpop Rewind"), "looked up again: {}", a.notice);
+        wait(&mut a, "the error", |a| !a.now.error.is_empty());
+        assert!(a.radio_active() && !a.now.playing, "{:?}", a.now);
+        assert_eq!((a.now.title.as_str(), a.now.live), ("Kpop Rewind", true));
+        assert_ne!(a.api.now_playing().path, url, "Chilpa never gets the bare address");
+    }
+    drop(a.into_api());
+
+    // Not joined, and still there at the next start; the same in the player.
+    let mut api = chiltuipa::services::new_facade();
+    api.use_output("file:capture", false);
+    let mut engine = chiltuipa::player::FacadeEngine::new(api);
+    for _ in 0..2 {
+        engine.player(PlayerCmd::Toggle).unwrap();
+        let end = Instant::now() + Duration::from_secs(15);
+        loop {
+            engine.tick();
+            let seen = engine.observe();
+            assert_eq!(seen.sound.station_name.as_ref(), "Kpop Rewind");
+            if !seen.sound.station_said.is_empty() && !seen.sound.station_said.contains("Connecting") {
+                assert_eq!(seen.mode, chilpa_remote::state::Mode::Stopped);
+                break;
+            }
+            assert!(Instant::now() < end, "no error: {:?}", seen.sound);
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert_ne!(engine.api().now_playing().path, url);
+    }
+}
+
+#[test]
 fn unknown_address_shows_host_not_path_tail_with_radio_sign() {
     let _turn = turn();
     let bare = "https://stream.zeno.fm/hkrivfrongdvv";
@@ -429,16 +524,24 @@ fn background_player_restores_station_and_rejoins_live_on_toggle() {
     assert_eq!(seen.position_ms, 0);
     assert_eq!(seen.sound.station.as_ref(), url.as_str());
     assert_eq!(seen.sound.station_name.as_ref(), "Kpop Rewind");
-    let np = seen.now_playing.expect("now_playing missing");
-    assert_eq!(np.title, "Kpop Rewind");
-    assert_eq!(np.artist, "Live radio");
-    assert_eq!(np.duration_ms, 0);
+    // The title belongs to an entry of the queue, and the station is in none before it is joined.
+    assert!(seen.queue.is_empty() && seen.now_playing.is_none());
     assert_eq!(hits.load(Ordering::SeqCst), 0, "player must not auto-connect on startup");
 
     // Seek does nothing on restored station.
     engine.player(PlayerCmd::Seek { to_ms: 15_000 }).unwrap();
     engine.player(PlayerCmd::SeekBy { by_ms: 5_000 }).unwrap();
     assert_eq!(engine.observe().position_ms, 0);
+
+    // It stays so however long nobody asks for it, and its bare address is out of Chilpa's queue.
+    for _ in 0..4 {
+        engine.tick();
+        thread::sleep(Duration::from_millis(120));
+        let seen = engine.observe();
+        assert_eq!((seen.mode, seen.position_ms, seen.sound.station_name.as_ref()), (chilpa_remote::state::Mode::Stopped, 0, "Kpop Rewind"));
+        assert_ne!(engine.api().now_playing().path, url);
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
 
     // Toggle joins live again through resolve and a fresh relay.
     engine.player(PlayerCmd::Toggle).unwrap();
@@ -501,7 +604,7 @@ fn attached_window_shows_restored_station_and_space_rejoins_live() {
 
     win.run("playback.toggle", &serde_json::Value::Null);
     wait(&mut win, "attached window rejoined live", |w| {
-        w.notice.contains("Playing radio") || (w.now.playing && w.now.live)
+        w.notice.contains("Playing radio")
     });
     assert!(hits.load(Ordering::SeqCst) >= 1);
 
