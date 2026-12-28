@@ -64,13 +64,13 @@ fn a_mix_from_a_song_lists_it_first_with_title_artist_and_reason() {
     settle(&mut app, 100, 24);
     press(&mut app, "R");
     let page = settle(&mut app, 100, 24);
-    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1 · 8 songs", "The song you started from", "Same genre (Jazz"]);
+    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1 · 25 songs · widened to the rest of the library", "The song you started from", "Same genre (Jazz"]);
     // The genre carried an escape sequence; none of it reaches the screen.
     assert!(!page.contains('\u{1b}'), "an escape is on\n{page}");
-    // The first song is the one the mix started from, and the others are from its style.
+    // The first song is the one the mix started from, the rest of its style come next, and the list fills to 25.
     let list = titles(&mut app);
-    assert!(list.len() > 4 && list[0].starts_with("Jazz"), "{list:?}");
-    assert!(list.iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+    assert_eq!(list.len(), 25, "{list:?}");
+    assert!(list[..8].iter().all(|t| t.starts_with("Jazz")), "{list:?}");
     // The cursor is on the selected row, which reads title, artist, reason.
     let ((x, y), screen) = cursor(&mut app);
     let line: &str = screen.lines().nth(usize::from(y)).unwrap();
@@ -356,20 +356,19 @@ fn similar_artists_that_chilpa_keeps_come_first_without_asking_anybody() {
     let page = start(&mut app, 25);
     shows(&page, &["Similar to Blue Harbor Trio (your music server)", "Similar to Willow Ferry, who is similar to Blue Harbor"]);
     let list = titles(&mut app);
+    assert_eq!(list.len(), 25, "{list:?}");
     assert!(list[1].starts_with("Folk song"), "{list:?}");
-    assert!(!list.iter().any(|t| t.starts_with("Metal")), "{list:?}");
-    // Shorter than 25: it says so, and what could help.
-    shows(&page, &["there is little like it in this library", ":swarm similar on"]);
+    // Widened to fill 25: the line says so, and the notice says what could help.
+    shows(&page, &["widened to the rest of the library"]);
+    assert!(app.notice.contains(":swarm similar on"), "{}", app.notice);
 
     // The switch says what leaves the computer; kept answers that are still good are not asked for again.
     press(&mut app, ":swarm similar on\n");
     assert!(app.notice.contains("the names of the song's artist and of up to five like it go to"), "{}", app.notice);
     start(&mut app, 25);
-    // The same songs (fewer than asked for fit); a draw may put them in another order.
-    let (mut now, mut before) = (titles(&mut app), list.clone());
-    now.sort();
-    before.sort();
-    assert_eq!(now, before);
+    let now = titles(&mut app);
+    assert_eq!(now.len(), 25);
+    assert!(now[1].starts_with("Folk song"), "{now:?}");
     assert!(!app.notice.contains(":swarm similar on"), "{}", app.notice);
     press(&mut app, ":swarm similar off\n");
     assert!(app.notice.contains("not asked for"), "{}", app.notice);
@@ -386,7 +385,8 @@ fn every_start_is_a_new_draw_and_each_list_still_fits() {
         press(&mut app, "R");
         settle(&mut app, 100, 24);
         let list = titles(&mut app);
-        assert!(list.len() > 4 && list.iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+        assert_eq!(list.len(), 25, "{list:?}");
+        assert!(list[..8].iter().all(|t| t.starts_with("Jazz")), "{list:?}");
         lists.insert(list);
         press(&mut app, "\u{1b}");
         settle(&mut app, 100, 24);
