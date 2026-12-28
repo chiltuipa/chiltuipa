@@ -43,11 +43,15 @@ impl App {
             }
             "playback.toggle" => {
                 if !self.radio_toggle() {
-                    self.toggle();
+                    if !self.now.playing && !self.now.paused && self.queue_length() == 0 {
+                        self.notice = chilpa_i18n::t("Nothing is playing");
+                    } else {
+                        self.toggle();
+                    }
                 }
             }
             "playback.seek" => {
-                if self.radio_active() || self.now.live {
+                if self.no_seek_in_radio() {
                     return;
                 }
                 let from = if args["relative"] == true { self.place().0 } else { 0.0 };
@@ -70,12 +74,20 @@ impl App {
             "playback.loop" => self.loop_action(argument),
             "playback.next" => {
                 if !self.radio_step(1) {
-                    self.go_next();
+                    if self.queue_length() == 0 {
+                        self.notice = chilpa_i18n::t("Nothing is playing");
+                    } else {
+                        self.go_next();
+                    }
                 }
             }
             "playback.prev" => {
                 if !self.radio_step(-1) {
-                    self.go_back();
+                    if self.queue_length() == 0 {
+                        self.notice = chilpa_i18n::t("Nothing is playing");
+                    } else {
+                        self.go_back();
+                    }
                 }
             }
             "playback.shuffle" => self.set_shuffle(!self.shuffle),
@@ -125,12 +137,18 @@ impl App {
             "nav.settings" => self.open_settings(),
             "nav.newTab" => {
                 self.leave_page();
+                self.queue = None;
                 self.tabs.open(Route::of(Screen::Albums));
                 self.load();
                 self.announce_tab();
             }
             "nav.closeTab" => {
+                if self.tabs.routes().len() <= 1 {
+                    self.notice = chilpa_i18n::t("Cannot close the last tab.");
+                    return;
+                }
                 self.leave_page();
+                self.queue = None;
                 let at = self.tabs.active();
                 self.tabs.close(at);
                 self.load();
@@ -156,15 +174,30 @@ impl App {
                         let name = save[5..].trim().trim_matches(['"', '\'']).to_string();
                         self.queue_command("saveNamed", &target, &name);
                     }
-                    None if self.queue.is_some() => {
+                    // Under the immersive view the queue is not seen: then the key shows it.
+                    None if self.queue.is_some() && !self.immersive => {
                         self.queue = None;
                         return;
                     }
                     _ => {}
                 }
+                if self.immersive {
+                    self.immersive = false;
+                    self.pending_tune = None;
+                }
                 self.read_queue();
             }
-            "ui.lyrics" => self.lyrics = !self.lyrics,
+            "ui.lyrics" => {
+                let lyrics_sheet = self.lyricpage.as_ref().is_some_and(|l| self.sheet.as_ref().is_some_and(|s| l.is_title(&s.title)));
+                if lyrics_sheet {
+                    self.sheet = None;
+                    self.lyricpage = None;
+                } else if self.active_full_page().is_some() || self.immersive || self.queue.is_some() {
+                    self.open_lyrics();
+                } else {
+                    self.lyrics = !self.lyrics;
+                }
+            }
             "ui.focusMode" => {
                 self.immersive = !self.immersive;
                 if !self.immersive {
@@ -173,8 +206,12 @@ impl App {
             }
             "ui.showShortcuts" => self.show_keys(),
             "ui.escape" => {
-                if self.menu.take().is_none() && self.sheet.take().is_none() {
-                    if self.immersive {
+                if self.menu.take().is_none() {
+                    if let Some(sheet) = self.sheet.take() {
+                        if self.lyricpage.as_ref().is_some_and(|l| l.is_title(&sheet.title)) {
+                            self.lyricpage = None;
+                        }
+                    } else if self.immersive {
                         self.immersive = false;
                         self.pending_tune = None;
                     } else {
@@ -190,13 +227,24 @@ impl App {
         key_rows(&self.api.keys_json()).into_iter().find(|row| row.id == id).map_or_else(|| id.to_string(), |row| row.label)
     }
 
+    /// Whether a live station is the source; the listener is told that there is no seeking in it.
+    fn no_seek_in_radio(&mut self) -> bool {
+        let live = self.radio_active() || self.now.live;
+        if live {
+            self.notice = chilpa_i18n::t("Cannot seek in live radio.");
+        }
+        live
+    }
+
     fn nudge(&mut self, by: f64) {
-        if self.radio_active() || self.now.live {
+        if self.no_seek_in_radio() {
             return;
         }
         let (at, end) = self.place();
         if end > 0.0 {
             self.seek((at + by).clamp(0.0, end));
+        } else {
+            self.notice = chilpa_i18n::t("Nothing is playing");
         }
     }
 

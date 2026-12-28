@@ -843,7 +843,7 @@ impl App {
                     page.notice.clear();
                 }
             }
-            KeyCode::Char('e' | 'r') if plain_key => {
+            KeyCode::Char('e') if plain_key => {
                 if let Some(page) = &mut self.radio_page {
                     if let Some(station) = self.stations.items.get(page.cursor) {
                         let text = station.name.clone();

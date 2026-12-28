@@ -446,6 +446,11 @@ impl Model {
         )
     }
 
+    /// True while the repositories view is open.
+    pub fn in_repositories(&self) -> bool {
+        matches!(self.step, Step::Repositories { .. })
+    }
+
     /// True while the ZIP path prompt is open.
     pub fn zip_prompt(&self) -> bool {
         matches!(self.step, Step::ZipPrompt { .. })

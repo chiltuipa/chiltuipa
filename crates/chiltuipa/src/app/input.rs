@@ -2,8 +2,8 @@
 //! answers to whatever the keymap, then the window's own double presses.
 //!
 //! Invariants: while a command line is open every key goes to it and
-//! nothing else, and then an open page (settings, outputs, plugins, servers, folders) takes
-//! every key but the global ones of `page_passes` and volume and mute (`page_volume_action`); Escape never reaches the facade's table when nothing is
+//! nothing else, and then an open page (settings, outputs, plugins, servers, folders, blacklist, radio)
+//! routes every key through the single contract in `pagemouse.rs`; Escape never reaches the facade's table when nothing is
 //! open (it goes back a page instead); a printable character with Ctrl+Alt held (AltGr) is text while a line
 //! of text is typed; the keys added here are never
 //! written into Chilpa's keymap.
@@ -64,9 +64,9 @@ impl App {
             return self.play_answer(event);
         }
         let event = if chord || self.rating_waits() || self.playlist_asks() { event } else { self.vi_letter_as_arrow(event) };
-        // An open page takes every key: what it has no use for does nothing, and never reaches the list under it.
-        if self.page_over() && !self.page_passes(&event) {
-            return self.page_press(event);
+        // An open page routes every key through the single contract in `pagemouse.rs`.
+        if self.page_over() {
+            return self.page_dispatch(event, chord);
         }
         if self.page_beneath() && !self.playlist_asks() && !self.quits(&event) {
             return self.beneath_key(&event, chord);
@@ -119,14 +119,7 @@ impl App {
                 let _ = self.lyrics_follow();
             }
             Pressed::Pass if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL => {
-                // The key itself is nobody's: a second one within two
-                // seconds leaves, as in any program that takes it.
-                if self.ctrl_c.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
-                    self.quit = true;
-                } else {
-                    self.ctrl_c = Some(Instant::now());
-                    self.notice = format!("Press Ctrl+C again to quit, or {} or :q", self.api.shortcut_shown("nav.quit"));
-                }
+                self.ctrl_c_press();
             }
             Pressed::Pass if self.queue_edit_key(&event) => {}
             Pressed::Pass => self.extra_key(&event, pending_z),
@@ -218,6 +211,17 @@ impl App {
             self.run("ui.escape", &Value::Null);
         } else {
             self.run("nav.back", &Value::Null);
+        }
+    }
+
+    pub(super) fn ctrl_c_press(&mut self) {
+        // The key itself is nobody's: a second one within two
+        // seconds leaves, as in any program that takes it.
+        if self.ctrl_c.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
+            self.quit = true;
+        } else {
+            self.ctrl_c = Some(Instant::now());
+            self.notice = format!("Press Ctrl+C again to quit, or {} or :q", self.api.shortcut_shown("nav.quit"));
         }
     }
 

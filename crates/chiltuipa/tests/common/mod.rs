@@ -277,6 +277,18 @@ pub fn terminal(color: bool, art: bool) -> Terminal {
     Terminal { name: "test".into(), tmux: false, colors: color.then_some(Depth::True), text: None, dark: true, art }
 }
 
+/// For tests that open the plugins page many times. While there is no third-party catalog yet, Chilpa asks for it at
+/// the first opening after each start. Tests have no internet (`.cargo/config.toml` names a closed port), and Windows
+/// tries a closed port for two seconds. A repository the listener added is asked only at a refresh: this makes it one.
+#[allow(dead_code)]
+pub fn no_catalog_is_fetched() {
+    let dir = chilpa_api::Chilpa::plugins_dir().join(".repositories");
+    std::fs::create_dir_all(&dir).unwrap();
+    let url = "https://raw.githubusercontent.com/vicrodh/chilpa-3rd-party-plugins/main/index.json";
+    let list = serde_json::json!({"compatible": [{"id": "0000000000000001", "url": url}]});
+    std::fs::write(dir.join("repositories.json"), list.to_string()).unwrap();
+}
+
 pub fn app(color: bool, art: bool) -> App {
     let mut api = chiltuipa::services::new_facade();
     // The queue of the test before is kept, as it should be.

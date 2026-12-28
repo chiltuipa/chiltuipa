@@ -50,6 +50,8 @@ fn spawn_stream(icy_name: &str) -> (String, Arc<AtomicUsize>, Arc<AtomicBool>) {
                 thread::sleep(Duration::from_millis(10));
                 continue;
             };
+            // On macOS and Windows a connection takes over that the listener does not wait.
+            stream.set_nonblocking(false).unwrap();
             h.fetch_add(1, Ordering::SeqCst);
             let mut buf = [0u8; 2048];
             let _ = stream.read(&mut buf);
@@ -126,9 +128,12 @@ fn assert_radio_bar(app: &mut chiltuipa::app::App, expected_title: &str) {
     assert!(!sr.contains("0:24") && !sr.contains("0:00"), "{sr}");
     app.reader.on = false;
 
-    // Seek does nothing on a restored radio station.
-    app.run("playback.seek", &serde_json::json!({"value": 30.0}));
-    app.run("playback.seekForward", &serde_json::Value::Null);
+    // There is no seeking in a station, and each way to ask for it says so.
+    for (action, args) in [("playback.seek", serde_json::json!({"value": 30.0})), ("playback.seekForward", serde_json::Value::Null)] {
+        app.notice.clear();
+        app.run(action, &args);
+        assert_eq!(app.notice, "Cannot seek in live radio.", "{action}");
+    }
     app.tick();
     assert_eq!(app.now.seconds, 0.0);
 }

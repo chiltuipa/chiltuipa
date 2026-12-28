@@ -478,9 +478,6 @@ impl App {
 
     pub(super) fn show_queue(&mut self, items: Vec<Item>, playing: &str) {
         let first = self.queue.is_none();
-        if first {
-            self.leave_page();
-        }
         let page = self.queue.get_or_insert_with(Page::default);
         if first {
             page.cursor = items.iter().position(|i| matches!(i, Item::Track { key, .. } if key == playing)).unwrap_or(0);
