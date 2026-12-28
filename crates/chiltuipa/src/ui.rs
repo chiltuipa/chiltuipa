@@ -93,14 +93,7 @@ pub(crate) fn is_placeholder(c: char) -> bool {
 /// The graphemes of `text` without what must not reach the terminal, each with the columns it takes there.
 /// A joiner at the end of one joins nothing here, but a terminal could join the next one to it and shift the row.
 pub(crate) fn pieces(text: &str) -> Vec<(String, usize)> {
-    let text: String = text.chars().filter(|c| !c.is_control() && !is_format(*c) && !is_placeholder(*c)).collect();
-    let span = Span::raw(text);
-    let pieces = span
-        .styled_graphemes(Style::default())
-        .map(|g| g.symbol.trim_end_matches('\u{200D}'))
-        .map(|symbol| (symbol.to_string(), symbol.width()))
-        .collect();
-    pieces
+    chilpa_chiltuipa_plugins::pieces(text)
 }
 
 /// Draws the window. The one place every frame passes: no text from outside (a tag, a playlist, a notice) gets a
@@ -146,7 +139,9 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
         frame.render_widget(ratatui::widgets::Block::new().style(base), frame.area());
     }
     app.drawn.clear();
+    app.intro_slots.clear();
     app.pointer.map.clear();
+    app.pointer.plugins_right = None;
     app.shelf.tile = None;
     app.shelf.stale = false;
     let area = frame.area();
@@ -187,6 +182,39 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
         page(frame, app, &look, body);
     }
     playlists::draw(frame, app, &look, body);
+    if let Some(playing) = &app.intro {
+        if !app.intro_slots.is_empty()
+            && app.tabs.current().screen == Screen::Home
+            && app.queue.is_none()
+            && app.sheet.is_none()
+            && app.menu.is_none()
+            && !app.immersive
+            && !app.page_over()
+            && !app.playlist_asks()
+        {
+            let target = frame.buffer_mut().clone();
+            let is_pictures = matches!(app.gallery.kind(), crate::art::Kind::Pictures(_));
+            let shapes = match app.gallery.kind() {
+                crate::art::Kind::Cells { shapes, .. } => *shapes,
+                _ => crate::cells::Shapes::Quadrants,
+            };
+            let covers: Vec<crate::intro::CoverSlot<'_>> = app.intro_slots.iter().map(|slot| crate::intro::CoverSlot {
+                area: slot.area,
+                lines: slot.lines,
+                cells: app.gallery.peek_preview(&slot.path, slot.area.width, slot.area.height),
+            }).collect();
+            let ctx = crate::intro::Context {
+                elapsed: playing.elapsed(),
+                area: body,
+                depth: app.terminal.colors,
+                shapes,
+                dark: app.terminal.dark,
+                is_pictures,
+                covers: &covers,
+            };
+            playing.animation.draw(&ctx, &target, frame.buffer_mut());
+        }
+    }
     player(frame, app, &look, bar);
     if keyline > 0 {
         let text = app.hints();
@@ -214,7 +242,11 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
-        chilpa_chiltuipa_tui_plugins::draw(frame, body, plugins, &looks, fit)
+        let (list, right) = chilpa_chiltuipa_tui_plugins::draw_panes(frame, body, plugins, &looks, fit);
+        if right.width > 0 && right.height > 0 {
+            app.pointer.plugins_right = Some(crate::app::area_of(right));
+        }
+        list
     } else if let Some(servers) = &app.servers_page {
         let looks = chilpa_chiltuipa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         let (list, lines) = chilpa_chiltuipa_tui_serverlist::draw(frame, body, servers, &looks, fit);
@@ -713,10 +745,13 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     lines.push(Line::from(path));
     let state = [transport(app), app.playing_marks()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
     let rest = width.saturating_sub(state.width() + 2);
+    let has_trouble = trouble.is_some();
     let (last, style) = trouble.unwrap_or_else(|| (format!("{device} · {route}"), look.dim));
     if app.question_waits() && !app.reader.on {
         // A question that waits comes first and alone: the rest of the line gives way, so it fits in 40 columns.
         lines.push(Line::styled(fit(&app.notice, width), look.accent.add_modifier(Modifier::BOLD)));
+    } else if !app.reader.on && !app.intro_line.is_empty() && !has_trouble {
+        lines.push(Line::styled(fit(&app.intro_line, width), look.accent));
     } else {
         lines.push(Line::from(vec![Span::raw(state), Span::styled(format!("  {}", fit(&last, rest)), style)]));
     }
