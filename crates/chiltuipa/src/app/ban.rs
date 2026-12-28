@@ -6,7 +6,7 @@
 //! infinite play adds, and the result of a plugin. The listener is told how many songs were left out, never by silence.
 //!
 //! Invariants: nothing here keeps a list or reads a file; the question is asked of the names the rows already carry
-//! (`chilpa-ban`); `start.rs`, the only door for songs, asks `sift` before anything reaches the facade, and the tick
+//! (`chilpa-chiltuipa-ban`); `start.rs`, the only door for songs, asks `sift` before anything reaches the facade, and the tick
 //! takes out what came in some other way (a ban made while songs wait, songs infinite play added) before it can sound.
 //! A song that names nobody plays.
 
@@ -14,7 +14,7 @@ use super::start::Went;
 use super::playback::QueueLook;
 use super::App;
 use chilpa_api::TrackRow;
-use chilpa_ban::Names;
+use chilpa_chiltuipa_ban::Names;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -255,7 +255,7 @@ impl App {
 
     /// Whether the song of a card may go to the player: its artist is the one the service names in the hit itself, else every
     /// part of the line under the title (`artist · album`) is asked.
-    pub(super) fn card_allowed(&mut self, card: &chilpa_remote::FoundCard) -> bool {
+    pub(super) fn card_allowed(&mut self, card: &chilpa_chiltuipa_remote::FoundCard) -> bool {
         if !self.listed_now() {
             return true;
         }

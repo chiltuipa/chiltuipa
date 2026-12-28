@@ -38,7 +38,7 @@ fn under_cursor(app: &mut App) -> (String, String) {
 }
 
 /// A compilation that is really torn here: one folder for each disc, named "... CD1" and on, which the
-/// scanner of local files takes for three records and which the rule of `chilpa_copies` joins. It is the
+/// scanner of local files takes for three records and which the rule of `chilpa_chiltuipa_copies` joins. It is the
 /// first album of the list, so what lies behind it moves up when it is joined.
 fn three_discs(root: &std::path::Path) {
     torn_discs(root);

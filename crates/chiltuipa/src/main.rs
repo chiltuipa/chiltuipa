@@ -39,7 +39,7 @@ struct Options {
     no_mouse: bool,
     keep_playing: bool,
     /// What was given to play: files and folders, or one link.
-    open: Option<chilpa_open::Target>,
+    open: Option<chilpa_chiltuipa_open::Target>,
     upgrade_library: bool,
     /// The words of `--play`, and those of `--swarm`.
     play: Option<String>,
@@ -94,7 +94,7 @@ fn options() -> Result<Options, String> {
             }
             Some("--help" | "-h") => { println!("{}{MISSING}", chiltuipa::cli::help()); std::process::exit(0) }
             Some("--version") => { println!("chiltuipa {} ({})", env!("CHILTUIPA_VERSION"), env!("CHILTUIPA_COMMIT")); std::process::exit(0) }
-            _ => return Err(format!("unknown option {}\n\n{}", chilpa_open::plain(&arg.to_string_lossy().escape_debug().to_string(), 100), chiltuipa::cli::help())),
+            _ => return Err(format!("unknown option {}\n\n{}", chilpa_chiltuipa_open::plain(&arg.to_string_lossy().escape_debug().to_string(), 100), chiltuipa::cli::help())),
         }
     }
     if found.play.is_some() && !words.is_empty() {
@@ -613,23 +613,23 @@ fn upgrade_and_leave(mut api: Chilpa) -> ! {
 
 /// What the words that are no option ask for: one link, or files and folders. Checked here, before
 /// the terminal changes, so a wrong word is said on the plain screen.
-fn given(words: &[String]) -> Result<Option<chilpa_open::Target>, String> {
+fn given(words: &[String]) -> Result<Option<chilpa_chiltuipa_open::Target>, String> {
     if words.is_empty() {
         return Ok(None);
     }
     let home = chiltuipa::platform::home();
     // A link is never echoed back: it may carry a password.
     if let [one] = words {
-        if chilpa_open::looks_like_link(one) {
-            return chilpa_open::parse(one, home.as_deref()).map(Some).map_err(|why| why.to_string());
+        if chilpa_chiltuipa_open::looks_like_link(one) {
+            return chilpa_chiltuipa_open::parse(one, home.as_deref()).map(Some).map_err(|why| why.to_string());
         }
     }
     // Words that look like a link are left out of the message: they may carry a password.
-    let shown = |why: chilpa_open::OpenError| {
-        let seen: Vec<String> = words.iter().map(|w| if chilpa_open::looks_like_link(w) { "(a link)".to_string() } else { w.escape_debug().to_string() }).collect();
-        format!("{why}: {}", chilpa_open::plain(&seen.join(" "), 200))
+    let shown = |why: chilpa_chiltuipa_open::OpenError| {
+        let seen: Vec<String> = words.iter().map(|w| if chilpa_chiltuipa_open::looks_like_link(w) { "(a link)".to_string() } else { w.escape_debug().to_string() }).collect();
+        format!("{why}: {}", chilpa_chiltuipa_open::plain(&seen.join(" "), 200))
     };
-    chilpa_open::check_paths(words).map(|paths| Some(chilpa_open::Target::Paths(paths))).map_err(shown)
+    chilpa_chiltuipa_open::check_paths(words).map(|paths| Some(chilpa_chiltuipa_open::Target::Paths(paths))).map_err(shown)
 }
 
 #[cfg(unix)]
@@ -645,7 +645,7 @@ fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
     let limits = Limits { before_threads: chiltuipa::overlay::enter_window_once, library: Some(own), ..Limits::DEFAULT };
     let outcome = match start(&paths()?, &exe, &[], &ours.0, limits) {
         // A player of another major version: say which, ask, and leave the music alone unless the answer is yes.
-        Outcome::Refused(refusal) if refusal.reason == chilpa_remote::RefuseReason::Protocol => {
+        Outcome::Refused(refusal) if refusal.reason == chilpa_chiltuipa_remote::RefuseReason::Protocol => {
             print!("{}", chiltuipa::player::start::refusal_words(&refusal, &ours));
             let _ = stdout().flush();
             if !chiltuipa::player::start::confirm(&mut stdin().lock()) {
@@ -675,7 +675,7 @@ fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
 #[cfg(unix)]
 /// A player that takes the connection and says nothing: asked on the plain terminal. N goes on waiting for it and asks again after
 /// a minute; Y ends it (it is given the chance to save) and starts a new one.
-fn silent_player(exe: &std::path::Path, ours: &(String, chilpa_remote::Version), limits: chiltuipa::player::start::Limits) -> Result<chiltuipa::player::start::Outcome, String> {
+fn silent_player(exe: &std::path::Path, ours: &(String, chilpa_chiltuipa_remote::Version), limits: chiltuipa::player::start::Limits) -> Result<chiltuipa::player::start::Outcome, String> {
     use chiltuipa::player::start::{confirm, paths, replace, start, Limits, Outcome};
     let mut limits = limits;
     loop {
@@ -699,13 +699,13 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
     // `:q` and every other end the listener asks for ends the player, unless the program was started to keep playing;
     // `:detach`, a closed terminal and a lost connection leave the music on. Nothing plays and nothing is paused
     // (an empty queue, or stopped): the player ends with the window, as a program of its own would.
-    let idle = matches!(app.remote_mode(), Some(chilpa_remote::state::Mode::Stopped));
+    let idle = matches!(app.remote_mode(), Some(chilpa_chiltuipa_remote::state::Mode::Stopped));
     let asked = app.quit && !app.window_only;
     let ending = (app.quit_player || (asked || idle) && !app.keep_player) && app.end_player();
     // The deck is filled and then the ban's sweep goes over the queue (in this order, see `leave_with_music`).
     let left = if ending { None } else { app.leave_with_music() };
     let playing = app.remote_playing();
-    let paused = matches!(app.remote_mode(), Some(chilpa_remote::state::Mode::Paused));
+    let paused = matches!(app.remote_mode(), Some(chilpa_chiltuipa_remote::state::Mode::Paused));
     let _ = write!(stdout(), "{}", app.gallery.kind().farewell());
     let _ = stdout().flush();
     drop(restore);

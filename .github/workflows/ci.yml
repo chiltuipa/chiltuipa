@@ -171,7 +171,7 @@ jobs:
   # A smoke run of each fuzz target, so that a target that no longer builds or that falls over at
   # once is seen in the pull request. The long runs are not here.
   fuzz-smoke:
-    name: fuzz smoke (chilpa-info)
+    name: fuzz smoke (chilpa-chiltuipa-info)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -184,7 +184,7 @@ jobs:
         with:
           tool: cargo-fuzz@0.13.2
       - name: info_parse for 30 seconds
-        working-directory: crates/chilpa-info
+        working-directory: crates/chilpa-chiltuipa-info
         run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu info_parse -- -max_total_time=30
 
   deny:

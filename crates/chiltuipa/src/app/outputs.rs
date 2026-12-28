@@ -10,7 +10,7 @@
 //! `outputs_trouble` and drawn in the bar.
 
 use super::App;
-use chilpa_outputs::{Model, Request};
+use chilpa_chiltuipa_outputs::{Model, Request};
 use crossterm::event::KeyEvent;
 
 impl App {
@@ -20,7 +20,7 @@ impl App {
         self.api.watch_outputs(true);
         self.outputs_watched = true;
         let (chosen, _) = self.api.chosen_output();
-        self.outputs = Some(Model::new(chilpa_outputs::read(&self.api), chosen, self.api.output_route()));
+        self.outputs = Some(Model::new(chilpa_chiltuipa_outputs::read(&self.api), chosen, self.api.output_route()));
     }
 
     /// Closes the page and lets the facade stop watching the devices.
@@ -32,7 +32,7 @@ impl App {
     }
 
     pub(super) fn outputs_key(&mut self, event: KeyEvent) {
-        let Some(input) = chilpa_tui_outputs::input(event) else { return };
+        let Some(input) = chilpa_chiltuipa_tui_outputs::input(event) else { return };
         let Some(mut page) = self.outputs.take() else { return };
         match page.input(input) {
             Request::Nothing => {}
@@ -52,7 +52,7 @@ impl App {
     /// The lists, the choice and the route again, from the facade; what the engine said about the last choice goes under the list.
     pub fn outputs_refresh(&mut self) {
         let (chosen, _) = self.api.chosen_output();
-        let (groups, route, error) = (chilpa_outputs::read(&self.api), self.api.output_route(), self.now.error.clone());
+        let (groups, route, error) = (chilpa_chiltuipa_outputs::read(&self.api), self.api.output_route(), self.now.error.clone());
         let Some(page) = &mut self.outputs else { return };
         page.update(groups, chosen.clone(), route);
         let Some((id, name, stale)) = self.outputs_asked.clone() else { return };

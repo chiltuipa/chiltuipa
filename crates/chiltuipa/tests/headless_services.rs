@@ -5,15 +5,15 @@
 mod common;
 
 use chilpa_api::Chilpa;
-use chilpa_remote::state::Mode;
+use chilpa_chiltuipa_remote::state::Mode;
 use chiltuipa::app::Item;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_remote::*;
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::*;
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -187,7 +187,7 @@ fn until(app: &mut App, what: &str, done: impl Fn(&str) -> bool) -> String {
     }
 }
 
-fn titles(m: &chilpa_remote::state::Model) -> Vec<String> {
+fn titles(m: &chilpa_chiltuipa_remote::state::Model) -> Vec<String> {
     m.queue.iter().map(|q| q.text.as_ref().map(|t| t.title.clone()).unwrap_or_default()).collect()
 }
 

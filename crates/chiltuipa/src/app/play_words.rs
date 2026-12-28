@@ -1,7 +1,7 @@
 //! `chiltuipa --play WORDS` and `:play WORDS`: words to music that plays without end.
 //!
 //! The words are matched against the library (genre first, then artist, album, title, see
-//! `chilpa_playlists::words`), saved as one of Chilpa's own smart playlists (the same words use the same
+//! `chilpa_chiltuipa_playlists::words`), saved as one of Chilpa's own smart playlists (the same words use the same
 //! one) and played from a deck: every song once in a mixed order, then a new order, a refill from the
 //! rules whenever the queue runs short. Chilpa's blacklist counts because its rules run through the
 //! facade. Exactly one song, album or artist is a seed for Song Swarm; several meanings are asked
@@ -14,8 +14,8 @@
 
 use super::App;
 use chilpa_api::{Chilpa, Reader};
-use chilpa_playlists::words::{find_genre, genre_words_rules, has_words, key, name_has_words, name_is, nearest_genres, rest, split, theme_rules, words_rules};
-use chilpa_playlists::{plain, Deck};
+use chilpa_chiltuipa_playlists::words::{find_genre, genre_words_rules, has_words, key, name_has_words, name_is, nearest_genres, rest, split, theme_rules, words_rules};
+use chilpa_chiltuipa_playlists::{plain, Deck};
 use crossterm::event::{KeyCode, KeyEvent};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};

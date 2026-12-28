@@ -28,13 +28,13 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use chilpa_api::{Chilpa, Repeat as FacadeRepeat, TrackEntry};
-use chilpa_remote::observe::{Observed, ObservedItem, ObservedText};
-use chilpa_remote::state::{Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
-use chilpa_remote::RepeatMode;
+use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
+use chilpa_chiltuipa_remote::state::{Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
+use chilpa_chiltuipa_remote::RepeatMode;
 use super::output_watch::{Look, OutputWatch, ASKED};
 use crate::station::{Heard, Order};
-use chilpa_timers::Act;
-use chilpa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
+use chilpa_chiltuipa_timers::Act;
+use chilpa_chiltuipa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
 
 /// The sound texts are read again at most this often while playing (the host asks every 250 ms).
 const SOUND_EVERY: Duration = Duration::from_millis(250);
@@ -175,7 +175,7 @@ pub struct FacadeEngine {
     /// When it said it: a window that attaches later is not told old news.
     station_said_at: Option<Instant>,
     /// The listener's sleep timer: the facade lets its own go when a stream ends, a station is then joined again.
-    sleep: chilpa_timers::Sleep,
+    sleep: chilpa_chiltuipa_timers::Sleep,
     /// The sound as last read, when, and the volume and outputs revisions it was read at: the output,
     /// volume and signal-path calls are not made on every look.
     sound: Sound,
@@ -609,7 +609,7 @@ fn clean_json(v: serde_json::Value) -> serde_json::Value {
 
 /// A hit of a service as the window sent it, in the form Chilpa's facade takes. The type of the hit is not exported
 /// by chilpa-api, so the row is made empty and filled.
-fn found_of(card: chilpa_remote::FoundCard) -> chilpa_api::FoundRow {
+fn found_of(card: chilpa_chiltuipa_remote::FoundCard) -> chilpa_api::FoundRow {
     let mut row = chilpa_api::FoundRow::Remote(Default::default());
     if let chilpa_api::FoundRow::Remote(f) = &mut row {
         f.name = card.source.clone();
@@ -784,7 +784,7 @@ impl Engine for FacadeEngine {
             }
             PlayerCmd::SetOutput(id) => {
                 // An id nobody lists is an error for the window, not a silent "done".
-                if !chilpa_outputs::read(&self.api).iter().any(|group| group.outputs.iter().any(|item| item.id == id)) {
+                if !chilpa_chiltuipa_outputs::read(&self.api).iter().any(|group| group.outputs.iter().any(|item| item.id == id)) {
                     return Err(EngineError::NotFound);
                 }
                 self.api.use_output_as_chosen(&id);
@@ -809,7 +809,7 @@ impl Engine for FacadeEngine {
         result
     }
 
-    fn found(&mut self, act: &str, rows: Vec<chilpa_remote::FoundCard>) -> Result<(), EngineError> {
+    fn found(&mut self, act: &str, rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> {
         let _keep = crate::services::Keeping::new();
         self.refresh();
         // Only a plugin this player has loaded and enabled; nothing of an unknown one is taken into the catalogue or the library.

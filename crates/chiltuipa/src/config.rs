@@ -2,7 +2,7 @@
 //! One `key = value` a line. Nothing here is written into Chilpa's settings.
 
 use crate::ui::theme::Theme;
-use chilpa_home::Start;
+use chilpa_chiltuipa_home::Start;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,7 +63,7 @@ pub const DOUBLE_CLICK: std::ops::RangeInclusive<u64> = 100..=1500;
 
 impl Default for Config {
     fn default() -> Config {
-        Config { keyline: true, mouse: true, double_click: chilpa_mouse::DOUBLE_MS, theme: Theme::default(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, ban_strict: true }
+        Config { keyline: true, mouse: true, double_click: chilpa_chiltuipa_mouse::DOUBLE_MS, theme: Theme::default(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, ban_strict: true }
     }
 }
 

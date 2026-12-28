@@ -153,7 +153,7 @@ impl Reader {
         if wanted == Wanted::Auto {
             let reported = Arc::new(AtomicBool::new(false));
             let (asks, tells) = (Arc::downgrade(&reported), Arc::downgrade(&reported));
-            chilpa_media::when_screen_reader(move || asks.strong_count() > 0, move || if let Some(flag) = tells.upgrade() { flag.store(true, Ordering::Relaxed) });
+            chilpa_chiltuipa_media::when_screen_reader(move || asks.strong_count() > 0, move || if let Some(flag) = tells.upgrade() { flag.store(true, Ordering::Relaxed) });
             reader.reported = Some(reported);
         }
         reader

@@ -15,7 +15,7 @@ use super::playlists::{counted, strs};
 use super::{App, Item, Rows};
 use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::{Playlist, TrackRow};
-use chilpa_playlists::{plain, Confirm, Facts, ListOrder, SongOrder};
+use chilpa_chiltuipa_playlists::{plain, Confirm, Facts, ListOrder, SongOrder};
 use serde_json::Value;
 
 /// Where the order of the list of playlists is kept.
@@ -125,7 +125,7 @@ impl App {
         let mut smart = self.smart_rows();
         let total = total + smart.len();
         if narrowed {
-            smart.retain(|row| matches!(row, Item::Smart { name, .. } if chilpa_rank::name_matches(&find, name)));
+            smart.retain(|row| matches!(row, Item::Smart { name, .. } if chilpa_chiltuipa_rank::name_matches(&find, name)));
         }
         self.playlist_counts = (items.len() + smart.len(), total);
         if !items.is_empty() && !smart.is_empty() {

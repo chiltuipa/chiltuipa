@@ -129,8 +129,8 @@ impl Home {
              ("CHILPA_DEV", "1".into()), ("CHILPA_CAPTURE_REALTIME", "1".into()), ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null".into())]
     }
 
-    fn paths(&self) -> chilpa_remote::unix::SocketPaths {
-        chilpa_remote::unix::SocketPaths::new(Some(&self.0.join("runtime")), chiltuipa::player::process::PROFILE).unwrap()
+    fn paths(&self) -> chilpa_chiltuipa_remote::unix::SocketPaths {
+        chilpa_chiltuipa_remote::unix::SocketPaths::new(Some(&self.0.join("runtime")), chiltuipa::player::process::PROFILE).unwrap()
     }
 
     /// The real binary with this home and the proxy of the test (the environment carries it), and nothing else of ours.
@@ -209,16 +209,16 @@ fn the_settings_page_says_the_two_switches_are_off_and_leaves_the_file_alone() {
     let mut app = app(false, false);
     chilpa_api::settle_preferences(Duration::from_secs(10));
     let before = snapshot(&turn.join("config"));
-    let rows = chiltuipa::services::told(chilpa_settings::read(&mut app.api));
+    let rows = chiltuipa::services::told(chilpa_chiltuipa_settings::read(&mut app.api));
     for key in ["integrations.proxy.enabled", "integrations.lyrics.service"] {
         let row = rows.iter().find(|row| row.key == key).unwrap_or_else(|| panic!("no row {key}"));
-        assert_eq!((row.shown().as_str(), row.kind), ("Off", chilpa_settings::Kind::Fixed), "{key}");
+        assert_eq!((row.shown().as_str(), row.kind), ("Off", chilpa_chiltuipa_settings::Kind::Fixed), "{key}");
         assert!(row.description.contains("Off in this program"), "{key}: {}", row.description);
     }
     // With a lyrics service of the listener's own, the switch is the listener's.
     std::env::set_var("CHILPA_LYRICS_SERVICE", "http://127.0.0.1:9");
-    let rows = chiltuipa::services::told(chilpa_settings::read(&mut app.api));
-    assert_ne!(rows.iter().find(|row| row.key == "integrations.lyrics.service").unwrap().kind, chilpa_settings::Kind::Fixed);
+    let rows = chiltuipa::services::told(chilpa_chiltuipa_settings::read(&mut app.api));
+    assert_ne!(rows.iter().find(|row| row.key == "integrations.lyrics.service").unwrap().kind, chilpa_chiltuipa_settings::Kind::Fixed);
     assert_eq!(rows.iter().find(|row| row.key == "integrations.proxy.enabled").unwrap().shown(), "Off");
     std::env::remove_var("CHILPA_LYRICS_SERVICE");
     chilpa_api::settle_preferences(Duration::from_secs(10));

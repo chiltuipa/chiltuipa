@@ -1,6 +1,6 @@
 //! The home page as shelves of covers.
 //!
-//! The rows are the page's own flat list; `chilpa-home` decides where each tile
+//! The rows are the page's own flat list; `chilpa-chiltuipa-home` decides where each tile
 //! goes (plain arithmetic, tested there) and this draws it: a cover, the title
 //! and the artist under it, a heading over each shelf. A cover that is not
 //! ready, or that does not exist, is a frame of thin lines with the first
@@ -213,7 +213,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
     app.shelf.area = body;
     // The mouse map knows lists of lines; tiles are reached through a virtual one (see `shelf_pointer`).
     let count = items.len().min(usize::from(u16::MAX));
-    app.pointer.map.list = Some(chilpa_mouse::List { area: chilpa_mouse::Area::new(crate::app::VIRTUAL_X, 0, 1, count as u16), first: 0, count });
+    app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: chilpa_chiltuipa_mouse::Area::new(crate::app::VIRTUAL_X, 0, 1, count as u16), first: 0, count });
     for p in &placed {
         let Some(item) = items.get(p.row) else { continue };
         let (x, y) = (body.x + p.x, body.y + p.y);

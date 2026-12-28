@@ -105,7 +105,7 @@ fn an_error_from_the_engine_after_a_choice_replaces_the_asked_notice_and_a_stale
 fn enter_on_an_empty_list_says_there_is_nothing_to_use() {
     let _turn = turn();
     let mut app = app(true, false);
-    app.outputs = Some(chilpa_outputs::Model::new(vec![], String::new(), Default::default()));
+    app.outputs = Some(chilpa_chiltuipa_outputs::Model::new(vec![], String::new(), Default::default()));
     press(&mut app, KeyCode::Enter);
     assert_eq!(app.outputs.as_ref().unwrap().notice, "There is no output to use.");
 }

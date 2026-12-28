@@ -1,7 +1,7 @@
 //! Finding a playlist by its name: on the search page (group "Playlists") and on the list of playlists, which
 //! a few words narrow while they are typed (`F`, or `:playlists WORDS`).
 //!
-//! The words and the match are `chilpa_rank::name_matches` (all words, each at the start of a word of the
+//! The words and the match are `chilpa_chiltuipa_rank::name_matches` (all words, each at the start of a word of the
 //! name, hyphens, spaces and case ignored); this file reads the playlists and keeps the state of the page.
 //!
 //! Invariants: narrowing never changes the order chosen with `O`, nothing is written to a playlist, a name from
@@ -11,14 +11,14 @@
 use super::{App, Item};
 use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::Playlist;
-use chilpa_playlists::MAX_NAME;
-use chilpa_rank::name_matches;
+use chilpa_chiltuipa_playlists::MAX_NAME;
+use chilpa_chiltuipa_rank::name_matches;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 /// The playlists whose shown names hold the words (a server's or plugin's name is made plain first), in the
 /// order given. No words keep all of them.
 pub(super) fn narrow(lists: Vec<Playlist>, text: &str) -> Vec<Playlist> {
-    let query = chilpa_rank::NameQuery::new(text);
+    let query = chilpa_chiltuipa_rank::NameQuery::new(text);
     if query.is_empty() {
         return lists;
     }
@@ -96,7 +96,7 @@ impl App {
                 self.playlist_find.pop();
             }
             KeyCode::Char(c) if !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => {
-                if self.playlist_find.chars().count() < MAX_NAME && !c.is_control() && !chilpa_playlists::is_invisible(c) {
+                if self.playlist_find.chars().count() < MAX_NAME && !c.is_control() && !chilpa_chiltuipa_playlists::is_invisible(c) {
                     self.playlist_find.push(c);
                 }
             }

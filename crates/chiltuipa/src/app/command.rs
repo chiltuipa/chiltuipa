@@ -41,7 +41,7 @@ impl App {
         }
         // The words that narrow a search (`artist:`, `song:`), for Tab, while the first word is being typed.
         if let Some(first) = typed.strip_prefix("search ").map(str::trim_start).filter(|w| !w.is_empty() && !w.contains([' ', ':'])) {
-            let mut words: Vec<String> = chilpa_rank::WORDS.iter().filter(|w| w.starts_with(&first.to_lowercase())).map(|w| format!("search {w}:")).collect();
+            let mut words: Vec<String> = chilpa_chiltuipa_rank::WORDS.iter().filter(|w| w.starts_with(&first.to_lowercase())).map(|w| format!("search {w}:")).collect();
             words.append(&mut choices);
             choices = words;
         }
@@ -342,13 +342,13 @@ impl App {
             },
             "mouse" => Some(self.mouse_command(rest)),
             "enter" => Some(self.enter_command(rest)),
-            "start" => match chilpa_home::Start::parse(rest) {
+            "start" => match chilpa_chiltuipa_home::Start::parse(rest) {
                 Some(start) => {
                     self.config.start = start;
                     self.notice = match (self.config.save(), start) {
                         (Err(_), _) => self.api.t("The choice of the first page could not be saved"),
-                        (Ok(()), chilpa_home::Start::Home) => self.api.t("The program opens on the home page next time"),
-                        (Ok(()), chilpa_home::Start::Albums) => self.api.t("The program opens on the albums page next time"),
+                        (Ok(()), chilpa_chiltuipa_home::Start::Home) => self.api.t("The program opens on the home page next time"),
+                        (Ok(()), chilpa_chiltuipa_home::Start::Albums) => self.api.t("The program opens on the albums page next time"),
                     };
                     Some(Ok(()))
                 }

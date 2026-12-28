@@ -9,7 +9,7 @@
 //! is shown never changes by itself.
 
 use super::App;
-use chilpa_mix::Alike;
+use chilpa_chiltuipa_mix::Alike;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 

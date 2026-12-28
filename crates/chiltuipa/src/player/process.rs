@@ -1,7 +1,7 @@
 //! `chiltuipa player`: the music without a window ([#38](https://github.com/chiltuipa/chiltuipa/issues/38)).
 //!
 //! One process per profile: it holds the profile lock, plays on Chilpa's facade and serves windows on
-//! a socket through the host of `chilpa-tui-player`. Nothing starts it by itself yet.
+//! a socket through the host of `chilpa-chiltuipa-tui-player`. Nothing starts it by itself yet.
 //!
 //! Exit codes: 0 after a stop or the quiet period, 1 for any fault (the text is on stdout until the
 //! start has succeeded), 2 for a wrong option, 3 when somebody else holds the profile.
@@ -11,9 +11,9 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chilpa_api::Chilpa;
-use chilpa_remote::observe::{Observed, ObservedText};
-use chilpa_remote::unix::{Listener, Policy, SocketPaths};
-use chilpa_tui_player::{Config, EndReason, Engine, EngineError, Host, HostError, PlayerCmd, QueueCmd};
+use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
+use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_tui_player::{Config, EndReason, Engine, EngineError, Host, HostError, PlayerCmd, QueueCmd};
 use serde_json::Value;
 
 use super::FacadeEngine;
@@ -112,12 +112,12 @@ fn login_look() -> Duration {
 }
 
 /// The player ends with its user's login (nothing there to hear it) unless the user lingers; with no logind, no system
-/// bus or any error nothing happens (see `chilpa_media::when_login_ends`).
+/// bus or any error nothing happens (see `chilpa_chiltuipa_media::when_login_ends`).
 fn watch_login(config: &mut Config) {
-    let Some(uid) = chilpa_media::my_uid() else { return };
+    let Some(uid) = chilpa_chiltuipa_media::my_uid() else { return };
     let flag = std::sync::Arc::new(AtomicBool::new(false));
     config.login_ended = Some(flag.clone());
-    chilpa_media::when_login_ends(uid, login_look(), || true, move || flag.store(true, Ordering::Relaxed));
+    chilpa_chiltuipa_media::when_login_ends(uid, login_look(), || true, move || flag.store(true, Ordering::Relaxed));
 }
 
 /// Runs the player; never returns.
@@ -363,7 +363,7 @@ pub fn media_command(name: &str, args: &Value) -> Option<PlayerCmd> {
 /// Waits until the host has ended (its engine, the facade, is dropped on its loop thread before that
 /// returns, and that writes the queue), and only then frees the profile lock. A new player cannot
 /// take the profile in between.
-pub fn wait_then_release(host: Host, lock: overlay::ProfileLock) -> chilpa_tui_player::HostEnd {
+pub fn wait_then_release(host: Host, lock: overlay::ProfileLock) -> chilpa_chiltuipa_tui_player::HostEnd {
     let end = host.wait();
     settle_settings();
     drop(lock);
@@ -427,7 +427,7 @@ impl Engine for ProcessEngine {
         self.inner.asked_now();
         self.inner.queue(cmd)
     }
-    fn found(&mut self, act: &str, rows: Vec<chilpa_remote::FoundCard>) -> Result<(), EngineError> {
+    fn found(&mut self, act: &str, rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> {
         self.unsaved = Some(Instant::now());
         self.inner.asked_now();
         self.inner.found(act, rows)

@@ -1,6 +1,6 @@
 //! Song Swarm: a list of songs that fit one song.
 //!
-//! The score, the rules and the reasons are in `chilpa-mix`; this file reads
+//! The score, the rules and the reasons are in `chilpa-chiltuipa-mix`; this file reads
 //! the library into it (once, at the first list, not at the start of the
 //! program), asks `mix_alike` who sounds alike, keeps what was seen for "again", and turns the answer into a
 //! page and a playlist.
@@ -19,7 +19,7 @@ use super::mix_recent::{fresh_seed, now, Recents};
 use super::{route, App, Item, Rows};
 use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::{Filter, TrackOrder};
-use chilpa_mix::{Context, Library, Options, Playlist, Why};
+use chilpa_chiltuipa_mix::{Context, Library, Options, Playlist, Why};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
@@ -35,7 +35,7 @@ const KEY: &str = "mix:";
 pub(super) const NAME: &str = "Song Swarm";
 /// So many lists that were made are kept for a page that is visited again.
 const MADE: usize = 20;
-/// More genres than this are not asked for one by one, and no more of a name is kept than `chilpa-mix` reads.
+/// More genres than this are not asked for one by one, and no more of a name is kept than `chilpa-chiltuipa-mix` reads.
 const MOST_GENRES: usize = 2_000;
 const GENRE_CHARS: usize = 256;
 const DEFAULT_LEN: usize = 25;
@@ -54,7 +54,7 @@ enum Phase {
     Idle,
     Reading(Receiver<Result<Bulk, String>>),
     /// The rows of the songs, a chunk a tick.
-    Rows { bulk: Box<Bulk>, tracks: Vec<chilpa_mix::Track>, at: usize },
+    Rows { bulk: Box<Bulk>, tracks: Vec<chilpa_chiltuipa_mix::Track>, at: usize },
     /// The index of the songs is built on a thread of its own.
     Building(Receiver<Library>),
     Ready(Box<Library>),
@@ -66,7 +66,7 @@ pub(super) struct MixState {
     /// The pages that wait for the library: their visit and route.
     waiting: Vec<(u64, Route)>,
     /// The lists made, by seed, length and the number of the draw: a page that is opened again shows the same list.
-    made: HashMap<(i64, usize, u64), chilpa_mix::Mix>,
+    made: HashMap<(i64, usize, u64), chilpa_chiltuipa_mix::Mix>,
     /// What the last swarms had (kept in a file for some days), for the draw to step back from.
     recents: Recents,
     /// Draws that came from "again": the page does not announce them again.
@@ -478,7 +478,7 @@ impl App {
     /// has no cheap way to give stays empty: when a song was last played, the
     /// songs played in the same sessions, the label, the album artist, and the
     /// year a song came out: Chilpa keeps only that of the release, and a reissue is not the song's time.
-    fn mix_read(&mut self, bulk: &Bulk, tracks: &mut Vec<chilpa_mix::Track>, range: std::ops::Range<usize>) {
+    fn mix_read(&mut self, bulk: &Bulk, tracks: &mut Vec<chilpa_chiltuipa_mix::Track>, range: std::ops::Range<usize>) {
         let rows = self.api.track_rows(&bulk.ids[range]);
         self.marks_now();
         for row in rows.into_iter().flatten() {
@@ -487,9 +487,9 @@ impl App {
                 Some(marks) => (marks.favorite("track", &row.id.to_string()), marks.stars("track", row.id).clamp(0, 5) as u8),
                 None => (false, 0),
             };
-            tracks.push(chilpa_mix::Track {
+            tracks.push(chilpa_chiltuipa_mix::Track {
                 id: row.id,
-                kind: chilpa_mix::kind_of(&row.title, &genres, row.duration_ms),
+                kind: chilpa_chiltuipa_mix::kind_of(&row.title, &genres, row.duration_ms),
                 composers: row.composer.split(", ").filter(|c| !c.is_empty()).map(str::to_string).collect(),
                 plays: row.plays.min(u32::MAX as usize) as u32,
                 title: row.title,
@@ -517,7 +517,7 @@ impl App {
     /// What the list needs besides the library: who sounds alike and the playlists. `None` while Chilpa is asked, and when
     /// the library is not in.
     fn mix_context(&mut self, seed: i64) -> Option<Context> {
-        let artist = self.api.track_rows(&[seed]).into_iter().flatten().next().map(|row| chilpa_mix::main_artist(&row.artist)).unwrap_or_default();
+        let artist = self.api.track_rows(&[seed]).into_iter().flatten().next().map(|row| chilpa_chiltuipa_mix::main_artist(&row.artist)).unwrap_or_default();
         // The library is taken out while Chilpa is asked, and put back at once.
         let Phase::Ready(library) = std::mem::replace(&mut self.mix.phase, Phase::Idle) else { return None };
         let alike = self.mix_alike(&artist, &|name| library.has_artist(name));
@@ -567,7 +567,7 @@ impl App {
 
     /// One list of songs from this song, drawn with `variation` as the seed of the dice and with what the last swarms
     /// had stepping back; the same page again shows the same list. `None` when the song is not in the library.
-    fn mix_make(&mut self, seed: i64, len: usize, variation: u64, context: &Context) -> Option<chilpa_mix::Mix> {
+    fn mix_make(&mut self, seed: i64, len: usize, variation: u64, context: &Context) -> Option<chilpa_chiltuipa_mix::Mix> {
         let key = (seed, len, variation);
         if let Some(made) = self.mix.made.get(&key) {
             return Some(made.clone());

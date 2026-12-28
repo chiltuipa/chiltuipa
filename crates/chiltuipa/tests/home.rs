@@ -112,14 +112,14 @@ fn the_choice_of_chilpa_decides_the_sections_and_their_size() {
     let mut app = home(false);
     // Desktop Chilpa keeps its choice here; the page only reads it.
     let kept = r#"[{"id":"library.recentlyAdded","enabled":true,"size":1,"mode":""}]"#;
-    app.api.remember_preference(chilpa_home::PREFERENCE, kept);
+    app.api.remember_preference(chilpa_chiltuipa_home::PREFERENCE, kept);
     drop(app);
     let mut app = app_again();
     assert_eq!(lines(&mut app), EXPECT_ONE, "one heading and one row of size 1");
-    assert_eq!(app.api.preference(chilpa_home::PREFERENCE).as_deref(), Some(kept), "the choice was not written to");
+    assert_eq!(app.api.preference(chilpa_chiltuipa_home::PREFERENCE).as_deref(), Some(kept), "the choice was not written to");
     // Everything off: the page says so, in words.
     let off = r#"[{"id":"library.recentlyAdded","enabled":false,"size":0,"mode":""},{"id":"library.recentlyPlayed","enabled":false,"size":0,"mode":""},{"id":"library.mostPlayed","enabled":false,"size":0,"mode":""},{"id":"library.weekly","enabled":false,"size":0,"mode":""},{"id":"library.recentPlaylists","enabled":false,"size":0,"mode":""}]"#;
-    app.api.remember_preference(chilpa_home::PREFERENCE, off);
+    app.api.remember_preference(chilpa_chiltuipa_home::PREFERENCE, off);
     drop(app);
     let mut app = app_again();
     let screen = settle(&mut app, 80, 24);
@@ -133,7 +133,7 @@ fn a_library_with_music_and_no_home_rows_does_not_ask_to_choose_a_way() {
     let mut app = home(false);
     // Nothing has been played, so these two sections have no rows; Recently added would fill the page.
     let kept = r#"[{"id":"library.recentlyPlayed","enabled":true,"size":10,"mode":""},{"id":"library.mostPlayed","enabled":true,"size":10,"mode":""},{"id":"library.recentlyAdded","enabled":false,"size":0,"mode":""},{"id":"library.weekly","enabled":false,"size":0,"mode":""},{"id":"library.recentPlaylists","enabled":false,"size":0,"mode":""}]"#;
-    app.api.remember_preference(chilpa_home::PREFERENCE, kept);
+    app.api.remember_preference(chilpa_chiltuipa_home::PREFERENCE, kept);
     drop(app);
     let mut app = app_again();
     let screen = settle(&mut app, 80, 24);

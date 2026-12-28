@@ -1,6 +1,6 @@
 # A playlist from one song
 
-`chilpa-mix` makes a list of songs that fit one song you pick (the seed), from your own library and your own listening, on your own computer. Nothing is sent anywhere unless you switch it on (`:swarm similar on`, see "Similar artists" below). Songs that live on a server take part with their tags and history like all others. This page is the written rule and what was measured. The page that shows it is called Song Swarm (`R` or `:swarm`, see the [guide](guide.md#song-swarm), [#143](https://github.com/chiltuipa/chiltuipa/issues/143)).
+`chilpa-chiltuipa-mix` makes a list of songs that fit one song you pick (the seed), from your own library and your own listening, on your own computer. Nothing is sent anywhere unless you switch it on (`:swarm similar on`, see "Similar artists" below). Songs that live on a server take part with their tags and history like all others. This page is the written rule and what was measured. The page that shows it is called Song Swarm (`R` or `:swarm`, see the [guide](guide.md#song-swarm), [#143](https://github.com/chiltuipa/chiltuipa/issues/143)).
 
 ## What it reads
 

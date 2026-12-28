@@ -132,25 +132,25 @@ pub struct App {
     pub sheet: Option<Sheet>,
     pub menu: Option<Menu>,
     /// The outputs page while it is open; it takes every key.
-    pub outputs: Option<chilpa_outputs::Model>,
+    pub outputs: Option<chilpa_chiltuipa_outputs::Model>,
     /// Why Chilpa could not list the outputs, when it could not; drawn in the bar.
     pub outputs_trouble: String,
     /// Whether the facade was told to keep the outputs current: true exactly while the page is open.
     pub outputs_watched: bool,
     /// The settings page while it is open; it takes every key.
-    pub settings: Option<chilpa_settings::Model>,
+    pub settings: Option<chilpa_chiltuipa_settings::Model>,
     /// The lyrics page, while it is open.
     pub(super) lyricpage: Option<lyricpage::LyricPage>,
     /// Where tracks go (and which tracks): open while the listener chooses a playlist.
-    pub picker: Option<(chilpa_playlists::Picker, Vec<i64>)>,
+    pub picker: Option<(chilpa_chiltuipa_playlists::Picker, Vec<i64>)>,
     /// The question before a playlist is deleted.
-    pub confirm: Option<chilpa_playlists::Confirm>,
+    pub confirm: Option<chilpa_chiltuipa_playlists::Confirm>,
     /// Whether the open question was drawn since the last key: only then a key may say yes to it (`may_answer`).
     pub question_seen: bool,
     /// The track the information page is about, while it is open.
     pub(super) info: Option<info::Info>,
     /// The music servers page while it is open; it takes every key.
-    pub servers_page: Option<chilpa_serverlist::Model>,
+    pub servers_page: Option<chilpa_chiltuipa_serverlist::Model>,
     /// The `:radio` saved stations and directory search page while open.
     pub radio_page: Option<radio::RadioPage>,
     /// Saved radio stations loaded from `chiltuipa/stations.json`.
@@ -285,7 +285,7 @@ pub struct App {
     /// The choice made on the outputs page and the error showing then, until the engine answers: (id, name, stale error).
     outputs_asked: Option<(String, String, String)>,
     /// The plugins page while it is open; it takes every key.
-    pub plugins: Option<chilpa_plugins::Model>,
+    pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
     plugins_seen: Option<u64>,
     /// The same of its document about updates.
@@ -333,7 +333,7 @@ impl App {
         for screen in [Screen::Albums, Screen::Artists, Screen::Tracks] {
             tabs.open(Route::of(screen));
         }
-        tabs.activate(usize::from(config.start == chilpa_home::Start::Albums));
+        tabs.activate(usize::from(config.start == chilpa_chiltuipa_home::Start::Albums));
         // A window of the player leaves what is remembered of the radio to the player.
         let own = matches!(playback, Playback::Own);
         let (tell, told) = channel();

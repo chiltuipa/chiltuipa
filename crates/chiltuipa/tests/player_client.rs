@@ -6,12 +6,12 @@
 
 mod common;
 
-use chilpa_remote::state::{Mode, Model, Repeat};
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_remote::*;
+use chilpa_chiltuipa_remote::state::{Mode, Model, Repeat};
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::*;
 use chiltuipa::player::client::{code_text, plan_play, Refused, RemotePlayer, State, Why};
 use chiltuipa::player::FacadeEngine;
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;

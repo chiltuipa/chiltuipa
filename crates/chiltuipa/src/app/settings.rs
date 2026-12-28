@@ -7,7 +7,7 @@
 //! (`settings_find`), so its ranking and languages are Chilpa's.
 
 use super::App;
-use chilpa_settings::{Error, Model, Request};
+use chilpa_chiltuipa_settings::{Error, Model, Request};
 use crossterm::event::KeyEvent;
 
 /// How many matches the search keeps.
@@ -16,11 +16,11 @@ const FOUND: usize = 200;
 impl App {
     pub fn open_settings(&mut self) {
         self.close_pages();
-        self.settings = Some(Model::new(crate::services::told(chilpa_settings::read(&mut self.api))));
+        self.settings = Some(Model::new(crate::services::told(chilpa_chiltuipa_settings::read(&mut self.api))));
     }
 
     pub(super) fn settings_key(&mut self, event: KeyEvent) {
-        let Some(input) = chilpa_tui_settings::input(event) else { return };
+        let Some(input) = chilpa_chiltuipa_tui_settings::input(event) else { return };
         let Some(mut page) = self.settings.take() else { return };
         match page.input(input) {
             Request::Nothing => {}
@@ -36,10 +36,10 @@ impl App {
                 // A setting may be the switch for ratings: read the marks and the switch again.
                 self.marks = None;
                 let refused = std::mem::take(&mut self.notice);
-                let fresh = crate::services::told(chilpa_settings::read_section(&mut self.api, &title.1));
+                let fresh = crate::services::told(chilpa_chiltuipa_settings::read_section(&mut self.api, &title.1));
                 // Say "Changed" only when the setting reads back as asked.
                 let now = fresh.iter().find(|e| e.key == key).map(|e| (e.value.clone(), e.shown()));
-                page.notice = chilpa_settings::saved_notice(&title.0, &value, !refused.is_empty(), now.as_ref().map(|(r, s)| (r.as_str(), s.as_str())));
+                page.notice = chilpa_chiltuipa_settings::saved_notice(&title.0, &value, !refused.is_empty(), now.as_ref().map(|(r, s)| (r.as_str(), s.as_str())));
                 page.replace(&title.1, fresh);
             }
             Request::Maintain { key } => {
@@ -58,7 +58,7 @@ impl App {
                     Some(said) => said,
                     None => Error::NotHere(title.0).to_string(),
                 };
-                page.replace(&title.1, crate::services::told(chilpa_settings::read_section(&mut self.api, &title.1)));
+                page.replace(&title.1, crate::services::told(chilpa_chiltuipa_settings::read_section(&mut self.api, &title.1)));
             }
         }
         self.settings = Some(page);

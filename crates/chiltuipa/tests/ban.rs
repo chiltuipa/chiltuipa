@@ -239,7 +239,7 @@ fn ways() -> Vec<Way> {
         }),
         ("next, previous and the media keys", |a| {
             album(a, "Mixed Field"); row(a, "Mix D"); key(a, KeyCode::Enter);
-            for command in [chilpa_media::Command::Next, chilpa_media::Command::Previous, chilpa_media::Command::PlayPause, chilpa_media::Command::Play, chilpa_media::Command::Previous, chilpa_media::Command::Next, chilpa_media::Command::Next] {
+            for command in [chilpa_chiltuipa_media::Command::Next, chilpa_chiltuipa_media::Command::Previous, chilpa_chiltuipa_media::Command::PlayPause, chilpa_chiltuipa_media::Command::Play, chilpa_chiltuipa_media::Command::Previous, chilpa_chiltuipa_media::Command::Next, chilpa_chiltuipa_media::Command::Next] {
                 listen(a, 150);
                 let (name, args) = chiltuipa::media::action(&command).unwrap();
                 a.run(name, &args);

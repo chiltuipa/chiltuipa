@@ -2,7 +2,7 @@
 //!
 //! The page stays one flat list of rows (`Rows::Mixed`, the cursor is an index);
 //! shelves are only a way to lay out and draw it (`ui/shelves.rs`, with the
-//! plain arithmetic in `chilpa-home`). So Enter, the screen reader and the plain
+//! plain arithmetic in `chilpa-chiltuipa-home`). So Enter, the screen reader and the plain
 //! lines keep working, and every move here ends as `Page::move_to`.
 //!
 //! Invariants: nothing is done unless the last frame drew shelves (`shelf.tile`
@@ -150,18 +150,18 @@ impl App {
 
     /// A press on a tile as a press on that row of the virtual list the drawing put in the map; a press
     /// elsewhere on the shelves (a heading, a gap) as one on nothing.
-    pub(super) fn shelf_pointer(&self, pointer: chilpa_mouse::Pointer) -> chilpa_mouse::Pointer {
+    pub(super) fn shelf_pointer(&self, pointer: chilpa_chiltuipa_mouse::Pointer) -> chilpa_chiltuipa_mouse::Pointer {
         let area = self.shelf.area;
         if self.shelf.stale {
-            return chilpa_mouse::Pointer { x: u16::MAX, y: u16::MAX, ..pointer };
+            return chilpa_chiltuipa_mouse::Pointer { x: u16::MAX, y: u16::MAX, ..pointer };
         }
         if self.shelf.tile.is_none() || !area.contains((pointer.x, pointer.y).into()) {
             return pointer;
         }
         let row = self.shelf.tile.and_then(|tile| crate::shelf_layout::tile_at(&self.shelf.placed, pointer.x - area.x, pointer.y - area.y, &tile));
         match row.and_then(|row| u16::try_from(row).ok()) {
-            Some(row) => chilpa_mouse::Pointer { x: VIRTUAL_X, y: row, ..pointer },
-            None => chilpa_mouse::Pointer { x: u16::MAX, y: u16::MAX, ..pointer },
+            Some(row) => chilpa_chiltuipa_mouse::Pointer { x: VIRTUAL_X, y: row, ..pointer },
+            None => chilpa_chiltuipa_mouse::Pointer { x: u16::MAX, y: u16::MAX, ..pointer },
         }
     }
 

@@ -6,12 +6,12 @@
 //! minute for the timer and only when a mark moves for the loop; nothing here
 //! asks for a redraw while both are idle. The timer runs in the facade's
 //! `poll`, which forgets it when a queue ends, is stopped or a file is opened; the
-//! listener's own is kept here (`chilpa_timers::Sleep`), so music chosen after
+//! listener's own is kept here (`chilpa_chiltuipa_timers::Sleep`), so music chosen after
 //! `:sleep` is stopped as well. The end of the timer is `Chilpa::stop`, as the
 //! stop key: files being read or written are not touched, the program stays open.
 
 use super::App;
-use chilpa_timers::{clock, left, Act, Left, Marks, Sleep};
+use chilpa_chiltuipa_timers::{clock, left, Act, Left, Marks, Sleep};
 
 /// What was last put into words, to tell when it changed.
 #[derive(Clone, Debug, Default)]
@@ -145,7 +145,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use chilpa_timers::{left, Left};
+    use chilpa_chiltuipa_timers::{left, Left};
 
     #[test]
     fn the_last_minute_is_one_phrase() {

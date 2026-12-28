@@ -214,7 +214,7 @@ fn opened_tracks_are_not_rated_or_listed_and_what_is_opened_is_seen() {
     let mut app = common::app(false, false);
     // What the start said (a volume that was put right) is not lost under the answer.
     app.notice = "Player volume at 30%".into();
-    app.open_given(&chilpa_open::Target::Paths(vec![root.join("Anna Bell").join("Morning Field")]));
+    app.open_given(&chilpa_chiltuipa_open::Target::Paths(vec![root.join("Anna Bell").join("Morning Field")]));
     common::wait(&mut app, "the folder opens", |app| app.notice == "Player volume at 30%. Opened Morning Field, 3 tracks");
     for key in "*4".chars() {
         app.key(KeyEvent::from(KeyCode::Char(key)));

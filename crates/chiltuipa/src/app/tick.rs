@@ -211,7 +211,7 @@ impl App {
     /// The sentence for an output that went away while this window's own music played; it goes to the log once.
     /// A window that is a client of the player gets it from the player.
     fn output_gone(&mut self, playing: bool, paused: bool, seconds: f64) -> String {
-        use chilpa_remote::state::Mode;
+        use chilpa_chiltuipa_remote::state::Mode;
         let mode = match (playing, paused) {
             (true, false) => Mode::Playing,
             (true, true) => Mode::Paused,

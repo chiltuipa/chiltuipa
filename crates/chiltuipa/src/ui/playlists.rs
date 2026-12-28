@@ -6,7 +6,7 @@
 
 use super::{fit, focus, Look};
 use crate::app::App;
-use chilpa_playlists::{marked, Row, Why};
+use chilpa_chiltuipa_playlists::{marked, Row, Why};
 use ratatui::{
     layout::Rect,
     style::Style,

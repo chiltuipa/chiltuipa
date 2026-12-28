@@ -1,7 +1,7 @@
 //! The home page: what you listened to and what came in, as the first page.
 //!
 //! The sections, their order and their size are the choice Chilpa keeps under
-//! `ui.home.sections` (read through `chilpa-home`, never written here). The
+//! `ui.home.sections` (read through `chilpa-chiltuipa-home`, never written here). The
 //! rows come from `Chilpa::home_section`, which answers from its cache at once
 //! and delivers a fresh answer later from its own reader, so a key press is
 //! never held up. The page is a `Rows::Mixed` list: a heading for each
@@ -19,7 +19,7 @@
 use super::super::{state::Anchor, App, Item, Page, Rows};
 use chilpa_api::navigation::Screen;
 use chilpa_api::HomeRows;
-use chilpa_home::{Request, Section};
+use chilpa_chiltuipa_home::{Request, Section};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 /// Rows of a section when the choice names no size.
@@ -57,7 +57,7 @@ impl Default for Home {
 
 /// The sections this slice draws, from the choice as it is kept.
 pub fn shown(kept: &str) -> Vec<Section> {
-    chilpa_home::order(&chilpa_home::parse(kept)).into_iter()
+    chilpa_chiltuipa_home::order(&chilpa_chiltuipa_home::parse(kept)).into_iter()
         .filter(|s| s.enabled && s.spec.id.starts_with("library."))
         .collect()
 }
@@ -101,7 +101,7 @@ impl App {
 impl App {
     /// Asks for every section of the page; what is cached is shown at once.
     pub(in crate::app) fn read_home(&mut self, visit: u64) {
-        let kept = self.api.preference(chilpa_home::PREFERENCE).unwrap_or_default();
+        let kept = self.api.preference(chilpa_chiltuipa_home::PREFERENCE).unwrap_or_default();
         let sections = shown(&kept);
         self.home.round += 1;
         self.home.revision = self.home.revision.wrapping_add(1);
@@ -263,7 +263,7 @@ impl App {
 
     /// The tiles of the shelf of the week: name, how many songs, the first cover.
     fn weekly_tiles(&mut self, text: &str) -> Vec<Item> {
-        chilpa_home::weekly(text).into_iter().map(|card| {
+        chilpa_chiltuipa_home::weekly(text).into_iter().map(|card| {
             let detail = self.api.tf("{} song", "{} songs", card.count as i64, &[&card.count.to_string()]);
             Item::Weekly { id: card.id, name: card.name, detail, cover: card.artwork_path }
         }).collect()
@@ -273,7 +273,7 @@ impl App {
     fn playlist_tiles(&mut self, text: &str) -> Vec<Item> {
         let names = self.origin_names();
         let lists = self.api.cached_playlists();
-        chilpa_home::playlists(text).iter().filter_map(|card| {
+        chilpa_chiltuipa_home::playlists(text).iter().filter_map(|card| {
             let id: i64 = card.id.parse().ok()?;
             lists.iter().find(|p| p.id == id).cloned()
         }).collect::<Vec<_>>().into_iter().map(|p| self.playlist_row(p, &names)).collect()
@@ -305,7 +305,7 @@ impl App {
             match shelf {
                 Some(HomeRows::Json(text)) => {
                     let title = self.title(section);
-                    let found = if section.spec.kind == chilpa_home::Kind::Weekly { self.weekly_tiles(text) } else { self.playlist_tiles(text) };
+                    let found = if section.spec.kind == chilpa_chiltuipa_home::Kind::Weekly { self.weekly_tiles(text) } else { self.playlist_tiles(text) };
                     if !found.is_empty() {
                         rows.push(Item::Heading(title));
                         rows.extend(found);

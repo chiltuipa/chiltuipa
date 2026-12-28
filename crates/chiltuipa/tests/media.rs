@@ -1,6 +1,6 @@
 //! What the desktop's media controls are told and asked, with no bus.
 
-use chilpa_media::{Command, Status, Track};
+use chilpa_chiltuipa_media::{Command, Status, Track};
 use chiltuipa::app::Playing;
 use chiltuipa::media::{action, identity, status, track, Desk, Media, BUS_NAME, DESKTOP_ENTRY, IDENTITY};
 use serde_json::{json, Value};

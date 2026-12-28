@@ -1,6 +1,6 @@
 //! The mouse: reporting switched on and off, and what a click and the wheel
 //! do to the window. What a click means from where things were drawn is
-//! `chilpa-mouse`; this is the terminal's side of it and the calls into the
+//! `chilpa-chiltuipa-mouse`; this is the terminal's side of it and the calls into the
 //! window.
 //!
 //! Invariants: every act is a state change a key already makes (the cursor
@@ -14,7 +14,7 @@
 //! never reaches the screen as text.
 
 use super::{App, Item};
-use chilpa_mouse::{Act, Area, Button, Direction, Kind, Map, Mouse, Pointer};
+use chilpa_chiltuipa_mouse::{Act, Area, Button, Direction, Kind, Map, Mouse, Pointer};
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use crossterm::{execute, Command};
 use std::io::stdout;
@@ -188,7 +188,7 @@ impl App {
                 }
             }
             // A slip of the mouse must not make the rest of a password keys of another page.
-            Act::Tab(_) if self.servers_page.as_ref().is_some_and(|page| *page.mode() == chilpa_serverlist::Mode::Setup) => {
+            Act::Tab(_) if self.servers_page.as_ref().is_some_and(|page| *page.mode() == chilpa_chiltuipa_serverlist::Mode::Setup) => {
                 self.notice = "Escape ends adding the server first".into();
             }
             Act::Tab(at) => {

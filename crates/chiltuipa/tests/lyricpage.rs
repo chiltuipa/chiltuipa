@@ -496,8 +496,8 @@ fn screen_reader_speaks_the_pause_and_the_way_back() {
 #[cfg(unix)]
 #[test]
 fn remote_window_refuses_lyrics_and_follow_without_writing_preference() {
-    use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-    use chilpa_tui_player::{Config, Host};
+    use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Host};
     use chiltuipa::app::{App, Playback};
     use chiltuipa::player::{client::RemotePlayer, FacadeEngine};
     use std::os::unix::fs::PermissionsExt;

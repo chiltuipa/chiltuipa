@@ -18,13 +18,13 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use chilpa_remote::convert::update_from_wire;
-use chilpa_remote::frame::{encode_frame, read_frame, MAX_FRAME, MAX_LIST, MAX_STRING};
-use chilpa_remote::mirror::Mirror;
-use chilpa_remote::state::{Mode, Model};
+use chilpa_chiltuipa_remote::convert::update_from_wire;
+use chilpa_chiltuipa_remote::frame::{encode_frame, read_frame, MAX_FRAME, MAX_LIST, MAX_STRING};
+use chilpa_chiltuipa_remote::mirror::Mirror;
+use chilpa_chiltuipa_remote::state::{Mode, Model};
 #[cfg(unix)]
-use chilpa_remote::unix::{connect_retry, Policy, SocketPaths, TransportError};
-use chilpa_remote::{ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Topic};
+use chilpa_chiltuipa_remote::unix::{connect_retry, Policy, SocketPaths, TransportError};
+use chilpa_chiltuipa_remote::{ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Topic};
 
 /// Frames waiting for the writer thread; more is refused.
 pub const OUTBOX: usize = 64;
@@ -94,7 +94,7 @@ pub enum Why {
     #[cfg(unix)]
     Transport(TransportError),
     /// The player turned this window away; it says which version and build it is.
-    Refused { reason: RefuseReason, protocol: chilpa_remote::Version, build: String },
+    Refused { reason: RefuseReason, protocol: chilpa_chiltuipa_remote::Version, build: String },
     /// The player said `Shutdown` (`save`: it saved the queue first).
     Shutdown { save: bool },
     /// The player works with another version of Chilpa's library than this window (or does not say which): the window does not
@@ -501,7 +501,7 @@ impl Drop for RemotePlayer {
 
 #[cfg(unix)]
 fn send_now(stream: &mut UnixStream, msg: &Message) -> Result<(), Why> {
-    chilpa_remote::write_frame(stream, msg).map_err(|_| Why::Closed)
+    chilpa_chiltuipa_remote::write_frame(stream, msg).map_err(|_| Why::Closed)
 }
 
 /// The next message within the time left; a timeout is `Slow`, an end of the stream `Closed`.
@@ -514,8 +514,8 @@ fn next(stream: &mut UnixStream, left: Duration, end: Instant) -> Result<Message
     match read_frame(stream) {
         Ok(Some(m)) => Ok(m),
         Ok(None) => Err(Why::Closed),
-        Err(chilpa_remote::Error::Io(std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)) => Err(Why::Slow),
-        Err(chilpa_remote::Error::Io(_)) | Err(chilpa_remote::Error::Truncated) => Err(Why::Closed),
+        Err(chilpa_chiltuipa_remote::Error::Io(std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)) => Err(Why::Slow),
+        Err(chilpa_chiltuipa_remote::Error::Io(_)) | Err(chilpa_chiltuipa_remote::Error::Truncated) => Err(Why::Closed),
         Err(_) => Err(Why::Garbled),
     }
 }
@@ -542,7 +542,7 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
         let msg = match read_frame(&mut stream) {
             Ok(Some(m)) => m,
             Ok(None) => return shared.lose(Why::Closed),
-            Err(chilpa_remote::Error::Io(_)) | Err(chilpa_remote::Error::Truncated) => return shared.lose(Why::Closed),
+            Err(chilpa_chiltuipa_remote::Error::Io(_)) | Err(chilpa_chiltuipa_remote::Error::Truncated) => return shared.lose(Why::Closed),
             Err(_) => return shared.lose(Why::Garbled),
         };
         match msg {
@@ -585,9 +585,9 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
                         continue;
                     }
                 };
-                let re_anchor = matches!(&update, chilpa_remote::mirror::Update::End)
-                    || matches!(&update, chilpa_remote::mirror::Update::Change(e) if matches!(e.change, chilpa_remote::state::Change::Transport(_)));
-                let begins = matches!(&update, chilpa_remote::mirror::Update::Begin(_));
+                let re_anchor = matches!(&update, chilpa_chiltuipa_remote::mirror::Update::End)
+                    || matches!(&update, chilpa_chiltuipa_remote::mirror::Update::Change(e) if matches!(e.change, chilpa_chiltuipa_remote::state::Change::Transport(_)));
+                let begins = matches!(&update, chilpa_chiltuipa_remote::mirror::Update::Begin(_));
                 match mirror.apply(update) {
                     Ok(()) => {
                         if begins {
@@ -765,7 +765,7 @@ pub fn plan_play(refs: &[String], start: usize) -> (Vec<Cmd>, Played) {
             b += size(kept[at + n]);
             n += 1;
         }
-        cmds.push(Cmd::Enqueue { tracks: kept[at..at + n].iter().map(|s| (*s).clone()).collect(), at: chilpa_remote::At::Later });
+        cmds.push(Cmd::Enqueue { tracks: kept[at..at + n].iter().map(|s| (*s).clone()).collect(), at: chilpa_chiltuipa_remote::At::Later });
         at += n;
     }
     (cmds, played)
@@ -778,7 +778,7 @@ pub const MAX_ADD_FRAMES: usize = 64;
 /// part right after the entry that plays, so the parts go last to first; `Later` goes first to
 /// last. None when it needs more than [`MAX_ADD_FRAMES`] frames. References the protocol cannot
 /// carry are left out and counted.
-pub fn plan_add(refs: &[String], at: chilpa_remote::At) -> Option<(Vec<Cmd>, usize)> {
+pub fn plan_add(refs: &[String], at: chilpa_chiltuipa_remote::At) -> Option<(Vec<Cmd>, usize)> {
     let budget = MAX_FRAME - FRAME_SLACK;
     let size = |r: &String| serde_json::to_string(r).map_or(MAX_STRING, |s| s.len()) + 1;
     let (mut parts, mut left_out): (Vec<Vec<String>>, usize) = (Vec::new(), 0);
@@ -801,7 +801,7 @@ pub fn plan_add(refs: &[String], at: chilpa_remote::At) -> Option<(Vec<Cmd>, usi
     if parts.len() > MAX_ADD_FRAMES {
         return None;
     }
-    if matches!(at, chilpa_remote::At::Next) {
+    if matches!(at, chilpa_chiltuipa_remote::At::Next) {
         parts.reverse();
     }
     let cmds = parts.into_iter().map(|tracks| Cmd::Enqueue { tracks, at: at.clone() }).collect();

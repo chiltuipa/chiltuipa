@@ -10,8 +10,8 @@
 //! plugin centre is busy are dropped until hands rest.
 
 use super::App;
-use chilpa_plugins::read::CatalogOffer;
-use chilpa_plugins::{file_url_of, Input, Model, Request, Snapshot};
+use chilpa_chiltuipa_plugins::read::CatalogOffer;
+use chilpa_chiltuipa_plugins::{file_url_of, Input, Model, Request, Snapshot};
 use crossterm::event::{KeyEvent, KeyEventKind};
 use serde_json::json;
 use std::process::{Command, Stdio};
@@ -76,13 +76,13 @@ impl App {
         self.plugins_catalog.reset();
         self.plugins_catalog.ask(String::new());
         let document = self.api.plugin_center_json();
-        let mut snapshot = chilpa_plugins::read(&document).unwrap_or_default();
+        let mut snapshot = chilpa_chiltuipa_plugins::read(&document).unwrap_or_default();
         self.overlay_catalog(&mut snapshot);
         let mut model = Model::new(snapshot);
         model.set_ssh(is_ssh());
         if let Some((revision, updates_doc)) = self.api.plugin_notifications(u64::MAX) {
             self.plugins_updates = Some(revision);
-            if let Ok(updates) = chilpa_plugins::read_updates(&updates_doc) {
+            if let Ok(updates) = chilpa_chiltuipa_plugins::read_updates(&updates_doc) {
                 model.update_notifications(updates);
             }
         }
@@ -104,7 +104,7 @@ impl App {
     pub(super) fn plugins_key(&mut self, event: KeyEvent) {
         let Some(page) = &self.plugins else { return };
         let typing = page.typing();
-        let Some(input) = chilpa_tui_plugins::input_for(event, typing) else {
+        let Some(input) = chilpa_chiltuipa_tui_plugins::input_for(event, typing) else {
             return;
         };
         let held = if typing {
@@ -427,7 +427,7 @@ impl App {
     }
 
     fn open_browser_url(&mut self, url: &str) -> Result<(), String> {
-        if !chilpa_plugins::read::valid_web_url(url) {
+        if !chilpa_chiltuipa_plugins::read::valid_web_url(url) {
             return Err(chilpa_i18n::t("Refused to open an invalid web address."));
         }
         if let Some(hook) = self.open_url.as_mut() {
@@ -466,12 +466,12 @@ impl App {
         {
             self.plugins_updates = Some(revision);
             if let Some(page) = &mut self.plugins {
-                if let Ok(updates) = chilpa_plugins::read_updates(&updates_doc) {
+                if let Ok(updates) = chilpa_chiltuipa_plugins::read_updates(&updates_doc) {
                     let before = page.automatic;
                     page.update_notifications(updates);
                     waited |= before != page.automatic || !updates_doc.is_empty();
                 } else {
-                    let automatic = chilpa_plugins::automatic(&updates_doc);
+                    let automatic = chilpa_chiltuipa_plugins::automatic(&updates_doc);
                     waited |= page.automatic != automatic;
                     page.automatic = automatic;
                 }
@@ -494,7 +494,7 @@ impl App {
             self.api.plugin_center_snapshot(self.plugins_seen)
         {
             self.plugins_seen = Some(revision);
-            if let Ok(mut snapshot) = chilpa_plugins::read(&document) {
+            if let Ok(mut snapshot) = chilpa_chiltuipa_plugins::read(&document) {
                 self.advance_catalog_merge(&snapshot);
                 self.overlay_catalog(&mut snapshot);
                 if let Some(page) = &mut self.plugins {
@@ -516,7 +516,7 @@ impl App {
         if self.plugins_catalog.waiting.is_some() && !self.plugins.as_ref().is_some_and(Model::busy)
         {
             let document = self.api.plugin_center_json();
-            if let Ok(mut snapshot) = chilpa_plugins::read(&document) {
+            if let Ok(mut snapshot) = chilpa_chiltuipa_plugins::read(&document) {
                 self.advance_catalog_merge(&snapshot);
                 self.overlay_catalog(&mut snapshot);
                 if let Some(page) = &mut self.plugins {

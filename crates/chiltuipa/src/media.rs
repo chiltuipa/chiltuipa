@@ -2,10 +2,10 @@
 //!
 //! The facade starts Chilpa's own MPRIS server inside `start_services`, and that one is called
 //! "Chilpa" on the lock screen. This program starts the rest of the services itself (see `main`) and
-//! puts `chilpa-media` on the bus as `chiltuipa`. Everything that ties it to the app lives here.
+//! puts `chilpa-chiltuipa-media` on the bus as `chiltuipa`. Everything that ties it to the app lives here.
 
 use crate::app::{App, Playing};
-use chilpa_media::{Command, Handle, Identity, Status, Track};
+use chilpa_chiltuipa_media::{Command, Handle, Identity, Status, Track};
 use serde_json::{json, Value};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
@@ -70,7 +70,7 @@ pub fn identity() -> Identity {
 /// Puts the program on the desktop's media controls. `None` where there are none.
 pub fn start() -> Option<Media> {
     let (tell, asked) = channel();
-    let desk = chilpa_media::start(identity(), move |command| {
+    let desk = chilpa_chiltuipa_media::start(identity(), move |command| {
         let _ = tell.send(command);
     })?;
     Some(Media { desk, asked, told: None })

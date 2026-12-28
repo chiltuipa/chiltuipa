@@ -10,7 +10,7 @@
 
 use super::{App, Item, Sheet};
 use crate::ui::fit;
-use chilpa_info::{parse, rows, wrap_rows, Part, Path, Row};
+use chilpa_chiltuipa_info::{parse, rows, wrap_rows, Part, Path, Row};
 use unicode_width::UnicodeWidthStr;
 
 /// The track the page is about and what it was last drawn from.
