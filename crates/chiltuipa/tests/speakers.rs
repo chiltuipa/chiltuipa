@@ -305,6 +305,9 @@ impl TestNetwork {
 
 impl Network for TestNetwork {
     fn describe(&self, location: &str, limit: Duration) -> chilpa_cast::Result<chilpa_cast::Device> {
+        if !location.starts_with("http://127.0.0.1:") {
+            return Err(chilpa_cast::Error::Network);
+        }
         chilpa_cast::dlna::describe_within(location, limit)
     }
 
@@ -415,6 +418,12 @@ fn found_incrementally_vanished_marked_and_search_runs_only_while_open() {
     })));
     let mut app = common::app(true, false);
     app.api.cast_inventory_over(Arc::new(net.clone()));
+
+    // Nothing searches the network before the listener opens :outputs or runs :output.
+    for _ in 0..3 {
+        app.tick();
+    }
+    assert_eq!(net.total_discovery_calls(), 0, "must not search network before :outputs or :output");
 
     let before_open = Instant::now();
     app.open_outputs();
@@ -615,9 +624,9 @@ fn output_by_name_explains_unknown_and_doubled_names() {
     let _turn = common::turn();
     let hall_a = PretendReceiver::new("uuid:hall-a", "Hall");
     let hall_b = PretendReceiver::new("uuid:hall-b", "Hall");
-    let solo = PretendReceiver::new("uuid:solo", "Bedroom");
+    let bedroom = PretendReceiver::new("uuid:bedroom", "Bedroom");
     let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
-        search_urls: vec![hall_a.description_url.clone(), hall_b.description_url.clone(), solo.description_url.clone()],
+        search_urls: vec![hall_a.description_url.clone(), hall_b.description_url.clone(), bedroom.description_url.clone()],
         ..Default::default()
     })));
     let mut app = common::app(true, false);
@@ -807,10 +816,47 @@ fn screen_reader_and_offline_mode_behave_clearly() {
     app.open_outputs();
     let screen = wait_until(&mut app, "reader mode shows speaker", |a| a.cast_status_text_contains("Screen Reader Sonos"));
     assert!(screen.contains("Screen Reader Sonos"), "{screen}");
-    assert!(!screen.contains('┌') && !screen.contains('│'), "screen reader page must have no box chars:\n{screen}");
-    move_to_label(&mut app, "Screen Reader Sonos");
+    let drawn: Vec<char> = screen.chars().filter(|c| matches!(c, '\u{2500}'..='\u{25ff}' | '\u{2800}'..='\u{28ff}' | '·' | '→')).collect();
+    assert!(drawn.is_empty(), "screen reader page must have no drawing chars {drawn:?}:\n{screen}");
+    // Stepping onto the speaker row with `j` speaks it in the reader's place, and Enter speaks the choice notice.
+    press(&mut app, KeyCode::Home);
+    let _ = common::settle(&mut app, 100, 30);
+    let count = app.outputs.as_ref().unwrap().count();
+    let mut spoken_screen = String::new();
+    for _ in 0..count {
+        if app.outputs.as_ref().and_then(|p| p.current()).is_some_and(|i| i.label == "Screen Reader Sonos") {
+            break;
+        }
+        press(&mut app, KeyCode::Char('j'));
+        spoken_screen = common::settle(&mut app, 100, 30);
+    }
+    assert_eq!(app.outputs.as_ref().and_then(|p| p.current()).map(|i| i.label.as_str()), Some("Screen Reader Sonos"));
+    let place = app.reader.place;
+    let spoken_row: String = spoken_screen
+        .lines()
+        .skip(usize::from(place.y))
+        .take(usize::from(place.height))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(spoken_row.contains("Screen Reader Sonos"), "reader must speak speaker row: {spoken_row:?}");
+    let before_enter = Instant::now();
     press(&mut app, KeyCode::Enter);
+    assert!(before_enter.elapsed() < Duration::from_millis(150), "Enter on speaker must not wait on the window thread");
+    let after_enter = common::settle(&mut app, 100, 30);
+    assert!(after_enter.contains("Asked Chilpa to use") || after_enter.contains("Now using"), "{after_enter}");
     wait_until(&mut app, "reader connected", |a| a.casting_active());
+    press(&mut app, KeyCode::Esc);
+
+    // Narrow windows (40x12 and 24x10): page and player bar fit without panicking or overflowing.
+    app.open_outputs();
+    for (w, h) in [(40u16, 12u16), (24u16, 10u16)] {
+        let mut narrow = Terminal::new(TestBackend::new(w, h)).unwrap();
+        narrow.draw(|f| chiltuipa::ui::draw(f, &mut app)).unwrap();
+        let out = common::text(narrow.backend());
+        assert!(out.contains("Outputs"), "narrow {w}x{h} missing header:\n{out}");
+        let cursor = narrow.backend().cursor_position();
+        assert!(cursor.x < w && cursor.y < h, "narrow {w}x{h} cursor out of bounds: {cursor:?}");
+    }
     press(&mut app, KeyCode::Esc);
 
     // Disconnect and switch to offline mode: discovery must not run.

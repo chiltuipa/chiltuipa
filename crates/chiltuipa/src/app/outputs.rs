@@ -64,7 +64,7 @@ fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bo
         chosen_id = groups
             .iter()
             .flat_map(|g| g.outputs.iter())
-            .find(|i| parse_speaker_id(&i.id).is_some_and(|(p, _)| p == c.protocol) && i.label == c.name)
+            .find(|i| parse_speaker_id(&i.id).is_some_and(|(p, _)| p == c.protocol || chilpa_chiltuipa_outputs::cast_protocol_title(p) == c.protocol) && i.label == c.name)
             .map(|i| i.id.clone())
             .unwrap_or_default();
     }
@@ -128,7 +128,9 @@ impl App {
     /// Closes the page and lets the facade stop watching the devices.
     pub(super) fn close_outputs(&mut self) {
         self.outputs = None;
-        self.outputs_asked = None;
+        if self.outputs_asked.as_ref().is_some_and(|(id, ..)| parse_speaker_id(id).is_none()) {
+            self.outputs_asked = None;
+        }
         self.api.watch_outputs(false);
         self.outputs_watched = false;
         self.sync_cast_watch();

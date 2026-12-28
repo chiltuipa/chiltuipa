@@ -191,8 +191,8 @@ pub fn read_cast_json(json: &str, offline: bool) -> CastStatus {
 /// Human-readable route label for a cast protocol.
 pub fn cast_protocol_title(protocol: &str) -> String {
     match protocol {
-        "dlna" => "UPnP / DLNA".into(),
-        "chromecast" => "Chromecast".into(),
+        "upnp" | "dlna" => "DLNA / UPnP".into(),
+        "cast" | "chromecast" => "Chromecast".into(),
         "bluos" => "BluOS".into(),
         other => other.into(),
     }
@@ -221,7 +221,7 @@ pub fn resolve_all(local: Vec<Group>, cast: &CastStatus, chosen_local: String, l
             groups
                 .iter()
                 .flat_map(|g| g.outputs.iter())
-                .find(|i| parse_speaker_id(&i.id).is_some_and(|(p, _)| p == cast.protocol) && i.label == cast.name)
+                .find(|i| parse_speaker_id(&i.id).is_some_and(|(p, _)| p == cast.protocol || cast_protocol_title(p) == cast.protocol) && i.label == cast.name)
                 .map(|i| i.id.clone())
                 .unwrap_or_default()
         };

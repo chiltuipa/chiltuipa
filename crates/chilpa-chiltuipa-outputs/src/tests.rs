@@ -107,9 +107,9 @@ fn cast_json_groups_speakers_below_local_and_marks_unavailable_or_in_use() {
             {"text": "Chromecast", "note": true},
             {"text": "No devices found", "note": true},
             {"separator": true},
-            {"text": "UPnP / DLNA", "note": true},
-            {"act": "connect", "protocol": "dlna", "id": "uuid:sonos-1", "text": "Sonos Move", "detail": "Playing", "checked": true},
-            {"act": "connect", "protocol": "dlna", "id": "uuid:vanished", "text": "Kitchen", "detail": "Model X · Unavailable", "checked": false},
+            {"text": "DLNA / UPnP", "note": true},
+            {"act": "connect", "protocol": "upnp", "id": "uuid:sonos-1", "text": "Sonos Move", "detail": "Playing", "checked": true},
+            {"act": "connect", "protocol": "upnp", "id": "uuid:vanished", "text": "Kitchen", "detail": "Model X · Unavailable", "checked": false},
             {"act": "address", "text": "Not listed?"},
             {"separator": true},
             {"act": "discover", "text": "Search"}
@@ -117,14 +117,14 @@ fn cast_json_groups_speakers_below_local_and_marks_unavailable_or_in_use() {
         "searching": false,
         "active": true,
         "name": "Sonos Move",
-        "protocol": "dlna",
+        "protocol": "DLNA / UPnP",
         "state": "Playing",
         "error": ""
     })
     .to_string();
     let cast = read_cast_json(&raw, false);
     assert!(cast.active);
-    assert_eq!(cast.chosen_id, "cast:dlna:uuid:sonos-1");
+    assert_eq!(cast.chosen_id, "cast:upnp:uuid:sonos-1");
     assert_eq!(cast.groups.len(), 2);
     assert_eq!(cast.groups[0].outputs.len(), 0);
     assert_eq!(cast.groups[0].caveat, "No devices found");
@@ -133,9 +133,9 @@ fn cast_json_groups_speakers_below_local_and_marks_unavailable_or_in_use() {
 
     let combined = combine_groups(groups(), &cast);
     let mut model = Model::new(combined, cast.chosen_id.clone(), cast_route(&cast));
-    assert_eq!(model.summary(), "In use: Sonos Move · UPnP / DLNA · Playing");
+    assert_eq!(model.summary(), "In use: Sonos Move · DLNA / UPnP · Playing");
     let (lines, _) = model.lines(30);
-    assert!(lines.contains(&Line::Heading("UPnP / DLNA".into())));
+    assert!(lines.contains(&Line::Heading("DLNA / UPnP".into())));
     assert!(lines.contains(&Line::Row { selected: true, text: "Sonos Move · Playing".into(), marks: "in use".into() }));
     assert!(lines.contains(&Line::Row { selected: false, text: "Kitchen · Model X · Unavailable".into(), marks: String::new() }));
 }
