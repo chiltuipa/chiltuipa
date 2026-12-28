@@ -359,6 +359,10 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.build_matrix) }}
+    env:
+      # GitHub's Mac has little free disk. With debug data macOS keeps every object file beside the test
+      # programs, and the disk was full before clippy had ended. A panic names its file and line without it.
+      CARGO_PROFILE_DEV_DEBUG: ${{ startsWith(matrix.os, 'macos') && '0' || 'line-tables-only' }}
     defaults:
       run:
         shell: bash
@@ -461,6 +465,15 @@ jobs:
             exit [lindex [wait] 3]
           EOF
           expect -f "$RUNNER_TEMP/keep-playing.exp" > logs/keep-playing.log
+      # The test programs have done their work; clippy needs none of them.
+      - name: room on the disk
+        if: "!cancelled() && runner.os == 'macOS'"
+        run: |
+          df -h . | tee logs/disk.log
+          # Since Rust 1.100 cargo keeps them in build/PACKAGE/HASH/out. Only those of our own packages, over 20 MB.
+          find target/debug/build/chiltuipa target/debug/build/chilpa-chiltuipa-* \
+            -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' -print -delete | wc -l
+          df -h . | tee -a logs/disk.log
       - name: clippy
         if: "!cancelled()"
         run: cargo clippy --locked --all-targets -- -D warnings 2>&1 | tee logs/clippy.log
