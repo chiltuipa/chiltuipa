@@ -190,6 +190,9 @@ pub struct Sound {
     pub station: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub station_name: String,
+    /// Announced song title on a live station (filled when playing on a speaker, where no queue track carries it).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub station_title: String,
     /// The last line the station said (connecting, joining again, given up).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub station_said: String,

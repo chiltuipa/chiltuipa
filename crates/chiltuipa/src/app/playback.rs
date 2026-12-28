@@ -32,10 +32,6 @@ impl App {
     /// Plays a station's loopback relay with this window's own facade. A window of a player never
     /// comes here: the player resolves and plays its stations itself.
     pub fn play_radio_url(&mut self, url: &str) {
-        if self.casting_active() {
-            self.notice = chilpa_i18n::t("Radio plays on this computer only.");
-            return;
-        }
         if self.is_remote() {
             return;
         }
@@ -43,12 +39,47 @@ impl App {
         self.api.play_url(url, &device, exact);
     }
 
+    /// Stops this window's own facade without clearing `RadioState`.
+    pub(super) fn stop_facade_for_radio(&mut self) {
+        if !self.is_remote() {
+            self.api.stop();
+        }
+    }
+
+    /// Hands Chilpa's active speaker session over to `RadioState` before starting radio on it.
+    pub(super) fn take_chilpa_speaker_for_radio(&mut self) -> Result<(), String> {
+        if self.is_remote() || self.radio.cast_active() {
+            return Ok(());
+        }
+        let Some(dest_name) = self.api.cast_destination() else {
+            return Ok(());
+        };
+        let status = self.cast_status();
+        let target = crate::station_cast::lookup_target(&status.chosen_id, &dest_name, &status.protocol)?;
+        let initial_volume = Some(f64::from(self.volume.percent) / 100.0);
+        self.api.stop();
+        self.api.cast_disconnect();
+        self.cast_pending = false;
+        self.radio.switch_to_speaker(target, true, initial_volume)
+    }
+
+    /// Hands an active speaker radio session back to Chilpa before starting non-radio playback.
+    pub(super) fn handoff_speaker_to_chilpa(&mut self) {
+        if self.is_remote() {
+            return;
+        }
+        if let Some(target) = self.radio.take_speaker_for_chilpa() {
+            self.cast_pending = true;
+            self.api.cast_connect_device(target.device);
+        }
+    }
+
     /// Whether playback is currently directed to a network speaker (casting).
     pub fn casting_active(&self) -> bool {
         if self.is_remote() {
             self.remote_sound().is_some_and(|s| s.cast.active)
         } else {
-            self.api.cast_destination().is_some()
+            self.api.cast_destination().is_some() || self.radio.cast_active()
         }
     }
 
@@ -57,10 +88,23 @@ impl App {
         if self.is_remote() {
             let req = self.tell_tracked(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }])?;
             Ok(Some(req))
+        } else if !id.is_empty() && self.radio.active.is_some() && !self.radio.is_restored_stopped() {
+            let full_id = chilpa_chiltuipa_outputs::speaker_id(protocol, id);
+            let device = crate::station_cast::lookup_device(&full_id)?;
+            let had_chilpa = self.api.cast_destination().is_some();
+            if had_chilpa {
+                self.api.cast_disconnect();
+            }
+            self.cast_pending = false;
+            self.radio.switch_to_speaker(
+                crate::station_cast::CastTarget { output_id: full_id, device },
+                had_chilpa,
+                Some(f64::from(self.volume.percent) / 100.0),
+            )?;
+            Ok(None)
         } else {
             self.cast_pending = !id.is_empty();
             self.api.cast_connect(protocol, id);
-            self.stop_radio_on_cast();
             Ok(None)
         }
     }
@@ -77,34 +121,12 @@ impl App {
         }
     }
 
-    /// Stops computer radio playback once a speaker has actually taken over, ensuring the loopback relay is removed without interrupting radio while a connection is pending.
-    pub(super) fn stop_radio_on_cast(&mut self) -> bool {
-        if self.is_remote() || self.api.cast_destination().is_none() {
-            return false;
-        }
-        let now = self.api.now_playing();
-        let live = self.radio_active()
-            || self.pending_tune.is_some()
-            || (now.playing && (now.live || crate::radio::is_relay_address(&now.path)))
-            || self.api.queue_paths().iter().any(|p| crate::radio::is_relay_address(p));
-        if !live {
-            return false;
-        }
-        self.pending_tune = None;
-        self.radio_pictures.clear();
-        self.radio.stop();
-        self.radio.clear();
-        self.api.stop();
-        crate::player::engine::forget_relay(&mut self.api);
-        self.notice = chilpa_i18n::t("Radio plays on this computer only.");
-        true
-    }
-
     pub fn play_from(&mut self, paths: &[String], start: usize) {
         if self.is_remote() {
             self.remote_play(paths, start);
             return;
         }
+        self.handoff_speaker_to_chilpa();
         self.api.play_from(paths, start);
     }
 
@@ -114,6 +136,7 @@ impl App {
             self.remote_play(paths, 0);
             return;
         }
+        self.handoff_speaker_to_chilpa();
         self.api.play_list(paths, false);
     }
 
@@ -177,6 +200,15 @@ impl App {
             self.tell(vec![if paused { Cmd::Pause } else { Cmd::Play }]);
             return;
         }
+        if self.radio.cast_active() {
+            if paused {
+                self.pending_tune = None;
+                self.radio.stop();
+            } else if !self.radio.busy(false) {
+                self.radio.start();
+            }
+            return;
+        }
         self.api.set_paused(paused);
     }
 
@@ -185,6 +217,10 @@ impl App {
     pub fn toggle(&mut self) {
         if self.is_remote() {
             self.tell(vec![Cmd::Toggle]);
+            return;
+        }
+        if self.radio.cast_active() {
+            let _ = self.radio_toggle();
             return;
         }
         self.api.set_paused(self.now.playing && !self.now.paused);
@@ -211,7 +247,7 @@ impl App {
 
     pub fn next(&mut self) {
         if self.is_remote() {
-            if let Some(from) = self.current_item() {
+            if let Some(from) = self.current_item().or_else(|| self.remote_station_on().then_some(0)) {
                 self.tell(vec![Cmd::Next { from }]);
             }
             return;
@@ -221,7 +257,7 @@ impl App {
 
     pub fn previous(&mut self) {
         if self.is_remote() {
-            if let Some(from) = self.current_item() {
+            if let Some(from) = self.current_item().or_else(|| self.remote_station_on().then_some(0)) {
                 self.tell(vec![Cmd::Previous { from }]);
             }
             return;
@@ -253,6 +289,11 @@ impl App {
             self.tell(vec![Cmd::SetVolume { volume: chilpa_chiltuipa_remote::convert::volume_to_wire(percent) }]);
             return;
         }
+        if self.radio.cast_active() {
+            self.radio.cast_set_volume(f64::from(percent) / 100.0);
+            self.volume.percent = percent;
+            return;
+        }
         self.api.set_player_volume(percent);
         self.volume = self.api.player_volume();
     }
@@ -260,6 +301,11 @@ impl App {
     pub fn set_muted(&mut self, muted: bool) {
         if self.is_remote() {
             self.tell(vec![Cmd::Mute { on: muted }]);
+            return;
+        }
+        if self.radio.cast_active() {
+            self.radio.cast_set_muted(muted);
+            self.volume.muted = muted;
             return;
         }
         self.api.set_player_muted(muted);
@@ -312,9 +358,9 @@ impl App {
         }
     }
 
-    /// Before the window ends: a station's relay ends with it, so its address goes out of the queue that is saved.
+    /// Before the window ends: a station's relay and speaker session end with it, so its address goes out of the queue that is saved.
     pub fn leave_station(&mut self) {
-        if !self.is_remote() && self.radio.opened {
+        if !self.is_remote() && (self.radio.opened || self.radio.cast_active()) {
             self.radio.leave();
             crate::player::engine::forget_relay(&mut self.api);
         }
@@ -347,6 +393,7 @@ impl App {
             }
             return;
         }
+        self.handoff_speaker_to_chilpa();
         let (device, exact) = self.api.chosen_output();
         self.api.play_hit(at, &device, exact);
     }
@@ -378,6 +425,9 @@ impl App {
                 _ => self.not_yet(),
             }
             return Leads::Nowhere;
+        }
+        if act == "play" {
+            self.handoff_speaker_to_chilpa();
         }
         self.api.act_on_found(&[row], 0, act)
     }
@@ -509,8 +559,13 @@ impl App {
             self.tell_tracked(vec![Cmd::SetOutput { id: id.to_string() }])?;
             return Ok(());
         }
+        let order = self.radio.leave_speaker_to_local();
         let cast_pending = std::mem::take(&mut self.cast_pending);
         crate::player::engine::use_local_output(&mut self.api, id, cast_pending);
+        if let Some(crate::station::Order::Open(wire)) = order {
+            let (device, exact) = self.api.chosen_output();
+            self.api.play_url(&wire, &device, exact);
+        }
         Ok(())
     }
 

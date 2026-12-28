@@ -33,7 +33,11 @@ use ratatui::Terminal;
 #[derive(Default)]
 struct ReceiverState {
     uri: String,
+    metadata: String,
+    uris: Vec<String>,
+    model_name: String,
     loads: usize,
+    stops: usize,
     playing: bool,
     paused: bool,
     finish: bool,
@@ -61,19 +65,29 @@ struct PretendReceiver {
 
 impl PretendReceiver {
     fn new(id: &str, name: &str) -> Self {
-        Self::with_options(id, name, false)
+        Self::with_options_and_model(id, name, "TestSpeaker", false)
+    }
+
+    fn new_sonos(id: &str, name: &str) -> Self {
+        Self::with_options_and_model(id, name, "Sonos One", false)
     }
 
     fn without_volume_control(id: &str, name: &str) -> Self {
-        Self::with_options(id, name, true)
+        Self::with_options_and_model(id, name, "TestSpeaker", true)
     }
 
-    fn with_options(id: &str, name: &str, no_volume_service: bool) -> Self {
+    fn with_options_and_model(id: &str, name: &str, model_name: &str, no_volume_service: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let addr = listener.local_addr().unwrap();
         let description_url = format!("http://{addr}/device.xml");
-        let state = Arc::new(Mutex::new(ReceiverState { duration: 30, volume: 68, no_volume_service, ..Default::default() }));
+        let state = Arc::new(Mutex::new(ReceiverState {
+            model_name: model_name.to_string(),
+            duration: 30,
+            volume: 68,
+            no_volume_service,
+            ..Default::default()
+        }));
         let shared = Arc::clone(&state);
         let done = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&done);
@@ -154,7 +168,10 @@ fn handle_soap_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<Receiver
     };
 
     let (status, xml) = if first.starts_with("GET ") {
-        let has_volume = !shared.lock().unwrap().no_volume_service;
+        let (has_volume, model_name) = {
+            let st = shared.lock().unwrap();
+            (!st.no_volume_service, st.model_name.clone())
+        };
         let vol_service = if has_volume {
             "<service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId><SCPDURL>/volume.xml</SCPDURL><controlURL>/volume</controlURL><eventSubURL>/volume/events</eventSubURL></service>"
         } else {
@@ -163,7 +180,7 @@ fn handle_soap_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<Receiver
         (
             200u16,
             format!(
-                "<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>{dev_name}</friendlyName><manufacturer>Lab</manufacturer><modelName>TestSpeaker</modelName><UDN>{dev_id}</UDN><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><serviceId>urn:upnp-org:serviceId:AVTransport</serviceId><SCPDURL>/transport.xml</SCPDURL><controlURL>/transport</controlURL><eventSubURL>/transport/events</eventSubURL></service>{vol_service}<service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId><SCPDURL>/connection.xml</SCPDURL><controlURL>/connection</controlURL><eventSubURL>/connection/events</eventSubURL></service></serviceList></device></root>"
+                "<root><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><friendlyName>{dev_name}</friendlyName><manufacturer>Lab</manufacturer><modelName>{model_name}</modelName><UDN>{dev_id}</UDN><serviceList><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><serviceId>urn:upnp-org:serviceId:AVTransport</serviceId><SCPDURL>/transport.xml</SCPDURL><controlURL>/transport</controlURL><eventSubURL>/transport/events</eventSubURL></service>{vol_service}<service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId><SCPDURL>/connection.xml</SCPDURL><controlURL>/connection</controlURL><eventSubURL>/connection/events</eventSubURL></service></serviceList></device></root>"
             ),
         )
     } else {
@@ -173,7 +190,10 @@ fn handle_soap_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<Receiver
                 return write_http_xml(&mut stream, soap_envelope(&soap_action, "<errorCode>714</errorCode>"));
             }
             "SetAVTransportURI" => {
-                st.uri = field("CurrentURI");
+                let raw_uri = field("CurrentURI");
+                st.metadata = xml_unescape(&field("CurrentURIMetaData"));
+                st.uris.push(raw_uri.clone());
+                st.uri = raw_uri;
                 st.loads += 1;
                 st.finish = false;
                 return write_http_xml(&mut stream, soap_envelope(&soap_action, ""));
@@ -189,6 +209,7 @@ fn handle_soap_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<Receiver
             }
             "Stop" => {
                 st.playing = false;
+                st.stops += 1;
                 None
             }
             "Seek" => {
@@ -249,14 +270,40 @@ fn handle_soap_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<Receiver
     write_http_xml(&mut stream, (status, xml));
 }
 
+fn xml_unescape(raw: &str) -> String {
+    raw.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
 fn fetch_http_bytes(url: &str) -> std::io::Result<(String, Vec<u8>)> {
-    let rest = url.strip_prefix("http://").ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not http"))?;
+    let normalized = url
+        .strip_prefix("x-rincon-mp3radio://https://")
+        .map(|rest| format!("http://{rest}"))
+        .or_else(|| url.strip_prefix("x-rincon-mp3radio://").map(|rest| format!("http://{rest}")))
+        .unwrap_or_else(|| url.to_string());
+    let rest = normalized.strip_prefix("http://").ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not http"))?;
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let mut stream = std::net::TcpStream::connect(host)?;
-    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    stream.set_read_timeout(Some(Duration::from_millis(300)))?;
     write!(stream, "GET /{path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")?;
     let mut buf = Vec::new();
-    stream.read_to_end(&mut buf)?;
+    let mut chunk = [0u8; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.len() >= 128 * 1024 {
+                    break;
+                }
+            }
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => break,
+            Err(e) => return Err(e),
+        }
+    }
     let split = buf.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "no headers"))?;
     let headers = String::from_utf8_lossy(&buf[..split]);
     let status: u16 = headers.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|c| c.parse().ok()).unwrap_or(500);
@@ -681,15 +728,14 @@ fn output_by_name_explains_unknown_and_doubled_names() {
 }
 
 #[test]
-fn radio_refuses_on_speaker_before_trying_and_server_song_plays_to_speaker() {
+fn radio_and_server_song_share_speaker_with_single_owner_handoff() {
     let _turn = common::turn();
-    let speaker = PretendReceiver::new("uuid:radio-cast", "Den Sonos");
+    let speaker = PretendReceiver::new_sonos("uuid:RINCON_RADIOCAST01", "Den Sonos");
     let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
         search_urls: vec![speaker.description_url.clone()],
         ..Default::default()
     })));
-    let hits = Arc::new(AtomicUsize::new(0));
-    let station_url = start_fake_station(Arc::clone(&hits));
+    let (station_url, stop_stream) = spawn_radio_stream();
 
     let mut app = common::app(true, false);
     app.api.start_servers();
@@ -698,13 +744,19 @@ fn radio_refuses_on_speaker_before_trying_and_server_song_plays_to_speaker() {
     run_cmd(&mut app, "output \"Den Sonos\"");
     wait_until(&mut app, "Den Sonos active", |a| a.casting_active());
 
-    // Starting radio while on a speaker must refuse before contacting the station.
-    let err = app.radio_play_address(&station_url, Some("Test Radio".into())).unwrap_err();
-    assert_eq!(err, "Radio plays on this computer only.");
-    assert_eq!(app.notice, "Radio plays on this computer only.");
-    assert_eq!(hits.load(Ordering::SeqCst), 0, "radio station must not be contacted while on a speaker");
+    // Starting radio while on a Sonos speaker sends Sonos's stream URI directly (never 127.0.0.1 relay).
+    app.radio_play_address(&station_url, Some("Test Radio".into())).unwrap();
+    wait_until(&mut app, "radio playing on Den Sonos", |a| {
+        a.casting_active() && a.radio_active() && a.now.live && speaker.state.lock().unwrap().loads >= 1
+    });
+    let st = speaker.state.lock().unwrap();
+    let expected_sonos = format!("x-rincon-mp3radio://{}", station_url.strip_prefix("http://").unwrap());
+    assert_eq!(st.uri, expected_sonos, "expected Sonos radio URI, got {}", st.uri);
+    assert!(st.metadata.contains("DLNA.ORG_OP=00"), "live flags missing: {}", st.metadata);
+    drop(st);
 
-    // Playing a Subsonic music server song (206 + Content-Range) sends original bytes to the speaker.
+    // Playing a Subsonic music server song (206 + Content-Range) stops radio on the speaker FIRST
+    // and sends original bytes to the same speaker with zero gap in casting_active().
     let tmp = common::base_temp().join(format!("ct47a-srv-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).unwrap();
@@ -749,9 +801,11 @@ fn radio_refuses_on_speaker_before_trying_and_server_song_plays_to_speaker() {
         press(&mut app, KeyCode::Esc);
     }
     app.play_from(&[tracks[0].path.clone()], 0);
+    assert!(app.casting_active(), "speaker selection must stay active across station -> song handoff");
     wait_until(&mut app, "speaker received server song bytes", |a| {
         a.now.playing && speaker.state.lock().unwrap().bytes == wav_bytes
     });
+    stop_stream.store(true, Ordering::Release);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -807,16 +861,22 @@ fn attached_window_controls_speaker_and_new_start_does_not_reconnect() {
     });
     assert_eq!(net.total_discovery_calls(), after_close, "no discovery while :outputs is closed");
 
-    // Radio refusal in attached window.
-    let radio_err = app.radio_play_address("http://127.0.0.1:9/live.mp3", None).unwrap_err();
-    assert_eq!(radio_err, "Radio plays on this computer only.");
+    // Switching to radio on the speaker from attached window plays the station on the speaker.
+    let (station_url, stop_stream) = spawn_radio_stream();
+    app.radio_play_address(&station_url, Some("Attached Radio".into())).unwrap();
+    wait_until(&mut app, "attached radio plays on speaker", |a| {
+        a.now.playing && a.now.live && speaker.state.lock().unwrap().uri == station_url
+    });
 
-    // Pause, resume, and volume through attached window.
+    // Pause, resume (starts live again), and volume through attached window during radio.
     wait_until(&mut app, "attached volume unlocked", |a| !a.volume.locked && a.volume.percent == 68);
     app.set_paused(true);
-    wait_until(&mut app, "attached pause", |a| a.now.paused && speaker.state.lock().unwrap().paused);
+    wait_until(&mut app, "attached pause", |a| a.now.paused && !speaker.state.lock().unwrap().playing);
+    let loads_before_resume = speaker.state.lock().unwrap().loads;
     app.set_paused(false);
-    wait_until(&mut app, "attached resume", |a| !a.now.paused && !speaker.state.lock().unwrap().paused);
+    wait_until(&mut app, "attached resume", |a| {
+        a.now.playing && !a.now.paused && speaker.state.lock().unwrap().loads > loads_before_resume
+    });
     app.set_volume_to(45);
     wait_until(&mut app, "attached volume", |_| speaker.state.lock().unwrap().volume == 45);
 
@@ -825,6 +885,7 @@ fn attached_window_controls_speaker_and_new_start_does_not_reconnect() {
     let _ = std::fs::remove_file(&capture);
     run_cmd(&mut app, "output \"Write to a file\"");
     wait_until(&mut app, "attached window back on computer output", |a| !a.casting_active() && a.now.playing && capture.exists());
+    stop_stream.store(true, Ordering::Release);
 
     drop(app);
     host.handle().shutdown(true);
@@ -1422,10 +1483,14 @@ fn restarted_player_resumes_discovery_when_outputs_open() {
 fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker() {
     let _turn = common::turn();
     let (station_url, stop_stream) = spawn_radio_stream();
+    let unreachable = PretendReceiver::new("uuid:radio-dead", "Dead Radio Sonos");
+    remember_speaker(&unreachable, "Dead Radio Sonos");
+    unreachable.shutdown();
+
     let speaker = PretendReceiver::new("uuid:radio-late", "Radio Late Sonos");
     remember_speaker(&speaker, "Radio Late Sonos");
 
-    // 1. Own mode: unreachable speaker leaves radio playing and reports one sentence.
+    // 1. Own mode: unreachable speaker leaves radio playing on computer and reports one sentence.
     let net_fail = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
         describe_delay: Duration::from_millis(200),
         fail_describe: true,
@@ -1437,8 +1502,8 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     wait_until(&mut app_own, "own radio playing", |a| a.now.playing && a.now.live);
 
     app_own.open_outputs();
-    wait_until(&mut app_own, "Radio Late Sonos listed", |a| a.cast_status_text_contains("Radio Late Sonos"));
-    move_to_label(&mut app_own, "Radio Late Sonos");
+    wait_until(&mut app_own, "Dead Radio Sonos listed", |a| a.cast_status_text_contains("Dead Radio Sonos"));
+    move_to_label(&mut app_own, "Dead Radio Sonos");
     press(&mut app_own, KeyCode::Enter);
     assert!(app_own.now.playing && app_own.now.live, "radio must keep playing while waiting for speaker");
     wait_until(&mut app_own, "unreachable sentence shown", |a| {
@@ -1447,9 +1512,9 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     assert!(app_own.now.playing && app_own.now.live, "radio must keep playing when speaker is unreachable");
     press(&mut app_own, KeyCode::Esc);
 
-    // 2. Own mode: reachable speaker keeps radio playing until it answers, then takes over cleanly.
+    // 2. Own mode: reachable speaker takes over directly with the resolved station URL and clears relay.
     let net_ok = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
-        describe_delay: Duration::from_millis(250),
+        describe_delay: Duration::from_millis(200),
         ..Default::default()
     })));
     app_own.api.cast_inventory_over(Arc::new(net_ok));
@@ -1457,14 +1522,15 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     wait_until(&mut app_own, "Radio Late Sonos listed again", |a| a.cast_status_text_contains("Radio Late Sonos"));
     move_to_label(&mut app_own, "Radio Late Sonos");
     press(&mut app_own, KeyCode::Enter);
-    assert!(app_own.now.playing && app_own.now.live, "radio must keep playing until speaker answers");
-    wait_until(&mut app_own, "speaker took over from radio", |a| a.casting_active() && !a.radio_active());
-    assert!(!app_own.now.live);
+    wait_until(&mut app_own, "speaker took over radio", |a| {
+        a.casting_active() && a.radio_active() && a.now.live && speaker.state.lock().unwrap().loads == 1
+    });
     assert!(!app_own.api.queue_paths().iter().any(|p| chiltuipa::radio::is_relay_address(p)), "relay must be removed from queue");
-    assert_eq!(speaker.state.lock().unwrap().loads, 0, "loopback relay must not be offered to speaker");
+    assert_eq!(speaker.state.lock().unwrap().uri, station_url);
+    assert!(speaker.state.lock().unwrap().metadata.contains("DLNA.ORG_OP=00"));
     drop(app_own);
 
-    // 3. Remote mode: unreachable leaves radio playing with one sentence; reachable stops radio on takeover.
+    // 3. Remote mode: unreachable leaves radio playing with one sentence; reachable takes over directly.
     let net_rem_fail = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
         describe_delay: Duration::from_millis(200),
         fail_describe: true,
@@ -1474,8 +1540,8 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     app_f.radio_play_address(&station_url, Some("Test Radio".into())).unwrap();
     wait_until(&mut app_f, "remote radio playing", |a| a.now.playing && a.now.live);
     app_f.open_outputs();
-    wait_until(&mut app_f, "Radio Late Sonos listed remote fail", |a| a.cast_status_text_contains("Radio Late Sonos"));
-    move_to_label(&mut app_f, "Radio Late Sonos");
+    wait_until(&mut app_f, "Dead Radio Sonos listed remote fail", |a| a.cast_status_text_contains("Dead Radio Sonos"));
+    move_to_label(&mut app_f, "Dead Radio Sonos");
     press(&mut app_f, KeyCode::Enter);
     wait_until(&mut app_f, "remote unreachable sentence", |a| {
         a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
@@ -1488,7 +1554,7 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     let _ = std::fs::remove_dir_all(&rt_f);
 
     let net_rem_ok = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
-        describe_delay: Duration::from_millis(250),
+        describe_delay: Duration::from_millis(200),
         ..Default::default()
     })));
     let (host_ok, mut app_ok, rt_ok) = start_attached_player("note3-ok", net_rem_ok);
@@ -1498,11 +1564,10 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     wait_until(&mut app_ok, "Radio Late Sonos listed remote ok", |a| a.cast_status_text_contains("Radio Late Sonos"));
     move_to_label(&mut app_ok, "Radio Late Sonos");
     press(&mut app_ok, KeyCode::Enter);
-    std::thread::sleep(Duration::from_millis(60));
-    app_ok.tick();
-    assert!(app_ok.now.playing && app_ok.now.live, "remote radio must stay playing while speaker answer is pending");
-    wait_until(&mut app_ok, "remote speaker took over", |a| a.casting_active() && !a.now.live);
-    assert_eq!(speaker.state.lock().unwrap().loads, 0, "remote relay must not be offered to speaker");
+    wait_until(&mut app_ok, "remote speaker took over radio", |a| {
+        a.casting_active() && a.now.live && speaker.state.lock().unwrap().loads == 2
+    });
+    assert_eq!(speaker.state.lock().unwrap().uri, station_url);
     drop(app_ok);
     host_ok.handle().shutdown(false);
     let _ = host_ok.wait();

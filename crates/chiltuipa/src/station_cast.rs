@@ -1,0 +1,915 @@
+//! Direct speaker casting for internet radio via `chilpa-cast`.
+//!
+//! Unlike songs and files, a radio station is never proxied from `PlayRelay`:
+//! the station's resolved stream URL goes directly to the speaker (`connect(&Device)`),
+//! keeping our loopback relay on `127.0.0.1`. While the speaker plays the audio,
+//! `TitleProber` reads announced song titles via the smallest endpoint the
+//! station offers (`/status-json.xsl`, `/7.html`, HLS tags, or a one-shot ICY probe).
+
+use chilpa_cast::registry::{parse as parse_endpoints, Locator, Stored};
+use chilpa_cast::{Device, Error as CastError, Kind, Metadata, RemoteTransport, State as CastPlayState};
+use chilpa_chiltuipa_outputs::{parse_speaker_id, speaker_id, CastStatus};
+use chilpa_chiltuipa_radio::{ResolveCancel, Resolved, TitleProber};
+use chilpa_chiltuipa_remote::state::CastState;
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+use url::Url;
+
+/// DLNA protocolInfo additional-info flags for live unbounded radio streams:
+/// `DLNA.ORG_OP=00` disables both time-range and byte-range seeking (unlike files' `01`).
+pub const DLNA_LIVE_FEATURES: &str =
+    "DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+
+const STATUS_POLL_EVERY: Duration = Duration::from_millis(400);
+const ENDPOINT_READ_ATTEMPTS: usize = 8;
+const ENDPOINT_READ_STEP: Duration = Duration::from_millis(25);
+const NETWORK_GRACE_POLLS: u8 = 4;
+
+/// A resolved network speaker chosen to play an internet radio station.
+#[derive(Clone, Debug)]
+pub struct CastTarget {
+    pub output_id: String,
+    pub device: Device,
+}
+
+/// How a speaker receives a resolved radio stream.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpeakerLoadKind {
+    Load {
+        url: String,
+        mime: String,
+    },
+    LoadFrom {
+        url: String,
+        protocol_info: String,
+        mime: String,
+    },
+}
+
+impl SpeakerLoadKind {
+    pub fn mime(&self) -> &str {
+        match self {
+            Self::Load { mime, .. } | Self::LoadFrom { mime, .. } => mime,
+        }
+    }
+}
+
+/// True when `device` is a Sonos DLNA player (UDN `RINCON_` or Sonos model).
+pub fn is_sonos(device: &Device) -> bool {
+    device.kind == Kind::Dlna
+        && (device.id.to_ascii_uppercase().starts_with("UUID:RINCON_")
+            || device.model.to_ascii_lowercase().contains("sonos"))
+}
+
+/// Converts a resolved `http://` or `https://` radio stream URL into Sonos's
+/// `x-rincon-mp3radio://` scheme for UPnP `AVTransport`.
+pub fn sonos_radio_uri(stream_url: &str) -> String {
+    if let Some(rest) = stream_url.strip_prefix("http://") {
+        format!("x-rincon-mp3radio://{rest}")
+    } else if let Some(rest) = stream_url.strip_prefix("https://") {
+        format!("x-rincon-mp3radio://https://{rest}")
+    } else {
+        stream_url.to_string()
+    }
+}
+
+/// Builds a DLNA `protocolInfo` string for a live radio stream (`DLNA.ORG_OP=00`).
+pub fn dlna_live_protocol_info(mime: &str) -> String {
+    format!("http-get:*:{mime}:{DLNA_LIVE_FEATURES}")
+}
+
+/// Normalizes a stream Content-Type (plus URL suffix fallback) to the MIME type
+/// expected by network speakers.
+pub fn normalize_radio_mime(content_type: &str, stream_url: &str, for_chromecast: bool) -> &'static str {
+    let base = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    match base.as_str() {
+        "audio/mpeg" | "audio/mp3" | "audio/x-mp3" | "audio/mpeg3" => "audio/mpeg",
+        "audio/aac" | "audio/aacp" | "audio/x-aac" => "audio/aac",
+        "audio/ogg" | "application/ogg" | "audio/x-ogg" => "audio/ogg",
+        "audio/flac" | "audio/x-flac" | "application/flac" | "application/x-flac" => "audio/flac",
+        "audio/mp4" | "audio/x-m4a" | "audio/m4a" => "audio/mp4",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "audio/wav",
+        "audio/opus" => "audio/opus",
+        "application/vnd.apple.mpegurl"
+        | "application/x-mpegurl"
+        | "audio/x-mpegurl"
+        | "audio/mpegurl" => {
+            if for_chromecast {
+                "application/x-mpegurl"
+            } else {
+                "application/vnd.apple.mpegurl"
+            }
+        }
+        _ => mime_from_url(stream_url, for_chromecast),
+    }
+}
+
+fn mime_from_url(stream_url: &str, for_chromecast: bool) -> &'static str {
+    let path = Url::parse(stream_url)
+        .ok()
+        .map(|u| u.path().to_ascii_lowercase())
+        .unwrap_or_default();
+    if path.ends_with(".m3u8") {
+        if for_chromecast {
+            "application/x-mpegurl"
+        } else {
+            "application/vnd.apple.mpegurl"
+        }
+    } else if path.ends_with(".aac") || path.ends_with(".aacp") {
+        "audio/aac"
+    } else if path.ends_with(".ogg") || path.ends_with(".oga") {
+        "audio/ogg"
+    } else if path.ends_with(".flac") {
+        "audio/flac"
+    } else if path.ends_with(".m4a") {
+        "audio/mp4"
+    } else if path.ends_with(".wav") {
+        "audio/wav"
+    } else if path.ends_with(".opus") {
+        "audio/opus"
+    } else {
+        // Unlabeled Icecast/Shoutcast streams default to MPEG.
+        "audio/mpeg"
+    }
+}
+
+/// Computes the exact load URL, protocolInfo, and MIME for `device` and `resolved`.
+pub fn build_speaker_load(device: &Device, resolved: &Resolved) -> SpeakerLoadKind {
+    let mime = normalize_radio_mime(
+        &resolved.content_type,
+        &resolved.url,
+        device.kind == Kind::Chromecast,
+    )
+    .to_string();
+    match device.kind {
+        Kind::Dlna => {
+            let uri = if is_sonos(device) {
+                sonos_radio_uri(&resolved.url)
+            } else {
+                resolved.url.clone()
+            };
+            SpeakerLoadKind::LoadFrom {
+                url: uri,
+                protocol_info: dlna_live_protocol_info(&mime),
+                mime,
+            }
+        }
+        Kind::Chromecast | Kind::Bluos => SpeakerLoadKind::Load {
+            url: resolved.url.clone(),
+            mime,
+        },
+    }
+}
+
+/// Looks up the remembered `Device` for a `cast:<proto>:<id>` output id from
+/// Chilpa's `network-endpoints.json` store without changing Chilpa.
+pub fn lookup_device(output_id: &str) -> Result<Device, String> {
+    lookup_device_in(&endpoints_path(), output_id, "", "")
+}
+
+/// Looks up a remembered speaker by `output_id`, or by `(name, protocol_label)` when Chilpa
+/// just selected it before `cast_json` populated `checked`.
+pub fn lookup_target(output_id: &str, name: &str, protocol: &str) -> Result<CastTarget, String> {
+    let device = lookup_device_in(&endpoints_path(), output_id, name, protocol)?;
+    let resolved_id = if output_id.is_empty() {
+        speaker_output_id(&device)
+    } else {
+        output_id.to_string()
+    };
+    Ok(CastTarget {
+        output_id: resolved_id,
+        device,
+    })
+}
+
+pub fn endpoints_path() -> PathBuf {
+    chilpa_dirs::data().join("network-endpoints.json")
+}
+
+fn kind_from_word(word: &str) -> Option<Kind> {
+    match word {
+        "dlna" | "upnp" | "DLNA / UPnP" => Some(Kind::Dlna),
+        "cast" | "chromecast" | "Chromecast" => Some(Kind::Chromecast),
+        "bluos" | "BluOS" | "BluOS (experimental)" => Some(Kind::Bluos),
+        _ => None,
+    }
+}
+
+pub(crate) fn lookup_device_in(
+    path: &std::path::Path,
+    output_id: &str,
+    name: &str,
+    protocol: &str,
+) -> Result<Device, String> {
+    let parsed_id = parse_speaker_id(output_id).and_then(|(proto, raw)| {
+        kind_from_word(proto).map(|kind| (kind, raw.to_string()))
+    });
+    if parsed_id.is_none() && name.is_empty() {
+        return Err(chilpa_i18n::t("That speaker could not be found."));
+    }
+    let proto_hint = kind_from_word(protocol);
+    // Chilpa writes `network-endpoints.json` asynchronously via its registry writer thread,
+    // so retry briefly if the speaker was discovered moments ago.
+    for attempt in 0..ENDPOINT_READ_ATTEMPTS {
+        if let Ok(bytes) = std::fs::read(path) {
+            if let Ok(stored) = parse_endpoints(&bytes) {
+                let matched = if let Some((kind, ref raw_id)) = parsed_id {
+                    stored
+                        .iter()
+                        .find(|entry| entry.key.protocol == kind && entry.key.stable_id == *raw_id)
+                } else {
+                    stored.iter().find(|entry| {
+                        entry.name == name
+                            && proto_hint.is_none_or(|k| entry.key.protocol == k)
+                    })
+                };
+                if let Some(found) = matched {
+                    if let Some(device) = device_from_stored(found) {
+                        return Ok(device);
+                    }
+                }
+            }
+        }
+        if attempt + 1 < ENDPOINT_READ_ATTEMPTS {
+            thread::sleep(ENDPOINT_READ_STEP);
+        }
+    }
+    Err(CastError::Network.to_string())
+}
+
+fn device_from_stored(stored: &Stored) -> Option<Device> {
+    let mut description = String::new();
+    let mut address: Option<SocketAddr> = None;
+    for locator in &stored.locators {
+        match locator {
+            Locator::Description(url) => {
+                if description.is_empty() {
+                    description = url.clone();
+                }
+                if address.is_none() {
+                    address = socket_from_url(url);
+                }
+            }
+            Locator::Address(addr) => {
+                if address.is_none() {
+                    address = addr.parse::<SocketAddr>().ok();
+                }
+            }
+            Locator::Mdns(_) => {}
+        }
+    }
+    let kind = stored.key.protocol;
+    match kind {
+        Kind::Dlna if description.is_empty() => None,
+        Kind::Chromecast | Kind::Bluos if address.is_none() => None,
+        _ => Some(Device {
+            id: stored.key.stable_id.clone(),
+            name: stored.name.clone(),
+            model: stored.model.clone(),
+            kind,
+            address: address.unwrap_or_else(|| SocketAddr::from(([0, 0, 0, 0], 0))),
+            description,
+        }),
+    }
+}
+
+fn socket_from_url(raw: &str) -> Option<SocketAddr> {
+    let url = Url::parse(raw).ok()?;
+    let host = url.host_str()?;
+    let port = url.port_or_known_default().unwrap_or(80);
+    if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {
+        return Some(SocketAddr::new(ip, port));
+    }
+    (host, port)
+        .to_socket_addrs()
+        .ok()?
+        .min_by_key(|a| !a.is_ipv4())
+}
+
+/// Speaker playback phase seen by `RadioState` / `App` / `FacadeEngine`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CastPhase {
+    Connecting,
+    Playing,
+    Paused,
+    Stopped,
+    Failed,
+}
+
+/// One-shot events raised by the background speaker worker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CastEvent {
+    /// Speaker refused this format/stream; play locally with one-sentence notice.
+    Refused(String),
+    /// Network or session failure while trying to switch onto a speaker.
+    ConnectFailed(String),
+    /// Active playback lost the speaker or was taken over by another app.
+    Gone(String),
+    /// A volume or mute command failed; notice only.
+    VolumeError(String),
+}
+
+/// Thread-safe snapshot exposed by an active `SpeakerRadio`.
+#[derive(Clone, Debug)]
+pub struct CastSnapshot {
+    pub target: CastTarget,
+    pub phase: CastPhase,
+    pub mime: String,
+    pub stream_title: String,
+    pub said: String,
+    pub error: String,
+    pub volume: u8,
+    pub muted: bool,
+    pub volume_known: bool,
+    pub speaker_volume_rev: u64,
+}
+
+impl CastSnapshot {
+    /// Produces a [`CastStatus`] matching Chilpa's structure for `:outputs` and the player bar.
+    pub fn to_cast_status(&self) -> CastStatus {
+        CastStatus {
+            active: !matches!(self.phase, CastPhase::Failed),
+            searching: false,
+            offline: false,
+            chosen_id: self.target.output_id.clone(),
+            name: self.target.device.name.clone(),
+            protocol: self.target.device.kind.title(),
+            state: match self.phase {
+                CastPhase::Connecting => chilpa_i18n::t("Connecting…"),
+                CastPhase::Playing => chilpa_i18n::t("Playing"),
+                CastPhase::Paused => chilpa_i18n::t("Paused"),
+                CastPhase::Stopped => chilpa_i18n::t("Stopped"),
+                CastPhase::Failed => String::new(),
+            },
+            error: self.error.clone(),
+            ..Default::default()
+        }
+    }
+
+    /// Produces a [`CastState`] for remote player sync without dropping the chosen speaker.
+    pub fn merge_cast_state(&self, base: &mut CastState) {
+        let status = self.to_cast_status();
+        base.active = status.active;
+        base.chosen_id = status.chosen_id;
+        base.name = status.name;
+        base.protocol = status.protocol;
+        base.state = status.state;
+        if !status.error.is_empty() {
+            base.error = status.error;
+        }
+    }
+}
+
+pub fn route_detail(device: &Device, mime: &str) -> String {
+    if !mime.is_empty() {
+        format!("{} · {mime}", chilpa_i18n::t("Live radio"))
+    } else if !device.model.is_empty() {
+        device.model.clone()
+    } else {
+        device.kind.title()
+    }
+}
+
+#[derive(Clone)]
+pub struct StartSpec {
+    pub raw_url: String,
+    pub resolved: Resolved,
+    pub artwork: String,
+    pub initial_volume: Option<f64>,
+    pub connect_delay: Duration,
+    pub is_switch: bool,
+}
+
+enum WorkerCmd {
+    Load(StartSpec),
+    Pause,
+    Resume(StartSpec),
+    SetVolume(f64),
+    SetMuted(bool),
+    Disconnect,
+}
+
+/// Active background session driving one radio station on one network speaker.
+pub struct SpeakerRadio {
+    shared: Arc<Mutex<SharedState>>,
+    tx: Sender<WorkerCmd>,
+    active_cancel: Arc<Mutex<ResolveCancel>>,
+    join: Option<JoinHandle<()>>,
+}
+
+struct SharedState {
+    snapshot: CastSnapshot,
+    event: Option<CastEvent>,
+}
+
+impl SpeakerRadio {
+    /// Connects to `target.device` in the background, loads `spec`, and starts
+    /// polling speaker status + lightweight stream titles.
+    pub fn start(target: CastTarget, spec: StartSpec) -> Self {
+        let mime = build_speaker_load(&target.device, &spec.resolved)
+            .mime()
+            .to_string();
+        let initial_vol = spec
+            .initial_volume
+            .map(|v| (v.clamp(0.0, 1.0) * 100.0).round() as u8)
+            .unwrap_or(100);
+        let shared = Arc::new(Mutex::new(SharedState {
+            snapshot: CastSnapshot {
+                target: target.clone(),
+                phase: CastPhase::Connecting,
+                mime,
+                stream_title: String::new(),
+                said: chilpa_i18n::t("Connecting…"),
+                error: String::new(),
+                volume: initial_vol,
+                muted: false,
+                volume_known: false,
+                speaker_volume_rev: 0,
+            },
+            event: None,
+        }));
+        let active_cancel = Arc::new(Mutex::new(ResolveCancel::new()));
+        let (tx, rx) = mpsc::channel();
+        let shared_bg = Arc::clone(&shared);
+        let cancel_bg = Arc::clone(&active_cancel);
+        let _ = tx.send(WorkerCmd::Load(spec));
+        let join = thread::Builder::new()
+            .name("station-cast".into())
+            .spawn(move || worker_loop(target, rx, shared_bg, cancel_bg))
+            .ok();
+        Self {
+            shared,
+            tx,
+            active_cancel,
+            join,
+        }
+    }
+
+    fn cancel_in_flight(&self) {
+        if let Ok(guard) = self.active_cancel.lock() {
+            guard.cancel();
+        }
+    }
+
+    pub fn load_station(&mut self, spec: StartSpec) {
+        self.cancel_in_flight();
+        if let Ok(mut guard) = self.shared.lock() {
+            let mime = build_speaker_load(&guard.snapshot.target.device, &spec.resolved)
+                .mime()
+                .to_string();
+            guard.snapshot.phase = CastPhase::Connecting;
+            guard.snapshot.mime = mime;
+            guard.snapshot.stream_title.clear();
+            guard.snapshot.said = chilpa_i18n::t("Connecting…");
+            guard.snapshot.error.clear();
+            guard.event = None;
+        }
+        let _ = self.tx.send(WorkerCmd::Load(spec));
+    }
+
+    pub fn pause(&mut self) {
+        if let Ok(mut guard) = self.shared.lock() {
+            guard.snapshot.phase = CastPhase::Paused;
+            guard.snapshot.said = String::new();
+        }
+        let _ = self.tx.send(WorkerCmd::Pause);
+    }
+
+    pub fn resume(&mut self, spec: StartSpec) {
+        if let Ok(mut guard) = self.shared.lock() {
+            guard.snapshot.phase = CastPhase::Connecting;
+            guard.snapshot.said = chilpa_i18n::t("Connecting…");
+            guard.snapshot.error.clear();
+        }
+        let _ = self.tx.send(WorkerCmd::Resume(spec));
+    }
+
+    pub fn set_volume(&self, level: f64) {
+        let pct = (level.clamp(0.0, 1.0) * 100.0).round() as u8;
+        if let Ok(mut guard) = self.shared.lock() {
+            guard.snapshot.volume = pct;
+            guard.snapshot.volume_known = true;
+        }
+        let _ = self.tx.send(WorkerCmd::SetVolume(level.clamp(0.0, 1.0)));
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        if let Ok(mut guard) = self.shared.lock() {
+            guard.snapshot.muted = muted;
+            guard.snapshot.volume_known = true;
+        }
+        let _ = self.tx.send(WorkerCmd::SetMuted(muted));
+    }
+
+    pub fn snapshot(&self) -> CastSnapshot {
+        self.shared
+            .lock()
+            .map(|g| g.snapshot.clone())
+            .expect("station-cast lock poisoned")
+    }
+
+    pub fn take_event(&self) -> Option<CastEvent> {
+        self.shared.lock().ok().and_then(|mut g| g.event.take())
+    }
+
+    pub fn target(&self) -> CastTarget {
+        self.snapshot().target
+    }
+
+    /// Synchronously stops, disconnects the transport, and waits for the worker thread
+    /// to exit so only one owner ever holds the speaker at a time.
+    pub fn stop_sync(mut self) {
+        self.cancel_in_flight();
+        let _ = self.tx.send(WorkerCmd::Disconnect);
+        if let Some(handle) = self.join.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for SpeakerRadio {
+    fn drop(&mut self) {
+        self.cancel_in_flight();
+        let _ = self.tx.send(WorkerCmd::Disconnect);
+        if let Some(handle) = self.join.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn refusal_sentence() -> String {
+    chilpa_i18n::t("The speaker refused this station, so it plays on this computer.")
+}
+
+fn is_refusal_error(err: &CastError) -> bool {
+    matches!(
+        err,
+        CastError::Unsupported | CastError::Silent | CastError::Protocol | CastError::Fault(_)
+    )
+}
+
+fn metadata_for(spec: &StartSpec, stream_title: &str) -> Metadata {
+    let station = spec.resolved.name.trim();
+    if stream_title.is_empty() {
+        Metadata {
+            title: station.to_string(),
+            artist: String::new(),
+            album: chilpa_i18n::t("Live radio"),
+            duration: 0.0,
+            artwork: spec.artwork.clone(),
+        }
+    } else {
+        Metadata {
+            title: stream_title.to_string(),
+            artist: station.to_string(),
+            album: chilpa_i18n::t("Live radio"),
+            duration: 0.0,
+            artwork: spec.artwork.clone(),
+        }
+    }
+}
+
+fn send_load(transport: &mut dyn RemoteTransport, device: &Device, spec: &StartSpec) -> Result<(), CastError> {
+    let load = build_speaker_load(device, &spec.resolved);
+    let meta = metadata_for(spec, "");
+    match load {
+        SpeakerLoadKind::Load { url, mime } => transport.load(&url, &mime, &meta),
+        SpeakerLoadKind::LoadFrom {
+            url,
+            protocol_info,
+            ..
+        } => transport.load_from(&url, &protocol_info, &meta),
+    }
+}
+
+fn worker_loop(
+    target: CastTarget,
+    rx: Receiver<WorkerCmd>,
+    shared: Arc<Mutex<SharedState>>,
+    active_cancel: Arc<Mutex<ResolveCancel>>,
+) {
+    let mut transport: Option<Box<dyn RemoteTransport>> = None;
+    let mut prober: Option<TitleProber> = None;
+    let mut probe_cancel = ResolveCancel::new();
+    let mut next_title_at: Option<Instant> = None;
+    let mut paused = false;
+    let mut loaded = false;
+    let mut net_errors: u8 = 0;
+    let mut last_reported_vol: Option<u8> = None;
+    let mut last_reported_mute: Option<bool> = None;
+
+    'outer: loop {
+        match rx.recv_timeout(STATUS_POLL_EVERY) {
+            Ok(WorkerCmd::Disconnect) | Err(mpsc::RecvTimeoutError::Disconnected) => break 'outer,
+            Ok(WorkerCmd::Pause) => {
+                paused = true;
+                loaded = false;
+                if let Some(t) = transport.as_mut() {
+                    let _ = t.stop();
+                }
+                if let Ok(mut guard) = shared.lock() {
+                    guard.snapshot.phase = CastPhase::Paused;
+                    guard.snapshot.said.clear();
+                }
+            }
+            Ok(WorkerCmd::SetVolume(level)) => {
+                if let Some(t) = transport.as_mut() {
+                    if let Err(err) = t.volume(level) {
+                        if let Ok(mut guard) = shared.lock() {
+                            let msg = err.to_string();
+                            guard.snapshot.error = msg.clone();
+                            guard.event = Some(CastEvent::VolumeError(msg));
+                        }
+                    }
+                }
+            }
+            Ok(WorkerCmd::SetMuted(muted)) => {
+                if let Some(t) = transport.as_mut() {
+                    if let Err(err) = t.mute(muted) {
+                        if let Ok(mut guard) = shared.lock() {
+                            let msg = err.to_string();
+                            guard.snapshot.error = msg.clone();
+                            guard.event = Some(CastEvent::VolumeError(msg));
+                        }
+                    }
+                }
+            }
+            Ok(WorkerCmd::Load(spec) | WorkerCmd::Resume(spec)) => {
+                paused = false;
+                loaded = false;
+                net_errors = 0;
+                if !spec.connect_delay.is_zero() {
+                    // Brief pause so Chilpa's worker finishes disconnecting before we open the speaker.
+                    let deadline = Instant::now() + spec.connect_delay;
+                    while Instant::now() < deadline {
+                        if let Ok(WorkerCmd::Disconnect) = rx.try_recv() {
+                            break 'outer;
+                        }
+                        thread::sleep(Duration::from_millis(20));
+                    }
+                }
+                if transport.is_none() {
+                    match chilpa_cast::connect(&target.device) {
+                        Ok(t) => {
+                            if let Some(vol) = spec.initial_volume {
+                                let _ = t; // initial volume read below via first status/set if explicit
+                                let _ = vol;
+                            }
+                            transport = Some(t);
+                        }
+                        Err(err) => {
+                            let msg = err.to_string();
+                            if let Ok(mut guard) = shared.lock() {
+                                guard.snapshot.phase = CastPhase::Failed;
+                                guard.snapshot.said = msg.clone();
+                                guard.snapshot.error = msg.clone();
+                                guard.event = Some(if spec.is_switch {
+                                    CastEvent::ConnectFailed(msg)
+                                } else {
+                                    CastEvent::Gone(msg)
+                                });
+                            }
+                            break 'outer;
+                        }
+                    }
+                }
+                let Some(t) = transport.as_deref_mut() else { continue };
+                match send_load(t, &target.device, &spec) {
+                    Ok(()) => {
+                        loaded = true;
+                        probe_cancel = ResolveCancel::new();
+                        if let Ok(mut guard) = active_cancel.lock() {
+                            *guard = probe_cancel.clone();
+                        }
+                        prober = Some(TitleProber::new(&spec.resolved));
+                        next_title_at = Some(Instant::now());
+                        if let Ok(st) = t.status() {
+                            sync_status_fields(
+                                &st,
+                                &shared,
+                                &mut last_reported_vol,
+                                &mut last_reported_mute,
+                            );
+                        }
+                        if let Ok(mut guard) = shared.lock() {
+                            guard.snapshot.phase = CastPhase::Playing;
+                            guard.snapshot.said.clear();
+                            guard.snapshot.error.clear();
+                        }
+                    }
+                    Err(err) => {
+                        let _ = t.stop();
+                        let _ = t.disconnect();
+                        transport = None;
+                        let refusal = is_refusal_error(&err);
+                        let msg = if refusal { refusal_sentence() } else { err.to_string() };
+                        if let Ok(mut guard) = shared.lock() {
+                            guard.snapshot.phase = CastPhase::Failed;
+                            guard.snapshot.said = msg.clone();
+                            guard.snapshot.error = msg.clone();
+                            guard.event = Some(if refusal {
+                                CastEvent::Refused(msg)
+                            } else if spec.is_switch {
+                                CastEvent::ConnectFailed(msg)
+                            } else {
+                                CastEvent::Gone(msg)
+                            });
+                        }
+                        break 'outer;
+                    }
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+
+        // Poll speaker status (volume, mute, external stop/takeover).
+        if let Some(t) = transport.as_mut() {
+            match t.status() {
+                Ok(st) => {
+                    net_errors = 0;
+                    sync_status_fields(
+                        &st,
+                        &shared,
+                        &mut last_reported_vol,
+                        &mut last_reported_mute,
+                    );
+                    if loaded && !paused && matches!(st.state, CastPlayState::Finished) {
+                        let msg = CastError::Taken.to_string();
+                        if let Ok(mut guard) = shared.lock() {
+                            guard.snapshot.phase = CastPhase::Stopped;
+                            guard.snapshot.said = msg.clone();
+                            guard.snapshot.error = msg.clone();
+                            guard.event = Some(CastEvent::Gone(msg));
+                        }
+                        break 'outer;
+                    }
+                }
+                Err(err) => {
+                    if err.ends_session() {
+                        let msg = err.to_string();
+                        if let Ok(mut guard) = shared.lock() {
+                            guard.snapshot.phase = CastPhase::Failed;
+                            guard.snapshot.said = msg.clone();
+                            guard.snapshot.error = msg.clone();
+                            guard.event = Some(CastEvent::Gone(msg));
+                        }
+                        transport = None;
+                        break 'outer;
+                    }
+                    net_errors = net_errors.saturating_add(1);
+                    if net_errors >= NETWORK_GRACE_POLLS {
+                        let msg = err.to_string();
+                        if let Ok(mut guard) = shared.lock() {
+                            guard.snapshot.phase = CastPhase::Failed;
+                            guard.snapshot.said = msg.clone();
+                            guard.snapshot.error = msg.clone();
+                            guard.event = Some(CastEvent::Gone(msg));
+                        }
+                        break 'outer;
+                    }
+                }
+            }
+        }
+
+        // Poll announced stream titles on our schedule while actively playing.
+        if loaded && !paused {
+            if let (Some(tp), Some(due)) = (prober.as_mut(), next_title_at) {
+                if Instant::now() >= due {
+                    if let Ok(Some(title)) = tp.poll(&probe_cancel) {
+                        if let Ok(mut guard) = shared.lock() {
+                            guard.snapshot.stream_title = title;
+                        }
+                    }
+                    next_title_at = tp.poll_interval().map(|d| Instant::now() + d);
+                }
+            }
+        }
+    }
+
+    if let Some(mut t) = transport {
+        let _ = t.stop();
+        let _ = t.disconnect();
+    }
+}
+
+fn sync_status_fields(
+    st: &chilpa_cast::Status,
+    shared: &Arc<Mutex<SharedState>>,
+    last_vol: &mut Option<u8>,
+    last_mute: &mut Option<bool>,
+) {
+    let mut guard = match shared.lock() {
+        Ok(g) => g,
+        Err(_) => return,
+    };
+    if let Some(v) = st.volume {
+        let pct = (v.clamp(0.0, 1.0) * 100.0).round() as u8;
+        if *last_vol != Some(pct) {
+            *last_vol = Some(pct);
+            guard.snapshot.volume = pct;
+            guard.snapshot.volume_known = true;
+            guard.snapshot.speaker_volume_rev = guard.snapshot.speaker_volume_rev.wrapping_add(1);
+        }
+    }
+    if let Some(m) = st.muted {
+        if *last_mute != Some(m) {
+            *last_mute = Some(m);
+            guard.snapshot.muted = m;
+            guard.snapshot.volume_known = true;
+            guard.snapshot.speaker_volume_rev = guard.snapshot.speaker_volume_rev.wrapping_add(1);
+        }
+    }
+}
+
+pub fn speaker_output_id(device: &Device) -> String {
+    speaker_id(device.kind.word(), &device.id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
+    fn dev(kind: Kind, id: &str, model: &str) -> Device {
+        Device {
+            id: id.into(),
+            name: "Living Room".into(),
+            model: model.into(),
+            kind,
+            address: SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 8009)),
+            description: "http://127.0.0.1:1400/xml/desc.xml".into(),
+        }
+    }
+
+    fn res(url: &str, ct: &str) -> Resolved {
+        Resolved {
+            url: url.into(),
+            name: "Test Radio".into(),
+            content_type: ct.into(),
+            private: false,
+        }
+    }
+
+    #[test]
+    fn sonos_uses_x_rincon_mp3radio_and_live_dlna_flags() {
+        let sonos = dev(Kind::Dlna, "uuid:RINCON_000E5812345601400", "Sonos One");
+        assert!(is_sonos(&sonos));
+
+        assert_eq!(
+            build_speaker_load(&sonos, &res("http://radio.example/stream.mp3", "audio/mpeg")),
+            SpeakerLoadKind::LoadFrom {
+                url: "x-rincon-mp3radio://radio.example/stream.mp3".into(),
+                protocol_info: "http-get:*:audio/mpeg:DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000".into(),
+                mime: "audio/mpeg".into(),
+            }
+        );
+        assert_eq!(
+            sonos_radio_uri("https://radio.example/stream.aac"),
+            "x-rincon-mp3radio://https://radio.example/stream.aac"
+        );
+    }
+
+    #[test]
+    fn generic_dlna_uses_http_url_with_no_seek_flags() {
+        let dlna = dev(Kind::Dlna, "uuid:generic-renderer", "AV Receiver");
+        assert!(!is_sonos(&dlna));
+        assert_eq!(
+            build_speaker_load(&dlna, &res("http://radio.example/aacp", "audio/aacp; charset=utf-8")),
+            SpeakerLoadKind::LoadFrom {
+                url: "http://radio.example/aacp".into(),
+                protocol_info: "http-get:*:audio/aac:DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000".into(),
+                mime: "audio/aac".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn chromecast_normalizes_mime_and_maps_hls_to_x_mpegurl() {
+        let cast = dev(Kind::Chromecast, "cast-1", "Chromecast Audio");
+        for (input_ct, expected_mime) in [
+            ("audio/mpeg", "audio/mpeg"),
+            ("audio/aac", "audio/aac"),
+            ("audio/aacp", "audio/aac"),
+            ("application/ogg", "audio/ogg"),
+            ("application/vnd.apple.mpegurl", "application/x-mpegurl"),
+            ("audio/x-mpegurl", "application/x-mpegurl"),
+        ] {
+            assert_eq!(
+                build_speaker_load(&cast, &res("https://radio.example/live", input_ct)),
+                SpeakerLoadKind::Load {
+                    url: "https://radio.example/live".into(),
+                    mime: expected_mime.into(),
+                }
+            );
+        }
+    }
+}

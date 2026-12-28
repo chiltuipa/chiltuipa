@@ -94,7 +94,7 @@ pub fn examples() -> Vec<(&'static str, Message)> {
 // ---- generators ----
 
 pub fn sound() -> Sound {
-    Sound { muted: true, locked: "The device has its own volume knob".into(), source: "FLAC 24/96".into(), output: "Built-in".into(), route: "ALSA (plughw) · direct".into(), status: "unchanged".into(), summary: "Unchanged samples".into(), processing: "Unchanged".into(), trouble: String::new(), output_id: String::new(), live: false, station: Default::default(), station_name: Default::default(), station_said: Default::default(), cast: Default::default() }
+    Sound { muted: true, locked: "The device has its own volume knob".into(), source: "FLAC 24/96".into(), output: "Built-in".into(), route: "ALSA (plughw) · direct".into(), status: "unchanged".into(), summary: "Unchanged samples".into(), processing: "Unchanged".into(), trouble: String::new(), output_id: String::new(), live: false, station: Default::default(), station_name: Default::default(), station_title: Default::default(), station_said: Default::default(), cast: Default::default() }
 }
 
 fn sound_s() -> impl Strategy<Value = Sound> {

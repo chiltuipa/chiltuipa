@@ -102,7 +102,18 @@ impl App {
                 None => CastStatus { offline: self.api.offline(), ..Default::default() },
             }
         } else {
-            read_cast_json(&self.api.cast_json(), self.api.offline())
+            let mut status = read_cast_json(&self.api.cast_json(), self.api.offline());
+            if let Some(radio_cast) = self.radio.cast_status() {
+                status.active = radio_cast.active;
+                status.chosen_id = radio_cast.chosen_id;
+                status.name = radio_cast.name;
+                status.protocol = radio_cast.protocol;
+                status.state = radio_cast.state;
+                if !radio_cast.error.is_empty() {
+                    status.error = radio_cast.error;
+                }
+            }
+            status
         }
     }
 
@@ -268,8 +279,12 @@ impl App {
             }
             return false;
         }
-        if self.outputs.is_some() || self.outputs_asked.is_some() || self.api.cast_destination().is_some() || self.output_lookup.is_some() {
-            let json = self.api.cast_json();
+        if self.outputs.is_some() || self.outputs_asked.is_some() || self.casting_active() || self.output_lookup.is_some() {
+            let json = format!(
+                "{}|{:?}",
+                self.api.cast_json(),
+                self.radio.cast_status().map(|c| (c.active, c.chosen_id, c.name, c.protocol, c.state, c.error))
+            );
             if json != self.cast_seen {
                 self.cast_seen = json;
                 return true;
@@ -311,6 +326,7 @@ impl App {
         if let Some(page) = &mut self.outputs {
             page.update(groups, chosen.clone(), route);
         }
+        let cast_connecting = !self.is_remote() && self.radio.cast_connecting();
         let resolved = {
             let Some(asked) = self.outputs_asked.as_mut() else { return };
             if failed_now > asked.stale_failed {
@@ -326,7 +342,7 @@ impl App {
                     Some(cast.error)
                 } else if !error.is_empty() && error != asked.stale_error {
                     Some(error)
-                } else if !waiting && chosen == asked.id {
+                } else if !waiting && chosen == asked.id && !cast_connecting {
                     Some(chilpa_i18n::t_args("Now using \"{}\".", &[&asked.name]))
                 } else {
                     None

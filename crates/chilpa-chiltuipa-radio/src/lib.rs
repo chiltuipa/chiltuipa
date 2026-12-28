@@ -28,6 +28,7 @@ mod last;
 mod net;
 mod now_playing;
 mod relay;
+mod title_probe;
 mod ts;
 pub use cover::{
     cover_user_agent, fetch_song_cover, fetch_song_cover_at, musicbrainz_next_allowed,
@@ -48,6 +49,10 @@ pub use now_playing::{
     Announcement, SongTitle, LOGO_TIMEOUT, MAX_LOGO_BYTES,
 };
 pub use relay::{is_relay_address, PlayRelay};
+pub use title_probe::{
+    parse_hls_title, parse_icecast_json, parse_icy_stream_title, parse_shoutcast_seven,
+    TitleProber, TITLE_POLL_ICY, TITLE_POLL_STATS,
+};
 
 /// Crate-level result: every failure is a [`RadioError`].
 pub type Result<T> = std::result::Result<T, RadioError>;

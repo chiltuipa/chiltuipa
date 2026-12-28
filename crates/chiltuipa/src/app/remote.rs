@@ -353,19 +353,29 @@ impl App {
         // A station renamed in this window is shown by its new name; the player says the one it was given.
         let (url, old) = (&model.sound.station, &model.sound.station_name);
         if !url.is_empty() {
-            if let Some(new) = self.stations.items.iter().find(|s| s.url == **url).map(|s| s.display_name()) {
-                for text in [&mut title, &mut artist] {
-                    if text.as_str() == &**old {
-                        text.clone_from(&new);
+            let station_name = self
+                .stations
+                .items
+                .iter()
+                .find(|s| s.url == **url)
+                .map(|s| s.display_name())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| {
+                    if old.is_empty() {
+                        crate::radio::station_host(url)
+                    } else {
+                        old.to_string()
                     }
+                });
+            for text in [&mut title, &mut artist] {
+                if text.as_str() == &**old {
+                    text.clone_from(&station_name);
                 }
             }
-            // A station that is not in the queue yet has its name only here.
-            if title.is_empty() {
-                title = old.to_string();
-                if artist.is_empty() {
-                    artist = chilpa_i18n::t("Live radio");
-                }
+            if !model.sound.station_title.is_empty() && shown.is_none() {
+                (title, artist) = crate::radio::format_now_playing(&station_name, &model.sound.station_title, url);
+            } else if title.is_empty() {
+                (title, artist) = crate::radio::format_now_playing(&station_name, "", url);
             }
         }
         if *r.station_said != *model.sound.station_said {

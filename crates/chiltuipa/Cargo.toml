@@ -13,8 +13,12 @@ default = ["bundled-opus"]
 bundled-opus = ["chilpa-api/bundled-opus"]
 
 [dependencies]
-# The only part of Chilpa a frontend may use (ADR-001).
+# The only part of Chilpa a frontend uses for songs and playback (ADR-001).
 chilpa-api.workspace = true
+# Casting internet radio stations directly to network speakers (never files or server songs).
+chilpa-cast.workspace = true
+# Finding Chilpa's remembered speaker list (`network-endpoints.json`).
+chilpa-dirs.workspace = true
 # The desktop's media controls under this program's name, not Chilpa's.
 chilpa-chiltuipa-media = { path = "../chilpa-chiltuipa-media", version = "0.1.0" }
 # What the playlist screens decide apart from drawing.
@@ -85,7 +89,8 @@ junction = "2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Threading"] }
 
 [dev-dependencies]
-chilpa-cast.workspace = true
+# Self-signed TLS Chromecast pretend receiver in tests/speakers.rs; already in Chilpa's lock.
+native-tls = "0.2"
 # Property tests (tests/deep_*.rs).
 proptest = { version = "1", default-features = false, features = ["std"] }
 
