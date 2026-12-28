@@ -43,16 +43,21 @@ fn parse_station(entry: &serde_json::Value) -> Option<Station> {
     let name = entry.get("name").and_then(serde_json::Value::as_str).unwrap_or_default();
     let country = entry.get("country").and_then(serde_json::Value::as_str).unwrap_or_default();
     let genre = entry.get("genre").and_then(serde_json::Value::as_str).unwrap_or_default();
-    Station::new(name, raw_url, country, genre).ok()
+    let logo = entry.get("logo").and_then(serde_json::Value::as_str).unwrap_or_default();
+    Station::with_logo(name, raw_url, country, genre, raw_url, logo).ok()
 }
 
 fn station_json(s: &Station) -> serde_json::Value {
-    serde_json::json!({
+    let mut obj = serde_json::json!({
         "name": s.name,
         "url": s.url,
         "country": s.country,
         "genre": s.genre,
-    })
+    });
+    if !s.logo.is_empty() {
+        obj["logo"] = serde_json::Value::String(s.logo.clone());
+    }
+    obj
 }
 
 fn merge_station(target: &mut Station, incoming: &Station) {
@@ -64,6 +69,9 @@ fn merge_station(target: &mut Station, incoming: &Station) {
     }
     if !incoming.genre.is_empty() {
         target.genre = incoming.genre.clone();
+    }
+    if !incoming.logo.is_empty() {
+        target.logo = incoming.logo.clone();
     }
 }
 
@@ -143,6 +151,7 @@ impl LastRadio {
             url: url.clone(),
             country: plain(station.country.trim(), MAX_TEXT),
             genre: plain(station.genre.trim(), MAX_TEXT),
+            logo: crate::check_logo_url(&url, &station.logo).unwrap_or_default(),
         };
         if let Some(pos) = self.recent.iter().position(|s| s.url == url) {
             let mut prev = self.recent.remove(pos);
@@ -178,6 +187,9 @@ pub fn station_for(url: &str, saved: &Stations, last: &LastRadio) -> Station {
             if merged.genre.is_empty() && !l.genre.is_empty() {
                 merged.genre = l.genre.clone();
             }
+            if merged.logo.is_empty() && !l.logo.is_empty() {
+                merged.logo = l.logo.clone();
+            }
             merged
         }
         (Some(s), None) => s.clone(),
@@ -187,6 +199,7 @@ pub fn station_for(url: &str, saved: &Stations, last: &LastRadio) -> Station {
             url: url.to_string(),
             country: String::new(),
             genre: String::new(),
+            logo: String::new(),
         },
     }
 }
@@ -258,7 +271,7 @@ mod tests {
         for i in 0..MAX_RECENT {
             let text = "\u{1D11E}".repeat(MAX_TEXT);
             let url = format!("https://s{i}.example/{}", "a".repeat(8000));
-            last.remember_station(&Station { name: text.clone(), url, country: text.clone(), genre: text });
+            last.remember_station(&Station { name: text.clone(), url, country: text.clone(), genre: text, logo: String::new() });
         }
         last.save_to(&path).unwrap();
         assert!(std::fs::metadata(&path).unwrap().len() <= MAX_LAST_BYTES);

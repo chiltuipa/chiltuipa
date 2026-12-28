@@ -13,7 +13,7 @@ fn looks() -> Looks {
 }
 
 fn station(name: &str, url: &str) -> Station {
-    Station { name: name.into(), url: url.into(), country: String::new(), genre: String::new() }
+    Station { name: name.into(), url: url.into(), country: String::new(), genre: String::new(), logo: String::new() }
 }
 
 fn screen(view: &View<'_>, width: u16, height: u16) -> (Vec<String>, Option<(u16, u16)>, Rect) {
@@ -84,6 +84,7 @@ fn search_results_return_the_list_below_the_header_and_show_host() {
         url: "https://one.example/live".into(),
         country: "US".into(),
         genre: "jazz".into(),
+        logo: String::new(),
     }];
     let view = View {
         title: "Radio · Directory search",
