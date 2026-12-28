@@ -134,6 +134,9 @@ pub fn split(songs: &[Song]) -> Vec<Vec<usize>> {
     // The best quality first, in the order the files came otherwise.
     let best = |members: &Vec<usize>| members.iter().map(|&m| songs[m].rank).max();
     lists.sort_by_key(|members| std::cmp::Reverse(best(members)));
+    for members in &mut lists {
+        members.sort_unstable();
+    }
     lists
 }
 
@@ -411,5 +414,18 @@ mod tests {
         let rows = album(9, "FLAC 16-44.1", 16);
         assert_eq!(split(&rows), vec![(0..9).collect::<Vec<_>>()]);
         assert_eq!(split(&[]), vec![Vec::<usize>::new()]);
+    }
+
+    #[test]
+    fn joined_alone_part_keeps_the_order_of_the_files() {
+        let mut s0 = song("Elephant", "FLAC 16-44.1", 16, 1, 0, "Song 1");
+        s0.rank = (0, None, None);
+        let mut s1 = song("Elephant", "FLAC 24-96", 24, 1, 2, "Song 1");
+        s1.rank = (0, None, None);
+        let mut s2 = song("Elephant (2)", "FLAC 16-44.1", 16, 1, 2, "Song 1");
+        s2.rank = (0, None, None);
+        let lists = split(&[s0, s1, s2]);
+        assert!(lists.iter().all(|list| list.windows(2).all(|pair| pair[0] < pair[1])), "{lists:?}");
+        assert_eq!(lists, vec![vec![0, 1], vec![2]]);
     }
 }

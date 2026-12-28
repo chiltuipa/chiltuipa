@@ -1,6 +1,6 @@
 //! The library, read once: names as numbers, and for every artist which genres its songs carry.
 use crate::key::{
-    artist_key, clip, credits, genre_key, is_edition, is_no_genre, is_nobody, is_seasonal, is_umbrella, leaders, norm, plain, song_key,
+    artist_key, clip, credits, genre_key, genre_words, is_edition, is_no_genre, is_nobody, is_seasonal, is_umbrella, leaders, norm, plain, song_key,
     MAX_NAMES,
 };
 use crate::{Alike, Kind, Track};
@@ -74,11 +74,16 @@ pub struct Row {
     pub rating: u8,
     pub plays: u32,
     pub hours_since_played: Option<u32>,
+    pub year: Option<i32>,
 }
 
 impl Row {
     pub fn artist(&self) -> u32 {
         self.artists.first().copied().unwrap_or(0)
+    }
+
+    pub fn decade(&self) -> Option<i32> {
+        self.year.map(|y| y.div_euclid(10) * 10)
     }
 }
 
@@ -120,6 +125,7 @@ pub struct Library {
     /// For each genre the sum of the squared shares over all artists.
     pub(crate) weight: Vec<f32>,
     pub(crate) composer_songs: Vec<u32>,
+    pub(crate) genre_words: Vec<Vec<String>>,
 }
 
 /// The logarithm to base 2 from plain multiplications, so that every machine
@@ -247,6 +253,7 @@ impl Library {
                 liked: t.liked,
                 rating: t.rating,
                 hours_since_played: t.hours_since_played,
+                year: t.year.filter(|&y| y > 0),
                 artists,
             });
         }
@@ -276,6 +283,7 @@ impl Library {
                 }
             })
             .collect();
+        let genre_words = genre_names.shown.iter().map(|g| genre_words(g)).collect();
         Library {
             rows,
             by_id,
@@ -292,6 +300,7 @@ impl Library {
             says,
             weight,
             composer_songs,
+            genre_words,
         }
     }
 
@@ -333,16 +342,24 @@ fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize) -> Vec<Artis
     let mut artists: Vec<Artist> = (0..n).map(|_| Artist::default()).collect();
     let mut tagged = vec![0u32; n];
     let mut counts: Vec<BTreeMap<u32, u32>> = vec![BTreeMap::new(); n];
+    // Copies of the same recording count once per artist, taking the union of their genres.
+    let mut by_song: HashMap<(usize, u32), BTreeSet<u32>> = HashMap::new();
     for r in rows.iter().filter(|r| r.artist() != 0) {
         let a = r.artist() as usize;
         if r.album != 0 {
             artists[a].albums.insert(r.album);
         }
         let genres = &groups[r.group as usize].1;
+        if r.song == 0 {
+            tagged[a] += u32::from(!genres.is_empty());
+            genres.iter().for_each(|&g| *counts[a].entry(g).or_default() += 1);
+        } else {
+            by_song.entry((a, r.song)).or_default().extend(genres.iter().copied());
+        }
+    }
+    for ((a, _), genres) in by_song {
         tagged[a] += u32::from(!genres.is_empty());
-        genres
-            .iter()
-            .for_each(|&g| *counts[a].entry(g).or_default() += 1);
+        genres.into_iter().for_each(|g| *counts[a].entry(g).or_default() += 1);
     }
     for (a, artist) in artists.iter_mut().enumerate() {
         artist.genres = counts[a]
@@ -365,10 +382,22 @@ fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize) -> Vec<Artis
 fn coverage(rows: &[Row], groups: &[(u32, Vec<u32>)], names: &Names) -> Vec<f32> {
     const FEW_SONGS: f32 = 200.0;
     let mut songs = vec![0f32; names.shown.len()];
+    let mut by_song: HashMap<u32, BTreeSet<u32>> = HashMap::new();
+    let mut untitled = 0usize;
     for r in rows {
-        groups[r.group as usize].1.iter().for_each(|&g| songs[g as usize] += 1.0);
+        let genres = &groups[r.group as usize].1;
+        if r.song == 0 {
+            untitled += 1;
+            genres.iter().for_each(|&g| songs[g as usize] += 1.0);
+        } else {
+            by_song.entry(r.song).or_default().extend(genres.iter().copied());
+        }
     }
-    let all = rows.len().max(1) as f32;
+    let distinct = by_song.len() + untitled;
+    for genres in by_song.into_values() {
+        genres.into_iter().for_each(|g| songs[g as usize] += 1.0);
+    }
+    let all = distinct.max(1) as f32;
     songs
         .iter()
         .zip(&names.shown)

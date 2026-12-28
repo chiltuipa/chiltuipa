@@ -436,7 +436,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | Smart playlists | A smart playlist is a snapshot while it is open: what is added or changed in the library or in Chilpa's window shows after the page is opened again. Chilpa's smart playlists stand in the list under "Smart playlists", marked "smart playlist". Enter opens one with its rules in words (they are edited in Chilpa's window, not here). On its page or its row: `A` or `:playlist queue` adds it to the queue, `:playlist play` plays it, `W` or `:playlist freeze` keeps the songs as they are now as a playlist of their own, `D` deletes it after one question |
 | `:playlist play`, `:playlist delete` | play the open or selected playlist (a server that does not answer is named and nothing changes; the queue stays); delete one of your own after one question (`D`, then `y`; on the page of an open playlist `D` deletes that playlist, never the track under the cursor). A server's or plugin's playlist is not deleted from here |
 | `:info` | a page about the track under the cursor (or the one that plays) and its album; opening it may ask MusicBrainz and other text sources over the network, in the background |
-| `:swarm words`, `:swarm`, `:swarm 50`, `:swarm again`, `:swarm on`, `:swarm off`, `:swarm similar on`, `:swarm save` | [Song Swarm](#song-swarm): songs that fit the one under the cursor, 25 or the number you give (`R`); another list; infinite play on or off; save it as a playlist. `:mix` is the same command |
+| `:swarm words`, `:swarm`, `:swarm playing`, `:swarm 50`, `:swarm again`, `:swarm on`, `:swarm off`, `:swarm similar on`, `:swarm save` | [Song Swarm](#song-swarm): songs that fit the one under the cursor, or the playing song from any page (`playing`), 25 or the number you give (`R`); another list; infinite play on or off; save it as a playlist. `:mix` is the same command |
 | `:set KEY VALUE` | change a setting |
 | `:keyline off` | hide the line with the keys |
 | `:mouse off` | leave the mouse to the terminal, to select text |
@@ -460,7 +460,7 @@ The options of the program itself (`chiltuipa --help`) are also in the manual pa
 
 ## Song Swarm
 
-Put the cursor on a song and press `R` (or type `:swarm`): you get 25 songs of your library that fit it, each with the reason in words, for example "Similar to Miles Davis (your music server)" or "Same genre (Hard Bop)". On a record, an artist or a playlist it starts from the first song there; anywhere else from the song that plays. `:swarm 50` makes a longer list, up to 100 songs.
+Put the cursor on a song and press `R` (or type `:swarm`): you get 25 songs of your library that fit it, each with the reason in words, for example "Similar to Miles Davis (your music server)" or "Same genre (Hard Bop)". On a record, an artist or a playlist it starts from the first song there; anywhere else from the song that plays. `:swarm playing` starts from the song that plays on any page; `:swarm 50` makes a longer list, up to 100 songs.
 
 | Key on its page | What it does |
 | --- | --- |
@@ -476,7 +476,7 @@ The first list reads the whole library, which takes a moment on a big one; the k
 
 Infinite play is Chilpa's own: when two songs are left, Chilpa adds up to 25 like the last one of the queue. It is one switch, for every queue, also one of opened files. At first it is set as in desktop Chilpa; from then on each program keeps its own, and it stays as you left it after a restart. Chilpa chooses these songs, not Song Swarm: it asks the music server of the last song, then its own analysis of the sound. So with it on, a song from a music server is named to that server; with a library of files only, nothing leaves your computer for this. The desktop Chilpa asks Last.fm in between, through its own online service; chiltuipa [keeps away from that](#what-chiltuipa-does-not-ask-online). In a library that was never analysed it may find nothing. It adds nothing while repeat is on.
 
-A song comes in because its artist sounds like that of your song, because an exact genre fits, or because you or an album put the two artists together. "Rock" alone is no reason, nor is the year of a reissue. When little fits, the list is shorter and says so.
+A song comes in because its artist sounds like that of your song, because an exact genre fits, or because you or an album put the two artists together. "Rock" alone is no reason in the first pass, nor is the year of a reissue. When too few fit under those rules, Song Swarm widens step by step (shared genre, neighbouring genres, decade, more by the same artist, then the rest of the library) and says so on the line, counting copies of the same recording once; when the library itself still has too few distinct songs, one sentence says why.
 
 Who sounds alike is read from what Chilpa keeps of its artist pages. Many libraries have little of that at first: `:swarm similar on` lets Chilpa ask. Then the names of the song's artist and of up to five artists like it go to your music server and MusicBrainz; it is off until you switch it on. The first list may take up to 8 seconds then. More in [the written rules](more-like-this.md).
 
