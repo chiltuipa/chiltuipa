@@ -89,7 +89,7 @@ junction = "2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Threading"] }
 
 [dev-dependencies]
-# Self-signed TLS Chromecast pretend receiver in tests/speakers.rs; already in Chilpa's lock.
+# Self-signed TLS Chromecast pretend receiver in tests/speakers_radio.rs; already in Chilpa's lock.
 native-tls = "0.2"
 # Property tests (tests/deep_*.rs).
 proptest = { version = "1", default-features = false, features = ["std"] }

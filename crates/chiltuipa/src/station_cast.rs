@@ -648,27 +648,35 @@ fn worker_loop(
                     }
                 }
             }
-            Ok(WorkerCmd::Load(spec) | WorkerCmd::Resume(spec)) => {
+            Ok(WorkerCmd::Load(mut spec) | WorkerCmd::Resume(mut spec)) => {
                 paused = false;
                 loaded = false;
                 net_errors = 0;
                 if !spec.connect_delay.is_zero() {
                     // Brief pause so Chilpa's worker finishes disconnecting before we open the speaker.
                     let deadline = Instant::now() + spec.connect_delay;
-                    while Instant::now() < deadline {
-                        if let Ok(WorkerCmd::Disconnect) = rx.try_recv() {
-                            break 'outer;
+                    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+                        match rx.recv_timeout(left) {
+                            Ok(WorkerCmd::Disconnect) | Err(mpsc::RecvTimeoutError::Disconnected) => break 'outer,
+                            Ok(WorkerCmd::Load(newer) | WorkerCmd::Resume(newer)) => {
+                                spec = newer;
+                            }
+                            Ok(WorkerCmd::Pause) => {
+                                paused = true;
+                                if let Ok(mut guard) = shared.lock() {
+                                    guard.snapshot.phase = CastPhase::Paused;
+                                    guard.snapshot.said.clear();
+                                }
+                                continue 'outer;
+                            }
+                            Ok(WorkerCmd::SetVolume(_) | WorkerCmd::SetMuted(_)) => {}
+                            Err(mpsc::RecvTimeoutError::Timeout) => break,
                         }
-                        thread::sleep(Duration::from_millis(20));
                     }
                 }
                 if transport.is_none() {
                     match chilpa_cast::connect(&target.device) {
                         Ok(t) => {
-                            if let Some(vol) = spec.initial_volume {
-                                let _ = t; // initial volume read below via first status/set if explicit
-                                let _ = vol;
-                            }
                             transport = Some(t);
                         }
                         Err(err) => {
