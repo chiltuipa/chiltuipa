@@ -48,7 +48,7 @@ struct Look {
 
 impl Look {
     fn of(app: &App) -> Look {
-        theme::look(app.config.theme, app.terminal.colors)
+        theme::look_with_palette(app.config.theme, app.terminal.colors, app.theme_palette(app.terminal.colors))
     }
 }
 
@@ -135,7 +135,7 @@ pub(crate) fn clean_for_tests(cells: &mut ratatui::buffer::Buffer) {
 /// The page as it is drawn; in the screen reader mode `reader::draw` takes it from here.
 pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     let look = Look::of(app);
-    if let Some(base) = theme::base(app.config.theme, app.terminal.colors) {
+    if let Some(base) = theme::base_with_palette(app.config.theme, app.terminal.colors, app.theme_palette(app.terminal.colors)) {
         frame.render_widget(ratatui::widgets::Block::new().style(base), frame.area());
     }
     app.drawn.clear();
