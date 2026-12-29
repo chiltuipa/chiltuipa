@@ -28,7 +28,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [x] Start and control from the shell, without a window and on the speaker you name; a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232)) (since 0.5.0) · medium
 - [x] `:q` closes the window and leaves chiltuipa running in the background, `:qa` ends everything (part of [#38](https://github.com/chiltuipa/chiltuipa/issues/38)) (since 0.5.0) · medium
 - [x] Radio: the cover of the song that is on, or a photo of the artist ([#375](https://github.com/chiltuipa/chiltuipa/issues/375)) (since 0.5.0) · small
-- [x] Radio: every station plays, and in full quality ([#382](https://github.com/chiltuipa/chiltuipa/issues/382)) (since 0.5.0) · large
+- [x] Radio: HE-AAC v1/v2, chained Ogg, fragmented MP4 HLS, multi-frame ADTS and FLV play in full quality (part of [#382](https://github.com/chiltuipa/chiltuipa/issues/382)) (since 0.5.0) · large
 - [x] A short animation at the first start of a new version, a new one for every larger release (part of [#306](https://github.com/chiltuipa/chiltuipa/issues/306)) (since 0.5.0) · medium
 
 ## 0.5.1, covers, slow servers and small repairs
@@ -177,3 +177,9 @@ Finished lines, each with the version it came in.
 - [x] Radio without a plugin: `:radio`, saved stations, `--radio`, and Radio Browser search ([#340](https://github.com/chiltuipa/chiltuipa/issues/340)) (since 0.4.3)
 - [x] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341)) (since 0.4.3)
 - [x] The macOS program signed and notarised by the release itself (part of [#338](https://github.com/chiltuipa/chiltuipa/issues/338)) (since 0.4.3)
+- [x] macOS: plugins no longer end the program (part of [#373](https://github.com/chiltuipa/chiltuipa/issues/373)) (since 0.4.4)
+- [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.4)
+- [x] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187)) (since 0.4.4)
+- [x] Radio: volume keys on its page, a search that ignores capitals, the immersive view with a big radio and a change of station, the station of the last run by its name (part of [#362](https://github.com/chiltuipa/chiltuipa/issues/362)) (since 0.4.4)
+- [x] Radio: more stations play (HLS, such as KBS and Voice of Korea), and what cannot be played is not shown ([#372](https://github.com/chiltuipa/chiltuipa/issues/372)) (since 0.4.4)
+- [x] The keys that work everywhere work on every page ([#377](https://github.com/chiltuipa/chiltuipa/issues/377)) (since 0.4.4)
