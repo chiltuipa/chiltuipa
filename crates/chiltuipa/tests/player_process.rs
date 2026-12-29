@@ -510,12 +510,66 @@ fn a_volume_set_and_at_once_shutdown_over_the_socket_is_not_lost() {
 }
 
 #[test]
-fn player_loads_plugins_before_signalling_ready() {
+fn player_waits_briefly_for_plugins_without_blocking_on_load_plugins() {
     let source = include_str!("../src/player/process.rs");
     let (_, after_main) = source.split_once("pub fn main()").expect("player::process::main");
     let (body, _) = after_main.split_once("ready_tx.send(())").expect("ready_tx.send");
-    assert!(body.contains("api.load_plugins()"), "player::process::main must load plugins synchronously before signalling ready");
-    assert!(!body.contains("api.start_plugins()"), "player::process::main must not leave plugin startup racing behind ready_tx.send");
+    assert!(body.contains("api.start_plugins()"), "player::process::main must keep async api.start_plugins()");
+    assert!(body.contains("wait_for_plugins(&mut api, PLUGINS_WAIT)"), "player::process::main must wait with a bounded timeout before signalling ready");
+    assert!(!body.contains("api.load_plugins()"), "player::process::main must not call blocking api.load_plugins()");
+}
+
+/// Regression test for #299 review: an approved plugin that never answers `initialize` must not
+/// hold up `Welcome` or library playback beyond the window's 15 s start limit.
+#[test]
+fn a_hung_plugin_does_not_block_player_welcome_or_library_playback() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const ID: &str = "com.test.hungplugin";
+    let home = home();
+    let plugin_dir = home.dir.join("data/chilpa/plugins").join(ID);
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(
+        plugin_dir.join("manifest.json"),
+        format!(r#"{{"id":"{ID}","name":"Hung fixture","version":"0.1.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}}]}}"#),
+    ).unwrap();
+    let bin = plugin_dir.join("plugin");
+    std::fs::write(&bin, "#!/usr/bin/bash\nwhile IFS= read -r _; do sleep 60; done\n").unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let sandbox_ok = {
+        let _turn = common::turn();
+        let vars = [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")];
+        let saved = vars.map(|(k, _)| (k, std::env::var_os(k)));
+        for (k, sub) in vars {
+            std::env::set_var(k, home.dir.join(sub));
+        }
+        let mut api = chiltuipa::services::new_facade();
+        api.load_plugins();
+        api.approve_plugin(ID);
+        let unavailable = api.plugins().iter().any(|p| p.id == ID && p.state == "unavailable");
+        drop(api);
+        chilpa_api::settle_preferences(Duration::from_secs(5));
+        for (k, old) in saved {
+            match old {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
+        }
+        !unavailable
+    };
+    if !sandbox_ok {
+        assert!(std::env::var_os("CI").is_none(), "the plugin sandbox is not available in CI");
+        eprintln!("skipped: the plugin sandbox is not available here");
+        return;
+    }
+
+    let started = Instant::now();
+    let _player = home.start();
+    let mut w = home.window();
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_secs(12), "hung plugin delayed Welcome by {elapsed:?} (limit 15 s)");
+    six_playing(&mut w);
 }
 
 /// Serves one WAV file over loopback HTTP, supporting byte ranges.

@@ -34,6 +34,10 @@ const QUIET: Duration = Duration::from_secs(30 * 60);
 const HARD_LIMIT: Duration = Duration::from_millis(4500);
 /// How long the engine may take to be made before the start counts as failed.
 const READY_WITHIN: Duration = Duration::from_secs(120);
+/// How long the player waits for background plugin startup before signalling ready.
+/// Kept well below the window's 15 s start limit (`Limits::DEFAULT.total` in `player/start.rs`)
+/// so a hung plugin cannot block startup or library playback.
+const PLUGINS_WAIT: Duration = Duration::from_secs(4);
 /// How often the media controls are looked at.
 const MEDIA_EVERY: Duration = Duration::from_millis(250);
 /// The facade writes the queue down when a track starts and every ten seconds while it plays, but not
@@ -164,9 +168,11 @@ pub fn main() -> ! {
         }
         let mut api = crate::services::new_facade();
         // Not start_services: it starts Chilpa's own media controls under Chilpa's name.
-        // Load plugins before signalling ready so the very first streaming song finds the
-        // plugin host and opener installed (bounded by READY_WITHIN, #299).
-        api.load_plugins();
+        api.start_plugins();
+        // Wait briefly so normal startup finishes loading plugins and installs openers before
+        // the first streaming song arrives, while a hung plugin cannot exceed the window's
+        // 15 s start limit (#299). Any plugin still loading finishes in the background.
+        wait_for_plugins(&mut api, PLUGINS_WAIT);
         api.start_scrobbling();
         api.start_servers();
         let engine = ProcessEngine::new(FacadeEngine::new(api));
@@ -201,6 +207,25 @@ pub fn main() -> ! {
         quiet_stdio();
     }
     to_the_end(host, lock)
+}
+
+fn plugins_starting(api: &mut Chilpa) -> bool {
+    let raw = api.sources_json();
+    serde_json::from_str::<Value>(&raw)
+        .ok()
+        .and_then(|v| v.get("starting").and_then(Value::as_bool))
+        .unwrap_or(false)
+}
+
+fn wait_for_plugins(api: &mut Chilpa, limit: Duration) {
+    let deadline = Instant::now() + limit;
+    while Instant::now() < deadline {
+        api.poll();
+        if !plugins_starting(api) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
 }
 
 /// Leaves the process, whatever hangs, once the end has begun for this long.
