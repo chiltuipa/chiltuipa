@@ -110,20 +110,22 @@ impl App {
         }
         let search = Some(self.api.shortcut_shown("nav.search")).filter(|s| !s.is_empty()).unwrap_or_else(|| "/".into());
         let enter = if self.config.enter_plays { self.api.t("Enter play · → open") } else { self.api.t("Enter open") };
+        let play = format!("y {}", self.api.t("Play").to_lowercase());
         match self.tabs.current().screen {
-            Screen::PlaylistManager if self.smart_here() => format!("↑↓ move · {enter} · A queue it · W keep · D delete · O order · Esc back · ? keys · {quit}"),
-            Screen::PlaylistManager => format!("↑↓ move · {enter} · O order · F find · c new · D delete · Esc back · ? keys · {quit}"),
+            Screen::PlaylistManager if self.smart_here() => format!("↑↓ move · {enter} · {play} · A queue it · W keep · D delete · O order · Esc back · ? keys · {quit}"),
+            Screen::PlaylistManager => format!("↑↓ move · {enter} · {play} · O order · F find · c new · D delete · Esc back · ? keys · {quit}"),
             Screen::SmartPlaylist => format!("↑↓ move · Enter play from here · A queue it · W keep as a playlist · D delete · Esc back · ? keys · {quit}"),
             Screen::Playlist => format!("↑↓ move · Enter play · O order · P add to a playlist · D delete · Esc back · ? keys · {quit}"),
             Screen::Album => format!("↑↓ move · Enter play · Esc back · {search} search · {}? keys · {quit}", self.rating_hint()),
-            Screen::Search if self.on_playlist_row() => format!("↑↓ move · Enter play · → open · Tab next group · Esc back · {search} search · ? keys · {quit}"),
-            Screen::Search => format!("↑↓ move · Enter open · Tab next group · Esc back · {search} search · ? keys · {quit}"),
+            Screen::Search if self.on_playlist_row() => format!("↑↓ move · Enter play · → open · {play} · Tab next group · Esc back · {search} search · ? keys · {quit}"),
+            Screen::Search => format!("↑↓ move · Enter open · {play} · Tab next group · Esc back · {search} search · ? keys · {quit}"),
             // Covers side by side: Left and Right move too.
-            Screen::Home if self.shelf.tile.is_none() && self.on_playlist_row() => format!("↑↓ move · Enter play · → open · {search} search · ? keys · {quit}"),
-            Screen::Home if self.shelf.tile.is_some() => format!("←→↑↓ hjkl move · Enter open · v lines · {search} search · ? keys · {quit}"),
-            Screen::Home => format!("↑↓ move · Enter open · {search} search · ? keys · {quit}"),
-            Screen::Albums if self.config.enter_plays => format!("↑↓ move · Enter play · → open · {search} search · B block · ? keys · {quit}"),
-            Screen::Albums | Screen::Artists | Screen::Artist | Screen::Tracks | Screen::Library => format!("↑↓ move · Enter open · {search} search · B block · ? keys · {quit}"),
+            Screen::Home if self.shelf.tile.is_none() && self.on_playlist_row() => format!("↑↓ move · Enter play · → open · {play} · {search} search · ? keys · {quit}"),
+            Screen::Home if self.shelf.tile.is_some() => format!("←→↑↓ hjkl move · Enter open · {play} · v lines · {search} search · ? keys · {quit}"),
+            Screen::Home => format!("↑↓ move · Enter open · {play} · {search} search · ? keys · {quit}"),
+            Screen::Albums if self.config.enter_plays => format!("↑↓ move · Enter play · → open · {play} · {search} search · B block · ? keys · {quit}"),
+            Screen::Albums | Screen::Artists | Screen::Artist | Screen::Library => format!("↑↓ move · Enter open · {play} · {search} search · B block · ? keys · {quit}"),
+            Screen::Tracks => format!("↑↓ move · Enter open · {search} search · B block · ? keys · {quit}"),
             _ => format!("Esc back · ? keys · {quit}"),
         }
     }

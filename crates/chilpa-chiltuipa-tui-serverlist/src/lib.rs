@@ -31,6 +31,10 @@ pub fn input(event: KeyEvent) -> Option<Input> {
     Some(match event.code {
         KeyCode::Up => Input::Up,
         KeyCode::Down => Input::Down,
+        KeyCode::PageUp => Input::PageUp,
+        KeyCode::PageDown => Input::PageDown,
+        KeyCode::Home => Input::Home,
+        KeyCode::End => Input::End,
         KeyCode::Tab => Input::Tab,
         KeyCode::Enter => Input::Enter,
         KeyCode::Esc => Input::Esc,

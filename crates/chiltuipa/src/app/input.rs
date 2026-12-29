@@ -154,6 +154,7 @@ impl App {
             KeyCode::Left | KeyCode::Backspace if plain => self.back_or_close(),
             KeyCode::Tab if plain && self.sheet.is_none() => self.group(1),
             KeyCode::BackTab if self.sheet.is_none() => self.group(-1),
+            KeyCode::Char('y') if plain && self.sheet.is_none() && self.menu.is_none() => self.play_key(),
             KeyCode::Char('P') if letter && self.sheet.is_none() => self.pick_playlist(),
             KeyCode::Char('B') if letter && self.sheet.is_none() => self.block_key(false),
             KeyCode::Char('b') if plain && self.sheet.is_none() => self.block_key(true),
