@@ -358,7 +358,7 @@ part_d() {
     key X; seen "D3 X makes another one" "Another list from the same song" 10
     key W; seen "D4 W proposes a name" "Like Harbor" 10
     key Enter; seen "D4 and saves the list" "tracks to Like Harbor" 10
-    typeline ":swarm on"; seen "D5 infinite play is switched on" "Infinite play is on: Chilpa adds songs" 10
+    typeline ":swarm on"; seen "D5 infinite play is switched on" "Infinite play is on: chiltuipa adds songs" 10
     key C-q; seen "D5 quit leaves with exit code 0" "left with 0" 10
     COLS=110 start_app "$D"; seen "D5 started again" "Blue 1" 20
     typeline ":playlists"; seen "D5 the playlist is still there" "Like Harbor" 10

@@ -695,7 +695,7 @@ impl Model {
                 match input {
                     Input::Yes if !complete => {
                         self.notice = chilpa_i18n::t(
-                            "Chilpa lists more than can be shown. The plugin stays off.",
+                            "More permissions are listed than can be shown. The plugin stays off.",
                         )
                     }
                     Input::Yes if self.armed() => {
@@ -750,7 +750,7 @@ impl Model {
                 match input {
                     Input::Yes if !proposal.complete => {
                         self.notice = chilpa_i18n::t(
-                            "Chilpa lists more than can be shown. The plugin was not installed.",
+                            "More permissions are listed than can be shown. The plugin was not installed.",
                         );
                     }
                     Input::Yes if self.armed() => {

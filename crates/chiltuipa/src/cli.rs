@@ -189,7 +189,7 @@ pub fn man_for(version: &str, linux: bool) -> String {
          .SH SYNOPSIS\n.B chiltuipa\n[\\fIOPTION\\fR]...\n[\\fIFILE-OR-FOLDER\\fR...]\n\
          .SH DESCRIPTION\n\
          .B chiltuipa\nis a music player for your terminal: library, search, queue and playback in a terminal window. \
-         It runs on its own; if Chilpa is installed, it can use that library and settings.\n\
+         It is an independent project, not part of Chilpa, and runs on its own; if Chilpa is installed, it can use that library and settings.\n\
          .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
          Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
          {}\

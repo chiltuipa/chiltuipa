@@ -214,7 +214,7 @@ impl Model {
             }
             Step::ConfirmCompatible(proposal) => {
                 let mut body = vec![chilpa_i18n::t(
-                    "Chilpa can run some plugins made for other platforms. Compatibility is not guaranteed; Chilpa is not responsible for these plugins' behavior.",
+                    "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior.",
                 )];
                 if !proposal.domains.is_empty() {
                     body.push(chilpa_i18n::t_args("Domains: {}", &[&proposal.domains.join(", ")]));
@@ -717,7 +717,7 @@ impl Model {
                 ..
             } => {
                 all.push(Line::Note(chilpa_i18n::t(
-                    "Warning: compatibility is not guaranteed for plugins from external repositories; Chilpa is not responsible for their behavior.",
+                    "Warning: compatibility is not guaranteed for plugins from external repositories; chiltuipa is not responsible for their behavior.",
                 )));
                 if *adding {
                     all.push(Line::Heading(chilpa_i18n::t(

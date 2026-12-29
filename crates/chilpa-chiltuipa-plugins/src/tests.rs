@@ -450,7 +450,7 @@ fn a_cut_list_or_text_is_marked_and_a_yes_is_refused() {
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     assert_eq!(
         p.notice,
-        "Chilpa lists more than can be shown. The plugin stays off."
+        "More permissions are listed than can be shown. The plugin stays off."
     );
     let long = format!(
         r#"{{"approval":{{"id":"x","permissions":["{}"]}}}}"#,
