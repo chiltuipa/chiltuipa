@@ -77,6 +77,16 @@ expected_probe() {
 }
 
 WINCLASS=
+winclass_of() {
+  case $1 in
+    kitty) echo kitty ;;
+    xterm) echo XTerm ;;
+    vte) echo Xfce4-terminal ;;
+    alacritty) echo Alacritty ;;
+    konsole) echo konsole ;;
+    *) echo "" ;;
+  esac
+}
 version_kitty() { kitty --version; }
 launch_kitty() { WINCLASS=kitty; kitty --config NONE -o remember_window_size=no -o initial_window_width=$W -o initial_window_height=$H -o "font_family=$FONT" -o font_size=14 -o window_padding_width=0 -o hide_window_decorations=yes -o confirm_os_window_close=0 -o enable_audio_bell=no -o cursor_blink_interval=0 bash "$1"; }
 version_xterm() { xterm -version; }

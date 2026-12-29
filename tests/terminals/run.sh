@@ -33,6 +33,7 @@ TC=$TERMCHECK
 result() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$CHECK_OUT/results.tsv"; echo "$2  $1  $3"; }
 
 start_display_$(display_of "$term")
+WINCLASS=$(winclass_of "$term")
 version=$(version_$term 2>&1 | head -1)
 echo "terminal: $version ($via)"
 launch_$term "$here/inner.sh" &
@@ -66,6 +67,9 @@ expect=$(expected_probe "$term" "$via")
 if echo "$probe" | grep -q -- "$expect"; then result "probe-protocol" green "$probe"; else result "probe-protocol" red "wanted \"$expect\", got: $probe"; fi
 printf '%s\n' "$probe" > "$CHECK_OUT/probe-answer.txt"
 case "$probe" in *Kitty*|*Sixel*|*Iterm*) BLOCKS="" ;; *) BLOCKS="--pixel-tiles" ;; esac
+# On sixel and iTerm2 the home page moves by whole pages, so the last shelf ("Playlists of the week") shows 2 covers.
+# Kitty and character art scroll row by row and keep at least 3 visible.
+case "$probe" in *Sixel*|*Iterm*) SHELF_MIN=2 ;; *) SHELF_MIN=3 ;; esac
 COUNT="--count"
 # Through tmux the stream is tmux's own drawing (scroll regions, passthrough), which the screen model does not follow:
 # the places come from the picture of the window and the count of pictures is not judged.
@@ -107,22 +111,24 @@ changed_step() { # NAME "ACTIONS": the screen must change
 verdict "covers-home" 0 "$(size)" --min-tiles 3 --max-clears 3
 step "idle" "sleep 3" --max-tiles 100 --max-clears 0 $COUNT --min-tiles 3
 # 4. walk
-step "down-shelves" "send Down Down Down Down" $COUNT --max-clears 0 --min-tiles 3
+step "down-shelves" "send Down Down Down Down" $COUNT --max-clears 0 --min-tiles "$SHELF_MIN"
 step "search" "send slash t:'Colour Album 3' Return" --max-clears 2
 text_step "album-page" "send Return" "Tone"
 step "album-cover" "sleep 1" --min-tiles 1 $COUNT
-step "back" "send Escape Escape Escape" $COUNT --min-tiles 3
+step "back" "send Escape Escape Escape" $COUNT --min-tiles "$SHELF_MIN"
 step "menu-over-cover" "send Down o" $COUNT
-step "menu-closed" "send Escape" $COUNT --min-tiles 3
+step "menu-closed" "send Escape" $COUNT --min-tiles "$SHELF_MIN"
 # 6. keys
 text_step "key-slash-search" "send slash t:'Colour'" "Colour"
 changed_step "key-esc" "send Escape"
 text_step "key-ctrl-c-question" "send ctrl+c" "Press Ctrl+C again"
 changed_step "key-arrows-after-question" "send Down Down Up"
 for f in F4 F5 F6; do quiet_step "key-$f" "send $f; sleep 1; send Escape"; done
-# mouse: click on the first cover, then the wheel
+# mouse: click on a cover (prefer tile 2, fall back to tile 1 when a paged shelf has 2 covers), then the wheel
 shot "$CHECK_OUT/shots/mouse-find.png"
-tile=$(tc check --to "$(size)" --png "$CHECK_OUT/shots/mouse-find.png" $BLOCKS 2>/dev/null | sed -n 's/^tile 2 at \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p')
+tiles_out=$(tc check --to "$(size)" --png "$CHECK_OUT/shots/mouse-find.png" $BLOCKS 2>/dev/null)
+tile=$(printf '%s\n' "$tiles_out" | sed -n 's/^tile 2 at \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p')
+[ -n "$tile" ] || tile=$(printf '%s\n' "$tiles_out" | sed -n 's/^tile 1 at \([0-9]*\),\([0-9]*\) \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p')
 if [ "$DISPLAY_KIND" = wayland ]; then
   result "mouse-click" skipped "not driven: the headless compositor did not deliver the virtual pointer to the terminal (written down, not judged)"
   result "mouse-wheel" skipped "as above"

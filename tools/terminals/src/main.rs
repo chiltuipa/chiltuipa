@@ -40,6 +40,8 @@ struct Screen {
     x: i32,
     y: i32,
     next_pic: u32,
+    pic_hash: BTreeMap<u32, u64>,
+    kitty_id_hash: BTreeMap<u32, u64>,
     kitty_chunking: bool,
     sent: BTreeMap<&'static str, usize>,
     clears: usize,
@@ -52,9 +54,18 @@ struct Screen {
     clears_in: usize,
 }
 
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
 impl Screen {
     fn new(cols: i32, rows: i32, cell: (i32, i32)) -> Screen {
-        Screen { cols, rows, cell, grid: vec![Cell { ch: ' ', pic: 0 }; (cols * rows) as usize], x: 0, y: 0, next_pic: 1, kitty_chunking: false, sent: BTreeMap::new(), clears: 0, modes: BTreeMap::new(), kbd: 0, offset: 0, from: 0, sent_in: 0, clears_in: 0 }
+        Screen { cols, rows, cell, grid: vec![Cell { ch: ' ', pic: 0 }; (cols * rows) as usize], x: 0, y: 0, next_pic: 1, pic_hash: BTreeMap::new(), kitty_id_hash: BTreeMap::new(), kitty_chunking: false, sent: BTreeMap::new(), clears: 0, modes: BTreeMap::new(), kbd: 0, offset: 0, from: 0, sent_in: 0, clears_in: 0 }
     }
     fn at(&mut self, x: i32, y: i32) -> Option<&mut Cell> {
         (x >= 0 && y >= 0 && x < self.cols && y < self.rows).then(|| &mut self.grid[(y * self.cols + x) as usize])
@@ -73,9 +84,10 @@ impl Screen {
             self.clears_in += 1;
         }
     }
-    fn picture(&mut self, w: i32, h: i32) {
+    fn picture(&mut self, w: i32, h: i32, hash: u64) {
         let id = self.next_pic;
         self.next_pic += 1;
+        self.pic_hash.insert(id, hash);
         let (x0, y0) = (self.x, self.y);
         for y in y0..y0 + h {
             for x in x0..x0 + w {
@@ -153,7 +165,8 @@ impl Screen {
                     let get = |k: &str| head.split(';').find_map(|p| p.strip_prefix(k)).and_then(|v| v.trim_end_matches("px").parse::<i32>().ok());
                     self.sent_one("iterm");
                     let (w, h) = (get("width=").unwrap_or(1), get("height=").unwrap_or(1));
-                    self.picture(w, h);
+                    let payload = b[2..end].splitn(2, |c| *c == b':').nth(1).unwrap_or(&[]);
+                    self.picture(w, h, fnv1a(payload));
                 }
                 end + n
             }
@@ -168,12 +181,13 @@ impl Screen {
                 } else if let Some(q) = body.iter().position(|c| *c == b'q') {
                     if body[..q].iter().all(|c| c.is_ascii_digit() || *c == b';') {
                         self.sent_one("sixel");
+                        let hash = fnv1a(&body[q + 1..]);
                         let data = String::from_utf8_lossy(&body[q + 1..body.len().min(q + 80)]).to_string();
                         if let Some(r) = data.strip_prefix('"') {
                             let v: Vec<i32> = r.split(|c: char| !c.is_ascii_digit() && c != ';').next().unwrap_or("").split(';').filter_map(|p| p.parse().ok()).collect();
                             if v.len() == 4 {
                                 let (cw, ch) = self.cell;
-                                self.picture((v[2] + cw - 1) / cw, (v[3] + ch - 1) / ch);
+                                self.picture((v[2] + cw - 1) / cw, (v[3] + ch - 1) / ch, hash);
                             }
                         }
                     }
@@ -184,17 +198,23 @@ impl Screen {
                 let (end, n) = find_end(2);
                 if b.get(2) == Some(&b'G') {
                     let text = String::from_utf8_lossy(&b[3..end.min(b.len())]).to_string();
-                    let keys: BTreeMap<&str, &str> = text.split(';').next().unwrap_or("").split(',').filter_map(|p| p.split_once('=')).collect();
+                    let (head, payload) = text.split_once(';').unwrap_or((&text, ""));
+                    let keys: BTreeMap<&str, &str> = head.split(',').filter_map(|p| p.split_once('=')).collect();
                     let action = keys.get("a").copied().unwrap_or("t");
                     let more = keys.get("m") == Some(&"1");
                     let continuation = self.kitty_chunking;
                     self.kitty_chunking = more;
+                    let img_id = keys.get("i").and_then(|v| v.parse::<u32>().ok());
                     if !continuation && matches!(action, "t" | "T") {
                         self.sent_one("kitty");
+                        if let Some(id) = img_id {
+                            self.kitty_id_hash.insert(id, fnv1a(payload.as_bytes()));
+                        }
                     }
-                    if !continuation && matches!(action, "T" | "p") && keys.get("U").is_none() {
+                    if !continuation && matches!(action, "T" | "p") && !keys.contains_key("U") {
                         if let (Some(c), Some(r)) = (keys.get("c").and_then(|v| v.parse().ok()), keys.get("r").and_then(|v| v.parse().ok())) {
-                            self.picture(c, r);
+                            let hash = img_id.and_then(|id| self.kitty_id_hash.get(&id).copied()).unwrap_or_else(|| fnv1a(payload.as_bytes()));
+                            self.picture(c, r, hash);
                         }
                     }
                 }
@@ -253,7 +273,8 @@ impl Screen {
             }
         }
         out.extend(by_pic.into_values());
-        let mut kinds: Vec<(&dyn Fn(char) -> bool, i32, i32)> = vec![(&|c| c == PLACEHOLDER, 1, 1)];
+        type TileKind<'a> = (&'a dyn Fn(char) -> bool, i32, i32);
+        let mut kinds: Vec<TileKind<'_>> = vec![(&|c| c == PLACEHOLDER, 1, 1)];
         let is_block = |c: char| BLOCKS.contains(c) || ('\u{1fb00}'..='\u{1fb3b}').contains(&c) || ('\u{1cd00}'..='\u{1cde5}').contains(&c);
         if blocks { kinds.push((&is_block, 4, 2)); }
         for (test, min_w, min_h) in kinds {
@@ -278,6 +299,23 @@ impl Screen {
         }
         out.sort();
         out
+    }
+
+    /// Content hash for each tile rectangle, using the picture id stored in its cells (0 for block/placeholder tiles).
+    fn tile_hashes(&self, tiles: &[Rect]) -> Vec<(Rect, u64)> {
+        tiles.iter().map(|&r| {
+            let mut hash = 0u64;
+            'outer: for y in r.y..r.y + r.h {
+                for x in r.x..r.x + r.w {
+                    let pic = self.grid[(y * self.cols + x) as usize].pic;
+                    if pic != 0 {
+                        hash = self.pic_hash.get(&pic).copied().unwrap_or(0);
+                        break 'outer;
+                    }
+                }
+            }
+            (r, hash)
+        }).collect()
     }
 
     fn text(&self) -> String {
@@ -351,10 +389,12 @@ fn main() {
         if at < b { screen.feed(&log[at..b], at); }
     };
     if let Some((_, c, r)) = resizes.iter().find(|r| r.0 == 0) { screen.resize(*c, *r); }
-    let before = if from > 0 {
+    let (before, before_hashes) = if from > 0 {
         feed_range(&mut screen, 0, from.min(to));
-        screen.tiles(flag("--blocks"))
-    } else { Vec::new() };
+        let t = screen.tiles(flag("--blocks"));
+        let h: BTreeSet<(Rect, u64)> = screen.tile_hashes(&t).into_iter().collect();
+        (t, h)
+    } else { (Vec::new(), BTreeSet::new()) };
     screen.from = from;
     (screen.sent_in, screen.clears_in) = (0, 0);
     if to > from { feed_range(&mut screen, from, to); }
@@ -373,8 +413,13 @@ fn main() {
         "check" => {
             let mut tiles = screen.tiles(blocks);
             // Characters in colour (no picture protocol): the places are where the colours are, found in the picture of the window.
-            if flag("--pixel-tiles") { tiles = pixel_tiles(&image::open(opt("--png").expect("--png")).expect("the picture").to_rgb8(), pair("--origin", (0, 0), ','), cell); }
-            let new_places = tiles.iter().filter(|t| !before.contains(t)).count();
+            let pixel_mode = flag("--pixel-tiles");
+            if pixel_mode { tiles = pixel_tiles(&image::open(opt("--png").expect("--png")).expect("the picture").to_rgb8(), pair("--origin", (0, 0), ','), cell); }
+            let new_places = if pixel_mode {
+                tiles.iter().filter(|t| !before.contains(t)).count()
+            } else {
+                screen.tile_hashes(&tiles).into_iter().filter(|th| !before_hashes.contains(th)).count()
+            };
             println!("tiles={} new_places={new_places} sent={} clears={} sent_by={:?}", tiles.len(), screen.sent_in, screen.clears_in, screen.sent);
             let mut fail = Vec::new();
             if tiles.len() < num("--min-tiles", 0) as usize { fail.push(format!("only {} places with a picture, wanted {}", tiles.len(), num("--min-tiles", 0))); }
@@ -420,5 +465,61 @@ fn main() {
             std::process::exit(i32::from(!fail.is_empty()));
         }
         _ => { eprintln!("termcheck check|text|clean ..."); std::process::exit(2); }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sixel_at(col: u32, row: u32, data: &str) -> Vec<u8> {
+        format!("\x1b[{row};{col}H\x1bPq\"1;1;40;40{data}\x1b\\").into_bytes()
+    }
+
+    #[test]
+    fn same_sixel_same_rect_is_not_new_place() {
+        let mut s = Screen::new(40, 20, (10, 20));
+        let first = sixel_at(1, 1, "#0;2;100;0;0~");
+        s.feed(&first, 0);
+        let before: BTreeSet<(Rect, u64)> = s.tile_hashes(&s.tiles(false)).into_iter().collect();
+        s.from = first.len();
+        s.sent_in = 0;
+        let second = sixel_at(1, 1, "#0;2;100;0;0~");
+        s.feed(&second, first.len());
+        let after = s.tile_hashes(&s.tiles(false));
+        let new_places = after.into_iter().filter(|th| !before.contains(th)).count();
+        assert_eq!(s.sent_in, 1);
+        assert_eq!(new_places, 0, "re-sending the identical cover at the same rect must fail --count");
+    }
+
+    #[test]
+    fn different_sixel_same_rect_is_new_place() {
+        let mut s = Screen::new(40, 20, (10, 20));
+        let first = sixel_at(1, 1, "#0;2;100;0;0~");
+        s.feed(&first, 0);
+        let before: BTreeSet<(Rect, u64)> = s.tile_hashes(&s.tiles(false)).into_iter().collect();
+        s.from = first.len();
+        s.sent_in = 0;
+        let second = sixel_at(1, 1, "#0;2;0;100;0~");
+        s.feed(&second, first.len());
+        let after = s.tile_hashes(&s.tiles(false));
+        let new_places = after.into_iter().filter(|th| !before.contains(th)).count();
+        assert_eq!(s.sent_in, 1);
+        assert_eq!(new_places, 1, "a different cover at the same rect on a page turn must count as new");
+    }
+
+    #[test]
+    fn idle_no_send_has_zero_new_places() {
+        let mut s = Screen::new(40, 20, (10, 20));
+        let first = sixel_at(1, 1, "#0;2;100;0;0~");
+        s.feed(&first, 0);
+        let before: BTreeSet<(Rect, u64)> = s.tile_hashes(&s.tiles(false)).into_iter().collect();
+        s.from = first.len();
+        s.sent_in = 0;
+        s.feed(b"\x1b[10;1Hstatus", first.len());
+        let after = s.tile_hashes(&s.tiles(false));
+        let new_places = after.into_iter().filter(|th| !before.contains(th)).count();
+        assert_eq!(s.sent_in, 0);
+        assert_eq!(new_places, 0);
     }
 }
