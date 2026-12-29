@@ -1,6 +1,6 @@
 //! Discover on the home page: records of the own library that are like what was played lately.
 //!
-//! The score and the reasons are `chilpa-mix` (`discover`); this file reads the library into it, keeps the
+//! The score and the reasons are `chilpa-chiltuipa-mix` (`discover`); this file reads the library into it, keeps the
 //! answer for the day, and words the reasons through the catalogs.
 //!
 //! Invariants: the library is read only through `chilpa-api`; what takes long (the ids of the records and the
@@ -15,13 +15,13 @@
 
 use super::{App, Item};
 use chilpa_api::{Album, Filter, TrackOrder};
-use chilpa_mix::{discover, Allow, DiscoverReason as Reason, Everything, Record};
+use chilpa_chiltuipa_mix::{discover, Allow, DiscoverReason as Reason, Everything, Record};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 
-/// What Chilpa's own blacklist hides, as the rule `chilpa-mix` asks for.
+/// What Chilpa's own blacklist hides, as the rule `chilpa-chiltuipa-mix` asks for.
 struct Hidden(HashSet<String>);
 
 impl Allow for Hidden {

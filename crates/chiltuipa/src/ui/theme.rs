@@ -11,7 +11,7 @@ use super::{cube, Look};
 use crate::cells::Depth;
 use ratatui::style::{Color, Modifier, Style};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Theme {
     /// No background, the terminal's own 16 colors.
     #[default]

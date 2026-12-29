@@ -16,18 +16,20 @@ ignore = [
     { id = "RUSTSEC-2024-0436", reason = "paste: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0194", reason = "quick-xml: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml: waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0367", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0368", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0369", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
+    # zip, all entries: Chilpa reads zip files in two more places (bundle_updates.rs, beets_runtime/packages.rs). The second does
+    # call ZipArchive::extract, on a download whose SHA-256 is pinned and after refusing links.
+    { id = "RUSTSEC-2026-0367", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links, copies no SUID/SGID bits, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0368", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0369", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0370", reason = "zvariant: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0429", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0429", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links before any read, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0459", reason = "libsqlite3-sys: waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0545", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0546", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0547", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
-    { id = "RUSTSEC-2026-0548", reason = "zip 8.6.0, deflate only: read only by Chilpa's own code (at 67dfb086, crates/chilpa-api: plugin_package.rs:68, bundle_updates.rs:132 and beets_runtime/packages.rs:150); chiltuipa calls none of it; waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0545", reason = "zip 8.6.0, deflate only, no aes-crypto: plugin packages from a local ZIP (install_local) and from the catalogue are not decrypted; Chilpa plugin_package.rs at 67dfb086 checks every file name, applies size limits, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0546", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, refuses links, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0547", reason = "zip 8.6.0, deflate only, no legacy-zip: plugin packages from a local ZIP (install_local) and from the catalogue go through Chilpa plugin_package.rs at 67dfb086, which checks every file name, applies size limits, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0548", reason = "zip 8.6.0, deflate only: plugin packages from a local ZIP (install_local) and from the catalogue are read with ZipArchive::by_index, not ZipStreamReader; Chilpa plugin_package.rs at 67dfb086 checks every file name, applies size limits, and does not call ZipArchive::extract; a local file's checksum is computed, not compared with a catalogue; waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0633", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0634", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0635", reason = "wasmtime: waits for a newer chilpa-api" },
@@ -45,6 +47,7 @@ ignore = [
     { id = "RUSTSEC-2026-0691", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0692", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0693", reason = "wasmtime: waits for a newer chilpa-api" },
+    { id = "RUSTSEC-2026-0724", reason = "zbus 4.4.0 and 5.19.0 (fixed in 6.9.0 only): a program on the same computer can cut chiltuipa off from D-Bus (media keys, desktop controls, keyring, sleep) until it is started again; no data is exposed; chilpa-mpris, chilpa-secrets and chilpa-bwrap ask for these versions; waits for a newer chilpa-api" },
 ]
 
 [licenses]

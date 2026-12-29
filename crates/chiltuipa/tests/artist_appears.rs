@@ -5,6 +5,7 @@ mod common;
 
 use chilpa_api::navigation::Screen;
 use chiltuipa::app::{App, Item};
+use chiltuipa::reader::{Reader, Wanted};
 use common::{app, playable_wav, settle, wait};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
@@ -61,6 +62,25 @@ fn an_artist_only_on_compilations_has_those_records() {
     let (rows, count) = open(&mut app, "Guest Only");
     assert_eq!(rows, ["Mix B", "Mix A"], "newest first");
     assert_eq!(rows.len(), count, "the search counts what the page shows");
+}
+
+#[test]
+fn a_row_says_how_many_songs_and_names_only_another_artist_also_to_the_screen_reader() {
+    let _turn = common::turn_with(music);
+    for reads in [false, true] {
+        let mut app = app(true, false);
+        if reads {
+            app.reader = Reader::new(Wanted::On);
+        }
+        open(&mut app, "Both Band");
+        let screen = settle(&mut app, 129, 29);
+        let row = |title: &str| screen.lines().find(|line| line.contains(title)).unwrap_or_else(|| panic!("no {title}\n{screen}")).to_string();
+        let own = row("Own LP");
+        assert!(!own.contains("Both Band"), "the page's own artist on the row, reader {reads}: {own:?}");
+        assert!(own.contains("1 song"), "reader {reads}: {own:?}");
+        let mix = row("Mix B");
+        assert!(mix.contains("Various Artists") && mix.contains("3 songs"), "another artist is named, reader {reads}: {mix:?}");
+    }
 }
 
 #[test]

@@ -6,7 +6,7 @@
 
 **Chilpa in your terminal, and headless: your library, your music servers and your plugins, with vi keys and real album covers.**
 
-**Headless:** `:headless` or `:detach` closes the window and the music plays on. `chiltuipa` opens it again, with the song, the queue and the position. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
+**Headless:** `:q` (while music plays), `:headless` or `:detach` closes the window; chiltuipa keeps running in the background with the music. `chiltuipa` opens it again, with the song, the queue and the position; `:qa`, `Ctrl+Q` or `Ctrl+C` twice ends everything. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
 
 chiltuipa is a terminal frontend for [Chilpa](https://github.com/vicrodh/chilpa), the music player. It is an independent project, not part of Chilpa, and it runs on its own: Chilpa does not have to be installed. If you have it, your library and settings are simply there.
 
@@ -21,8 +21,8 @@ The pictures use `:theme red`.
 ## What it does
 
 - **Home** with shelves of covers and Discover; **search** that puts the best result first and shows where each result comes from.
-- **Sources:** your own library, music servers, streaming services through Chilpa's plugins, and radio.
-- **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Real USB converters, exclusive use and native DSD have not been tested yet.
+- **Sources:** your own library, music servers, streaming services through Chilpa's plugins, and built-in internet radio (`:radio`, `--radio`); `:plugins` installs, approves, configures, signs into, and updates plugins without desktop Chilpa.
+- **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Sound cards, converters (DACs), exclusive use and native DSD are the work of Chilpa's own sound engine, which chiltuipa uses unchanged.
 - **Blocking artists**, so they are never heard, and **Song Swarm**: 25 songs that fit the one under the cursor, each with the reason.
 - **Playlists, ratings, lyrics, a sleep timer**, and covers in the terminal (kitty, sixel, or coloured blocks).
 - **A screen reader** (tested with Orca) and **the mouse**; everything also works from the keyboard alone and without colour.
@@ -36,7 +36,7 @@ Fedora 44 and 45 (x86_64) use the COPR repository, so `sudo dnf update` keeps ch
     sudo dnf copr enable aclater/chiltuipa
     sudo dnf install chiltuipa
 
-Other systems have a package made for them on the [release page](https://github.com/chiltuipa/chiltuipa/releases/latest) (check it with `SHA256SUMS`):
+macOS installs with Homebrew or from the signed archive. The other systems have a package made for them on the [release page](https://github.com/chiltuipa/chiltuipa/releases/latest). Check every downloaded file with `SHA256SUMS`; Homebrew does that itself:
 
 | System | File |
 | --- | --- |
@@ -45,26 +45,28 @@ Other systems have a package made for them on the [release page](https://github.
 | RHEL, AlmaLinux, Rocky 10 and 9 | `.rpm` (the `rhel9` one for 9), `sudo dnf install ./FILE` |
 | openSUSE Leap, Tumbleweed | `.rpm`, `sudo zypper install --allow-unsigned-rpm ./FILE` |
 | Arch Linux, Manjaro | `.pkg.tar.zst`, `sudo pacman -U ./FILE` |
-| macOS 15 or newer (Apple silicon) | `macos-arm64.tar.gz`, signed and notarised by Apple |
+| macOS 15 or newer (Apple silicon) | `brew install chiltuipa/tap/chiltuipa`, or `macos-arm64.tar.gz`; signed and notarised by Apple |
 | Windows 11 | `windows-x86_64.zip`, unpack and run `chiltuipa.exe` in Windows Terminal |
 
 If no Linux package fits there are an AppImage, a Flatpak file and a plain archive (x86_64). The exact file names, the details of each and the Flatpak permissions are in [docs/install.md](docs/install.md).
 
-**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.4.2 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
+**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.4.4 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
+
+After the install line, four ways begin when there is no music yet. Chilpa does not have to be installed.
+
+1. Add a folder: `chiltuipa --add ~/Music` once (Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`), then `chiltuipa`. On the first page, `a` opens the folders.
+2. Connect a music server: on the first page, `s` (or `:servers`).
+3. Add a service or another plugin: on the first page, `p` (or `:plugins`).
+4. Play a radio: on the first page, `r` (or `:radio`).
 
 ## First steps
 
-1. `chiltuipa --add ~/Music` once (Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`), then `chiltuipa`.
-2. `/` and a word to search; `Enter` opens a result, and on a track it plays.
-3. `j` and `k` move, `h` or `Esc` goes back, `Space` pauses.
-4. `o` opens the menu with everything you can do with the row under the cursor; `R` makes a Song Swarm; `?` shows all keys; `:` is the command line.
-5. `:q` quits (or `Ctrl+Q`); `:detach` leaves the music playing.
+1. `/` and a word to search; `Enter` opens a result, and on a track it plays.
+2. `j` and `k` move, `h` or `Esc` goes back, `Space` pauses.
+3. `o` opens the menu with everything you can do with the row under the cursor; `R` makes a Song Swarm; `?` shows all keys; `:` is the command line.
+4. `:q` closes the window and leaves the music playing (`:qa` or `Ctrl+Q` ends everything); `:detach` leaves even paused music waiting.
 
 All keys, the mouse and the options are in the [guide](docs/guide.md#the-keys-all-of-them).
-
-## What is missing
-
-Genres and years as pages, other languages, real sound cards with exclusive use and native DSD, Sonos and Roon, Linux on ARM, and the right click of the mouse are not there yet. The whole list is in [docs/known-limits.md](docs/known-limits.md).
 
 ## More
 

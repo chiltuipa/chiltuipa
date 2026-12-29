@@ -36,7 +36,7 @@ fn hostile_library(root: &Path) {
         let folder = root.join(format!("Hostile {n}")).join("Album");
         std::fs::create_dir_all(&folder).unwrap();
         // A file name may hold what a tag holds, except a slash and a NUL.
-        let name = format!("{} {}.wav", n + 1, text.chars().take(40).map(|c| if "/\0\n\r\t".contains(c) { '_' } else { c }).collect::<String>());
+        let name = format!("{} {}.wav", n + 1, text.chars().take(40).map(|c| if "/\0\n\r\t".contains(c) || cfg!(windows) && (c.is_control() || "<>:\"\\|?*".contains(c)) { '_' } else { c }).collect::<String>());
         wav(&folder.join(name), &[("TIT2", text), ("TPE1", text), ("TPE2", text), ("TALB", text), ("TYER", "2020"), ("TRCK", "1")]);
     }
 }

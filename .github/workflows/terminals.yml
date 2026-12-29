@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
-      image: registry.fedoraproject.org/fedora:45
+      image: registry.fedoraproject.org/fedora:45@sha256:41860454cf28c8c6a5b4196c2c828efecd5dec39ece2969a295dbb700d11895c
     steps:
       - name: Install the build tools (the program is built on Fedora, the system the terminals run on)
         run: |
@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     container:
-      image: registry.fedoraproject.org/fedora:45
+      image: registry.fedoraproject.org/fedora:45@sha256:41860454cf28c8c6a5b4196c2c828efecd5dec39ece2969a295dbb700d11895c
     strategy:
       fail-fast: false
       matrix:
@@ -115,8 +115,11 @@ jobs:
           - { name: foot-tmux, terminal: foot, via: tmux, packages: "foot sway grim wtype wlrctl jq mesa-dri-drivers" }
     steps:
       - name: Install the terminal and what it needs
+        env:
+          MATRIX_PACKAGES: ${{ matrix.packages }}
         run: |
-          dnf -y install --setopt=install_weak_deps=False ${{ matrix.packages }} \
+          # shellcheck disable=SC2086
+          dnf -y install --setopt=install_weak_deps=False $MATRIX_PACKAGES \
             tmux util-linux-script procps-ng dbus-daemon dbus-x11 dejavu-sans-mono-fonts which findutils \
             alsa-lib openssl-libs sqlite-libs pipewire-libs pulseaudio-libs jack-audio-connection-kit-dbus dbus-libs libgcc
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -130,16 +133,20 @@ jobs:
         id: run
         env:
           CHECK_OUT: ${{ github.workspace }}/out
+          MATRIX_TERMINAL: ${{ matrix.terminal }}
+          MATRIX_VIA: ${{ matrix.via }}
         run: |
           chmod +x bundle/*
           cat bundle/built-from.txt
           ldd bundle/chiltuipa | grep 'not found' && exit 1
           export CHILTUIPA_BIN=$PWD/bundle/chiltuipa LIBRARY_BIN=$PWD/bundle/terminal_library TERMCHECK=$PWD/bundle/termcheck
-          tests/terminals/run.sh "${{ matrix.terminal }}" "${{ matrix.via }}"
+          tests/terminals/run.sh "$MATRIX_TERMINAL" "$MATRIX_VIA"
       - name: Job summary
         if: always()
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
         run: |
-          d=out/${{ matrix.name }}
+          d=out/$MATRIX_NAME
           [ -f "$d/summary.md" ] && cat "$d/summary.md" >> "$GITHUB_STEP_SUMMARY" || echo "No summary: the check did not get as far as a terminal." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()

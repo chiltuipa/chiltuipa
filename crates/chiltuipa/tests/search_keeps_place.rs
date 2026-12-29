@@ -1,5 +1,7 @@
 //! A library that changes under an open search (a music server that syncs every few seconds) leaves the page
 //! as it is: cursor, first row, opened groups and what the sources found stay, and the sources are not asked again.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 

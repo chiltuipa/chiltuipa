@@ -688,13 +688,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-ban"
-version = "0.1.0"
-dependencies = [
- "icu_normalizer",
-]
-
-[[package]]
 name = "chilpa-bluos"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
@@ -754,16 +747,232 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-collate"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+name = "chilpa-chiltuipa-ban"
+version = "0.1.0"
+dependencies = [
+ "icu_normalizer",
+]
 
 [[package]]
-name = "chilpa-copies"
+name = "chilpa-chiltuipa-copies"
 version = "0.1.0"
 dependencies = [
  "proptest",
 ]
+
+[[package]]
+name = "chilpa-chiltuipa-home"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-info"
+version = "0.1.0"
+dependencies = [
+ "chilpa-i18n",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-lyricview"
+version = "0.1.0"
+dependencies = [
+ "chilpa-i18n",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-media"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "mpris-server",
+ "pollster",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-mix"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-mouse"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-open"
+version = "0.1.0"
+dependencies = [
+ "url",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-outputs"
+version = "0.1.0"
+dependencies = [
+ "chilpa-api",
+ "chilpa-i18n",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-playlists"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-plugins"
+version = "0.1.0"
+dependencies = [
+ "chilpa-i18n",
+ "serde_json",
+ "unicode-segmentation",
+ "unicode-width",
+ "zeroize",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-radio"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-open",
+ "chilpa-i18n",
+ "chilpa-stream",
+ "mp4-atom",
+ "mpeg2ts-reader",
+ "ogg_pager",
+ "oxideav-opus",
+ "proptest",
+ "rusty_aac",
+ "rusty_flac",
+ "rusty_vorbis",
+ "serde_json",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-rank"
+version = "0.1.0"
+
+[[package]]
+name = "chilpa-chiltuipa-ratings"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-remote"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-serverlist"
+version = "0.1.0"
+dependencies = [
+ "chilpa-api",
+ "chilpa-i18n",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-settings"
+version = "0.1.0"
+dependencies = [
+ "chilpa-api",
+ "chilpa-i18n",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-silent"
+version = "0.1.0"
+
+[[package]]
+name = "chilpa-chiltuipa-timers"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-tui-outputs"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-outputs",
+ "chilpa-i18n",
+ "crossterm",
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-tui-player"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-remote",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-tui-plugins"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-plugins",
+ "chilpa-i18n",
+ "crossterm",
+ "ratatui",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-tui-radio"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-radio",
+ "chilpa-i18n",
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-tui-serverlist"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-serverlist",
+ "chilpa-i18n",
+ "crossterm",
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-tui-settings"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-settings",
+ "crossterm",
+ "ratatui",
+ "unicode-width",
+]
+
+[[package]]
+name = "chilpa-collate"
+version = "0.1.6"
+source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
 
 [[package]]
 name = "chilpa-core"
@@ -906,24 +1115,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-home"
-version = "0.1.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "chilpa-i18n"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
-
-[[package]]
-name = "chilpa-info"
-version = "0.1.0"
-dependencies = [
- "chilpa-i18n",
- "serde_json",
-]
 
 [[package]]
 name = "chilpa-jack"
@@ -978,23 +1172,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-lyricview"
-version = "0.1.0"
-dependencies = [
- "chilpa-i18n",
- "serde_json",
-]
-
-[[package]]
-name = "chilpa-media"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "mpris-server",
- "pollster",
-]
-
-[[package]]
 name = "chilpa-meta"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
@@ -1018,25 +1195,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-mix"
-version = "0.1.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
 name = "chilpa-models"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "chilpa-mouse"
-version = "0.1.0"
-dependencies = [
- "proptest",
 ]
 
 [[package]]
@@ -1057,13 +1220,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-open"
-version = "0.1.0"
-dependencies = [
- "url",
-]
-
-[[package]]
 name = "chilpa-output-routing"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
@@ -1078,14 +1234,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-outputs"
-version = "0.1.0"
-dependencies = [
- "chilpa-api",
- "chilpa-i18n",
-]
-
-[[package]]
 name = "chilpa-pipewire"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
@@ -1097,13 +1245,6 @@ dependencies = [
  "chilpa-i18n",
  "pkg-config",
  "serde_json",
-]
-
-[[package]]
-name = "chilpa-playlists"
-version = "0.1.0"
-dependencies = [
- "proptest",
 ]
 
 [[package]]
@@ -1139,15 +1280,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-plugins"
-version = "0.1.0"
-dependencies = [
- "chilpa-i18n",
- "serde_json",
- "unicode-width",
-]
-
-[[package]]
 name = "chilpa-portraits"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
@@ -1167,28 +1299,6 @@ dependencies = [
  "chilpa-i18n",
  "libpulse-binding",
  "libpulse-simple-binding",
-]
-
-[[package]]
-name = "chilpa-rank"
-version = "0.1.0"
-
-[[package]]
-name = "chilpa-ratings"
-version = "0.1.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
-name = "chilpa-remote"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "libc",
- "proptest",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -1238,15 +1348,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-serverlist"
-version = "0.1.0"
-dependencies = [
- "chilpa-api",
- "chilpa-i18n",
- "serde_json",
-]
-
-[[package]]
 name = "chilpa-servers"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
@@ -1259,18 +1360,6 @@ dependencies = [
  "serde",
  "serde_json",
 ]
-
-[[package]]
-name = "chilpa-settings"
-version = "0.1.0"
-dependencies = [
- "chilpa-api",
- "chilpa-i18n",
-]
-
-[[package]]
-name = "chilpa-silent"
-version = "0.1.0"
 
 [[package]]
 name = "chilpa-smart-lists"
@@ -1334,62 +1423,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chilpa-timers"
-version = "0.1.0"
-dependencies = [
- "proptest",
-]
-
-[[package]]
-name = "chilpa-tui-outputs"
-version = "0.1.0"
-dependencies = [
- "chilpa-i18n",
- "chilpa-outputs",
- "crossterm",
- "ratatui",
- "unicode-width",
-]
-
-[[package]]
-name = "chilpa-tui-player"
-version = "0.1.0"
-dependencies = [
- "chilpa-remote",
-]
-
-[[package]]
-name = "chilpa-tui-plugins"
-version = "0.1.0"
-dependencies = [
- "chilpa-i18n",
- "chilpa-plugins",
- "crossterm",
- "ratatui",
-]
-
-[[package]]
-name = "chilpa-tui-serverlist"
-version = "0.1.0"
-dependencies = [
- "chilpa-i18n",
- "chilpa-serverlist",
- "crossterm",
- "ratatui",
- "unicode-width",
-]
-
-[[package]]
-name = "chilpa-tui-settings"
-version = "0.1.0"
-dependencies = [
- "chilpa-settings",
- "crossterm",
- "ratatui",
- "unicode-width",
-]
-
-[[package]]
 name = "chilpa-upnp-locate"
 version = "0.1.6"
 source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
@@ -1419,43 +1452,52 @@ name = "chiltuipa"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
- "chilpa-ban",
- "chilpa-copies",
- "chilpa-home",
+ "chilpa-cast",
+ "chilpa-chiltuipa-ban",
+ "chilpa-chiltuipa-copies",
+ "chilpa-chiltuipa-home",
+ "chilpa-chiltuipa-info",
+ "chilpa-chiltuipa-lyricview",
+ "chilpa-chiltuipa-media",
+ "chilpa-chiltuipa-mix",
+ "chilpa-chiltuipa-mouse",
+ "chilpa-chiltuipa-open",
+ "chilpa-chiltuipa-outputs",
+ "chilpa-chiltuipa-playlists",
+ "chilpa-chiltuipa-plugins",
+ "chilpa-chiltuipa-radio",
+ "chilpa-chiltuipa-rank",
+ "chilpa-chiltuipa-ratings",
+ "chilpa-chiltuipa-remote",
+ "chilpa-chiltuipa-serverlist",
+ "chilpa-chiltuipa-settings",
+ "chilpa-chiltuipa-silent",
+ "chilpa-chiltuipa-timers",
+ "chilpa-chiltuipa-tui-outputs",
+ "chilpa-chiltuipa-tui-player",
+ "chilpa-chiltuipa-tui-plugins",
+ "chilpa-chiltuipa-tui-radio",
+ "chilpa-chiltuipa-tui-serverlist",
+ "chilpa-chiltuipa-tui-settings",
  "chilpa-i18n",
- "chilpa-info",
- "chilpa-lyricview",
- "chilpa-media",
- "chilpa-mix",
- "chilpa-mouse",
- "chilpa-open",
- "chilpa-outputs",
- "chilpa-playlists",
- "chilpa-plugins",
- "chilpa-rank",
- "chilpa-ratings",
- "chilpa-remote",
- "chilpa-serverlist",
- "chilpa-settings",
- "chilpa-silent",
  "chilpa-stream",
- "chilpa-timers",
- "chilpa-tui-outputs",
- "chilpa-tui-player",
- "chilpa-tui-plugins",
- "chilpa-tui-serverlist",
- "chilpa-tui-settings",
  "crossterm",
  "image",
+ "junction",
  "libc",
+ "ogg_pager",
+ "oxideav-opus",
  "proptest",
  "ratatui",
  "ratatui-image",
  "resvg",
+ "rusty_flac",
+ "rusty_vorbis",
  "serde_json",
  "sha2",
  "unicode-width",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2260,6 +2302,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef25905e51abafe4dcea6c15fec58c57b601cdbd0ee53d22ea1d3016c587d39b"
 
 [[package]]
+name = "fixedbitset"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
+
+[[package]]
 name = "flate2"
 version = "1.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2322,6 +2370,12 @@ checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
+
+[[package]]
+name = "four-cc"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "431a4c31778fde52b4400de34975f219eeca55cc829a9de157cd743a5b230ecb"
 
 [[package]]
 name = "funty"
@@ -3004,6 +3058,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "junction"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
+dependencies = [
+ "scopeguard",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "kasuari"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3365,6 +3429,31 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mp4-atom"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf59a3b55b78fa7b0eeddb49f028a3d120e7582c613e5763719a25ac00531691"
+dependencies = [
+ "derive_more",
+ "num",
+ "pastey",
+ "thiserror 1.0.69",
+ "tracing",
+]
+
+[[package]]
+name = "mpeg2ts-reader"
+version = "0.18.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60d554f8b96211e27ca4cafe6d07dcdf88fc7ff2a23c11e3b075567732cfd6a7"
+dependencies = [
+ "encoding_rs",
+ "fixedbitset",
+ "log",
+ "smptera-format-identifiers-rust",
 ]
 
 [[package]]
@@ -3802,6 +3891,12 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "oxideav-opus"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d681223b293a4c0964dede54bbc4621a8da31ca14f57395e93980b1156d12ce8"
 
 [[package]]
 name = "palette"
@@ -4590,6 +4685,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty_aac"
+version = "2.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad17919c00d7ccf33302170fb417709c4090fd76d4c9e842a94043ca371aa33e"
+
+[[package]]
+name = "rusty_flac"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d83eb674332b321e109048407b00a207c43006db618974cd2243ff59e0fdfe1d"
+dependencies = [
+ "libm",
+]
+
+[[package]]
+name = "rusty_vorbis"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af3ee5c30215b1927391f20706fa0840de3e04985cb47672e6b543794d963e95"
+
+[[package]]
 name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4853,6 +4969,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "smptera-format-identifiers-rust"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b79962555faf3a7892357f69d0306269cb1b265007957252c843953804884750"
+dependencies = [
+ "four-cc",
 ]
 
 [[package]]

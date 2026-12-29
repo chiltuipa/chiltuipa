@@ -1,7 +1,7 @@
-//! The fold of silent filler tracks on a record's page (see `chilpa_silent`):
+//! The fold of silent filler tracks on a record's page (see `chilpa_chiltuipa_silent`):
 //! built when the page is read, opened in place by Enter, and left out of
 //! playback only when the setting says so. One rule decides all of it:
-//! `chilpa_silent::runs`.
+//! `chilpa_chiltuipa_silent::runs`.
 
 use super::{App, Item, Rows};
 use crate::config::Config;
@@ -20,7 +20,7 @@ fn songs(items: &[Item]) -> Vec<(&str, u64)> {
 
 /// The items with each run of filler tracks as one `Item::Silent`.
 pub(super) fn fold(items: Vec<Item>) -> Vec<Item> {
-    let runs = chilpa_silent::runs(&songs(&items));
+    let runs = chilpa_chiltuipa_silent::runs(&songs(&items));
     if runs.is_empty() {
         return items;
     }
@@ -65,7 +65,7 @@ pub(super) fn queue(items: &[Item], cursor: usize, skip: bool) -> (Vec<TrackRow>
         }
     }
     let lengths: Vec<(&str, u64)> = flat.iter().map(|entry| entry.map_or(("", u64::MAX), |(_, row)| (row.title.as_str(), row.duration_ms))).collect();
-    let left_out: HashSet<usize> = if skip { chilpa_silent::runs(&lengths).into_iter().flatten().collect() } else { HashSet::new() };
+    let left_out: HashSet<usize> = if skip { chilpa_chiltuipa_silent::runs(&lengths).into_iter().flatten().collect() } else { HashSet::new() };
     let mut songs: Vec<TrackRow> = Vec::new();
     let mut start = None;
     for (index, entry) in flat.iter().enumerate() {

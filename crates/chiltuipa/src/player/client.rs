@@ -8,19 +8,23 @@
 //! [`State::Lost`], never a panic. Dropping it closes the stream and joins both threads within a
 //! second without waiting for either.
 
-use std::collections::{HashSet, VecDeque};
+// Windows has no player process: only what a window needs to say that is compiled there.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
+use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use chilpa_remote::convert::update_from_wire;
-use chilpa_remote::frame::{encode_frame, read_frame, MAX_FRAME, MAX_LIST, MAX_STRING};
-use chilpa_remote::mirror::Mirror;
-use chilpa_remote::state::{Mode, Model};
-use chilpa_remote::unix::{connect_retry, Policy, SocketPaths, TransportError};
-use chilpa_remote::{ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Topic};
+use chilpa_chiltuipa_remote::convert::update_from_wire;
+use chilpa_chiltuipa_remote::frame::{encode_frame, read_frame, MAX_FRAME, MAX_LIST, MAX_STRING};
+use chilpa_chiltuipa_remote::mirror::Mirror;
+use chilpa_chiltuipa_remote::state::{Mode, Model};
+#[cfg(unix)]
+use chilpa_chiltuipa_remote::unix::{connect_retry, Policy, SocketPaths, TransportError};
+use chilpa_chiltuipa_remote::{ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Topic};
 
 /// Frames waiting for the writer thread; more is refused.
 pub const OUTBOX: usize = 64;
@@ -87,9 +91,10 @@ pub enum Why {
     /// No socket, or one that nobody listens on.
     NoPlayer,
     /// The socket could not be used (not ours, wrong folder, path too long).
+    #[cfg(unix)]
     Transport(TransportError),
     /// The player turned this window away; it says which version and build it is.
-    Refused { reason: RefuseReason, protocol: chilpa_remote::Version, build: String },
+    Refused { reason: RefuseReason, protocol: chilpa_chiltuipa_remote::Version, build: String },
     /// The player said `Shutdown` (`save`: it saved the queue first).
     Shutdown { save: bool },
     /// The player works with another version of Chilpa's library than this window (or does not say which): the window does not
@@ -108,6 +113,7 @@ impl Why {
     pub fn text(&self) -> String {
         match self {
             Why::NoPlayer => chilpa_i18n::t("The player is not running"),
+            #[cfg(unix)]
             Why::Transport(_) => chilpa_i18n::t("The player's socket cannot be used"),
             Why::Refused { .. } => chilpa_i18n::t("The player does not accept this window"),
             Why::Shutdown { .. } => chilpa_i18n::t("The player has stopped"),
@@ -195,16 +201,30 @@ struct Inner {
     state: State,
     pending: HashSet<u64>,
     answers: VecDeque<Failure>,
+    page_reqs: HashSet<u64>,
+    pages: HashMap<u64, (bool, Vec<String>)>,
+    page_answers: HashMap<u64, std::result::Result<(bool, Vec<String>), Code>>,
+}
+
+struct WipedFrame(Vec<u8>);
+
+impl Drop for WipedFrame {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        std::hint::black_box(&self.0);
+    }
 }
 
 struct Outbox {
-    frames: VecDeque<(Vec<u8>, Option<u64>)>,
+    frames: VecDeque<(WipedFrame, Option<u64>)>,
     closed: bool,
 }
 
 struct Shared {
     inner: Mutex<Inner>,
     rev: AtomicU64,
+    rev_lock: Mutex<()>,
+    rev_wake: Condvar,
     out: Mutex<Outbox>,
     wake: Condvar,
     next_req: AtomicU64,
@@ -212,6 +232,9 @@ struct Shared {
     /// The player has not answered a `Ping` for [`SILENT_AFTER`] of the window's own time (not a lost connection).
     silent: AtomicBool,
     watch: Mutex<Watch>,
+    /// Result of an in-flight `EndIfIdle` check: `(req, Option<should_end>)`.
+    leave: Mutex<Option<(u64, Option<bool>)>>,
+    leave_wake: Condvar,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -220,11 +243,14 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Shared {
     fn bump(&self) {
+        let _guard = lock(&self.rev_lock);
         self.rev.fetch_add(1, Ordering::Release);
+        self.rev_wake.notify_all();
     }
 
     /// The first loss counts; later ones change nothing.
     fn lose(&self, why: Why) {
+        let ended = matches!(why, Why::Shutdown { .. });
         {
             let mut g = lock(&self.inner);
             if matches!(g.state, State::Lost(_)) {
@@ -232,6 +258,16 @@ impl Shared {
             }
             g.state = State::Lost(why);
             g.pending.clear();
+            g.page_reqs.clear();
+            g.pages.clear();
+            g.page_answers.clear();
+        }
+        {
+            let mut lv = lock(&self.leave);
+            if let Some((_, ref mut done @ None)) = *lv {
+                *done = Some(ended);
+                self.leave_wake.notify_all();
+            }
         }
         self.bump();
         self.close_out();
@@ -246,6 +282,7 @@ impl Shared {
 }
 
 /// The player, seen from a window.
+#[cfg(unix)]
 pub struct RemotePlayer {
     shared: Arc<Shared>,
     stream: UnixStream,
@@ -254,6 +291,7 @@ pub struct RemotePlayer {
     build: String,
 }
 
+#[cfg(unix)]
 impl RemotePlayer {
     /// Connects to the player of this profile, says `Hello` and takes the first complete snapshot,
     /// all within `wait`. The one call that may block.
@@ -271,6 +309,11 @@ impl RemotePlayer {
     /// [`RemotePlayer::connect_with`], and with `library` the version of Chilpa's library this window works with: a player that
     /// says another one, or none, is left (`Why::Library`) before the snapshot is read and before `before_threads`.
     pub fn connect_checked(paths: &SocketPaths, build: &str, wait: Duration, before_threads: fn() -> Result<(), String>, library: Option<u32>) -> Result<RemotePlayer, Why> {
+        RemotePlayer::connect_as(paths, build, wait, ClientKind::Window, before_threads, library)
+    }
+
+    /// Connects to the player as `kind` (`ClientKind::Window` or `ClientKind::Cli`).
+    pub fn connect_as(paths: &SocketPaths, build: &str, wait: Duration, kind: ClientKind, before_threads: fn() -> Result<(), String>, library: Option<u32>) -> Result<RemotePlayer, Why> {
         let end = Instant::now() + wait;
         let mut stream = connect_retry(paths, Policy::current(), wait, || {}).map_err(|e| match e {
             TransportError::NoPlayer => Why::NoPlayer,
@@ -278,7 +321,7 @@ impl RemotePlayer {
         })?;
         let left = || end.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
         stream.set_write_timeout(Some(left())).map_err(|_| Why::Closed)?;
-        let hello = Message::Hello { protocol: super::identity().1, build: build.to_owned(), client: ClientKind::Window };
+        let hello = Message::Hello { protocol: super::identity().1, build: build.to_owned(), client: kind };
         send_now(&mut stream, &hello)?;
         let (run, player_build) = loop {
             match next(&mut stream, left(), end)? {
@@ -312,14 +355,27 @@ impl RemotePlayer {
             return Err(Why::Closed);
         }
         let shared = Arc::new(Shared {
-            inner: Mutex::new(Inner { model, anchor: Instant::now(), state: State::Connected, pending: HashSet::new(), answers: VecDeque::new() }),
+            inner: Mutex::new(Inner {
+                model,
+                anchor: Instant::now(),
+                state: State::Connected,
+                pending: HashSet::new(),
+                answers: VecDeque::new(),
+                page_reqs: HashSet::new(),
+                pages: HashMap::new(),
+                page_answers: HashMap::new(),
+            }),
             rev: AtomicU64::new(1),
+            rev_lock: Mutex::new(()),
+            rev_wake: Condvar::new(),
             out: Mutex::new(Outbox { frames: VecDeque::new(), closed: false }),
             wake: Condvar::new(),
             next_req: AtomicU64::new(1),
             stop: AtomicBool::new(false),
             silent: AtomicBool::new(false),
             watch: Mutex::new(Watch::new(Instant::now())),
+            leave: Mutex::new(None),
+            leave_wake: Condvar::new(),
         });
         stream.set_read_timeout(None).map_err(|_| Why::Closed)?;
         stream.set_write_timeout(Some(Duration::from_secs(10))).map_err(|_| Why::Closed)?;
@@ -419,12 +475,32 @@ impl RemotePlayer {
 
     /// Several commands of one user action: all queued in this order, or none.
     pub fn send_all(&self, cmds: Vec<Cmd>) -> Result<(), Refused> {
+        self.send_batch(cmds, false).map(|_| ())
+    }
+
+    /// Sends one or more commands of one user action, returning the first request id on success.
+    pub fn send_tracked(&self, cmds: Vec<Cmd>) -> Result<u64, Refused> {
+        self.send_batch(cmds, false)
+    }
+
+    /// Sends one query command whose answer arrives as a `Message::Page` + `Message::Done`.
+    /// Returns the request id used to poll [`Self::take_page`].
+    pub fn send_query(&self, cmd: Cmd) -> Result<u64, Refused> {
+        self.send_batch(vec![cmd], true)
+    }
+
+    /// Takes the completed page answer for `req` (`Ok((loading, rows))` or `Err(code)`).
+    pub fn take_page(&self, req: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
+        lock(&self.shared.inner).page_answers.remove(&req)
+    }
+
+    fn send_batch(&self, cmds: Vec<Cmd>, is_page: bool) -> Result<u64, Refused> {
         let mut frames = Vec::with_capacity(cmds.len());
         let first = self.shared.next_req.fetch_add(cmds.len() as u64, Ordering::Relaxed);
         for (i, cmd) in cmds.into_iter().enumerate() {
             let req = first + i as u64;
             let bytes = encode_frame(&Message::Command { req, cmd }).map_err(|_| Refused::Invalid)?;
-            frames.push((bytes, Some(req)));
+            frames.push((WipedFrame(bytes), Some(req)));
         }
         let mut inner = lock(&self.shared.inner);
         if matches!(inner.state, State::Lost(_)) {
@@ -438,14 +514,83 @@ impl RemotePlayer {
             return Err(Refused::Full);
         }
         for (_, req) in &frames {
-            inner.pending.extend(*req);
+            if let Some(r) = *req {
+                inner.pending.insert(r);
+                if is_page {
+                    inner.page_reqs.insert(r);
+                }
+            }
         }
         out.frames.extend(frames);
         self.shared.wake.notify_all();
         drop(out);
         drop(inner);
         self.shared.bump();
-        Ok(())
+        Ok(first)
+    }
+
+    /// Whether the player has not yet answered the given command request id.
+    pub fn req_pending(&self, req: u64) -> bool {
+        lock(&self.shared.inner).pending.contains(&req)
+    }
+
+    /// Blocks without polling until `rev` differs from `seen`, the connection is lost, or `timeout` expires.
+    pub fn wait_change(&self, seen: u64, timeout: Option<Duration>) -> u64 {
+        let mut guard = lock(&self.shared.rev_lock);
+        let deadline = timeout.map(|d| Instant::now() + d);
+        loop {
+            let now_rev = self.shared.rev.load(Ordering::Acquire);
+            if now_rev != seen || matches!(lock(&self.shared.inner).state, State::Lost(_)) {
+                return now_rev;
+            }
+            match deadline {
+                Some(until) => {
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return now_rev;
+                    }
+                    let (g, to) = self.shared.rev_wake.wait_timeout(guard, left).unwrap_or_else(|e| e.into_inner());
+                    guard = g;
+                    if to.timed_out() {
+                        return self.shared.rev.load(Ordering::Acquire);
+                    }
+                }
+                None => {
+                    guard = self.shared.rev_wake.wait(guard).unwrap_or_else(|e| e.into_inner());
+                }
+            }
+        }
+    }
+
+    /// Sends commands and waits for the player to answer all of them, returning the first failure sentence if any.
+    pub fn send_and_wait(&self, cmds: Vec<Cmd>, timeout: Duration) -> Result<(), String> {
+        let count = cmds.len() as u64;
+        if count == 0 {
+            return Ok(());
+        }
+        let first = self.send_tracked(cmds).map_err(|e| e.text())?;
+        let deadline = Instant::now() + timeout;
+        let mut rev = self.rev();
+        loop {
+            let still_waiting = {
+                let inner = lock(&self.shared.inner);
+                if let State::Lost(why) = &inner.state {
+                    return Err(why.text());
+                }
+                (first..first + count).any(|id| inner.pending.contains(&id))
+            };
+            if !still_waiting {
+                if let Some(sentence) = self.sentences().into_iter().next() {
+                    return Err(sentence);
+                }
+                return Ok(());
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(chilpa_i18n::t("The player does not answer"));
+            }
+            rev = self.wait_change(rev, Some(left));
+        }
     }
 
     /// Asks the player to end (`save`: write the queue first). Nothing is promised: the caller waits
@@ -454,8 +599,58 @@ impl RemotePlayer {
         let Ok(bytes) = encode_frame(&Message::Shutdown { save }) else { return };
         let mut out = lock(&self.shared.out);
         if !out.closed {
-            out.frames.push_back((bytes, None));
+            out.frames.push_back((WipedFrame(bytes), None));
             self.shared.wake.notify_all();
+        }
+    }
+
+    /// Asks the player to save and end only if nothing is playing and no other window is open.
+    /// Returns `true` when the player confirmed it is ending, `false` when music is playing,
+    /// another window is open, or the player does not support the check (an older build).
+    pub fn leave_if_idle(&self) -> bool {
+        let req = self.shared.next_req.fetch_add(1, Ordering::Relaxed);
+        let Ok(bytes) = encode_frame(&Message::Command { req, cmd: Cmd::EndIfIdle }) else {
+            return false;
+        };
+        {
+            let mut lv = lock(&self.shared.leave);
+            *lv = Some((req, None));
+        }
+        {
+            let inner = lock(&self.shared.inner);
+            if matches!(inner.state, State::Lost(_)) {
+                return false;
+            }
+            let mut out = lock(&self.shared.out);
+            if out.closed {
+                return false;
+            }
+            out.frames.push_back((WipedFrame(bytes), Some(req)));
+            self.shared.wake.notify_all();
+        }
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut lv = lock(&self.shared.leave);
+        loop {
+            match *lv {
+                Some((id, Some(ended))) if id == req => return ended,
+                Some((id, None)) if id == req => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return false;
+                    }
+                    let (guard, timeout) = self.shared.leave_wake.wait_timeout(lv, left).unwrap_or_else(|e| e.into_inner());
+                    lv = guard;
+                    if timeout.timed_out() {
+                        if let Some((id, Some(ended))) = *lv {
+                            if id == req {
+                                return ended;
+                            }
+                        }
+                        return false;
+                    }
+                }
+                _ => return false,
+            }
         }
     }
 
@@ -473,6 +668,7 @@ impl RemotePlayer {
     }
 }
 
+#[cfg(unix)]
 impl Drop for RemotePlayer {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
@@ -490,11 +686,13 @@ impl Drop for RemotePlayer {
     }
 }
 
+#[cfg(unix)]
 fn send_now(stream: &mut UnixStream, msg: &Message) -> Result<(), Why> {
-    chilpa_remote::write_frame(stream, msg).map_err(|_| Why::Closed)
+    chilpa_chiltuipa_remote::write_frame(stream, msg).map_err(|_| Why::Closed)
 }
 
 /// The next message within the time left; a timeout is `Slow`, an end of the stream `Closed`.
+#[cfg(unix)]
 fn next(stream: &mut UnixStream, left: Duration, end: Instant) -> Result<Message, Why> {
     if Instant::now() >= end {
         return Err(Why::Slow);
@@ -503,12 +701,13 @@ fn next(stream: &mut UnixStream, left: Duration, end: Instant) -> Result<Message
     match read_frame(stream) {
         Ok(Some(m)) => Ok(m),
         Ok(None) => Err(Why::Closed),
-        Err(chilpa_remote::Error::Io(std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)) => Err(Why::Slow),
-        Err(chilpa_remote::Error::Io(_)) | Err(chilpa_remote::Error::Truncated) => Err(Why::Closed),
+        Err(chilpa_chiltuipa_remote::Error::Io(std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)) => Err(Why::Slow),
+        Err(chilpa_chiltuipa_remote::Error::Io(_)) | Err(chilpa_chiltuipa_remote::Error::Truncated) => Err(Why::Closed),
         Err(_) => Err(Why::Garbled),
     }
 }
 
+#[cfg(unix)]
 fn ask_snapshot(shared: &Shared) -> bool {
     let Ok(bytes) = encode_frame(&Message::Subscribe { topics: vec![Topic::Playback, Topic::Queue, Topic::Library] }) else {
         return false;
@@ -517,11 +716,12 @@ fn ask_snapshot(shared: &Shared) -> bool {
     if o.closed || o.frames.len() >= OUTBOX + 4 {
         return false;
     }
-    o.frames.push_back((bytes, None));
+    o.frames.push_back((WipedFrame(bytes), None));
     shared.wake.notify_all();
     true
 }
 
+#[cfg(unix)]
 fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<Shared>) {
     // True once a new snapshot is asked for and has not begun yet.
     let mut asked = false;
@@ -529,7 +729,7 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
         let msg = match read_frame(&mut stream) {
             Ok(Some(m)) => m,
             Ok(None) => return shared.lose(Why::Closed),
-            Err(chilpa_remote::Error::Io(_)) | Err(chilpa_remote::Error::Truncated) => return shared.lose(Why::Closed),
+            Err(chilpa_chiltuipa_remote::Error::Io(_)) | Err(chilpa_chiltuipa_remote::Error::Truncated) => return shared.lose(Why::Closed),
             Err(_) => return shared.lose(Why::Garbled),
         };
         match msg {
@@ -541,9 +741,42 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
             }
             Message::Shutdown { save } => return shared.lose(Why::Shutdown { save }),
             Message::Refused { reason, player_protocol, player_build } => return shared.lose(Why::Refused { reason, protocol: player_protocol, build: player_build }),
+            Message::Page { req, total, rows, .. } => {
+                let mut g = lock(&shared.inner);
+                if g.pending.contains(&req) && g.page_reqs.contains(&req) {
+                    let labels = rows.into_iter().map(|r| r.label).collect();
+                    g.pages.insert(req, (total != 0, labels));
+                }
+            }
             Message::Done { req, result } => {
+                {
+                    let mut lv = lock(&shared.leave);
+                    if let Some((id, ref mut done @ None)) = *lv {
+                        if id == req {
+                            *done = Some(result == CmdResult::Ok);
+                            shared.leave_wake.notify_all();
+                            continue;
+                        }
+                    }
+                }
                 let mut g = lock(&shared.inner);
                 if g.pending.remove(&req) {
+                    if g.page_reqs.remove(&req) {
+                        let page = g.pages.remove(&req);
+                        let ans = match result {
+                            CmdResult::Ok => Ok(page.unwrap_or((false, Vec::new()))),
+                            CmdResult::Err { code, .. } => Err(code),
+                            CmdResult::Stale => Ok((false, Vec::new())),
+                            CmdResult::Unknown => Err(Code::Other),
+                        };
+                        if g.page_answers.len() >= ANSWERS_KEPT {
+                            g.page_answers.clear();
+                        }
+                        g.page_answers.insert(req, ans);
+                        drop(g);
+                        shared.bump();
+                        continue;
+                    }
                     if let CmdResult::Err { code, args } = result {
                         let args = args.iter().map(|a| a.chars().filter(|c| !c.is_control()).collect()).collect();
                         if g.answers.len() >= ANSWERS_KEPT {
@@ -572,9 +805,9 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
                         continue;
                     }
                 };
-                let re_anchor = matches!(&update, chilpa_remote::mirror::Update::End)
-                    || matches!(&update, chilpa_remote::mirror::Update::Change(e) if matches!(e.change, chilpa_remote::state::Change::Transport(_)));
-                let begins = matches!(&update, chilpa_remote::mirror::Update::Begin(_));
+                let re_anchor = matches!(&update, chilpa_chiltuipa_remote::mirror::Update::End)
+                    || matches!(&update, chilpa_chiltuipa_remote::mirror::Update::Change(e) if matches!(e.change, chilpa_chiltuipa_remote::state::Change::Transport(_)));
+                let begins = matches!(&update, chilpa_chiltuipa_remote::mirror::Update::Begin(_));
                 match mirror.apply(update) {
                     Ok(()) => {
                         if begins {
@@ -605,6 +838,7 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
 }
 
 /// Asks the player every 2 seconds and says when it has been silent for 5 seconds of the window's own time.
+#[cfg(unix)]
 fn ping_loop(shared: Arc<Shared>) {
     while !shared.stop.load(Ordering::Acquire) {
         std::thread::sleep(PINGER_STEP);
@@ -617,7 +851,7 @@ fn ping_loop(shared: Arc<Shared>) {
                 let mut o = lock(&shared.out);
                 // Never more than a few waiting: a player that does not read gets no heap of them.
                 if !o.closed && o.frames.len() < OUTBOX + 4 {
-                    o.frames.push_back((bytes, None));
+                    o.frames.push_back((WipedFrame(bytes), None));
                     shared.wake.notify_all();
                 }
             }
@@ -628,6 +862,7 @@ fn ping_loop(shared: Arc<Shared>) {
     }
 }
 
+#[cfg(unix)]
 fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
     use std::io::Write;
     loop {
@@ -643,13 +878,84 @@ fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
                 o = shared.wake.wait(o).unwrap_or_else(|e| e.into_inner());
             }
         };
-        if stream.write_all(&frame.0).is_err() {
+        let write = stream.write_all(&frame.0 .0);
+        drop(frame);
+        if write.is_err() {
             if !shared.stop.load(Ordering::Acquire) {
                 shared.lose(Why::Closed);
             }
             let _ = stream.shutdown(std::net::Shutdown::Both);
             return;
         }
+    }
+}
+
+/// Where there is no player process (Windows), no window has one, and this cannot be made: it stands in the types of
+/// the window and says so by never existing.
+#[cfg(not(unix))]
+pub struct RemotePlayer(std::convert::Infallible);
+
+#[cfg(not(unix))]
+impl RemotePlayer {
+    pub fn build(&self) -> &str {
+        match self.0 {}
+    }
+    pub fn model(&self) -> Arc<Model> {
+        match self.0 {}
+    }
+    pub fn rev(&self) -> u64 {
+        match self.0 {}
+    }
+    pub fn position(&self) -> u64 {
+        match self.0 {}
+    }
+    pub fn silent(&self) -> bool {
+        match self.0 {}
+    }
+    pub fn state(&self) -> State {
+        match self.0 {}
+    }
+    pub fn waiting(&self) -> usize {
+        match self.0 {}
+    }
+    pub fn answers(&self) -> Vec<Failure> {
+        match self.0 {}
+    }
+    pub fn sentences(&self) -> Vec<String> {
+        match self.0 {}
+    }
+    pub fn send(&self, _: Cmd) -> Result<(), Refused> {
+        match self.0 {}
+    }
+    pub fn send_all(&self, _: Vec<Cmd>) -> Result<(), Refused> {
+        match self.0 {}
+    }
+    pub fn send_query(&self, _: Cmd) -> Result<u64, Refused> {
+        match self.0 {}
+    }
+    pub fn take_page(&self, _: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
+        match self.0 {}
+    }
+    pub fn send_tracked(&self, _: Vec<Cmd>) -> Result<u64, Refused> {
+        match self.0 {}
+    }
+    pub fn req_pending(&self, _: u64) -> bool {
+        match self.0 {}
+    }
+    pub fn wait_change(&self, _: u64, _: Option<Duration>) -> u64 {
+        match self.0 {}
+    }
+    pub fn send_and_wait(&self, _: Vec<Cmd>, _: Duration) -> Result<(), String> {
+        match self.0 {}
+    }
+    pub fn shutdown(&self, _: bool) {
+        match self.0 {}
+    }
+    pub fn leave_if_idle(&self) -> bool {
+        match self.0 {}
+    }
+    pub fn play(&self, _: &[String], _: usize) -> Result<Played, Refused> {
+        match self.0 {}
     }
 }
 
@@ -702,7 +1008,7 @@ pub fn plan_play(refs: &[String], start: usize) -> (Vec<Cmd>, Played) {
             b += size(kept[at + n]);
             n += 1;
         }
-        cmds.push(Cmd::Enqueue { tracks: kept[at..at + n].iter().map(|s| (*s).clone()).collect(), at: chilpa_remote::At::Later });
+        cmds.push(Cmd::Enqueue { tracks: kept[at..at + n].iter().map(|s| (*s).clone()).collect(), at: chilpa_chiltuipa_remote::At::Later });
         at += n;
     }
     (cmds, played)
@@ -715,7 +1021,7 @@ pub const MAX_ADD_FRAMES: usize = 64;
 /// part right after the entry that plays, so the parts go last to first; `Later` goes first to
 /// last. None when it needs more than [`MAX_ADD_FRAMES`] frames. References the protocol cannot
 /// carry are left out and counted.
-pub fn plan_add(refs: &[String], at: chilpa_remote::At) -> Option<(Vec<Cmd>, usize)> {
+pub fn plan_add(refs: &[String], at: chilpa_chiltuipa_remote::At) -> Option<(Vec<Cmd>, usize)> {
     let budget = MAX_FRAME - FRAME_SLACK;
     let size = |r: &String| serde_json::to_string(r).map_or(MAX_STRING, |s| s.len()) + 1;
     let (mut parts, mut left_out): (Vec<Vec<String>>, usize) = (Vec::new(), 0);
@@ -738,7 +1044,7 @@ pub fn plan_add(refs: &[String], at: chilpa_remote::At) -> Option<(Vec<Cmd>, usi
     if parts.len() > MAX_ADD_FRAMES {
         return None;
     }
-    if matches!(at, chilpa_remote::At::Next) {
+    if matches!(at, chilpa_chiltuipa_remote::At::Next) {
         parts.reverse();
     }
     let cmds = parts.into_iter().map(|tracks| Cmd::Enqueue { tracks, at: at.clone() }).collect();

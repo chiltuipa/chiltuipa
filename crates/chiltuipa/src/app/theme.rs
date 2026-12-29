@@ -14,6 +14,7 @@ impl App {
             };
             self.config.theme = theme;
             self.icons.forget();
+            self.radio_art.forget();
             self.config.save()?;
         }
         self.notice = format!("{}: {}", self.api.t("Theme"), self.config.theme.name());

@@ -1,0 +1,39 @@
+[package]
+name = "chilpa-chiltuipa-radio"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Internet radio as data: station addresses, playlist files, saved stations, and directory search. No terminal code."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+chilpa-i18n.workspace = true
+chilpa-chiltuipa-open = { path = "../chilpa-chiltuipa-open", version = "0.1.0" }
+# Stream probe and the offline switch; Chilpa's own stream crate at the pin.
+chilpa-stream.workspace = true
+# Playlist and directory JSON.
+serde_json = "1"
+# Address parse and join; the version Chilpa's lock has.
+url = "2"
+# Redirect hops followed one at a time so each Location is checked; same features as chilpa-stream (no gzip).
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+# MPEG-TS PAT/PMT/PES demuxing for HLS segments (zero-copy, forbids unsafe, MIT/Apache-2.0).
+mpeg2ts-reader = "0.18.2"
+# Pure-Rust HE-AAC v1 (SBR) and v2 (PS) decoder for radio streams (Apache-2.0, zero transitive crates).
+rusty_aac = { version = "2.3.1", default-features = false }
+# Ogg page header parsing and CRC-32 checks for chained Ogg radio streams (MIT/Apache-2.0, already in lock).
+ogg_pager = "0.7.2"
+# Pure-Rust scalar Vorbis I packet decoder for chained Ogg streams (Apache-2.0, zero transitive crates).
+rusty_vorbis = { version = "0.6.0", default-features = false }
+# Pure-Rust Opus multistream decoder and OpusTags parser for chained Ogg streams (MIT, zero transitive crates).
+oxideav-opus = { version = "0.1.4", default-features = false }
+# Pure-Rust scalar FLAC frame decoder for Ogg FLAC and fMP4 FLAC streams (Apache-2.0, libm only).
+rusty_flac = { version = "0.7.1", default-features = false, features = ["libm"] }
+# ISO BMFF / fragmented MP4 atom parser for HLS fMP4 AAC and FLAC segments (MIT/Apache-2.0).
+mp4-atom = "0.18.0"
+
+[dev-dependencies]
+# Property tests for cut, truncated, and corrupted ADTS frames; already in Chilpa's lock.
+proptest = { version = "1", default-features = false, features = ["std"] }

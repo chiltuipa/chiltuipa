@@ -1,10 +1,12 @@
 //! A player that hangs (#38): the window's pulse (`Watch`), the process that is ended (`Peer`, `stop`) and real players that are
 //! stopped with SIGSTOP. Real processes: folders of their own, the file output (no sound), no session bus. Every
 //! process a test starts is ended by its PID at the end, a stopped one too (SIGKILL), also after a failed test.
+#![cfg(target_os = "linux")]
+
 
 mod common;
 
-use chilpa_remote::unix::SocketPaths;
+use chilpa_chiltuipa_remote::unix::SocketPaths;
 use chiltuipa::player::client::{RemotePlayer, Watch, PING_EVERY, SILENT_AFTER};
 use chiltuipa::player::process::PROFILE;
 use chiltuipa::player::start::{peer_pid, replace, start, stop, Limits, Outcome, Peer, Stopped};
@@ -182,7 +184,7 @@ fn a_window_that_was_stopped_itself_for_ten_seconds_does_not_blame_the_player() 
 fn a_peer_of_another_user_is_not_taken() {
     let h = home();
     let _player = h.player();
-    let stream = chilpa_remote::unix::connect(&h.paths(), chilpa_remote::unix::Policy::current()).unwrap();
+    let stream = chilpa_chiltuipa_remote::unix::connect(&h.paths(), chilpa_chiltuipa_remote::unix::Policy::current()).unwrap();
     // SAFETY: geteuid has no arguments.
     let ours = unsafe { libc::geteuid() };
     assert!(Peer::of_as(&stream, ours).is_ok());
@@ -235,7 +237,7 @@ fn yes_ends_the_stopped_player_and_a_new_one_has_the_queue_and_does_not_play() {
         assert!(Instant::now() < end, "no queue");
         std::thread::sleep(Duration::from_millis(50));
     }
-    window.send(chilpa_remote::Cmd::Pause).unwrap();
+    window.send(chilpa_chiltuipa_remote::Cmd::Pause).unwrap();
     // The player writes the queue down two seconds after a change.
     std::thread::sleep(Duration::from_secs(4));
     peer.signal(libc::SIGSTOP);
@@ -244,7 +246,7 @@ fn yes_ends_the_stopped_player_and_a_new_one_has_the_queue_and_does_not_play() {
     let now = h.peer();
     assert_ne!(now.pid(), peer.pid(), "a new one runs");
     assert_eq!(new.model().queue.len(), 1, "the queue is back");
-    assert_ne!(new.model().transport.mode, chilpa_remote::state::Mode::Playing, "nothing plays by itself");
+    assert_ne!(new.model().transport.mode, chilpa_chiltuipa_remote::state::Mode::Playing, "nothing plays by itself");
 }
 
 #[test]

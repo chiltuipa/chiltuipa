@@ -2,7 +2,7 @@
 //! lists and beside the transport, set and cleared with the number keys,
 //! and said in the notice line when they change.
 //!
-//! The rule for a key is `chilpa_ratings`'s; the rating itself is Chilpa's,
+//! The rule for a key is `chilpa_chiltuipa_ratings`'s; the rating itself is Chilpa's,
 //! read with `Chilpa::marks` and written with `Chilpa::rate_as`, so it goes
 //! wherever Chilpa keeps it (and to a server that keeps its own) and never
 //! into a music file.
@@ -14,7 +14,7 @@
 //! track row; every change is said once in the notice with the track's name.
 
 use super::{App, Item};
-use chilpa_ratings::Stars;
+use chilpa_chiltuipa_ratings::Stars;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// What this file remembers between keys.
@@ -197,7 +197,7 @@ impl App {
             return true;
         }
         let want = self.stars(id).after(pressed);
-        if self.api.rate_as("track", id, i32::from(want.count())) {
+        if self.rate_track("track", id, i32::from(want.count())) {
             self.marks = None;
             self.notice = format!("{}: {title}", self.said(want));
         } else {
@@ -213,7 +213,11 @@ impl App {
 
     /// The favorite key for what plays, with the answer said.
     pub(super) fn like_playing_said(&mut self) {
-        if self.is_remote() && self.playing_id("").is_none() {
+        if self.now.path.is_empty() && !self.radio_active() && !self.now.live {
+            self.notice = self.api.t("Nothing is playing");
+            return;
+        }
+        if self.radio_active() || self.now.live || (self.is_remote() && self.playing_id("").is_none()) {
             self.notice = self.api.t("Only tracks in the library can be marked");
             return;
         }
@@ -236,7 +240,7 @@ impl App {
         if !stars.is_none() {
             parts.push(self.said(stars));
         }
-        if self.marks.as_ref().is_some_and(|marks| marks.favorite("track", &id.to_string())) {
+        if self.favorite(id) {
             parts.push(self.api.t("Favorite"));
         }
         parts.join(" \u{b7} ")

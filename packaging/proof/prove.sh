@@ -136,7 +136,7 @@ want="chiltuipa $PKG_VERSION (${EXPECT_COMMIT:-$PKG_COMMIT})"
 grep -qxF "$want" "$root/version.out" && ok "--version says: $want" || bad "--version is not: $want"
 grep -qxF "$want" "$root/version.out" || { echo "RESULT: FAIL ($kind): the program does not start, so nothing after this was tried"; exit 1; }
 tmux -f /dev/null kill-server 2>/dev/null
-tmux -f /dev/null new-session -d -s probe -x 80 -y 24 "$run --probe > $root/probe.out 2>&1; echo done >> $root/probe.out; sleep 30"
+tmux -f /dev/null new-session -d -s probe -x 80 -y 24 "set -m; $run --probe > $root/probe.out 2>&1; echo done >> $root/probe.out; sleep 30"
 i=0; while ! grep -q '^done' "$root/probe.out" 2>/dev/null && [ $i -lt 150 ]; do sleep 0.2; i=$((i+1)); done
 cat "$root/probe.out"
 grep -q 'every_key=' "$root/probe.out" && ok "--probe answered" || bad "--probe"
@@ -144,19 +144,18 @@ tmux kill-server 2>/dev/null
 
 say "play to the file output in tmux"
 if [ $kind = flatpak ]; then
-  cmd="$run --add $root/music --output file:capture --log $root/log; echo left with \$?; sleep 60"
+  # set -m: as from a shell. Without it flatpak 1.18.6 leaves its sandbox in the background, where the keyboard cannot be read.
+  cmd="set -m; $run --output file:capture --log $root/log \"$root/music/Anna Bell/Morning Field/1 Dew.wav\"; echo left with \$?; sleep 60"
 else
-  cmd="env -u DISPLAY -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null CHILPA_DEV=1 CHILPA_CAPTURE_REALTIME=1 XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache TMPDIR=$root $run --add $root/music --output file:capture --log $root/log; echo left with \$?; sleep 60"
+  cmd="env -u DISPLAY -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null CHILPA_DEV=1 CHILPA_CAPTURE_REALTIME=1 XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data XDG_CACHE_HOME=$root/cache TMPDIR=$root $run --output file:capture --log $root/log \"$root/music/Anna Bell/Morning Field/1 Dew.wav\"; echo left with \$?; sleep 60"
 fi
 T="tmux -S $root/tmux -f /dev/null"
 $T new-session -d -s chilpa -x 80 -y 24 "$cmd"
 waitfor() { i=0; while ! $T capture-pane -p -t chilpa | grep -q -- "$1" && [ $i -lt 400 ]; do sleep 0.2; i=$((i+1)); done
   $T capture-pane -p -t chilpa | grep -q -- "$1" && ok "screen shows: $1" || { bad "never saw: $1"; $T capture-pane -p -t chilpa; echo "-- log:"; tail -n 15 $root/log 2>&1; }; }
-waitfor "Anna Bell"
-# The home page has shelves now: its first row is a Discover tile. Go to the library (Albums) first, then open the first album.
-$T send-keys -t chilpa ":"; $T send-keys -t chilpa "go library"; $T send-keys -t chilpa Enter; sleep 1; $T send-keys -t chilpa Home
-$T send-keys -t chilpa Enter; waitfor "1  Dew"
-$T send-keys -t chilpa Enter; waitfor "Dew"; waitfor "0:03"
+# A song given on the command line opens without a library to read; the home page of a library has a cursor that arrives late.
+waitfor "Dew"
+sleep 2; $T send-keys -t chilpa Enter; waitfor "0:03"
 $T send-keys -t chilpa Space
 $T capture-pane -p -t chilpa > $root/screen.txt; cat $root/screen.txt
 sleep 0.5

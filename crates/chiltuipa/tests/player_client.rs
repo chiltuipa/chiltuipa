@@ -1,15 +1,17 @@
 //! The window's client of the player: against the real host on a real facade (a temporary
 //! profile, generated WAV files, the file output: no sound), and against a scripted player for
 //! the faults a real one does not make (a cut line, a gap, answers, a player that never reads).
+#![cfg(unix)]
+
 
 mod common;
 
-use chilpa_remote::state::{Mode, Model, Repeat};
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_remote::*;
+use chilpa_chiltuipa_remote::state::{Mode, Model, Repeat};
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::*;
 use chiltuipa::player::client::{code_text, plan_play, Refused, RemotePlayer, State, Why};
 use chiltuipa::player::FacadeEngine;
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -280,7 +282,7 @@ impl Script {
 fn snapshot(s: &mut UnixStream, seq: u64) {
     let item = |id: u64| QueueItem { id, track: id.to_string(), title: String::new(), artist: String::new(), album: String::new(), duration_ms: None };
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-    write_frame(s, &Message::SnapshotBegin { seq, now_playing: Some(item(1)), transport, volume: 500, outputs: vec![], library_rev: 1, queue_len: 2, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default() }).unwrap();
+    write_frame(s, &Message::SnapshotBegin { seq, now_playing: Some(item(1)), transport, volume: 500, outputs: vec![], library_rev: 1, queue_len: 2, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(s, &Message::QueueChunk { items: vec![item(1), item(2)] }).unwrap();
     write_frame(s, &Message::SnapshotEnd).unwrap();
 }
@@ -482,7 +484,7 @@ fn stop_sends_shutdown_as_the_first_message_without_a_hello() {
     let paths = script.paths.clone();
     let t = std::thread::spawn(move || stop(&paths, "test", Duration::from_secs(10)));
     let mut s = script.listener.accept().unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let _ = s.set_read_timeout(Some(Duration::from_secs(10))); // macOS refuses it on a closed socket
     // Whatever `save` says, the player saves; the window says `true`.
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Shutdown { save: true })));
     // The player goes: the socket goes with its listener.

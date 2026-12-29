@@ -1,0 +1,20 @@
+chiltuipa test build for macOS (Apple silicon, macOS 15 or newer)
+
+This is a test build: it is not signed and not notarized, and it is published as a pre-release for testing.
+
+Start it
+1. Open the Terminal program and go to the folder you unpacked this into.
+2. macOS marks downloaded programs. Take the mark off once:  xattr -dr com.apple.quarantine chiltuipa
+3. Start it:  ./chiltuipa
+   Add a music folder with  ./chiltuipa --add ~/Music   and leave with :q  (the colon, then q, then Return).
+   ./chiltuipa --help  lists the options.
+If Gatekeeper still refuses: System Settings, Privacy and Security, "Open Anyway" for chiltuipa.
+
+What it needs: nothing else. It uses Chilpa's library if Chilpa ran on this Mac (under
+~/Library/Application Support); otherwise it makes its own.
+macOS may ask once for access to the keychain when Chilpa's key is wanted; that is expected for an unsigned program.
+
+What is tested: the program starts, plays a song to a file bit for bit, and ends cleanly in a terminal, and
+closing the window ends it; the whole test suite passes on GitHub's Mac machines.
+With a screen reader, start it with --screen-reader on.
+Nothing is sent to Chilpa's own online services.

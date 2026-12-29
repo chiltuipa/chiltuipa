@@ -1,17 +1,19 @@
 //! Songs of services in a window of a background player (#292).
+#![cfg(unix)]
+
 
 mod common;
 
 use chilpa_api::Chilpa;
-use chilpa_remote::state::Mode;
+use chilpa_chiltuipa_remote::state::Mode;
 use chiltuipa::app::Item;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_remote::*;
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::*;
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use serde_json::Value;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -113,10 +115,10 @@ const ID: &str = "com.test.headless";
 /// Serves one file over HTTP, with the ranges a player asks for.
 fn serve(file: std::path::PathBuf) -> String {
     use std::io::{BufRead, BufReader, Write};
+    let body = std::fs::read(file).unwrap();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/song.wav", listener.local_addr().unwrap());
     std::thread::spawn(move || {
-        let body = std::fs::read(file).unwrap();
         for stream in listener.incoming().flatten() {
             let body = body.clone();
             std::thread::spawn(move || {
@@ -185,15 +187,25 @@ fn until(app: &mut App, what: &str, done: impl Fn(&str) -> bool) -> String {
     }
 }
 
-fn titles(m: &chilpa_remote::state::Model) -> Vec<String> {
+fn titles(m: &chilpa_chiltuipa_remote::state::Model) -> Vec<String> {
     m.queue.iter().map(|q| q.text.as_ref().map(|t| t.title.clone()).unwrap_or_default()).collect()
+}
+
+struct TempFile(PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 /// The window with the plugin searched; None when the sandbox is not there.
 fn searched(watch: bool) -> Option<(Rig, App, RemotePlayer)> {
-    let wav = std::env::temp_dir().join(format!("headless-{}.wav", std::process::id()));
-    common::playable_wav(&wav, &[]);
-    plugin(&serve(wav));
+    let wav = TempFile(std::env::temp_dir().join(format!("headless-{}.wav", std::process::id())));
+    common::playable_wav(&wav.0, &[]);
+    let url = serve(wav.0.clone());
+    drop(wav);
+    plugin(&url);
     let rig = Rig::start();
     let watcher = rig.client();
     let mut app = window(rig.client());
@@ -225,6 +237,7 @@ fn onto(app: &mut App, title: &str) {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_song_of_a_service_found_in_the_search_plays_in_the_player_with_its_title() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -240,6 +253,7 @@ fn a_song_of_a_service_found_in_the_search_plays_in_the_player_with_its_title() 
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_record_of_a_service_plays_from_its_page_and_the_list_follows() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -259,6 +273,7 @@ fn a_record_of_a_service_plays_from_its_page_and_the_list_follows() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_song_of_a_records_page_is_queued_in_the_player_with_its_title() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -275,6 +290,7 @@ fn card(id: &str, collection: bool) -> FoundCard {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_station_of_a_service_without_a_length_plays_with_its_title() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = searched(false) else { return };
@@ -288,6 +304,7 @@ fn a_station_of_a_service_without_a_length_plays_with_its_title() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_record_sent_to_the_player_plays_its_songs_and_what_is_not_allowed_is_refused() {
     let _turn = common::turn();
     let Some((_rig, app, watcher)) = searched(false) else { return };
@@ -371,6 +388,7 @@ fn banned() -> Option<(Rig, App, RemotePlayer)> {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_banned_song_of_a_service_is_not_started_by_enter_and_what_plays_goes_on() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };
@@ -381,6 +399,7 @@ fn a_banned_song_of_a_service_is_not_started_by_enter_and_what_plays_goes_on() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_banned_song_of_a_service_is_not_queued() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };
@@ -390,6 +409,7 @@ fn a_banned_song_of_a_service_is_not_queued() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_banned_song_of_a_service_is_not_put_next() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };
@@ -399,6 +419,7 @@ fn a_banned_song_of_a_service_is_not_put_next() {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
 fn a_record_of_a_banned_artist_goes_over_its_page_and_no_song_of_it_plays() {
     let _turn = common::turn();
     let Some((_rig, mut app, watcher)) = banned() else { return };

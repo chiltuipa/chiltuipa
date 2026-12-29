@@ -160,6 +160,7 @@ fn a_pasted_escape_sequence_is_dropped_from_the_name() {
 }
 
 /// The program in a pseudo-terminal: keys go in as bytes, the screen comes out as text.
+#[cfg(unix)]
 #[test]
 fn in_the_program_a_playlist_is_made_played_and_deleted() {
     use std::process::Command;

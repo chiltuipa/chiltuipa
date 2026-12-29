@@ -1,15 +1,17 @@
 //! What the parts of 0.4.0 start (a search result, a home tile, a playlist in the shown order, Song Swarm) goes to the
 //! player and never to the window's own facade, in a window that is attached to a player. Real host and facade
 //! (temporary profile, generated WAV files, the file output: no sound).
+#![cfg(unix)]
+
 
 mod common;
 
-use chilpa_remote::state::Mode;
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::state::Mode;
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};

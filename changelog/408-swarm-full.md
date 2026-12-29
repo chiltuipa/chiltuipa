@@ -1,0 +1,2 @@
+type: Fixed
+Song Swarm now fills its list in large libraries—including server songs with rare or missing genres, duplicate copies, or while a server sync runs—by widening step by step (genre, neighbouring genres, decade, same artist, then the rest of the library) and saying so in the line, while counting copies of the same recording once, explaining real shortages in one sentence, adding `:swarm playing`, and using the full row width when no cover is shown ([#408](https://github.com/chiltuipa/chiltuipa/issues/408)).

@@ -66,35 +66,51 @@ still applies, so all of these move together:
 crate versions with advisories that cannot be moved inside the version range `chilpa-api` asks
 for (for example a major version of a decompression or database crate), or that have no fix yet.
 Each is ignored by its identifier in `deny.toml`, with the reasons in the comment above the list.
-Chiltuipa itself reads no zip file, runs no plugin and opens no network connection of its own;
-the exposure is through `chilpa-api`, and the open work is tracked in an issue. Every ignore is
+Chiltuipa installs plugins through `chilpa-api`: a local ZIP (`install_local`) and catalogue
+downloads. Chilpa's `plugin_package.rs` at the pin checks every file name, applies size limits,
+and does not call `ZipArchive::extract`. For a local file the checksum is computed and is not
+compared with a catalogue. The zip advisories wait for a newer Chilpa. Every ignore is
 removed when the pin moves to a Chilpa that has moved off that version. A new advisory that is
 not in the list fails the check; it is not added to the list without a reason written beside it.
 
-## `serde`, `serde_json`, `base64` and `libc`, for `chilpa-remote`
+## `serde`, `serde_json`, `base64` and `libc`, for `chilpa-chiltuipa-remote`
 
-The protocol crate of #38 reads and writes JSON messages with `serde` (derive) and `serde_json`, and checks the cover pieces, which travel as base64 text, with `base64` 0.22. All three are in Chilpa's `Cargo.lock` (`base64` at 0.22.1, one of its two versions), so they add nothing to the patch. `libc` (0.2.189 in the lock, licence MIT OR Apache-2.0, already there through other crates, Unix only) is used for the uid of the peer of a socket (`SO_PEERCRED` on Linux, `getpeereid` elsewhere), the effective uid of the process and the lock of the tests, which `std` does not offer on stable; it adds one line to the crate's entry in the lock and in the patch. The tests use `proptest`, as `chilpa-copies` does, so the patch adds nothing for them either.
+The protocol crate of #38 reads and writes JSON messages with `serde` (derive) and `serde_json`, and checks the cover pieces, which travel as base64 text, with `base64` 0.22. All three are in Chilpa's `Cargo.lock` (`base64` at 0.22.1, one of its two versions), so they add nothing to the patch. `libc` (0.2.189 in the lock, licence MIT OR Apache-2.0, already there through other crates, Unix only) is used for the uid of the peer of a socket (`SO_PEERCRED` on Linux, `getpeereid` elsewhere), the effective uid of the process and the lock of the tests, which `std` does not offer on stable; it adds one line to the crate's entry in the lock and in the patch. The tests use `proptest`, as `chilpa-chiltuipa-copies` does, so the patch adds nothing for them either.
 
-## `chilpa-tui-player`
+## `chilpa-chiltuipa-tui-player`
 
-The player host depends on `chilpa-remote` (this repository) and on nothing else: no crate of Chilpa's, not even `chilpa-api`, so it adds nothing to Chilpa's lock and only its own entry to the patch. Its tests use the standard library and the fake engine in `tests/common`.
+The player host depends on `chilpa-chiltuipa-remote` (this repository) and on nothing else: no crate of Chilpa's, not even `chilpa-api`, so it adds nothing to Chilpa's lock and only its own entry to the patch. Its tests use the standard library and the fake engine in `tests/common`.
 
-## `chilpa-tui-player` and `chilpa-remote`, for `chiltuipa`
+## `chilpa-chiltuipa-tui-player` and `chilpa-chiltuipa-remote`, for `chiltuipa`
 
 The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade behind the host's `Engine` trait, so `chiltuipa` now depends on the two crates of this repository. They are workspace paths: nothing is downloaded, nothing of Chilpa's lock changes except the two lines in the `chiltuipa` entry of the patch (and of this repository's lock). The test of the engine uses the crates `chiltuipa` has already.
 
-## `proptest`, for the tests of `chilpa-copies`, `chilpa-playlists`, `chilpa-ratings`, `chilpa-mouse`, `chilpa-timers` and `chilpa-remote`
+## `proptest`, for the tests of `chilpa-chiltuipa-copies`, `chilpa-chiltuipa-playlists`, `chilpa-chiltuipa-ratings`, `chilpa-chiltuipa-mouse`, `chilpa-chiltuipa-timers` and `chilpa-chiltuipa-remote`
 
-`chilpa-copies`, `chilpa-playlists`, `chilpa-ratings` and `chilpa-mouse` have no dependency, but their property tests use `proptest` 1 (a dev-dependency). Chilpa's `Cargo.lock` does not hold it. It enters this repository's `Cargo.lock` with the crates it needs that Chilpa does not lock (see the `Cargo.lock` diff of the pull request), and the patch in `scripts/patches/` adds the same packages to Chilpa's lock in the copy-into-Chilpa build. It is kept in the patch because the crate's tests must run there as well (the drop-in job runs `cargo test` for the crate). It is a dev-dependency only: it is not linked into any program. If Chilpa refuses it, the property tests go and the crate stays; the other tests do not need it. The licences are MIT or Apache-2.0, checked by `cargo deny` in CI.
+`chilpa-chiltuipa-copies`, `chilpa-chiltuipa-playlists`, `chilpa-chiltuipa-ratings` and `chilpa-chiltuipa-mouse` have no dependency, but their property tests use `proptest` 1 (a dev-dependency). Chilpa's `Cargo.lock` does not hold it. It enters this repository's `Cargo.lock` with the crates it needs that Chilpa does not lock (see the `Cargo.lock` diff of the pull request), and the patch in `scripts/patches/` adds the same packages to Chilpa's lock in the copy-into-Chilpa build. It is kept in the patch because the crate's tests must run there as well (the drop-in job runs `cargo test` for the crate). It is a dev-dependency only: it is not linked into any program. If Chilpa refuses it, the property tests go and the crate stays; the other tests do not need it. The licences are MIT or Apache-2.0, checked by `cargo deny` in CI.
 
-`chilpa-mix` has no dependency; it uses `proptest` as a dev-dependency only, as `chilpa-copies` does, so it adds nothing to the patch but its own lock entry.
+`chilpa-chiltuipa-mix` has no dependency; it uses `proptest` as a dev-dependency only, as `chilpa-chiltuipa-copies` does, so it adds nothing to the patch but its own lock entry.
 
-`chilpa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-copies`. Its fuzz targets (`crates/chilpa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
+`chilpa-chiltuipa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-chiltuipa-copies`. Its fuzz targets (`crates/chilpa-chiltuipa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
 
 ## `chilpa-i18n`, for the settings page
 
-`chilpa-settings` and `chiltuipa` call `chilpa_i18n::t()` and `t_args()` for their texts, as Chilpa's own crates do. It is a git dependency on the same Chilpa commit as `chilpa-api` (the pin check counts it), it is in Chilpa's `Cargo.lock`, and its licence is MIT, the same as Chilpa's.
+`chilpa-chiltuipa-settings` and `chiltuipa` call `chilpa_i18n::t()` and `t_args()` for their texts, as Chilpa's own crates do. It is a git dependency on the same Chilpa commit as `chilpa-api` (the pin check counts it), it is in Chilpa's `Cargo.lock`, and its licence is MIT, the same as Chilpa's.
 
-## `url`, for `chilpa-open`
+## `url`, for `chilpa-chiltuipa-open`
 
-`chilpa-open` reads a pasted or launched music link with `url` 2, the crate Chilpa's own `Cargo.lock` holds (2.5.8 there; this repository's lock may be newer), so the patch adds only the `chilpa-open` entry. The parser also gives the link back in plain ASCII, which is why it is used and not a hand-written check. Its fuzz target (`crates/chilpa-open/fuzz/`) uses `libfuzzer-sys` in a workspace of its own, like the one of `chilpa-remote`.
+`chilpa-chiltuipa-open` reads a pasted or launched music link with `url` 2, the crate Chilpa's own `Cargo.lock` holds (2.5.8 there; this repository's lock may be newer), so the patch adds only the `chilpa-chiltuipa-open` entry. The parser also gives the link back in plain ASCII, which is why it is used and not a hand-written check. Its fuzz target (`crates/chilpa-chiltuipa-open/fuzz/`) uses `libfuzzer-sys` in a workspace of its own, like the one of `chilpa-chiltuipa-remote`.
+
+## `mpeg2ts-reader`, for `chilpa-chiltuipa-radio`
+
+`chilpa-chiltuipa-radio` extracts ADTS AAC and MP3 audio from HLS MPEG-TS segments (PAT, PMT, PES) with `mpeg2ts-reader` 0.18.2 (`#![forbid(unsafe_code)]`, zero-copy, MIT/Apache-2.0, active upstream with no open bug or data-loss issues). It adds `fixedbitset` 0.5.9, `smptera-format-identifiers-rust` 0.4.0, and `four-cc` 0.3.0 (all MIT or Apache-2.0); `encoding_rs` 0.8 and `log` 0.4 are already in the lock. The lock patch `scripts/patches/0002-lock.patch` carries the same four packages for the copy-into-Chilpa build.
+
+## `rusty_aac`, for `chilpa-chiltuipa-radio`
+
+`chilpa-chiltuipa-radio` decodes HE-AAC v1 (SBR), HE-AAC v2 (PS), and multi-frame ADTS AAC packets in the loopback relay with `rusty_aac` 2.3.1 (`default-features = false`, pure Rust with SIMD kernels disabled, Apache-2.0, zero transitive crates, active upstream with no open decoder or data-loss issues). Its fuzz target (`crates/chilpa-chiltuipa-radio/fuzz/`) uses `libfuzzer-sys` in its own workspace, like `chilpa-chiltuipa-remote` and `chilpa-chiltuipa-open`. The lock patch `scripts/patches/0002-lock.patch` carries `rusty_aac` 2.3.1 for the copy-into-Chilpa build.
+
+## `ogg_pager`, `rusty_vorbis`, `oxideav-opus`, `rusty_flac`, and `mp4-atom`, for `chilpa-chiltuipa-radio`
+
+- `ogg_pager` 0.7.2 (MIT OR Apache-2.0, already in the workspace lock) parses Ogg page headers and verifies CRC-32 checksums for chained Ogg radio streams.
+- `rusty_vorbis` 0.6.0 (`default-features = false`, Apache-2.0, zero transitive crates), `oxideav-opus` 0.1.4 (`default-features = false`, MIT, zero transitive crates, active `OxideAV/oxideav-opus` repo with 0 open issues), and `rusty_flac` 0.7.1 (`default-features = false`, `features = ["libm"]`, Apache-2.0, `libm` already in lock) decode chained Ogg Vorbis, Opus, and Ogg FLAC logical bitstreams in pure Rust (`chiltuipa` uses the same four pure-Rust crates as dev-dependencies for E2E fixture generation).
+- `mp4-atom` 0.18.0 (MIT OR Apache-2.0, zero new transitive crates; `pastey`, `thiserror`, `num`, `tracing`, `derive_more` already at exact versions in lock) parses fragmented MP4 (`moov`/`moof`/`mp4a`/`fLaC`/`dfLa`) boxes over bounded slice views for HLS fMP4 AAC and lossless FLAC streams.

@@ -63,6 +63,7 @@ impl Drop for Pane<'_> {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs tmux")]
 fn a_listener_sets_a_sleep_timer_and_a_loop() {
     let root = std::env::temp_dir().join(format!("chiltuipa-timers-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

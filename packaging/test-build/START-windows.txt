@@ -1,0 +1,21 @@
+chiltuipa test build for Windows 11 (x86-64)
+
+This is a test build: it is not signed, and it is published as a pre-release for testing.
+Check the file against SHA256SUMS.txt if you like (PowerShell: Get-FileHash chiltuipa-windows-x86_64.zip).
+
+Start it
+1. Unpack the zip (right click, Extract All).
+2. Open Windows Terminal (or PowerShell) and go to the folder: cd path\to\the\folder
+3. Start it:  .\chiltuipa.exe
+   Add a music folder with  .\chiltuipa.exe --add D:\Music   and leave with :q  (the colon, then q, then Enter).
+   .\chiltuipa.exe --help  lists the options.
+Windows SmartScreen may warn about an unsigned program: More info, Run anyway.
+Use Windows Terminal or the console of Windows 11; an old console window has no colours or pictures.
+
+What it needs: nothing else. It uses Chilpa's library if Chilpa ran on this PC (under %APPDATA%); otherwise it makes
+its own. The log is in %LOCALAPPDATA%\chiltuipa.
+
+What is tested: the program starts in a console, plays a song to a file bit for bit, ends cleanly, and
+closing the window ends it; the whole test suite passes on GitHub's Windows machines.
+With a screen reader, start it with --screen-reader on.
+Nothing is sent to Chilpa's own online services.

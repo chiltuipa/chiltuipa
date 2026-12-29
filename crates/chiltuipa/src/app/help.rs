@@ -25,8 +25,8 @@ impl App {
     /// as it is while a command or a search is typed: a line that changes in the same moment is what a screen reader
     /// says, in place of "Command line".
     fn with_menu_hint(&mut self, said: String) -> String {
-        let over = self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
-            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some();
+        let over = self.immersive || self.menu.is_some() || self.sheet.is_some() || self.picker.is_some() || self.confirm.is_some()
+            || self.outputs.is_some() || self.settings.is_some() || self.plugins.is_some() || self.servers_page.is_some() || self.folders.is_some() || self.blocklist.is_some() || self.radio_page.is_some();
         if over || !said.contains(" · ? keys") || !self.row_has_menu() {
             return said;
         }
@@ -36,41 +36,57 @@ impl App {
     }
 
     fn hints_of_page(&mut self) -> String {
-        let quit = format!("quit {} or :q", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-        if self.outputs.is_some() && self.sheet.is_none() {
-            let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            return format!("↑↓ move · Enter use · Esc close · {quit}");
-        }
-        if self.settings.is_some() && self.sheet.is_none() {
-            let quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
-            return format!("{} · {} {quit}", self.api.t("↑↓ move · Enter change · / search · Esc close"), self.api.t("quit"));
-        }
-        if self.plugins.is_some() && self.sheet.is_none() {
-            let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            if self.plugins.as_ref().is_some_and(|p| p.allowing()) {
-                return format!("↓ scroll · y yes · n or Esc no · {quit}");
+        let nav_quit = self.api.shortcut_shown("nav.quit").replace(" + ", "+");
+        let quit = if crate::player::AVAILABLE && !self.config.quit_stops_music {
+            chilpa_i18n::t_args("quit {} · :q", &[&nav_quit])
+        } else {
+            chilpa_i18n::t_args("quit {} or :q", &[&nav_quit])
+        };
+        if self.immersive && self.sheet.is_none() && self.menu.is_none() && self.picker.is_none() && self.confirm.is_none() {
+            let focus = self.api.shortcut_shown("ui.focusMode");
+            let back = if focus.is_empty() {
+                chilpa_i18n::t("Esc back")
+            } else {
+                chilpa_i18n::t_args("{} or Esc back", &[&keys::typed(&focus)])
+            };
+            if self.immersive_radio_active() {
+                return format!("{back} · {} · {quit}", chilpa_i18n::t("↑↓ station · Space play/pause · ? keys"));
             }
-            if self.plugins.as_ref().is_some_and(|p| p.asking()) {
-                return format!("y yes · n or Esc no · {quit}");
-            }
-            return format!("↑↓ move · Enter turn on or off · u remove · Esc close · {quit}");
+            return format!("{back} · {} · {quit}", chilpa_i18n::t("Space play/pause · ? keys"));
         }
-        if self.servers_page.is_some() && self.sheet.is_none() {
-            // The page has a line of its own with the keys of each step.
-            return format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-        }
-        if let Some(page) = self.folders.as_ref().filter(|_| self.sheet.is_none()) {
-            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            if page.asking() {
-                return format!("{} · {quit}", self.api.t("y yes · n or Esc no"));
-            }
-            return format!("{} · {quit}", self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"));
-        }
-        if let Some(page) = self.blocklist.as_ref().filter(|_| self.sheet.is_none()) {
-            let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
-            return if page.asking() { format!("{} · {quit}", self.api.t("y yes · n or Esc no")) } else if page.typing { format!("{} · {quit}", self.api.t("type to search · Enter done · Esc clear")) } else { format!("{} · {quit}", self.api.t("↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close")) };
+        if let Some(page) = self.active_full_page().filter(|_| self.sheet.is_none() && self.queue.is_none()) {
+            let line = self.page_key_line(page);
+            return match page {
+                super::FullPage::Outputs => {
+                    let quit = format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    format!("{line} · {quit}")
+                }
+                super::FullPage::Servers => {
+                    // The page has a line of its own with the keys of each step.
+                    format!("quit {}", self.api.shortcut_shown("nav.quit").replace(" + ", "+"))
+                }
+                super::FullPage::Radio => {
+                    let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    let focus = self.api.shortcut_shown("ui.focusMode");
+                    let show_cover = self.radio_page.as_ref().is_some_and(|p| matches!(p.mode, super::radio::RadioMode::List | super::radio::RadioMode::SearchResults { .. }));
+                    let cover = if !show_cover || focus.is_empty() { String::new() } else { format!(" · {}", chilpa_i18n::t_args("{} cover", &[&keys::typed(&focus)])) };
+                    format!("{line}{cover} · {quit}")
+                }
+                _ => {
+                    let quit = format!("{} {}", self.api.t("quit"), self.api.shortcut_shown("nav.quit").replace(" + ", "+"));
+                    format!("{line} · {quit}")
+                }
+            };
         }
         if self.sheet.is_some() {
+            if self.lyrics_paused() {
+                let follow = if self.lyrics_follow_key() {
+                    format!("f {}", chilpa_i18n::t("Follow lyrics"))
+                } else {
+                    ":lyrics follow".to_string()
+                };
+                return format!("↑↓ scroll · {follow} · Esc close · {quit}");
+            }
             return format!("↑↓ scroll · Esc close · {quit}");
         }
         if self.menu.is_some() {
@@ -134,8 +150,17 @@ impl App {
             ("W".into(), self.api.t("On a smart playlist: keep its songs as a playlist of its own")),
             ("D".into(), self.api.t("On a smart playlist: delete it, after a question")),
             (String::new(), self.api.t("Plugins")),
-            ("Enter, e".into(), self.api.t("Turn the plugin on or off")),
-            ("u, Delete".into(), self.api.t("Remove the plugin")),
+            ("Tab, ←, →".into(), self.api.t("Switch between Installed, Catalog and Updates")),
+            ("Enter, e".into(), self.api.t("Turn the plugin on or off, or activate a form item")),
+            ("i".into(), self.api.t("Install the selected catalog plugin")),
+            ("/".into(), self.api.t("Search the catalog")),
+            ("s".into(), self.api.t("Open the selected plugin's settings")),
+            ("U".into(), self.api.t("Install available plugin updates")),
+            ("c".into(), self.api.t("Check for updates, or copy a link or code")),
+            ("Space".into(), self.api.t("Turn automatic updates on or off")),
+            ("z".into(), self.api.t("Install a plugin from a local ZIP file")),
+            ("R".into(), self.api.t("Manage plugin repositories")),
+            ("u, Delete".into(), self.api.t("Remove the plugin or repository")),
             ("y".into(), self.api.t("Answer a question with yes")),
             ("n, Esc".into(), self.api.t("Answer a question with no")),
             (String::new(), self.api.t("Library folders")),
@@ -153,7 +178,36 @@ impl App {
             ("s".into(), self.api.t("Sync the server")),
             ("d".into(), self.api.t("Turn the server on or off")),
             ("x".into(), self.api.t("Remove the server, after a question")),
+            (String::new(), self.api.t("Radio")),
+            (":radio".into(), chilpa_i18n::t("Open saved radio stations")),
+            (":radio ADDRESS".into(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls)")),
+            ("a, A".into(), chilpa_i18n::t("Save the playing station (a) or add an address (A)")),
+            ("e".into(), chilpa_i18n::t("Rename the selected station")),
+            alt("Alt+Up, Alt+Down", chilpa_i18n::t("Reorder saved stations")),
+            ("d, Delete".into(), chilpa_i18n::t("Remove the selected station, after a question")),
+            ("s, /".into(), chilpa_i18n::t("Search stations in Radio Browser")),
+            ("Space".into(), chilpa_i18n::t("Stop or restart the active radio station")),
+            ("↑↓, j/k".into(), chilpa_i18n::t("In cover view: next or previous station (connects after half a second)")),
+            (String::new(), chilpa_i18n::t("Closing")),
         ]);
+        if crate::player::AVAILABLE && !self.config.quit_stops_music {
+            lines.extend([
+                (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("Close this window; music keeps playing")),
+                (":q (when nothing plays)".into(), chilpa_i18n::t("End everything when no other window is open")),
+                (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything: music, player and all windows")),
+                (":detach, :headless".into(), chilpa_i18n::t("Leave the player waiting (even when paused)")),
+            ]);
+        } else {
+            lines.extend([
+                (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("End everything")),
+                (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything")),
+                (":detach, :headless".into(), if crate::player::AVAILABLE {
+                    chilpa_i18n::t("Close this window and leave the player waiting")
+                } else {
+                    crate::player::unavailable()
+                }),
+            ]);
+        }
     }
 
     /// With the vi keys the letters are the arrows, and the way forward in the history has its own keys (#243).
@@ -181,7 +235,9 @@ impl App {
                 lines.push((String::new(), group.clone()));
             }
             let mut said = row.label.clone();
-            if !row.command.is_empty() {
+            if row.id == "nav.quit" && crate::player::AVAILABLE && !self.config.quit_stops_music {
+                said = format!("{said} ({})", chilpa_i18n::t("End everything: music, player and all windows"));
+            } else if !row.command.is_empty() {
                 said = format!("{said}  {}", row.command);
             }
             if !self.every_key && !keys::plain_terminal_sends(&row.shown) {

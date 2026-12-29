@@ -2,8 +2,8 @@
 //! answers to whatever the keymap, then the window's own double presses.
 //!
 //! Invariants: while a command line is open every key goes to it and
-//! nothing else, and then an open page (settings, outputs, plugins, servers, folders) takes
-//! every key but the global ones of `page_passes`; Escape never reaches the facade's table when nothing is
+//! nothing else, and then an open page (settings, outputs, plugins, servers, folders, blacklist, radio)
+//! routes every key through the single contract in `pagemouse.rs`; Escape never reaches the facade's table when nothing is
 //! open (it goes back a page instead); a printable character with Ctrl+Alt held (AltGr) is text while a line
 //! of text is typed; the keys added here are never
 //! written into Chilpa's keymap.
@@ -11,7 +11,7 @@
 use super::App;
 use crate::keys;
 use chilpa_api::{Pressed, Scope};
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -23,8 +23,10 @@ impl App {
             || self.blocklist.as_ref().is_some_and(|page| page.typing)
             || self.picker.is_some()
             || self.finding
-            || self.settings.as_ref().is_some_and(|page| page.mode() == chilpa_settings::Mode::Search)
+            || self.settings.as_ref().is_some_and(|page| page.mode() == chilpa_chiltuipa_settings::Mode::Search)
             || self.servers_page.as_ref().is_some_and(|page| page.typing())
+            || self.radio_page.as_ref().is_some_and(|page| page.typing())
+            || self.plugins.as_ref().is_some_and(|page| page.typing())
     }
 
     /// AltGr is Ctrl+Alt to some terminals: `@`, `{` or `€` then come with both held. In a line of text such a
@@ -41,6 +43,8 @@ impl App {
     pub fn key(&mut self, event: KeyEvent) {
         let _keep = crate::services::Keeping::new();
         self.last_input = Some(std::time::Instant::now());
+        self.stop_intro();
+        self.intro_line.clear();
         let event = self.without_altgr(event);
         if self.hang_key(&event) {
             return;
@@ -62,9 +66,12 @@ impl App {
             return self.play_answer(event);
         }
         let event = if chord || self.rating_waits() || self.playlist_asks() { event } else { self.vi_letter_as_arrow(event) };
-        // An open page takes every key: what it has no use for does nothing, and never reaches the list under it.
-        if self.page_over() && !self.page_passes(&event) {
-            return self.page_press(event);
+        // An open page routes every key through the single contract in `pagemouse.rs`.
+        if self.page_over() {
+            return self.page_dispatch(event, chord);
+        }
+        if self.page_beneath() && !self.playlist_asks() && !self.quits(&event) {
+            return self.beneath_key(&event, chord);
         }
         if self.finding && !self.quits(&event) {
             return self.finding_key(event);
@@ -85,7 +92,7 @@ impl App {
         if event.code == KeyCode::Esc && plain {
             return self.back_or_close();
         }
-        if !chord && (self.shelf_key(&event) || self.home_view_key(&event)) {
+        if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event) || self.immersive_radio_key(&event)) {
             return;
         }
         let scope = if self.immersive { Scope::Immersive } else { Scope::Window };
@@ -96,8 +103,13 @@ impl App {
             }
         }
         self.chord = pressed == Pressed::Taken;
+        let follow_key = self.lyrics_paused() && !chord && self.menu.is_none() && event.code == KeyCode::Char('f') && plain && !self.bound_by_hand('f');
         match pressed {
+            Pressed::Run("list.favorite") if follow_key => {
+                let _ = self.lyrics_follow();
+            }
             Pressed::Run(action) if !chord && self.shelf_action(action) => {}
+            Pressed::Run("ui.focusMode") if event.kind != KeyEventKind::Press => {}
             Pressed::Run(action) => {
                 self.notice.clear();
                 for _ in 0..self.api.key_repeat() {
@@ -105,15 +117,11 @@ impl App {
                 }
             }
             Pressed::Taken => {}
+            Pressed::Pass if follow_key => {
+                let _ = self.lyrics_follow();
+            }
             Pressed::Pass if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL => {
-                // The key itself is nobody's: a second one within two
-                // seconds leaves, as in any program that takes it.
-                if self.ctrl_c.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
-                    self.quit = true;
-                } else {
-                    self.ctrl_c = Some(Instant::now());
-                    self.notice = format!("Press Ctrl+C again to quit, or {} or :q", self.api.shortcut_shown("nav.quit"));
-                }
+                self.ctrl_c_press();
             }
             Pressed::Pass if self.queue_edit_key(&event) => {}
             Pressed::Pass => self.extra_key(&event, pending_z),
@@ -191,7 +199,7 @@ impl App {
     }
 
     /// Whether the listener gave this letter to an action in the keymap editor.
-    fn bound_by_hand(&self, letter: char) -> bool {
+    pub(super) fn bound_by_hand(&self, letter: char) -> bool {
         let own = self.api.preference("ui.keys.own").and_then(|text| serde_json::from_str::<std::collections::HashMap<String, Value>>(&text).ok()).unwrap_or_default();
         own.values().any(|key| key.as_str() == Some(letter.to_string().as_str()))
     }
@@ -205,6 +213,19 @@ impl App {
             self.run("ui.escape", &Value::Null);
         } else {
             self.run("nav.back", &Value::Null);
+        }
+    }
+
+    pub(super) fn ctrl_c_press(&mut self) {
+        // The key itself is nobody's: a second one within two
+        // seconds leaves everything, as Ctrl+Q and :qa do.
+        if self.ctrl_c.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
+            self.quit = true;
+            self.quit_player = true;
+        } else {
+            self.ctrl_c = Some(Instant::now());
+            let cmd = if crate::player::AVAILABLE && !self.config.quit_stops_music { ":qa" } else { ":q" };
+            self.notice = format!("Press Ctrl+C again to quit, or {} or {cmd}", self.api.shortcut_shown("nav.quit"));
         }
     }
 

@@ -21,6 +21,7 @@ podman image exists "$image" || podman build -q -t "$image" -f "$here/Containerf
 bin=${CHILTUIPA_BIN:-}
 if [ -z "$bin" ]; then
   podman image exists chiltuipa-builder || podman build -q -t chiltuipa-builder -f "$root/packaging/containers/ci.Containerfile" "$root/packaging/containers"
+  mkdir -p "$out/cargo"
   podman run --rm -v "$root:/src:z" -v "$out/cargo:/target:z" -e CARGO_TARGET_DIR=/target -w /src chiltuipa-builder \
     cargo build --locked -p chiltuipa --bin chiltuipa --example library
   bin=$out/cargo/debug/chiltuipa

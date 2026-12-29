@@ -1,6 +1,6 @@
 //! The home page as shelves of covers.
 //!
-//! The rows are the page's own flat list; `chilpa-home` decides where each tile
+//! The rows are the page's own flat list; `chilpa-chiltuipa-home` decides where each tile
 //! goes (plain arithmetic, tested there) and this draws it: a cover, the title
 //! and the artist under it, a heading over each shelf. A cover that is not
 //! ready, or that does not exist, is a frame of thin lines with the first
@@ -39,6 +39,9 @@ pub(super) fn wanted(app: &App, body: Rect) -> Option<Tile> {
     }
     let rows = app.pages.get(&app.tabs.visit())?;
     if !matches!(&rows.rows, Rows::Mixed(items) if items.iter().any(|i| !matches!(i, Item::Heading(_)))) {
+        return None;
+    }
+    if matches!(&rows.rows, Rows::Mixed(items) if items.iter().any(|i| matches!(i, Item::Begin { .. }))) {
         return None;
     }
     // The last line of the body is the line of the cursor's tile (`more_of`).
@@ -120,7 +123,7 @@ fn words(item: &Item) -> (String, String, String) {
         Item::Weekly { name, detail, cover, .. } => (cover.clone(), name.clone(), detail.clone()),
         Item::Heading(name) | Item::Waiting(name) => (String::new(), name.clone(), String::new()),
         Item::Source { title, detail, .. } | Item::Hit { title, detail, .. } => (String::new(), title.clone(), detail.clone()),
-        Item::Silent(_) | Item::Edition { .. } | Item::More { .. } => (String::new(), String::new(), String::new()),
+        Item::Silent(_) | Item::Edition { .. } | Item::More { .. } | Item::Begin { .. } => (String::new(), String::new(), String::new()),
     }
 }
 
@@ -210,7 +213,24 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
     app.shelf.area = body;
     // The mouse map knows lists of lines; tiles are reached through a virtual one (see `shelf_pointer`).
     let count = items.len().min(usize::from(u16::MAX));
-    app.pointer.map.list = Some(chilpa_mouse::List { area: chilpa_mouse::Area::new(crate::app::VIRTUAL_X, 0, 1, count as u16), first: 0, count });
+    app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: chilpa_chiltuipa_mouse::Area::new(crate::app::VIRTUAL_X, 0, 1, count as u16), first: 0, count });
+    if app.intro_armed {
+        if pictures {
+            let paths: Vec<String> = placed.iter().filter(|p| !p.heading).filter_map(|p| items.get(p.row)).map(|item| {
+                let (path, _, _) = named(app, item);
+                match item {
+                    Item::Album(album) | Item::Found { album, .. } => app.standin(album.id, path),
+                    Item::Track { row, .. } | Item::Pick { row, .. } => app.standin(row.album_id, path),
+                    _ => path,
+                }
+            }).collect();
+            let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+            app.intro_maybe_start_on_home(&refs);
+        } else {
+            app.intro_armed = false;
+        }
+    }
+    let intro_running = app.intro.is_some();
     for p in &placed {
         let Some(item) = items.get(p.row) else { continue };
         let (x, y) = (body.x + p.x, body.y + p.y);
@@ -231,12 +251,16 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
         let path = match item {
             Item::Album(album) | Item::Found { album, .. } => app.standin(album.id, path),
             Item::Track { row, .. } | Item::Pick { row, .. } => app.standin(row.album_id, path),
+            Item::Artist(artist) => app.artist_picture(&artist.name, &artist.artwork_path),
             _ => path,
         };
         let cover = Rect::new(x, y, tile.cover_cols, tile.cover_rows);
         // A shelf the lower edge cuts shows the upper part of its covers.
         let seen = Rect { height: tile.cover_rows.min(p.lines), ..cover };
-        if !pictures || picture_top(frame, app, &path, cover, seen.height).is_none() {
+        if intro_running && pictures && !path.is_empty() && !app.gallery.missing(&path, cover.width, cover.height) {
+            let _ = app.gallery.get_preview(&path, cover.width, cover.height);
+            app.intro_slots.push(crate::app::intro::IntroSlot { path: path.clone(), area: cover, lines: seen.height });
+        } else if !pictures || picture_top(frame, app, &path, cover, seen.height).is_none() {
             frame.render_widget(Paragraph::new(frame_of(&title, tile.cover_cols, tile.cover_rows)).style(look.dim), seen);
         }
         let chosen = p.row == cursor;

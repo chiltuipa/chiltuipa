@@ -15,41 +15,15 @@
 //! flac binary, no Python). The capture is not paced, so a few seconds of
 //! audio take well under a second of wall time.
 
+mod common;
 mod flac;
 
+use common::{Rng, Room};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// The facade reads its profile and the capture's place from the process
-/// environment, so one test at a time.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-
-struct Room {
-    dir: PathBuf,
-    _turn: MutexGuard<'static, ()>,
-}
-
 fn room(name: &str) -> Room {
-    let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = base_temp().join(format!("chiltuipa-sound-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    for (var, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
-        std::env::set_var(var, dir.join(folder));
-    }
-    // The capture is written to the temporary folder.
-    std::env::set_var("TMPDIR", &dir);
-    std::env::set_var("CHILPA_DEV", "1");
-    std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
-    std::env::remove_var("CHILPA_CAPTURE_REALTIME");
-    Room { dir, _turn: turn }
-}
-
-impl Drop for Room {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+    common::room("chiltuipa-sound", name)
 }
 
 /// What the engine said about itself while the tracks played.
@@ -94,18 +68,6 @@ fn play(room: &Room, files: &[PathBuf], gapless: bool) -> (Vec<u8>, Seen) {
     drop(api);
     let captured = std::fs::read(room.dir.join("chilpa-capture.raw")).expect("the capture file");
     (captured, seen)
-}
-
-/// Deterministic numbers, from a seed.
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
 }
 
 /// Stereo test audio of `frames` frames at `bps` bits: a full-scale noise in
@@ -198,6 +160,9 @@ fn flac_24_bit_192_khz_is_bit_identical() {
 #[ignore = "run by sound.yml (cargo test --test sound_path -- --ignored), not twice by ci.yml"]
 fn a_gapless_album_loses_and_adds_nothing_at_the_boundary() {
     let room = room("gapless");
+    // Unpaced capture decodes and finishes the first track in tens of milliseconds,
+    // so a poll after a brief OS pause can miss its title before the second starts.
+    std::env::set_var("CHILPA_CAPTURE_REALTIME", "1");
     // Lengths that are not a multiple of the block size, so the boundary
     // falls inside a block of the engine and of the decoder.
     let first = signal(0xa1b2_c3d4, 2 * 44_100 + 1_234, 16);
@@ -207,6 +172,7 @@ fn a_gapless_album_loses_and_adds_nothing_at_the_boundary() {
         flac_file(&room.dir, "2 second.flac", &second, 44_100, 16),
     ];
     let (captured, seen) = play(&room, &files, true);
+    std::env::remove_var("CHILPA_CAPTURE_REALTIME");
     let joined = [
         [first[0].clone(), second[0].clone()].concat(),
         [first[1].clone(), second[1].clone()].concat(),
@@ -277,6 +243,10 @@ fn dsf_reaches_the_file_output_as_announced_pcm() {
     let (b, _) = play(&room, &[noisy], false);
     assert_eq!(a.len(), first.len());
     assert!(a == b, "two conversions of the same DSD differ");
+    // For a comparison between machines: the same bits go in everywhere.
+    if let Some(keep) = std::env::var_os("CHILTUIPA_KEEP_SOUND") {
+        std::fs::write(keep, &a).unwrap();
+    }
     // A stream of random bits is not silence: a conversion that returned zeros would
     // pass the checks above; this one does not.
     let peak = a.chunks(width).skip(2 * 8_820).map(sample).map(i64::abs).max().unwrap();
@@ -291,11 +261,4 @@ fn sample(bytes: &[u8]) -> i64 {
     }
     let bits = 8 * bytes.len();
     v << (64 - bits) >> (64 - bits)
-}
-
-/// The temporary folder as the run started with it: a test sets TMPDIR to its
-/// own folder, and the next one must not nest inside that.
-fn base_temp() -> PathBuf {
-    static BASE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    BASE.get_or_init(std::env::temp_dir).clone()
 }

@@ -6,6 +6,52 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-28
+
+The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.4); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.3.
+
+### Added
+
+- When a live radio station has no cover, artist photo or station logo, the immersive view and the queue/lyrics cover box now show a large table radio drawn with box-drawing, block and braille characters in every terminal, or as a cached theme-coloured pixel picture in kitty. With `NO_COLOR` or `:theme none` kitty falls back to the character drawing; screen reader mode skips the drawing and announces the station words instead.
+- Inside the immersive view for radio, `j`/`k` and `Up`/`Down` now step to the next and previous saved station (or search result when opened from search results). The station name updates immediately (and is announced in screen reader mode), and the stream connects about half a second after the last key; leaving the immersive view before then cancels the pending connect. `h`/`l` and `Left`/`Right` stay reserved for pictures and no longer close the immersive view or seek a live stream.
+- Radio: play HLS stations (`.m3u8` master and media playlists) carrying ADTS AAC or MP3 audio in MPEG-TS or packed segments, dropping video and refusing encrypted or fragmented MP4 streams with a clear message. Every variant, segment and redirect goes through the same private-host and hop checks as other radio streams. Directory search now reads `hls` and `codec`, leaves out FLV and unplayable stations, and reports how many were left out (including for screen readers).
+
+### Changed
+
+- Artist page: a row names the artist only when it is another one (a duo, a guest, Various Artists), and says how many songs the record has where the other lists have their numbers. The screen reader hears the rows the same way and the name once, with the tab.
+
+### Fixed
+
+- A narrow window, such as 40 columns, cuts the row of tabs between two tabs and never inside one, and the chosen tab stays in view; a mark at either end says that more tabs are on that side.
+- Queue page: the counter beside the volume ("2/12") no longer counts songs you took out, and shows the place of the song as the page lists it, also after an undo, a move or with shuffle. An empty queue says so and how to fill it, instead of "No music yet". Enter on a queued song of a music server that is away says that the server does not accept a connection, as on a record's page, and nothing is skipped. The guide now says that `:queue clear` also stops the song that plays, as "Clear queue" does in Chilpa.
+- The lyrics page (`:lyrics`) now fits its lines again when only the window width changes. Scrolling timed lyrics by hand stops following the sung line and keeps your place across line changes and resizes, while a new song starts at the top and still does not follow, as in desktop Chilpa (`ui.lyrics.follow`); press `f` (when your keymap does not bind `f` to another action) or run `:lyrics follow` to follow again.
+- The immersive view key from your keymap now works on `:radio` (saved stations and search results) and the other full pages (`:go settings`, `:outputs`, `:plugins`, `:folders`, `:blacklist`, `:servers`) when no text is being typed and no question is open; pressing the same key or `Esc` returns to the page with the same row selected. With a live station, the immersive view shows the station name, the announced song and `Live` with no empty progress bar, stray route arrow or empty cover error, and screen reader mode announces those details when entering and returns to the radio page title when leaving. A key line is now shown at the bottom of the immersive view, and the `:radio` key line names the immersive key.
+- Volume and mute keys now work on the radio page and the other full pages (`:go settings`, `:outputs`, `:plugins`, `:folders`, `:blacklist`, `:servers`) using your own key bindings whenever no text is being typed and no question is open. On the saved stations list, `J` and `K` no longer reorder stations so volume wins in the vi keymap; `Alt+Up` and `Alt+Down` still reorder saved stations. Radio directory searches no longer depend on capitals for country and kind (each word of a country is capitalised, kinds are lower-cased, and two-letter countries are sent as `countrycode` in capitals), while what you typed stays as typed on the screen.
+- After a restart, the radio station that was on comes back under its own name, with the sign of a radio and `Live`, and `Space` joins it again. Before, it stood in the player bar as a paused file, with the last part of its address as the title (such as `hkrivfrongdvv`), the house of your own library, times and a progress line. This also holds for a station played from the search without saving it, and after a crash; a station whose name is not known shows its host. The names are kept in `chiltuipa/last-radio.json`, not in Chilpa's files. Nothing connects before you ask for it.
+- On macOS the program is no longer killed when a plugin runs: the signature now carries the permission the plugin engine needs, and the release check refuses a program without it (#373).
+- The keys that work everywhere now work on every page too (radio, settings, outputs, plugins, folders, blacklist, music servers): play and pause, next, previous, volume, mute, shuffle, repeat, like, seek, the mini player, the immersive view, queue, lyrics, the keys sheet, the command line, tabs and quit, always with your own bindings. A page keeps only the letters and arrows it shows in its key line; while you type or a question is open, keys belong to that. A queue, lyrics or keys sheet opened from a page goes back to that page, on the same row. What cannot work says so in one line. On `:radio`, `e` renames; `r` is free again for repeat.
+
+## [0.4.3] - 2026-12-27
+
+The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.3); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.2, 0.4.1, 0.4.0 or 0.3.0.
+
+### Added
+
+- Plugins can now be installed, configured, signed into, and updated directly from `:plugins` without running the desktop Chilpa (#339): catalog browsing of uninspected, valid, and incompatible offers and `/` search, pre-install missing-package notices (`bubblewrap` and `chilpa-web-sign-in`), full permission review before running or granting expanded permissions on updates, settings forms with dot-masked and zeroized secrets, typed paths sent as `file://` URLs, two confirmations for account, files, cache, and repository removal, browser and SSH-friendly sign-in with quiet polling and unwrapped addresses, local ZIP installation (`z`) that stays on the prompt when the path cannot be resolved, custom repository management (`R`), and screen-reader announcements.
+- Built-in internet radio without a plugin: `:radio ADDRESS` and `chiltuipa --radio ADDRESS` play `http`, `https`, `.m3u` and `.pls` stations with reconnect backoff and one-sentence errors; `:radio` manages saved stations in `chiltuipa/stations.json` (play, save, add, rename, reorder, remove); `s` searches Radio Browser only when asked; the empty library page names all four ways to start (`#340`).
+- On a first start with no music, the home page says so and offers four ways to begin: add a folder, connect a music server, add a service or another plugin, play a radio. Each way is one key and one click, and Esc comes back. `chiltuipa --help` names the four ways first.
+- macOS: install with Homebrew, `brew install chiltuipa/tap/chiltuipa`. It follows each release by itself and is updated with `brew update && brew upgrade chiltuipa`.
+
+### Changed
+
+- The macOS and Windows builds, tests, and macOS signing rehearsal now run on pull requests (when source, packaging, or platform workflow files change) and on `main` and `pre-launch`, with the release version and commit stamped as on Linux (#343). Gatekeeper assessment on signed macOS builds now fails the job when a quarantined binary is refused (#338). Off Linux, `--help`, the manual page, `:detach`, `--keep-playing`, and `chiltuipa player` say plainly that background play and automatic screen-reader detection are not available yet (#328), `~/` expansion uses `USERPROFILE` on Windows when `HOME` is unset, the Windows close handler waits at most five seconds, and the Homebrew formula builds `crates/chiltuipa`. On macOS and Windows a relative `HOME`, `USERPROFILE` or `LOCALAPPDATA` no longer places the log under the current folder; on Windows the log is refused when it is a link, pipe, device or somebody else's file, it and the default log's folder are closed to other accounts, and `tasklist` is started from `%SystemRoot%\System32` only.
+
+### Fixed
+
+- Leaving the music on with :detach no longer keeps an ssh connection open.
+- On Windows a radio station can start: the loopback relay takes its token from the system's random generator, as it already did on Unix.
+- On a first start with no music, a screen reader hears all four ways at 80 columns and at a height below 24 rows. `v` on that page does not change the saved home view. A library that already has music, with no home rows to show, says Nothing here.
+
 ## [0.4.2] - 2026-12-26
 
 The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.2); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.1, 0.4.0 or 0.3.0.

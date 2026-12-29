@@ -13,7 +13,7 @@
 
 use std::time::{Duration, Instant};
 
-use chilpa_remote::state::Mode;
+use chilpa_chiltuipa_remote::state::Mode;
 
 /// How long after a change from Playing to Paused the list of outputs may still catch up.
 const WATCH: Duration = Duration::from_secs(8);

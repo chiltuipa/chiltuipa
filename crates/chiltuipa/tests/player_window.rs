@@ -2,17 +2,19 @@
 //! player sends is drawn without control characters. Real host and facade (temporary profile,
 //! generated WAV files, the file output: no sound), and a scripted player for what a real one
 //! does not send.
+#![cfg(unix)]
+
 
 mod common;
 
 use chilpa_api::Chilpa;
-use chilpa_remote::state::Mode;
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_remote::*;
+use chilpa_chiltuipa_remote::state::Mode;
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::*;
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
@@ -175,7 +177,7 @@ fn enter_on_a_song_plays_the_album_in_the_player() {
         watcher.model()
     };
     assert!(m.queue.len() >= 2, "the album is the queue: {}", m.queue.len());
-    assert!(m.queue.iter().all(|q| q.track < chilpa_remote::state::INTERNED_FROM), "library tracks go by their number");
+    assert!(m.queue.iter().all(|q| q.track < chilpa_chiltuipa_remote::state::INTERNED_FROM), "library tracks go by their number");
     silent(&app, "enter");
     wait_for("shown", || {
         app.tick();
@@ -220,7 +222,7 @@ impl Script {
         assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
         let item = QueueItem { id: 1, track: (1u64 << 63).to_string(), title: title.into(), artist: format!("{title}!"), album: title.into(), duration_ms: Some(200_000) };
         let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default() }).unwrap();
+        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
         write_frame(&mut s, &Message::QueueChunk { items: vec![item] }).unwrap();
         write_frame(&mut s, &Message::SnapshotEnd).unwrap();
         let app = window(c.join().unwrap().expect("connected"));
@@ -334,10 +336,16 @@ fn the_favorite_key_marks_the_song_the_player_plays() {
     assert!(!favorite(&mut app));
     app.run("playback.favorite", &Value::Null);
     assert!(app.notice.starts_with("Favorite: "), "{}", app.notice);
-    assert!(favorite(&mut app), "the library does not hold the favorite");
+    wait_for("favorite saved in library", || {
+        app.tick();
+        favorite(&mut app)
+    });
     app.run("playback.favorite", &Value::Null);
     assert!(app.notice.starts_with("Not a favorite: "), "{}", app.notice);
-    assert!(!favorite(&mut app), "the favorite is still there");
+    wait_for("favorite cleared in library", || {
+        app.tick();
+        !favorite(&mut app)
+    });
     silent(&app, "the favorite key");
 }
 
@@ -382,7 +390,7 @@ fn slow_player(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>) -> (
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let items: Vec<QueueItem> = (1..=5).map(library_item).collect();
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(&mut s, &Message::QueueChunk { items: items.clone() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let wire = Arc::new(Wire { out: Mutex::new((s.try_clone().unwrap(), 0)) });
@@ -472,17 +480,16 @@ fn a_queue_edit_does_not_hold_the_window_and_is_taken_up_when_the_answer_comes()
     press(&mut app, crossterm::event::KeyCode::Char('d'));
     assert_eq!(app.notice, "The player is still changing the queue");
     assert_eq!(titles(&app), all, "nothing changed before the answer");
-    settle_queue(&mut app, "the song is gone", |app| titles(app).len() == 4);
+    // The new queue can be there a moment before the answer that names the edit.
+    settle_queue(&mut app, "the song is gone, and it is said", |app| titles(app).len() == 4 && app.notice == "Remove from queue");
     let kept: Vec<String> = all.iter().filter(|t| **t != all[2]).cloned().collect();
     assert_eq!(titles(&app), kept);
-    assert_eq!(app.notice, "Remove from queue");
     // The undo is slow too, and puts the song back where it stood.
     let started = Instant::now();
     press(&mut app, crossterm::event::KeyCode::Char('u'));
     assert!(started.elapsed() < Duration::from_millis(250), "the undo held the window for {:?}", started.elapsed());
-    settle_queue(&mut app, "the song is back", |app| titles(app).len() == 5);
+    settle_queue(&mut app, "the song is back, and it is said", |app| titles(app).len() == 5 && app.notice == "Undo queue edit");
     assert_eq!(titles(&app), all);
-    assert_eq!(app.notice, "Undo queue edit");
     silent(&app, "slow queue edits");
 }
 
@@ -518,12 +525,13 @@ fn the_undo_stays_right_when_the_queue_changes_while_the_answer_is_late() {
     assert!(!after_both.contains(&all[2]));
     // The undo puts the song back between its old neighbours, the other window's song stays.
     press(&mut app, crossterm::event::KeyCode::Char('u'));
-    settle_queue(&mut app, "back", |app| titles(app).len() == 6);
+    // The rows change a moment before the player's answer is in; until then the page takes no other edit.
+    settle_queue(&mut app, "back", |app| titles(app).len() == 6 && app.notice == "Undo queue edit");
     let back = titles(&app);
     assert_eq!(&back[..5], &all[..], "{back:?}");
     // Another window takes a song away after that: the next undo has nothing to stand on.
     press(&mut app, crossterm::event::KeyCode::Char('d'));
-    settle_queue(&mut app, "removed again", |app| titles(app).len() == 5);
+    settle_queue(&mut app, "removed again", |app| titles(app).len() == 5 && app.notice == "Remove from queue");
     wire.change(Change::QueueRemove { ids: vec![50] });
     settle_queue(&mut app, "other window's removal", |app| titles(app).len() == 4);
     press(&mut app, crossterm::event::KeyCode::Char('u'));
@@ -657,7 +665,7 @@ fn mute_player(answer: Arc<std::sync::atomic::AtomicBool>) -> (Script, App) {
     write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let transport = Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, repeat: RepeatMode::Off, sound: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let mut out = s.try_clone().unwrap();
     std::thread::spawn(move || {
@@ -795,6 +803,7 @@ done
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "linux"), ignore = "the fixture service is a plugin of the Linux sandbox")]
     fn a_record_a_source_found_opens_in_a_window_of_a_player_and_a_song_of_it_plays_or_says_why_not() {
         let _turn = common::turn();
         plugin();
@@ -885,4 +894,411 @@ fn a_player_that_does_not_know_found_is_told_once_and_the_window_says_so() {
     }
     assert_eq!(asked, 1);
     silent(&app, "a command the player does not know");
+}
+
+#[test]
+fn rating_in_attached_window_keeps_other_tabs_and_does_not_repeat_search() {
+    let _turn = common::turn();
+    let rig = Rig::start();
+    let mut app = window(rig.client());
+
+    // Keep an Albums tab cached in the background, then open a search tab for "Dew".
+    let albums_visit = app.tabs.visit();
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search results loaded", || {
+        app.tick();
+        !matches!(app.pages.get(&app.tabs.visit()).map(|p| &p.rows), Some(chiltuipa::app::Rows::Loading))
+            && (0..app.page().rows.len()).any(|at| matches!(app.item(at), Some(chiltuipa::app::Item::Track { .. })))
+    });
+    let search_visit = app.tabs.visit();
+    let tabs_before = app.pages.len();
+    assert!(tabs_before >= 2, "expected at least 2 cached tabs, got {tabs_before}");
+
+    // Find a track row on the open search tab so we also verify the active search is not re-run.
+    let mut track_id = None;
+    for at in 0..app.page().rows.len() {
+        if let Some(chiltuipa::app::Item::Track { row, .. }) = app.item(at) {
+            track_id = Some(row.id);
+            app.page().cursor = at;
+            break;
+        }
+    }
+    let track_id = track_id.expect("track row in search");
+
+    // Rate and favorite the track in the attached window.
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('*'), crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('3'), crossterm::event::KeyModifiers::NONE));
+    wait_for("rating saved and visible in marks", || {
+        app.tick();
+        app.stars(track_id).count() == 3
+    });
+    app.run("list.favorite", &Value::Null);
+    wait_for("favorite saved and visible in marks", || {
+        app.tick();
+        app.favorite(track_id)
+    });
+
+    // Neither rating nor favorite may drop other tabs' pages or repeat the search.
+    assert!(app.pages.contains_key(&albums_visit), "other tab page was dropped");
+    assert!(app.pages.contains_key(&search_visit), "search tab page was dropped");
+    assert_eq!(app.pages.len(), tabs_before, "cached pages were dropped");
+    assert!(!app.api.search_changed(), "search was repeated after rating/favorite");
+    silent(&app, "rating and favoriting a track");
+}
+
+#[test]
+fn closing_servers_page_while_setup_pending_clears_busy_after_answer() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+    app.open_servers();
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('a'), crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('1'), crossterm::event::KeyModifiers::NONE));
+    assert!(app.busy(), "setup_pending keeps app busy while command is unanswered");
+
+    // Close :servers while setup command is in flight (Esc leaves setup, second Esc closes page).
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Esc, crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Esc, crossterm::event::KeyModifiers::NONE));
+    assert!(app.servers_page.is_none());
+
+    // Answer both Begin and Cancel from the player.
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut answered = 0;
+    while answered < 2 {
+        if let Some(Message::Command { req, .. }) = read_frame(&mut s).unwrap() {
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Ok }).unwrap();
+            answered += 1;
+        }
+    }
+
+    wait_for("busy clears outside :servers once player answered", || {
+        app.tick();
+        !app.busy()
+    });
+}
+
+fn assert_refused_server_setup_begin(step: &str, product: &str, code: Code) {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    write_frame(
+        &mut s,
+        &Message::Change {
+            seq: 1,
+            change: Change::ServerSetup(ServerSetup {
+                step: step.into(),
+                product: product.into(),
+                ..Default::default()
+            }),
+        },
+    )
+    .unwrap();
+    write_frame(
+        &mut s,
+        &Message::Change {
+            seq: 2,
+            change: Change::NowPlaying {
+                item: Some(QueueItem {
+                    id: 1,
+                    track: (1u64 << 63).to_string(),
+                    title: "Ready".into(),
+                    artist: "A".into(),
+                    album: "B".into(),
+                    duration_ms: Some(1000),
+                }),
+            },
+        },
+    )
+    .unwrap();
+    wait_for("initial setup arrives", || {
+        app.tick();
+        app.now.title == "Ready"
+    });
+
+    app.open_servers();
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('a'), crossterm::event::KeyModifiers::NONE));
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('1'), crossterm::event::KeyModifiers::NONE));
+
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    loop {
+        if let Some(Message::Command { req, cmd: Cmd::ServerSetup { .. } }) = read_frame(&mut s).unwrap() {
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code, args: vec![] } }).unwrap();
+            break;
+        }
+    }
+
+    wait_for("refused setup returns to list", || {
+        app.servers_tick();
+        !app.busy()
+    });
+
+    let page = app.servers_page.as_ref().expect(":servers page stays open");
+    assert_eq!(*page.mode(), chilpa_chiltuipa_serverlist::Mode::List);
+    assert_eq!(page.notice, chiltuipa::player::client::code_text(code));
+}
+
+#[test]
+fn busy_server_setup_returns_to_server_list_with_notice() {
+    assert_refused_server_setup_begin("address", "", Code::Busy);
+}
+
+#[test]
+fn refused_begin_server_setup_returns_to_server_list_without_reading_done() {
+    assert_refused_server_setup_begin("done", "OldServer", Code::RateLimited);
+}
+
+#[test]
+fn older_player_that_does_not_know_add_to_playlist_says_so_and_does_not_hang() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    // Add a server playlist and move "Dew" onto that server in SQLite so the picker routes add_to via Cmd::AddToPlaylist.
+    let pid = app.api.create_playlist("Server Mix").expect("create Server Mix");
+    let db = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap()).join("chilpa/library.db");
+    let sql = format!(
+        "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'inst1', 'TestSrv', 'server');
+         INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:1', 0);
+         UPDATE playlists SET source_id = (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), external_id = 'pl1' WHERE id = {pid};
+         UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), external_id = 'tr1' WHERE title = 'Dew';"
+    );
+    let sql_out = std::process::Command::new("sqlite3")
+        .arg(&db)
+        .arg(&sql)
+        .output()
+        .expect("sqlite3 is needed");
+    if !sql_out.status.success() {
+        let schema = std::process::Command::new("sqlite3").arg(&db).arg(".schema playlists").output().unwrap();
+        panic!("sqlite3: {}\n{}", String::from_utf8_lossy(&sql_out.stderr), String::from_utf8_lossy(&schema.stdout));
+    }
+
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search loaded with Dew", || {
+        app.tick();
+        for at in 0..app.page().rows.len() {
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Track { row, .. }) if row.title == "Dew") {
+                app.page().cursor = at;
+                return true;
+            }
+        }
+        false
+    });
+
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char('P'), crossterm::event::KeyModifiers::SHIFT));
+    assert!(app.picker.is_some());
+    for c in "Server Mix".chars() {
+        app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Char(c), crossterm::event::KeyModifiers::NONE));
+    }
+    app.key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::NONE));
+    assert!(app.busy(), "waiting for player Done answer");
+
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    loop {
+        if let Some(Message::Command { req, cmd: Cmd::AddToPlaylist { .. } }) = read_frame(&mut s).unwrap() {
+            write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code: Code::Unsupported, args: vec![] } }).unwrap();
+            break;
+        }
+    }
+
+    wait_for("unsupported notice and not busy", || {
+        app.tick();
+        app.notice.contains("The player cannot do that yet") && !app.busy()
+    });
+}
+
+fn seed_server_playlist() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_srv = Arc::clone(&stop);
+    let srv = std::thread::spawn(move || {
+        listener.set_nonblocking(true).ok();
+        while !stop_srv.load(Ordering::Relaxed) {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    std::thread::spawn(move || {
+                        let mut reader = BufReader::new(stream.try_clone().unwrap());
+                        let mut first = String::new();
+                        let _ = reader.read_line(&mut first);
+                        loop {
+                            let mut line = String::new();
+                            if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                                break;
+                            }
+                        }
+                        let path = first.split_whitespace().nth(1).unwrap_or("");
+                        let endpoint = path.split("/rest/").nth(1).unwrap_or("").split(['.', '?']).next().unwrap_or("");
+                        let body: &str = match endpoint {
+                            "ping" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.0"}}"#,
+                            "getOpenSubsonicExtensions" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[]}}"#,
+                            "getMusicFolders" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":1,"name":"Music"}]}}}"#,
+                            "getScanStatus" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","scanStatus":{"scanning":false,"count":1}}}"#,
+                            "getAlbumList2" | "getAlbumList" => {
+                                if !path.contains("offset=") || path.contains("offset=0") {
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"al1","name":"Big Album","artist":"Big Band","songCount":1,"duration":1}]}}}"#
+                                } else {
+                                    r#"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[]}}}"#
+                                }
+                            }
+                            "getAlbum" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"al1","name":"Big Album","artist":"Big Band","song":[{"id":"big_1","title":"Big Track 1","album":"Big Album","artist":"Big Band","albumId":"al1","duration":1,"track":1,"suffix":"flac"}]}}}"#,
+                            "getPlaylists" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlists":{"playlist":[{"id":"pl1","name":"Big Server Mix","owner":"user"}]}}}"#,
+                            "getPlaylist" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"pl1","name":"Big Server Mix","entry":[]}}}"#,
+                            "getLicense" => r#"{"subsonic-response":{"status":"ok","version":"1.16.1","license":{"valid":true}}}"#,
+                            _ => r#"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#,
+                        };
+                        let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                        let _ = stream.write_all(reply.as_bytes());
+                    });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(10)),
+                Err(_) => break,
+            }
+        }
+    });
+
+    let mut api = chiltuipa::services::new_facade();
+    api.start_servers();
+    api.use_output("file:capture", false);
+    api.setup_server("subsonic");
+    api.setup_address(&base);
+    wait_for("address accepted", || {
+        api.poll();
+        api.server_setup().step == "signin"
+    });
+    api.setup_sign_in("user", "pass", false);
+    wait_for("sign-in accepted", || {
+        api.poll();
+        matches!(api.server_setup().step.as_str(), "libraries" | "done")
+    });
+    if api.server_setup().step == "libraries" {
+        let libs: Vec<String> = api.server_setup().choices.iter().map(|c| c.0.clone()).collect();
+        assert!(api.setup_finish(&libs), "{}", api.server_setup().error);
+    }
+    let end = Instant::now() + Duration::from_secs(30);
+    while !(api.servers().first().is_some_and(|srv| !srv.syncing && srv.tracks >= 1)
+        && api.playlists().iter().any(|p| p.name == "Big Server Mix"))
+    {
+        api.poll();
+        assert!(
+            Instant::now() < end,
+            "never synced server playlist: servers={:?} playlists={:?}",
+            api.servers(),
+            api.playlists().iter().map(|p| &p.name).collect::<Vec<_>>()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(api);
+    chilpa_api::settle_preferences(Duration::from_secs(5));
+    stop.store(true, Ordering::SeqCst);
+    let _ = srv.join();
+}
+
+#[test]
+fn adding_more_than_5000_tracks_to_server_playlist_refuses_before_sending() {
+    let _turn = common::turn();
+    seed_server_playlist();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    let pid = app.api.playlists().into_iter().find(|p| p.name == "Big Server Mix").expect("Big Server Mix").id;
+    let ids: Vec<i64> = (1..=5001).collect();
+    app.add_ids_to_playlist(pid, &ids);
+
+    assert!(app.notice.contains("cannot take these tracks"), "expected refusal notice, got: {}", app.notice);
+    assert!(!app.busy(), "must not wait on player when refusing > 5000 tracks");
+
+    s.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
+    while let Ok(Some(msg)) = read_frame(&mut s) {
+        assert!(!matches!(msg, Message::Command { cmd: Cmd::AddToPlaylist { .. }, .. }), "must not send AddToPlaylist when > 5000 tracks");
+    }
+}
+
+#[test]
+fn two_quick_favorite_presses_in_attached_window_toggle_both_ways() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search loaded with Dew", || {
+        app.tick();
+        for at in 0..app.page().rows.len() {
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Track { row, .. }) if row.title == "Dew") {
+                app.page().cursor = at;
+                return true;
+            }
+        }
+        false
+    });
+
+    // Two quick favorite presses before the player processes or answers the first one.
+    app.run("list.favorite", &Value::Null);
+    assert!(app.notice.starts_with("Favorite:"), "first press: {}", app.notice);
+    app.run("list.favorite", &Value::Null);
+    assert!(app.notice.starts_with("Not a favorite:"), "second press: {}", app.notice);
+
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut sent = Vec::new();
+    while sent.len() < 2 {
+        if let Some(Message::Command { cmd: Cmd::SetFavorite { on, .. }, .. }) = read_frame(&mut s).unwrap() {
+            sent.push(on);
+        }
+    }
+    assert_eq!(sent, vec![true, false], "two quick presses must send true then false");
+}
+
+#[test]
+fn older_player_that_does_not_know_similar_artists_falls_back_cleanly() {
+    let _turn = common::turn();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    app.run("nav.search", &json!({"argument": "Dew", "target": "local"}));
+    wait_for("search loaded with Dew", || {
+        app.tick();
+        for at in 0..app.page().rows.len() {
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Track { row, .. }) if row.title == "Dew") {
+                app.page().cursor = at;
+                return true;
+            }
+        }
+        false
+    });
+
+    for c in ":swarm similar on\n".chars() {
+        app.key(crossterm::event::KeyEvent::new(
+            if c == '\n' { crossterm::event::KeyCode::Enter } else { crossterm::event::KeyCode::Char(c) },
+            crossterm::event::KeyModifiers::NONE,
+        ));
+    }
+    assert!(app.notice.contains("Similar artists are asked for"), "{}", app.notice);
+
+    for c in ":swarm\n".chars() {
+        app.key(crossterm::event::KeyEvent::new(
+            if c == '\n' { crossterm::event::KeyCode::Enter } else { crossterm::event::KeyCode::Char(c) },
+            crossterm::event::KeyModifiers::NONE,
+        ));
+    }
+
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    let answered = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let answered_clone = std::sync::Arc::clone(&answered);
+    let responder = std::thread::spawn(move || {
+        while let Ok(Some(msg)) = read_frame(&mut s) {
+            if let Message::Command { req, cmd: Cmd::SimilarArtists { .. } } = msg {
+                answered_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                let _ = write_frame(&mut s, &Message::Done { req, result: CmdResult::Err { code: Code::Unsupported, args: vec![] } });
+                break;
+            }
+        }
+    });
+
+    wait_for("swarm finishes loading after Unsupported", || {
+        app.tick();
+        matches!(&app.page().rows, chiltuipa::app::Rows::Mixed(items) if items.iter().any(|i| matches!(i, chiltuipa::app::Item::Pick { .. })))
+    });
+    assert!(answered.load(std::sync::atomic::Ordering::SeqCst), "Cmd::SimilarArtists was not sent");
+    let _ = responder.join();
+    assert!(!app.notice.contains("The player cannot do that yet"), "unexpected error notice: {}", app.notice);
 }

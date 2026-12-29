@@ -39,6 +39,7 @@ fn files(root: &Path) -> BTreeMap<std::path::PathBuf, (Vec<u8>, std::time::Syste
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "a long temporary folder cuts the line the test looks for")]
 fn folders_are_looked_through_added_read_again_and_taken_out_and_no_file_changes() {
     let turn = turn();
     let mut app = app(false, false);
@@ -178,6 +179,7 @@ fn a_reading_that_was_cut_off_does_not_lock_the_library_for_ever() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs a sound output the runner has not")]
 fn taking_out_a_folder_keeps_the_music_of_one_inside_it_that_is_in_the_library_too() {
     let turn = turn();
     let outer = turn.join("outer");
@@ -288,6 +290,7 @@ fn marked_folder(app: &mut App, folder: &Path) -> (Marked, Kept) {
 /// the library (the songs cannot be played meanwhile, and the lists do not show them), also when the library is
 /// read again and the program is started again in between, and are those of the same songs when it is added again.
 #[test]
+#[cfg_attr(windows, ignore = "needs a sound output the runner has not")]
 fn a_folder_taken_out_and_added_again_has_its_stars_hearts_plays_and_playlist_places() {
     let turn = turn();
     let folder = turn.join("marked");
@@ -324,6 +327,7 @@ fn a_folder_taken_out_and_added_again_has_its_stars_hearts_plays_and_playlist_pl
 /// A music share that is away, gone altogether or an empty mount point: reading again drops nothing, the folder
 /// says that it is not found, and all is as before when it is back.
 #[test]
+#[cfg_attr(windows, ignore = "needs a sound output the runner has not")]
 fn reading_again_while_a_folder_cannot_be_reached_drops_nothing() {
     let turn = turn();
     let (folder, away) = (turn.join("marked"), turn.join("away"));

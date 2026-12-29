@@ -24,7 +24,6 @@ The rules are in [CONVENTIONS.md](CONVENTIONS.md). The places where the code dif
 
 ## What still needs testing
 
-- Most sound cards. It has played on one laptop with Fedora through PipeWire (shared with other programs). Exclusive output, external converters (DACs) and native DSD are untested; the packages' own tests play to Chilpa's file output and compare it with the source file.
 - Large libraries, beyond first use with one. The tests use a small synthetic library.
 - The Flatpak and the packages on anything but the systems named above, and on any architecture but x86_64.
 

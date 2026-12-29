@@ -25,7 +25,8 @@ Upstream-Name: chiltuipa
 Source: https://github.com/chiltuipa/chiltuipa
 
 Files: *
-Copyright: 2026 vicrodh (the licence text of the Chilpa project, which this program is built on)
+Copyright: 2026 Adam Clater
+           2026 vicrodh (Chilpa, which this program is built on)
 License: MIT
  The text is in /usr/share/doc/chiltuipa/LICENSE (this program) and
  /usr/share/doc/chiltuipa/LICENSE.chilpa (Chilpa's own).
@@ -41,7 +42,7 @@ size=$(du -sk --exclude=DEBIAN $root | cut -f1)
 cat > $root/DEBIAN/control <<EOT
 Package: chiltuipa
 Version: $DEB_VERSION
-Architecture: amd64
+Architecture: $DEB_ARCH
 Maintainer: aclater <105859+aclater@users.noreply.github.com>
 Section: sound
 Priority: optional

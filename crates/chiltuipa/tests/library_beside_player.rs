@@ -1,10 +1,12 @@
 //! A window whose library version is not the player's never opens or upgrades Chilpa's library beside a running player
 //! (the player says its library version in `Welcome`). Real processes: a player, and the program in a tmux pane. The
 //! override of the version works only with CHILPA_DEV=1 (`CHILTUIPA_TEST_LIBRARY`).
+#![cfg(target_os = "linux")]
+
 
 mod common;
 
-use chilpa_remote::unix::SocketPaths;
+use chilpa_chiltuipa_remote::unix::SocketPaths;
 use chiltuipa::player::process::PROFILE;
 use chiltuipa::player::start::{peer_pid, player_runs, start, stop, Limits, Outcome, Stopped};
 use sha2::{Digest, Sha256};
@@ -249,8 +251,9 @@ fn a_setting_of_a_window_of_the_player_and_at_once_q_is_not_lost() {
     }
 }
 
-/// `:q` in a window of the player ends the music and the player within 2 seconds, and says so in the other window of
-/// it; `:detach` closes the window and leaves the player; `--keep-playing` leaves it on with `:q`.
+/// `:q` in one window of a player leaves the player and another window running; `:qa` ends the music and the player
+/// within 2 seconds, and says so in the other window of it; `:detach` closes the window and leaves the player;
+/// `--keep-playing` leaves an idle player on with `:q`.
 #[test]
 fn q_in_a_window_of_the_player_ends_the_player_and_detach_does_not() {
     let gone_in_2s = |h: &Home| {
@@ -266,9 +269,27 @@ fn q_in_a_window_of_the_player_ends_the_player_and_detach_does_not() {
     first.wait("Connected to the player");
     let second = Pane::named(&h, "w2", "", "");
     second.wait("Connected to the player");
-    first.type_line(":q");
+    second.type_line(":q");
+    second.wait("left with 0");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(player_runs(&h.paths()), ":q in a second window ended the player");
+    first.type_line(":qa");
     first.wait("left with 0");
-    assert!(gone_in_2s(&h), "the player runs after :q\n{}", first.screen());
+    assert!(gone_in_2s(&h), "the player runs after :qa\n{}", first.screen());
+    let third = Pane::named(&h, "w3", "", "");
+    third.wait("Morning Field");
+    third.type_line(":qa");
+    third.wait("left with 0");
+
+    let h = home();
+    let Outcome::Player(_) = h.start(&[], Limits::DEFAULT) else { panic!("no player") };
+    let first = Pane::run(&h, "", "");
+    first.wait("Connected to the player");
+    let second = Pane::named(&h, "w2", "", "");
+    second.wait("Connected to the player");
+    first.type_line(":qa");
+    first.wait("left with 0");
+    assert!(gone_in_2s(&h), "the player runs after :qa\n{}", first.screen());
     second.wait("The player has stopped");
 
     let h = home();

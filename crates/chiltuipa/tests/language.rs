@@ -1,0 +1,118 @@
+//! Language overrides (`--language CODE`) and `:language` / `:go language` / Settings choice.
+
+mod common;
+
+use chiltuipa::app::App;
+use common::{app, settle, turn};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::process::{Command, Stdio};
+
+fn press(app: &mut App, keys: &str) {
+    for c in keys.chars() {
+        let code = match c { '\n' => KeyCode::Enter, '\u{1b}' => KeyCode::Esc, c => KeyCode::Char(c) };
+        app.key(KeyEvent::new(code, KeyModifiers::NONE));
+    }
+}
+
+#[test]
+fn unknown_language_flag_lists_codes_with_exit_2() {
+    let out = Command::new(env!("CARGO_BIN_EXE_chiltuipa"))
+        .args(["--language", "xx"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("run chiltuipa --language xx");
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    for code in chilpa_i18n::languages() {
+        assert!(err.contains(code), "missing {code} in {err:?}");
+    }
+    assert_eq!(err.trim().lines().count(), 1, "one plain sentence: {err:?}");
+}
+
+#[test]
+fn language_flag_overrides_saved_and_env_without_saving() {
+    let room = common::room("lang-flag", "override");
+    let conf_dir = room.dir.join("config").join("chilpa");
+    std::fs::create_dir_all(&conf_dir).unwrap();
+    let conf = conf_dir.join("settings.conf");
+    std::fs::write(&conf, "language = fr\n").unwrap();
+
+    // First verify in the spawned binary (first message on, and settings.conf untouched).
+    let out = Command::new(env!("CARGO_BIN_EXE_chiltuipa"))
+        .args(["--language", "de", "--probe"])
+        .env("HOME", &room.dir)
+        .env("XDG_CONFIG_HOME", room.dir.join("config"))
+        .env("XDG_DATA_HOME", room.dir.join("data"))
+        .env("XDG_CACHE_HOME", room.dir.join("cache"))
+        .env("LANG", "es_ES.UTF-8")
+        .stdin(Stdio::null())
+        .output()
+        .expect("run --language de");
+    let _ = out.status;
+    let after_bin = std::fs::read_to_string(&conf).unwrap_or_default();
+    assert!(after_bin.contains("language = fr"), "settings.conf must stay untouched by --language: {after_bin}");
+
+    // Now verify in-process after Chilpa::new() resets the saved/env language.
+    chiltuipa::services::set_language_override(chiltuipa::services::parse_language_code("de").unwrap());
+    let api = chiltuipa::services::new_facade();
+    assert_eq!(api.language(), "de", "--language must win over saved language = fr and hold after facade init");
+    chilpa_i18n::set_language("en");
+    let after = std::fs::read_to_string(&conf).unwrap_or_default();
+    assert!(after.contains("language = fr"), "settings.conf must not be overwritten: {after}");
+}
+
+#[test]
+fn settings_and_language_menu_show_self_names_and_save() {
+    let _dir = turn();
+    let mut app = app(true, false);
+
+    // Ensure `appearance.language` exists on the settings page and contains self-names.
+    app.open_settings();
+    let _screen = settle(&mut app, 100, 30);
+    assert!(app.settings.is_some());
+    let entries = chilpa_chiltuipa_settings::read(&mut app.api);
+    let lang = entries.iter().find(|e| e.key == "appearance.language").expect("appearance.language on settings page");
+    assert!(lang.options.iter().any(|o| o == "Deutsch"), "Deutsch in {:?}", lang.options);
+    assert!(lang.options.iter().any(|o| o == "日本語"), "日本語 in {:?}", lang.options);
+
+    // Changing appearance.language directly on `:go settings` saves and rebuilds labels.
+    app.settings.as_mut().unwrap().select_key("appearance.language");
+    assert_eq!(app.settings.as_ref().unwrap().current().map(|e| e.key.as_str()), Some("appearance.language"));
+    for _ in 0..lang.values.len() {
+        if app.settings.as_ref().unwrap().current().is_some_and(|e| e.value == "de") {
+            break;
+        }
+        app.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
+    }
+    assert_eq!(app.api.language(), "de", "changing appearance.language on settings page should apply immediately");
+    chilpa_api::settle_preferences(std::time::Duration::from_secs(5));
+    // Re-read through a fresh facade (checking `choose_language` actually persisted).
+    let fresh_after_settings = chiltuipa::services::new_facade();
+    assert_eq!(fresh_after_settings.language(), "de", "settings page language change must persist to next start");
+    drop(fresh_after_settings);
+    chilpa_i18n::set_language("en");
+    press(&mut app, "\u{1b}");
+    press(&mut app, ":language en\n");
+    assert_eq!(app.api.language(), "en");
+
+    // `:go language` opens the language menu with self-names and saves the selected language.
+    press(&mut app, ":go language\n");
+    let menu = app.menu.as_ref().expect(":go language opens the menu");
+    let labels: Vec<&str> = menu.entries.iter().map(|(_, text)| text.as_str()).collect();
+    assert!(labels.contains(&"Deutsch"), "missing Deutsch in {labels:?}");
+    assert!(labels.contains(&"日本語"), "missing 日本語 in {labels:?}");
+
+    let de_idx = menu.entries.iter().position(|(act, _)| act == "language:de").unwrap();
+    app.menu.as_mut().unwrap().cursor = de_idx;
+    press(&mut app, "\n");
+    assert!(app.menu.is_none());
+    assert_eq!(app.api.language(), "de");
+    chilpa_api::settle_preferences(std::time::Duration::from_secs(5));
+    let fresh_after_menu = chiltuipa::services::new_facade();
+    assert_eq!(fresh_after_menu.language(), "de", ":go language selection must persist to next start");
+    drop(fresh_after_menu);
+
+    // `:language en` sets English back cleanly.
+    press(&mut app, ":language en\n");
+    assert_eq!(app.api.language(), "en");
+}

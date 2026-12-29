@@ -5,9 +5,9 @@
 mod common;
 
 use chilpa_api::Chilpa;
-use chilpa_remote::observe::Observed;
-use chilpa_remote::state::{Mode, INTERNED_FROM};
-use chilpa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
+use chilpa_chiltuipa_remote::observe::Observed;
+use chilpa_chiltuipa_remote::state::{Mode, INTERNED_FROM};
+use chilpa_chiltuipa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
 use chiltuipa::player::FacadeEngine;
 use std::time::{Duration, Instant};
 
