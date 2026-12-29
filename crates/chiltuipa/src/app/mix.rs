@@ -805,6 +805,12 @@ impl App {
     }
 }
 
+/// Opt-in LUFS leveling gain helper for live DJ sessions (returns `0.0` dB while leveling is off).
+#[allow(dead_code)]
+pub(super) fn dj_gain_db(session: &chilpa_chiltuipa_sound::DjSession, lufs: Option<f32>) -> f32 {
+    session.gain_db_for(lufs)
+}
+
 fn sound_db_path() -> Option<std::path::PathBuf> {
     std::env::var_os("XDG_CACHE_HOME")
         .map(std::path::PathBuf::from)
