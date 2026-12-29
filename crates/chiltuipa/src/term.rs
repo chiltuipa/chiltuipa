@@ -117,7 +117,7 @@ pub fn shapes(name: &str) -> Shapes {
 /// `tmux` is the features of the terminal tmux draws on, inside tmux.
 fn colors(name: &str, tmux: Option<&str>, env: impl Fn(&str) -> String) -> Option<Depth> {
     let term = env("TERM");
-    if !env("NO_COLOR").is_empty() || term == "dumb" || term.starts_with("vt") {
+    if !env("NO_COLOR").is_empty() || term == "dumb" || term.starts_with("vt") || term == "mono" || term.ends_with("-mono") || term.ends_with("-m") {
         return None;
     }
     if let Some(features) = tmux {
@@ -357,6 +357,9 @@ mod tests {
         assert_eq!(colors("VTE(8401)", None, env(&[("TERM", "xterm-256color")])), Some(Depth::True), "over ssh, without COLORTERM");
         assert_eq!(colors("VTE(8401)", Some("bpaste,RGB,title"), env(&[("TERM", "tmux-256color")])), Some(Depth::True));
         assert_eq!(colors("VTE(8401)", Some("bpaste"), env(&[("TERM", "tmux-256color"), ("COLORTERM", "truecolor")])), Some(Depth::Indexed), "tmux cuts it to 256 itself");
+        for mono in ["xterm-mono", "screen-mono", "xterm-m", "mono", "dumb", "vt100"] {
+            assert_eq!(colors("", None, |key| if key == "TERM" { mono.to_string() } else { String::new() }), None, "{mono}");
+        }
     }
 
     #[test]

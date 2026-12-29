@@ -125,15 +125,18 @@ impl Config {
 
     /// Written to a file beside the config and renamed over it, so a failed write never leaves half a file.
     pub fn save(&self) -> Result<(), String> {
-        const FAILED: &str = "The settings could not be saved";
-        let path = Self::path().ok_or(FAILED)?;
+        self.save_to(&Self::path().ok_or("The settings could not be saved: no config folder")?)
+    }
+
+    fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
+        let failed = |why: &dyn std::fmt::Display| format!("The settings could not be saved ({}): {why}", path.display());
         if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|_| FAILED)?;
+            std::fs::create_dir_all(folder).map_err(|why| failed(&why))?;
         }
         let part = path.with_extension("part");
-        std::fs::write(&part, self.write()).and_then(|()| std::fs::rename(&part, &path)).map_err(|_| {
+        std::fs::write(&part, self.write()).and_then(|()| std::fs::rename(&part, path)).map_err(|why| {
             let _ = std::fs::remove_file(&part);
-            FAILED.to_string()
+            failed(&why)
         })
     }
 }
@@ -256,5 +259,35 @@ mod tests {
         assert_eq!(Config::parse("intro_seen = 0.5.0\n").intro_seen, "0.5.0");
         let off = Config { intro: false, intro_seen: "0.5.0".into(), ..Config::default() };
         assert_eq!(Config::parse(&off.write()), off);
+    }
+
+    #[test]
+    fn a_failed_save_names_the_file_and_the_problem() {
+        let dir = std::env::temp_dir().join(format!("chiltuipa-config-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // A file where the parent folder should be.
+        let blocker = dir.join("blocker");
+        std::fs::write(&blocker, b"not a folder").unwrap();
+        let bad_parent = blocker.join("config");
+        let err = Config::default().save_to(&bad_parent).unwrap_err();
+        assert!(err.contains(&bad_parent.display().to_string()), "{err}");
+        assert!(err.contains(':'), "expected OS error reason: {err}");
+
+        // A folder where the config file should be: rename fails and the .part file is cleaned up.
+        let target_dir = dir.join("as-dir");
+        std::fs::create_dir_all(&target_dir).unwrap();
+        let err = Config::default().save_to(&target_dir).unwrap_err();
+        assert!(err.contains(&target_dir.display().to_string()), "{err}");
+        assert!(!target_dir.with_extension("part").exists(), "temp file must be removed on failure");
+
+        // Normal save succeeds and round-trips.
+        let ok_path = dir.join("ok").join("config");
+        let cfg = Config { mouse: false, ..Config::default() };
+        cfg.save_to(&ok_path).unwrap();
+        assert_eq!(Config::parse(&std::fs::read_to_string(&ok_path).unwrap()), cfg);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -62,7 +62,7 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
     let mut args = args.iter().cloned();
     let mut words: Vec<String> = Vec::new();
     while let Some(arg) = args.next() {
-        let mut value = || args.next().ok_or_else(|| format!("{} needs a value", arg.to_string_lossy()));
+        let mut value = || args.next().ok_or_else(|| format!("{} needs a value", chilpa_chiltuipa_open::plain(&arg.to_string_lossy().escape_debug().to_string(), 100)));
         match arg.to_str() {
             Some("--add") => found.add.push(value()?.into()),
             Some("--output") => found.output = Some(value()?.to_string_lossy().into_owned()),
@@ -126,6 +126,15 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
     Ok(found)
 }
 
+/// Makes an error text safe to print on a terminal: keeps newlines, escapes control characters and drops invisible direction marks.
+fn safe_err(text: &str) -> String {
+    text.split('\n').map(|line| {
+        line.chars().filter(|c| !chilpa_chiltuipa_playlists::is_invisible(*c)).map(|c| {
+            if c.is_control() { c.escape_debug().collect::<String>() } else { c.to_string() }
+        }).collect::<String>()
+    }).collect::<Vec<_>>().join("\n")
+}
+
 /// What this system does not have yet, said with the help instead of a silent nothing.
 const MISSING: &str = if cfg!(target_os = "linux") { "" } else { "\n\nOn this system chiltuipa has no media keys and no lock screen controls yet." };
 
@@ -145,7 +154,7 @@ fn main() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     chilpa_api::heap_arenas::cap();
     let mut options = options(&remaining_args).unwrap_or_else(|why| {
-        eprintln!("{why}");
+        eprintln!("{}", safe_err(&why));
         std::process::exit(2);
     });
     if options.probe {
@@ -221,7 +230,7 @@ fn main() {
         }));
     } else {
         lock = Some(chiltuipa::overlay::enter_waiting().unwrap_or_else(|why| {
-            println!("{why}");
+            println!("{}", safe_err(&why));
             std::process::exit(1);
         }));
     }

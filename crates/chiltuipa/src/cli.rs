@@ -191,6 +191,7 @@ pub fn man_for(version: &str, linux: bool) -> String {
          .B chiltuipa\nis the terminal interface of the Chilpa music player: library, search, queue and playback in a terminal window. \
          It is an independent project, not part of Chilpa, and reads Chilpa's own library and settings.\n\
          .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
+         The keys \\fBh\\fR, \\fBj\\fR, \\fBk\\fR and \\fBl\\fR are the arrow keys. \
          Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
          {}\
          .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: decades (like \"90s\" or \"1990s\") and years (like \"1994\") filter by release year, genres and aliases (like \"alt rock\" or \"hip hop\") match genres, and remaining words narrow by artist, album or title. \
