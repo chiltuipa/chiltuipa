@@ -151,7 +151,7 @@ impl Model {
                     parts.push(chilpa_i18n::t("Runs on this system."));
                 }
                 if entry.third_party {
-                    parts.push(chilpa_i18n::t("Third-party plugin, not part of Chilpa."));
+                    parts.push(chilpa_i18n::t("Third-party plugin, not part of chiltuipa."));
                 }
                 Some(parts.join(" "))
             }
@@ -174,7 +174,7 @@ impl Model {
                     parts.push(row.message);
                 }
                 if row.third_party {
-                    parts.push(chilpa_i18n::t("Third-party plugin, not part of Chilpa."));
+                    parts.push(chilpa_i18n::t("Third-party plugin, not part of chiltuipa."));
                 }
                 if let Some(inst) = self.snapshot.items.iter().find(|i| i.id == row.id) {
                     if !inst.permissions.is_empty() {
@@ -234,7 +234,7 @@ impl Model {
                     format!(" ({})", entry.third_party_by)
                 };
                 (
-                    chilpa_i18n::t_args("Install third-party plugin \"{}\"{}? It is published by an independent author, not Chilpa.", &[&entry.name, &by]),
+                    chilpa_i18n::t_args("Install third-party plugin \"{}\"{}? It is published by an independent author, not chiltuipa.", &[&entry.name, &by]),
                     vec![],
                     false,
                 )
@@ -257,7 +257,7 @@ impl Model {
                 if *confirm_again {
                     chilpa_i18n::t_args("Confirm again: remove plugin repository {}? This cannot be undone.", &[url])
                 } else {
-                    chilpa_i18n::t_args("Remove plugin repository {}? Chilpa will stop checking it for plugins and updates.", &[url])
+                    chilpa_i18n::t_args("Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates.", &[url])
                 },
                 vec![],
                 false,
@@ -628,7 +628,7 @@ impl Model {
                     if row.third_party {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t("Third-party plugin, not part of Chilpa."),
+                            &chilpa_i18n::t("Third-party plugin, not part of chiltuipa."),
                             true,
                         );
                     }

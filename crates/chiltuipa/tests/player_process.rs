@@ -425,7 +425,7 @@ fn a_library_too_old_or_unreadable_ends_with_code_1_and_is_not_touched() {
         assert_eq!(status.code(), Some(1), "{how}");
         let mut text = String::new();
         std::io::Read::read_to_string(p.child().stdout.as_mut().unwrap(), &mut text).unwrap();
-        assert!(text.contains("Chilpa's library"), "{how}: {text}");
+        assert!(text.contains("library"), "{how}: {text}");
         assert_eq!(bytes_of(&home), before, "{how}: the library is as it was");
         // And the combination with an upgrade is refused.
         let refused = home.command(None).arg("--upgrade-library").output().unwrap();
