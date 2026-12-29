@@ -234,7 +234,7 @@ fn seeded(key: &str) -> bool {
 /// Whether a window of a player keeps a change of this setting: it is the program's own (see `OWN_SETTINGS`), so its
 /// file is not made anew from Chilpa's at the next start.
 pub fn window_keeps(key: &str) -> bool {
-    own_setting(key)
+    key == "appearance.language" || own_setting(key)
 }
 
 fn own_setting(key: &str) -> bool {

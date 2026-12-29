@@ -289,6 +289,14 @@ impl Model {
         }
     }
 
+    /// Moves the cursor to the entry with `key`, if shown.
+    pub fn select_key(&mut self, key: &str) {
+        if let Some(pos) = self.shown.iter().position(|&at| self.entries[at].key == key) {
+            self.cursor = pos;
+            self.top = 0;
+        }
+    }
+
     pub fn input(&mut self, input: Input) -> Request {
         match self.mode {
             Mode::Ask => self.answer(input),

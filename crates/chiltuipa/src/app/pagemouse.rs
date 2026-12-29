@@ -506,10 +506,10 @@ impl App {
         self.both_scope_action(event).is_some() || self.extra_everywhere_action(event).is_some()
     }
 
-    /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics), the queue,
+    /// Whether one of these pages is what the listener sees; a sheet (the help, the lyrics), a menu, the queue,
     /// or the immersive view opened from it lies above it.
     pub fn page_over(&self) -> bool {
-        !self.immersive && self.sheet.is_none() && self.queue.is_none() && self.active_full_page().is_some()
+        !self.immersive && self.sheet.is_none() && self.menu.is_none() && self.queue.is_none() && self.active_full_page().is_some()
     }
 
     /// Whether the immersive view covers one of these pages: the page is not seen, and the list under it even less.
