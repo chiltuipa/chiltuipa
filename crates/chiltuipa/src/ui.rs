@@ -142,6 +142,8 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     app.intro_slots.clear();
     app.pointer.map.clear();
     app.pointer.plugins_right = None;
+    app.pointer.menu_area = None;
+    app.pointer.menu_inside = None;
     app.shelf.tile = None;
     app.shelf.stale = false;
     let area = frame.area();
@@ -868,18 +870,27 @@ fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     app.columns = usize::from(inside.width);
 }
 
-fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
+fn menu(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let Some(menu) = &app.menu else { return };
     let key_width = menu.keys.iter().map(|k| k.width()).max().unwrap_or(0);
     let gap = if key_width > 0 { 2 } else { 0 };
     let width = (menu.entries.iter().map(|(_, text)| text.width()).max().unwrap_or(0) as u16 + 4 + (key_width + gap) as u16).min(area.width);
     let height = (menu.entries.len() as u16 + 2).min(area.height);
-    // At the edge in the screen reader mode, where a row starts.
-    let left = if app.reader.on { 0 } else { (area.width - width) / 2 };
-    let at = Rect::new(area.x + left, area.y + (area.height - height) / 2, width, height);
+    // At the edge in the screen reader mode, where a row starts; at the pointer for a right click, clamped inside `area`.
+    let at = if app.reader.on {
+        Rect::new(area.x, area.y + (area.height - height) / 2, width, height)
+    } else if let Some((px, py)) = menu.at {
+        let x = px.clamp(area.x, area.right().saturating_sub(width));
+        let y = py.clamp(area.y, area.bottom().saturating_sub(height));
+        Rect::new(x, y, width, height)
+    } else {
+        Rect::new(area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height)
+    };
     frame.render_widget(Clear, at);
     let block = Block::bordered().border_style(look.accent);
     let inside = block.inner(at);
+    app.pointer.menu_area = Some(crate::app::area_of(at));
+    app.pointer.menu_inside = Some(crate::app::area_of(inside));
     frame.render_widget(block, at);
     if app.reader.on {
         focus(frame, Rect { y: inside.y + menu.cursor as u16, height: 1, ..inside });
