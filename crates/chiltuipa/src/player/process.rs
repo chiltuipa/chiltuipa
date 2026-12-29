@@ -120,6 +120,19 @@ fn watch_login(config: &mut Config) {
     chilpa_chiltuipa_media::when_login_ends(uid, login_look(), || true, move || flag.store(true, Ordering::Relaxed));
 }
 
+/// Gives freed heap pages back to the system (glibc only).
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn trim_heap() -> bool {
+    // SAFETY: malloc_trim(0) takes no pointers, is safe to call from any thread on glibc,
+    // and returns non-zero when it released free pages back to the operating system.
+    unsafe { libc::malloc_trim(0) != 0 }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn trim_heap() -> bool {
+    false
+}
+
 /// Runs the player; never returns.
 pub fn main() -> ! {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -168,6 +181,7 @@ pub fn main() -> ! {
         api.start_scrobbling();
         api.start_servers();
         let engine = ProcessEngine::new(FacadeEngine::new(api));
+        trim_heap();
         let _ = ready_tx.send(());
         engine
     }, config).unwrap_or_else(|why| fail(1, &chilpa_i18n::t_args("chiltuipa player: {}", &[&why.to_string()])));
@@ -289,7 +303,11 @@ pub fn go_on(
     config.quiet = quiet();
     config.library = super::library_version();
     watch_login(&mut config);
-    let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media), config);
+    let host = Host::start(ready.listener, move || {
+        let engine = ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media);
+        trim_heap();
+        engine
+    }, config);
     // The line about the background is said only once the host runs. If it did not start, the terminal is still the
     // user's: the facade went with the closure (its Drop wrote the queue), and the words say so.
     let host = release_when_started(host, || front.release(&line)).unwrap_or_else(|why| {
@@ -465,6 +483,11 @@ mod tests {
         let failed: Result<u8, HostError> = Err(HostError::Thread(std::io::ErrorKind::WouldBlock));
         assert!(release_when_started(failed, || said.set(said.get() + 1)).is_err());
         assert_eq!(said.get(), 1, "it did not start: nothing is said");
+    }
+
+    #[test]
+    fn trim_heap_runs_without_panicking() {
+        let _ = trim_heap();
     }
 
     #[test]

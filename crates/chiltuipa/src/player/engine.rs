@@ -257,10 +257,19 @@ pub struct FacadeEngine {
     servers: Vec<chilpa_chiltuipa_remote::state::ServerState>,
     servers_at: Option<Instant>,
     servers_dirty: bool,
+    /// Whether any server was syncing on the last check, so `trim_heap` runs once per finished sync.
+    was_syncing: bool,
     /// Whether any attached client currently wants speaker discovery open.
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
     cast_pending: bool,
+}
+
+/// Returns true once when a server sync finishes (`true -> false`).
+fn sync_finished(was: &mut bool, now: bool) -> bool {
+    let finished = *was && !now;
+    *was = now;
+    finished
 }
 
 impl FacadeEngine {
@@ -305,6 +314,7 @@ impl FacadeEngine {
             servers: Vec::new(),
             servers_at: None,
             servers_dirty: true,
+            was_syncing: false,
             cast_open: false,
             cast_pending: false,
         }
@@ -330,6 +340,9 @@ impl FacadeEngine {
                 state: crate::radio::hide_addresses(&s.state),
             })
             .collect();
+        if sync_finished(&mut self.was_syncing, self.servers.iter().any(|s| s.syncing)) {
+            super::process::trim_heap();
+        }
         self.servers.clone()
     }
 
@@ -1132,6 +1145,8 @@ impl Engine for FacadeEngine {
             self.dirty = true;
             self.servers_dirty = true;
         }
+        // Check server sync completion even when no window is attached to call observe().
+        let _ = self.read_servers();
         self.look_for_the_station();
         let now = self.api.now_playing();
         let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
@@ -1193,6 +1208,18 @@ pub fn take_out(api: &mut Chilpa, gone: impl Fn(&str) -> bool) {
 #[cfg(test)]
 mod tests {
     use crate::radio::hide_addresses;
+
+    #[test]
+    fn heap_trim_triggers_only_when_sync_finishes() {
+        let mut was_syncing = false;
+        assert!(!super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(super::sync_finished(&mut was_syncing, false));
+    }
 
     const TOKEN: &str = "SECRET-TOKEN-4711";
 
