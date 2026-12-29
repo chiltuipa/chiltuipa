@@ -98,7 +98,9 @@ fn a_click_on_a_tab_opens_it_and_one_off_every_area_does_nothing() {
     let _turn = turn();
     let mut app = app(true, true);
     let screen = settle(&mut app, 80, 24);
-    let column = screen.lines().next().unwrap().find("Artists").unwrap() as u16 + 1;
+    let line = screen.lines().next().unwrap();
+    // common::text emits every buffer cell, so each 2-cell sign is 1 char plus its 1-space placeholder.
+    let column = line[..line.find("Artists").unwrap()].chars().count() as u16 + 1;
     assert!(click(&mut app, column, 0));
     let artists = settle(&mut app, 80, 24);
     assert!(artists.contains("1 album"), "{artists}");
