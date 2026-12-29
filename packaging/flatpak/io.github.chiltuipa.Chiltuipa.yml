@@ -1,4 +1,4 @@
-# Unofficial terminal frontend for Chilpa. Run it with:
+# Flatpak manifest for chiltuipa. Run it with:
 #   flatpak run io.github.chiltuipa.Chiltuipa
 app-id: io.github.chiltuipa.Chiltuipa
 runtime: org.freedesktop.Platform
