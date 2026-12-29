@@ -160,6 +160,10 @@ pub mod process {
 
     pub fn settle_settings() {}
 
+    pub fn trim_heap() -> bool {
+        false
+    }
+
     pub fn prepare(_: bool, _: Option<ProfileLock>) -> Result<Ready, String> {
         Err(super::unavailable())
     }
