@@ -8,10 +8,12 @@
 
 pub mod decode;
 pub mod distance;
+pub mod dj;
 pub mod features;
 pub mod store;
 
 pub use distance::{distance, nearness_from_distance, nearest_for_seed, FeatureStats, DEFAULT_EXP_K, MAX_NEARNESS_RESULTS, MIN_NEARNESS};
+pub use dj::{bpm_score, camelot_score, lufs_score, octave_bpm_delta, pick_next, score_transition, Arc, Candidate, DjMeta, DjScore, Recipe};
 pub use features::{extract_features, extract_features_from_file};
 pub use store::{SoundEntry, SoundStore, StoreError};
 
