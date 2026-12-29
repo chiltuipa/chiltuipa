@@ -123,7 +123,8 @@ impl App {
             Screen::Home if self.shelf.tile.is_some() => format!("←→↑↓ hjkl move · Enter open · v lines · {search} search · ? keys · {quit}"),
             Screen::Home => format!("↑↓ move · Enter open · {search} search · ? keys · {quit}"),
             Screen::Albums if self.config.enter_plays => format!("↑↓ move · Enter play · → open · {search} search · B block · ? keys · {quit}"),
-            Screen::Albums | Screen::Artists | Screen::Artist | Screen::Tracks | Screen::Library => format!("↑↓ move · Enter open · {search} search · B block · ? keys · {quit}"),
+            Screen::Artist => format!("↑↓ move · Enter open · Esc back · {search} search · B block · ? keys · {quit}"),
+            Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library => format!("↑↓ move · Enter open · {search} search · B block · ? keys · {quit}"),
             _ => format!("Esc back · ? keys · {quit}"),
         }
     }
