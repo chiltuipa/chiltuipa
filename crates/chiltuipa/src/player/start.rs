@@ -356,6 +356,16 @@ pub fn stop(paths: &SocketPaths, _build: &str, wait: Duration) -> Stopped {
     }
 }
 
+/// Waits up to `grace` for a player already asked to shut down to leave; if it is still there,
+/// escalates through [`stop`] (Shutdown, SIGTERM with SIGCONT, SIGKILL) with the rest of `total`.
+pub fn ensure_gone(paths: &SocketPaths, build: &str, grace: Duration, total: Duration) -> Stopped {
+    let grace = grace.min(total);
+    if wait_gone(paths, grace) {
+        return Stopped::Gone;
+    }
+    stop(paths, build, total.saturating_sub(grace))
+}
+
 /// Waits until nobody answers on the socket; false when the player is still there after `wait`.
 pub fn wait_gone(paths: &SocketPaths, wait: Duration) -> bool {
     let until = Instant::now() + wait;
