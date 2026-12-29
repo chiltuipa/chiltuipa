@@ -90,7 +90,7 @@ winclass_of() {
   esac
 }
 version_kitty() { kitty --version; }
-launch_kitty() { WINCLASS=kitty; kitty --config NONE -o remember_window_size=no -o initial_window_width=$W -o initial_window_height=$H -o "font_family=$FONT" -o font_size=14 -o window_padding_width=0 -o hide_window_decorations=yes -o confirm_os_window_close=0 -o enable_audio_bell=no -o cursor_blink_interval=0 bash "$1"; }
+launch_kitty() { WINCLASS=kitty; kitty --config NONE -o remember_window_size=no -o initial_window_width=$W -o initial_window_height=$H -o "font_family=$FONT" -o font_size=14 -o window_padding_width=0 -o placement_strategy=top-left -o hide_window_decorations=yes -o confirm_os_window_close=0 -o enable_audio_bell=no -o cursor_blink_interval=0 bash "$1"; }
 version_xterm() { xterm -version; }
 launch_xterm() { WINCLASS=XTerm; xterm +sb -ti vt340 -xrm 'XTerm*decTerminalID: vt340' -xrm 'XTerm*numColorRegisters: 256' -xrm 'XTerm*internalBorder: 0' -xrm 'XTerm*borderWidth: 0' -geometry 120x30+0+0 -fa "$FONT" -fs 14 -bg black -fg gray90 -e bash "$1"; }
 version_vte() { xfce4-terminal --version; rpm -q vte291 2>/dev/null; }
