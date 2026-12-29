@@ -1,6 +1,6 @@
 # Known limits
 
-What chiltuipa 0.4.4 cannot do or has not been tested on. Each line links the open issue where there is one, so you can see where it stands or add what you saw.
+What chiltuipa 0.5.0 cannot do or has not been tested on. Each line links the open issue where there is one, so you can see where it stands or add what you saw.
 
 ## Not there yet
 
@@ -42,7 +42,7 @@ What chiltuipa 0.4.4 cannot do or has not been tested on. Each line links the op
 
 ## Libraries and servers
 
-- Chilpa 0.1.6 changed the library format (version 72), and chiltuipa 0.4.4 needs exactly that. A library of an older Chilpa is raised once, after a question, with a copy kept beside it (`chiltuipa --upgrade-library`, see "Update" in the [guide](guide.md#update)); afterwards Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it. The step back is the copy ([#286](https://github.com/chiltuipa/chiltuipa/issues/286)).
+- Chilpa 0.1.6 changed the library format (version 72), and chiltuipa 0.5.0 needs exactly that. A library of an older Chilpa is raised once, after a question, with a copy kept beside it (`chiltuipa --upgrade-library`, see "Update" in the [guide](guide.md#update)); afterwards Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it. The step back is the copy ([#286](https://github.com/chiltuipa/chiltuipa/issues/286)).
 - Large libraries are tested with 100,000 synthetic files. On the 0.3.0 program with Chilpa 0.1.6, measured once: first screen 0.94 s, the longest key or tick while scrolling 55 ms, a search 19 ms, peak memory 165 MiB, the first rows of the home page 0.45 s. The first scan is not slower than before: 60,000 songs took 56 s on 0.3.0 and 51 s and 49 s on 0.2.0, on one machine (the scan of 100,000 songs in the same test took longer on a busy machine and is not a comparison). Real libraries of that size were not tested, and the queue was not measured ([#28](https://github.com/chiltuipa/chiltuipa/issues/28)).
 - Compilations that a music server tore into one album for each artist are joined without a limit on the size of the library, when they share title, year and folder (see the guide). Tested with a Navidrome; other servers were not ([#19](https://github.com/chiltuipa/chiltuipa/issues/19)).
 - Beside desktop Chilpa on one library: the media keys go to the program that started last, and if both save the queue the one that saves last wins.
