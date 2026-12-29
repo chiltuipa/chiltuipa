@@ -1058,19 +1058,30 @@ impl Engine for FacadeEngine {
             return Err(EngineError::NotFound);
         }
         let found: Vec<chilpa_api::FoundRow> = rows.into_iter().map(found_of).collect();
-        // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
-        // first, so that they stand in the order they were given.
-        let order: Vec<(usize, &str)> = match act {
-            "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
-            "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
-            "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
-            _ => (0..found.len()).map(|i| (i, "queue")).collect(),
-        };
+        // Songs go to the facade together so a play launches with the whole list in its queue
+        // rather than launching the first track alone and appending the rest behind it.
         if act == "play" {
             self.let_station_go();
         }
-        for (i, what) in order {
-            self.api.act_on_found(&found, i, what);
+        if !found.is_empty() && found.iter().all(|r| r.kind() == 4) {
+            let what = match act {
+                "play" => "play",
+                "next" => "next",
+                _ => "queue",
+            };
+            self.api.act_on_found_songs(&found, what, "");
+        } else {
+            // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
+            // first, so that they stand in the order they were given.
+            let order: Vec<(usize, &str)> = match act {
+                "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
+                "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
+                "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
+                _ => (0..found.len()).map(|i| (i, "queue")).collect(),
+            };
+            for (i, what) in order {
+                self.api.act_on_found(&found, i, what);
+            }
         }
         self.dirty = true;
         Ok(())
