@@ -1,2 +1,0 @@
-type: Changed
-`:q`, `:wq`, `:x` and `ZZ` now close only the window on Linux and leave playing music running in the background (when nothing plays and no other window is open, everything ends). Use `:qa`, `Ctrl+Q` or `Ctrl+C` twice to end the music, the player and all windows, and `:detach` or `:headless` to leave even paused music waiting; `chiltuipa player --status` shows what plays, and `quit_stops_music = on` in the configuration makes `:q` end everything again. On macOS and Windows, `:q` ends everything and says so.
