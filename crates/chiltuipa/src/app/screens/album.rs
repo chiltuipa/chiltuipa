@@ -82,14 +82,15 @@ impl App {
             return lines;
         }
         let Some((id, _, rows)) = shown.into_iter().next() else { return Vec::new() };
+        let album_artist = self.api.album(id).map(|a| a.artist).unwrap_or_default();
         let entries = self.api.album_track_entries(id);
-        super::super::silent::fold(ordered_edition_items(&rows, entries))
+        super::super::silent::fold(ordered_edition_items(&rows, entries, &album_artist))
     }
 }
 
 /// Put the tracks of an opened edition in the order of `rows`, keeping disc
 /// and work headings above the right tracks without repeating or orphaning them.
-fn ordered_edition_items(rows: &[chilpa_api::TrackRow], entries: Vec<chilpa_api::TrackEntry>) -> Vec<Item> {
+fn ordered_edition_items(rows: &[chilpa_api::TrackRow], entries: Vec<chilpa_api::TrackEntry>, album_artist: &str) -> Vec<Item> {
     let keep: std::collections::HashSet<i64> = rows.iter().map(|row| row.id).collect();
     let kept_ids: Vec<i64> = entries.iter().filter_map(|entry| match entry {
         chilpa_api::TrackEntry::Track(row) if keep.contains(&row.id) => Some(row.id),
@@ -101,7 +102,10 @@ fn ordered_edition_items(rows: &[chilpa_api::TrackRow], entries: Vec<chilpa_api:
         let mut header: Option<Item> = None;
         for entry in entries {
             match item(entry, String::new()) {
-                Item::Track { row, key } if keep.contains(&row.id) => {
+                Item::Track { mut row, key } if keep.contains(&row.id) => {
+                    if let Some(artist) = crate::missing_artist::stand_in(&row.artist, album_artist) {
+                        row.artist = artist.to_string();
+                    }
                     items.extend(header.take());
                     items.push(Item::Track { row, key });
                 }
@@ -118,10 +122,13 @@ fn ordered_edition_items(rows: &[chilpa_api::TrackRow], entries: Vec<chilpa_api:
     let mut work_head: Option<String> = None;
     for entry in entries {
         match entry {
-            chilpa_api::TrackEntry::Track(row) if keep.contains(&row.id) => {
+            chilpa_api::TrackEntry::Track(mut row) if keep.contains(&row.id) => {
                 let disc = row.disc.max(1);
                 if let Some(label) = disc_head.clone() {
                     disc_labels.entry(disc).or_insert(label);
+                }
+                if let Some(artist) = crate::missing_artist::stand_in(&row.artist, album_artist) {
+                    row.artist = artist.to_string();
                 }
                 found.entry(row.id).or_default().push_back((work_head.clone(), item(chilpa_api::TrackEntry::Track(row), String::new())));
             }
@@ -204,7 +211,7 @@ mod tests {
             chilpa_api::TrackEntry::Track(row(1, 1, 1, "D1T1")),
         ];
         assert_eq!(
-            labels_of(ordered_edition_items(&sorted, scrambled)),
+            labels_of(ordered_edition_items(&sorted, scrambled, "")),
             vec!["H:Disc 1 · 2 songs", "T:1:D1T1", "T:2:D1T2", "H:Disc 2 · 1 song", "T:3:D2T1"]
         );
     }
@@ -220,7 +227,7 @@ mod tests {
             chilpa_api::TrackEntry::Track(row(3, 2, 1, "D2T1")),
         ];
         assert_eq!(
-            labels_of(ordered_edition_items(&ordered, entries)),
+            labels_of(ordered_edition_items(&ordered, entries, "")),
             vec!["H:Disc 1 · 2 songs", "T:1:D1T1", "T:2:D1T2", "H:Disc 2 · 1 song", "T:3:D2T1"]
         );
     }
@@ -239,7 +246,7 @@ mod tests {
             chilpa_api::TrackEntry::Track(row(1, 1, 1, "D1T1")),
         ];
         assert_eq!(
-            labels_of(ordered_edition_items(&sorted, scrambled)),
+            labels_of(ordered_edition_items(&sorted, scrambled, "")),
             vec![
                 "H:Disc 1 · 2 songs",
                 "H:Symphony No. 9",
@@ -267,7 +274,7 @@ mod tests {
             chilpa_api::TrackEntry::Track(row(4, 2, 2, "D2T2")),
         ];
         assert_eq!(
-            labels_of(ordered_edition_items(&sorted, interleaved)),
+            labels_of(ordered_edition_items(&sorted, interleaved, "")),
             vec!["H:Disc 1 · 2 songs", "T:1:D1T1", "T:2:D1T2", "H:Disc 2 · 2 songs", "T:3:D2T1", "T:4:D2T2"]
         );
     }
@@ -281,7 +288,7 @@ mod tests {
             chilpa_api::TrackEntry::Track(row(1, 1, 1, "First")),
         ];
         assert_eq!(
-            labels_of(ordered_edition_items(&sorted, scrambled)),
+            labels_of(ordered_edition_items(&sorted, scrambled, "")),
             vec!["T:1:Again", "T:2:Middle", "T:1:First"]
         );
     }
