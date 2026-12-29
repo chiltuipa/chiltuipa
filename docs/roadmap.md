@@ -51,7 +51,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] A seek near the end never stops the player ([#231](https://github.com/chiltuipa/chiltuipa/issues/231)) · medium
 - [ ] The music goes on when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)) · medium
 - [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310)) · small
-- [ ] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248)) · medium
+- [x] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248)) · medium (since 0.5.0)
 
 ## 0.6.0, the player everywhere
 

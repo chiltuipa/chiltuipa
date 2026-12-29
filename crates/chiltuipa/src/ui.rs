@@ -523,7 +523,11 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                     _ => continue,
                 };
                 if track.path == playing { mark = "▶"; }
-                if !track.available { style = look.dim; }
+                if !track.available {
+                    style = look.dim;
+                    let missing = app.api.t("File not found");
+                    under = if under.is_empty() { missing } else { format!("{under} · {missing}") };
+                }
                 left = if numbered && track.number > 0 { format!("{:>2}  {}", track.number, track.title) } else { track.title };
                 if !numbered || several { under = track.artist; }
                 // Why the song is in a Song Swarm, in words beside the artist; the format gives way to it.

@@ -123,11 +123,13 @@ A folder that does not exist, or a file instead of a folder, gives an error at t
 
 ## Scan again, remove a folder, network shares
 
-**Scan again:** press `T` for the folders of the library and then `r`: all of them are read again. For one folder run `:add` with it once more. New files appear; files you deleted from the disk disappear from the library. chiltuipa does not look for changes by itself when it starts: a new album is not there until you add the folder again.
+**Scan again:** press `T` for the folders of the library. Press `r` on a folder (or inside it) to read only that folder again, or `R` to read all of them. When a file has been removed or replaced, the song says "File not found" in lists and "File not found. r reads this folder again" on the folders page. Press `s` on a folder to choose how often it is read again (by hand, at start, every 12 hours, every 24 hours, weekly). That setting is shared with desktop Chilpa (`library.scanPolicies`).
+
+**When a file is replaced (for example MP3 replaced by FLAC):** Chilpa keeps the original song's ratings, hearts, plays and playlist entries on the original entry (marked unavailable once read again); a file under a new path or extension is added as a new entry.
 
 **Remove a folder from the library:** press `T`, go to the folder and press `d`; chiltuipa asks, `y` takes it out. Your files are not touched, and Chilpa keeps your ratings and plays of its songs: they are back when you add the folder again.
 
-**Network shares (NFS, SMB, a NAS):** mount the share first, with your system's own tools, and add the mounted folder. If the share is away when you start, the albums stay listed and nothing is deleted (tested: a folder was moved away, the albums were still there); the same holds when you read the library again while only the empty mount point is there (from Chilpa's code, **not tested**). Adding a path that is not there gives "No such file or directory". Playing a track whose share is away: **not tested**. Flatpak: the share's mount point needs the folder override above.
+**Network shares (NFS, SMB, a NAS):** mount the share first, with your system's own tools, and add the mounted folder. If the share is away or is an empty mount point when you start or read again, the albums stay listed and nothing is deleted (`tests/folders.rs`). Adding a path that is not there gives "No such file or directory". Playing a track whose share is away: **not tested**. Flatpak: the share's mount point needs the folder override above.
 
 ## Change a setting
 

@@ -12,14 +12,36 @@
 //! thread, so no key waits for it; what did not work is said in words.
 
 use super::App;
-use chilpa_api::{Chilpa, TrackRow};
+use chilpa_api::{Chilpa, ScanPolicy, TrackRow};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+/// Human-readable label for a folder's rescan schedule.
+fn policy_label(policy: ScanPolicy) -> String {
+    match policy {
+        ScanPolicy::Manual => chilpa_i18n::t("By hand"),
+        ScanPolicy::Startup => chilpa_i18n::t("At start"),
+        ScanPolicy::Every12Hours => chilpa_i18n::t("Every 12 hours"),
+        ScanPolicy::Every24Hours => chilpa_i18n::t("Every 24 hours"),
+        ScanPolicy::Weekly => chilpa_i18n::t("Weekly"),
+    }
+}
+
+/// Next schedule when cycling with `s`.
+fn next_policy(policy: ScanPolicy) -> ScanPolicy {
+    match policy {
+        ScanPolicy::Manual => ScanPolicy::Startup,
+        ScanPolicy::Startup => ScanPolicy::Every12Hours,
+        ScanPolicy::Every12Hours => ScanPolicy::Every24Hours,
+        ScanPolicy::Every24Hours => ScanPolicy::Weekly,
+        ScanPolicy::Weekly => ScanPolicy::Manual,
+    }
+}
 
 /// One line of the page.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
     /// A folder of the library, as it is shown, with what the facade knows of it.
-    Root { path: String, shown: String, tracks: usize, reachable: bool, scanned: bool },
+    Root { path: String, shown: String, tracks: usize, reachable: bool, scanned: bool, policy: ScanPolicy },
     /// A folder inside one.
     Dir { path: String, name: String, tracks: usize },
     /// A song.
@@ -32,18 +54,20 @@ impl Line {
         let count = |n: &usize| api.tf("{} track", "{} tracks", *n as i64, &[&n.to_string()]);
         match self {
             // The name comes first and the path last: a narrow window cuts off the end, and folders often begin alike.
-            Line::Root { path, shown, tracks, reachable, scanned } => {
+            Line::Root { path, shown, tracks, reachable, scanned, policy } => {
                 let name = path.trim_end_matches('/').rsplit('/').next().filter(|name| !name.is_empty()).unwrap_or(path);
                 let state = match (reachable, scanned) {
                     (false, _) => chilpa_i18n::t("Not found on disk"),
                     (_, false) => chilpa_i18n::t("Not checked yet"),
                     _ => count(tracks),
                 };
-                format!("{name} · {state} · {shown}")
+                format!("{name} · {state} · {} · {shown}", policy_label(*policy))
             }
             Line::Dir { name, tracks, .. } => format!("{name}/ · {}", count(tracks)),
-            Line::Song(row) if row.title.is_empty() => row.path.rsplit('/').next().unwrap_or_default().to_string(),
-            Line::Song(row) => row.title.clone(),
+            Line::Song(row) => {
+                let title = if row.title.is_empty() { row.path.rsplit('/').next().unwrap_or_default().to_string() } else { row.title.clone() };
+                if row.available { title } else { format!("{title} · {}", chilpa_i18n::t("File not found. r reads this folder again")) }
+            }
         }
     }
 
@@ -125,6 +149,7 @@ impl App {
                     path: f.path,
                     reachable: f.reachable,
                     scanned: f.last_scan.is_some(),
+                    policy: f.scan_policy,
                 })
                 .collect();
         }
@@ -186,7 +211,9 @@ impl App {
             KeyCode::Left | KeyCode::Backspace | KeyCode::Char('h') => self.folders_up(),
             KeyCode::Enter | KeyCode::Right | KeyCode::Char('l') => self.folders_enter(),
             KeyCode::Char('a') => self.open_command("add "),
-            KeyCode::Char('r') => self.folders_rescan(),
+            KeyCode::Char('r') => self.folders_rescan_one(),
+            KeyCode::Char('R') => self.folders_rescan(),
+            KeyCode::Char('s') => self.folders_cycle_policy(),
             KeyCode::Char('d') | KeyCode::Delete => match page.lines.get(page.cursor) {
                 Some(Line::Root { path, shown, .. }) => page.leaving = Some((path.clone(), shown.clone())),
                 Some(_) => page.notice = chilpa_i18n::t("Only a whole folder of the library can be taken out; go up with the Left key"),
@@ -220,6 +247,11 @@ impl App {
                 let path = path.clone();
                 self.folders_read(path);
             }
+            Some(Line::Song(row)) if !row.available => {
+                if let Some(page) = &mut self.folders {
+                    page.notice = chilpa_i18n::t("File not found. r reads this folder again");
+                }
+            }
             Some(Line::Song(_)) => {
                 let before = page.lines[..page.cursor].iter().filter(|line| matches!(line, Line::Song(_))).count();
                 let rows: Vec<TrackRow> = page.lines.iter().filter_map(|line| if let Line::Song(row) = line { Some((**row).clone()) } else { None }).collect();
@@ -227,6 +259,34 @@ impl App {
                 self.start_song(&rows, before);
             }
             None => {}
+        }
+    }
+
+    /// Reads only the selected folder (or the library folder containing the current view) again.
+    fn folders_rescan_one(&mut self) {
+        let target = self.folders.as_ref().and_then(|page| match page.lines.get(page.cursor) {
+            Some(Line::Root { path, .. }) => Some(path.clone()),
+            _ if !page.dir.is_empty() => {
+                let current = std::path::Path::new(&page.dir);
+                self.api
+                    .library_folders()
+                    .into_iter()
+                    .filter(|f| current.starts_with(&f.path))
+                    .max_by_key(|f| f.path.len())
+                    .map(|f| f.path)
+            }
+            _ => None,
+        });
+        let Some(root) = target else {
+            return self.folders_rescan();
+        };
+        if self.api.scan_status().can_resume {
+            self.api.dismiss_scan_status();
+        }
+        self.rescanning = self.api.start_scan(std::path::Path::new(&root));
+        let said = if self.rescanning { chilpa_i18n::t("Reading this folder again") } else { self.scan_failure() };
+        if let Some(page) = &mut self.folders {
+            page.notice = said;
         }
     }
 
@@ -240,6 +300,34 @@ impl App {
         let said = if self.rescanning { chilpa_i18n::t("Reading the folders of the library again") } else { self.scan_failure() };
         if let Some(page) = &mut self.folders {
             page.notice = said;
+        }
+    }
+
+    /// Cycles the selected library folder's scan schedule and saves it to Chilpa's settings.
+    fn folders_cycle_policy(&mut self) {
+        let Some(page) = &self.folders else { return };
+        let Some(Line::Root { path, policy, .. }) = page.lines.get(page.cursor) else {
+            if let Some(page) = &mut self.folders {
+                if !page.lines.is_empty() {
+                    page.notice = chilpa_i18n::t("Only a whole folder of the library can change its schedule; go up with the Left key");
+                }
+            }
+            return;
+        };
+        let (path, next) = (path.clone(), next_policy(*policy));
+        if self.api.set_folder_scan_policy(&path, next.key()) {
+            let _ = crate::overlay::save_scan_policy(&path, next.key());
+            let label = policy_label(next);
+            let dir = self.folders.as_ref().map(|p| p.dir.clone()).unwrap_or_default();
+            self.folders_read(dir);
+            if let Some(page) = &mut self.folders {
+                page.notice = chilpa_i18n::t_args("Read again: {}", &[&label]);
+            }
+        } else {
+            let why = self.scan_failure();
+            if let Some(page) = &mut self.folders {
+                page.notice = why;
+            }
         }
     }
 
