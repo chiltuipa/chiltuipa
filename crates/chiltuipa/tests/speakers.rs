@@ -1510,7 +1510,11 @@ fn radio_keeps_playing_until_speaker_takes_over_and_survives_unreachable_speaker
     move_to_label(&mut app_own, "Radio Late Sonos");
     press(&mut app_own, KeyCode::Enter);
     wait_until(&mut app_own, "speaker took over radio", |a| {
-        a.casting_active() && a.radio_active() && a.now.live && speaker.state.lock().unwrap().loads == 1
+        a.casting_active()
+            && a.radio_active()
+            && a.now.live
+            && speaker.state.lock().unwrap().loads == 1
+            && !a.api.queue_paths().iter().any(|p| chiltuipa::radio::is_relay_address(p))
     });
     assert!(!app_own.api.queue_paths().iter().any(|p| chiltuipa::radio::is_relay_address(p)), "relay must be removed from queue");
     assert_eq!(speaker.state.lock().unwrap().uri, station_url);

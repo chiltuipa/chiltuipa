@@ -276,7 +276,7 @@ fn cast_string(out: &mut Vec<u8>, field: u8, value: &str) {
 fn cast_num(bytes: &[u8], pos: &mut usize) -> std::io::Result<u64> {
     let mut val = 0u64;
     for shift in (0..64).step_by(7) {
-        let b = *bytes.get(*pos).ok_or_else(|| std::io::ErrorKind::UnexpectedEof)?;
+        let b = *bytes.get(*pos).ok_or(std::io::ErrorKind::UnexpectedEof)?;
         *pos += 1;
         val |= ((b & 127) as u64) << shift;
         if b < 128 {
@@ -326,7 +326,7 @@ fn cast_recv(stream: &mut impl Read) -> std::io::Result<(String, String, Value)>
             _ => return Err(std::io::ErrorKind::InvalidData.into()),
         }
     }
-    Ok((source, ns, payload.ok_or_else(|| std::io::ErrorKind::InvalidData)?))
+    Ok((source, ns, payload.ok_or(std::io::ErrorKind::InvalidData)?))
 }
 
 #[derive(Default)]
@@ -1058,8 +1058,9 @@ fn speaker_radio_features_titles_covers_immersive_steps_pause_timer_and_quit() {
     });
 
     // Sleep timer stops speaker cleanly.
-    app.set_sleep_timer(Some(Duration::from_millis(40)));
-    std::thread::sleep(Duration::from_millis(60));
+    app.set_sleep_timer(Some(Duration::from_millis(120)));
+    app.tick();
+    std::thread::sleep(Duration::from_millis(150));
     wait_until(&mut app, "sleep timer stops speaker", |a| {
         !sonos.state.lock().unwrap().playing && !a.now.playing
     });

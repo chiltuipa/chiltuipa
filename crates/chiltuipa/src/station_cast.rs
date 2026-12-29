@@ -11,8 +11,10 @@ use chilpa_cast::{Device, Error as CastError, Kind, Metadata, RemoteTransport, S
 use chilpa_chiltuipa_outputs::{parse_speaker_id, speaker_id, CastStatus};
 use chilpa_chiltuipa_radio::{ResolveCancel, Resolved, TitleProber};
 use chilpa_chiltuipa_remote::state::CastState;
-use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -603,9 +605,9 @@ fn worker_loop(
     active_cancel: Arc<Mutex<ResolveCancel>>,
 ) {
     let mut transport: Option<Box<dyn RemoteTransport>> = None;
-    let mut prober: Option<TitleProber> = None;
+    let mut dlna_rc: Option<DlnaRenderingControl> = None;
     let mut probe_cancel = ResolveCancel::new();
-    let mut next_title_at: Option<Instant> = None;
+    let mut probe_stop = Arc::new(AtomicBool::new(false));
     let mut paused = false;
     let mut loaded = false;
     let mut net_errors: u8 = 0;
@@ -618,6 +620,8 @@ fn worker_loop(
             Ok(WorkerCmd::Pause) => {
                 paused = true;
                 loaded = false;
+                probe_stop.store(true, Ordering::Release);
+                probe_cancel.cancel();
                 if let Some(t) = transport.as_mut() {
                     let _ = t.stop();
                 }
@@ -678,6 +682,9 @@ fn worker_loop(
                     match chilpa_cast::connect(&target.device) {
                         Ok(t) => {
                             transport = Some(t);
+                            if target.device.kind == Kind::Dlna {
+                                dlna_rc = DlnaRenderingControl::discover(&target.device.description);
+                            }
                         }
                         Err(err) => {
                             let msg = err.to_string();
@@ -699,13 +706,23 @@ fn worker_loop(
                 match send_load(t, &target.device, &spec) {
                     Ok(()) => {
                         loaded = true;
+                        probe_stop.store(true, Ordering::Release);
+                        probe_cancel.cancel();
                         probe_cancel = ResolveCancel::new();
+                        probe_stop = Arc::new(AtomicBool::new(false));
                         if let Ok(mut guard) = active_cancel.lock() {
                             *guard = probe_cancel.clone();
                         }
-                        prober = Some(TitleProber::new(&spec.resolved));
-                        next_title_at = Some(Instant::now());
-                        if let Ok(st) = t.status() {
+                        spawn_title_poller(
+                            TitleProber::new(&spec.resolved),
+                            probe_cancel.clone(),
+                            Arc::clone(&probe_stop),
+                            Arc::clone(&shared),
+                        );
+                        if let Ok(mut st) = t.status() {
+                            if let Some(rc) = &dlna_rc {
+                                rc.overlay_status(&mut st);
+                            }
                             sync_status_fields(
                                 &st,
                                 &shared,
@@ -747,8 +764,11 @@ fn worker_loop(
         // Poll speaker status (volume, mute, external stop/takeover).
         if let Some(t) = transport.as_mut() {
             match t.status() {
-                Ok(st) => {
+                Ok(mut st) => {
                     net_errors = 0;
+                    if let Some(rc) = &dlna_rc {
+                        rc.overlay_status(&mut st);
+                    }
                     sync_status_fields(
                         &st,
                         &shared,
@@ -793,25 +813,46 @@ fn worker_loop(
             }
         }
 
-        // Poll announced stream titles on our schedule while actively playing.
-        if loaded && !paused {
-            if let (Some(tp), Some(due)) = (prober.as_mut(), next_title_at) {
-                if Instant::now() >= due {
-                    if let Ok(Some(title)) = tp.poll(&probe_cancel) {
-                        if let Ok(mut guard) = shared.lock() {
-                            guard.snapshot.stream_title = title;
-                        }
-                    }
-                    next_title_at = tp.poll_interval().map(|d| Instant::now() + d);
-                }
-            }
-        }
     }
 
+    probe_stop.store(true, Ordering::Release);
+    probe_cancel.cancel();
     if let Some(mut t) = transport {
         let _ = t.stop();
         let _ = t.disconnect();
     }
+}
+
+fn spawn_title_poller(
+    mut prober: TitleProber,
+    cancel: ResolveCancel,
+    stop: Arc<AtomicBool>,
+    shared: Arc<Mutex<SharedState>>,
+) {
+    let _ = thread::Builder::new()
+        .name("station-title-probe".into())
+        .spawn(move || {
+            while !stop.load(Ordering::Acquire) {
+                if let Ok(Some(title)) = prober.poll(&cancel) {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
+                    if let Ok(mut guard) = shared.lock() {
+                        guard.snapshot.stream_title = title;
+                    }
+                }
+                let Some(wait) = prober.poll_interval() else {
+                    break;
+                };
+                let deadline = Instant::now() + wait;
+                while !stop.load(Ordering::Acquire) {
+                    let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                        break;
+                    };
+                    thread::sleep(left.min(Duration::from_millis(50)));
+                }
+            }
+        });
 }
 
 fn sync_status_fields(
@@ -841,6 +882,158 @@ fn sync_status_fields(
             guard.snapshot.speaker_volume_rev = guard.snapshot.speaker_volume_rev.wrapping_add(1);
         }
     }
+}
+
+/// Live `RenderingControl` poller for DLNA/Sonos speakers.
+/// `chilpa-cast` 0.1.6 caches volume at connect time and does not re-read it
+/// in `Dlna::status()`, so we query `GetVolume` / `GetMute` directly.
+struct DlnaRenderingControl {
+    host_header: String,
+    addr: SocketAddr,
+    control_path: String,
+}
+
+const DLNA_RC_TIMEOUT: Duration = Duration::from_millis(800);
+const DLNA_RC_MAX_BYTES: usize = 64 * 1024;
+
+impl DlnaRenderingControl {
+    fn discover(description_url: &str) -> Option<Self> {
+        let base = Url::parse(description_url).ok()?;
+        if base.scheme() != "http" {
+            return None;
+        }
+        let addr = socket_from_url(description_url)?;
+        let base_path = if base.path().is_empty() { "/" } else { base.path() };
+        let host_header = host_header_for(&base);
+        let xml = http_exchange(addr, "GET", base_path, &host_header, &[], None)?;
+        let control = find_rendering_control_url(&xml)?;
+        let joined = base.join(&control).ok()?;
+        if joined.scheme() != "http" || joined.host_str() != base.host_str() || joined.port_or_known_default() != base.port_or_known_default() {
+            return None;
+        }
+        let mut control_path = joined.path().to_string();
+        if let Some(q) = joined.query() {
+            control_path.push('?');
+            control_path.push_str(q);
+        }
+        Some(Self {
+            host_header,
+            addr,
+            control_path,
+        })
+    }
+
+    fn overlay_status(&self, st: &mut chilpa_cast::Status) {
+        if let Some(vol) = self.get_volume() {
+            st.volume = Some(f64::from(vol.min(100)) / 100.0);
+        }
+        if let Some(muted) = self.get_mute() {
+            st.muted = Some(muted);
+        }
+    }
+
+    fn get_volume(&self) -> Option<u8> {
+        let body = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:GetVolume xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><InstanceID>0</InstanceID><Channel>Master</Channel></u:GetVolume></s:Body></s:Envelope>";
+        let xml = http_exchange(
+            self.addr,
+            "POST",
+            &self.control_path,
+            &self.host_header,
+            &[("SOAPAction", "\"urn:schemas-upnp-org:service:RenderingControl:1#GetVolume\""), ("Content-Type", "text/xml; charset=utf-8")],
+            Some(body.as_bytes()),
+        )?;
+        xml_tag_text(&xml, "CurrentVolume")?.trim().parse::<u8>().ok()
+    }
+
+    fn get_mute(&self) -> Option<bool> {
+        let body = "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><u:GetMute xmlns:u=\"urn:schemas-upnp-org:service:RenderingControl:1\"><InstanceID>0</InstanceID><Channel>Master</Channel></u:GetMute></s:Body></s:Envelope>";
+        let xml = http_exchange(
+            self.addr,
+            "POST",
+            &self.control_path,
+            &self.host_header,
+            &[("SOAPAction", "\"urn:schemas-upnp-org:service:RenderingControl:1#GetMute\""), ("Content-Type", "text/xml; charset=utf-8")],
+            Some(body.as_bytes()),
+        )?;
+        match xml_tag_text(&xml, "CurrentMute")?.trim() {
+            "1" | "true" | "TRUE" => Some(true),
+            "0" | "false" | "FALSE" => Some(false),
+            _ => None,
+        }
+    }
+}
+
+fn host_header_for(url: &Url) -> String {
+    let host = url.host_str().unwrap_or("127.0.0.1");
+    match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_string(),
+    }
+}
+
+fn find_rendering_control_url(xml: &str) -> Option<String> {
+    for section in xml.split("<service>").skip(1) {
+        let end = section.find("</service>").unwrap_or(section.len());
+        let block = &section[..end];
+        if block.contains(":service:RenderingControl:") {
+            let url = xml_tag_text(block, "controlURL")?.trim();
+            if !url.is_empty() {
+                return Some(url.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn xml_tag_text<'a>(xml: &'a str, tag: &str) -> Option<&'a str> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let rest = xml.split(&open).nth(1)?;
+    rest.split(&close).next()
+}
+
+fn http_exchange(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    host: &str,
+    extra_headers: &[(&str, &str)],
+    body: Option<&[u8]>,
+) -> Option<String> {
+    let mut stream = TcpStream::connect_timeout(&addr, DLNA_RC_TIMEOUT).ok()?;
+    let _ = stream.set_read_timeout(Some(DLNA_RC_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(DLNA_RC_TIMEOUT));
+    let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
+    for (k, v) in extra_headers {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    if let Some(bytes) = body {
+        req.push_str(&format!("Content-Length: {}\r\n\r\n", bytes.len()));
+        stream.write_all(req.as_bytes()).ok()?;
+        stream.write_all(bytes).ok()?;
+    } else {
+        req.push_str("\r\n");
+        stream.write_all(req.as_bytes()).ok()?;
+    }
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 4096];
+    while raw.len() < DLNA_RC_MAX_BYTES {
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                let take = n.min(DLNA_RC_MAX_BYTES - raw.len());
+                raw.extend_from_slice(&buf[..take]);
+            }
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8_lossy(&raw);
+    let (head, resp_body) = text.split_once("\r\n\r\n")?;
+    let status = head.lines().next()?.split_whitespace().nth(1)?.parse::<u16>().ok()?;
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    Some(resp_body.to_string())
 }
 
 pub fn speaker_output_id(device: &Device) -> String {

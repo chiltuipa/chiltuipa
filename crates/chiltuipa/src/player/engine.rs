@@ -340,6 +340,10 @@ impl FacadeEngine {
                     cast.error = cast_status.error.clone();
                 }
             }
+        } else if !self.station.cast_last_error().is_empty() && cast_status.error.is_empty() {
+            let err = self.station.cast_last_error().to_string();
+            cast_status.error = err.clone();
+            cast.error = err;
         }
         if seen == self.sound_seen
             && cast == *self.sound.cast
@@ -814,7 +818,7 @@ impl Engine for FacadeEngine {
         };
         let mode = if restored {
             Mode::Stopped
-        } else if let Some(snap) = &radio_snap {
+        } else if let Some(snap) = radio_snap.as_ref().filter(|s| !self.station.cast_switching || matches!(s.phase, crate::station_cast::CastPhase::Playing)) {
             match snap.phase {
                 crate::station_cast::CastPhase::Playing => Mode::Playing,
                 crate::station_cast::CastPhase::Paused | crate::station_cast::CastPhase::Stopped => Mode::Paused,

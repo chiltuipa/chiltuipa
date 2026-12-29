@@ -311,6 +311,7 @@ pub enum At {
 /// What the player's command loop applies. The commands of the protocol become these (a
 /// `Toggle` becomes `Play` or `Pause` with the player's own position); `Metadata`,
 /// `LibraryChanged` and `Notice` come from the player itself.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Op {
     Enqueue {
@@ -360,6 +361,7 @@ pub enum Op {
 }
 
 /// One change, as every watcher gets it.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     NowPlaying(Option<NowPlaying>),

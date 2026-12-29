@@ -794,8 +794,10 @@ impl App {
         shown.total = 0.0;
         if let Some(snap) = &cast_snap {
             use crate::station_cast::CastPhase;
-            shown.playing = !matches!(snap.phase, CastPhase::Connecting | CastPhase::Failed);
-            shown.paused = matches!(snap.phase, CastPhase::Paused | CastPhase::Stopped);
+            if !self.radio.cast_switching || matches!(snap.phase, CastPhase::Playing) {
+                shown.playing = matches!(snap.phase, CastPhase::Playing);
+                shown.paused = matches!(snap.phase, CastPhase::Paused | CastPhase::Stopped);
+            }
             if !snap.mime.is_empty() {
                 shown.source = snap.mime.clone();
             } else if shown.source.is_empty() {

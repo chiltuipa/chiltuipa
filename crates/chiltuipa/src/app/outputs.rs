@@ -326,7 +326,11 @@ impl App {
         if let Some(page) = &mut self.outputs {
             page.update(groups, chosen.clone(), route);
         }
-        let cast_connecting = !self.is_remote() && self.radio.cast_connecting();
+        let cast_connecting = if self.is_remote() {
+            cast.active && cast.state == chilpa_i18n::t("Connecting…")
+        } else {
+            self.radio.cast_connecting()
+        };
         let resolved = {
             let Some(asked) = self.outputs_asked.as_mut() else { return };
             if failed_now > asked.stale_failed {

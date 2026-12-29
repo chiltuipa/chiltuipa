@@ -205,6 +205,7 @@ pub struct Sound {
 pub const MAX_SLEEP_MINUTES: u32 = 24 * 60;
 
 /// A change after a snapshot. Each travels in a `Message::Change` with the next `seq`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Change {

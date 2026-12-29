@@ -43,6 +43,9 @@ impl App {
     pub(super) fn stop_facade_for_radio(&mut self) {
         if !self.is_remote() {
             self.api.stop();
+            if self.radio.cast_active() {
+                crate::player::engine::forget_relay(&mut self.api);
+            }
         }
     }
 

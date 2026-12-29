@@ -115,6 +115,7 @@ pub struct RadioState {
     cast_initial_volume: Option<f64>,
     cast_last_title: String,
     cast_last_vol_rev: u64,
+    cast_last_error: String,
     pub(crate) cast_switching: bool,
 }
 
@@ -142,6 +143,7 @@ impl Default for RadioState {
             cast_initial_volume: None,
             cast_last_title: String::new(),
             cast_last_vol_rev: 0,
+            cast_last_error: String::new(),
             cast_switching: false,
         }
     }
@@ -293,11 +295,20 @@ impl RadioState {
         self.cast_initial_volume = None;
         self.cast_last_title.clear();
         self.cast_last_vol_rev = 0;
+        self.cast_last_error.clear();
         self.cast_switching = false;
     }
 
     pub fn cast_active(&self) -> bool {
         self.cast_target.is_some()
+    }
+
+    pub fn cast_last_error(&self) -> &str {
+        &self.cast_last_error
+    }
+
+    pub fn clear_cast_error(&mut self) {
+        self.cast_last_error.clear();
     }
 
     pub fn cast_connecting(&self) -> bool {
@@ -380,6 +391,7 @@ impl RadioState {
             Duration::ZERO
         };
         self.cast_initial_volume = initial_volume;
+        self.cast_last_error.clear();
         self.cast_switching = true;
         if let Some((raw_url, resolved)) = self
             .active
@@ -498,10 +510,12 @@ impl RadioState {
         if matches!(snap.phase, CastPhase::Playing) && self.relay.is_some() {
             self.relay = None;
             self.cast_switching = false;
+            self.cast_last_error.clear();
             turn.order = Some(Order::Stop);
             turn.changed = true;
         } else if matches!(snap.phase, CastPhase::Playing) {
             self.cast_switching = false;
+            self.cast_last_error.clear();
         }
         match ev {
             Some(CastEvent::Refused(msg)) => {
@@ -510,6 +524,7 @@ impl RadioState {
                 }
                 self.cast_target = None;
                 self.cast_switching = false;
+                self.cast_last_error = msg.clone();
                 if self.relay.is_some() {
                     turn.said = Some(msg);
                     turn.changed = true;
@@ -533,6 +548,7 @@ impl RadioState {
                 }
                 self.cast_target = None;
                 self.cast_switching = false;
+                self.cast_last_error = msg.clone();
                 if self.relay.is_none() {
                     if let Some(active) = &mut self.active {
                         active.stopped = true;
@@ -549,6 +565,7 @@ impl RadioState {
                 }
                 self.cast_target = None;
                 self.cast_switching = false;
+                self.cast_last_error = msg.clone();
                 if let Some(active) = &mut self.active {
                     active.stopped = true;
                     active.last_error = msg.clone();
@@ -593,6 +610,7 @@ impl RadioState {
 
     /// The listener's stop: no joining again.
     pub fn stop(&mut self) {
+        self.cast_switching = false;
         if let Some(session) = &mut self.cast_session {
             session.pause();
         }
