@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "go language", "headless", "infinite off", "infinite on", "infinite", "info", "intro ", "intro", "keyline off", "keyline on", "language ", "language", "lyrics follow", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "go language", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "info", "intro ", "intro", "keyline off", "keyline on", "language ", "language", "lyrics follow", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -224,6 +224,7 @@ impl App {
                 (":infinite on | off".to_string(), self.api.t("Infinite play on or off; without a word it switches")),
                 (":mouse on | off".to_string(), "Read the mouse, or leave it to the terminal (to select text)".to_string()),
                 (":theme terminal | dark | light | high-contrast | red | none".to_string(), self.api.t("Choose the colors of the window")),
+                (":icons on | off".to_string(), self.api.t("Show or hide signs in tabs, page headings and search results: :icons on or :icons off")),
                 (":source icon | word | off".to_string(), self.api.t("Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing")),
                 (":start home | albums".to_string(), self.api.t("Choose the page the program opens on")),
                 (":discover on | off | again".to_string(), self.api.t("Show or hide Discover on the home page, or make another list")),
@@ -344,6 +345,7 @@ impl App {
             "add" => Some(self.add_folder(rest)),
             "swarm" | "mix" => Some(self.mix_command(rest)),
             "theme" => Some(self.set_theme(rest)),
+            "icons" => Some(self.set_icons(rest)),
             "source" => Some(self.set_source(rest)),
             "playlist" | "playlists" => self.playlist_command(typed),
             "open" => Some(self.open_typed(rest)),

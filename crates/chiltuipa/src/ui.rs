@@ -6,6 +6,7 @@ pub mod theme;
 use chilpa_api::format::clock;
 use chilpa_api::navigation::Screen;
 use chilpa_api::Repeat;
+use crate::page_icons::{self, PageIcon};
 use crate::source_sign::Origin;
 use ratatui::{
     layout::{Constraint, Layout, Rect},
@@ -236,23 +237,24 @@ pub(crate) fn cover_view(app: &App) -> bool {
 
 /// The page that lies over the tab, and where its list is, so that the mouse reaches it and not the list under it.
 fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
+    let icons = app.icons_on();
     let list = if let Some(outputs) = &mut app.outputs {
         let looks = chilpa_chiltuipa_tui_outputs::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-        chilpa_chiltuipa_tui_outputs::draw(frame, body, outputs, &looks, fit)
+        chilpa_chiltuipa_tui_outputs::draw_with_icon(frame, body, outputs, &looks, fit, icons.then_some(page_icons::sign(PageIcon::Outputs)))
     } else if let Some(settings) = &mut app.settings {
         let looks = chilpa_chiltuipa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
         chilpa_chiltuipa_tui_settings::draw(frame, body, settings, &looks, fit)
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
-        let (list, right) = chilpa_chiltuipa_tui_plugins::draw_panes(frame, body, plugins, &looks, fit);
+        let (list, right) = chilpa_chiltuipa_tui_plugins::draw_panes_with_icon(frame, body, plugins, &looks, fit, icons.then_some(page_icons::sign(PageIcon::Plugins)));
         if right.width > 0 && right.height > 0 {
             app.pointer.plugins_right = Some(crate::app::area_of(right));
         }
         list
     } else if let Some(servers) = &app.servers_page {
         let looks = chilpa_chiltuipa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-        let (list, lines) = chilpa_chiltuipa_tui_serverlist::draw(frame, body, servers, &looks, fit);
+        let (list, lines) = chilpa_chiltuipa_tui_serverlist::draw_with_icon(frame, body, servers, &looks, fit, icons.then_some(page_icons::sign(PageIcon::Servers)));
         app.servers_lines = lines;
         list
     } else if app.folders.is_some() {
@@ -271,27 +273,61 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
 fn tabs(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let brand = Span::styled(" Chiltuipa ", look.accent.add_modifier(Modifier::BOLD));
     let active = app.tabs.active();
-    let mut names = Vec::new();
-    for (at, route) in app.tabs.routes().to_vec().iter().enumerate() {
+    let routes = app.tabs.routes().to_vec();
+    let raw_names: Vec<(String, Option<PageIcon>, bool)> = routes.iter().enumerate().map(|(at, route)| {
         let name = app.tab_name(route);
+        let icon = page_icons::for_screen(route.screen, app.is_mix_route(route));
         let shown = at == active && app.queue.is_none();
-        // The active tab is told by brackets as well as by colour (#101).
-        let name = fit(&name, name.width().min(24));
-        let name = if shown { if app.reader.on { format!(" {name} {} ", app.api.t("selected")) } else { format!("[{name}]") } } else { format!(" {name} ") };
-        names.push((name, shown));
-    }
+        (name, icon, shown)
+    }).collect();
+    let selected_word = app.reader.on.then(|| app.api.t("selected"));
+    let format_tabs = |use_icons: bool| -> Vec<(String, bool)> {
+        raw_names.iter().map(|(raw, icon, shown)| {
+            // The sign drops before a word is cut to the 24-column cap.
+            let name = match (use_icons, icon) {
+                (true, Some(page)) => page_icons::prefix_if_fits(*page, true, raw, 24),
+                _ => raw.clone(),
+            };
+            let name = fit(&name, name.width().min(24));
+            // The active tab is told by brackets as well as by colour (#101).
+            let name = if *shown {
+                match &selected_word {
+                    Some(word) => format!(" {name} {word} "),
+                    None => format!("[{name}]"),
+                }
+            } else {
+                format!(" {name} ")
+            };
+            (name, *shown)
+        }).collect()
+    };
     let queue = app.queue.is_some().then(|| if app.reader.on { format!(" {} {} ", app.api.t("Queue"), app.api.t("selected")) } else { "[Queue]".to_string() });
     // A row too narrow for every tab is cut where a tab ends, never in one, and the chosen tab keeps its place; a
     // mark at either end says that more tabs are on that side (#149). The name of the program gives way only when
-    // the chosen tab does not fit beside it.
+    // the chosen tab does not fit beside it. On a narrow window, page signs drop before any tab or word is cut (#333).
     let (width, queued) = (usize::from(area.width), queue.as_ref().map_or(0, |name| name.width()));
-    let widths: Vec<usize> = names.iter().map(|(name, _)| name.width()).collect();
-    let chosen = names.iter().position(|(_, shown)| *shown);
     let room = width.saturating_sub(queued);
-    let (named, window) = match tab_window(&widths, chosen, room.saturating_sub(brand.content.width())) {
+    let mut names = format_tabs(app.icons_on());
+    let mut widths: Vec<usize> = names.iter().map(|(name, _)| name.width()).collect();
+    let chosen = names.iter().position(|(_, shown)| *shown);
+    let pick_window = |widths: &[usize]| match tab_window(widths, chosen, room.saturating_sub(brand.content.width())) {
         Some(window) => (true, Some(window)),
-        None => (false, tab_window(&widths, chosen, room)),
+        None => (false, tab_window(widths, chosen, room)),
     };
+    let (mut named, mut window) = pick_window(&widths);
+    if app.icons_on() {
+        let plain = format_tabs(false);
+        let plain_widths: Vec<usize> = plain.iter().map(|(name, _)| name.width()).collect();
+        let (plain_named, plain_window) = pick_window(&plain_widths);
+        let all_plain = plain_window == Some((0, plain_widths.len()));
+        let all_icons = window == Some((0, widths.len()));
+        if (all_plain && !all_icons) || (window.is_none() && plain_window.is_some()) {
+            names = plain;
+            widths = plain_widths;
+            named = plain_named;
+            window = plain_window;
+        }
+    }
     let mut spans = if named { vec![brand] } else { Vec::new() };
     let mut places = Vec::new();
     let mut x = area.x.saturating_add(spans.iter().map(|span| span.content.width() as u16).sum());
@@ -422,6 +458,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let no_queue = app.queue.is_some().then(|| app.api.t("The queue is empty. Press a on a song or a record to add it."));
     let still = app.pointer.still;
     let reads = app.reader.on;
+    let icons_on = app.icons_on();
     let playing_word = app.api.t("Playing");
     let discover_word = app.api.t("Discover");
     let favorite_word = app.api.t("Favorite");
@@ -481,7 +518,12 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         let mut style = Style::new();
         match item {
             Item::Heading(name) => {
-                frame.render_widget(Line::styled(fit(&format!(" {name}"), width), look.accent.add_modifier(Modifier::BOLD)), row);
+                let heading = if screen == Screen::Home && name == discover_word {
+                    page_icons::prefix_if_fits(PageIcon::Discover, icons_on, &name, width.saturating_sub(1))
+                } else {
+                    name
+                };
+                frame.render_widget(Line::styled(fit(&format!(" {heading}"), width), look.accent.add_modifier(Modifier::BOLD)), row);
                 continue;
             }
             Item::Album(album) => {
@@ -709,11 +751,13 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         let radio_mark = if radio_is {
             if app.reader.on {
                 chilpa_i18n::t("Radio, ")
-            } else if app.terminal.emoji() {
-                "\u{1F4FB} ".to_string()
+            } else if app.icons_on() {
+                format!("{} ", page_icons::sign(PageIcon::Radio))
             } else {
                 "R ".to_string()
             }
+        } else if app.play_running() && app.icons_on() {
+            format!("{} ", page_icons::sign(PageIcon::SongSwarm))
         } else {
             String::new()
         };
@@ -845,7 +889,13 @@ fn immersive(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 
 fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let Some(sheet) = &app.sheet else { return };
-    let block = Block::new().borders(Borders::TOP).border_style(look.dim).title(format!(" {} ", sheet.title));
+    let is_lyrics = app.lyricpage.as_ref().is_some_and(|l| l.is_title(&sheet.title));
+    let title = if is_lyrics {
+        page_icons::prefix_if_fits(PageIcon::Lyrics, app.icons_on(), &sheet.title, usize::from(area.width).saturating_sub(2))
+    } else {
+        sheet.title.clone()
+    };
+    let block = Block::new().borders(Borders::TOP).border_style(look.dim).title(format!(" {title} "));
     let inside = block.inner(area);
     frame.render_widget(block, area);
     let wide = sheet.lines.iter().map(|(key, _)| key.width()).max().unwrap_or(0).min(usize::from(area.width) / 2);
@@ -872,7 +922,15 @@ fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
     let Some(menu) = &app.menu else { return };
     let key_width = menu.keys.iter().map(|k| k.width()).max().unwrap_or(0);
     let gap = if key_width > 0 { 2 } else { 0 };
-    let width = (menu.entries.iter().map(|(_, text)| text.width()).max().unwrap_or(0) as u16 + 4 + (key_width + gap) as u16).min(area.width);
+    let icons_on = app.icons_on();
+    let label = |act: &str, text: &str| {
+        if act == "swarm" && icons_on {
+            format!("{} {text}", page_icons::sign(PageIcon::SongSwarm))
+        } else {
+            text.to_string()
+        }
+    };
+    let width = (menu.entries.iter().map(|(act, text)| label(act, text).width()).max().unwrap_or(0) as u16 + 4 + (key_width + gap) as u16).min(area.width);
     let height = (menu.entries.len() as u16 + 2).min(area.height);
     // At the edge in the screen reader mode, where a row starts.
     let left = if app.reader.on { 0 } else { (area.width - width) / 2 };
@@ -885,14 +943,19 @@ fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
         focus(frame, Rect { y: inside.y + menu.cursor as u16, height: 1, ..inside });
     }
     let lines: Vec<Line> = menu.entries.iter().enumerate()
-        .map(|(i, (_, text))| {
+        .map(|(i, (act, text))| {
             // The key stands at the right edge, after the words: a screen reader reads the name and then the key.
             let key = menu.keys.get(i).map_or("", String::as_str);
             let room = usize::from(inside.width).saturating_sub(key.width() + 1);
-            let line = if key.is_empty() {
-                format!(" {text}")
+            let shown_text = if act == "swarm" && icons_on && label(act, text).width() < room.saturating_sub(1).max(1) {
+                label(act, text)
             } else {
-                let left = fit(&format!(" {text}"), room.saturating_sub(1).max(1));
+                text.clone()
+            };
+            let line = if key.is_empty() {
+                format!(" {shown_text}")
+            } else {
+                let left = fit(&format!(" {shown_text}"), room.saturating_sub(1).max(1));
                 format!("{left}{} {key}", " ".repeat(room.saturating_sub(1).saturating_sub(left.width())))
             };
             Line::styled(fit(&line, inside.width.into()), if i == menu.cursor { look.chosen } else { Style::new() })

@@ -18,6 +18,7 @@ pub mod keys;
 pub mod log;
 pub mod media;
 pub mod overlay;
+pub mod page_icons;
 pub mod platform;
 pub mod radio;
 pub mod station;

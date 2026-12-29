@@ -27,7 +27,7 @@ pub struct LyricPage {
 }
 
 impl LyricPage {
-    pub(super) fn is_title(&self, title: &str) -> bool {
+    pub(crate) fn is_title(&self, title: &str) -> bool {
         self.title == title
     }
 }
