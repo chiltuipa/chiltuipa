@@ -169,6 +169,23 @@ fn blank(path: String, title: &str, artist: &str, album: &str, ms: u64) -> Track
     }
 }
 
+/// Range of queue positions whose library metadata is fetched when displaying the remote queue.
+/// Small queues load everything; large queues load a window around `center` so opening a 100,000-track
+/// queue does not fetch and cache every `TrackRow` at once.
+const QUEUE_LOAD_ALL: usize = 1_000;
+const QUEUE_WINDOW: usize = 200;
+
+fn queue_fetch_range(len: usize, center: usize) -> std::ops::Range<usize> {
+    if len <= QUEUE_LOAD_ALL {
+        return 0..len;
+    }
+    let half = QUEUE_WINDOW / 2;
+    let start = center.saturating_sub(half);
+    let end = (start + QUEUE_WINDOW).min(len);
+    let start = end.saturating_sub(QUEUE_WINDOW);
+    start..end
+}
+
 impl App {
     pub(super) fn is_remote(&self) -> bool {
         matches!(self.playback, super::Playback::Remote(_))
@@ -587,15 +604,22 @@ impl App {
         let super::Playback::Remote(r) = &mut self.playback else { return };
         r.rebuilds += 1;
         let model = r.player.model();
-        let ids: Vec<i64> = model.queue.iter().map(|q| q.track).filter(|t| *t < INTERNED_FROM).map(|t| t as i64).collect();
-        if r.seen != model.library_rev || ids.iter().any(|id| !r.rows.contains_key(&(*id as u64))) {
-            r.seen = model.library_rev;
-            for row in self.api.track_rows(&ids).into_iter().flatten() {
-                r.rows.insert(row.id as u64, row);
-            }
-        }
         // The same three parts as the facade's own page, with the same words.
         let current = model.current.and_then(|id| model.queue.iter().position(|q| q.id == id)).unwrap_or(0);
+        let cursor = self.queue.as_ref().map_or(current, |p| p.cursor);
+        let range = queue_fetch_range(model.queue.len(), cursor);
+        let ids: Vec<i64> = model.queue[range.clone()].iter().map(|q| q.track).filter(|t| *t < INTERNED_FROM).map(|t| t as i64).collect();
+        if r.seen != model.library_rev || ids.iter().any(|id| !r.rows.contains_key(&(*id as u64))) {
+            if r.seen != model.library_rev || r.rows.len() > QUEUE_LOAD_ALL * 2 {
+                r.rows.clear();
+            }
+            r.seen = model.library_rev;
+            for piece in ids.chunks(1_000) {
+                for row in self.api.track_rows(piece).into_iter().flatten() {
+                    r.rows.insert(row.id as u64, row);
+                }
+            }
+        }
         let now = if model.transport.mode == Mode::Stopped { self.api.t("Saved position") } else { self.api.t("Now playing") };
         let (history, next) = (self.api.t("History"), self.api.t("Up next"));
         let mut items: Vec<Item> = Vec::with_capacity(model.queue.len() + 3);
@@ -981,5 +1005,15 @@ mod tests {
         assert!(remote.setup_refused.is_none());
         assert!(!remote.marks_pending);
         assert_eq!(remote.library_rev, 2);
+    }
+
+    #[test]
+    fn queue_fetch_range_loads_all_for_small_and_windows_for_large() {
+        assert_eq!(queue_fetch_range(0, 0), 0..0);
+        assert_eq!(queue_fetch_range(500, 250), 0..500);
+        assert_eq!(queue_fetch_range(1_000, 0), 0..1_000);
+        assert_eq!(queue_fetch_range(100_000, 0), 0..200);
+        assert_eq!(queue_fetch_range(100_000, 50_000), 49_900..50_100);
+        assert_eq!(queue_fetch_range(100_000, 99_999), 99_800..100_000);
     }
 }
