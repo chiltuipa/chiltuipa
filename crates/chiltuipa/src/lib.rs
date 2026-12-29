@@ -17,6 +17,7 @@ pub mod intro;
 pub mod keys;
 pub mod log;
 pub mod media;
+pub mod missing_artist;
 pub mod overlay;
 pub mod platform;
 pub mod radio;
