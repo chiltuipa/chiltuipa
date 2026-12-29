@@ -30,6 +30,7 @@ pub mod shield;
 pub mod source_icon;
 pub mod source_sign;
 pub mod shelf_layout;
+pub mod startup_wait;
 pub mod term;
 pub mod torn;
 pub mod typed;
