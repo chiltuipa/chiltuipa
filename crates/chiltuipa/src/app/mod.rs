@@ -212,6 +212,13 @@ pub struct App {
     pub reader: crate::reader::Reader,
     /// The question to a track's server that a play or add waits for.
     pub reach: crate::reach::Reach,
+    /// Tracks repeated server failures so playback waits instead of burning the queue (#294).
+    pub(super) server_watch: crate::server_watch::ServerWatch,
+    /// The last remote track path seen playing or stopped (used to name the server on skip, #206).
+    last_remote_path: String,
+    /// Cached server sync progress line and when it was last refreshed (#296).
+    servers_sync_at: Option<Instant>,
+    servers_sync_line: String,
     pub filter_text: String,
     pub quit: bool,
     /// `:qa`: the player ends too, when there is one.
@@ -444,6 +451,10 @@ impl App {
             notice: String::new(),
             reader: Default::default(),
             reach: Default::default(),
+            server_watch: Default::default(),
+            last_remote_path: String::new(),
+            servers_sync_at: None,
+            servers_sync_line: String::new(),
             filter_text: String::new(),
             quit: false,
             quit_player: false,

@@ -126,6 +126,16 @@ pub fn down_notice(name: &str) -> String {
 }
 
 impl App {
+    /// Shows a reachability notice without letting a stale player error hide it (#207).
+    fn show_notice(&mut self, text: String) {
+        let raw = if matches!(self.playback, crate::app::Playback::Remote(_)) { self.now.error.clone() } else { self.api.now_playing().error.clone() };
+        if !raw.is_empty() {
+            self.chilpa_said = raw;
+            self.now.error.clear();
+        }
+        self.notice = text;
+    }
+
     /// True when the action is held: the server is being asked first, or an
     /// earlier question is still out and this key is ignored. The held action
     /// runs from [`App::reach_tick`] on a yes.
@@ -141,7 +151,7 @@ impl App {
         // Two servers of one kind cannot be told apart from the path alone: Chilpa decides then.
         let [server] = servers.as_slice() else { return false };
         let Some(answer) = ask(&server.address) else { return false };
-        self.notice = format!("Checking {}…", server.name);
+        self.show_notice(format!("Checking {}…", server.name));
         self.reach.pending = Some(Pending {
             name: server.name.clone(),
             again,
@@ -165,7 +175,7 @@ impl App {
         let Some(up) = self.reach.pending.as_ref().and_then(|p| p.poll(Instant::now())) else { return false };
         let Some(pending) = self.reach.pending.take() else { return false };
         if !up {
-            self.notice = down_notice(&pending.name);
+            self.show_notice(down_notice(&pending.name));
             return true;
         }
         self.notice.clear();

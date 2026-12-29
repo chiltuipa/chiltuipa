@@ -65,6 +65,7 @@ impl App {
         let album_playing = if own_playback_is_remote(self) { self.playing_album() } else { now.album_id };
         let held = self.queue_held_tick();
         let own = remote.is_none();
+        let raw_error = remote.as_ref().map(|r| r.error.clone()).unwrap_or_else(|| now.error.clone());
         let mut shown = remote.unwrap_or_else(|| Playing {
             source: now.quality.long(),
             path: now.path,
@@ -74,6 +75,7 @@ impl App {
             artwork: now.artwork_path,
             playing: now.playing,
             paused: now.paused,
+            loading: now.loading,
             live: now.live,
             // Whole seconds: nothing finer is drawn.
             seconds: now.seconds.floor(),
@@ -82,8 +84,20 @@ impl App {
             bit_perfect: now.bit_perfect,
             index: now.index,
             count: now.queue_len,
-            error: if !self.chilpa_said.is_empty() && now.error == self.chilpa_said { String::new() } else { now.error },
+            error: raw_error.clone(),
         });
+        if shown.path.starts_with("remote:") {
+            self.last_remote_path = shown.path.clone();
+        }
+        if !self.chilpa_said.is_empty() && raw_error == self.chilpa_said {
+            shown.error.clear();
+        } else if self.chilpa_said != raw_error {
+            self.chilpa_said.clear();
+        }
+        if crate::server_watch::parse_skipped_unavailable(&shown.error).is_some() {
+            let servers = self.servers_rows();
+            shown.error = crate::server_watch::name_skipped_server(&shown.error, &self.last_remote_path, &servers);
+        }
         if own {
             let gone = if self.api.cast_destination().is_some() {
                 self.api.watch_outputs(false);
@@ -100,6 +114,7 @@ impl App {
             shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
         }
         let moved = (shown.index, shown.count, shown.path != self.now.path) != (self.now.index, self.now.count, false);
+        let was_playing = self.now.playing && !self.now.paused;
         self.now = shown;
         self.lyric_at = if own { now.lyrics_line } else { -1 };
         if self.chilpa_said != self.api.now_playing().error {
@@ -152,7 +167,7 @@ impl App {
             self.scan = if running {
                 format!("Scanning {}/{}", status.done, status.total.max(status.found))
             } else if error.is_empty() {
-                String::new()
+                self.servers_sync_line.clone()
             } else {
                 super::folders::reading_stopped(&error)
             };
@@ -166,6 +181,8 @@ impl App {
                 };
             }
         }
+        changed |= self.server_sync_tick();
+        changed |= self.server_watch_tick(&raw_error, was_playing);
         let library_changed = self.api.library_changed() || self.remote_library_changed();
         if library_changed {
             self.marks = None;
@@ -254,6 +271,77 @@ fn own_playback_is_remote(app: &App) -> bool {
 }
 
 impl App {
+    /// Refreshes the plain server-sync progress line in `self.scan` when no local scan runs (#296).
+    fn server_sync_tick(&mut self) -> bool {
+        let local_running = self.api.scan_status().running;
+        if local_running {
+            return false;
+        }
+        let interval = if self.servers_sync_line.is_empty() {
+            std::time::Duration::from_secs(2)
+        } else {
+            std::time::Duration::from_secs(1)
+        };
+        if self.servers_sync_at.is_some_and(|t| t.elapsed() < interval) {
+            return false;
+        }
+        self.servers_sync_at = Some(std::time::Instant::now());
+        let servers = self.servers_rows();
+        let line = crate::server_watch::sync_progress_line(&servers, self.is_remote());
+        let changed = line != self.servers_sync_line;
+        if changed {
+            self.servers_sync_line = line.clone();
+            if self.scan.is_empty() || self.scan.starts_with("Reading the library of ") {
+                self.scan = line;
+            }
+        }
+        changed
+    }
+
+    /// Watches for repeated failures from a music server and resumes when it answers again (#294).
+    fn server_watch_tick(&mut self, raw_error: &str, was_playing: bool) -> bool {
+        if self.now.playing && !self.now.paused && self.server_watch.is_waiting() {
+            self.server_watch.clear();
+            return false;
+        }
+        if !self.server_watch.is_waiting() && crate::server_watch::parse_skipped_unavailable(raw_error).is_none() {
+            return false;
+        }
+        let servers = self.servers_rows();
+        let queue_paths = if self.is_remote() { Vec::new() } else { self.api.queue_paths().to_vec() };
+        let resume_index = self.now.index;
+        let action = self.server_watch.observe(
+            std::time::Instant::now(),
+            raw_error,
+            &self.last_remote_path,
+            &queue_paths,
+            resume_index,
+            was_playing,
+            &servers,
+        );
+        match action {
+            crate::server_watch::Action::None => false,
+            crate::server_watch::Action::Wait { notice } => {
+                if !raw_error.is_empty() {
+                    self.chilpa_said = raw_error.to_string();
+                    self.now.error.clear();
+                }
+                self.notice = notice;
+                true
+            }
+            crate::server_watch::Action::Resume { path, index, was_playing: should_play, notice } => {
+                self.notice = notice;
+                if should_play && !self.is_remote() {
+                    let target = queue_paths.iter().position(|p| p == &path).unwrap_or(index);
+                    if target < queue_paths.len() {
+                        self.play_from(&queue_paths, target);
+                    }
+                }
+                true
+            }
+        }
+    }
+
     /// The sentence for an output that went away while this window's own music played; it goes to the log once.
     /// A window that is a client of the player gets it from the player.
     fn output_gone(&mut self, playing: bool, paused: bool, seconds: f64) -> String {

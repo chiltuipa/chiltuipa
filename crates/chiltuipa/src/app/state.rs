@@ -156,6 +156,8 @@ pub struct Playing {
     pub artwork: String,
     pub playing: bool,
     pub paused: bool,
+    /// A track the listener asked for has not sounded yet.
+    pub loading: bool,
     pub live: bool,
     pub seconds: f64,
     pub total: f64,
