@@ -55,6 +55,8 @@ pub struct Fake {
     pub clock: Option<(Instant, u64)>,
     /// A command of the player blocks this long (a stuck engine); the lock is not held meanwhile.
     pub block_player: Option<Duration>,
+    pub server_setup: chilpa_chiltuipa_remote::state::ServerSetup,
+    pub setup_cancels: u32,
     /// True while the engine is busy (such as connecting a station) even when `mode` is `Stopped`.
     pub busy: bool,
 }
@@ -95,6 +97,8 @@ impl FakeEngine {
             run_clock: false,
             clock: None,
             block_player: None,
+            server_setup: Default::default(),
+            setup_cancels: 0,
             busy: false,
         })))
     }
@@ -154,6 +158,8 @@ impl Engine for FakeEngine {
             now_playing: f.cur.map(|i| ObservedText { title: format!("track {}", f.queue[i].0), artist: "a".into(), album: "b".into(), duration_ms: f.dur }),
             texts: Default::default(),
             sound: Default::default(),
+            server_setup: f.server_setup.clone(),
+            servers: Default::default(),
         }
     }
 
@@ -201,7 +207,30 @@ impl Engine for FakeEngine {
             PlayerCmd::SetOutput(id) => f.outputs.push(id),
             PlayerCmd::CastWatch(open) => f.cast_watches.push(open),
             PlayerCmd::CastConnect { protocol, id } => f.cast_connects.push((protocol, id)),
-            PlayerCmd::Station { .. } => return Err(EngineError::Unsupported),
+            PlayerCmd::Station { .. }
+            | PlayerCmd::SyncServer(_)
+            | PlayerCmd::SetServerEnabled(..)
+            | PlayerCmd::RemoveServer(_)
+            | PlayerCmd::Rate { .. }
+            | PlayerCmd::SetFavorite { .. }
+            | PlayerCmd::AddToPlaylist { .. } => return Err(EngineError::Unsupported),
+            PlayerCmd::ServerSetup(action) => {
+                use chilpa_chiltuipa_remote::ServerSetupCmd;
+                match action {
+                    ServerSetupCmd::Begin { .. } => {
+                        f.server_setup.step = "address".into();
+                    }
+                    ServerSetupCmd::Finish { .. } => {
+                        f.server_setup.step = "done".into();
+                    }
+                    ServerSetupCmd::Cancel => {
+                        f.setup_cancels += 1;
+                        f.server_setup = chilpa_chiltuipa_remote::state::ServerSetup { step: "idle".into(), ..Default::default() };
+                    }
+                    ServerSetupCmd::Unknown => return Err(EngineError::Unsupported),
+                    _ => {}
+                }
+            }
         }
         Ok(())
     }

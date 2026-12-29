@@ -199,6 +199,7 @@ struct PlaybackBaseline {
     seq: u64,
     mode: Mode,
     current: Option<u64>,
+    queue_len: usize,
     failed: usize,
     notice: String,
     trouble: String,
@@ -213,11 +214,66 @@ impl PlaybackBaseline {
             seq: model.as_ref().map_or(0, |m| m.seq),
             mode: model.as_ref().map_or(Mode::Stopped, |m| m.transport.mode),
             current: model.as_ref().and_then(|m| m.current.map(|id| id.0)),
+            queue_len: model.as_ref().map_or(0, |m| m.queue.len()),
             failed: app.remote_failed(),
             notice: app.notice.clone(),
             trouble: model.as_ref().map_or_else(String::new, |m| m.sound.trouble.clone()),
             station_said: model.as_ref().map_or_else(String::new, |m| m.sound.station_said.to_string()),
         }
+    }
+}
+
+#[cfg(unix)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StartVerdict {
+    Started,
+    Wait,
+    Fail,
+}
+
+#[cfg(unix)]
+struct StartState<'a> {
+    model: Option<&'a Model>,
+    failed: usize,
+    waiting: usize,
+    play_running: bool,
+    swarm_fresh: bool,
+    mix_busy: bool,
+    opening_busy: bool,
+    require_theme: bool,
+}
+
+#[cfg(unix)]
+fn playback_started(model: &Model, baseline: &PlaybackBaseline) -> bool {
+    let progressed = model.current.map(|id| id.0) != baseline.current || (baseline.mode != Mode::Playing && model.seq != baseline.seq);
+    model.transport.mode == Mode::Playing && progressed
+}
+
+#[cfg(unix)]
+fn start_verdict(state: StartState<'_>, baseline: &PlaybackBaseline) -> StartVerdict {
+    if state.failed > baseline.failed {
+        return StartVerdict::Fail;
+    }
+    if state.require_theme && !state.play_running {
+        return StartVerdict::Fail;
+    }
+    let Some(model) = state.model else {
+        return if state.waiting > 0 { StartVerdict::Wait } else { StartVerdict::Fail };
+    };
+    let must_wait = state.waiting > 0 || state.opening_busy || (state.require_theme && state.swarm_fresh);
+    if playback_started(model, baseline) {
+        return if must_wait { StartVerdict::Wait } else { StartVerdict::Started };
+    }
+    if !model.sound.trouble.is_empty() && model.sound.trouble != baseline.trouble {
+        return StartVerdict::Fail;
+    }
+    let current_changed = model.current.map(|id| id.0) != baseline.current;
+    let queue_changed = model.queue.len() != baseline.queue_len;
+    let theme_loading = state.require_theme && (state.mix_busy || state.play_running);
+    if must_wait || current_changed || queue_changed || theme_loading {
+        StartVerdict::Wait
+    } else {
+        StartVerdict::Fail
     }
 }
 
@@ -239,28 +295,38 @@ fn start_error(app: &crate::app::App, baseline: &PlaybackBaseline, use_station_s
 
 #[cfg(unix)]
 fn confirm_started(app: &mut crate::app::App, baseline: &PlaybackBaseline, require_theme: bool) -> Result<(), String> {
-    pump_while(app, Duration::from_secs(2), |a| a.remote_waiting() > 0);
-    let _ = app.tick();
-    if app.remote_failed() > baseline.failed {
-        return Err(start_error(app, baseline, false));
-    }
-    if require_theme && (!app.play_running() || app.swarm_fresh() || app.mix_busy()) {
-        if app.swarm_fresh() || app.mix_busy() {
-            return Err(chilpa_i18n::t("Nothing was started"));
+    let until = Instant::now() + SETTLE;
+    loop {
+        app.tick();
+        let model = app.remote_model();
+        let verdict = start_verdict(
+            StartState {
+                model: model.as_deref(),
+                failed: app.remote_failed(),
+                waiting: app.remote_waiting(),
+                play_running: app.play_running(),
+                swarm_fresh: app.swarm_fresh(),
+                mix_busy: app.mix_busy(),
+                opening_busy: app.opening_busy(),
+                require_theme,
+            },
+            baseline,
+        );
+        match verdict {
+            StartVerdict::Started => return Ok(()),
+            StartVerdict::Fail => return Err(start_error(app, baseline, false)),
+            StartVerdict::Wait => {
+                if Instant::now() >= until {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
         }
-        return Err(start_error(app, baseline, false));
     }
-    if app.opening_busy() {
+    if app.opening_busy() || (require_theme && (app.swarm_fresh() || app.mix_busy())) {
         return Err(chilpa_i18n::t("Nothing was started"));
     }
-    let Some(model) = app.remote_model() else {
-        return Err(start_error(app, baseline, false));
-    };
-    let progressed = model.current.map(|id| id.0) != baseline.current || (baseline.mode != Mode::Playing && model.seq != baseline.seq);
-    if model.transport.mode != Mode::Playing || !progressed {
-        return Err(start_error(app, baseline, false));
-    }
-    Ok(())
+    Err(start_error(app, baseline, false))
 }
 
 #[cfg(unix)]
@@ -1062,4 +1128,143 @@ pub fn without_headless(args: &[OsString]) -> Vec<OsString> {
         kept.push(arg.clone());
     }
     kept
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use chilpa_chiltuipa_remote::state::ItemId;
+
+    fn baseline() -> PlaybackBaseline {
+        PlaybackBaseline {
+            seq: 1,
+            mode: Mode::Stopped,
+            current: None,
+            queue_len: 0,
+            failed: 0,
+            notice: String::new(),
+            trouble: String::new(),
+            station_said: String::new(),
+        }
+    }
+
+    fn model(seq: u64, mode: Mode, current: Option<u64>) -> Model {
+        Model {
+            run: 1,
+            seq,
+            now_playing: None,
+            transport: chilpa_chiltuipa_remote::state::Transport { mode, position_ms: 0, rate_milli: 1000 },
+            volume: 100,
+            shuffle: false,
+            repeat: Repeat::Off,
+            library_rev: 0,
+            queue: Default::default(),
+            current: current.map(ItemId),
+            sound: Default::default(),
+            server_setup: Default::default(),
+            servers: Default::default(),
+        }
+    }
+
+    #[test]
+    fn start_verdict_waits_for_playing_and_ignores_background_mix_reread_once_playing() {
+        let base = baseline();
+
+        // Command replied (waiting == 0) and updated current, but audio thread is not Playing yet.
+        let queued = model(2, Mode::Stopped, Some(10));
+        let state = StartState {
+            model: Some(&queued),
+            failed: 0,
+            waiting: 0,
+            play_running: true,
+            swarm_fresh: false,
+            mix_busy: false,
+            opening_busy: false,
+            require_theme: true,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Wait);
+
+        // Once Playing, a library_changed-triggered background mix re-read does not falsely fail startup.
+        let playing = model(3, Mode::Playing, Some(10));
+        let state = StartState {
+            model: Some(&playing),
+            failed: 0,
+            waiting: 0,
+            play_running: true,
+            swarm_fresh: false,
+            mix_busy: true,
+            opening_busy: false,
+            require_theme: true,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Started);
+
+        // While the first Song Swarm list has not been queued yet, keep waiting even if Playing.
+        let state = StartState {
+            model: Some(&playing),
+            failed: 0,
+            waiting: 0,
+            play_running: true,
+            swarm_fresh: true,
+            mix_busy: false,
+            opening_busy: false,
+            require_theme: true,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Wait);
+
+        // Nothing sent and nothing changed: fail immediately without waiting.
+        let idle = model(1, Mode::Stopped, None);
+        let state = StartState {
+            model: Some(&idle),
+            failed: 0,
+            waiting: 0,
+            play_running: false,
+            swarm_fresh: false,
+            mix_busy: false,
+            opening_busy: false,
+            require_theme: false,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Fail);
+
+        // Refused command or sound trouble fails immediately.
+        let state = StartState {
+            model: Some(&playing),
+            failed: 1,
+            waiting: 0,
+            play_running: true,
+            swarm_fresh: false,
+            mix_busy: false,
+            opening_busy: false,
+            require_theme: true,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Fail);
+
+        let mut troubled = queued.clone();
+        troubled.sound.trouble = "device gone".into();
+        let state = StartState {
+            model: Some(&troubled),
+            failed: 0,
+            waiting: 0,
+            play_running: true,
+            swarm_fresh: false,
+            mix_busy: false,
+            opening_busy: false,
+            require_theme: true,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Fail);
+
+        // Skipping an unavailable track puts text in sound.trouble while playback still starts.
+        let mut skipped = playing.clone();
+        skipped.sound.trouble = "Skipped 1 unavailable track".into();
+        let state = StartState {
+            model: Some(&skipped),
+            failed: 0,
+            waiting: 0,
+            play_running: false,
+            swarm_fresh: false,
+            mix_busy: false,
+            opening_busy: false,
+            require_theme: false,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Started);
+    }
 }

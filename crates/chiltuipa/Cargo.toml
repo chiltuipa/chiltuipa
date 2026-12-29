@@ -102,3 +102,8 @@ windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_Pi
 [[test]]
 name = "front"
 harness = false
+
+# Counting allocator in a dedicated process so heap figures are not mixed with other tests.
+[[test]]
+name = "memory_guard"
+harness = false

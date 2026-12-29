@@ -87,7 +87,7 @@ impl App {
                 let cursor = self.page().cursor;
                 if let Some(Item::Track { row, .. } | Item::Pick { row, .. }) = self.item(cursor) {
                     let on = !self.favorite(row.id);
-                    let kept = self.api.set_favorite("track", &row.id.to_string(), on);
+                    let kept = self.favorite_track(row.id, on);
                     self.marks = None;
                     if kept {
                         self.say_favorite(&row.title, on);

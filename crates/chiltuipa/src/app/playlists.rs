@@ -374,9 +374,61 @@ impl App {
         }
     }
 
+    /// For tests: runs the add-to-playlist path for `ids` on `playlist`.
+    #[doc(hidden)]
+    pub fn add_ids_to_playlist(&mut self, playlist: i64, ids: &[i64]) {
+        self.add_to(playlist, ids);
+    }
+
     fn add_to(&mut self, id: i64, ids: &[i64]) {
+        if ids.is_empty() {
+            return;
+        }
         let name = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
         let owner = self.owner_of_playlist(id);
+        if self.is_remote() && owner.is_some() {
+            if let Some((origin_name, origin)) = owner {
+                let mut held: std::collections::HashSet<i64> = self
+                    .api
+                    .playlist_rows(id)
+                    .into_iter()
+                    .filter(|row| row.id > 0)
+                    .map(|row| row.id)
+                    .collect();
+                let new_ids: Vec<i64> = ids.iter().copied().filter(|track_id| held.insert(*track_id)).collect();
+                if new_ids.is_empty() {
+                    self.notice = self.api.tf("{} track is already in {}", "{} tracks are already in {}", ids.len() as i64, &strs(&counted(ids.len(), &[&name])));
+                    self.refresh_playlists(None);
+                    return;
+                }
+                if new_ids.len() > chilpa_chiltuipa_remote::state::MAX_ENQUEUE {
+                    self.notice = self.api.tf("{} cannot take these tracks", "{} cannot take these tracks", 1, &[&name]);
+                    return;
+                }
+                let added = new_ids.len();
+                let cmd = chilpa_chiltuipa_remote::Cmd::AddToPlaylist { playlist: id, tracks: new_ids };
+                let super::Playback::Remote(r) = &mut self.playback else { return };
+                match r.player.send(cmd) {
+                    Ok(()) => {
+                        // Until the player answers, the window is busy: it ticks fast and shows the answer (or the refusal of an older player) at once.
+                        r.marks_pending = true;
+                        self.notice = self.api.tf(
+                            "Sent {} track to {} on {}; it shows once the server has taken it",
+                            "Sent {} tracks to {} on {}; they show once the server has taken them",
+                            added as i64,
+                            &strs(&counted(added, &[&origin_name, &origin])),
+                        );
+                    }
+                    Err(why) => {
+                        self.notice = why.text();
+                        if why == crate::player::client::Refused::Lost {
+                            self.restart_player();
+                        }
+                    }
+                }
+            }
+            return;
+        }
         let result = self.api.add_track_ids_to_playlist(id, ids);
         self.notice = if result.rejected {
             self.api.tf("{} cannot take these tracks", "{} cannot take these tracks", 1, &[&name])

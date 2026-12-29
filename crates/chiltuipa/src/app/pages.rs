@@ -278,6 +278,11 @@ impl App {
     }
 
     pub fn favorite(&mut self, id: i64) -> bool {
+        if let super::Playback::Remote(r) = &self.playback {
+            if let Some(&pending) = r.pending_favorites.get(&id) {
+                return pending;
+            }
+        }
         self.marks_now();
         self.marks.as_ref().is_some_and(|marks| marks.favorite("track", &id.to_string()))
     }

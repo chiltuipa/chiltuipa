@@ -1147,6 +1147,8 @@ fn attached_window_output_command_waits_for_discovery_and_older_player_ends_in_s
                                 shuffle: false,
                                 repeat: chilpa_chiltuipa_remote::RepeatMode::Off,
                                 sound: Default::default(),
+                                server_setup: Default::default(),
+                                servers: Default::default(),
                             },
                         );
                         let _ = chilpa_chiltuipa_remote::write_frame(&mut stream, &chilpa_chiltuipa_remote::Message::SnapshotEnd);

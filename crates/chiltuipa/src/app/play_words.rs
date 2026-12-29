@@ -151,6 +151,8 @@ pub struct PlayWords {
     looked: bool,
     /// Lists the endless Song Swarm drew, counted (a test watches that a swarm with nothing to play does not draw for ever).
     draws: u32,
+    /// When the listener last cancelled a `:play` question, so a looping refill does not overwrite the reply right away.
+    cancelled_at: Option<std::time::Instant>,
 }
 
 fn time(api: &Chilpa, ms: u64) -> String {
@@ -529,9 +531,21 @@ pub fn must_wait(servers: &[chilpa_api::ServerRow]) -> bool {
 /// (its playlists count as well as Chilpa's own): `say` is told once, in a line, that it waits. Nothing is waited for when
 /// no server reads.
 pub fn wait_for_servers(api: &mut Chilpa, say: impl Fn(&str)) {
+    wait_for_servers_on(api, None, say);
+}
+
+/// Like [`wait_for_servers`], overlaying runtime sync states from a running player when attached.
+pub fn wait_for_servers_on(api: &mut Chilpa, remote: Option<&crate::player::RemotePlayer>, say: impl Fn(&str)) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
     let mut said = false;
-    while must_wait(&api.servers()) && std::time::Instant::now() < until {
+    loop {
+        let mut servers = api.servers();
+        if let Some(player) = remote {
+            super::servers::overlay_server_states(&mut servers, &player.model().servers);
+        }
+        if !must_wait(&servers) || std::time::Instant::now() >= until {
+            break;
+        }
         if !said {
             said = true;
             say(&api.t("Waiting for the music server's playlists…"));
@@ -637,6 +651,7 @@ impl App {
     /// Starts what the words came to. A player that plays takes the new list over.
     pub fn play_begin(&mut self, outcome: Outcome) {
         self.play.asking = None;
+        self.play.cancelled_at = None;
         match outcome {
             Outcome::Nothing(why) => self.notice = why,
             Outcome::Ask(options) => {
@@ -709,6 +724,7 @@ impl App {
         };
         let Some(choice) = chosen else {
             self.notice = self.api.t("Nothing was started");
+            self.play.cancelled_at = Some(std::time::Instant::now());
             return;
         };
         let outcome = Outcome::Seed { seed: choice.seed, name: choice.name, by: choice.by };
@@ -842,7 +858,9 @@ impl App {
             }
             let keep_theme_line = self.notice == theme.line
                 && theme.started_at.is_none_or(|t| t.elapsed() < std::time::Duration::from_secs(5));
-            if self.play.asking.is_none() && !keep_theme_line {
+            let keep_cancel = self.play.cancelled_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(5))
+                && self.notice == self.api.t("Nothing was started");
+            if self.play.asking.is_none() && !keep_theme_line && !keep_cancel {
                 self.notice = self.api.t("No new songs fit: the songs come round again");
             }
         }
@@ -930,5 +948,13 @@ mod wait_tests {
         // Never read: the flag may not be set at the first look, the server is waited for anyway.
         assert!(must_wait(&[server(true, false, 0)]));
         assert!(!must_wait(&[server(false, true, 0)]));
+
+        // Attached window: facade syncing is false, player ServerState reports syncing true.
+        let mut rows = [server(true, false, 900)];
+        crate::app::servers::overlay_server_states(
+            &mut rows,
+            &[chilpa_chiltuipa_remote::state::ServerState { id: 1, syncing: true, reachable: true, state: "syncing".into() }],
+        );
+        assert!(must_wait(&rows));
     }
 }

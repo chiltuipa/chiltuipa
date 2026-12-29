@@ -253,6 +253,10 @@ pub struct FacadeEngine {
     said: String,
     asked: Option<Instant>,
     outputs_seen: (u64, Vec<(String, String)>),
+    /// Per-server runtime sync and auth states as last read from `api.servers()`.
+    servers: Vec<chilpa_chiltuipa_remote::state::ServerState>,
+    servers_at: Option<Instant>,
+    servers_dirty: bool,
     /// Whether any attached client currently wants speaker discovery open.
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
@@ -298,9 +302,35 @@ impl FacadeEngine {
             said: String::new(),
             asked: None,
             outputs_seen: (u64::MAX, Vec::new()),
+            servers: Vec::new(),
+            servers_at: None,
+            servers_dirty: true,
             cast_open: false,
             cast_pending: false,
         }
+    }
+
+    fn read_servers(&mut self) -> Vec<chilpa_chiltuipa_remote::state::ServerState> {
+        let active = self.servers.iter().any(|s| s.syncing);
+        let interval = if active { Duration::from_secs(1) } else { Duration::from_secs(5) };
+        if !self.servers_dirty && self.servers_at.is_some_and(|t| t.elapsed() < interval) {
+            return self.servers.clone();
+        }
+        self.servers_dirty = false;
+        self.servers_at = Some(Instant::now());
+        self.servers = self
+            .api
+            .servers()
+            .into_iter()
+            .take(chilpa_chiltuipa_remote::state::MAX_SERVER_STATES)
+            .map(|s| chilpa_chiltuipa_remote::state::ServerState {
+                id: s.id,
+                syncing: s.syncing,
+                reachable: s.reachable,
+                state: crate::radio::hide_addresses(&s.state),
+            })
+            .collect();
+        self.servers.clone()
     }
 
     /// Takes over the station of a window that was detached.
@@ -821,6 +851,20 @@ impl Engine for FacadeEngine {
                 }
                 sound
             },
+            server_setup: {
+                let s = self.api.server_setup();
+                chilpa_chiltuipa_remote::state::ServerSetup {
+                    step: s.step.clone(),
+                    error: s.error.clone(),
+                    busy: s.busy,
+                    product: s.product.clone(),
+                    code: s.code.clone(),
+                    link: s.link.clone(),
+                    api_key: s.api_key,
+                    choices: s.choices.clone(),
+                }
+            },
+            servers: self.read_servers(),
         }
     }
 
@@ -939,6 +983,58 @@ impl Engine for FacadeEngine {
                 RepeatMode::One => FacadeRepeat::One,
                 _ => FacadeRepeat::Off,
             }),
+            PlayerCmd::SyncServer(id) => {
+                self.api.sync_server(id);
+                self.servers_dirty = true;
+            }
+            PlayerCmd::SetServerEnabled(id, on) => {
+                if !self.api.set_server_enabled(id, on) {
+                    return Err(EngineError::Failed);
+                }
+                self.servers_dirty = true;
+                self.library_rev += 1;
+            }
+            PlayerCmd::RemoveServer(id) => {
+                if !self.api.remove_server(id) {
+                    return Err(EngineError::Failed);
+                }
+                self.servers_dirty = true;
+                self.library_rev += 1;
+            }
+            PlayerCmd::Rate { kind, id, stars } => {
+                if !self.api.rate_as(&kind, id, stars) {
+                    return Err(EngineError::Failed);
+                }
+            }
+            PlayerCmd::SetFavorite { kind, key, on } => {
+                if !self.api.set_favorite(&kind, &key, on) {
+                    return Err(EngineError::Failed);
+                }
+            }
+            PlayerCmd::AddToPlaylist { playlist, tracks } => {
+                let res = self.api.add_track_ids_to_playlist(playlist, &tracks);
+                if res.rejected {
+                    return Err(EngineError::Failed);
+                }
+            }
+            PlayerCmd::ServerSetup(action) => {
+                use chilpa_chiltuipa_remote::ServerSetupCmd;
+                match action {
+                    ServerSetupCmd::Begin { provider } => self.api.setup_server(&provider),
+                    ServerSetupCmd::Address { address } => self.api.setup_address(&address),
+                    ServerSetupCmd::SignIn { user, secret, as_key } => self.api.setup_sign_in(&user, secret.as_str(), as_key),
+                    ServerSetupCmd::SendPassword { user, secret, only_here } => self.api.setup_send_password(&user, secret.as_str(), only_here),
+                    ServerSetupCmd::Pick { identity } => self.api.setup_pick_server(&identity),
+                    ServerSetupCmd::Finish { libraries } => {
+                        if !self.api.setup_finish(&libraries) && self.api.server_setup().error.is_empty() {
+                            return Err(EngineError::Failed);
+                        }
+                    }
+                    ServerSetupCmd::Cancel => self.api.setup_cancel(),
+                    ServerSetupCmd::Unknown => return Err(EngineError::Unsupported),
+                }
+                self.servers_dirty = true;
+            }
         }
         Ok(())
     }
@@ -962,19 +1058,30 @@ impl Engine for FacadeEngine {
             return Err(EngineError::NotFound);
         }
         let found: Vec<chilpa_api::FoundRow> = rows.into_iter().map(found_of).collect();
-        // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
-        // first, so that they stand in the order they were given.
-        let order: Vec<(usize, &str)> = match act {
-            "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
-            "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
-            "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
-            _ => (0..found.len()).map(|i| (i, "queue")).collect(),
-        };
+        // Songs go to the facade together so a play launches with the whole list in its queue
+        // rather than launching the first track alone and appending the rest behind it.
         if act == "play" {
             self.let_station_go();
         }
-        for (i, what) in order {
-            self.api.act_on_found(&found, i, what);
+        if !found.is_empty() && found.iter().all(|r| r.kind() == 4) {
+            let what = match act {
+                "play" => "play",
+                "next" => "next",
+                _ => "queue",
+            };
+            self.api.act_on_found_songs(&found, what, "");
+        } else {
+            // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
+            // first, so that they stand in the order they were given.
+            let order: Vec<(usize, &str)> = match act {
+                "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
+                "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
+                "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
+                _ => (0..found.len()).map(|i| (i, "queue")).collect(),
+            };
+            for (i, what) in order {
+                self.api.act_on_found(&found, i, what);
+            }
         }
         self.dirty = true;
         Ok(())
@@ -1023,6 +1130,7 @@ impl Engine for FacadeEngine {
         if self.api.library_changed() {
             self.library_rev += 1;
             self.dirty = true;
+            self.servers_dirty = true;
         }
         self.look_for_the_station();
         let now = self.api.now_playing();
@@ -1036,6 +1144,12 @@ impl Engine for FacadeEngine {
             self.station_said.clear();
             self.station_said_at = None;
         }
+    }
+
+    fn similar_artists(&mut self, artist: &str) -> Result<(Vec<String>, bool), EngineError> {
+        let _keep = crate::services::Keeping::new();
+        let text = self.api.artist_network(artist);
+        Ok(crate::app::similar_names_in(&text))
     }
 
     fn busy(&mut self) -> bool {

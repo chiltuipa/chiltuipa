@@ -15,6 +15,8 @@ This page says what each check proves, in plain words, and what it does not. The
 | [ci](https://github.com/chiltuipa/chiltuipa/actions/workflows/ci.yml) | The program builds without warnings; the whole test suite passes (keys, pages, a real terminal, playing to a file); it builds with the oldest Rust it claims (1.96); no dependency has a known advisory or a refused licence; the workflows pass `actionlint` and `zizmor`; the Chilpa version is named the same everywhere; the program builds and its unit tests pass the way the packages build it, in Chilpa's tree at the pin inside the AlmaLinux 9 image of the packages, which lacks the Opus development files, so a lost `bundled-opus` default fails here and not in a release (`package build (chiltuipa)`, not required) | pull request, push to `main` and `pre-launch`, daily | required (6 checks) | yes: the COPR build refuses a tag whose commit has no green `ci` |
 | [sound](https://github.com/chiltuipa/chiltuipa/actions/workflows/sound.yml) | Sound that must not change comes out bit for bit; music files and the library survive a scan, a play session and a kill | pull request (x86-64), push (also ARM64) | required (2 checks, x86-64) | no |
 | [audioproof](https://github.com/dsd-toolbox/audioproof) in [audioproof.yml](https://github.com/chiltuipa/chiltuipa/actions/workflows/audioproof.yml) | Where the sound is calculated (DSD to PCM, volume below 100 %), the figures are not worse than the stored limits | pull request that touches the sound path, push, nightly, release tags | no | its figures go into the release notes |
+| `memory` (`.github/workflows/memory.yml`, `actions/workflows/memory.yml`) | Counting allocator peak heap and heap left at the end across seven scenes (1,000 and 100,000 tracks, album scroll, search, 100,000-track queue, 100 covers, an hour of playback ticks) against `crates/chiltuipa/tests/memory_limits.toml` | pull request, push to `main` and `pre-launch`, by hand | no | no |
+| `small-machine` (`.github/workflows/small-machine.yml`, `actions/workflows/small-machine.yml`) | Real release binary in capped containers (`scripts/small-machine.sh`: 0.25 CPU / 512 MiB and 1 CPU / 1 GiB, no swap) on a 100,000-track library and pretend server | nightly, by hand | no | no |
 | [deep](https://github.com/chiltuipa/chiltuipa/actions/workflows/deep.yml) | Odd input (any text, key, terminal answer, config, cover, command line) never panics | pull request | no | no |
 | [nightly](https://github.com/chiltuipa/chiltuipa/actions/workflows/nightly.yml) | The same tests with 5000 cases each. No scheduled run has happened yet | daily | no | no |
 | [platforms](https://github.com/chiltuipa/chiltuipa/actions/workflows/platforms.yml) | macOS and Windows: build, tests, start in a real terminal; optional Intel Mac, Linux ARM64, Homebrew and archive jobs | pull request and push to `main`/`pre-launch` (source, packaging or workflow paths), keywords (`[mac]`, `[win]`, `[intel]`, `[arm]`, `[arm-packages]`, `[brew]`, `[linux]`, `[package]`), by hand | no | no |
@@ -69,8 +71,18 @@ Each command was run on a clean checkout of this commit, in the builder image (`
     cargo test --locked                                                      # the suite of ci
     cargo test --locked --test sound_path --test library_safety -- --ignored --test-threads=1   # sound and library safety
     cargo test --locked -p chiltuipa --test deep_pure --test deep_app --test deep_cli   # odd input
+    CHILTUIPA_MEMORY_GUARD=1 cargo test --locked --release -p chiltuipa --test memory_guard   # heap and growth guard
+    cargo build --locked --release -p chiltuipa --bin chiltuipa --example small_machine_probe && scripts/small-machine.sh   # 0.25 CPU / 512 MB and 1 CPU / 1 GB container rounds
     tools/tests/screen_reader/run.sh                                               # Orca, about 20 minutes, needs podman
     .github/scripts/tests/testing-md-check-test.sh                           # the check of this page
     .github/scripts/tests/lost-texts-test.sh                                 # the drop-in's check that no text of Chilpa's is lost
+
+To change a memory guard limit after an intentional improvement or trade-off, measure first:
+
+    CHILTUIPA_MEMORY_GUARD=1 cargo test --locked --release -p chiltuipa --test memory_guard -- --measure
+
+This prints the measured `peak_bytes` and `end_bytes` and suggested `measured + 10 %` values. Update `crates/chiltuipa/tests/memory_limits.toml` with the new limits in the same pull request (if a figure drops well below the stored limit, `memory_guard` fails until the limit is lowered to match).
+
+For `scripts/small-machine.sh`, pass `-t SECONDS` to shorten the run duration (default `300`), `-d DIR` to keep the generated 100,000-track fixture across runs, or `--generous` for a 2-CPU / 4 GB manual smoke run.
 
 The full list per risk, with the state of each test, is [docs/test-plan.md](test-plan.md).

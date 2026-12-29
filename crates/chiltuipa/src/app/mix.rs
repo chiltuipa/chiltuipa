@@ -324,7 +324,7 @@ impl App {
     // --- reading the library ------------------------------------------------
 
     fn library_syncing(&mut self) -> bool {
-        self.api.scan_status().running || self.api.servers().iter().any(|s| s.syncing)
+        self.api.scan_status().running || self.servers_rows().iter().any(|s| s.syncing)
     }
 
     /// The library changed underneath: what was read is out of date.

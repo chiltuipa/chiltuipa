@@ -266,8 +266,11 @@ fn main() {
     let begin = match (&options.play, &options.swarm) {
         (Some(words), _) => {
             // The playlists of a music server count: it is started and waited for before the words are read.
-            api.start_servers();
-            chiltuipa::app::play_words::wait_for_servers(&mut api, |line| println!("chiltuipa: {line}"));
+            // A window of a running player leaves servers to the player itself.
+            if remote.is_none() {
+                api.start_servers();
+            }
+            chiltuipa::app::play_words::wait_for_servers_on(&mut api, remote.as_ref(), |line| println!("chiltuipa: {line}"));
             Some(chiltuipa::app::play_words::understand(&mut api, words))
         }
         (None, Some(words)) => Some(chiltuipa::app::play_words::understand_swarm(&mut api, words)),
@@ -281,8 +284,8 @@ fn main() {
     api.start_plugins();
     if remote.is_none() {
         api.start_scrobbling();
+        api.start_servers();
     }
-    api.start_servers();
     if let Some(output) = &options.output {
         api.use_output(output, false);
         // The choice is written, and with it Chilpa puts its network switches back.

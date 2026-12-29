@@ -576,3 +576,122 @@ fn tiny_library_with_copies_explains_shortage_in_one_sentence() {
 
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
+
+#[cfg(unix)]
+#[test]
+fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
+    use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_remote::{read_frame, write_frame, Change, Message, RepeatMode, ServerState, Transport, CURRENT};
+    use chiltuipa::app::Playback;
+    use chiltuipa::player::client::RemotePlayer;
+    use std::os::unix::fs::PermissionsExt;
+
+    struct Lock;
+    impl HoldsProfileLock for Lock {}
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "win-sync");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: large_server_albums(),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state);
+    let server_id = {
+        let mut seed_app = new_app_with_servers(&room.dir);
+        setup_server(&mut seed_app, &address);
+        wait_sync_done(&mut seed_app);
+        seed_app.api.servers()[0].id
+    };
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+
+    let sock_dir = room.dir.join("sock");
+    std::fs::create_dir_all(&sock_dir).unwrap();
+    std::fs::set_permissions(&sock_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths = SocketPaths::new(Some(&sock_dir), "test").unwrap();
+    let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
+    let connect = std::thread::spawn(move || RemotePlayer::connect(&paths, "test", Duration::from_secs(10)));
+    let mut s = listener.accept().unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Hello { .. })));
+    write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
+    assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
+    let transport = Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 };
+    write_frame(
+        &mut s,
+        &Message::SnapshotBegin {
+            seq: 0,
+            now_playing: None,
+            transport,
+            volume: 500,
+            outputs: vec![],
+            library_rev: 1,
+            queue_len: 0,
+            current: None,
+            shuffle: false,
+            repeat: RepeatMode::Off,
+            sound: Default::default(),
+            server_setup: Default::default(),
+            servers: vec![ServerState { id: server_id, syncing: true, reachable: true, state: "syncing".into() }],
+        },
+    )
+    .unwrap();
+    write_frame(&mut s, &Message::SnapshotEnd).unwrap();
+    let player = connect.join().unwrap().expect("connected");
+
+    // Attached window does not call start_servers(); only the player reports syncing.
+    let mut win_api = chiltuipa::services::new_facade();
+    win_api.use_output("file:capture", false);
+    win_api.clear_queue();
+    let mut app = App::with_playback(win_api, common::terminal(false, false), true, Playback::remote(player));
+    settle(&mut app, 100, 24);
+    assert!(!app.api.servers().iter().any(|srv| srv.syncing), "window facade should not sync on its own");
+
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    assert!(app.mix_busy(), "swarm started reading");
+
+    // While the Song Swarm is still reading, the player reports sync progress library_rev bumps
+    // (volume changes act as ordered markers on the same stream so we know each rev arrived).
+    write_frame(&mut s, &Message::Change { seq: 1, change: Change::LibraryChanged { rev: 2 } }).unwrap();
+    write_frame(&mut s, &Message::Change { seq: 2, change: Change::Volume { volume: 520 } }).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while app.volume.percent != 52 {
+        app.tick();
+        assert!(Instant::now() < until, "player library_rev 2 never arrived");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    // Another library_rev bump while finishing/reading must still let the Song Swarm finish.
+    write_frame(&mut s, &Message::Change { seq: 3, change: Change::LibraryChanged { rev: 3 } }).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while swarm_titles(&mut app).len() != 25 {
+        app.tick();
+        assert!(Instant::now() < until, "waiting Song Swarm never finished:\n{}", settle(&mut app, 100, 24));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let list = swarm_titles(&mut app);
+    assert_eq!(list.len(), 25);
+    assert_eq!(list[0], "Signal Fire");
+    assert!(!app.mix_busy(), "swarm is ready");
+
+    // Once Ready, a further library_rev bump while still syncing keeps the list without restarting.
+    write_frame(&mut s, &Message::Change { seq: 4, change: Change::LibraryChanged { rev: 4 } }).unwrap();
+    write_frame(&mut s, &Message::Change { seq: 5, change: Change::Volume { volume: 540 } }).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while app.volume.percent != 54 {
+        app.tick();
+        assert!(!app.mix_busy(), "Song Swarm must not be restarted while player server sync runs");
+        assert!(Instant::now() < until, "player library_rev 4 never arrived");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!app.mix_busy(), "Song Swarm must not be restarted while player server sync runs");
+    assert_eq!(swarm_titles(&mut app).len(), 25);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}

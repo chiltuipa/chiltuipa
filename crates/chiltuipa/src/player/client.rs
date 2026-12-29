@@ -10,7 +10,7 @@
 
 // Windows has no player process: only what a window needs to say that is compiled there.
 #![cfg_attr(not(unix), allow(dead_code, unused_imports))]
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -201,10 +201,22 @@ struct Inner {
     state: State,
     pending: HashSet<u64>,
     answers: VecDeque<Failure>,
+    page_reqs: HashSet<u64>,
+    pages: HashMap<u64, (bool, Vec<String>)>,
+    page_answers: HashMap<u64, std::result::Result<(bool, Vec<String>), Code>>,
+}
+
+struct WipedFrame(Vec<u8>);
+
+impl Drop for WipedFrame {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        std::hint::black_box(&self.0);
+    }
 }
 
 struct Outbox {
-    frames: VecDeque<(Vec<u8>, Option<u64>)>,
+    frames: VecDeque<(WipedFrame, Option<u64>)>,
     closed: bool,
 }
 
@@ -246,6 +258,9 @@ impl Shared {
             }
             g.state = State::Lost(why);
             g.pending.clear();
+            g.page_reqs.clear();
+            g.pages.clear();
+            g.page_answers.clear();
         }
         {
             let mut lv = lock(&self.leave);
@@ -340,7 +355,16 @@ impl RemotePlayer {
             return Err(Why::Closed);
         }
         let shared = Arc::new(Shared {
-            inner: Mutex::new(Inner { model, anchor: Instant::now(), state: State::Connected, pending: HashSet::new(), answers: VecDeque::new() }),
+            inner: Mutex::new(Inner {
+                model,
+                anchor: Instant::now(),
+                state: State::Connected,
+                pending: HashSet::new(),
+                answers: VecDeque::new(),
+                page_reqs: HashSet::new(),
+                pages: HashMap::new(),
+                page_answers: HashMap::new(),
+            }),
             rev: AtomicU64::new(1),
             rev_lock: Mutex::new(()),
             rev_wake: Condvar::new(),
@@ -451,17 +475,32 @@ impl RemotePlayer {
 
     /// Several commands of one user action: all queued in this order, or none.
     pub fn send_all(&self, cmds: Vec<Cmd>) -> Result<(), Refused> {
-        self.send_tracked(cmds).map(|_| ())
+        self.send_batch(cmds, false).map(|_| ())
     }
 
     /// Sends one or more commands of one user action, returning the first request id on success.
     pub fn send_tracked(&self, cmds: Vec<Cmd>) -> Result<u64, Refused> {
+        self.send_batch(cmds, false)
+    }
+
+    /// Sends one query command whose answer arrives as a `Message::Page` + `Message::Done`.
+    /// Returns the request id used to poll [`Self::take_page`].
+    pub fn send_query(&self, cmd: Cmd) -> Result<u64, Refused> {
+        self.send_batch(vec![cmd], true)
+    }
+
+    /// Takes the completed page answer for `req` (`Ok((loading, rows))` or `Err(code)`).
+    pub fn take_page(&self, req: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
+        lock(&self.shared.inner).page_answers.remove(&req)
+    }
+
+    fn send_batch(&self, cmds: Vec<Cmd>, is_page: bool) -> Result<u64, Refused> {
         let mut frames = Vec::with_capacity(cmds.len());
         let first = self.shared.next_req.fetch_add(cmds.len() as u64, Ordering::Relaxed);
         for (i, cmd) in cmds.into_iter().enumerate() {
             let req = first + i as u64;
             let bytes = encode_frame(&Message::Command { req, cmd }).map_err(|_| Refused::Invalid)?;
-            frames.push((bytes, Some(req)));
+            frames.push((WipedFrame(bytes), Some(req)));
         }
         let mut inner = lock(&self.shared.inner);
         if matches!(inner.state, State::Lost(_)) {
@@ -475,7 +514,12 @@ impl RemotePlayer {
             return Err(Refused::Full);
         }
         for (_, req) in &frames {
-            inner.pending.extend(*req);
+            if let Some(r) = *req {
+                inner.pending.insert(r);
+                if is_page {
+                    inner.page_reqs.insert(r);
+                }
+            }
         }
         out.frames.extend(frames);
         self.shared.wake.notify_all();
@@ -555,7 +599,7 @@ impl RemotePlayer {
         let Ok(bytes) = encode_frame(&Message::Shutdown { save }) else { return };
         let mut out = lock(&self.shared.out);
         if !out.closed {
-            out.frames.push_back((bytes, None));
+            out.frames.push_back((WipedFrame(bytes), None));
             self.shared.wake.notify_all();
         }
     }
@@ -581,7 +625,7 @@ impl RemotePlayer {
             if out.closed {
                 return false;
             }
-            out.frames.push_back((bytes, Some(req)));
+            out.frames.push_back((WipedFrame(bytes), Some(req)));
             self.shared.wake.notify_all();
         }
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -672,7 +716,7 @@ fn ask_snapshot(shared: &Shared) -> bool {
     if o.closed || o.frames.len() >= OUTBOX + 4 {
         return false;
     }
-    o.frames.push_back((bytes, None));
+    o.frames.push_back((WipedFrame(bytes), None));
     shared.wake.notify_all();
     true
 }
@@ -697,6 +741,13 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
             }
             Message::Shutdown { save } => return shared.lose(Why::Shutdown { save }),
             Message::Refused { reason, player_protocol, player_build } => return shared.lose(Why::Refused { reason, protocol: player_protocol, build: player_build }),
+            Message::Page { req, total, rows, .. } => {
+                let mut g = lock(&shared.inner);
+                if g.pending.contains(&req) && g.page_reqs.contains(&req) {
+                    let labels = rows.into_iter().map(|r| r.label).collect();
+                    g.pages.insert(req, (total != 0, labels));
+                }
+            }
             Message::Done { req, result } => {
                 {
                     let mut lv = lock(&shared.leave);
@@ -710,6 +761,22 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
                 }
                 let mut g = lock(&shared.inner);
                 if g.pending.remove(&req) {
+                    if g.page_reqs.remove(&req) {
+                        let page = g.pages.remove(&req);
+                        let ans = match result {
+                            CmdResult::Ok => Ok(page.unwrap_or((false, Vec::new()))),
+                            CmdResult::Err { code, .. } => Err(code),
+                            CmdResult::Stale => Ok((false, Vec::new())),
+                            CmdResult::Unknown => Err(Code::Other),
+                        };
+                        if g.page_answers.len() >= ANSWERS_KEPT {
+                            g.page_answers.clear();
+                        }
+                        g.page_answers.insert(req, ans);
+                        drop(g);
+                        shared.bump();
+                        continue;
+                    }
                     if let CmdResult::Err { code, args } = result {
                         let args = args.iter().map(|a| a.chars().filter(|c| !c.is_control()).collect()).collect();
                         if g.answers.len() >= ANSWERS_KEPT {
@@ -784,7 +851,7 @@ fn ping_loop(shared: Arc<Shared>) {
                 let mut o = lock(&shared.out);
                 // Never more than a few waiting: a player that does not read gets no heap of them.
                 if !o.closed && o.frames.len() < OUTBOX + 4 {
-                    o.frames.push_back((bytes, None));
+                    o.frames.push_back((WipedFrame(bytes), None));
                     shared.wake.notify_all();
                 }
             }
@@ -811,7 +878,9 @@ fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
                 o = shared.wake.wait(o).unwrap_or_else(|e| e.into_inner());
             }
         };
-        if stream.write_all(&frame.0).is_err() {
+        let write = stream.write_all(&frame.0 .0);
+        drop(frame);
+        if write.is_err() {
             if !shared.stop.load(Ordering::Acquire) {
                 shared.lose(Why::Closed);
             }
@@ -859,6 +928,12 @@ impl RemotePlayer {
         match self.0 {}
     }
     pub fn send_all(&self, _: Vec<Cmd>) -> Result<(), Refused> {
+        match self.0 {}
+    }
+    pub fn send_query(&self, _: Cmd) -> Result<u64, Refused> {
+        match self.0 {}
+    }
+    pub fn take_page(&self, _: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
         match self.0 {}
     }
     pub fn send_tracked(&self, _: Vec<Cmd>) -> Result<u64, Refused> {
