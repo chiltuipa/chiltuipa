@@ -275,3 +275,72 @@ fn enter_on_a_queued_song_of_a_server_that_is_away_says_so() {
     assert_eq!(notice(&app), chiltuipa::reach::down_notice("Home"));
     assert_eq!(titles(&mut app).len(), 1, "the queue is as it was");
 }
+
+#[test]
+fn save_queue_as_playlist_opens_picker_and_keeps_order() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    // Move Lark up above Gate so we confirm the saved order matches the edited queue.
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    key(&mut app, KeyCode::Up, KeyModifiers::ALT);
+    assert_eq!(titles(&mut app), ["Dew", "Lark", "Gate"]);
+    key(&mut app, KeyCode::Char('W'), KeyModifiers::SHIFT);
+    assert!(app.picker.is_some(), "W opens the playlist picker");
+    for c in "Saved Queue".chars() {
+        key(&mut app, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(app.picker.is_none(), "Enter closes the picker");
+    assert!(app.queue.is_some(), "the queue page stays open");
+    let playlist = app.api.playlists().into_iter().find(|p| p.name == "Saved Queue").expect("playlist was created");
+    let saved: Vec<String> = app.api.playlist_rows(playlist.id).into_iter().map(|r| r.title).collect();
+    assert_eq!(saved, ["Dew", "Lark", "Gate"]);
+}
+
+#[test]
+fn save_empty_queue_says_so() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    app.api.listen_command("clear", "", "");
+    key(&mut app, KeyCode::Char('W'), KeyModifiers::SHIFT);
+    assert_eq!(notice(&app), "The queue is empty");
+    assert!(app.picker.is_none());
+}
+
+#[test]
+fn save_queue_with_only_non_library_track_says_so() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let id = app.api.listen_selected();
+    let song = "remote:subsonic/3f9c2a7be41d8056/77";
+    app.api.listen_add(id, &[song.to_string()]);
+    key(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
+    settle(&mut app, 100, 30);
+    assert_eq!(titles(&mut app).len(), 1);
+    key(&mut app, KeyCode::Char('W'), KeyModifiers::SHIFT);
+    assert_eq!(notice(&app), "Only tracks in the library can be added to a playlist");
+    assert!(app.picker.is_none());
+}
+
+#[test]
+fn queue_save_command_without_name_prompts_and_saves() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    for c in ":queue save".chars() {
+        key(&mut app, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(app.command.as_ref().map(|c| c.text.as_str()), Some("queue save "));
+    for c in "From Cmd".chars() {
+        key(&mut app, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(app.command.is_none());
+    let playlist = app.api.playlists().into_iter().find(|p| p.name == "From Cmd").expect("playlist was created");
+    let saved: Vec<String> = app.api.playlist_rows(playlist.id).into_iter().map(|r| r.title).collect();
+    assert_eq!(saved, ["Dew", "Gate", "Lark"]);
+}
