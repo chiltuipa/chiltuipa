@@ -39,6 +39,7 @@ env:
 jobs:
   check:
     name: check if main has a new green commit
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -54,13 +55,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          ref: main
           fetch-depth: 0
       - name: read commit and version metadata
         id: meta
+        env:
+          RUN_SHA: ${{ github.sha }}
         run: |
           set -eu
-          sha=$(git rev-parse HEAD)
+          sha=$RUN_SHA
           . packaging/version.sh
           build_date=$(date -u +%Y-%m-%d)
           {
@@ -81,7 +83,7 @@ jobs:
 
   copr:
     name: start the COPR beta build
-    needs: check
+    needs: [check, build-linux, build-platforms]
     if: needs.check.outputs.publish == 'true' && inputs.skip_copr != true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -124,7 +126,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.check.outputs.sha }}
           fetch-depth: 0
       - name: prepare Chilpa tree at the pin
         run: |
@@ -207,7 +208,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.check.outputs.sha }}
           fetch-depth: 0
       - name: assembler for libjpeg-turbo
         run: |
@@ -218,9 +218,6 @@ jobs:
             brew install --quiet nasm
           fi
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-        with:
-          shared-key: beta-package-${{ matrix.name }}
       - name: release build (unsigned; no release secrets)
         env:
           PKG_VERSION: ${{ needs.check.outputs.version }}
@@ -319,15 +316,6 @@ jobs:
           mapfile -t files < <(find . -maxdepth 1 -type f -printf '%f\n' | sort)
           [ "${#files[@]}" -gt 0 ] || { echo "::error::no beta asset files found"; exit 1; }
 
-          # Update only the rolling `beta` tag (never any v* release tag).
-          if gh api "repos/$REPO/git/ref/tags/beta" >/dev/null 2>&1; then
-            gh api --method PATCH "repos/$REPO/git/refs/tags/beta" \
-              -f sha="$SHA" -F force=true >/dev/null
-          else
-            gh api --method POST "repos/$REPO/git/refs" \
-              -f ref="refs/tags/beta" -f sha="$SHA" >/dev/null
-          fi
-
           if gh release view beta --repo "$REPO" >/dev/null 2>&1; then
             old_assets=$(gh release view beta --repo "$REPO" --json assets --jq '.assets[].name')
             # Upload new assets first so a failed upload never leaves the beta release empty.
@@ -347,6 +335,14 @@ jobs:
                 gh release delete-asset beta "$old" --repo "$REPO" --yes
               fi
             done <<< "$old_assets"
+            # Move only the rolling `beta` tag last, after uploads and metadata succeed.
+            if gh api "repos/$REPO/git/ref/tags/beta" >/dev/null 2>&1; then
+              gh api --method PATCH "repos/$REPO/git/refs/tags/beta" \
+                -f sha="$SHA" -F force=true >/dev/null
+            else
+              gh api --method POST "repos/$REPO/git/refs" \
+                -f ref="refs/tags/beta" -f sha="$SHA" >/dev/null
+            fi
           else
             gh release create beta "${files[@]}" --repo "$REPO" \
               --prerelease --latest=false \

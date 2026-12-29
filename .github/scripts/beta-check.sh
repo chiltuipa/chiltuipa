@@ -33,12 +33,18 @@ case "$sha" in
 esac
 [ "${#sha}" = 40 ] || { echo "::error::HEAD_SHA is not a 40-hex commit id: $sha"; exit 1; }
 
-# Check what commit the current `beta` pre-release points to (if it exists).
+# Check what commit the current `beta` tag points to (if it exists).
+# Reading the tag ref directly is reliable even when a release is updated in place
+# (unlike `target_commitish`, which GitHub ignores once the tag already exists).
 current_sha=""
-if current_sha=$("$gh_bin" api "repos/$repo/releases/tags/beta" --jq '.target_commitish // ""' 2>/dev/null); then
-    :
-else
-    current_sha=""
+if ref_info=$("$gh_bin" api "repos/$repo/git/ref/tags/beta" --jq '"\(.object.type) \(.object.sha)"' 2>/dev/null); then
+    ref_type=${ref_info%% *}
+    ref_sha=${ref_info#* }
+    if [ "$ref_type" = "tag" ]; then
+        current_sha=$("$gh_bin" api "repos/$repo/git/tags/$ref_sha" --jq '.object.sha // ""' 2>/dev/null || true)
+    else
+        current_sha=$ref_sha
+    fi
 fi
 
 if [ "$force" != "true" ] && [ -n "$current_sha" ] && [ "$current_sha" = "$sha" ]; then
