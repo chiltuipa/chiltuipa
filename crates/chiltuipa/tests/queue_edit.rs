@@ -344,3 +344,48 @@ fn queue_save_command_without_name_prompts_and_saves() {
     let saved: Vec<String> = app.api.playlist_rows(playlist.id).into_iter().map(|r| r.title).collect();
     assert_eq!(saved, ["Dew", "Gate", "Lark"]);
 }
+
+/// With two enabled servers of the same kind, Enter on a queued song whose record belongs to the second server
+/// checks that server and not nobody (#304).
+#[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
+fn enter_on_a_queued_song_with_two_servers_of_one_kind_checks_its_own_server() {
+    fn library(at: &std::path::Path) -> Option<std::path::PathBuf> {
+        std::fs::read_dir(at).ok()?.flatten().map(|e| e.path()).find_map(|path| {
+            if path.is_dir() { library(&path) } else { path.file_name().is_some_and(|n| n == "library.db").then_some(path) }
+        })
+    }
+    let turn = turn();
+    let db = library(&turn.join("data")).expect("library.db");
+    let song = "remote:subsonic/bbbb2222bbbb2222/tr77";
+    let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'aaaa1111aaaa1111', 'Home', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0); \
+               INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'bbbb2222bbbb2222', 'Holiday', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:8', 0); \
+               UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address = 'http://127.0.0.1:8'), external_id = external_id || '#srv' \
+               WHERE album_id = (SELECT album_id FROM tracks WHERE title = 'Dew'); \
+               UPDATE tracks SET external_id = 'remote:subsonic/bbbb2222bbbb2222/tr77' WHERE title = 'Dew';";
+    let out = std::process::Command::new("sqlite3").arg(&db).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
+    let mut app = app(false, false);
+    assert_eq!(app.api.servers().len(), 2, "both servers are in the library");
+    // Open the album page of Morning Field, whose songs belong to Holiday (album_id = 1).
+    for _ in 0..40 {
+        let at = app.page().cursor;
+        if matches!(app.item(at), Some(Item::Album(a)) if a.title == "Morning Field") { break; }
+        key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    settle(&mut app, 100, 30);
+    for _ in 0..20 {
+        let at = app.page().cursor;
+        if matches!(app.item(at), Some(Item::Track { row, .. }) if row.title == "Dew") { break; }
+        key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    }
+    let at = app.page().cursor;
+    assert!(matches!(app.item(at), Some(Item::Track { row, .. }) if row.path == song), "the cursor is on Dew on Holiday");
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(notice(&app), "Checking Holiday…");
+    wait(&mut app, "the answer about the server", |a| !a.notice.starts_with("Checking"));
+    assert_eq!(notice(&app), chiltuipa::reach::down_notice("Holiday"));
+}
