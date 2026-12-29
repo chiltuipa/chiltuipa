@@ -511,7 +511,7 @@ impl FacadeEngine {
             let is_library = matches!(u64::try_from(t.id), Ok(id) if id > 0);
             // Only the playing/cursor entry and non-library (interned) entries need text kept in memory.
             let (track, text) = if is_library {
-                let text = is_cursor.then(|| ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms });
+                let text = is_cursor.then_some(ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms });
                 (t.id as u64, text)
             } else {
                 let text = ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms };
