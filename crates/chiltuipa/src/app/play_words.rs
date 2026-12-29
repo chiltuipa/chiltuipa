@@ -148,6 +148,8 @@ pub struct PlayWords {
     looked: bool,
     /// Lists the endless Song Swarm drew, counted (a test watches that a swarm with nothing to play does not draw for ever).
     draws: u32,
+    /// When the listener last cancelled a `:play` question, so a looping refill does not overwrite the reply right away.
+    cancelled_at: Option<std::time::Instant>,
 }
 
 fn time(api: &Chilpa, ms: u64) -> String {
@@ -570,6 +572,7 @@ impl App {
     /// Starts what the words came to. A player that plays takes the new list over.
     pub fn play_begin(&mut self, outcome: Outcome) {
         self.play.asking = None;
+        self.play.cancelled_at = None;
         match outcome {
             Outcome::Nothing(why) => self.notice = why,
             Outcome::Ask(options) => {
@@ -642,6 +645,7 @@ impl App {
         };
         let Some(choice) = chosen else {
             self.notice = self.api.t("Nothing was started");
+            self.play.cancelled_at = Some(std::time::Instant::now());
             return;
         };
         let outcome = Outcome::Seed { seed: choice.seed, name: choice.name, by: choice.by };
@@ -775,7 +779,9 @@ impl App {
             }
             let keep_theme_line = self.notice == theme.line
                 && theme.started_at.is_none_or(|t| t.elapsed() < std::time::Duration::from_secs(5));
-            if self.play.asking.is_none() && !keep_theme_line {
+            let keep_cancel = self.play.cancelled_at.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(5))
+                && self.notice == self.api.t("Nothing was started");
+            if self.play.asking.is_none() && !keep_theme_line && !keep_cancel {
                 self.notice = self.api.t("No new songs fit: the songs come round again");
             }
         }
