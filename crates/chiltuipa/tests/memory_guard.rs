@@ -437,34 +437,37 @@ fn main() {
     drop(screen_play);
 
     // 8. Player alone with 100,000 songs (no window, nothing in the queue, nothing playing).
-    let (m8, _) = measure_scene("player_alone_100000", || {
-        use chilpa_chiltuipa_tui_player::Engine;
-        set_profile(&dir_100k);
-        let mark = |label: &str, base: usize| {
-            fence(Ordering::SeqCst);
-            let live = LIVE_BYTES.load(Ordering::SeqCst);
-            eprintln!("player_alone_100000 phase {label}: live={} B (delta={} B)", live, live as isize - base as isize);
-            live
-        };
-        let b0 = mark("before", 0);
-        let mut api = chiltuipa::services::new_facade();
-        let b1 = mark("after new_facade", b0);
-        api.start_plugins();
-        let b2 = mark("after start_plugins", b1);
-        api.start_scrobbling();
-        let b3 = mark("after start_scrobbling", b2);
-        api.start_servers();
-        let b4 = mark("after start_servers", b3);
-        let mut engine = chiltuipa::player::process::ProcessEngine::new(chiltuipa::player::FacadeEngine::new(api));
-        let b5 = mark("after ProcessEngine::new", b4);
-        chiltuipa::player::process::trim_heap();
-        let b6 = mark("after trim_heap", b5);
-        engine.tick();
-        let b7 = mark("after tick", b6);
-        let _ = b7;
-        drop(engine);
-    });
-    results.push(m8);
+    #[cfg(unix)]
+    {
+        let (m8, _) = measure_scene("player_alone_100000", || {
+            use chilpa_chiltuipa_tui_player::Engine;
+            set_profile(&dir_100k);
+            let mark = |label: &str, base: usize| {
+                fence(Ordering::SeqCst);
+                let live = LIVE_BYTES.load(Ordering::SeqCst);
+                eprintln!("player_alone_100000 phase {label}: live={} B (delta={} B)", live, live as isize - base as isize);
+                live
+            };
+            let b0 = mark("before", 0);
+            let mut api = chiltuipa::services::new_facade();
+            let b1 = mark("after new_facade", b0);
+            api.start_plugins();
+            let b2 = mark("after start_plugins", b1);
+            api.start_scrobbling();
+            let b3 = mark("after start_scrobbling", b2);
+            api.start_servers();
+            let b4 = mark("after start_servers", b3);
+            let mut engine = chiltuipa::player::process::ProcessEngine::new(chiltuipa::player::FacadeEngine::new(api));
+            let b5 = mark("after ProcessEngine::new", b4);
+            chiltuipa::player::process::trim_heap();
+            let b6 = mark("after trim_heap", b5);
+            engine.tick();
+            let b7 = mark("after tick", b6);
+            let _ = b7;
+            drop(engine);
+        });
+        results.push(m8);
+    }
 
     let limits_path = std::env::var_os("CHILTUIPA_MEMORY_LIMITS")
         .map(PathBuf::from)
