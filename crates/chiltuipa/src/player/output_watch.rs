@@ -19,6 +19,8 @@ use chilpa_chiltuipa_remote::state::Mode;
 const WATCH: Duration = Duration::from_secs(8);
 /// A change this soon after a command of ours is that command's.
 pub const ASKED: Duration = Duration::from_secs(2);
+/// Upper bound on an output label shown in the bar or log.
+const MAX_LABEL: usize = 80;
 
 /// What the engine sees at one look.
 pub struct Look<'a> {
@@ -71,7 +73,7 @@ impl OutputWatch {
         let usable = look.listed && !look.outputs.is_empty() && !chosen.is_empty();
         let here = usable && look.outputs.iter().any(|(id, _)| *id == chosen);
         if here {
-            self.label = look.outputs.iter().find(|(id, _)| *id == chosen).map(|(_, l)| l.clone());
+            self.label = look.outputs.iter().find(|(id, _)| *id == chosen).map(|(_, l)| chilpa_chiltuipa_open::plain(l, MAX_LABEL));
         }
         let was_playing = self.before == Some(Mode::Playing);
         self.before = Some(look.mode);
@@ -245,5 +247,41 @@ mod tests {
         r.at(250, Mode::Paused, 5, "dac", (true, &["dac"]), false);
         // The list shows the output gone only after the eight seconds: no sentence (the user may have unplugged later).
         assert_eq!(r.at(12000, Mode::Paused, 5, "dac", (true, &["int"]), false), None);
+    }
+
+    #[test]
+    fn switching_to_a_headset_and_back_while_playing_says_nothing_and_tracks_the_new_device() {
+        let mut r = Rig::new();
+        assert_eq!(r.at(0, Mode::Playing, 12, "speakers", (true, &["speakers", "bt"]), false), None);
+        // System default moves to the Bluetooth headset while playback continues.
+        assert_eq!(r.at(300, Mode::Playing, 12, "bt", (true, &["speakers", "bt"]), false), None);
+        // System default moves back to the speakers while playback continues.
+        assert_eq!(r.at(600, Mode::Playing, 13, "speakers", (true, &["speakers", "bt"]), false), None);
+        // Moves to the headset again, then the headset disappears: the notice names `bt`, not `speakers`.
+        assert_eq!(r.at(900, Mode::Playing, 14, "bt", (true, &["speakers", "bt"]), false), None);
+        assert_eq!(
+            r.at(1200, Mode::Paused, 14, "speakers", (true, &["speakers"]), false).as_deref(),
+            Some("The output Label of bt is gone. Paused at 0:14.")
+        );
+        // Headset reconnects: stays paused and reports it is back.
+        assert_eq!(
+            r.at(2000, Mode::Paused, 14, "speakers", (true, &["speakers", "bt"]), false).as_deref(),
+            Some("The output Label of bt is back. Still paused at 0:14.")
+        );
+    }
+
+    #[test]
+    fn control_characters_and_long_output_labels_are_sanitized() {
+        let mut w = OutputWatch::default();
+        let t = Instant::now();
+        let hostile = vec![("bt".to_string(), format!("\u{1b}[31mHeadset\u{202e}\u{7} {}", "x".repeat(120)))];
+        let stay = vec![("int".to_string(), "Speakers".to_string())];
+        assert_eq!(w.look(&Look { now: t, mode: Mode::Playing, seconds: 7, chosen: "bt", listed: true, outputs: &hostile, asked: false }), None);
+        let msg = w.look(&Look { now: t + Duration::from_millis(300), mode: Mode::Paused, seconds: 7, chosen: "bt", listed: true, outputs: &stay, asked: false }).unwrap();
+        assert!(!msg.chars().any(char::is_control), "control char leaked: {msg:?}");
+        assert!(!msg.contains('\u{202e}'), "bidi override leaked: {msg:?}");
+        assert!(msg.starts_with("The output [31mHeadset "), "{msg:?}");
+        assert!(msg.contains("…. Paused at 0:07.") || msg.contains("… is gone. Paused at 0:07."), "{msg:?}");
+        assert!(msg.ends_with(" is gone. Paused at 0:07."), "{msg:?}");
     }
 }

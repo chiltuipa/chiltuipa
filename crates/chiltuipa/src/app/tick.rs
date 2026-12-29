@@ -84,18 +84,19 @@ impl App {
             count: now.queue_len,
             error: if !self.chilpa_said.is_empty() && now.error == self.chilpa_said { String::new() } else { now.error },
         });
-        if own {
-            let gone = if self.api.cast_destination().is_some() {
+        let gone = if own {
+            if self.api.cast_destination().is_some() {
                 self.api.watch_outputs(false);
                 String::new()
             } else {
                 self.output_gone(shown.playing, shown.paused, shown.seconds)
-            };
-            if !gone.is_empty() && shown.error.is_empty() {
-                shown.error = gone;
             }
-        }
+        } else {
+            String::new()
+        };
         self.radio_overlay(&mut shown);
+        // Apply after `radio_overlay` so `radio::classify_error` does not turn the missing-output sentence into "No network" (#35).
+        apply_output_gone(&mut shown, gone);
         if !shown.live {
             shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
         }
@@ -253,6 +254,12 @@ fn own_playback_is_remote(app: &App) -> bool {
     app.is_client()
 }
 
+fn apply_output_gone(shown: &mut Playing, gone: String) {
+    if !gone.is_empty() {
+        shown.error = if shown.error.is_empty() { gone } else { format!("{gone} {}", shown.error) };
+    }
+}
+
 impl App {
     /// The sentence for an output that went away while this window's own music played; it goes to the log once.
     /// A window that is a client of the player gets it from the player.
@@ -286,5 +293,24 @@ impl App {
         }
         self.gone_said = said;
         self.gone_said.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_gone_is_preserved_after_radio_error_classification() {
+        let mut shown = Playing { live: true, playing: true, paused: true, ..Default::default() };
+        let gone = "The output Headset is gone. Paused at 0:15.".to_string();
+        // Before #35, `radio::classify_error` ran after `gone` and turned it into `NoNetwork`.
+        assert_eq!(crate::radio::classify_error(&gone), crate::radio::RadioError::NoNetwork);
+        apply_output_gone(&mut shown, gone.clone());
+        assert_eq!(shown.error, gone);
+
+        let mut both = Playing { live: true, playing: true, paused: true, error: "No network.".into(), ..Default::default() };
+        apply_output_gone(&mut both, gone.clone());
+        assert_eq!(both.error, "The output Headset is gone. Paused at 0:15. No network.");
     }
 }
