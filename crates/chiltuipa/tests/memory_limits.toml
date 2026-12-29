@@ -28,7 +28,7 @@ end_bytes = 311018
 
 [play_hour_ticks]
 peak_bytes = 77990
-end_bytes = 16384
+end_bytes = 24576
 
 [player_alone_100000]
 peak_bytes = 97969184

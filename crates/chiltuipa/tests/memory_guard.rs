@@ -301,7 +301,8 @@ fn main() {
     // Prepare fixtures before measuring any scene.
     prepare_profile(&dir_1k, 1_000, 1, 0);
     prepare_profile(&dir_100k, 100_000, 1, 0);
-    prepare_profile(&dir_play, 120, 7, 1);
+    // Use 10 s tracks so slow runners do not cross a track boundary mid-scene under realtime capture.
+    prepare_profile(&dir_play, 120, 7, 10);
     let covers = prepare_covers(&dir_covers, 100);
 
     // Warm up one-time process catalog initialization so cold and warm library runs match.
