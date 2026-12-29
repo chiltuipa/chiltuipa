@@ -19,13 +19,35 @@ fn pump(api: &mut Chilpa, until: impl Fn(&mut Chilpa) -> bool, limit: Duration) 
     false
 }
 
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(path: PathBuf) -> Self {
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = std::path::Path;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[test]
 #[ignore = "needs CHILTUIPA_SEEK_MUSIC with a 24/192 FLAC file"]
 fn many_seeks_near_the_end_of_a_24_192_track_leave_the_player_answering() {
     let music = PathBuf::from(std::env::var("CHILTUIPA_SEEK_MUSIC").expect("CHILTUIPA_SEEK_MUSIC"));
     let seeks: usize = std::env::var("CHILTUIPA_SEEKS").ok().and_then(|n| n.parse().ok()).unwrap_or(100);
-    let root = std::env::temp_dir().join(format!("chiltuipa-seek-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = TempDir::new(std::env::temp_dir().join(format!("chiltuipa-seek-{}", std::process::id())));
     for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
         std::env::set_var(name, root.join(folder));
     }
@@ -55,5 +77,4 @@ fn many_seeks_near_the_end_of_a_24_192_track_leave_the_player_answering() {
     api.play_from(&paths, 0);
     assert!(pump(&mut api, |a| a.now_playing().playing, Duration::from_secs(10)), "no song started after {seeks} seeks");
     eprintln!("{seeks} seeks near the end, the slowest answer took {slowest:?}");
-    let _ = std::fs::remove_dir_all(&root);
 }
