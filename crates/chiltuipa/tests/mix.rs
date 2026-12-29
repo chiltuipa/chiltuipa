@@ -284,7 +284,7 @@ fn e_switches_the_infinite_play_of_chilpa() {
     let mut app = app(true, false);
     start(&mut app, 3);
     press(&mut app, "E");
-    shows(&settle(&mut app, 100, 24), &["Infinite play is on: Chilpa adds songs like the last one"]);
+    shows(&settle(&mut app, 100, 24), &["Infinite play is on: chiltuipa adds songs like the last one"]);
     assert!(app.api.infinite() && !app.now.playing, "the switch alone starts no music");
     press(&mut app, "E");
     shows(&settle(&mut app, 100, 24), &["Infinite play is off"]);

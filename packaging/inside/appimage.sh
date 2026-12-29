@@ -31,6 +31,7 @@ cp -a /usr/share/pipewire/. $pw/config/
 for p in openssl-libs sqlite-libs pipewire-libs; do [ -d /usr/share/licenses/$p ] && cp -r /usr/share/licenses/$p $A/usr/share/doc/chiltuipa/license-$p; done
 out=/out/$APPIMAGE_FILE; rm -f "$out" "$out.zsync"
 cd /out
+update_info=${APPIMAGE_UPDATE_INFO:-"gh-releases-zsync|chiltuipa|chiltuipa|latest|chiltuipa-*-x86_64.AppImage.zsync"}
 ARCH=x86_64 $w/tools/appimagetool --appimage-extract-and-run --runtime-file $w/tools/runtime --no-appstream \
-    -u "gh-releases-zsync|chiltuipa|chiltuipa|latest|chiltuipa-*-x86_64.AppImage.zsync" $A "$out"
+    -u "$update_info" $A "$out"
 ls -l "$out" "$out.zsync"

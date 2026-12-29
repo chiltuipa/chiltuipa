@@ -370,7 +370,7 @@ impl App {
         self.config.ban_strict = on;
         self.config.save()?;
         self.ban.dirty = on;
-        self.notice = if on { chilpa_i18n::t("A banned artist is never played, not as a guest either") } else { chilpa_i18n::t("Chilpa's blacklist alone decides: a banned artist may still play as a guest") };
+        self.notice = if on { chilpa_i18n::t("A banned artist is never played, not as a guest either") } else { chilpa_i18n::t("The blacklist alone decides: a banned artist may still play as a guest") };
         Ok(())
     }
 }
