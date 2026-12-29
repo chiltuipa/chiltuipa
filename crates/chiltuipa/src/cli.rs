@@ -88,6 +88,7 @@ pub const OPTIONS: &[Opt] = &[
     Opt { long: "headless", short: None, takes: Takes::Nothing, help: "start in the background without opening a window" },
     Opt { long: "no-mouse", short: None, takes: Takes::Nothing, help: "leave the mouse to the terminal in this run (also :mouse off)" },
     Opt { long: "probe", short: None, takes: Takes::Nothing, help: "say what the terminal can show and leave" },
+    Opt { long: "check-theme", short: None, takes: Takes::File("FILE"), help: "check a theme file, print its contrast report and leave" },
     Opt { long: "log", short: None, takes: Takes::File("FILE"), help: "where Chilpa's messages go" },
     Opt { long: "man", short: None, takes: Takes::Nothing, help: "print the manual page (roff) and leave" },
     Opt { long: "completion", short: None, takes: Takes::Choice("SHELL", SHELLS), help: "print the completion for bash, zsh or fish and leave" },
