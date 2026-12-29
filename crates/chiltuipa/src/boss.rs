@@ -59,6 +59,12 @@ pub enum Action {
     Stay,
 }
 
+/// Whether `event` is the global `Alt+B` boss-mode toggle.
+/// Strict equality on `KeyModifiers::ALT` ignores `AltGr` (`Ctrl+Alt`).
+pub fn is_toggle(event: &KeyEvent) -> bool {
+    matches!(event.code, KeyCode::Char('b' | 'B')) && event.modifiers == KeyModifiers::ALT
+}
+
 /// Interactive state of the classic spreadsheet screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Boss {
@@ -688,5 +694,14 @@ mod tests {
         assert_eq!(boss.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)), Action::Exit);
         assert_eq!(boss.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)), Action::Exit);
         assert_eq!(boss.handle_key(KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE)), Action::OpenCommand);
+    }
+
+    #[test]
+    fn alt_b_matches_toggle_and_rejects_ctrl_alt() {
+        assert!(is_toggle(&KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT)));
+        assert!(is_toggle(&KeyEvent::new(KeyCode::Char('B'), KeyModifiers::ALT)));
+        assert!(!is_toggle(&KeyEvent::new(KeyCode::Char('b'), KeyModifiers::CONTROL | KeyModifiers::ALT)));
+        assert!(!is_toggle(&KeyEvent::new(KeyCode::Char('b'), KeyModifiers::NONE)));
+        assert!(!is_toggle(&KeyEvent::new(KeyCode::Char('b'), KeyModifiers::CONTROL)));
     }
 }

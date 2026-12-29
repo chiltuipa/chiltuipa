@@ -205,7 +205,7 @@ impl App {
                 (":add folder".to_string(), "Add a folder of music to the library and read it".to_string()),
                 (":lyrics [follow|reject|source]".to_string(), "Show the words of the song; follow the sung line again, or ask for other lyrics".to_string()),
                 (":blacklist".to_string(), chilpa_i18n::t("Open the blacklist: what Chilpa never shows or plays (B blocks an artist or a record, b the open one)")),
-                (":boss".to_string(), "Show a classic spreadsheet screen while music keeps playing (Esc, q or :boss to return)".to_string()),
+                (":boss".to_string(), "Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)".to_string()),
                 (":block genre NAME".to_string(), chilpa_i18n::t("Block a genre, or :unblock genre NAME to show it again")),
                 (":plugins".to_string(), chilpa_i18n::t("Manage the plugins")),
                 (":radio [ADDRESS|search]".to_string(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),

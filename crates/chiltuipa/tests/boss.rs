@@ -204,3 +204,45 @@ fn boss_is_in_completion_and_help() {
     let sheet = app.sheet.as_ref().expect("help sheet open");
     assert!(sheet.lines.iter().any(|(cmd, _)| cmd == ":boss"), ":boss listed in :help");
 }
+
+#[test]
+fn boss_alt_b_toggles_globally_and_ignores_ctrl_alt() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let before = screen_text(&mut app, 80, 24);
+    let saved_screen = app.tabs.current().screen;
+
+    // Ctrl+Alt+B (AltGr) must NOT trigger boss mode.
+    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::CONTROL | KeyModifiers::ALT));
+    assert!(app.boss.is_none(), "Ctrl+Alt+b must be ignored");
+
+    // Alt+b toggles boss mode on.
+    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT));
+    assert!(app.boss.is_some(), "Alt+b enters boss mode");
+    assert!(!app.quit);
+
+    // Alt+B toggles boss mode off and restores the exact previous view.
+    app.key(KeyEvent::new(KeyCode::Char('B'), KeyModifiers::ALT));
+    assert!(app.boss.is_none(), "Alt+B exits boss mode");
+    assert!(!app.quit);
+    assert_eq!(app.tabs.current().screen, saved_screen);
+    assert_eq!(screen_text(&mut app, 80, 24), before);
+
+    // Alt+b toggles on even while typing on the command line, and toggles off even while editing a cell.
+    key(&mut app, KeyCode::Char(':'));
+    key(&mut app, KeyCode::Char('x'));
+    assert!(app.command.is_some());
+    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT));
+    assert!(app.boss.is_some(), "Alt+b enters boss mode globally");
+    // Move to B6 and start editing a numeric cell.
+    for _ in 0..4 {
+        key(&mut app, KeyCode::Left);
+    }
+    for _ in 0..8 {
+        key(&mut app, KeyCode::Up);
+    }
+    key(&mut app, KeyCode::Char('9'));
+    assert!(app.boss.as_ref().unwrap().is_editing());
+    app.key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::ALT));
+    assert!(app.boss.is_none(), "Alt+b exits boss mode even while editing");
+}

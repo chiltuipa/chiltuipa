@@ -59,6 +59,15 @@ impl App {
         }
         self.pointer.still = false;
         let chord = std::mem::take(&mut self.chord);
+        if crate::boss::is_toggle(&event) {
+            self.boss = if self.boss.is_some() {
+                None
+            } else {
+                self.command = None;
+                Some(crate::boss::Boss::new())
+            };
+            return;
+        }
         if self.command.is_some() {
             return self.type_command(event);
         }
