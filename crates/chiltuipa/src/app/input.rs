@@ -62,6 +62,14 @@ impl App {
         if self.command.is_some() {
             return self.type_command(event);
         }
+        if let Some(boss) = &mut self.boss {
+            match boss.handle_key(event) {
+                crate::boss::Action::Exit => self.boss = None,
+                crate::boss::Action::OpenCommand => self.open_command(""),
+                crate::boss::Action::Stay => {}
+            }
+            return;
+        }
         if self.play.asking_words() {
             return self.play_answer(event);
         }

@@ -450,6 +450,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:enter play` | Enter plays a playlist or a record from its first song, Right opens it; `:enter open` (default) makes Enter open |
 | `:start albums` | open the program on the albums, or `home` |
 | `:intro`, `:intro NAME` | play the first-start cover animation again, or a named older one |
+| `:boss` | show a classic 1980s spreadsheet screen while music keeps playing (`Esc`, `q`, or `:boss` returns) |
 | `:skipsilent on` | leave runs of silent filler tracks (`[silence]`, under ten seconds) out of playback; they are one folded line on a record's page that Enter opens; it applies only when a track is started on a record's page, not when a whole record is played |
 | `:detach` (or `:headless`) | leave the music playing (or paused) in the background and give the shell its prompt back; see [Music in the background](#music-in-the-background) |
 | `:q` | close this window and keep the music playing (ends everything when nothing plays and no other window is open; `:tabclose` or `Ctrl+W` closes a tab) |

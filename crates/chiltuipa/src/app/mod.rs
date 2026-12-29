@@ -132,6 +132,8 @@ pub struct App {
     pub lyrics: bool,
     /// The cover and nothing else: the immersive view.
     pub immersive: bool,
+    /// Full-screen classic spreadsheet boss key overlay (`:boss`).
+    pub boss: Option<crate::boss::Boss>,
     pub command: Option<CommandLine>,
     pub sheet: Option<Sheet>,
     pub menu: Option<Menu>,
@@ -403,6 +405,7 @@ impl App {
             chord: false,
             lyrics: false,
             immersive: false,
+            boss: None,
             command: None,
             sheet: None,
             menu: None,
