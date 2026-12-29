@@ -260,12 +260,12 @@ fn start_verdict(state: StartState<'_>, baseline: &PlaybackBaseline) -> StartVer
     let Some(model) = state.model else {
         return if state.waiting > 0 { StartVerdict::Wait } else { StartVerdict::Fail };
     };
-    if !model.sound.trouble.is_empty() && model.sound.trouble != baseline.trouble {
-        return StartVerdict::Fail;
-    }
     let must_wait = state.waiting > 0 || state.opening_busy || (state.require_theme && state.swarm_fresh);
     if playback_started(model, baseline) {
         return if must_wait { StartVerdict::Wait } else { StartVerdict::Started };
+    }
+    if !model.sound.trouble.is_empty() && model.sound.trouble != baseline.trouble {
+        return StartVerdict::Fail;
     }
     let current_changed = model.current.map(|id| id.0) != baseline.current;
     let queue_changed = model.queue.len() != baseline.queue_len;
@@ -1251,5 +1251,20 @@ mod tests {
             require_theme: true,
         };
         assert_eq!(start_verdict(state, &base), StartVerdict::Fail);
+
+        // Skipping an unavailable track puts text in sound.trouble while playback still starts.
+        let mut skipped = playing.clone();
+        skipped.sound.trouble = "Skipped 1 unavailable track".into();
+        let state = StartState {
+            model: Some(&skipped),
+            failed: 0,
+            waiting: 0,
+            play_running: false,
+            swarm_fresh: false,
+            mix_busy: false,
+            opening_busy: false,
+            require_theme: false,
+        };
+        assert_eq!(start_verdict(state, &base), StartVerdict::Started);
     }
 }

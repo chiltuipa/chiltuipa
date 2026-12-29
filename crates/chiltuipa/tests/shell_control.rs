@@ -522,3 +522,41 @@ fn playlist_new_play_that_starts_nothing_says_the_playlist_was_made() {
     assert!(err.contains("Empty Years") && err.contains("Created smart playlist"), "the failure also says that the playlist was made: {err}");
     assert!(!home.socket_present(), "no player must remain");
 }
+
+#[test]
+fn playlist_new_play_skips_missing_first_track_and_keeps_playing() {
+    let home = home();
+    let music = home.dir.join("extra/missing_first");
+    std::fs::create_dir_all(&music).unwrap();
+    let first = music.join("01-gone.wav");
+    let second = music.join("02-here.wav");
+    long_wav(
+        &first,
+        &[("TIT2", "Gone First"), ("TPE1", "Skip Test"), ("TPE2", "Skip Test"), ("TALB", "Missing Album"), ("TCON", "Ambient"), ("TYER", "1998"), ("TRCK", "1")],
+    );
+    long_wav(
+        &second,
+        &[("TIT2", "Here Second"), ("TPE1", "Skip Test"), ("TPE2", "Skip Test"), ("TALB", "Missing Album"), ("TCON", "Ambient"), ("TYER", "1998"), ("TRCK", "2")],
+    );
+    {
+        let _guard = common::turn();
+        common::set_profile(&home.dir);
+        let mut api = chiltuipa::services::new_facade();
+        assert!(api.start_scan(&music), "{}", api.now_playing().error);
+        while api.scan_status().running {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        drop(api);
+        common::set_profile(&_guard);
+    }
+    std::fs::remove_file(&first).unwrap();
+
+    let out = home.run(&["playlist", "new", "Skip First", "--rules", "artist:\"Skip Test\"", "--play", "--output", "Write to a file"]);
+    assert!(out.status.success(), "stdout={} stderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("(2 songs)"), "both tracks should be in the playlist before play: {stdout}");
+    assert!(home.socket_present(), "player must stay running after skipping an unavailable first track");
+    let status: serde_json::Value = serde_json::from_slice(&home.run(&["status", "--json"]).stdout).unwrap();
+    assert_eq!(status["state"], "playing", "{status}");
+    assert_eq!(status["title"], "Here Second", "{status}");
+}
