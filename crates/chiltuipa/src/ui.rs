@@ -186,7 +186,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     }
     playlists::draw(frame, app, &look, body);
     if let Some(playing) = &app.intro {
-        if !app.intro_slots.is_empty()
+        if (playing.animation.full_screen() || !app.intro_slots.is_empty())
             && app.tabs.current().screen == Screen::Home
             && app.queue.is_none()
             && app.sheet.is_none()
