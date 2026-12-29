@@ -76,6 +76,16 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
                 let _ = value()?;
             }
             Some("--probe") => found.probe = true,
+            Some("--check-theme") => {
+                let path = PathBuf::from(value()?);
+                match chiltuipa::ui::theme_file::load_path(&path) {
+                    Ok(tf) => print_and_leave(&tf.report(&path.display().to_string())),
+                    Err(e) => {
+                        eprintln!("{e}");
+                        std::process::exit(1);
+                    }
+                }
+            }
             Some("--no-mouse") => found.no_mouse = true,
             Some("--keep-playing") => found.keep_playing = true,
             Some("--headless") => {}
