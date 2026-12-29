@@ -25,6 +25,8 @@ chilpa-chiltuipa-mouse = { path = "../chilpa-chiltuipa-mouse", version = "0.1.0"
 chilpa-chiltuipa-ratings = { path = "../chilpa-chiltuipa-ratings", version = "0.1.0" }
 # The playlist from one song: the score, the rules and the reasons as data; no terminal code, no dependency.
 chilpa-chiltuipa-mix = { path = "../chilpa-chiltuipa-mix", version = "0.1.0" }
+# Compact acoustic similarity features, SQLite cache, and nearness ranking for Song Swarm.
+chilpa-chiltuipa-sound = { path = "../chilpa-chiltuipa-sound", version = "0.1.0" }
 chilpa-chiltuipa-silent = { path = "../chilpa-chiltuipa-silent", version = "0.1.0" }
 chilpa-chiltuipa-timers = { path = "../chilpa-chiltuipa-timers", version = "0.1.0" }
 chilpa-chiltuipa-rank = { path = "../chilpa-chiltuipa-rank", version = "0.1.0" }
