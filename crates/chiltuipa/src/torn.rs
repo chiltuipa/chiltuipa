@@ -25,18 +25,42 @@ pub const SLICE_SONGS: usize = 40;
 /// song, and a slice must bound the calls into the library too.
 const LEAST_COST: usize = 5;
 
+/// Minimal fields of one album kept during a compilation hunt (no cover paths or play stats).
+#[derive(Clone)]
+struct Candidate {
+    id: i64,
+    title: String,
+    year: Option<i32>,
+    artist: String,
+    track_count: usize,
+}
+
+impl Candidate {
+    fn from_album(album: &Album) -> Self {
+        Candidate {
+            id: album.id,
+            title: album.title.clone(),
+            year: album.year,
+            artist: album.artist.clone(),
+            track_count: album.track_count,
+        }
+    }
+}
+
 /// Looks for the compilations of a library in small slices: first the albums are read a chunk at
-/// a time, then the song rows of the albums of each candidate group (three or more albums that
-/// share a title and a year, by three or more different artists), a few at a time. Each call of
-/// `step` does one slice and says which compilations it completed; a group is judged on its own,
-/// so the groups found are the same whatever the order or the size of the slices.
+/// a time (keeping only the fields needed to group candidate titles and dropping non-candidates as
+/// soon as loading finishes), then the song rows of the albums of each candidate group (three or
+/// more albums that share a title and a year, by three or more different artists), a few at a time.
+/// Each call of `step` does one slice and says which compilations it completed; a group is judged
+/// on its own, so the groups found are the same whatever the order or the size of the slices.
 pub struct Hunt {
     ids: Vec<i64>,
     at: usize,
-    albums: Vec<Album>,
+    by_name: std::collections::BTreeMap<(String, Option<i32>), Vec<Candidate>>,
+    seen: usize,
     loaded: bool,
-    queue: std::collections::VecDeque<Vec<Album>>,
-    current: Vec<Album>,
+    queue: std::collections::VecDeque<Vec<Candidate>>,
+    current: Vec<Candidate>,
     next: usize,
     parts: Vec<chilpa_chiltuipa_copies::Part>,
 }
@@ -44,24 +68,48 @@ pub struct Hunt {
 impl Hunt {
     /// A hunt that first reads the albums `ids`.
     pub fn reading(ids: Vec<i64>) -> Self {
-        Hunt { ids, at: 0, albums: Vec::new(), loaded: false, queue: Default::default(), current: Vec::new(), next: 0, parts: Vec::new() }
+        Hunt {
+            ids,
+            at: 0,
+            by_name: std::collections::BTreeMap::new(),
+            seen: 0,
+            loaded: false,
+            queue: Default::default(),
+            current: Vec::new(),
+            next: 0,
+            parts: Vec::new(),
+        }
     }
 
     /// A hunt over albums that are at hand.
     pub fn of(albums: &[Album]) -> Self {
         let mut hunt = Hunt::reading(Vec::new());
-        hunt.albums = albums.to_vec();
+        hunt.ingest(albums);
         hunt
     }
 
-    /// Every album read so far; all of them once `loaded`.
-    pub fn albums(&self) -> &[Album] {
-        &self.albums
+    fn ingest(&mut self, albums: &[Album]) {
+        for album in albums {
+            self.seen += 1;
+            let title = chilpa_chiltuipa_copies::title_key(&album.title);
+            if !title.is_empty() && !album.artist.trim().is_empty() {
+                let slot = self.by_name.entry((title, album.year)).or_default();
+                if slot.len() <= MOST_PARTS {
+                    slot.push(Candidate::from_album(album));
+                }
+            }
+        }
     }
 
-    /// The albums, when the hunt is done with them.
-    pub fn into_albums(self) -> Vec<Album> {
-        self.albums
+    /// How many albums the hunt has read so far.
+    pub fn seen(&self) -> usize {
+        self.seen
+    }
+
+    /// How many non-candidate entries are currently retained (0 once loading finishes).
+    #[cfg(test)]
+    fn buffered_groups(&self) -> usize {
+        self.by_name.len()
     }
 
     /// Whether every album was read.
@@ -80,14 +128,20 @@ impl Hunt {
         if !self.loaded {
             if self.at < self.ids.len() {
                 let end = (self.at + crate::copies::CHUNK).min(self.ids.len());
-                self.albums.extend(read(&self.ids[self.at..end]));
+                let chunk = read(&self.ids[self.at..end]);
+                self.ingest(&chunk);
                 self.at = end;
                 if end < self.ids.len() {
                     return Vec::new();
                 }
             }
             self.loaded = true;
-            self.queue = candidates(&self.albums).into();
+            let by_name = std::mem::take(&mut self.by_name);
+            let distinct = |g: &Vec<Candidate>| g.iter().map(|a| chilpa_chiltuipa_copies::credit_key(&a.artist)).collect::<HashSet<_>>().len();
+            self.queue = by_name
+                .into_values()
+                .filter(|g| g.len() <= MOST_PARTS && distinct(g) >= chilpa_chiltuipa_copies::LEAST_PARTS)
+                .collect();
             return Vec::new();
         }
         let (mut spent, mut found) = (0, Vec::new());
@@ -119,20 +173,6 @@ impl Hunt {
         }
         found
     }
-}
-
-/// The groups of at least `LEAST_PARTS` albums by as many different artists that share a title and a
-/// year, of at most `MOST_PARTS` albums (a name shared by hundreds is a name), in the order of their names.
-fn candidates(albums: &[Album]) -> Vec<Vec<Album>> {
-    let mut by_name: std::collections::BTreeMap<(String, Option<i32>), Vec<Album>> = std::collections::BTreeMap::new();
-    for album in albums {
-        let title = chilpa_chiltuipa_copies::title_key(&album.title);
-        if !title.is_empty() && !album.artist.trim().is_empty() {
-            by_name.entry((title, album.year)).or_default().push(album.clone());
-        }
-    }
-    let distinct = |g: &Vec<Album>| g.iter().map(|a| chilpa_chiltuipa_copies::credit_key(&a.artist)).collect::<HashSet<_>>().len();
-    by_name.into_values().filter(|g| g.len() <= MOST_PARTS && distinct(g) >= chilpa_chiltuipa_copies::LEAST_PARTS).collect()
 }
 
 /// The compilations of `albums`, found in one go (the slices of `Hunt` run to the end).
@@ -422,7 +462,23 @@ mod tests {
         }
         assert_eq!(asked, [500, 500, 200]);
         assert_eq!(steps, 3);
-        assert_eq!(hunt.albums().len(), 1200);
+        assert_eq!(hunt.seen(), 1200);
+        assert_eq!(hunt.buffered_groups(), 0, "non-candidate buffer is released once loaded");
+    }
+
+    #[test]
+    fn non_candidate_albums_are_dropped_once_loaded() {
+        let mut albums: Vec<Album> = (1..=50).map(|n| Album { year: Some(2000), track_count: 10, ..album(n, &format!("Solo {n}"), &format!("Unique Album {n}")) }).collect();
+        albums.extend((100..=103).map(|n| Album { year: Some(2005), track_count: 1, ..album(n, &format!("Artist {n}"), "Shared Comp") }));
+        let ids: Vec<i64> = albums.iter().map(|a| a.id).collect();
+        let mut hunt = Hunt::reading(ids);
+        let found = hunt.step(&mut |chunk| albums.iter().filter(|a| chunk.contains(&a.id)).cloned().collect(), &mut |_| Vec::new(), 10);
+        assert!(found.is_empty());
+        assert!(hunt.loaded());
+        assert_eq!(hunt.seen(), 54);
+        assert_eq!(hunt.buffered_groups(), 0);
+        assert_eq!(hunt.queue.len(), 1);
+        assert_eq!(hunt.queue[0].len(), 4);
     }
 
 
