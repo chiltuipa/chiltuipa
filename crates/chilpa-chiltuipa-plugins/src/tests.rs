@@ -76,9 +76,9 @@ fn bidi_and_zero_width_characters_and_huge_texts_are_cut_on_read() {
 fn turning_off_a_plugin_that_is_on_needs_no_review_and_is_reported_when_it_is_off() {
     let mut p = page();
     assert_eq!(p.input(Input::Toggle), Request::Disable("a.one".into()));
-    assert_eq!(p.notice, "Waiting for Chilpa to turn the plugin off.");
+    assert_eq!(p.notice, "Waiting to turn the plugin off.");
     p.update(read(DOC).unwrap());
-    assert_eq!(p.notice, "Waiting for Chilpa to turn the plugin off.");
+    assert_eq!(p.notice, "Waiting to turn the plugin off.");
     let mut off = read(DOC).unwrap();
     off.items[0].enabled = false;
     p.update(off);
@@ -167,7 +167,7 @@ fn removing_needs_the_question_drawn_and_then_a_yes() {
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     drawn(&mut p, 80, 6);
     assert_eq!(p.input(Input::Yes), Request::Uninstall("a.one".into()));
-    assert_eq!(p.notice, "Waiting for Chilpa to remove the plugin.");
+    assert_eq!(p.notice, "Waiting to remove the plugin.");
     let mut gone = read(DOC).unwrap();
     gone.items.remove(0);
     p.update(gone);
@@ -231,7 +231,7 @@ fn a_review_that_never_comes_is_given_up() {
     assert!(p.tick());
     assert_eq!(
         (p.asking(), p.notice.as_str()),
-        (false, "Chilpa did not answer. The plugin stays off.")
+        (false, "No answer. The plugin stays off.")
     );
 }
 
@@ -251,7 +251,7 @@ fn a_first_install_that_takes_longer_than_30_seconds_still_asks_for_its_permissi
     let mut p = page();
     p.step = Step::Installing("c.three".into(), long_ago);
     assert!(p.tick());
-    assert_eq!((p.asking(), p.notice.as_str()), (false, "Chilpa did not answer."));
+    assert_eq!((p.asking(), p.notice.as_str()), (false, "No answer."));
 }
 
 #[test]
@@ -450,7 +450,7 @@ fn a_cut_list_or_text_is_marked_and_a_yes_is_refused() {
     assert_eq!(p.input(Input::Yes), Request::Nothing);
     assert_eq!(
         p.notice,
-        "Chilpa lists more than can be shown. The plugin stays off."
+        "More permissions are listed than can be shown. The plugin stays off."
     );
     let long = format!(
         r#"{{"approval":{{"id":"x","permissions":["{}"]}}}}"#,
@@ -1383,7 +1383,7 @@ fn y_never_counts_when_any_word_of_a_question_head_was_not_shown() {
     // At 49 cols (right pane of 80-col terminal) and height 16: every word of the warning must appear in head+body.
     let q = drawn(&mut p, 49, 16);
     let shown_words = format!("{} {}", q.head.join(" "), q.body.join(" "));
-    assert!(shown_words.contains("not Chilpa."), "missing tail of warning:\n{q:?}");
+    assert!(shown_words.contains("not chiltuipa."), "missing tail of warning:\n{q:?}");
     assert!(shown_words.contains(long_author), "missing author:\n{q:?}");
 
     // At short height (5 rows, only 1 body row), 2+ lines of head overflow cannot all fit yet: y must do nothing until scrolled to the end.

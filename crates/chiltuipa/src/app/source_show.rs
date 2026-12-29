@@ -71,6 +71,30 @@ impl App {
         from
     }
 
+    /// The unique non-local source of a record for `provider`: `(key, label, icon)`.
+    /// `key` may be either `"provider:id"` or `"provider:<instance>"`.
+    pub(crate) fn server_of_album(&mut self, album_id: i64, provider: &str) -> Option<(String, String, String)> {
+        if album_id <= 0 {
+            return None;
+        }
+        let prefix = format!("{provider}:");
+        let sources = self.api.album_sources(album_id);
+        let mut found = sources.into_iter().filter(|s| !s.local && s.key.starts_with(&prefix));
+        found.next().filter(|_| found.next().is_none()).map(|s| (s.key, s.label, s.icon))
+    }
+
+    /// The server source of what plays now, read from its record (the player's, else the queue entry's).
+    fn playing_server_source(&mut self, provider: &str) -> Option<(String, String, String)> {
+        let mut album_id = self.playing_album();
+        if album_id <= 0 {
+            let path = self.now.path.clone();
+            if let Some(id) = self.playing_id(&path) {
+                album_id = self.api.track_rows(&[id]).into_iter().flatten().next().map_or(0, |row| row.album_id);
+            }
+        }
+        self.server_of_album(album_id, provider)
+    }
+
     /// Where what plays comes from; asked once for each song.
     pub(crate) fn playing_from(&mut self) -> Origin {
         if let Some((path, from)) = &self.playing_from {
@@ -90,18 +114,33 @@ impl App {
             return Origin::Named { id, name, icon: String::new() };
         }
         // A song of a server: the key in its address is a hash that Chilpa does not hand out, so the server is the
-        // one whose name the player gave, else the one enabled server of that provider. With none or several, and
-        // before the servers are read, there is no sign, asked anew each frame, never the provider's own.
+        // one its record names, else the one whose name the player gave, else the one enabled server of that
+        // provider. With none or several, and before the servers are read, there is no sign, asked anew each frame,
+        // never the provider's own.
         if let Some((provider, _)) = crate::reach::provider_of(&self.now.path) {
             let _ = self.server_origin(Origin::Named { name: String::new(), id: String::new(), icon: String::new() });
             let list = self.signs.servers.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
+            let by_album = self.playing_server_source(&provider);
             let name = self.api.playing_source_name();
-            let own = list.iter().find(|s| s.provider == provider && s.name == name).or_else(|| {
-                let mut on = list.iter().filter(|s| s.enabled && s.provider == provider);
-                on.next().filter(|_| on.next().is_none())
+            let by_album_srv = by_album.as_ref().and_then(|(key, label, _)| {
+                list.iter().find(|s| format!("{}:{}", s.provider, s.id) == *key)
+                    .or_else(|| {
+                        let mut named = list.iter().filter(|s| s.provider == provider && !label.is_empty() && s.name == *label);
+                        named.next().filter(|_| named.next().is_none())
+                    })
             });
+            let own = by_album_srv
+                .or_else(|| {
+                    let mut named = list.iter().filter(|s| s.provider == provider && !name.is_empty() && s.name == name);
+                    named.next().filter(|_| named.next().is_none())
+                })
+                .or_else(|| {
+                    let mut on = list.iter().filter(|s| s.enabled && s.provider == provider);
+                    on.next().filter(|_| on.next().is_none())
+                });
             let Some(s) = own else { return Origin::Named { name: String::new(), id: String::new(), icon: String::new() } };
-            let from = self.server_origin(Origin::Named { name: s.name.clone(), id: format!("{}:{}", s.provider, s.id), icon: String::new() });
+            let icon = by_album.map(|(_, _, i)| i).unwrap_or_default();
+            let from = self.server_origin(Origin::Named { name: s.name.clone(), id: format!("{}:{}", s.provider, s.id), icon });
             self.playing_from = Some((self.now.path.clone(), from.clone()));
             return from;
         }

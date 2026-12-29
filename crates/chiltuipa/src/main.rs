@@ -1,4 +1,4 @@
-//! `chiltuipa`: Chilpa in a terminal.
+//! `chiltuipa`: a music player for your terminal.
 
 use chilpa_api::Chilpa;
 use chiltuipa::app::App;
@@ -651,7 +651,7 @@ fn upgrade_and_leave(mut api: Chilpa) -> ! {
         if view["failed"] == true {
             println!("chiltuipa: the library upgrade failed: {}", view["message"].as_str().unwrap_or_default().escape_debug());
             let copy = chiltuipa::overlay::existing_library().map(|file| chiltuipa::overlay::before_upgrade(&file));
-            println!("Nothing was lost: the library is as it was, or stopped at a step that Chilpa carries on from. Free disk space (the upgrade needs room for a second copy of the library), then run `chiltuipa --upgrade-library` again.{}", copy.filter(|copy| copy.exists()).map(|copy| format!(" The copy from before the upgrade is at {}.", copy.display())).unwrap_or_default());
+            println!("Nothing was lost: the library is as it was, or stopped at a step that chiltuipa carries on from. Free disk space (the upgrade needs room for a second copy of the library), then run `chiltuipa --upgrade-library` again.{}", copy.filter(|copy| copy.exists()).map(|copy| format!(" The copy from before the upgrade is at {}.", copy.display())).unwrap_or_default());
             std::process::exit(1);
         }
         if view["active"] != true {
