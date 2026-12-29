@@ -131,7 +131,7 @@ if [ "$dry_run" = 1 ]; then
     (
         cd "$root"
         find . -mindepth 1 | sort | while IFS= read -r p; do
-            mode=$(stat -f '%Lp' "$p" 2>/dev/null || stat -c '%a' "$p")
+            mode=$(stat -c '%a' "$p" 2>/dev/null || stat -f '%Lp' "$p")
             printf '%s %s\n' "$mode" "$p"
         done
     )

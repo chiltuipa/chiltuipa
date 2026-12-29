@@ -122,9 +122,7 @@ jobs:
           pkgutil --expand-full "$RUNNER_TEMP/pkg-out/chiltuipa-macos-arm64.pkg" "$RUNNER_TEMP/pkg-check"
           bom=$(find "$RUNNER_TEMP/pkg-check" -name Bom | head -n 1)
           test -n "$bom"
-          lsbom -s "$bom" | grep -qF "./bin/chiltuipa"
-          lsbom -s "$bom" | grep -qF "./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt"
-          lsbom -p M "$bom" | awk '$1 ~ /0700$/ { print "bad mode: " $0; bad=1 } END { exit bad }'
+          packaging/macos/check-bom.sh "$bom"
       - name: Sign (Developer ID, hardened runtime, time stamp) and notarise binary
         if: env.SIGN == 'true'
         env:
@@ -178,9 +176,7 @@ jobs:
           pkgutil --expand-full "$pkg" "$RUNNER_TEMP/pkg-check"
           bom=$(find "$RUNNER_TEMP/pkg-check" -name Bom | head -n 1)
           test -n "$bom"
-          lsbom -s "$bom" | grep -qF "./bin/chiltuipa"
-          lsbom -s "$bom" | grep -qF "./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt"
-          lsbom -p M "$bom" | awk '$1 ~ /0700$/ { print "bad mode: " $0; bad=1 } END { exit bad }'
+          packaging/macos/check-bom.sh "$bom"
           xcrun notarytool submit "$pkg" --key "$RUNNER_TEMP/notary.p8" \
             --key-id "$MACOS_NOTARY_KEY_ID" --issuer "$MACOS_NOTARY_ISSUER" \
             --wait --timeout 35m --output-format json > "$RUNNER_TEMP/pkg-submission.json"

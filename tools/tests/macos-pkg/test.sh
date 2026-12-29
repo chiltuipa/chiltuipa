@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for packaging/macos/build-pkg.sh and packaging/macos/check-download.sh.
+# Tests for packaging/macos/build-pkg.sh, check-download.sh, and check-bom.sh.
 # Runs on Linux without macOS hardware using --dry-run, umask 077, and stubbed macOS tools.
 #   tools/tests/macos-pkg/test.sh
 set -uo pipefail
@@ -7,6 +7,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 build_pkg="$repo/packaging/macos/build-pkg.sh"
 check_dl="$repo/packaging/macos/check-download.sh"
+check_bom="$repo/packaging/macos/check-bom.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail=0
@@ -20,6 +21,10 @@ assert_eq() {
 assert_contains() {
     local haystack=$1 needle=$2 msg=$3
     if printf '%s\n' "$haystack" | grep -qF -- "$needle"; then ok "$msg"; else bad "$msg (missing '$needle')"; fi
+}
+assert_line() {
+    local haystack=$1 needle=$2 msg=$3
+    if printf '%s\n' "$haystack" | grep -qxF -- "$needle"; then ok "$msg"; else bad "$msg (missing line '$needle')"; fi
 }
 assert_not_contains() {
     local haystack=$1 needle=$2 msg=$3
@@ -46,15 +51,16 @@ chmod 700 "$stage/licenses/sub"
 # 1. build-pkg.sh dry-run without signing (under umask 077 to verify explicit modes)
 out=$(umask 077 && "$build_pkg" --src "$stage" --version 0.5.0 --out "$tmp/chiltuipa.pkg" --dry-run 2>&1)
 assert_eq "$?" 0 "build-pkg dry-run unsigned under umask 077: status 0"
-assert_contains "$out" "755 ./bin" "build-pkg sets 755 on bin/ under umask 077"
-assert_contains "$out" "755 ./bin/chiltuipa" "build-pkg sets 755 on bin/chiltuipa"
-assert_contains "$out" "755 ./share" "build-pkg sets 755 on share/ under umask 077"
-assert_contains "$out" "755 ./share/doc/chiltuipa" "build-pkg sets 755 on share/doc/chiltuipa"
-assert_contains "$out" "644 ./share/doc/chiltuipa/LICENSE" "build-pkg sets 644 on LICENSE"
+assert_line "$out" "755 ./bin" "build-pkg sets 755 on bin/ under umask 077"
+assert_line "$out" "755 ./bin/chiltuipa" "build-pkg sets 755 on bin/chiltuipa"
+assert_line "$out" "755 ./share" "build-pkg sets 755 on share/ under umask 077"
+assert_line "$out" "755 ./share/doc" "build-pkg sets 755 on share/doc/ under umask 077"
+assert_line "$out" "755 ./share/doc/chiltuipa" "build-pkg sets 755 on share/doc/chiltuipa"
+assert_line "$out" "644 ./share/doc/chiltuipa/LICENSE" "build-pkg sets 644 on LICENSE"
 assert_not_contains "$out" "START.txt" "build-pkg does not stage unsigned tarball START.txt"
-assert_contains "$out" "755 ./share/doc/chiltuipa/licenses/sub" "build-pkg sets 755 on licenses/ subdir"
-assert_contains "$out" "644 ./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt" "build-pkg sets 644 on THIRD-PARTY-LICENSES.txt"
-assert_contains "$out" "644 ./share/doc/chiltuipa/licenses/sub/OTHER.txt" "build-pkg sets 644 on nested license file"
+assert_line "$out" "755 ./share/doc/chiltuipa/licenses/sub" "build-pkg sets 755 on licenses/ subdir"
+assert_line "$out" "644 ./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt" "build-pkg sets 644 on THIRD-PARTY-LICENSES.txt"
+assert_line "$out" "644 ./share/doc/chiltuipa/licenses/sub/OTHER.txt" "build-pkg sets 644 on nested license file"
 assert_contains "$out" "--install-location /usr/local" "build-pkg installs under /usr/local"
 assert_contains "$out" "productbuild --package" "build-pkg invokes productbuild"
 assert_not_contains "$out" "--sign" "build-pkg unsigned omits --sign"
@@ -151,6 +157,28 @@ stub_log=$(cat "$log")
 assert_contains "$stub_log" "xattr -p com.apple.quarantine $tmp/real.tar.gz" "check-download reads quarantine from archive"
 assert_contains "$stub_log" "xattr -w com.apple.quarantine 0081;12345678;Safari;" "check-download copies quarantine onto unpacked binary"
 assert_contains "$stub_log" "spctl --assess --type install --verbose=4" "check-download runs spctl on quarantined unpacked binary"
+
+# 8. check-bom.sh with stubbed lsbom verifies modes, non-empty output, and required entries
+cat > "$stubbin/lsbom" <<'EOF'
+#!/bin/sh
+if [ "$1" = "-p" ] && [ "$2" = "mf" ]; then
+    cat "$3"
+    exit 0
+fi
+exit 2
+EOF
+chmod 755 "$stubbin/lsbom"
+
+printf '40755\t.\n40755\t./bin\n100755\t./bin/chiltuipa\n40755\t./share\n40755\t./share/doc\n40755\t./share/doc/chiltuipa\n40755\t./share/doc/chiltuipa/licenses\n100644\t./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt\n' > "$tmp/good.bom"
+printf '40755\t.\n40700\t./bin\n100755\t./bin/chiltuipa\n40755\t./share\n40755\t./share/doc\n40755\t./share/doc/chiltuipa\n40755\t./share/doc/chiltuipa/licenses\n100644\t./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt\n' > "$tmp/bad-dir.bom"
+printf '40755\t.\n40755\t./bin\n100700\t./bin/chiltuipa\n40755\t./share\n40755\t./share/doc\n40755\t./share/doc/chiltuipa\n40755\t./share/doc/chiltuipa/licenses\n100644\t./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt\n' > "$tmp/bad-bin.bom"
+: > "$tmp/empty.bom"
+
+out=$(PATH="$stubbin:$PATH" "$check_bom" "$tmp/good.bom" 2>&1)
+assert_eq "$?" 0 "check-bom accepts valid 0755 directories and binary"
+assert_fails "check-bom rejects 0700 directory" env PATH="$stubbin:$PATH" "$check_bom" "$tmp/bad-dir.bom"
+assert_fails "check-bom rejects 0700 binary" env PATH="$stubbin:$PATH" "$check_bom" "$tmp/bad-bin.bom"
+assert_fails "check-bom rejects empty lsbom output" env PATH="$stubbin:$PATH" "$check_bom" "$tmp/empty.bom"
 
 echo
 if [ "$fail" = 0 ]; then
