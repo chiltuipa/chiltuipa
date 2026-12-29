@@ -137,7 +137,7 @@ pub fn split(songs: &[Song]) -> Vec<Vec<usize>> {
     for members in &mut lists {
         members.sort_unstable_by_key(|&m| {
             let s = &songs[m];
-            (s.disc, if s.number == 0 { u32::MAX } else { u32::from(s.number) }, m)
+            (s.disc, s.number, m)
         });
     }
     lists
@@ -452,6 +452,18 @@ mod tests {
         let keys = |p: &[usize]| -> Vec<(u16, u16)> { p.iter().map(|&i| (rows[i].disc, rows[i].number)).collect() };
         assert_eq!(keys(&parts[0]), vec![(1, 1), (1, 2), (1, 3), (2, 1), (2, 2)], "HD order");
         assert_eq!(keys(&parts[1]), vec![(1, 1), (1, 2), (1, 3), (2, 1), (2, 2)], "CD order");
+    }
+
+    #[test]
+    fn split_edition_reorders_disc_two_before_disc_one() {
+        let rows = vec![
+            song("Elephant (2)", "FLAC 16-44.1", 16, 1, 2, "D2T1"),
+            song("Elephant (2)", "FLAC 16-44.1", 16, 1, 1, "D1T1"),
+            song("Elephant (1)", "FLAC 16-44.1", 16, 1, 1, "Other D1T1"),
+        ];
+        let parts = split(&rows);
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        assert_eq!(parts[1], vec![1, 0]);
     }
 
     #[test]

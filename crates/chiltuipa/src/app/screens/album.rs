@@ -82,19 +82,69 @@ impl App {
             return lines;
         }
         let Some((id, _, rows)) = shown.into_iter().next() else { return Vec::new() };
-        let keep: std::collections::HashSet<i64> = rows.iter().map(|row| row.id).collect();
-        let mut items = Vec::new();
-        let mut header: Option<Item> = None;
-        for entry in self.api.album_track_entries(id) {
-            match item(entry, String::new()) {
-                Item::Track { row, key } if keep.contains(&row.id) => {
-                    items.extend(header.take());
-                    items.push(Item::Track { row, key });
-                }
-                Item::Track { .. } => {}
-                heading => header = Some(heading),
+        let entries: Vec<Item> = self.api.album_track_entries(id).into_iter().map(|entry| item(entry, String::new())).collect();
+        super::super::silent::fold(ordered_edition_items(&rows, entries))
+    }
+}
+
+/// Put the tracks of an opened edition in the order of `rows`, keeping disc
+/// and work headings above the right tracks without repeating or orphaning them.
+fn ordered_edition_items(rows: &[chilpa_api::TrackRow], entries: Vec<Item>) -> Vec<Item> {
+    let keep: std::collections::HashSet<i64> = rows.iter().map(|row| row.id).collect();
+    let mut found: std::collections::HashMap<i64, (Option<String>, Item)> = std::collections::HashMap::new();
+    let mut heading: Option<String> = None;
+    for entry in entries {
+        match entry {
+            Item::Track { row, key } if keep.contains(&row.id) => {
+                found.insert(row.id, (heading.clone(), Item::Track { row, key }));
             }
+            Item::Track { .. } => {}
+            Item::Heading(text) => heading = Some(text),
+            _ => {}
         }
-        super::super::silent::fold(items)
+    }
+    let mut items = Vec::new();
+    let mut last_heading: Option<String> = None;
+    for row in rows {
+        if let Some((head, track)) = found.remove(&row.id) {
+            if head.is_some() && head != last_heading {
+                last_heading.clone_from(&head);
+                if let Some(text) = head {
+                    items.push(Item::Heading(text));
+                }
+            }
+            items.push(track);
+        }
+    }
+    items
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: i64, disc: u16, number: u16, title: &str) -> chilpa_api::TrackRow {
+        chilpa_api::TrackRow { id, path: String::new(), title: title.into(), artist: String::new(), album: String::new(), album_id: 0, disc, number, duration_ms: 0, plays: 0, quality: Default::default(), bit_depth: None, artwork_path: String::new(), available: true, composer: String::new(), disc_subtitle: String::new(), work: String::new(), composer_target: String::new(), groups: None, explicit: None, ai_generated: None, credits: None, position: String::new(), root_work_id: 0, section: String::new() }
+    }
+
+    #[test]
+    fn opened_edition_follows_sorted_rows_and_keeps_headings_with_their_tracks() {
+        let sorted = vec![row(1, 1, 1, "D1T1"), row(2, 1, 2, "D1T2"), row(3, 2, 1, "D2T1")];
+        // Library/server returned disc 2 before disc 1 and tracks scrambled, plus an extra track from another edition.
+        let scrambled = vec![
+            Item::Heading("Disc 2".into()),
+            Item::Track { row: row(3, 2, 1, "D2T1"), key: String::new() },
+            Item::Track { row: row(99, 2, 1, "Other"), key: String::new() },
+            Item::Heading("Disc 1".into()),
+            Item::Track { row: row(2, 1, 2, "D1T2"), key: String::new() },
+            Item::Track { row: row(1, 1, 1, "D1T1"), key: String::new() },
+        ];
+        let items = ordered_edition_items(&sorted, scrambled);
+        let labels: Vec<String> = items.into_iter().map(|i| match i {
+            Item::Heading(h) => format!("H:{h}"),
+            Item::Track { row, .. } => format!("T:{}:{}", row.id, row.title),
+            other => panic!("unexpected {other:?}"),
+        }).collect();
+        assert_eq!(labels, vec!["H:Disc 1", "T:1:D1T1", "T:2:D1T2", "H:Disc 2", "T:3:D2T1"]);
     }
 }
