@@ -6,6 +6,30 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
+The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.5.0); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.4.
+
+### Added
+
+- chiltuipa can now be started and controlled from the shell without a window (`headless` / `--headless`, `headless --stop`, `toggle`, `next`, `previous`, `seek`, `volume`, `queue add`, `swarm`, `status` with `--json`, `--format`, and `--watch`, and `playlist new NAME --rules '...' [--play]`), `--play` understands decades (`90s`) and years (`1994`) together with genres (`90s alt rock`), `--output` works in `headless` with local outputs and named network speakers, and `--language CODE` / `:language` / `:go language` set the display language (#232).
+- At the first start of a new version, album covers on the home page sharpen over 1.5 seconds from grey characters to coloured characters, coarse blocks, fine blocks and finally the real covers, alongside one line saying what changed and where to read the release notes. Any key or mouse click ends it at once and works as usual, `:intro` plays it again (`:intro NAME` for a named one), and `intro = off` turns it off; it stays off with a screen reader, `CHILTUIPA_REDUCED_MOTION=1`, `REDUCED_MOTION=1`, `GTK_ENABLE_ANIMATIONS=0`, GTK `settings.ini` or KDE `kdeglobals` reduced-motion settings, `NO_COLOR`, `--art off`, over a slow line, or when opening something (on GNOME dconf, macOS and Windows set `CHILTUIPA_REDUCED_MOTION=1` or `intro = off`), and the first-start page keeps priority when the library is empty.
+- Radio stations that announce the song now show a matching album cover from your library or, when not in your library, from MusicBrainz and the Cover Art Archive, then an artist photo, the station logo from Radio Browser, or the drawn radio. Album and year appear when the match is certain, ads and jingles show the radio, and `Left`/`Right` (`h`/`l`) in the immersive view step through the available pictures. Nothing is asked online when offline mode or online lookups are off, and Chilpa's own cover search service (`api.chilpa.app`) is not used.
+- Network speakers found by Chilpa (Sonos and other UPnP/DLNA, Chromecast, BluOS) now appear below the sound outputs of this computer in `:outputs`, and can be chosen by pressing Enter or running `:output "Speaker Name"` (part of #47). Discovery runs only while `:outputs` is open or a name is being looked up, stays off in offline mode, marks speakers that vanish as `Unavailable`, and brings playback back when switching to a computer output. Play, pause, next, previous, seek, volume (both ways), and mute act on the speaker (including in an attached window), refused formats or volume show one sentence without skipping through the queue, music server and plugin songs go when range-capable, internet radio refuses on a speaker (`Radio plays on this computer only.`), and a fresh start never reconnects automatically.
+- Internet radio HE-AAC v1 (SBR) and HE-AAC v2 (Parametric Stereo) streams — direct HTTP streams and HLS MPEG-TS or packed AAC streams — now play in full bandwidth and stereo, with station song titles preserved ([#382](https://github.com/chiltuipa/chiltuipa/issues/382)). Plain AAC-LC, MP3, and other formats continue to pass through unchanged.
+
+### Changed
+
+- `:q`, `:wq`, `:x` and `ZZ` now close only the window on Linux and leave playing music running in the background (when nothing plays and no other window is open, everything ends). Use `:qa`, `Ctrl+Q` or `Ctrl+C` twice to end the music, the player and all windows, and `:detach` or `:headless` to leave even paused music waiting; `chiltuipa player --status` shows what plays, and `quit_stops_music = on` in the configuration makes `:q` end everything again. On macOS and Windows, `:q` ends everything and says so.
+- Radio streams now play through the loopback relay across chained Ogg Vorbis, Opus, and lossless FLAC song changes without reconnecting, fragmented MP4 HLS streams (AAC and lossless FLAC), multi-frame ADTS AAC packets, FLV stations carrying AAC or MP3 (including FLV results in directory search), mid-stream channel count changes in HE-AAC streams, and stations whose HTTP Content-Type header disagrees with their actual stream bytes.
+- The plugins page (`:plugins`) now shows the plugin list on the left and the selected plugin's details, permissions, settings, sign-in, messages, and keys on the right, or one pane at a time under 80 columns (`Enter` opens the right side, `Esc` goes back).
+- Selecting an artist in Search or Artists now shows the picture you chose in Chilpa, an artist photo (looked up only while online lookups are on and after the cursor rests on the artist), or the cover of their most played or largest credited album rather than whichever cover path sorted last.
+
+### Fixed
+
+- A window opened on a running background player no longer starts a second music-server sync.
+- Song Swarm now fills its list in large libraries—including server songs with rare or missing genres, duplicate copies, or while a server sync runs—by widening step by step (genre, neighbouring genres, decade, same artist, then the rest of the library) and saying so in the line, while counting copies of the same recording once, explaining real shortages in one sentence, adding `:swarm playing`, and using the full row width when no cover is shown ([#408](https://github.com/chiltuipa/chiltuipa/issues/408)).
+
 ## [0.4.4] - 2026-12-28
 
 The packages are on its [release page](https://github.com/chiltuipa/chiltuipa/releases/tag/v0.4.4); built on Chilpa 0.1.6 (library version 72), nothing in your library is raised when you come from 0.4.3.
