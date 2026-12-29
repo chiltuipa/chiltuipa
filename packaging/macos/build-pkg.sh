@@ -2,10 +2,11 @@
 # Builds a macOS installer package (.pkg) from a staged directory holding chiltuipa.
 #   packaging/macos/build-pkg.sh --src DIR --version VER --out FILE [--identifier ID] [--sign IDENTITY] [--dry-run]
 #
-# Installs chiltuipa to /usr/local/bin/chiltuipa (mode 0755) and optional LICENSE, START.txt
-# and licenses/ to /usr/local/share/doc/chiltuipa/. Uses pkgbuild to build the component
-# package and productbuild to wrap it as a distribution package that can be signed with a
-# Developer ID Installer certificate, notarised, and stapled for offline installs.
+# Installs chiltuipa to /usr/local/bin/chiltuipa (mode 0755) and optional LICENSE and
+# licenses/ to /usr/local/share/doc/chiltuipa/ (dirs 0755, files 0644). Uses pkgbuild
+# to build the component package and productbuild to wrap it as a distribution package
+# that can be signed with a Developer ID Installer certificate, notarised, and stapled
+# for offline installs.
 set -euo pipefail
 
 usage() {
@@ -83,7 +84,12 @@ if [ ! -f "$src/chiltuipa" ] || [ -L "$src/chiltuipa" ]; then
     echo "build-pkg.sh: regular file not found: $src/chiltuipa" >&2
     exit 1
 fi
+if [ -n "$sign_identity" ] && [ ! -s "$src/licenses/THIRD-PARTY-LICENSES.txt" ]; then
+    echo "build-pkg.sh: signed package requires non-empty $src/licenses/THIRD-PARTY-LICENSES.txt" >&2
+    exit 1
+fi
 
+umask 022
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -92,16 +98,18 @@ mkdir -p "$root/bin"
 install -m 0755 "$src/chiltuipa" "$root/bin/chiltuipa"
 
 docdir="$root/share/doc/chiltuipa"
-for name in LICENSE START.txt; do
-    if [ -f "$src/$name" ] && [ ! -L "$src/$name" ]; then
-        mkdir -p "$docdir"
-        install -m 0644 "$src/$name" "$docdir/$name"
-    fi
-done
+if [ -f "$src/LICENSE" ] && [ ! -L "$src/LICENSE" ]; then
+    mkdir -p "$docdir"
+    install -m 0644 "$src/LICENSE" "$docdir/LICENSE"
+fi
 if [ -d "$src/licenses" ] && [ ! -L "$src/licenses" ]; then
     mkdir -p "$docdir/licenses"
     cp -R "$src/licenses/." "$docdir/licenses/"
+    find "$docdir/licenses" -type d -exec chmod 0755 {} +
+    find "$docdir/licenses" -type f -exec chmod 0644 {} +
 fi
+# Ensure every staged directory is world-traversable even under a restrictive caller umask.
+find "$root" -type d -exec chmod 0755 {} +
 
 component="$tmp/chiltuipa-component.pkg"
 pkgbuild_cmd=(
@@ -120,7 +128,13 @@ productbuild_cmd+=("$out")
 
 if [ "$dry_run" = 1 ]; then
     echo "DRY RUN: staged payload under /usr/local:"
-    (cd "$root" && find . -mindepth 1 | sort)
+    (
+        cd "$root"
+        find . -mindepth 1 | sort | while IFS= read -r p; do
+            mode=$(stat -f '%Lp' "$p" 2>/dev/null || stat -c '%a' "$p")
+            printf '%s %s\n' "$mode" "$p"
+        done
+    )
     printf 'DRY RUN: %s\n' "${pkgbuild_cmd[*]}"
     printf 'DRY RUN: %s\n' "${productbuild_cmd[*]}"
     exit 0

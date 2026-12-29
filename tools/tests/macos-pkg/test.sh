@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for packaging/macos/build-pkg.sh and packaging/macos/check-download.sh.
-# Runs on Linux without macOS hardware using --dry-run and invalid-input cases.
+# Runs on Linux without macOS hardware using --dry-run, umask 077, and stubbed macOS tools.
 #   tools/tests/macos-pkg/test.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -33,20 +33,28 @@ assert_fails() {
 
 # Prepare a staged folder fixture.
 stage="$tmp/stage"
-mkdir -p "$stage/licenses"
+mkdir -p "$stage/licenses/sub"
 printf '#!/bin/sh\necho chiltuipa 0.5.0\n' > "$stage/chiltuipa"
 chmod 755 "$stage/chiltuipa"
 printf 'MIT License\n' > "$stage/LICENSE"
-printf 'Start guide\n' > "$stage/START.txt"
+printf 'Unsigned test build\n' > "$stage/START.txt"
 printf 'Third party licenses\n' > "$stage/licenses/THIRD-PARTY-LICENSES.txt"
+printf 'Sub license\n' > "$stage/licenses/sub/OTHER.txt"
+chmod 600 "$stage/licenses/THIRD-PARTY-LICENSES.txt" "$stage/licenses/sub/OTHER.txt"
+chmod 700 "$stage/licenses/sub"
 
-# 1. build-pkg.sh dry-run without signing
-out=$("$build_pkg" --src "$stage" --version 0.5.0 --out "$tmp/chiltuipa.pkg" --dry-run 2>&1)
-assert_eq "$?" 0 "build-pkg dry-run unsigned: status 0"
-assert_contains "$out" "./bin/chiltuipa" "build-pkg stages bin/chiltuipa"
-assert_contains "$out" "./share/doc/chiltuipa/LICENSE" "build-pkg stages LICENSE"
-assert_contains "$out" "./share/doc/chiltuipa/START.txt" "build-pkg stages START.txt"
-assert_contains "$out" "./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt" "build-pkg stages licenses/"
+# 1. build-pkg.sh dry-run without signing (under umask 077 to verify explicit modes)
+out=$(umask 077 && "$build_pkg" --src "$stage" --version 0.5.0 --out "$tmp/chiltuipa.pkg" --dry-run 2>&1)
+assert_eq "$?" 0 "build-pkg dry-run unsigned under umask 077: status 0"
+assert_contains "$out" "755 ./bin" "build-pkg sets 755 on bin/ under umask 077"
+assert_contains "$out" "755 ./bin/chiltuipa" "build-pkg sets 755 on bin/chiltuipa"
+assert_contains "$out" "755 ./share" "build-pkg sets 755 on share/ under umask 077"
+assert_contains "$out" "755 ./share/doc/chiltuipa" "build-pkg sets 755 on share/doc/chiltuipa"
+assert_contains "$out" "644 ./share/doc/chiltuipa/LICENSE" "build-pkg sets 644 on LICENSE"
+assert_not_contains "$out" "START.txt" "build-pkg does not stage unsigned tarball START.txt"
+assert_contains "$out" "755 ./share/doc/chiltuipa/licenses/sub" "build-pkg sets 755 on licenses/ subdir"
+assert_contains "$out" "644 ./share/doc/chiltuipa/licenses/THIRD-PARTY-LICENSES.txt" "build-pkg sets 644 on THIRD-PARTY-LICENSES.txt"
+assert_contains "$out" "644 ./share/doc/chiltuipa/licenses/sub/OTHER.txt" "build-pkg sets 644 on nested license file"
 assert_contains "$out" "--install-location /usr/local" "build-pkg installs under /usr/local"
 assert_contains "$out" "productbuild --package" "build-pkg invokes productbuild"
 assert_not_contains "$out" "--sign" "build-pkg unsigned omits --sign"
@@ -57,18 +65,21 @@ assert_eq "$?" 0 "build-pkg dry-run signed: status 0"
 assert_contains "$out" "--identifier io.github.chiltuipa.test" "build-pkg uses custom identifier"
 assert_contains "$out" "--sign Developer ID Installer: Test --timestamp" "build-pkg signs with timestamp"
 
-# 3. build-pkg.sh rejects bad inputs
-mkdir -p "$tmp/empty"
+# 3. build-pkg.sh rejects bad inputs and missing/empty THIRD-PARTY-LICENSES.txt when signing
+mkdir -p "$tmp/empty" "$tmp/nolicense" "$tmp/emptylicense/licenses"
+cp "$stage/chiltuipa" "$tmp/nolicense/chiltuipa"
+cp "$stage/chiltuipa" "$tmp/emptylicense/chiltuipa"
+: > "$tmp/emptylicense/licenses/THIRD-PARTY-LICENSES.txt"
 assert_fails "build-pkg rejects bad version" "$build_pkg" --src "$stage" --version "0.5.0;rm" --out "$tmp/bad.pkg" --dry-run
 assert_fails "build-pkg rejects bad identifier" "$build_pkg" --src "$stage" --version 0.5.0 --identifier "bad/id" --out "$tmp/bad.pkg" --dry-run
 assert_fails "build-pkg rejects missing binary" "$build_pkg" --src "$tmp/empty" --version 0.5.0 --out "$tmp/bad.pkg" --dry-run
 assert_fails "build-pkg rejects unknown option" "$build_pkg" --src "$stage" --version 0.5.0 --unknown
+assert_fails "build-pkg --sign rejects missing THIRD-PARTY-LICENSES.txt" "$build_pkg" --src "$tmp/nolicense" --version 0.5.0 --sign "Developer ID Installer: Test" --out "$tmp/bad.pkg" --dry-run
+assert_fails "build-pkg --sign rejects empty THIRD-PARTY-LICENSES.txt" "$build_pkg" --src "$tmp/emptylicense" --version 0.5.0 --sign "Developer ID Installer: Test" --out "$tmp/bad.pkg" --dry-run
 
-# 4. build-pkg.sh accepts binary-only stage (no optional docs)
-mkdir -p "$tmp/minstage"
-cp "$stage/chiltuipa" "$tmp/minstage/chiltuipa"
-out=$("$build_pkg" --src "$tmp/minstage" --version 0.5.0 --out "$tmp/min.pkg" --dry-run 2>&1)
-assert_eq "$?" 0 "build-pkg binary-only stage: status 0"
+# 4. build-pkg.sh accepts unsigned binary-only stage (no optional docs)
+out=$("$build_pkg" --src "$tmp/nolicense" --version 0.5.0 --out "$tmp/min.pkg" --dry-run 2>&1)
+assert_eq "$?" 0 "build-pkg unsigned binary-only stage: status 0"
 assert_not_contains "$out" "share/doc" "build-pkg binary-only stage omits share/doc"
 
 # 5. check-download.sh dry-run for pkg, tarball, binary
@@ -82,6 +93,7 @@ assert_contains "$out" "spctl --assess --type install" "check-download --pkg run
 
 out=$("$check_dl" --tarball "$tmp/test.tar.gz" --dry-run 2>&1)
 assert_eq "$?" 0 "check-download --tarball dry-run: status 0"
+assert_contains "$out" "xattr -p com.apple.quarantine" "check-download --tarball dry-run reads archive quarantine"
 assert_contains "$out" "codesign --verify --strict --check-notarization" "check-download --tarball checks notarisation"
 
 out=$("$check_dl" --binary "$stage/chiltuipa" --simulate-quarantine --dry-run 2>&1)
@@ -93,6 +105,52 @@ assert_fails "check-download rejects missing file" "$check_dl" --pkg "$tmp/missi
 assert_fails "check-download rejects two modes" "$check_dl" --pkg "$tmp/test.pkg" --binary "$stage/chiltuipa" --dry-run
 assert_fails "check-download rejects no mode" "$check_dl" --dry-run
 assert_fails "check-download rejects unknown option" "$check_dl" --unknown
+
+# 7. check-download.sh --tarball with stubbed macOS tools verifies quarantine carryover
+stubbin="$tmp/stubs"
+log="$tmp/stub.log"
+mkdir -p "$stubbin" "$tmp/pkgsrc/chiltuipa"
+cp "$stage/chiltuipa" "$tmp/pkgsrc/chiltuipa/chiltuipa"
+tar -czf "$tmp/real.tar.gz" -C "$tmp/pkgsrc" chiltuipa
+
+cat > "$stubbin/xattr" <<'EOF'
+#!/bin/sh
+printf 'xattr %s\n' "$*" >> "$STUB_LOG"
+if [ "$1" = "-p" ] && [ "$2" = "com.apple.quarantine" ]; then
+    if [ -n "${STUB_QUARANTINE:-}" ]; then
+        printf '%s\n' "$STUB_QUARANTINE"
+        exit 0
+    fi
+    exit 1
+fi
+exit 0
+EOF
+cat > "$stubbin/codesign" <<'EOF'
+#!/bin/sh
+printf 'codesign %s\n' "$*" >> "$STUB_LOG"
+exit 0
+EOF
+cat > "$stubbin/spctl" <<'EOF'
+#!/bin/sh
+printf 'spctl %s\n' "$*" >> "$STUB_LOG"
+exit 0
+EOF
+chmod 755 "$stubbin/xattr" "$stubbin/codesign" "$stubbin/spctl"
+
+: > "$log"
+out=$(PATH="$stubbin:$PATH" STUB_LOG="$log" STUB_QUARANTINE="" "$check_dl" --tarball "$tmp/real.tar.gz" 2>&1)
+rc=$?
+if [ "$rc" -ne 0 ]; then ok "check-download --tarball refuses unmarked archive"; else bad "check-download --tarball accepted unmarked archive"; fi
+assert_not_contains "$out" "OK:" "check-download --tarball unmarked archive does not print OK"
+
+: > "$log"
+out=$(PATH="$stubbin:$PATH" STUB_LOG="$log" STUB_QUARANTINE="0081;12345678;Safari;" "$check_dl" --tarball "$tmp/real.tar.gz" 2>&1)
+assert_eq "$?" 0 "check-download --tarball passes with archive quarantine"
+assert_contains "$out" "OK: tarball binary passed" "check-download --tarball prints OK when quarantined"
+stub_log=$(cat "$log")
+assert_contains "$stub_log" "xattr -p com.apple.quarantine $tmp/real.tar.gz" "check-download reads quarantine from archive"
+assert_contains "$stub_log" "xattr -w com.apple.quarantine 0081;12345678;Safari;" "check-download copies quarantine onto unpacked binary"
+assert_contains "$stub_log" "spctl --assess --type install --verbose=4" "check-download runs spctl on quarantined unpacked binary"
 
 echo
 if [ "$fail" = 0 ]; then

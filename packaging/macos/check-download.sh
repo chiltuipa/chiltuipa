@@ -126,7 +126,12 @@ case "$mode" in
         ;;
     tarball)
         if [ "$dry_run" = 1 ]; then
-            check_quarantine "$target"
+            if [ "$simulate_quarantine" = 1 ]; then
+                run_cmd xattr -w com.apple.quarantine "0081;00000000;Safari;" "<tmpdir>/chiltuipa/chiltuipa"
+            else
+                run_cmd xattr -p com.apple.quarantine "$target"
+                run_cmd xattr -w com.apple.quarantine "<from-archive>" "<tmpdir>/chiltuipa/chiltuipa"
+            fi
             run_cmd tar -xzf "$target" -C "<tmpdir>"
             run_cmd codesign --verify --strict --verbose=2 "<tmpdir>/chiltuipa/chiltuipa"
             run_cmd codesign --verify --strict --check-notarization -R='notarized' --verbose=2 "<tmpdir>/chiltuipa/chiltuipa"
@@ -135,12 +140,24 @@ case "$mode" in
             echo "OK: tarball checks printed (dry run): $target"
         else
             command -v codesign >/dev/null 2>&1 || { echo "check-download.sh: missing tool 'codesign'" >&2; exit 1; }
+            qval=""
+            if [ "$simulate_quarantine" = 1 ]; then
+                qval="0081;00000000;Safari;"
+            else
+                if ! qval=$(xattr -p com.apple.quarantine "$target" 2>/dev/null) || [ -z "$qval" ]; then
+                    echo "check-download.sh: com.apple.quarantine is not set on $target (download with a browser or pass --simulate-quarantine)" >&2
+                    exit 1
+                fi
+                echo "quarantine attribute read from archive $target"
+            fi
             tmp=$(mktemp -d)
             tar -xzf "$target" -C "$tmp"
             bin="$tmp/chiltuipa/chiltuipa"
             [ -f "$bin" ] || { echo "check-download.sh: chiltuipa/chiltuipa not found inside $target" >&2; exit 1; }
             chmod 755 "$bin"
-            check_quarantine "$bin"
+            # Command-line tar does not propagate com.apple.quarantine; copy it onto the unpacked binary.
+            run_cmd xattr -w com.apple.quarantine "$qval" "$bin"
+            added_quarantine=$bin
             run_cmd codesign --verify --strict --verbose=2 "$bin"
             run_cmd codesign --verify --strict --check-notarization -R='notarized' --verbose=2 "$bin"
             run_cmd spctl --assess --type install --verbose=4 "$bin"
