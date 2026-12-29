@@ -26,6 +26,7 @@ mod help;
 mod home_view;
 mod info;
 mod input;
+pub(crate) mod intro;
 mod lists;
 mod lyricpage;
 mod mix;
@@ -37,11 +38,14 @@ mod outputs;
 mod pagemouse;
 mod open;
 mod pages;
+pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
-mod playlists;
+pub mod playlists;
 mod playback;
+pub mod radio;
+pub mod radio_cover;
 mod remote;
 mod row_menu;
 mod rating;
@@ -63,6 +67,8 @@ mod timers;
 mod volume_start;
 
 pub use focus::Focus;
+pub(crate) use mix_alike::names_in as similar_names_in;
+pub use pagemouse::{FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
@@ -95,6 +101,8 @@ pub struct App {
     pub gallery: Gallery,
     /// The pictures in front of search rows that say where each comes from; made once, sent once.
     pub icons: crate::source_icon::Icons,
+    /// Cached kitty graphics for the big radio drawn when a live station has no cover picture.
+    pub radio_art: crate::ui::big_radio::Cache,
     /// The sign each source was given, the same on every page.
     pub signs: crate::source_sign::Signs,
     album_froms: HashMap<i64, (crate::source_sign::Origin, Instant)>,
@@ -128,25 +136,43 @@ pub struct App {
     pub sheet: Option<Sheet>,
     pub menu: Option<Menu>,
     /// The outputs page while it is open; it takes every key.
-    pub outputs: Option<chilpa_outputs::Model>,
+    pub outputs: Option<chilpa_chiltuipa_outputs::Model>,
     /// Why Chilpa could not list the outputs, when it could not; drawn in the bar.
     pub outputs_trouble: String,
     /// Whether the facade was told to keep the outputs current: true exactly while the page is open.
     pub outputs_watched: bool,
     /// The settings page while it is open; it takes every key.
-    pub settings: Option<chilpa_settings::Model>,
+    pub settings: Option<chilpa_chiltuipa_settings::Model>,
     /// The lyrics page, while it is open.
     pub(super) lyricpage: Option<lyricpage::LyricPage>,
     /// Where tracks go (and which tracks): open while the listener chooses a playlist.
-    pub picker: Option<(chilpa_playlists::Picker, Vec<i64>)>,
+    pub picker: Option<(chilpa_chiltuipa_playlists::Picker, Vec<i64>)>,
     /// The question before a playlist is deleted.
-    pub confirm: Option<chilpa_playlists::Confirm>,
+    pub confirm: Option<chilpa_chiltuipa_playlists::Confirm>,
     /// Whether the open question was drawn since the last key: only then a key may say yes to it (`may_answer`).
     pub question_seen: bool,
     /// The track the information page is about, while it is open.
     pub(super) info: Option<info::Info>,
     /// The music servers page while it is open; it takes every key.
-    pub servers_page: Option<chilpa_serverlist::Model>,
+    pub servers_page: Option<chilpa_chiltuipa_serverlist::Model>,
+    /// The `:radio` saved stations and directory search page while open.
+    pub radio_page: Option<radio::RadioPage>,
+    /// Saved radio stations loaded from `chiltuipa/stations.json`.
+    pub stations: crate::radio::Stations,
+    /// Active radio playback and background resolution/search channel.
+    pub(super) radio: radio::RadioState,
+    /// Cover, artist photo and station logo lookup for live radio (#375).
+    pub radio_pictures: radio_cover::RadioPictures,
+    /// Chosen picture, artist photo and credited album cover lookup for selected artists (#394).
+    pub artist_pictures: artist_cover::ArtistPictures,
+    /// Cursor dwell before requesting an online artist portrait.
+    pub artist_dwell: std::time::Duration,
+    /// Cursor dwell before starting the off-thread credited album lookup.
+    pub artist_album_dwell: std::time::Duration,
+    /// Station stepped to in immersive view, waiting briefly before connecting.
+    pub(super) pending_tune: Option<radio::PendingTune>,
+    /// Delay after the last immersive station-step key before connecting.
+    pub immersive_tune_delay: std::time::Duration,
     /// When the last key came that was typed too early for the servers page (`servers.rs`).
     servers_ahead: Option<servers::Ahead>,
     /// Pages of a source's record that wait for its songs: (visit, record).
@@ -166,6 +192,10 @@ pub struct App {
     pub pictures_every: std::time::Duration,
     /// How long the hands rest before typing counts again after that. A test sets it.
     pub servers_rest: std::time::Duration,
+    /// How long the hands rest before typing counts again on the plugins page.
+    pub plugins_rest: std::time::Duration,
+    /// Optional hook to open a sign-in URL in a browser without spawning a desktop process in tests.
+    pub open_url: Option<UrlOpener>,
     /// Which server or choice each line of that page belongs to, as it was drawn last; for the mouse.
     pub(crate) servers_lines: Vec<Option<usize>>,
     pub now: Playing,
@@ -205,6 +235,8 @@ pub struct App {
     pub every_key: bool,
     /// Rows the list had room for when it was last drawn.
     pub room: usize,
+    /// Columns the sheet had room for when it was last drawn.
+    pub columns: usize,
     /// Where pictures were drawn in the last frame, and which.
     pub drawn: Vec<(String, ratatui::layout::Rect)>,
     /// Where the last frame drew tabs, rows and the progress line, and the mouse's own state.
@@ -262,14 +294,31 @@ pub struct App {
     /// The last key or mouse press: a pause so soon after is the listener's.
     pub(super) last_input: Option<std::time::Instant>,
     gone_said: String,
-    /// The choice made on the outputs page and the error showing then, until the engine answers: (id, name, stale error).
-    outputs_asked: Option<(String, String, String)>,
+    /// The choice made on the outputs page and the errors showing then, until the engine answers.
+    outputs_asked: Option<outputs::OutputAsked>,
+    /// Whether a speaker connection in `Own` mode was started and has not yet resolved or been withdrawn.
+    cast_pending: bool,
+    /// Whether speaker discovery is currently kept active by this window (`:outputs` or `:output NAME`).
+    cast_watched: bool,
+    /// Last `cast_json` seen in `Own` mode so incremental discovery updates refresh `:outputs`.
+    cast_seen: String,
+    /// Last `CastState` mirrored from the background player so `:outputs` refreshes in `Remote` mode.
+    cast_remote_seen: Option<chilpa_chiltuipa_remote::state::CastState>,
+    /// Pending `:output NAME` lookup waiting on network speaker discovery.
+    output_lookup: Option<outputs::OutputLookup>,
+    output_verdict: Option<Result<String, String>>,
     /// The plugins page while it is open; it takes every key.
-    pub plugins: Option<chilpa_plugins::Model>,
+    pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
     plugins_seen: Option<u64>,
     /// The same of its document about updates.
     plugins_updates: Option<u64>,
+    /// When the last typed-ahead key arrived while the plugin centre was busy.
+    plugins_ahead: Option<Instant>,
+    /// Last time a background settings `wait` refresh was sent.
+    plugins_wait_poll: Option<Instant>,
+    /// Compatible catalog merged from Chilpa's three tabs, with the search text last asked.
+    plugins_catalog: plugins::CatalogMerge,
     scan_seen: u64,
     /// The folder `:add` is reading, until the scan ends and the bar says so.
     reading: Option<std::path::PathBuf>,
@@ -277,7 +326,18 @@ pub struct App {
     opening: open::Opening,
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
+    /// Active first-start animation (`0.5.0` "sharpen", or `:intro NAME`).
+    pub intro: Option<crate::intro::Playing>,
+    /// One-line "New in VERSION: ..." summary shown alongside the start animation.
+    pub intro_line: String,
+    /// Armed to start the animation on the first Home shelves draw if any cover exists.
+    pub intro_armed: bool,
+    /// Cover rectangles recorded during `shelves::draw` for the current frame.
+    pub(crate) intro_slots: Vec<intro::IntroSlot>,
 }
+
+/// Optional hook for opening a sign-in URL without spawning a local browser process.
+pub type UrlOpener = Box<dyn FnMut(&str) -> Result<(), String>>;
 
 fn route(screen: Screen, id: i64, key: &str) -> Route {
     Route { screen, id, key: key.to_string() }
@@ -304,7 +364,9 @@ impl App {
         for screen in [Screen::Albums, Screen::Artists, Screen::Tracks] {
             tabs.open(Route::of(screen));
         }
-        tabs.activate(usize::from(config.start == chilpa_home::Start::Albums));
+        tabs.activate(usize::from(config.start == chilpa_chiltuipa_home::Start::Albums));
+        // A window of the player leaves what is remembered of the radio to the player.
+        let own = matches!(playback, Playback::Own);
         let (tell, told) = channel();
         let gallery = Gallery::new(terminal.art.clone());
         let mut app = App {
@@ -322,6 +384,7 @@ impl App {
             terminal,
             gallery,
             icons: Default::default(),
+            radio_art: Default::default(),
             signs: Default::default(),
             album_froms: HashMap::new(),
             playing_from: None,
@@ -353,12 +416,23 @@ impl App {
             question_seen: false,
             info: None,
             servers_page: None,
+            radio_page: None,
+            stations: crate::radio::load_stations(),
+            radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
+            radio_pictures: Default::default(),
+            artist_pictures: Default::default(),
+            artist_dwell: artist_cover::PORTRAIT_DWELL,
+            artist_album_dwell: artist_cover::ALBUM_DWELL,
+            pending_tune: None,
+            immersive_tune_delay: radio::IMMERSIVE_TUNE_DELAY,
             servers_ahead: None,
             source_waits: Vec::new(),
             source_patience: source_album::PATIENCE,
             source_seen: (0, 0),
             source_polled: Instant::now(),
             servers_rest: servers::REST,
+            plugins_rest: servers::REST,
+            open_url: None,
             servers_lines: Vec::new(),
             now: Playing::default(),
             verdict: Verdict::default(),
@@ -383,6 +457,7 @@ impl App {
             pending_z: false,
             every_key,
             room: 20,
+            columns: 0,
             drawn: Vec::new(),
             pointer: mouse::State::default(),
             filter: Filter::default(),
@@ -418,12 +493,26 @@ impl App {
             last_input: None,
             gone_said: String::new(),
             outputs_asked: None,
+            cast_pending: false,
+            cast_watched: false,
+            cast_seen: String::new(),
+            cast_remote_seen: None,
+            output_lookup: None,
+            output_verdict: None,
             plugins: None,
-            plugins_seen: None, plugins_updates: None,
+            plugins_seen: None,
+            plugins_updates: None,
+            plugins_ahead: None,
+            plugins_wait_poll: None,
+            plugins_catalog: plugins::CatalogMerge::default(),
             scan_seen: u64::MAX,
             reading: None,
             opening: Default::default(),
             play: Default::default(),
+            intro: None,
+            intro_line: String::new(),
+            intro_armed: false,
+            intro_slots: Vec::new(),
         };
         if let Some(said) = volume_notice {
             app.notice = said;

@@ -9,24 +9,27 @@ How it was checked: every command below was run in a fresh Fedora 45 container w
 1. [Do I need Chilpa installed?](#do-i-need-chilpa-installed)
 2. [Update](#update)
 3. [Where is everything stored?](#where-is-everything-stored)
-4. [Add music](#add-music)
-5. [Scan again, remove a folder, network shares](#scan-again-remove-a-folder-network-shares)
-6. [Change a setting](#change-a-setting)
-7. [Useful settings](#useful-settings)
-8. [Choose the sound output](#choose-the-sound-output)
-9. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
-10. [Plugins](#plugins)
-11. [Music servers](#music-servers)
-12. [Keys](#keys)
-13. [The command line](#the-command-line)
-14. [Song Swarm](#song-swarm)
+4. [First start without music](#first-start-without-music)
+5. [Add music](#add-music)
+6. [Scan again, remove a folder, network shares](#scan-again-remove-a-folder-network-shares)
+7. [Change a setting](#change-a-setting)
+8. [Useful settings](#useful-settings)
+9. [Choose the sound output](#choose-the-sound-output)
+10. [What the line at the bottom means](#what-the-line-at-the-bottom-means)
+11. [Plugins](#plugins)
+    - [Plugins without the desktop Chilpa](#plugins-without-the-desktop-chilpa)
+12. [Music servers](#music-servers)
+13. [Keys](#keys)
+14. [The command line](#the-command-line)
+15. [Song Swarm](#song-swarm)
     - [Play a kind of music without end](#play-a-kind-of-music-without-end)
-15. [Music in the background](#music-in-the-background)
-16. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
-17. [Problems](#problems)
-18. [Back up](#back-up)
-19. [Remove everything](#remove-everything)
-20. [With a screen reader](#with-a-screen-reader)
+16. [Music in the background](#music-in-the-background)
+    - [Control from the shell and status bars](#control-from-the-shell-and-status-bars)
+17. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
+18. [Problems](#problems)
+19. [Back up](#back-up)
+20. [Remove everything](#remove-everything)
+21. [With a screen reader](#with-a-screen-reader)
 
 ## Do I need Chilpa installed?
 
@@ -37,11 +40,11 @@ On Fedora 44 and 45 (x86_64) the package comes from COPR, and `sudo dnf update` 
     sudo dnf copr enable aclater/chiltuipa
     sudo dnf install chiltuipa
 
-If music plays in the background while you update, that player keeps the old version until you restart it: the next window says "Player of another build", and `:restart` saves, ends it and starts the new one at the same place (it plays again only if it was playing). Stopping it with `chiltuipa player --stop` and playing again does the same.
+If music plays in the background while you update, that player keeps the old version until you restart it: the next window says "Player of another build", and `:restart` saves, ends it and starts the new one at the same place (it plays again only if it was playing). `chiltuipa player --status` shows what plays, and stopping it with `chiltuipa player --stop` and playing again does the same.
 
 `dnf copr enable` asks you to confirm, because COPR is not part of Fedora. The packages are signed: the repository file sets `gpgcheck=1` with the key of the COPR project, and dnf may ask you to confirm that key at the first install.
 
-The other systems download the file of their system, see the [install page](install.md).
+macOS installs with Homebrew, `brew install chiltuipa/tap/chiltuipa`, or from the signed archive. The other systems download the file of their system, see the [install page](install.md).
 
 If you do have desktop Chilpa and you installed chiltuipa from the rpm, deb or archive, both use the same setup: library, plugins, music servers and stored passwords; the tab and key settings are each program's own. Both can run at the same time (see [running next to desktop Chilpa](#running-next-to-desktop-chilpa)).
 
@@ -51,7 +54,7 @@ Some things cannot be done from chiltuipa yet and need desktop Chilpa once, such
 
 ## Update
 
-**Update desktop Chilpa and chiltuipa together.** chiltuipa 0.4.2 is built on Chilpa 0.1.6, and Chilpa 0.1.6 keeps its library in a new format (library version 72). The two programs share one library, so they have to speak the same version: with desktop Chilpa 0.1.5 or older, 0.3.0 asks first (below); once the library is version 72, Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
+**Update desktop Chilpa and chiltuipa together.** chiltuipa 0.5.0 is built on Chilpa 0.1.6, and Chilpa 0.1.6 keeps its library in a new format (library version 72). The two programs share one library, so they have to speak the same version: with desktop Chilpa 0.1.5 or older, 0.3.0 asks first (below); once the library is version 72, Chilpa 0.1.5 and chiltuipa 0.2.0 no longer open it, and say to update. Both programs in one step: `sudo dnf update` (Fedora) or the install command of your system for each of them.
 
 **What the library question means.** If your library is still from an older Chilpa (chiltuipa 0.2.0 and Chilpa 0.1.5 make version 60), chiltuipa 0.3.0 does not start and changes nothing: it says so and offers two ways on.
 
@@ -88,6 +91,19 @@ Flatpak (`~` is your home folder, the profile is inside `~/.var/app/io.github.ch
 | Log | `~/.var/app/io.github.chiltuipa.Chiltuipa/.local/state/chiltuipa/chiltuipa.log` (`$XDG_STATE_HOME` of the Flatpak) |
 
 Passwords are not in these folders; see [music servers](#music-servers).
+
+## First start without music
+
+On a computer with no music, no server and no desktop Chilpa, the first page says there is no music yet and offers four ways. Each is one key and one click. Esc comes back. Nothing is asked, and nothing is signed in, until a way is chosen. `chiltuipa --help` names the four ways first.
+
+| Key | Way | Page |
+| --- | --- | --- |
+| `a` | Add a folder of music | the folders of the library (`T`, then `a`) |
+| `s` | Connect a music server | `:servers` |
+| `p` | Add a service or another plugin | `:plugins` |
+| `r` | Play a radio | `:radio` |
+
+As soon as there is music, the page is the home page as always.
 
 ## Add music
 
@@ -129,13 +145,15 @@ Settings that only chiltuipa knows (the key line, the mouse, the colours, the fi
 
 **Infinite play:** `:infinite on` or `:infinite off` (without a word it switches) turns on Chilpa's Infinite play: when two songs are left in the queue, 25 more come in, like the last one, from your media server's own mix or from songs of your library that sound alike (needs Chilpa's analysis to have run); songs the blacklist hides and the last 200 plays are left out. It is the same switch as in the desktop Chilpa; "infinite" is shown in the line with the volume while it is on. The switch for infinite play is taken over from the desktop Chilpa's setting. The desktop Chilpa also asks Last.fm, through its own online service; chiltuipa [does not](#what-chiltuipa-does-not-ask-online).
 
-The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the look of version 0.1.0: black, white text, red accent) or `none`; the choice is kept as `theme = NAME` in the same file. It is separate from the theme of desktop Chilpa: `:set appearance.theme dark` is refused. The page the program opens on is `:start home` or `:start albums` (`start = albums` in the file).
+The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the look of version 0.1.0: black, white text, red accent) or `none`; the choice is kept as `theme = NAME` in the same file. It is separate from the theme of desktop Chilpa: `:set appearance.theme dark` is refused. The page the program opens on is `:start home` or `:start albums` (`start = albums` in the file). When a new version opens on the home shelves for the first time, covers sharpen briefly and one line notes what changed (`intro = off` in the file switches off the automatic start animation; `:intro` plays the current one again, and `:intro NAME` plays a named older one). It stays off automatically with a screen reader, `NO_COLOR`, `--art off`, over SSH or a slow serial line, or when reduced motion is set through `CHILTUIPA_REDUCED_MOTION=1` (or `REDUCED_MOTION=1`), `GTK_ENABLE_ANIMATIONS=0`, GTK 3/4 `settings.ini` (`gtk-enable-animations=false`), or KDE `kdeglobals` (`AnimationDurationFactor=0` under `[KDE]`). On systems where the desktop stores reduced motion elsewhere (such as GNOME dconf, macOS, or Windows), set `CHILTUIPA_REDUCED_MOTION=1` or `intro = off` in `~/.config/chiltuipa/config`.
 
 **Where a search result comes from** (#244): `:source icon` (the default, `source = icon` in the file) puts a sign of two cells before every title. In kitty it is the service's own icon; one that has a single colour is drawn in the service's colour (Spotify green, Qobuz blue, Tidal white on dark and black on light). In any other terminal, and for a service without an icon, it is an emoji (a house for the library, a radio, headphones for podcasts) or a letter on the service's colour, two letters where a letter is taken; a source keeps its sign on every page. The same sign stands before the artist on a record's page and in the line of what plays; `:source word` shows the word in a column at the right, and under 100 columns leaves the cover out of the search page to make room for it; `:source off` shows neither. The row under the cursor names its source in its detail, `?` explains the sign, and screen reader mode always gets the word and never a sign. If you use a screen reader and hear signs or spelled characters (over ssh it cannot be recognised), start with `chiltuipa --screen-reader on`; see [With a screen reader](#with-a-screen-reader).
 
 `:enter play` (`enter = play` in the file; the default is `open`, as in Chilpa) makes Enter play a playlist or a record from its first song, in the order shown; Right and `l` open it. A service's playlist says that it is loading, then starts. Artists always open, and so does everything on the shelves of the home page, where Right moves along the shelf. `:enter` says which is on.
 
 `:skipsilent on` (`skip_silent = on` in the file, off by default) leaves runs of silent filler tracks out of playback. It applies only when a track is started on a record's page; playing a whole record (the record's row in a list, or the play and queue actions of the whole record) does not honour it.
+
+**Language:** `:language` or `:go language` opens the language menu with each language named in itself ("Deutsch", "日本語") and saves your choice in Chilpa's settings (`appearance.language` on `:go settings` does the same). To override the language for one run only without saving it, start with `--language CODE` (`de`, `en`, `es`, `fr`, `ja`, `nl`, `pt`, `ru`, `zh_TW`).
 
 ### What chiltuipa does not ask online
 
@@ -152,7 +170,7 @@ Tested in the container, accepted and written to the settings file, except where
 | `audio.backend` | a sound stack, for example `alsa` | the system's | Where the samples go; switches to the first output of that stack. Only stacks your system has are accepted. |
 | `audio.device` | an id from `chiltuipa --outputs` | the system's | The output. It must be an output of the stack in use; change `audio.backend` first or start with `--output`. |
 | `audio.exclusive` | `true`, `false` | `false` | Only chiltuipa plays on the output; other programs wait. A card used directly through ALSA is always alone. |
-| `audio.dsdMode` | `native`, `dop`, `pcm` | depends on the output | How DSD is played. Which values are allowed depends on the output: `dop` was accepted on a card used directly through ALSA. Real DAC: [#18](https://github.com/chiltuipa/chiltuipa/issues/18), **not tested**. |
+| `audio.dsdMode` | `native`, `dop`, `pcm` | depends on the output | How DSD is played. Which values are allowed depends on the output: `dop` was accepted on a card used directly through ALSA. |
 | `audio.alsaPlugin` | `hw`, `plughw`, `pcm` | | For ALSA cards: `hw` plays the samples untouched or refuses them, `plughw` converts what the card refuses, `pcm` is shared. Changing it changed the output to the `alsaplug:` id. |
 | `playback.gapless` | `true`, `false` | `true` | One track straight into the next. |
 | `playback.normalize` | `true`, `false` | `false` | Level the loudness across tracks. Chilpa says this breaks strict bit-perfect. |
@@ -163,7 +181,11 @@ In the program, Tab after `:set ` is meant to list every key Chilpa knows (**not
 
 ## Choose the sound output
 
-In the program: `:outputs` lists the sound stacks and their outputs; Up and Down move, Enter uses the one under the cursor, Esc closes.
+In the program: `:outputs` lists the sound stacks and their outputs on this computer, followed by any speakers found on your network (Sonos, other UPnP/DLNA, Chromecast, BluOS) by their own names; Up and Down move, Enter uses the one under the cursor, Esc closes. Speakers appear as answers arrive while `:outputs` is open (discovery stays off in offline mode), and speakers that leave the network are marked `Unavailable`. Choosing an output of this computer brings music back from a speaker.
+
+You can also switch by name with `:output "Sonos Move"`; if a name is not found or matches more than one output, chiltuipa explains with the names there are.
+
+While music plays on a speaker, play, pause, next, previous, seek, volume, and mute act on the speaker, and the bottom line names it. If a speaker refuses a format or volume command, chiltuipa shows one sentence and stops there without skipping through the queue. Music server and plugin songs stream to a speaker when they provide original byte ranges; built-in internet radio plays on this computer only (a new start does not reconnect to a speaker by itself).
 
 From the shell, list the outputs and leave:
 
@@ -183,7 +205,7 @@ Choose one, from now on:
 
 The choice is saved in `settings.conf` (`output = ...`) and is the same in desktop Chilpa. Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --outputs`.
 
-**A DAC and exclusive use:** an external converter shows up as its own `alsa:hw:` line, marked `bit-perfect`. Play to that line, and `:set audio.exclusive true` if your sound server shares the card. How a real USB DAC behaves with 24/192 and DSD is not tested yet; reports are welcome in [#18](https://github.com/chiltuipa/chiltuipa/issues/18). A friendlier output page is [#17](https://github.com/chiltuipa/chiltuipa/issues/17).
+**A DAC and exclusive use:** an external converter shows up as its own `alsa:hw:` line, marked `bit-perfect`. Play to that line, and `:set audio.exclusive true` if your sound server shares the card. Chilpa's sound engine does the playing. A friendlier output page is [#17](https://github.com/chiltuipa/chiltuipa/issues/17).
 
 ## What the line at the bottom means
 
@@ -195,30 +217,39 @@ While a track plays, the lines above the keys look like this (a FLAC file played
     volume 100% · 2/3  Write to a file · File · direct
 
 - Third line: what Chilpa reports about the samples. `Unchanged samples` (bit-perfect) means the engine sends exactly what is in the file. With the volume under 100% it says `Processing active: Volume`, because the volume changes the samples (tested).
-- `Path unverified` is Chilpa's wording for: Chilpa changes nothing, but it cannot prove what happens after it hands the samples over, for example through a sound server. **Not tested** (no sound server in my container).
+- `Path unverified` is Chilpa's wording for: Chilpa changes nothing, but it cannot prove what happens after it hands the samples over, for example through a sound server.
 - Fourth line: volume, position in the queue, then the output name, the sound stack and `direct` or `shared`. `direct` means the output is not shared with other programs, `shared` means other programs can use it too. A direct ALSA card shows `volume fixed`: the volume is the card's, Chilpa does not scale the samples. The volume is remembered between starts (the same setting as Chilpa's own); a stored value that is no number from 0 to 100 becomes 30 %.
 
 ## Plugins
 
-A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: chiltuipa uses the ones installed in desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
+A plugin adds a source (radio, podcasts, a streaming service) or a feature (an equaliser). Plugins are Chilpa's: you install and approve them in `:plugins`, and with the same profile they are shared with desktop Chilpa. Chilpa's own page about them is <https://github.com/vicrodh/chilpa/blob/main/docs/plugins.md>.
 
 **Where they come from:** the official catalog (<https://github.com/vicrodh/chilpa-plugins>) is built into desktop Chilpa; plugins by other authors are listed in Chilpa's [third-party list](https://github.com/vicrodh/chilpa/blob/main/docs/third-party-plugins.md). A plugin is a ZIP package.
 
-**What chiltuipa can do with plugins today:** use the ones that are installed and approved. An approved plugin's results show in a search, under "Sources". `:plugins` lists the installed ones, turns one on (after showing what it asks to be allowed to do) or off, and removes one. Not there yet: installing, updating, a plugin's own pages and settings ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
+**What chiltuipa can do with plugins today:** catalog, install, permissions, updates, local ZIP packages, external repositories, and a plugin's settings and sign-in forms work directly from `:plugins` without running desktop Chilpa ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)). Not there yet: a plugin's own browsing pages outside its settings form ([#20](https://github.com/chiltuipa/chiltuipa/issues/20)).
 
 | Step | From chiltuipa | How |
 | --- | --- | --- |
-| Install | no | Desktop Chilpa: Settings, Plugins, Install; or Install from ZIP. See below for unpacking by hand |
-| Turn on, approve | yes | `:plugins`, `Enter`: it shows what the plugin asks to be allowed, `y` allows |
-| Sign in | no | Desktop Chilpa, in the plugin's own page |
-| Configure | no | Desktop Chilpa |
-| Update | no | Desktop Chilpa (Settings, Plugins) |
-| Turn off, remove | yes | `:plugins`: `Enter` turns it off, `u` removes it after a second question |
+| Install from catalog | yes | `:plugins`, `Tab` to Catalog (`/` searches), `i` installs, review and `y` approves permissions |
+| Turn on, approve | yes | `:plugins`, `Enter` (or `e` in narrow windows): it shows full permissions on the right, `y` allows |
+| Sign in | yes | `:plugins`, `s` on the plugin: type secrets/codes or open the sign-in link (SSH shows address and code to copy) |
+| Configure | yes | `:plugins`, `s`: text, secret, toggle, select, copy, actions, links, and integration settings |
+| Update | yes | `:plugins`, `Tab` to Updates, `c` checks, `U` installs the selected update (`Space` toggles automatic updates) |
+| Local ZIP / Repositories | yes | `:plugins`, `z` for a ZIP file; `R` to add (`a`), refresh (`r`) or remove (`u`) repositories |
+| Turn off, remove | yes | `:plugins`: `Enter` (or `e` in narrow windows) turns it off, `u` removes it after a second question |
 | Use | yes | Search with `/`; results are under "Sources" |
 
-The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; I had no desktop Chilpa in the container.
+### Plugins without the desktop Chilpa
 
-**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
+- **Layout and navigation:** `:plugins` shows the plugin list on the left (28 to 44 columns, one row per plugin with name and state) and the selected plugin's name, author, version, description, state, permissions, active prompts, messages, and keys on the right. Moving in the list updates the right side at once; `PageUp` and `PageDown` scroll long right-side text. Under 80 columns only one side is shown at a time: `Enter` opens the right side (`Up`, `Down`, `PageUp`, `PageDown`, `Home`, `End` scroll it; `Enter` does nothing there while `e`, `i`, `U`, `s`, `u` act as named on the key line), `Esc` returns to the list, and `e` turns an installed plugin on or off from the list too. Missing system package notices also appear in the narrow Catalog list before `i` installs. A mouse click on the left selects a plugin (a second click activates it), and the wheel scrolls whichever side the pointer is over (left-pane wheeling is ignored while settings, repositories, or a question is open on the right). In screen reader mode the page stays one column in a fixed order with the cursor on the selected row, and `PageUp`/`PageDown` scroll long details below the list.
+- **Browse and install:** Open `:plugins` and press `Tab` (or `Left` / `Right`, or `1`/`2`/`3`) to switch between **Installed**, **Catalog**, and **Updates**. In Catalog, `/` narrows on the left by name, author, category, or description; `i` installs the selected plugin. Catalog lists compatible plugins that are still uninspected, already valid, or incompatible, so a plugin stays listed after inspection. Chilpa verifies every package's checksum before installing.
+- **Missing system requirements:** Before you install a plugin that needs them, Catalog lists any missing host tools with their package names: `bubblewrap` when `/usr/bin/bwrap` or user namespaces are missing, and `chilpa-web-sign-in` when Chilpa's web sign-in helper is not installed.
+- **Full permissions and third-party warnings:** Turning on an installed plugin (`Enter`), finishing a new install, installing a compatible plugin, or applying an update that adds new capabilities shows every permission Chilpa lists. A `y` counts only when you have scrolled to the end, and not within 1.2 seconds of the `y` before it: a key held down repeats faster than that, so it answers nothing. If you pressed `y` too early, wait that long before you press it again. With a screen reader the question comes in pieces of one line, the keys first: `Down` reads the next piece, `Up` the one before, and `y` counts when you have heard the last one.
+- **Settings and sign-in (`s`):** Opens the plugin's own form (`text`, `secret`, `number`, `path`, `toggle`, `select`, `copy`, `links`, `actions`, destructive confirmations, and `Tab` for Integration settings). A typed path is sent as a `file://` URL (on Windows too, `C:\Music` as `file:///C:/Music`); one that names no file here is not sent, and the page says so. Account, files, and cache actions ask twice; replacing settings asks once. Secret fields draw dots only, are excluded from screen-reader speech and typed-ahead bursts, and are overwritten in memory after they are sent; copies made on the way to Chilpa are freed but not overwritten ([known limits](known-limits.md)).
+- **Browser and SSH sign-in:** Links open in `chilpa-web-sign-in` (if present) or your local browser (on Linux only when there is a display); the form refreshes quietly (`wait`) while waiting for sign-in to complete. Over SSH (`SSH_CONNECTION` or `SSH_TTY`), no local browser is started; the address and any device code are shown to copy. The address stands without border or indent, taking the full terminal width whenever the right side is too narrow so addresses and codes stay whole on full rows for copying (a line break copied with it has to go; browsers drop it from the address bar).
+- **Updates, ZIP packages, and custom repositories:** In Updates, `c` checks for updates, `U` installs the selected one (asking for permissions again if it wants more access), and `Space` toggles automatic updates. Press `z` to install from a local ZIP file (shown with a trust warning); a path that cannot be resolved stays on the prompt with the error. `R` manages extra repositories (`a` adds a URL, `r` refreshes, `u` removes after two confirmations). Tested against Chilpa's real facade with a mock HTTP catalog, a mock process-plugin test server, local ZIP archives, and simulated SSH; real online streaming accounts were not tested.
+
+**Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once, in `:plugins` or in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
 
 **Which kinds play today:**
 
@@ -231,6 +262,20 @@ The steps in desktop Chilpa are from Chilpa's documentation and **not tested**; 
 | Podcasts, playlist importer, DSP, Mood, Nest | not tested |
 
 Plugins that run as separate programs need `bubblewrap` and user namespaces, as in desktop Chilpa; chiltuipa does not install them. The Flatpak has the network permission, so servers, radio and online plugins can work in it. Plugins that run as separate programs also need bubblewrap inside the Flatpak (**not tested**).
+
+## Radio without a plugin
+
+`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` (including live HLS with ADTS AAC, MP3, or fragmented MP4 AAC and lossless FLAC segments) and `.pls` station lists (picking the best playable quality or first address that answers). HE-AAC v1 (SBR), HE-AAC v2 (Parametric Stereo), multi-frame ADTS AAC packets, chained Ogg (Vorbis, Opus, and lossless FLAC across song changes without reconnecting), and FLV streams (extracting AAC or MP3 audio) play through the relay in full quality with song titles, sniffing stream bytes rather than trusting server `Content-Type` headers, while plain AAC-LC, MP3, and other formats pass through unchanged. From a shell, `chiltuipa --radio ADDRESS` starts directly on the station. Encrypted HLS (`#EXT-X-KEY` other than `NONE`, or encrypted fMP4 `pssh`/`enca`/`senc`) is refused with a clear message.
+
+- **The queue:** a station takes the place of the queue: what was in it is gone when the station starts to play. A station that cannot be opened changes nothing; what played goes on, and `Space`, next and previous stay with it.
+- **Player bar:** shows a radio sign (in words in screen reader mode, never an emoji), the station name, the song it announces, and `Live` with no progress line.
+- **Keys while playing:** `Space` stops and restarts the station; next and previous switch between saved stations. This also works with no window: the background player holds the station, steps through your saved list and joins a broken stream again, and a window that attaches shows it. Pressing your immersive view key (`z` in the vi keymap) on `:radio` covers the page with the immersive view, and the same key or `Esc` returns to the same row. Inside the immersive view for a live station (or opened from `:radio`), `j`/`k` and `↑`/`↓` step to the next and previous saved station (or search result when opened from search results): the station name shows at once, and it connects about half a second after the last key (pressing `Esc` or the immersive key before then cancels the connect). `h`/`l` and `←`/`→` step through the pictures available for what is on (cover, artist photo, station logo, drawn radio) and do not close the immersive view or seek a live stream. When a live station has no cover, artist photo or station logo, the immersive view and the queue/lyrics cover box draw a large table radio with characters in every terminal (or as a cached pixel picture in kitty; `NO_COLOR` and `:theme none` fall back to characters); screen reader mode skips the drawing and hears nothing new when a picture arrives.
+- **Song pictures and privacy:** When a station announces `Artist - Title`, chiltuipa picks the first picture found in this order: (1) an album cover from your own library matching both artist and title (nobody is asked; album and year appear when the match is certain), (2) an album cover from MusicBrainz and the Cover Art Archive (front cover, 500 px) when both artist and title match, preferring an official album by that artist over singles, EPs and compilations (the release year appears only when MusicBrainz gives the release group's first release date, never from a reissue pressing), (3) an artist photo matching the full name (your library's chosen artist picture first when unique, then Chilpa's artist pictures; two artists with one name show no photo), (4) the station's own logo when Radio Browser names one (`favicon`), (5) the drawn radio. Chilpa's own song cover search is left out because it goes through `api.chilpa.app`. Advertisements, news and jingles show the radio. Each song is asked at most once and answers and misses are kept in memory; transient failures fall through to the artist photo or logo meanwhile, retry while the same song plays (after about 15 seconds and once more after about 45 seconds) and at the next announcement; late answers never replace the next song. Who is asked and what is sent: song covers send only the cleaned artist and song title (and, when needed for the year, one extra release-group lookup) directly to MusicBrainz (`musicbrainz.org`, keeping at least 1.1 seconds between cover questions, with `chiltuipa`'s name, version and repository address) and fetch the cover from the Cover Art Archive (`coverartarchive.org`, redirecting to `archive.org` hosts) into a bounded cache under `chiltuipa/radio-covers`, never sending the station name or address; artist pictures ask MusicBrainz (`musicbrainz.org`), Wikidata (`www.wikidata.org`) and Wikimedia Commons (`commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org`) with only the artist name, never the station name or address. An artist photo request waits at least 1.1 seconds after the last cover question before starting, though Chilpa's own MusicBrainz lookups (artist pictures, `:info`, and `:swarm similar on`) run on Chilpa's separate 1.1-second clock. Station logos ask only the logo host named by Radio Browser, never the station address or song title. Nothing is asked online when offline mode (`integrations.offline`) is on or online lookups (`integrations.musicbrainz.enabled`) are off. HLS stations often announce no song and keep the logo or the radio. Covers and station logos are checked to be PNG or JPEG, fetched with the same private-host and redirect checks as stations, and kept in bounded caches under `chiltuipa/radio-covers` and `chiltuipa/radio-logos` (station logos capped at 1 MiB). This also works in a window attached to the background player.
+- **Saved stations:** `:radio` alone opens your saved list (`chiltuipa/stations.json` in the config folder, which can be copied; an entry whose address is not valid is left out at the next save): `Enter` plays, `a` saves the playing station, `A` adds an address, `e` renames, `Alt+↑`/`Alt+↓` reorders, and `d` removes after a confirmation question.
+- **Directory search:** press `s` or `/` on `:radio` (or run `:radio search`) to search Radio Browser (`de1.api.radio-browser.info`) by name, country and kind. Nothing is sent until you press Enter, and the page states who is asked; each result shows its host. Name, country and kind do not depend on capitals (each word of a country is capitalised, `US Virgin Islands` keeps `US`, two-letter countries and `usa`/`u.s.a.`, `uk`/`u.k.`, `uae` are sent as `countrycode` `US`, `GB`, `AE`, and kinds are lower-cased), and what you typed stays as typed on the screen. Stations without a playable audio codec are left out, and the page and screen reader say how many were left out.
+- **Errors and reconnect:** failures are shown as one sentence (no network, not a station, unsupported format). A station that breaks off is joined again up to three times; the count starts anew after ten seconds of sound. What you end yourself is not joined again: stop, `:queue clear`, the sleep timer, "Stop after this track". Addresses with embedded user names or passwords are refused, and queries are redacted from logs. A public playlist or stream cannot send the player to a loopback or private address (the shared range `100.64.0.0/10` counts as private), including through redirects during fetch, probe, and playback. A name that answers with both public and private addresses is not opened, and the message says so (a `.local` name is always your own). A station that was public when you started it may not turn private when it is joined again. A `stations.json` over 4 MiB is not read.
+- **Background player:** works with `:q` while playing, `:detach` and `chiltuipa player`. Stations from Chilpa's radio plugin stay where they are.
+- **After a restart:** the station that was on comes back stopped, with its name; `Space` joins it again. Nothing connects before that. With "keep the queue" off in the settings it does not come back. The names and addresses of the last 20 stations are kept in `chiltuipa/last-radio.json`, whatever that setting says; a station without a known name shows its host.
 
 ## Music servers
 
@@ -246,7 +291,7 @@ Navidrome, Jellyfin, Plex and Subsonic servers (and DLNA) are Chilpa sources. Th
 
 ## Keys
 
-chiltuipa uses vi keys unless you chose another keymap; the table is [below](#the-keys-all-of-them). In the vi keymap `h`, `j`, `k` and `l` do exactly what Left, Down, Up and Right do on every page (`l` opens the row or plays the song, `h` goes back); while text is typed they are letters, and a letter you gave to an action in Chilpa's keymap editor keeps that action. Forward in the history is `Alt + Right` or `Ctrl + I`. Press `?` for all keys of the keymap in use, with their command names.
+chiltuipa uses vi keys unless you chose another keymap; the tables are [below](#works-everywhere). In the vi keymap `h`, `j`, `k` and `l` do exactly what Left, Down, Up and Right do on every page (`l` opens the row or plays the song, `h` goes back); while text is typed they are letters, and a letter you gave to an action in Chilpa's keymap editor keeps that action. One key contract governs every full page (`:radio`, `:go settings`, `:outputs`, `:plugins`, `:folders`, `:blacklist`, `:servers`) and the immersive view opened over one: every action that works everywhere works there too, with your own bindings. Only three exceptions hold a key back: while text is being typed, while a question is open (quit always works, and `:` and `?` work over a plugins question), and for an unshifted letter or navigation key that the page itself shows in its key line (each page's key line is built from the same table). Opening the queue, lyrics, keys sheet or immersive view from a page returns to that page on the same row. An action that cannot run at the moment says why in one short line instead of doing nothing. On `:radio`, saved stations are reordered with `Alt+↑` and `Alt+↓` so `J` and `K` change the volume in the vi keymap, and `e` renames so `r` cycles repeat in the `vi` and `letters` keymaps. With a live station, the immersive view shows the station name, the announced song and `Live` without an empty progress bar, empty route arrow or empty cover error, and announces the same details to a screen reader. Forward in the history is `Alt + Right` or `Ctrl + I`. Press `?` for all keys of the keymap in use, with their command names.
 
 **Another keymap:**
 
@@ -266,6 +311,31 @@ This is chiltuipa's own setting; desktop Chilpa keeps the one it has.
         ui.keys.own = {"playback.toggle":"p"}
 
    Other ids, from Chilpa's code (only the one above was tested): `playback.next`, `playback.prev`, `playback.mute`, `playback.shuffle`, `playback.repeat`, `playback.favorite`, `nav.search`, `ui.queue`, `ui.showShortcuts`, `nav.quit`. Keys are written like `p`, `Space`, `Shift+S`, `Ctrl+q`, `Ctrl+ArrowRight`, `Escape`.
+
+### Works everywhere
+
+These actions work on every page (and in the immersive view over a page), using your own binding from the keymap in use. The only exceptions are typing text, answering an open question, and an unshifted letter or navigation key shown in that page's key line.
+
+| Action | Default | Vi | Letters | Page clashes (page wins) |
+| --- | --- | --- | --- | --- |
+| Play / pause | `Space` | `Space` | `Space` | `:plugins` Updates (`Space` automatic), `:servers` libraries (`Space` choose), `:radio` List when playing (same stop/start) |
+| Next / previous track | `Ctrl+→` / `Ctrl+←` | `Ctrl+→` / `p` | `n` / `p` | none |
+| Volume up / down | `Ctrl+↑` / `Ctrl+↓` | `Shift+K` / `Shift+J` | `Shift+K` / `Shift+J` | none |
+| Mute / unmute | `m` | `m` | `m` | none |
+| Shuffle | `Ctrl+s` | `s` | `s` | in `vi`/`letters`: `:plugins` Installed, `:blacklist`, `:servers`, `:radio` (`s` shown) |
+| Repeat | `Ctrl+r` | `r` | `r` | in `vi`/`letters`: `:folders`, `:plugins` Repositories (`r` shown) |
+| Like track | `Alt+Shift+B` | `Alt+Shift+B` | `f` | none |
+| Seek forward / back | `Ctrl+Shift+→` / `Ctrl+Shift+←` | `Ctrl+Shift+→` / `Ctrl+Shift+←` | `l` / `h` | none |
+| Mini player | `Shift+M` | `Shift+M` | `Shift+M` | none (says it is not in the console version) |
+| Immersive view | `Shift+I` | `z` | `Shift+I` | in `vi`: `:plugins` Installed/Catalog (`z` ZIP) |
+| Close / back | `Esc` | `Esc` | `Esc` | closes the page step or sheet first |
+| Queue | `q` | `q` | `q` | none (returns to same row) |
+| Lyrics | `Shift+L` | `Shift+L` | `Shift+L` | none (returns to same row) |
+| Keys sheet | `?` | `?` | `?` | none (returns to same row) |
+| Command line | `:` | `:` | `:` | none |
+| New / close tab | `Ctrl+t` / `Ctrl+w` | `Ctrl+t` / `Ctrl+w` | `Ctrl+t` / `Ctrl+w` | none |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `gt` / `gT` | `Ctrl+Tab` / `Ctrl+Shift+Tab` | none |
+| Quit | `Ctrl+q`, `Ctrl+C` twice | `Ctrl+q`, `Ctrl+C` twice | `Ctrl+q`, `Ctrl+C` twice | never overridden |
 
 ### The keys, all of them
 
@@ -289,7 +359,8 @@ This is chiltuipa's own setting; desktop Chilpa keeps the one it has.
 | `Alt+Up` / `Alt+Down`, `d`, `t`, `u` | in the queue: move the song, remove it, play it next, undo |
 | `?` | all keys |
 | `:` | command line |
-| `:q`, `:quit`, `:q!`, `:qa`, `:wq`, `:x`, `ZZ`, `Ctrl+Q`, `Ctrl+C` twice | quit (the music and the background player end too, unless `--keep-playing`) |
+| `:q`, `:quit`, `:q!`, `:wq`, `:x`, `ZZ` | close this window and keep the music playing (when nothing plays and no other window is open, everything ends; `quit_stops_music = on` in `~/.config/chiltuipa/config` makes `:q` end everything again; on macOS and Windows `:q` ends everything and says so) |
+| `:qa`, `:qa!`, `:qall`, `:wqa`, `:xa`, `Ctrl+Q`, `Ctrl+C` twice | quit everything: music, player and all windows |
 | `:tabclose` or `Ctrl+W` | close the tab |
 | `:add ~/Music` | add a folder of music and read it |
 | `:info` | page about the track and its album (may ask MusicBrainz over the network) |
@@ -300,6 +371,8 @@ This is chiltuipa's own setting; desktop Chilpa keeps the one it has.
 | `:loop a`, `:loop b`, `:loop off` | repeat a part of the track |
 | `:infinite on`, `:infinite off`, `E` on the Song Swarm page | Chilpa's infinite play: it adds songs like the last one when the queue runs out |
 | `:skipsilent on` | leave runs of silent filler tracks out of playback |
+| `:language`, `:go language` | choose the display language (saves it) |
+| `:playlist new NAME RULES` | make a smart playlist from rules (for example `:playlist new "90s" year:1990..1999`) |
 | `:keyline off` | hide the line with the keys at the bottom |
 | `:mouse off` | leave the mouse to the terminal (`:mouse on` reads it again) |
 | `:go settings`, `:outputs`, `:plugins`, `:lyrics` | the pages for the settings, the sound output, the plugins and the words of the song; `Esc` closes them |
@@ -352,7 +425,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |
-| `:queue save Mine`, `:queue clear` | save or clear the queue |
+| `:queue save Mine`, `:queue clear` | save the queue as a playlist; empty the queue, which also stops the song that plays, as "Clear queue" does in Chilpa (to keep the song, take single rows out with `d` on the queue page) |
 | `:go album`, `:go artist` | go to the playing track's album or artist |
 | `:like` | like the track |
 | `:loop a`, `:loop b`, `:loop off` | mark the start and the end (at least two seconds later) of a part to repeat, and let it go; another track ends the loop too |
@@ -368,17 +441,21 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | Smart playlists | A smart playlist is a snapshot while it is open: what is added or changed in the library or in Chilpa's window shows after the page is opened again. Chilpa's smart playlists stand in the list under "Smart playlists", marked "smart playlist". Enter opens one with its rules in words (they are edited in Chilpa's window, not here). On its page or its row: `A` or `:playlist queue` adds it to the queue, `:playlist play` plays it, `W` or `:playlist freeze` keeps the songs as they are now as a playlist of their own, `D` deletes it after one question |
 | `:playlist play`, `:playlist delete` | play the open or selected playlist (a server that does not answer is named and nothing changes; the queue stays); delete one of your own after one question (`D`, then `y`; on the page of an open playlist `D` deletes that playlist, never the track under the cursor). A server's or plugin's playlist is not deleted from here |
 | `:info` | a page about the track under the cursor (or the one that plays) and its album; opening it may ask MusicBrainz and other text sources over the network, in the background |
-| `:swarm words`, `:swarm`, `:swarm 50`, `:swarm again`, `:swarm on`, `:swarm off`, `:swarm similar on`, `:swarm save` | [Song Swarm](#song-swarm): songs that fit the one under the cursor, 25 or the number you give (`R`); another list; infinite play on or off; save it as a playlist. `:mix` is the same command |
+| `:swarm words`, `:swarm`, `:swarm playing`, `:swarm 50`, `:swarm again`, `:swarm on`, `:swarm off`, `:swarm similar on`, `:swarm save` | [Song Swarm](#song-swarm): songs that fit the one under the cursor, or the playing song from any page (`playing`), 25 or the number you give (`R`); another list; infinite play on or off; save it as a playlist. `:mix` is the same command |
 | `:set KEY VALUE` | change a setting |
 | `:keyline off` | hide the line with the keys |
 | `:mouse off` | leave the mouse to the terminal, to select text |
-| `:outputs`, `:plugins`, `:lyrics` | open the page for the sound output, the plugins, the words of the song |
+| `:outputs`, `:plugins`, `:lyrics`, `:lyrics follow` | open the page for the sound output, the plugins, the words of the song; follow the sung line again |
 | `:theme high-contrast` | the colours of the window |
 | `:enter play` | Enter plays a playlist or a record from its first song, Right opens it; `:enter open` (default) makes Enter open |
 | `:start albums` | open the program on the albums, or `home` |
+| `:intro`, `:intro NAME` | play the first-start cover animation again, or a named older one |
 | `:skipsilent on` | leave runs of silent filler tracks (`[silence]`, under ten seconds) out of playback; they are one folded line on a record's page that Enter opens; it applies only when a track is started on a record's page, not when a whole record is played |
-| `:detach` (or `:headless`) | leave the music playing in the background and give the shell its prompt back; see [Music in the background](#music-in-the-background) |
-| `:q` | quit (`:tabclose` or `Ctrl+W` closes a tab) |
+| `:detach` (or `:headless`) | leave the music playing (or paused) in the background and give the shell its prompt back; see [Music in the background](#music-in-the-background) |
+| `:q` | close this window and keep the music playing (ends everything when nothing plays and no other window is open; `:tabclose` or `Ctrl+W` closes a tab) |
+| `:qa` | end everything: music, player and all windows |
+
+**Lyrics:** `:lyrics` opens the words of the playing song and follows the sung line. Resizing the window fits the lines again to the new width. Scrolling timed lyrics by hand (`j`, `k`, arrows, `Ctrl+D`, `Ctrl+U`, `PgDn`, `PgUp`, `Home`, `End`, `gg`, `G`) stops following (`ui.lyrics.follow`; it starts with desktop Chilpa's value and is then kept in chiltuipa's own settings) and keeps your place across line changes and resizes; a new song starts at the top and still does not follow until you press `f` (when your keymap does not give `f` to another action) or run `:lyrics follow`. `:lyrics reject` and `:lyrics source` ask for other lyrics.
 
 The options of the program itself (`chiltuipa --help`) are also in the manual page, `man chiltuipa`, and bash, zsh and fish complete them with the Tab key. The rpm and the deb install both. With the plain archive print them yourself, for example for bash:
 
@@ -388,7 +465,7 @@ The options of the program itself (`chiltuipa --help`) are also in the manual pa
 
 ## Song Swarm
 
-Put the cursor on a song and press `R` (or type `:swarm`): you get 25 songs of your library that fit it, each with the reason in words, for example "Similar to Miles Davis (your music server)" or "Same genre (Hard Bop)". On a record, an artist or a playlist it starts from the first song there; anywhere else from the song that plays. `:swarm 50` makes a longer list, up to 100 songs.
+Put the cursor on a song and press `R` (or type `:swarm`): you get 25 songs of your library that fit it, each with the reason in words, for example "Similar to Miles Davis (your music server)" or "Same genre (Hard Bop)". On a record, an artist or a playlist it starts from the first song there; anywhere else from the song that plays. `:swarm playing` starts from the song that plays on any page; `:swarm 50` makes a longer list, up to 100 songs.
 
 | Key on its page | What it does |
 | --- | --- |
@@ -404,7 +481,7 @@ The first list reads the whole library, which takes a moment on a big one; the k
 
 Infinite play is Chilpa's own: when two songs are left, Chilpa adds up to 25 like the last one of the queue. It is one switch, for every queue, also one of opened files. At first it is set as in desktop Chilpa; from then on each program keeps its own, and it stays as you left it after a restart. Chilpa chooses these songs, not Song Swarm: it asks the music server of the last song, then its own analysis of the sound. So with it on, a song from a music server is named to that server; with a library of files only, nothing leaves your computer for this. The desktop Chilpa asks Last.fm in between, through its own online service; chiltuipa [keeps away from that](#what-chiltuipa-does-not-ask-online). In a library that was never analysed it may find nothing. It adds nothing while repeat is on.
 
-A song comes in because its artist sounds like that of your song, because an exact genre fits, or because you or an album put the two artists together. "Rock" alone is no reason, nor is the year of a reissue. When little fits, the list is shorter and says so.
+A song comes in because its artist sounds like that of your song, because an exact genre fits, or because you or an album put the two artists together. "Rock" alone is no reason in the first pass, nor is the year of a reissue. When too few fit under those rules, Song Swarm widens step by step (shared genre, neighbouring genres, decade, more by the same artist, then the rest of the library) and says so on the line, counting copies of the same recording once; when the library itself still has too few distinct songs, one sentence says why.
 
 Who sounds alike is read from what Chilpa keeps of its artist pages. Many libraries have little of that at first: `:swarm similar on` lets Chilpa ask. Then the names of the song's artist and of up to five artists like it go to your music server and MusicBrainz; it is off until you switch it on. The first list may take up to 8 seconds then. More in [the written rules](more-like-this.md).
 
@@ -416,10 +493,12 @@ What it cannot do yet: songs you heard in the last hours are not left out, becau
 
 Say what you want in words, in the shell or in the window:
 
-    chiltuipa --play "hip hop christmas"
-    :play hip hop christmas
+    chiltuipa --play "90s alt rock"
+    :play 90s alt rock
 
-The words are matched against your library: a genre first (Hip-Hop, hip hop and HipHop are one), then an artist, an album and a song. With several words, the genre is taken out and the rest has to be in the genre, the album or the title: "hip hop christmas" is hip hop with Christmas in its genre, album or title. Christmas words find Christmas music in July as well; no date is looked at.
+The words are matched against your library: decades (like `90s` or `1990s`) and years (like `1994`) filter by release year, genres and genre aliases (like `alt rock` or `hip hop`) match genres, and remaining words narrow by artist, album or title. For example, `"90s alt rock"` plays Alternative Rock from the 1990s, and `"90s"` plays music from the 1990s.
+
+With several words, the genre is taken out and the rest has to be in the genre, the album or the title: "hip hop christmas" is hip hop with Christmas in its genre, album or title. Christmas words find Christmas music in July as well; no date is looked at.
 
 A playlist counts too. When all your words stand in the name of a playlist (Chilpa's own, one imported from a file, or one from a server; hyphens, spaces and case do not matter, only whole words do: "cosyfi" is "Cosy-Fi", "love" is not "Lovely"), its songs are the theme or join it. The order of meanings is simple: a playlist whose name is exactly your words wins and plays alone, because you named it yourself. Otherwise the genre with the words, and the playlists whose names hold all of them, are one theme, each song once. This is what finds music that is tagged "Electronic" or "Miscellaneous" but sits in a playlist called "Cosy-Fi Hip Hop Snow". One line says it, for example `Playlist "Cosy-Fi Hip Hop Snow": 92 songs`. The playlist is never changed; songs you add to it later join at the next round; what Chilpa's blacklist hides is not played. Playlist files (.m3u, .m3u8) are not read by Chilpa 0.1.6, which only writes them; a music server that reads them (Navidrome does, from the music folder) shows them as its playlists, and those count here.
 
@@ -438,31 +517,71 @@ One line says what was understood and how much there is, for example `Hip-Hop + 
 
 If a music server is still reading its playlists when the shell starts `--play`, it waits for them for five seconds at most and says so in one line, because its playlists count as well as Chilpa's own.
 
-A long name in the line is shortened to fit 80 columns, never the end of the sentence. The Song Swarm goes on in lists of 25, each another variation, without the last hundred songs again. It is refilled by the window. When the window leaves and the music stays (`:q` or `:detach` in a window of the player, Ctrl+Q, a closed terminal), it queues about 24 hours at once, at most 500 songs, by the same rules (a Song Swarm gets its next lists, as many as fit), and says so: "The music plays on, about 24 hours." A window that comes back finds the theme again and goes on from there; nothing is doubled and nothing starts anew. The player itself does not refill: after the queued day the music ends, until a window is open again. When a Song Swarm finds nothing new that fits, the words' own songs go round again in a new order (a Song Swarm from one song goes back to the songs it played longest ago) and the line says so; the music is never silent.
+A long name in the line is shortened to fit 80 columns, never the end of the sentence. The Song Swarm goes on in lists of 25, each another variation, without the last hundred songs again. It is refilled by the window. When the window leaves and the music stays (`:q`, `:detach`, a closed terminal), it queues about 24 hours at once, at most 500 songs, by the same rules (a Song Swarm gets its next lists, as many as fit), and says so: "... with about 24 hours of music left." A window that comes back finds the theme again and goes on from there; nothing is doubled and nothing starts anew. The player itself does not refill: after the queued day the music ends, until a window is open again. When a Song Swarm finds nothing new that fits, the words' own songs go round again in a new order (a Song Swarm from one song goes back to the songs it played longest ago) and the line says so; the music is never silent.
 
 Playing stops being endless when you play a song of your own: the next song that is not from the theme ends it. A file whose name looks like an option stays a file: write `chiltuipa -- --play`. Loudness is not changed by it; the even loudness for mixes needs a call Chilpa does not offer yet. 
 
 ## Music in the background
 
-Type `:detach` (or `:headless`) and the window closes, the shell gets its prompt back and the music goes on without a gap: the process that plays is the same one, only its window goes. Start `chiltuipa` again and it finds the player and shows a window of it, with the queue, the place in the song and the volume as they are; no option is needed. In such a window `:q` ends the music and the player, as it does in an ordinary window (`:qa` is another word for it); `:detach` closes the window and the music goes on, and `chiltuipa player --stop` ends it from any shell. A closed terminal or a lost connection is no `:q`: the music goes on. The queue and the place are saved when the player ends.
+Type `:q` (or `:wq`, `:x`, `ZZ`, `:detach`, `:headless`) while music plays and the window closes, the shell gets its prompt back and the music goes on without a gap: the process that plays is the same one, only its window goes, and leaving the music on no longer keeps an ssh connection open. The shell prints one line: chiltuipa is still running in the background, how to open it again and how to stop it. Two ways end it: open `chiltuipa` and run `:qa`, or run `chiltuipa player --stop`. Start `chiltuipa` again and it finds the player and shows a window of it, with the queue, the place in the song and the volume as they are; no option is needed. `chiltuipa player --status` says from any shell whether a player runs and what it plays.
+
+`:q`, `:wq`, `:x` and `ZZ` close only this window while music plays or another window is open (so `:q` in a second window never stops the first). When nothing plays (paused or stopped) and no other window is open, `:q` ends everything and saves the queue and the place. `:qa`, `Ctrl+Q` and `Ctrl+C` twice always end everything: music, player and all windows. `:detach` and `:headless` stay as they are and also leave a paused player waiting. Put `quit_stops_music = on` in `~/.config/chiltuipa/config` to make `:q` end everything again. A closed terminal or a lost connection in a player window is no `:q`: the music goes on. The queue and the place are saved when the player ends, and a player with no window and nothing playing ends by itself after 30 minutes.
 
 In a window of the player you start songs, records and playlists of a service (a plugin such as Qobuz or Spotify) as you do in an ordinary window: Enter on a song in the search or on a record's or playlist's page, and the queue keys of your own songs to queue it. The player loads the plugin itself, plays the song and the list that follows it, and keeps playing when the window is gone; if the service cannot play a song the window says "Skipped ..." and what plays goes on. The player must be of the same version (`:restart`).
 
+### Control from the shell and status bars
+
+On Linux you can start playback headless and control the running player directly from any terminal or over SSH without opening the TUI window:
+
+    chiltuipa headless --play "90s alt rock" --output "Sonos Move"
+    chiltuipa headless --stop
+    chiltuipa toggle
+    chiltuipa next
+    chiltuipa previous
+    chiltuipa seek +30
+    chiltuipa volume -5
+    chiltuipa queue add ~/Music/song.flac
+    chiltuipa swarm "ball and biscuit"
+    chiltuipa playlist new "90s Rock" --rules 'year:1990..1999' --play
+    chiltuipa status
+    chiltuipa status --json
+    chiltuipa status --format '{artist} - {title}' --watch
+
+Both `chiltuipa headless` and `chiltuipa --headless` work. If you pass `--output NAME`, it matches both local outputs and discovered network speakers by name and refuses to start if nothing or more than one output matches. `headless` plays files, folders, `--play`, `--swarm` and `--radio`; it does not open music links, and says so with exit code 2. When the music you asked for does not start, `headless`, `swarm` and `playlist new --play` print the reason on stderr, stop a player they started themselves and exit with code 1. If you have a file named like a command (such as `status`), pass `chiltuipa -- status` to open the file instead.
+
+`status --watch` waits for player events without polling and prints a line whenever the output changes, so status bars can read it directly:
+
+Waybar module example (`~/.config/waybar/config`):
+
+    "custom/music": {
+      "exec": "chiltuipa status --format '{state}: {artist} - {title}' --watch",
+      "escape": true,
+      "on-click": "chiltuipa toggle",
+      "on-scroll-up": "chiltuipa volume +5",
+      "on-scroll-down": "chiltuipa volume -5"
+    }
+
+tmux status bar example (`~/.tmux.conf`):
+
+    set -g status-right '#(chiltuipa status --format "{artist} - {title}" 2>/dev/null)'
+
 When the player that runs is of another build than the window (after an update, say), the window connects anyway and says so; `:restart` saves, ends it, starts the player of this build and goes on at the same place, playing again only if it played. When the player is of another major version of the protocol, `chiltuipa` says on the plain terminal which version runs and asks `[y/N]`: "no" leaves the music alone and the program ends; "yes" ends that player (its queue and place are saved) and starts this one.
 
-`:q` in a window of a player ends the music and the player, after saving the queue and the place so that the next start goes on from there; with other windows open on the same player they say so and close. Unless the window was started with `--keep-playing`: then `:q` leaves the music on. `:detach` leaves it on in either case, playing ("The music plays on") or paused ("Paused. The player waits in the background; ..."). A player that has no window and does not play ends by itself after 30 minutes, after saving its queue and place; `chiltuipa` starts it again where it was.
+Unless the window was started with `--keep-playing`: then `:q` leaves the player running even when nothing plays. When `quit_stops_music = on` is set, it wins over `--keep-playing` and `:q` ends everything. `:detach` leaves it on in either case, playing or paused; the line in the shell says which. A player that has no window and does not play ends by itself after 30 minutes, after saving its queue and place; `chiltuipa` starts it again where it was.
 
-`chiltuipa --keep-playing` (or `background_player = on` in the configuration) starts every window that way from the beginning, so that closing a terminal does not stop the music. If `:detach` cannot make the player (for example the private runtime folder is missing) the window says why and stays open.
+`chiltuipa --keep-playing` (or `background_player = on` in the configuration) starts every window that way from the beginning, so that closing a terminal does not stop the music. If `:q` cannot leave the music playing, it closes the window, stops the music and prints the reason on the terminal; if `:detach` cannot make the player (for example the private runtime folder is missing) the window says why and stays open.
 If the player hangs (it is stopped, or stuck inside the sound engine), the window notices within a few seconds: it asks the player every 2 seconds, and when one question has stood unanswered for 5 seconds it says "The player does not answer. End it and start it again? [y/N]" on a line of its own, whole and with the keys even in 80 columns, with the cursor on it (what the answer does is told here, not on the line: the queue and the place come back from the last save, and nothing plays by itself). `n` (or Esc or Enter) leaves the player alone and the question comes back after 60 seconds or on a key a few seconds later; when the player answers again the question goes away by itself. `y` ends the old process (it is asked to save first, then told to end, and ended for good after about seven seconds) and starts a new player with the queue and the place of the last save; nothing plays by itself. A new `chiltuipa` beside a stopped player asks the same on the plain terminal, and `chiltuipa player --stop` ends it without a question. A window that was itself stopped (Ctrl+Z, sleep) does not count that time against the player.
 
 
-The music ends with your login. The player asks logind (the system's login service) every 10 seconds; when you have no session left that is not closing, it saves the queue and the place and ends, as at `chiltuipa player --stop`. Another session of yours that is still open (a second seat, an ssh login, tmux inside one) keeps it, and a locked, switched-away or sleeping session counts as open. Where there is no logind, no system bus or an error, it does not end by itself on this account (it still ends when its runtime folder goes). If the music is to outlive the login, run `loginctl enable-linger`: it tells the system to keep your user manager running after your last session, and the player stays then, also with nobody logged in, until you end it with `chiltuipa player --stop` or `loginctl disable-linger` and a new login; it is off by default. Leaving the music in the background works on Linux only. Elsewhere `:detach`, `--keep-playing` and `chiltuipa player` say: "Music that plays without a window is not available on this system yet: it stops when this window closes."
+The music ends with your login. The player asks logind (the system's login service) every 10 seconds; when you have no session left that is not closing, it saves the queue and the place and ends, as at `chiltuipa player --stop`. Another session of yours that is still open (a second seat, an ssh login, tmux inside one) keeps it, and a locked, switched-away or sleeping session counts as open. Where there is no logind, no system bus or an error, it does not end by itself on this account (it still ends when its runtime folder goes). If the music is to outlive the login, run `loginctl enable-linger`: it tells the system to keep your user manager running after your last session, and the player stays then, also with nobody logged in, until you end it with `chiltuipa player --stop` or `loginctl disable-linger` and a new login; it is off by default. Leaving the music in the background works on Linux only; elsewhere `:detach`, `--keep-playing`, `chiltuipa player` and `:q` while playing all say so and the music stops when the window closes.
 
-What a window of the player cannot do yet: it does not show the words of a song (the lyrics page says so), from the search page it plays the songs of your library, also those synced from a music server (they are library songs), and the songs and records of a streaming service whose plugin the player has loaded and enabled (it starts them itself, the window only names them), but other hits that are not in the library, radio for one, say "Not yet while the music plays in the background", it does not set the A-B loop, it does not switch infinite play (the window says so), and the other entries of the menu of a queue row than play, remove and move say the same sentence. A key that has nothing to act on, such as next when nothing plays, does nothing. The player tells its window which version of Chilpa's library it works with. A window of another version, or of a player that does not say, never opens or upgrades the library beside it: on the plain terminal it says so and asks `[y/N]`, "no" leaves the music and the library as they are, "yes" ends the player (queue and place are saved) and starts this one; `chiltuipa --upgrade-library` asks the same before it touches the library. A queue edit is sent and shown when the player has answered; while it waits, another edit says so. Settings of the sound path (`audio.*`, gapless, normalize) go to the player; the player takes no other setting from a window. `:detach` in a window that already is a window of a player only closes the window, and `:q` there leaves the player playing and prints one line when something plays; `:qa` ends the player too.
+What a window of the player cannot do yet: it does not show the words of a song (the lyrics page says so), from the search page it plays the songs of your library, also those synced from a music server (they are library songs), and the songs and records of a streaming service whose plugin the player has loaded and enabled (it starts them itself, the window only names them), but other hits that are not in the library, radio for one, say "Not yet while the music plays in the background", it does not set the A-B loop, it does not switch infinite play (the window says so), and the other entries of the menu of a queue row than play, remove and move say the same sentence. A key that has nothing to act on, such as next when nothing plays, does nothing. The player tells its window which version of Chilpa's library it works with. A window of another version, or of a player that does not say, never opens or upgrades the library beside it: on the plain terminal it says so and asks `[y/N]`, "no" leaves the music and the library as they are, "yes" ends the player (queue and place are saved) and starts this one; `chiltuipa --upgrade-library` asks the same before it touches the library. A queue edit is sent and shown when the player has answered; while it waits, another edit says so. Settings of the sound path (`audio.*`, gapless, normalize) go to the player; the player takes no other setting from a window. `:detach` in a window that already is a window of a player only closes the window, and `:q` there closes the window while music plays or another window is open and prints one line when something plays; `:qa` ends the player too.
 
 ## Covers in your terminal, tmux and ssh
 
 chiltuipa asks your terminal what it can show and picks the best way. `chiltuipa --probe` prints what it found. `--art kitty`, `--art iterm`, `--art sixel`, `--art cells` or `--art off` forces one way.
+
+When an artist is selected in Search or Artists, chiltuipa shows the picture you chose in Chilpa, an artist photo (looked up only after the cursor rests on the artist, asking MusicBrainz, Wikidata and Wikimedia Commons with only the artist name; nothing is sent while offline mode `integrations.offline` is on or `integrations.musicbrainz.enabled` is off), or the cover of their most played or largest credited album (non-compilations first).
 
 | Terminal | What is drawn | Seen working |
 | --- | --- | --- |
@@ -500,7 +619,7 @@ GNOME finds the name and the icon of the media widget and the lock screen throug
 
 chiltuipa and desktop Chilpa can run at the same time, open or in the tray. chiltuipa does not ask Chilpa to quit and never shows its window. Both work on Chilpa's own data folder, used in place: the library, plugins, sign-ins, servers, covers, and the queue and resume places are the same files, so what one does the other sees. Only the settings are chiltuipa's own copy under `~/.local/share/chiltuipa/profile/config` (Flatpak: inside `~/.var/app/io.github.chiltuipa.Chiltuipa`): Chilpa's, except the tabs and keys, the scan settings (a scan that Chilpa scheduled is not started from here), and what chiltuipa saves itself (output, language, album order, last folder).
 
-Limits: the media keys and the media widget (the MPRIS name) go to the program started last, and the other one loses them (the name is requested with zbus's default flags, which allow replacement; seen with Chilpa 0.1.5 on a private bus in both start orders, nothing crashed); if both save the queue or the resume places, the last to save wins; if both programs renew the same sign-in in the same second, a service may ask you to sign in again. A second chiltuipa on the same profile says "Chiltuipa is already running in another terminal. Close it there with :q." and ends (an older build, which still asks the session bus, says "Chilpa is already open" instead: update every chiltuipa).
+Limits: the media keys and the media widget (the MPRIS name) go to the program started last, and the other one loses them (the name is requested with zbus's default flags, which allow replacement; seen with Chilpa 0.1.5 on a private bus in both start orders, nothing crashed); if both save the queue or the resume places, the last to save wins; if both programs renew the same sign-in in the same second, a service may ask you to sign in again. A second chiltuipa on the same profile says "Chiltuipa is already running in another terminal. Close it there with :qa." and ends (an older build, which still asks the session bus, says "Chilpa is already open" instead: update every chiltuipa).
 
 If Chilpa's library is from an older Chilpa than this chiltuipa needs (before Chilpa 0.1.6, library version 72), chiltuipa does not start and says so, and nothing is changed. Two ways on: start the desktop Chilpa 0.1.6 or newer once, it updates the library itself; or run `chiltuipa --upgrade-library`, which tells where the copy of the library will lie (`library.db.before-upgrade`, beside `library.db`), asks first, refuses while Chilpa runs, and ends with "Start chiltuipa again." after Chilpa's own upgrade. An older desktop Chilpa (before 0.1.6) refuses an upgraded library and asks to update; to go back to it, close Chilpa and put the copy in place of `library.db`. A library from a newer Chilpa than this chiltuipa knows is never written to: the message says to update chiltuipa.
 
@@ -532,7 +651,7 @@ Your music server found no album artist and no compilation flag in the files, so
 
 ### The log
 
-Chilpa's messages go to the log file named in [Where is everything stored?](#where-is-everything-stored). **New messages are added at the end of the file** (it is private to you, mode 0600, in a folder only you can use), so delete it when it grows. A folder made for the log is private to you (0700), and one of yours that others could write to is tightened to 0700. The file must be a regular file of yours; a link, a pipe, a device or somebody else's file is refused. If the log cannot be opened this way, or there is no state or runtime folder of your own, chiltuipa exits with code 1 and says why; it never logs to the temporary folder. `chiltuipa --log some.log` writes it elsewhere; there only the file itself is checked (not the folders on the way to it), so choose a folder only you can write to.
+Chilpa's messages go to the log file named in [Where is everything stored?](#where-is-everything-stored). **New messages are added at the end of the file** (it is private to you, mode 0600, in a folder only you can use), so delete it when it grows. A folder made for the log is private to you (0700), and one of yours that others could write to is tightened to 0700. The file must be a regular file of yours; a link, a pipe, a device or somebody else's file is refused. On macOS the log is `~/Library/Logs/chiltuipa/chiltuipa.log`, on Windows `%LOCALAPPDATA%\chiltuipa\chiltuipa.log` (with `XDG_STATE_HOME` set, the place above); a relative value of the variables that name these places is not used. On Windows "private to you" is an access list with your account alone, on the file and on the default log's folder, and every reparse point (a symbolic link, a junction, also a cloud placeholder) counts as a link. If the log cannot be opened this way, or there is no state or runtime folder of your own, chiltuipa exits with code 1 and says why; it never logs to the temporary folder. `chiltuipa --log some.log` writes it elsewhere; there only the file itself is checked (not the folders on the way to it), so choose a folder only you can write to.
 
 ### What to put into a report
 
@@ -576,8 +695,10 @@ Remove the program:
     sudo dnf remove chiltuipa
     sudo apt remove chiltuipa
     flatpak uninstall --user io.github.chiltuipa.Chiltuipa
+    brew uninstall chiltuipa
+    sudo rm /usr/local/bin/chiltuipa
 
-(each for its own system). Removing the package leaves your setup in place; I checked this with the rpm. To remove the setup too, close everything and run:
+(each for its own system; the last one is for macOS without Homebrew). Removing the package leaves your setup in place; I checked this with the rpm. To remove the setup too, close everything and run:
 
     rm -r ~/.config/chilpa ~/.config/chiltuipa ~/.local/share/chilpa ~/.cache/chilpa ~/.local/state/chiltuipa
 
@@ -610,7 +731,7 @@ In this mode:
 - The cursor of the terminal is on the row you are on, or on that sentence.
 - A long list turns page by page and does not scroll line by line. The playing time is the one at your last key, so nothing is spoken while you press nothing.
 
-First steps: Down and Up, or `j` and `k`, move; Enter opens or plays; Esc goes back; Space pauses; `a` adds to the queue and `q` opens it; `/` searches; `*` and then `0` to `5` rates a song; `g t` goes to the next tab; `?` lists all keys; Ctrl+Q quits. The pages are opened with `:go settings`, `:outputs`, `:plugins` and `:lyrics`.
+First steps: Down and Up, or `j` and `k`, move; Enter opens or plays; Esc goes back; Space pauses; `a` adds to the queue and `q` opens it; `/` searches; `*` and then `0` to `5` rates a song; `g t` goes to the next tab; `?` lists all keys; `:q` closes the window and leaves chiltuipa running in the background; `Ctrl+Q` or `:qa` quits everything. The pages are opened with `:go settings`, `:outputs`, `:plugins` and `:lyrics`.
 
 ### Which terminals work with Orca
 

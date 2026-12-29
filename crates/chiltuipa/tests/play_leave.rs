@@ -1,12 +1,14 @@
 //! Leaving while an endless play runs: the refill is in the window's tick, so the window queues what a day of it would
 //! give when it goes, and a window that comes back goes on from there. The player is a real host with a real facade
 //! (temporary profile, generated songs, the file output); the window is a client of it, as in `ban_player`.
+#![cfg(unix)]
+
 
 mod common;
 
 use chilpa_api::TrackRow;
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;
@@ -150,7 +152,7 @@ fn leaving_queues_a_day_of_the_theme_and_a_window_that_comes_back_goes_on_withou
     let said = app.play_leave().expect("a line that says how long the music plays on");
     println!("leaving took {} ms", began.elapsed().as_millis());
     assert!(began.elapsed() < Duration::from_millis(500), "leaving took {:?}", began.elapsed());
-    assert!(said.starts_with("The music plays on, about 24 hours."), "{said}");
+    assert!(said.starts_with("chiltuipa is still running in the background, with about 24 hours of music left."), "{said}");
     until(&mut app, "the player holds a day of songs", |_| watcher.model().queue.len() >= 300);
     let queue = queue_of(&mut app, &watcher);
     assert!(queue.len() <= 500, "{}", queue.len());
@@ -217,7 +219,7 @@ fn a_song_swarm_gets_the_next_lists_when_the_window_leaves() {
     let queue = queue_of(&mut app, &watcher);
     assert!(queue.len() <= 500, "{}", queue.len());
     assert!(queue.len() > before + 100, "{before} then {}", queue.len());
-    assert!(said.is_none_or(|s| s.starts_with("The music plays on, about ")));
+    assert!(said.is_none_or(|s| s.starts_with("chiltuipa is still running in the background, with about ")));
 }
 
 #[test]

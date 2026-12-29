@@ -267,6 +267,47 @@ fn the_cursor_tile_has_a_bar_at_either_side_of_its_cover_without_colour() {
     }
 }
 
+/// `n` shelves of the two records, each under its heading.
+fn shelves_of(app: &mut App, n: usize) {
+    let Rows::Mixed(items) = &app.page().rows else { panic!("no rows") };
+    let records: Vec<Item> = items.iter().filter(|i| matches!(i, Item::Album(_))).cloned().collect();
+    let rows: Vec<Item> = (1..=n).flat_map(|k| std::iter::once(Item::Heading(format!("Shelf {k}"))).chain(records.iter().cloned())).collect();
+    app.page().rows = Rows::Mixed(rows);
+}
+
+#[test]
+fn the_line_of_the_chosen_tile_has_a_row_of_its_own_at_every_height() {
+    let _turn = turn();
+    let mut app = shelves();
+    settle(&mut app, 80, 24);
+    let mut drawn = 0;
+    // Cells of the test terminal, of a common kitty font and of a tall and a small one: they decide the size of the covers.
+    let cells = [(10u16, 20u16), (9, 21), (13, 30), (8, 16)];
+    for (cell, shelves) in cells.into_iter().flat_map(|cell| (1..=3usize).map(move |n| (cell, n))) {
+        app.gallery.renew(chiltuipa::art::Kind::Cells { shapes: chiltuipa::cells::Shapes::Octants, depth: chiltuipa::cells::Depth::True, cell });
+        shelves_of(&mut app, shelves);
+        for (width, height) in [80u16, 129, 160].into_iter().flat_map(|w| (20..=60u16).map(move |h| (w, h))) {
+            // The cursor on the first tile of each shelf: the lowest one is where the line was seen over a label.
+            for shelf in 0..shelves {
+                app.page().cursor = 1 + shelf * 3;
+                let screen = settle(&mut app, width, height);
+                let Some(tile) = app.shelf.tile else { continue };
+                drawn += 1;
+                let at = format!("{width}x{height}, cell {cell:?}, {shelves} shelves, cursor on shelf {}", shelf + 1);
+                let (area, line) = (app.shelf.area, app.shelf.area.bottom());
+                for p in app.shelf.placed.iter().filter(|p| !p.heading) {
+                    let labels = p.lines.saturating_sub(tile.cover_rows).min(tile.text);
+                    assert!(labels == 0 || area.y + p.y + tile.cover_rows + labels <= line, "{at}: a label of row {} reaches the line\n{screen}", p.row);
+                    assert!(area.y + p.y + p.lines <= line, "{at}: tile {p:?} reaches the line\n{screen}");
+                }
+                let said = screen.lines().nth(usize::from(line)).unwrap_or_default();
+                assert!(said.contains("2020 · 3 songs") || said.contains("2023 · 3 songs"), "{at}: {said:?}\n{screen}");
+            }
+        }
+    }
+    assert!(drawn > 1200, "the shelves were drawn at most heights: {drawn}");
+}
+
 #[test]
 fn the_lists_of_the_week_are_a_shelf_and_open_as_chilpas_own_list() {
     let _turn = turn();

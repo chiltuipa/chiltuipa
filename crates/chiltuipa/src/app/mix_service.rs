@@ -2,7 +2,7 @@
 
 use super::found::candidate;
 use super::{App, Item};
-use chilpa_rank::{recording, Candidate, Kind};
+use chilpa_chiltuipa_rank::{recording, Candidate, Kind};
 
 /// What the library has of a service's song.
 #[derive(Debug, PartialEq, Eq)]
@@ -21,8 +21,8 @@ pub(super) fn resolve(title: &str, by: &str, library: &[(i64, String, String)]) 
     if let Some((id, ..)) = library.iter().find(|(_, t, b)| key(t, b) == wanted) {
         return Seed::Song(*id);
     }
-    let artist = chilpa_rank::words(by);
-    match library.iter().find(|(_, _, b)| !artist.is_empty() && chilpa_rank::words(b) == artist) {
+    let artist = chilpa_chiltuipa_rank::words(by);
+    match library.iter().find(|(_, _, b)| !artist.is_empty() && chilpa_chiltuipa_rank::words(b) == artist) {
         Some((id, ..)) => Seed::Artist(*id),
         None => Seed::Neither,
     }

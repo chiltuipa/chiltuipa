@@ -15,6 +15,93 @@ mod torn_files;
 #[allow(unused_imports)]
 pub use torn_files::{torn, torn_compilation, torn_discs};
 
+/// A temporary directory that is removed when dropped, even if a test panics.
+pub struct TempDir(pub PathBuf);
+
+impl TempDir {
+    pub fn new(path: PathBuf) -> Self {
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = Path;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The temporary folder as the run started with it: a test sets TMPDIR to its
+/// own folder, and the next one must not nest inside that.
+pub fn base_temp() -> PathBuf {
+    static BASE: OnceLock<PathBuf> = OnceLock::new();
+    BASE.get_or_init(std::env::temp_dir).clone()
+}
+
+/// Points the XDG profile variables at subfolders of `dir`.
+pub fn set_profile(dir: &Path) {
+    for (var, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
+        std::env::set_var(var, dir.join(folder));
+    }
+}
+
+/// An isolated profile and temporary folder held for the lifetime of a test.
+pub struct Room {
+    pub dir: PathBuf,
+    _turn: MutexGuard<'static, ()>,
+}
+
+/// Locks a per-binary mutex, prepares `{prefix}-{pid}-{name}` under `base_temp()`,
+/// and sets the XDG profile and temp-directory variables to it.
+pub fn room(prefix: &str, name: &str) -> Room {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = base_temp().join(format!("{prefix}-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    set_profile(&dir);
+    // Windows has two names of its own for the temporary folder.
+    for var in ["TMPDIR", "TMP", "TEMP"] {
+        std::env::set_var(var, &dir);
+    }
+    std::env::set_var("CHILPA_DEV", "1");
+    std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
+    std::env::remove_var("CHILPA_CAPTURE_REALTIME");
+    Room { dir, _turn: turn }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Deterministic numbers, from a seed.
+pub struct Rng(pub u64);
+
+impl Rng {
+    pub fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
 /// The facade reads its profile from the environment, so one test at a time.
 pub fn turn() -> MutexGuard<'static, PathBuf> {
     turn_with(|_| {})
@@ -190,8 +277,48 @@ pub fn terminal(color: bool, art: bool) -> Terminal {
     Terminal { name: "test".into(), tmux: false, colors: color.then_some(Depth::True), text: None, dark: true, art }
 }
 
+/// For tests that open the plugins page many times. While there is no third-party catalog yet, Chilpa asks for it at
+/// the first opening after each start. Tests have no internet (`.cargo/config.toml` names a closed port), and Windows
+/// tries a closed port for two seconds. A repository the listener added is asked only at a refresh: this makes it one.
+#[allow(dead_code)]
+pub fn no_catalog_is_fetched() {
+    let dir = chilpa_api::Chilpa::plugins_dir().join(".repositories");
+    std::fs::create_dir_all(&dir).unwrap();
+    let url = "https://raw.githubusercontent.com/vicrodh/chilpa-3rd-party-plugins/main/index.json";
+    let list = serde_json::json!({"compatible": [{"id": "0000000000000001", "url": url}]});
+    std::fs::write(dir.join("repositories.json"), list.to_string()).unwrap();
+}
+
+/// A silent cast `Network` so tests never touch the real LAN when opening `:outputs` or `:output`.
+#[derive(Default)]
+pub struct SilentNetwork;
+
+impl chilpa_cast::registry::Network for SilentNetwork {
+    fn describe(&self, _location: &str, _limit: Duration) -> chilpa_cast::Result<chilpa_cast::Device> {
+        Err(chilpa_cast::Error::Network)
+    }
+
+    fn search(&self, _window: Duration, _running: &std::sync::atomic::AtomicBool) -> chilpa_cast::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    fn players(&self, _window: Duration, _running: &std::sync::atomic::AtomicBool) -> chilpa_cast::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    fn browse(&self, _window: Duration, _running: &std::sync::atomic::AtomicBool, _found: &mut dyn FnMut(chilpa_cast::discovery::Sighting) -> bool) -> chilpa_cast::Result<()> {
+        Ok(())
+    }
+}
+
+/// Replaces Chilpa's cast `Network` with [`SilentNetwork`] so tests never probe or discover LAN devices.
+pub fn no_network(api: &mut chilpa_api::Chilpa) {
+    api.cast_inventory_over(std::sync::Arc::new(SilentNetwork));
+}
+
 pub fn app(color: bool, art: bool) -> App {
     let mut api = chiltuipa::services::new_facade();
+    no_network(&mut api);
     // The queue of the test before is kept, as it should be.
     api.clear_queue();
     let mut app = App::new(api, terminal(color, art), true);
@@ -406,6 +533,7 @@ pub fn styles_in_copies(root: &Path) {
 /// broken `cover.jpg`; an empty one; a huge one (42 MB of nothing a decoder can read); one that cannot be read.
 /// Generated, no real music. Use it with `turn_with(untidy_covers)`; see tests/README.md.
 pub fn untidy_covers(root: &Path) {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let png = |path: &Path, w: u32, h: u32| image::RgbImage::from_pixel(w, h, image::Rgb([200, 40, 90])).save(path).unwrap();
     for name in ["None", "Photos", "Wide", "Tall", "Tiny", "Broken", "Empty", "Huge", "Locked"] {
@@ -427,6 +555,7 @@ pub fn untidy_covers(root: &Path) {
             "Huge" => std::fs::File::create(place.join("cover.jpg")).unwrap().set_len(42 << 20).unwrap(),
             "Locked" => {
                 png(&place.join("cover.png"), 64, 64);
+                #[cfg(unix)]
                 std::fs::set_permissions(place.join("cover.png"), std::fs::Permissions::from_mode(0o0)).unwrap();
             }
             _ => {}

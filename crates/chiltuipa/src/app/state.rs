@@ -58,6 +58,8 @@ pub enum Item {
     Silent(Vec<TrackRow>),
     /// One edition of a record, when it has several: opens that edition alone.
     Edition { album_id: i64, part: usize, label: String, detail: String },
+    /// A way to begin when the library has no music: the key and the words of the row.
+    Begin { key: char, label: String },
 }
 
 impl Rows {

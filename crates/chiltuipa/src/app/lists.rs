@@ -33,6 +33,8 @@ impl App {
         let full = self.room.saturating_sub(1).max(1);
         let room = self.room;
         if let Some(sheet) = &mut self.sheet {
+            let scrolled = matches!(step, "down" | "up" | "halfDown" | "halfUp" | "pageDown" | "pageUp" | "first" | "last");
+            let is_lyrics = self.lyricpage.as_ref().is_some_and(|l| l.is_title(&sheet.title));
             sheet.top = match step {
                 "down" => sheet.top + 1,
                 "up" => sheet.top.saturating_sub(1),
@@ -45,6 +47,9 @@ impl App {
                 _ => sheet.top,
             }
             .min(sheet.lines.len().saturating_sub(1));
+            if scrolled && is_lyrics {
+                self.lyrics_browsed();
+            }
             return;
         }
         if self.menu.is_some() {
@@ -82,7 +87,7 @@ impl App {
                 let cursor = self.page().cursor;
                 if let Some(Item::Track { row, .. } | Item::Pick { row, .. }) = self.item(cursor) {
                     let on = !self.favorite(row.id);
-                    let kept = self.api.set_favorite("track", &row.id.to_string(), on);
+                    let kept = self.favorite_track(row.id, on);
                     self.marks = None;
                     if kept {
                         self.say_favorite(&row.title, on);
@@ -118,6 +123,7 @@ impl App {
         }
         match item {
             Item::Heading(_) | Item::Waiting(_) => {}
+            Item::Begin { key, .. } => self.begin_go(key),
             Item::More { group, .. } => self.open_group(group),
             Item::Pick { .. } => self.play_mix_from(cursor),
             Item::Silent(_) => self.open_silent(),
@@ -268,7 +274,15 @@ impl App {
                     let act = menu.entries[menu.cursor].0.clone();
                     return self.row_menu_do(item, &act);
                 }
-                let (act, _) = &menu.entries[menu.cursor];
+                let (act, label) = &menu.entries[menu.cursor];
+                if let Some(code) = act.strip_prefix("language:") {
+                    if let Some(why) = self.choose_language(code) {
+                        self.notice = why;
+                    } else {
+                        self.notice = label.clone();
+                    }
+                    return;
+                }
                 let Some(row) = &menu.row else { return };
                 let song = std::slice::from_ref(row);
                 // What the facade names the row by: its key in a queue, else its file.

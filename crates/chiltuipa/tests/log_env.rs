@@ -1,6 +1,6 @@
 //! The log's place as the environment gives it. Alone in its own test program, because it sets the
 //! process's environment, which tests in the same program would race with.
-#![cfg(unix)]
+#![cfg(target_os = "linux")]
 
 use std::path::PathBuf;
 

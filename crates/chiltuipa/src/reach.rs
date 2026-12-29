@@ -82,12 +82,13 @@ pub struct Reach {
     passed: bool,
 }
 
-/// The path of a track row, which is what its server is read from.
-pub fn track_path(item: &Item) -> Option<String> {
+/// What names a track row: its path, which is what its server is read from, and on the queue page its key too, so
+/// that a held Enter is dropped when the queue changed or was closed meanwhile. Empty for any other row.
+pub fn track_names(item: &Item) -> Vec<String> {
     match item {
-        Item::Track { row, key } => Some(if key.is_empty() { row.path.clone() } else { key.clone() }),
-        Item::Pick { row, .. } => Some(row.path.clone()),
-        _ => None,
+        Item::Track { row, key } if !key.is_empty() => vec![row.path.clone(), key.clone()],
+        Item::Track { row, .. } | Item::Pick { row, .. } => vec![row.path.clone()],
+        _ => Vec::new(),
     }
 }
 
@@ -155,10 +156,8 @@ impl App {
 
     /// The Enter of a row: held when it is a track of a server being asked.
     pub fn hold_row(&mut self, item: &Item) -> bool {
-        match track_path(item) {
-            Some(path) => self.hold(&[path], Again::Play),
-            None => false,
-        }
+        let names = track_names(item);
+        !names.is_empty() && self.hold(&names, Again::Play)
     }
 
     /// Collects the answer. True when something drawn changed.
@@ -172,7 +171,7 @@ impl App {
         self.notice.clear();
         let cursor = self.page().cursor;
         let now = match pending.again {
-            Again::Play => self.item(cursor).as_ref().and_then(track_path).into_iter().collect(),
+            Again::Play => self.item(cursor).as_ref().map(track_names).unwrap_or_default(),
             Again::Queue => self.chosen_paths(),
             Again::Playlist | Again::QueuePlaylist => self.playlist_paths_now(),
         };

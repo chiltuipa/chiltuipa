@@ -3,7 +3,7 @@
 
 mod common;
 
-use chilpa_settings::{Caution, Kind, Mode};
+use chilpa_chiltuipa_settings::{Caution, Kind, Mode};
 use common::{app, settle, turn};
 use chiltuipa::app::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};

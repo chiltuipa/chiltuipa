@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "headless", "infinite off", "infinite on", "infinite", "info", "keyline off", "keyline on", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix save", "mix", "mouse off", "mouse on", "open ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "go language", "headless", "infinite off", "infinite on", "infinite", "info", "intro ", "intro", "keyline off", "keyline on", "language ", "language", "lyrics follow", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -41,7 +41,7 @@ impl App {
         }
         // The words that narrow a search (`artist:`, `song:`), for Tab, while the first word is being typed.
         if let Some(first) = typed.strip_prefix("search ").map(str::trim_start).filter(|w| !w.is_empty() && !w.contains([' ', ':'])) {
-            let mut words: Vec<String> = chilpa_rank::WORDS.iter().filter(|w| w.starts_with(&first.to_lowercase())).map(|w| format!("search {w}:")).collect();
+            let mut words: Vec<String> = chilpa_chiltuipa_rank::WORDS.iter().filter(|w| w.starts_with(&first.to_lowercase())).map(|w| format!("search {w}:")).collect();
             words.append(&mut choices);
             choices = words;
         }
@@ -120,7 +120,13 @@ impl App {
             line.at += text.len();
             self.complete();
         } else if self.page_over() {
-            self.servers_paste(text);
+            if self.radio_page.is_some() {
+                self.radio_paste(text);
+            } else if self.plugins.is_some() {
+                self.plugins_paste(text);
+            } else {
+                self.servers_paste(text);
+            }
         }
     }
 
@@ -182,25 +188,35 @@ impl App {
                 .map(|l| (l["usage"].as_str().unwrap_or_default().to_string(), l["description"].as_str().unwrap_or_default().to_string()))
                 .filter(|(usage, _)| !matches!(usage.trim_start_matches(':').trim(), "q" | "qa")).collect();
             lines.extend([
-                (":q :quit :q! :qa :qa! :wq :x, ZZ".to_string(), "Quit".to_string()),
+                (":q :quit :q! :wq :x, ZZ".to_string(), if crate::player::AVAILABLE && !self.config.quit_stops_music {
+                    chilpa_i18n::t("Close this window and keep the music playing (ends everything when nothing plays and no other window is open)")
+                } else {
+                    "Quit".to_string()
+                }),
+                (":qa :qa! :qall :wqa :xa".to_string(), chilpa_i18n::t("End everything: music, player and all windows")),
                 (":tabclose :tabc".to_string(), "Close the tab (Ctrl+W)".to_string()),
                 (":detach :headless".to_string(), chilpa_i18n::t("Leave the music playing in the background and give the terminal back")),
                 (":restart".to_string(), chilpa_i18n::t("Start the player in the background again with this program, at the same place")),
                 (":outputs".to_string(), chilpa_i18n::t("Choose the audio output")),
+                (":language [CODE], :go language".to_string(), chilpa_i18n::t("Choose the language")),
+                (":output NAME".to_string(), chilpa_i18n::t("Play to an output or network speaker by its name")),
                 (":servers".to_string(), chilpa_i18n::t("Add, sync and remove music servers")),
                 (":play words".to_string(), chilpa_i18n::t("Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas")),
                 (":add folder".to_string(), "Add a folder of music to the library and read it".to_string()),
-                (":lyrics [reject|source]".to_string(), "Show the words of the song; ask for other lyrics".to_string()),
+                (":lyrics [follow|reject|source]".to_string(), "Show the words of the song; follow the sung line again, or ask for other lyrics".to_string()),
                 (":blacklist".to_string(), chilpa_i18n::t("Open the blacklist: what Chilpa never shows or plays (B blocks an artist or a record, b the open one)")),
                 (":block genre NAME".to_string(), chilpa_i18n::t("Block a genre, or :unblock genre NAME to show it again")),
                 (":plugins".to_string(), chilpa_i18n::t("Manage the plugins")),
+                (":radio [ADDRESS|search]".to_string(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),
                 (":open file, folder or link".to_string(), "Play files or a folder without adding them to the library, or open a music link".to_string()),
                 (":folders".to_string(), self.api.t("Open the folders of the library: look through them, add, read again, take out (T)")),
                 (":info".to_string(), self.api.t("Show everything about the track and its album; may ask MusicBrainz over the network")),
                 (":enter play | open".to_string(), self.api.t("Enter plays a playlist or a record from its first song, or opens it (the default)")),
+                (":intro [NAME]".to_string(), chilpa_i18n::t("Play the first-start animation again, or a named older one")),
                 (":keyline on | off".to_string(), "Show or hide the line with the keys at the bottom".to_string()),
                 (":playlists [words]".to_string(), self.api.t("Open the list of playlists, or only those with these words in the name")),
                 (":playlist new name".to_string(), "Make an empty playlist (c on the list of playlists)".to_string()),
+                (":playlist new NAME RULES".to_string(), chilpa_i18n::t("Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)")),
                 (":swarm [words|number|again|on|off|similar on|save]".to_string(), self.api.t("Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)")),
                 (":playlist add".to_string(), "Choose a playlist for the track or record under the cursor (P)".to_string()),
                 (":playlist play".to_string(), "Play the open playlist, or the one under the cursor".to_string()),
@@ -228,24 +244,37 @@ impl App {
         if let Some(ran) = ran.filter(|_| self.notice.is_empty()) { self.notice = ran; }
     }
 
+    /// Runs a command of this window if it has one. False when the word is not ours.
+    pub(super) fn open_way(&mut self, word: &str) -> bool {
+        match self.own_command(word) {
+            Some(Ok(())) => true,
+            Some(Err(why)) => {
+                self.notice = why;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// What this window answers to itself, before the line goes to Chilpa.
     fn own_command(&mut self, typed: &str) -> Option<Result<(), String>> {
         let (word, rest) = typed.split_once(char::is_whitespace).map_or((typed, ""), |(word, rest)| (word, rest.trim()));
         match word {
             "q" | "Q" | "quit" | "q!" | "qa" | "QA" | "qa!" | "qall" | "wq" | "wq!" | "wqa" | "x" | "xa" | "exit" if rest.is_empty() => {
                 self.quit = true;
-                self.quit_player = matches!(word, "qa" | "qa!" | "qall" | "wqa" | "xa");
+                self.quit_player = matches!(word, "qa" | "QA" | "qa!" | "qall" | "wqa" | "xa");
                 Some(Ok(()))
             }
             "detach" | "headless" if rest.is_empty() => {
-                if !crate::player::AVAILABLE {
-                    return Some(Err(crate::player::not_yet()));
-                }
                 // The player has the music already: its window just goes.
                 if self.is_client() {
                     self.quit = true;
                     self.window_only = true;
                 } else {
+                    // Where music cannot play on without a window, the window says so and stays as it is.
+                    if !crate::player::AVAILABLE {
+                        return Some(Err(crate::player::unavailable()));
+                    }
                     self.ban_leaving();
                     self.detach = true;
                 }
@@ -265,6 +294,12 @@ impl App {
                 self.open_outputs();
                 Some(Ok(()))
             }
+            "go" if rest == "language" => {
+                self.open_language();
+                Some(Ok(()))
+            }
+            "language" => Some(self.language_command(rest)),
+            "output" => Some(self.output_command(rest)),
             "infinite" => Some(match rest {
                 "" => {
                     let on = !self.infinite_on();
@@ -276,9 +311,10 @@ impl App {
             }),
             "lyrics" => Some(match rest {
                 "" => { self.open_lyrics(); Ok(()) }
+                "follow" => self.lyrics_follow(),
                 "reject" => self.lyrics_other(true),
                 "source" => self.lyrics_other(false),
-                _ => Err(self.api.t("Use :lyrics, :lyrics reject or :lyrics source")),
+                _ => Err(self.api.t("Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source")),
             }),
             "blacklist" if rest.is_empty() => {
                 self.open_blacklist();
@@ -304,6 +340,7 @@ impl App {
                 self.open_servers();
                 Some(Ok(()))
             }
+            "radio" => Some(self.radio_command(rest)),
             "add" => Some(self.add_folder(rest)),
             "swarm" | "mix" => Some(self.mix_command(rest)),
             "theme" => Some(self.set_theme(rest)),
@@ -311,6 +348,7 @@ impl App {
             "playlist" | "playlists" => self.playlist_command(typed),
             "open" => Some(self.open_typed(rest)),
             "play" if !rest.is_empty() => Some(self.play_command(rest)),
+            "intro" => Some(self.intro_command(rest)),
             "keyline" => match rest {
                 "on" | "off" => {
                     self.config.keyline = rest == "on";
@@ -320,13 +358,13 @@ impl App {
             },
             "mouse" => Some(self.mouse_command(rest)),
             "enter" => Some(self.enter_command(rest)),
-            "start" => match chilpa_home::Start::parse(rest) {
+            "start" => match chilpa_chiltuipa_home::Start::parse(rest) {
                 Some(start) => {
                     self.config.start = start;
                     self.notice = match (self.config.save(), start) {
                         (Err(_), _) => self.api.t("The choice of the first page could not be saved"),
-                        (Ok(()), chilpa_home::Start::Home) => self.api.t("The program opens on the home page next time"),
-                        (Ok(()), chilpa_home::Start::Albums) => self.api.t("The program opens on the albums page next time"),
+                        (Ok(()), chilpa_chiltuipa_home::Start::Home) => self.api.t("The program opens on the home page next time"),
+                        (Ok(()), chilpa_chiltuipa_home::Start::Albums) => self.api.t("The program opens on the albums page next time"),
                     };
                     Some(Ok(()))
                 }
@@ -344,11 +382,11 @@ impl App {
             return Err("add needs a folder, for example :add ~/Music".into());
         }
         let typed = typed.trim_matches(['"', '\'']);
-        let path = match (typed.strip_prefix("~/"), std::env::var_os("HOME")) {
-            (Some(rest), Some(home)) => std::path::PathBuf::from(home).join(rest),
+        let path = match (typed.strip_prefix("~/").or_else(|| typed.strip_prefix("~\\").filter(|_| cfg!(windows))), crate::platform::home()) {
+            (Some(rest), Some(home)) => home.join(rest),
             _ => std::path::PathBuf::from(typed),
         };
-        let path = path.canonicalize().map_err(|why| folder_sentence(typed, &why))?;
+        let path = crate::platform::real_path(&path).map_err(|why| folder_sentence(typed, &why))?;
         if !path.is_dir() {
             return Err(format!("{} is not a folder", path.display()));
         }
@@ -384,7 +422,7 @@ mod said {
     fn a_folder_that_cannot_be_opened_is_told_in_words() {
         assert_eq!(folder_sentence("/nonexistent", &Error::from(ErrorKind::NotFound)), "/nonexistent does not exist");
         assert_eq!(folder_sentence("/root", &Error::from(ErrorKind::PermissionDenied)), "/root cannot be opened: permission denied");
-        assert_eq!(folder_sentence("/x", &Error::from_raw_os_error(5)), "/x cannot be opened");
+        assert_eq!(folder_sentence("/x", &Error::from_raw_os_error(if cfg!(windows) { 1117 } else { 5 })), "/x cannot be opened");
         for kind in [ErrorKind::NotFound, ErrorKind::PermissionDenied, ErrorKind::Other] {
             assert!(!folder_sentence("/x", &Error::from(kind)).contains("os error"));
         }

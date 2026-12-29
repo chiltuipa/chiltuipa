@@ -6,7 +6,8 @@
 #   drop-in.sh CRATE        only CRATE (and the crates of ours it depends on); the lock
 #                           is then refreshed by cargo, so the crate is proven not to
 #                           need the others
-#   drop-in.sh --list       print the crates (one per line) and stop
+#   drop-in.sh --list                  print the crates (one per line) and stop
+#   drop-in.sh --check-names DIR     fail if any crate name of ours exists in DIR
 #
 # Environment:
 #   CHILPA_URL   where to clone Chilpa from (default https://github.com/vicrodh/chilpa)
@@ -33,7 +34,26 @@ list_crates() {
 }
 crate_dir() { echo "crates/$1"; }
 
+# Stop before scripts/setup.sh copies anything if Chilpa already has a crate with one of our names.
+check_names() {
+    local target=$1 ours c bad=0
+    [ -d "$target" ] || { echo "drop-in: $target is not a directory" >&2; exit 2; }
+    ours=$(list_crates)
+    for c in $ours; do
+        if [ -e "$target/crates/$c" ]; then
+            echo "drop-in: name collision: '$c' already exists in Chilpa at crates/$c" >&2
+            bad=1
+        fi
+        if [ -f "$target/Cargo.lock" ] && grep -qxF "name = \"$c\"" "$target/Cargo.lock"; then
+            echo "drop-in: name collision: '$c' already exists in Chilpa's Cargo.lock" >&2
+            bad=1
+        fi
+    done
+    [ "$bad" = 0 ] || exit 1
+}
+
 if [ "${1:-}" = "--list" ]; then list_crates; exit 0; fi
+if [ "${1:-}" = "--check-names" ]; then check_names "${2:?usage: $0 --check-names CHILPA_DIR}"; exit 0; fi
 only=${1:-}
 
 work=${WORK:-$(mktemp -d "${RUNNER_TEMP:-/tmp}/drop-in.XXXXXX")}
@@ -44,6 +64,9 @@ git clone --quiet "${CHILPA_URL:-https://github.com/vicrodh/chilpa}" "$chilpa"
 rev=$(git -C "$chilpa" rev-parse --verify --quiet "${rev}^{commit}") || { echo "drop-in: $rev is not a commit of Chilpa" >&2; exit 2; }
 git -C "$chilpa" checkout --quiet "$rev"
 pristine=$(git -C "$chilpa" rev-parse HEAD)
+
+# Refuse to overwrite or collide with a crate Chilpa already has.
+check_names "$chilpa"
 
 # The user's path: scripts/setup.sh itself (checks the pin out, applies scripts/patches/, copies crates).
 sh "$repo/scripts/setup.sh" "$chilpa"
@@ -98,11 +121,11 @@ fi
 
 cd "$chilpa"
 
-# 1. The rule of the layers: no terminal code in a chilpa-* core crate (ADR-001; chilpa-tui-* are the terminal ones).
+# 1. The rule of the layers: no terminal code in a chilpa-chiltuipa-* core crate (ADR-001; chilpa-chiltuipa-tui-* are the terminal ones).
 echo "== no terminal code in the core crates"
 bad=0
 for c in $keep; do
-    case "$c" in chiltuipa|chilpa-tui-*) continue ;; esac   # the terminal crates
+    case "$c" in chiltuipa|chilpa-chiltuipa-tui-*) continue ;; esac   # the terminal crates
     if grep -rnE '\b(ratatui|crossterm|ratatui_image|ratatui-image)\b' "crates/$c/Cargo.toml" "crates/$c/src" "crates/$c/tests" 2>/dev/null; then
         echo "drop-in: $c is a core crate and uses terminal code" >&2
         bad=1

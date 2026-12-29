@@ -2,7 +2,8 @@
 //! never by following a link somebody else planted.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::io::{Error, ErrorKind, Result};
+use std::path::{Path, PathBuf};
 
 /// The log's place for one user: the state folder, else the runtime folder.
 /// None when neither is known; the program then does not log, and does not
@@ -15,12 +16,30 @@ pub fn default_path(state: Option<OsString>, home: Option<OsString>, runtime: Op
 
 /// The log's place from the environment.
 pub fn default_from_env() -> Option<PathBuf> {
+    if std::env::var_os("XDG_STATE_HOME").is_none() {
+        if let Some(file) = crate::platform::log_file() {
+            return Some(file);
+        }
+    }
     default_path(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"), std::env::var_os("XDG_RUNTIME_DIR"))
 }
 
-/// Only where there are links and owners to check; elsewhere nothing is logged (main.rs).
+/// The log with a folder of its own is in the default place, which is absolute. A relative one would
+/// be under the folder the program was started from, which other people may be able to write to.
+pub(crate) fn absolute_if_own(path: &Path, own_folder: bool) -> Result<()> {
+    if own_folder && !path.is_absolute() {
+        return Err(Error::new(ErrorKind::InvalidInput, "the path of the default log is not absolute"));
+    }
+    Ok(())
+}
+
+/// Opens the log for appending: a regular file of this user, private to this user, and with
+/// `own_folder` (the default place) in a folder that is too. Links, pipes and devices are refused.
+/// Windows says these things in its own way (platform/windows.rs).
 #[cfg(unix)]
-pub use unix::open;
+pub use unix::{open, redirect_without_addresses, stderr_without_addresses};
+#[cfg(windows)]
+pub use crate::platform::open_log as open;
 
 #[cfg(unix)]
 mod unix {
@@ -44,6 +63,7 @@ mod unix {
     /// last component of the path is protected; the folders on the way are the
     /// user's choice.
     pub fn open(path: &Path, own_folder: bool) -> Result<File> {
+        super::absolute_if_own(path, own_folder)?;
         // SAFETY: no arguments, cannot fail.
         let me = unsafe { libc::geteuid() };
         let folder = path.parent().filter(|folder| !folder.as_os_str().is_empty());
@@ -93,6 +113,107 @@ mod unix {
         Err(Error::new(ErrorKind::AlreadyExists, "the file came and went while it was opened"))
     }
 
+    /// The longest line kept whole. A line is redacted as one piece: an address cut in two would lose its
+    /// `://` in the second half and reach the log with its token.
+    const MAX_LOG_LINE: usize = 64 * 1024;
+
+    /// Reads one line, up to and with its newline, without failing on non-UTF-8 bytes. Of a line over `max`
+    /// bytes the rest is thrown away, and so is the last word before the cut, which may be half an address.
+    fn read_bounded_line<R: std::io::BufRead>(reader: &mut R, buf: &mut Vec<u8>, max: usize) -> Result<usize> {
+        buf.clear();
+        let mut read = 0;
+        let mut over = false;
+        loop {
+            let available = match reader.fill_buf() {
+                Ok(bytes) => bytes,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            };
+            if available.is_empty() {
+                break;
+            }
+            let newline = available.iter().position(|&b| b == b'\n');
+            let take = newline.map_or(available.len(), |at| at + 1);
+            let room = max - buf.len();
+            over |= take > room;
+            buf.extend_from_slice(&available[..take.min(room)]);
+            reader.consume(take);
+            read += take;
+            if newline.is_some() {
+                break;
+            }
+        }
+        if over {
+            let whole = buf.iter().rposition(u8::is_ascii_whitespace).map_or(0, |at| at + 1);
+            buf.truncate(whole);
+            buf.extend_from_slice("…\n".as_bytes());
+        }
+        Ok(read)
+    }
+
+    pub(super) fn forward_redacted<R: std::io::BufRead, W: std::io::Write>(mut reader: R, mut out: W) {
+        let mut buf = Vec::with_capacity(4096);
+        loop {
+            match read_bounded_line(&mut reader, &mut buf, MAX_LOG_LINE) {
+                Ok(0) => break,
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&buf);
+                    let cleaned = crate::radio::hide_addresses(&line);
+                    if out.write_all(cleaned.as_bytes()).is_err() {
+                        break;
+                    }
+                    let _ = out.flush();
+                }
+                Err(_) => break,
+            }
+        }
+    }
+
+    /// Sends stderr to `path`, with every URL cut down to its host so a query token never lands in the log.
+    pub fn stderr_without_addresses(path: &Path, own_folder: bool) -> Result<()> {
+        redirect_without_addresses(open(path, own_folder)?)
+    }
+
+    /// The second half of [`stderr_without_addresses`], for a log that is already open. It starts a
+    /// thread, so it comes after the last change of the environment.
+    pub fn redirect_without_addresses(file: File) -> Result<()> {
+        use std::io::BufReader;
+        use std::os::fd::FromRawFd;
+        let mut fds = [0; 2];
+        // SAFETY: pipe writes two descriptors on success.
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return Err(Error::last_os_error());
+        }
+        for fd in fds {
+            // SAFETY: fd is an open descriptor; FD_CLOEXEC prevents children from inheriting it.
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
+                let why = Error::last_os_error();
+                unsafe {
+                    libc::close(fds[0]);
+                    libc::close(fds[1]);
+                }
+                return Err(why);
+            }
+        }
+        // SAFETY: both descriptors are open; stderr is replaced, not closed.
+        if unsafe { libc::dup2(fds[1], 2) } < 0 {
+            let why = Error::last_os_error();
+            unsafe {
+                libc::close(fds[0]);
+                libc::close(fds[1]);
+            }
+            return Err(why);
+        }
+        unsafe { libc::close(fds[1]) };
+        // SAFETY: fds[0] is the read end of the pipe and nothing else owns it.
+        let read = unsafe { File::from_raw_fd(fds[0]) };
+        std::thread::Builder::new().name("chiltuipa-log".into()).spawn(move || {
+            forward_redacted(BufReader::new(read), file);
+        })?;
+        Ok(())
+    }
+
     /// A regular file of this user, and nothing else.
     pub(super) fn check(file: &File, me: u32) -> Result<()> {
         let meta = file.metadata()?;
@@ -111,12 +232,68 @@ mod unix {
 
         #[test]
         fn a_file_of_another_owner_is_refused_and_a_pipe_too() {
-            let file = File::open("/proc/self/exe").unwrap();
+            let file = File::open(std::env::current_exe().unwrap()).unwrap();
             let owner = file.metadata().unwrap().uid();
             assert!(check(&file, owner).is_ok());
             assert!(check(&file, owner.wrapping_add(1)).unwrap_err().to_string().contains("somebody else"));
             let null = File::open("/dev/null").unwrap();
             assert!(check(&null, 0).unwrap_err().to_string().contains("regular"));
+        }
+
+        #[test]
+        fn an_address_split_over_a_cut_is_redacted_whole() {
+            use std::io::{BufReader, Cursor};
+            // The token starts after byte 16384, the address before it; a second line is over the cap.
+            for (cut, secret) in [(16 * 1024, "topsecret"), (MAX_LOG_LINE, "hunter2")] {
+                let lead = "x".repeat(cut - 30);
+                let line = format!("{lead} https://alice:hunter2@radio.example/live?token=topsecret end\nnext line\n");
+                let mut out = Vec::new();
+                forward_redacted(BufReader::new(Cursor::new(line.into_bytes())), &mut out);
+                let text = String::from_utf8(out).unwrap();
+                assert!(!text.contains(secret) && !text.contains("alice") && !text.contains("topsec"), "{cut}: {}", &text[text.len() - 80..]);
+                assert!(text.ends_with("next line\n"), "{cut}");
+            }
+        }
+
+        #[test]
+        fn stderr_redacts_urls_and_survives_non_utf8_bytes() {
+            use std::io::Cursor;
+            let mut input = Vec::new();
+            input.extend_from_slice(b"bad \xff\xfe bytes\n");
+            input.extend_from_slice(b"stream https://alice:secret99@radio.example:8000/live?token=topsecret failed\n");
+            let mut out = Vec::new();
+            forward_redacted(Cursor::new(input), &mut out);
+            let text = String::from_utf8(out).unwrap();
+            assert!(text.contains("bad \u{fffd}\u{fffd} bytes"), "{text}");
+            assert!(text.contains("https://radio.example"), "{text}");
+            assert!(!text.contains("secret99") && !text.contains("topsecret"), "{text}");
+
+            // Also verify stderr_without_addresses end-to-end while preserving fd 2.
+            let dir = std::env::temp_dir().join(format!("chiltuipa-log-test-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("test.log");
+            let saved_stderr = unsafe { libc::dup(2) };
+            assert!(saved_stderr >= 0);
+            stderr_without_addresses(&path, false).unwrap();
+            let msg = b"first \xff line\nurl https://user:pw@example.org/x?k=123\n";
+            unsafe {
+                libc::write(2, msg.as_ptr().cast(), msg.len());
+                libc::dup2(saved_stderr, 2);
+                libc::close(saved_stderr);
+            }
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+            let mut logged = String::new();
+            while std::time::Instant::now() < deadline {
+                logged = std::fs::read_to_string(&path).unwrap_or_default();
+                if logged.contains("https://example.org") {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(logged.contains("https://example.org"), "{logged}");
+            assert!(!logged.contains("pw") && !logged.contains("123"), "{logged}");
         }
     }
 }
@@ -129,6 +306,7 @@ mod tests {
         Some(text.into())
     }
 
+    #[cfg(unix)]
     #[test]
     fn it_prefers_the_state_folder_then_home_then_the_runtime_folder() {
         assert_eq!(default_path(os("/s"), os("/h"), os("/r")), Some("/s/chiltuipa/chiltuipa.log".into()));

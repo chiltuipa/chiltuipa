@@ -4,102 +4,121 @@ What chiltuipa will be able to do, in the order it is planned. The order can
 change with what people ask for. Bugs, wishes and ideas are welcome as
 [issues](https://github.com/chiltuipa/chiltuipa/issues).
 
-A ticked line is in a build you can install. Nothing here has a date: a
-feature comes out as soon as it is tested and reviewed.
+A ticked line is in a build you can install. A feature comes out as soon as
+it is tested and reviewed.
 
 The list is kept up with the code: every pull request that finishes a feature ticks
 its line in the same change, and a new wish gets a line when it is accepted. A ticked line says
 since which version, as "(since 0.1.0-2)"; a script checks this (see [releasing](releasing.md)).
 Finished lines move to the section "Done" at the end of this page, by hand, with their "since" text.
 
-One piece of work runs through the page: the player protocol (`chilpa-remote`), one protocol that
+One piece of work runs through the page: the player protocol (`chilpa-chiltuipa-remote`), one protocol that
 first lets a window talk to a player in the background, then the shell and status bars, then
-Chilpa, then another machine. Its steps are marked "Protocol step".
+Chilpa, then another machine. Its steps are [#38](https://github.com/chiltuipa/chiltuipa/issues/38), [#232](https://github.com/chiltuipa/chiltuipa/issues/232), [#9](https://github.com/chiltuipa/chiltuipa/issues/9), and [#357](https://github.com/chiltuipa/chiltuipa/issues/357) with [#41](https://github.com/chiltuipa/chiltuipa/issues/41).
 
-## Now
+The releases below stand in the order they are planned; each has a [milestone](https://github.com/chiltuipa/chiltuipa/milestones). There are no dates: every open line says how much work it is (small, medium or large), and a release goes out when its checks and reviews are done. What Chilpa already has or is building we use through its own calls; ours is only the layer on top.
 
-Planned for 0.4.3. What Chilpa already has or is building we use through its own calls; ours is only the layer on top.
+## Now: 0.5.0, music without a window
 
-- [ ] Right click opens the menu at the pointer, and text can be copied as everywhere else ([#302](https://github.com/chiltuipa/chiltuipa/issues/302))
-- [ ] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328))
-- [ ] Covers that lie in a folder beside the music, such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300))
-- [ ] An artist's page with songs and quality in place of the name on every row ([#307](https://github.com/chiltuipa/chiltuipa/issues/307))
-- [ ] An artist's real albums first, a service's grey-market collections below them ([#323](https://github.com/chiltuipa/chiltuipa/issues/323))
-- [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299))
-- [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310))
-- [ ] Song Swarm reads the similar artists a desktop Chilpa has kept ([#321](https://github.com/chiltuipa/chiltuipa/issues/321))
-- [ ] The line about the chosen record covers nothing on the home page ([#301](https://github.com/chiltuipa/chiltuipa/issues/301))
+- [x] Our crates get names of their own ([#378](https://github.com/chiltuipa/chiltuipa/issues/378)) (since 0.5.0) · medium
+- [x] Light on small computers, part one: memory and speed measured on every change (part of [#395](https://github.com/chiltuipa/chiltuipa/issues/395)) (since 0.5.0) · medium
+- [x] Play on speakers of the network: choose them in :outputs (part of [#47](https://github.com/chiltuipa/chiltuipa/issues/47)) (since 0.5.0)
+- [x] Plugins page: the list on the left and the selected plugin on the right ([#393](https://github.com/chiltuipa/chiltuipa/issues/393)) (since 0.5.0) · medium
+- [x] Selected artist shows their chosen picture, portrait photo, or best credited album cover ([#394](https://github.com/chiltuipa/chiltuipa/issues/394)) (since 0.5.0) · small
+- [x] Start and control from the shell, without a window and on the speaker you name; a line for status bars ([#232](https://github.com/chiltuipa/chiltuipa/issues/232)) (since 0.5.0) · medium
+- [x] `:q` closes the window and leaves chiltuipa running in the background, `:qa` ends everything (part of [#38](https://github.com/chiltuipa/chiltuipa/issues/38)) (since 0.5.0) · medium
+- [x] Radio: the cover of the song that is on, or a photo of the artist ([#375](https://github.com/chiltuipa/chiltuipa/issues/375)) (since 0.5.0) · small
+- [x] Radio: HE-AAC v1/v2, chained Ogg, fragmented MP4 HLS, multi-frame ADTS and FLV play in full quality (part of [#382](https://github.com/chiltuipa/chiltuipa/issues/382)) (since 0.5.0) · large
+- [x] A short animation at the first start of a new version, a new one for every larger release (part of [#306](https://github.com/chiltuipa/chiltuipa/issues/306)) (since 0.5.0) · medium
 
-And soon:
+## 0.5.1, covers, slow servers and small repairs
 
-- [ ] Lyrics from the internet again, from a service of our own ([#319](https://github.com/chiltuipa/chiltuipa/issues/319))
-- [ ] Radio in the background, started from a window of the player (part of [#292](https://github.com/chiltuipa/chiltuipa/issues/292))
-- [ ] An icon in the panel ([#297](https://github.com/chiltuipa/chiltuipa/issues/297))
-- [ ] Waiting for a server that is away ([#294](https://github.com/chiltuipa/chiltuipa/issues/294))
-- [ ] Rows of the home page ([#295](https://github.com/chiltuipa/chiltuipa/issues/295))
-- [x] macOS and Windows (since 0.4.2): on the release page, the macOS program signed by Apple ([#221](https://github.com/chiltuipa/chiltuipa/issues/221), [#224](https://github.com/chiltuipa/chiltuipa/issues/224))
-- [ ] Linux on ARM ([#29](https://github.com/chiltuipa/chiltuipa/issues/29))
-- [ ] Import playlist files (.m3u8) ([#287](https://github.com/chiltuipa/chiltuipa/issues/287))
-- [ ] Keys that you can change ([#46](https://github.com/chiltuipa/chiltuipa/issues/46))
-- [ ] No gaps in the first seconds of a song over a slow connection ([#284](https://github.com/chiltuipa/chiltuipa/issues/284))
-- [ ] A package source for Debian and Ubuntu ([#29](https://github.com/chiltuipa/chiltuipa/issues/29))
-- [ ] Test data as real libraries are: missing covers, several editions, bad tags ([#286](https://github.com/chiltuipa/chiltuipa/issues/286))
-- [ ] Start with the home page as fast as 0.3.0 on a large library ([#289](https://github.com/chiltuipa/chiltuipa/issues/289))
-- [ ] Songs without tags: the name taken from the album or the folder ([#285](https://github.com/chiltuipa/chiltuipa/issues/285))
+- [ ] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) · small
+- [ ] Radio: smaller points from its review ([#362](https://github.com/chiltuipa/chiltuipa/issues/362)) · small
+- [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)) · small
+- [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223)) · medium
+- [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301)) · medium
+- [ ] Song Swarm: remembers recent lists with two windows, reads the similar artists a desktop Chilpa has kept ([#330](https://github.com/chiltuipa/chiltuipa/issues/330)) · small
+- [ ] One key that plays the chosen playlist or album, the same paging keys in every list ([#291](https://github.com/chiltuipa/chiltuipa/issues/291)) · small
+- [ ] Stop after this song ([#352](https://github.com/chiltuipa/chiltuipa/issues/352)) · small
+- [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
+- [ ] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344)) · medium
+- [ ] Plugins: smaller points of the page ([#361](https://github.com/chiltuipa/chiltuipa/issues/361)) · medium
+- [ ] macOS: an installer package ([#338](https://github.com/chiltuipa/chiltuipa/issues/338)) · small
+- [ ] Covers arrive by themselves and are the same everywhere, also from a folder such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300)) · large
+- [ ] A music server that is slow or away: wait, say so, go on ([#294](https://github.com/chiltuipa/chiltuipa/issues/294)) · large
+- [ ] Start and end at once when a network share does not answer ([#326](https://github.com/chiltuipa/chiltuipa/issues/326)) · medium
+- [ ] A seek near the end never stops the player ([#231](https://github.com/chiltuipa/chiltuipa/issues/231)) · medium
+- [ ] The music goes on when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)) · medium
+- [ ] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310)) · small
+- [ ] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248)) · medium
 
-## Next
+## 0.6.0, the player everywhere
 
-- [ ] Ban an album or a song of our own, "after this album" and "only these versions", on top of Chilpa's blacklist; the artist ban and the blacklist page are in 0.4.0 ([#215](https://github.com/chiltuipa/chiltuipa/issues/215))
-- [ ] Signs for quality, kind and state everywhere, and for the queue, playlists, artists and the home page ([#244](https://github.com/chiltuipa/chiltuipa/issues/244), [#246](https://github.com/chiltuipa/chiltuipa/issues/246))
-- [ ] Replaced or deleted files: say what to do, and choose when a folder is read again ([#248](https://github.com/chiltuipa/chiltuipa/issues/248))
-- [ ] Keep the background player playing after logout, if you ask for it ([#256](https://github.com/chiltuipa/chiltuipa/issues/256))
-- [ ] Loudness for mixes in `--play`: waits for a call of Chilpa that does not change the shared setting ([#241](https://github.com/chiltuipa/chiltuipa/issues/241))
-- [ ] Choose the output on real devices, such as USB DACs, with exclusive use and native DSD, and show proof of what reaches it; the outputs page (`:outputs`) has been there since 0.2.0, real devices have not been tested ([#17](https://github.com/chiltuipa/chiltuipa/issues/17), [#18](https://github.com/chiltuipa/chiltuipa/issues/18))
-- [ ] Song Swarm by the sound of the songs, with an open model that everybody may have, and a taste learned from your own music on your own machine ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)); from streaming services too; the page, the reasons and the endless list (Chilpa's infinite play) are there since 0.3.0 ([#143](https://github.com/chiltuipa/chiltuipa/issues/143))
-- [ ] Protocol step 2: control from the shell and a line for status bars, such as `chiltuipa toggle` and `chiltuipa status --json`; waits for Chilpa's control API, which chiltuipa then follows ([#232](https://github.com/chiltuipa/chiltuipa/issues/232))
+- [ ] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328)) · large
+- [ ] Player in the background: what is still missing ([#38](https://github.com/chiltuipa/chiltuipa/issues/38)) · medium
+- [ ] Play to a TV or a speaker in the network: `:cast` ([#335](https://github.com/chiltuipa/chiltuipa/issues/335)) · large
+- [ ] Mouse: menu at the pointer, copying, the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302)) · large
+- [ ] Chiltuipa and Chilpa on one computer, own setup or shared ([#9](https://github.com/chiltuipa/chiltuipa/issues/9)) · large
+- [ ] Every theme of Chilpa, a list to choose from, and Turbo, a look after the blue DOS programs of 1992 ([#25](https://github.com/chiltuipa/chiltuipa/issues/25)) · large
+- [ ] Signs for the pages ([#333](https://github.com/chiltuipa/chiltuipa/issues/333)) · medium
+- [ ] Fast with large libraries ([#28](https://github.com/chiltuipa/chiltuipa/issues/28)) · large
+- [ ] A beta stream: a build of `main` each night, Fedora first ([#359](https://github.com/chiltuipa/chiltuipa/issues/359)) · medium
+- [ ] Usable for everybody: the rest of the screen reader mode ([#26](https://github.com/chiltuipa/chiltuipa/issues/26)) · large
+- [ ] A tag builds, proves and publishes all packages ([#214](https://github.com/chiltuipa/chiltuipa/issues/214)) · large
+- [ ] Checked in as many real terminals as possible ([#305](https://github.com/chiltuipa/chiltuipa/issues/305)) · medium
+
+## 0.7.0, several computers
+
+- [ ] Computers with chiltuipa find each other, pair once and talk safely ([#357](https://github.com/chiltuipa/chiltuipa/issues/357)) · large
+- [ ] Control a player on another machine ([#41](https://github.com/chiltuipa/chiltuipa/issues/41)) · large
+- [ ] One listener on several computers: plays, ratings, playlists and settings are merged ([#355](https://github.com/chiltuipa/chiltuipa/issues/355)) · large
+- [ ] A computer that is always ready to play, such as a small ARM box at the stereo ([#217](https://github.com/chiltuipa/chiltuipa/issues/217)) · large
+
+## 0.8.0, a large library in hand
+
+- [ ] Genres, years, composers, saved filters, sorting by rating ([#14](https://github.com/chiltuipa/chiltuipa/issues/14)) · large
+- [ ] Search: the song people mean first, filters ([#266](https://github.com/chiltuipa/chiltuipa/issues/266)) · large
+- [ ] Playlists: rename, reorder, take out, import and export ([#12](https://github.com/chiltuipa/chiltuipa/issues/12)) · large
+- [ ] Save the queue as a playlist, several queues ([#16](https://github.com/chiltuipa/chiltuipa/issues/16)) · medium
+- [ ] Keep editions of an album apart and choose one ([#5](https://github.com/chiltuipa/chiltuipa/issues/5)) · medium
+- [ ] Real albums first, a service's grey-market collections below ([#323](https://github.com/chiltuipa/chiltuipa/issues/323)) · large
+- [ ] Home page: choose the rows and the view ([#40](https://github.com/chiltuipa/chiltuipa/issues/40)) · medium
+- [ ] Lyrics: missing ones from the internet, timing, full view ([#21](https://github.com/chiltuipa/chiltuipa/issues/21)) · large
+- [ ] Settings page complete, and changing a key ([#11](https://github.com/chiltuipa/chiltuipa/issues/11)) · large
+- [ ] Music servers: edit, DLNA, offline albums ([#19](https://github.com/chiltuipa/chiltuipa/issues/19)) · large
+- [ ] Songs without tags: the name from the album or the folder ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)) · medium
+- [ ] Signs for source, quality and state everywhere ([#244](https://github.com/chiltuipa/chiltuipa/issues/244)) · large
 
 ## Later
 
-- [ ] Sound devices in the network: Sonos, Roon, and music started from a shell on another device ([#47](https://github.com/chiltuipa/chiltuipa/issues/47), [#48](https://github.com/chiltuipa/chiltuipa/issues/48), [#277](https://github.com/chiltuipa/chiltuipa/issues/277))
-- [ ] The background player as a user quadlet ([#257](https://github.com/chiltuipa/chiltuipa/issues/257))
-- [ ] A small font of our own for signs, for terminals without pictures ([#267](https://github.com/chiltuipa/chiltuipa/issues/267))
-- [ ] Small figures about how well it works, shown or shared by hand ([#262](https://github.com/chiltuipa/chiltuipa/issues/262))
-- [ ] Protocol step 3: chiltuipa and Chilpa control each other, and the media keys follow the program in use ([#9](https://github.com/chiltuipa/chiltuipa/issues/9))
-- [ ] Protocol step 4: control a player on another machine, with certificates on both sides and a yes for every new pairing ([#41](https://github.com/chiltuipa/chiltuipa/issues/41))
-- [ ] Protocol step 5: a music endpoint, a small ARM box at the stereo that is controlled from anywhere in the house ([#217](https://github.com/chiltuipa/chiltuipa/issues/217))
-- [ ] Choose which copy of an album plays ([#5](https://github.com/chiltuipa/chiltuipa/issues/5))
-- [ ] Open every command from the key list, as a palette, also on keyboards without Latin letters ([#233](https://github.com/chiltuipa/chiltuipa/issues/233))
-- [ ] A picture of the music, bars and waves ([#234](https://github.com/chiltuipa/chiltuipa/issues/234))
-- [ ] Raise music to DSD while it plays ([#220](https://github.com/chiltuipa/chiltuipa/issues/220))
-- [ ] Playlists: rename, reorder, take a track out, import and export, and change or delete a playlist of a music server or a plugin ([#12](https://github.com/chiltuipa/chiltuipa/issues/12))
-- [ ] Sort and filter by rating ([#15](https://github.com/chiltuipa/chiltuipa/issues/15))
-- [ ] Save the queue as a playlist and keep several queues side by side ([#16](https://github.com/chiltuipa/chiltuipa/issues/16))
-- [ ] Browse by genre, year and composer, and keep filters under a name ([#14](https://github.com/chiltuipa/chiltuipa/issues/14))
-- [ ] Settings, music servers and plugins from inside the program: the settings, plugins and servers pages exist (since 0.2.0 and 0.3.0); missing are the settings they do not show yet, DLNA servers, editing a server, offline copies of albums, and installing plugins ([#11](https://github.com/chiltuipa/chiltuipa/issues/11), [#19](https://github.com/chiltuipa/chiltuipa/issues/19), [#20](https://github.com/chiltuipa/chiltuipa/issues/20))
-- [ ] Lyrics in a full view ([#21](https://github.com/chiltuipa/chiltuipa/issues/21))
-- [ ] The rest of the mouse: right click, the cover grid, the lyrics and the buttons of the player ([#1](https://github.com/chiltuipa/chiltuipa/issues/1))
-- [ ] Hand files and links to a chiltuipa that is already running, instead of starting another window ([#23](https://github.com/chiltuipa/chiltuipa/issues/23))
-- [ ] A small view of the player ([#24](https://github.com/chiltuipa/chiltuipa/issues/24))
-- [ ] Your own themes and a few icons ([#25](https://github.com/chiltuipa/chiltuipa/issues/25))
-- [ ] Tests for Backspace, Ctrl+H and the Esc delay, and a key line and help that come from one key table ([#2](https://github.com/chiltuipa/chiltuipa/issues/2), [#3](https://github.com/chiltuipa/chiltuipa/issues/3), [#4](https://github.com/chiltuipa/chiltuipa/issues/4))
-- [ ] Say who paused the music, and start it again by itself when the sound moves to a Bluetooth headset; the call and the status line do not exist yet ([#35](https://github.com/chiltuipa/chiltuipa/issues/35))
-- [ ] A compilation from every kind of music server as one album: found without a size limit since 0.3.0, not tested on every kind of server ([#117](https://github.com/chiltuipa/chiltuipa/issues/117))
-- [ ] Choose an own setup or one in sync with Chilpa's ([#8](https://github.com/chiltuipa/chiltuipa/issues/8))
-- [ ] Other languages ([#27](https://github.com/chiltuipa/chiltuipa/issues/27))
-
-## Ideas, no promise
-
-- [ ] Sonos ([#47](https://github.com/chiltuipa/chiltuipa/issues/47))
-- [ ] Roon, in both directions ([#48](https://github.com/chiltuipa/chiltuipa/issues/48))
-- [ ] The same music in several rooms, in sync; a trial first ([#43](https://github.com/chiltuipa/chiltuipa/issues/43))
+- [ ] Outputs page: exclusive and shared use, sample rate and volume lock explained ([#17](https://github.com/chiltuipa/chiltuipa/issues/17)) · large
+- [ ] DSD: our own converter, and raising music to DSD ([#334](https://github.com/chiltuipa/chiltuipa/issues/334)) · large
+- [ ] Song Swarm: never ending, and by how a song sounds ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
+- [ ] The same music in several rooms, in step ([#43](https://github.com/chiltuipa/chiltuipa/issues/43)) · large
+- [ ] Sonos ([#47](https://github.com/chiltuipa/chiltuipa/issues/47)) · large
+- [ ] Roon, in both directions ([#48](https://github.com/chiltuipa/chiltuipa/issues/48)) · large
+- [ ] Spotify Connect ([#122](https://github.com/chiltuipa/chiltuipa/issues/122)) · large
+- [ ] Blocking of songs and versions ([#215](https://github.com/chiltuipa/chiltuipa/issues/215)) · medium
+- [ ] Hand files and links to a chiltuipa that is already running ([#23](https://github.com/chiltuipa/chiltuipa/issues/23)) · medium
+- [ ] A small view of the player ([#24](https://github.com/chiltuipa/chiltuipa/issues/24)) · medium
+- [ ] Other languages ([#27](https://github.com/chiltuipa/chiltuipa/issues/27)) · large
+- [ ] Linux on ARM, a package source for Debian and Ubuntu ([#29](https://github.com/chiltuipa/chiltuipa/issues/29)) · large
+- [ ] A picture of the music, bars and waves ([#234](https://github.com/chiltuipa/chiltuipa/issues/234)) · large
+- [ ] An icon in the panel ([#297](https://github.com/chiltuipa/chiltuipa/issues/297)) · small
+- [ ] A record of one's own use, on one's own machine ([#247](https://github.com/chiltuipa/chiltuipa/issues/247)) · medium
+- [ ] A fuller web page ([#327](https://github.com/chiltuipa/chiltuipa/issues/327)) · medium
+- [ ] Our crates in Chilpa's form ([#62](https://github.com/chiltuipa/chiltuipa/issues/62)) · medium
+- [ ] Tests with real libraries and an existing Chilpa setup ([#286](https://github.com/chiltuipa/chiltuipa/issues/286)) · medium
+- [ ] Proof that can be checked in seconds ([#236](https://github.com/chiltuipa/chiltuipa/issues/236)) · large
 
 ## All the time
 
 - [ ] Every feature drops into Chilpa as it is, in crates of its own. If one does not, that is a [bug](https://github.com/chiltuipa/chiltuipa/labels/drop-in).
 - [ ] What Chilpa has, we use through its own interface; our own code is only for what is missing.
 - [ ] Usable without seeing colours, with the keyboard alone and with a screen reader, tested with Orca; WCAG 2.1 AA is the measure where it fits a terminal. Arrow keys, `j` and `k` speak the row; "End of list" is still said twice after an arrow key ([#26](https://github.com/chiltuipa/chiltuipa/issues/26), [#210](https://github.com/chiltuipa/chiltuipa/issues/210))
-- [ ] Each new Chilpa version is tested against, and we move to it as fast as the tests allow ([#31](https://github.com/chiltuipa/chiltuipa/issues/31))
-- [ ] More tests with every feature: sound bit for bit, the library never damaged, libraries of 100,000 tracks ([#28](https://github.com/chiltuipa/chiltuipa/issues/28), [#30](https://github.com/chiltuipa/chiltuipa/issues/30))
+- [ ] Each new Chilpa version is tested against, and we move to it as fast as the tests allow ([#214](https://github.com/chiltuipa/chiltuipa/issues/214))
+- [ ] More tests with every feature: sound bit for bit, the library never damaged, libraries of 100,000 tracks ([#28](https://github.com/chiltuipa/chiltuipa/issues/28), [#214](https://github.com/chiltuipa/chiltuipa/issues/214))
 - [ ] More of the calculated sound measured with audioproof in CI, against stored limits: sample-rate changes, equaliser, ReplayGain, surround ([#113](https://github.com/chiltuipa/chiltuipa/issues/113))
 
 Chilpa has [its own roadmap](https://github.com/vicrodh/chilpa/blob/main/docs/roadmap.md).
@@ -153,3 +172,14 @@ Finished lines, each with the version it came in.
 - [x] `:enter` chooses what Enter does on an album or a playlist, such as `:enter play` (part of [#291](https://github.com/chiltuipa/chiltuipa/issues/291)) (since 0.4.0)
 - [x] A red theme, `:theme red` (part of [#290](https://github.com/chiltuipa/chiltuipa/issues/290)) (since 0.4.0)
 - [x] The menu on `o` for albums, artists, playlists and results of services, not only songs (since 0.4.0)
+- [x] macOS and Windows (since 0.4.2): on the release page, the macOS program signed by Apple ([#221](https://github.com/chiltuipa/chiltuipa/issues/221), [#224](https://github.com/chiltuipa/chiltuipa/issues/224))
+- [x] Plugins from inside the program: catalog, install, sign in, settings, updates ([#339](https://github.com/chiltuipa/chiltuipa/issues/339)) (since 0.4.3)
+- [x] Radio without a plugin: `:radio`, saved stations, `--radio`, and Radio Browser search ([#340](https://github.com/chiltuipa/chiltuipa/issues/340)) (since 0.4.3)
+- [x] Four ways to begin when there is no music yet ([#341](https://github.com/chiltuipa/chiltuipa/issues/341)) (since 0.4.3)
+- [x] The macOS program signed and notarised by the release itself (part of [#338](https://github.com/chiltuipa/chiltuipa/issues/338)) (since 0.4.3)
+- [x] macOS: plugins no longer end the program (part of [#373](https://github.com/chiltuipa/chiltuipa/issues/373)) (since 0.4.4)
+- [x] Queue page: the right counter, its own text when empty, a word when the server is away ([#158](https://github.com/chiltuipa/chiltuipa/issues/158)) (since 0.4.4)
+- [x] Lyrics page: fits again after a change of width, manual scrolling ([#187](https://github.com/chiltuipa/chiltuipa/issues/187)) (since 0.4.4)
+- [x] Radio: volume keys on its page, a search that ignores capitals, the immersive view with a big radio and a change of station, the station of the last run by its name (part of [#362](https://github.com/chiltuipa/chiltuipa/issues/362)) (since 0.4.4)
+- [x] Radio: more stations play (HLS, such as KBS and Voice of Korea), and what cannot be played is not shown ([#372](https://github.com/chiltuipa/chiltuipa/issues/372)) (since 0.4.4)
+- [x] The keys that work everywhere work on every page ([#377](https://github.com/chiltuipa/chiltuipa/issues/377)) (since 0.4.4)

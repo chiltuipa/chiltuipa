@@ -1,7 +1,7 @@
 //! `chiltuipa player`: the music without a window ([#38](https://github.com/chiltuipa/chiltuipa/issues/38)).
 //!
 //! One process per profile: it holds the profile lock, plays on Chilpa's facade and serves windows on
-//! a socket through the host of `chilpa-tui-player`. Nothing starts it by itself yet.
+//! a socket through the host of `chilpa-chiltuipa-tui-player`. Nothing starts it by itself yet.
 //!
 //! Exit codes: 0 after a stop or the quiet period, 1 for any fault (the text is on stdout until the
 //! start has succeeded), 2 for a wrong option, 3 when somebody else holds the profile.
@@ -11,9 +11,9 @@ use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chilpa_api::Chilpa;
-use chilpa_remote::observe::{Observed, ObservedText};
-use chilpa_remote::local::{Listener, Policy, SocketPaths};
-use chilpa_tui_player::{Config, EndReason, Engine, EngineError, Host, HostError, PlayerCmd, QueueCmd};
+use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
+use chilpa_chiltuipa_remote::local::{Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_tui_player::{Config, EndReason, Engine, EngineError, Host, HostError, PlayerCmd, QueueCmd};
 use serde_json::Value;
 
 use super::FacadeEngine;
@@ -117,12 +117,12 @@ fn login_look() -> Duration {
 }
 
 /// The player ends with its user's login (nothing there to hear it) unless the user lingers; with no logind, no system
-/// bus or any error nothing happens (see `chilpa_media::when_login_ends`).
+/// bus or any error nothing happens (see `chilpa_chiltuipa_media::when_login_ends`).
 fn watch_login(config: &mut Config) {
-    let Some(uid) = chilpa_media::my_uid() else { return };
+    let Some(uid) = chilpa_chiltuipa_media::my_uid() else { return };
     let flag = std::sync::Arc::new(AtomicBool::new(false));
     config.login_ended = Some(flag.clone());
-    chilpa_media::when_login_ends(uid, login_look(), || true, move || flag.store(true, Ordering::Relaxed));
+    chilpa_chiltuipa_media::when_login_ends(uid, login_look(), || true, move || flag.store(true, Ordering::Relaxed));
 }
 
 /// Runs the player; never returns.
@@ -138,10 +138,15 @@ pub fn main() -> ! {
     let Some(log) = options.log.or_else(|| crate::log::default_from_env().map(|p| p.with_file_name("player.log"))) else {
         fail(1, chilpa_i18n::t("chiltuipa player: no private folder for the log; name one with --log FILE").as_str());
     };
-    if let Err(why) = redirect_stderr(&log, own_folder) {
-        fail(1, &chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]));
-    }
+    let refused = |why: std::io::Error| -> ! {
+        fail(1, &chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]))
+    };
+    let log_file = crate::log::open(&log, own_folder).unwrap_or_else(|why| refused(why));
     let lock = overlay::enter().unwrap_or_else(|why| fail(if why == overlay::already_running() { EXIT_HELD } else { 1 }, &why));
+    // After the lock: it starts a thread, and overlay::enter has finished changing XDG_CONFIG_HOME.
+    if let Err(why) = crate::log::redirect_without_addresses(log_file) {
+        refused(why);
+    }
     if let Err(text) = overlay::check_library(false) {
         fail(1, &text);
     }
@@ -278,19 +283,27 @@ pub fn prepare(front: bool, lock: Option<overlay::ProfileLock>) -> Result<Ready,
 /// The window is gone and its terminal given back: this process goes on as the player, with the
 /// facade it plays on, so the sound never stops, and the shell gets its prompt. `stopped` is the
 /// window's own flag for a stop from outside.
-pub fn go_on(ready: Ready, api: Chilpa, media: Option<Media>, front: super::front::Front, stopped: &AtomicBool) -> ! {
+pub fn go_on(
+    ready: Ready,
+    api: Chilpa,
+    media: Option<Media>,
+    radio: crate::station::RadioState,
+    front: super::front::Front,
+    stopped: &AtomicBool,
+) -> ! {
     detach_and_listen();
     if stopped.load(Ordering::Relaxed) {
         STOP.store(true, Ordering::Relaxed);
     }
-    let line = if api.now_playing().playing && !api.now_playing().paused { super::start::plays_on() } else { super::start::stays() };
+    let playing = (api.now_playing().playing && !api.now_playing().paused) || radio.active.as_ref().is_some_and(|a| !a.stopped);
+    let line = if playing { super::start::plays_on() } else { super::start::stays() };
     let mut config = Config::new(super::identity().0, run_number());
     config.protocol = super::identity().1;
     config.quiet = quiet();
     config.library = super::library_version();
     watch_login(&mut config);
-    let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api), media), config);
-    // "The music plays on" is said only once the host runs. If it did not start, the terminal is still the
+    let host = Host::start(ready.listener, move || ProcessEngine::with(FacadeEngine::new(api).with_radio(radio), media), config);
+    // The line about the background is said only once the host runs. If it did not start, the terminal is still the
     // user's: the facade went with the closure (its Drop wrote the queue), and the words say so.
     let host = release_when_started(host, || front.release(&line)).unwrap_or_else(|why| {
         let cannot = chilpa_i18n::t_args("The music cannot be left playing: {}", &[&why.to_string()]);
@@ -338,13 +351,7 @@ fn detach_and_listen() {
 
 #[cfg(unix)]
 fn redirect_stderr(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd;
-    let file = crate::log::open(path, own_folder)?;
-    // SAFETY: both descriptors are open; stderr is replaced, not closed.
-    if unsafe { libc::dup2(file.as_raw_fd(), 2) } < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
+    crate::log::stderr_without_addresses(path, own_folder)
 }
 
 #[cfg(windows)]
@@ -416,7 +423,7 @@ pub fn media_command(name: &str, args: &Value) -> Option<PlayerCmd> {
 /// Waits until the host has ended (its engine, the facade, is dropped on its loop thread before that
 /// returns, and that writes the queue), and only then frees the profile lock. A new player cannot
 /// take the profile in between.
-pub fn wait_then_release(host: Host, lock: overlay::ProfileLock) -> chilpa_tui_player::HostEnd {
+pub fn wait_then_release(host: Host, lock: overlay::ProfileLock) -> chilpa_chiltuipa_tui_player::HostEnd {
     let end = host.wait();
     settle_settings();
     drop(lock);
@@ -480,7 +487,7 @@ impl Engine for ProcessEngine {
         self.inner.asked_now();
         self.inner.queue(cmd)
     }
-    fn found(&mut self, act: &str, rows: Vec<chilpa_remote::FoundCard>) -> Result<(), EngineError> {
+    fn found(&mut self, act: &str, rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> {
         self.unsaved = Some(Instant::now());
         self.inner.asked_now();
         self.inner.found(act, rows)
@@ -497,6 +504,10 @@ impl Engine for ProcessEngine {
         }
         self.sync_media();
     }
+    fn similar_artists(&mut self, artist: &str) -> Result<(Vec<String>, bool), EngineError> {
+        self.inner.similar_artists(artist)
+    }
+    fn busy(&mut self) -> bool { self.inner.busy() }
 }
 
 #[cfg(test)]

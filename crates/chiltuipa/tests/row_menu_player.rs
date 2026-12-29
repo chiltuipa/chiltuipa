@@ -1,10 +1,12 @@
 //! The menu of a row on a record and a playlist, with a background player: the window is a client of the player, so
 //! what the menu adds goes to the player's queue and the window's own facade queues nothing. A banned song stays out.
+#![cfg(unix)]
+
 
 mod common;
 
-use chilpa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
-use chilpa_tui_player::{Config, Host};
+use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_tui_player::{Config, Host};
 use chiltuipa::app::{App, Item, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;

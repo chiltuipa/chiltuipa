@@ -12,7 +12,15 @@ command_line "plugins"
 for id in quartz sunwave; do
   press Home
   for _ in $(seq 12); do caret_line_text | grep -qi "Bench $id" && break; press Down; done
-  press Return; press y; settle 2 10
+  press Return
+  if [ "$id" = quartz ]; then
+    spoken "what the plugin asks to be allowed is spoken" "asks to be allowed"
+    press n; spoken "a refusal is said in words" "The plugin stays off"
+    press Return
+  fi
+  # y counts only after all that the plugin asks for was read: Down to the question itself.
+  for _ in $(seq 12); do grep -qi "turn it on?" <<<"$SAID_FLAT" && ! grep -qi "It asks to be allowed" <<<"$SAID_FLAT" && break; press Down; done
+  press y; settle 2 10
 done
 press Escape
 for show in icon word off; do

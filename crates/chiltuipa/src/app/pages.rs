@@ -86,7 +86,7 @@ impl App {
                 // to the sources is the text without them (#266).
                 let names: Vec<(String, String)> = self.api.source_panels().into_iter().filter(|p| !p.name.is_empty()).map(|p| (p.name.split_whitespace().next().unwrap_or_default().to_lowercase(), p.id)).collect();
                 let known: Vec<String> = names.iter().map(|(name, _)| name.clone()).collect();
-                let parsed = chilpa_rank::parse(line, &known);
+                let parsed = chilpa_chiltuipa_rank::parse(line, &known);
                 let target = parsed.source().and_then(|s| names.iter().find(|(name, _)| name == s)).map_or(target.to_string(), |(_, id)| id.clone());
                 // Asks the plugins too; what they find arrives with a tick.
                 self.api.search_in(&parsed.text(), 200, &target);
@@ -172,7 +172,7 @@ impl App {
         self.torn_old = true;
         self.hunt = None;
         self.marks = None;
-        self.mix_forget();
+        self.mix_forget_for(keep);
         let active = self.tabs.visit();
         self.pages.retain(|visit, _| *visit == active);
         super::found::forget_closed(&mut self.searched, |visit| visit == active);
@@ -266,7 +266,7 @@ impl App {
                 (if art.is_empty() { album.artwork_path } else { art }, album.title, album.artist)
             }
             Some(Item::Album(album) | Item::Found { album, .. }) => (self.standin(album.id, album.artwork_path), album.title, album.artist),
-            Some(Item::Artist(artist)) => (artist.artwork_path, artist.name, String::new()),
+            Some(Item::Artist(artist)) => (self.artist_picture(&artist.name, &artist.artwork_path), artist.name, String::new()),
             // A song of a source (in a search or a playlist): the record's cover as the catalog has it now.
             Some(Item::Track { row, .. } | Item::Pick { row, .. }) if row.album_id < 0 => {
                 let art = self.api.source_album_artwork(row.album_id, true);
@@ -278,6 +278,11 @@ impl App {
     }
 
     pub fn favorite(&mut self, id: i64) -> bool {
+        if let super::Playback::Remote(r) = &self.playback {
+            if let Some(&pending) = r.pending_favorites.get(&id) {
+                return pending;
+            }
+        }
         self.marks_now();
         self.marks.as_ref().is_some_and(|marks| marks.favorite("track", &id.to_string()))
     }

@@ -15,8 +15,7 @@ fn records(app: &mut chiltuipa::app::App) -> usize {
 
 #[test]
 fn a_list_made_from_an_empty_library_is_made_again_when_music_has_come() {
-    let root = std::env::temp_dir().join(format!("chiltuipa-test-{}-discover-empty", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-test-{}-discover-empty", std::process::id())));
     for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
         std::env::set_var(name, root.join(folder));
     }
@@ -52,5 +51,4 @@ fn a_list_made_from_an_empty_library_is_made_again_when_music_has_come() {
     assert!(screen.contains("Discover"), "{screen}");
     // Nothing was played, so there is no taste: the list is shown but not kept; the first play makes the real one.
     assert!(!cache.exists(), "a list made with no taste is not kept for the day");
-    let _ = std::fs::remove_dir_all(&root);
 }

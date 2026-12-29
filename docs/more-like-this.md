@@ -1,6 +1,6 @@
 # A playlist from one song
 
-`chilpa-mix` makes a list of songs that fit one song you pick (the seed), from your own library and your own listening, on your own computer. Nothing is sent anywhere unless you switch it on (`:swarm similar on`, see "Similar artists" below). Songs that live on a server take part with their tags and history like all others. This page is the written rule and what was measured. The page that shows it is called Song Swarm (`R` or `:swarm`, see the [guide](guide.md#song-swarm), [#143](https://github.com/chiltuipa/chiltuipa/issues/143)).
+`chilpa-chiltuipa-mix` makes a list of songs that fit one song you pick (the seed), from your own library and your own listening, on your own computer. Nothing is sent anywhere unless you switch it on (`:swarm similar on`, see "Similar artists" below). Songs that live on a server take part with their tags and history like all others. This page is the written rule and what was measured. The page that shows it is called Song Swarm (`R` or `:swarm`, see the [guide](guide.md#song-swarm), [#143](https://github.com/chiltuipa/chiltuipa/issues/143)).
 
 ## What it reads
 
@@ -46,7 +46,7 @@ Chilpa asks who sounds alike for its artist pages: first the music server that h
 
 4. Left out: spoken and silent tracks, those under 40 seconds, and intros, applause and announcements by their title; songs of nobody; songs played in the last 6 hours (changeable, 0 keeps all); songs the caller names to skip; the same song again, whatever the album or edition ("Song", "Song (2009 Remaster)", "Song - Live"); Christmas music, known by genre or title, unless the seed is Christmas music, and then nothing else; and more than 2 songs of one artist or more than 1 of one album, the seed's own counted. Both limits can be changed or switched off.
 5. When too few songs fit, one more song of each artist and album is allowed (can be switched off): 3 of an artist, 2 of an album.
-6. The list ends at the length asked for (25 by default, 1000 at most) or when nothing more fits. It is never filled up: a short list says that there is little like it in this library. Looser kinship was tried as a way to fill up (the bar of fit halved, then a quarter): with half the bar, "Joy Division" gained 6 songs that do not fit and the song tagged only "Rock Music" gained none, so nothing is filled up from the disk; such a list stays short and says so, and `:swarm similar on` is the way out.
+6. In `chilpa-chiltuipa-mix` with strict rules (`Options::default()`), the list ends when nothing more fits. When `Options::widen` is enabled (as in Song Swarm), a short list widens step by step—shared genre (including broad tags), neighbouring genres, decade, more recordings by the artist, then the rest of the library—while still counting copies of the same recording once; the result records which step was reached and, when the library really has fewer distinct playable songs than asked for, counts why (`Shortage`). `:swarm similar on` remains the way to bring in similar artists first.
 
 "Same genre (G)" says that G is a tag the seed or its artist carries; the song of the list has G on its own tags. When the seed carries G only through its artist's other songs (a seed tagged "Fusion" whose artist plays Jazz), the genre named is still the artist's, not the seed song's own.
 

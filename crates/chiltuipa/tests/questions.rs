@@ -27,7 +27,8 @@ fn held(app: &mut App, code: KeyCode) {
 fn install() {
     let folder = chilpa_api::Chilpa::plugins_dir().join("app.example.first");
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("manifest.json"), r#"{"id":"app.example.first","name":"First","version":"1.0.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{"type":"register_source"}]}"#).unwrap();
+    std::fs::write(folder.join("manifest.json"), r#"{"id":"app.example.first","name":"First","version":"1.0.0","api_version":1,"kind":"source","capabilities":[{"type":"register_source"}]}"#).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), b"\0asm\x01\0\0\0").unwrap();
 }
 
 /// Opens one of the questions without drawing it, as keys that come in one batch do.

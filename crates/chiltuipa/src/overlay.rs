@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::os::unix::fs::symlink;
+use crate::platform::{self, link_folder, private_dirs, private_file, unlink_folder};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -33,7 +33,7 @@ const OWN_SETTINGS: &[&str] = &["ui.", "layout", "visualizer", "window.", "libra
 /// Chilpa's value and are the program's own from then on, or the next start
 /// would undo them (#208: the volume was written here and rebuilt from
 /// Chilpa's file, which this program never writes, at every start).
-const SEEDED_SETTINGS: &[&str] = &["output", "language", "album_sort", "last_folder", "playback.volume", "playback.muted", "queue.infinite"];
+const SEEDED_SETTINGS: &[&str] = &["output", "language", "album_sort", "last_folder", "playback.volume", "playback.muted", "queue.infinite", "ui.lyrics.follow"];
 
 /// The one `ui.` setting that is Chilpa's choice and not the program's: the
 /// sections of the home page. It follows Chilpa's settings file on every
@@ -66,7 +66,7 @@ pub fn enter_waiting() -> Result<ProfileLock, String> {
 }
 
 fn enter_when(wait: bool) -> Result<ProfileLock, String> {
-    let (data, config) = (base("XDG_DATA_HOME", ".local/share").map_err(|e| e.to_string())?, base("XDG_CONFIG_HOME", ".config").map_err(|e| e.to_string())?);
+    let (data, config) = (base("XDG_DATA_HOME", platform::data_base).map_err(|e| e.to_string())?, base("XDG_CONFIG_HOME", platform::config_base).map_err(|e| e.to_string())?);
     let root = data.join("chiltuipa").join("profile");
     // The lock first: a second program on this profile must not touch it.
     let lock = if wait { lock_when_free(&root)? } else { lock_at(&root)? };
@@ -105,17 +105,14 @@ pub fn enter_window_once() -> Result<(), String> {
 /// `set_keep_queue(false)`, which would delete those files. The profile lock is the player's alone: not taken here.
 pub fn enter_window() -> Result<(), String> {
     let made = |e: io::Error| chilpa_i18n::t_args("chiltuipa: the window's settings could not be made: {}", &[&e.to_string()]);
-    let (data, config) = (base("XDG_DATA_HOME", ".local/share").map_err(made)?, base("XDG_CONFIG_HOME", ".config").map_err(made)?);
+    let (data, config) = (base("XDG_DATA_HOME", platform::data_base).map_err(made)?, base("XDG_CONFIG_HOME", platform::config_base).map_err(made)?);
     let player = data.join("chiltuipa").join("profile");
     let root = player.join("window");
     let own = root.join("config").join(NAME);
     private_dirs(&own).map_err(made)?;
     let guard = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("syncing")).map_err(made)?;
-    use std::os::fd::AsRawFd;
-    // SAFETY: flock on a file descriptor this process owns; it waits for another window that is syncing.
-    if unsafe { libc::flock(guard.as_raw_fd(), libc::LOCK_EX) } != 0 {
-        return Err(made(io::Error::last_os_error()));
-    }
+    // The system's own lock on a file; it waits for another window that is syncing.
+    guard.lock().map_err(made)?;
     sync(&config.join(NAME), &own).map_err(made)?;
     settings(&player.join("config").join(NAME).join("settings.conf"), &own.join("settings.conf")).map_err(made)?;
     force_line(&own.join("settings.conf"), KEEP_QUEUE, "false").map_err(made)?;
@@ -139,13 +136,12 @@ pub fn leave_window(api: chilpa_api::Chilpa, code: i32) -> ! {
 /// Makes `key = value` the only line for that key in a settings file, written through a new file.
 fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     let old = std::fs::read_to_string(file).unwrap_or_default();
     let mut text: String = old.lines().filter(|l| !(l.contains('=') && key_of(l) == key)).map(|l| format!("{l}\n")).collect();
     text.push_str(&format!("{key} = {value}\n"));
     if text != old {
         let new = file.with_extension("conf.new");
-        let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new)?;
+        let mut out = private_file(&new)?;
         out.write_all(text.as_bytes())?;
         out.sync_all()?;
         std::fs::rename(new, file)?;
@@ -160,11 +156,12 @@ fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
 #[allow(dead_code)] // held for its Drop only
 pub struct ProfileLock(std::sync::Arc<std::fs::File>);
 
-impl chilpa_remote::local::HoldsProfileLock for ProfileLock {}
+#[cfg(any(unix, windows))]
+impl chilpa_chiltuipa_remote::local::HoldsProfileLock for ProfileLock {}
 
 /// What a second chiltuipa on one profile is told; it says nothing of Chilpa or a window.
 pub fn already_running() -> String {
-    chilpa_i18n::t("Chiltuipa is already running in another terminal. Close it there with :q.")
+    chilpa_i18n::t("Chiltuipa is already running in another terminal. Close it there with :qa.")
 }
 
 /// How long a start waits for a lock held by a player that is ending: the player saves, then waits for the settings
@@ -182,31 +179,22 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
     }
 }
 
-/// The lock on one profile folder: a flock, which needs no session bus and
+/// The lock on one profile folder: the system's own lock on a file (a flock on Unix), which needs no session bus and
 /// goes with the process, however it ends.
 pub fn lock_at(root: &Path) -> Result<ProfileLock, String> {
     private_dirs(root).map_err(|why| chilpa_i18n::t_args("chiltuipa: {} cannot be made: {}", &[&root.display().to_string(), &why.to_string()]))?;
     let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("running"))
         .map_err(|why| chilpa_i18n::t_args("chiltuipa: its lock cannot be opened: {}", &[&why.to_string()]))?;
-    use std::os::fd::AsRawFd;
-    // SAFETY: flock on a file descriptor this process owns.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+    if file.try_lock().is_err() {
         return Err(already_running());
     }
     Ok(ProfileLock(std::sync::Arc::new(file)))
 }
 
-/// Folders only the user can read, as the profile holds sign-in settings.
-fn private_dirs(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(path)
-}
-
-fn base(variable: &str, under_home: &str) -> io::Result<PathBuf> {
+fn base(variable: &str, usual: fn() -> Option<PathBuf>) -> io::Result<PathBuf> {
     match std::env::var_os(variable).map(PathBuf::from).filter(|p| p.is_absolute()) {
         Some(path) => Ok(path),
-        None => std::env::var_os("HOME").map(|home| PathBuf::from(home).join(under_home))
-            .ok_or_else(|| io::Error::other("neither the XDG folder nor HOME is set")),
+        None => usual().ok_or_else(|| io::Error::other("neither the XDG folder nor HOME is set")),
     }
 }
 
@@ -223,12 +211,12 @@ pub fn sync(real: &Path, own: &Path) -> io::Result<()> {
             match std::fs::symlink_metadata(&here) {
                 Ok(meta) if meta.file_type().is_symlink() => {
                     if std::fs::read_link(&here)? != target {
-                        std::fs::remove_file(&here)?;
-                        symlink(&target, &here)?;
+                        unlink_folder(&here)?;
+                        link_folder(&target, &here)?;
                     }
                 }
                 Ok(_) => eprintln!("chiltuipa: {} exists in both profiles and is not shared", here.display()),
-                Err(_) => symlink(&target, &here)?,
+                Err(_) => link_folder(&target, &here)?,
             }
         }
     }
@@ -246,7 +234,7 @@ fn seeded(key: &str) -> bool {
 /// Whether a window of a player keeps a change of this setting: it is the program's own (see `OWN_SETTINGS`), so its
 /// file is not made anew from Chilpa's at the next start.
 pub fn window_keeps(key: &str) -> bool {
-    own_setting(key)
+    key == "appearance.language" || own_setting(key)
 }
 
 fn own_setting(key: &str) -> bool {
@@ -260,7 +248,6 @@ fn own_setting(key: &str) -> bool {
 /// one here (see `FOLLOWED_SETTING`).
 fn settings(real: &Path, own: &Path) -> io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
     let (theirs, ours) = (read(real), read(own));
     let mine: BTreeMap<&str, &str> = ours.lines().filter(|l| l.contains('=') && own_setting(key_of(l))).map(|l| (key_of(l), l)).collect();
@@ -318,7 +305,7 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
     if text != ours {
         // Written through a new file, as Chilpa writes its own, for the user alone.
         let new = own.with_extension("conf.new");
-        let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&new)?;
+        let mut file = private_file(&new)?;
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
         std::fs::rename(new, own)?;
@@ -330,10 +317,33 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    pub(super) struct TempDir(PathBuf);
+
+    impl TempDir {
+        pub(super) fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl std::ops::Deref for TempDir {
+        type Target = Path;
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn folders_are_linked_and_the_library_is_never_reached_through_a_link() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-kinds", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TempDir::new("kinds");
         let (real, own) = (root.join("real/chilpa"), root.join("own/chilpa"));
         std::fs::create_dir_all(real.join("plugins/com.test")).unwrap();
         std::fs::write(real.join("plugins/com.test/credential.sealed"), "secret").unwrap();
@@ -355,17 +365,16 @@ mod tests {
 
     #[test]
     fn a_start_with_no_chilpa_folder_makes_a_config_of_its_own() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-none", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TempDir::new("none");
         sync(&root.join("real/chilpa"), &root.join("own/chilpa")).unwrap();
         assert!(root.join("own/chilpa").is_dir());
     }
 
+    #[cfg(unix)]
     #[test]
     fn comments_stay_the_file_is_private_and_the_profile_folders_are_closed_to_others() {
         use std::os::unix::fs::PermissionsExt;
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-private", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = TempDir::new("private");
         let (real, own) = (root.join("real/chilpa"), root.join("own/chilpa"));
         std::fs::create_dir_all(&real).unwrap();
         std::fs::write(real.join("settings.conf"), "# a note\nlanguage = en\nfuture.key = 1\nui.tabs = [desktop]\n").unwrap();
@@ -379,9 +388,7 @@ mod tests {
 
     #[test]
     fn settings_are_chilpas_except_the_ones_that_are_its_own() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-settings", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = TempDir::new("settings");
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
         std::fs::write(&real, "playback.crossfade = 1\nplayback.volume = 100\nui.tabs = [desktop]\nlibrary.scanPolicies = {\"/m\":\"startup\"}\nplayback.gapless = true\n").unwrap();
         std::fs::write(&own, "ui.tabs = [mine]\nplayback.crossfade = old\nplayback.volume = 7\n").unwrap();
@@ -397,10 +404,7 @@ mod tests {
 
     /// The settings file the program works on after one start, from the text of
     /// Chilpa's file and of its own (None: the file does not exist yet).
-    fn start_with(name: &str, chilpa: &str, own: Option<&str>) -> String {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+    fn start_in(root: &Path, chilpa: &str, own: Option<&str>) -> String {
         let (real, ours) = (root.join("real.conf"), root.join("own.conf"));
         std::fs::write(&real, chilpa).unwrap();
         if let Some(text) = own {
@@ -409,6 +413,11 @@ mod tests {
         settings(&real, &ours).unwrap();
         assert_eq!(std::fs::read_to_string(&real).unwrap(), chilpa, "Chilpa's file is never written");
         std::fs::read_to_string(&ours).unwrap()
+    }
+
+    fn start_with(name: &str, chilpa: &str, own: Option<&str>) -> String {
+        let root = TempDir::new(name);
+        start_in(&root, chilpa, own)
     }
 
     fn sections_in(text: &str) -> Vec<&str> {
@@ -427,9 +436,9 @@ mod tests {
         let text = start_with("sections-own", "playback.volume = 1\n", Some(mine));
         assert_eq!(sections_in(&text), ["ui.home.sections = [{\"id\":\"recentlyAdded\"}]"], "{text}");
         // Both: the own value wins, also on the next starts.
-        let text = start_with("sections-both", desktop, Some(mine));
+        let root = TempDir::new("sections-both");
+        let text = start_in(&root, desktop, Some(mine));
         assert_eq!(sections_in(&text), ["ui.home.sections = [{\"id\":\"recentlyAdded\"}]"], "{text}");
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-sections-both", std::process::id()));
         settings(&root.join("real.conf"), &root.join("own.conf")).unwrap();
         assert_eq!(sections_in(&std::fs::read_to_string(root.join("own.conf")).unwrap()), ["ui.home.sections = [{\"id\":\"recentlyAdded\"}]"]);
         // Neither: no line, the page uses its default.
@@ -439,9 +448,7 @@ mod tests {
 
     #[test]
     fn a_copied_choice_follows_chilpa_when_the_desktop_changes_it_and_goes_when_the_desktop_drops_it() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-sections-follow", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = TempDir::new("sections-follow");
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
         for (chilpa, expected) in [
             ("ui.home.sections = [1]\n", vec!["ui.home.sections = [1]"]),
@@ -513,7 +520,7 @@ pub fn stored_schema(library: &Path) -> Option<u32> {
 
 /// Chilpa's library file, when one exists in the data folder already.
 pub fn existing_library() -> Option<PathBuf> {
-    let file = base("XDG_DATA_HOME", ".local/share").ok()?.join(NAME).join("library.db");
+    let file = base("XDG_DATA_HOME", platform::data_base).ok()?.join(NAME).join("library.db");
     file.is_file().then_some(file)
 }
 
@@ -569,11 +576,8 @@ pub fn before_upgrade(library: &std::path::Path) -> std::path::PathBuf {
 /// Whether a desktop Chilpa of this user is running here (by the name of its
 /// process). One in another sandbox is not seen.
 pub fn chilpa_running() -> bool {
-    let Ok(dir) = std::fs::read_dir("/proc") else { return false };
-    dir.flatten().any(|e| {
-        e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())
-            && std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| matches!(c.trim(), "chilpa-qt" | "chilpa"))
-    })
+    // Unknown counts as running: this is asked before the library is upgraded.
+    platform::programs().is_none_or(|names| names.iter().any(|name| matches!(name.to_lowercase().as_str(), "chilpa-qt" | "chilpa")))
 }
 
 #[cfg(test)]
@@ -604,9 +608,7 @@ mod schema_tests {
 
     #[test]
     fn the_gate_stops_older_newer_and_unreadable_libraries_and_lets_the_right_one_through() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-gate-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("gate");
         let file = dir.join("library.db");
         for (version, expected) in [(57, Gate::TooOld(57)), (60, Gate::TooOld(60)), (SCHEMA_WE_NEED - 1, Gate::TooOld(SCHEMA_WE_NEED - 1)), (SCHEMA_WE_NEED + 1, Gate::TooNew(SCHEMA_WE_NEED + 1)), (SCHEMA_WE_NEED, Gate::Go)] {
             std::fs::write(&file, library_with(version)).unwrap();
@@ -616,14 +618,11 @@ mod schema_tests {
         assert_eq!(gate(&file), Gate::Unreadable, "an empty file fails closed");
         std::fs::write(&file, &library_with(SCHEMA_WE_NEED)[..50]).unwrap();
         assert_eq!(gate(&file), Gate::Unreadable, "a cut file fails closed");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_library_of_version_zero_is_new_not_old_and_a_refusal_changes_no_byte() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-gate0-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("gate0");
         let file = dir.join("library.db");
         std::fs::write(&file, library_with(0)).unwrap();
         assert_eq!(gate(&file), Gate::Go);
@@ -634,29 +633,26 @@ mod schema_tests {
         assert_eq!(gate(&file), Gate::TooNew(SCHEMA_WE_NEED + 1));
         let after: Vec<Vec<u8>> = ["library.db", "library.db-wal", "library.db-shm"].iter().map(|n| std::fs::read(dir.join(n)).unwrap()).collect();
         assert_eq!(before, after);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn settings_the_program_saves_itself_survive_the_next_start() {
-        let root = std::env::temp_dir().join(format!("chiltuipa-overlay-{}-seeded", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
+        let root = super::tests::TempDir::new("seeded");
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
-        std::fs::write(&real, "output = default\nlanguage = en\nalbum_sort = title\nqueue.infinite = false\n").unwrap();
+        std::fs::write(&real, "output = default\nlanguage = en\nalbum_sort = title\nqueue.infinite = false\nui.lyrics.follow = false\n").unwrap();
         settings(&real, &own).unwrap();
-        assert!(std::fs::read_to_string(&own).unwrap().contains("output = default"), "starts as Chilpa's value");
-        std::fs::write(&own, "output = alsa:hw1\nlanguage = de\nalbum_sort = title\nqueue.infinite = true\n").unwrap();
+        let first = std::fs::read_to_string(&own).unwrap();
+        assert!(first.contains("output = default"), "starts as Chilpa's value");
+        assert!(first.contains("ui.lyrics.follow = false"), "lyrics follow seeds from Chilpa: {first}");
+        std::fs::write(&own, "output = alsa:hw1\nlanguage = de\nalbum_sort = title\nqueue.infinite = true\nui.lyrics.follow = true\n").unwrap();
         settings(&real, &own).unwrap();
         let text = std::fs::read_to_string(&own).unwrap();
-        assert!(text.contains("output = alsa:hw1") && text.contains("language = de") && text.contains("queue.infinite = true"), "{text}");
+        assert!(text.contains("output = alsa:hw1") && text.contains("language = de") && text.contains("queue.infinite = true") && text.contains("ui.lyrics.follow = true"), "{text}");
     }
 
     #[test]
     fn the_number_is_read_from_the_file_and_from_a_committed_log_but_not_from_a_cut_one() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-schema-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("schema");
         let file = dir.join("library.db");
         std::fs::write(&file, library_with(57)).unwrap();
         assert_eq!(stored_schema(&file), Some(57));
@@ -666,14 +662,11 @@ mod schema_tests {
         assert_eq!(stored_schema(&file), Some(57), "a migration that was cut short does not count");
         std::fs::write(&file, b"not a library").unwrap();
         assert_eq!(stored_schema(&file), None);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_page_size_that_sqlite_does_not_allow_is_unreadable_and_never_a_panic() {
-        let dir = std::env::temp_dir().join(format!("chiltuipa-schema-{}-pagesize", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = super::tests::TempDir::new("schema-pagesize");
         let file = dir.join("library.db");
         for size in [0u16, 2, 63, 100, 511, 1000, 4097] {
             let mut head = library_with(57);
@@ -692,7 +685,6 @@ mod schema_tests {
         head[16..18].copy_from_slice(&1u16.to_be_bytes());
         std::fs::write(&file, &head).unwrap();
         assert_eq!(stored_schema(&file), Some(57));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -729,7 +721,7 @@ mod lock_tests {
             }
         }
         let refused = lock_at(&root).unwrap_err();
-        assert_eq!(refused, "Chiltuipa is already running in another terminal. Close it there with :q.");
+        assert_eq!(refused, "Chiltuipa is already running in another terminal. Close it there with :qa.");
         assert!(!refused.contains("Chilpa") && !refused.to_lowercase().contains("window"), "{refused}");
         assert!(lock_at(&root).is_err(), "a second holder got the lock");
         child.kill().unwrap();

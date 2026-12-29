@@ -5,8 +5,8 @@
 
 use std::time::Duration;
 
-use chilpa_remote::local::{connect, Policy};
-use chilpa_remote::{write_frame, ClientKind, Cmd, Message, CURRENT};
+use chilpa_chiltuipa_remote::local::{connect, Policy};
+use chilpa_chiltuipa_remote::{write_frame, ClientKind, Cmd, Message, CURRENT};
 
 use super::process::PROFILE;
 
@@ -21,7 +21,7 @@ pub fn stop() {
 }
 
 fn send(then: Message) -> Result<(), ()> {
-    let paths = chilpa_remote::local::SocketPaths::from_env(PROFILE).map_err(|_| ())?;
+    let paths = chilpa_chiltuipa_remote::local::SocketPaths::from_env(PROFILE).map_err(|_| ())?;
     let mut stream = connect(&paths, Policy::current()).map_err(|_| ())?;
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     let hello = Message::Hello { protocol: CURRENT, build: super::identity().0, client: ClientKind::Cli };

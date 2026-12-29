@@ -293,8 +293,10 @@ proptest! {
     /// A picture without a single pixel is one no decoder gives, but the
     /// resizer is asked for it all the same by a bad cover.
     #[test]
-    fn resizing_a_picture_with_no_pixels_does_not_panic(width in 0u32..3, height in 0u32..3, to in (0u32..4, 0u32..4)) {
-        prop_assume!(width == 0 || height == 0);
+    fn resizing_a_picture_with_no_pixels_does_not_panic(
+        (width, height) in prop_oneof![(Just(0u32), 0u32..3), (0u32..3, Just(0u32))],
+        to in (0u32..4, 0u32..4),
+    ) {
         let light = scale::resize(&image::RgbImage::new(width, height), to.0, to.1);
         prop_assert!(light.width() <= to.0.max(1).max(width) && light.height() <= to.1.max(1).max(height));
     }

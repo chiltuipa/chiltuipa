@@ -16,8 +16,10 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
+pub mod big_radio;
 mod blacklist;
 mod folders;
+mod radio;
 mod signs;
 pub mod source_label;
 mod playlists;
@@ -56,7 +58,7 @@ pub(crate) fn cube(v: u8) -> u8 {
 
 /// The characters that draw nothing and change the order text reads in or hide text. The two joiners stay: Persian and emoji need them.
 pub(crate) fn is_format(c: char) -> bool {
-    chilpa_playlists::is_invisible(c) && !matches!(c, '\u{200c}' | '\u{200d}')
+    chilpa_chiltuipa_playlists::is_invisible(c) && !matches!(c, '\u{200c}' | '\u{200d}')
 }
 
 /// `text` in exactly `width` columns, cut with an ellipsis. Columns are counted for each grapheme, as ratatui's buffer
@@ -91,14 +93,7 @@ pub(crate) fn is_placeholder(c: char) -> bool {
 /// The graphemes of `text` without what must not reach the terminal, each with the columns it takes there.
 /// A joiner at the end of one joins nothing here, but a terminal could join the next one to it and shift the row.
 pub(crate) fn pieces(text: &str) -> Vec<(String, usize)> {
-    let text: String = text.chars().filter(|c| !c.is_control() && !is_format(*c) && !is_placeholder(*c)).collect();
-    let span = Span::raw(text);
-    let pieces = span
-        .styled_graphemes(Style::default())
-        .map(|g| g.symbol.trim_end_matches('\u{200D}'))
-        .map(|symbol| (symbol.to_string(), symbol.width()))
-        .collect();
-    pieces
+    chilpa_chiltuipa_plugins::pieces(text)
 }
 
 /// Draws the window. The one place every frame passes: no text from outside (a tag, a playlist, a notice) gets a
@@ -106,11 +101,13 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, usize)> {
 /// question counts as seen from here on.
 pub fn draw(frame: &mut Frame, app: &mut App) {
     app.icons.begin(frame.area(), app.gallery.generation);
+    app.radio_art.begin(frame.area(), app.gallery.generation);
     if app.reader.on { crate::reader::draw(frame, app) } else { paint(frame, app) }
     // The commands that send pictures leave the page for the cleaning and come back after it (`shield`).
     let mut held = crate::shield::take(frame.buffer_mut());
     clean(frame.buffer_mut(), &app.drawn);
     app.icons.finish(&*frame.buffer_mut(), &mut held);
+    app.radio_art.finish(&*frame.buffer_mut(), &mut held);
     crate::shield::give(held, frame.buffer_mut());
     app.question_seen = app.asks();
 }
@@ -142,10 +139,13 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
         frame.render_widget(ratatui::widgets::Block::new().style(base), frame.area());
     }
     app.drawn.clear();
+    app.intro_slots.clear();
     app.pointer.map.clear();
+    app.pointer.plugins_right = None;
     app.shelf.tile = None;
     app.shelf.stale = false;
     let area = frame.area();
+    app.columns = usize::from(area.width);
     if area.width < 20 || area.height < 8 {
         frame.render_widget(Paragraph::new("chiltuipa needs 20x8"), area);
         return;
@@ -155,7 +155,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     let keyline = u16::from(app.config.keyline && area.height >= 14);
     // The screen reader mode has no rule over what plays. It has the command line's row always, so opening it
     // moves nothing, and under everything else the place where it says what happened.
-    let said = if app.reader.on { crate::reader::lines(area.height) } else { 0 };
+    let said = if app.reader.on { crate::reader::place_lines(app, area.height, area.width) } else { 0 };
     let rule = u16::from(!app.reader.on);
     let input = if app.reader.on { 1 } else { input };
     let [top, body, bar, hint, line, place] = Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(rule + THUMB.1), Constraint::Length(keyline), Constraint::Length(input), Constraint::Length(said)]).areas(area);
@@ -163,17 +163,61 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     app.reader.under = body.bottom();
     let area = Rect { height: area.height.saturating_sub(said), ..area };
     if cover_view(app) {
-        return immersive(frame, app, &look, area);
+        let cover_area = Rect { height: area.height.saturating_sub(keyline), ..area };
+        immersive(frame, app, &look, cover_area);
+        if keyline > 0 {
+            let text = app.hints();
+            let text = if app.reader.on { crate::reader::keys(&text) } else { text };
+            let key_row = Rect { y: cover_area.bottom(), height: keyline, ..area };
+            frame.render_widget(Line::styled(fit(&format!(" {text}"), usize::from(key_row.width)), look.dim), key_row);
+        }
+        return;
     }
     tabs(frame, app, &look, top);
     if app.sheet.is_some() {
         sheet(frame, app, &look, body);
     } else if app.page_over() {
         page_over(frame, app, &look, body);
+    } else if app.active_full_page().is_some() && app.menu.is_some() {
+        page_over(frame, app, &look, body);
+        menu(frame, app, &look, body);
     } else {
         page(frame, app, &look, body);
     }
     playlists::draw(frame, app, &look, body);
+    if let Some(playing) = &app.intro {
+        if !app.intro_slots.is_empty()
+            && app.tabs.current().screen == Screen::Home
+            && app.queue.is_none()
+            && app.sheet.is_none()
+            && app.menu.is_none()
+            && !app.immersive
+            && !app.page_over()
+            && !app.playlist_asks()
+        {
+            let target = frame.buffer_mut().clone();
+            let is_pictures = matches!(app.gallery.kind(), crate::art::Kind::Pictures(_));
+            let shapes = match app.gallery.kind() {
+                crate::art::Kind::Cells { shapes, .. } => *shapes,
+                _ => crate::cells::Shapes::Quadrants,
+            };
+            let covers: Vec<crate::intro::CoverSlot<'_>> = app.intro_slots.iter().map(|slot| crate::intro::CoverSlot {
+                area: slot.area,
+                lines: slot.lines,
+                cells: app.gallery.peek_preview(&slot.path, slot.area.width, slot.area.height),
+            }).collect();
+            let ctx = crate::intro::Context {
+                elapsed: playing.elapsed(),
+                area: body,
+                depth: app.terminal.colors,
+                shapes,
+                dark: app.terminal.dark,
+                is_pictures,
+                covers: &covers,
+            };
+            playing.animation.draw(&ctx, &target, frame.buffer_mut());
+        }
+    }
     player(frame, app, &look, bar);
     if keyline > 0 {
         let text = app.hints();
@@ -187,54 +231,87 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
 
 /// Whether the cover view is what is drawn: the cover and what plays, with nothing open over it.
 pub(crate) fn cover_view(app: &App) -> bool {
-    app.immersive && app.sheet.is_none() && app.command.is_none() && !app.page_over() && !app.playlist_asks()
+    app.immersive && app.sheet.is_none() && app.command.is_none() && !app.playlist_asks()
 }
 
 /// The page that lies over the tab, and where its list is, so that the mouse reaches it and not the list under it.
 fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     let list = if let Some(outputs) = &mut app.outputs {
-        let looks = chilpa_tui_outputs::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-        chilpa_tui_outputs::draw(frame, body, outputs, &looks, fit)
+        let looks = chilpa_chiltuipa_tui_outputs::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+        chilpa_chiltuipa_tui_outputs::draw(frame, body, outputs, &looks, fit)
     } else if let Some(settings) = &mut app.settings {
-        let looks = chilpa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
-        chilpa_tui_settings::draw(frame, body, settings, &looks, fit)
+        let looks = chilpa_chiltuipa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
+        chilpa_chiltuipa_tui_settings::draw(frame, body, settings, &looks, fit)
     } else if let Some(plugins) = &mut app.plugins {
-        let looks = chilpa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-        chilpa_tui_plugins::draw(frame, body, plugins, &looks, fit)
+        let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+        plugins.set_reader(app.reader.on);
+        let (list, right) = chilpa_chiltuipa_tui_plugins::draw_panes(frame, body, plugins, &looks, fit);
+        if right.width > 0 && right.height > 0 {
+            app.pointer.plugins_right = Some(crate::app::area_of(right));
+        }
+        list
     } else if let Some(servers) = &app.servers_page {
-        let looks = chilpa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
-        let (list, lines) = chilpa_tui_serverlist::draw(frame, body, servers, &looks, fit);
+        let looks = chilpa_chiltuipa_tui_serverlist::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
+        let (list, lines) = chilpa_chiltuipa_tui_serverlist::draw(frame, body, servers, &looks, fit);
         app.servers_lines = lines;
         list
     } else if app.folders.is_some() {
         folders::draw(frame, app, look, body)
     } else if app.blocklist.is_some() {
         blacklist::draw(frame, app, look, body)
+    } else if app.radio_page.is_some() {
+        radio::draw(frame, app, look, body)
     } else {
         return;
     };
     app.room = usize::from(body.height.saturating_sub(2));
-    app.pointer.map.list = Some(chilpa_mouse::List { area: crate::app::area_of(list), first: 0, count: usize::from(list.height) });
+    app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: crate::app::area_of(list), first: 0, count: usize::from(list.height) });
 }
 
 fn tabs(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
-    let mut spans = vec![Span::styled(" Chiltuipa ", look.accent.add_modifier(Modifier::BOLD))];
+    let brand = Span::styled(" Chiltuipa ", look.accent.add_modifier(Modifier::BOLD));
     let active = app.tabs.active();
-    let mut places = Vec::new();
-    let mut x = area.x.saturating_add(spans[0].content.width() as u16);
+    let mut names = Vec::new();
     for (at, route) in app.tabs.routes().to_vec().iter().enumerate() {
         let name = app.tab_name(route);
         let shown = at == active && app.queue.is_none();
         // The active tab is told by brackets as well as by colour (#101).
         let name = fit(&name, name.width().min(24));
         let name = if shown { if app.reader.on { format!(" {name} {} ", app.api.t("selected")) } else { format!("[{name}]") } } else { format!(" {name} ") };
+        names.push((name, shown));
+    }
+    let queue = app.queue.is_some().then(|| if app.reader.on { format!(" {} {} ", app.api.t("Queue"), app.api.t("selected")) } else { "[Queue]".to_string() });
+    // A row too narrow for every tab is cut where a tab ends, never in one, and the chosen tab keeps its place; a
+    // mark at either end says that more tabs are on that side (#149). The name of the program gives way only when
+    // the chosen tab does not fit beside it.
+    let (width, queued) = (usize::from(area.width), queue.as_ref().map_or(0, |name| name.width()));
+    let widths: Vec<usize> = names.iter().map(|(name, _)| name.width()).collect();
+    let chosen = names.iter().position(|(_, shown)| *shown);
+    let room = width.saturating_sub(queued);
+    let (named, window) = match tab_window(&widths, chosen, room.saturating_sub(brand.content.width())) {
+        Some(window) => (true, Some(window)),
+        None => (false, tab_window(&widths, chosen, room)),
+    };
+    let mut spans = if named { vec![brand] } else { Vec::new() };
+    let mut places = Vec::new();
+    let mut x = area.x.saturating_add(spans.iter().map(|span| span.content.width() as u16).sum());
+    let (first, end) = window.unwrap_or_else(|| chosen.map_or((0, 0), |at| (at, at + 1)));
+    if first > 0 && window.is_some() {
+        spans.push(Span::styled("‹", look.dim));
+        x = x.saturating_add(1);
+    }
+    for (at, (name, shown)) in names.into_iter().enumerate().take(end).skip(first) {
+        // Not even the chosen tab alone fits: its name is cut, as any text that is too long.
+        let name = if window.is_none() { fit(&name, room) } else { name };
         places.push((Rect::new(x, area.y, name.width() as u16, 1), at));
         x = x.saturating_add(name.width() as u16);
         spans.push(Span::styled(name, if shown { look.chosen } else { look.dim }));
     }
+    if end < widths.len() && window.is_some() {
+        spans.push(Span::styled("›", look.dim));
+    }
     app.pointer.map.tabs = places.into_iter().map(|(rect, at)| (crate::app::area_of(rect), at)).collect();
-    if app.queue.is_some() {
-        let name = if app.reader.on { format!(" {} {} ", app.api.t("Queue"), app.api.t("selected")) } else { "[Queue]".to_string() };
+    if let Some(name) = queue {
         spans.push(Span::styled(name, look.chosen));
         let total = app.queue_total();
         if !total.is_empty() {
@@ -263,7 +340,8 @@ fn page(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     // title and the artist need the whole width, so the cover is left out there. An icon takes three cells
     // and gives the cover back at every width.
     let crowded = !app.lyrics && body.width < 100 && app.tabs.current().screen == Screen::Search && app.source_show() == crate::config::SourceShow::Word;
-    if body.width >= BESIDE_FROM && rows >= 6 && (art || app.lyrics) && !crowded {
+    let side_empty = app.is_mix_page() && !app.lyrics && app.beside().0.is_empty();
+    if body.width >= BESIDE_FROM && rows >= 6 && (art || app.lyrics) && !crowded && !side_empty {
         list.width = body.width - columns - 2;
         let side = Rect::new(list.right() + 1, body.y, columns, body.height);
         if app.lyrics { lyrics(frame, app, look, side) } else { cover(frame, app, look, side, rows) }
@@ -290,6 +368,10 @@ fn cover(frame: &mut Frame, app: &mut App, look: &Look, area: Rect, rows: u16) {
     let room = Rect { height: rows, ..area };
     let bottom = match picture(frame, app, &path, room) {
         Some(at) => at.bottom(),
+        None if path.is_empty() && app.now.live && (app.queue.is_some() || app.lyrics) => {
+            big_radio::draw(frame, app, look, room);
+            room.bottom()
+        }
         None => {
             let word = if path.is_empty() && !title.is_empty() { "no cover" } else { "" };
             frame.render_widget(Line::styled(word, look.dim).centered(), Rect { y: room.y + room.height / 2, height: 1, ..room });
@@ -320,6 +402,15 @@ fn several_artists(rows: &Rows) -> bool {
     artists.next().is_some_and(|first| artists.any(|a| a != first))
 }
 
+/// What a record's row on the page of the artist `own` says under its title: nothing for their own name, the rest of
+/// it ("2 folders") when the copies were joined, another artist's name whole (a guest, a compilation).
+fn other_artist(shown: &str, own: &str) -> String {
+    if shown == own {
+        return String::new();
+    }
+    shown.strip_prefix(own).and_then(|rest| rest.strip_prefix(" · ")).unwrap_or(shown).to_string()
+}
+
 fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     app.room = usize::from(area.height);
     let (height, width) = (usize::from(area.height), usize::from(area.width));
@@ -327,12 +418,15 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let playing = app.now.path.clone();
     let (scanning, screen) = (app.scan.clone(), app.tabs.current().screen);
     let no_playlists = app.api.t("No playlists yet. Press c, or type :playlist new and a name, to make one.");
+    // The queue lies over the page of the tab: that page's own sentence is not about it.
+    let no_queue = app.queue.is_some().then(|| app.api.t("The queue is empty. Press a on a song or a record to add it."));
     let still = app.pointer.still;
-    let all_off = app.home_all_off();
     let reads = app.reader.on;
     let playing_word = app.api.t("Playing");
     let discover_word = app.api.t("Discover");
     let favorite_word = app.api.t("Favorite");
+    // On an artist's page their name is said once, by the tab, and not on every row (#307).
+    let artist = if screen == Screen::Artist && app.queue.is_none() { app.tabs.current().key.clone() } else { String::new() };
     let page = app.page();
     let count = page.rows.len();
     // A record whose songs have several artists names the artist on each row (#204).
@@ -340,11 +434,10 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let said = match &page.rows {
         Rows::Loading => Some("Reading the library…".to_string()),
         Rows::Failed(why) => Some(why.clone()),
+        rows if rows.is_empty() && no_queue.is_some() => no_queue,
         rows if rows.is_empty() && !scanning.is_empty() => Some(format!("Reading your music: {scanning}")),
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
-            Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
-        rows if rows.is_empty() && screen == Screen::Home && !all_off =>
-            Some("No music yet. Type :add ~/Music (or the folder you keep it in) to add it.".to_string()),
+            Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
         rows if rows.is_empty() && screen == Screen::PlaylistManager => Some(no_playlists.clone()),
         rows if rows.is_empty() => Some("Nothing here".to_string()),
         _ => None,
@@ -362,7 +455,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let top = if reads { page.cursor / height.max(1) * height.max(1) } else { page.top.min(page.cursor.saturating_sub(margin)).max((page.cursor + margin + 1).min(count).saturating_sub(height)) };
     page.top = top;
     let cursor = page.cursor;
-    app.pointer.map.list = Some(chilpa_mouse::List { area: crate::app::area_of(area), first: top, count });
+    app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: crate::app::area_of(area), first: top, count });
     // A search says where each row comes from, in a column of its own: the library or the source's name (#244).
     let library_word = app.api.t("Library").to_lowercase();
     let show = app.source_show();
@@ -393,8 +486,18 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             }
             Item::Album(album) => {
                 let word = app.block_word(&album.artist, Some(&album.title));
-                (left, under) = (album.title, album.artist);
-                right = album.year.map(|y| y.to_string()).unwrap_or_default();
+                let year = album.year.map(|y| y.to_string()).unwrap_or_default();
+                if artist.is_empty() {
+                    (left, under) = (album.title, album.artist);
+                    right = year;
+                } else {
+                    // The number of songs stands where the other lists have their numbers; it is what the library
+                    // has read with the record, so no row reads more for it.
+                    let count = album.track_count;
+                    let songs = if count > 0 { app.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()]) } else { String::new() };
+                    (left, under) = (album.title, other_artist(&album.artist, &artist));
+                    right = [songs, year].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
+                }
                 if !word.is_empty() { right = format!("{word}  {right}"); }
             }
             Item::Found { album, why } => {
@@ -454,6 +557,9 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             Item::Edition { label, detail, .. } => {
                 left = label;
                 right = detail;
+            }
+            Item::Begin { key, label } => {
+                left = format!("{key}  {label}");
             }
             Item::Source { title, detail, playable, .. } => {
                 sourced = true;
@@ -523,7 +629,7 @@ fn bar_columns(app: &App, width: usize) -> (usize, usize) {
 
 fn progress(app: &App, look: &Look, width: usize) -> Line<'static> {
     if app.now.live {
-        return Line::styled("Live", look.accent);
+        return Line::styled(chilpa_i18n::t("Live"), look.accent);
     }
     if app.reader.on {
         return Line::raw(format!("{} / {}", clock((app.reader.seconds * 1000.0) as u64), clock((app.now.total * 1000.0) as u64)));
@@ -561,7 +667,8 @@ fn transport(app: &App) -> String {
         Repeat::All => parts.push("repeat all".into()),
         Repeat::One => parts.push("repeat one".into()),
     }
-    if app.now.count > 0 { parts.push(format!("{}/{}", app.now.index + 1, app.now.count)); }
+    let (place, songs) = app.queue_place();
+    if app.now.count > 0 && songs > 0 { parts.push(format!("{place}/{songs}")); }
     if app.is_client() { parts.push(app.api.t("in the background")); }
     parts.join(" · ")
 }
@@ -577,7 +684,7 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     }
     let mut text = Rect { y: area.y + rule, height: area.height - rule, ..area };
     let path = app.now.artwork.clone();
-    if area.width >= 50 && !matches!(app.gallery.kind(), crate::art::Kind::Off) && !path.is_empty() {
+    if !app.reader.on && area.width >= 50 && !matches!(app.gallery.kind(), crate::art::Kind::Off) && !path.is_empty() {
         // A sixel picture that ends on the last line scrolls the screen.
         let height = THUMB.1 - u16::from(app.gallery.kind().lingers());
         picture(frame, app, &path, Rect { width: THUMB.0, height, ..text });
@@ -598,11 +705,23 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         lines.push(Line::styled("Nothing playing", look.dim));
         lines.push(Line::raw(""));
     } else {
-        let title = if app.reader.on { format!("{}: {}", crate::reader::state(app), app.now.title) } else { format!("{} {}", sign(app), app.now.title) };
-        let spoken = if app.reader.on { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
+        let radio_is = app.radio_active() || app.now.live;
+        let radio_mark = if radio_is {
+            if app.reader.on {
+                chilpa_i18n::t("Radio, ")
+            } else if app.terminal.emoji() {
+                "\u{1F4FB} ".to_string()
+            } else {
+                "R ".to_string()
+            }
+        } else {
+            String::new()
+        };
+        let title = if app.reader.on { format!("{}: {radio_mark}{}", crate::reader::state(app), app.now.title) } else { format!("{} {radio_mark}{}", sign(app), app.now.title) };
+        let spoken = if app.reader.on && !radio_is { word_of(&app.playing_from(), &app.api.t("Library").to_lowercase()) } else { String::new() };
         let by = [&app.now.artist, &app.now.album, &spoken].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
         // The sign of the source before the artist, where the line has room for both.
-        let signed = app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
+        let signed = !radio_is && app.source_show() == crate::config::SourceShow::Icon && title.width() + 2 + signs::WIDTH + 6 <= width;
         let taken = if signed { signs::WIDTH } else { 0 };
         if signed { played = Some((text.x + (title.width() + 2) as u16, text.y)); }
         let rest = width.saturating_sub(title.width() + 2 + taken);
@@ -630,10 +749,13 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     lines.push(Line::from(path));
     let state = [transport(app), app.playing_marks()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
     let rest = width.saturating_sub(state.width() + 2);
+    let has_trouble = trouble.is_some();
     let (last, style) = trouble.unwrap_or_else(|| (format!("{device} · {route}"), look.dim));
     if app.question_waits() && !app.reader.on {
         // A question that waits comes first and alone: the rest of the line gives way, so it fits in 40 columns.
         lines.push(Line::styled(fit(&app.notice, width), look.accent.add_modifier(Modifier::BOLD)));
+    } else if !app.reader.on && !app.intro_line.is_empty() && !has_trouble {
+        lines.push(Line::styled(fit(&app.intro_line, width), look.accent));
     } else {
         lines.push(Line::from(vec![Span::raw(state), Span::styled(format!("  {}", fit(&last, rest)), style)]));
     }
@@ -655,31 +777,64 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 /// The cover as large as the window allows, and what plays.
 fn immersive(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let (cell_w, cell_h) = app.gallery.kind().cell();
+    let path = app.now.artwork.clone();
     let wide = u32::from(area.width) * u32::from(cell_w) * 10 > u32::from(area.height) * u32::from(cell_h) * 13;
-    let (art, text) = if wide {
+    let can_draw_radio = app.now.live && path.is_empty() && !app.reader.on && {
+        let probe = if wide {
+            let columns = ((u32::from(area.height) * u32::from(cell_h) / u32::from(cell_w.max(1))) as u16).min(area.width.saturating_sub(26));
+            Rect { width: columns, ..area }
+        } else {
+            let [art, _] = Layout::vertical([Constraint::Min(1), Constraint::Length(7)]).areas(area);
+            art
+        };
+        big_radio::can_draw(app.gallery.kind(), app.config.theme, app.terminal.colors, probe)
+    };
+    let no_picture_live = app.now.live && path.is_empty() && !can_draw_radio;
+    let (art, text) = if no_picture_live {
+        (Rect::default(), Rect { x: area.x + 1, width: area.width.saturating_sub(2), ..area })
+    } else if wide {
         let columns = ((u32::from(area.height) * u32::from(cell_h) / u32::from(cell_w.max(1))) as u16).min(area.width.saturating_sub(26));
-        (Rect { width: columns, ..area }, Rect { x: area.x + columns + 2, width: area.width - columns - 3, ..area })
+        (Rect { width: columns, ..area }, Rect { x: area.x + columns + 2, width: area.width.saturating_sub(columns + 3), ..area })
     } else {
         let [art, text] = Layout::vertical([Constraint::Min(1), Constraint::Length(7)]).areas(area);
         (art, Rect { x: text.x + 1, width: text.width.saturating_sub(2), ..text })
     };
-    let path = app.now.artwork.clone();
-    let art = if app.gallery.kind().lingers() { Rect { height: art.height - 1, ..art } } else { art };
-    picture(frame, app, &path, art);
+    let art = if !art.is_empty() && app.gallery.kind().lingers() { Rect { height: art.height - 1, ..art } } else { art };
+    let drew_picture = !art.is_empty() && picture(frame, app, &path, art).is_some();
+    if !drew_picture && !art.is_empty() && app.now.live && path.is_empty() {
+        big_radio::draw(frame, app, look, art);
+    }
     let width = usize::from(text.width);
     let one = |s: &str| fit(s, width);
+    let route = match (app.now.source.is_empty(), app.now.output.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => app.now.source.clone(),
+        (true, false) => app.now.output.clone(),
+        (false, false) => format!("{} → {}", app.now.source, app.now.output),
+    };
     let mut lines = vec![
         Line::styled(one(&app.now.title), Modifier::BOLD),
         Line::raw(one(&app.now.artist)),
-        Line::styled(one(&app.now.album), look.dim),
-        progress(app, look, width),
-        Line::from(verdict(app, look)),
-        Line::styled(one(&format!("{} → {}", app.now.source, app.now.output)), look.dim),
-        Line::styled(one(&transport(app)), look.dim),
     ];
-    if wide {
-        lines.insert(3, Line::raw(""));
-        lines.insert(5, Line::raw(""));
+    if !app.now.live || !app.now.album.is_empty() {
+        lines.push(Line::styled(one(&app.now.album), look.dim));
+    }
+    if wide || no_picture_live {
+        lines.push(Line::raw(""));
+    }
+    lines.push(progress(app, look, width));
+    let verdict_span = verdict(app, look);
+    if !verdict_span.content.is_empty() || !app.now.live {
+        if wide || no_picture_live {
+            lines.push(Line::raw(""));
+        }
+        lines.push(Line::from(verdict_span));
+    }
+    if !route.is_empty() || !app.now.live {
+        lines.push(Line::styled(one(&route), look.dim));
+    }
+    lines.push(Line::styled(one(&transport(app)), look.dim));
+    if wide || no_picture_live {
         let height = (lines.len() as u16).min(text.height);
         let text = Rect { y: text.y + (text.height - height) / 2, height, ..text };
         frame.render_widget(Paragraph::new(lines), text);
@@ -710,6 +865,7 @@ fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         focus(frame, Rect::new(inside.x + 1, inside.y, inside.width.saturating_sub(1), 1));
     }
     app.room = usize::from(inside.height);
+    app.columns = usize::from(inside.width);
 }
 
 fn menu(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
@@ -779,7 +935,7 @@ fn origin_of(app: &mut App, item: &Item) -> Option<Origin> {
     match item {
         Item::Source { source, id, icon, .. } | Item::Hit { source, id, icon, .. } => (!source.is_empty()).then(|| app.server_origin(Origin::Named { name: source.clone(), id: id.clone(), icon: icon.clone() })),
         Item::Playlist { from: Some((name, id)), .. } => Some(app.server_origin(Origin::Named { name: name.clone(), id: id.clone(), icon: String::new() })),
-        Item::Heading(_) | Item::More { .. } | Item::Silent(_) | Item::Edition { .. } => None,
+        Item::Heading(_) | Item::More { .. } | Item::Silent(_) | Item::Edition { .. } | Item::Begin { .. } => None,
         Item::Album(album) => Some(app.album_from(album.id)),
         Item::Track { row, .. } => Some(app.album_from(row.album_id)),
         _ => Some(Origin::Library),
@@ -794,9 +950,51 @@ fn word_of(origin: &Origin, library: &str) -> String {
 /// What the terminal can show of a sign.
 pub(crate) fn signs_can(app: &App) -> crate::source_sign::Can { signs::can(app) }
 
+/// The tabs `first..end` that fit in `room` cells with the mark of each end that has more (one cell each): as many as
+/// fit from the first tab, or, when the chosen one is not among them, the chosen one last with as many before it as
+/// fit. None when the chosen tab and its marks do not fit at all.
+fn tab_window(widths: &[usize], chosen: Option<usize>, room: usize) -> Option<(usize, usize)> {
+    let count = widths.len();
+    let cost = |first: usize, end: usize| widths[first..end].iter().sum::<usize>() + usize::from(first > 0) + usize::from(end < count);
+    let mut end = 0;
+    while end < count && cost(0, end + 1) <= room {
+        end += 1;
+    }
+    match chosen.filter(|at| *at >= end && *at < count) {
+        Some(at) => {
+            let mut first = at;
+            while first > 0 && cost(first - 1, at + 1) <= room {
+                first -= 1;
+            }
+            (cost(first, at + 1) <= room).then_some((first, at + 1))
+        }
+        None => (cost(0, end) <= room).then_some((0, end)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{fit, pieces};
+    use super::{fit, other_artist, pieces, tab_window};
+
+    #[test]
+    fn an_artists_page_names_only_another_artist_on_a_row() {
+        assert_eq!(other_artist("Both Band", "Both Band"), "");
+        assert_eq!(other_artist("Both Band · 2 folders", "Both Band"), "2 folders", "what is said of the copies stays");
+        assert_eq!(other_artist("Various Artists", "Both Band"), "Various Artists");
+        assert_eq!(other_artist("Both Band and Guest", "Both Band"), "Both Band and Guest", "a duo is another artist");
+    }
+
+    #[test]
+    fn a_row_of_tabs_keeps_whole_tabs_and_the_chosen_one() {
+        let widths = [6, 8, 9, 8];
+        assert_eq!(tab_window(&widths, Some(0), 31), Some((0, 4)), "all of them, no marks");
+        assert_eq!(tab_window(&widths, Some(0), 29), Some((0, 3)), "three and the mark on the right");
+        assert_eq!(tab_window(&widths, Some(3), 29), Some((1, 4)), "the chosen last, a mark on the left");
+        assert_eq!(tab_window(&widths, Some(2), 9), None, "the chosen tab and its two marks need 11");
+        assert_eq!(tab_window(&widths, Some(2), 11), Some((2, 3)));
+        assert_eq!(tab_window(&widths, None, 15), Some((0, 2)), "the queue is chosen: from the first tab");
+        assert_eq!(tab_window(&[], None, 0), Some((0, 0)));
+    }
 
     #[test]
     fn the_placeholder_of_a_picture_is_not_text_from_outside() {

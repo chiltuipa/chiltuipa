@@ -1,0 +1,44 @@
+[package]
+name = "chilpa-radio-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "cargo-fuzz targets for untrusted radio stream bytes in chilpa-chiltuipa-radio."
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+chilpa-chiltuipa-radio = { path = ".." }
+
+# Its own workspace and lock file: the root lock is not touched by cargo-fuzz.
+[workspace]
+
+[[bin]]
+name = "radio_he_aac"
+path = "fuzz_targets/radio_he_aac.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "radio_ogg"
+path = "fuzz_targets/radio_ogg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "radio_fmp4"
+path = "fuzz_targets/radio_fmp4.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "radio_flv"
+path = "fuzz_targets/radio_flv.rs"
+test = false
+doc = false
+bench = false

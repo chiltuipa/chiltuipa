@@ -1,0 +1,67 @@
+# Runs the real release binary in resource-capped containers against a 100,000-track
+# synthetic library and pretend server (scripts/small-machine.sh: 0.25 CPU / 512 MiB and
+# 1 CPU / 1 GiB, no swap). Runs nightly and on demand, never on pull requests.
+name: small-machine
+
+on:
+  schedule:
+    - cron: "19 4 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Run duration in seconds per round"
+        type: string
+        default: "300"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_STABLE: 1.100.0
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  small-machine:
+    name: small machine (container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: memory-release
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+      - run: cargo build --locked --release -p chiltuipa --bin chiltuipa --example small_machine_probe
+      - name: build small runtime image
+        run: |
+          cat <<'EOF' > "$RUNNER_TEMP/small.Containerfile"
+          FROM docker.io/library/ubuntu@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+            libasound2t64 libpipewire-0.3-0 libpulse0 libsqlite3-0 libssl3t64 libdbus-1-3 \
+            libsndfile1 libflac12t64 libvorbis0a libvorbisenc2 libopus0 libmpg123-0 libmp3lame0 sqlite3 \
+            && rm -rf /var/lib/apt/lists/*
+          EOF
+          docker build -t chiltuipa-small:latest -f "$RUNNER_TEMP/small.Containerfile" "$RUNNER_TEMP"
+      - name: run scripts/small-machine.sh (0.25 CPU / 512 MiB and 1 CPU / 1 GiB)
+        shell: bash
+        env:
+          SMALL_MACHINE_RUNTIME: docker
+          SMALL_MACHINE_IMAGE: chiltuipa-small:latest
+          SMALL_MACHINE_DIR: ${{ runner.temp }}/small-machine
+          SMALL_MACHINE_SECONDS: ${{ inputs.seconds }}
+        run: |
+          set -o pipefail
+          scripts/small-machine.sh | tee "$RUNNER_TEMP/small-machine.md"
+          {
+            echo "### Small machine container run"
+            cat "$RUNNER_TEMP/small-machine.md"
+          } >> "$GITHUB_STEP_SUMMARY"

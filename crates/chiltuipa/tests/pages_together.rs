@@ -56,8 +56,10 @@ fn install() {
     let root = chilpa_api::Chilpa::plugins_dir();
     for id in ["app.example.first", "app.example.second"] {
         std::fs::create_dir_all(root.join(id)).unwrap();
-        let manifest = format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}}]}}"#);
+        let manifest = format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0","api_version":1,"kind":"source","capabilities":[{{"type":"register_source"}}]}}"#);
         std::fs::write(root.join(id).join("manifest.json"), manifest).unwrap();
+        // WebAssembly, so that every system can ask for it: a program as a plugin is refused by some.
+        std::fs::write(root.join(id).join("plugin.wasm"), b"\0asm\x01\0\0\0").unwrap();
     }
 }
 
@@ -87,6 +89,7 @@ fn window() -> App {
 #[test]
 fn a_page_opened_from_any_other_or_from_the_cover_is_the_only_one_seen_and_escape_goes_back() {
     let _turn = turn();
+    common::no_catalog_is_fetched();
     install();
     for from in ["the cover", "Settings", "Outputs", "Plugins", "Library folders", "Lyrics"] {
         for page in PAGES.into_iter().filter(|page| *page != from) {
@@ -199,7 +202,7 @@ fn a_question_of_the_settings_is_not_cancelled_or_answered_by_the_mouse() {
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Enter);
     settle(&mut app, 100, 30);
-    let asks = |app: &App| app.settings.as_ref().is_some_and(|p| p.mode() == chilpa_settings::Mode::Ask);
+    let asks = |app: &App| app.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Ask);
     assert!(asks(&app), "the button did not ask");
     click(&mut app, 10, 2);
     mouse(&mut app, MouseEventKind::ScrollDown, 10, 3);
@@ -246,6 +249,23 @@ fn every_key() -> Vec<Vec<KeyEvent>> {
     keys
 }
 
+fn is_contract_test_key(app: &mut App, keys: &[KeyEvent]) -> bool {
+    let pair = keys.iter().filter_map(|k| match k.code { KeyCode::Char(c) => Some(c), _ => None }).collect::<String>();
+    if matches!(pair.as_str(), "gt" | "gT") {
+        return true;
+    }
+    let Some(shown) = chiltuipa::keys::shown(&keys[0]) else { return false };
+    if matches!(keys[0].code, KeyCode::Char('c')) && keys[0].modifiers == KeyModifiers::CONTROL {
+        return true;
+    }
+    // Any key whose binding is in the everywhere contract (Chilpa Scope::Both or EXTRA_EVERYWHERE).
+    let Some(qt) = chiltuipa::keys::to_qt(&keys[0]) else { return false };
+    if matches!(app.api.key_pressed_in(chilpa_api::Scope::Mini, qt.key, qt.modifiers, &qt.text, false), chilpa_api::Pressed::Run(id) if !id.starts_with("mini.")) {
+        return true;
+    }
+    chiltuipa::app::EXTRA_EVERYWHERE.iter().any(|id| app.api.shortcut_shown(id) == shown)
+}
+
 #[test]
 fn on_every_page_no_key_reaches_what_lies_under_it() {
     let _turn = turn();
@@ -264,7 +284,12 @@ fn on_every_page_no_key_reaches_what_lies_under_it() {
             for keys in every_key() {
                 // On the settings these change a setting, which is what the page is for (tests/settings.rs).
                 let own = page == "Settings" && matches!(keys[0].code, KeyCode::Enter | KeyCode::Left | KeyCode::Right | KeyCode::Char(' '));
-                if own {
+                // Keys of the everywhere contract work over a page on purpose (tests/key_contract.rs);
+                // a question still holds them back (except quit, and `:`/`?` on plugins).
+                let contract = !asking && is_contract_test_key(&mut app, &keys);
+                // On Plugins Installed, `s` opens plugin settings and `z` opens ZIP install.
+                let plugin_own = page == "Plugins" && !asking && !keys[0].modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) && matches!(keys[0].code, KeyCode::Char('s' | 'z'));
+                if own || contract || plugin_own {
                     continue;
                 }
                 if asking && !app.plugins.as_ref().unwrap().asking() {
@@ -291,10 +316,48 @@ fn on_every_page_no_key_reaches_what_lies_under_it() {
                 }
                 assert_eq!(on_top(&app), page, "{what}");
                 // A search or a question the key opened on the page is left before the next key.
-                if app.settings.as_ref().is_some_and(|p| p.mode() != chilpa_settings::Mode::List) || (!asking && app.plugins.as_ref().is_some_and(|p| p.asking())) {
+                if app.settings.as_ref().is_some_and(|p| p.mode() != chilpa_chiltuipa_settings::Mode::List) || (!asking && app.plugins.as_ref().is_some_and(|p| p.asking())) {
                     press(&mut app, KeyCode::Esc);
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn in_the_immersive_view_over_a_page_no_key_reaches_what_lies_under_both() {
+    let _turn = turn();
+    install();
+    let lies_under = |app: &mut App| {
+        let track = (1..=6).map(|id| app.stars(id).count()).collect::<Vec<_>>();
+        let hearts = (1..=6).map(|id| app.api.marks().expect("marks").favorite("track", &id.to_string())).collect::<Vec<_>>();
+        let tabs: Vec<_> = app.tabs.routes().iter().map(|r| (r.screen, r.id, r.key.clone())).collect();
+        format!("{:?}", (tabs, app.tabs.active(), app.page().cursor, app.queue.is_some(), app.menu.is_some(), app.lyrics, track, hearts, app.now.path.clone(), app.api.queue_rows().len()))
+    };
+    for page in ["Settings", "Outputs", "Plugins"] {
+        let mut app = window();
+        open(&mut app, page);
+        let before = lies_under(&mut app);
+        for keys in every_key() {
+            if is_contract_test_key(&mut app, &keys) {
+                continue;
+            }
+            if !app.immersive {
+                app.run("ui.focusMode", &serde_json::Value::Null);
+            }
+            let what = format!("{keys:?} in the immersive view over {page}");
+            keys.iter().for_each(|key| app.key(*key));
+            assert!(!app.rating_waits(), "{what}: a rating is awaited");
+            assert_eq!(lies_under(&mut app), before, "{what} changed what lies under both");
+            if app.quit {
+                assert!(keys[0].modifiers == KeyModifiers::CONTROL && matches!(keys[0].code, KeyCode::Char('c' | 'q')), "{what} quits");
+                app.quit = false;
+            }
+            if app.command.is_some() || app.sheet.is_some() {
+                press(&mut app, KeyCode::Esc);
+                assert!(app.command.is_none() && app.sheet.is_none(), "{what}: Escape did not close it");
+            }
+            assert_eq!(on_top(&app), page, "{what}: the page is still there");
         }
     }
 }
@@ -304,13 +367,25 @@ fn a_change_of_what_lies_under_a_page_closes_the_page() {
     let _turn = turn();
     install();
     for page in ["Settings", "Outputs", "Plugins"] {
-        for action in ["nav.back", "nav.forward", "nav.newTab", "nav.closeTab", "nav.nextTab", "nav.previousTab", "nav.go", "ui.queue", "ui.focusMode"] {
+        for action in ["nav.back", "nav.forward", "nav.newTab", "nav.closeTab", "nav.nextTab", "nav.previousTab", "nav.go"] {
             let mut app = window();
             open(&mut app, page);
             app.run(action, &serde_json::Value::Null);
             assert_eq!(on_top(&app), "", "{action} on {page}");
             assert!(!app.outputs_watched, "{action} on {page}");
         }
+        let mut app = window();
+        open(&mut app, page);
+        app.run("ui.queue", &serde_json::Value::Null);
+        assert!(app.queue.is_some() && !app.page_over(), "ui.queue covers {page}");
+        app.run("ui.escape", &serde_json::Value::Null);
+        assert!(app.queue.is_none() && on_top(&app) == page, "Esc returns to {page} from queue");
+        let mut app = window();
+        open(&mut app, page);
+        app.run("ui.focusMode", &serde_json::Value::Null);
+        assert!(app.immersive && !app.page_over(), "ui.focusMode covers {page}");
+        app.run("ui.escape", &serde_json::Value::Null);
+        assert!(!app.immersive && on_top(&app) == page, "Esc returns to {page}");
         let mut app = window();
         open(&mut app, page);
         typed(&mut app, ":go library");

@@ -47,9 +47,8 @@ impl Saved {
         // Owner only: it holds what somebody listens to.
         let written = {
             use std::io::Write as _;
-            use std::os::unix::fs::OpenOptionsExt as _;
             let _ = std::fs::remove_file(&new);
-            std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&new).and_then(|mut f| f.write_all(text.as_bytes()))
+            crate::platform::private_file(&new).and_then(|mut f| f.write_all(text.as_bytes()))
         };
         if written.is_ok() {
             let _ = std::fs::rename(new, path);
@@ -150,8 +149,8 @@ impl App {
             return None;
         }
         Some(self.api.tf(
-            "The music plays on, about {} hour. chiltuipa opens the window again, chiltuipa player --stop ends it.",
-            "The music plays on, about {} hours. chiltuipa opens the window again, chiltuipa player --stop ends it.",
+            "chiltuipa is still running in the background, with about {} hour of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.",
+            "chiltuipa is still running in the background, with about {} hours of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.",
             hours as i64,
             &[&hours.to_string()],
         ))
@@ -205,7 +204,7 @@ impl App {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

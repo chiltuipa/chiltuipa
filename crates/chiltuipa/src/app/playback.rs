@@ -11,7 +11,7 @@ use super::App;
 use chilpa_api::{Leads, Repeat, TrackEntry};
 use super::remote::Remote;
 use crate::player::client::RemotePlayer;
-use chilpa_remote::Cmd;
+use chilpa_chiltuipa_remote::Cmd;
 use serde_json::Value;
 
 /// Who makes the sound.
@@ -29,6 +29,77 @@ impl Playback {
 }
 
 impl App {
+    /// Plays a station's loopback relay with this window's own facade. A window of a player never
+    /// comes here: the player resolves and plays its stations itself.
+    pub fn play_radio_url(&mut self, url: &str) {
+        if self.casting_active() {
+            self.notice = chilpa_i18n::t("Radio plays on this computer only.");
+            return;
+        }
+        if self.is_remote() {
+            return;
+        }
+        let (device, exact) = self.api.chosen_output();
+        self.api.play_url(url, &device, exact);
+    }
+
+    /// Whether playback is currently directed to a network speaker (casting).
+    pub fn casting_active(&self) -> bool {
+        if self.is_remote() {
+            self.remote_sound().is_some_and(|s| s.cast.active)
+        } else {
+            self.api.cast_destination().is_some()
+        }
+    }
+
+    /// Connects to a network speaker `(protocol, id)`, returning the remote request id when sent to a background player.
+    pub(super) fn connect_speaker(&mut self, protocol: &str, id: &str) -> Result<Option<u64>, String> {
+        if self.is_remote() {
+            let req = self.tell_tracked(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }])?;
+            Ok(Some(req))
+        } else {
+            self.cast_pending = !id.is_empty();
+            self.api.cast_connect(protocol, id);
+            self.stop_radio_on_cast();
+            Ok(None)
+        }
+    }
+
+    /// Starts or stops network speaker discovery while `:outputs` or `:output NAME` is active.
+    pub(super) fn set_cast_watch(&mut self, open: bool) {
+        if self.is_remote() {
+            self.tell(vec![chilpa_chiltuipa_remote::Cmd::CastWatch { open }]);
+        } else if open && !self.api.offline() {
+            self.api.cast_picker(true);
+            self.api.cast_discover();
+        } else {
+            self.api.cast_picker(false);
+        }
+    }
+
+    /// Stops computer radio playback once a speaker has actually taken over, ensuring the loopback relay is removed without interrupting radio while a connection is pending.
+    pub(super) fn stop_radio_on_cast(&mut self) -> bool {
+        if self.is_remote() || self.api.cast_destination().is_none() {
+            return false;
+        }
+        let now = self.api.now_playing();
+        let live = self.radio_active()
+            || self.pending_tune.is_some()
+            || (now.playing && (now.live || crate::radio::is_relay_address(&now.path)))
+            || self.api.queue_paths().iter().any(|p| crate::radio::is_relay_address(p));
+        if !live {
+            return false;
+        }
+        self.pending_tune = None;
+        self.radio_pictures.clear();
+        self.radio.stop();
+        self.radio.clear();
+        self.api.stop();
+        crate::player::engine::forget_relay(&mut self.api);
+        self.notice = chilpa_i18n::t("Radio plays on this computer only.");
+        true
+    }
+
     pub fn play_from(&mut self, paths: &[String], start: usize) {
         if self.is_remote() {
             self.remote_play(paths, start);
@@ -48,7 +119,7 @@ impl App {
 
     pub fn enqueue_here(&mut self, paths: &[String]) {
         if self.is_remote() {
-            self.remote_add(paths, chilpa_remote::At::Later);
+            self.remote_add(paths, chilpa_chiltuipa_remote::At::Later);
             return;
         }
         self.api.enqueue_here(paths);
@@ -56,7 +127,7 @@ impl App {
 
     pub fn play_next_here(&mut self, paths: &[String]) {
         if self.is_remote() {
-            self.remote_add(paths, chilpa_remote::At::Next);
+            self.remote_add(paths, chilpa_chiltuipa_remote::At::Next);
             return;
         }
         self.api.play_next_here(paths);
@@ -64,7 +135,7 @@ impl App {
 
     pub fn play_later_here(&mut self, paths: &[String]) {
         if self.is_remote() {
-            self.remote_add(paths, chilpa_remote::At::Later);
+            self.remote_add(paths, chilpa_chiltuipa_remote::At::Later);
             return;
         }
         self.api.play_later_here(paths, "");
@@ -95,6 +166,10 @@ impl App {
             return;
         }
         self.api.listen_command(action, target, text);
+        // The queue that was emptied may be another one than the station's.
+        if action == "clear" && self.api.now_playing().path.is_empty() {
+            self.radio.clear();
+        }
     }
 
     pub fn set_paused(&mut self, paused: bool) {
@@ -175,7 +250,7 @@ impl App {
 
     pub fn set_volume_to(&mut self, percent: u8) {
         if self.is_remote() {
-            self.tell(vec![Cmd::SetVolume { volume: chilpa_remote::convert::volume_to_wire(percent) }]);
+            self.tell(vec![Cmd::SetVolume { volume: chilpa_chiltuipa_remote::convert::volume_to_wire(percent) }]);
             return;
         }
         self.api.set_player_volume(percent);
@@ -213,8 +288,38 @@ impl App {
             self.tell(vec![Cmd::Stop]);
             return;
         }
+        // Or the station would be joined again as a broken one.
+        self.pending_tune = None;
+        self.radio.stop();
         self.api.stop();
     }
+
+    /// Whether music is actively playing in this window (or a radio station is connecting/playing).
+    pub fn playing_for_leave(&self) -> bool {
+        let now = self.api.now_playing();
+        (now.playing && !now.paused)
+            || self.radio.active.as_ref().is_some_and(|a| !a.stopped)
+            || self.pending_tune.is_some()
+    }
+
+    /// Starts any debounced station step before handing playback over to the player process.
+    pub fn start_pending_tune(&mut self) -> bool {
+        if let Some(tune) = self.pending_tune.take() {
+            let _ = self.radio_play_station(tune.station);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Before the window ends: a station's relay ends with it, so its address goes out of the queue that is saved.
+    pub fn leave_station(&mut self) {
+        if !self.is_remote() && self.radio.opened {
+            self.radio.leave();
+            crate::player::engine::forget_relay(&mut self.api);
+        }
+    }
+
 
     /// The A-B loop: a mark. Not in a player yet.
     pub fn loop_mark(&mut self) {
@@ -286,13 +391,45 @@ impl App {
         self.api.listen_menu(key)
     }
 
+    /// Rates a library or catalog item (routed to the player when remote so server ratings sync).
+    pub fn rate_track(&mut self, kind: &str, id: i64, stars: i32) -> bool {
+        if self.is_remote() {
+            let sent = self.ask_player(vec![Cmd::Rate { kind: kind.into(), id, stars }]);
+            if sent {
+                if let Playback::Remote(r) = &mut self.playback {
+                    r.marks_pending = true;
+                }
+            }
+            return sent;
+        }
+        self.api.rate_as(kind, id, stars)
+    }
+
+    /// Marks or unmarks a track as favorite (routed to the player when remote so server favorites sync).
+    pub fn favorite_track(&mut self, id: i64, on: bool) -> bool {
+        if self.is_remote() {
+            let sent = self.ask_player(vec![Cmd::SetFavorite { kind: "track".into(), key: id.to_string(), on }]);
+            if sent {
+                if let Playback::Remote(r) = &mut self.playback {
+                    r.marks_pending = true;
+                    r.pending_favorites.insert(id, on);
+                }
+            }
+            return sent;
+        }
+        self.api.set_favorite("track", &id.to_string(), on)
+    }
+
     /// The favorite key for what plays: whether the mark was kept, and whether the song was a favorite before.
     /// In a window of a player the song is the player's, found by its library id: the window's own facade plays nothing.
     pub fn like_playing_now(&mut self) -> (bool, bool) {
         if self.is_remote() {
             let Some(id) = self.playing_id("") else { return (false, false) };
-            let was = self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
-            return (self.api.set_favorite("track", &id.to_string(), !was), was);
+            let was = match &self.playback {
+                Playback::Remote(r) if r.pending_favorites.contains_key(&id) => r.pending_favorites[&id],
+                _ => self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string())),
+            };
+            return (self.favorite_track(id, !was), was);
         }
         let id = self.api.playing_track_id();
         let was = id != 0 && self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
@@ -322,7 +459,7 @@ impl App {
             let _ = path;
             let super::Playback::Remote(r) = &self.playback else { return None };
             let model = r.player.model();
-            return model.current.and_then(|id| model.queue.iter().find(|q| q.id == id)).map(|q| q.track).filter(|t| *t < chilpa_remote::state::INTERNED_FROM && *t > 0).map(|t| t as i64);
+            return model.current.and_then(|id| model.queue.iter().find(|q| q.id == id)).map(|q| q.track).filter(|t| *t < chilpa_chiltuipa_remote::state::INTERNED_FROM && *t > 0).map(|t| t as i64);
         }
         self.api.queue_rows().into_iter().find(|row| row.path == path).map(|row| row.id).filter(|id| *id != 0)
     }
@@ -375,8 +512,8 @@ impl App {
                 format!("path:{path}")
             };
             let at = match after.and_then(|id| id.parse().ok()) {
-                Some(id) => chilpa_remote::At::After { id },
-                None => chilpa_remote::At::Next,
+                Some(id) => chilpa_chiltuipa_remote::At::After { id },
+                None => chilpa_chiltuipa_remote::At::Next,
             };
             return self.ask_player(vec![Cmd::Enqueue { tracks: vec![reference], at }]);
         }
@@ -398,17 +535,23 @@ impl App {
         true
     }
 
-    /// The output chosen on the outputs page: the player is asked, and this window's own facade follows so that the page shows it.
-    pub(super) fn choose_output(&mut self, id: &str) {
+    /// The output chosen on the outputs page: in remote mode, wait for the player's confirmation rather than flipping local state prematurely.
+    pub(super) fn choose_output(&mut self, id: &str) -> Result<(), String> {
         if self.is_remote() {
-            self.tell(vec![Cmd::SetOutput { id: id.to_string() }]);
+            self.tell_tracked(vec![Cmd::SetOutput { id: id.to_string() }])?;
+            return Ok(());
         }
-        self.api.use_output_as_chosen(id);
+        let cast_pending = std::mem::take(&mut self.cast_pending);
+        crate::player::engine::use_local_output(&mut self.api, id, cast_pending);
+        Ok(())
     }
 
     /// The output the player says it uses becomes the one this window's own facade has chosen, so that the outputs page and
     /// the settings page show the player's and not the window's own (the facade of a window plays nothing).
     pub(super) fn follow_player_output(&mut self, id: &str) {
+        if chilpa_chiltuipa_outputs::parse_speaker_id(id).is_some() {
+            return;
+        }
         let Playback::Remote(r) = &mut self.playback else { return };
         if r.output_followed == id {
             return;
@@ -452,9 +595,6 @@ impl App {
 
     pub(super) fn show_queue(&mut self, items: Vec<Item>, playing: &str) {
         let first = self.queue.is_none();
-        if first {
-            self.leave_page();
-        }
         let page = self.queue.get_or_insert_with(Page::default);
         if first {
             page.cursor = items.iter().position(|i| matches!(i, Item::Track { key, .. } if key == playing)).unwrap_or(0);
@@ -508,6 +648,21 @@ impl App {
             return r.player.model().queue.len();
         }
         self.api.queue_paths().len()
+    }
+
+    /// The place of the song that plays among the songs of its queue, from 1, and how many they are: as the queue
+    /// page lists them, in the order they play and without the rows taken out. The facade's own numbers count those
+    /// too, because its player never moves a position. (0, 0) for an empty queue.
+    pub fn queue_place(&self) -> (usize, usize) {
+        if self.is_remote() {
+            // A player's queue holds no row that was taken out.
+            return if self.now.count == 0 { (0, 0) } else { (self.now.index + 1, self.now.count) };
+        }
+        let places = self.api.queue_paths().len();
+        let songs = places - self.api.queue_removed().iter().take(places).filter(|gone| **gone).count();
+        // From the song that plays on, itself with them.
+        let ahead = self.api.queue_order().len();
+        ((songs + 1).saturating_sub(ahead).min(songs), songs)
     }
 
     /// Whether the next song may be any of the queue.

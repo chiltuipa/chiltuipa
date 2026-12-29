@@ -70,7 +70,7 @@ $(cat "$here/style.css")
 <img class="shot" src="chiltuipa.webp" width="1000" alt="The home page of chiltuipa in a terminal: shelves of album covers for Discover, Recently played and Recently added, and the player line at the bottom.">
 
 <h2 id="system">Your system</h2>
-<p>Pick your system. Each block has the lines to copy. They download the file, check its checksum, and install it with your system's own tool. Nothing is piped into a shell.</p>
+<p>Pick your system. Each block has the lines to copy. Fedora and macOS get chiltuipa from a package source (COPR, Homebrew), which checks what it downloads; the other lines download the file, check its checksum, and install it with your system's own tool. Nothing is piped into a shell.</p>
 HTML
 
 # Each system gets its own, native package first. AppImage, Flatpak and the archive are in one closed block at the end.
@@ -94,7 +94,7 @@ native deb2204 '^chiltuipa_.*_ubuntu22\.04_amd64\.deb$' 'sudo apt install ./%s'
 endblock
 
 block rhel "RHEL, AlmaLinux, Rocky Linux"
-printf '<p>Version 10: tested on AlmaLinux 10 and Rocky Linux 10. RHEL itself was not tested: AlmaLinux and Rocky are built from the same sources and stand in for it.</p>\n'
+printf '<p>Version 10: tested on AlmaLinux 10 and Rocky Linux 10, which are built from the same sources as RHEL.</p>\n'
 native rpmgeneric '^chiltuipa-.*\.generic\.x86_64\.rpm$' 'sudo dnf install ./%s'
 printf '<p>Version 9 has an SQLite that is too old. This file brings its own, in a folder only chiltuipa uses, and replaces nothing of your system; that library is updated with our releases, not with your system. Tested on AlmaLinux 9 and Rocky Linux 9, not on RHEL itself.</p>\n'
 native rpmrhel9 '^chiltuipa-.*\.rhel9\.x86_64\.rpm$' 'sudo dnf install ./%s'
@@ -115,10 +115,16 @@ native pacman '^chiltuipa-bin-.*-x86_64\.pkg\.tar\.zst$' 'sudo pacman -U ./%s'
 endblock
 
 block macos "macOS"
-printf '<p>macOS 15 or newer on Apple silicon. Signed and notarised by Apple. In Terminal:</p>\n'
+printf '<p>macOS 15 or newer on Apple silicon. Signed and notarised by Apple.</p>\n'
 if asset macos '^chiltuipa-.*-macos-arm64\.tar\.gz$'; then
+    # The tap's formula is made from this same file, so without it there is nothing to offer from Homebrew either.
+    printf '<p>With <a href="https://brew.sh">Homebrew</a>, in Terminal:</p>\n'
+    printf 'brew install chiltuipa/tap/chiltuipa\n' | code
+    printf '<p>Homebrew follows each release within about an hour or two.</p>\n'
+    printf '<p>Without Homebrew:</p>\n'
     { printf 'curl -fLO %s\necho "%s  %s" | shasum -a 256 -c -\ntar -xzf %s\nsudo mkdir -p /usr/local/bin\nsudo install -m 755 chiltuipa/chiltuipa /usr/local/bin/chiltuipa\n' "$a_url" "$a_sha" "$a_name" "$a_name"; } | code; fileinfo
-else gone "macOS"; fi
+    macos_update='<li>macOS with Homebrew: <code>brew update &amp;&amp; brew upgrade chiltuipa</code>; remove with <code>brew uninstall chiltuipa</code>. Without Homebrew: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>'
+else gone "macOS"; macos_update='<li>macOS: remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>'; fi
 endblock
 
 block windows "Windows"
@@ -149,19 +155,22 @@ printf '</details>\n'
 endblock
 
 cat <<HTML
-<h2 id="first">The first three steps</h2>
+<h2 id="first">Four ways to begin</h2>
+<p>After the install, four ways begin when there is no music yet. Chilpa does not have to be installed.</p>
 <ol>
-<li>Add your music once: <code>chiltuipa --add ~/Music</code> (Flatpak: <code>flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music</code>; Windows: <code>.\\chiltuipa\\chiltuipa.exe --add D:\\Music</code>).</li>
-<li>Start it: <code>chiltuipa</code>. Press <kbd>?</kbd> for the keys and <kbd>Enter</kbd> on a song to play it.</li>
-<li>Quit with <kbd>Ctrl</kbd>+<kbd>q</kbd>. Everything else is in the <a href="https://github.com/$REPO/blob/main/docs/guide.md">guide</a>.</li>
+<li>Add a folder: <code>chiltuipa --add ~/Music</code> once (Flatpak: <code>flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music</code>; Windows: <code>.\\chiltuipa\\chiltuipa.exe --add D:\\Music</code>), then <code>chiltuipa</code>. On the first page, <kbd>a</kbd> opens the folders.</li>
+<li>Connect a music server: on the first page, <kbd>s</kbd> (or <code>:servers</code>).</li>
+<li>Add a service or another plugin: on the first page, <kbd>p</kbd> (or <code>:plugins</code>).</li>
+<li>Play a radio: on the first page, <kbd>r</kbd> (or <code>:radio</code>).</li>
 </ol>
+<p>Press <kbd>?</kbd> for the keys and <kbd>Enter</kbd> on a song to play it. Quit with <kbd>Ctrl</kbd>+<kbd>q</kbd>. Everything else is in the <a href="https://github.com/$REPO/blob/main/docs/guide.md">guide</a>.</p>
 
 <h2 id="update">Update and remove</h2>
 <ul>
 <li>Fedora: <code>sudo dnf update</code>; remove with <code>sudo dnf remove chiltuipa</code>.</li>
 <li>Debian, Ubuntu, Mint: install the newer file with <code>sudo apt install ./FILE</code>; remove with <code>sudo apt purge chiltuipa</code>.</li>
 <li>AppImage: run AppImageUpdate on the file, or download the new one; remove by deleting the file.</li>
-<li>macOS: run the same lines with the newer file; remove with <code>sudo rm /usr/local/bin/chiltuipa</code>.</li>
+$macos_update
 <li>Windows: unpack the newer file over the old folder; remove by deleting the folder.</li>
 <li>Flatpak: install the newer file the same way; remove with <code>flatpak uninstall io.github.chiltuipa.Chiltuipa</code>.</li>
 <li>Your library and settings are kept. The guide says how to <a href="https://github.com/$REPO/blob/main/docs/guide.md#remove-everything">remove everything</a>.</li>

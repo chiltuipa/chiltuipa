@@ -15,7 +15,7 @@ use super::playlists::{counted, strs};
 use super::{App, Item, Rows};
 use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::{Playlist, TrackRow};
-use chilpa_playlists::{plain, Confirm, Facts, ListOrder, SongOrder};
+use chilpa_chiltuipa_playlists::{plain, Confirm, Facts, ListOrder, SongOrder};
 use serde_json::Value;
 
 /// Where the order of the list of playlists is kept.
@@ -125,7 +125,7 @@ impl App {
         let mut smart = self.smart_rows();
         let total = total + smart.len();
         if narrowed {
-            smart.retain(|row| matches!(row, Item::Smart { name, .. } if chilpa_rank::name_matches(&find, name)));
+            smart.retain(|row| matches!(row, Item::Smart { name, .. } if chilpa_chiltuipa_rank::name_matches(&find, name)));
         }
         self.playlist_counts = (items.len() + smart.len(), total);
         if !items.is_empty() && !smart.is_empty() {
@@ -225,7 +225,7 @@ impl App {
     }
 
     /// Plays the smart playlist `id` from its first song, in the order shown.
-    pub(super) fn play_smart_of(&mut self, id: i64, name: &str) -> Result<(), String> {
+    pub fn play_smart_of(&mut self, id: i64, name: &str) -> Result<(), String> {
         let paths: Vec<String> = self.smart_songs(id).into_iter().map(|row| row.path).collect();
         if paths.is_empty() {
             return Err(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[name]));
@@ -236,7 +236,12 @@ impl App {
         if paths.is_empty() {
             return Ok(());
         }
-        self.api.use_smart_list(id, "play", &paths);
+        self.radio_clear();
+        if self.is_remote() {
+            self.start_paths(&paths);
+        } else {
+            self.api.use_smart_list(id, "play", &paths);
+        }
         self.notice = self.api.tf("Playing {}", "Playing {}", 1, &[name]);
         Ok(())
     }

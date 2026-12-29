@@ -103,6 +103,7 @@ fn a_wrong_word_is_refused_before_the_terminal_changes() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs tmux")]
 fn a_folder_given_on_the_command_line_opens_and_is_not_changed() {
     let session = Session::new("folder");
     let before = files(&session.root.join("music"));
@@ -116,6 +117,7 @@ fn a_folder_given_on_the_command_line_opens_and_is_not_changed() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs tmux")]
 fn the_open_command_opens_a_folder_and_says_what_is_wrong() {
     let session = Session::new("command");
     session.start("");
@@ -141,6 +143,7 @@ fn the_help_lists_the_argument_and_a_bad_option_is_escaped() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs tmux")]
 fn a_file_that_is_no_music_and_an_empty_folder_say_so() {
     let session = Session::new("nomusic");
     std::fs::write(session.root.join("notes.txt"), b"words").unwrap();
@@ -166,6 +169,7 @@ fn a_file_that_is_no_music_and_an_empty_folder_say_so() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs tmux")]
 fn a_relative_path_and_add_together_with_a_file_open_and_the_notice_is_exact() {
     let session = Session::new("relative");
     let before = files(&session.root.join("music"));
@@ -210,7 +214,7 @@ fn opened_tracks_are_not_rated_or_listed_and_what_is_opened_is_seen() {
     let mut app = common::app(false, false);
     // What the start said (a volume that was put right) is not lost under the answer.
     app.notice = "Player volume at 30%".into();
-    app.open_given(&chilpa_open::Target::Paths(vec![root.join("Anna Bell").join("Morning Field")]));
+    app.open_given(&chilpa_chiltuipa_open::Target::Paths(vec![root.join("Anna Bell").join("Morning Field")]));
     common::wait(&mut app, "the folder opens", |app| app.notice == "Player volume at 30%. Opened Morning Field, 3 tracks");
     for key in "*4".chars() {
         app.key(KeyEvent::from(KeyCode::Char(key)));
