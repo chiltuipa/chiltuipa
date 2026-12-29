@@ -454,6 +454,11 @@ impl App {
             })
     }
 
+    /// True after opening the plugins page until the first snapshot arrives when the initial list was empty.
+    pub fn plugins_loading(&self) -> bool {
+        self.plugins_seen.is_none() && self.plugins.as_ref().is_some_and(|p| p.count() == 0)
+    }
+
     /// The facade's document again, when it changed; true when the page now shows something else.
     pub fn plugins_refresh(&mut self) -> bool {
         if self.plugins.is_none() {

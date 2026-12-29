@@ -231,8 +231,8 @@ fn main() {
         log_refused(&log, &why);
     }
     // Asked early and answered on a thread of its own, so the first page is already the right one and nothing waits.
-    let asked = std::env::var("CHILTUIPA_SCREEN_READER").ok().and_then(|how| Wanted::named(&how));
-    let reader = Reader::new(options.reader.or(asked).unwrap_or(config.screen_reader));
+    let asked = std::env::var("CHILTUIPA_SCREEN_READER").ok();
+    let reader = Reader::new(chiltuipa::reader::resolve(options.reader, asked.as_deref(), config.screen_reader));
     // Chilpa's library is looked at before anything opens it, and is never
     // upgraded from here unless that was asked for.
     // (A window of the player did it before the player was started.)
