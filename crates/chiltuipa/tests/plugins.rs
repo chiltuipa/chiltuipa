@@ -546,7 +546,7 @@ fn eighty_by_twenty_four_permission_and_third_party_questions_with_arabic_ligatu
     let answered2 = m2.input(chilpa_chiltuipa_plugins::Input::Yes);
     assert!(matches!(answered2, chilpa_chiltuipa_plugins::Request::InstallNative { .. }), "{seen2:?}");
     let norm2 = seen2.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
-    assert!(norm2.contains("not Chilpa."), "warning tail missing before y accepted:\n{norm2}");
+    assert!(norm2.contains("not chiltuipa."), "warning tail missing before y accepted:\n{norm2}");
     assert!(norm2.contains(&arabic_author), "author missing before y accepted:\n{norm2}");
 }
 
@@ -712,7 +712,7 @@ mod question_fit_proptest {
                 m.set_arm(std::time::Duration::ZERO);
                 m.input(chilpa_chiltuipa_plugins::Input::Tab);
                 m.input(chilpa_chiltuipa_plugins::Input::Install);
-                let expected: Vec<String> = format!("Install third-party plugin \"{name}\" ({author})? It is published by an independent author, not Chilpa.")
+                let expected: Vec<String> = format!("Install third-party plugin \"{name}\" ({author})? It is published by an independent author, not chiltuipa.")
                     .split_whitespace()
                     .map(str::to_string)
                     .collect();

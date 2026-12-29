@@ -4,11 +4,11 @@
 
 *chil-TWEE-pah*: the name is Chilpa with a tui inside.
 
-**Chilpa in your terminal, and headless: your library, your music servers and your plugins, with vi keys and real album covers.**
+**A music player for your terminal, and headless: your library, your music servers and your plugins, with vi keys and real album covers.**
 
 **Headless:** `:q` (while music plays), `:headless` or `:detach` closes the window; chiltuipa keeps running in the background with the music. `chiltuipa` opens it again, with the song, the queue and the position; `:qa`, `Ctrl+Q` or `Ctrl+C` twice ends everything. More in the guide: [Music in the background](docs/guide.md#music-in-the-background). (Linux; macOS and Windows: [#328](https://github.com/chiltuipa/chiltuipa/issues/328).)
 
-chiltuipa is a terminal frontend for [Chilpa](https://github.com/vicrodh/chilpa), the music player. It is an independent project, not part of Chilpa, and it runs on its own: Chilpa does not have to be installed. If you have it, your library and settings are simply there.
+chiltuipa is a music player for your terminal. It runs on its own and nothing else has to be installed; if [Chilpa](https://github.com/vicrodh/chilpa) is installed, your library and settings are already there.
 
 ![The home page of chiltuipa in the kitty terminal, in the red theme: three shelves of covers, Discover (Coltrane, Monk, Wayne Shorter, Dexter Gordon), Recently played (Street Smartz, Lord Finesse, The White Stripes, The Beatles) and Recently added (The Notorious B.I.G., Ringo Starr, Akira the Don), each tile with title and artist, and the player bar with "Christmas Is Coming" by the Vince Guaraldi Trio.](docs/chiltuipa-kitty-home.webp)
 
@@ -21,8 +21,8 @@ The pictures use `:theme red`.
 ## What it does
 
 - **Home** with shelves of covers and Discover; **search** that puts the best result first and shows where each result comes from.
-- **Sources:** your own library, music servers, streaming services through Chilpa's plugins, and built-in internet radio (`:radio`, `--radio`); `:plugins` installs, approves, configures, signs into, and updates plugins without desktop Chilpa.
-- **Sound:** a track is sent on unchanged where Chilpa can do that, and the outputs page marks those outputs `bit-perfect`. Sound cards, converters (DACs), exclusive use and native DSD are the work of Chilpa's own sound engine, which chiltuipa uses unchanged.
+- **Sources:** your own library, music servers, streaming services through plugins, and built-in internet radio (`:radio`, `--radio`); `:plugins` installs, approves, configures, signs into, and updates plugins directly in the terminal.
+- **Sound:** a track is sent on unchanged where the output supports it, and the outputs page marks those outputs `bit-perfect`. Sound cards, converters (DACs), exclusive use and native DSD are the work of [Chilpa](https://github.com/vicrodh/chilpa)'s sound engine, which chiltuipa uses unchanged.
 - **Blocking artists**, so they are never heard, and **Song Swarm**: 25 songs that fit the one under the cursor, each with the reason.
 - **Playlists, ratings, lyrics, a sleep timer**, and covers in the terminal (kitty, sixel, or coloured blocks).
 - **A screen reader** (tested with Orca) and **the mouse**; everything also works from the keyboard alone and without colour.
@@ -50,9 +50,9 @@ macOS installs with Homebrew or from the signed archive. The other systems have 
 
 If no Linux package fits there are an AppImage, a Flatpak file and a plain archive (x86_64). The exact file names, the details of each and the Flatpak permissions are in [docs/install.md](docs/install.md).
 
-**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.4.4 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
+**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.5.0 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
 
-After the install line, four ways begin when there is no music yet. Chilpa does not have to be installed.
+After the install line, four ways begin when there is no music yet. Nothing else has to be installed.
 
 1. Add a folder: `chiltuipa --add ~/Music` once (Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`), then `chiltuipa`. On the first page, `a` opens the folders.
 2. Connect a music server: on the first page, `s` (or `:servers`).

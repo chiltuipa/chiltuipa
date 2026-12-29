@@ -1008,6 +1008,9 @@ mod tests {
         assert_eq!(fit("abcdef", 4), "abc…");
         assert_eq!(fit("夜の庭園", 5), "夜の…", "two columns a sign");
         assert_eq!(fit("夜の庭園", 6), "夜の… ");
+        assert_eq!(fit("가나다라마", 5), "가나…", "Hangul syllables take two columns each");
+        assert_eq!(fit("가나다라마", 6), "가나… ", "an even cut leaves a single trailing space");
+        assert_eq!(fit("가나다", 8), "가나다  ", "padding counts display columns, not chars");
         assert_eq!(fit("a\u{1b}[31mb", 8), "a[31mb  ", "a tag cannot steer the terminal");
     }
 }
