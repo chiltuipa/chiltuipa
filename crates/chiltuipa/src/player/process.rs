@@ -164,7 +164,9 @@ pub fn main() -> ! {
         }
         let mut api = crate::services::new_facade();
         // Not start_services: it starts Chilpa's own media controls under Chilpa's name.
-        api.start_plugins();
+        // Load plugins before signalling ready so the very first streaming song finds the
+        // plugin host and opener installed (bounded by READY_WITHIN, #299).
+        api.load_plugins();
         api.start_scrobbling();
         api.start_servers();
         let engine = ProcessEngine::new(FacadeEngine::new(api));
