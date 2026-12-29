@@ -42,7 +42,7 @@ pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
-mod playlists;
+pub mod playlists;
 mod playback;
 pub mod radio;
 pub mod radio_cover;
@@ -306,6 +306,7 @@ pub struct App {
     cast_remote_seen: Option<chilpa_chiltuipa_remote::state::CastState>,
     /// Pending `:output NAME` lookup waiting on network speaker discovery.
     output_lookup: Option<outputs::OutputLookup>,
+    output_verdict: Option<Result<String, String>>,
     /// The plugins page while it is open; it takes every key.
     pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
@@ -497,6 +498,7 @@ impl App {
             cast_seen: String::new(),
             cast_remote_seen: None,
             output_lookup: None,
+            output_verdict: None,
             plugins: None,
             plugins_seen: None,
             plugins_updates: None,

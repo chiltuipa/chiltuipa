@@ -118,6 +118,7 @@ impl App {
                 }
                 "artist" => self.go(route(Screen::Artist, 0, &self.now.artist.clone())),
                 "settings" => self.open_settings(),
+                "language" => self.open_language(),
                 _ => self.go(Route::of(Screen::Albums)),
             },
             "nav.back" | "nav.forward" => {
@@ -267,6 +268,58 @@ impl App {
         self.set_volume_to(percent.clamp(0.0, 100.0) as u8);
     }
 
+    pub(super) fn choose_language(&mut self, value: &str) -> Option<String> {
+        let code = if value.is_empty() {
+            ""
+        } else {
+            match crate::services::parse_language_code(value) {
+                Ok(code) => code,
+                Err(why) => return Some(why),
+            }
+        };
+        self.api.choose_language(code);
+        self.pages.clear();
+        self.searched.clear();
+        self.load();
+        None
+    }
+
+    pub fn open_language(&mut self) {
+        let entries: Vec<(String, String)> = chilpa_chiltuipa_settings::read_section(&mut self.api, "appearance")
+            .into_iter()
+            .find(|entry| entry.key == "appearance.language")
+            .map(|entry| {
+                if entry.values.is_empty() {
+                    self.api.languages().iter().map(|&code| (format!("language:{code}"), code.to_string())).collect()
+                } else {
+                    entry.values.into_iter().zip(entry.options).map(|(code, label)| (format!("language:{code}"), label)).collect()
+                }
+            })
+            .unwrap_or_default();
+        if entries.is_empty() {
+            self.notice = chilpa_i18n::t("Languages could not be read");
+            return;
+        }
+        let current = format!("language:{}", self.api.language());
+        let cursor = entries.iter().position(|(act, _)| *act == current).unwrap_or(0);
+        let keys = vec![String::new(); entries.len()];
+        self.menu = Some(crate::app::Menu { entries, keys, cursor, key: String::new(), row: None, item: None });
+    }
+
+    pub(super) fn language_command(&mut self, rest: &str) -> Result<(), String> {
+        let rest = rest.trim();
+        if rest.is_empty() {
+            self.open_language();
+            return Ok(());
+        }
+        if let Some(why) = self.choose_language(rest) {
+            return Err(why);
+        }
+        let chosen = self.api.language();
+        self.notice = chilpa_i18n::t_args("Language: {}", &[chosen]);
+        Ok(())
+    }
+
     /// `:set`, which the facade checks and leaves to the frontend. Most keys
     /// go to `adjust`; the engine's own have a method each, and which is
     /// which is only written in the desktop's `settings_page.rs`.
@@ -278,7 +331,11 @@ impl App {
             self.notice = self.api.t("That setting cannot be changed in a window of the player yet: the change would be lost. End the player with :qa, change it and start chiltuipa again");
             return;
         }
-        if !self.player_setting(key, value) {
+        if key == "appearance.language" {
+            if let Some(why) = self.choose_language(value) {
+                self.notice = why;
+            }
+        } else if !self.player_setting(key, value) {
             if key.starts_with("appearance.") {
                 self.api.remember_preference(key, value);
             } else if !self.api.adjust(key, value) {

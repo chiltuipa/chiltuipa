@@ -14,7 +14,10 @@
 
 use super::App;
 use chilpa_api::{Chilpa, Reader};
-use chilpa_chiltuipa_playlists::words::{find_genre, genre_words_rules, has_words, key, name_has_words, name_is, nearest_genres, rest, split, theme_rules, words_rules};
+use chilpa_chiltuipa_playlists::words::{
+    extract_period, find_genre, genre_words_rules, has_words, key, name_has_words, name_is,
+    nearest_genres, rest, split, theme_rules, theme_rules_with_period, words_rules, GenreHit,
+};
 use chilpa_chiltuipa_playlists::{plain, Deck};
 use crossterm::event::{KeyCode, KeyEvent};
 use serde_json::Value;
@@ -378,14 +381,51 @@ fn theme_from(api: &mut Chilpa, reader: &Reader, made: Made) -> Outcome {
     }))
 }
 
+/// Finds a genre directly in `genres`, or via Chilpa's genre aliases (`alt rock` -> `Alternative Rock`).
+fn find_genre_or_alias(words: &[String], genres: &[String], reader: &Reader) -> Option<GenreHit> {
+    if let Some(hit) = find_genre(words, genres) {
+        return Some(hit);
+    }
+    if words.is_empty() || genres.is_empty() {
+        return None;
+    }
+    let known: HashSet<&str> = genres.iter().map(String::as_str).collect();
+    for len in (1..=words.len().min(3)).rev() {
+        for from in 0..=words.len() - len {
+            let phrase = words[from..from + len].join(" ");
+            if phrase.contains(['"', '\\']) || phrase.chars().any(char::is_control) {
+                continue;
+            }
+            let doc: Value = serde_json::from_str(&reader.smart_list_from_query(&format!("genre:\"{phrase}\""))).unwrap_or_default();
+            let values = doc["definition"]["root"]["rules"]
+                .as_array()
+                .and_then(|rules| rules.first())
+                .and_then(|rule| rule["value"]["value"].as_array());
+            let Some(values) = values else { continue };
+            let mut names: Vec<String> = Vec::new();
+            for v in values {
+                if let Some(name) = v.as_str().filter(|n| known.contains(n) && !chilpa_chiltuipa_playlists::words::is_genre_typo(&phrase, n)) {
+                    if !names.iter().any(|existing| existing == name) {
+                        names.push(name.to_string());
+                    }
+                }
+            }
+            if !names.is_empty() {
+                return Some(GenreHit { names, from, to: from + len });
+            }
+        }
+    }
+    None
+}
+
 /// What the words mean. Reads the library; writes only the smart playlist of a theme.
 ///
 /// The order of meanings, simply: a playlist whose name is the words wins and plays alone (the listener
-/// named it, nothing is more exact). Otherwise a genre (with the rest of the words), a kind found in the
-/// titles and albums, or the playlists whose names hold all the words make one theme together, each song
-/// once. When a genre and words are both in the library and no song has both, the words alone play, never the
-/// whole genre: they are what was asked for, the genre only a class. One artist, album or song is a Song
-/// Swarm, and is asked about when it is not clear.
+/// named it, nothing is more exact). Otherwise a decade/year, a genre (with the rest of the words), a kind
+/// found in the titles and albums, or the playlists whose names hold all the words make one theme together,
+/// each song once. When a genre and words are both in the library and no song has both, the words alone
+/// play, never the whole genre: they are what was asked for, the genre only a class. One artist, album or
+/// song is a Song Swarm, and is asked about when it is not clear.
 pub fn understand(api: &mut Chilpa, typed: &str) -> Outcome {
     let words = split(typed);
     if words.is_empty() {
@@ -399,7 +439,34 @@ pub fn understand(api: &mut Chilpa, typed: &str) -> Outcome {
         return theme_from(api, &reader, Made { typed, label: "", rules: None, lists: &named.exact, alone_of: None });
     }
     let lists = named.holding;
-    if let Some(hit) = find_genre(&words, &genres) {
+    if let Some((period, rest_words)) = extract_period(&words) {
+        let range = Some((period.from, period.to));
+        if rest_words.is_empty() {
+            let rules = theme_rules_with_period(&[], "", range);
+            if period.is_decade || matched(&reader, &rules).is_ok_and(|n| n > 0) {
+                return theme_from(api, &reader, Made { typed, label: &period.label, rules: Some(&rules), lists: &lists, alone_of: None });
+            }
+        } else if let Some(hit) = find_genre_or_alias(&rest_words, &genres, &reader) {
+            let left = rest(&rest_words, Some(&hit));
+            let label = if left.is_empty() {
+                format!("{} ({})", hit.names[0], period.label)
+            } else {
+                format!("{} + \"{left}\" ({})", hit.names[0], period.label)
+            };
+            let rules = theme_rules_with_period(&hit.names, &left, range);
+            if matched(&reader, &rules).is_ok_and(|n| n > 0) || !lists.is_empty() {
+                return theme_from(api, &reader, Made { typed, label: &label, rules: Some(&rules), lists: &lists, alone_of: None });
+            }
+        } else {
+            let rem_text = rest_words.join(" ");
+            let label = format!("\"{rem_text}\" ({})", period.label);
+            let rules = theme_rules_with_period(&[], &rem_text, range);
+            if matched(&reader, &rules).is_ok_and(|n| n > 0) || !lists.is_empty() {
+                return theme_from(api, &reader, Made { typed, label: &label, rules: Some(&rules), lists: &lists, alone_of: None });
+            }
+        }
+    }
+    if let Some(hit) = find_genre_or_alias(&words, &genres, &reader) {
         let left = rest(&words, Some(&hit));
         let label = if left.is_empty() { hit.names[0].clone() } else { format!("{} + \"{left}\"", hit.names[0]) };
         let outcome = theme_from(api, &reader, Made { typed, label: &label, rules: Some(&theme_rules(&hit.names, &left)), lists: &lists, alone_of: None });
@@ -559,7 +626,7 @@ impl App {
     }
 
     /// `:swarm WORDS`: a Song Swarm from what the words name.
-    pub(super) fn swarm_words(&mut self, words: &str) -> Result<(), String> {
+    pub fn swarm_words(&mut self, words: &str) -> Result<(), String> {
         match understand_swarm(&mut self.api, words.trim()) {
             Outcome::Nothing(why) => Err(why),
             outcome => {
@@ -567,6 +634,18 @@ impl App {
                 Ok(())
             }
         }
+    }
+
+    pub fn swarm_fresh(&self) -> bool {
+        self.play.theme.as_ref().is_some_and(|t| t.swarm.as_ref().is_some_and(|s| s.fresh))
+    }
+
+    pub fn swarm_seed(&mut self, id: i64, title: &str, artist: &str) {
+        self.play_begin(Outcome::Seed {
+            seed: Seed::Song(id),
+            name: plain(title, 60),
+            by: plain(artist, 40),
+        });
     }
 
     /// Starts what the words came to. A player that plays takes the new list over.

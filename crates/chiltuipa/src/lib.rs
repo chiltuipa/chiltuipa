@@ -25,6 +25,7 @@ pub mod reach;
 pub mod reader;
 pub mod scale;
 pub mod services;
+pub mod shell;
 pub mod shield;
 pub mod source_icon;
 pub mod source_sign;

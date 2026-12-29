@@ -24,6 +24,7 @@ How it was checked: every command below was run in a fresh Fedora 45 container w
 15. [Song Swarm](#song-swarm)
     - [Play a kind of music without end](#play-a-kind-of-music-without-end)
 16. [Music in the background](#music-in-the-background)
+    - [Control from the shell and status bars](#control-from-the-shell-and-status-bars)
 17. [Covers in your terminal, tmux and ssh](#covers-in-your-terminal-tmux-and-ssh)
 18. [Problems](#problems)
 19. [Back up](#back-up)
@@ -152,6 +153,8 @@ The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the 
 
 `:skipsilent on` (`skip_silent = on` in the file, off by default) leaves runs of silent filler tracks out of playback. It applies only when a track is started on a record's page; playing a whole record (the record's row in a list, or the play and queue actions of the whole record) does not honour it.
 
+**Language:** `:language` or `:go language` opens the language menu with each language named in itself ("Deutsch", "日本語") and saves your choice in Chilpa's settings (`appearance.language` on `:go settings` does the same). To override the language for one run only without saving it, start with `--language CODE` (`de`, `en`, `es`, `fr`, `ja`, `nl`, `pt`, `ru`, `zh_TW`).
+
 ### What chiltuipa does not ask online
 
 Chilpa runs two online services, `api.chilpa.app` (Last.fm, artist texts and pictures, the Discogs sign-in and backup) and `lyrics.chilpa.app` (lyrics for a song that has none of its own). They are for Chilpa's own builds: they refuse a build without their key, and every refused request still counts against a daily limit meant for others. So chiltuipa never asks them, in the window, in the player without a window and in one-shot commands. In Settings the two switches ("Chilpa proxy", "Chilpa lyrics API") show as Off with the reason and cannot be changed there; `:set integrations.proxy.enabled ...` and `:set integrations.lyrics.service ...` say why and write nothing; your settings file is not changed, so a desktop Chilpa beside chiltuipa keeps its own.
@@ -262,14 +265,14 @@ Plugins that run as separate programs need `bubblewrap` and user namespaces, as 
 
 ## Radio without a plugin
 
-`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` (including live HLS with ADTS AAC or MP3 in MPEG-TS or packed segments) and `.pls` station lists (picking the best playable quality or first address that answers). HE-AAC v1 (SBR) and HE-AAC v2 (Parametric Stereo) stations — both direct streams and HLS streams, whether announced explicitly or implicitly — are decoded by the relay to stereo lossless audio so high frequencies and stereo separation are preserved along with announced song titles, while plain AAC-LC, MP3, and other formats pass through unchanged. From a shell, `chiltuipa --radio ADDRESS` starts directly on the station. Encrypted HLS (`#EXT-X-KEY` other than `NONE`) and fragmented MP4 HLS are refused with a clear message.
+`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` (including live HLS with ADTS AAC, MP3, or fragmented MP4 AAC and lossless FLAC segments) and `.pls` station lists (picking the best playable quality or first address that answers). HE-AAC v1 (SBR), HE-AAC v2 (Parametric Stereo), multi-frame ADTS AAC packets, chained Ogg (Vorbis, Opus, and lossless FLAC across song changes without reconnecting), and FLV streams (extracting AAC or MP3 audio) play through the relay in full quality with song titles, sniffing stream bytes rather than trusting server `Content-Type` headers, while plain AAC-LC, MP3, and other formats pass through unchanged. From a shell, `chiltuipa --radio ADDRESS` starts directly on the station. Encrypted HLS (`#EXT-X-KEY` other than `NONE`, or encrypted fMP4 `pssh`/`enca`/`senc`) is refused with a clear message.
 
 - **The queue:** a station takes the place of the queue: what was in it is gone when the station starts to play. A station that cannot be opened changes nothing; what played goes on, and `Space`, next and previous stay with it.
 - **Player bar:** shows a radio sign (in words in screen reader mode, never an emoji), the station name, the song it announces, and `Live` with no progress line.
 - **Keys while playing:** `Space` stops and restarts the station; next and previous switch between saved stations. This also works with no window: the background player holds the station, steps through your saved list and joins a broken stream again, and a window that attaches shows it. Pressing your immersive view key (`z` in the vi keymap) on `:radio` covers the page with the immersive view, and the same key or `Esc` returns to the same row. Inside the immersive view for a live station (or opened from `:radio`), `j`/`k` and `↑`/`↓` step to the next and previous saved station (or search result when opened from search results): the station name shows at once, and it connects about half a second after the last key (pressing `Esc` or the immersive key before then cancels the connect). `h`/`l` and `←`/`→` step through the pictures available for what is on (cover, artist photo, station logo, drawn radio) and do not close the immersive view or seek a live stream. When a live station has no cover, artist photo or station logo, the immersive view and the queue/lyrics cover box draw a large table radio with characters in every terminal (or as a cached pixel picture in kitty; `NO_COLOR` and `:theme none` fall back to characters); screen reader mode skips the drawing and hears nothing new when a picture arrives.
 - **Song pictures and privacy:** When a station announces `Artist - Title`, chiltuipa picks the first picture found in this order: (1) an album cover from your own library matching both artist and title (nobody is asked; album and year appear when the match is certain), (2) an album cover from MusicBrainz and the Cover Art Archive (front cover, 500 px) when both artist and title match, preferring an official album by that artist over singles, EPs and compilations (the release year appears only when MusicBrainz gives the release group's first release date, never from a reissue pressing), (3) an artist photo matching the full name (your library's chosen artist picture first when unique, then Chilpa's artist pictures; two artists with one name show no photo), (4) the station's own logo when Radio Browser names one (`favicon`), (5) the drawn radio. Chilpa's own song cover search is left out because it goes through `api.chilpa.app`. Advertisements, news and jingles show the radio. Each song is asked at most once and answers and misses are kept in memory; transient failures fall through to the artist photo or logo meanwhile, retry while the same song plays (after about 15 seconds and once more after about 45 seconds) and at the next announcement; late answers never replace the next song. Who is asked and what is sent: song covers send only the cleaned artist and song title (and, when needed for the year, one extra release-group lookup) directly to MusicBrainz (`musicbrainz.org`, keeping at least 1.1 seconds between cover questions, with `chiltuipa`'s name, version and repository address) and fetch the cover from the Cover Art Archive (`coverartarchive.org`, redirecting to `archive.org` hosts) into a bounded cache under `chiltuipa/radio-covers`, never sending the station name or address; artist pictures ask MusicBrainz (`musicbrainz.org`), Wikidata (`www.wikidata.org`) and Wikimedia Commons (`commons.wikimedia.org`, `upload.wikimedia.org`, `thumb.wikimedia.org`) with only the artist name, never the station name or address. An artist photo request waits at least 1.1 seconds after the last cover question before starting, though Chilpa's own MusicBrainz lookups (artist pictures, `:info`, and `:swarm similar on`) run on Chilpa's separate 1.1-second clock. Station logos ask only the logo host named by Radio Browser, never the station address or song title. Nothing is asked online when offline mode (`integrations.offline`) is on or online lookups (`integrations.musicbrainz.enabled`) are off. HLS stations often announce no song and keep the logo or the radio. Covers and station logos are checked to be PNG or JPEG, fetched with the same private-host and redirect checks as stations, and kept in bounded caches under `chiltuipa/radio-covers` and `chiltuipa/radio-logos` (station logos capped at 1 MiB). This also works in a window attached to the background player.
 - **Saved stations:** `:radio` alone opens your saved list (`chiltuipa/stations.json` in the config folder, which can be copied; an entry whose address is not valid is left out at the next save): `Enter` plays, `a` saves the playing station, `A` adds an address, `e` renames, `Alt+↑`/`Alt+↓` reorders, and `d` removes after a confirmation question.
-- **Directory search:** press `s` or `/` on `:radio` (or run `:radio search`) to search Radio Browser (`de1.api.radio-browser.info`) by name, country and kind. Nothing is sent until you press Enter, and the page states who is asked; each result shows its host. Name, country and kind do not depend on capitals (each word of a country is capitalised, `US Virgin Islands` keeps `US`, two-letter countries and `usa`/`u.s.a.`, `uk`/`u.k.`, `uae` are sent as `countrycode` `US`, `GB`, `AE`, and kinds are lower-cased), and what you typed stays as typed on the screen. FLV stations and stations without a playable audio codec are left out, and the page and screen reader say how many were left out.
+- **Directory search:** press `s` or `/` on `:radio` (or run `:radio search`) to search Radio Browser (`de1.api.radio-browser.info`) by name, country and kind. Nothing is sent until you press Enter, and the page states who is asked; each result shows its host. Name, country and kind do not depend on capitals (each word of a country is capitalised, `US Virgin Islands` keeps `US`, two-letter countries and `usa`/`u.s.a.`, `uk`/`u.k.`, `uae` are sent as `countrycode` `US`, `GB`, `AE`, and kinds are lower-cased), and what you typed stays as typed on the screen. Stations without a playable audio codec are left out, and the page and screen reader say how many were left out.
 - **Errors and reconnect:** failures are shown as one sentence (no network, not a station, unsupported format). A station that breaks off is joined again up to three times; the count starts anew after ten seconds of sound. What you end yourself is not joined again: stop, `:queue clear`, the sleep timer, "Stop after this track". Addresses with embedded user names or passwords are refused, and queries are redacted from logs. A public playlist or stream cannot send the player to a loopback or private address (the shared range `100.64.0.0/10` counts as private), including through redirects during fetch, probe, and playback. A name that answers with both public and private addresses is not opened, and the message says so (a `.local` name is always your own). A station that was public when you started it may not turn private when it is joined again. A `stations.json` over 4 MiB is not read.
 - **Background player:** works with `:q` while playing, `:detach` and `chiltuipa player`. Stations from Chilpa's radio plugin stay where they are.
 - **After a restart:** the station that was on comes back stopped, with its name; `Space` joins it again. Nothing connects before that. With "keep the queue" off in the settings it does not come back. The names and addresses of the last 20 stations are kept in `chiltuipa/last-radio.json`, whatever that setting says; a station without a known name shows its host.
@@ -368,6 +371,8 @@ These actions work on every page (and in the immersive view over a page), using 
 | `:loop a`, `:loop b`, `:loop off` | repeat a part of the track |
 | `:infinite on`, `:infinite off`, `E` on the Song Swarm page | Chilpa's infinite play: it adds songs like the last one when the queue runs out |
 | `:skipsilent on` | leave runs of silent filler tracks out of playback |
+| `:language`, `:go language` | choose the display language (saves it) |
+| `:playlist new NAME RULES` | make a smart playlist from rules (for example `:playlist new "90s" year:1990..1999`) |
 | `:keyline off` | hide the line with the keys at the bottom |
 | `:mouse off` | leave the mouse to the terminal (`:mouse on` reads it again) |
 | `:go settings`, `:outputs`, `:plugins`, `:lyrics` | the pages for the settings, the sound output, the plugins and the words of the song; `Esc` closes them |
@@ -488,10 +493,12 @@ What it cannot do yet: songs you heard in the last hours are not left out, becau
 
 Say what you want in words, in the shell or in the window:
 
-    chiltuipa --play "hip hop christmas"
-    :play hip hop christmas
+    chiltuipa --play "90s alt rock"
+    :play 90s alt rock
 
-The words are matched against your library: a genre first (Hip-Hop, hip hop and HipHop are one), then an artist, an album and a song. With several words, the genre is taken out and the rest has to be in the genre, the album or the title: "hip hop christmas" is hip hop with Christmas in its genre, album or title. Christmas words find Christmas music in July as well; no date is looked at.
+The words are matched against your library: decades (like `90s` or `1990s`) and years (like `1994`) filter by release year, genres and genre aliases (like `alt rock` or `hip hop`) match genres, and remaining words narrow by artist, album or title. For example, `"90s alt rock"` plays Alternative Rock from the 1990s, and `"90s"` plays music from the 1990s.
+
+With several words, the genre is taken out and the rest has to be in the genre, the album or the title: "hip hop christmas" is hip hop with Christmas in its genre, album or title. Christmas words find Christmas music in July as well; no date is looked at.
 
 A playlist counts too. When all your words stand in the name of a playlist (Chilpa's own, one imported from a file, or one from a server; hyphens, spaces and case do not matter, only whole words do: "cosyfi" is "Cosy-Fi", "love" is not "Lovely"), its songs are the theme or join it. The order of meanings is simple: a playlist whose name is exactly your words wins and plays alone, because you named it yourself. Otherwise the genre with the words, and the playlists whose names hold all of them, are one theme, each song once. This is what finds music that is tagged "Electronic" or "Miscellaneous" but sits in a playlist called "Cosy-Fi Hip Hop Snow". One line says it, for example `Playlist "Cosy-Fi Hip Hop Snow": 92 songs`. The playlist is never changed; songs you add to it later join at the next round; what Chilpa's blacklist hides is not played. Playlist files (.m3u, .m3u8) are not read by Chilpa 0.1.6, which only writes them; a music server that reads them (Navidrome does, from the music folder) shows them as its playlists, and those count here.
 
@@ -521,6 +528,42 @@ Type `:q` (or `:wq`, `:x`, `ZZ`, `:detach`, `:headless`) while music plays and t
 `:q`, `:wq`, `:x` and `ZZ` close only this window while music plays or another window is open (so `:q` in a second window never stops the first). When nothing plays (paused or stopped) and no other window is open, `:q` ends everything and saves the queue and the place. `:qa`, `Ctrl+Q` and `Ctrl+C` twice always end everything: music, player and all windows. `:detach` and `:headless` stay as they are and also leave a paused player waiting. Put `quit_stops_music = on` in `~/.config/chiltuipa/config` to make `:q` end everything again. A closed terminal or a lost connection in a player window is no `:q`: the music goes on. The queue and the place are saved when the player ends, and a player with no window and nothing playing ends by itself after 30 minutes.
 
 In a window of the player you start songs, records and playlists of a service (a plugin such as Qobuz or Spotify) as you do in an ordinary window: Enter on a song in the search or on a record's or playlist's page, and the queue keys of your own songs to queue it. The player loads the plugin itself, plays the song and the list that follows it, and keeps playing when the window is gone; if the service cannot play a song the window says "Skipped ..." and what plays goes on. The player must be of the same version (`:restart`).
+
+### Control from the shell and status bars
+
+On Linux you can start playback headless and control the running player directly from any terminal or over SSH without opening the TUI window:
+
+    chiltuipa headless --play "90s alt rock" --output "Sonos Move"
+    chiltuipa headless --stop
+    chiltuipa toggle
+    chiltuipa next
+    chiltuipa previous
+    chiltuipa seek +30
+    chiltuipa volume -5
+    chiltuipa queue add ~/Music/song.flac
+    chiltuipa swarm "ball and biscuit"
+    chiltuipa playlist new "90s Rock" --rules 'year:1990..1999' --play
+    chiltuipa status
+    chiltuipa status --json
+    chiltuipa status --format '{artist} - {title}' --watch
+
+Both `chiltuipa headless` and `chiltuipa --headless` work. If you pass `--output NAME`, it matches both local outputs and discovered network speakers by name and refuses to start if nothing or more than one output matches. `headless` plays files, folders, `--play`, `--swarm` and `--radio`; it does not open music links, and says so with exit code 2. When the music you asked for does not start, `headless`, `swarm` and `playlist new --play` print the reason on stderr, stop a player they started themselves and exit with code 1. If you have a file named like a command (such as `status`), pass `chiltuipa -- status` to open the file instead.
+
+`status --watch` waits for player events without polling and prints a line whenever the output changes, so status bars can read it directly:
+
+Waybar module example (`~/.config/waybar/config`):
+
+    "custom/music": {
+      "exec": "chiltuipa status --format '{state}: {artist} - {title}' --watch",
+      "escape": true,
+      "on-click": "chiltuipa toggle",
+      "on-scroll-up": "chiltuipa volume +5",
+      "on-scroll-down": "chiltuipa volume -5"
+    }
+
+tmux status bar example (`~/.tmux.conf`):
+
+    set -g status-right '#(chiltuipa status --format "{artist} - {title}" 2>/dev/null)'
 
 When the player that runs is of another build than the window (after an update, say), the window connects anyway and says so; `:restart` saves, ends it, starts the player of this build and goes on at the same place, playing again only if it played. When the player is of another major version of the protocol, `chiltuipa` says on the plain terminal which version runs and asks `[y/N]`: "no" leaves the music alone and the program ends; "yes" ends that player (its queue and place are saved) and starts this one.
 

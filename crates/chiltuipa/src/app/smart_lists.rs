@@ -225,7 +225,7 @@ impl App {
     }
 
     /// Plays the smart playlist `id` from its first song, in the order shown.
-    pub(super) fn play_smart_of(&mut self, id: i64, name: &str) -> Result<(), String> {
+    pub fn play_smart_of(&mut self, id: i64, name: &str) -> Result<(), String> {
         let paths: Vec<String> = self.smart_songs(id).into_iter().map(|row| row.path).collect();
         if paths.is_empty() {
             return Err(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[name]));
@@ -237,7 +237,11 @@ impl App {
             return Ok(());
         }
         self.radio_clear();
-        self.api.use_smart_list(id, "play", &paths);
+        if self.is_remote() {
+            self.start_paths(&paths);
+        } else {
+            self.api.use_smart_list(id, "play", &paths);
+        }
         self.notice = self.api.tf("Playing {}", "Playing {}", 1, &[name]);
         Ok(())
     }

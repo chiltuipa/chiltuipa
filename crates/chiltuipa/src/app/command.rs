@@ -12,7 +12,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "headless", "infinite off", "infinite on", "infinite", "info", "intro ", "intro", "keyline off", "keyline on", "lyrics follow", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "go language", "headless", "infinite off", "infinite on", "infinite", "info", "intro ", "intro", "keyline off", "keyline on", "language ", "language", "lyrics follow", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -198,6 +198,7 @@ impl App {
                 (":detach :headless".to_string(), chilpa_i18n::t("Leave the music playing in the background and give the terminal back")),
                 (":restart".to_string(), chilpa_i18n::t("Start the player in the background again with this program, at the same place")),
                 (":outputs".to_string(), chilpa_i18n::t("Choose the audio output")),
+                (":language [CODE], :go language".to_string(), chilpa_i18n::t("Choose the language")),
                 (":output NAME".to_string(), chilpa_i18n::t("Play to an output or network speaker by its name")),
                 (":servers".to_string(), chilpa_i18n::t("Add, sync and remove music servers")),
                 (":play words".to_string(), chilpa_i18n::t("Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas")),
@@ -215,6 +216,7 @@ impl App {
                 (":keyline on | off".to_string(), "Show or hide the line with the keys at the bottom".to_string()),
                 (":playlists [words]".to_string(), self.api.t("Open the list of playlists, or only those with these words in the name")),
                 (":playlist new name".to_string(), "Make an empty playlist (c on the list of playlists)".to_string()),
+                (":playlist new NAME RULES".to_string(), chilpa_i18n::t("Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)")),
                 (":swarm [words|number|again|on|off|similar on|save]".to_string(), self.api.t("Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)")),
                 (":playlist add".to_string(), "Choose a playlist for the track or record under the cursor (P)".to_string()),
                 (":playlist play".to_string(), "Play the open playlist, or the one under the cursor".to_string()),
@@ -292,6 +294,11 @@ impl App {
                 self.open_outputs();
                 Some(Ok(()))
             }
+            "go" if rest == "language" => {
+                self.open_language();
+                Some(Ok(()))
+            }
+            "language" => Some(self.language_command(rest)),
             "output" => Some(self.output_command(rest)),
             "infinite" => Some(match rest {
                 "" => {

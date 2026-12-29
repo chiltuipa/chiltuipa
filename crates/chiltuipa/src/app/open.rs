@@ -48,6 +48,10 @@ fn link_failed(why: &str) -> String {
 }
 
 impl App {
+    pub fn opening_busy(&self) -> bool {
+        self.opening.reading || self.opening.link
+    }
+
     /// What was given on the command line. A sentence the start already said stays in front of the answer.
     pub fn open_given(&mut self, given: &Target) {
         self.opening.first = std::mem::take(&mut self.notice);

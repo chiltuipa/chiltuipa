@@ -32,6 +32,7 @@ pub struct Opt {
 pub const ART: &[&str] = &["auto", "kitty", "iterm", "sixel", "cells", "off"];
 pub const READER: &[&str] = &["auto", "on", "off"];
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish"];
+pub const LANGUAGES: &[&str] = &["de", "en", "es", "fr", "ja", "nl", "pt", "ru", "zh_TW"];
 
 const fn keep_playing_help(linux: bool) -> &'static str {
     if linux {
@@ -74,15 +75,17 @@ const SCREEN_READER_HELP: &str = screen_reader_help(cfg!(target_os = "linux"));
 
 pub const OPTIONS: &[Opt] = &[
     Opt { long: "add", short: None, takes: Takes::Folder("FOLDER"), help: "add a folder to the library and read it" },
-    Opt { long: "play", short: None, takes: Takes::Word("WORDS"), help: "play this kind of music without end: a genre, artist, album or song, for example \"hip hop christmas\"" },
+    Opt { long: "play", short: None, takes: Takes::Word("WORDS"), help: "play this kind of music without end: a genre, decade, artist, album or song, for example \"90s alt rock\"" },
     Opt { long: "swarm", short: None, takes: Takes::Word("WORDS"), help: "start a Song Swarm without end from the song, album or artist the words name, else from the best matching song, for example \"ball and biscuit\"" },
     Opt { long: "radio", short: None, takes: Takes::Word("ADDRESS"), help: "play a radio station from its address (http, https, .m3u or .pls)" },
-    Opt { long: "output", short: None, takes: Takes::Word("ID"), help: "play to this output from now on" },
+    Opt { long: "output", short: None, takes: Takes::Word("ID"), help: "play to this output or named device from now on" },
     Opt { long: "outputs", short: None, takes: Takes::Nothing, help: "list the outputs and leave" },
     Opt { long: "art", short: None, takes: Takes::Choice("HOW", ART), help: "auto, kitty, iterm, sixel, cells or off" },
     Opt { long: "screen-reader", short: None, takes: Takes::Choice("HOW", READER), help: SCREEN_READER_HELP },
+    Opt { long: "language", short: None, takes: Takes::Choice("CODE", LANGUAGES), help: "speak this language for this run only (nothing saved)" },
     Opt { long: "upgrade-library", short: None, takes: Takes::Nothing, help: "upgrade an older Chilpa library (asks first), then end: start chiltuipa again" },
     Opt { long: "keep-playing", short: None, takes: Takes::Nothing, help: KEEP_PLAYING_HELP },
+    Opt { long: "headless", short: None, takes: Takes::Nothing, help: "start in the background without opening a window" },
     Opt { long: "no-mouse", short: None, takes: Takes::Nothing, help: "leave the mouse to the terminal in this run (also :mouse off)" },
     Opt { long: "probe", short: None, takes: Takes::Nothing, help: "say what the terminal can show and leave" },
     Opt { long: "log", short: None, takes: Takes::File("FILE"), help: "where Chilpa's messages go" },
@@ -137,7 +140,28 @@ pub fn help_for(linux: bool) -> String {
         text.push_str(&format!("  {:width$}{}\n", left(o), option_help(o, linux)));
     }
     if linux {
-        text.push_str("\n  player          play without a window\n  player --status say whether a player runs and what it plays\n  player --stop   end the music that plays in the background\n\n:q, :wq, :x and ZZ close this window and leave chiltuipa running in the background with the music (when nothing plays and no other window is open, everything ends; quit_stops_music = on makes :q end everything again).\n:qa, Ctrl+Q and Ctrl+C twice end everything (music, player, all windows). :detach leaves even paused music waiting.\nWhile music plays in the background, chiltuipa opens a window on it.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
+        text.push_str(
+            "\n  headless [--play WORDS | --swarm WORDS | --radio URL | FILE...] [--output NAME] | --stop\n\
+             \x20                 start in the background and play, or end the player with --stop\n\
+             \x20 status [--json | --format FMT] [--watch]\n\
+             \x20                 print what plays now, or follow changes with --watch\n\
+             \x20 toggle | next | previous\n\
+             \x20                 play/pause, next track, or previous track on the running player\n\
+             \x20 seek [+|-]TIME  seek to TIME or by +N / -N (seconds or m:ss)\n\
+             \x20 volume [+|-]N   set volume (0..100) or change by +N / -N\n\
+             \x20 queue add FILE...  put files or folders at the end of the queue\n\
+             \x20 swarm [WORDS]   start a Song Swarm on the running player\n\
+             \x20 playlist new NAME --rules '...' [--play] [--output NAME]\n\
+             \x20                 make a smart playlist from rules and optionally start playing it\n\
+             \x20 player          play without a window\n\
+             \x20 player --status say whether a player runs and what it plays\n\
+             \x20 player --stop   end the music that plays in the background\n\n\
+             :q, :wq, :x and ZZ close this window and leave chiltuipa running in the background with the music (when nothing plays and no other window is open, everything ends; quit_stops_music = on makes :q end everything again).\n\
+             :qa, Ctrl+Q and Ctrl+C twice end everything (music, player, all windows). :detach leaves even paused music waiting.\n\
+             While music plays in the background, chiltuipa opens a window on it.\n\
+             In the window, ? shows the keys and : opens the command line.\n\
+             Manual: man chiltuipa",
+        );
     } else {
         text.push_str("\n  player          not available on this system yet: says so and the music stops when the window closes\n  player --status not available on this system yet: says so\n  player --stop   not available on this system yet: says so\n\nMusic without a window (--keep-playing, :detach, chiltuipa player) is not available on this system yet: these and :q while playing say so and everything ends.\nIn the window, ? shows the keys and : opens the command line.\nManual: man chiltuipa");
     }
@@ -169,12 +193,31 @@ pub fn man_for(version: &str, linux: bool) -> String {
          .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
          Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
          {}\
-         .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: a genre first (Hip\\-Hop, hip hop and HipHop are one), then an artist, an album and a song. \
-         Several words together narrow it down: \"hip hop christmas\" is the genre hip hop with christmas in the genre, the album or the title. \
+         .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: decades (like \"90s\" or \"1990s\") and years (like \"1994\") filter by release year, genres and aliases (like \"alt rock\" or \"hip hop\") match genres, and remaining words narrow by artist, album or title. \
+         For example, \"90s alt rock\" plays Alternative Rock from the 1990s. \
          One line says what was understood and how much there is, and the words are kept as one of Chilpa's smart playlists (the same words use the same one). \
          It plays without end and stays on the theme: every song once in a mixed order, then a new order; music added later joins. Chilpa's blacklist counts. \
          Exactly one song, album or artist starts a Song Swarm from it; several meanings are asked; when nothing fits, the nearest genres are named and nothing starts. \\fB\\-\\-swarm\\fR WORDS always starts a Song Swarm without end, from the one song, album or artist the words name, else from the best matching song (title and artist typed together, in any order, count); nothing fits: nothing starts. \\fB\\-\\-play\\fR and \\fB\\-\\-swarm\\fR together are refused. \
          A playlist whose name is the words plays alone; playlists whose names hold all the words join the theme, each song once. Fewer than fifteen songs of the words are played once and a Song Swarm from one of them goes on without end, and the line says so. When a genre and words fit separately and no song has both, the words alone play, never the whole genre, and the line says so. Inside the window the same is \\fB:play\\fR WORDS.\n\
+         .SH SHELL COMMANDS\n\
+         When music plays in the background (or should start there without a window), shell commands speak to the player directly. \
+         If you have a file named after one of these commands, pass \\fB\\-\\-\\fR before it so chiltuipa opens the file instead.\n\
+         .TP\n\\fBchiltuipa headless\\fR [\\fB\\-\\-play\\fR \\fIWORDS\\fR | \\fB\\-\\-swarm\\fR \\fIWORDS\\fR | \\fB\\-\\-radio\\fR \\fIURL\\fR | \\fIFILE\\fR...] [\\fB\\-\\-output\\fR \\fINAME\\fR]\n\
+         Start the player in the background without a window, switch to a named local or network speaker if given, and start playing. \\fBchiltuipa \\-\\-headless\\fR is the same; \\fBchiltuipa headless \\-\\-stop\\fR stops the running player.\n\
+         .TP\n\\fBchiltuipa status\\fR [\\fB\\-\\-json\\fR | \\fB\\-\\-format\\fR \\fIFMT\\fR] [\\fB\\-\\-watch\\fR]\n\
+         Print what plays now, formatted as text, JSON, or a template using {{state}}, {{title}}, {{artist}}, {{album}}, {{station}}, {{position}}, {{duration}}, {{volume}}, {{output}}, and {{queue}}. \\fB\\-\\-watch\\fR blocks and prints each change.\n\
+         .TP\n\\fBchiltuipa toggle\\fR, \\fBnext\\fR, \\fBprevious\\fR\n\
+         Toggle playback or skip tracks on the running player.\n\
+         .TP\n\\fBchiltuipa seek\\fR \\fI[+|\\-]TIME\\fR\n\
+         Seek to an absolute position (seconds or m:ss) or step relatively (+30, \\-10, +1:30).\n\
+         .TP\n\\fBchiltuipa volume\\fR \\fI[+|\\-]N\\fR\n\
+         Set volume from 0 to 100 or adjust relatively (+5, \\-5).\n\
+         .TP\n\\fBchiltuipa queue add\\fR \\fIFILE\\fR...\n\
+         Put files or folders at the end of the running player's queue.\n\
+         .TP\n\\fBchiltuipa swarm\\fR [\\fIWORDS\\fR]\n\
+         Start a Song Swarm from WORDS or the currently playing song on the running player.\n\
+         .TP\n\\fBchiltuipa playlist new\\fR \\fINAME\\fR \\fB\\-\\-rules\\fR \\fIRULES\\fR [\\fB\\-\\-play\\fR] [\\fB\\-\\-output\\fR \\fINAME\\fR]\n\
+         Create a smart playlist from Chilpa filter rules (and start playing it when \\fB\\-\\-play\\fR is passed). Inside the window the same is \\fB:playlist new NAME RULES\\fR.\n\
          .SH OPTIONS\n",
         roff(version),
         man_screen_reader(linux)

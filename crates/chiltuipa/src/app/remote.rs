@@ -425,7 +425,7 @@ impl App {
     }
 
     /// How many commands sent to the background player have not been answered yet.
-    pub(super) fn remote_waiting(&self) -> usize {
+    pub fn remote_waiting(&self) -> usize {
         match &self.playback {
             super::Playback::Remote(r) => r.player.waiting(),
             super::Playback::Own => 0,
@@ -441,7 +441,7 @@ impl App {
     }
 
     /// How many commands the background player has refused since this window opened.
-    pub(super) fn remote_failed(&self) -> usize {
+    pub fn remote_failed(&self) -> usize {
         match &self.playback {
             super::Playback::Remote(r) => r.failed,
             super::Playback::Own => 0,
@@ -669,6 +669,11 @@ impl App {
     pub fn remote_mode(&self) -> Option<Mode> {
         let super::Playback::Remote(r) = &self.playback else { return None };
         matches!(r.player.state(), State::Connected).then(|| r.player.model().transport.mode)
+    }
+
+    pub fn remote_model(&self) -> Option<std::sync::Arc<chilpa_chiltuipa_remote::state::Model>> {
+        let super::Playback::Remote(r) = &self.playback else { return None };
+        matches!(r.player.state(), State::Connected).then(|| r.player.model())
     }
 
     /// Whether the window is a client of a player at all.

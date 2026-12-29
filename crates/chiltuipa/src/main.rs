@@ -57,9 +57,9 @@ fn print_and_leave(text: &str) -> ! {
     std::process::exit(i32::from(out.write_all(text.as_bytes()).and_then(|()| out.flush()).is_err()))
 }
 
-fn options() -> Result<Options, String> {
+fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
     let mut found = Options::default();
-    let mut args = std::env::args_os().skip(1);
+    let mut args = args.iter().cloned();
     let mut words: Vec<String> = Vec::new();
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{} needs a value", arg.to_string_lossy()));
@@ -72,9 +72,13 @@ fn options() -> Result<Options, String> {
             Some("--play") => found.play = Some(value()?.to_string_lossy().into_owned()),
             Some("--swarm") => found.swarm = Some(value()?.to_string_lossy().into_owned()),
             Some("--radio") => found.radio = Some(value()?.to_string_lossy().into_owned()),
+            Some("--language") => {
+                let _ = value()?;
+            }
             Some("--probe") => found.probe = true,
             Some("--no-mouse") => found.no_mouse = true,
             Some("--keep-playing") => found.keep_playing = true,
+            Some("--headless") => {}
             Some("--upgrade-library") => found.upgrade_library = true,
             Some("--log") => found.log = Some(value()?.into()),
             // After "--" every word is a file, also one that looks like an option.
@@ -127,12 +131,20 @@ const MISSING: &str = if cfg!(target_os = "linux") { "" } else { "\n\nOn this sy
 
 fn main() {
     let started = Instant::now();
-    if std::env::args_os().nth(1).is_some_and(|a| a == "player") {
-        player_command();
+    let remaining_args = match chiltuipa::shell::extract_language() {
+        Ok(args) => args,
+        Err((why, code)) => {
+            eprintln!("{why}");
+            std::process::exit(code);
+        }
+    };
+    if remaining_args.first().is_some_and(|a| a == "player") {
+        player_command(&remaining_args);
     }
+    chiltuipa::shell::try_run(&remaining_args);
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     chilpa_api::heap_arenas::cap();
-    let mut options = options().unwrap_or_else(|why| {
+    let mut options = options(&remaining_args).unwrap_or_else(|why| {
         eprintln!("{why}");
         std::process::exit(2);
     });
@@ -145,7 +157,7 @@ fn main() {
         return;
     }
     if !options.outputs && !(stdin().is_terminal() && stdout().is_terminal()) {
-        eprintln!("chiltuipa needs a terminal");
+        eprintln!("{}", chilpa_i18n::t("chiltuipa needs a terminal"));
         std::process::exit(2);
     }
     let config = chiltuipa::config::Config::load();
@@ -645,22 +657,7 @@ fn upgrade_and_leave(mut api: Chilpa) -> ! {
 /// What the words that are no option ask for: one link, or files and folders. Checked here, before
 /// the terminal changes, so a wrong word is said on the plain screen.
 fn given(words: &[String]) -> Result<Option<chilpa_chiltuipa_open::Target>, String> {
-    if words.is_empty() {
-        return Ok(None);
-    }
-    let home = chiltuipa::platform::home();
-    // A link is never echoed back: it may carry a password.
-    if let [one] = words {
-        if chilpa_chiltuipa_open::looks_like_link(one) {
-            return chilpa_chiltuipa_open::parse(one, home.as_deref()).map(Some).map_err(|why| why.to_string());
-        }
-    }
-    // Words that look like a link are left out of the message: they may carry a password.
-    let shown = |why: chilpa_chiltuipa_open::OpenError| {
-        let seen: Vec<String> = words.iter().map(|w| if chilpa_chiltuipa_open::looks_like_link(w) { "(a link)".to_string() } else { w.escape_debug().to_string() }).collect();
-        format!("{why}: {}", chilpa_chiltuipa_open::plain(&seen.join(" "), 200))
-    };
-    chilpa_chiltuipa_open::check_paths(words).map(|paths| Some(chilpa_chiltuipa_open::Target::Paths(paths))).map_err(shown)
+    chiltuipa::shell::target_from_words(words)
 }
 
 #[cfg(unix)]
@@ -837,24 +834,27 @@ fn status_player() -> ! {
 
 /// `chiltuipa player ...`: the player without a window, where there is one; where there is none, one sentence and no failure of
 /// the program (it is not something that went wrong).
-fn player_command() -> ! {
+fn player_command(args: &[std::ffi::OsString]) -> ! {
     if !chiltuipa::player::AVAILABLE {
         println!("{}", chiltuipa::player::unavailable());
         std::process::exit(0);
     }
     #[cfg(unix)]
     {
-        let arg = std::env::args_os().nth(2);
-        if arg.as_deref().is_some_and(|a| a == "--stop") {
+        let arg = args.get(1);
+        if arg.is_some_and(|a| a == "--stop") {
             stop_player();
-        } else if arg.as_deref().is_some_and(|a| a == "--status") {
+        } else if arg.is_some_and(|a| a == "--status") {
             status_player();
         } else {
             chiltuipa::player::process::main();
         }
     }
     #[cfg(not(unix))]
-    std::process::exit(0)
+    {
+        let _ = args;
+        std::process::exit(0)
+    }
 }
 
 #[cfg(unix)]
