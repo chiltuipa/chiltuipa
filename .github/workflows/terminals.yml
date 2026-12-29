@@ -98,7 +98,6 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    continue-on-error: ${{ matrix.known_red }}
     container:
       image: registry.fedoraproject.org/fedora:45@sha256:41860454cf28c8c6a5b4196c2c828efecd5dec39ece2969a295dbb700d11895c
     strategy:
@@ -109,8 +108,8 @@ jobs:
           - { name: xterm, terminal: xterm, via: direct, known_red: false, note: "", packages: "xterm xorg-x11-server-Xvfb xdotool ImageMagick" }
           - { name: vte, terminal: vte, via: direct, known_red: false, note: "", packages: "xfce4-terminal mesa-dri-drivers xorg-x11-server-Xvfb xdotool ImageMagick" }
           - { name: foot, terminal: foot, via: direct, known_red: false, note: "", packages: "foot sway grim wtype wlrctl jq mesa-dri-drivers" }
-          - { name: alacritty, terminal: alacritty, via: direct, known_red: true, note: "experimental", packages: "alacritty libXi libXcursor libXrandr libxkbcommon-x11 mesa-dri-drivers mesa-libEGL mesa-libGL xorg-x11-server-Xvfb xdotool ImageMagick" }
-          - { name: konsole, terminal: konsole, via: direct, known_red: true, note: "experimental", packages: "konsole mesa-dri-drivers mesa-libEGL xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: alacritty, terminal: alacritty, via: direct, known_red: false, note: "", packages: "alacritty libXi libXcursor libXrandr libxkbcommon-x11 mesa-dri-drivers mesa-libEGL mesa-libGL xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: konsole, terminal: konsole, via: direct, known_red: false, note: "", packages: "konsole mesa-dri-drivers mesa-libEGL xorg-x11-server-Xvfb xdotool ImageMagick" }
           - { name: kitty-tmux, terminal: kitty, via: tmux, known_red: false, note: "", packages: "kitty mesa-dri-drivers mesa-libEGL mesa-libGL xorg-x11-server-Xvfb xdotool ImageMagick" }
           - { name: xterm-tmux, terminal: xterm, via: tmux, known_red: true, note: "known red (#310)", packages: "xterm xorg-x11-server-Xvfb xdotool ImageMagick" }
           - { name: foot-tmux, terminal: foot, via: tmux, known_red: true, note: "known red (#310)", packages: "foot sway grim wtype wlrctl jq mesa-dri-drivers" }
@@ -132,6 +131,7 @@ jobs:
           path: bundle
       - name: Run the check
         id: run
+        continue-on-error: ${{ matrix.known_red }}
         env:
           CHECK_OUT: ${{ github.workspace }}/out
           MATRIX_TERMINAL: ${{ matrix.terminal }}

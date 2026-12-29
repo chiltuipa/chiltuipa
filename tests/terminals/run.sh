@@ -136,7 +136,7 @@ elif [ -n "$tile" ]; then
   read -r tx ty tw th <<< "$tile"
   px=$(( OX + (tx + tw / 2) * CW )); py=$(( OY + (ty + th / 2) * CH ))
   changed_step "mouse-click" "click $px $py"
-  changed_step "mouse-wheel" "wheel $px $py"
+  changed_step "mouse-wheel" "wheel $px $py up"
 else result "mouse-click" red "no cover to click on"; fi
 send Escape Escape
 # 4b. resize

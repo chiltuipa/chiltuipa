@@ -51,8 +51,10 @@ click() {
   else wlrctl pointer move -5000 -5000; wlrctl pointer move "$1" "$2"; sleep 0.3; wlrctl pointer click left; fi
 }
 wheel() {
-  if [ "$DISPLAY_KIND" = x11 ]; then xdotool mousemove "$1" "$2" click --repeat 3 --delay 80 5
-  else wlrctl pointer move -5000 -5000; wlrctl pointer move "$1" "$2"; sleep 0.3; for _ in 1 2 3; do wlrctl pointer scroll 10 0; sleep 0.2; done; fi
+  local btn=5 scroll=10
+  [ "${3:-down}" = up ] && { btn=4; scroll=-10; }
+  if [ "$DISPLAY_KIND" = x11 ]; then xdotool mousemove "$1" "$2" click --repeat 3 --delay 80 "$btn"
+  else wlrctl pointer move -5000 -5000; wlrctl pointer move "$1" "$2"; sleep 0.3; for _ in 1 2 3; do wlrctl pointer scroll "$scroll" 0; sleep 0.2; done; fi
 }
 
 # resizing: X11 windows without a window manager can be resized directly; sway changes the size of its output
