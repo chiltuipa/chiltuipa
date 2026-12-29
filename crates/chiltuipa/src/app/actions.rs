@@ -303,7 +303,7 @@ impl App {
         let current = format!("language:{}", self.api.language());
         let cursor = entries.iter().position(|(act, _)| *act == current).unwrap_or(0);
         let keys = vec![String::new(); entries.len()];
-        self.menu = Some(crate::app::Menu { entries, keys, cursor, key: String::new(), row: None, item: None });
+        self.menu = Some(crate::app::Menu { entries, keys, cursor, key: String::new(), row: None, item: None, at: None });
     }
 
     pub(super) fn language_command(&mut self, rest: &str) -> Result<(), String> {

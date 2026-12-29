@@ -75,6 +75,10 @@ pub struct State {
     pub still: bool,
     /// Right pane rectangle of `:plugins` when drawn side-by-side (or full right pane), for mouse wheel routing.
     pub plugins_right: Option<Area>,
+    /// Outer border rectangle of the open context menu.
+    pub menu_area: Option<Area>,
+    /// Inner entry rectangle of the open context menu (one row per entry).
+    pub menu_inside: Option<Area>,
     last_wheel_pos: Option<(u16, u16)>,
 }
 
@@ -88,6 +92,8 @@ impl Default for State {
             reporting: false,
             still: false,
             plugins_right: None,
+            menu_area: None,
+            menu_inside: None,
             last_wheel_pos: None,
         }
     }
@@ -175,6 +181,17 @@ impl App {
         } else {
             false
         };
+        // When a context menu is open, a click on an entry does it and a click outside closes it.
+        if self.menu.is_some()
+            && self.command.is_none()
+            && self.sheet.is_none()
+            && !self.playlist_asks()
+            && event.modifiers.is_empty()
+            && matches!(event.kind, MouseEventKind::Down(MouseButton::Left | MouseButton::Right))
+        {
+            let left = matches!(event.kind, MouseEventKind::Down(MouseButton::Left));
+            return self.menu_click(event.column, event.row, left);
+        }
         // Sideways along a shelf, when shelves are shown; a press on a tile is a press on its row.
         if self.shelf_sideways(&event) {
             return true;
@@ -196,7 +213,18 @@ impl App {
             self.notice.clear();
         }
         match act {
-            Act::Select(_) | Act::Open(_) if self.page_beneath() => return stopped,
+            Act::Select(_) | Act::Open(_) | Act::Menu(_) if self.page_beneath() => return stopped,
+            Act::Menu(_) if over => return stopped,
+            Act::Menu(row) => {
+                if self.select(row) {
+                    self.list("menu");
+                    if let Some(menu) = &mut self.menu {
+                        menu.at = Some((event.column, event.row));
+                    }
+                    return true;
+                }
+                return stopped;
+            }
             Act::Select(row) if over => self.page_click(row, false),
             Act::Open(row) if over => self.page_click(row, true),
             Act::Select(row) => {
@@ -255,6 +283,29 @@ impl App {
         for _ in 0..rows.unsigned_abs() {
             self.list(if rows > 0 { "down" } else { "up" });
         }
+        true
+    }
+
+    /// A plain click while the context menu is open: on an entry selects (and left-click runs) it,
+    /// on the frame does nothing, and outside closes the menu.
+    fn menu_click(&mut self, x: u16, y: u16, left: bool) -> bool {
+        if let Some(inside) = self.pointer.menu_inside.filter(|area| area.contains(x, y)) {
+            let row = usize::from(y - inside.y);
+            let exists = self.menu.as_ref().is_some_and(|menu| row < menu.entries.len());
+            if exists {
+                if let Some(menu) = &mut self.menu {
+                    menu.cursor = row;
+                }
+                if left {
+                    self.list("play");
+                }
+            }
+            return true;
+        }
+        if self.pointer.menu_area.is_some_and(|area| area.contains(x, y)) {
+            return true;
+        }
+        self.menu = None;
         true
     }
 
