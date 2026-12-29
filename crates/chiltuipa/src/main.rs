@@ -376,9 +376,10 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
                 // A sixel or iTerm2 picture lies over the text until text is written over it: the cells
                 // of a place that a picture left are written again, no other picture is sent for it (#281).
                 chiltuipa::calm::draw(&mut screen, &mut app, &mut drawn)?;
-                let carried = whole.send(&mut out)?;
+                let query = app.gallery.kind().in_colour();
+                let carried = whole.send_with_query(&mut out, query)?;
                 // kitty draws the cells of a new picture only when they are written once more.
-                picture_again.sent(carried, Instant::now());
+                picture_again.sent_with_query(carried, carried && query, Instant::now());
                 // tmux may pass a picture on after the cells that show it, and
                 // kitty looks for one only when it draws a cell.
                 if app.gallery.kind().overtaken() && app.drawn != drawn {
@@ -412,6 +413,9 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
             // went away for ever.
             if !keys_within(wait) || LEAVE.load(Ordering::Relaxed) {
                 break;
+            }
+            if picture_again.awaiting_reply() && read_da_reply() && picture_again.answered() {
+                draw = true;
             }
             if SUSPEND.swap(false, Ordering::Relaxed) {
                 suspend(every_key);
@@ -541,6 +545,33 @@ fn keys_within(wait: Duration) -> bool {
 fn keys_within(wait: Duration) -> bool {
     let _ = event::poll(wait);
     true
+}
+
+/// Checks stdin for a Primary Device Attributes reply to `whole::QUERY` without losing typed keys.
+#[cfg(unix)]
+fn read_da_reply() -> bool {
+    let mut keys = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
+    // SAFETY: one pollfd, alive for the call.
+    if unsafe { libc::poll(&mut keys, 1, 0) } <= 0 || keys.revents & libc::POLLIN == 0 {
+        return false;
+    }
+    let mut buf = [0u8; 256];
+    // SAFETY: buffer length matches the read call.
+    let read = unsafe { libc::read(0, buf.as_mut_ptr().cast(), buf.len()) };
+    if read <= 0 {
+        return false;
+    }
+    let (answers, rest) = chiltuipa::typed::split_answers(&buf[..read as usize]);
+    if !rest.is_empty() {
+        chiltuipa::typed::keep(chiltuipa::typed::events_from_bytes(&rest));
+    }
+    let text = String::from_utf8_lossy(&answers);
+    text.rfind("\x1b[?").is_some_and(|at| text[at..].contains('c'))
+}
+
+#[cfg(not(unix))]
+fn read_da_reply() -> bool {
+    false
 }
 
 /// Another font size, or another screen: the covers are made for its pixels.

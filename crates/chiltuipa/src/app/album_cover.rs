@@ -1,0 +1,533 @@
+//! Album cover lookup for records without a picture in Chilpa's library (#300).
+//!
+//! Covers are looked up off the drawing thread, one album at a time:
+//! 1. In the folder containing the record's songs.
+//! 2. One folder down, checking art-named folders (`Artwork`, `Scans`, `Covers`, ...)
+//!    first, then other real subdirectories alphabetically. Never recurses deeper,
+//!    never follows symlinks.
+//!
+//! Inside a folder, a picture whose filename contains `back`, `cd`, `disc`, `disk`,
+//! `inlay` or `booklet` (as a word token, trailing digits ignored) is never picked.
+//! A picture with `front`, `cover` or `folder` wins (in that order, then by name);
+//! otherwise the picture is taken only when it is the sole non-rejected image there.
+//!
+//! Found covers are stored in chiltuipa's own `album-covers.json` file (never in
+//! Chilpa's library), and forgotten when the library gets a cover of its own.
+//! A cover that the player finds while playing a song is remembered for that record
+//! so the bar, the pane beside a list and the tiles show the same picture.
+//! Streaming/server covers (`album_id < 0`) remember the last non-empty picture so
+//! a transient empty answer never blanks an already-shown cover (#249).
+
+use super::App;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver, Sender};
+
+/// Subdirectory names preferred when looking one folder below the songs.
+const ART_DIRS: &[&str] = &[
+    "artwork", "art", "scans", "scan", "covers", "cover", "images", "img", "pics", "pictures",
+    "booklet", "sleeve",
+];
+
+/// Supported image file extensions (lowercase).
+const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp"];
+
+/// Tokens that disqualify an image as the front cover.
+const REJECT_WORDS: &[&str] = &["back", "cd", "disc", "disk", "inlay", "booklet"];
+
+/// Maximum entries read per directory so an oversized folder never stalls the worker.
+const MAX_ENTRIES: usize = 256;
+/// Maximum subdirectories inspected per album folder.
+const MAX_DIRS: usize = 32;
+/// Maximum album covers kept in memory and on disk.
+const MAX_CACHE: usize = 4096;
+/// Maximum pending on-screen album lookups queued.
+const MAX_QUEUED: usize = 64;
+/// Maximum persisted file size accepted on load (1 MiB).
+const MAX_STORE_BYTES: u64 = 1 << 20;
+
+/// Answer returned from the background worker.
+struct Answer {
+    album_id: i64,
+    library_gen: u64,
+    path: Option<String>,
+}
+
+/// Tokenizes a file stem on non-ASCII-alphanumeric chars and strips trailing digits.
+fn stem_tokens(stem: &str) -> Vec<String> {
+    stem.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .map(|t| t.to_ascii_lowercase().trim_end_matches(|c: char| c.is_ascii_digit()).to_string())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+fn is_image_ext(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| IMAGE_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+fn preferred_rank(tokens: &[String]) -> Option<usize> {
+    if tokens.iter().any(|t| t == "front") {
+        Some(0)
+    } else if tokens.iter().any(|t| t == "cover") {
+        Some(1)
+    } else if tokens.iter().any(|t| t == "folder") {
+        Some(2)
+    } else {
+        None
+    }
+}
+
+fn is_rejected(tokens: &[String]) -> bool {
+    tokens.iter().any(|t| REJECT_WORDS.contains(&t.as_str()))
+}
+
+fn art_dir_rank(name: &str) -> Option<usize> {
+    let lower = name.to_ascii_lowercase();
+    ART_DIRS.iter().position(|&d| d == lower)
+}
+
+/// Picks the best front cover image inside a single directory.
+/// Rejects `back`, `cd`, `disc`, `disk`, `inlay` and `booklet`.
+/// Prefers `front`, `cover`, `folder` (in that order); otherwise returns the sole remaining image.
+pub fn pick_cover_in_dir(dir: &Path) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut best_preferred: Option<(usize, String, PathBuf)> = None;
+    let mut singles: Vec<PathBuf> = Vec::new();
+    for entry in entries.take(MAX_ENTRIES).flatten() {
+        // Real regular files only (never follow symlinks).
+        if !entry.file_type().ok().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !is_image_ext(&path) {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+        let tokens = stem_tokens(stem);
+        if is_rejected(&tokens) {
+            continue;
+        }
+        if let Some(rank) = preferred_rank(&tokens) {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            if best_preferred.as_ref().is_none_or(|(r, n, _)| (rank, name.as_str()) < (*r, n.as_str())) {
+                best_preferred = Some((rank, name, path));
+            }
+        } else {
+            singles.push(path);
+        }
+    }
+    if let Some((_, _, path)) = best_preferred {
+        return Some(path);
+    }
+    if singles.len() == 1 {
+        return singles.pop();
+    }
+    None
+}
+
+/// Searches `album_dir`, then one folder down (art-named folders first, then other real subdirs).
+pub fn find_folder_cover(album_dir: &Path) -> Option<PathBuf> {
+    if let Some(found) = pick_cover_in_dir(album_dir) {
+        return Some(found);
+    }
+    let entries = std::fs::read_dir(album_dir).ok()?;
+    let mut subdirs: Vec<(usize, String, PathBuf)> = Vec::new();
+    for entry in entries.take(MAX_ENTRIES).flatten() {
+        // Real directories only (never follow symlinks, never recurse deeper than 1 level).
+        if !entry.file_type().ok().is_some_and(|t| t.is_dir()) {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        let rank = art_dir_rank(&name).unwrap_or(ART_DIRS.len());
+        subdirs.push((rank, name.to_ascii_lowercase(), entry.path()));
+    }
+    subdirs.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    for (_, _, sub) in subdirs.into_iter().take(MAX_DIRS) {
+        if let Some(found) = pick_cover_in_dir(&sub) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Default path for chiltuipa's own album cover cache (`chiltuipa/album-covers.json`).
+pub fn default_store_path() -> Option<PathBuf> {
+    let base = crate::overlay::real_config_base()
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()))
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    Some(base.join("chiltuipa").join("album-covers.json"))
+}
+
+fn load_store(path: &Path) -> HashMap<i64, String> {
+    let Ok(meta) = std::fs::metadata(path) else { return HashMap::new() };
+    if !meta.is_file() || meta.len() > MAX_STORE_BYTES {
+        return HashMap::new();
+    }
+    let Ok(text) = std::fs::read_to_string(path) else { return HashMap::new() };
+    let Ok(raw) = serde_json::from_str::<HashMap<String, String>>(&text) else { return HashMap::new() };
+    let mut out = HashMap::new();
+    for (k, v) in raw {
+        if out.len() >= MAX_CACHE {
+            break;
+        }
+        if let Ok(id) = k.parse::<i64>() {
+            if id > 0 && !v.is_empty() && Path::new(&v).is_file() {
+                out.insert(id, v);
+            }
+        }
+    }
+    out
+}
+
+fn save_store(path: &Path, hits: &HashMap<i64, String>) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let raw: HashMap<String, &str> = hits.iter().map(|(id, p)| (id.to_string(), p.as_str())).collect();
+    let Ok(bytes) = serde_json::to_vec(&raw) else { return };
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+/// Manages off-thread, cached album cover discovery for records without a library cover.
+pub struct AlbumCovers {
+    tx: Sender<Answer>,
+    rx: Receiver<Answer>,
+    hits: HashMap<i64, String>,
+    order: VecDeque<i64>,
+    misses: HashSet<i64>,
+    queued: VecDeque<i64>,
+    in_flight: Option<(i64, u64)>,
+    /// Last non-empty cover seen for streaming/server records (`album_id < 0`), preventing flicker (#249).
+    source_kept: HashMap<i64, String>,
+    source_order: VecDeque<i64>,
+    library_gen: u64,
+    store_path: Option<PathBuf>,
+    dirty: bool,
+}
+
+impl Default for AlbumCovers {
+    fn default() -> Self {
+        Self::new(None)
+    }
+}
+
+impl AlbumCovers {
+    /// Creates a cache optionally persisted at `store_path`.
+    pub fn new(store_path: Option<PathBuf>) -> Self {
+        let (tx, rx) = channel();
+        let hits = store_path.as_deref().map(load_store).unwrap_or_default();
+        let order: VecDeque<i64> = hits.keys().copied().collect();
+        AlbumCovers {
+            tx,
+            rx,
+            hits,
+            order,
+            misses: HashSet::new(),
+            queued: VecDeque::new(),
+            in_flight: None,
+            source_kept: HashMap::new(),
+            source_order: VecDeque::new(),
+            library_gen: 0,
+            store_path,
+            dirty: false,
+        }
+    }
+
+    /// Reads a cached cover path without touching the filesystem.
+    pub fn get(&self, album_id: i64) -> Option<&str> {
+        self.hits.get(&album_id).map(String::as_str)
+    }
+
+    /// Remembers a discovered cover path for `album_id` (bounded LRU).
+    pub fn remember(&mut self, album_id: i64, path: &str) {
+        if album_id <= 0 || path.is_empty() {
+            return;
+        }
+        if self.hits.get(&album_id).is_some_and(|existing| existing == path) {
+            return;
+        }
+        self.misses.remove(&album_id);
+        self.order.retain(|&id| id != album_id);
+        self.order.push_back(album_id);
+        self.hits.insert(album_id, path.to_string());
+        while self.hits.len() > MAX_CACHE {
+            let Some(old) = self.order.pop_front() else { break };
+            self.hits.remove(&old);
+        }
+        self.dirty = true;
+    }
+
+    /// Forgets our cached cover when the library now holds a cover of its own.
+    pub fn forget(&mut self, album_id: i64) {
+        self.misses.remove(&album_id);
+        self.queued.retain(|&id| id != album_id);
+        if self.hits.remove(&album_id).is_some() {
+            self.order.retain(|&id| id != album_id);
+            self.dirty = true;
+        }
+    }
+
+    /// Keeps the last non-empty cover for a streaming/server record (`album_id < 0`).
+    pub fn source_cover(&mut self, album_id: i64, fresh: &str) -> String {
+        if !fresh.is_empty() {
+            if self.source_kept.get(&album_id).is_none_or(|old| old != fresh) {
+                self.source_order.retain(|&id| id != album_id);
+                self.source_order.push_back(album_id);
+                self.source_kept.insert(album_id, fresh.to_string());
+                while self.source_kept.len() > MAX_CACHE {
+                    let Some(old) = self.source_order.pop_front() else { break };
+                    self.source_kept.remove(&old);
+                }
+            }
+            return fresh.to_string();
+        }
+        self.source_kept.get(&album_id).cloned().unwrap_or_default()
+    }
+
+    /// Queues an on-screen album for off-thread lookup if not already resolved or pending.
+    pub fn request(&mut self, album_id: i64) {
+        if album_id <= 0
+            || self.hits.contains_key(&album_id)
+            || self.misses.contains(&album_id)
+            || self.in_flight.is_some_and(|(id, _)| id == album_id)
+            || self.queued.contains(&album_id)
+        {
+            return;
+        }
+        if self.queued.len() >= MAX_QUEUED {
+            self.queued.pop_front();
+        }
+        self.queued.push_back(album_id);
+    }
+
+    /// Clears session misses when the library changes so newly added folders are re-checked.
+    pub fn library_changed(&mut self) {
+        self.library_gen = self.library_gen.wrapping_add(1);
+        self.misses.clear();
+    }
+
+    /// True while a lookup is running or queued.
+    pub fn waiting(&self) -> bool {
+        self.in_flight.is_some() || !self.queued.is_empty()
+    }
+
+    /// Pops the next queued album to look up when nothing is currently in flight.
+    pub fn next_to_lookup(&mut self) -> Option<(i64, u64)> {
+        if self.in_flight.is_some() {
+            return None;
+        }
+        let id = self.queued.pop_front()?;
+        self.in_flight = Some((id, self.library_gen));
+        Some((id, self.library_gen))
+    }
+
+    /// Drains finished worker answers and persists new hits. Returns true if a cover changed.
+    pub fn collect(&mut self) -> bool {
+        let mut changed = false;
+        while let Ok(answer) = self.rx.try_recv() {
+            if self.in_flight.is_some_and(|(id, g)| id == answer.album_id && g == answer.library_gen) {
+                self.in_flight = None;
+            }
+            if answer.library_gen != self.library_gen {
+                continue;
+            }
+            match answer.path {
+                Some(path) if !path.is_empty() => {
+                    self.remember(answer.album_id, &path);
+                    changed = true;
+                }
+                _ => {
+                    self.misses.insert(answer.album_id);
+                }
+            }
+        }
+        if self.dirty {
+            self.dirty = false;
+            if let Some(path) = self.store_path.clone() {
+                save_store(&path, &self.hits);
+            }
+        }
+        changed
+    }
+
+    fn sender(&self) -> Sender<Answer> {
+        self.tx.clone()
+    }
+}
+
+impl App {
+    /// Drives one-at-a-time off-thread subfolder cover lookup for on-screen albums without a library cover.
+    pub(super) fn album_covers_tick(&mut self) -> bool {
+        let mut changed = self.album_covers.collect();
+        let Some((album_id, library_gen)) = self.album_covers.next_to_lookup() else {
+            return changed;
+        };
+        // If the library already has a cover for this record, forget ours and skip scanning disk.
+        if let Some(album) = self.api.album(album_id) {
+            if !album.artwork_path.is_empty() {
+                self.album_covers.forget(album_id);
+                self.album_covers.in_flight = None;
+                return changed;
+            }
+        }
+        let dirs: Vec<PathBuf> = {
+            let mut seen = HashSet::new();
+            self.api
+                .album_track_rows(album_id)
+                .into_iter()
+                .filter_map(|row| Path::new(&row.path).parent().map(Path::to_path_buf))
+                .filter(|dir| seen.insert(dir.clone()))
+                .take(4)
+                .collect()
+        };
+        if dirs.is_empty() {
+            let _ = self.album_covers.sender().send(Answer { album_id, library_gen, path: None });
+            changed |= self.album_covers.collect();
+            return changed;
+        }
+        let tx = self.album_covers.sender();
+        if self.worker.is_none() {
+            self.worker = self.api.query_worker();
+        }
+        let fallback_dirs = dirs.clone();
+        let sent = self.worker.as_ref().is_some_and(|w| {
+            w.submit_checked(move |_| {
+                let found = dirs
+                    .iter()
+                    .find_map(|dir| find_folder_cover(dir))
+                    .map(|p| p.to_string_lossy().into_owned());
+                let _ = tx.send(Answer { album_id, library_gen, path: found });
+            })
+        });
+        if !sent {
+            self.worker = None;
+            let found = fallback_dirs
+                .iter()
+                .find_map(|dir| find_folder_cover(dir))
+                .map(|p| p.to_string_lossy().into_owned());
+            let _ = self.album_covers.sender().send(Answer { album_id, library_gen, path: found });
+            changed |= self.album_covers.collect();
+        }
+        changed
+    }
+
+    /// Cover path shown in the player bar: the playing song's cover, or the cached cover of its record.
+    pub fn playing_artwork(&self) -> String {
+        if !self.now.artwork.is_empty() {
+            return self.now.artwork.clone();
+        }
+        if !self.now.live && !self.now.path.is_empty() {
+            let album_id = if self.is_client() {
+                self.playing_album()
+            } else {
+                self.api.now_playing().album_id
+            };
+            if album_id > 0 {
+                if let Some(path) = self.album_covers.get(album_id) {
+                    return path.to_string();
+                }
+            }
+        }
+        String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("chiltuipa-album-cover-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            TempDir(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn touch(path: &Path) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, b"img").unwrap();
+    }
+
+    #[test]
+    fn picks_preferred_names_and_rejects_back_cd_disc_inlay_booklet() {
+        let tmp = TempDir::new("names");
+        let art = tmp.0.join("Artwork");
+        touch(&art.join("back_cover.jpg"));
+        touch(&art.join("cd1.png"));
+        touch(&art.join("disc2.jpg"));
+        touch(&art.join("inlay.jpg"));
+        touch(&art.join("booklet.png"));
+        assert_eq!(find_folder_cover(&tmp.0), None, "all images are rejected");
+
+        touch(&art.join("01.jpg"));
+        touch(&art.join("02.jpg"));
+        assert_eq!(find_folder_cover(&tmp.0), None, "multiple unnamed images are ambiguous");
+
+        touch(&art.join("folder.jpg"));
+        assert_eq!(find_folder_cover(&tmp.0), Some(art.join("folder.jpg")));
+
+        touch(&art.join("cover.png"));
+        assert_eq!(find_folder_cover(&tmp.0), Some(art.join("cover.png")));
+
+        touch(&art.join("Front Cover.jpg"));
+        assert_eq!(find_folder_cover(&tmp.0), Some(art.join("Front Cover.jpg")));
+    }
+
+    #[test]
+    fn takes_sole_image_in_preferred_subfolder_and_ignores_depth_two() {
+        let tmp = TempDir::new("depth");
+        // Depth 2 is never scanned.
+        touch(&tmp.0.join("Artwork").join("Nested").join("front.jpg"));
+        assert_eq!(find_folder_cover(&tmp.0), None);
+
+        // Preferred folder wins over alphabetical other folder.
+        touch(&tmp.0.join("aaa").join("front.jpg"));
+        touch(&tmp.0.join("Scans").join("scan01.jpg"));
+        assert_eq!(find_folder_cover(&tmp.0), Some(tmp.0.join("Scans").join("scan01.jpg")));
+    }
+
+    #[test]
+    fn persists_forgets_and_keeps_source_cover() {
+        let tmp = TempDir::new("store");
+        let store = tmp.0.join("album-covers.json");
+        let img = tmp.0.join("front.jpg");
+        touch(&img);
+        let img_str = img.to_string_lossy().into_owned();
+
+        let mut cache = AlbumCovers::new(Some(store.clone()));
+        cache.remember(42, &img_str);
+        assert!(cache.collect() || cache.get(42) == Some(img_str.as_str()));
+        assert!(store.is_file(), "store file written");
+
+        let reloaded = AlbumCovers::new(Some(store.clone()));
+        assert_eq!(reloaded.get(42), Some(img_str.as_str()));
+
+        cache.forget(42);
+        cache.collect();
+        let reloaded = AlbumCovers::new(Some(store));
+        assert_eq!(reloaded.get(42), None);
+
+        assert_eq!(cache.source_cover(-7, "/tmp/a.jpg"), "/tmp/a.jpg");
+        assert_eq!(cache.source_cover(-7, ""), "/tmp/a.jpg", "transient empty keeps last cover");
+        assert_eq!(cache.source_cover(-7, "/tmp/b.jpg"), "/tmp/b.jpg", "new cover replaces old");
+    }
+}

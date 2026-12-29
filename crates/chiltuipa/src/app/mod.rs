@@ -10,6 +10,7 @@ use crate::term::Terminal;
 use chilpa_api::navigation::{Route, Screen, Tabs};
 use chilpa_api::{Chilpa, Filter, Marks, QueryWorker, Repeat, VolumeView};
 mod actions;
+pub mod album_cover;
 mod command;
 #[doc(hidden)]
 pub mod short_command;
@@ -163,6 +164,8 @@ pub struct App {
     pub(super) radio: radio::RadioState,
     /// Cover, artist photo and station logo lookup for live radio (#375).
     pub radio_pictures: radio_cover::RadioPictures,
+    /// Off-thread subfolder cover lookup and cache for records without a library cover (#300).
+    pub album_covers: album_cover::AlbumCovers,
     /// Chosen picture, artist photo and credited album cover lookup for selected artists (#394).
     pub artist_pictures: artist_cover::ArtistPictures,
     /// Cursor dwell before requesting an online artist portrait.
@@ -420,6 +423,7 @@ impl App {
             stations: crate::radio::load_stations(),
             radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
             radio_pictures: Default::default(),
+            album_covers: album_cover::AlbumCovers::new(if cfg!(test) { None } else { album_cover::default_store_path() }),
             artist_pictures: Default::default(),
             artist_dwell: artist_cover::PORTRAIT_DWELL,
             artist_album_dwell: artist_cover::ALBUM_DWELL,
