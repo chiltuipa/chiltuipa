@@ -14,11 +14,6 @@ BIN=
 PROBE=
 DIR=${SMALL_MACHINE_DIR:-}
 CLEAN_DIR=0
-if [ -z "$DIR" ]; then
-    DIR=$(mktemp -d "${TMPDIR:-/tmp}/chiltuipa-small-machine.XXXXXX")
-    CLEAN_DIR=1
-fi
-trap 'if [ "$CLEAN_DIR" = 1 ]; then rm -rf "$DIR"; fi' EXIT
 IMAGE=${SMALL_MACHINE_IMAGE:-}
 SECONDS_PER_ROUND=${SMALL_MACHINE_SECONDS:-300}
 [ -n "$SECONDS_PER_ROUND" ] || SECONDS_PER_ROUND=300
@@ -42,6 +37,12 @@ while [ $# -gt 0 ]; do
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
+
+if [ -z "$DIR" ]; then
+    DIR=$(mktemp -d "${TMPDIR:-/tmp}/chiltuipa-small-machine.XXXXXX")
+    CLEAN_DIR=1
+fi
+trap 'if [ "$CLEAN_DIR" = 1 ]; then rm -rf "$DIR"; fi' EXIT
 
 target_root=${CARGO_TARGET_DIR:-target}
 [ -n "$BIN" ] || BIN="$target_root/release/chiltuipa"
