@@ -1,6 +1,6 @@
-//! Hangul wide-character alignment at 80 columns: cut names, columns, tabs,
-//! delete confirmation, and key help stay within the window width with no
-//! split wide cells.
+//! Hangul wide-character alignment at 80 columns: delete confirmation,
+//! now playing (title, artist, album), notice, and key help stay within the
+//! window width with no split wide cells.
 
 mod common;
 
@@ -24,6 +24,14 @@ fn draw_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
         assert!(Instant::now() < until, "still busy");
         std::thread::sleep(Duration::from_millis(10));
     }
+    screen.backend().buffer().clone()
+}
+
+/// Draws immediately without calling `app.tick()`, so tests can populate `app.now`
+/// directly (as `tests/big_radio.rs` does).
+fn draw_now(app: &mut App, width: u16, height: u16) -> Buffer {
+    let mut screen = Terminal::new(TestBackend::new(width, height)).unwrap();
+    screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
     screen.backend().buffer().clone()
 }
 
@@ -85,17 +93,34 @@ fn hangul_delete_confirm_keeps_answer_and_fits_80_columns() {
 fn hangul_help_sheet_and_now_playing_stay_within_80_columns() {
     let _dir = turn();
     let mut app = app(false, false);
-    app.now.title = "밤하늘의별빛처럼빛나는아주긴한국어노래제목가나다라마바사".into();
+    // Let initial background work settle before setting `app.now` directly.
+    let _ = draw_buffer(&mut app, 80, 24);
+
+    app.now.playing = true;
+    app.now.path = "/music/hangul-track.flac".into();
+    app.now.title = "밤하늘의별빛처럼빛나는아주긴한국어노래제목".into();
     app.now.artist = "서울음악가와친구들오케스트라".into();
     app.now.album = "가을밤의선율과기억그리고희망".into();
     app.notice = "검색 결과를 불러왔습니다: 가나다라마바사아자차카타파하가나다라마바사아자차카타파하".into();
-    let main_buffer = draw_buffer(&mut app, 80, 24);
+    let main_buffer = draw_now(&mut app, 80, 24);
     let main_screen = assert_buffer_aligned(&main_buffer, "hangul now playing and notice");
+    let player_line = main_screen
+        .lines()
+        .find(|line| line.contains("밤하늘의별빛처럼"))
+        .expect("player bar must draw the Hangul title start");
+    assert!(
+        player_line.contains('…'),
+        "artist/album text must be cut with '…' at 80 columns: {player_line:?}"
+    );
+    assert!(
+        player_line.contains("서울음악가"),
+        "start of Hangul artist must be drawn beside title: {player_line:?}"
+    );
     assert!(main_screen.contains("검색 결과를"), "Hangul notice rendered: {main_screen}");
 
     press(&mut app, "?");
     assert!(app.sheet.is_some(), "? opens the help sheet");
-    let help_buffer = draw_buffer(&mut app, 80, 24);
+    let help_buffer = draw_now(&mut app, 80, 24);
     assert_buffer_aligned(&help_buffer, "hangul help sheet");
 }
 
