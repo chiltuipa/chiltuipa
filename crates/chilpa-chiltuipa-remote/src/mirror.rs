@@ -29,6 +29,7 @@ pub struct SnapshotBegin {
     pub transport: Transport,
     pub volume: u8,
     pub shuffle: bool,
+    pub stop_after: bool,
     pub repeat: Repeat,
     pub library_rev: u64,
     pub current: Option<ItemId>,
@@ -224,6 +225,7 @@ impl Mirror {
                     transport: h.transport,
                     volume: h.volume,
                     shuffle: h.shuffle,
+                    stop_after: h.stop_after,
                     repeat: h.repeat,
                     library_rev: h.library_rev,
                     queue: std::sync::Arc::new(l.items),
@@ -308,6 +310,7 @@ pub(crate) fn apply_change(m: &mut Model, change: &Change) -> Result<(), ChangeF
         // Its `seq` counted in the caller; nothing else happens.
         Change::Unknown => {}
         Change::Shuffle(on) => m.shuffle = *on,
+        Change::StopAfter(on) => m.stop_after = *on,
         Change::Repeat(r) => m.repeat = *r,
         Change::LibraryChanged { rev } => m.library_rev = *rev,
         Change::Notice { code, args } => {

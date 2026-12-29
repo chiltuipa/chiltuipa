@@ -97,6 +97,7 @@ struct Player {
     paused: bool,
     volume: String,
     shuffle: bool,
+    stop_after: bool,
     repeat: String,
     mouse: bool,
 }
@@ -515,7 +516,7 @@ fn player(app: &mut App, words: &mut Vec<String>) {
         chilpa_api::Repeat::All => app.api.t("Repeat all"),
         chilpa_api::Repeat::One => app.api.t("Repeat one"),
     };
-    let now = Player { title: app.now.title.clone(), playing: app.now.playing, paused: app.now.paused, volume, shuffle: app.shuffle, repeat, mouse: app.config.mouse };
+    let now = Player { title: app.now.title.clone(), playing: app.now.playing, paused: app.now.paused, volume, shuffle: app.shuffle, stop_after: app.stop_after_on(), repeat, mouse: app.config.mouse };
     // The title comes a moment after the start; both are said together.
     if now.playing && now.title.is_empty() && !app.now.live {
         app.reader.starting = true;
@@ -537,6 +538,9 @@ fn player(app: &mut App, words: &mut Vec<String>) {
         }
         if now.shuffle != before.shuffle {
             words.push(if now.shuffle { app.api.t("Shuffle on") } else { app.api.t("Shuffle off") });
+        }
+        if now.stop_after != before.stop_after {
+            words.push(if now.stop_after { "Stop after track on" } else { "Stop after track off" }.to_string());
         }
         if now.mouse != before.mouse {
             words.push(if now.mouse { app.api.t("The mouse is on") } else { app.api.t("The mouse is off") });

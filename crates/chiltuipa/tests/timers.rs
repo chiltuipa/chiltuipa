@@ -129,3 +129,80 @@ fn a_loop_is_said_let_go_and_refused_without_a_song() {
     app.run("playback.loop", &serde_json::Value::Null);
     assert_eq!(app.notice, "A loop needs a playing track whose length is known");
 }
+
+#[test]
+fn stop_after_toggles_shows_in_status_and_refuses_when_stopped() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    settle(&mut app, 100, 30);
+    line(&mut app, "stopafter on");
+    assert!(!app.stop_after_on());
+    assert_eq!(app.notice, "Nothing is playing");
+
+    play_album(&mut app, 0);
+    line(&mut app, "stopafter on");
+    assert!(app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track on");
+    assert!(app.timers_text().iter().any(|t| t == "Stop after track"));
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("Stop after track"), "{screen}");
+
+    // Toggle off via bare :stopafter.
+    line(&mut app, "stopafter");
+    assert!(!app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track off");
+    assert!(!app.timers_text().iter().any(|t| t == "Stop after track"));
+
+    // :sleep end enables the same stop-after-track flag.
+    line(&mut app, "sleep end");
+    assert!(app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track on");
+
+    // Action binding toggles off cleanly.
+    app.run("playback.stopAfter", &serde_json::Value::Null);
+    assert!(!app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track off");
+
+    app.api.stop();
+}
+
+#[test]
+fn stop_after_stops_at_track_end_keeps_queue_and_resets() {
+    let _turn = turn();
+    let mut app = playing();
+    let queue_before = app.api.queue_paths().to_vec();
+    assert!(queue_before.len() >= 2, "need at least two tracks in queue: {queue_before:?}");
+    let first_index = app.api.now_playing().index;
+
+    // Arm with repeat all active to verify stop-after wins over repeat.
+    app.api.set_repeat(chilpa_api::Repeat::All);
+    line(&mut app, "stopafter on");
+    assert!(app.stop_after_on());
+
+    // Wait for the current track to finish.
+    wait(&mut app, "stop after track ended playback", |app| !app.now.playing);
+    app.tick();
+
+    assert_eq!(app.api.queue_paths(), queue_before, "queue must stay intact");
+    assert!(!app.stop_after_on(), "flag must reset automatically");
+    assert_eq!(app.notice, "Stopped after track");
+    assert!(!app.timers_text().iter().any(|t| t == "Stop after track"));
+    assert_eq!(app.api.now_playing().index, first_index, "did not advance past the stopped track");
+}
+
+#[test]
+fn stop_after_with_repeat_one_stops_and_resets() {
+    let _turn = turn();
+    let mut app = playing();
+    let queue_before = app.api.queue_paths().to_vec();
+    app.api.set_repeat(chilpa_api::Repeat::One);
+    line(&mut app, "stopafter on");
+    assert!(app.stop_after_on());
+
+    wait(&mut app, "stop after track ended playback with repeat one", |app| !app.now.playing);
+    app.tick();
+
+    assert_eq!(app.api.queue_paths(), queue_before, "queue must stay intact");
+    assert!(!app.stop_after_on(), "flag must reset automatically");
+    assert_eq!(app.notice, "Stopped after track");
+}

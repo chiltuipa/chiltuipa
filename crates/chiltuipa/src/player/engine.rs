@@ -829,6 +829,7 @@ impl Engine for FacadeEngine {
             rate_milli: 1000,
             volume: self.volume.1,
             shuffle: self.api.shuffle(),
+            stop_after: crate::station::is_last(&self.api),
             repeat,
             now_playing: current.and_then(|_| live.or_else(|| self.cursor_text.as_ref().map(|(_, t)| t.clone()))),
             texts: HashMap::new(),
@@ -949,6 +950,17 @@ impl Engine for FacadeEngine {
             }
             PlayerCmd::Mute(on) => self.api.set_player_muted(on),
             PlayerCmd::Sleep(minutes) => self.api.sleep_in_minutes(i32::try_from(minutes).unwrap_or(i32::MAX)),
+            PlayerCmd::StopAfter(on) => {
+                if on {
+                    let now = self.api.now_playing();
+                    if !now.playing {
+                        return Err(EngineError::Failed);
+                    }
+                    self.api.set_stop_after(Some(now.index));
+                } else {
+                    self.api.set_stop_after(None);
+                }
+            }
             PlayerCmd::Set { key, value } => {
                 // What `:set` does in a window, for the keys of the sound path only.
                 if !is_player_setting(&key) || !apply_setting(&mut self.api, &key, &value) && !self.api.adjust(&key, &value) {

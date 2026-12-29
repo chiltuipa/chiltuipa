@@ -949,6 +949,7 @@ mod tests {
                 queue_len: 0,
                 current: None,
                 shuffle: false,
+                stop_after: false,
                 repeat: RepeatMode::Off,
                 sound: Default::default(),
                 server_setup: Default::default(),

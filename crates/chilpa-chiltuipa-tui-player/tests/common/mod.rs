@@ -25,6 +25,7 @@ pub struct Fake {
     pub pos: u64,
     pub vol: u8,
     pub shuffle: bool,
+    pub stop_after: bool,
     pub repeat: chilpa_chiltuipa_remote::state::Repeat,
     pub next_key: u64,
     pub nexts: u32,
@@ -74,6 +75,7 @@ impl FakeEngine {
             pos: 0,
             vol: 70,
             shuffle: false,
+            stop_after: false,
             repeat: chilpa_chiltuipa_remote::state::Repeat::Off,
             next_key: tracks + 1,
             nexts: 0,
@@ -154,6 +156,7 @@ impl Engine for FakeEngine {
             rate_milli: 1000,
             volume: f.vol,
             shuffle: f.shuffle,
+            stop_after: f.stop_after,
             repeat: f.repeat,
             now_playing: f.cur.map(|i| ObservedText { title: format!("track {}", f.queue[i].0), artist: "a".into(), album: "b".into(), duration_ms: f.dur }),
             texts: Default::default(),
@@ -198,6 +201,7 @@ impl Engine for FakeEngine {
             PlayerCmd::Repeat(_) => f.repeat = chilpa_chiltuipa_remote::state::Repeat::Off,
             PlayerCmd::Mute(on) => f.muted = on,
             PlayerCmd::Sleep(m) => f.sleeps.push(m),
+            PlayerCmd::StopAfter(on) => f.stop_after = on,
             PlayerCmd::Set { key, value } => {
                 if key == "nope.nope" {
                     return Err(EngineError::NotFound);

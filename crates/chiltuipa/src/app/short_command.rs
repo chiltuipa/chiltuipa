@@ -8,7 +8,7 @@
 
 /// Words that are never run from a shortened form: the line is completed and a second Enter runs it. A new command
 /// is on this list or on the test's list of harmless ones (`tests/short_commands.rs`), or that test fails.
-const CAUTIOUS: &[&str] = &["block", "unblock", "tabclose", "restart", "qa", "qall", "wqa", "xa", "quit", "swarm", "mix", "infinite", "like", "add", "open", "output", "start", "source", "discover", "skipsilent", "strictban", "mouse", "keyline", "theme", "mute", "filter"];
+const CAUTIOUS: &[&str] = &["block", "unblock", "tabclose", "restart", "qa", "qall", "wqa", "xa", "quit", "swarm", "mix", "infinite", "like", "add", "open", "output", "start", "source", "discover", "skipsilent", "sleep", "strictban", "stopafter", "mouse", "keyline", "theme", "mute", "filter"];
 
 /// What a typed first word is, among the words the line offers.
 #[derive(Debug, PartialEq, Eq)]

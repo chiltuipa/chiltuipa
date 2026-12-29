@@ -841,6 +841,7 @@ impl<E: Engine> Core<E> {
             Cmd::Mute { on } => player(&mut self.engine, PlayerCmd::Mute(on)),
             Cmd::Sleep { minutes } if minutes > MAX_SLEEP_MINUTES => bad(),
             Cmd::Sleep { minutes } => player(&mut self.engine, PlayerCmd::Sleep(minutes)),
+            Cmd::StopAfter { on } => player(&mut self.engine, PlayerCmd::StopAfter(on)),
             Cmd::Set { key, .. } if key.is_empty() => bad(),
             Cmd::Set { key, value } => player(&mut self.engine, PlayerCmd::Set { key, value }),
             Cmd::SetOutput { id } if id.is_empty() => bad(),
