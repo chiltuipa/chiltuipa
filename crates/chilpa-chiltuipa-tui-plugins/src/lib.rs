@@ -602,6 +602,7 @@ fn push_form_line<'a>(
             label,
             dots,
             required,
+            clearing,
         } => {
             let style = if *selected {
                 looks.chosen
@@ -618,7 +619,11 @@ fn push_form_line<'a>(
                 label_clean
             );
             let prefix_w = cols(&prefix);
-            let mask = "•".repeat((*dots).min(24));
+            let mask = if *clearing {
+                format!("[{}]", chilpa_i18n::t("clear"))
+            } else {
+                "•".repeat((*dots).min(24))
+            };
             let cursor_x = prefix_w + cols(&mask);
             rows.push(Text::from(vec![
                 Span::styled(prefix, style),

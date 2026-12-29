@@ -11,7 +11,7 @@ use crate::read::{
 };
 use crate::secret::Secret;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +64,7 @@ pub enum FormLine {
         label: String,
         dots: usize,
         required: bool,
+        clearing: bool,
     },
     Toggle {
         selected: bool,
@@ -135,6 +136,7 @@ pub struct FormState {
     pub wait_over: bool,
     values: BTreeMap<String, Value>,
     secrets: BTreeMap<String, Secret>,
+    clear_secrets: BTreeSet<String>,
     focus: usize,
     scope: (String, String, u64),
     pub settled_seen: Option<u64>,
@@ -158,6 +160,7 @@ impl FormState {
             wait_over: false,
             values: BTreeMap::new(),
             secrets: BTreeMap::new(),
+            clear_secrets: BTreeSet::new(),
             focus: 0,
             scope: (item.id.clone(), String::new(), 0),
             settled_seen,
@@ -169,6 +172,7 @@ impl FormState {
             secret.wipe();
         }
         self.secrets.clear();
+        self.clear_secrets.clear();
     }
 
     /// Updates form state from a fresh snapshot. Returns true if a sign-in wait settled.
@@ -342,6 +346,7 @@ impl FormState {
         match &field.control {
             FormControl::Secret { max_length } => {
                 let cap = *max_length;
+                self.clear_secrets.remove(&key);
                 self.secrets
                     .entry(key)
                     .or_insert_with(|| Secret::with_max(cap))
@@ -387,10 +392,20 @@ impl FormState {
             return false;
         };
         let key = field.key.clone();
+        let required = field.required;
         match &field.control {
             FormControl::Secret { .. } => {
                 if let Some(secret) = self.secrets.get_mut(&key) {
-                    secret.pop();
+                    if !secret.is_empty() {
+                        secret.pop();
+                        self.clear_secrets.remove(&key);
+                        return true;
+                    }
+                }
+                if !required {
+                    if !self.clear_secrets.remove(&key) {
+                        self.clear_secrets.insert(key);
+                    }
                     return true;
                 }
                 false
@@ -546,9 +561,10 @@ impl FormState {
                 Some(FormControl::Secret { .. })
             ) {
                 if let Some(secret) = self.secrets.get(key) {
-                    // An optional secret left empty is not sent: the stored one stays.
+                    // An optional secret left empty is not sent so the stored one stays,
+                    // unless the listener explicitly marked it to be cleared.
                     let optional = field_def.is_some_and(|d| !d.required);
-                    if !(optional && secret.is_empty()) {
+                    if !optional || !secret.is_empty() || self.clear_secrets.contains(key) {
                         payload.insert(key.clone(), Value::String(secret.as_str().to_string()));
                     }
                 }
@@ -795,11 +811,13 @@ impl FormState {
                         }
                         FormControl::Secret { .. } => {
                             let dots = self.secrets.get(&field.key).map_or(0, Secret::char_len);
+                            let clearing = self.clear_secrets.contains(&field.key);
                             lines.push(FormLine::Secret {
                                 selected,
                                 label: field.label.clone(),
                                 dots,
                                 required: field.required,
+                                clearing,
                             });
                         }
                         FormControl::Toggle => {
@@ -905,7 +923,9 @@ impl FormState {
         };
         let field = self.doc.fields.get(i)?;
         match field.control {
-            FormControl::Secret { .. } => self.reader_detail(item, has_error),
+            FormControl::Secret { .. } | FormControl::Copy => {
+                self.reader_detail(item, has_error)
+            }
             FormControl::Text { .. } | FormControl::Number { .. } | FormControl::Path { .. } => {
                 Some(field.label.clone())
             }
@@ -921,11 +941,15 @@ impl FormState {
                 let field = self.doc.fields.get(i)?;
                 match &field.control {
                     FormControl::Secret { .. } => {
-                        let count = self.secrets.get(&field.key).map_or(0, Secret::char_len);
-                        Some(chilpa_i18n::t_args(
-                            "{}, secret, {} characters",
-                            &[&field.label, &count.to_string()],
-                        ))
+                        if self.clear_secrets.contains(&field.key) {
+                            Some(format!("{}, {}", field.label, chilpa_i18n::t("clear")))
+                        } else {
+                            let count = self.secrets.get(&field.key).map_or(0, Secret::char_len);
+                            Some(chilpa_i18n::t_args(
+                                "{}, secret, {} characters",
+                                &[&field.label, &count.to_string()],
+                            ))
+                        }
                     }
                     FormControl::Copy => {
                         Some(format!("{}: {}", field.label, self.string_val(&field.key)))

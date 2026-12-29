@@ -120,7 +120,14 @@ fn the_quit_chord_is_not_swallowed_and_the_hint_names_the_keys() {
     open(&mut app);
     assert!(app.page_passes(&KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)));
     let hints = app.hints();
-    assert!(hints.contains("turn on or off") && hints.contains("quit "), "{hints}");
+    assert!(
+        hints.contains("on/off")
+            && hints.contains("Esc close")
+            && hints.contains("quit ")
+            && hints.chars().count() <= 80,
+        "{hints} ({} cols)",
+        hints.chars().count()
+    );
 }
 
 #[test]
