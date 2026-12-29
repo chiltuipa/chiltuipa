@@ -254,7 +254,7 @@ impl App {
 
     fn locked_volume_sentence(&self) -> String {
         if self.casting_active() {
-            chilpa_i18n::t("This speaker does not let Chilpa change its volume.")
+            chilpa_i18n::t("This speaker does not let chiltuipa change its volume.")
         } else {
             self.volume.why.clone()
         }

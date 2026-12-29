@@ -4,12 +4,12 @@
 pkgname=chiltuipa-bin
 pkgver=0.4.0
 pkgrel=1
-pkgdesc='Terminal interface for the Chilpa music player'
+pkgdesc='Music player for your terminal'
 arch=('x86_64')
 url='https://github.com/chiltuipa/chiltuipa'
 license=('MIT')
 depends=('alsa-lib' 'dbus' 'glibc' 'hicolor-icon-theme' 'libgcc' 'libpipewire' 'libpulse' 'openssl-3' 'sqlite')
-optdepends=('bubblewrap: sandbox for Chilpa plugins')
+optdepends=('bubblewrap: sandbox for plugins')
 provides=('chiltuipa')
 conflicts=('chiltuipa')
 options=('!strip' '!debug')
