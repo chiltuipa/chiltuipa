@@ -50,38 +50,53 @@ pub(super) fn fresh_seed() -> u64 {
 }
 
 impl Recents {
-    /// Reads the file the first time it is asked.
-    fn load(&mut self, now: u64) {
-        if !self.loaded {
-            self.loaded = true;
-            if let Some(path) = file() {
-                self.lists = Self::read_from(&path).unwrap_or_default();
-                self.prune(now);
-            }
-        }
+    /// Reads the file on disk (always fresh so two windows or a window and the player see each other's lists).
+    fn refresh(&mut self, path: &Path, now: u64) {
+        self.lists = Self::read_from(path).unwrap_or_default();
+        self.prune(now);
     }
 
     /// What the earlier lists had, for the draw of a list from `seed`.
     pub(super) fn recent(&mut self, now: u64, seed: i64) -> Vec<Recent> {
-        self.load(now);
+        let path = file();
+        self.recent_from(path.as_deref(), now, seed)
+    }
+
+    fn recent_from(&mut self, path: Option<&Path>, now: u64, seed: i64) -> Vec<Recent> {
+        if let Some(path) = path {
+            self.refresh(path, now);
+        } else {
+            self.prune(now);
+        }
         self.lists
             .iter()
             .flat_map(|e| e.ids.iter().map(move |&id| Recent { id, days: (now.saturating_sub(e.at) / DAY).min(u64::from(u32::MAX)) as u32, same_song: e.seed == seed }))
             .collect()
     }
 
-    /// A list that was shown. Written at once: a window that is closed does not lose it.
+    /// A list that was shown. Merged with disk under a lock and written atomically via a unique temporary file.
     pub(super) fn add(&mut self, now: u64, seed: i64, ids: &[i64]) {
-        self.load(now);
-        self.lists.push(Entry { seed, at: now, ids: ids.iter().copied().filter(|&id| id != seed).take(MOST_SONGS).collect() });
+        let path = file();
+        self.add_to(path.as_deref(), now, seed, ids);
+    }
+
+    fn add_to(&mut self, path: Option<&Path>, now: u64, seed: i64, ids: &[i64]) {
+        let entry = Entry { seed, at: now, ids: ids.iter().copied().filter(|&id| id != seed).take(MOST_SONGS).collect() };
+        let Some(path) = path else {
+            self.lists.push(entry);
+            self.prune(now);
+            return;
+        };
+        let _lock = lock_file(path);
+        self.loaded = true;
+        self.lists = Self::read_from(path).unwrap_or_default();
+        self.lists.push(entry);
         self.prune(now);
-        if let Some(path) = file() {
-            self.write_to(&path);
-        }
+        self.write_to(path);
     }
 
     fn prune(&mut self, now: u64) {
-        self.lists.retain(|e| now.saturating_sub(e.at) <= DAYS_KEPT * DAY);
+        self.lists.retain(|e| e.at <= now && now - e.at <= DAYS_KEPT * DAY);
         let extra = self.lists.len().saturating_sub(MOST_LISTS);
         self.lists.drain(..extra);
     }
@@ -89,15 +104,19 @@ impl Recents {
     fn write_to(&self, path: &Path) {
         let lists: Vec<serde_json::Value> = self.lists.iter().map(|e| serde_json::json!({"seed": e.seed, "at": e.at, "ids": e.ids})).collect();
         let text = serde_json::json!({ "lists": lists }).to_string();
-        let new = path.with_extension("json.new");
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("swarm-recent.json");
+        let new = path.with_file_name(format!("{name}.{}.{}.new", std::process::id(), fresh_seed()));
         let written = {
             use std::io::Write as _;
-            let _ = std::fs::remove_file(&new);
             // Owner only: it holds what somebody listens to.
             owner_only().open(&new).and_then(|mut f| f.write_all(text.as_bytes()))
         };
         if written.is_ok() {
-            let _ = std::fs::rename(new, path);
+            if std::fs::rename(&new, path).is_err() {
+                let _ = std::fs::remove_file(&new);
+            }
+        } else {
+            let _ = std::fs::remove_file(&new);
         }
     }
 
@@ -118,6 +137,18 @@ impl Recents {
                 .collect(),
         )
     }
+}
+
+/// An advisory exclusive lock beside `path` so concurrent read-modify-writes do not lose each other's lists.
+fn lock_file(path: &Path) -> Option<std::fs::File> {
+    let lock_path = path.with_extension("json.lock");
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).write(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(lock_path).ok()?;
+    file.lock().ok()?;
+    Some(file)
 }
 
 /// A new file that only its owner can read. On Windows the profile's folder already is the user's alone.
@@ -142,7 +173,7 @@ mod tests {
         let mut r = Recents { lists: Vec::new(), loaded: true };
         r.lists.push(Entry { seed: 1, at: at(0), ids: vec![5, 6] });
         r.lists.push(Entry { seed: 2, at: at(3), ids: vec![7] });
-        let got = r.recent(at(5), 1);
+        let got = r.recent_from(None, at(5), 1);
         assert_eq!(got, vec![Recent { id: 5, days: 5, same_song: true }, Recent { id: 6, days: 5, same_song: true }, Recent { id: 7, days: 2, same_song: false }]);
     }
 
@@ -183,5 +214,61 @@ mod tests {
     fn two_new_seeds_differ_and_are_never_zero() {
         let a = fresh_seed();
         assert!(a != 0 && a != fresh_seed());
+    }
+
+    #[test]
+    fn future_entries_are_pruned() {
+        let mut r = Recents { lists: Vec::new(), loaded: true };
+        r.lists.push(Entry { seed: 1, at: at(10), ids: vec![11] });
+        r.lists.push(Entry { seed: 2, at: at(5), ids: vec![12] });
+        r.lists.push(Entry { seed: 3, at: at(6), ids: vec![13] });
+        r.prune(at(5));
+        assert_eq!(r.lists.len(), 1);
+        assert_eq!(r.lists[0].seed, 2);
+    }
+
+    #[test]
+    fn two_recents_instances_merge_without_losing_lists() {
+        let dir = std::env::temp_dir().join(format!("swarm-merge-{}", fresh_seed()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("swarm-recent.json");
+        let mut a = Recents::default();
+        let mut b = Recents::default();
+        a.add_to(Some(&path), at(5), 1, &[10, 11]);
+        b.add_to(Some(&path), at(5), 2, &[20, 21]);
+        a.add_to(Some(&path), at(5), 3, &[30]);
+        let got = b.recent_from(Some(&path), at(5), 1);
+        let ids: Vec<i64> = got.iter().map(|r| r.id).collect();
+        assert_eq!(ids, vec![10, 11, 20, 21, 30]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn concurrent_writers_keep_all_lists_and_leave_no_temp_files() {
+        let dir = std::env::temp_dir().join(format!("swarm-race-{}", fresh_seed()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("swarm-recent.json");
+        std::thread::scope(|scope| {
+            for t in 0..4i64 {
+                let p = path.clone();
+                scope.spawn(move || {
+                    let mut r = Recents::default();
+                    for i in 0..5i64 {
+                        let seed = t * 100 + i;
+                        r.add_to(Some(&p), at(5), seed, &[seed + 1000]);
+                    }
+                });
+            }
+        });
+        let lists = Recents::read_from(&path).expect("valid json after concurrent writes");
+        assert_eq!(lists.len(), 20);
+        let leftovers: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".new"))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -43,15 +43,19 @@ impl Saved {
     fn write_to(&self, path: &std::path::Path) {
         let swarm = self.swarm.as_ref().map(|(seed, variation, recent)| serde_json::json!({"seed": seed, "variation": variation, "recent": recent}));
         let text = serde_json::json!({"words": self.words, "swarm": swarm, "line": self.line, "given": self.given}).to_string();
-        let new = path.with_extension("json.new");
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("play-leave.json");
+        let new = path.with_file_name(format!("{name}.{}.{}.new", std::process::id(), crate::app::mix_recent::fresh_seed()));
         // Owner only: it holds what somebody listens to.
         let written = {
             use std::io::Write as _;
-            let _ = std::fs::remove_file(&new);
             crate::platform::private_file(&new).and_then(|mut f| f.write_all(text.as_bytes()))
         };
         if written.is_ok() {
-            let _ = std::fs::rename(new, path);
+            if std::fs::rename(&new, path).is_err() {
+                let _ = std::fs::remove_file(&new);
+            }
+        } else {
+            let _ = std::fs::remove_file(&new);
         }
     }
 
@@ -154,6 +158,25 @@ impl App {
             hours as i64,
             &[&hours.to_string()],
         ))
+    }
+
+    /// Persists the active endless Song Swarm state so a window opened later on this player offers "Keep as playlist"
+    /// and `:swarm keep` works even if the original window did not exit through `play_leave`.
+    pub(super) fn save_swarm_state(&self) {
+        if !self.is_client() {
+            return;
+        }
+        let Some(theme) = self.play.theme.as_ref() else { return };
+        let Some(swarm) = theme.swarm.as_ref().filter(|s| !s.fresh) else { return };
+        let given: Vec<String> = theme.given.iter().cloned().collect();
+        let skip = given.len().saturating_sub(KEPT);
+        Saved {
+            words: None,
+            swarm: Some((swarm.seed, swarm.variation, swarm.recent.iter().cloned().collect())),
+            line: theme.line.clone(),
+            given: given.into_iter().skip(skip).collect(),
+        }
+        .write();
     }
 
     /// An endless play runs in this window.

@@ -69,6 +69,9 @@ pub(super) struct MixState {
     waiting: Vec<(u64, Route)>,
     /// The lists made, by seed, length and the number of the draw: a page that is opened again shows the same list.
     made: HashMap<(i64, usize, u64), chilpa_chiltuipa_mix::Mix>,
+    /// The `recent` snapshot used when each draw was first made, kept across library scans so redrawing an open page
+    /// does not count its own picks as recent. FIFO-bounded by `MADE`.
+    draw_recents: Vec<((i64, usize, u64), Vec<chilpa_chiltuipa_mix::Recent>)>,
     /// What the last swarms had (kept in a file for some days), for the draw to step back from.
     recents: Recents,
     /// Draws that came from "again": the page does not announce them again.
@@ -113,7 +116,7 @@ impl MixState {
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), draw_recents: Vec::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
     }
 }
 
@@ -709,7 +712,17 @@ impl App {
         }
         let Phase::Ready(library) = &self.mix.phase else { return None };
         let today = now();
-        let options = Options { len, draw: Some(variation), recent: self.mix.recents.recent(today, seed), widen: true, ..Options::default() };
+        let saved_recent = self.mix.draw_recents.iter().find(|(k, _)| *k == key).map(|(_, r)| r.clone());
+        let first_draw = saved_recent.is_none();
+        let recent = saved_recent.unwrap_or_else(|| {
+            let fresh = self.mix.recents.recent(today, seed);
+            if self.mix.draw_recents.len() >= MADE {
+                self.mix.draw_recents.remove(0);
+            }
+            self.mix.draw_recents.push((key, fresh.clone()));
+            fresh
+        });
+        let options = Options { len, draw: Some(variation), recent, widen: true, ..Options::default() };
         // A copy that Chilpa keeps behind the preferred one is not read into the library: the copy of the same
         // recording that is stands in for scoring, and the list starts with the copy the listener chose.
         let stand = if library.contains(seed) {
@@ -727,8 +740,10 @@ impl App {
             }
         };
         eprintln!("{}", mix_log_line(&found, len));
-        let ids: Vec<i64> = found.picks.iter().map(|p| p.id).collect();
-        self.mix.recents.add(today, seed, &ids);
+        if first_draw {
+            let ids: Vec<i64> = found.picks.iter().map(|p| p.id).collect();
+            self.mix.recents.add(today, seed, &ids);
+        }
         if self.mix.made.len() >= MADE {
             self.mix.made.clear();
         }
@@ -917,5 +932,17 @@ mod tests {
         // 4. After the settle window expires, a later sync progress step defers as stale.
         assert_eq!(mix.forget_step(true, "v2".into(), true, t0 + std::time::Duration::from_secs(10)), None);
         assert!(mix.stale);
+    }
+
+    #[test]
+    fn draw_recents_survives_forget_and_is_bounded() {
+        let mut mix = MixState::default();
+        let key = (1, 25, 42);
+        let snap = vec![chilpa_chiltuipa_mix::Recent { id: 9, days: 1, same_song: true }];
+        mix.draw_recents.push((key, snap.clone()));
+        mix.made.insert(key, Mix { picks: Vec::new(), considered: 0, widened: None, shortage: Shortage::default() });
+        assert_eq!(mix.forget_step(false, "v1".into(), false, std::time::Instant::now()), Some(true));
+        mix.made.clear();
+        assert_eq!(mix.draw_recents.iter().find(|(k, _)| *k == key).map(|(_, r)| r.clone()), Some(snap));
     }
 }

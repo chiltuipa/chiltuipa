@@ -893,6 +893,7 @@ impl App {
         } else {
             self.queue_paths(&new);
         }
+        self.save_swarm_state();
     }
 }
 
