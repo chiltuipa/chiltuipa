@@ -263,14 +263,21 @@ impl App {
             // A record of a source: its card's path is stale, the catalog has the cover when it arrives.
             Some(Item::Album(album) | Item::Found { album, .. }) if album.id < 0 => {
                 let art = self.api.source_album_artwork(album.id, true);
-                (if art.is_empty() { album.artwork_path } else { art }, album.title, album.artist)
+                let candidate = if art.is_empty() { album.artwork_path.as_str() } else { art.as_str() };
+                (self.album_covers.source_cover(album.id, candidate), album.title, album.artist)
             }
-            Some(Item::Album(album) | Item::Found { album, .. }) => (self.standin(album.id, album.artwork_path), album.title, album.artist),
+            Some(Item::Album(album) | Item::Found { album, .. }) => {
+                if !album.artwork_path.is_empty() {
+                    self.album_covers.forget(album.id);
+                }
+                (self.standin(album.id, album.artwork_path), album.title, album.artist)
+            }
             Some(Item::Artist(artist)) => (self.artist_picture(&artist.name, &artist.artwork_path), artist.name, String::new()),
             // A song of a source (in a search or a playlist): the record's cover as the catalog has it now.
             Some(Item::Track { row, .. } | Item::Pick { row, .. }) if row.album_id < 0 => {
                 let art = self.api.source_album_artwork(row.album_id, true);
-                (if art.is_empty() { row.artwork_path } else { art }, row.album, row.artist)
+                let candidate = if art.is_empty() { row.artwork_path.as_str() } else { art.as_str() };
+                (self.album_covers.source_cover(row.album_id, candidate), row.album, row.artist)
             }
             Some(Item::Track { row, .. } | Item::Pick { row, .. }) => (self.standin(row.album_id, row.artwork_path), row.album, row.artist),
             _ => Default::default(),

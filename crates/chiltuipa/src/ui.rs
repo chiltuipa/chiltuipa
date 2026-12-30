@@ -737,7 +737,7 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         frame.render_widget(Block::new().borders(Borders::TOP).border_style(look.dim), Rect { height: 1, ..area });
     }
     let mut text = Rect { y: area.y + rule, height: area.height - rule, ..area };
-    let path = app.now.artwork.clone();
+    let path = app.playing_artwork();
     if !app.reader.on && area.width >= 50 && !matches!(app.gallery.kind(), crate::art::Kind::Off) && !path.is_empty() {
         // A sixel picture that ends on the last line scrolls the screen.
         let height = THUMB.1 - u16::from(app.gallery.kind().lingers());

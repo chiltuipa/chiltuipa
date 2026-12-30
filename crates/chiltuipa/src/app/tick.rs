@@ -98,6 +98,13 @@ impl App {
         let raw_radio_error = shown.error.clone();
         self.radio_overlay(&mut shown);
         if !shown.live {
+            if !shown.artwork.is_empty() && album_playing > 0 {
+                if self.api.album(album_playing).is_some_and(|a| a.artwork_path.is_empty()) {
+                    self.album_covers.remember(album_playing, &shown.artwork);
+                } else {
+                    self.album_covers.forget(album_playing);
+                }
+            }
             shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
         }
         let moved = (shown.index, shown.count, shown.path != self.now.path) != (self.now.index, self.now.count, false);
@@ -171,6 +178,7 @@ impl App {
         if library_changed {
             self.marks = None;
             self.play_library_changed();
+            self.album_covers.library_changed();
             self.artist_pictures.library_changed();
             self.reload_as(true);
             changed = true;
@@ -186,6 +194,7 @@ impl App {
             self.art_revision = self.api.artwork_rev();
             self.artist_pictures.artwork_changed(self.art_revision);
             self.gallery.renew(self.terminal.art.clone());
+            changed = true;
         }
         if self.api.search_changed() {
             self.show_hits();
@@ -223,6 +232,7 @@ impl App {
         // The timer first: a station it stopped is not a broken one.
         changed |= self.timers_tick();
         changed |= self.radio_tick_error(last, &raw_radio_error);
+        changed |= self.album_covers_tick();
         changed |= self.artist_pictures_tick();
         changed |= self.play_tick();
         changed |= self.info_tick();
@@ -242,7 +252,7 @@ impl App {
 
     /// Whether something is on its way that should not wait for a slow tick.
     pub fn busy(&self) -> bool {
-        self.output_lookup.is_some() || (self.outputs.is_some() && self.cast_status().searching) || self.gallery.waiting() || self.radio_pictures.library_waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.remote_busy() || self.servers_page.as_ref().is_some_and(|p| p.step.busy) || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
+        self.output_lookup.is_some() || (self.outputs.is_some() && self.cast_status().searching) || self.gallery.waiting() || self.radio_pictures.library_waiting() || self.album_covers.waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.remote_busy() || self.servers_page.as_ref().is_some_and(|p| p.step.busy) || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
     }
 
     /// True while waiting for an artist portrait dwell timer to fire.

@@ -1,11 +1,12 @@
-//! A cover from another edition of the same record, for an edition that has none.
+//! A cover from another edition of the same record, or from our own subfolder cover cache,
+//! for an edition that has none in Chilpa's library (#300).
 //!
 //! The library may hold one record in several editions (Chilpa groups them by album artist and title); the one
 //! shown is often the best in quality, and that one may have no cover file while another edition has. Then the
 //! other edition's cover stands in: the one whose year is nearest, the best in quality first among equals.
-//! Only a stand-in for drawing: nothing is written to the library or to a folder, an edition's own cover (a cover
-//! chosen by hand is its own) always wins, no service is asked, and no folder is read for pictures: the paths are
-//! the ones Chilpa already keeps for the editions.
+//! If no edition has one, our off-thread subfolder cover cache (`album_covers`) is checked and queued without
+//! blocking the drawing thread. Nothing is written to Chilpa's library, and an edition's own library cover
+//! always wins and forgets any cached subfolder cover.
 
 use super::App;
 use std::time::{Duration, Instant};
@@ -16,7 +17,36 @@ pub(super) const KEPT: Duration = Duration::from_secs(20);
 impl App {
     /// The cover to draw for record `album`, whose own cover path is `own`.
     pub fn standin(&mut self, album: i64, own: String) -> String {
-        standin_in(&mut self.api, &mut self.standins, self.standin_kept, album, own)
+        if album < 0 {
+            let fresh = self.api.source_album_artwork(album, true);
+            let candidate = if fresh.is_empty() { own.as_str() } else { fresh.as_str() };
+            return self.album_covers.source_cover(album, candidate);
+        }
+        if !own.is_empty() {
+            return own;
+        }
+        let path = standin_in(&mut self.api, &mut self.standins, self.standin_kept, album, own);
+        if !path.is_empty() {
+            if album > 0
+                && self.album_covers.get(album).is_some()
+                && self.api.album(album).is_some_and(|a| !a.artwork_path.is_empty())
+            {
+                self.album_covers.forget(album);
+            }
+            return path;
+        }
+        if album > 0 {
+            // If the library now has a cover, forget ours and use the library's.
+            if let Some(lib_art) = self.api.album(album).map(|a| a.artwork_path).filter(|p| !p.is_empty()) {
+                self.album_covers.forget(album);
+                return lib_art;
+            }
+            if let Some(cached) = self.album_covers.get(album) {
+                return cached.to_string();
+            }
+            self.album_covers.request(album);
+        }
+        String::new()
     }
 }
 

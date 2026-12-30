@@ -16,18 +16,31 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Default)]
 pub struct Whole(Rc<RefCell<Vec<u8>>>);
 
+/// Terminal query written right behind a new kitty picture frame so the second frame is sent
+/// after the terminal has actually processed the first one, even over a slow link (#275).
+pub const QUERY: &[u8] = b"\x1b[c";
+
 impl Whole {
     /// Writes what was collected to `out` in one go.
-    /// Writes the frame; true if it carried a picture to the terminal (a kitty graphics command, with or
-    /// without tmux around it).
+    /// Returns true if the frame carried a kitty graphics command.
     pub fn send(&self, out: &mut impl Write) -> io::Result<bool> {
-        let frame = std::mem::take(&mut *self.0.borrow_mut());
+        self.send_with_query(out, false)
+    }
+
+    /// Writes what was collected to `out` in one go; when `query` is true and the frame carried
+    /// a kitty picture, appends `QUERY` in the same write so the terminal's reply marks completion.
+    pub fn send_with_query(&self, out: &mut impl Write, query: bool) -> io::Result<bool> {
+        let mut frame = std::mem::take(&mut *self.0.borrow_mut());
         if frame.is_empty() {
             return Ok(false);
         }
+        let carried = frame.windows(3).any(|at| at == b"\x1b_G");
+        if carried && query {
+            frame.extend_from_slice(QUERY);
+        }
         out.write_all(&frame)?;
         out.flush()?;
-        Ok(frame.windows(3).any(|at| at == b"\x1b_G"))
+        Ok(carried)
     }
 }
 
@@ -53,7 +66,10 @@ impl Write for Whole {
 /// arrived while nothing else moved (no key) stayed unseen until a key. The second frame costs one cell:
 /// the first cell of the picture held the picture's command and now holds only its placeholder.
 #[derive(Default)]
-pub struct Again(Option<Instant>);
+pub struct Again {
+    fallback: Option<Instant>,
+    query_sent: bool,
+}
 
 /// Long enough for any terminal to have drawn the first frame, short enough not to be seen.
 pub const AFTER: Duration = Duration::from_millis(300);
@@ -61,22 +77,44 @@ pub const AFTER: Duration = Duration::from_millis(300);
 impl Again {
     /// A frame went out; `carried` says that it brought a picture (the result of `Whole::send`).
     pub fn sent(&mut self, carried: bool, now: Instant) {
+        self.sent_with_query(carried, false, now);
+    }
+
+    /// A frame went out; `query_sent` says `QUERY` was appended behind the picture frame (#275).
+    pub fn sent_with_query(&mut self, carried: bool, query_sent: bool, now: Instant) {
         if carried {
-            self.0 = Some(now + AFTER);
+            self.fallback = Some(now + AFTER);
+            self.query_sent = query_sent;
         }
     }
 
-    /// True once, when the time is up: draw the frame again.
+    /// True while waiting for the terminal to answer the trailing `QUERY`.
+    pub fn awaiting_reply(&self) -> bool {
+        self.fallback.is_some() && self.query_sent
+    }
+
+    /// Marks the trailing query answered and triggers the second frame immediately.
+    pub fn answered(&mut self) -> bool {
+        if self.awaiting_reply() {
+            self.fallback = None;
+            self.query_sent = false;
+            return true;
+        }
+        false
+    }
+
+    /// True once, when the fallback time is up: draw the frame again.
     pub fn due(&mut self, now: Instant) -> bool {
-        if self.0.is_some_and(|at| now >= at) {
-            self.0 = None;
+        if self.fallback.is_some_and(|at| now >= at) {
+            self.fallback = None;
+            self.query_sent = false;
             return true;
         }
         false
     }
 
     pub fn waiting(&self) -> bool {
-        self.0.is_some()
+        self.fallback.is_some()
     }
 }
 
@@ -161,5 +199,32 @@ mod tests {
         assert_eq!(text.len(), 2, "the picture and one more frame: {text:?}");
         assert!(text[0].contains("\x1b_G") && text[0].contains('\u{10EEEE}'));
         assert!(text[1].contains('\u{10EEEE}') && !text[1].contains("_G"), "the second frame is the placeholder alone: {:?}", text[1]);
+    }
+
+    #[test]
+    fn query_answer_triggers_second_frame_early_and_silent_terminal_falls_back() {
+        let whole = Whole::default();
+        let mut out = Counted::default();
+        // Write a minimal frame carrying a kitty graphics introducer with query=true.
+        whole.clone().write_all(b"\x1b_Ga=T\x1b\\").unwrap();
+        let carried = whole.send_with_query(&mut out, true).unwrap();
+        assert!(carried);
+        assert!(out.0[0].ends_with(QUERY), "query written right behind first frame");
+
+        // Answered before AFTER triggers redraw immediately and clears the timer.
+        let mut again = Again::default();
+        let start = Instant::now();
+        again.sent_with_query(carried, true, start);
+        assert!(again.awaiting_reply());
+        assert!(again.answered());
+        assert!(!again.waiting());
+        assert!(!again.awaiting_reply());
+        assert!(!again.due(start + AFTER));
+
+        // Silent terminal that never answers falls back to AFTER.
+        again.sent_with_query(true, true, start);
+        assert!(!again.due(start + AFTER / 2));
+        assert!(again.due(start + AFTER));
+        assert!(!again.waiting());
     }
 }
