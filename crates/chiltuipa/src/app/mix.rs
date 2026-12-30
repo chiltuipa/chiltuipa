@@ -71,6 +71,8 @@ enum SeedKind {
     Song,
 }
 
+type MixSeed = (Option<(i64, SeedFrom)>, Option<String>);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct SeedFrom {
     kind: SeedKind,
@@ -299,7 +301,7 @@ impl App {
     /// The song a list starts from: the one under the cursor, the first of the record, artist or
     /// playlist under the cursor, or (when `allow_playing_fallback` is true) the one that plays.
     /// `Err` is a song the library does not have or an empty highlighted item when fallback is off.
-    fn mix_seed(&mut self, allow_playing_fallback: bool) -> Result<(Option<(i64, SeedFrom)>, Option<String>), String> {
+    fn mix_seed(&mut self, allow_playing_fallback: bool) -> Result<MixSeed, String> {
         // A song of a service has no id of the library: the same song there, or its artist, is the seed.
         if let Some((title, by)) = self.service_song_under_cursor() {
             let (id, note) = self.seed_for_service_song(&title, &by)?;
