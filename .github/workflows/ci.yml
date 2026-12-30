@@ -239,6 +239,8 @@ jobs:
       - run: packaging/proof/version-test.sh
       # The script that decides which crates a pull request can affect (CI speed).
       - run: .github/scripts/tests/affected-test.sh
+      # The script that gates the nightly beta pre-release (#359).
+      - run: .github/scripts/tests/beta-check-test.sh
 
   pin:
     name: pin agrees
