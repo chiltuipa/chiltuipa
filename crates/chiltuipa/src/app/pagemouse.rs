@@ -290,8 +290,8 @@ impl App {
                     return zip_hints(&self.api.t("y yes · n or Esc no"), &[]);
                 }
                 zip_hints(
-                    &self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"),
-                    &[MOVE_FULL, ENTER_RIGHT, LEFT_BS, K_A, K_R, K_D_DEL, ESC],
+                    &self.api.t("↑↓ move · Enter open or play · ← up · a add · r read folder · R read all · s schedule · d take out · Esc close"),
+                    &[MOVE_FULL, ENTER_RIGHT, LEFT_BS, K_A, K_R, K_CAP_R, K_S, K_D_DEL, ESC],
                 )
             }
             FullPage::Blacklist => {
