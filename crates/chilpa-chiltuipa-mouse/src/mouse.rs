@@ -46,6 +46,8 @@ pub enum Act {
     Select(usize),
     /// Open or play this row, as Enter does.
     Open(usize),
+    /// Choose this row and open its menu, as `o` does.
+    Menu(usize),
     /// A tab, by its place among the tabs.
     Tab(usize),
     /// A place in the progress line, 0 to 1000.
@@ -76,6 +78,7 @@ impl Mouse {
             Kind::Wheel(Direction::Up) if !pointer.modified => self.wheel.add(-1),
             Kind::Wheel(Direction::Down) if !pointer.modified => self.wheel.add(1),
             Kind::Down(Button::Left) if !pointer.modified => return self.press(map, pointer, now),
+            Kind::Down(Button::Right) if !pointer.modified => return self.right_press(map, pointer),
             _ => {}
         }
         None
@@ -84,6 +87,14 @@ impl Mouse {
     /// The rows the wheel moved since the last call, down positive, at most `limit`.
     pub fn scroll(&mut self, limit: usize) -> i32 {
         self.wheel.take(limit)
+    }
+
+    fn right_press(&mut self, map: &Map, pointer: Pointer) -> Option<Act> {
+        self.last = None;
+        match map.hit(pointer.x, pointer.y) {
+            Some(Target::Row(row)) => Some(Act::Menu(row)),
+            _ => None,
+        }
     }
 
     fn press(&mut self, map: &Map, pointer: Pointer, now: u64) -> Option<Act> {
@@ -154,12 +165,24 @@ mod tests {
     }
 
     #[test]
-    fn only_a_plain_left_press_answers() {
+    fn only_a_plain_left_or_right_press_answers() {
         let (map, mut mouse) = (map(), Mouse::default());
-        for kind in [Kind::Down(Button::Right), Kind::Down(Button::Middle), Kind::Up(Button::Left), Kind::Drag(Button::Left), Kind::Moved] {
+        for kind in [Kind::Down(Button::Middle), Kind::Up(Button::Left), Kind::Up(Button::Right), Kind::Drag(Button::Left), Kind::Drag(Button::Right), Kind::Moved] {
             assert_eq!(mouse.handle(&map, Pointer { kind, ..down(3, 4) }, 0), None, "{kind:?}");
         }
         assert_eq!(mouse.handle(&map, Pointer { modified: true, ..down(3, 4) }, 0), None, "shift selects text in the terminal");
+        assert_eq!(mouse.handle(&map, Pointer { kind: Kind::Down(Button::Right), modified: true, ..down(3, 4) }, 0), None, "shift+right goes to the terminal");
+    }
+
+    #[test]
+    fn a_right_click_on_a_row_opens_its_menu_and_breaks_a_double_click() {
+        let (map, mut mouse) = (map(), Mouse::default());
+        let right = |x, y| Pointer { x, y, kind: Kind::Down(Button::Right), modified: false };
+        assert_eq!(mouse.handle(&map, down(3, 4), 1000), Some(Act::Select(3)));
+        assert_eq!(mouse.handle(&map, right(3, 4), 1050), Some(Act::Menu(3)));
+        assert_eq!(mouse.handle(&map, down(3, 4), 1100), Some(Act::Select(3)), "right click broke the pair");
+        assert_eq!(mouse.handle(&map, right(12, 0), 1200), None, "tab has no row menu");
+        assert_eq!(mouse.handle(&map, right(79, 22), 1200), None, "empty area");
     }
 
     #[test]

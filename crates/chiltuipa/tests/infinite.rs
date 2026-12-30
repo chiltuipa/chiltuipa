@@ -46,7 +46,7 @@ fn the_command_says_the_same_as_the_key_and_is_truthful_while_repeat_is_on() {
     let mut app = app(false, false);
     own_start(&mut app);
     type_line(&mut app, ":infinite on\n");
-    assert_eq!(app.notice, "Infinite play is on: Chilpa adds songs like the last one when the queue runs out");
+    assert_eq!(app.notice, "Infinite play is on: chiltuipa adds songs like the last one when the queue runs out");
     app.api.set_repeat(chilpa_api::Repeat::All);
     type_line(&mut app, ":infinite off\n");
     assert_eq!(app.notice, "Infinite play is off");

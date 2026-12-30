@@ -1041,12 +1041,12 @@ impl Model {
         match &self.step {
             Step::Reviewing(_, _, since) if since.elapsed() > REVIEW_WAIT => {
                 self.step = Step::List;
-                self.notice = chilpa_i18n::t("Chilpa did not answer. The plugin stays off.");
+                self.notice = chilpa_i18n::t("No answer. The plugin stays off.");
                 true
             }
             Step::Installing(_, since) if since.elapsed() > Duration::from_secs(30) => {
                 self.step = Step::List;
-                self.notice = chilpa_i18n::t("Chilpa did not answer.");
+                self.notice = chilpa_i18n::t("No answer.");
                 true
             }
             _ => false,

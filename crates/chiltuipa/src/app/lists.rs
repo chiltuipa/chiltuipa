@@ -265,7 +265,7 @@ impl App {
         self.add_swarm_entries(&mut entries);
         if !entries.is_empty() {
             let keys = self.menu_keys(&entries);
-            self.menu = Some(Menu { entries, keys, cursor: 0, key, row: Some(row), item: None });
+            self.menu = Some(Menu { entries, keys, cursor: 0, key, row: Some(row), item: None, at: None });
         }
     }
 
