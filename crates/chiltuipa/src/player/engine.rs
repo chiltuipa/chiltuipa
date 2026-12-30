@@ -1154,8 +1154,6 @@ impl Engine for FacadeEngine {
             self.dirty = true;
             self.servers_dirty = true;
         }
-        // Check server sync completion even when no window is attached to call observe().
-        let _ = self.read_servers();
         self.look_for_the_station();
         let now = self.api.now_playing();
         let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
