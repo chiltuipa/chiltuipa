@@ -1,0 +1,16 @@
+{
+  "name": "Turbo",
+  "is_dark": true,
+  "surface_main": "#0000aa",
+  "surface_card": "#aaaaaa",
+  "surface_elevated": "#000000",
+  "text_primary": "#ffffff",
+  "text_secondary": "#55ffff",
+  "accent": "#00aa00",
+  "danger": "#ff5555",
+  "warning": "#ffff55",
+  "success": "#55ff55",
+  "border": "#ffffff",
+  "favorite": "#ffff55",
+  "frames": "double"
+}
