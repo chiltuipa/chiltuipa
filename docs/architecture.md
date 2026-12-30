@@ -1,6 +1,6 @@
 # Architecture
 
-Chiltuipa is a terminal frontend for [Chilpa](https://github.com/vicrodh/chilpa). Chilpa's
+Chiltuipa is a music player for your terminal, built on [Chilpa](https://github.com/vicrodh/chilpa). Chilpa's
 `chilpa-api` crate (the facade) decides what plays, what each key means and what the sound output
 does. This crate holds the state of the window, draws it in character cells and turns the
 terminal's keys into the ones the facade reads.
