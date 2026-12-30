@@ -82,12 +82,16 @@ impl App {
             return lines;
         }
         let Some((id, _, rows)) = shown.into_iter().next() else { return Vec::new() };
+        let album_artist = self.api.album(id).map(|a| a.artist).unwrap_or_default();
         let keep: std::collections::HashSet<i64> = rows.iter().map(|row| row.id).collect();
         let mut items = Vec::new();
         let mut header: Option<Item> = None;
         for entry in self.api.album_track_entries(id) {
             match item(entry, String::new()) {
-                Item::Track { row, key } if keep.contains(&row.id) => {
+                Item::Track { mut row, key } if keep.contains(&row.id) => {
+                    if let Some(artist) = crate::missing_artist::stand_in(&row.artist, &album_artist) {
+                        row.artist = artist.to_string();
+                    }
                     items.extend(header.take());
                     items.push(Item::Track { row, key });
                 }

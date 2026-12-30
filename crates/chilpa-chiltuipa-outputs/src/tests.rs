@@ -49,11 +49,11 @@ fn the_page_repeats_what_the_engine_said_and_marks_in_words() {
     assert_eq!(
         lines,
         vec![
-            Line::Heading("ALSA (Chilpa says: exact)".into()),
+            Line::Heading("ALSA (Reported: exact)".into()),
             row(false, "A · usb [exact]", ""),
             row(true, "B · usb [exact]", "in use"),
             Line::Heading("JACK (not here: jackd is not running)".into()),
-            Line::Heading("PipeWire (Chilpa says: depends)".into()),
+            Line::Heading("PipeWire (Reported: depends)".into()),
             Line::Note("shared with other programs".into()),
             row(false, "C · usb [depends]", ""),
         ]
