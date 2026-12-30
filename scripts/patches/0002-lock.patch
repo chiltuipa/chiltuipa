@@ -387,7 +387,7 @@ index afad745b0..7c91f6d6f 100644
  ]
  
  [[package]]
-@@ -1664,6 +1953,59 @@ dependencies = [
+@@ -1664,6 +1953,61 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  
@@ -423,12 +423,14 @@ index afad745b0..7c91f6d6f 100644
 + "chilpa-chiltuipa-tui-radio",
 + "chilpa-chiltuipa-tui-serverlist",
 + "chilpa-chiltuipa-tui-settings",
++ "chilpa-dirs",
 + "chilpa-i18n",
 + "chilpa-stream",
 + "crossterm",
 + "image",
 + "junction",
 + "libc",
++ "native-tls",
 + "ogg_pager",
 + "oxideav-opus",
 + "proptest",

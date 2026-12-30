@@ -97,6 +97,10 @@ const WHOLE_DISC: usize = 1000;
 type Loaded = (u64, Rows);
 
 pub struct App {
+    /// Active radio playback and background resolution/search channel.
+    /// Declared before `api` so `PlayRelay` and any speaker session shut down
+    /// before `Chilpa` drops and joins its player thread.
+    pub(super) radio: radio::RadioState,
     pub api: Chilpa,
     /// Who makes the sound.
     pub playback: Playback,
@@ -164,8 +168,6 @@ pub struct App {
     pub radio_page: Option<radio::RadioPage>,
     /// Saved radio stations loaded from `chiltuipa/stations.json`.
     pub stations: crate::radio::Stations,
-    /// Active radio playback and background resolution/search channel.
-    pub(super) radio: radio::RadioState,
     /// Cover, artist photo and station logo lookup for live radio (#375).
     pub radio_pictures: radio_cover::RadioPictures,
     /// Chosen picture, artist photo and credited album cover lookup for selected artists (#394).
@@ -228,6 +230,8 @@ pub struct App {
     /// `:detach`: the window goes and the music plays on, if it can.
     pub detach: bool,
     pub config: Config,
+    /// Loaded drop-in JSON theme when active (avoids reading disk on every draw frame).
+    pub(crate) theme_file: Option<crate::ui::theme_file::ThemeFile>,
     /// The sections of the home page and what arrived for them.
     home: screens::Home,
     /// The list of Discover on the home page.
@@ -458,6 +462,11 @@ impl App {
             window_only: false,
             keep_player: false,
             detach: false,
+            theme_file: if config.theme == crate::ui::theme::Theme::Chilpa && !config.chilpa_theme.is_empty() {
+                crate::ui::theme_file::load_for_slug(&config.chilpa_theme).ok().flatten()
+            } else {
+                None
+            },
             config,
             home: screens::Home::default(),
             discover: Default::default(),

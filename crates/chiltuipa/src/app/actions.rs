@@ -28,6 +28,8 @@ impl App {
             "playback.play" => {
                 if self.radio_active() && (!self.now.playing || self.now.paused) {
                     let _ = self.radio_toggle();
+                } else if self.remote_station_on() && (!self.now.playing || self.now.paused) {
+                    self.set_paused(false);
                 } else if self.now.paused {
                     self.hold_still(false);
                 } else if !self.now.playing {
@@ -74,7 +76,7 @@ impl App {
             "playback.loop" => self.loop_action(argument),
             "playback.next" => {
                 if !self.radio_step(1) {
-                    if self.queue_length() == 0 {
+                    if self.queue_length() == 0 && !self.remote_station_on() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_next();
@@ -83,7 +85,7 @@ impl App {
             }
             "playback.prev" => {
                 if !self.radio_step(-1) {
-                    if self.queue_length() == 0 {
+                    if self.queue_length() == 0 && !self.remote_station_on() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_back();

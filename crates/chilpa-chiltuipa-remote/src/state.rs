@@ -224,6 +224,8 @@ pub struct Sound {
     /// (Boxed text keeps this struct, and the changes that carry it, small.)
     pub station: Box<str>,
     pub station_name: Box<str>,
+    /// Announced song title on a live station when playing on a speaker.
+    pub station_title: Box<str>,
     /// The last line the station said.
     pub station_said: Box<str>,
     /// Network speakers and active cast session.
@@ -235,7 +237,7 @@ impl Sound {
     /// Every text within the limit.
     pub(crate) fn ok(&self) -> bool {
         [&self.locked, &self.source, &self.output, &self.route, &self.status, &self.summary, &self.processing, &self.trouble, &self.output_id].iter().all(|s| s.len() <= MAX_TEXT)
-            && [&self.station, &self.station_name, &self.station_said].iter().all(|s| s.len() <= MAX_TEXT)
+            && [&self.station, &self.station_name, &self.station_title, &self.station_said].iter().all(|s| s.len() <= MAX_TEXT)
             && self.cast.ok()
     }
 }
@@ -390,6 +392,7 @@ pub enum At {
 /// What the player's command loop applies. The commands of the protocol become these (a
 /// `Toggle` becomes `Play` or `Pause` with the player's own position); `Metadata`,
 /// `LibraryChanged` and `Notice` come from the player itself.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Op {
     Enqueue {
@@ -439,6 +442,7 @@ pub enum Op {
 }
 
 /// One change, as every watcher gets it.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     NowPlaying(Option<NowPlaying>),
