@@ -2,6 +2,14 @@
 
 # chiltuipa
 
+<p>
+  <a href="https://github.com/chiltuipa/chiltuipa/releases"><img src="https://img.shields.io/github/v/release/chiltuipa/chiltuipa?style=for-the-badge&color=0b0b0b&labelColor=333" alt="Release" /></a>
+  <a href="https://github.com/chiltuipa/chiltuipa/releases"><img src="https://img.shields.io/github/downloads/chiltuipa/chiltuipa/total?style=for-the-badge&color=0b0b0b&labelColor=333" alt="Total downloads" /></a>
+  <a href="https://github.com/chiltuipa/chiltuipa/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/chiltuipa/chiltuipa/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=333" alt="CI status" /></a>
+  <a href="https://github.com/chiltuipa/chiltuipa/releases"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-0b0b0b?style=for-the-badge&labelColor=333" alt="Platforms: Linux, macOS and Windows" /></a>
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-1.96-0b0b0b?style=for-the-badge&logo=rust&labelColor=333" alt="Rust 1.96" /></a>
+</p>
+
 *chil-TWEE-pah*: the name is Chilpa with a tui inside.
 
 **A music player for your terminal, and headless: your library, your music servers and your plugins, with vi keys and real album covers.**

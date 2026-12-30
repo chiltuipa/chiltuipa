@@ -7,8 +7,10 @@ use ratatui::{layout::Rect, Frame};
 
 /// Draws the `:radio` page into `area`; returns the list area for mouse hit testing.
 pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
+    let icons_on = app.icons_on();
     let Some(page) = app.radio_page.as_ref() else { return Rect::default() };
-    let title = page.title();
+    let raw_title = page.title();
+    let title = crate::page_icons::prefix_if_fits(crate::page_icons::PageIcon::Radio, icons_on, &raw_title, usize::from(area.width).saturating_sub(2));
     // The search form draws that sentence itself; the notice stays for the screen reader.
     let drawn = matches!(page.mode, RadioMode::SearchForm { .. }) && page.notice == crate::app::radio::search_form_notice();
     let notice = if drawn { String::new() } else { page.notice.clone() };
