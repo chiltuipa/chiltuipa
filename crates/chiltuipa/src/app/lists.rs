@@ -294,7 +294,7 @@ impl App {
                     "next" => { self.add_songs(song, Place::Next); }
                     "later" => { self.add_songs(song, Place::Later); }
                     "info" => self.open_info(Some(path.clone())),
-                    "swarm" => self.mix_key(),
+                    "swarm" => self.mix_highlighted_key(),
                     "keep" => self.mix_keep_key(),
                     "album" => self.go(route(Screen::Album, row.album_id, "")),
                     "artist" => self.go(route(Screen::Artist, 0, &row.artist)),

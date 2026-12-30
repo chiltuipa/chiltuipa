@@ -170,7 +170,7 @@ impl App {
     /// One report of the terminal. True when the window needs drawing again.
     pub fn mouse(&mut self, event: MouseEvent) -> bool {
         let _keep = crate::services::Keeping::new();
-        if !self.mouse_on() {
+        if self.boss.is_some() || !self.mouse_on() {
             return false;
         }
         self.last_input = Some(std::time::Instant::now());

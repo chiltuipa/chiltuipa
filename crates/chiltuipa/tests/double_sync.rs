@@ -20,9 +20,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-struct Home(PathBuf);
+struct Home(PathBuf, #[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
 
 static ENV_TURN: Mutex<()> = Mutex::new(());
+/// Serializes tests that mutate process-global `HOME` / `XDG_*` env vars via `Home::apply_env`.
+static HOME_TURN: Mutex<()> = Mutex::new(());
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -47,6 +49,7 @@ fn base_env() -> &'static (PathBuf, Option<std::ffi::OsString>, Option<std::ffi:
 impl Home {
     fn new() -> Home {
         static N: AtomicUsize = AtomicUsize::new(0);
+        let turn = HOME_TURN.lock().unwrap_or_else(|e| e.into_inner());
         let scanned = common::turn().join("scanned");
         let dir = base_env().0.join(format!("cds-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         let _ = std::fs::remove_dir_all(&dir);
@@ -57,7 +60,7 @@ impl Home {
             std::fs::create_dir_all(dir.join(folder)).unwrap();
         }
         std::fs::set_permissions(dir.join("runtime"), std::fs::Permissions::from_mode(0o700)).unwrap();
-        Home(dir)
+        Home(dir, turn)
     }
 
     fn paths(&self) -> SocketPaths {

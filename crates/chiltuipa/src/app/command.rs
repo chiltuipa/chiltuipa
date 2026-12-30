@@ -36,7 +36,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -247,6 +247,7 @@ impl App {
                 (":add folder".to_string(), "Add a folder of music to the library and read it".to_string()),
                 (":lyrics [follow|reject|source]".to_string(), "Show the words of the song; follow the sung line again, or ask for other lyrics".to_string()),
                 (":blacklist".to_string(), chilpa_i18n::t("Open the blacklist: what is never shown or played (B blocks an artist or a record, b the open one)")),
+                (":boss".to_string(), "Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)".to_string()),
                 (":block genre NAME".to_string(), chilpa_i18n::t("Block a genre, or :unblock genre NAME to show it again")),
                 (":plugins".to_string(), chilpa_i18n::t("Manage the plugins")),
                 (":radio [ADDRESS|search]".to_string(), chilpa_i18n::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),
@@ -358,6 +359,10 @@ impl App {
                 "source" => self.lyrics_other(false),
                 _ => Err(self.api.t("Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source")),
             }),
+            "boss" if rest.is_empty() => {
+                self.boss = if self.boss.is_some() { None } else { Some(crate::boss::Boss::new()) };
+                Some(Ok(()))
+            }
             "block" | "unblock" => Some(match rest.strip_prefix("genre ").map(str::trim).filter(|g| !g.is_empty()) {
                 Some(genre) => self.block_genre(genre, word == "block"),
                 None => Err(self.api.t("Use :block genre NAME or :unblock genre NAME; B blocks an artist or a record")),

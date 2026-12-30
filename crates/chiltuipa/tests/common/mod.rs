@@ -59,17 +59,22 @@ pub fn set_profile(dir: &Path) {
     }
 }
 
+/// Shared per-binary lock protecting process-global profile and temp-dir env vars.
+fn profile() -> &'static Mutex<PathBuf> {
+    static PROFILE: OnceLock<Mutex<PathBuf>> = OnceLock::new();
+    PROFILE.get_or_init(|| Mutex::new(PathBuf::new()))
+}
+
 /// An isolated profile and temporary folder held for the lifetime of a test.
 pub struct Room {
     pub dir: PathBuf,
-    _turn: MutexGuard<'static, ()>,
+    _turn: MutexGuard<'static, PathBuf>,
 }
 
 /// Locks a per-binary mutex, prepares `{prefix}-{pid}-{name}` under `base_temp()`,
 /// and sets the XDG profile and temp-directory variables to it.
 pub fn room(prefix: &str, name: &str) -> Room {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let turn = profile().lock().unwrap_or_else(|e| e.into_inner());
     let dir = base_temp().join(format!("{prefix}-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -111,16 +116,19 @@ pub fn turn() -> MutexGuard<'static, PathBuf> {
 /// call of a test program decides what the library holds. Config, data and
 /// cache are the scanned copy again for each call, so no test sees what another left.
 pub fn turn_with(more: fn(&Path)) -> MutexGuard<'static, PathBuf> {
-    static PROFILE: OnceLock<Mutex<PathBuf>> = OnceLock::new();
-    let turn = PROFILE.get_or_init(|| {
-        let root = std::env::temp_dir().join(format!("chiltuipa-test-{}-{}", std::process::id(), env!("CARGO_CRATE_NAME")));
+    let mut turn = profile().lock().unwrap_or_else(|e| e.into_inner());
+    // Restore temp-dir and profile env vars in case a prior `room()` test changed them.
+    let base = base_temp();
+    for var in ["TMPDIR", "TMP", "TEMP"] {
+        std::env::set_var(var, &base);
+    }
+    std::env::set_var("CHILPA_DEV", "1");
+    std::env::set_var("CHILPA_CAPTURE_REALTIME", "1");
+    std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
+    if turn.as_os_str().is_empty() {
+        let root = base.join(format!("chiltuipa-test-{}-{}", std::process::id(), env!("CARGO_CRATE_NAME")));
         let _ = std::fs::remove_dir_all(&root);
-        for (name, folder) in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")] {
-            std::env::set_var(name, root.join(folder));
-        }
-        std::env::set_var("CHILPA_DEV", "1");
-        std::env::set_var("CHILPA_CAPTURE_REALTIME", "1");
-        std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
+        set_profile(&root);
         library(&root.join("music"));
         more(&root.join("music"));
         let mut api = chiltuipa::services::new_facade();
@@ -138,8 +146,10 @@ pub fn turn_with(more: fn(&Path)) -> MutexGuard<'static, PathBuf> {
         for folder in FOLDERS {
             copy(&root.join(folder), &root.join("scanned").join(folder));
         }
-        Mutex::new(root)
-    }).lock().unwrap_or_else(|e| e.into_inner());
+        *turn = root;
+    } else {
+        set_profile(&turn);
+    }
     let root = turn.clone();
     // Chilpa 0.1.6 writes a kept setting from a thread of its own: what an earlier test left on its way
     // must be on the disk before the scanned copy goes back, or it lands in this test.

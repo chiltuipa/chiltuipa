@@ -7,6 +7,7 @@
 pub mod adding;
 pub mod app;
 pub mod art;
+pub mod boss;
 pub mod calm;
 pub mod cells;
 pub mod cli;
@@ -14,6 +15,7 @@ pub mod config;
 pub mod copies;
 pub mod editions;
 pub mod intro;
+pub mod intro_matrix;
 pub mod keys;
 pub mod log;
 pub mod media;

@@ -59,8 +59,25 @@ impl App {
         }
         self.pointer.still = false;
         let chord = std::mem::take(&mut self.chord);
+        if crate::boss::is_toggle(&event) {
+            self.boss = if self.boss.is_some() {
+                None
+            } else {
+                self.command = None;
+                Some(crate::boss::Boss::new())
+            };
+            return;
+        }
         if self.command.is_some() {
             return self.type_command(event);
+        }
+        if let Some(boss) = &mut self.boss {
+            match boss.handle_key(event) {
+                crate::boss::Action::Exit => self.boss = None,
+                crate::boss::Action::OpenCommand => self.open_command(""),
+                crate::boss::Action::Stay => {}
+            }
+            return;
         }
         if self.play.asking_words() {
             return self.play_answer(event);

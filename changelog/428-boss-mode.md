@@ -1,0 +1,2 @@
+type: Added
+`:boss` (or `Alt+B`) switches the whole terminal to an interactive classic 1980s FY87 operating budget spreadsheet while music keeps playing in the background. Move with the arrow keys or `h`/`j`/`k`/`l`, type a number and press `Enter` on a budget or plan-target cell to recalculate `@SUM` totals live (`Esc` cancels an edit), and press `Alt+B`, `Esc`, `q`, or `:boss` again to return to the exact previous view.
