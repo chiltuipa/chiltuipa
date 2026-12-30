@@ -105,6 +105,20 @@ pub fn is_nobody(name: &str) -> bool {
             | "artistivari"
             | "artistadesconhecido"
             | "váriosartistas"
+            | "varios"
+            | "vários"
+            | "variosintérpretes"
+            | "variosinterpretes"
+            | "artistasvarios"
+            | "variousinterprets"
+            | "variousinterpreters"
+            | "variousperformers"
+            | "diversartistes"
+            | "verschiedenekünstler"
+            | "blandadeartister"
+            | "ヴァリアスアーティスト"
+            | "オムニバス"
+            | "群星"
     )
 }
 
@@ -120,9 +134,18 @@ pub fn credits(s: &str) -> Vec<String> {
     names
 }
 
-/// The first artist of a credit, empty when it names nobody.
+/// The first artist of a credit, empty when it names nobody. A stray comma at its ends is not part of the name.
 pub fn main_artist(credit: &str) -> String {
-    credits(credit).into_iter().find(|a| !is_nobody(a)).unwrap_or_default()
+    let first = credits(credit).into_iter().find(|a| !is_nobody(a)).unwrap_or_default();
+    first.trim_matches(|c: char| c == ',' || c.is_whitespace()).to_string()
+}
+
+/// The artist an album is credited to, `None` when that is nobody or many (a sampler, a soundtrack).
+pub fn album_artist(credit: &str) -> Option<String> {
+    let many = |name: &str| {
+        matches!(norm(name).as_str(), "soundtrack" | "soundtracks" | "originalsoundtrack" | "ost" | "compilation" | "compilations")
+    };
+    credits(credit).into_iter().next().filter(|a| !is_nobody(a) && !many(a))
 }
 
 /// The name before "& The Band", "and Friends", ", Somebody" or "Quintet", the
