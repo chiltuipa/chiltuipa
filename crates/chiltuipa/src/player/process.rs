@@ -159,7 +159,7 @@ pub fn main() -> ! {
         fail(1, &chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]))
     };
     let log_file = crate::log::open(&log, own_folder).unwrap_or_else(|why| refused(why));
-    let lock = overlay::enter().unwrap_or_else(|why| fail(if why == overlay::already_running() { EXIT_HELD } else { 1 }, &why));
+    let lock = overlay::enter().unwrap_or_else(|why| fail(if overlay::is_already_running(&why) { EXIT_HELD } else { 1 }, &why));
     // After the lock: it starts a thread, and overlay::enter has finished changing XDG_CONFIG_HOME.
     if let Err(why) = crate::log::redirect_without_addresses(log_file) {
         refused(why);
