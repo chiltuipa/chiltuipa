@@ -748,7 +748,11 @@ impl App {
         let Phase::Ready(library) = std::mem::replace(&mut self.mix.phase, Phase::Idle) else { return None };
         let alike = self.mix_alike(&artist, &|name| library.has_artist(name));
         self.mix.phase = Phase::Ready(library);
-        Some(Context { alike: alike?, playlists: self.mix.playlists.clone(), ..Context::default() })
+        let alike = alike?;
+        let nearness = sound_db_path()
+            .map(|p| chilpa_chiltuipa_sound::store::nearness_from_db(&p, seed))
+            .unwrap_or_default();
+        Some(Context { alike, playlists: self.mix.playlists.clone(), nearness, ..Context::default() })
     }
 
     fn mix_list_rows(&mut self, seed: i64, len: usize, variation: u64, context: &Context) -> Rows {
@@ -928,6 +932,20 @@ impl App {
     pub fn mix_busy(&self) -> bool {
         matches!(self.mix.phase, Phase::Reading(_) | Phase::Rows { .. } | Phase::Building(_))
     }
+}
+
+/// LUFS leveling gain helper for live DJ sessions (on by default; returns `0.0` dB when disabled).
+#[allow(dead_code)]
+pub(super) fn dj_gain_db(session: &chilpa_chiltuipa_sound::DjSession, lufs: Option<f32>) -> f32 {
+    session.gain_db_for(lufs)
+}
+
+fn sound_db_path() -> Option<std::path::PathBuf> {
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))
+        .map(|b| b.join("chiltuipa").join(chilpa_chiltuipa_sound::DB_FILE))
 }
 
 /// The ids of every song, with the genres of each, read on the query thread: one query for each genre

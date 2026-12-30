@@ -2,7 +2,7 @@ diff --git a/Cargo.toml b/Cargo.toml
 index cae5d4e03..e3ec9b6f4 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,33 @@ members = [
+@@ -57,6 +57,34 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -17,6 +17,7 @@ index cae5d4e03..e3ec9b6f4 100644
 +    "crates/chilpa-chiltuipa-serverlist",
 +    "crates/chilpa-chiltuipa-open",
 +    "crates/chilpa-chiltuipa-mix",
++    "crates/chilpa-chiltuipa-sound",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
 +    "crates/chilpa-chiltuipa-ratings",
@@ -53128,7 +53129,7 @@ diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
 --- a/tools/lint/arquitectura
 +++ b/tools/lint/arquitectura
-@@ -51,6 +51,19 @@ ALLOWED = {
+@@ -51,6 +51,20 @@ ALLOWED = {
      "chilpa-output-routing": set(),
      "chilpa-audio": {"chilpa-models"},
      "chilpa-tags": {"chilpa-models"},
@@ -53144,11 +53145,12 @@ index 3fbbfac03..266582d0a 100755
 +    "chilpa-chiltuipa-serverlist": {"chilpa-api", "chilpa-i18n"},
 +    "chilpa-chiltuipa-open": set(),
 +    "chilpa-chiltuipa-mix": set(),
++    "chilpa-chiltuipa-sound": set(),
 +    "chilpa-chiltuipa-info": {"chilpa-i18n"},
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),
      # Lo que se puede saber de una pista escuchándola. No toca la salida;
-@@ -84,6 +97,20 @@ ALLOWED = {
+@@ -84,6 +98,20 @@ ALLOWED = {
      # It has no network of its own. Whoever calls it hands in the request,
      # so every test runs without one.
      "chilpa-meta": set(),
@@ -53169,12 +53171,12 @@ index 3fbbfac03..266582d0a 100755
      # The library by period and by instrument: what a title or a credit says
      # a work is for. It reads the library it is handed and nothing else.
      "chilpa-repertoire": {"chilpa-library"},
-@@ -133,6 +160,19 @@ ALLOWED = {
+@@ -133,6 +161,19 @@ ALLOWED = {
      "chilpa-alsa": {"chilpa-audio"},
      # PipeWire se alcanza por el PCM que él mismo instala, así que escribe
      # por donde chilpa-alsa ya sabe escribir. No hay una segunda
 +    # The terminal frontend: on the facade and the media crate (ADR-001).
-+    "chiltuipa": {"chilpa-api", "chilpa-artist-notes", "chilpa-dirs", "chilpa-stream", "chilpa-chiltuipa-media", "chilpa-chiltuipa-playlists", "chilpa-chiltuipa-mouse", "chilpa-chiltuipa-ratings", "chilpa-chiltuipa-mix", "chilpa-chiltuipa-silent", "chilpa-chiltuipa-timers", "chilpa-chiltuipa-rank", "chilpa-chiltuipa-copies", "chilpa-chiltuipa-ban", "chilpa-chiltuipa-outputs", "chilpa-chiltuipa-tui-outputs", "chilpa-chiltuipa-settings", "chilpa-chiltuipa-tui-settings", "chilpa-chiltuipa-lyricview", "chilpa-chiltuipa-plugins", "chilpa-chiltuipa-tui-plugins", "chilpa-chiltuipa-home", "chilpa-chiltuipa-open", "chilpa-chiltuipa-info", "chilpa-chiltuipa-serverlist", "chilpa-chiltuipa-tui-serverlist", "chilpa-chiltuipa-radio", "chilpa-chiltuipa-tui-radio", "chilpa-chiltuipa-tui-player", "chilpa-chiltuipa-remote"},
++    "chiltuipa": {"chilpa-api", "chilpa-artist-notes", "chilpa-dirs", "chilpa-stream", "chilpa-chiltuipa-media", "chilpa-chiltuipa-playlists", "chilpa-chiltuipa-mouse", "chilpa-chiltuipa-ratings", "chilpa-chiltuipa-mix", "chilpa-chiltuipa-sound", "chilpa-chiltuipa-silent", "chilpa-chiltuipa-timers", "chilpa-chiltuipa-rank", "chilpa-chiltuipa-copies", "chilpa-chiltuipa-ban", "chilpa-chiltuipa-outputs", "chilpa-chiltuipa-tui-outputs", "chilpa-chiltuipa-settings", "chilpa-chiltuipa-tui-settings", "chilpa-chiltuipa-lyricview", "chilpa-chiltuipa-plugins", "chilpa-chiltuipa-tui-plugins", "chilpa-chiltuipa-home", "chilpa-chiltuipa-open", "chilpa-chiltuipa-info", "chilpa-chiltuipa-serverlist", "chilpa-chiltuipa-tui-serverlist", "chilpa-chiltuipa-radio", "chilpa-chiltuipa-tui-radio", "chilpa-chiltuipa-tui-player", "chilpa-chiltuipa-remote"},
 +    # The outputs page: its data on the facade and the catalogs, its drawing on the data.
 +    "chilpa-chiltuipa-outputs": {"chilpa-api", "chilpa-i18n"},
 +    # The player process: owns sound and queue, windows are clients on a socket; no drawing.
