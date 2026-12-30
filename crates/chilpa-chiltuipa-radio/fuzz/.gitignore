@@ -1,4 +1,10 @@
 target
 artifacts
 coverage
-corpus
+# What a run finds stays out; the start files are kept, by name.
+corpus/*
+!corpus/radio_flv/
+corpus/radio_flv/*
+!corpus/radio_flv/aac-lc
+!corpus/radio_flv/he-aac
+!corpus/radio_flv/mp3-with-video-and-script

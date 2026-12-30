@@ -41,7 +41,7 @@ fuzz_target!(|data: &[u8]| {
         let pointer = Pointer { x: word(&mut bytes), y: word(&mut bytes), kind, modified: word(&mut bytes) % 7 == 0 };
         now = now.saturating_add(u64::from(word(&mut bytes)));
         match mouse.handle(&map, pointer, now) {
-            Some(Act::Select(row) | Act::Open(row)) => assert!(map.list.is_some_and(|list| row < list.count)),
+            Some(Act::Select(row) | Act::Open(row) | Act::Menu(row)) => assert!(map.list.is_some_and(|list| row < list.count)),
             Some(Act::Seek(at)) => assert!(at <= 1000),
             Some(Act::Tab(_)) | None => {}
         }
