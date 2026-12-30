@@ -55,7 +55,7 @@ impl Line {
         match self {
             // The name comes first and the path last: a narrow window cuts off the end, and folders often begin alike.
             Line::Root { path, shown, tracks, reachable, scanned, policy } => {
-                let name = path.trim_end_matches('/').rsplit('/').next().filter(|name| !name.is_empty()).unwrap_or(path);
+                let name = path.trim_end_matches(std::path::is_separator).rsplit(std::path::is_separator).next().filter(|name| !name.is_empty()).unwrap_or(path);
                 let state = match (reachable, scanned) {
                     (false, _) => chilpa_i18n::t("Not found on disk"),
                     (_, false) => chilpa_i18n::t("Not checked yet"),
@@ -65,7 +65,7 @@ impl Line {
             }
             Line::Dir { name, tracks, .. } => format!("{name}/ · {}", count(tracks)),
             Line::Song(row) => {
-                let title = if row.title.is_empty() { row.path.rsplit('/').next().unwrap_or_default().to_string() } else { row.title.clone() };
+                let title = if row.title.is_empty() { row.path.rsplit(std::path::is_separator).next().unwrap_or_default().to_string() } else { row.title.clone() };
                 if row.available { title } else { format!("{title} · {}", chilpa_i18n::t("File not found. r reads this folder again")) }
             }
         }

@@ -255,6 +255,12 @@ fn write_holder_pid(file: &mut std::fs::File, pid: u32) -> io::Result<()> {
     file.flush()
 }
 
+/// Where the holder of the lock in `root` writes its process id. Windows lets no other process read a locked file, so
+/// there it is a file beside the lock.
+fn holder_file(root: &Path) -> PathBuf {
+    root.join(if cfg!(windows) { "running.pid" } else { "running" })
+}
+
 fn read_holder_pid(path: &Path) -> Option<u32> {
     let text = std::fs::read_to_string(path).ok()?;
     let pid: u32 = text.trim().parse().ok()?;
@@ -280,13 +286,17 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
 /// goes with the process, however it ends.
 pub fn lock_at(root: &Path) -> Result<ProfileLock, String> {
     private_dirs(root).map_err(|why| chilpa_i18n::t_args("chiltuipa: {} cannot be made: {}", &[&root.display().to_string(), &why.to_string()]))?;
-    let lock_path = root.join("running");
-    let mut file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)
+    let mut file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("running"))
         .map_err(|why| chilpa_i18n::t_args("chiltuipa: its lock cannot be opened: {}", &[&why.to_string()]))?;
     if file.try_lock().is_err() {
-        return Err(already_running_for(read_holder_pid(&lock_path)));
+        return Err(already_running_for(read_holder_pid(&holder_file(root))));
     }
-    let _ = write_holder_pid(&mut file, std::process::id());
+    let pid = std::process::id();
+    let _ = if cfg!(windows) {
+        std::fs::File::create(holder_file(root)).and_then(|mut beside| write_holder_pid(&mut beside, pid))
+    } else {
+        write_holder_pid(&mut file, pid)
+    };
     Ok(ProfileLock(std::sync::Arc::new(file)))
 }
 
@@ -881,7 +891,7 @@ mod lock_tests {
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(lock_at(&root).is_ok(), "a killed holder kept the lock");
-        assert_eq!(read_holder_pid(&root.join("running")), Some(std::process::id()));
+        assert_eq!(read_holder_pid(&holder_file(&root)), Some(std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
     }
 
