@@ -1,0 +1,14 @@
+# The analyser of the terminal check (tests/terminals). Its own workspace and lock file: nothing here is shipped
+# and nothing here changes what the program's own build, lock or licence check sees.
+[package]
+name = "termcheck"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+unicode-width = "0.2"

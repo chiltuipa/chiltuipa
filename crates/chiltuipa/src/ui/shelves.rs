@@ -231,6 +231,8 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
         }
     }
     let intro_running = app.intro.is_some();
+    let icons_on = app.icons_on();
+    let discover_word = app.api.t("Discover");
     for p in &placed {
         let Some(item) = items.get(p.row) else { continue };
         let (x, y) = (body.x + p.x, body.y + p.y);
@@ -239,8 +241,13 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
                 let place = shelves.iter().position(|s| s.heading == p.row).map(|n| where_in(&shelves[n], app.shelf.scroll.offsets.get(n).copied().unwrap_or(0), across)).unwrap_or_default();
                 let area = Rect::new(body.x + tile.left, y, body.width.saturating_sub(2 * tile.left), 1);
                 let room = usize::from(area.width).saturating_sub(Span::raw(place.as_str()).width() + usize::from(!place.is_empty()));
+                let heading = if *name == discover_word {
+                    crate::page_icons::prefix_if_fits(crate::page_icons::PageIcon::Discover, icons_on, name, room)
+                } else {
+                    name.clone()
+                };
                 let line = Line::from(vec![
-                    Span::styled(fit(name, room), look.accent.add_modifier(Modifier::BOLD)),
+                    Span::styled(fit(&heading, room), look.accent.add_modifier(Modifier::BOLD)),
                     Span::styled(if place.is_empty() { String::new() } else { format!(" {place}") }, look.dim),
                 ]);
                 frame.render_widget(line, area);
