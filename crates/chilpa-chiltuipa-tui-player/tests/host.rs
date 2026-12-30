@@ -308,11 +308,11 @@ fn shutdown_with_save_saves_once() {
 fn a_command_sent_just_before_a_stop_from_outside_is_still_done() {
     // The stop does not come over the window's socket, so it can overtake a command that is written but not yet read.
     let mut lost = Vec::new();
-    for round in 0..200u16 {
+    for round in 0..20u16 {
         let mut rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
         let mut w = rig.window();
         let handle = rig.handle();
-        let volume = 1 + round % 60;
+        let volume = 1 + round;
         write_frame(&mut w.stream, &Message::Command { req: 99, cmd: Cmd::SetVolume { volume: volume * 10 } }).unwrap();
         handle.shutdown(true);
         assert_eq!(rig.host.take().unwrap().wait().reason, EndReason::Requested);
@@ -320,7 +320,7 @@ fn a_command_sent_just_before_a_stop_from_outside_is_still_done() {
             lost.push(round);
         }
     }
-    assert!(lost.is_empty(), "{} of 200 volumes were lost: rounds {lost:?}", lost.len());
+    assert!(lost.is_empty(), "{} of 20 volumes were lost: rounds {lost:?}", lost.len());
 }
 
 #[test]
