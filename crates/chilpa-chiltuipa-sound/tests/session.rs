@@ -50,12 +50,16 @@ fn write_sine_wav(path: &std::path::Path, sample_rate: u32, secs: f32, freq_hz: 
 }
 
 #[test]
-fn leveling_defaults_off_for_bit_perfect_playback() {
+fn leveling_defaults_on_for_song_swarm_and_can_be_disabled() {
     let session = DjSession::new(Recipe::new("Default", Arc::Cruise));
-    assert!(!session.leveling());
+    assert!(session.leveling());
     assert_eq!(session.gain_db_for(None), 0.0);
-    assert_eq!(session.gain_db_for(Some(-8.0)), 0.0);
-    assert_eq!(session.gain_db_for(Some(-24.0)), 0.0);
+    assert_eq!(session.gain_db_for(Some(-14.0)), 0.0);
+    assert_eq!(session.gain_db_for(Some(-18.0)), 4.0);
+    let bit_perfect = session.with_leveling(false, -14.0);
+    assert!(!bit_perfect.leveling());
+    assert_eq!(bit_perfect.gain_db_for(Some(-8.0)), 0.0);
+    assert_eq!(bit_perfect.gain_db_for(Some(-24.0)), 0.0);
 }
 
 #[test]

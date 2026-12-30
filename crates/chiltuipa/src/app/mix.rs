@@ -805,7 +805,7 @@ impl App {
     }
 }
 
-/// Opt-in LUFS leveling gain helper for live DJ sessions (returns `0.0` dB while leveling is off).
+/// LUFS leveling gain helper for live DJ sessions (on by default; returns `0.0` dB when disabled).
 #[allow(dead_code)]
 pub(super) fn dj_gain_db(session: &chilpa_chiltuipa_sound::DjSession, lufs: Option<f32>) -> f32 {
     session.gain_db_for(lufs)

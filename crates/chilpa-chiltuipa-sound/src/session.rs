@@ -1,7 +1,8 @@
-//! Live DJ session state: recent history, skip steering, and opt-in LUFS leveling.
+//! Live DJ session state: recent history, skip steering, and LUFS leveling.
 //!
-//! Bit-perfect playback is preserved by default: `leveling` starts as `false`,
-//! so [`DjSession::gain_db_for`] returns `0.0` until explicitly opted in.
+//! Song Swarm leveling defaults on (`leveling: true`), targeting
+//! [`DEFAULT_TARGET_LUFS`] via [`DjSession::gain_db_for`]. Callers that want
+//! bit-perfect output can disable it with `.with_leveling(false, ...)`.
 
 use crate::dj::{pick_next, Candidate, DjMeta, DjScore, Recipe};
 use crate::SoundVec;
@@ -11,7 +12,7 @@ use std::collections::VecDeque;
 pub const DEFAULT_MAX_RECENT: usize = 32;
 /// Maximum number of skipped track vectors kept for skip steering.
 pub const MAX_AVOID: usize = 8;
-/// Default loudness target in LUFS when opt-in leveling is enabled.
+/// Default loudness target in LUFS when leveling is enabled.
 pub const DEFAULT_TARGET_LUFS: f32 = -14.0;
 /// Minimum leveling adjustment in dB.
 pub const MIN_GAIN_DB: f32 = -12.0;
@@ -30,19 +31,19 @@ pub struct DjSession {
 }
 
 impl DjSession {
-    /// Creates a new session with leveling disabled (`0.0` dB, bit-perfect default).
+    /// Creates a new session with Song Swarm LUFS leveling enabled by default.
     pub fn new(recipe: Recipe) -> Self {
         Self {
             recipe,
             recent: VecDeque::new(),
             max_recent: DEFAULT_MAX_RECENT,
             avoid: Vec::new(),
-            leveling: false,
+            leveling: true,
             target_lufs: DEFAULT_TARGET_LUFS,
         }
     }
 
-    /// Configures opt-in LUFS leveling and target loudness.
+    /// Configures LUFS leveling and target loudness.
     pub fn with_leveling(mut self, leveling: bool, target_lufs: f32) -> Self {
         self.leveling = leveling;
         self.target_lufs = if target_lufs.is_finite() {
@@ -62,7 +63,7 @@ impl DjSession {
         self
     }
 
-    /// Whether opt-in LUFS leveling is enabled.
+    /// Whether LUFS leveling is enabled.
     pub fn leveling(&self) -> bool {
         self.leveling
     }
