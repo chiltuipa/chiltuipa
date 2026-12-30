@@ -415,14 +415,18 @@ fn picture_top(frame: &mut Frame, app: &mut App, path: &str, area: Rect, lines: 
 fn cover(frame: &mut Frame, app: &mut App, look: &Look, area: Rect, rows: u16) {
     let (path, title, under) = app.beside();
     let room = Rect { height: rows, ..area };
+    // What stands here belongs to a live station, not to a record.
+    let station = app.now.live && (app.queue.is_some() || app.lyrics);
     let bottom = match picture(frame, app, &path, room) {
         Some(at) => at.bottom(),
-        None if path.is_empty() && app.now.live && (app.queue.is_some() || app.lyrics) => {
+        None if path.is_empty() && station => {
             big_radio::draw(frame, app, look, room);
             room.bottom()
         }
         None => {
-            let word = if path.is_empty() && !title.is_empty() { "no cover" } else { "" };
+            // A file that turned out to be no picture says so too: the place is not kept for something on its way.
+            let none = path.is_empty() || !station && app.gallery.missing(&path, room.width, room.height);
+            let word = if none && !title.is_empty() { "no cover" } else { "" };
             frame.render_widget(Line::styled(word, look.dim).centered(), Rect { y: room.y + room.height / 2, height: 1, ..room });
             room.bottom()
         }
@@ -558,7 +562,8 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             Item::Found { album, why } => {
                 // Told as one sentence in the screen reader mode: "Discover. Title, Artist. Why."
                 if reads {
-                    left = format!("{}. {}, {}. {}.", discover_word, album.title, album.artist, why);
+                    let artist = if album.artist.trim().is_empty() { app.api.t("Unknown artist") } else { album.artist };
+                    left = format!("{}. {}, {artist}. {}.", discover_word, album.title, why);
                 } else {
                     (left, under) = (album.title, if album.artist.is_empty() { why } else { format!("{} · {why}", album.artist) });
                     explained = true;

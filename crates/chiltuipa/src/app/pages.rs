@@ -184,10 +184,14 @@ impl App {
         self.read_page_as(active, self.tabs.current(), keep);
     }
 
-    /// The row at `at`, read from the library when it is not at hand.
+    /// The row at `at`, read from the library when it is not at hand. A song whose title tag is blank has the name of its file.
+    pub fn item(&mut self, at: usize) -> Option<Item> {
+        self.item_as_read(at).map(crate::untitled::named)
+    }
+
     // A page of rows is only put in once it was read, which an entry cannot say.
     #[allow(clippy::map_entry)]
-    pub fn item(&mut self, at: usize) -> Option<Item> {
+    fn item_as_read(&mut self, at: usize) -> Option<Item> {
         let App { api, queue, pages, tabs, .. } = self;
         let page = match queue {
             Some(queue) => queue,

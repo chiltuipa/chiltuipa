@@ -117,7 +117,9 @@ fn split_title(title: &str, width: usize) -> (String, String) {
 fn words(item: &Item) -> (String, String, String) {
     match item {
         Item::Album(album) | Item::Found { album, .. } => (album.artwork_path.clone(), album.title.clone(), album.artist.clone()),
-        Item::Track { row, .. } | Item::Pick { row, .. } => (row.artwork_path.clone(), row.title.clone(), row.artist.clone()),
+        Item::Track { row, .. } | Item::Pick { row, .. } => {
+            (row.artwork_path.clone(), crate::untitled::instead(&row.title, &row.path).unwrap_or_else(|| row.title.clone()), row.artist.clone())
+        }
         Item::Artist(artist) => (artist.artwork_path.clone(), artist.name.clone(), String::new()),
         Item::Playlist { name, detail, .. } | Item::Smart { name, detail, .. } => (String::new(), name.clone(), detail.clone()),
         Item::Weekly { name, detail, cover, .. } => (cover.clone(), name.clone(), detail.clone()),

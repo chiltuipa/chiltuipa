@@ -109,6 +109,12 @@ impl App {
         if !shown.live {
             shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
         }
+        // A title comes with the length, a moment after the start. One that is blank then has nothing to say: the file's name does.
+        if !shown.live && shown.total > 0.0 {
+            if let Some(name) = crate::untitled::instead(&shown.title, &shown.path) {
+                shown.title = name;
+            }
+        }
         let moved = (shown.index, shown.count, shown.path != self.now.path) != (self.now.index, self.now.count, false);
         self.now = shown;
         self.lyric_at = if own { now.lyrics_line } else { -1 };
