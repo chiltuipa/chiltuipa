@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 mod torn_files;
 #[allow(unused_imports)]
 pub use torn_files::{torn, torn_compilation, torn_discs};
+mod untidy_files;
+#[allow(unused_imports)]
+pub use untidy_files::{long_names, untidy, untidy_names};
 
 /// A temporary directory that is removed when dropped, even if a test panics.
 pub struct TempDir(pub PathBuf);
@@ -245,19 +248,38 @@ pub fn level(path: &Path, tenths: u32, value: i16, tags: &[(&str, &str)]) {
 }
 
 fn wav_of(path: &Path, rate: u32, bits: u16, sound: &[u8], tags: &[(&str, &str)]) {
-    let mut frames = Vec::new();
-    for (id, text) in tags {
+    wav_framed(path, rate, bits, sound, &text_frames(tags));
+}
+
+/// One frame of an ID3v2.3 tag, whatever is in it.
+fn id3_frame(id: &str, body: &[u8]) -> Vec<u8> {
+    let mut frame = id.as_bytes().to_vec();
+    frame.extend((body.len() as u32).to_be_bytes());
+    frame.extend([0, 0]);
+    frame.extend(body);
+    frame
+}
+
+/// Text frames in UTF-16.
+fn text_frames(tags: &[(&str, &str)]) -> Vec<u8> {
+    tags.iter().flat_map(|(id, text)| {
         let mut body = vec![1u8, 0xff, 0xfe];
         body.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
-        frames.extend(id.as_bytes());
-        frames.extend((body.len() as u32).to_be_bytes());
-        frames.extend([0, 0]);
-        frames.extend(body);
-    }
+        id3_frame(id, &body)
+    }).collect()
+}
+
+/// A whole ID3v2.3 tag around its frames.
+fn id3_tag(frames: &[u8]) -> Vec<u8> {
     let size = frames.len() as u32;
     let mut id3 = b"ID3\x03\x00\x00".to_vec();
     id3.extend([21, 14, 7, 0].map(|by| (size >> by & 0x7f) as u8));
     id3.extend(frames);
+    id3
+}
+
+fn wav_framed(path: &Path, rate: u32, bits: u16, sound: &[u8], frames: &[u8]) {
+    let mut id3 = id3_tag(frames);
     if id3.len() % 2 == 1 { id3.push(0); }
     let mut file = Vec::new();
     let mut chunk = |name: &[u8], body: &[u8]| {

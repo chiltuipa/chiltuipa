@@ -41,4 +41,5 @@ pub mod typed;
 pub mod views;
 pub mod player;
 pub mod ui;
+pub mod untitled;
 pub mod whole;

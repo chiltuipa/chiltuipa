@@ -1,0 +1,2 @@
+type: Fixed
+A song whose title tag is empty or blank now has the name of its file in lists, tiles and the player, and a screen reader says it when the song starts. A record whose cover file is broken or cannot be read now says "no cover" beside the list instead of leaving the place empty, and the screen reader line of a Discover record without an artist says "Unknown artist" ([#286](https://github.com/chiltuipa/chiltuipa/issues/286)).
