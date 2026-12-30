@@ -779,7 +779,7 @@ impl App {
     }
 
     /// Whether a tab shows a Song Swarm.
-    pub(super) fn is_mix_route(&self, at: &Route) -> bool {
+    pub(crate) fn is_mix_route(&self, at: &Route) -> bool {
         at.screen == Screen::Source && parse_key(&at.key).is_some()
     }
 
