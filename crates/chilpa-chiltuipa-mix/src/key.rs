@@ -135,6 +135,16 @@ pub fn credits(s: &str) -> Vec<String> {
     names
 }
 
+/// The credit that says who made a song: its own, and the album's artist only where the song names nobody.
+pub(crate) fn credit<'a>(artist: &'a str, album_artist: &'a str) -> &'a str {
+    if is_nobody(clip(artist)) { clip(album_artist) } else { clip(artist) }
+}
+
+/// Everybody a song is credited to, guests too: the names a list asks [`crate::Allow`] for.
+pub fn credited(artist: &str, album_artist: &str) -> Vec<String> {
+    credits(credit(artist, album_artist)).into_iter().filter(|a| !is_nobody(a)).collect()
+}
+
 /// The first artist of a credit, empty when it names nobody. A stray comma at its ends is not part of the name.
 pub fn main_artist(credit: &str) -> String {
     let first = credits(credit).into_iter().find(|a| !is_nobody(a)).unwrap_or_default();
