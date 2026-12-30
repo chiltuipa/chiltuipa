@@ -49,7 +49,7 @@ fn enter_uses_the_output_under_the_cursor_and_the_page_follows() {
     press(&mut app, KeyCode::Enter);
     let screen = settle(&mut app, 100, 30);
     assert_eq!(app.api.chosen_output().0, want);
-    assert!(screen.contains("Asked Chilpa to use") || screen.contains("Now using"), "{screen}");
+    assert!(screen.contains("Switching output to") || screen.contains("Now using"), "{screen}");
     assert!(screen.contains("in use"), "{screen}");
     press(&mut app, KeyCode::Esc);
     assert!(app.outputs.is_none());
@@ -90,7 +90,7 @@ fn an_error_from_the_engine_after_a_choice_replaces_the_asked_notice_and_a_stale
     app.now.error = "old trouble".into();
     press(&mut app, KeyCode::Enter);
     let asked = app.outputs.as_ref().unwrap().notice.clone();
-    assert!(asked.starts_with("Asked Chilpa to use \""), "{asked}");
+    assert!(asked.starts_with("Switching output to \""), "{asked}");
     app.outputs_refresh();
     let after = app.outputs.as_ref().unwrap().notice.clone();
     assert_ne!(after, "old trouble", "a stale error overwrote the notice");
