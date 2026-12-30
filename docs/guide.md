@@ -163,7 +163,7 @@ The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the 
 
 **Where a search result comes from** (#244): `:source icon` (the default, `source = icon` in the file) puts a sign of two cells before every title. In kitty it is the service's own icon; one that has a single colour is drawn in the service's colour (Spotify green, Qobuz blue, Tidal white on dark and black on light). In any other terminal, and for a service without an icon, it is an emoji (a house for the library, a radio, headphones for podcasts) or a letter on the service's colour, two letters where a letter is taken; a source keeps its sign on every page. The same sign stands before the artist on a record's page and in the line of what plays; `:source word` shows the word in a column at the right, and under 100 columns leaves the cover out of the search page to make room for it; `:source off` shows neither. The row under the cursor names its source in its detail, `?` explains the sign, and screen reader mode always gets the word and never a sign. If you use a screen reader and hear signs or spelled characters (over ssh it cannot be recognised), start with `chiltuipa --screen-reader on`; see [With a screen reader](#with-a-screen-reader).
 
-`:enter play` (`enter = play` in the file; the default is `open`, as in Chilpa) makes Enter play a playlist or a record from its first song, in the order shown; Right and `l` open it. A service's playlist says that it is loading, then starts. Artists always open, and so does everything on the shelves of the home page, where Right moves along the shelf. `:enter` says which is on.
+`:enter play` (`enter = play` in the file; the default is `open`, as in Chilpa) makes Enter play a playlist or a record from its first song, in the order shown; Right and `l` open it. A service's playlist says that it is loading, then starts. Artists always open, and so does everything on the shelves of the home page, where Right moves along the shelf. `:enter` says which is on. Regardless of `:enter`, `y` plays the playlist, album or artist under the cursor from its first song in every list, the search and the home page.
 
 `:skipsilent on` (`skip_silent = on` in the file, off by default) leaves runs of silent filler tracks out of playback. It applies only when a track is started on a record's page; playing a whole record (the record's row in a list, or the play and queue actions of the whole record) does not honour it.
 
@@ -360,6 +360,7 @@ These actions work on every page (and in the immersive view over a page), using 
 | `gg` / `G` | to the top / to the bottom |
 | `Ctrl+D` / `Ctrl+U` | half a page down / up |
 | `Enter`, `Right`, `l` | open the album or artist, play the track |
+| `y` | play the playlist, album or artist under the cursor from its first song |
 | `h`, `Esc`, `Backspace`, `Left` | back |
 | `Alt+Right`, `Ctrl+I` | forward in the history (Ctrl+I is Tab in a terminal without a keyboard protocol) |
 | `Tab` / `Shift+Tab` | in a search, to the next / previous group |

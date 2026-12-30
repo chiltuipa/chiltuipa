@@ -261,6 +261,7 @@ pub struct App {
     searched: std::collections::HashMap<u64, found::View>,
     /// The words that narrow the list of playlists, whether they are being typed, and how many of how many show.
     playlist_find: String,
+    playlists_checked: Option<std::time::Instant>,
     finding: bool,
     playlist_counts: (usize, usize),
     /// The search page that asked the sources last: they answer that one.
@@ -474,6 +475,7 @@ impl App {
             hunt: None,
             searched: Default::default(),
             playlist_find: String::new(),
+            playlists_checked: None,
             finding: false,
             playlist_counts: (0, 0),
             asked_last: 0,

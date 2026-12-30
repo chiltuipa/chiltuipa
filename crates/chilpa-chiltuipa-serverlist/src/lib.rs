@@ -109,6 +109,9 @@ pub fn redact_text(text: &str) -> String {
     text.split(' ').map(|w| if w.contains("://") { redact(w) } else { w.to_string() }).collect::<Vec<_>>().join(" ")
 }
 
+/// How many rows Page Up and Page Down step in the server and setup lists.
+pub const PAGE_STEP: usize = 10;
+
 /// A key of the page, independent of the terminal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
@@ -116,6 +119,10 @@ pub enum Input {
     Backspace,
     Up,
     Down,
+    PageUp,
+    PageDown,
+    Home,
+    End,
     Tab,
     Enter,
     Esc,
@@ -434,6 +441,10 @@ impl Model {
         match input {
             Input::Up | Input::Char('k') => self.at = self.at.saturating_sub(1),
             Input::Down | Input::Char('j') => self.at = (self.at + 1).min(last),
+            Input::PageUp => self.at = self.at.saturating_sub(PAGE_STEP),
+            Input::PageDown => self.at = (self.at + PAGE_STEP).min(last),
+            Input::Home => self.at = 0,
+            Input::End => self.at = last,
             Input::Char('a') => self.mode = Some(Mode::Kind),
             Input::Char('s') => match id {
                 Some((_, false)) => {
@@ -505,12 +516,20 @@ impl Model {
             "servers" => match input {
                 Input::Up => self.choice = self.choice.saturating_sub(1),
                 Input::Down => self.choice = (self.choice + 1).min(last),
+                Input::PageUp => self.choice = self.choice.saturating_sub(PAGE_STEP),
+                Input::PageDown => self.choice = (self.choice + PAGE_STEP).min(last),
+                Input::Home => self.choice = 0,
+                Input::End => self.choice = last,
                 Input::Enter => return self.step.choices.get(self.choice).map_or(Request::Nothing, |c| Request::Pick(c.0.clone())),
                 _ => {}
             },
             "libraries" => match input {
                 Input::Up => self.choice = self.choice.saturating_sub(1),
                 Input::Down => self.choice = (self.choice + 1).min(last),
+                Input::PageUp => self.choice = self.choice.saturating_sub(PAGE_STEP),
+                Input::PageDown => self.choice = (self.choice + PAGE_STEP).min(last),
+                Input::Home => self.choice = 0,
+                Input::End => self.choice = last,
                 Input::Char(' ') => {
                     if let Some(p) = self.picked.get_mut(self.choice) {
                         *p = !*p;

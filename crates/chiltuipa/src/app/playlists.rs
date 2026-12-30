@@ -74,7 +74,18 @@ impl App {
         self.play_row_now(item)
     }
 
-    /// Plays the playlist, record or result of a service the cursor is on, from its first song (Enter, and the row's menu).
+    /// The key `y`: plays the playlist, album or artist under the cursor from its beginning,
+    /// regardless of `:enter` or whether the home page is shown as shelves.
+    pub(super) fn play_key(&mut self) {
+        let cursor = self.page().cursor;
+        let Some(item) = self.item(cursor) else { return };
+        if self.hold_row(&item) {
+            return;
+        }
+        self.play_row_now(&item);
+    }
+
+    /// Plays the playlist, record, artist or result of a service the cursor is on, from its first song (`y`, Enter with `:enter play`, and the row's menu).
     pub(super) fn play_row_now(&mut self, item: &Item) -> bool {
         let said = match item {
             Item::Playlist { .. } => self.play_playlist(),
@@ -97,6 +108,16 @@ impl App {
                     self.notice = went.and(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&album.title]));
                 } else {
                     self.notice = went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&album.title]));
+                }
+                return true;
+            }
+            Item::Artist(artist) => {
+                let rows = self.chosen_rows();
+                let went = self.start_all(&rows);
+                if went.songs == 0 {
+                    self.notice = went.and(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&artist.name]));
+                } else {
+                    self.notice = went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&artist.name]));
                 }
                 return true;
             }
@@ -329,7 +350,35 @@ impl App {
         self.picker = Some((Picker::new(targets, name), ids));
     }
 
+    /// Keeps an open list of playlists following changes made by another program (#147).
+    /// Checked at most once a second so idle ticks stay quiet.
+    pub(super) fn playlists_tick(&mut self) -> bool {
+        if self.queue.is_some() || self.tabs.current().screen != Screen::PlaylistManager {
+            return false;
+        }
+        const REFRESH: std::time::Duration = std::time::Duration::from_secs(1);
+        if self.playlists_checked.is_some_and(|at| at.elapsed() < REFRESH) {
+            return false;
+        }
+        self.playlists_checked = Some(std::time::Instant::now());
+        let visit = self.tabs.visit();
+        if !self.pages.contains_key(&visit) {
+            return false;
+        }
+        let items = self.playlist_list_items();
+        let unchanged = matches!(self.pages.get(&visit).map(|p| &p.rows), Some(Rows::Mixed(current)) if playlist_items_equal(current, &items));
+        if unchanged {
+            return false;
+        }
+        if let Some(page) = self.pages.get_mut(&visit) {
+            page.keep_row = page.keep_row.saturating_add(1);
+        }
+        self.fill(visit, Rows::Mixed(items));
+        true
+    }
+
     pub(super) fn picker_key(&mut self, event: KeyEvent) {
+        let step = self.room.saturating_sub(1).max(1);
         let Some((picker, _)) = &mut self.picker else { return };
         match event.code {
             // A held Enter, which may be the one that opened the choice, chooses nothing.
@@ -337,6 +386,10 @@ impl App {
             KeyCode::Esc => self.picker = None,
             KeyCode::Up => picker.up(),
             KeyCode::Down => picker.down(),
+            KeyCode::PageUp => picker.page_up(step),
+            KeyCode::PageDown => picker.page_down(step),
+            KeyCode::Home => picker.first(),
+            KeyCode::End => picker.last(),
             KeyCode::Backspace => picker.pop(),
             KeyCode::Enter => self.pick_chosen(),
             KeyCode::Char(c) if !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => picker.push(c),
@@ -492,4 +545,24 @@ pub fn create_smart_playlist(api: &mut chilpa_api::Chilpa, name: &str, rules: &s
     }
     let id = saved["id"].as_i64().filter(|id| *id > 0).ok_or_else(|| api.t("The playlist was not made"))?;
     Ok((id, count))
+}
+
+fn playlist_items_equal(a: &[Item], b: &[Item]) -> bool {
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(x, y)| match (x, y) {
+            (Item::Heading(x), Item::Heading(y)) => x == y,
+            (
+                Item::Playlist { id: xi, name: xn, detail: xd, from: xf },
+                Item::Playlist { id: yi, name: yn, detail: yd, from: yf },
+            ) => xi == yi && xn == yn && xd == yd && xf == yf,
+            (
+                Item::Smart { id: xi, name: xn, detail: xd },
+                Item::Smart { id: yi, name: yn, detail: yd },
+            ) => xi == yi && xn == yn && xd == yd,
+            (
+                Item::Weekly { id: xi, name: xn, detail: xd, cover: xc },
+                Item::Weekly { id: yi, name: yn, detail: yd, cover: yc },
+            ) => xi == yi && xn == yn && xd == yd && xc == yc,
+            _ => false,
+        })
 }
