@@ -4,10 +4,12 @@
 mod common;
 
 use chiltuipa::app::{App, FolderLine};
+use chiltuipa::platform::{link_folder, real_path};
 use common::{app, settle, turn, wait};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 fn press(app: &mut App, keys: &str) {
     for c in keys.chars() {
@@ -201,7 +203,7 @@ fn taking_out_a_folder_keeps_the_music_of_one_inside_it_that_is_in_the_library_t
     wait(&mut app, "the inner folder is read again", |a| a.notice.starts_with("The library was read again"));
     settle(&mut app, 100, 30);
     let left: Vec<String> = names(&app).into_iter().filter(|line| line.starts_with("outer") || line.starts_with("Record")).collect();
-    assert_eq!(left, [format!("Record 02 · 1 track · {}", outer.join("Zed").join("Record 02").display())]);
+    assert_eq!(left, [format!("Record 02 · 1 track · By hand · {}", outer.join("Zed").join("Record 02").display())]);
 }
 
 /// What a listener has put into the library about a song and its record, and cannot get back from the files.
@@ -246,6 +248,16 @@ fn add(app: &mut App, folder: &Path) {
     app.notice.clear();
     press(app, &format!(":add {}\n", folder.display()));
     wait(app, "the folder is read", |app| app.notice.starts_with("Finished reading"));
+}
+
+/// Waits for the end of a reading that was not started from the page or the command line, which say nothing of it.
+fn scanned(app: &mut App) {
+    let until = Instant::now() + Duration::from_secs(60);
+    while app.api.scan_status().running {
+        assert!(Instant::now() < until, "the reading never ended");
+        app.tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 fn read_again(app: &mut App) {
@@ -354,4 +366,117 @@ fn reading_again_while_a_folder_cannot_be_reached_drops_nothing() {
     assert_eq!(kept(&mut app, marked), before, "the folder is back");
     assert_eq!(playable(&mut app, marked), [true, true]);
     assert!(names(&app).iter().any(|line| line.starts_with("marked · 2 tracks")), "{:?}", names(&app));
+}
+
+#[test]
+fn schedule_cycles_and_saves_and_r_reads_one_folder_while_capital_r_reads_all() {
+    let turn = turn();
+    let other = turn.join("other-music");
+    common::many(&other, 1);
+    let mut app = app(false, false);
+    settle(&mut app, 100, 30);
+    add(&mut app, &other);
+
+    press(&mut app, "T");
+    let at = names(&app).iter().position(|line| line.starts_with("other-music ")).expect("the other folder");
+    app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
+    press(&mut app, &"j".repeat(at));
+    assert!(cursor(&app).contains("· By hand ·"), "default schedule: {}", cursor(&app));
+
+    for expected in ["At start", "Every 12 hours", "Every 24 hours", "Weekly", "By hand"] {
+        press(&mut app, "s");
+        assert!(cursor(&app).contains(&format!("· {expected} ·")), "expected {expected}: {}", cursor(&app));
+        assert!(app.folders.as_ref().unwrap().notice.contains(expected));
+    }
+
+    // `r` on one folder scans only that folder.
+    app.notice.clear();
+    press(&mut app, "r");
+    assert!(app.folders.as_ref().unwrap().notice.contains("Reading this folder again"), "{:?}", app.folders.as_ref().unwrap().notice);
+    // A folder is added under its real path; the temporary folder of a test may be a link or a short name of Windows.
+    assert_eq!(Path::new(&app.api.scan_status().root), real_path(&other).unwrap());
+    wait(&mut app, "one folder is read again", |a| a.notice.starts_with("The library was read again"));
+
+    // `R` reads all folders of the library.
+    app.notice.clear();
+    press(&mut app, "R");
+    assert!(app.folders.as_ref().unwrap().notice.contains("Reading the folders of the library again"), "{:?}", app.folders.as_ref().unwrap().notice);
+    assert!(app.api.scan_status().root.is_empty(), "all-folder rescan has no single root");
+    wait(&mut app, "all folders are read again", |a| a.notice.starts_with("The library was read again"));
+
+    // Inside a folder, `s` explains that only a whole library folder has a schedule.
+    press(&mut app, "\n");
+    press(&mut app, "s");
+    assert!(app.folders.as_ref().unwrap().notice.contains("Only a whole folder"), "{:?}", app.folders.as_ref().unwrap().notice);
+}
+
+/// Chilpa keeps a folder as it was given, here by a link. The same folder added by its real path, by the link or with
+/// `--add` is that folder, not a second one with every song twice.
+#[test]
+fn a_folder_the_library_has_under_another_name_is_not_added_a_second_time() {
+    let turn = turn();
+    let (folder, link) = (turn.join("behind-the-link"), turn.join("linked-music"));
+    common::many(&folder, 1);
+    link_folder(&folder, &link).unwrap();
+    let mut app = app(false, false);
+    settle(&mut app, 100, 30);
+    assert!(app.api.start_scan(&link), "{}", app.api.now_playing().error);
+    scanned(&mut app);
+    let roots = |app: &mut App| app.api.library_folders().into_iter().map(|f| f.path).collect::<Vec<_>>();
+    let before = roots(&mut app);
+    assert!(before.iter().any(|path| Path::new(path) == link), "{before:?}");
+
+    for name in [&folder, &link] {
+        add(&mut app, name);
+        assert_eq!(roots(&mut app), before, "added as {}", name.display());
+    }
+    let mut waiting = std::collections::VecDeque::from([folder.clone()]);
+    assert!(chiltuipa::adding::next(&mut app.api, &mut waiting));
+    assert_eq!(Path::new(&app.api.scan_status().root), link);
+    scanned(&mut app);
+    assert_eq!(roots(&mut app), before, "added with --add");
+    assert_eq!(songs_in(&mut app, &link.join("Zed").join("Record 01")).len(), 1);
+}
+
+#[test]
+fn missing_song_line_and_enter_say_to_press_r() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    settle(&mut app, 100, 30);
+    press(&mut app, "T\n\n\n");
+    let page = app.folders.as_mut().expect("folders open");
+    let at = page.lines.iter().position(|line| matches!(line, FolderLine::Song(_))).expect("a song line");
+    page.cursor = at;
+    if let FolderLine::Song(row) = &mut page.lines[at] {
+        row.available = false;
+    }
+    let text = cursor(&app);
+    assert!(text.contains("File not found. r reads this folder again"), "{text}");
+    press(&mut app, "\n");
+    assert_eq!(app.folders.as_ref().unwrap().notice, "File not found. r reads this folder again");
+}
+
+/// Replacing a song file with a copy under a different extension keeps marks
+/// and playlist membership on the original row.
+#[test]
+#[cfg_attr(windows, ignore = "needs a sound output the runner has not")]
+fn replacing_a_file_under_another_extension_reports_what_is_kept() {
+    let turn = turn();
+    let folder = turn.join("replace");
+    let mut app = app(false, false);
+    settle(&mut app, 100, 30);
+    let (marked, before) = marked_folder(&mut app, &folder);
+    let dir = folder.join("Zed").join("Record 01");
+    let old_row = songs_in(&mut app, &dir).remove(0);
+    let old_path = std::path::PathBuf::from(&old_row.path);
+    let new_ext = if old_path.extension().and_then(|e| e.to_str()) == Some("flac") { "wav" } else { "flac" };
+    let new_path = old_path.with_extension(new_ext);
+    std::fs::rename(&old_path, &new_path).unwrap();
+    read_again(&mut app);
+    let after_kept = kept(&mut app, marked);
+    assert_eq!(after_kept.song.0, before.song.0, "track stars stay on the original row");
+    assert_eq!(after_kept.song.1, before.song.1, "track heart stays on the original row");
+    assert_eq!(after_kept.song.2, before.song.2, "track plays stay on the original row");
+    assert_eq!(after_kept.record, before.record, "album stars and heart stay");
+    assert_eq!(after_kept.playlist, before.playlist, "playlist entries stay");
 }

@@ -11,7 +11,7 @@ use chilpa_chiltuipa_remote::convert::update_from_wire;
 use chilpa_chiltuipa_remote::mirror::Mirror;
 use chilpa_chiltuipa_remote::unix::{connect_retry, Listener, Policy, SocketPaths};
 use chilpa_chiltuipa_remote::*;
-use chiltuipa::overlay::{already_running, lock_at};
+use chiltuipa::overlay::{already_running_for, lock_at};
 use chiltuipa::player::process::{wait_then_release, EXIT_HELD, PROFILE};
 use sha2::{Digest, Sha256};
 use std::os::unix::net::UnixStream;
@@ -356,7 +356,7 @@ impl chilpa_chiltuipa_tui_player::Engine for Slow {
     fn observe(&mut self) -> chilpa_chiltuipa_remote::observe::Observed {
         chilpa_chiltuipa_remote::observe::Observed {
             queue: Vec::new(), current: None, mode: chilpa_chiltuipa_remote::state::Mode::Stopped, position_ms: 0, rate_milli: 1000, volume: 50,
-            shuffle: false, repeat: chilpa_chiltuipa_remote::state::Repeat::Off, now_playing: None, texts: Default::default(), sound: Default::default(), server_setup: Default::default(), servers: Default::default(),
+            shuffle: false, stop_after: false, repeat: chilpa_chiltuipa_remote::state::Repeat::Off, now_playing: None, texts: Default::default(), sound: Default::default(), server_setup: Default::default(), servers: Default::default(),
         }
     }
     fn player(&mut self, _: chilpa_chiltuipa_tui_player::PlayerCmd) -> std::result::Result<(), chilpa_chiltuipa_tui_player::EngineError> { Ok(()) }
@@ -399,7 +399,8 @@ fn the_profile_lock_is_held_after_the_socket_is_gone_and_freed_after_the_facade_
     }
     // The listener is gone; the facade (here a slow engine) is not yet.
     assert!(!dropped.load(Ordering::SeqCst), "the engine is still being dropped");
-    assert_eq!(lock_at(&profile).unwrap_err(), already_running(), "the lock is held");
+    // This process holds it, and the message names it.
+    assert_eq!(lock_at(&profile).unwrap_err(), already_running_for(Some(std::process::id())), "the lock is held");
     ending.join().unwrap();
     assert!(dropped.load(Ordering::SeqCst));
     lock_at(&profile).expect("free after the engine is gone");

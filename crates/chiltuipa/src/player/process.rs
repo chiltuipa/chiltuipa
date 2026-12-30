@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chilpa_api::Chilpa;
 use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
-use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+use chilpa_chiltuipa_remote::local::{Listener, Policy, SocketPaths};
 use chilpa_chiltuipa_tui_player::{Config, EndReason, Engine, EngineError, Host, HostError, PlayerCmd, QueueCmd};
 use serde_json::Value;
 
@@ -46,6 +46,11 @@ const MEDIA_EVERY: Duration = Duration::from_millis(250);
 const SAVE_AFTER: Duration = Duration::from_secs(2);
 
 static STOP: AtomicBool = AtomicBool::new(false);
+
+/// A stop from the session or the tray: the same flag SIGTERM sets.
+pub fn request_stop() {
+    STOP.store(true, Ordering::Relaxed);
+}
 
 /// The help, in the words of the catalogue (Chilpa's own rule: no English text in a program that is translated).
 fn help() -> String {
@@ -154,7 +159,7 @@ pub fn main() -> ! {
         fail(1, &chilpa_i18n::t_args("chiltuipa player: {} cannot be written: {}", &[&log.to_string_lossy().escape_debug().to_string(), &why.to_string()]))
     };
     let log_file = crate::log::open(&log, own_folder).unwrap_or_else(|why| refused(why));
-    let lock = overlay::enter().unwrap_or_else(|why| fail(if why == overlay::already_running() { EXIT_HELD } else { 1 }, &why));
+    let lock = overlay::enter().unwrap_or_else(|why| fail(if overlay::is_already_running(&why) { EXIT_HELD } else { 1 }, &why));
     // After the lock: it starts a thread, and overlay::enter has finished changing XDG_CONFIG_HOME.
     if let Err(why) = crate::log::redirect_without_addresses(log_file) {
         refused(why);
@@ -219,6 +224,10 @@ pub fn main() -> ! {
         chilpa_api::startup_chain::mark_healthy();
         // The start has succeeded: from here nothing reads the caller's terminal or writes to it.
         quiet_stdio();
+        #[cfg(target_os = "macos")]
+        super::macos::show_sign();
+        #[cfg(windows)]
+        super::windows::show_tray();
     }
     to_the_end(host, lock)
 }
@@ -276,6 +285,10 @@ fn to_the_end(host: Host, lock: overlay::ProfileLock) -> ! {
     if STOP.load(Ordering::Relaxed) {
         handle.shutdown(true);
     }
+    #[cfg(target_os = "macos")]
+    super::macos::hide_sign();
+    #[cfg(windows)]
+    super::windows::hide_tray();
     // The facade is gone (its Drop wrote the queue) and so is the listener: only now the lock is freed.
     let end = wait_then_release(host, lock);
     if end.reason == EndReason::LoginEnded {
@@ -360,6 +373,7 @@ fn release_when_started<H>(started: Result<H, HostError>, release: impl FnOnce()
 
 /// Its own session (not a fault when we lead a group), a closed terminal does not matter,
 /// and a stop from outside is a flag.
+#[cfg(unix)]
 fn detach_and_listen() {
     extern "C" fn leave(_: libc::c_int) {
         STOP.store(true, Ordering::Relaxed);
@@ -374,11 +388,41 @@ fn detach_and_listen() {
     }
 }
 
+/// No console: a close of the session is a flag, as SIGTERM is on Unix.
+#[cfg(windows)]
+fn detach_and_listen() {
+    crate::player::windows::watch_session(|| STOP.store(true, Ordering::Relaxed));
+}
+
+#[cfg(unix)]
 fn redirect_stderr(path: &std::path::Path, own_folder: bool) -> std::io::Result<()> {
     crate::log::stderr_without_addresses(path, own_folder)
 }
 
+#[cfg(windows)]
+fn redirect_stderr(path: &std::path::Path, _own_folder: bool) -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    let handle = file.as_raw_handle();
+    // The handle must stay open for the life of the process.
+    STDERR_LOG.set(file).map_err(|_| std::io::Error::other("stderr already redirected"))?;
+    let ok = unsafe {
+        windows_sys::Win32::System::Console::SetStdHandle(
+            windows_sys::Win32::System::Console::STD_ERROR_HANDLE,
+            handle as _,
+        )
+    };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+static STDERR_LOG: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
+
 /// stdin and stdout go to /dev/null.
+#[cfg(unix)]
 fn quiet_stdio() {
     use std::os::fd::AsRawFd;
     if let Ok(null) = std::fs::OpenOptions::new().read(true).write(true).open("/dev/null") {
@@ -389,6 +433,21 @@ fn quiet_stdio() {
         }
     }
 }
+
+#[cfg(windows)]
+fn quiet_stdio() {
+    use std::os::windows::io::AsRawHandle;
+    let Ok(null) = std::fs::OpenOptions::new().read(true).write(true).open("NUL") else { return };
+    let handle = null.as_raw_handle();
+    let _ = STDIO_NULL.set(null);
+    unsafe {
+        windows_sys::Win32::System::Console::SetStdHandle(windows_sys::Win32::System::Console::STD_INPUT_HANDLE, handle as _);
+        windows_sys::Win32::System::Console::SetStdHandle(windows_sys::Win32::System::Console::STD_OUTPUT_HANDLE, handle as _);
+    }
+}
+
+#[cfg(windows)]
+static STDIO_NULL: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
 
 /// What a command of the desktop's media controls (as `media::action` names it) asks the engine to do.
 pub fn media_command(name: &str, args: &Value) -> Option<PlayerCmd> {

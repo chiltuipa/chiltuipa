@@ -10,8 +10,7 @@ use std::time::{Duration, Instant};
 #[test]
 fn a_page_of_thirty_tiles_has_all_its_covers_made() {
     let _turn = turn();
-    let folder = std::env::temp_dir().join(format!("chiltuipa-gallery-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-gallery-{}", std::process::id())));
     let paths: Vec<String> = (0..30u8).map(|n| {
         let path = folder.join(format!("cover{n}.png"));
         image::RgbImage::from_fn(120, 120, |x, y| image::Rgb([n.wrapping_mul(8), (x % 256) as u8, (y % 256) as u8])).save(&path).unwrap();
@@ -30,5 +29,4 @@ fn a_page_of_thirty_tiles_has_all_its_covers_made() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(gallery.ready(), 30);
-    let _ = std::fs::remove_dir_all(&folder);
 }

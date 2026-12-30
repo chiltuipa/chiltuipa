@@ -255,8 +255,7 @@ fn uploads(buffer: &Buffer) -> usize {
 
 #[test]
 fn each_icon_is_sent_once_whatever_the_rows_scrolled() {
-    let dir = std::env::temp_dir().join(format!("chiltuipa-icons-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-icons-{}", std::process::id())));
     let (a, b) = (dir.join("a.png"), dir.join("b.svg"));
     png(&a, [200, 20, 20, 255]);
     std::fs::write(&b, r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#0a0"/></svg>"##).unwrap();
@@ -279,8 +278,7 @@ fn each_icon_is_sent_once_whatever_the_rows_scrolled() {
 
 #[test]
 fn a_broken_huge_or_missing_icon_gives_no_picture_and_the_program_goes_on() {
-    let dir = std::env::temp_dir().join(format!("chiltuipa-icons-bad-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-icons-bad-{}", std::process::id())));
     let kind = kitty();
     let mut buffer = Buffer::empty(Rect::new(0, 0, 10, 2));
     let mut drew = |path: &std::path::Path| Icons::default().draw(&kind, &address(path, ""), [1, 2, 3], [0, 0, 0], Rect::new(0, 0, 2, 1), &mut buffer);
@@ -351,8 +349,7 @@ fn payload(address: &str) -> String {
 
 #[test]
 fn an_svg_cannot_read_a_file_or_draw_text() {
-    let dir = std::env::temp_dir().join(format!("chiltuipa-icons-svg-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-icons-svg-{}", std::process::id())));
     let secret = dir.join("other.png");
     png(&secret, [255, 0, 0, 255]);
     let leak = dir.join("leak.svg");
@@ -716,8 +713,7 @@ fn a_screen_reader_never_meets_a_sign_and_gets_the_word_once() {
 /// The picture of a one-colour icon is in the service's colour, and Tidal's is black on a light background.
 #[test]
 fn a_one_colour_icon_is_drawn_in_the_colour_it_is_given() {
-    let dir = std::env::temp_dir().join(format!("chiltuipa-icons-one-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-icons-one-{}", std::process::id())));
     let (shape, grey, own) = (dir.join("shape.svg"), dir.join("grey.png"), dir.join("own.png"));
     std::fs::write(&shape, r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#000"/></svg>"##).unwrap();
     png(&grey, [90, 90, 90, 255]);
@@ -757,8 +753,7 @@ fn frame_with_song(app: &mut chiltuipa::app::App, term: &mut Screen, wire: &Wire
 fn a_search_page_with_a_song_and_its_cover_in_the_player_keeps_every_picture_command_whole() {
     let _turn = turn();
     fixtures();
-    let dir = std::env::temp_dir().join(format!("chiltuipa-cover-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-cover-{}", std::process::id())));
     let cover = dir.join("cover.png");
     image::RgbaImage::from_fn(300, 300, |x, y| image::Rgba([(x % 256) as u8, (y % 256) as u8, ((x * y) % 256) as u8, 255])).save(&cover).unwrap();
     for (width, height) in [(129u16, 29u16), (80, 24)] {
@@ -790,8 +785,7 @@ fn no_page_with_pictures_ever_cuts_a_graphics_command() {
     let _turn = turn();
     fixtures();
     plugin_icons();
-    let dir = std::env::temp_dir().join(format!("chiltuipa-cover-all-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-cover-all-{}", std::process::id())));
     let cover = dir.join("cover.png");
     image::RgbaImage::from_fn(300, 300, |x, y| image::Rgba([(x % 256) as u8, (y % 256) as u8, ((x * y) % 256) as u8, 255])).save(&cover).unwrap();
     let cover = cover.to_str().unwrap().to_string();

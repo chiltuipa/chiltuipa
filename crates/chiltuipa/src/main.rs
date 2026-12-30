@@ -62,7 +62,7 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
     let mut args = args.iter().cloned();
     let mut words: Vec<String> = Vec::new();
     while let Some(arg) = args.next() {
-        let mut value = || args.next().ok_or_else(|| format!("{} needs a value", arg.to_string_lossy()));
+        let mut value = || args.next().ok_or_else(|| format!("{} needs a value", chilpa_chiltuipa_open::plain(&arg.to_string_lossy().escape_debug().to_string(), 100)));
         match arg.to_str() {
             Some("--add") => found.add.push(value()?.into()),
             Some("--output") => found.output = Some(value()?.to_string_lossy().into_owned()),
@@ -136,6 +136,15 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
     Ok(found)
 }
 
+/// Makes an error text safe to print on a terminal: keeps newlines, escapes control characters and drops invisible direction marks.
+fn safe_err(text: &str) -> String {
+    text.split('\n').map(|line| {
+        line.chars().filter(|c| !chilpa_chiltuipa_playlists::is_invisible(*c)).map(|c| {
+            if c.is_control() { c.escape_debug().collect::<String>() } else { c.to_string() }
+        }).collect::<String>()
+    }).collect::<Vec<_>>().join("\n")
+}
+
 /// What this system does not have yet, said with the help instead of a silent nothing.
 const MISSING: &str = if cfg!(target_os = "linux") { "" } else { "\n\nOn this system chiltuipa has no media keys and no lock screen controls yet." };
 
@@ -155,7 +164,7 @@ fn main() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     chilpa_api::heap_arenas::cap();
     let mut options = options(&remaining_args).unwrap_or_else(|why| {
-        eprintln!("{why}");
+        eprintln!("{}", safe_err(&why));
         std::process::exit(2);
     });
     if options.probe {
@@ -231,7 +240,7 @@ fn main() {
         }));
     } else {
         lock = Some(chiltuipa::overlay::enter_waiting().unwrap_or_else(|why| {
-            println!("{why}");
+            println!("{}", safe_err(&why));
             std::process::exit(1);
         }));
     }
@@ -241,8 +250,8 @@ fn main() {
         log_refused(&log, &why);
     }
     // Asked early and answered on a thread of its own, so the first page is already the right one and nothing waits.
-    let asked = std::env::var("CHILTUIPA_SCREEN_READER").ok().and_then(|how| Wanted::named(&how));
-    let reader = Reader::new(options.reader.or(asked).unwrap_or(config.screen_reader));
+    let asked = std::env::var("CHILTUIPA_SCREEN_READER").ok();
+    let reader = Reader::new(chiltuipa::reader::resolve(options.reader, asked.as_deref(), config.screen_reader));
     // Chilpa's library is looked at before anything opens it, and is never
     // upgraded from here unless that was asked for.
     // (A window of the player did it before the player was started.)
@@ -251,7 +260,36 @@ fn main() {
         std::process::exit(1);
     });
     chilpa_api::startup_chain::arm();
-    let mut api = chiltuipa::services::new_facade();
+    let mut api = if options.outputs {
+        chiltuipa::services::new_facade()
+    } else {
+        on_signals();
+        let data_dir = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(chiltuipa::platform::data_base);
+        let target = chiltuipa::startup_wait::waiting_target(data_dir.as_deref());
+        let mut waiting_restore: Option<Restore> = None;
+        let facade = chiltuipa::startup_wait::wait_for_startup(
+            chiltuipa::services::new_facade,
+            target,
+            chiltuipa::startup_wait::FIRST_SCREEN_AFTER,
+            &LEAVE,
+            |msg| {
+                eprintln!("chiltuipa: {msg}");
+                if enable_raw_mode().is_ok() {
+                    waiting_restore = Some(Restore);
+                    let _ = execute!(stdout(), EnterAlternateScreen, crossterm::cursor::Hide);
+                }
+            },
+            |target, cmd| {
+                let _ = chiltuipa::startup_wait::draw_waiting(&mut stdout(), target, cmd);
+            },
+            chiltuipa::startup_wait::poll_event,
+        );
+        drop(waiting_restore);
+        match facade {
+            Some(api) => api,
+            None => std::process::exit(0),
+        }
+    };
     if options.outputs {
         let until = Instant::now() + Duration::from_secs(5);
         while !api.outputs_listed() && Instant::now() < until {
@@ -765,9 +803,15 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
         code = 1;
     }
     if ending {
-        let gone = chiltuipa::player::start::paths().is_ok_and(|p| chiltuipa::player::start::wait_gone(&p, Duration::from_secs(5)));
-        if !gone {
-            let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
+        use chiltuipa::player::start::{ensure_gone, paths, Stopped};
+        match paths().map(|p| ensure_gone(&p, &chiltuipa::player::identity().0, Duration::from_secs(2), Duration::from_secs(5))) {
+            Ok(Stopped::Nobody | Stopped::Gone) => {}
+            Ok(Stopped::Terminated | Stopped::Killed) => {
+                let _ = writeln!(stdout(), "{}", chilpa_i18n::t("The music has stopped (the player did not answer and was ended)."));
+            }
+            Ok(Stopped::Still | Stopped::Failed(_)) | Err(_) => {
+                let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
+            }
         }
     } else if paused && !tuned {
         if app.window_only || app.keep_player {

@@ -282,7 +282,7 @@ impl Script {
 fn snapshot(s: &mut UnixStream, seq: u64) {
     let item = |id: u64| QueueItem { id, track: id.to_string(), title: String::new(), artist: String::new(), album: String::new(), duration_ms: None };
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-    write_frame(s, &Message::SnapshotBegin { seq, now_playing: Some(item(1)), transport, volume: 500, outputs: vec![], library_rev: 1, queue_len: 2, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
+    write_frame(s, &Message::SnapshotBegin { seq, now_playing: Some(item(1)), transport, volume: 500, outputs: vec![], library_rev: 1, queue_len: 2, current: Some(1), shuffle: false, stop_after: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(s, &Message::QueueChunk { items: vec![item(1), item(2)] }).unwrap();
     write_frame(s, &Message::SnapshotEnd).unwrap();
 }

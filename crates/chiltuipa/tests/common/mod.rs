@@ -48,6 +48,28 @@ impl Drop for TempDir {
     }
 }
 
+/// A temporary file that is removed when dropped, even if a test panics.
+pub struct TempFile(pub PathBuf);
+
+impl std::ops::Deref for TempFile {
+    type Target = Path;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempFile {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// The temporary folder as the run started with it: a test sets TMPDIR to its
 /// own folder, and the next one must not nest inside that.
 pub fn base_temp() -> PathBuf {

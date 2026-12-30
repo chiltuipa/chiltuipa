@@ -57,6 +57,11 @@ impl Wanted {
 
 }
 
+/// The screen reader wish: command line option, then environment, then settings file.
+pub fn resolve(option: Option<Wanted>, env: Option<&str>, file: Wanted) -> Wanted {
+    option.or_else(|| env.and_then(Wanted::named)).unwrap_or(file)
+}
+
 /// Which way a key goes in a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
@@ -97,6 +102,7 @@ struct Player {
     paused: bool,
     volume: String,
     shuffle: bool,
+    stop_after: bool,
     repeat: String,
     mouse: bool,
 }
@@ -465,8 +471,10 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
             _ => String::new(),
         }
     }).filter(|q| !q.is_empty()).unwrap_or(asked);
+    // The line typed for a setting: which setting it is for. The text itself is followed by the cursor.
+    let asked = app.settings.as_ref().filter(|_| app.page_over()).and_then(|page| page.typing().map(|(title, _)| format!("{title}:"))).unwrap_or(asked);
     // The plugins page: its text prompts, fields and empty tabs are not rows either.
-    let asked = app.plugins.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
+    let asked = app.plugins.as_ref().filter(|_| app.page_over() && !app.plugins_loading()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
     let asked = told.as_ref().map_or(asked, |(piece, _)| piece.clone());
     if told.is_none() && !asked.is_empty() && asked != app.reader.asked {
         words.push(asked.clone());
@@ -549,7 +557,7 @@ fn player(app: &mut App, words: &mut Vec<String>) {
         chilpa_api::Repeat::All => app.api.t("Repeat all"),
         chilpa_api::Repeat::One => app.api.t("Repeat one"),
     };
-    let now = Player { title: app.now.title.clone(), playing: app.now.playing, paused: app.now.paused, volume, shuffle: app.shuffle, repeat, mouse: app.config.mouse };
+    let now = Player { title: app.now.title.clone(), playing: app.now.playing, paused: app.now.paused, volume, shuffle: app.shuffle, stop_after: app.stop_after_on(), repeat, mouse: app.config.mouse };
     // The title comes a moment after the start; both are said together.
     if now.playing && now.title.is_empty() && !app.now.live {
         app.reader.starting = true;
@@ -571,6 +579,14 @@ fn player(app: &mut App, words: &mut Vec<String>) {
         }
         if now.shuffle != before.shuffle {
             words.push(if now.shuffle { app.api.t("Shuffle on") } else { app.api.t("Shuffle off") });
+        }
+        if now.stop_after != before.stop_after {
+            let said = if now.stop_after { app.api.t("Stop after track on") } else { app.api.t("Stop after track off") };
+            // The notice of the command, or of the end of the track, has said it already.
+            let ended = !now.stop_after && app.reader.notice == app.api.t("Stopped after track");
+            if app.reader.notice != said && !ended {
+                words.push(said);
+            }
         }
         if now.mouse != before.mouse {
             words.push(if now.mouse { app.api.t("The mouse is on") } else { app.api.t("The mouse is off") });
@@ -601,7 +617,7 @@ fn first_look_error(said: &[String], sounding: bool, error: &str) -> Option<Stri
 
 /// What the player does, as a word instead of a sign.
 pub fn state(app: &App) -> String {
-    if !app.now.playing { app.api.t("Stopped") } else if app.now.paused { app.api.t("Paused") } else { app.api.t("Playing") }
+    if !app.now.playing { app.api.t("Stopped") } else if app.now.paused { app.api.t("Paused") } else if app.now.loading { app.api.t("Loading…") } else { app.api.t("Playing") }
 }
 
 /// What is spoken is text from outside (tags, names, errors): control characters and the invisible ones that
@@ -786,5 +802,25 @@ mod tests {
     fn the_keys_are_words() {
         assert_eq!(keys("↑↓ move · Enter open"), "Up or Down move, Enter open");
         assert_eq!(keys("Alt+↑↓ move"), "Alt+Up or Down move");
+    }
+
+    #[test]
+    fn option_then_environment_then_file_decides_the_screen_reader_setting() {
+        let cases = [
+            (Some(Wanted::On), Some("off"), Wanted::Off, Wanted::On),
+            (Some(Wanted::Off), Some("on"), Wanted::On, Wanted::Off),
+            (Some(Wanted::Auto), Some("on"), Wanted::On, Wanted::Auto),
+            (None, Some("on"), Wanted::Off, Wanted::On),
+            (None, Some("off"), Wanted::On, Wanted::Off),
+            (None, Some(" auto "), Wanted::On, Wanted::Auto),
+            (None, Some("yes"), Wanted::On, Wanted::On),
+            (None, Some(""), Wanted::Off, Wanted::Off),
+            (None, None, Wanted::On, Wanted::On),
+            (None, None, Wanted::Off, Wanted::Off),
+            (None, None, Wanted::Auto, Wanted::Auto),
+        ];
+        for (option, env, file, want) in cases {
+            assert_eq!(resolve(option, env, file), want, "option={option:?} env={env:?} file={file:?}");
+        }
     }
 }

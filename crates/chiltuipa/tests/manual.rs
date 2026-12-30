@@ -51,6 +51,7 @@ fn the_man_page_has_the_usual_sections_and_no_tables() {
         assert!(man.contains(section), "{section}");
     }
     assert!(!man.contains(".TS") && !man.contains(".PS"), "tables and pictures are read badly by a screen reader");
+    assert!(man.contains("\\fBh\\fR, \\fBj\\fR, \\fBk\\fR and \\fBl\\fR are the arrow keys"), "{man}");
     assert!(man.starts_with(".TH CHILTUIPA 1"));
 }
 

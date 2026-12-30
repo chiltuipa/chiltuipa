@@ -419,6 +419,18 @@ fn the_keys_sheet_and_the_completion_name_what_the_pages_have() {
     assert_eq!(said("P").as_deref(), Some("Add to playlist"));
     assert_eq!(said("c").as_deref(), Some("Make a playlist"));
     assert_eq!(said("D").as_deref(), Some("Delete the playlist, after a question"));
+    // The rows of one group, as the sheet shows them: a key can stand in several groups.
+    let group = |name: &str| -> Vec<(String, String)> {
+        app.sheet.as_ref().unwrap().lines.iter().skip_while(|(key, text)| !(key.is_empty() && text == name)).skip(1).take_while(|(key, _)| !key.is_empty()).cloned().collect()
+    };
+    let playlists = group("Playlists");
+    for (key, text) in [("Alt+Up", "Move up"), ("Alt+Down", "Move down"), ("d, Delete", "Remove from playlist"), ("e", "Rename the playlist"), ("u", "Undo the last change of the playlist")] {
+        assert!(playlists.iter().any(|(k, t)| k == key && t.starts_with(text)), "{key} is not under Playlists: {playlists:?}");
+    }
+    let folders = group("Library folders");
+    for (key, text) in [("r", "Read this folder again"), ("R", "Read every folder again"), ("s", "Change how often the folder is read again")] {
+        assert!(folders.iter().any(|(k, t)| k == key && t == text), "{key} is not under Library folders: {folders:?}");
+    }
     press(&mut app, KeyCode::Esc);
     for word in ["outputs", "plugins", "lyrics reject", "lyrics source"] {
         typed(&mut app, ":");

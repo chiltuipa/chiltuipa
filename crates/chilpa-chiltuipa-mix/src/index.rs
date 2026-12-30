@@ -1,6 +1,6 @@
 //! The library, read once: names as numbers, and for every artist which genres its songs carry.
 use crate::key::{
-    artist_key, clip, credits, genre_key, genre_words, is_edition, is_no_genre, is_nobody, is_seasonal, is_umbrella, leaders, norm, plain, song_key,
+    album_artist, artist_key, clip, credits, genre_key, genre_words, is_edition, is_no_genre, is_nobody, is_seasonal, is_umbrella, leaders, norm, plain, song_key,
     MAX_NAMES,
 };
 use crate::{Alike, Kind, Track};
@@ -61,6 +61,8 @@ pub struct Row {
     pub id: i64,
     /// The first is the main one. Empty when the file names nobody.
     pub artists: Vec<u32>,
+    /// The artist of its album. 0 when that is nobody or many (a sampler).
+    pub owner: u32,
     pub album: u32,
     pub song: u32,
     pub group: u32,
@@ -80,6 +82,24 @@ pub struct Row {
 impl Row {
     pub fn artist(&self) -> u32 {
         self.artists.first().copied().unwrap_or(0)
+    }
+
+    /// The names it counts under for the limits: its main artist and the artist of its album. The songs of one
+    /// album often name the musicians, in an order of their own on each. Nothing when both are not known.
+    pub fn counted(&self) -> impl Iterator<Item = u32> {
+        let (artist, owner) = (self.artist(), self.owner);
+        [artist, if owner == artist { 0 } else { owner }].into_iter().filter(|&n| n != 0)
+    }
+
+    /// Whether both count under one name.
+    pub fn counts_with(&self, other: &Row) -> bool {
+        self.counted().any(|a| other.counted().any(|b| a == b))
+    }
+
+    /// Whether an artist of the one, or of its album, is one of the other.
+    pub fn same_artist(&self, other: &Row) -> bool {
+        self.artists.iter().any(|a| other.artists.contains(a) || *a == other.owner)
+            || self.owner != 0 && (self.owner == other.owner || other.artists.contains(&self.owner))
     }
 
     pub fn decade(&self) -> Option<i32> {
@@ -176,7 +196,14 @@ impl Library {
             .into_iter()
             .map(|c| (c.clone(), credits(&c).into_iter().filter(|a| !is_nobody(a)).collect()))
             .collect();
-        let known: HashSet<String> = credited.values().flatten().map(|a| artist_key(a)).collect();
+        let owners: HashMap<&str, Option<String>> = tracks
+            .iter()
+            .map(|t| clip(&t.album_artist))
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .map(|o| (o, album_artist(o)))
+            .collect();
+        let known: HashSet<String> = credited.values().flatten().chain(owners.values().flatten()).map(|a| artist_key(a)).collect();
         for t in tracks {
             if by_id.contains_key(&t.id) {
                 continue;
@@ -186,13 +213,7 @@ impl Library {
             let credit = credit(t);
             let mut artists: Vec<u32> = Vec::new();
             for name in &credited[&credit] {
-                let key = artist_key(name);
-                let leader = leaders(name)
-                    .into_iter()
-                    .find(|k| known.contains(k))
-                    .unwrap_or_else(|| key.clone());
-                let n = artist_names.add(leader, name);
-                artist_names.also(key, n);
+                let n = number_artist(&mut artist_names, name, &known);
                 if !artists.contains(&n) {
                     artists.push(n);
                 }
@@ -215,8 +236,9 @@ impl Library {
             let title = song_key(clip(&t.title));
             let album = norm(clip(&t.album));
             let owner = clip(&t.album_artist);
+            // Without one the first artist of the song: a guest on one song does not make another album.
             let owner = if norm(owner).is_empty() {
-                credit.as_str()
+                credited[&credit].first().map_or(credit.as_str(), String::as_str)
             } else {
                 owner
             };
@@ -255,14 +277,43 @@ impl Library {
                 hours_since_played: t.hours_since_played,
                 year: t.year.filter(|&y| y > 0),
                 artists,
+                owner: 0,
             });
         }
-        let artists = read_artists(&rows, &group_keys, artist_names.shown.len());
+        // After all songs, so that a name is shown as the songs spell it where they do.
+        let mut at = 0;
+        for t in tracks {
+            // Not the later rows with an id that was there.
+            if by_id[&t.id] != at {
+                continue;
+            }
+            if let Some(name) = &owners[clip(&t.album_artist)] {
+                rows[at].owner = number_artist(&mut artist_names, name, &known);
+            }
+            at += 1;
+        }
+        let artists = read_artists(&rows, &group_keys, artist_names.shown.len(), Row::artist);
+        // A song without a genre whose artist has none either (a list of musicians that no other song has)
+        // takes what the other songs on the albums of its album artist carry.
+        let by_owner = read_artists(&rows, &group_keys, artist_names.shown.len(), |r| r.owner);
+        let own_groups = group_keys.len();
+        let mut lent: HashMap<u32, u32> = HashMap::new();
+        for r in &mut rows {
+            let bare = group_keys[r.group as usize].1.is_empty() && artists[r.artist() as usize].genres.is_empty();
+            if bare && !by_owner[r.owner as usize].genres.is_empty() {
+                let owner = r.owner;
+                r.group = *lent.entry(owner).or_insert_with(|| {
+                    group_keys.push((owner, Vec::new()));
+                    group_keys.len() as u32 - 1
+                });
+            }
+        }
         let says = coverage(&rows, &group_keys, &genre_names);
         let (rarity, weight) = read_genres(&artists, &says);
         let groups = group_keys
             .into_iter()
-            .map(|(artist, genres)| group(artist, genres, &artists, &rarity))
+            .enumerate()
+            .map(|(at, (artist, genres))| group(artist, genres, if at < own_groups { &artists } else { &by_owner }, &rarity))
             .collect();
         let mut on_album = vec![BTreeSet::new(); album_names.shown.len()];
         let mut composer_songs = vec![0; composer_names.shown.len()];
@@ -338,14 +389,24 @@ impl Library {
     }
 }
 
-fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize) -> Vec<Artist> {
+/// The number of an artist. "A & The Band" is A where the library has A alone.
+fn number_artist(names: &mut Names, name: &str, known: &HashSet<String>) -> u32 {
+    let key = artist_key(name);
+    let leader = leaders(name).into_iter().find(|k| known.contains(k)).unwrap_or_else(|| key.clone());
+    let n = names.add(leader, name);
+    names.also(key, n);
+    n
+}
+
+/// What the songs of each artist carry; `who` says whose a song is.
+fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize, who: fn(&Row) -> u32) -> Vec<Artist> {
     let mut artists: Vec<Artist> = (0..n).map(|_| Artist::default()).collect();
     let mut tagged = vec![0u32; n];
     let mut counts: Vec<BTreeMap<u32, u32>> = vec![BTreeMap::new(); n];
     // Copies of the same recording count once per artist, taking the union of their genres.
     let mut by_song: HashMap<(usize, u32), BTreeSet<u32>> = HashMap::new();
-    for r in rows.iter().filter(|r| r.artist() != 0) {
-        let a = r.artist() as usize;
+    for r in rows.iter().filter(|r| who(r) != 0) {
+        let a = who(r) as usize;
         if r.album != 0 {
             artists[a].albums.insert(r.album);
         }

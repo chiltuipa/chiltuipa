@@ -700,8 +700,7 @@ impl App {
                 }
                 match theme.origin {
                     Some(id) if !self.is_remote() => {
-                        self.radio_clear();
-                        self.api.use_smart_list(id, "play", &first_sent);
+                        self.start_other(|app| app.api.use_smart_list(id, "play", &first_sent));
                     }
                     _ => self.start_paths(&first_sent),
                 }

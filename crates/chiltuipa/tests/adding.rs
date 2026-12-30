@@ -7,8 +7,7 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn every_folder_is_added_one_after_the_other() {
-    let root = std::env::temp_dir().join(format!("chiltuipa-adding-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-adding-{}", std::process::id())));
     // The test library has two artists; each folder gets one of them.
     common::library(&root.join("first"));
     std::fs::create_dir_all(root.join("second")).unwrap();
@@ -29,5 +28,4 @@ fn every_folder_is_added_one_after_the_other() {
     }
     let titles: Vec<String> = api.albums(10, 0).into_iter().map(|album| album.title).collect();
     assert!(titles.iter().any(|t| t == "Morning Field") && titles.iter().any(|t| t == "Stones"), "{titles:?}");
-    let _ = std::fs::remove_dir_all(&root);
 }

@@ -342,3 +342,45 @@ fn the_prompt_says_what_the_page_waits_for_and_never_the_password() {
     m.step = Step { name: "libraries".into(), choices: vec![("1".into(), "Music".into(), String::new())], ..Step::default() };
     assert_eq!((m.prompt(), m.selected(), m.ticks()), (String::new(), Some(0), true));
 }
+
+#[test]
+fn page_home_and_end_move_in_the_server_list_and_setup_choices() {
+    let servers: Vec<ServerRow> = (0..25).map(|i| server(i + 1, &format!("S{i}"))).collect();
+    let mut m = Model::new(&servers);
+    assert_eq!(m.at, 0);
+    m.input(Input::PageDown);
+    assert_eq!(m.at, PAGE_STEP);
+    m.input(Input::End);
+    assert_eq!(m.at, 24);
+    m.input(Input::PageUp);
+    assert_eq!(m.at, 24 - PAGE_STEP);
+    m.input(Input::Home);
+    assert_eq!(m.at, 0);
+    m.input(Input::PageUp);
+    assert_eq!(m.at, 0);
+
+    let names: Vec<String> = (0..25).map(|i| format!("C{i}")).collect();
+    let list: Vec<(String, String, String)> = names.iter().map(|n| (n.to_lowercase(), n.clone(), String::new())).collect();
+    for step_name in ["servers", "libraries"] {
+        let mut m = adding('1');
+        m.follow(&ServerSetup { choices: list.clone(), ..setup(step_name) });
+        assert_eq!(m.choice, 0);
+        m.input(Input::PageDown);
+        assert_eq!(m.choice, PAGE_STEP, "{step_name}");
+        m.input(Input::End);
+        assert_eq!(m.choice, 24, "{step_name}");
+        m.input(Input::PageUp);
+        assert_eq!(m.choice, 24 - PAGE_STEP, "{step_name}");
+        m.input(Input::Home);
+        assert_eq!(m.choice, 0, "{step_name}");
+    }
+}
+
+#[test]
+fn the_cursor_goes_to_a_server_that_is_in_the_list_and_stays_for_one_that_is_not() {
+    let mut m = Model::new(&[server(1, "Attic"), server(2, "Cellar")]);
+    m.select(2);
+    assert_eq!(m.current().unwrap().name, "Cellar");
+    m.select(9);
+    assert_eq!(m.current().unwrap().name, "Cellar");
+}

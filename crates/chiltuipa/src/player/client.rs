@@ -11,8 +11,8 @@
 // Windows has no player process: only what a window needs to say that is compiled there.
 #![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 use std::collections::{HashMap, HashSet, VecDeque};
-#[cfg(unix)]
-use std::os::unix::net::UnixStream;
+#[cfg(any(unix, windows))]
+use chilpa_chiltuipa_remote::local::Stream as UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
@@ -22,8 +22,8 @@ use chilpa_chiltuipa_remote::convert::update_from_wire;
 use chilpa_chiltuipa_remote::frame::{encode_frame, read_frame, MAX_FRAME, MAX_LIST, MAX_STRING};
 use chilpa_chiltuipa_remote::mirror::Mirror;
 use chilpa_chiltuipa_remote::state::{Mode, Model};
-#[cfg(unix)]
-use chilpa_chiltuipa_remote::unix::{connect_retry, Policy, SocketPaths, TransportError};
+#[cfg(any(unix, windows))]
+use chilpa_chiltuipa_remote::local::{connect_retry, Policy, SocketPaths, TransportError};
 use chilpa_chiltuipa_remote::{ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Topic};
 
 /// Frames waiting for the writer thread; more is refused.

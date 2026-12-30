@@ -87,8 +87,8 @@ fn page_keeps_key(page: FullPage, keymap: &str, action: &str) -> bool {
         | (FullPage::Blacklist, "vi" | "letters", "playback.shuffle")
         | (FullPage::Servers, "vi" | "letters", "playback.shuffle")
         | (FullPage::Radio, "vi" | "letters", "playback.shuffle")
-        // vi and letters keymaps: `r` is shown as `r read again` on Folders
-        | (FullPage::Folders, "vi" | "letters", "playback.repeat")
+        // vi and letters keymaps: `r` is shown as `r read folder` and `s` as `s schedule` on Folders
+        | (FullPage::Folders, "vi" | "letters", "playback.repeat" | "playback.shuffle")
     )
 }
 

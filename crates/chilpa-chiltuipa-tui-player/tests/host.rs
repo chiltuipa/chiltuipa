@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use chilpa_chiltuipa_remote::state::Mode;
-use chilpa_chiltuipa_remote::unix::{connect, connect_retry, Policy, TransportError};
+use chilpa_chiltuipa_remote::local::{connect, connect_retry, Policy, TransportError};
 use chilpa_chiltuipa_remote::*;
 use chilpa_chiltuipa_tui_player::EndReason;
 use common::*;
@@ -73,6 +73,28 @@ fn next_twice_with_one_id_advances_once() {
     assert_eq!(rig.engine.with(|f| f.nexts), 1);
     // After the answer the window's copy already has the change.
     assert_ne!(b.current(), id);
+}
+
+#[test]
+fn next_and_previous_reach_a_station_that_failed_on_an_empty_queue() {
+    let with_station = |tracks| {
+        let engine = FakeEngine::new(tracks, Mode::Stopped);
+        engine.with(|f| f.station = "https://radio.example/live".into());
+        Rig::start(engine, |_| {})
+    };
+    let rig = with_station(0);
+    let mut w = rig.window();
+    assert!(ok(w.call(Cmd::Next { from: 0 })));
+    assert_eq!(rig.engine.with(|f| f.nexts), 1);
+    assert!(ok(w.call(Cmd::Previous { from: 0 })));
+
+    // Without a station, or with an entry to step from, 0 names nothing.
+    for rig in [Rig::start(FakeEngine::new(0, Mode::Stopped), |_| {}), with_station(3)] {
+        let mut w = rig.window();
+        assert_eq!(w.call(Cmd::Next { from: 0 }), CmdResult::Stale);
+        assert_eq!(w.call(Cmd::Previous { from: 0 }), CmdResult::Stale);
+        assert_eq!(rig.engine.with(|f| f.nexts), 0);
+    }
 }
 
 #[test]
@@ -317,9 +339,9 @@ fn shutdown_saves_and_ends_although_the_socket_file_is_gone() {
 
 #[test]
 fn accept_errors_never_stop_the_music_or_the_host() {
-    use chilpa_chiltuipa_remote::unix::TransportError::{Io, NoPlayer};
+    use chilpa_chiltuipa_remote::local::TransportError::{Io, NoPlayer};
     use std::io::ErrorKind::{OutOfMemory, Other, PermissionDenied};
-    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    let (ours, theirs) = chilpa_chiltuipa_remote::local::pair().unwrap();
     // Descriptors used up, no memory, something odd; then a window gets in.
     let source = ScriptSource::new(vec![Err(Io(Other)), Err(Io(OutOfMemory)), Err(NoPlayer), Err(Io(PermissionDenied)), Ok(ours)]);
     let asked = std::sync::Arc::clone(&source.asked);
@@ -508,7 +530,7 @@ fn a_connection_that_never_finishes_its_hello_is_closed() {
 fn connections_that_say_nothing_cannot_hold_every_place_and_a_window_still_gets_in() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     // Four that say nothing hold the places for such; a fifth, at once, is told the player is busy.
-    let silent: Vec<std::os::unix::net::UnixStream> = (0..4).map(|_| rig.raw()).collect();
+    let silent: Vec<chilpa_chiltuipa_remote::local::Stream> = (0..4).map(|_| rig.raw()).collect();
     let mut fifth = rig.raw();
     assert!(matches!(recv(&mut fifth, Duration::from_secs(5)), Some(Message::Refused { reason: RefuseReason::Busy, .. })));
     // After a second the one that has been silent longest is sent away for a window that says Hello.

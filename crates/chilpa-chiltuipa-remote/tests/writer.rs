@@ -1,10 +1,9 @@
 //! The per-client writer: chunked snapshots built on its own thread, a client that leaves in
 //! the middle of one, and a client that does not read.
-#![cfg(unix)]
 
 mod common;
 
-use std::os::unix::net::UnixStream;
+use chilpa_chiltuipa_remote::local::Stream as UnixStream;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,6 +25,7 @@ fn begin(seq: u64, queue_len: u64) -> Message {
         queue_len,
         current: None,
         shuffle: false,
+        stop_after: false,
         repeat: RepeatMode::Off,
         sound: Default::default(),
         server_setup: Default::default(),
@@ -59,7 +59,7 @@ fn change(seq: u64) -> Message {
 
 #[test]
 fn a_snapshot_goes_out_in_chunks_after_what_was_queued_before_it() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let threads = Arc::new(Mutex::new(Vec::new()));
     let w = ClientWriter::spawn(a, source(2500, Arc::new(AtomicU64::new(7)), threads.clone())).unwrap();
     w.send(Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
@@ -84,7 +84,7 @@ fn a_snapshot_goes_out_in_chunks_after_what_was_queued_before_it() {
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "macOS refuses a read time on a socket whose other end has closed (a test's way, not the program's); the player is Linux only")]
 fn a_change_the_snapshot_already_holds_is_not_written_after_it() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let w = ClientWriter::spawn(a, source(1, Arc::new(AtomicU64::new(10)), Default::default())).unwrap();
     w.send(change(9)).unwrap();
     w.request_snapshot().unwrap();
@@ -102,15 +102,15 @@ fn a_change_the_snapshot_already_holds_is_not_written_after_it() {
 fn a_window_that_leaves_in_the_middle_of_a_snapshot_ends_its_writer_and_nothing_else() {
     let scratch = Scratch::new();
     let dir = scratch.0.clone();
-    let paths = chilpa_chiltuipa_remote::unix::SocketPaths::new(Some(&dir), "p").unwrap();
+    let paths = chilpa_chiltuipa_remote::local::SocketPaths::new(Some(&dir), "p").unwrap();
     struct Held;
-    impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for Held {}
-    let policy = chilpa_chiltuipa_remote::unix::Policy::current();
-    let l = chilpa_chiltuipa_remote::unix::Listener::bind(&paths, policy, Held).unwrap();
+    impl chilpa_chiltuipa_remote::local::HoldsProfileLock for Held {}
+    let policy = chilpa_chiltuipa_remote::local::Policy::current();
+    let l = chilpa_chiltuipa_remote::local::Listener::bind(&paths, policy, Held).unwrap();
     // 50 000 entries: about 50 chunks, far more than the socket buffers hold.
     let src = source(50_000, Arc::new(AtomicU64::new(1)), Default::default());
     for round in 0..10 {
-        let mut c = chilpa_chiltuipa_remote::unix::connect(&paths, policy).unwrap();
+        let mut c = chilpa_chiltuipa_remote::local::connect(&paths, policy).unwrap();
         let w = ClientWriter::spawn(l.accept().unwrap(), src.clone()).unwrap();
         w.request_snapshot().unwrap();
         // Read the beginning and one chunk, then go away without a word.
@@ -127,7 +127,7 @@ fn a_window_that_leaves_in_the_middle_of_a_snapshot_ends_its_writer_and_nothing_
         drop(w);
     }
     // The listener still serves a new window, which gets a whole snapshot.
-    let mut c = chilpa_chiltuipa_remote::unix::connect(&paths, policy).unwrap();
+    let mut c = chilpa_chiltuipa_remote::local::connect(&paths, policy).unwrap();
     let w = ClientWriter::spawn(l.accept().unwrap(), src).unwrap();
     w.request_snapshot().unwrap();
     let mut n = 0;
@@ -145,7 +145,7 @@ fn a_window_that_leaves_in_the_middle_of_a_snapshot_ends_its_writer_and_nothing_
 
 #[test]
 fn a_client_that_does_not_read_never_slows_the_sender_and_gets_a_fresh_snapshot_after_the_gap() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let seq = Arc::new(AtomicU64::new(0));
     let w = ClientWriter::with_limits(a, source(3, seq.clone(), Default::default()), 64, Duration::from_secs(30)).unwrap();
     w.request_snapshot().unwrap();
@@ -201,7 +201,7 @@ fn a_client_that_does_not_read_never_slows_the_sender_and_gets_a_fresh_snapshot_
 
 #[test]
 fn a_client_that_never_reads_is_cut_off_after_the_write_timeout() {
-    let (a, _b) = UnixStream::pair().unwrap();
+    let (a, _b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let w = ClientWriter::with_limits(a, source(50_000, Arc::new(AtomicU64::new(1)), Default::default()), 8, Duration::from_millis(200)).unwrap();
     w.request_snapshot().unwrap();
     let t = Instant::now();
@@ -214,7 +214,7 @@ fn a_client_that_never_reads_is_cut_off_after_the_write_timeout() {
 
 #[test]
 fn dropping_the_writer_ends_its_thread_at_once_even_while_a_write_waits() {
-    let (a, _b) = UnixStream::pair().unwrap();
+    let (a, _b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let w = ClientWriter::spawn(a, source(50_000, Arc::new(AtomicU64::new(1)), Default::default())).unwrap();
     w.request_snapshot().unwrap();
     std::thread::sleep(Duration::from_millis(100));
@@ -225,7 +225,7 @@ fn dropping_the_writer_ends_its_thread_at_once_even_while_a_write_waits() {
 
 #[test]
 fn no_message_is_lost_or_reordered_when_the_client_keeps_up() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let w = ClientWriter::spawn(a, source(1, Arc::new(AtomicU64::new(0)), Default::default())).unwrap();
     let reader = std::thread::spawn(move || read_all(&mut b, Duration::from_secs(10)));
     for i in 1..=200 {
@@ -248,7 +248,7 @@ proptest! {
     fn what_goes_in_comes_out_in_order(
         steps in proptest::collection::vec(prop_oneof![Just(None), (0u64..2500).prop_map(Some)], 0..20)
     ) {
-        let (a, mut b) = UnixStream::pair().unwrap();
+        let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
         // The snapshots asked for, in order; each call of the function takes the next one.
         let asked: Arc<Mutex<VecDeque<(u64, u64)>>> = Default::default();
         let asked2 = asked.clone();
@@ -285,7 +285,7 @@ proptest! {
 
 #[test]
 fn a_snapshot_function_that_panics_closes_that_client_and_nothing_else() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let w = ClientWriter::spawn(a, Arc::new(|| -> Box<dyn Iterator<Item = Message> + Send> { panic!("snapshot failed") })).unwrap();
     w.request_snapshot().unwrap();
     let t = Instant::now();
@@ -334,7 +334,7 @@ fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "macOS refuses a read time on a socket whose other end has closed (a test's way, not the program's); the player is Linux only")]
 fn a_resync_keeps_the_answers_in_a_full_queue_and_drops_only_what_a_snapshot_carries() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let (open, gate) = std::sync::mpsc::channel();
     let w = ClientWriter::with_limits(a, gated(Arc::new(Mutex::new(gate))), 8, Duration::from_secs(30)).unwrap();
     w.request_snapshot().unwrap();
@@ -376,7 +376,7 @@ fn a_resync_keeps_the_answers_in_a_full_queue_and_drops_only_what_a_snapshot_car
 
 #[test]
 fn replies_alone_filling_the_queue_fail_that_client_and_nobody_else() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let (open, gate) = std::sync::mpsc::channel();
     let w = ClientWriter::with_limits(a, gated(Arc::new(Mutex::new(gate))), 4, Duration::from_secs(30)).unwrap();
     w.request_snapshot().unwrap();
@@ -397,7 +397,7 @@ fn replies_alone_filling_the_queue_fail_that_client_and_nobody_else() {
 
 #[test]
 fn finish_within_is_a_bound_over_all_writes_for_a_peer_that_does_not_read() {
-    let (a, _b) = UnixStream::pair().unwrap();
+    let (a, _b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let w = ClientWriter::with_limits(a, source(1, Arc::new(AtomicU64::new(0)), Default::default()), 512, Duration::from_secs(30)).unwrap();
     let fat = |seq: u64| Message::Change { seq, change: Change::Notice { code: "x".repeat(2000), args: vec![] } };
     for i in 1..=500 {
@@ -410,7 +410,7 @@ fn finish_within_is_a_bound_over_all_writes_for_a_peer_that_does_not_read() {
 
 #[test]
 fn finish_within_bounds_a_peer_that_reads_a_little_at_a_time() {
-    let (a, mut b) = UnixStream::pair().unwrap();
+    let (a, mut b) = chilpa_chiltuipa_remote::local::pair().unwrap();
     // Every single write succeeds within its timeout, so only a total bound ends this.
     let w = ClientWriter::with_limits(a, source(1, Arc::new(AtomicU64::new(0)), Default::default()), 512, Duration::from_secs(30)).unwrap();
     let fat = |seq: u64| Message::Change { seq, change: Change::Notice { code: "x".repeat(2000), args: vec![] } };
@@ -436,8 +436,8 @@ fn finish_within_bounds_a_peer_that_reads_a_little_at_a_time() {
 
 #[test]
 fn a_stalled_client_leaves_a_second_one_flowing() {
-    let (a1, _stalled) = UnixStream::pair().unwrap();
-    let (a2, mut b2) = UnixStream::pair().unwrap();
+    let (a1, _stalled) = chilpa_chiltuipa_remote::local::pair().unwrap();
+    let (a2, mut b2) = chilpa_chiltuipa_remote::local::pair().unwrap();
     let src = source(1, Arc::new(AtomicU64::new(0)), Default::default());
     let w1 = ClientWriter::with_limits(a1, src.clone(), 64, Duration::from_secs(30)).unwrap();
     let w2 = ClientWriter::with_limits(a2, src, 8192, Duration::from_secs(30)).unwrap();
@@ -463,12 +463,19 @@ struct Scratch(std::path::PathBuf);
 
 impl Scratch {
     fn new() -> Scratch {
-        use std::os::unix::fs::DirBuilderExt;
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
         let name = format!("cw-{}-{}-{nanos}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
         let p = std::env::temp_dir().join(name);
-        std::fs::DirBuilder::new().mode(0o700).create(&p).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&p).unwrap();
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::create_dir(&p).unwrap();
+        }
         Scratch(p)
     }
 }
