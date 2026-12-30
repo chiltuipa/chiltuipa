@@ -11,7 +11,8 @@ use chilpa_api::navigation::{Route, Screen, Tabs};
 use chilpa_api::{Chilpa, Filter, Marks, QueryWorker, Repeat, VolumeView};
 mod actions;
 pub mod album_cover;
-mod command;
+#[doc(hidden)]
+pub mod command;
 #[doc(hidden)]
 pub mod short_command;
 mod discover;
@@ -36,7 +37,8 @@ mod mix_service;
 mod mix_recent;
 mod mouse;
 mod outputs;
-mod pagemouse;
+#[doc(hidden)]
+pub mod pagemouse;
 mod open;
 mod pages;
 pub mod artist_cover;
