@@ -217,7 +217,9 @@ fn a_click_on_a_tab_leaves_the_page_and_opens_the_tab() {
     for page in ["Settings", "Outputs", "Plugins"] {
         open(&mut app, page);
         let screen = settle(&mut app, 100, 30);
-        let column = screen.lines().next().unwrap().find("Artists").unwrap() as u16 + 1;
+        let line = screen.lines().next().unwrap();
+        // common::text emits every buffer cell, so each 2-cell sign is 1 char plus its 1-space placeholder.
+        let column = line[..line.find("Artists").unwrap()].chars().count() as u16 + 1;
         assert!(click(&mut app, column, 0), "{page}");
         assert_eq!(on_top(&app), "", "{page}");
         assert_eq!(app.tabs.current().screen, chilpa_api::navigation::Screen::Artists, "{page}");
