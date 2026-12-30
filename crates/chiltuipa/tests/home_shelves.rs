@@ -327,3 +327,14 @@ fn the_lists_of_the_week_are_a_shelf_and_open_as_chilpas_own_list() {
     let Rows::Mixed(songs) = &app.page().rows else { panic!("no rows") };
     assert!(!songs.is_empty() && songs.iter().all(|i| matches!(i, Item::Track { .. })));
 }
+
+#[test]
+fn the_terminal_cursor_is_hidden_on_shelves() {
+    let _turn = turn();
+    let mut app = shelves();
+    settle(&mut app, 120, 40);
+    assert!(app.shelf.tile.is_some(), "drawn as shelves");
+    let mut screen = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+    screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+    assert!(!screen.backend().cursor_visible(), "the terminal cursor is hidden on shelves");
+}
