@@ -453,7 +453,15 @@ impl App {
     }
 
     /// Collects search results and, for a window that plays by itself, looks after its station.
+    #[cfg(test)]
     pub(super) fn radio_tick(&mut self, last: bool) -> bool {
+        let error = self.now.error.clone();
+        self.radio_tick_error(last, &error)
+    }
+
+    /// Collects search results and, for a window that plays by itself, looks after its station.
+    /// Uses `raw_error` (the facade error before `radio_overlay` translates it) so permanent errors stay permanent.
+    pub(super) fn radio_tick_error(&mut self, last: bool, raw_error: &str) -> bool {
         let tuned = if self.pending_tune.as_ref().is_some_and(|p| Instant::now() >= p.due) {
             if let Some(pending) = self.pending_tune.take() {
                 let _ = self.radio_play_station(pending.station);
@@ -465,7 +473,7 @@ impl App {
             false
         };
         let searched = self.radio_searched();
-        let turn = self.radio.tick(Heard { playing: self.now.playing, seconds: self.now.seconds, error: &self.now.error, path: &self.now.path, last });
+        let turn = self.radio.tick(Heard { playing: self.now.playing, seconds: self.now.seconds, error: raw_error, path: &self.now.path, last });
         self.radio_order(turn.order);
         if let Some(said) = turn.said {
             self.notice = said;

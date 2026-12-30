@@ -514,7 +514,15 @@ impl FacadeEngine {
                 let text = is_cursor.then_some(ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms });
                 (t.id as u64, text)
             } else {
-                let text = ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms };
+                let mut text = ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms };
+                if crate::radio::is_relay_address(&t.path) {
+                    text.title = if self.station.on_stream(&t.path) {
+                        self.station.name().unwrap_or_else(|| chilpa_i18n::t("Radio"))
+                    } else {
+                        chilpa_i18n::t("Radio")
+                    };
+                    text.artist = chilpa_i18n::t("Live radio");
+                }
                 let id = self.intern_with(&t.path, Some(text.clone()));
                 (id, is_cursor.then_some(text))
             };
@@ -536,7 +544,11 @@ impl FacadeEngine {
             self.next_interned += 1;
             self.next_interned - 1
         });
-        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+        let name = if crate::radio::is_relay_address(path) {
+            chilpa_i18n::t("Radio")
+        } else {
+            path.rsplit('/').next().unwrap_or(path).to_owned()
+        };
         let round = self.round;
         let entry = self.interned.entry(number).or_insert_with(|| Interned {
             path: path.to_owned(),
@@ -713,8 +725,12 @@ impl FacadeEngine {
             }
             QueueCmd::PlayIndex(i) => {
                 let key = self.rows.get(i).ok_or(EngineError::Failed)?.key.clone();
-                self.let_station_go();
-                if self.api.listen_row_action(&key, "play", "") { Ok(()) } else { Err(EngineError::Failed) }
+                if self.api.listen_row_action(&key, "play", "") {
+                    self.let_station_go();
+                    Ok(())
+                } else {
+                    Err(EngineError::Failed)
+                }
             }
             QueueCmd::Remove(at) => {
                 // All that can go go; the entry that plays is refused by the facade and that is `Failed`.
@@ -958,7 +974,9 @@ impl Engine for FacadeEngine {
                 }
                 self.play_station(&url, &name)?;
             }
-            PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {}
+            PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {
+                self.say(chilpa_i18n::t("Cannot seek in live radio."));
+            }
             PlayerCmd::Seek { to_ms } => self.api.seek(to_ms as f64 / 1000.0),
             PlayerCmd::SeekBy { by_ms } => {
                 let to = (seconds + by_ms as f64 / 1000.0).max(0.0);
@@ -971,6 +989,10 @@ impl Engine for FacadeEngine {
                 self.api.set_player_volume(v);
             }
             PlayerCmd::Mute(on) => self.api.set_player_muted(on),
+            PlayerCmd::Sleep(0) => {
+                self.sleep.off();
+                self.api.set_sleep_timer(None);
+            }
             PlayerCmd::Sleep(minutes) => self.api.sleep_in_minutes(i32::try_from(minutes).unwrap_or(i32::MAX)),
             PlayerCmd::StopAfter(on) => {
                 if on {

@@ -1211,3 +1211,26 @@ fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
     srv.join().unwrap();
     assert_eq!(count(&asked), before, "non-retryable fMP4 error must not trigger reconnect retries");
 }
+
+#[test]
+fn sleep_off_cancels_timer_in_background_player() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let mut engine = player();
+    engine.player(PlayerCmd::Sleep(10)).unwrap();
+    assert!(engine.api().sleep_timer_remaining().is_some());
+    engine.player(PlayerCmd::Sleep(0)).unwrap();
+    assert!(engine.api().sleep_timer_remaining().is_none(), "Sleep(0) must clear the sleep timer");
+}
+
+#[test]
+fn seek_on_station_in_background_player_says_not_possible() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let (url, _) = station_server(60);
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Live FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.position_ms >= 500);
+    engine.player(PlayerCmd::Seek { to_ms: 5000 }).unwrap();
+    assert_eq!(engine.observe().sound.station_said.as_ref(), "Cannot seek in live radio.");
+}

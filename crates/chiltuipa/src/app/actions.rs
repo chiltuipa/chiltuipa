@@ -75,7 +75,7 @@ impl App {
             "playback.loop" => self.loop_action(argument),
             "playback.next" => {
                 if !self.radio_step(1) {
-                    if self.queue_length() == 0 {
+                    if self.queue_length() == 0 && self.radio_active_url().is_none() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_next();
@@ -84,7 +84,7 @@ impl App {
             }
             "playback.prev" => {
                 if !self.radio_step(-1) {
-                    if self.queue_length() == 0 {
+                    if self.queue_length() == 0 && self.radio_active_url().is_none() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_back();
