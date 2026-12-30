@@ -8,6 +8,7 @@ mod common;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::time::{Duration, Instant};
+use unicode_width::UnicodeWidthStr;
 
 struct Pane {
     socket: PathBuf,
@@ -106,10 +107,17 @@ impl Pane {
         assert!(Command::new("kill").args([&format!("-{name}"), &self.pid()]).status().unwrap().success());
     }
 
+    /// The display column of `name` on the tab bar. tmux omits placeholder cells after wide signs.
+    fn tab_column(&self, name: &str) -> u16 {
+        let screen = self.screen();
+        let line = screen.lines().next().unwrap();
+        line[..line.find(name).unwrap()].width() as u16 + 1
+    }
+
     /// Opens the Tracks tab by a click on its name.
     fn tracks(&self) {
         self.wait("Tracks");
-        let at = self.screen().lines().next().unwrap().find("Tracks").unwrap() as u16 + 1;
+        let at = self.tab_column("Tracks");
         self.send(&self.click(at, 0));
         self.wait("0:30");
     }
@@ -129,7 +137,7 @@ fn clicks_the_wheel_tabs_and_the_progress_line_work_in_a_terminal_and_it_is_put_
     pane.wait("Morning Field");
     assert_eq!(pane.modes(), "11001", "reporting is on in the window: clicks and the wheel, in the SGR form");
     // A click on the name of a tab opens it.
-    let at = pane.screen().lines().next().unwrap().find("Artists").unwrap() as u16 + 1;
+    let at = pane.tab_column("Artists");
     pane.send(&pane.click(at, 0));
     pane.wait("1 album");
     pane.tracks();
