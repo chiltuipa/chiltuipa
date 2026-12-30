@@ -135,6 +135,16 @@ pub(crate) fn clean_for_tests(cells: &mut ratatui::buffer::Buffer) {
 
 /// The page as it is drawn; in the screen reader mode `reader::draw` takes it from here.
 pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
+    if let Some(boss) = &app.boss {
+        app.drawn.clear();
+        app.intro_slots.clear();
+        app.pointer.map.clear();
+        app.pointer.plugins_right = None;
+        app.shelf.tile = None;
+        app.shelf.stale = false;
+        crate::boss::draw(frame, boss, app.terminal.colors, app.command.as_ref().map(|c| c.text.as_str()));
+        return;
+    }
     let look = Look::of(app);
     if let Some(base) = theme::base_with_palette(app.config.theme, app.terminal.colors, app.theme_palette(app.terminal.colors)) {
         frame.render_widget(ratatui::widgets::Block::new().style(base), frame.area());
