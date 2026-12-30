@@ -257,7 +257,7 @@ jobs:
           set -eu
           rev=$(sed -n 's/^chilpa-api = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
           test -n "$rev"
-          test "$(grep -c "rev = \"$rev\"" Cargo.toml)" = 9
+          test "$(grep -c "rev = \"$rev\"" Cargo.toml)" = 11
           grep -q "git checkout --quiet $rev" scripts/setup.sh
           grep -q "Chilpa commit \`$rev\`" README.md
           grep -q "chilpa?rev=$rev#$rev" Cargo.lock
