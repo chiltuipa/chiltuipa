@@ -66,6 +66,9 @@ impl App {
                 entries.push(("open".into(), self.api.t("Open")));
                 entries.push(("play".into(), self.api.t("Play now")));
                 entries.push(("queue".into(), self.api.t("Add to queue")));
+                if self.queue.is_none() && *id >= 0 && self.api.playlist(*id).is_some_and(|p| p.writable) {
+                    entries.push(("rename".into(), self.api.t("Rename")));
+                }
                 if self.queue.is_none() && self.not_deleted_here(*id, name).is_none() {
                     entries.push(("delete".into(), self.api.t("Delete")));
                 }
@@ -131,6 +134,11 @@ impl App {
                 "pick" => "P".into(),
                 "block" => "B".into(),
                 "delete" => "D".into(),
+                "rename" => "e".into(),
+                "pl:up" => "Alt+Up".into(),
+                "pl:down" => "Alt+Down".into(),
+                "pl:remove" => "d".into(),
+                "pl:undo" => "u".into(),
                 _ => String::new(),
             })
             .collect()
@@ -172,6 +180,7 @@ impl App {
                     self.notice = why;
                 }
             }
+            (Item::Playlist { .. }, "rename") => self.start_playlist_rename(),
             (Item::Playlist { .. } | Item::Smart { .. }, "delete") => self.delete_key(),
             _ => {}
         }
@@ -188,8 +197,7 @@ impl App {
                 if let FoundRow::Remote(r) = row {
                     self.notice = self.api.tf("Loading {}", "Loading {}", 1, &[&r.title]);
                 }
-                self.radio_clear();
-                self.act_on_found(row.clone(), "play");
+                self.start_collection(row.clone());
             }
             "queue" | "next" | "later" if !collection && self.bans_any() && !self.is_remote() => {
                 let ids = self.api.found_track_ids(row);

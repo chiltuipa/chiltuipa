@@ -423,9 +423,7 @@ fn a_window_that_attaches_shows_the_players_station_and_next_save_and_mark_work(
     saved.add(Station::new("Two", &two, "", "").unwrap()).unwrap();
     radio::save_stations(&saved).unwrap();
 
-    let runtime = std::env::temp_dir().join(format!("chiltuipa-radio-attach-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&runtime);
-    std::fs::create_dir_all(&runtime).unwrap();
+    let runtime = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-radio-attach-{}", std::process::id())));
     std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
     let paths = SocketPaths::new(Some(&runtime), "radio-attach").unwrap();
     let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
@@ -462,7 +460,6 @@ fn a_window_that_attaches_shows_the_players_station_and_next_save_and_mark_work(
 
     host.handle().shutdown(false);
     let _ = host.wait();
-    let _ = std::fs::remove_dir_all(&runtime);
 }
 
 #[test]
@@ -793,6 +790,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
                 rate_milli: 1000,
                 volume: 80,
                 shuffle: false,
+                stop_after: false,
                 repeat: Repeat::Off,
                 now_playing: Some(ObservedText {
                     title: "Miles Davis - So What".into(),
@@ -827,9 +825,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
     impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
     let _ = State::new(1);
     use std::os::unix::fs::PermissionsExt;
-    let runtime = std::env::temp_dir().join(format!("chiltuipa-radio-reattach-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&runtime);
-    std::fs::create_dir_all(&runtime).unwrap();
+    let runtime = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-radio-reattach-{}", std::process::id())));
     std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
     let paths = SocketPaths::new(Some(&runtime), "radio-reattach").unwrap();
     let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
@@ -854,7 +850,6 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
 
     host.handle().shutdown(false);
     let _ = host.wait();
-    let _ = std::fs::remove_dir_all(&runtime);
 }
 
 #[test]
@@ -1209,4 +1204,148 @@ fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
     stop_srv.store(true, std::sync::atomic::Ordering::Release);
     srv.join().unwrap();
     assert_eq!(count(&asked), before, "non-retryable fMP4 error must not trigger reconnect retries");
+}
+
+#[test]
+fn sleep_off_cancels_timer_in_background_player() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let mut engine = player();
+    engine.player(PlayerCmd::Sleep(10)).unwrap();
+    assert!(engine.api().sleep_timer_remaining().is_some());
+    engine.player(PlayerCmd::Sleep(0)).unwrap();
+    assert!(engine.api().sleep_timer_remaining().is_none(), "Sleep(0) must clear the sleep timer");
+}
+
+#[test]
+fn seek_on_station_in_background_player_says_not_possible() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let (url, _) = station_server(60);
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Live FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.position_ms >= 500);
+    engine.player(PlayerCmd::Seek { to_ms: 5000 }).unwrap();
+    assert_eq!(engine.observe().sound.station_said.as_ref(), "Cannot seek in live radio.");
+}
+
+#[test]
+fn the_queue_page_names_the_station_and_not_its_relay_address() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let (url, _) = station_server(60);
+    let mut app = app(false, false);
+    app.radio_play_address(&url, Some("Night FM".into())).unwrap();
+    wait(&mut app, "the station plays", |app| app.now.playing && app.now.seconds >= 0.5);
+    let relay = app.api.now_playing().path.clone();
+    let tail = relay.rsplit('/').next().unwrap().to_owned();
+    app.run("ui.queue", &serde_json::Value::Null);
+    let screen = settle(&mut app, 120, 24);
+    assert!(!screen.contains(&tail), "{screen}");
+    assert!(screen.lines().filter(|line| line.contains("Night FM")).count() >= 2, "the row and the player bar: {screen}");
+    app.api.stop();
+    drop(app);
+
+    // The same for the rows a player without a window sends.
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Night FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.position_ms >= 500 && !seen.queue.is_empty());
+    let row = engine.observe().queue[0].track;
+    assert_eq!(engine.text(row).unwrap().title, "Night FM");
+}
+
+#[test]
+fn music_that_cannot_start_leaves_the_station_on() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd, QueueCmd};
+    const BLOCKED: &str = "Anna Bell";
+    let _turn = turn();
+    let mut engine = player();
+    let api = engine.api();
+    let (mut blocked, mut open) = (Vec::new(), Vec::new());
+    for album in api.albums(50, 0) {
+        let songs = api.album_tracks(album.id);
+        let into = if album.artist == BLOCKED { &mut blocked } else { &mut open };
+        into.extend(songs.into_iter().map(|t| (t.id as u64, t.path)));
+    }
+    assert_eq!(api.blacklist_toggle_artist(BLOCKED, ""), Some(true));
+    // The blacklist hides in the background.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        engine.api().clear_queue();
+        engine.api().play_from(&[blocked[0].1.clone()], 0);
+        if engine.api().queue_paths().is_empty() {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "the blacklist never took hold");
+        go_on(0.1, || engine.tick());
+    }
+
+    let (url, _) = station_server(60);
+    engine.player(PlayerCmd::Station { url: url.clone(), name: "Night FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
+    let relay = engine.api().now_playing().path.clone();
+    engine.queue(QueueCmd::PlayTracks { tracks: vec![blocked[0].0], start: 0 }).unwrap();
+    go_on(1.0, || engine.tick());
+    assert_eq!(*engine.observe().sound.station, *url, "the station is still the source");
+    assert!(engine.api().now_playing().playing && engine.api().now_playing().path == relay, "it plays on");
+
+    engine.queue(QueueCmd::PlayTracks { tracks: vec![open[0].0], start: 0 }).unwrap();
+    until(&mut engine, "the song took its place", |seen| seen.sound.station.is_empty() && seen.position_ms > 0);
+    assert_eq!(engine.api().now_playing().path, open[0].1);
+}
+
+/// The same in a window that plays by itself, with the program's own look at the blacklist and with Chilpa's alone.
+#[test]
+fn a_blocked_record_leaves_the_station_on_in_a_window_that_plays_itself() {
+    const BLOCKED: &str = "Anna Bell";
+    let _turn = turn();
+    let mut app = app(false, false);
+    let (mut blocked, mut open) = (Vec::new(), Vec::new());
+    for album in app.api.albums(50, 0) {
+        let into = if album.artist == BLOCKED { &mut blocked } else { &mut open };
+        into.extend(app.api.album_track_rows(album.id));
+    }
+    assert!(!blocked.is_empty() && !open.is_empty());
+    assert_eq!(app.api.blacklist_toggle_artist(BLOCKED, ""), Some(true));
+    // Chilpa's own blacklist hides in the background.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        app.api.clear_queue();
+        app.api.play_from(&[blocked[0].path.clone()], 0);
+        if app.api.queue_paths().is_empty() {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "the blacklist never took hold");
+        go_on(0.1, || {
+            app.tick();
+        });
+    }
+
+    let (url, _) = station_server(60);
+    app.radio_play_address(&url, Some("Night FM".into())).unwrap();
+    wait(&mut app, "the station plays", |app| app.now.playing && app.now.seconds >= 0.5);
+    let relay = app.api.now_playing().path.clone();
+    for strict in [true, false] {
+        app.config.ban_strict = strict;
+        for whole in [true, false] {
+            let before = app.now.seconds;
+            if whole {
+                app.start_all(&blocked);
+            } else {
+                app.start_song(&blocked, 0);
+            }
+            go_on(1.0, || {
+                app.tick();
+            });
+            let case = format!("strict {strict}, whole record {whole}: {:?}", app.now);
+            assert_eq!(app.radio_active_url().as_deref(), Some(url.as_str()), "the station is still the source; {case}");
+            assert_eq!(app.api.now_playing().path, relay, "{case}");
+            assert!(app.now.playing && app.now.seconds > before, "it still sounds; {case}");
+            assert!(!app.now.error.contains("No network"), "music that cannot start is no fault of the station; {case}");
+        }
+    }
+
+    app.start_all(&open);
+    assert!(!app.radio_active(), "music that starts takes the station's place");
+    wait(&mut app, "the song plays", |app| app.now.playing && app.now.path == open[0].path);
 }

@@ -8,7 +8,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use chilpa_chiltuipa_remote::state::Mode;
-use chilpa_chiltuipa_remote::unix::{connect, Policy, TransportError};
+use chilpa_chiltuipa_remote::local::{connect, Policy, TransportError};
 use chilpa_chiltuipa_remote::*;
 use chilpa_chiltuipa_tui_player::EndReason;
 use common::*;
@@ -22,7 +22,7 @@ fn bad() -> CmdResult {
 }
 
 /// Reads until the next `SnapshotBegin` and returns its transport.
-fn begin_of(stream: &mut std::os::unix::net::UnixStream) -> Transport {
+fn begin_of(stream: &mut chilpa_chiltuipa_remote::local::Stream) -> Transport {
     loop {
         if let Message::SnapshotBegin { transport, .. } = recv(stream, Duration::from_secs(10)).expect("a snapshot") {
             return transport;
@@ -180,6 +180,7 @@ fn places_nobody_can_mean_are_bad_requests_and_the_new_commands_reach_the_engine
     assert!(ok(w.call(Cmd::Mute { on: true })));
     assert!(ok(w.call(Cmd::Sleep { minutes: 30 })));
     assert_eq!(w.call(Cmd::Sleep { minutes: MAX_SLEEP_MINUTES + 1 }), bad());
+    assert!(ok(w.call(Cmd::StopAfter { on: true })));
     assert!(ok(w.call(Cmd::Set { key: "playback.gapless".into(), value: "true".into() })));
     assert_eq!(w.call(Cmd::Set { key: "nope.nope".into(), value: "x".into() }), CmdResult::Err { code: Code::NotFound, args: Vec::new() });
     assert_eq!(w.call(Cmd::Set { key: String::new(), value: "x".into() }), bad());
@@ -189,6 +190,7 @@ fn places_nobody_can_mean_are_bad_requests_and_the_new_commands_reach_the_engine
     rig.engine.with(|f| {
         assert!(f.muted);
         assert_eq!(f.sleeps, vec![30]);
+        assert!(f.stop_after);
         assert_eq!(f.sets, vec![("playback.gapless".to_string(), "true".to_string())]);
         assert_eq!(f.outputs, vec!["hw:1".to_string()]);
         assert_eq!(f.saved_as, vec!["Evening".to_string()]);

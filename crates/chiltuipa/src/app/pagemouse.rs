@@ -197,6 +197,7 @@ impl App {
     /// Closes the open page, and the sheet above it, because what lies under it is about to change and must be seen.
     pub(super) fn leave_page(&mut self) {
         self.question_seen = false;
+        self.settings_behind = None;
         if self.active_full_page().is_none() {
             return;
         }
@@ -218,7 +219,7 @@ impl App {
 
     /// Whether the open page is currently reading typed text (exception (a)).
     fn page_typing(&self) -> bool {
-        self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Search)
+        self.settings.as_ref().is_some_and(|p| matches!(p.mode(), chilpa_chiltuipa_settings::Mode::Search | chilpa_chiltuipa_settings::Mode::Type))
             || self.servers_page.as_ref().is_some_and(|p| p.typing())
             || self.plugins.as_ref().is_some_and(|p| p.typing())
             || self.blocklist.as_ref().is_some_and(|p| p.typing)
@@ -233,6 +234,11 @@ impl App {
                 let Some(p) = &self.settings else { return Vec::new() };
                 match p.mode() {
                     chilpa_chiltuipa_settings::Mode::Search | chilpa_chiltuipa_settings::Mode::Ask => Vec::new(),
+                    chilpa_chiltuipa_settings::Mode::Type => zip_hints(&chilpa_i18n::t("type · Enter save · Esc cancel"), &[]),
+                    chilpa_chiltuipa_settings::Mode::List if p.current().is_some_and(|e| e.kind == chilpa_chiltuipa_settings::Kind::Link) => zip_hints(
+                        &chilpa_i18n::t("↑↓ move · Enter open the page · / search · Esc close"),
+                        &[MOVE_FULL, SETTINGS_CHANGE, SLASH, ESC],
+                    ),
                     chilpa_chiltuipa_settings::Mode::List => zip_hints(
                         &self.api.t("↑↓ move · Enter change · / search · Esc close"),
                         &[MOVE_FULL, SETTINGS_CHANGE, SLASH, ESC],
@@ -290,8 +296,8 @@ impl App {
                     return zip_hints(&self.api.t("y yes · n or Esc no"), &[]);
                 }
                 zip_hints(
-                    &self.api.t("↑↓ move · Enter open or play · ← up · a add · r read again · d take out · Esc close"),
-                    &[MOVE_FULL, ENTER_RIGHT, LEFT_BS, K_A, K_R, K_D_DEL, ESC],
+                    &self.api.t("↑↓ move · Enter open or play · ← up · a add · r read folder · R read all · s schedule · d take out · Esc close"),
+                    &[MOVE_FULL, ENTER_RIGHT, LEFT_BS, K_A, K_R, K_CAP_R, K_S, K_D_DEL, ESC],
                 )
             }
             FullPage::Blacklist => {
@@ -619,6 +625,10 @@ impl App {
             Some(FullPage::Servers) => self.servers_key(event),
             None => {}
         }
+        // A page that a row of the settings opened was closed: back to that row.
+        if self.settings_behind.is_some() && self.active_full_page().is_none() {
+            self.settings_return();
+        }
     }
 
     /// Which lines of the open page as it was drawn are rows, and which one is selected.
@@ -690,6 +700,10 @@ impl App {
         // A search that is being typed is finished first, as Enter does, or the page would not take the arrows.
         if self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Search) {
             self.page_key(KeyCode::Enter);
+        }
+        // A line being typed for a setting is not saved by a click somewhere else.
+        if self.settings.as_ref().is_some_and(|p| p.mode() == chilpa_chiltuipa_settings::Mode::Type) {
+            return;
         }
         let (rows, Some(at)) = self.page_lines() else { return };
         if !rows.get(line).copied().unwrap_or(false) {

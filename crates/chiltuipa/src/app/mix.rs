@@ -55,8 +55,8 @@ struct Bulk {
 enum Phase {
     Idle,
     Reading(Receiver<Result<Bulk, String>>),
-    /// The rows of the songs, a chunk a tick.
-    Rows { bulk: Box<Bulk>, tracks: Vec<chilpa_chiltuipa_mix::Track>, at: usize, album_years: HashMap<i64, Option<i32>> },
+    /// The rows of the songs, a chunk a tick, and the year and the artist of each album met.
+    Rows { bulk: Box<Bulk>, tracks: Vec<chilpa_chiltuipa_mix::Track>, at: usize, albums: HashMap<i64, (Option<i32>, String)> },
     /// The index of the songs is built on a thread of its own.
     Building(Receiver<Library>),
     Ready(Box<Library>),
@@ -596,7 +596,7 @@ impl App {
         match std::mem::replace(&mut self.mix.phase, Phase::Idle) {
             Phase::Reading(told) => match told.try_recv() {
                 Ok(Ok(bulk)) => {
-                    self.mix.phase = Phase::Rows { bulk: Box::new(bulk), tracks: Vec::new(), at: 0, album_years: HashMap::new() };
+                    self.mix.phase = Phase::Rows { bulk: Box::new(bulk), tracks: Vec::new(), at: 0, albums: HashMap::new() };
                     true
                 }
                 Ok(Err(why)) => self.mix_failed(why),
@@ -609,12 +609,12 @@ impl App {
                     self.mix_failed(why)
                 }
             },
-            Phase::Rows { bulk, mut tracks, at, mut album_years } => {
+            Phase::Rows { bulk, mut tracks, at, mut albums } => {
                 let began = std::time::Instant::now();
                 let mut end = at;
                 while end < bulk.ids.len() && (end == at || began.elapsed() < BUDGET) {
                     let to = (end + CHUNK).min(bulk.ids.len());
-                    self.mix_read(&bulk, &mut tracks, end..to, &mut album_years);
+                    self.mix_read(&bulk, &mut tracks, end..to, &mut albums);
                     end = to;
                 }
                 if end >= bulk.ids.len() && !self.mix.lists_left.is_empty() {
@@ -625,7 +625,7 @@ impl App {
                             break;
                         }
                     }
-                    self.mix.phase = Phase::Rows { bulk, tracks, at: end, album_years };
+                    self.mix.phase = Phase::Rows { bulk, tracks, at: end, albums };
                 } else if end >= bulk.ids.len() {
                     let (tell, told) = channel();
                     std::thread::spawn(move || {
@@ -633,7 +633,7 @@ impl App {
                     });
                     self.mix.phase = Phase::Building(told);
                 } else {
-                    self.mix.phase = Phase::Rows { bulk, tracks, at: end, album_years };
+                    self.mix.phase = Phase::Rows { bulk, tracks, at: end, albums };
                     let waiting: Vec<u64> = self.mix.waiting.iter().map(|(visit, _)| *visit).collect();
                     for visit in waiting {
                         let heading = self.mix_progress();
@@ -692,28 +692,28 @@ impl App {
 
     /// The songs `range` of the ids, as the mix reads them. What the facade
     /// has no cheap way to give stays empty: when a song was last played, the
-    /// songs played in the same sessions, the label and the album artist;
-    /// the release year is read per album for decade widening only.
-    fn mix_read(&mut self, bulk: &Bulk, tracks: &mut Vec<chilpa_chiltuipa_mix::Track>, range: std::ops::Range<usize>, album_years: &mut HashMap<i64, Option<i32>>) {
+    /// songs played in the same sessions and the label. The album artist is read
+    /// per album, and so is the release year, for decade widening only.
+    fn mix_read(&mut self, bulk: &Bulk, tracks: &mut Vec<chilpa_chiltuipa_mix::Track>, range: std::ops::Range<usize>, albums: &mut HashMap<i64, (Option<i32>, String)>) {
         let rows = self.api.track_rows(&bulk.ids[range]);
         let mut missing: Vec<i64> = Vec::new();
         for row in rows.iter().flatten() {
-            if row.album_id > 0 && !album_years.contains_key(&row.album_id) && !missing.contains(&row.album_id) {
+            if row.album_id > 0 && !albums.contains_key(&row.album_id) && !missing.contains(&row.album_id) {
                 missing.push(row.album_id);
             }
         }
         if !missing.is_empty() {
             for album in self.api.albums_by_ids(&missing) {
-                album_years.insert(album.id, album.year);
+                albums.insert(album.id, (album.year, album.artist));
             }
             for id in missing {
-                album_years.entry(id).or_insert(None);
+                albums.entry(id).or_default();
             }
         }
         self.marks_now();
         for row in rows.into_iter().flatten() {
             let genres = bulk.genres.get(&row.id).cloned().unwrap_or_default();
-            let year = album_years.get(&row.album_id).copied().flatten().filter(|&y| y > 0);
+            let (year, album_artist) = albums.get(&row.album_id).cloned().unwrap_or_default();
             let (liked, rating) = match &self.marks {
                 Some(marks) => (marks.favorite("track", &row.id.to_string()), marks.stars("track", row.id).clamp(0, 5) as u8),
                 None => (false, 0),
@@ -725,11 +725,12 @@ impl App {
                 plays: row.plays.min(u32::MAX as usize) as u32,
                 title: row.title,
                 artist: row.artist,
+                album_artist,
                 album: row.album,
                 genres,
                 liked,
                 rating,
-                year,
+                year: year.filter(|&y| y > 0),
                 ..Default::default()
             });
         }
@@ -844,7 +845,10 @@ impl App {
         let stand = if library.contains(seed) {
             None
         } else {
-            self.api.track_rows(&[seed]).into_iter().flatten().next().and_then(|row| library.same_song(&row.title, &row.artist, ""))
+            self.api.track_rows(&[seed]).into_iter().flatten().next().and_then(|row| {
+                let album_artist = self.api.albums_by_ids(&[row.album_id]).into_iter().next().map(|a| a.artist).unwrap_or_default();
+                library.same_song(&row.title, &row.artist, &album_artist)
+            })
         };
         let allow = ApiAllow::new(&mut self.api);
         let found = match stand {

@@ -1156,6 +1156,7 @@ mod tests {
             transport: chilpa_chiltuipa_remote::state::Transport { mode, position_ms: 0, rate_milli: 1000 },
             volume: 100,
             shuffle: false,
+            stop_after: false,
             repeat: Repeat::Off,
             library_rev: 0,
             queue: Default::default(),

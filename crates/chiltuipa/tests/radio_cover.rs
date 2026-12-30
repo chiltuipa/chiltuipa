@@ -328,6 +328,7 @@ fn attached_window_resolves_station_cover_artist_logo_and_cycles() {
                 rate_milli: 1000,
                 volume: 80,
                 shuffle: false,
+                stop_after: false,
                 repeat: Repeat::Off,
                 now_playing: Some(ObservedText {
                     title: song,
@@ -1376,6 +1377,7 @@ fn attached_window_keeps_new_station_logo_while_old_station_ticks_and_saves_it()
                 rate_milli: 1000,
                 volume: 80,
                 shuffle: false,
+                stop_after: false,
                 repeat: Repeat::Off,
                 now_playing: Some(ObservedText {
                     title: name.clone(),

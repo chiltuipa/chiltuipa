@@ -23,12 +23,26 @@ pub struct Timers {
     played: bool,
     sleep: String,
     ab: String,
+    stop_after: bool,
 }
 
 impl App {
-    /// The facts for the transport line: "sleep 12 min left", "loop 1:05 to 2:10".
+    /// Whether "stop after this track" is armed, in this window or in the background player.
+    pub fn stop_after_on(&self) -> bool {
+        if let super::Playback::Remote(r) = &self.playback {
+            r.player.model().stop_after
+        } else {
+            crate::station::is_last(&self.api)
+        }
+    }
+
+    /// The facts for the transport line: "sleep 12 min left", "loop 1:05 to 2:10", "Stop after track".
     pub fn timers_text(&self) -> Vec<String> {
-        [&self.timers.sleep, &self.timers.ab].into_iter().filter(|s| !s.is_empty()).cloned().collect()
+        let mut out: Vec<String> = [&self.timers.sleep, &self.timers.ab].into_iter().filter(|s| !s.is_empty()).cloned().collect();
+        if self.stop_after_on() {
+            out.push(self.api.t("Stop after track"));
+        }
+        out
     }
 
     /// Reads the timer and the loop. True when their words changed, or when
@@ -47,14 +61,20 @@ impl App {
         let sleep = remaining.map(|s| self.sleep_words(s)).unwrap_or_default();
         let marks = Marks::from_state(self.api.ab_state());
         let ab = self.loop_words(marks);
+        let stop_after = self.stop_after_on();
         let (typing, loop_gone) = (self.busy_typing(), ab.is_empty() && !self.timers.ab.is_empty());
-        let changed = sleep != self.timers.sleep || ab != self.timers.ab;
+        let stop_after_done = !stop_after && self.timers.stop_after && !self.now.playing && self.timers.played;
+        let changed = sleep != self.timers.sleep || ab != self.timers.ab || stop_after != self.timers.stop_after;
         self.timers.sleep = sleep;
         self.timers.ab = ab;
+        self.timers.stop_after = stop_after;
         self.timers.played = self.now.playing;
         if let Some(played) = self.timers.ended.take_if(|_| !typing) {
             self.notice = if played { self.api.t("Sleep timer ended, playback stopped") } else { self.api.t("Sleep timer ended") };
             return true;
+        }
+        if stop_after_done && !typing {
+            self.notice = self.api.t("Stopped after track");
         }
         // Another track, or a jump out of it, ends a loop by itself.
         if loop_gone && !typing {
@@ -67,6 +87,7 @@ impl App {
     fn sleep_action_remote(&mut self, argument: Option<&str>) {
         match argument.map(str::trim) {
             None => self.notice = self.api.t("Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"),
+            Some("end") => self.stop_after_action(Some("on")),
             Some("off") => {
                 self.sleep_in(0);
                 self.notice = self.api.t("Sleep timer off");
@@ -104,6 +125,7 @@ impl App {
         match argument.map(str::trim) {
             None if !self.timers.until.is_on() => self.notice = self.api.t("Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"),
             None => self.notice = self.timers.sleep.clone(),
+            Some("end") => self.stop_after_action(Some("on")),
             Some("off") => {
                 self.timers.until.off();
                 self.set_sleep_timer(None);
@@ -115,6 +137,49 @@ impl App {
                 self.timers_tick();
                 self.notice = self.timers.sleep.clone();
             }
+        }
+    }
+
+    /// Usage message for `:stopafter`, shared with command parsing.
+    pub(super) fn stop_after_usage(&self) -> String {
+        self.api.t("Use :stopafter, :stopafter on or :stopafter off")
+    }
+
+    /// `:stopafter [on|off]`, `:sleep end`, or `playback.stopAfter`: stops cleanly after the current
+    /// track finishes, keeps the queue intact, and resets automatically once stopped.
+    pub(super) fn stop_after_action(&mut self, argument: Option<&str>) {
+        let on = match argument.map(str::trim) {
+            None | Some("") => !self.stop_after_on(),
+            Some("on") => true,
+            Some("off") => false,
+            Some(_) => {
+                self.notice = self.stop_after_usage();
+                return;
+            }
+        };
+        if self.is_remote() {
+            if on && !self.now.playing {
+                self.notice = chilpa_i18n::t("Nothing is playing");
+                return;
+            }
+            self.tell(vec![chilpa_chiltuipa_remote::Cmd::StopAfter { on }]);
+            self.timers.stop_after = on;
+            self.notice = if on { self.api.t("Stop after track on") } else { self.api.t("Stop after track off") };
+            return;
+        }
+        if on {
+            let now = self.api.now_playing();
+            if !now.playing {
+                self.notice = chilpa_i18n::t("Nothing is playing");
+                return;
+            }
+            self.api.set_stop_after(Some(now.index));
+            self.timers.stop_after = true;
+            self.notice = self.api.t("Stop after track on");
+        } else {
+            self.api.set_stop_after(None);
+            self.timers.stop_after = false;
+            self.notice = self.api.t("Stop after track off");
         }
     }
 

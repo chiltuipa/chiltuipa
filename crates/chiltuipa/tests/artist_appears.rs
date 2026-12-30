@@ -80,6 +80,8 @@ fn a_row_says_how_many_songs_and_names_only_another_artist_also_to_the_screen_re
         assert!(own.contains("1 song"), "reader {reads}: {own:?}");
         let mix = row("Mix B");
         assert!(mix.contains("Various Artists") && mix.contains("3 songs"), "another artist is named, reader {reads}: {mix:?}");
+        let hints = app.hints();
+        assert!(hints.contains("Esc back"), "reader {reads}: {hints:?}");
     }
 }
 

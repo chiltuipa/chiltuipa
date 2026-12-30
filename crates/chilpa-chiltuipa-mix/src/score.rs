@@ -165,7 +165,7 @@ impl<'a> Seed<'a> {
     fn parts(&self, r: &Row, add: &mut dyn FnMut(f32, Part)) {
         let artist = r.artist();
         let near = self.near[r.group as usize];
-        if r.artists.iter().any(|a| self.row.artists.contains(a)) {
+        if r.same_artist(self.row) {
             add(SAME_ARTIST, Part::Artist);
         } else {
             if let Some(n) = self.alike.get(&artist) {

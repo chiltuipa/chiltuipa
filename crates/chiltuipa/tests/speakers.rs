@@ -1193,6 +1193,7 @@ fn attached_window_output_command_waits_for_discovery_and_older_player_ends_in_s
                                 queue_len: 0,
                                 current: None,
                                 shuffle: false,
+                                stop_after: false,
                                 repeat: chilpa_chiltuipa_remote::RepeatMode::Off,
                                 sound: Default::default(),
                                 server_setup: Default::default(),

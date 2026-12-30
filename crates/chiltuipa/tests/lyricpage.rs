@@ -507,9 +507,7 @@ fn remote_window_refuses_lyrics_and_follow_without_writing_preference() {
 
     let turn = turn_with(words);
     let _root = turn.clone();
-    let dir = std::env::temp_dir().join(format!("chiltuipa-lyrics-remote-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-lyrics-remote-{}", std::process::id())));
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     let paths = SocketPaths::new(Some(&dir), "test").unwrap();
     let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
@@ -536,7 +534,6 @@ fn remote_window_refuses_lyrics_and_follow_without_writing_preference() {
 
     host.handle().shutdown(false);
     let _ = host.wait();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

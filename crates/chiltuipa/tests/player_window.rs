@@ -15,6 +15,7 @@ use chiltuipa::app::{App, Playback};
 use chiltuipa::player::client::RemotePlayer;
 use chiltuipa::player::FacadeEngine;
 use chilpa_chiltuipa_tui_player::{Config, Host};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
@@ -222,7 +223,7 @@ impl Script {
         assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
         let item = QueueItem { id: 1, track: (1u64 << 63).to_string(), title: title.into(), artist: format!("{title}!"), album: title.into(), duration_ms: Some(200_000) };
         let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
+        write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, stop_after: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
         write_frame(&mut s, &Message::QueueChunk { items: vec![item] }).unwrap();
         write_frame(&mut s, &Message::SnapshotEnd).unwrap();
         let app = window(c.join().unwrap().expect("connected"));
@@ -390,7 +391,7 @@ fn slow_player(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>) -> (
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let items: Vec<QueueItem> = (1..=5).map(library_item).collect();
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, stop_after: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(&mut s, &Message::QueueChunk { items: items.clone() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let wire = Arc::new(Wire { out: Mutex::new((s.try_clone().unwrap(), 0)) });
@@ -665,7 +666,7 @@ fn mute_player(answer: Arc<std::sync::atomic::AtomicBool>) -> (Script, App) {
     write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let transport = Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: None, transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 0, current: None, shuffle: false, stop_after: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let mut out = s.try_clone().unwrap();
     std::thread::spawn(move || {
@@ -1214,6 +1215,59 @@ fn adding_more_than_5000_tracks_to_server_playlist_refuses_before_sending() {
     while let Ok(Some(msg)) = read_frame(&mut s) {
         assert!(!matches!(msg, Message::Command { cmd: Cmd::AddToPlaylist { .. }, .. }), "must not send AddToPlaylist when > 5000 tracks");
     }
+}
+
+#[test]
+fn deleting_a_server_playlist_is_refused_with_the_servers_name() {
+    let _turn = common::turn();
+    seed_server_playlist();
+    let (_script, mut app, _s) = Script::join("Song");
+
+    let pid = app.api.playlists().into_iter().find(|p| p.name == "Big Server Mix").expect("Big Server Mix").id;
+    app.run("commands.open", &Value::Null);
+    for c in "playlists".chars() {
+        app.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+    }
+    app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    common::settle(&mut app, 80, 24);
+    let mut found = false;
+    for at in 0..app.page().rows.len() {
+        if matches!(app.item(at), Some(chiltuipa::app::Item::Playlist { id, .. }) if id == pid) {
+            app.page().cursor = at;
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "Big Server Mix must be in the playlist list");
+    app.key(KeyEvent::new(KeyCode::Char('D'), KeyModifiers::SHIFT));
+    assert!(app.confirm.is_none(), "must not open delete confirmation for a server playlist");
+    assert!(app.notice.contains("Big Server Mix") && app.notice.contains("not deleted from here"), "got: {}", app.notice);
+}
+
+#[test]
+fn adding_to_a_server_playlist_shows_the_late_or_refusing_notice() {
+    let _turn = common::turn();
+    seed_server_playlist();
+    let (_script, mut app, mut s) = Script::join("Song");
+
+    let pl = app.api.playlists().into_iter().find(|p| p.name == "Big Server Mix").expect("Big Server Mix");
+    let pid = pl.id;
+    let track_id = app.api.playlist_rows(pid).first().map(|r| r.id).unwrap_or(1);
+
+    // Adding a track that is not already in the server playlist sends it and says it waits for the server.
+    let candidate = app.api.album_track_rows(1).into_iter().find(|r| r.id != track_id).map(|r| r.id);
+    if let Some(id) = candidate {
+        app.add_ids_to_playlist(pid, &[id]);
+        assert!(
+            app.notice.contains("Sent 1 track to Big Server Mix") || app.notice.contains("cannot take these tracks"),
+            "unexpected server playlist notice: {}",
+            app.notice
+        );
+    }
+
+    // Drain any queued frame without failing if the server refused it locally.
+    s.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+    let _ = read_frame(&mut s);
 }
 
 #[test]

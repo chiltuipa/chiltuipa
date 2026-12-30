@@ -236,11 +236,10 @@ impl App {
         if paths.is_empty() {
             return Ok(());
         }
-        self.radio_clear();
         if self.is_remote() {
             self.start_paths(&paths);
         } else {
-            self.api.use_smart_list(id, "play", &paths);
+            self.start_other(|app| app.api.use_smart_list(id, "play", &paths));
         }
         self.notice = self.api.tf("Playing {}", "Playing {}", 1, &[name]);
         Ok(())

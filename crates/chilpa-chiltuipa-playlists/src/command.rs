@@ -3,6 +3,7 @@
 //! ```text
 //! playlists [WORDS]          open the list of playlists, narrowed to the names that hold the words
 //! playlist new NAME          make an empty playlist (also: create)
+//! playlist rename NAME       rename the open or selected playlist
 //! playlist add [TEXT]        choose a playlist for the selected track or record
 //! playlist play              play the open or selected playlist
 //! playlist delete            delete the open or selected playlist, after a question
@@ -24,6 +25,8 @@ pub enum Command {
     /// The list narrowed to the names that hold these words (control characters left out).
     Find(String),
     New(String),
+    /// Rename the open or selected playlist.
+    Rename(String),
     /// A smart playlist made from library query rules.
     NewSmart { name: String, rules: String },
     /// The text the picker starts with.
@@ -52,7 +55,7 @@ impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CommandError::Name(why) => why.fmt(f),
-            CommandError::Unknown => f.write_str("playlist: new NAME, add, play, queue, freeze, delete, or playlists to list them"),
+            CommandError::Unknown => f.write_str("playlist: new NAME, rename NAME, add, play, queue, freeze, delete, or playlists to list them"),
             CommandError::NoArgument => f.write_str("That playlist word takes no argument"),
             CommandError::NoRules => f.write_str("Write rules for the smart playlist"),
         }
@@ -130,6 +133,7 @@ pub fn parse(typed: &str) -> Result<Option<Command>, CommandError> {
             match verb {
                 "" | "list" if argument.is_empty() => Ok(Some(Command::List)),
                 "new" | "create" => Ok(Some(parse_new(argument)?)),
+                "rename" => Ok(Some(Command::Rename(clean(argument)?))),
                 "add" => Ok(Some(Command::Add(argument.chars().filter(|c| !c.is_control()).collect()))),
                 "play" if argument.is_empty() => Ok(Some(Command::Play)),
                 "delete" | "remove" if argument.is_empty() => Ok(Some(Command::Delete)),
@@ -152,6 +156,8 @@ mod tests {
         assert_eq!(parse("playlists"), Ok(Some(Command::List)));
         assert_eq!(parse("playlist"), Ok(Some(Command::List)));
         assert_eq!(parse("playlist new  Late night "), Ok(Some(Command::New("Late night".into()))));
+        assert_eq!(parse("playlist rename  Evening "), Ok(Some(Command::Rename("Evening".into()))));
+        assert_eq!(parse("playlist rename"), Err(CommandError::Name(NameError::Empty)));
         assert_eq!(parse("playlist add jazz"), Ok(Some(Command::Add("jazz".into()))));
         assert_eq!(parse("playlist add"), Ok(Some(Command::Add(String::new()))));
         assert_eq!(parse("playlist play"), Ok(Some(Command::Play)));

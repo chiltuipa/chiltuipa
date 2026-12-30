@@ -123,6 +123,8 @@ impl App {
         }
         self.pictures_seen = revision;
         self.pictures_drawn = Instant::now();
+        // A late source picture may now be on disk at a path that failed to decode earlier (#249).
+        self.gallery.forget_missing();
         true
     }
 }
