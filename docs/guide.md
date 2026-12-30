@@ -368,7 +368,7 @@ These actions work on every page (and in the immersive view over a page), using 
 | `*` then `0` to `5` | rate the track (0 or the same number again clears it; Esc cancels) |
 | `R` | [Song Swarm](#song-swarm): 25 songs that fit the one under the cursor, or the one that plays, each with the reason; on its page `X` gives another list and `W` saves it as a playlist |
 | `q`, `z` | show the queue, full-screen view |
-| `Alt+Up` / `Alt+Down`, `d`, `t`, `u` | in the queue: move the song, remove it, play it next, undo |
+| `Alt+Up` / `Alt+Down`, `d`, `t`, `u`, `W` | in the queue: move the song, remove it, play it next, undo, save as a playlist |
 | `?` | all keys |
 | `:` | command line |
 | `:q`, `:quit`, `:q!`, `:wq`, `:x`, `ZZ` | close this window and keep the music playing (when nothing plays and no other window is open, everything ends; `quit_stops_music = on` in `~/.config/chiltuipa/config` makes `:q` end everything again; on macOS and Windows `:q` ends everything and says so) |
@@ -437,7 +437,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |
-| `:queue save Mine`, `:queue clear` | save the queue as a playlist; empty the queue, which also stops the song that plays, as "Clear queue" does in Chilpa (to keep the song, take single rows out with `d` on the queue page) |
+| `:queue save Mine`, `:queue save`, `:queue clear` | save the queue as a playlist (without a name, prompts for one; `W` on the queue page opens the playlist picker); empty the queue, which also stops the song that plays, as "Clear queue" does in Chilpa (to keep the song, take single rows out with `d` on the queue page) |
 | `:go album`, `:go artist` | go to the playing track's album or artist |
 | `:like` | like the track |
 | `:loop a`, `:loop b`, `:loop off` | mark the start and the end (at least two seconds later) of a part to repeat, and let it go; another track ends the loop too |

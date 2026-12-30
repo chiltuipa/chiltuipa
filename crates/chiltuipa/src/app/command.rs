@@ -189,6 +189,10 @@ impl App {
                 return;
             }
         }
+        if typed == "queue save" {
+            self.open_command("queue save ");
+            return;
+        }
         match self.own_command(&typed) {
             Some(Ok(())) => {
                 if let Some(ran) = ran.filter(|_| self.notice.is_empty()) { self.notice = ran; }
