@@ -13,9 +13,12 @@ use unicode_width::UnicodeWidthStr;
 
 /// Draws the page into `area`; gives back where its lines are, for the mouse.
 pub fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) -> Rect {
+    let icons_on = app.icons_on();
     let Some(mut page) = app.blocklist.take() else { return Rect::default() };
     let search = if page.typing || !page.query.is_empty() { format!(" · /{}", page.query) } else { String::new() };
-    let block = Block::new().borders(Borders::TOP).border_style(look.dim).title(format!(" {}{search} ", page.title()));
+    let raw_title = format!("{}{search}", page.title());
+    let title = crate::page_icons::prefix_if_fits(crate::page_icons::PageIcon::Blacklist, icons_on, &raw_title, usize::from(area.width).saturating_sub(2));
+    let block = Block::new().borders(Borders::TOP).border_style(look.dim).title(format!(" {title} "));
     let mut list = block.inner(area);
     frame.render_widget(block, area);
     let (said, style) = if page.asking() { (page.question(), look.accent) } else { (page.notice.clone(), look.dim) };
