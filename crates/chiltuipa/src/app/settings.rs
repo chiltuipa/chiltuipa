@@ -45,8 +45,14 @@ impl App {
             Request::Browse { address } => {
                 page.notice = match self.open_browser_url(&address) {
                     Ok(()) => chilpa_i18n::t("Opened in the browser. This page follows by itself."),
-                    // The address is what the listener needs then, on another computer maybe.
-                    Err(why) => format!("{why} {address}"),
+                    // The address is what the listener needs then, on another computer maybe: the page shows it whole.
+                    // One that was refused as no web address is not for copying either.
+                    Err(why) => {
+                        if chilpa_chiltuipa_plugins::read::valid_web_url(&address) {
+                            page.show_address();
+                        }
+                        why
+                    }
                 };
                 self.settings_watch(section, true);
             }

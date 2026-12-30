@@ -350,3 +350,23 @@ fn a_section_read_again_brings_new_rows_drops_gone_ones_and_keeps_search_and_cur
     m.replace("sources", vec![row("sources.server/3"), row("sources.server/4")]);
     assert_eq!((m.query(), m.count()), ("s", 1));
 }
+
+#[test]
+fn an_address_that_no_browser_took_is_shown_until_the_next_key_or_until_the_row_has_none() {
+    let web = |address: &str| entry("integrations", "Last.fm", "integrations.lastfm.account", Kind::Web, address, &[]);
+    let mut m = Model::new(vec![web("https://a.example/1"), entry("library", "Scan", "library.rescan", Kind::Button, "", &[])]);
+    assert_eq!(m.input(Input::Enter), Request::Browse { address: "https://a.example/1".into() });
+    assert_eq!(m.address(), None, "a browser may have taken it");
+    m.show_address();
+    m.notice = "Copy it.".into();
+    // Read again while the page waits: the address is the one of now.
+    m.replace("integrations", vec![web("https://a.example/2")]);
+    assert_eq!((m.address(), m.notice.as_str()), (Some("https://a.example/2"), "Copy it."));
+    m.input(Input::Down);
+    m.input(Input::Up);
+    assert_eq!(m.address(), None);
+    m.show_address();
+    m.notice = "Copy it.".into();
+    m.replace("integrations", vec![entry("integrations", "Last.fm", "integrations.lastfm.account", Kind::Button, "", &[])]);
+    assert_eq!((m.address(), m.notice.as_str()), (None, ""), "connected: there is nothing left to copy");
+}

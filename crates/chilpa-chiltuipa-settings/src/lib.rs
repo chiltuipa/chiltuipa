@@ -327,13 +327,15 @@ pub struct Model {
     query: String,
     question: Option<(String, Request)>,
     typed: Field,
+    /// No browser took the address of the row under the cursor: the page shows it, until the next key.
+    address: bool,
     pub notice: String,
 }
 
 impl Model {
     pub fn new(entries: Vec<Entry>) -> Model {
         let shown = (0..entries.len()).collect();
-        Model { entries, shown, cursor: 0, top: 0, mode: Mode::List, query: String::new(), question: None, typed: Field::default(), notice: String::new() }
+        Model { entries, shown, cursor: 0, top: 0, mode: Mode::List, query: String::new(), question: None, typed: Field::default(), address: false, notice: String::new() }
     }
 
     pub fn mode(&self) -> Mode {
@@ -393,6 +395,7 @@ impl Model {
         if self.entries.iter().filter(|e| e.section == section).eq(fresh.iter()) {
             return false;
         }
+        let addressed = self.address().is_some();
         let key = self.current().map(|e| e.key.clone());
         let all = self.shown.len() == self.entries.len();
         let shown: Vec<String> = self.shown.iter().map(|&at| self.entries[at].key.clone()).collect();
@@ -401,7 +404,22 @@ impl Model {
         self.entries.splice(at..at, fresh);
         self.shown = if all { (0..self.entries.len()).collect() } else { shown.iter().filter_map(|k| self.entries.iter().position(|e| e.key == *k)).collect() };
         self.cursor = key.and_then(|k| self.shown.iter().position(|&at| self.entries[at].key == k)).unwrap_or(self.cursor).min(self.shown.len().saturating_sub(1));
+        // The account is connected, or the wait for it is over: the address went, and with it the sentence that says to copy it.
+        if addressed && self.address().is_none() {
+            self.address = false;
+            self.notice.clear();
+        }
         true
+    }
+
+    /// Shows the address of the row under the cursor on the page: no browser could be opened here, so it is copied from there.
+    pub fn show_address(&mut self) {
+        self.address = true;
+    }
+
+    /// The address to show whole, when [`Model::show_address`] asked for it and the row still has one.
+    pub fn address(&self) -> Option<&str> {
+        self.current().filter(|e| self.address && e.kind == Kind::Web).map(|e| e.value.as_str())
     }
 
     /// What is being typed and for which setting: its title, and the text, with a dot for each character of a secret.
@@ -521,6 +539,7 @@ impl Model {
 
     fn list(&mut self, input: Input) -> Request {
         self.notice.clear();
+        self.address = false;
         let last = self.shown.len().saturating_sub(1);
         match input {
             Input::Up | Input::Char('k') => self.cursor = self.cursor.saturating_sub(1),

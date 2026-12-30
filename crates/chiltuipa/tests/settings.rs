@@ -448,3 +448,68 @@ fn rescan_reads_the_folders_again_and_a_token_is_never_on_the_screen() {
     assert_eq!(app.settings.as_ref().unwrap().current().unwrap().shown(), "set");
     assert_eq!(app.api.preference("integrations.gnufm.key").as_deref(), Some("k3y-of-mineq:?"));
 }
+
+/// Over SSH no browser opens, and the address is all the listener has: none of it may be cut off.
+#[test]
+fn an_address_that_no_browser_took_is_on_the_screen_whole() {
+    const WHY: &str = "No local browser available. Copy the address shown on the page.";
+    let _turn = turn();
+    let mut app = app(true, false);
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let hook = asked.clone();
+    app.open_url = Some(Box::new(move |url| {
+        hook.lock().unwrap().push(url.to_string());
+        Err(WHY.to_string())
+    }));
+    let start = "https://libre.example.org/api/auth/?api_key=0123456789abcdefghijklmnopqrstuv&token=";
+    let address = format!("{start}{}", "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().cycle().take(100 - start.len()).collect::<String>());
+    assert_eq!(address.len(), 100);
+    let row = |value: &str| chilpa_chiltuipa_settings::Entry {
+        section: "integrations".into(),
+        place: "Integrations".into(),
+        group: "Last.fm".into(),
+        key: "integrations.lastfm.account".into(),
+        title: "Account".into(),
+        description: "Allow Chilpa on Last.fm; this updates by itself.".into(),
+        kind: Kind::Web,
+        caution: Caution::None,
+        action: "Open Last.fm".into(),
+        value: value.into(),
+        options: Vec::new(),
+        values: Vec::new(),
+        held: false,
+    };
+    // Drawn without a tick: a tick reads the section again, and this row is not one of Chilpa's.
+    let look = |app: &mut App, width: u16| {
+        let mut screen = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 24)).unwrap();
+        screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
+        common::text(screen.backend())
+    };
+    for reader in [false, true] {
+        if reader {
+            app.reader = chiltuipa::reader::Reader::new(chiltuipa::reader::Wanted::On);
+        }
+        for width in [80, 40] {
+            app.settings = Some(chilpa_chiltuipa_settings::Model::new(vec![row(&address)]));
+            let before = look(&mut app, width);
+            assert!(!before.contains("https://"), "{before}");
+            press(&mut app, KeyCode::Enter);
+            assert_eq!(asked.lock().unwrap().pop().as_deref(), Some(address.as_str()));
+            let screen = look(&mut app, width);
+            let joined: String = screen.lines().map(str::trim_end).collect();
+            assert!(joined.contains(&address), "{width} columns, reader {reader}:\n{screen}");
+            let words = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(reader || words.contains(WHY), "{width} columns:\n{screen}");
+            // The next key puts the explanation back.
+            press(&mut app, KeyCode::Down);
+            let after = look(&mut app, width);
+            assert!(!after.contains("https://"), "{after}");
+        }
+    }
+    // What is no web address is refused, and not offered for copying.
+    app.settings = Some(chilpa_chiltuipa_settings::Model::new(vec![row("file:///x")]));
+    press(&mut app, KeyCode::Enter);
+    let page = app.settings.as_ref().unwrap();
+    assert!(page.address().is_none() && page.notice.starts_with("Refused"), "{}", page.notice);
+    assert!(asked.lock().unwrap().is_empty());
+}
