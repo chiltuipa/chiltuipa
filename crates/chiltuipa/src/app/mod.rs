@@ -45,6 +45,7 @@ pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
+mod playlist_edit;
 pub mod playlists;
 mod playback;
 pub mod radio;
@@ -117,6 +118,8 @@ pub struct App {
     pub(super) queue_edits: Vec<queue_edit::Edit>,
     /// A queue edit sent to a player that has not answered yet.
     pub(super) queue_held: Option<queue_edit::Held>,
+    /// The edits of local playlists that can be taken back, newest last.
+    pub(super) playlist_edits: chilpa_chiltuipa_playlists::History,
     /// The folders page, while it is open.
     pub folders: Option<Folders>,
     /// The blacklist page, while it is open.
@@ -408,6 +411,7 @@ impl App {
             queue: None,
             queue_edits: Vec::new(),
             queue_held: None,
+            playlist_edits: chilpa_chiltuipa_playlists::History::new(),
             folders: None,
             blocklist: None,
             blocked: BlockMarks::default(),

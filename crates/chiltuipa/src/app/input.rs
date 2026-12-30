@@ -141,6 +141,7 @@ impl App {
                 self.ctrl_c_press();
             }
             Pressed::Pass if self.queue_edit_key(&event) => {}
+            Pressed::Pass if self.playlist_edit_key(&event) => {}
             Pressed::Pass => self.extra_key(&event, pending_z),
         }
     }

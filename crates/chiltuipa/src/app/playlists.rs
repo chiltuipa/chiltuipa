@@ -36,6 +36,7 @@ impl App {
                 Ok(())
             }
             Command::New(name) => self.make_playlist(&name).map(|_| ()),
+            Command::Rename(name) => self.rename_playlist_to(&name),
             Command::NewSmart { name, rules } => self.make_smart_playlist(&name, &rules).map(|_| ()),
             Command::Add(text) => self.pick_playlist_with(&text),
             Command::Play if self.smart_here() => self.play_smart(),
@@ -155,7 +156,7 @@ impl App {
     fn command_wrong(&self, why: &CommandError) -> String {
         match why {
             CommandError::Name(why) => self.name_wrong(why),
-            CommandError::Unknown => self.api.t("playlist: new NAME, add, play, queue, freeze, delete, or playlists to list them"),
+            CommandError::Unknown => self.api.t("playlist: new NAME, rename NAME, add, play, queue, freeze, delete, or playlists to list them"),
             CommandError::NoArgument => self.api.t("That playlist word takes no argument"),
             CommandError::NoRules => self.api.t("Write rules for the smart playlist"),
         }
