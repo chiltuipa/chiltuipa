@@ -34,7 +34,7 @@ pub fn explain_cast_error(protocol: &str, is_opus: bool, raw_error: &str) -> Str
     let proto = protocol.to_ascii_lowercase();
     let is_upnp = proto.contains("upnp") || proto.contains("dlna");
     if is_upnp && is_opus && raw_error.trim() == "The renderer refused the command." {
-        chilpa_i18n::t("This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47).")
+        chilpa_i18n::t("This speaker does not accept Opus directly. Choose FLAC or another format, or another output.")
     } else {
         raw_error.to_string()
     }
@@ -429,9 +429,9 @@ mod tests {
     #[test]
     fn explain_cast_error_rewrites_upnp_opus_refusal() {
         let msg = explain_cast_error("upnp", true, "The renderer refused the command.");
-        assert_eq!(msg, "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47).");
+        assert_eq!(msg, "This speaker does not accept Opus directly. Choose FLAC or another format, or another output.");
         let msg_title = explain_cast_error("DLNA / UPnP", true, "The renderer refused the command.");
-        assert_eq!(msg_title, "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47).");
+        assert_eq!(msg_title, "This speaker does not accept Opus directly. Choose FLAC or another format, or another output.");
     }
 
     #[test]

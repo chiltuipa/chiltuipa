@@ -5807,7 +5807,7 @@ index aaa40fd67..47e6fbd22 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..1a93868b6 100644
@@ -11598,7 +11598,7 @@ index a4c439c47..1a93868b6 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..9b2a1cf15 100644
@@ -17362,7 +17362,7 @@ index c0a0ccc36..9b2a1cf15 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..1ee0afa85 100644
@@ -23126,7 +23126,7 @@ index 12d2b4707..1ee0afa85 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..8967014d3 100644
@@ -28790,7 +28790,7 @@ index f2e1169bf..8967014d3 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..5774d888a 100644
@@ -34551,7 +34551,7 @@ index fb298781c..5774d888a 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..a4373108d 100644
@@ -40319,7 +40319,7 @@ index 2a72526af..a4373108d 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..a084771c2 100644
@@ -46191,7 +46191,7 @@ index a100af0dc..a084771c2 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2358fb792 100644
@@ -51855,7 +51855,7 @@ index b7bf18337..2358fb792 100644
 +msgid "Song Swarm from song: {}"
 +msgstr ""
 +
-+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output (#47)."
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
