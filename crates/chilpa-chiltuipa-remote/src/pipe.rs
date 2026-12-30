@@ -266,11 +266,9 @@ impl Stream {
 
     pub fn shutdown(&self, _: std::net::Shutdown) -> io::Result<()> {
         // SAFETY: the handle is ours; cancelling ends a blocking read or write on this side.
+        // Do NOT call DisconnectNamedPipe here: it immediately discards unread bytes sitting in
+        // the server-to-client pipe buffer before the client reads them (breaking writer drain).
         unsafe { windows_sys::Win32::System::IO::CancelIoEx(self.raw(), ptr::null()) };
-        if self.server {
-            // SAFETY: DisconnectNamedPipe is for the listening side; a client handle ignores the error.
-            unsafe { DisconnectNamedPipe(self.raw()) };
-        }
         Ok(())
     }
 
