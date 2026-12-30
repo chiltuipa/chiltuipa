@@ -168,11 +168,21 @@ pub fn already_running() -> String {
 pub fn already_running_for(pid: Option<u32>) -> String {
     let Some(pid) = pid else { return already_running() };
     let end = if cfg!(windows) { format!("taskkill /PID {pid}") } else { format!("kill {pid}") };
-    format!("Chiltuipa is already running in another terminal (process {pid}). Close it there with :qa. If it does not answer, end it with: {end}")
+    chilpa_i18n::t_args(
+        "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
+        &[&pid.to_string(), &end],
+    )
 }
 
 fn is_already_running(why: &str) -> bool {
-    why == already_running() || why.starts_with("Chiltuipa is already running in another terminal (process ")
+    if why == already_running() {
+        return true;
+    }
+    let template = chilpa_i18n::t(
+        "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
+    );
+    let prefix = template.split("{}").next().unwrap_or("");
+    !prefix.is_empty() && why.starts_with(prefix)
 }
 
 fn write_holder_pid(file: &mut std::fs::File, pid: u32) -> io::Result<()> {

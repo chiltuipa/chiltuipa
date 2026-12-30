@@ -74,7 +74,7 @@ impl QuitInput {
                         return WaitAction::Quit;
                     }
                 }
-                KeyCode::Char(c) if !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) && buf.len() < 16 => {
+                KeyCode::Char(c) if !c.is_control() && !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) && buf.len() < 16 => {
                     buf.push(c);
                 }
                 _ => {}
@@ -141,8 +141,8 @@ pub fn folder_label(raw: &str) -> Option<String> {
 /// One-line summary of what startup is waiting for.
 pub fn waiting_message(target: Option<&str>) -> String {
     match target.filter(|s| !s.is_empty()) {
-        Some(name) => format!("Waiting for {name} to answer..."),
-        None => "Waiting for a music folder to answer...".into(),
+        Some(name) => chilpa_i18n::t_args("Waiting for {} to answer...", &[name]),
+        None => chilpa_i18n::t("Waiting for a music folder to answer..."),
     }
 }
 
@@ -152,8 +152,8 @@ pub fn waiting_lines(target: Option<&str>, command: &str) -> Vec<String> {
         "chiltuipa".into(),
         String::new(),
         waiting_message(target),
-        "The music folder is not answering yet.".into(),
-        "Press Ctrl+Q or type :q and Enter to quit.".into(),
+        chilpa_i18n::t("The music folder is not answering yet."),
+        chilpa_i18n::t("Press Ctrl+Q or type :q and Enter to quit."),
     ];
     if !command.is_empty() {
         lines.push(String::new());

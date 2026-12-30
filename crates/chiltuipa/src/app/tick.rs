@@ -113,10 +113,18 @@ impl App {
         self.radio_overlay(&mut shown);
         if !shown.live {
             if !shown.artwork.is_empty() && album_playing > 0 {
-                if self.api.album(album_playing).is_some_and(|a| a.artwork_path.is_empty()) {
-                    self.album_covers.remember(album_playing, &shown.artwork);
-                } else {
+                let has_library_cover = match self.album_covers.known_library_cover(album_playing) {
+                    Some(known) => known,
+                    None => {
+                        let has = !self.api.album(album_playing).is_some_and(|a| a.artwork_path.is_empty());
+                        self.album_covers.record_library_cover(album_playing, has);
+                        has
+                    }
+                };
+                if has_library_cover {
                     self.album_covers.forget(album_playing);
+                } else {
+                    self.album_covers.remember(album_playing, &shown.artwork);
                 }
             }
             shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
@@ -302,8 +310,8 @@ impl App {
         let line = crate::server_watch::sync_progress_line(&servers, self.is_remote());
         let changed = line != self.servers_sync_line;
         if changed {
-            self.servers_sync_line = line.clone();
-            if self.scan.is_empty() || self.scan.starts_with("Reading the library of ") {
+            let old = std::mem::replace(&mut self.servers_sync_line, line.clone());
+            if self.scan.is_empty() || self.scan == old {
                 self.scan = line;
             }
         }
@@ -312,6 +320,13 @@ impl App {
 
     /// Watches for repeated failures from a music server and resumes when it answers again (#294).
     fn server_watch_tick(&mut self, raw_error: &str, was_playing: bool) -> bool {
+        if !self.now.path.is_empty() && !self.now.path.starts_with("remote:") {
+            self.last_remote_path.clear();
+            if self.server_watch.is_waiting() {
+                self.server_watch.clear();
+                return false;
+            }
+        }
         if self.now.playing && !self.now.paused && self.server_watch.is_waiting() {
             self.server_watch.clear();
             return false;
