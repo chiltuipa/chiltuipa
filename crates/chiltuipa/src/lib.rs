@@ -20,6 +20,7 @@ pub mod log;
 pub mod media;
 pub mod missing_artist;
 pub mod overlay;
+pub mod page_icons;
 pub mod platform;
 pub mod radio;
 pub mod station;
