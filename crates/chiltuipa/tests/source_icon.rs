@@ -684,7 +684,8 @@ fn a_screen_reader_never_meets_a_sign_and_gets_the_word_once() {
             if reader { app.reader = chiltuipa::reader::Reader::new(chiltuipa::reader::Wanted::On); }
             let Some(screen) = searched(&mut app, 129) else { return };
             // The covers beside the list are pictures too; the list is what is read.
-            let list = |screen: &Buffer| (0..screen.area.height).map(|y| cells(screen, y)[..60].concat() + "\n").collect::<String>();
+            // Without the reader, the tab bar (row 0) carries page signs governed by `:icons`, not `:source` (#333).
+            let list = |screen: &Buffer| (u16::from(!reader)..screen.area.height).map(|y| cells(screen, y)[..60].concat() + "\n").collect::<String>();
             assert_eq!(!sign_marks(&list(&screen)).is_empty(), !reader && show == SourceShow::Icon, "reader {reader}, {show:?}:\n{}", list(&screen));
             if reader {
                 for y in 0..screen.area.height {

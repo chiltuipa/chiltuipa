@@ -215,6 +215,26 @@ fn a_playlist_of_a_source_waits_and_then_shows_its_songs_and_says_so_to_a_screen
 }
 
 #[test]
+fn a_playlist_with_a_repeated_song_shows_every_occurrence() {
+    let _turn = turn();
+    let tag = "repeat";
+    let answer = format!(r#""result":{{"playlist":{{"kind":"playlist","ref":"playlist:{tag}","title":"Fixture List {tag}"}},"tracks":[{{"kind":"track","ref":"track:one","title":"Repeated Song","artist":"Fixture Band","album":"Fixture Record {tag}","duration_ms":30000}},{{"kind":"track","ref":"track:two","title":"Middle Song","artist":"Fixture Band","album":"Fixture Record {tag}","duration_ms":30000}},{{"kind":"track","ref":"track:one","title":"Repeated Song","artist":"Fixture Band","album":"Fixture Record {tag}","duration_ms":30000}}]}}"#);
+    let id = plugin(tag, "1", &answer);
+    let mut app = app(true, false);
+    if !found(&mut app, &id, &list(tag)) {
+        return;
+    }
+    press(&mut app, KeyCode::Enter);
+    until(&mut app, 20, "the songs", |s| s.contains("Repeated Song"));
+    let count = app.page().rows.len();
+    let titles: Vec<String> = (0..count).filter_map(|at| match app.item(at) {
+        Some(Item::Track { row, .. }) => Some(row.title),
+        _ => None,
+    }).collect();
+    assert_eq!(titles, vec!["Repeated Song", "Middle Song", "Repeated Song"]);
+}
+
+#[test]
 fn a_source_that_does_not_answer_in_time_ends_in_words_not_in_waiting() {
     let _turn = turn();
     // The source answers after 8 seconds; the page gives up after 2 (Chilpa itself waits 30, and does not
