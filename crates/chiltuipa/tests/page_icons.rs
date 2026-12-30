@@ -27,6 +27,7 @@ fn has_any_page_icon(text: &str) -> bool {
 
 #[test]
 fn icons_command_toggles_live_and_governs_source_show() {
+    let _turn = common::turn_with(one_album);
     let mut app = app(true, false);
     assert!(app.config.icons, "icons are on by default");
     assert_eq!(app.source_show(), SourceShow::Icon);
@@ -64,6 +65,7 @@ fn icons_command_toggles_live_and_governs_source_show() {
 
 #[test]
 fn tabs_show_signs_when_on_and_hide_them_when_off_or_reader_or_dumb() {
+    let _turn = common::turn_with(one_album);
     let mut app = app(true, false);
     app.terminal.name = "kitty(0.35)".into();
     app.terminal.colors = Some(chiltuipa::cells::Depth::True);
@@ -97,6 +99,7 @@ fn tabs_show_signs_when_on_and_hide_them_when_off_or_reader_or_dumb() {
 
 #[test]
 fn narrow_window_drops_tab_signs_before_cutting_tabs() {
+    let _turn = common::turn_with(one_album);
     let mut app = app(true, false);
     app.terminal.name = "kitty(0.35)".into();
     app.terminal.colors = Some(chiltuipa::cells::Depth::True);
@@ -115,6 +118,7 @@ fn narrow_window_drops_tab_signs_before_cutting_tabs() {
 
 #[test]
 fn overlay_page_headings_show_and_hide_signs() {
+    let _turn = common::turn_with(one_album);
     let mut app = app(true, false);
     app.terminal.name = "kitty(0.35)".into();
     app.terminal.colors = Some(chiltuipa::cells::Depth::True);
@@ -141,6 +145,7 @@ fn overlay_page_headings_show_and_hide_signs() {
 
 #[test]
 fn help_sheet_and_command_completion_include_icons() {
+    let _turn = common::turn_with(one_album);
     let mut app = app(true, false);
     typed(&mut app, ":icons");
     let choices = app.command.as_ref().map(|c| c.choices.clone()).unwrap_or_default();
