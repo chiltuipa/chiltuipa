@@ -5705,7 +5705,7 @@ index aaa40fd67..47e6fbd22 100644
  msgid "{}s"
  msgstr "{}er"
  
-@@ -14430,3 +17207,66 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
+@@ -14430,3 +17207,81 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
  
  msgid "“{}” saved"
  msgstr "„{}“ gespeichert"
@@ -5771,6 +5771,21 @@ index aaa40fd67..47e6fbd22 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..1a93868b6 100644
@@ -11459,7 +11474,7 @@ index a4c439c47..1a93868b6 100644
  msgid "{}s"
  msgstr ""
  
-@@ -14430,3 +17207,66 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
+@@ -14430,3 +17207,81 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
  
  msgid "“{}” saved"
  msgstr ""
@@ -11525,6 +11540,21 @@ index a4c439c47..1a93868b6 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..9b2a1cf15 100644
@@ -17186,7 +17216,7 @@ index c0a0ccc36..9b2a1cf15 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17207,66 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
+@@ -14430,3 +17207,81 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
  
  msgid "“{}” saved"
  msgstr "«{}» guardada"
@@ -17252,6 +17282,21 @@ index c0a0ccc36..9b2a1cf15 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..1ee0afa85 100644
@@ -22913,7 +22958,7 @@ index 12d2b4707..1ee0afa85 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17207,66 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
+@@ -14430,3 +17207,81 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
  
  msgid "“{}” saved"
  msgstr "« {} » enregistrée"
@@ -22979,6 +23024,21 @@ index 12d2b4707..1ee0afa85 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..8967014d3 100644
@@ -28540,7 +28600,7 @@ index f2e1169bf..8967014d3 100644
  msgid "{}s"
  msgstr "{}年代"
  
-@@ -14328,3 +17005,66 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
+@@ -14328,3 +17005,81 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
  
  msgid "“{}” saved"
  msgstr "「{}」を保存しました"
@@ -28606,6 +28666,21 @@ index f2e1169bf..8967014d3 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..5774d888a 100644
@@ -34264,7 +34339,7 @@ index fb298781c..5774d888a 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17207,66 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
+@@ -14430,3 +17207,81 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
  
  msgid "“{}” saved"
  msgstr "“{}” opgeslagen"
@@ -34330,6 +34405,21 @@ index fb298781c..5774d888a 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..a4373108d 100644
@@ -39995,7 +40085,7 @@ index 2a72526af..a4373108d 100644
  msgid "{}s"
  msgstr "anos {}"
  
-@@ -14430,3 +17207,66 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
+@@ -14430,3 +17207,81 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
  
  msgid "“{}” saved"
  msgstr "“{}” salva"
@@ -40061,6 +40151,21 @@ index 2a72526af..a4373108d 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..a084771c2 100644
@@ -45830,7 +45935,7 @@ index a100af0dc..a084771c2 100644
  msgid "{}s"
  msgstr "{}-е"
  
-@@ -14532,3 +17409,66 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
+@@ -14532,3 +17409,81 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
  
  msgid "“{}” saved"
  msgstr "«{}» сохранён"
@@ -45896,6 +46001,21 @@ index a100af0dc..a084771c2 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2358fb792 100644
@@ -51457,7 +51577,7 @@ index b7bf18337..2358fb792 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14336,3 +17013,66 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
+@@ -14336,3 +17013,81 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
  
  msgid "“{}” saved"
  msgstr "已儲存「{}」"
@@ -51523,6 +51643,21 @@ index b7bf18337..2358fb792 100644
 +msgstr ""
 +
 +msgid "↓ scroll · y yes · n or Esc no"
++msgstr ""
++
++msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
++msgstr ""
++
++msgid "Song Swarm from album: {}"
++msgstr ""
++
++msgid "Song Swarm from artist: {}"
++msgstr ""
++
++msgid "Song Swarm from playlist: {}"
++msgstr ""
++
++msgid "Song Swarm from song: {}"
 +msgstr ""
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
