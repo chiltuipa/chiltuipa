@@ -388,9 +388,9 @@ impl FacadeEngine {
         {
             return self.sound.clone();
         }
-        let (source, error) = {
+        let (source, error, path, is_load) = {
             let now = self.api.now_playing();
-            (now.quality.long(), now.error.clone())
+            (now.quality.long(), now.error.clone(), now.path.clone(), !now.playing && !now.paused)
         };
         self.sound_reads += 1;
         let view = self.api.player_volume();
@@ -399,7 +399,7 @@ impl FacadeEngine {
         } else {
             self.api.output_route()
         };
-        let path: serde_json::Value = serde_json::from_str(&self.api.audio_signal_path()).unwrap_or_default();
+        let path_json: serde_json::Value = serde_json::from_str(&self.api.audio_signal_path()).unwrap_or_default();
         let text = |v: &serde_json::Value| cut(v.as_str().unwrap_or_default());
         let err_text = if !error.is_empty() {
             &error
@@ -408,6 +408,14 @@ impl FacadeEngine {
         } else {
             ""
         };
+        let err_explained = crate::app::explain_cast_load_error(
+            &mut self.api,
+            &cast_status.protocol,
+            &source,
+            &path,
+            is_load,
+            err_text,
+        );
         let (muted, locked, source_text, station_title) = if let Some(snap) = &radio_snap {
             let src = if snap.mime.is_empty() { chilpa_i18n::t("Live radio") } else { snap.mime.clone() };
             (
@@ -430,10 +438,10 @@ impl FacadeEngine {
             source: cut(&source_text),
             output: cut(&output),
             route: cut(&route),
-            status: text(&path["status"]),
-            summary: text(&path["summary"]),
-            processing: cut(&crate::app::processing_words_of(&self.api, &path)),
-            trouble: cut(&crate::radio::hide_addresses(err_text)),
+            status: text(&path_json["status"]),
+            summary: text(&path_json["summary"]),
+            processing: cut(&crate::app::processing_words_of(&self.api, &path_json)),
+            trouble: cut(&crate::radio::hide_addresses(&err_explained)),
             output_id: cut(&self.api.chosen_output().0),
             live: self.station.url().is_some(),
             station: Default::default(),

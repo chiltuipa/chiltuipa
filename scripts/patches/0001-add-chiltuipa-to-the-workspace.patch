@@ -5727,7 +5727,7 @@ index aaa40fd67..47e6fbd22 100644
  msgid "{}s"
  msgstr "{}er"
  
-@@ -14430,3 +17219,81 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
+@@ -14430,3 +17219,84 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
  
  msgid "“{}” saved"
  msgstr "„{}“ gespeichert"
@@ -5809,6 +5809,9 @@ index aaa40fd67..47e6fbd22 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Dieser Lautsprecher akzeptiert Opus nicht direkt. Wähle FLAC oder ein anderes Format oder eine andere Ausgabe."
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..1a93868b6 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -11518,7 +11521,7 @@ index a4c439c47..1a93868b6 100644
  msgid "{}s"
  msgstr ""
  
-@@ -14430,3 +17219,81 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
+@@ -14430,3 +17219,84 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
  
  msgid "“{}” saved"
  msgstr ""
@@ -11599,6 +11602,9 @@ index a4c439c47..1a93868b6 100644
 +msgstr ""
 +
 +msgid "Song Swarm from song: {}"
++msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..9b2a1cf15 100644
@@ -17282,7 +17288,7 @@ index c0a0ccc36..9b2a1cf15 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17219,81 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
+@@ -14430,3 +17219,84 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
  
  msgid "“{}” saved"
  msgstr "«{}» guardada"
@@ -17364,6 +17370,9 @@ index c0a0ccc36..9b2a1cf15 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Este altavoz no acepta Opus directamente. Elige FLAC u otro formato, u otra salida."
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..1ee0afa85 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -23046,7 +23055,7 @@ index 12d2b4707..1ee0afa85 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17219,81 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
+@@ -14430,3 +17219,84 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
  
  msgid "“{}” saved"
  msgstr "« {} » enregistrée"
@@ -23128,6 +23137,9 @@ index 12d2b4707..1ee0afa85 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Cette enceinte n'accepte pas Opus directement. Choisissez FLAC, un autre format ou une autre sortie."
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..8967014d3 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -28710,7 +28722,7 @@ index f2e1169bf..8967014d3 100644
  msgid "{}s"
  msgstr "{}年代"
  
-@@ -14328,3 +17017,81 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
+@@ -14328,3 +17017,84 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
  
  msgid "“{}” saved"
  msgstr "「{}」を保存しました"
@@ -28792,6 +28804,9 @@ index f2e1169bf..8967014d3 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "このスピーカーは Opus に直接対応していません。FLAC や別の形式、または別の出力を選んでください。"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..5774d888a 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -34471,7 +34486,7 @@ index fb298781c..5774d888a 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17219,81 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
+@@ -14430,3 +17219,84 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
  
  msgid "“{}” saved"
  msgstr "“{}” opgeslagen"
@@ -34553,6 +34568,9 @@ index fb298781c..5774d888a 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Deze luidspreker accepteert Opus niet rechtstreeks. Kies FLAC of een ander formaat, of een andere uitvoer."
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..a4373108d 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -40239,7 +40257,7 @@ index 2a72526af..a4373108d 100644
  msgid "{}s"
  msgstr "anos {}"
  
-@@ -14430,3 +17219,81 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
+@@ -14430,3 +17219,84 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
  
  msgid "“{}” saved"
  msgstr "“{}” salva"
@@ -40321,6 +40339,9 @@ index 2a72526af..a4373108d 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Este alto-falante não aceita Opus diretamente. Escolha FLAC ou outro formato, ou outra saída."
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..a084771c2 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -46111,7 +46132,7 @@ index a100af0dc..a084771c2 100644
  msgid "{}s"
  msgstr "{}-е"
  
-@@ -14532,3 +17421,81 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
+@@ -14532,3 +17421,84 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
  
  msgid "“{}” saved"
  msgstr "«{}» сохранён"
@@ -46193,6 +46214,9 @@ index a100af0dc..a084771c2 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Эта колонка не поддерживает Opus напрямую. Выберите FLAC, другой формат или другой вывод."
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2358fb792 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -51775,7 +51799,7 @@ index b7bf18337..2358fb792 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14336,3 +17025,81 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
+@@ -14336,3 +17025,84 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
  
  msgid "“{}” saved"
  msgstr "已儲存「{}」"
@@ -51857,6 +51881,9 @@ index b7bf18337..2358fb792 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "這個喇叭不支援直接播放 Opus。請選擇 FLAC、其他格式或其他輸出裝置。"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
 --- a/tools/lint/arquitectura
