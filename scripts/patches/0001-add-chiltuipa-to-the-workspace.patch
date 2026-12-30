@@ -5823,22 +5823,22 @@ index aaa40fd67..47e6fbd22 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "Ende"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "Nach Titel stoppen"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "Nach Titel stoppen aus"
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "Nach Titel stoppen an"
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "Nach Titel gestoppt"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr "Verwende :stopafter, :stopafter on oder :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..1a93868b6 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -17438,22 +17438,22 @@ index c0a0ccc36..9b2a1cf15 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "Fin"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "Parar tras la pista"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "Parar tras la pista desactivado"
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "Parar tras la pista activado"
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "Detenido tras la pista"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr "Usa :stopafter, :stopafter on o :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..1ee0afa85 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -23232,22 +23232,22 @@ index 12d2b4707..1ee0afa85 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "Fin"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "Arrêter après le titre"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "Arrêt après le titre désactivé"
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "Arrêt après le titre activé"
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "Arrêté après le titre"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr "Utilisez :stopafter, :stopafter on ou :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..8967014d3 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -28926,22 +28926,22 @@ index f2e1169bf..8967014d3 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "終了"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "この曲で停止"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "この曲で停止：オフ"
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "この曲で停止：オン"
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "この曲で停止しました"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr ":stopafter、:stopafter on または :stopafter off を使用してください"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..5774d888a 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -34717,22 +34717,22 @@ index fb298781c..5774d888a 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "Einde"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "Stoppen na nummer"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "Stoppen na nummer uit"
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "Stoppen na nummer aan"
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "Gestopt na nummer"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr "Gebruik :stopafter, :stopafter on of :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..a4373108d 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -40515,22 +40515,22 @@ index 2a72526af..a4373108d 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "Fim"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "Parar após a faixa"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "Parar após a faixa desligado"
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "Parar após a faixa ligado"
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "Parado após a faixa"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr "Use :stopafter, :stopafter on ou :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..a084771c2 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -46417,22 +46417,22 @@ index a100af0dc..a084771c2 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "Конец"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "Остановить после трека"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "Остановка после трека выкл."
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "Остановка после трека вкл."
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "Остановлено после трека"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr "Используйте :stopafter, :stopafter on или :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2358fb792 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -52111,22 +52111,22 @@ index b7bf18337..2358fb792 100644
 +msgstr ""
 +
 +msgid "End"
-+msgstr ""
++msgstr "結束"
 +
 +msgid "Stop after track"
-+msgstr ""
++msgstr "播完此曲後停止"
 +
 +msgid "Stop after track off"
-+msgstr ""
++msgstr "播完此曲後停止：關閉"
 +
 +msgid "Stop after track on"
-+msgstr ""
++msgstr "播完此曲後停止：開啟"
 +
 +msgid "Stopped after track"
-+msgstr ""
++msgstr "已於此曲後停止"
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
-+msgstr ""
++msgstr "請使用 :stopafter、:stopafter on 或 :stopafter off"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
 --- a/tools/lint/arquitectura
