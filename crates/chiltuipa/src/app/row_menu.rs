@@ -197,8 +197,7 @@ impl App {
                 if let FoundRow::Remote(r) = row {
                     self.notice = self.api.tf("Loading {}", "Loading {}", 1, &[&r.title]);
                 }
-                self.radio_clear();
-                self.act_on_found(row.clone(), "play");
+                self.start_collection(row.clone());
             }
             "queue" | "next" | "later" if !collection && self.bans_any() && !self.is_remote() => {
                 let ids = self.api.found_track_ids(row);

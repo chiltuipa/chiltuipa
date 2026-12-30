@@ -500,17 +500,12 @@ impl App {
             return changed;
         }
         let tx = self.album_covers.sender();
-        if self.worker.is_none() {
-            self.worker = self.api.query_worker();
-        }
-        let sent = self.worker.as_ref().is_some_and(|w| {
-            w.submit_checked(move |_| {
-                let path = look(known.as_deref(), &dirs);
-                let _ = tx.send(Answer { album_id, library_gen, known, path });
-            })
+        // Never on the query thread: a share that does not answer would hold up every page.
+        let sent = self.disk.submit(move || {
+            let path = look(known.as_deref(), &dirs);
+            let _ = tx.send(Answer { album_id, library_gen, known, path });
         });
         if !sent {
-            self.worker = None;
             self.album_covers.in_flight = None;
             self.album_covers.queued.push_front(album_id);
         }

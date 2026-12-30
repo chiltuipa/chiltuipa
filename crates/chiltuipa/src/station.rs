@@ -711,6 +711,16 @@ impl RadioState {
         })
     }
 
+    /// The listener chose other music while this station plays (`path` is what sounds): from now on also the track
+    /// that played before the station ends it, should that be the one that comes.
+    pub fn other_music_asked(&mut self, path: &str) {
+        if self.on_stream(path) {
+            if let Some(active) = &mut self.active {
+                active.previous_path.clear();
+            }
+        }
+    }
+
     /// Lets the station go when something else plays (queue advance, media key, another client). The track
     /// that played when the station started does not count.
     pub fn follow(&mut self, path: &str) {

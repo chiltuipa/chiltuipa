@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{app, level, settle, turn_with};
+use common::{app, level, settle, turn_with, wait};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 
@@ -116,4 +116,42 @@ fn subfolder_cover_is_found_off_thread_never_written_to_library_and_forgotten_wh
         let _ = settle(&mut app, 100, 30);
     }
     assert!(saw_bare_empty, "did not visit Bare Album on Albums page");
+}
+
+#[test]
+fn a_folder_that_does_not_answer_holds_covers_up_and_no_page() {
+    let _turn = turn_with(fixture);
+    let mut app = app(true, true);
+    app.standin_kept = std::time::Duration::ZERO;
+    let bare_id = (1..40).find(|&id| app.api.album(id).is_some_and(|a| a.title == "Bare Album")).expect("Bare Album");
+    let song = app.api.album_track_rows(bare_id).remove(0).path;
+    // Taken away again at the end: the music is shared with the other test.
+    let extras = common::TempDir::new(Path::new(&song).parent().unwrap().join("Extras"));
+    save_png(&extras.join("front.png"), [200, 80, 40]);
+
+    // The disk does not answer until it is told to.
+    let (answer, held) = std::sync::mpsc::channel::<()>();
+    assert!(app.disk.submit(move || {
+        let _ = held.recv();
+    }));
+    app.album_covers.library_changed();
+    assert!(app.standin(bare_id, String::new()).is_empty());
+    app.tick();
+
+    // Another page opens and shows its rows all the same.
+    app.run("nav.search", &serde_json::json!({"argument": "Lantern", "target": "local"}));
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        app.tick();
+        let rows = app.page().rows.len();
+        if (0..rows).any(|at| matches!(app.item(at), Some(chiltuipa::app::Item::Track { row, .. }) if row.title == "Lantern")) {
+            break;
+        }
+        assert!(std::time::Instant::now() < until, "the page waits for the folder");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(app.album_covers.get(bare_id), None, "the look at the folder was held");
+
+    answer.send(()).unwrap();
+    wait(&mut app, "the cover of the folder", |app| app.album_covers.get(bare_id).is_some());
 }

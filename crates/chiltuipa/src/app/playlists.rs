@@ -98,8 +98,7 @@ impl App {
                 }
                 // The service sends its songs when asked: the line says so, and the songs start when they are in.
                 self.notice = self.api.tf("Loading {}", "Loading {}", 1, &[&r.title]);
-                self.radio_clear();
-                self.act_on_found(chilpa_api::FoundRow::Remote(r.clone()), "play");
+                self.start_collection(chilpa_api::FoundRow::Remote(r.clone()));
                 Ok(())
             }
             Item::Album(album) | Item::Found { album, .. } => {

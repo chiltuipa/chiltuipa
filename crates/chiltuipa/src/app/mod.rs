@@ -16,6 +16,7 @@ pub mod command;
 #[doc(hidden)]
 pub mod short_command;
 mod discover;
+pub mod disk;
 mod compilations;
 mod focus;
 mod ban;
@@ -176,6 +177,8 @@ pub struct App {
     pub radio_pictures: radio_cover::RadioPictures,
     /// Off-thread subfolder cover lookup and cache for records without a library cover (#300).
     pub album_covers: album_cover::AlbumCovers,
+    /// Looks into the listener's folders, apart from the thread that reads the pages.
+    pub disk: disk::DiskThread,
     /// Chosen picture, artist photo and credited album cover lookup for selected artists (#394).
     pub artist_pictures: artist_cover::ArtistPictures,
     /// Cursor dwell before requesting an online artist portrait.
@@ -447,6 +450,7 @@ impl App {
             stations: crate::radio::load_stations(),
             radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
             radio_pictures: Default::default(),
+            disk: disk::DiskThread::default(),
             album_covers: album_cover::AlbumCovers::new(if cfg!(test) { None } else { album_cover::default_store_path() }),
             artist_pictures: Default::default(),
             artist_dwell: artist_cover::PORTRAIT_DWELL,

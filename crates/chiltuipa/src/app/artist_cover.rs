@@ -10,7 +10,7 @@
 //!    the same library: most played, else most songs with an existing picture
 //!    file, ties broken by newest year then title; non-compilations before
 //!    compilations while any non-compilation exists. Resolved off the drawing
-//!    thread (`artist_shelf` + worker file check).
+//!    thread (`artist_shelf` + file check on the disk thread).
 //! 4. Fallback to today's `artist.artwork_path`.
 //!
 //! Invariants:
@@ -492,21 +492,15 @@ impl App {
                 entry.chosen_rev = Some(art_rev);
                 entry.chosen_path = None;
             } else {
-                if self.worker.is_none() {
-                    self.worker = self.api.query_worker();
-                }
                 let tx = self.artist_pictures.sender();
                 let k = key.clone();
-                let sent = self.worker.as_ref().is_some_and(|w| {
-                    w.submit_checked(move |_| {
-                        let valid = Path::new(&chosen).is_file().then_some(chosen);
-                        let _ = tx.send(Answer::Chosen { key: k, gen, art_rev, path: valid });
-                    })
+                let sent = self.disk.submit(move || {
+                    let valid = Path::new(&chosen).is_file().then_some(chosen);
+                    let _ = tx.send(Answer::Chosen { key: k, gen, art_rev, path: valid });
                 });
                 if sent {
                     self.artist_pictures.chosen_pending = Some((key.clone(), gen));
                 } else {
-                    self.worker = None;
                     let entry = self.artist_pictures.entry_mut(key.clone());
                     entry.chosen_rev = Some(art_rev);
                     entry.chosen_path = None;
@@ -555,26 +549,20 @@ impl App {
                     entry.album_cover = None;
                     changed = true;
                 } else {
-                    if self.worker.is_none() {
-                        self.worker = self.api.query_worker();
-                    }
                     let tx = self.artist_pictures.sender();
                     let k = key.clone();
-                    let sent = self.worker.as_ref().is_some_and(|w| {
-                        w.submit_checked(move |_| {
-                            let valid = candidates.into_iter().find(|p| Path::new(p).is_file());
-                            let _ = tx.send(Answer::AlbumCover {
-                                key: k,
-                                gen,
-                                library_gen: lib_gen,
-                                path: valid,
-                            });
-                        })
+                    let sent = self.disk.submit(move || {
+                        let valid = candidates.into_iter().find(|p| Path::new(p).is_file());
+                        let _ = tx.send(Answer::AlbumCover {
+                            key: k,
+                            gen,
+                            library_gen: lib_gen,
+                            path: valid,
+                        });
                     });
                     if sent {
                         self.artist_pictures.album_pending = Some((key, gen));
                     } else {
-                        self.worker = None;
                         let entry = self.artist_pictures.entry_mut(key);
                         entry.album_done = true;
                         entry.album_cover = None;

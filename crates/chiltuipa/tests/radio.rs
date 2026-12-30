@@ -1293,3 +1293,58 @@ fn music_that_cannot_start_leaves_the_station_on() {
     until(&mut engine, "the song took its place", |seen| seen.sound.station.is_empty() && seen.position_ms > 0);
     assert_eq!(engine.api().now_playing().path, open[0].1);
 }
+
+/// The same in a window that plays by itself, with the program's own look at the blacklist and with Chilpa's alone.
+#[test]
+fn a_blocked_record_leaves_the_station_on_in_a_window_that_plays_itself() {
+    const BLOCKED: &str = "Anna Bell";
+    let _turn = turn();
+    let mut app = app(false, false);
+    let (mut blocked, mut open) = (Vec::new(), Vec::new());
+    for album in app.api.albums(50, 0) {
+        let into = if album.artist == BLOCKED { &mut blocked } else { &mut open };
+        into.extend(app.api.album_track_rows(album.id));
+    }
+    assert!(!blocked.is_empty() && !open.is_empty());
+    assert_eq!(app.api.blacklist_toggle_artist(BLOCKED, ""), Some(true));
+    // Chilpa's own blacklist hides in the background.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        app.api.clear_queue();
+        app.api.play_from(&[blocked[0].path.clone()], 0);
+        if app.api.queue_paths().is_empty() {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "the blacklist never took hold");
+        go_on(0.1, || {
+            app.tick();
+        });
+    }
+
+    let (url, _) = station_server(60);
+    app.radio_play_address(&url, Some("Night FM".into())).unwrap();
+    wait(&mut app, "the station plays", |app| app.now.playing && app.now.seconds >= 0.5);
+    let relay = app.api.now_playing().path.clone();
+    for strict in [true, false] {
+        app.config.ban_strict = strict;
+        for whole in [true, false] {
+            let before = app.now.seconds;
+            if whole {
+                app.start_all(&blocked);
+            } else {
+                app.start_song(&blocked, 0);
+            }
+            go_on(1.0, || {
+                app.tick();
+            });
+            let case = format!("strict {strict}, whole record {whole}: {:?}", app.now);
+            assert_eq!(app.radio_active_url().as_deref(), Some(url.as_str()), "the station is still the source; {case}");
+            assert_eq!(app.api.now_playing().path, relay, "{case}");
+            assert!(app.now.playing && app.now.seconds > before, "it still sounds; {case}");
+        }
+    }
+
+    app.start_all(&open);
+    assert!(!app.radio_active(), "music that starts takes the station's place");
+    wait(&mut app, "the song plays", |app| app.now.playing && app.now.path == open[0].path);
+}
