@@ -86,6 +86,12 @@ pub fn fit(text: &str, width: usize) -> String {
     out
 }
 
+/// What a list says of a song that cannot be played now. Only a path of this computer can be a file that is gone; for a
+/// song of a music server or a plugin the same mark says that its source is off or does not offer it.
+fn not_playable(path: &str) -> String {
+    if path.starts_with("remote:") { chilpa_i18n::t("unavailable") } else { chilpa_i18n::t("File not found") }
+}
+
 /// Kitty's placeholder for a picture: only our own picture code may put it in a cell, so text from outside never holds it
 /// (it would make the terminal draw one of our pictures in a place of the text's choosing).
 pub(crate) fn is_placeholder(c: char) -> bool {
@@ -257,6 +263,9 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else if let Some(settings) = &mut app.settings {
         let looks = chilpa_chiltuipa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
         chilpa_chiltuipa_tui_settings::draw(frame, body, settings, &looks, fit)
+    } else if app.reader.on && app.plugins_loading() {
+        // Wait for the first snapshot before speaking "Plugins 0 installed, 0 on ... No plugin is installed".
+        body
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
@@ -500,6 +509,9 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         // The sentence says what to do next, so it goes on in the next line and is not cut.
         let place = Rect { x: area.x + 1, width: area.width.saturating_sub(1), height: area.height.min(4), ..area };
         frame.render_widget(Paragraph::new(said).style(look.dim).wrap(ratatui::widgets::Wrap { trim: true }), place);
+        if place.width > 0 && place.height > 0 {
+            focus(frame, Rect { height: 1, ..area });
+        }
         return;
     }
     // The cursor stays two rows off the edges, and a heading over the first
@@ -583,12 +595,18 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                     _ => continue,
                 };
                 if track.path == playing { mark = "▶"; }
-                if !track.available { style = look.dim; }
                 left = if numbered && track.number > 0 { format!("{:>2}  {}", track.number, track.title) } else { track.title };
                 if !numbered || several { under = track.artist; }
                 // Why the song is in a Song Swarm, in words beside the artist; the format gives way to it.
                 explained = !why.is_empty();
                 if explained { under = if under.is_empty() { why } else { format!("{under} · {why}") }; }
+                // Why it does not play comes first, and the format gives way to it too: a narrow window cuts off the end.
+                if !track.available {
+                    style = look.dim;
+                    let missing = not_playable(&track.path);
+                    under = if under.is_empty() { missing } else { format!("{missing} · {under}") };
+                    explained = true;
+                }
                 let heart = if app.favorite(track.id) { if reads { "♥, " } else { "♥ " } } else { "" };
                 let stars = if reads { app.stars_said(track.id) } else { app.stars(track.id).compact() };
                 let stars = if stars.is_empty() { stars } else { format!("{stars} ") };
@@ -719,6 +737,7 @@ fn transport(app: &App) -> String {
     let volume = if app.volume.locked { "volume fixed".into() } else if app.volume.muted { "muted".into() } else { format!("volume {}%", app.volume.percent) };
     // The timers come before the switches: on a narrow line the end is cut off.
     let mut parts = vec![volume];
+    if app.now.loading { parts.push(chilpa_i18n::t("Loading…")); }
     parts.extend(app.timers_text());
     if app.shuffle { parts.push("shuffle".into()); }
     if app.infinite_on() { parts.push("infinite".into()); }
@@ -743,7 +762,7 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         frame.render_widget(Block::new().borders(Borders::TOP).border_style(look.dim), Rect { height: 1, ..area });
     }
     let mut text = Rect { y: area.y + rule, height: area.height - rule, ..area };
-    let path = app.now.artwork.clone();
+    let path = app.playing_artwork();
     if !app.reader.on && area.width >= 50 && !matches!(app.gallery.kind(), crate::art::Kind::Off) && !path.is_empty() {
         // A sixel picture that ends on the last line scrolls the screen.
         let height = THUMB.1 - u16::from(app.gallery.kind().lingers());

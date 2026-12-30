@@ -227,6 +227,7 @@ fn rate_is_between_one_and_four_thousand_thousandths() {
         queue_len: 0,
         current: None,
         shuffle: false,
+        stop_after: false,
         sound: Default::default(),
         server_setup: Default::default(),
         servers: Default::default(),

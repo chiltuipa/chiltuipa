@@ -52,6 +52,7 @@ pub fn input_for(event: KeyEvent, typing: bool) -> Option<Input> {
             KeyCode::Enter if press => Input::Enter,
             KeyCode::Esc if press => Input::Esc,
             KeyCode::Backspace => Input::Backspace,
+            KeyCode::Delete if press => Input::Clear,
             KeyCode::Char(c) => Input::Char(c),
             _ => return None,
         });
@@ -621,6 +622,7 @@ fn push_form_line<'a>(
             label,
             dots,
             required,
+            clearing,
         } => {
             let style = if *selected {
                 looks.chosen
@@ -637,11 +639,22 @@ fn push_form_line<'a>(
                 label_clean
             );
             let prefix_w = cols(&prefix);
-            let mask = "•".repeat((*dots).min(24));
+            let mask = if *clearing {
+                format!("[{}]", chilpa_i18n::t("clear"))
+            } else {
+                "•".repeat((*dots).min(24))
+            };
             let cursor_x = prefix_w + cols(&mask);
+            // An empty optional secret keeps the stored one; how to clear it is said where one types.
+            let how = if *selected && !*required && !*clearing && *dots == 0 {
+                fit(&format!(" {}", chilpa_i18n::t("Delete clears the stored value")), width.saturating_sub(cursor_x)).trim_end().to_string()
+            } else {
+                String::new()
+            };
             rows.push(Text::from(vec![
                 Span::styled(prefix, style),
                 Span::styled(mask, style),
+                Span::styled(how, looks.dim),
             ]));
             cursor_x
         }
@@ -842,6 +855,38 @@ mod tests {
             Some(Input::Char('/'))
         );
         assert_eq!(input_for(key(KeyCode::Tab), true), Some(Input::Tab));
+        assert_eq!(input_for(key(KeyCode::Delete), true), Some(Input::Clear));
+        assert_eq!(input_for(key(KeyCode::Delete), false), Some(Input::Remove));
+    }
+
+    #[test]
+    fn an_empty_optional_secret_says_how_to_clear_the_stored_one() {
+        let doc = r#"{
+            "installed": [{"id": "demo", "name": "Demo", "version": "1.0", "enabled": true, "settings": true}],
+            "settings_id": "demo",
+            "form": {"revision": 1, "form": {"fields": [
+                {"key": "token", "control": {"type": "secret"}, "label": "API Token", "required": false}
+            ]}}
+        }"#;
+        let snap = chilpa_chiltuipa_plugins::read(doc).unwrap();
+        let mut model = Model::new(snap.clone());
+        model.input(Input::Settings);
+        model.update(snap);
+        let looks = Looks { accent: Style::new(), dim: Style::new(), chosen: Style::new() };
+        let drawn = |model: &mut Model| {
+            let mut term = Terminal::new(TestBackend::new(120, 14)).unwrap();
+            term.draw(|frame| {
+                draw(frame, frame.area(), model, &looks, fit);
+            })
+            .unwrap();
+            term.backend().buffer().content().iter().map(|cell| cell.symbol()).collect::<String>()
+        };
+        assert!(drawn(&mut model).contains("API Token:  Delete clears the stored value"));
+        model.input(Input::Clear);
+        let marked = drawn(&mut model);
+        assert!(marked.contains("API Token: [clear]") && !marked.contains("Delete clears"), "{marked}");
+        model.input(Input::Char('x'));
+        assert!(!drawn(&mut model).contains("clear"));
     }
 
     #[test]

@@ -108,6 +108,8 @@ pub enum Input {
     Space,
     Char(char),
     Backspace,
+    /// Mark the stored value of an optional secret to be cleared on save (`Delete` while typing).
+    Clear,
     Yes,
     No,
     Esc,
@@ -353,6 +355,7 @@ pub struct Model {
     pub notice: String,
     /// Whether the plugin centre updates plugins by itself, which it then also does in this program; said beside the count.
     pub automatic: bool,
+    checking_updates: bool,
     seen_error: String,
     room: usize,
     /// Total terminal columns the page is drawn in (used to detect narrow < 80 layout).
@@ -403,6 +406,7 @@ impl Model {
             ssh: false,
             notice: String::new(),
             automatic: false,
+            checking_updates: false,
             seen_error: String::new(),
             room: 10,
             width: 0,
@@ -622,16 +626,21 @@ impl Model {
     }
 
     /// Serializes a settings submission and immediately wipes all typed secrets.
+    /// Refuses (wipes secrets and returns `None`) when `id` does not match the open form.
     pub fn with_submission<R>(
         &mut self,
+        id: &str,
         action: &str,
         fields: &[String],
         revision: &Value,
         f: impl FnOnce(&str, &str) -> R,
     ) -> Option<R> {
-        self.form
-            .as_mut()
-            .map(|form| form.with_submission(action, fields, revision, f))
+        let form = self.form.as_mut()?;
+        if form.id != id {
+            form.wipe_secrets();
+            return None;
+        }
+        Some(form.with_submission(action, fields, revision, f))
     }
 
     /// Drops all typed secrets (used on typed-ahead bursts or closing).
@@ -810,8 +819,10 @@ impl Model {
     }
 
     pub fn update_notifications(&mut self, updates: UpdatesSnapshot) {
+        let check_done = self.checking_updates
+            && (updates.checked != self.updates.checked || !updates.error.is_empty());
         self.automatic = updates.automatic;
-        if !updates.error.is_empty() && self.tab == Tab::Updates {
+        if !updates.error.is_empty() && (self.tab == Tab::Updates || self.checking_updates) {
             self.notice = updates.error.clone();
         }
         self.updates = updates;
@@ -821,6 +832,21 @@ impl Model {
         } else {
             Some(self.updates_cursor.unwrap_or(0).min(count - 1))
         };
+        if check_done {
+            self.checking_updates = false;
+            if self.updates.error.is_empty() {
+                let pending = self
+                    .update_rows()
+                    .iter()
+                    .filter(|r| r.phase != "updated")
+                    .count();
+                self.notice = if pending == 0 {
+                    chilpa_i18n::t("No plugin updates available.")
+                } else {
+                    chilpa_i18n::t_args("{} updates", &[&pending.to_string()])
+                };
+            }
+        }
     }
 
     /// Puts the cursor on this installed plugin, now or as soon as the plugin centre lists it.
@@ -1048,7 +1074,10 @@ impl Model {
     /// Time passes: a review the facade does not prepare in time is given up. True when something drawn changed.
     pub fn tick(&mut self) -> bool {
         // While the request waits or Chilpa is at work the step stays: the question that follows must find it.
-        if self.held || self.snapshot.busy {
+        if self.held || self.snapshot.busy || self.snapshot.working {
+            if let Step::Installing(_, since) = &mut self.step {
+                *since = Instant::now();
+            }
             return false;
         }
         match &self.step {

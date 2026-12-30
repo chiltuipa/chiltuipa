@@ -135,6 +135,23 @@ impl Picker {
         self.cursor = self.cursor.saturating_sub(1);
     }
 
+    pub fn page_down(&mut self, by: usize) {
+        let last = self.rows().len().saturating_sub(1);
+        self.cursor = (self.cursor + by.max(1)).min(last);
+    }
+
+    pub fn page_up(&mut self, by: usize) {
+        self.cursor = self.cursor.saturating_sub(by.max(1));
+    }
+
+    pub fn first(&mut self) {
+        self.cursor = 0;
+    }
+
+    pub fn last(&mut self) {
+        self.cursor = self.rows().len().saturating_sub(1);
+    }
+
     pub fn choice(&self) -> Result<Choice, PickError> {
         match self.rows().into_iter().nth(self.cursor) {
             None => Err(PickError::NoRow),
@@ -189,5 +206,24 @@ mod tests {
         assert_eq!(picker.choice(), Err(PickError::NotAccepted("Server list".into(), Why::ReadOnly)));
         picker.push('\u{1b}');
         assert_eq!(picker.text(), "server");
+    }
+
+    #[test]
+    fn page_home_and_end_clamp_to_the_visible_rows() {
+        let targets: Vec<Target> = (0..12).map(|i| target(i + 1, &format!("List {i:02}"), true)).collect();
+        let mut picker = Picker::new(targets, "");
+        assert_eq!(picker.cursor(), 0);
+        picker.page_down(5);
+        assert_eq!(picker.cursor(), 5);
+        picker.last();
+        assert_eq!(picker.cursor(), 11);
+        picker.page_up(4);
+        assert_eq!(picker.cursor(), 7);
+        picker.first();
+        assert_eq!(picker.cursor(), 0);
+        picker.page_up(4);
+        assert_eq!(picker.cursor(), 0);
+        picker.page_down(0);
+        assert_eq!(picker.cursor(), 1);
     }
 }

@@ -440,6 +440,24 @@ fn main() {
     // 8. Player alone with 100,000 songs (no window, nothing in the queue, nothing playing).
     #[cfg(unix)]
     {
+        let wait_live_stable = |max_wait: Duration, stable_for: Duration| {
+            let deadline = Instant::now() + max_wait;
+            let mut last_live = LIVE_BYTES.load(Ordering::SeqCst);
+            let mut stable_since = Instant::now();
+            while Instant::now() < deadline && stable_since.elapsed() < stable_for {
+                std::thread::sleep(Duration::from_millis(15));
+                fence(Ordering::SeqCst);
+                let now_live = LIVE_BYTES.load(Ordering::SeqCst);
+                if now_live != last_live {
+                    last_live = now_live;
+                    stable_since = Instant::now();
+                }
+            }
+        };
+        // Settle scene 7 teardown before taking scene 8's baseline; otherwise unsettled
+        // allocations around drop(app_play) (~33 KB) inflate `base` and mask real retention.
+        chilpa_api::settle_preferences(Duration::from_secs(10));
+        wait_live_stable(Duration::from_secs(2), Duration::from_millis(250));
         let (m8, _) = measure_scene("player_alone_100000", || {
             use chilpa_chiltuipa_tui_player::Engine;
             set_profile(&dir_100k);
@@ -469,18 +487,7 @@ fn main() {
             chilpa_api::settle_preferences(Duration::from_secs(10));
             // Background threads started by start_plugins/start_servers/media::start exit
             // asynchronously after drop(engine); give them a moment to finish dropping.
-            let settle_deadline = Instant::now() + Duration::from_secs(2);
-            let mut last_live = LIVE_BYTES.load(Ordering::SeqCst);
-            let mut stable_since = Instant::now();
-            while Instant::now() < settle_deadline && stable_since.elapsed() < Duration::from_millis(150) {
-                std::thread::sleep(Duration::from_millis(15));
-                fence(Ordering::SeqCst);
-                let now_live = LIVE_BYTES.load(Ordering::SeqCst);
-                if now_live != last_live {
-                    last_live = now_live;
-                    stable_since = Instant::now();
-                }
-            }
+            wait_live_stable(Duration::from_secs(3), Duration::from_millis(250));
             mark("after settle", b0);
         });
         results.push(m8);

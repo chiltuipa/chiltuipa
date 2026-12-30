@@ -356,10 +356,22 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
+const REQUEST_HEAD_TIMEOUT: Duration = Duration::from_secs(5);
+
 fn read_request_head(client: &mut TcpStream, token: &str) -> HeadResult {
+    read_request_head_within(client, token, REQUEST_HEAD_TIMEOUT)
+}
+
+fn read_request_head_within(client: &mut TcpStream, token: &str, limit: Duration) -> HeadResult {
+    let deadline = Instant::now() + limit;
     let mut buf = Vec::new();
     let mut byte = [0u8; 1];
     while buf.len() < 8192 {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return HeadResult::Timeout;
+        }
+        let _ = client.set_read_timeout(Some(remaining));
         match client.read(&mut byte) {
             Ok(0) => return HeadResult::BadRequest,
             Ok(_) => {
@@ -865,5 +877,28 @@ mod tests {
         srv.join().unwrap();
 
         assert_eq!(heard2, [sample_adts_frame(13), sample_adts_frame(14)].concat());
+    }
+
+    #[test]
+    fn request_head_timeout_applies_to_whole_head_not_per_byte() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client_thread = thread::spawn(move || {
+            let mut client = TcpStream::connect(addr).unwrap();
+            for _ in 0..8 {
+                if client.write_all(b"G").is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(60));
+            }
+        });
+        let (mut server, _) = listener.accept().unwrap();
+        let started = Instant::now();
+        let res = read_request_head_within(&mut server, "0123456789abcdef0123456789abcdef", Duration::from_millis(200));
+        let elapsed = started.elapsed();
+        drop(server);
+        client_thread.join().unwrap();
+        assert!(matches!(res, HeadResult::Timeout));
+        assert!(elapsed < Duration::from_millis(450), "head read took {elapsed:?}");
     }
 }

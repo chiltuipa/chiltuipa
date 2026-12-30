@@ -10,11 +10,13 @@ use crate::term::Terminal;
 use chilpa_api::navigation::{Route, Screen, Tabs};
 use chilpa_api::{Chilpa, Filter, Marks, QueryWorker, Repeat, VolumeView};
 mod actions;
+pub mod album_cover;
 #[doc(hidden)]
 pub mod command;
 #[doc(hidden)]
 pub mod short_command;
 mod discover;
+pub mod disk;
 mod compilations;
 mod focus;
 mod ban;
@@ -44,6 +46,7 @@ pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
+mod playlist_edit;
 pub mod playlists;
 mod playback;
 pub mod radio;
@@ -121,6 +124,8 @@ pub struct App {
     pub(super) queue_edits: Vec<queue_edit::Edit>,
     /// A queue edit sent to a player that has not answered yet.
     pub(super) queue_held: Option<queue_edit::Held>,
+    /// The edits of local playlists that can be taken back, newest last.
+    pub(super) playlist_edits: chilpa_chiltuipa_playlists::History,
     /// The folders page, while it is open.
     pub folders: Option<Folders>,
     /// The blacklist page, while it is open.
@@ -174,6 +179,10 @@ pub struct App {
     pub stations: crate::radio::Stations,
     /// Cover, artist photo and station logo lookup for live radio (#375).
     pub radio_pictures: radio_cover::RadioPictures,
+    /// Off-thread subfolder cover lookup and cache for records without a library cover (#300).
+    pub album_covers: album_cover::AlbumCovers,
+    /// Looks into the listener's folders, apart from the thread that reads the pages.
+    pub disk: disk::DiskThread,
     /// Chosen picture, artist photo and credited album cover lookup for selected artists (#394).
     pub artist_pictures: artist_cover::ArtistPictures,
     /// Cursor dwell before requesting an online artist portrait.
@@ -223,6 +232,13 @@ pub struct App {
     pub reader: crate::reader::Reader,
     /// The question to a track's server that a play or add waits for.
     pub reach: crate::reach::Reach,
+    /// Tracks repeated server failures so playback waits instead of burning the queue (#294).
+    pub(super) server_watch: crate::server_watch::ServerWatch,
+    /// The last remote track path seen playing or stopped (used to name the server on skip, #206).
+    last_remote_path: String,
+    /// Cached server sync progress line and when it was last refreshed (#296).
+    servers_sync_at: Option<Instant>,
+    servers_sync_line: String,
     pub filter_text: String,
     pub quit: bool,
     /// `:qa`: the player ends too, when there is one.
@@ -270,6 +286,7 @@ pub struct App {
     searched: std::collections::HashMap<u64, found::View>,
     /// The words that narrow the list of playlists, whether they are being typed, and how many of how many show.
     playlist_find: String,
+    playlists_checked: Option<std::time::Instant>,
     finding: bool,
     playlist_counts: (usize, usize),
     /// The search page that asked the sources last: they answer that one.
@@ -408,6 +425,7 @@ impl App {
             queue: None,
             queue_edits: Vec::new(),
             queue_held: None,
+            playlist_edits: chilpa_chiltuipa_playlists::History::new(),
             folders: None,
             blocklist: None,
             blocked: BlockMarks::default(),
@@ -438,6 +456,8 @@ impl App {
             stations: crate::radio::load_stations(),
             radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
             radio_pictures: Default::default(),
+            disk: disk::DiskThread::default(),
+            album_covers: album_cover::AlbumCovers::new(if cfg!(test) { None } else { album_cover::default_store_path() }),
             artist_pictures: Default::default(),
             artist_dwell: artist_cover::PORTRAIT_DWELL,
             artist_album_dwell: artist_cover::ALBUM_DWELL,
@@ -462,6 +482,10 @@ impl App {
             notice: String::new(),
             reader: Default::default(),
             reach: Default::default(),
+            server_watch: Default::default(),
+            last_remote_path: String::new(),
+            servers_sync_at: None,
+            servers_sync_line: String::new(),
             filter_text: String::new(),
             quit: false,
             quit_player: false,
@@ -492,6 +516,7 @@ impl App {
             hunt: None,
             searched: Default::default(),
             playlist_find: String::new(),
+            playlists_checked: None,
             finding: false,
             playlist_counts: (0, 0),
             asked_last: 0,

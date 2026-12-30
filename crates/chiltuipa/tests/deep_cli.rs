@@ -9,18 +9,40 @@
 use proptest::prelude::*;
 use std::process::{Command, Stdio};
 
+struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    fn new(path: std::path::PathBuf) -> Self {
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = std::path::Path;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// A home of its own for each run, so that tests in parallel do not meet, removed when it is done.
-fn home_of(kind: &str) -> std::path::PathBuf {
+fn home_of(kind: &str) -> TempDir {
     static NUMBER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    std::env::temp_dir().join(format!("chiltuipa-{kind}-{}-{}", std::process::id(), NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+    TempDir::new(std::env::temp_dir().join(format!("chiltuipa-{kind}-{}-{}", std::process::id(), NUMBER.fetch_add(1, std::sync::atomic::Ordering::Relaxed))))
 }
 
 fn run(args: &[String]) -> (Option<i32>, String, String) {
     let home = home_of("cli");
-    std::fs::create_dir_all(&home).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_chiltuipa"))
         .args(args)
-        .env("HOME", &home)
+        .env("HOME", &*home)
         .env("XDG_CONFIG_HOME", home.join("config"))
         .env("XDG_DATA_HOME", home.join("data"))
         .env("XDG_CACHE_HOME", home.join("cache"))
@@ -28,7 +50,6 @@ fn run(args: &[String]) -> (Option<i32>, String, String) {
         .stdin(Stdio::null())
         .output()
         .expect("the program starts");
-    let _ = std::fs::remove_dir_all(&home);
     (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
 }
 
@@ -83,12 +104,11 @@ fn an_option_that_does_not_exist_is_named_and_refused() {
 fn an_argument_that_is_not_utf8_is_refused_and_not_a_panic() {
     use std::os::unix::ffi::OsStrExt;
     let home = home_of("cli-bytes");
-    std::fs::create_dir_all(&home).unwrap();
     for bytes in [&b"\xff\xfe"[..], b"--art\xff", b"--log"] {
         let out = Command::new(env!("CARGO_BIN_EXE_chiltuipa"))
             .arg(std::ffi::OsStr::from_bytes(bytes))
             .arg(std::ffi::OsStr::from_bytes(b"\xc3("))
-            .env("HOME", &home)
+            .env("HOME", &*home)
             .env("XDG_CONFIG_HOME", home.join("config"))
             .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
             .stdin(Stdio::null())
@@ -96,7 +116,6 @@ fn an_argument_that_is_not_utf8_is_refused_and_not_a_panic() {
             .unwrap();
         assert_eq!(out.status.code(), Some(2), "{bytes:?}: {}", String::from_utf8_lossy(&out.stderr));
     }
-    let _ = std::fs::remove_dir_all(&home);
 }
 
 /// A process a case: `default` normally, and a 100th of `PROPTEST_CASES` when that is more.

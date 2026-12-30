@@ -711,6 +711,16 @@ impl RadioState {
         })
     }
 
+    /// The listener chose other music while this station plays (`path` is what sounds): from now on also the track
+    /// that played before the station ends it, should that be the one that comes.
+    pub fn other_music_asked(&mut self, path: &str) {
+        if self.on_stream(path) {
+            if let Some(active) = &mut self.active {
+                active.previous_path.clear();
+            }
+        }
+    }
+
     /// Lets the station go when something else plays (queue advance, media key, another client). The track
     /// that played when the station started does not count.
     pub fn follow(&mut self, path: &str) {
@@ -753,6 +763,10 @@ impl RadioState {
                 active.public |= public;
                 self.resolved(result, playing, &mut turn);
             }
+        }
+        // The stream is only being opened: what was heard until now, an old error too, is not about it.
+        if matches!(turn.order, Some(Order::Open(_))) {
+            return turn;
         }
         self.follow(path);
         if self.cast_session.is_some() {
@@ -949,6 +963,22 @@ mod tests {
     }
 
     #[test]
+    fn an_error_from_before_the_station_is_not_taken_for_its_own() {
+        for error in ["none of that can be played: the blacklist hides it", "HTTP 404 Not Found"] {
+            let mut radio = RadioState::default();
+            let url = "http://127.0.0.1:9/live";
+            radio.play(Station::new("New", url, "", "").unwrap(), String::new());
+            radio.resolve_gen += 1;
+            radio.answer(url, 0, Ok(Resolved { url: "https://radio.example/live".into(), name: "New".into(), content_type: "audio/mpeg".into(), private: false }));
+            let turn = radio.tick(Heard { error, ..Default::default() });
+            assert!(matches!(turn.order, Some(Order::Open(_))), "{error}");
+            assert!(turn.said.as_ref().is_some_and(|said| said.contains("Playing radio")), "{error}: {:?}", turn.said);
+            let active = radio.active.as_ref().unwrap();
+            assert!(!active.stopped && active.reconnect.attempts == 0 && active.reconnect.next_at.is_none(), "{error}");
+        }
+    }
+
+    #[test]
     fn a_station_that_was_public_is_not_joined_again_at_a_private_address_until_it_is_started_again() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}/live", listener.local_addr().unwrap().port());
@@ -1010,5 +1040,34 @@ mod tests {
         closed_rx.recv_timeout(Duration::from_millis(600)).expect("stop did not abort in-flight resolve");
         assert!(t0.elapsed() < Duration::from_millis(600), "stop took {:?}", t0.elapsed());
         srv.join().unwrap();
+    }
+
+    #[test]
+    fn radio_stream_paused_when_output_vanishes_reconnects_live_on_one_toggle() {
+        let mut radio = RadioState::default();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/live.mp3", listener.local_addr().unwrap().port());
+        let srv = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.set_nonblocking(false);
+                let _ = s.read(&mut [0u8; 512]);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n");
+                let _ = s.flush();
+            }
+        });
+        radio.play(Station::new("Example Radio", &url, "", "").unwrap(), String::new());
+        let _ = settled(&mut radio);
+        // Simulate external pause after output disappears: playback is no longer advancing, and `active.stopped` is still false.
+        if let Some(active) = &mut radio.active {
+            active.connect_started = None;
+            active.reconnect.next_at = None;
+            active.was_playing = true;
+        }
+        assert!(!radio.busy(false));
+        let (order, said) = radio.toggle(false);
+        assert_eq!(order, None, "toggle after pause should reconnect live, not stop");
+        assert_eq!(said, "Connecting to Example Radio.");
+        radio.stop();
+        let _ = srv.join();
     }
 }

@@ -96,12 +96,11 @@ fn own_commands_answer_before_chilpa_and_say_what_is_wrong() {
         code(&mut app, KeyCode::Esc);
     }
     code(&mut app, KeyCode::Char(':'));
-    let file = std::env::temp_dir().join(format!("chiltuipa-state-{}", std::process::id()));
+    let file = common::TempFile(std::env::temp_dir().join(format!("chiltuipa-state-{}", std::process::id())));
     std::fs::write(&file, "x").unwrap();
     type_in(&mut app, &format!("add {}", file.display()));
     code(&mut app, KeyCode::Enter);
     assert!(app.command.as_ref().unwrap().error.contains("is not a folder"));
-    let _ = std::fs::remove_file(&file);
     code(&mut app, KeyCode::Esc);
     code(&mut app, KeyCode::Char(':'));
     type_in(&mut app, "q");

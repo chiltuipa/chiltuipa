@@ -213,6 +213,7 @@ pub enum Change {
     Transport(Transport),
     Volume { volume: u16 },
     Shuffle { on: bool },
+    StopAfter { on: bool },
     Repeat { mode: RepeatMode },
     QueueInsert { after: Option<u64>, items: Vec<QueueItem> },
     QueueRemove { ids: Vec<u64> },
@@ -405,6 +406,8 @@ pub enum Cmd {
     Mute { on: bool },
     /// Stop playing after this many minutes (0 cancels), at most [`MAX_SLEEP_MINUTES`].
     Sleep { minutes: u32 },
+    /// Stop playing after the current track finishes, keeping the queue intact.
+    StopAfter { on: bool },
     /// A setting of the player by its key, as `:set` knows it.
     Set { key: String, value: String },
     /// Save the queue under a name.
@@ -543,6 +546,8 @@ pub enum Message {
         /// 1.x additions: a missing one is off.
         #[serde(default)]
         shuffle: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        stop_after: bool,
         #[serde(default)]
         repeat: RepeatMode,
         /// Sound and output (1.0, a missing one is empty).

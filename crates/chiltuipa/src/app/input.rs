@@ -141,6 +141,7 @@ impl App {
                 self.ctrl_c_press();
             }
             Pressed::Pass if self.queue_edit_key(&event) => {}
+            Pressed::Pass if self.playlist_edit_key(&event) => {}
             Pressed::Pass => self.extra_key(&event, pending_z),
         }
     }
@@ -171,6 +172,7 @@ impl App {
             KeyCode::Left | KeyCode::Backspace if plain => self.back_or_close(),
             KeyCode::Tab if plain && self.sheet.is_none() => self.group(1),
             KeyCode::BackTab if self.sheet.is_none() => self.group(-1),
+            KeyCode::Char('y') if plain && self.sheet.is_none() && self.menu.is_none() => self.play_key(),
             KeyCode::Char('P') if letter && self.sheet.is_none() => self.pick_playlist(),
             KeyCode::Char('B') if letter && self.sheet.is_none() => self.block_key(false),
             KeyCode::Char('b') if plain && self.sheet.is_none() => self.block_key(true),

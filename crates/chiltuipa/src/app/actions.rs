@@ -41,6 +41,8 @@ impl App {
                     let _ = self.radio_toggle();
                 } else if self.now.playing && !self.now.paused {
                     self.hold_still(true);
+                } else if self.server_watch.is_waiting() {
+                    self.toggle();
                 }
             }
             "playback.toggle" => {
@@ -73,10 +75,11 @@ impl App {
                 }
             }
             "playback.sleep" => self.sleep_action(argument),
+            "playback.stopAfter" => self.stop_after_action(argument),
             "playback.loop" => self.loop_action(argument),
             "playback.next" => {
                 if !self.radio_step(1) {
-                    if self.queue_length() == 0 && !self.remote_station_on() {
+                    if self.queue_length() == 0 && self.radio_active_url().is_none() && !self.remote_station_on() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_next();
@@ -85,7 +88,7 @@ impl App {
             }
             "playback.prev" => {
                 if !self.radio_step(-1) {
-                    if self.queue_length() == 0 && !self.remote_station_on() {
+                    if self.queue_length() == 0 && self.radio_active_url().is_none() && !self.remote_station_on() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_back();
