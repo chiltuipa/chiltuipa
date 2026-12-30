@@ -1,0 +1,16 @@
+{
+  "name": "Bunny",
+  "is_dark": false,
+  "surface_main": "#ffffff",
+  "surface_card": "#f7f7f5",
+  "surface_elevated": "#eeeeea",
+  "text_primary": "#111111",
+  "text_secondary": "#4a4a4a",
+  "accent": "#d94f24",
+  "danger": "#c4302b",
+  "warning": "#9a6700",
+  "success": "#1f7a44",
+  "border": "#d0d0ca",
+  "favorite": "#1d5fa7",
+  "sign": "🐰"
+}
