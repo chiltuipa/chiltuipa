@@ -165,8 +165,7 @@ fn a_pasted_escape_sequence_is_dropped_from_the_name() {
 fn in_the_program_a_playlist_is_made_played_and_deleted() {
     use std::process::Command;
     use std::time::{Duration, Instant};
-    let root = std::env::temp_dir().join(format!("chiltuipa-playlists-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let root = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-playlists-{}", std::process::id())));
     common::library(&root.join("music"));
     common::discover_off(&root);
     let socket = root.join("tmux");
@@ -230,7 +229,6 @@ fn in_the_program_a_playlist_is_made_played_and_deleted() {
     keys(&["y"]);
     wait("Deleted the playlist Evening");
     let _ = tmux(&["kill-server"]);
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]

@@ -118,12 +118,11 @@ fn chooses_right_size_at_80x24_129x29_200x60_and_nothing_when_too_small() {
 fn station_with_own_picture_wins_over_big_radio() {
     let _turn = turn();
     let mut app = app(true, true);
-    let tmp = std::env::temp_dir().join(format!("chiltuipa-station-art-{}.png", std::process::id()));
+    let tmp = common::TempFile(std::env::temp_dir().join(format!("chiltuipa-station-art-{}.png", std::process::id())));
     image::RgbImage::from_pixel(200, 200, image::Rgb([30, 140, 220])).save(&tmp).unwrap();
     set_live(&mut app, tmp.to_str().unwrap());
     let screen = settle(&mut app, 129, 29);
     assert!(!has_radio_art(&screen), "station artwork must win over big radio:\n{screen}");
-    let _ = std::fs::remove_file(&tmp);
 }
 
 #[test]
