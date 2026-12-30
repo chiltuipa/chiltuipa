@@ -52,10 +52,9 @@ Replaces: chilpa-tui
 Conflicts: chilpa-tui
 Provides: chilpa-tui
 Homepage: https://github.com/chiltuipa/chiltuipa
-Description: terminal interface for the Chilpa music player
- Chilpa in a terminal: library, search, queue and playback.
- An independent project, not part of Chilpa. It has its own program name, chiltuipa, and shares no
- file with the Chilpa packages.
+Description: music player for your terminal
+ A music player for your terminal: library, search, queue and playback.
+ It has its own program name, chiltuipa.
 EOT
 find $root -type d -exec chmod 755 {} +
 dpkg-deb --root-owner-group -Zxz --build $root "/out/$DEB_FILE"

@@ -53,7 +53,7 @@ cat <<HTML
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="light dark">
 <title>Install chiltuipa $version</title>
-<meta name="description" content="chiltuipa, a terminal interface for the Chilpa music player: install it on Fedora, Debian, Ubuntu, Arch, openSUSE, RHEL, any Linux, macOS and Windows.">
+<meta name="description" content="chiltuipa, a music player for your terminal: install it on Fedora, Debian, Ubuntu, Arch, openSUSE, RHEL, any Linux, macOS and Windows.">
 <link rel="icon" href="icon.png">
 <style>
 $(cat "$here/style.css")
@@ -63,7 +63,7 @@ $(cat "$here/style.css")
 <header>
 <img src="icon.png" width="64" height="64" alt="">
 <div><h1>chiltuipa</h1>
-<p>A terminal interface for the Chilpa music player: your library, search, queue and playback with the keyboard, in any terminal.</p></div>
+<p>A music player for your terminal: your library, search, queue and playback with the keyboard, in any terminal.</p></div>
 </header>
 <main>
 <p class="version">Version <strong>$version</strong>, released $date. Linux (x86_64), macOS (Apple silicon) and Windows 11. <a href="https://github.com/$REPO/releases/tag/$tag">Release notes</a></p>
@@ -156,7 +156,7 @@ endblock
 
 cat <<HTML
 <h2 id="first">Four ways to begin</h2>
-<p>After the install, four ways begin when there is no music yet. Chilpa does not have to be installed.</p>
+<p>After the install, four ways begin when there is no music yet. Nothing else has to be installed.</p>
 <ol>
 <li>Add a folder: <code>chiltuipa --add ~/Music</code> once (Flatpak: <code>flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music</code>; Windows: <code>.\\chiltuipa\\chiltuipa.exe --add D:\\Music</code>), then <code>chiltuipa</code>. On the first page, <kbd>a</kbd> opens the folders.</li>
 <li>Connect a music server: on the first page, <kbd>s</kbd> (or <code>:servers</code>).</li>

@@ -1,2 +1,0 @@
-type: Added
-chiltuipa can now be started and controlled from the shell without a window (`headless` / `--headless`, `headless --stop`, `toggle`, `next`, `previous`, `seek`, `volume`, `queue add`, `swarm`, `status` with `--json`, `--format`, and `--watch`, and `playlist new NAME --rules '...' [--play]`), `--play` understands decades (`90s`) and years (`1994`) together with genres (`90s alt rock`), `--output` works in `headless` with local outputs and named network speakers, and `--language CODE` / `:language` / `:go language` set the display language (#232).

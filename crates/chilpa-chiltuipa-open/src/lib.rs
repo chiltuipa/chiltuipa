@@ -56,7 +56,7 @@ impl fmt::Display for OpenError {
         f.write_str(match self {
             OpenError::Empty => "Nothing to open",
             OpenError::NotHttps => "Paste a valid HTTPS music link",
-            OpenError::BadLink => "Chilpa cannot read this link",
+            OpenError::BadLink => "Cannot read this link",
             OpenError::TooLong => "That is too long to open",
             OpenError::TooMany => "That is too many files to open at once",
             OpenError::BadPath => "That path has characters that cannot be opened",

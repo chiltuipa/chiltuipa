@@ -103,3 +103,66 @@ fn the_sign_is_made_anew_when_the_servers_come() {
     screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
     assert!(text(screen.backend()).contains(N));
 }
+
+#[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
+fn two_enabled_servers_of_one_kind_are_told_apart_by_the_songs_record() {
+    fn library(at: &std::path::Path) -> Option<std::path::PathBuf> {
+        std::fs::read_dir(at).ok()?.flatten().map(|e| e.path()).find_map(|path| {
+            if path.is_dir() { library(&path) } else { path.file_name().is_some_and(|n| n == "library.db").then_some(path) }
+        })
+    }
+    let turn = common::turn();
+    let db = library(&turn.join("data")).expect("library.db");
+    let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'aaaa1111aaaa1111', 'Alpha', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0); \
+               INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'bbbb2222bbbb2222', 'Holiday', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:8', 0); \
+               UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address = 'http://127.0.0.1:8'), external_id = external_id || '#srv' \
+               WHERE album_id = (SELECT album_id FROM tracks WHERE title = 'Dew'); \
+               UPDATE tracks SET external_id = 'tr77' WHERE title = 'Dew';";
+    let out = std::process::Command::new("sqlite3").arg(&db).arg(sql).output().expect("sqlite3");
+    assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
+    // Verify the player bar itself draws Holiday's own sign (H), not Alpha's (A), not Subsonic (S), and not neutral.
+    #[cfg(unix)]
+    {
+        use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+        use chilpa_chiltuipa_remote::{read_frame, write_frame, Message, QueueItem, RepeatMode, Transport, CURRENT};
+        use chiltuipa::app::{App, Playback};
+        use chiltuipa::player::client::RemotePlayer;
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::Duration;
+        struct Lock;
+        impl HoldsProfileLock for Lock {}
+        let run = turn.join("run");
+        std::fs::create_dir_all(&run).unwrap();
+        std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let paths = SocketPaths::new(Some(&run), "bar304").unwrap();
+        let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
+        let handle = std::thread::spawn(move || RemotePlayer::connect(&paths, "bar304", Duration::from_secs(10)));
+        let mut stream = listener.accept().unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        assert!(matches!(read_frame(&mut stream).unwrap(), Some(Message::Hello { .. })));
+        write_frame(&mut stream, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
+        assert!(matches!(read_frame(&mut stream).unwrap(), Some(Message::Subscribe { .. })));
+        let item = QueueItem { id: 1, track: "1".into(), title: "Dew".into(), artist: "Someone".into(), album: "Morning Field".into(), duration_ms: Some(10_000) };
+        let transport = Transport { playing: true, paused: false, position_ms: 0, rate_milli: 1000 };
+        write_frame(&mut stream, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
+        write_frame(&mut stream, &Message::QueueChunk { items: vec![item] }).unwrap();
+        write_frame(&mut stream, &Message::SnapshotEnd).unwrap();
+        let remote = handle.join().unwrap().unwrap();
+        let mut api = chiltuipa::services::new_facade();
+        api.use_output("file:capture", false);
+        api.clear_queue();
+        let mut app = App::with_playback(api, common::terminal(true, false), true, Playback::remote(remote));
+        assert_eq!(app.api.servers().len(), 2, "both servers are in the library");
+        app.now.path = "remote:subsonic/bbbb2222bbbb2222/tr77".into();
+        app.now.title = "A Song".into();
+        let mut screen = ratatui::Terminal::new(TestBackend::new(100, 24)).unwrap();
+        screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+        let drawn = text(screen.backend());
+        let bar = line(&drawn);
+        assert!(bar.contains('\u{FF28}'), "Holiday's own sign should be drawn (not neutral): {bar}");
+        assert!(!bar.contains('\u{FF21}') && !bar.contains(S) && !bar.contains('?'), "never Alpha A, Subsonic S or ?: {bar}");
+    }
+}

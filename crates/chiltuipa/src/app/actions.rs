@@ -174,6 +174,10 @@ impl App {
                 let target = args["target"].as_str().unwrap_or_default().to_string();
                 match argument {
                     Some("clear") => self.queue_command("clear", &target, ""),
+                    Some("save") => {
+                        self.open_command("queue save ");
+                        return;
+                    }
                     Some(save) if save.starts_with("save ") => {
                         let name = save[5..].trim().trim_matches(['"', '\'']).to_string();
                         self.queue_command("saveNamed", &target, &name);
@@ -254,7 +258,7 @@ impl App {
 
     fn locked_volume_sentence(&self) -> String {
         if self.casting_active() {
-            chilpa_i18n::t("This speaker does not let Chilpa change its volume.")
+            chilpa_i18n::t("This speaker does not let chiltuipa change its volume.")
         } else {
             self.volume.why.clone()
         }
@@ -303,7 +307,7 @@ impl App {
         let current = format!("language:{}", self.api.language());
         let cursor = entries.iter().position(|(act, _)| *act == current).unwrap_or(0);
         let keys = vec![String::new(); entries.len()];
-        self.menu = Some(crate::app::Menu { entries, keys, cursor, key: String::new(), row: None, item: None });
+        self.menu = Some(crate::app::Menu { entries, keys, cursor, key: String::new(), row: None, item: None, at: None });
     }
 
     pub(super) fn language_command(&mut self, rest: &str) -> Result<(), String> {
