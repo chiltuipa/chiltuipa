@@ -60,6 +60,7 @@ pub struct Observed {
     /// Percent, 0 to 100.
     pub volume: u8,
     pub shuffle: bool,
+    pub stop_after: bool,
     pub repeat: Repeat,
     pub now_playing: Option<ObservedText>,
     /// The text of the queue's entries that are not library tracks (numbers from [`crate::state::INTERNED_FROM`] up), by
@@ -217,9 +218,12 @@ impl State {
             self.push(Change::Volume(volume), &mut out);
         }
 
-        // 7. Shuffle and repeat.
+        // 7. Shuffle, stop-after, and repeat.
         if self.model.shuffle != o.shuffle {
             self.push(Change::Shuffle(o.shuffle), &mut out);
+        }
+        if self.model.stop_after != o.stop_after {
+            self.push(Change::StopAfter(o.stop_after), &mut out);
         }
         if self.model.repeat != o.repeat {
             self.push(Change::Repeat(o.repeat), &mut out);
@@ -537,6 +541,7 @@ mod tests {
             rate_milli: 1000,
             volume: 50,
             shuffle: false,
+            stop_after: false,
             repeat: Repeat::Off,
             now_playing: None,
             texts: Default::default(),

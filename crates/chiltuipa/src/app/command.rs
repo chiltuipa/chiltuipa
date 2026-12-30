@@ -36,7 +36,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -272,6 +272,8 @@ impl App {
                 (":start home | albums".to_string(), self.api.t("Choose the page the program opens on")),
                 (":discover on | off | again".to_string(), self.api.t("Show or hide Discover on the home page, or make another list")),
                 (":skipsilent on | off".to_string(), chilpa_i18n::t("Leave runs of silent filler tracks out of playback (off by default)")),
+                (":stopafter [on|off]".to_string(), "Stop playback after the current track finishes, keeping the queue intact".to_string()),
+                (":sleep end".to_string(), "Stop playback after the current track finishes (same as :stopafter on)".to_string()),
                 (":strictban on | off".to_string(), chilpa_i18n::t("A banned artist is never played, not as a guest either (on); off leaves it to the blacklist alone")),
             ]);
             self.sheet = Some(Sheet { title: "Command help".into(), lines, top: 0, mark: None });
@@ -400,6 +402,21 @@ impl App {
             },
             "discover" => Some(self.discover_command(rest)),
             "skipsilent" => Some(self.skip_command(rest)),
+            "sleep" if rest == "end" => {
+                self.stop_after_action(Some("on"));
+                Some(Ok(()))
+            }
+            "stopafter" => match rest {
+                "" => {
+                    self.stop_after_action(None);
+                    Some(Ok(()))
+                }
+                "on" | "off" => {
+                    self.stop_after_action(Some(rest));
+                    Some(Ok(()))
+                }
+                _ => Some(Err("Use :stopafter, :stopafter on or :stopafter off".into())),
+            },
             "strictban" => Some(self.strict_command(rest)),
             other if rest.is_empty() => {
                 let page = PAGES.iter().find(|p| p.name == other)?;

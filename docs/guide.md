@@ -381,7 +381,8 @@ These actions work on every page (and in the immersive view over a page), using 
 | `:folders` or `T` | the folders of the library: look through them, play from them, add, read again, take out |
 | `:servers` | add, sync, turn off and remove music servers |
 | `:open PATH` or `:open LINK` | play files, a folder or a music link without adding them to the library (also `chiltuipa PATH` on the command line) |
-| `:sleep 30`, `:sleep off` | stop playing after 30 minutes; take it back |
+| `:sleep 30`, `:sleep end`, `:sleep off` | stop playing after 30 minutes or at the end of the current track; take it back |
+| `:stopafter`, `:stopafter on`, `:stopafter off` | toggle stopping playback after the current track finishes, keeping the queue intact |
 | `:loop a`, `:loop b`, `:loop off` | repeat a part of the track |
 | `:infinite on`, `:infinite off`, `E` on the Song Swarm page | Chilpa's infinite play: it adds songs like the last one when the queue runs out |
 | `:skipsilent on` | leave runs of silent filler tracks out of playback |
@@ -435,7 +436,8 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:seek +10`, `:seek 1:30` | jump |
 | `:vol 50`, `:vol +5` | volume; a new profile starts at 100 %, which leaves the samples unchanged, and the volume you set is kept |
 | `:mute` | mute or unmute |
-| `:sleep 30`, `:sleep off` | stop playback after 30 minutes (a day at most), whatever is played until then; take it back. The time left shows beside the volume; a computer that sleeps itself stops the clock too |
+| `:sleep 30`, `:sleep end`, `:sleep off` | stop playback after 30 minutes (a day at most), whatever is played until then, or at the end of the current track (same as `:stopafter on`); take it back. The time left shows beside the volume; a computer that sleeps itself stops the clock too |
+| `:stopafter`, `:stopafter on`, `:stopafter off` | stop playback cleanly after the current track finishes, keep the queue intact, and reset the flag automatically. Shows "Stop after track" beside the volume, announces changes once to screen readers, and works with the background player (`:detach`) |
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |

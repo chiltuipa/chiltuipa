@@ -253,6 +253,7 @@ pub fn run_updates(data: &[u8]) -> Result<(), String> {
                 },
                 volume: by.u8() % 120,
                 shuffle: by.u8().is_multiple_of(2),
+                stop_after: false,
                 repeat: [Repeat::Off, Repeat::All, Repeat::One][usize::from(by.u8() % 3)],
                 library_rev: 0,
                 current: opt_id(&mut by),

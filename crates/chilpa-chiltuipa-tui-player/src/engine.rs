@@ -34,6 +34,8 @@ pub enum PlayerCmd {
     Mute(bool),
     /// Stop after this many minutes (0 cancels).
     Sleep(u32),
+    /// Stop after the current track finishes, keeping the queue intact.
+    StopAfter(bool),
     /// A setting by its key, as `:set` knows it. `NotFound` is for a key the engine does not know.
     Set { key: String, value: String },
     /// Use the output with this id.

@@ -339,6 +339,8 @@ pub struct Model {
     pub volume: u8,
     /// The engine plays the queue in an order of its own (the queue shown stays in place).
     pub shuffle: bool,
+    /// Stop playback after the current track finishes, keeping the queue intact.
+    pub stop_after: bool,
     pub repeat: Repeat,
     pub library_rev: u64,
     pub queue: std::sync::Arc<Vec<QueueItem>>,
@@ -360,6 +362,7 @@ impl Model {
             transport: Transport::default(),
             volume: 100,
             shuffle: false,
+            stop_after: false,
             repeat: Repeat::Off,
             library_rev: 0,
             queue: Default::default(),
@@ -445,6 +448,7 @@ pub enum Change {
     Transport(Transport),
     Volume(u8),
     Shuffle(bool),
+    StopAfter(bool),
     Repeat(Repeat),
     /// `items` go in, in this order, right after `after` (`None`: at the front).
     QueueInsert {
@@ -721,6 +725,7 @@ impl Snapshot {
             transport: m.transport,
             volume: m.volume,
             shuffle: m.shuffle,
+            stop_after: m.stop_after,
             repeat: m.repeat,
             library_rev: m.library_rev,
             current: m.current,

@@ -793,6 +793,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
                 rate_milli: 1000,
                 volume: 80,
                 shuffle: false,
+                stop_after: false,
                 repeat: Repeat::Off,
                 now_playing: Some(ObservedText {
                     title: "Miles Davis - So What".into(),

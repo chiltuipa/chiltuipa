@@ -71,6 +71,7 @@ impl App {
                 }
             }
             "playback.sleep" => self.sleep_action(argument),
+            "playback.stopAfter" => self.stop_after_action(argument),
             "playback.loop" => self.loop_action(argument),
             "playback.next" => {
                 if !self.radio_step(1) {
