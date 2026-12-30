@@ -710,6 +710,23 @@ impl FacadeEngine {
         self.station_said.clear();
     }
 
+    /// Starts other music. While the station's stream stands in the queue it stays the source until that queue was
+    /// replaced: the facade starts nothing when none of the songs can be played, and the station then plays on.
+    fn start_other(&mut self, start: impl FnOnce(&mut Chilpa)) {
+        let in_queue = self.station_in_queue();
+        if !in_queue {
+            self.let_station_go();
+        }
+        start(&mut self.api);
+        if in_queue && !self.station_in_queue() {
+            self.let_station_go();
+        }
+    }
+
+    fn station_in_queue(&self) -> bool {
+        self.api.queue_paths().iter().any(|path| self.station.on_stream(path))
+    }
+
     /// The sleep timer, after the facade was polled. While a station is the source the listener's time holds through
     /// its breaks; at that time the station ends for good and is not joined again.
     fn sleep_look(&mut self, now: Instant) {
@@ -785,8 +802,7 @@ impl FacadeEngine {
             QueueCmd::Enqueue { tracks, at } => self.enqueue(&tracks, at),
             QueueCmd::PlayTracks { tracks, start } => {
                 let paths = self.paths_of(&tracks).ok_or(EngineError::Failed)?;
-                self.let_station_go();
-                self.api.play_from(&paths, start);
+                self.start_other(|api| api.play_from(&paths, start));
                 Ok(())
             }
             QueueCmd::PlayIndex(i) => {
@@ -834,6 +850,32 @@ impl FacadeEngine {
             None => self.rows[0].key.clone(),
         };
         if self.api.listen_row_action(&key, "move", &target) { Ok(()) } else { Err(EngineError::Failed) }
+    }
+}
+
+/// Plays or queues what was found.
+fn act_on(api: &mut Chilpa, found: &[chilpa_api::FoundRow], act: &str) {
+    // Songs go to the facade together so a play launches with the whole list in its queue
+    // rather than launching the first track alone and appending the rest behind it.
+    if !found.is_empty() && found.iter().all(|r| r.kind() == 4) {
+        let what = match act {
+            "play" => "play",
+            "next" => "next",
+            _ => "queue",
+        };
+        api.act_on_found_songs(found, what, "");
+    } else {
+        // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
+        // first, so that they stand in the order they were given.
+        let order: Vec<(usize, &str)> = match act {
+            "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
+            "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
+            "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
+            _ => (0..found.len()).map(|i| (i, "queue")).collect(),
+        };
+        for (i, what) in order {
+            api.act_on_found(found, i, what);
+        }
     }
 }
 
@@ -1268,30 +1310,10 @@ impl Engine for FacadeEngine {
             return Err(EngineError::NotFound);
         }
         let found: Vec<chilpa_api::FoundRow> = rows.into_iter().map(found_of).collect();
-        // Songs go to the facade together so a play launches with the whole list in its queue
-        // rather than launching the first track alone and appending the rest behind it.
         if act == "play" {
-            self.let_station_go();
-        }
-        if !found.is_empty() && found.iter().all(|r| r.kind() == 4) {
-            let what = match act {
-                "play" => "play",
-                "next" => "next",
-                _ => "queue",
-            };
-            self.api.act_on_found_songs(&found, what, "");
+            self.start_other(|api| act_on(api, &found, act));
         } else {
-            // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
-            // first, so that they stand in the order they were given.
-            let order: Vec<(usize, &str)> = match act {
-                "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
-                "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
-                "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
-                _ => (0..found.len()).map(|i| (i, "queue")).collect(),
-            };
-            for (i, what) in order {
-                self.api.act_on_found(&found, i, what);
-            }
+            act_on(&mut self.api, &found, act);
         }
         self.dirty = true;
         Ok(())

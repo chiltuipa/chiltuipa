@@ -1264,6 +1264,21 @@ mod tests {
     }
 
     #[test]
+    fn a_permanent_error_is_known_by_the_players_words_and_not_by_the_translated_ones() {
+        for (raw, retried) in [("HTTP 404 Not Found", false), ("connection reset", true)] {
+            let (_profile, mut app) = test_app();
+            app.radio_play_address("https://gone.example/live", Some("Gone FM".into())).unwrap();
+            app.radio.resolving = false;
+            app.radio.active.as_mut().unwrap().was_playing = true;
+            // What the window shows by now, in a language `classify_error` does not read.
+            app.now.error = "Die Adresse des Senders wurde nicht gefunden.".into();
+            app.radio_tick_error(false, raw);
+            assert_eq!(app.radio.active.as_ref().unwrap().stopped, !retried, "{raw}: {}", app.notice);
+            assert_eq!(app.notice.contains("1 of 3"), retried, "{raw}: {}", app.notice);
+        }
+    }
+
+    #[test]
     fn the_tries_start_again_only_after_some_seconds_of_sound() {
         let (_profile, mut app) = test_app();
         app.radio_play_address("https://retry.example/live", Some("Retry FM".into())).unwrap();

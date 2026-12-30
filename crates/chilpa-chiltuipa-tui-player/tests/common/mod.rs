@@ -59,6 +59,8 @@ pub struct Fake {
     pub setup_cancels: u32,
     /// True while the engine is busy (such as connecting a station) even when `mode` is `Stopped`.
     pub busy: bool,
+    /// The address of the station that is the source; empty when none is.
+    pub station: String,
 }
 
 #[derive(Clone)]
@@ -101,6 +103,7 @@ impl FakeEngine {
             server_setup: Default::default(),
             setup_cancels: 0,
             busy: false,
+            station: String::new(),
         })))
     }
 
@@ -147,7 +150,7 @@ impl Engine for FakeEngine {
                 f.advance();
             }
         }
-        Observed {
+        let mut seen = Observed {
             queue: f.queue.iter().map(|(track, key)| ObservedItem { track: *track, key: Some(*key) }).collect(),
             current: f.cur,
             mode: if lagging { Mode::Stopped } else { f.mode },
@@ -162,7 +165,9 @@ impl Engine for FakeEngine {
             sound: Default::default(),
             server_setup: f.server_setup.clone(),
             servers: Default::default(),
-        }
+        };
+        seen.sound.station = f.station.as_str().into();
+        seen
     }
 
     fn player(&mut self, cmd: PlayerCmd) -> Result<(), EngineError> {

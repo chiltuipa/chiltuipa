@@ -1016,11 +1016,18 @@ where
 const PLAYLIST_TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// `inside`: the list itself came from the listener's own network, so its entries may be there too.
-fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, mut get: G) -> Result<Resolved>
+fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, get: G) -> Result<Resolved>
 where
     G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
 {
-    let deadline = Instant::now() + PLAYLIST_TOTAL_TIMEOUT;
+    pick_first_working_within(PLAYLIST_TOTAL_TIMEOUT, inside, candidates, hint, stop, get)
+}
+
+fn pick_first_working_within<G>(limit: Duration, inside: bool, candidates: &[Candidate], hint: &str, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, mut get: G) -> Result<Resolved>
+where
+    G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
+{
+    let deadline = Instant::now() + limit;
     let mut last_err = RadioError::NotStation;
     for candidate in candidates {
         if stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire)) || Instant::now() >= deadline {
@@ -1739,6 +1746,29 @@ mod tests {
         });
         assert_eq!(resolve_address(&format!("http://127.0.0.1:{port}/big.m3u"), ""), Err(RadioError::NotStation));
         srv.join().unwrap();
+    }
+
+    #[test]
+    fn a_stop_and_the_one_time_limit_end_the_search_through_a_playlist() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let list: Vec<Candidate> = (0..5).map(|n| Candidate { url: format!("https://radio.example/{n}"), title: String::new() }).collect();
+
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let mut asked = 0;
+        let found = pick_first_working(false, &list, "", Some(&stop), |_, _| {
+            asked += 1;
+            stop.store(true, Ordering::Release);
+            Err(RadioError::NoNetwork)
+        });
+        assert_eq!((found, asked), (Err(RadioError::Timeout), 1), "no address is asked after the stop");
+
+        let mut asked = 0;
+        let found = pick_first_working_within(Duration::from_millis(50), false, &list, "", None, |_, _| {
+            asked += 1;
+            std::thread::sleep(Duration::from_millis(60));
+            Err(RadioError::NoNetwork)
+        });
+        assert_eq!((found, asked), (Err(RadioError::Timeout), 1), "the limit is for the whole list, not for each address");
     }
 
     #[test]

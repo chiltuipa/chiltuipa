@@ -1228,3 +1228,68 @@ fn seek_on_station_in_background_player_says_not_possible() {
     engine.player(PlayerCmd::Seek { to_ms: 5000 }).unwrap();
     assert_eq!(engine.observe().sound.station_said.as_ref(), "Cannot seek in live radio.");
 }
+
+#[test]
+fn the_queue_page_names_the_station_and_not_its_relay_address() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd};
+    let _turn = turn();
+    let (url, _) = station_server(60);
+    let mut app = app(false, false);
+    app.radio_play_address(&url, Some("Night FM".into())).unwrap();
+    wait(&mut app, "the station plays", |app| app.now.playing && app.now.seconds >= 0.5);
+    let relay = app.api.now_playing().path.clone();
+    let tail = relay.rsplit('/').next().unwrap().to_owned();
+    app.run("ui.queue", &serde_json::Value::Null);
+    let screen = settle(&mut app, 120, 24);
+    assert!(!screen.contains(&tail), "{screen}");
+    assert!(screen.lines().filter(|line| line.contains("Night FM")).count() >= 2, "the row and the player bar: {screen}");
+    app.api.stop();
+    drop(app);
+
+    // The same for the rows a player without a window sends.
+    let mut engine = player();
+    engine.player(PlayerCmd::Station { url, name: "Night FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.position_ms >= 500 && !seen.queue.is_empty());
+    let row = engine.observe().queue[0].track;
+    assert_eq!(engine.text(row).unwrap().title, "Night FM");
+}
+
+#[test]
+fn music_that_cannot_start_leaves_the_station_on() {
+    use chilpa_chiltuipa_tui_player::{Engine, PlayerCmd, QueueCmd};
+    const BLOCKED: &str = "Anna Bell";
+    let _turn = turn();
+    let mut engine = player();
+    let api = engine.api();
+    let (mut blocked, mut open) = (Vec::new(), Vec::new());
+    for album in api.albums(50, 0) {
+        let songs = api.album_tracks(album.id);
+        let into = if album.artist == BLOCKED { &mut blocked } else { &mut open };
+        into.extend(songs.into_iter().map(|t| (t.id as u64, t.path)));
+    }
+    assert_eq!(api.blacklist_toggle_artist(BLOCKED, ""), Some(true));
+    // The blacklist hides in the background.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        engine.api().clear_queue();
+        engine.api().play_from(&[blocked[0].1.clone()], 0);
+        if engine.api().queue_paths().is_empty() {
+            break;
+        }
+        assert!(std::time::Instant::now() < end, "the blacklist never took hold");
+        go_on(0.1, || engine.tick());
+    }
+
+    let (url, _) = station_server(60);
+    engine.player(PlayerCmd::Station { url: url.clone(), name: "Night FM".into() }).unwrap();
+    until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
+    let relay = engine.api().now_playing().path.clone();
+    engine.queue(QueueCmd::PlayTracks { tracks: vec![blocked[0].0], start: 0 }).unwrap();
+    go_on(1.0, || engine.tick());
+    assert_eq!(*engine.observe().sound.station, *url, "the station is still the source");
+    assert!(engine.api().now_playing().playing && engine.api().now_playing().path == relay, "it plays on");
+
+    engine.queue(QueueCmd::PlayTracks { tracks: vec![open[0].0], start: 0 }).unwrap();
+    until(&mut engine, "the song took its place", |seen| seen.sound.station.is_empty() && seen.position_ms > 0);
+    assert_eq!(engine.api().now_playing().path, open[0].1);
+}

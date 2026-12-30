@@ -76,6 +76,28 @@ fn next_twice_with_one_id_advances_once() {
 }
 
 #[test]
+fn next_and_previous_reach_a_station_that_failed_on_an_empty_queue() {
+    let with_station = |tracks| {
+        let engine = FakeEngine::new(tracks, Mode::Stopped);
+        engine.with(|f| f.station = "https://radio.example/live".into());
+        Rig::start(engine, |_| {})
+    };
+    let rig = with_station(0);
+    let mut w = rig.window();
+    assert!(ok(w.call(Cmd::Next { from: 0 })));
+    assert_eq!(rig.engine.with(|f| f.nexts), 1);
+    assert!(ok(w.call(Cmd::Previous { from: 0 })));
+
+    // Without a station, or with an entry to step from, 0 names nothing.
+    for rig in [Rig::start(FakeEngine::new(0, Mode::Stopped), |_| {}), with_station(3)] {
+        let mut w = rig.window();
+        assert_eq!(w.call(Cmd::Next { from: 0 }), CmdResult::Stale);
+        assert_eq!(w.call(Cmd::Previous { from: 0 }), CmdResult::Stale);
+        assert_eq!(rig.engine.with(|f| f.nexts), 0);
+    }
+}
+
+#[test]
 fn stale_unsupported_and_bad_requests_change_nothing() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let mut w = rig.window();
