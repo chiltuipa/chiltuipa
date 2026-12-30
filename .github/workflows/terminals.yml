@@ -181,6 +181,9 @@ jobs:
           path: all
       - name: One table for all terminals
         run: |
+          md_cell() {
+            printf '%s' "$1" | tr '\r\n' '  ' | sed 's/|/\\|/g'
+          }
           {
             echo "## Chiltuipa in real terminals"
             echo
@@ -188,13 +191,13 @@ jobs:
             echo "| --- | --- | --- | --- | --- | --- |"
             for d in all/terminal-*; do
               [ -f "$d/summary.md" ] || continue
-              name=${d#all/terminal-}
+              name=$(md_cell "${d#all/terminal-}")
               # shellcheck disable=SC2016
-              version=$(sed -n 's/^Version: `\(.*\)`\. Protocol.*/\1/p' "$d/summary.md" | head -1)
+              version=$(md_cell "$(sed -n 's/^Version: `\(.*\)`\. Protocol.*/\1/p' "$d/summary.md" | head -1)")
               # shellcheck disable=SC2016
-              proto=$(sed -n 's/.*Protocol: `\(.*\)`\./\1/p' "$d/summary.md" | head -1 | sed 's/.*art=//; s/ every_key.*//')
+              proto=$(md_cell "$(sed -n 's/.*Protocol: `\(.*\)`\./\1/p' "$d/summary.md" | head -1 | sed 's/.*art=//; s/ every_key.*//')")
               green=$(grep -c '| green |' "$d/summary.md" || true); red=$(grep -c '| red |' "$d/summary.md" || true)
-              note=""; [ -f "$d/note.txt" ] && note=$(cat "$d/note.txt")
+              note=""; [ -f "$d/note.txt" ] && note=$(md_cell "$(cat "$d/note.txt")")
               echo "| $name | $version | $proto | $green | $red | $note |"
             done
             echo

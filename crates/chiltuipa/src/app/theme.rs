@@ -42,6 +42,10 @@ impl App {
                 } else if theme_file::exists_for_slug(&self.config.chilpa_theme) {
                     let tf = theme_file::load_for_slug(&self.config.chilpa_theme)?;
                     self.theme_file = tf;
+                } else if self.theme_file.is_some() {
+                    let slug = self.config.chilpa_theme.clone();
+                    self.notice = format!("Theme file '{slug}' was removed from disk; keeping loaded theme");
+                    return Ok(());
                 }
             } else if self.config.theme == Theme::Chilpa {
                 chilpa_api::theme::choice::custom::forget();
