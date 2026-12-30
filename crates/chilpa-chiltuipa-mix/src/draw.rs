@@ -74,8 +74,15 @@ pub fn draw<'a>(scored: &[(u32, &'a Row)], bar: Bar, len: usize, roll: u64, rece
         .iter()
         .filter(|s| s.0 >= floor)
         .filter(|s| {
-            (s.1.song == 0 || !seen_songs.contains(&s.1.song))
-                && room(s.1.artist(), caps.0, &mut by_artist)
+            if s.1.song != 0 && seen_songs.contains(&s.1.song) {
+                return false;
+            }
+            // It counts under each of its names, also when the first one is full.
+            let mut free = true;
+            for n in s.1.counted() {
+                free &= room(n, caps.0, &mut by_artist);
+            }
+            free
                 && room(s.1.album, caps.1, &mut by_album)
                 && (s.1.song == 0 || seen_songs.insert(s.1.song))
         })
