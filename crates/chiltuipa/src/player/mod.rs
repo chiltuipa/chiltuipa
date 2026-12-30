@@ -2,6 +2,7 @@
 //! the host of `chilpa-chiltuipa-tui-player` asks to play, on Chilpa's facade. The process itself, the window
 //! as its client ([`client`]) and what lets a window go while its music plays on (`front`).
 
+pub mod ask;
 pub mod client;
 pub mod engine;
 #[cfg(target_os = "linux")]
@@ -11,9 +12,13 @@ pub mod output_watch;
 pub mod process;
 #[cfg(unix)]
 pub mod start;
+#[cfg(windows)]
+pub mod windows;
+#[cfg(target_os = "macos")]
+pub mod macos;
 
 /// Whether music can play on without a window on this system. It is a process with a socket and a way to find it
-/// again; only Linux has been made and tried so far.
+/// again; macOS and Windows stay off until the 100 rounds of leaving and coming back have run there (#328).
 pub const AVAILABLE: bool = cfg!(target_os = "linux");
 
 /// What every part that would start, find or leave the player says where it does not exist.
@@ -128,6 +133,14 @@ mod tests {
     fn a_badly_written_protocol_is_ignored() {
         let pairs: &'static [(&str, &str)] = &[("CHILPA_DEV", "1"), ("CHILTUIPA_TEST_PROTOCOL", "two")];
         assert_eq!(identity_from(with(pairs)).1, chilpa_chiltuipa_remote::CURRENT);
+    }
+
+    #[test]
+    fn music_without_a_window_says_so_where_it_is_not_there_yet() {
+        assert_eq!(super::AVAILABLE, cfg!(target_os = "linux"));
+        let said = super::unavailable();
+        assert!(said.contains("not available on this system yet"), "{said}");
+        assert!(said.contains("stops when this window closes"), "{said}");
     }
 }
 

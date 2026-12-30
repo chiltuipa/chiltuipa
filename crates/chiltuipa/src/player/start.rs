@@ -3,10 +3,9 @@
 //! [`stop`] ends it.
 
 use super::client::{RemotePlayer, Why};
-use chilpa_chiltuipa_remote::unix::{connect, Policy, SocketPaths, TransportError};
+use chilpa_chiltuipa_remote::local::{connect, Policy, SocketPaths, Stream as UnixStream, TransportError};
 use chilpa_chiltuipa_remote::RefuseReason;
 use std::io::Read;
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -139,6 +138,14 @@ fn spawn(exe: &Path, env: &[(&str, &Path)]) -> std::io::Result<Child> {
     // A window has settings of its own in XDG_CONFIG_HOME; the player takes the real ones.
     if let Some(real) = crate::overlay::real_config_base() {
         command.env("XDG_CONFIG_HOME", real);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // DETACHED_PROCESS: no console. CREATE_NEW_PROCESS_GROUP. CREATE_BREAKAWAY_FROM_JOB:
+        // Windows Terminal puts a tab in a job that would otherwise end the player with the window.
+        const FLAGS: u32 = 0x0000_0008 | 0x0000_0200 | 0x0100_0000;
+        command.creation_flags(FLAGS);
     }
     command.spawn()
 }
@@ -327,7 +334,7 @@ pub fn stop(paths: &SocketPaths, _build: &str, wait: Duration) -> Stopped {
         Err(other) => return Stopped::Failed(format!("{other:?}")),
     };
     // Found before anything is sent: the process that answers on the socket now is the one that is ended.
-    // SAFETY: geteuid has no arguments.
+    #[cfg(unix)]
     let peer = Peer::of_as(&stream, unsafe { libc::geteuid() });
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
     let sent = chilpa_chiltuipa_remote::write_frame(&mut stream, &chilpa_chiltuipa_remote::Message::Shutdown { save: true }).is_ok();
@@ -336,6 +343,7 @@ pub fn stop(paths: &SocketPaths, _build: &str, wait: Duration) -> Stopped {
     if sent && wait_gone(paths, term_at) {
         return Stopped::Gone;
     }
+    #[cfg(unix)]
     match peer {
         Ok(peer) => {
             if !peer.signal(libc::SIGTERM) {
@@ -354,6 +362,8 @@ pub fn stop(paths: &SocketPaths, _build: &str, wait: Duration) -> Stopped {
         Err(_) if !player_runs(paths) => Stopped::Gone,
         Err(why) => if sent { Stopped::Still } else { Stopped::Failed(why) },
     }
+    #[cfg(not(unix))]
+    if wait_gone(paths, wait.saturating_sub(term_at)) { Stopped::Gone } else { Stopped::Still }
 }
 
 /// Waits until nobody answers on the socket; false when the player is still there after `wait`.
