@@ -445,3 +445,43 @@ fn radio_prompts_stay_the_field_label_and_the_playing_station_is_named() {
     assert!(screen.contains("Playing"), "{screen}");
     assert!(screen.contains("Harbor FM"), "{screen}");
 }
+
+#[test]
+fn pages_without_a_row_put_the_cursor_on_the_message_line() {
+    let _turn = turn();
+    let mut app = reading();
+    command(&mut app, "playlists");
+    let (_, _, cursor) = look(&mut app);
+    assert!(cursor.starts_with("No playlists yet"), "empty playlists cursor: {cursor:?}");
+
+    // Loading, Failed, and empty list rows also place the cursor on the message, never the tab row.
+    // Draw directly because Rows::Loading counts as busy for settle().
+    let route = app.tabs.visit();
+    let mut screen = ratatui::Terminal::new(TestBackend::new(100, 30)).unwrap();
+    for (rows, want) in [
+        (chiltuipa::app::Rows::Loading, "Reading the library"),
+        (chiltuipa::app::Rows::Failed("Could not open library".into()), "Could not open library"),
+        (chiltuipa::app::Rows::Mixed(Vec::new()), "No playlists yet"),
+    ] {
+        app.pages.get_mut(&route).unwrap().rows = rows;
+        screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+        let text = common::text(screen.backend());
+        let cursor = text.lines().nth(usize::from(screen.backend().cursor_position().y)).unwrap_or_default().trim();
+        assert!(cursor.starts_with(want), "want {want:?}, got cursor {cursor:?}");
+    }
+}
+
+#[test]
+fn plugins_page_says_nothing_about_plugins_before_the_first_snapshot() {
+    let _turn = turn();
+    let mut app = reading();
+    // Simulate :plugins opened while the plugin centre has not yet returned its first snapshot.
+    command(&mut app, "plugins");
+    assert!(app.plugins.is_some());
+    assert!(app.plugins_loading(), "empty plugins before first snapshot must be loading");
+    let mut screen = ratatui::Terminal::new(TestBackend::new(100, 30)).unwrap();
+    screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+    let text = common::text(screen.backend());
+    assert!(!text.contains("0 installed"), "must not show 0 installed before snapshot:\n{text}");
+    assert!(!text.contains("No plugin is installed"), "must not say no plugin before snapshot:\n{text}");
+}
