@@ -275,3 +275,117 @@ fn enter_on_a_queued_song_of_a_server_that_is_away_says_so() {
     assert_eq!(notice(&app), chiltuipa::reach::down_notice("Home"));
     assert_eq!(titles(&mut app).len(), 1, "the queue is as it was");
 }
+
+#[test]
+fn save_queue_as_playlist_opens_picker_and_keeps_order() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    // Move Lark up above Gate so we confirm the saved order matches the edited queue.
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    key(&mut app, KeyCode::Up, KeyModifiers::ALT);
+    assert_eq!(titles(&mut app), ["Dew", "Lark", "Gate"]);
+    key(&mut app, KeyCode::Char('W'), KeyModifiers::SHIFT);
+    assert!(app.picker.is_some(), "W opens the playlist picker");
+    for c in "Saved Queue".chars() {
+        key(&mut app, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(app.picker.is_none(), "Enter closes the picker");
+    assert!(app.queue.is_some(), "the queue page stays open");
+    let playlist = app.api.playlists().into_iter().find(|p| p.name == "Saved Queue").expect("playlist was created");
+    let saved: Vec<String> = app.api.playlist_rows(playlist.id).into_iter().map(|r| r.title).collect();
+    assert_eq!(saved, ["Dew", "Lark", "Gate"]);
+}
+
+#[test]
+fn save_empty_queue_says_so() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    app.api.listen_command("clear", "", "");
+    key(&mut app, KeyCode::Char('W'), KeyModifiers::SHIFT);
+    assert_eq!(notice(&app), "The queue is empty");
+    assert!(app.picker.is_none());
+}
+
+#[test]
+fn save_queue_with_only_non_library_track_says_so() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    let id = app.api.listen_selected();
+    let song = "remote:subsonic/3f9c2a7be41d8056/77";
+    app.api.listen_add(id, &[song.to_string()]);
+    key(&mut app, KeyCode::Char('q'), KeyModifiers::NONE);
+    settle(&mut app, 100, 30);
+    assert_eq!(titles(&mut app).len(), 1);
+    key(&mut app, KeyCode::Char('W'), KeyModifiers::SHIFT);
+    assert_eq!(notice(&app), "Only tracks in the library can be added to a playlist");
+    assert!(app.picker.is_none());
+}
+
+#[test]
+fn queue_save_command_without_name_prompts_and_saves() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    for c in ":queue save".chars() {
+        key(&mut app, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(app.command.as_ref().map(|c| c.text.as_str()), Some("queue save "));
+    for c in "From Cmd".chars() {
+        key(&mut app, KeyCode::Char(c), KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(app.command.is_none());
+    let playlist = app.api.playlists().into_iter().find(|p| p.name == "From Cmd").expect("playlist was created");
+    let saved: Vec<String> = app.api.playlist_rows(playlist.id).into_iter().map(|r| r.title).collect();
+    assert_eq!(saved, ["Dew", "Gate", "Lark"]);
+}
+
+/// With two enabled servers of the same kind, Enter on a queued song whose record belongs to the second server
+/// checks that server and not nobody (#304).
+#[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
+fn enter_on_a_queued_song_with_two_servers_of_one_kind_checks_its_own_server() {
+    fn library(at: &std::path::Path) -> Option<std::path::PathBuf> {
+        std::fs::read_dir(at).ok()?.flatten().map(|e| e.path()).find_map(|path| {
+            if path.is_dir() { library(&path) } else { path.file_name().is_some_and(|n| n == "library.db").then_some(path) }
+        })
+    }
+    let turn = turn();
+    let db = library(&turn.join("data")).expect("library.db");
+    let song = "remote:subsonic/bbbb2222bbbb2222/tr77";
+    let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'aaaa1111aaaa1111', 'Home', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0); \
+               INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'bbbb2222bbbb2222', 'Holiday', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:8', 0); \
+               UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address = 'http://127.0.0.1:8'), external_id = external_id || '#srv' \
+               WHERE album_id = (SELECT album_id FROM tracks WHERE title = 'Dew'); \
+               UPDATE tracks SET external_id = 'remote:subsonic/bbbb2222bbbb2222/tr77' WHERE title = 'Dew';";
+    let out = std::process::Command::new("sqlite3").arg(&db).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
+    let mut app = app(false, false);
+    assert_eq!(app.api.servers().len(), 2, "both servers are in the library");
+    // Open the album page of Morning Field, whose songs belong to Holiday (album_id = 1).
+    for _ in 0..40 {
+        let at = app.page().cursor;
+        if matches!(app.item(at), Some(Item::Album(a)) if a.title == "Morning Field") { break; }
+        key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    settle(&mut app, 100, 30);
+    for _ in 0..20 {
+        let at = app.page().cursor;
+        if matches!(app.item(at), Some(Item::Track { row, .. }) if row.title == "Dew") { break; }
+        key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    }
+    let at = app.page().cursor;
+    assert!(matches!(app.item(at), Some(Item::Track { row, .. }) if row.path == song), "the cursor is on Dew on Holiday");
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    assert_eq!(notice(&app), "Checking Holiday…");
+    wait(&mut app, "the answer about the server", |a| !a.notice.starts_with("Checking"));
+    assert_eq!(notice(&app), chiltuipa::reach::down_notice("Holiday"));
+}

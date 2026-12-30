@@ -2,9 +2,9 @@
 Type=Application
 Name=Chiltuipa
 GenericName=Music player
-Comment=Terminal interface for the Chilpa music player
+Comment=Music player for your terminal
 Exec=chiltuipa
 Icon=io.github.chiltuipa.Chiltuipa
 Terminal=true
 Categories=AudioVideo;Audio;Player;Music;ConsoleOnly;
-Keywords=music;player;audio;terminal;chilpa;
+Keywords=music;player;audio;terminal;

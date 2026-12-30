@@ -75,24 +75,36 @@ pub fn probe(wanted: Wanted) -> Terminal {
         (name, features) = (outer.to_string(), has.to_string());
     }
     let colors = colors(&name, tmux.then_some(features.as_str()), |key| std::env::var(key).unwrap_or_default());
-    let art = art(wanted, &name, colors, cell);
+    let art = art(wanted, &name, tmux, colors, cell);
     Terminal { name, tmux, colors, text, dark: background.is_none_or(|[r, g, b]| 2 * r + 3 * g + b < 3 * 255), art }
 }
 
-fn art(wanted: Wanted, name: &str, colors: Option<Depth>, cell: Option<(u16, u16)>) -> Kind {
+fn art_options(ssh_connection: Option<&std::ffi::OsStr>) -> QueryStdioOptions {
+    // Far away, the bytes of a picture cost more than packing them.
+    QueryStdioOptions { timeout_ms: 1000, kitty_compression: ssh_connection.is_some(), ..Default::default() }
+}
+
+/// Inside tmux, only kitty's protocol (sent through tmux passthrough) places
+/// pictures where the page draws them; other auto-detected protocols such as
+/// sixel fall back to block characters.
+fn choose_protocol(wanted: Wanted, detected: ProtocolType, tmux: bool) -> ProtocolType {
+    match wanted {
+        Wanted::Kitty => ProtocolType::Kitty,
+        Wanted::Iterm => ProtocolType::Iterm2,
+        Wanted::Sixel => ProtocolType::Sixel,
+        Wanted::Cells | Wanted::Off => ProtocolType::Halfblocks,
+        Wanted::Auto if tmux && detected != ProtocolType::Kitty => ProtocolType::Halfblocks,
+        Wanted::Auto => detected,
+    }
+}
+
+fn art(wanted: Wanted, name: &str, tmux: bool, colors: Option<Depth>, cell: Option<(u16, u16)>) -> Kind {
     if wanted == Wanted::Off {
         return Kind::Off;
     }
-    // Far away, the bytes of a picture cost more than packing them.
-    let options = QueryStdioOptions { timeout_ms: 1000, kitty_compression: std::env::var_os("SSH_CONNECTION").is_some(), ..Default::default() };
+    let options = art_options(std::env::var_os("SSH_CONNECTION").as_deref());
     let mut picker = Picker::from_query_stdio_with_options(options).unwrap_or_else(|_| Picker::halfblocks());
-    match wanted {
-        Wanted::Kitty => picker.set_protocol_type(ProtocolType::Kitty),
-        Wanted::Iterm => picker.set_protocol_type(ProtocolType::Iterm2),
-        Wanted::Sixel => picker.set_protocol_type(ProtocolType::Sixel),
-        Wanted::Cells => picker.set_protocol_type(ProtocolType::Halfblocks),
-        Wanted::Auto | Wanted::Off => {}
-    }
+    picker.set_protocol_type(choose_protocol(wanted, picker.protocol_type(), tmux));
     if picker.protocol_type() != ProtocolType::Halfblocks {
         return Kind::Pictures(Box::new(picker));
     }
@@ -364,5 +376,32 @@ mod tests {
         assert_eq!(shapes("VTE(8401)"), Shapes::Octants);
         assert_eq!(shapes("VTE(7600)"), Shapes::Quadrants);
         assert_eq!(shapes("XTerm(411)"), Shapes::Quadrants);
+    }
+
+    #[test]
+    fn kitty_compression_turns_on_over_ssh() {
+        assert!(!art_options(None).kitty_compression);
+        assert!(art_options(Some(std::ffi::OsStr::new("127.0.0.1 12345 127.0.0.1 22"))).kitty_compression);
+    }
+
+    #[test]
+    fn inside_tmux_auto_uses_pictures_only_for_kitty() {
+        // Auto-detected sixel and iTerm2 fall back to block characters in tmux.
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Sixel, true), ProtocolType::Halfblocks);
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Iterm2, true), ProtocolType::Halfblocks);
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Halfblocks, true), ProtocolType::Halfblocks);
+        // Kitty works in tmux via passthrough.
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Kitty, true), ProtocolType::Kitty);
+        // Outside tmux, every auto-detected protocol is kept.
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Sixel, false), ProtocolType::Sixel);
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Iterm2, false), ProtocolType::Iterm2);
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Kitty, false), ProtocolType::Kitty);
+        assert_eq!(choose_protocol(Wanted::Auto, ProtocolType::Halfblocks, false), ProtocolType::Halfblocks);
+        // Explicit choices are honoured even inside tmux.
+        assert_eq!(choose_protocol(Wanted::Sixel, ProtocolType::Halfblocks, true), ProtocolType::Sixel);
+        assert_eq!(choose_protocol(Wanted::Iterm, ProtocolType::Halfblocks, true), ProtocolType::Iterm2);
+        assert_eq!(choose_protocol(Wanted::Kitty, ProtocolType::Halfblocks, true), ProtocolType::Kitty);
+        assert_eq!(choose_protocol(Wanted::Cells, ProtocolType::Kitty, true), ProtocolType::Halfblocks);
+        assert_eq!(choose_protocol(Wanted::Off, ProtocolType::Kitty, false), ProtocolType::Halfblocks);
     }
 }
