@@ -326,9 +326,6 @@ impl App {
         Ok(())
     }
 
-    /// `:set`, which the facade checks and leaves to the frontend. Most keys
-    /// go to `adjust`; the engine's own have a method each, and which is
-    /// which is only written in the desktop's `settings_page.rs`.
     /// Why a change of this setting would be lost here, when it would: in a window of a player.
     pub(super) fn not_kept_here(&self, key: &str) -> Option<String> {
         (self.is_remote() && !crate::player::engine::is_player_setting(key) && !crate::overlay::window_keeps(key))
@@ -350,6 +347,9 @@ impl App {
         true
     }
 
+    /// `:set`, which the facade checks and leaves to the frontend. Most keys
+    /// go to `adjust`; the engine's own have a method each, and which is
+    /// which is only written in the desktop's `settings_page.rs`.
     pub(super) fn set(&mut self, key: &str, value: &str) {
         // In a window of a player a setting is the player's (it goes there), the window's own (kept in its profile), or neither: a
         // change of that kind would be written into a profile that is made anew from Chilpa's at the next start, and lost
