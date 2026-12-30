@@ -33,21 +33,21 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248)) · medium
 - [ ] Songs without an artist: take the name from the album or folder, look up compilations on request ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)) · medium
 - [x] One key that plays the chosen playlist or album, the same paging keys in every list ([#291](https://github.com/chiltuipa/chiltuipa/issues/291)) (since 0.5.1) · small
-- [ ] A music server that is slow or away: wait, say so, go on ([#294](https://github.com/chiltuipa/chiltuipa/issues/294)) · large
+- [x] A music server that is slow or away: wait, say so, go on ([#294](https://github.com/chiltuipa/chiltuipa/issues/294)) (since 0.5.1) · large
 - [x] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) (since 0.5.1) · small
-- [ ] Covers arrive by themselves and are the same everywhere, also from a folder such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300)) · large
-- [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301)) · medium
+- [x] Covers arrive by themselves and are the same everywhere, also from a folder such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300)) (since 0.5.1) · large
+- [x] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301)) (since 0.5.1) · medium
 - [ ] Mouse: menu at the pointer, copying, the queue and the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302)) · large
 - [ ] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) · small
 - [ ] Checked in as many real terminals as possible ([#305](https://github.com/chiltuipa/chiltuipa/issues/305)) · medium
 - [ ] First start of a new version: `:intro matrix` animation ([#306](https://github.com/chiltuipa/chiltuipa/issues/306)) · medium
 - [ ] Song Swarm: never ending, and by how a song sounds (DJ mode with leveling on by default) ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
-- [ ] Start and end at once when a network share does not answer ([#326](https://github.com/chiltuipa/chiltuipa/issues/326)) · medium
+- [x] Start and end at once when a network share does not answer ([#326](https://github.com/chiltuipa/chiltuipa/issues/326)) (since 0.5.1) · medium
 - [x] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328)) (since 0.5.1) · large
 - [ ] Song Swarm: remembers recent lists with two windows, reads the similar artists a desktop Chilpa has kept ([#330](https://github.com/chiltuipa/chiltuipa/issues/330)) · small
 - [ ] Signs for the pages and `:icons on | off` ([#333](https://github.com/chiltuipa/chiltuipa/issues/333)) · medium
 - [ ] macOS: an installer package ([#338](https://github.com/chiltuipa/chiltuipa/issues/338)) · small
-- [ ] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344)) · medium
+- [x] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344)) (since 0.5.1) · medium
 - [x] Stop after this song ([#352](https://github.com/chiltuipa/chiltuipa/issues/352)) (since 0.5.1) · small
 - [ ] Beta stream: a build of `main` each night, for those who want it early ([#359](https://github.com/chiltuipa/chiltuipa/issues/359)) · medium
 - [x] Plugins: smaller points of the page ([#361](https://github.com/chiltuipa/chiltuipa/issues/361)) (since 0.5.1) · medium
