@@ -87,6 +87,11 @@ impl App {
         if own {
             let gone = if self.api.cast_destination().is_some() {
                 self.api.watch_outputs(false);
+                if !shown.error.is_empty() {
+                    let cast = self.cast_status();
+                    let is_opus = super::outputs::is_opus_track(&shown.source, &shown.path);
+                    shown.error = super::outputs::explain_cast_error(&cast.protocol, is_opus, &shown.error);
+                }
                 String::new()
             } else {
                 self.output_gone(shown.playing, shown.paused, shown.seconds)
