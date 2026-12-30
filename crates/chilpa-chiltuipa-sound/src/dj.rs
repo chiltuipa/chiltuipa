@@ -1,6 +1,6 @@
 //! Pure-Rust DJ transition scoring and next-track sequencing.
 //!
-//! Combines acoustic similarity from [`crate::distance`] with optional Camelot
+//! Combines acoustic similarity from [`mod@crate::distance`] with optional Camelot
 //! wheel compatibility, octave-aware BPM progression, loudness step, and
 //! skip-steering penalties so transitions feel intentional without adding any
 //! external dependencies or touching the audio path.

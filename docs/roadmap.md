@@ -41,7 +41,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) · small
 - [ ] Checked in as many real terminals as possible ([#305](https://github.com/chiltuipa/chiltuipa/issues/305)) · medium
 - [ ] First start of a new version: `:intro matrix` animation ([#306](https://github.com/chiltuipa/chiltuipa/issues/306)) · medium
-- [ ] Song Swarm: never ending, and by how a song sounds (DJ mode with leveling on by default) ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
+- [x] Song Swarm: never ending, and by how a song sounds (DJ mode with leveling on by default) ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) (since 0.5.1) · large
 - [x] Start and end at once when a network share does not answer ([#326](https://github.com/chiltuipa/chiltuipa/issues/326)) (since 0.5.1) · medium
 - [x] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328)) (since 0.5.1) · large
 - [x] Song Swarm: remembers recent lists with two windows, reads the similar artists a desktop Chilpa has kept ([#330](https://github.com/chiltuipa/chiltuipa/issues/330)) (since 0.5.1) · small
