@@ -34,6 +34,7 @@ mod lists;
 mod lyricpage;
 mod mix;
 mod mix_alike;
+mod mix_kept;
 mod mix_service;
 mod mix_recent;
 mod mouse;
