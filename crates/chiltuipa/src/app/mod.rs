@@ -71,7 +71,7 @@ mod volume_start;
 pub use focus::Focus;
 pub(crate) use mix_alike::names_in as similar_names_in;
 pub use pagemouse::{FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
-pub use outputs::{explain_cast_error, explain_cast_load_error, is_opus_track};
+pub use outputs::explain_cast_load_error;
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
@@ -307,6 +307,8 @@ pub struct App {
     cast_watched: bool,
     /// Last `cast_json` seen in `Own` mode so incremental discovery updates refresh `:outputs`.
     cast_seen: String,
+    /// Cached `(path, raw_error, explained)` for UPnP/DLNA load refusals so ticks do not rescan `queue_rows()`.
+    cast_error_seen: Option<(String, String, String)>,
     /// Last `CastState` mirrored from the background player so `:outputs` refreshes in `Remote` mode.
     cast_remote_seen: Option<chilpa_chiltuipa_remote::state::CastState>,
     /// Pending `:output NAME` lookup waiting on network speaker discovery.
@@ -502,6 +504,7 @@ impl App {
             cast_pending: false,
             cast_watched: false,
             cast_seen: String::new(),
+            cast_error_seen: None,
             cast_remote_seen: None,
             output_lookup: None,
             output_verdict: None,

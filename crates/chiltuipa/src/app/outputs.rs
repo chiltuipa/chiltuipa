@@ -18,8 +18,6 @@ use crossterm::event::KeyEvent;
 use std::time::{Duration, Instant};
 
 const RENDERER_REFUSED: &str = "The renderer refused the command.";
-const OPUS_UNSUPPORTED_MSG: &str =
-    "This speaker does not accept Opus directly. Choose FLAC or another format, or another output.";
 
 fn is_upnp_protocol(protocol: &str) -> bool {
     let proto = protocol.to_ascii_lowercase();
@@ -27,7 +25,7 @@ fn is_upnp_protocol(protocol: &str) -> bool {
 }
 
 /// Returns true when the track's quality label or path indicates Opus audio.
-pub fn is_opus_track(source: &str, path: &str) -> bool {
+fn is_opus_track(source: &str, path: &str) -> bool {
     let source_lc = source.to_ascii_lowercase();
     if source_lc.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "opus") {
         return true;
@@ -66,12 +64,13 @@ fn explain_cast_error_with_lookup(
     let is_opus = is_opus_track(source, path)
         || catalog_format(path).is_some_and(|fmt| is_opus_track(&fmt, ""));
     if is_opus {
-        chilpa_i18n::t(OPUS_UNSUPPORTED_MSG)
+        chilpa_i18n::t("This speaker does not accept Opus directly. Choose FLAC or another format, or another output.")
     } else {
         raw_error.to_string()
     }
 }
 
+#[cfg(test)]
 fn explain_cast_error_with_refusal(
     protocol: &str,
     is_opus: bool,
@@ -91,8 +90,9 @@ fn explain_cast_error_with_refusal(
 }
 
 /// Rewrites a generic UPnP/DLNA load refusal into a plain message when the track is Opus.
-pub fn explain_cast_error(protocol: &str, is_opus: bool, is_load: bool, raw_error: &str) -> String {
-    let translated = chilpa_i18n::t(RENDERER_REFUSED);
+#[cfg(test)]
+fn explain_cast_error(protocol: &str, is_opus: bool, is_load: bool, raw_error: &str) -> String {
+    let translated = chilpa_i18n::t("The renderer refused the command.");
     explain_cast_error_with_refusal(protocol, is_opus, is_load, raw_error, &translated)
 }
 
@@ -106,7 +106,7 @@ pub fn explain_cast_load_error(
     is_load: bool,
     raw_error: &str,
 ) -> String {
-    let translated = chilpa_i18n::t(RENDERER_REFUSED);
+    let translated = chilpa_i18n::t("The renderer refused the command.");
     explain_cast_error_with_lookup(
         protocol,
         source,
@@ -195,6 +195,31 @@ fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bo
 }
 
 impl App {
+    /// Cached wrapper around `explain_cast_load_error` so repeated ticks on the same
+    /// `(path, raw_error)` do not rescan `api.queue_rows()`.
+    pub(super) fn cached_cast_load_error(
+        &mut self,
+        protocol: &str,
+        source: &str,
+        path: &str,
+        is_load: bool,
+        raw_error: &str,
+    ) -> String {
+        if !is_load || !is_upnp_protocol(protocol) {
+            self.cast_error_seen = None;
+            return raw_error.to_string();
+        }
+        if let Some((seen_path, seen_raw, seen_explained)) = &self.cast_error_seen {
+            if seen_path == path && seen_raw == raw_error {
+                return seen_explained.clone();
+            }
+        }
+        let explained =
+            explain_cast_load_error(&mut self.api, protocol, source, path, is_load, raw_error);
+        self.cast_error_seen = Some((path.to_string(), raw_error.to_string(), explained.clone()));
+        explained
+    }
+
     /// Current speaker inventory and active cast state, whether playback is local or in a background player.
     pub(super) fn cast_status(&self) -> CastStatus {
         if self.is_remote() {
@@ -511,8 +536,11 @@ impl App {
 mod tests {
     use super::{
         explain_cast_error, explain_cast_error_with_lookup, explain_cast_error_with_refusal,
-        is_opus_track, OPUS_UNSUPPORTED_MSG, RENDERER_REFUSED,
+        is_opus_track, RENDERER_REFUSED,
     };
+
+    const OPUS_UNSUPPORTED_MSG: &str =
+        "This speaker does not accept Opus directly. Choose FLAC or another format, or another output.";
 
     #[test]
     fn explain_cast_error_rewrites_upnp_opus_refusal() {
