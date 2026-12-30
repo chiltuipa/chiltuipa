@@ -374,14 +374,7 @@ impl FacadeEngine {
             if let Some(snap) = &radio_snap {
                 snap.merge_cast_state(&mut cast);
             } else {
-                cast.active = cast_status.active;
-                cast.chosen_id = cast_status.chosen_id.clone();
-                cast.name = cast_status.name.clone();
-                cast.protocol = cast_status.protocol.clone();
-                cast.state = cast_status.state.clone();
-                if !cast_status.error.is_empty() {
-                    cast.error = cast_status.error.clone();
-                }
+                crate::station_cast::overlay_cast_state(&mut cast, &cast_status);
             }
         } else if !self.station.cast_last_error().is_empty() && cast_status.error.is_empty() {
             let err = self.station.cast_last_error().to_string();

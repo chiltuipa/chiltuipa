@@ -29,6 +29,7 @@ pub const DLNA_LIVE_FEATURES: &str =
 const STATUS_POLL_EVERY: Duration = Duration::from_millis(400);
 const ENDPOINT_READ_ATTEMPTS: usize = 8;
 const ENDPOINT_READ_STEP: Duration = Duration::from_millis(25);
+const ENDPOINT_FILE_MAX_BYTES: u64 = 4 * 1024 * 1024;
 const NETWORK_GRACE_POLLS: u8 = 4;
 
 /// A resolved network speaker chosen to play an internet radio station.
@@ -222,7 +223,7 @@ pub(crate) fn lookup_device_in(
     // Chilpa writes `network-endpoints.json` asynchronously via its registry writer thread,
     // so retry briefly if the speaker was discovered moments ago.
     for attempt in 0..ENDPOINT_READ_ATTEMPTS {
-        if let Ok(bytes) = std::fs::read(path) {
+        if let Ok(bytes) = read_bounded(path, ENDPOINT_FILE_MAX_BYTES) {
             if let Ok(stored) = parse_endpoints(&bytes) {
                 let matched = if let Some((kind, ref raw_id)) = parsed_id {
                     stored
@@ -246,6 +247,19 @@ pub(crate) fn lookup_device_in(
         }
     }
     Err(CastError::Network.to_string())
+}
+
+fn read_bounded(path: &std::path::Path, max_bytes: u64) -> Result<Vec<u8>, std::io::Error> {
+    let file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    file.take(max_bytes + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "endpoint store too large",
+        ));
+    }
+    Ok(bytes)
 }
 
 fn device_from_stored(stored: &Stored) -> Option<Device> {
@@ -341,7 +355,7 @@ impl CastSnapshot {
         CastStatus {
             active: !matches!(self.phase, CastPhase::Failed),
             searching: false,
-            offline: false,
+            offline: chilpa_stream::network::current().offline,
             chosen_id: self.target.output_id.clone(),
             name: self.target.device.name.clone(),
             protocol: self.target.device.kind.title(),
@@ -360,14 +374,31 @@ impl CastSnapshot {
     /// Produces a [`CastState`] for remote player sync without dropping the chosen speaker.
     pub fn merge_cast_state(&self, base: &mut CastState) {
         let status = self.to_cast_status();
-        base.active = status.active;
-        base.chosen_id = status.chosen_id;
-        base.name = status.name;
-        base.protocol = status.protocol;
-        base.state = status.state;
-        if !status.error.is_empty() {
-            base.error = status.error;
-        }
+        overlay_cast_state(base, &status);
+    }
+}
+
+/// Copies active radio cast fields onto a [`CastStatus`] without overwriting unrelated fields.
+pub fn overlay_cast_status(base: &mut CastStatus, overlay: CastStatus) {
+    base.active = overlay.active;
+    base.chosen_id = overlay.chosen_id;
+    base.name = overlay.name;
+    base.protocol = overlay.protocol;
+    base.state = overlay.state;
+    if !overlay.error.is_empty() {
+        base.error = overlay.error;
+    }
+}
+
+/// Copies active radio cast fields from a [`CastStatus`] onto a remote [`CastState`].
+pub fn overlay_cast_state(base: &mut CastState, overlay: &CastStatus) {
+    base.active = overlay.active;
+    base.chosen_id = overlay.chosen_id.clone();
+    base.name = overlay.name.clone();
+    base.protocol = overlay.protocol.clone();
+    base.state = overlay.state.clone();
+    if !overlay.error.is_empty() {
+        base.error = overlay.error.clone();
     }
 }
 
@@ -405,6 +436,7 @@ pub struct SpeakerRadio {
     shared: Arc<Mutex<SharedState>>,
     tx: Sender<WorkerCmd>,
     active_cancel: Arc<Mutex<ResolveCancel>>,
+    stopping: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
 
@@ -440,18 +472,21 @@ impl SpeakerRadio {
             event: None,
         }));
         let active_cancel = Arc::new(Mutex::new(ResolveCancel::new()));
+        let stopping = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel();
         let shared_bg = Arc::clone(&shared);
         let cancel_bg = Arc::clone(&active_cancel);
+        let stopping_bg = Arc::clone(&stopping);
         let _ = tx.send(WorkerCmd::Load(spec));
         let join = thread::Builder::new()
             .name("station-cast".into())
-            .spawn(move || worker_loop(target, rx, shared_bg, cancel_bg))
+            .spawn(move || worker_loop(target, rx, shared_bg, cancel_bg, stopping_bg))
             .ok();
         Self {
             shared,
             tx,
             active_cancel,
+            stopping,
             join,
         }
     }
@@ -515,8 +550,9 @@ impl SpeakerRadio {
     pub fn snapshot(&self) -> CastSnapshot {
         self.shared
             .lock()
-            .map(|g| g.snapshot.clone())
-            .expect("station-cast lock poisoned")
+            .unwrap_or_else(|e| e.into_inner())
+            .snapshot
+            .clone()
     }
 
     pub fn take_event(&self) -> Option<CastEvent> {
@@ -530,6 +566,7 @@ impl SpeakerRadio {
     /// Synchronously stops, disconnects the transport, and waits for the worker thread
     /// to exit so only one owner ever holds the speaker at a time.
     pub fn stop_sync(mut self) {
+        self.stopping.store(true, Ordering::Release);
         self.cancel_in_flight();
         let _ = self.tx.send(WorkerCmd::Disconnect);
         if let Some(handle) = self.join.take() {
@@ -540,6 +577,7 @@ impl SpeakerRadio {
 
 impl Drop for SpeakerRadio {
     fn drop(&mut self) {
+        self.stopping.store(true, Ordering::Release);
         self.cancel_in_flight();
         let _ = self.tx.send(WorkerCmd::Disconnect);
         if let Some(handle) = self.join.take() {
@@ -603,6 +641,7 @@ fn worker_loop(
     rx: Receiver<WorkerCmd>,
     shared: Arc<Mutex<SharedState>>,
     active_cancel: Arc<Mutex<ResolveCancel>>,
+    stopping: Arc<AtomicBool>,
 ) {
     let mut transport: Option<Box<dyn RemoteTransport>> = None;
     let mut dlna_rc: Option<DlnaRenderingControl> = None;
@@ -656,6 +695,8 @@ fn worker_loop(
                 paused = false;
                 loaded = false;
                 net_errors = 0;
+                let mut pending_volume: Option<f64> = None;
+                let mut pending_muted: Option<bool> = None;
                 if !spec.connect_delay.is_zero() {
                     // Brief pause so Chilpa's worker finishes disconnecting before we open the speaker.
                     let deadline = Instant::now() + spec.connect_delay;
@@ -673,15 +714,22 @@ fn worker_loop(
                                 }
                                 continue 'outer;
                             }
-                            Ok(WorkerCmd::SetVolume(_) | WorkerCmd::SetMuted(_)) => {}
+                            Ok(WorkerCmd::SetVolume(level)) => pending_volume = Some(level),
+                            Ok(WorkerCmd::SetMuted(muted)) => pending_muted = Some(muted),
                             Err(mpsc::RecvTimeoutError::Timeout) => break,
                         }
                     }
+                }
+                if stopping.load(Ordering::Acquire) {
+                    break 'outer;
                 }
                 if transport.is_none() {
                     match chilpa_cast::connect(&target.device) {
                         Ok(t) => {
                             transport = Some(t);
+                            if stopping.load(Ordering::Acquire) {
+                                break 'outer;
+                            }
                             if target.device.kind == Kind::Dlna {
                                 dlna_rc = DlnaRenderingControl::discover(&target.device.description);
                             }
@@ -706,6 +754,24 @@ fn worker_loop(
                 match send_load(t, &target.device, &spec) {
                     Ok(()) => {
                         loaded = true;
+                        if let Some(level) = pending_volume.take() {
+                            if let Err(err) = t.volume(level) {
+                                if let Ok(mut guard) = shared.lock() {
+                                    let msg = err.to_string();
+                                    guard.snapshot.error = msg.clone();
+                                    guard.event = Some(CastEvent::VolumeError(msg));
+                                }
+                            }
+                        }
+                        if let Some(muted) = pending_muted.take() {
+                            if let Err(err) = t.mute(muted) {
+                                if let Ok(mut guard) = shared.lock() {
+                                    let msg = err.to_string();
+                                    guard.snapshot.error = msg.clone();
+                                    guard.event = Some(CastEvent::VolumeError(msg));
+                                }
+                            }
+                        }
                         probe_stop.store(true, Ordering::Release);
                         probe_cancel.cancel();
                         probe_cancel = ResolveCancel::new();
@@ -896,19 +962,47 @@ struct DlnaRenderingControl {
 const DLNA_RC_TIMEOUT: Duration = Duration::from_millis(800);
 const DLNA_RC_MAX_BYTES: usize = 64 * 1024;
 
+fn is_allowed_speaker_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => (v4.is_private() || v4.is_loopback()) && !v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                is_allowed_speaker_ip(IpAddr::V4(mapped))
+            } else {
+                v6.is_loopback() || v6.is_unique_local()
+            }
+        }
+    }
+}
+
+fn has_http_ctl(s: &str) -> bool {
+    s.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
+}
+
 impl DlnaRenderingControl {
     fn discover(description_url: &str) -> Option<Self> {
+        if chilpa_stream::network::current().offline {
+            return None;
+        }
         let base = Url::parse(description_url).ok()?;
-        if base.scheme() != "http" {
+        if base.scheme() != "http" || !base.username().is_empty() || base.password().is_some() {
             return None;
         }
         let addr = socket_from_url(description_url)?;
+        if !is_allowed_speaker_ip(addr.ip()) {
+            return None;
+        }
         let base_path = if base.path().is_empty() { "/" } else { base.path() };
         let host_header = host_header_for(&base);
         let xml = http_exchange(addr, "GET", base_path, &host_header, &[], None)?;
         let control = find_rendering_control_url(&xml)?;
         let joined = base.join(&control).ok()?;
-        if joined.scheme() != "http" || joined.host_str() != base.host_str() || joined.port_or_known_default() != base.port_or_known_default() {
+        if joined.scheme() != "http"
+            || !joined.username().is_empty()
+            || joined.password().is_some()
+            || joined.host_str() != base.host_str()
+            || joined.port_or_known_default() != base.port_or_known_default()
+        {
             return None;
         }
         let mut control_path = joined.path().to_string();
@@ -1000,6 +1094,18 @@ fn http_exchange(
     extra_headers: &[(&str, &str)],
     body: Option<&[u8]>,
 ) -> Option<String> {
+    if chilpa_stream::network::current().offline || !is_allowed_speaker_ip(addr.ip()) {
+        return None;
+    }
+    if has_http_ctl(method)
+        || has_http_ctl(path)
+        || has_http_ctl(host)
+        || extra_headers
+            .iter()
+            .any(|(k, v)| has_http_ctl(k) || has_http_ctl(v))
+    {
+        return None;
+    }
     let mut stream = TcpStream::connect_timeout(&addr, DLNA_RC_TIMEOUT).ok()?;
     let _ = stream.set_read_timeout(Some(DLNA_RC_TIMEOUT));
     let _ = stream.set_write_timeout(Some(DLNA_RC_TIMEOUT));
@@ -1017,23 +1123,67 @@ fn http_exchange(
     }
     let mut raw = Vec::new();
     let mut buf = [0u8; 4096];
+    let mut header_end: Option<usize> = None;
+    let mut content_length: Option<usize> = None;
     while raw.len() < DLNA_RC_MAX_BYTES {
         match stream.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => {
                 let take = n.min(DLNA_RC_MAX_BYTES - raw.len());
                 raw.extend_from_slice(&buf[..take]);
+                if header_end.is_none() {
+                    if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&raw[..pos]);
+                        let status = head
+                            .lines()
+                            .next()?
+                            .split_whitespace()
+                            .nth(1)?
+                            .parse::<u16>()
+                            .ok()?;
+                        if !(200..300).contains(&status) {
+                            return None;
+                        }
+                        for line in head.lines().skip(1) {
+                            if let Some((name, value)) = line.split_once(':') {
+                                let name = name.trim();
+                                let value = value.trim();
+                                if name.eq_ignore_ascii_case("transfer-encoding")
+                                    && value.to_ascii_lowercase().contains("chunked")
+                                {
+                                    // Reject chunked responses cleanly rather than returning framing bytes.
+                                    return None;
+                                }
+                                if name.eq_ignore_ascii_case("content-length") {
+                                    let len = value.parse::<usize>().ok()?;
+                                    if len > DLNA_RC_MAX_BYTES {
+                                        return None;
+                                    }
+                                    content_length = Some(len);
+                                }
+                            }
+                        }
+                        header_end = Some(pos + 4);
+                    }
+                }
+                if let (Some(body_start), Some(expected)) = (header_end, content_length) {
+                    if raw.len().saturating_sub(body_start) >= expected {
+                        break;
+                    }
+                }
             }
             Err(_) => break,
         }
     }
-    let text = String::from_utf8_lossy(&raw);
-    let (head, resp_body) = text.split_once("\r\n\r\n")?;
-    let status = head.lines().next()?.split_whitespace().nth(1)?.parse::<u16>().ok()?;
-    if !(200..300).contains(&status) {
-        return None;
-    }
-    Some(resp_body.to_string())
+    let body_start = header_end?;
+    let body_bytes = match content_length {
+        Some(len) => {
+            let end = body_start.saturating_add(len).min(raw.len());
+            &raw[body_start..end]
+        }
+        None => &raw[body_start..],
+    };
+    Some(String::from_utf8_lossy(body_bytes).into_owned())
 }
 
 pub fn speaker_output_id(device: &Device) -> String {
@@ -1117,5 +1267,143 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn speaker_ip_policy_allows_lan_and_loopback_only() {
+        for allowed in [
+            "127.0.0.1",
+            "10.0.0.5",
+            "172.16.1.2",
+            "192.168.1.42",
+            "::1",
+            "fc00::1",
+            "fd12:3456:789a::1",
+        ] {
+            let ip: IpAddr = allowed.parse().unwrap();
+            assert!(is_allowed_speaker_ip(ip), "expected {allowed} to be allowed");
+        }
+        for denied in [
+            "93.184.216.34",
+            "8.8.8.8",
+            "169.254.169.254",
+            "0.0.0.0",
+            "2606:2800:220:1:248:1893:25c8:1946",
+            "::ffff:169.254.169.254",
+            "::ffff:8.8.8.8",
+            "fe80::1",
+        ] {
+            let ip: IpAddr = denied.parse().unwrap();
+            assert!(!is_allowed_speaker_ip(ip), "expected {denied} to be denied");
+        }
+    }
+
+    static NET_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn dlna_discover_rejects_public_metadata_userinfo_and_offline() {
+        let _guard = NET_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let prev = chilpa_stream::network::current();
+        chilpa_stream::network::configure(chilpa_stream::network::Policy {
+            offline: false,
+            ..prev
+        });
+        assert!(DlnaRenderingControl::discover("http://93.184.216.34:1400/desc.xml").is_none());
+        assert!(DlnaRenderingControl::discover("http://169.254.169.254/latest/meta-data/").is_none());
+        assert!(DlnaRenderingControl::discover("http://user:pass@127.0.0.1:1400/desc.xml").is_none());
+        assert!(DlnaRenderingControl::discover("http://user@127.0.0.1:1400/desc.xml").is_none());
+
+        chilpa_stream::network::configure(chilpa_stream::network::Policy {
+            offline: true,
+            ..prev
+        });
+        let offline_res = DlnaRenderingControl::discover("http://127.0.0.1:1400/desc.xml");
+        let offline_status = CastSnapshot {
+            target: CastTarget {
+                output_id: "cast:dlna:test".into(),
+                device: dev(Kind::Dlna, "test", "Speaker"),
+            },
+            phase: CastPhase::Playing,
+            mime: "audio/mpeg".into(),
+            stream_title: String::new(),
+            said: String::new(),
+            error: String::new(),
+            volume: 50,
+            muted: false,
+            volume_known: true,
+            speaker_volume_rev: 0,
+        }
+        .to_cast_status();
+        chilpa_stream::network::configure(prev);
+        assert!(offline_res.is_none());
+        assert!(offline_status.offline);
+    }
+
+    #[test]
+    fn http_exchange_rejects_ctl_injection_and_chunked_and_honors_content_length() {
+        use std::net::TcpListener;
+
+        let _guard = NET_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let prev = chilpa_stream::network::current();
+        chilpa_stream::network::configure(chilpa_stream::network::Policy {
+            offline: false,
+            ..prev
+        });
+
+        // Header/path CRLF and NUL injection rejected before connecting.
+        assert!(http_exchange(addr, "GET", "/ok\r\nEvil: 1", "127.0.0.1", &[], None).is_none());
+        assert!(http_exchange(addr, "GET", "/ok\n", "127.0.0.1", &[], None).is_none());
+        assert!(http_exchange(addr, "GET", "/ok\0", "127.0.0.1", &[], None).is_none());
+        assert!(http_exchange(addr, "GET", "/ok", "127.0.0.1", &[("X-Test", "a\r\nb")], None).is_none());
+
+        // Keep-alive response with Content-Length returns promptly without stalling for timeout.
+        let body = "<CurrentVolume>42</CurrentVolume>";
+        let server = thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut req_buf = [0u8; 512];
+            let _ = sock.read(&mut req_buf);
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            sock.write_all(resp.as_bytes()).unwrap();
+            thread::sleep(Duration::from_millis(600));
+        });
+        let started = Instant::now();
+        let got = http_exchange(addr, "GET", "/vol", "127.0.0.1", &[], None);
+        let elapsed = started.elapsed();
+        let _ = server.join();
+        assert_eq!(got.as_deref(), Some(body));
+        assert!(elapsed < Duration::from_millis(400), "stalled {elapsed:?} on keep-alive");
+
+        // Chunked response rejected cleanly.
+        let chunk_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let chunk_addr = chunk_listener.local_addr().unwrap();
+        let chunk_server = thread::spawn(move || {
+            let (mut sock, _) = chunk_listener.accept().unwrap();
+            let mut req_buf = [0u8; 512];
+            let _ = sock.read(&mut req_buf);
+            let resp = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n";
+            sock.write_all(resp.as_bytes()).unwrap();
+        });
+        let chunk_got = http_exchange(chunk_addr, "GET", "/chunked", "127.0.0.1", &[], None);
+        let _ = chunk_server.join();
+        assert!(chunk_got.is_none());
+
+        chilpa_stream::network::configure(prev);
+    }
+
+    #[test]
+    fn read_bounded_rejects_oversized_file() {
+        let dir = std::env::temp_dir().join(format!("ct-bounded-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("big.json");
+        std::fs::write(&path, vec![b'a'; 128]).unwrap();
+        assert!(read_bounded(&path, 128).is_ok());
+        assert!(read_bounded(&path, 127).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

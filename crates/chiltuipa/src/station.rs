@@ -344,7 +344,7 @@ impl RadioState {
         Some(CastStatus {
             active: true,
             searching: false,
-            offline: false,
+            offline: chilpa_stream::network::current().offline,
             chosen_id: target.output_id.clone(),
             name: target.device.name.clone(),
             protocol: target.device.kind.title(),
@@ -529,10 +529,19 @@ impl RadioState {
                     turn.said = Some(msg);
                     turn.changed = true;
                 } else if let Some(url) = self.active.as_ref().and_then(|a| a.last_resolved.as_ref().map(|r| r.url.clone())) {
-                    if let Ok(wire) = self.open(&url) {
-                        turn.order = Some(Order::Open(wire));
+                    match self.open(&url) {
+                        Ok(wire) => {
+                            turn.order = Some(Order::Open(wire));
+                            turn.said = Some(msg);
+                        }
+                        Err(err) => {
+                            if let Some(active) = &mut self.active {
+                                active.stopped = true;
+                                active.last_error = err.to_string();
+                            }
+                            turn.said = Some(format!("{msg} {err}"));
+                        }
                     }
-                    turn.said = Some(msg);
                     turn.changed = true;
                 } else if let Some(active) = &self.active {
                     let (url, name, public) = (active.station.url.clone(), active.station.display_name(), active.public);

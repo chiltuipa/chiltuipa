@@ -104,14 +104,7 @@ impl App {
         } else {
             let mut status = read_cast_json(&self.api.cast_json(), self.api.offline());
             if let Some(radio_cast) = self.radio.cast_status() {
-                status.active = radio_cast.active;
-                status.chosen_id = radio_cast.chosen_id;
-                status.name = radio_cast.name;
-                status.protocol = radio_cast.protocol;
-                status.state = radio_cast.state;
-                if !radio_cast.error.is_empty() {
-                    status.error = radio_cast.error;
-                }
+                crate::station_cast::overlay_cast_status(&mut status, radio_cast);
             }
             status
         }
