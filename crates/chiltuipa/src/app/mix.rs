@@ -100,7 +100,7 @@ pub(super) struct MixState {
     made: HashMap<(i64, usize, u64), chilpa_chiltuipa_mix::Mix>,
     /// The `recent` snapshot used when each draw was first made, kept across library scans so redrawing an open page
     /// does not count its own picks as recent. FIFO-bounded by `MADE`.
-    draw_recents: Vec<((i64, usize, u64), Vec<chilpa_chiltuipa_mix::Recent>)>,
+    draw_recents: DrawRecents,
     /// What the last swarms had (kept in a file for some days), for the draw to step back from.
     recents: Recents,
     /// Draws that came from "again": the page does not announce them again.
@@ -149,6 +149,15 @@ impl Default for MixState {
     fn default() -> Self {
         MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), draw_recents: Vec::new(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
     }
+}
+
+type DrawRecents = Vec<((i64, usize, u64), Vec<chilpa_chiltuipa_mix::Recent>)>;
+
+fn remember_draw_recent(draw_recents: &mut DrawRecents, key: (i64, usize, u64), recent: Vec<chilpa_chiltuipa_mix::Recent>) {
+    if draw_recents.len() >= MADE {
+        draw_recents.remove(0);
+    }
+    draw_recents.push((key, recent));
 }
 
 /// A route key's parts: the seed, the length and the number of the draw (a new one for every list).
@@ -834,10 +843,7 @@ impl App {
         let first_draw = saved_recent.is_none();
         let recent = saved_recent.unwrap_or_else(|| {
             let fresh = self.mix.recents.recent(today, seed);
-            if self.mix.draw_recents.len() >= MADE {
-                self.mix.draw_recents.remove(0);
-            }
-            self.mix.draw_recents.push((key, fresh.clone()));
+            remember_draw_recent(&mut self.mix.draw_recents, key, fresh.clone());
             fresh
         });
         let options = Options { len, draw: Some(variation), recent, widen: true, ..Options::default() };
@@ -941,11 +947,7 @@ pub(super) fn dj_gain_db(session: &chilpa_chiltuipa_sound::DjSession, lufs: Opti
 }
 
 fn sound_db_path() -> Option<std::path::PathBuf> {
-    std::env::var_os("XDG_CACHE_HOME")
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")))
-        .map(|b| b.join("chiltuipa").join(chilpa_chiltuipa_sound::DB_FILE))
+    Some(chilpa_dirs::cache().join(chilpa_chiltuipa_sound::DB_FILE))
 }
 
 /// The ids of every song, with the genres of each, read on the query thread: one query for each genre
@@ -1071,10 +1073,17 @@ mod tests {
         let mut mix = MixState::default();
         let key = (1, 25, 42);
         let snap = vec![chilpa_chiltuipa_mix::Recent { id: 9, days: 1, same_song: true }];
-        mix.draw_recents.push((key, snap.clone()));
+        remember_draw_recent(&mut mix.draw_recents, key, snap.clone());
         mix.made.insert(key, Mix { picks: Vec::new(), considered: 0, widened: None, shortage: Shortage::default() });
         assert_eq!(mix.forget_step(false, "v1".into(), false, std::time::Instant::now()), Some(true));
         mix.made.clear();
         assert_eq!(mix.draw_recents.iter().find(|(k, _)| *k == key).map(|(_, r)| r.clone()), Some(snap));
+
+        for i in 0..=(MADE as u64 + 1) {
+            remember_draw_recent(&mut mix.draw_recents, (10, 25, i), Vec::new());
+        }
+        assert_eq!(mix.draw_recents.len(), MADE);
+        assert!(mix.draw_recents.iter().all(|(k, _)| *k != key));
+        assert!(mix.draw_recents.iter().any(|(k, _)| *k == (10, 25, MADE as u64 + 1)));
     }
 }

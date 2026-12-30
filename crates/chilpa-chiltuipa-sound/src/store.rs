@@ -21,18 +21,26 @@ pub struct SoundEntry {
 
 #[derive(Debug)]
 pub enum StoreError {
+    Io(std::io::Error),
     Sqlite(rusqlite::Error),
 }
 
 impl fmt::Display for StoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Io(e) => write!(f, "io error: {e}"),
             Self::Sqlite(e) => write!(f, "sqlite error: {e}"),
         }
     }
 }
 
 impl std::error::Error for StoreError {}
+
+impl From<std::io::Error> for StoreError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
 
 impl From<rusqlite::Error> for StoreError {
     fn from(err: rusqlite::Error) -> Self {
@@ -46,10 +54,13 @@ pub struct SoundStore {
 
 impl SoundStore {
     /// Opens or creates the cache database at `path` in WAL mode.
-    pub fn open(path: &Path) -> Result<Self, StoreError> {
+    pub fn open(path: &Path) -> crate::Result<Self> {
         if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
         }
+        precreate_private_file(path)?;
         let conn = Connection::open(path)?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
@@ -66,9 +77,10 @@ impl SoundStore {
     }
 
     /// Opens an existing cache database read-only without creating or modifying it.
-    pub fn open_readonly(path: &Path) -> Result<Self, StoreError> {
+    pub fn open_readonly(path: &Path) -> crate::Result<Self> {
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let conn = Connection::open_with_flags(path, flags)?;
+        conn.busy_timeout(std::time::Duration::from_millis(500))?;
         Ok(Self { conn })
     }
 
@@ -188,6 +200,18 @@ impl SoundStore {
             }
         }
         Ok(out)
+    }
+}
+
+fn precreate_private_file(path: &Path) -> crate::Result<()> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    match options.open(path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(StoreError::Io(e)),
     }
 }
 

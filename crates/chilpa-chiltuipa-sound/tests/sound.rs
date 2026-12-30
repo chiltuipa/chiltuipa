@@ -135,6 +135,12 @@ fn store_wal_round_trip_batch_and_graceful_noop() {
     let path = temp_db("roundtrip");
     let _ = std::fs::remove_file(&path);
     let mut store = SoundStore::open(&path).expect("open store");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).expect("db metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "db file should be owner-only, got {:o}", mode);
+    }
     assert_eq!(store.count().unwrap(), 0);
     assert!(store.needs_update(1, 100, 200, ALGO_VER).unwrap());
 

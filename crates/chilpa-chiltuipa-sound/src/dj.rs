@@ -192,7 +192,19 @@ pub fn score_transition(
     avoid_vecs: &[&SoundVec],
 ) -> DjScore {
     let stats = FeatureStats::default();
-    let sound_near = sound_similarity(from_vec, to_vec, &stats);
+    score_transition_with_stats(from_vec, from_meta, to_vec, to_meta, arc, avoid_vecs, &stats)
+}
+
+fn score_transition_with_stats(
+    from_vec: &SoundVec,
+    from_meta: &DjMeta,
+    to_vec: &SoundVec,
+    to_meta: &DjMeta,
+    arc: Arc,
+    avoid_vecs: &[&SoundVec],
+    stats: &FeatureStats,
+) -> DjScore {
+    let sound_near = sound_similarity(from_vec, to_vec, stats);
 
     let key = match (from_meta.camelot, to_meta.camelot) {
         (Some(f), Some(t)) => camelot_score(f, t),
@@ -215,7 +227,7 @@ pub fn score_transition(
 
     let max_avoid_sim = avoid_vecs
         .iter()
-        .map(|avoid| sound_similarity(to_vec, avoid, &stats))
+        .map(|avoid| sound_similarity(to_vec, avoid, stats))
         .fold(0.0f32, f32::max);
     let total_f = base * (1.0 - 0.55 * max_avoid_sim);
     let total = (total_f * 1000.0).round().clamp(0.0, 1000.0) as u16;
@@ -235,7 +247,12 @@ pub fn pick_next(
     recent_ids: &[i64],
     avoid_vecs: &[&SoundVec],
 ) -> Option<(i64, DjScore)> {
-    let stats = FeatureStats::default();
+    let mut stat_entries = Vec::with_capacity(candidates.len() + 1);
+    stat_entries.push((from_id, *from_vec));
+    for cand in candidates {
+        stat_entries.push((cand.id, *cand.vec));
+    }
+    let stats = FeatureStats::from_entries(&stat_entries);
     let novelty = recipe.novelty.clamp(0.0, 1.0);
     let mut best: Option<(i64, DjScore)> = None;
 
@@ -246,7 +263,7 @@ pub fn pick_next(
         if !recipe.allows_bpm(cand.meta.bpm) {
             continue;
         }
-        let mut score = score_transition(from_vec, from_meta, cand.vec, cand.meta, recipe.arc, avoid_vecs);
+        let mut score = score_transition_with_stats(from_vec, from_meta, cand.vec, cand.meta, recipe.arc, avoid_vecs, &stats);
         if novelty > 0.0 {
             let sound_near = sound_similarity(from_vec, cand.vec, &stats);
             let contrast_bonus = novelty * (1.0 - sound_near) * 250.0;

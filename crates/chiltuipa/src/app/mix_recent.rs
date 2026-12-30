@@ -141,7 +141,8 @@ impl Recents {
 
 /// An advisory exclusive lock beside `path` so concurrent read-modify-writes do not lose each other's lists.
 fn lock_file(path: &Path) -> Option<std::fs::File> {
-    let lock_path = path.with_extension("json.lock");
+    let name = path.file_name()?.to_string_lossy();
+    let lock_path = path.with_file_name(format!("{name}.lock"));
     let mut options = std::fs::OpenOptions::new();
     options.create(true).write(true).truncate(false);
     #[cfg(unix)]

@@ -7,17 +7,14 @@ rust-version.workspace = true
 description = "Compact acoustic feature extraction, SQLite cache, and similarity ranking for Song Swarm."
 
 [dependencies]
-bytemuck = "1.25.2"
-realfft = "3.5.1"
-rusqlite = "0.40.2"
-symphonia = { version = "0.5.5", default-features = false, features = [
+bytemuck = "1.25.2" # Zero-copy f32 slice view for fixed 48-float SoundVec blobs.
+realfft = "3.5.1" # Pure-Rust real FFT for MFCC, spectral, and chroma feature extraction.
+rusqlite = "0.40.2" # Standalone WAL SQLite cache (chiltuipa-sound.db), separate from library DB.
+symphonia = { version = "0.5.5", default-features = false, features = [ # Pure-Rust audio decoding for local tracks.
     "aac",
-    "adpcm",
     "alac",
-    "caf",
     "flac",
     "isomp4",
-    "mkv",
     "mp3",
     "ogg",
     "pcm",

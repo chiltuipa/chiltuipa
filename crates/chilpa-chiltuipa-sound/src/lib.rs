@@ -21,6 +21,9 @@ pub use indexer::{index_batch, IndexItem, IndexSummary};
 pub use session::{DjSession, DEFAULT_MAX_RECENT, DEFAULT_TARGET_LUFS, MAX_AVOID, MAX_GAIN_DB, MIN_GAIN_DB};
 pub use store::{SoundEntry, SoundStore, StoreError};
 
+/// Crate-local result alias defaulting to [`StoreError`].
+pub type Result<T, E = StoreError> = std::result::Result<T, E>;
+
 /// Bump whenever feature layout or extraction math changes so stale rows re-index.
 pub const ALGO_VER: u32 = 1;
 /// Number of `f32` values in each track's feature vector (192 bytes raw).
