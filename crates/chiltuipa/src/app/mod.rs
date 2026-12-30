@@ -98,6 +98,10 @@ const WHOLE_DISC: usize = 1000;
 type Loaded = (u64, Rows);
 
 pub struct App {
+    /// Active radio playback and background resolution/search channel.
+    /// Declared before `api` so `PlayRelay` and any speaker session shut down
+    /// before `Chilpa` drops and joins its player thread.
+    pub(super) radio: radio::RadioState,
     pub api: Chilpa,
     /// Who makes the sound.
     pub playback: Playback,
@@ -167,8 +171,6 @@ pub struct App {
     pub radio_page: Option<radio::RadioPage>,
     /// Saved radio stations loaded from `chiltuipa/stations.json`.
     pub stations: crate::radio::Stations,
-    /// Active radio playback and background resolution/search channel.
-    pub(super) radio: radio::RadioState,
     /// Cover, artist photo and station logo lookup for live radio (#375).
     pub radio_pictures: radio_cover::RadioPictures,
     /// Off-thread subfolder cover lookup and cache for records without a library cover (#300).

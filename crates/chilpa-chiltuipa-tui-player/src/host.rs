@@ -762,7 +762,7 @@ impl<E: Engine> Core<E> {
         let m = self.state.model();
         let index = |id: u64| m.index_of(ItemId(id));
         let current_is = |id: u64| m.current == Some(ItemId(id));
-        let on_empty_station = m.current.is_none() && !m.sound.station.is_empty();
+        let step_is = |id: u64| current_is(id) || (id == 0 && m.current.is_none() && (m.sound.live || !m.sound.station.is_empty()));
         let player = |e: &mut E, c: PlayerCmd| answer(e.player(c));
         match cmd {
             Cmd::Play => player(&mut self.engine, PlayerCmd::Play),
@@ -772,9 +772,9 @@ impl<E: Engine> Core<E> {
             // A place nobody can mean is a bad request whoever asks.
             Cmd::Seek { to_ms, .. } if to_ms > MAX_POSITION_MS => bad(),
             Cmd::SeekBy { by_ms, .. } if by_ms.unsigned_abs() > MAX_POSITION_MS => bad(),
-            Cmd::Next { from } if !current_is(from) && !(from == 0 && on_empty_station) => CmdResult::Stale,
+            Cmd::Next { from } if !step_is(from) => CmdResult::Stale,
             Cmd::Next { .. } => player(&mut self.engine, PlayerCmd::Next),
-            Cmd::Previous { from } if !current_is(from) && !(from == 0 && on_empty_station) => CmdResult::Stale,
+            Cmd::Previous { from } if !step_is(from) => CmdResult::Stale,
             Cmd::Previous { .. } => player(&mut self.engine, PlayerCmd::Previous),
             Cmd::Seek { item, .. } | Cmd::SeekBy { item, .. } if !current_is(item) => CmdResult::Stale,
             Cmd::Seek { to_ms, .. } => player(&mut self.engine, PlayerCmd::Seek { to_ms }),
