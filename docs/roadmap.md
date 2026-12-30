@@ -22,14 +22,14 @@ The releases below stand in the order they are planned; each has a [milestone](h
 
 - [x] Covers in the right place in foot and xterm inside tmux ([#310](https://github.com/chiltuipa/chiltuipa/issues/310)) (since 0.5.1) · small
 - [ ] Keep editions of an album apart ([#5](https://github.com/chiltuipa/chiltuipa/issues/5)) · medium
-- [ ] Playlists: rename, reorder, take out, import and export ([#12](https://github.com/chiltuipa/chiltuipa/issues/12)) · large
+- [x] Playlists: rename, reorder, take out, import and export ([#12](https://github.com/chiltuipa/chiltuipa/issues/12)) (since 0.5.1) · large
 - [ ] Save the queue as a playlist, several queues side by side ([#16](https://github.com/chiltuipa/chiltuipa/issues/16)) · medium
 - [ ] Colours and themes, including bunny and ribbon ([#25](https://github.com/chiltuipa/chiltuipa/issues/25), [#406](https://github.com/chiltuipa/chiltuipa/issues/406)) · large
-- [ ] The music goes on when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)) · medium
+- [x] The music goes on when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)) (since 0.5.1) · medium
 - [ ] Player in the background: what is still missing ([#38](https://github.com/chiltuipa/chiltuipa/issues/38)) · medium
-- [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)) · small
-- [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223)) · medium
-- [ ] A seek near the end never stops the player ([#231](https://github.com/chiltuipa/chiltuipa/issues/231)) · medium
+- [x] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)) (since 0.5.1) · small
+- [x] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223)) (since 0.5.1) · medium
+- [x] A seek near the end never stops the player ([#231](https://github.com/chiltuipa/chiltuipa/issues/231)) (since 0.5.1) · medium
 - [x] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248)) (since 0.5.1) · medium
 - [ ] Songs without an artist: take the name from the album or folder, look up compilations on request ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)) · medium
 - [x] One key that plays the chosen playlist or album, the same paging keys in every list ([#291](https://github.com/chiltuipa/chiltuipa/issues/291)) (since 0.5.1) · small
