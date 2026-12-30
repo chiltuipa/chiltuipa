@@ -599,9 +599,10 @@ When an artist is selected in Search or Artists, chiltuipa shows the picture you
 
 | Terminal | What is drawn | Seen working |
 | --- | --- | --- |
-| kitty | kitty protocol, full resolution | yes, also inside tmux (reported by the project's own checks) |
-| xterm (sixel) | sixel, full resolution | yes (reported) |
-| GNOME Terminal, Ptyxis, other VTE 0.84 | block characters in 24-bit colour | yes (reported) |
+| kitty | kitty protocol, full resolution | yes, also inside tmux (the [terminal check](test-plan.d/terminal-check.md) saw the covers in place, 0 screen clears) |
+| xterm (sixel) | sixel, full resolution | yes (terminal check, started with `-ti vt340`); not inside tmux: [#310](https://github.com/chiltuipa/chiltuipa/issues/310) |
+| foot | sixel, full resolution | yes (terminal check, headless); not inside tmux: [#310](https://github.com/chiltuipa/chiltuipa/issues/310) |
+| Xfce Terminal (VTE 0.84) | block characters in 24-bit colour | yes (terminal check); GNOME Terminal, Ptyxis and other VTE: not tested |
 | iTerm2, WezTerm | iTerm2 protocol | should work (same protocol) |
 | others | sixel or kitty if they answer, else block characters | should work where the terminal implements that protocol |
 
