@@ -76,19 +76,23 @@ pub(super) enum Ask {
     Remove,
     Next,
     Undo,
+    Save,
 }
 
 /// The keys of the queue page that the keymap leaves free: Alt+Up and
-/// Alt+Down move, `d` or Delete removes, `t` plays next, `u` undoes.
+/// Alt+Down move, `d` or Delete removes, `t` plays next, `u` undoes,
+/// `W` saves the queue as a playlist.
 pub(super) fn asked(event: &KeyEvent) -> Option<Ask> {
     let alt = event.modifiers == KeyModifiers::ALT;
     let none = event.modifiers.is_empty();
+    let letter = !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
     match event.code {
         KeyCode::Up if alt => Some(Ask::Up),
         KeyCode::Down if alt => Some(Ask::Down),
         KeyCode::Delete | KeyCode::Char('d') if none => Some(Ask::Remove),
         KeyCode::Char('t') if none => Some(Ask::Next),
         KeyCode::Char('u') if none => Some(Ask::Undo),
+        KeyCode::Char('W') if letter => Some(Ask::Save),
         _ => None,
     }
 }
@@ -124,6 +128,7 @@ impl App {
             Ask::Remove => self.queue_remove(),
             Ask::Next => self.queue_play_next(),
             Ask::Undo => self.queue_undo(),
+            Ask::Save => self.queue_save(),
         }
         true
     }
@@ -361,6 +366,29 @@ impl App {
         }
         self.notice = self.api.t("Undo queue edit");
         self.queue_reread(&key, 0);
+    }
+
+    /// Opens the playlist picker with the library tracks of the open queue, in order.
+    fn queue_save(&mut self) {
+        let mut any = false;
+        let mut ids = Vec::new();
+        for item in self.queue_items() {
+            if let Item::Track { row, .. } = item {
+                any = true;
+                if row.id > 0 {
+                    ids.push(row.id);
+                }
+            }
+        }
+        if !any {
+            self.notice = self.api.t("The queue is empty");
+            return;
+        }
+        if ids.is_empty() {
+            self.notice = self.api.t("Only tracks in the library can be added to a playlist");
+            return;
+        }
+        self.pick_playlist_for(ids, "");
     }
 
     /// Puts the row back between the keys it stood between; gives its key.
