@@ -620,7 +620,7 @@ fn refused_format_and_volume_say_one_sentence_and_queue_stays_put() {
     run_cmd(&mut app, "output \"Fixed Amp\"");
     wait_until(&mut app, "Fixed Amp locked volume", |a| a.casting_active() && a.volume.locked);
     app.run("playback.volumeUp", &serde_json::Value::Null);
-    assert_eq!(app.notice, "This speaker does not let Chilpa change its volume.");
+    assert_eq!(app.notice, "This speaker does not let chiltuipa change its volume.");
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -877,7 +877,7 @@ fn screen_reader_and_offline_mode_behave_clearly() {
     press(&mut app, KeyCode::Enter);
     assert!(before_enter.elapsed() < Duration::from_millis(150), "Enter on speaker must not wait on the window thread");
     let after_enter = common::settle(&mut app, 100, 30);
-    assert!(after_enter.contains("Asked Chilpa to use") || after_enter.contains("Now using"), "{after_enter}");
+    assert!(after_enter.contains("Switching output to") || after_enter.contains("Now using"), "{after_enter}");
     wait_until(&mut app, "reader connected", |a| a.casting_active());
     press(&mut app, KeyCode::Esc);
 
@@ -1573,7 +1573,7 @@ fn unreachable_speaker_twice_reports_sentence_both_times() {
         a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
     });
     press(&mut app_own, KeyCode::Enter);
-    assert!(app_own.outputs.as_ref().unwrap().notice.starts_with("Asked Chilpa to use"));
+    assert!(app_own.outputs.as_ref().unwrap().notice.starts_with("Switching output to"));
     wait_until(&mut app_own, "own 2nd unreachable sentence", |a| {
         a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
     });
@@ -1595,7 +1595,7 @@ fn unreachable_speaker_twice_reports_sentence_both_times() {
         a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
     });
     press(&mut app_rem, KeyCode::Enter);
-    assert!(app_rem.outputs.as_ref().unwrap().notice.starts_with("Asked Chilpa to use"));
+    assert!(app_rem.outputs.as_ref().unwrap().notice.starts_with("Switching output to"));
     wait_until(&mut app_rem, "remote 2nd unreachable sentence", |a| {
         a.outputs.as_ref().is_some_and(|p| p.notice.contains("did not answer"))
     });

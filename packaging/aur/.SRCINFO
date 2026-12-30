@@ -1,5 +1,5 @@
 pkgbase = chiltuipa-bin
-	pkgdesc = Terminal interface for the Chilpa music player
+	pkgdesc = Music player for your terminal
 	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/chiltuipa/chiltuipa
@@ -14,7 +14,7 @@ pkgbase = chiltuipa-bin
 	depends = libpulse
 	depends = openssl-3
 	depends = sqlite
-	optdepends = bubblewrap: sandbox for Chilpa plugins
+	optdepends = bubblewrap: sandbox for plugins
 	provides = chiltuipa
 	conflicts = chiltuipa
 	options = !strip
