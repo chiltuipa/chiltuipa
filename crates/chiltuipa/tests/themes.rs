@@ -127,3 +127,24 @@ fn the_red_theme_has_a_red_row_and_a_failure_of_another_tone() {
     assert_ne!(cube.row, p.row, "256 colors use the nearest color of the cube that reaches the ratio");
     assert_eq!(Theme::parse("red"), Some(Theme::Red));
 }
+
+#[test]
+fn chilpa_theme_and_named_chilpa_slug_work_via_command() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    press(&mut app, ":theme chilpa\n");
+    assert_eq!(app.config.theme, Theme::Chilpa);
+    assert_eq!(app.config.chilpa_theme, "");
+    assert!(settle(&mut app, 80, 24).contains("Theme: chilpa"));
+
+    press(&mut app, "\u{1b}:theme nord\n");
+    assert_eq!(app.config.theme, Theme::Chilpa);
+    assert_eq!(app.config.chilpa_theme, "nord");
+    let screen = settle(&mut app, 80, 24);
+    assert!(screen.contains("Theme: nord"), "{screen}");
+
+    press(&mut app, "\u{1b}:theme dark\n");
+    assert_eq!(app.config.theme, Theme::Dark);
+    assert_eq!(app.config.chilpa_theme, "");
+    assert!(settle(&mut app, 80, 24).contains("Theme: dark"));
+}

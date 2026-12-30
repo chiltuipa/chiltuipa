@@ -2,11 +2,11 @@
 <component type="console-application">
   <id>io.github.chiltuipa.Chiltuipa</id>
   <name>Chiltuipa</name>
-  <summary>Terminal interface for the Chilpa music player</summary>
+  <summary>Music player for your terminal</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <description>
-    <p>Chilpa in a terminal: library, music servers, plugins, playlists, covers and lyrics, with vi keys and a mode for screen readers. An independent project, not part of Chilpa.</p>
+    <p>A music player for your terminal: library, music servers, plugins, playlists, covers and lyrics, with vi keys and a mode for screen readers.</p>
   </description>
   <url type="homepage">https://github.com/chiltuipa/chiltuipa</url>
   <launchable type="desktop-id">io.github.chiltuipa.Chiltuipa.desktop</launchable>
