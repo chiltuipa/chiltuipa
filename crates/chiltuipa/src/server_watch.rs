@@ -35,10 +35,22 @@ pub enum Action {
     Resume { path: String, index: usize, was_playing: bool, notice: String },
 }
 
+/// Maximum length of a sanitized server display name in notices.
+const MAX_SERVER_NAME: usize = 80;
+/// Maximum length of a sanitized server sync state string in notices.
+const MAX_SERVER_STATE: usize = 160;
+
+fn clean_name(name: &str) -> String {
+    chilpa_chiltuipa_open::plain(name, MAX_SERVER_NAME)
+}
+
+fn clean_state(state: &str) -> String {
+    chilpa_chiltuipa_open::plain(state, MAX_SERVER_STATE)
+}
+
 /// Active wait state for one unreachable server.
 struct Waiting {
     name: String,
-    provider: String,
     address: String,
     resume_path: String,
     resume_index: usize,
@@ -88,24 +100,27 @@ pub fn name_skipped_server(error: &str, path: &str, servers: &[ServerRow]) -> St
     let Some(count) = parse_skipped_unavailable(error) else {
         return error.to_string();
     };
-    let Some(name) = server_name_of(path, servers) else {
+    let Some(raw_name) = server_name_of(path, servers) else {
         return error.to_string();
     };
+    let name = clean_name(&raw_name);
     if count == 1 {
-        format!("{name} does not accept a connection (skipped 1 unavailable track)")
+        chilpa_i18n::t_args("{} does not accept a connection (skipped 1 unavailable track)", &[&name])
     } else {
-        format!("{name} does not accept a connection (skipped {count} unavailable tracks)")
+        chilpa_i18n::t_args("{} does not accept a connection (skipped {} unavailable tracks)", &[&name, &count.to_string()])
     }
 }
 
 /// Status sentence shown while waiting for an unreachable server (#294).
 pub fn waiting_notice(name: &str) -> String {
-    format!("The server {name} does not answer. Waiting…")
+    let name = clean_name(name);
+    chilpa_i18n::t_args("The server {} does not answer. Waiting…", &[&name])
 }
 
 /// Notice shown when a server answers again and playback resumes (#294).
 pub fn resumed_notice(name: &str) -> String {
-    format!("The server {name} is back. Playing again.")
+    let name = clean_name(name);
+    chilpa_i18n::t_args("The server {} is back. Playing again.", &[&name])
 }
 
 /// Plain progress sentence while a server's catalogue is being read (#296).
@@ -114,17 +129,18 @@ pub fn sync_progress_line(servers: &[ServerRow], background: bool) -> String {
     let Some(server) = servers.iter().find(|s| s.enabled && s.syncing) else {
         return String::new();
     };
-    let state = server.state.trim();
+    let name = clean_name(&server.name);
+    let state = clean_state(server.state.trim());
     if state.is_empty() {
         if background {
-            format!("Reading the library of {}", server.name)
+            chilpa_i18n::t_args("Reading the library of {}", &[&name])
         } else {
-            format!("Reading the library of {} (starts over if closed)", server.name)
+            chilpa_i18n::t_args("Reading the library of {} (starts over if closed)", &[&name])
         }
     } else if background {
-        format!("Reading the library of {}: {state}", server.name)
+        chilpa_i18n::t_args("Reading the library of {}: {}", &[&name, &state])
     } else {
-        format!("Reading the library of {}: {state} (starts over if closed)", server.name)
+        chilpa_i18n::t_args("Reading the library of {}: {} (starts over if closed)", &[&name, &state])
     }
 }
 
@@ -225,7 +241,6 @@ impl ServerWatch {
         let probe = spawn_probe(&server.address);
         self.waiting = Some(Waiting {
             name: server.name,
-            provider: server.provider,
             address: server.address,
             resume_path,
             resume_index,
@@ -264,7 +279,6 @@ impl ServerWatch {
             w.probe = spawn_probe(&w.address);
             w.next_probe = now + w.backoff;
         }
-        let _ = &w.provider;
         Some(Action::None)
     }
 }
@@ -337,6 +351,14 @@ mod tests {
         let bg = sync_progress_line(std::slice::from_ref(&s), true);
         assert_eq!(bg, "Reading the library of Home: Syncing: 21620 tracks read in 5 min");
         assert!(sync_progress_line(&[server("Home", "subsonic", "http://127.0.0.1:4533", false, "")], false).is_empty());
+
+        let dirty = server("Home\x1b[31m", "subsonic", "http://127.0.0.1:4533", true, "Syncing\x1b[2J: 10 tracks");
+        let cleaned = sync_progress_line(std::slice::from_ref(&dirty), true);
+        assert!(!cleaned.contains('\x1b'), "{cleaned:?}");
+        assert!(!waiting_notice("Bad\x1b[31m").contains('\x1b'));
+        assert!(!resumed_notice("Bad\x1b[31m").contains('\x1b'));
+        let skipped = name_skipped_server("Skipped 1 unavailable track", "remote:subsonic/abc/1", &[dirty]);
+        assert!(!skipped.contains('\x1b'), "{skipped:?}");
     }
 
     #[test]

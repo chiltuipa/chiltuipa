@@ -724,7 +724,7 @@ fn transport(app: &App) -> String {
     let volume = if app.volume.locked { "volume fixed".into() } else if app.volume.muted { "muted".into() } else { format!("volume {}%", app.volume.percent) };
     // The timers come before the switches: on a narrow line the end is cut off.
     let mut parts = vec![volume];
-    if app.now.loading { parts.push("Loading".into()); }
+    if app.now.loading { parts.push(chilpa_i18n::t("Loading…")); }
     parts.extend(app.timers_text());
     if app.shuffle { parts.push("shuffle".into()); }
     if app.infinite_on() { parts.push("infinite".into()); }

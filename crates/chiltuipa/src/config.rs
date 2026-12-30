@@ -143,11 +143,17 @@ impl Config {
 
     /// Written to a file beside the config and renamed over it, so a failed write never leaves half a file.
     pub fn save(&self) -> Result<(), String> {
-        self.save_to(&Self::path().ok_or("The settings could not be saved: no config folder")?)
+        let path = Self::path().ok_or_else(|| chilpa_i18n::t("The settings could not be saved: no config folder"))?;
+        self.save_to(&path)
     }
 
     fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
-        let failed = |why: &dyn std::fmt::Display| format!("The settings could not be saved ({}): {why}", path.display());
+        let failed = |why: &dyn std::fmt::Display| {
+            chilpa_i18n::t_args(
+                "The settings could not be saved ({}): {}",
+                &[&path.display().to_string(), &why.to_string()],
+            )
+        };
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(|why| failed(&why))?;
         }

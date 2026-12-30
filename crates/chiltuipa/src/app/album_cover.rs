@@ -175,7 +175,7 @@ fn load_store(path: &Path) -> HashMap<i64, String> {
             break;
         }
         if let Ok(id) = k.parse::<i64>() {
-            if id > 0 && !v.is_empty() && Path::new(&v).is_file() {
+            if id > 0 && !v.is_empty() {
                 out.insert(id, v);
             }
         }
@@ -183,13 +183,20 @@ fn load_store(path: &Path) -> HashMap<i64, String> {
     out
 }
 
-fn save_store(path: &Path, hits: &HashMap<i64, String>) {
+fn save_store(path: &Path, raw: &HashMap<String, String>) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SAVE_SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let raw: HashMap<String, &str> = hits.iter().map(|(id, p)| (id.to_string(), p.as_str())).collect();
-    let Ok(bytes) = serde_json::to_vec(&raw) else { return };
-    let tmp = path.with_extension("json.tmp");
+    let Ok(bytes) = serde_json::to_vec(raw) else { return };
+    let seq = SAVE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_name = format!(
+        "{}.tmp.{}.{seq}",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("album-covers.json"),
+        std::process::id(),
+    );
+    let tmp = path.with_file_name(tmp_name);
     if std::fs::write(&tmp, bytes).is_ok() {
         let _ = std::fs::rename(&tmp, path);
     }
@@ -207,9 +214,12 @@ pub struct AlbumCovers {
     /// Last non-empty cover seen for streaming/server records (`album_id < 0`), preventing flicker (#249).
     source_kept: HashMap<i64, String>,
     source_order: VecDeque<i64>,
+    /// Cached result of whether `album_id` already has a library cover for the current `library_gen`.
+    library_cover_known: Option<(i64, u64, bool)>,
     library_gen: u64,
     store_path: Option<PathBuf>,
     dirty: bool,
+    save_handle: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Default for AlbumCovers {
@@ -234,9 +244,11 @@ impl AlbumCovers {
             in_flight: None,
             source_kept: HashMap::new(),
             source_order: VecDeque::new(),
+            library_cover_known: None,
             library_gen: 0,
             store_path,
             dirty: false,
+            save_handle: None,
         }
     }
 
@@ -264,7 +276,7 @@ impl AlbumCovers {
         self.dirty = true;
     }
 
-    /// Forgets our cached cover when the library now holds a cover of its own.
+    /// Forgets the cached cover when the library now holds a cover of its own.
     pub fn forget(&mut self, album_id: i64) {
         self.misses.remove(&album_id);
         self.queued.retain(|&id| id != album_id);
@@ -307,9 +319,22 @@ impl AlbumCovers {
         self.queued.push_back(album_id);
     }
 
+    /// Returns the cached library-cover presence for `album_id` at the current `library_gen`.
+    pub fn known_library_cover(&self, album_id: i64) -> Option<bool> {
+        self.library_cover_known
+            .filter(|&(id, g, _)| id == album_id && g == self.library_gen)
+            .map(|(_, _, has_cover)| has_cover)
+    }
+
+    /// Records whether `album_id` already has a library cover at the current `library_gen`.
+    pub fn record_library_cover(&mut self, album_id: i64, has_cover: bool) {
+        self.library_cover_known = Some((album_id, self.library_gen, has_cover));
+    }
+
     /// Clears session misses when the library changes so newly added folders are re-checked.
     pub fn library_changed(&mut self) {
         self.library_gen = self.library_gen.wrapping_add(1);
+        self.library_cover_known = None;
         self.misses.clear();
     }
 
@@ -348,13 +373,27 @@ impl AlbumCovers {
                 }
             }
         }
-        if self.dirty {
+        if self.save_handle.as_ref().is_some_and(|h| h.is_finished()) {
+            self.save_handle = None;
+        }
+        if self.dirty && self.save_handle.is_none() {
             self.dirty = false;
             if let Some(path) = self.store_path.clone() {
-                save_store(&path, &self.hits);
+                let raw: HashMap<String, String> = self.hits.iter().map(|(id, p)| (id.to_string(), p.clone())).collect();
+                self.save_handle = std::thread::Builder::new()
+                    .name("chiltuipa-cover-save".into())
+                    .spawn(move || save_store(&path, &raw))
+                    .ok();
             }
         }
         changed
+    }
+
+    #[cfg(test)]
+    fn flush_save(&mut self) {
+        if let Some(handle) = self.save_handle.take() {
+            let _ = handle.join();
+        }
     }
 
     fn sender(&self) -> Sender<Answer> {
@@ -396,7 +435,6 @@ impl App {
         if self.worker.is_none() {
             self.worker = self.api.query_worker();
         }
-        let fallback_dirs = dirs.clone();
         let sent = self.worker.as_ref().is_some_and(|w| {
             w.submit_checked(move |_| {
                 let found = dirs
@@ -408,12 +446,8 @@ impl App {
         });
         if !sent {
             self.worker = None;
-            let found = fallback_dirs
-                .iter()
-                .find_map(|dir| find_folder_cover(dir))
-                .map(|p| p.to_string_lossy().into_owned());
-            let _ = self.album_covers.sender().send(Answer { album_id, library_gen, path: found });
-            changed |= self.album_covers.collect();
+            self.album_covers.in_flight = None;
+            self.album_covers.queued.push_front(album_id);
         }
         changed
     }
@@ -516,6 +550,7 @@ mod tests {
         let mut cache = AlbumCovers::new(Some(store.clone()));
         cache.remember(42, &img_str);
         assert!(cache.collect() || cache.get(42) == Some(img_str.as_str()));
+        cache.flush_save();
         assert!(store.is_file(), "store file written");
 
         let reloaded = AlbumCovers::new(Some(store.clone()));
@@ -523,6 +558,7 @@ mod tests {
 
         cache.forget(42);
         cache.collect();
+        cache.flush_save();
         let reloaded = AlbumCovers::new(Some(store));
         assert_eq!(reloaded.get(42), None);
 

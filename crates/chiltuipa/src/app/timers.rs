@@ -40,7 +40,7 @@ impl App {
     pub fn timers_text(&self) -> Vec<String> {
         let mut out: Vec<String> = [&self.timers.sleep, &self.timers.ab].into_iter().filter(|s| !s.is_empty()).cloned().collect();
         if self.stop_after_on() {
-            out.push("Stop after track".to_string());
+            out.push(self.api.t("Stop after track"));
         }
         out
     }
@@ -74,7 +74,7 @@ impl App {
             return true;
         }
         if stop_after_done && !typing {
-            self.notice = "Stopped after track".to_string();
+            self.notice = self.api.t("Stopped after track");
         }
         // Another track, or a jump out of it, ends a loop by itself.
         if loop_gone && !typing {
@@ -140,6 +140,11 @@ impl App {
         }
     }
 
+    /// Usage message for `:stopafter`, shared with command parsing.
+    pub(super) fn stop_after_usage(&self) -> String {
+        self.api.t("Use :stopafter, :stopafter on or :stopafter off")
+    }
+
     /// `:stopafter [on|off]`, `:sleep end`, or `playback.stopAfter`: stops cleanly after the current
     /// track finishes, keeps the queue intact, and resets automatically once stopped.
     pub(super) fn stop_after_action(&mut self, argument: Option<&str>) {
@@ -148,7 +153,7 @@ impl App {
             Some("on") => true,
             Some("off") => false,
             Some(_) => {
-                self.notice = "Use :stopafter, :stopafter on or :stopafter off".to_string();
+                self.notice = self.stop_after_usage();
                 return;
             }
         };
@@ -159,7 +164,7 @@ impl App {
             }
             self.tell(vec![chilpa_chiltuipa_remote::Cmd::StopAfter { on }]);
             self.timers.stop_after = on;
-            self.notice = if on { "Stop after track on" } else { "Stop after track off" }.to_string();
+            self.notice = if on { self.api.t("Stop after track on") } else { self.api.t("Stop after track off") };
             return;
         }
         if on {
@@ -170,11 +175,11 @@ impl App {
             }
             self.api.set_stop_after(Some(now.index));
             self.timers.stop_after = true;
-            self.notice = "Stop after track on".to_string();
+            self.notice = self.api.t("Stop after track on");
         } else {
             self.api.set_stop_after(None);
             self.timers.stop_after = false;
-            self.notice = "Stop after track off".to_string();
+            self.notice = self.api.t("Stop after track off");
         }
     }
 
