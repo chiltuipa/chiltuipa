@@ -165,7 +165,7 @@ impl App {
                     stale_cast.clear();
                 }
                 self.outputs_asked = Some(OutputAsked { id, name: name.clone(), stale_error, stale_cast, stale_failed, cast_req });
-                chilpa_i18n::t_args("Asked Chilpa to use \"{}\".", &[&name])
+                chilpa_i18n::t_args("Switching output to \"{}\".", &[&name])
             }
             Err(why) => {
                 self.outputs_asked = None;

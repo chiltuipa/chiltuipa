@@ -21,11 +21,13 @@ pub enum Theme {
     HighContrast,
     /// The look of version 0.1.0: red accent, white text, black ground, the chosen row white on red.
     Red,
+    /// Follows the theme and accent chosen in Chilpa, or a named Chilpa theme.
+    Chilpa,
     /// Bold, dim and reverse only.
     None,
 }
 
-pub const ALL: [Theme; 6] = [Theme::Terminal, Theme::Dark, Theme::Light, Theme::HighContrast, Theme::Red, Theme::None];
+pub const ALL: [Theme; 7] = [Theme::Terminal, Theme::Dark, Theme::Light, Theme::HighContrast, Theme::Red, Theme::Chilpa, Theme::None];
 
 impl Theme {
     pub fn name(self) -> &'static str {
@@ -35,6 +37,7 @@ impl Theme {
             Theme::Light => "light",
             Theme::HighContrast => "high-contrast",
             Theme::Red => "red",
+            Theme::Chilpa => "chilpa",
             Theme::None => "none",
         }
     }
@@ -47,6 +50,40 @@ impl Theme {
     pub fn shown(self, depth: Option<Depth>) -> Theme {
         if depth.is_none() { Theme::None } else { self }
     }
+}
+
+/// Returns true when `slug` names a theme listed by `chilpa_api::theme::choice::entries()`.
+pub fn is_chilpa_slug(slug: &str) -> bool {
+    let slug = slug.trim();
+    !slug.is_empty() && chilpa_api::theme::choice::entries().iter().any(|e| e.slug == slug)
+}
+
+/// The Chilpa theme slugs that do not collide with one of the built-in names in `ALL`.
+pub fn chilpa_slugs() -> Vec<String> {
+    chilpa_api::theme::choice::entries()
+        .into_iter()
+        .map(|e| e.slug)
+        .filter(|slug| Theme::parse(slug).is_none())
+        .collect()
+}
+
+/// Parses a `theme = ...` setting or `:theme ...` argument.
+/// Built-in names (`dark`, `light`, `high-contrast`, etc.) always keep their own palette;
+/// `chilpa` follows Chilpa's chosen theme and accent; any other Chilpa slug picks that theme.
+pub fn parse_setting(word: &str) -> Option<(Theme, String)> {
+    let word = word.trim();
+    if let Some(theme) = Theme::parse(word) {
+        return Some((theme, String::new()));
+    }
+    if is_chilpa_slug(word) {
+        return Some((Theme::Chilpa, word.to_string()));
+    }
+    None
+}
+
+/// Whether a Chilpa theme slug requires WCAG AAA 7:1 contrast instead of AA 4.5:1.
+pub fn is_high_contrast_slug(slug: &str) -> bool {
+    matches!(slug, "high-contrast" | "high-contrast-light" | "wcag-dark" | "wcag-light")
 }
 
 type Rgb = [u8; 3];
@@ -73,19 +110,130 @@ pub fn palette(theme: Theme) -> Option<Palette> {
         // Chilpa's dark-oled accent is #D8323A; as text on black it reaches only 4.4, so the text is lighter.
         // The 256 colors have neither, so this is the nearest of the cube that reaches 4.5 (see `palette_for`).
         Theme::Red => Palette { back: [0, 0, 0], text: [255, 255, 255], dim: [135, 135, 135], accent: [215, 95, 95], row: [215, 0, 95], ink: [255, 255, 255], good: [135, 215, 135], changed: [255, 215, 95], bad: [255, 135, 175] },
+        Theme::Chilpa => return Some(from_chilpa(&chilpa_api::theme::choice::resolve("system", true, None), Some(Depth::Indexed))),
         Theme::Terminal | Theme::None => return None,
     })
 }
 
 /// The colors at a depth: where true color is there, red uses its own exact values, as near to #D8323A as
-/// the ratio allows. Every other color is of the cube, so the two depths show the same.
+/// the ratio allows, and Chilpa's default theme resolves at true color. Every other color is of the cube, so
+/// the two depths show the same.
 pub fn palette_for(theme: Theme, depth: Option<Depth>) -> Option<Palette> {
+    if theme == Theme::Chilpa {
+        return Some(from_chilpa(&chilpa_api::theme::choice::resolve("system", true, None), depth));
+    }
     let mut p = palette(theme)?;
     if theme == Theme::Red && depth == Some(Depth::True) {
         p.accent = [217, 54, 62];
         p.row = [216, 50, 58];
     }
     Some(p)
+}
+
+const CUBE_LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
+
+fn nearest_cube([r, g, b]: Rgb) -> Rgb {
+    let snap = |v: u8| CUBE_LEVELS[usize::from(cube(v))];
+    [snap(r), snap(g), snap(b)]
+}
+
+fn move_toward(from: Rgb, to: Rgb, t: f64) -> Rgb {
+    let mix = |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * t).round().clamp(0.0, 255.0) as u8;
+    [mix(from[0], to[0]), mix(from[1], to[1]), mix(from[2], to[2])]
+}
+
+fn best_pole(bg: Rgb) -> Rgb {
+    if contrast([255, 255, 255], bg) >= contrast([0, 0, 0], bg) { [255, 255, 255] } else { [0, 0, 0] }
+}
+
+/// Moves `fg` toward black or white until its WCAG contrast ratio against `bg` reaches `need`.
+pub fn ensure_contrast(fg: Rgb, bg: Rgb, need: f64) -> Rgb {
+    if contrast(fg, bg) >= need { return fg; }
+    let target = best_pole(bg);
+    if contrast(target, bg) < need { return target; }
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for _ in 0..16 {
+        let mid = (lo + hi) * 0.5;
+        if contrast(move_toward(fg, target, mid), bg) >= need {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    move_toward(fg, target, hi)
+}
+
+/// Snaps `fg` to the 6x6x6 cube and moves it toward black or white until its contrast against `bg` reaches `need`.
+pub fn ensure_cube_contrast(fg: Rgb, bg: Rgb, need: f64) -> Rgb {
+    let snapped = nearest_cube(fg);
+    if contrast(snapped, bg) >= need { return snapped; }
+    let target = best_pole(bg);
+    for step in 1..=255u16 {
+        let candidate = nearest_cube(move_toward(fg, target, f64::from(step) / 255.0));
+        if contrast(candidate, bg) >= need {
+            return candidate;
+        }
+    }
+    target
+}
+
+/// If a row color is too mid-toned for even white or black ink to reach `need`, push `row` away from `ink`.
+fn ensure_row_and_ink(row: Rgb, ink: Rgb, need: f64, indexed: bool) -> (Rgb, Rgb) {
+    let fix = |fg: Rgb, bg: Rgb| if indexed { ensure_cube_contrast(fg, bg, need) } else { ensure_contrast(fg, bg, need) };
+    let fixed_ink = fix(ink, row);
+    if contrast(fixed_ink, row) >= need {
+        return (row, fixed_ink);
+    }
+    let pole = best_pole(row);
+    let opposite = if pole == [255, 255, 255] { [0, 0, 0] } else { [255, 255, 255] };
+    for step in 1..=255u16 {
+        let candidate = move_toward(row, opposite, f64::from(step) / 255.0);
+        let candidate = if indexed { nearest_cube(candidate) } else { candidate };
+        if contrast(pole, candidate) >= need {
+            return (candidate, pole);
+        }
+    }
+    (opposite, pole)
+}
+
+fn rgba_to_rgb(c: chilpa_api::theme::Rgba) -> Rgb {
+    let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    [byte(c.r), byte(c.g), byte(c.b)]
+}
+
+fn blend(fg: chilpa_api::theme::Rgba, bg: chilpa_api::theme::Rgba) -> Rgb {
+    let a = fg.a.clamp(0.0, 1.0);
+    let mix = |f: f64, b: f64| ((f * a + b * (1.0 - a)).clamp(0.0, 1.0) * 255.0).round() as u8;
+    [mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b)]
+}
+
+/// Converts a Chilpa theme into a terminal `Palette`, moving colors toward black or white so every
+/// text/background pair reaches 4.5:1 (7:1 for high-contrast themes) at both true color and 256 colors.
+pub fn from_chilpa(ct: &chilpa_api::theme::Theme, depth: Option<Depth>) -> Palette {
+    let need = if is_high_contrast_slug(ct.id()) { 7.0 } else { 4.5 };
+    let indexed = depth == Some(Depth::Indexed);
+    let back_rgba = ct.color("surface.window").unwrap_or(chilpa_api::theme::Rgba { r: 0.0, g: 0.0, b: 0.0, a: 1.0 });
+    let pick = |token: &str, fallback: Rgb| ct.color(token).map_or(fallback, |c| blend(c, back_rgba));
+    let fix = |fg: Rgb, bg: Rgb| if indexed { ensure_cube_contrast(fg, bg, need) } else { ensure_contrast(fg, bg, need) };
+    let raw_back = rgba_to_rgb(back_rgba);
+    let back = if indexed { nearest_cube(raw_back) } else { raw_back };
+    let text = fix(pick("text.primary", [255, 255, 255]), back);
+    let dim = fix(pick("text.secondary", [135, 135, 135]), back);
+    let accent = fix(pick("accent", [95, 175, 255]), back);
+    let good = fix(pick("status.positive", [135, 215, 135]), back);
+    let changed = fix(pick("status.warning", [255, 215, 95]), back);
+    let mut bad = fix(pick("status.negative", [255, 135, 135]), back);
+    if bad == accent {
+        let dark = luminance(back) < 0.5;
+        let alt = if dark { [255, 95, 95] } else { [175, 0, 0] };
+        let alt = if fix(alt, back) == accent { if dark { [255, 135, 175] } else { [135, 0, 95] } } else { alt };
+        bad = fix(alt, back);
+    }
+    let raw_row = pick("accent", [95, 175, 255]);
+    let raw_row = if indexed { nearest_cube(raw_row) } else { raw_row };
+    let raw_ink = ct.color("text.onAccent").map_or([0, 0, 0], rgba_to_rgb);
+    let (row, ink) = ensure_row_and_ink(raw_row, raw_ink, need, indexed);
+    Palette { back, text, dim, accent, row, ink, good, changed, bad }
 }
 
 /// The pairs of text and background that are drawn, with the ratio each must reach.
@@ -118,8 +266,15 @@ pub fn contrast(a: Rgb, b: Rgb) -> f64 {
 
 /// The paint of the whole window, where the theme has a background.
 pub fn base(theme: Theme, depth: Option<Depth>) -> Option<Style> {
-    let p = palette_for(theme.shown(depth), depth)?;
-    Some(Style::new().bg(color(p.back, depth?)).fg(color(p.text, depth?)))
+    base_with_palette(theme, depth, palette_for(theme.shown(depth), depth))
+}
+
+/// The paint of the whole window using a pre-resolved palette (needed for `Theme::Chilpa`).
+pub fn base_with_palette(theme: Theme, depth: Option<Depth>, palette: Option<Palette>) -> Option<Style> {
+    let shown = theme.shown(depth);
+    let (p, depth) = (palette?, depth?);
+    if matches!(shown, Theme::Terminal | Theme::None) { return None; }
+    Some(Style::new().bg(color(p.back, depth)).fg(color(p.text, depth)))
 }
 
 pub(super) fn color([r, g, b]: Rgb, depth: Depth) -> Color {
@@ -129,16 +284,17 @@ pub(super) fn color([r, g, b]: Rgb, depth: Depth) -> Color {
     }
 }
 
-pub(super) fn look(theme: Theme, depth: Option<Depth>) -> Look {
+pub(super) fn look_with_palette(theme: Theme, depth: Option<Depth>, palette: Option<Palette>) -> Look {
     let bold = Style::new().add_modifier(Modifier::BOLD);
-    let (Some(p), Some(depth)) = (palette_for(theme.shown(depth), depth), depth) else {
-        return match theme.shown(depth) {
+    let shown = theme.shown(depth);
+    let (Some(p), Some(depth)) = (palette, depth) else {
+        return match shown {
             Theme::Terminal => Look { accent: Style::new().fg(Color::Cyan), dim: Style::new().add_modifier(Modifier::DIM), chosen: Style::new().add_modifier(Modifier::REVERSED), good: Style::new().fg(Color::Green), changed: Style::new().fg(Color::Yellow), bad: Style::new().fg(Color::Red) },
             _ => Look { accent: bold, dim: Style::new().add_modifier(Modifier::DIM), chosen: Style::new().add_modifier(Modifier::REVERSED), good: bold, changed: Style::new(), bad: bold },
         };
     };
     let fg = |c| Style::new().fg(color(c, depth));
-    let strong = if theme == Theme::HighContrast { bold } else { Style::new() };
+    let strong = if shown == Theme::HighContrast { bold } else { Style::new() };
     Look {
         accent: fg(p.accent).patch(strong),
         dim: fg(p.dim),
@@ -147,6 +303,11 @@ pub(super) fn look(theme: Theme, depth: Option<Depth>) -> Look {
         changed: fg(p.changed).patch(strong),
         bad: fg(p.bad).patch(strong),
     }
+}
+
+#[cfg(test)]
+pub(super) fn look(theme: Theme, depth: Option<Depth>) -> Look {
+    look_with_palette(theme, depth, palette_for(theme.shown(depth), depth))
 }
 
 #[cfg(test)]
@@ -222,5 +383,55 @@ mod tests {
         for style in [l.accent, l.dim, l.chosen, l.good, l.changed, l.bad] {
             assert!(style.fg.is_none() && style.bg.is_none());
         }
+    }
+
+    #[test]
+    fn every_chilpa_theme_reaches_contrast_at_both_depths() {
+        let entries = chilpa_api::theme::choice::entries();
+        let fixed: Vec<_> = entries.into_iter().filter(|e| e.slug != "auto" && e.slug != "custom").collect();
+        assert!(fixed.len() >= 30, "expected Chilpa's theme catalog, got {}", fixed.len());
+        for entry in fixed {
+            let ct = chilpa_api::theme::choice::resolve(&entry.slug, true, None);
+            let need = if is_high_contrast_slug(ct.id()) { 7.0 } else { 4.5 };
+            for depth in [Some(Depth::True), Some(Depth::Indexed)] {
+                let p = from_chilpa(&ct, depth);
+                if depth == Some(Depth::Indexed) {
+                    for c in [p.back, p.text, p.dim, p.accent, p.row, p.ink, p.good, p.changed, p.bad] {
+                        assert_eq!(nearest_cube(c), c, "{} {c:?} is not on the 256 cube", entry.slug);
+                    }
+                }
+                for (name, fg) in [("text", p.text), ("dim", p.dim), ("accent", p.accent), ("good", p.good), ("changed", p.changed), ("bad", p.bad)] {
+                    let got = contrast(fg, p.back);
+                    assert!(got >= need, "{} ({depth:?}) {name}: {fg:?} on {:?} is {got:.2}, needs {need}", entry.slug, p.back);
+                }
+                let row_got = contrast(p.ink, p.row);
+                assert!(row_got >= need, "{} ({depth:?}) row ink: {:?} on {:?} is {row_got:.2}, needs {need}", entry.slug, p.ink, p.row);
+                assert_ne!(p.bad, p.accent, "{} ({depth:?}) bad must differ from accent", entry.slug);
+            }
+        }
+    }
+
+    #[test]
+    fn tokyo_night_muted_and_dark_on_accent_are_corrected() {
+        for (slug, check_row) in [("tokyo-night", false), ("dark", true)] {
+            let ct = chilpa_api::theme::choice::resolve(slug, true, None);
+            for depth in [Some(Depth::True), Some(Depth::Indexed)] {
+                let p = from_chilpa(&ct, depth);
+                assert!(contrast(p.dim, p.back) >= 4.5, "{slug} ({depth:?}) dim contrast");
+                if check_row {
+                    assert!(contrast(p.ink, p.row) >= 4.5, "{slug} ({depth:?}) ink on row contrast");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn colliding_names_keep_their_existing_palettes_and_parse_setting_accepts_chilpa_slugs() {
+        assert_eq!(parse_setting("dark"), Some((Theme::Dark, String::new())));
+        assert_eq!(parse_setting("light"), Some((Theme::Light, String::new())));
+        assert_eq!(parse_setting("high-contrast"), Some((Theme::HighContrast, String::new())));
+        assert_eq!(parse_setting("chilpa"), Some((Theme::Chilpa, String::new())));
+        assert_eq!(parse_setting("nord"), Some((Theme::Chilpa, "nord".into())));
+        assert_eq!(parse_setting("no-such-theme"), None);
     }
 }

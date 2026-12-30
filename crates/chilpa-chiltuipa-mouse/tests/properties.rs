@@ -52,7 +52,7 @@ proptest! {
         for (pointer, step) in reports {
             now += step;
             match mouse.handle(&map, pointer, now) {
-                Some(Act::Select(row) | Act::Open(row)) => prop_assert!(map.list.is_some_and(|list| row < list.count)),
+                Some(Act::Select(row) | Act::Open(row) | Act::Menu(row)) => prop_assert!(map.list.is_some_and(|list| row < list.count)),
                 Some(Act::Seek(at)) => prop_assert!(at <= 1000),
                 Some(Act::Tab(_)) | None => {}
             }
