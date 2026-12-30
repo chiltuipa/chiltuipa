@@ -177,7 +177,7 @@ impl App {
         self.notice = if !on {
             self.api.t("Infinite play is off")
         } else if self.api.repeat() == chilpa_api::Repeat::Off {
-            self.api.t("Infinite play is on: Chilpa adds songs like the last one when the queue runs out")
+            self.api.t("Infinite play is on: chiltuipa adds songs like the last one when the queue runs out")
         } else {
             self.api.t("Infinite play is on, but adds nothing while repeat is on")
         };
