@@ -203,3 +203,64 @@ fn files_extracted_deep_below_an_image_and_windows_paths_still_join_it() {
     assert_eq!(albums[0].copies.len(), 1);
     assert_eq!(albums[0].copies[0].places, ["C:/m/w"]);
 }
+
+#[test]
+fn different_greatest_hits_and_self_titled_without_album_artist_do_not_merge() {
+    let track = |id: i64, album: &str, artist: &str, number: u16, folder: &str| chilpa_chiltuipa_copies::Track {
+        id,
+        album: album.into(),
+        album_artist: String::new(),
+        artist: artist.into(),
+        disc: 1,
+        number,
+        title: format!("{artist} song {number}"),
+        path: format!("/m/{folder}/{number:02}.flac"),
+        quality: common::quality("FLAC/16/44100"),
+        image: false,
+    };
+    let rows = vec![
+        track(1, "Greatest Hits", "Artist Alpha", 1, "alpha-gh"),
+        track(2, "Greatest Hits", "Artist Alpha", 2, "alpha-gh"),
+        track(3, "Greatest Hits", "Artist Beta", 1, "beta-gh"),
+        track(4, "Greatest Hits", "Artist Beta", 2, "beta-gh"),
+        track(5, "Debut", "Band One", 1, "one-debut"),
+        track(6, "Debut", "Band One", 2, "one-debut"),
+        track(7, "Debut", "Band Two", 1, "two-debut"),
+        track(8, "Debut", "Band Two", 2, "two-debut"),
+    ];
+    let albums = group(&rows);
+    assert_each_once(&rows, &albums);
+    assert_eq!(albums.len(), 4, "{:?}", albums.iter().map(|a| &a.key).collect::<Vec<_>>());
+    assert_ne!(album_of(&albums, 1).key, album_of(&albums, 3).key);
+    assert_ne!(album_of(&albums, 5).key, album_of(&albums, 7).key);
+}
+
+#[test]
+fn subsonic_server_paths_group_copies_and_keep_different_albums_apart() {
+    let srv = |id: i64, album: &str, artist: &str, number: u16, srv_album: &str, q: &str| chilpa_chiltuipa_copies::Track {
+        id,
+        album: album.into(),
+        album_artist: artist.into(),
+        artist: artist.into(),
+        disc: 1,
+        number,
+        title: format!("Song {number}"),
+        path: format!("subsonic://srv/album/{srv_album}/{number:02}"),
+        quality: common::quality(q),
+        image: false,
+    };
+    let rows = vec![
+        srv(1, "Kind of Blue", "Miles Davis", 1, "a1", "FLAC/16/44100"),
+        srv(2, "Kind of Blue", "Miles Davis", 2, "a1", "FLAC/16/44100"),
+        srv(3, "Kind of Blue [24-96]", "Miles Davis", 1, "a2", "FLAC/24/96000"),
+        srv(4, "Kind of Blue [24-96]", "Miles Davis", 2, "a2", "FLAC/24/96000"),
+        srv(5, "Sketches of Spain", "Miles Davis", 1, "a3", "FLAC/16/44100"),
+    ];
+    let albums = group(&rows);
+    assert_each_once(&rows, &albums);
+    assert_eq!(albums.len(), 2, "{:?}", albums.iter().map(|a| &a.key).collect::<Vec<_>>());
+    let kob = album_of(&albums, 1);
+    assert_eq!(kob.copies.len(), 2);
+    assert_eq!(kob.copies[0].tracks, [3, 4], "hi-res copy first");
+    assert_eq!(kob.copies[1].tracks, [1, 2]);
+}
