@@ -185,6 +185,20 @@ pub fn read_cast_json(json: &str, offline: bool) -> CastStatus {
     if let Some(group) = current.take() {
         status.groups.push(group);
     }
+    if status.chosen_id.is_empty() && status.active && !status.name.is_empty() {
+        status.chosen_id = status
+            .groups
+            .iter()
+            .flat_map(|g| g.outputs.iter())
+            .find(|item| {
+                item.label == status.name
+                    && parse_speaker_id(&item.id).is_some_and(|(p, _)| {
+                        p == status.protocol || cast_protocol_title(p) == status.protocol
+                    })
+            })
+            .map(|item| item.id.clone())
+            .unwrap_or_default();
+    }
     status
 }
 

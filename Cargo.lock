@@ -1499,6 +1499,7 @@ dependencies = [
  "image",
  "junction",
  "libc",
+ "native-tls",
  "ogg_pager",
  "oxideav-opus",
  "proptest",

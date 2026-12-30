@@ -398,7 +398,7 @@ index afad745b0..8b271bac7 100644
  ]
  
  [[package]]
-@@ -1664,6 +1964,62 @@ dependencies = [
+@@ -1664,6 +1964,63 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  
@@ -443,6 +443,7 @@ index afad745b0..8b271bac7 100644
 + "image",
 + "junction",
 + "libc",
++ "native-tls",
 + "ogg_pager",
 + "oxideav-opus",
 + "proptest",

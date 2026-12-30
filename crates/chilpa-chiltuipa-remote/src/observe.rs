@@ -403,6 +403,7 @@ fn cut_sound(s: &Sound) -> Sound {
         live: s.live,
         station: cut(&s.station).into(),
         station_name: cut(&s.station_name).into(),
+        station_title: cut(&s.station_title).into(),
         station_said: cut(&s.station_said).into(),
         cast: Box::new(cut_cast(&s.cast)),
     }
