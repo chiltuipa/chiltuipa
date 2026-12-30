@@ -375,8 +375,8 @@ impl Model {
             };
             let mut shown: Vec<usize> = (0..self.entries.len()).filter(|&at| named(&self.entries[at])).collect();
             for wanted in keys {
-                for at in 0..self.entries.len() {
-                    if stands(wanted, &self.entries[at]) && !shown.contains(&at) {
+                for (at, entry) in self.entries.iter().enumerate() {
+                    if stands(wanted, entry) && !shown.contains(&at) {
                         shown.push(at);
                     }
                 }
