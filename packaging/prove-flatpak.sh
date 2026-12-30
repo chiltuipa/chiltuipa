@@ -83,11 +83,23 @@ n=$((2*44100*4))
 X "ls -l $root/chilpa-capture.raw; wav='$root/music/Anna Bell/Morning Field/1 Dew.wav'; off=\$((\$(grep -obUa data \"\$wav\" | head -1 | cut -d: -f1) + 8)); cmp -n $n -i 0:\$off $root/chilpa-capture.raw \"\$wav\"" && ok "first $n bytes (2 s) identical to the file" || bad "samples differ"
 X "grep -c 'first frame after' $root/log" >/dev/null && ok "log has first frame" || bad "log"
 
-say "remove"
+say "folder override and bwrap inside the sandbox"
+X "flatpak run --command=sh $id -c 'command -v bwrap >/dev/null 2>&1'" && ok "bwrap is present in the Flatpak" || echo "NOTE: bwrap is not present in the Flatpak sandbox"
+X "flatpak override --user --filesystem=$root:ro $id"
+X "flatpak run --command=sh $id -c 'test -d $root/music'" && ok "folder override allows reading $root" || bad "folder override did not expose $root"
+X "flatpak run --command=sh $id -c 'touch $root/.override-write-test 2>/dev/null'" && bad "read-only folder override allowed write" || ok "read-only folder override blocks write"
+X "flatpak override --user --reset $id"
+
+say "remove without --delete-data keeps profile folder"
 X "flatpak uninstall --user -y --noninteractive $id 2>&1 | tail -3; flatpak list --user --app | grep -q Chiltuipa" && bad "still installed" || ok "removed"
+X "test -d /root/.var/app/$id" && ok "profile folder kept without --delete-data" || bad "profile folder disappeared without --delete-data"
+
+say "reinstall and remove with --delete-data clears profile folder"
+X "flatpak install --user -y --noninteractive --bundle /pkg/$bundle 2>&1 | tail -2"
+X "flatpak uninstall --user -y --noninteractive --delete-data $id 2>&1 | tail -3"
+X "test -e /root/.var/app/$id" && bad "profile folder remained after --delete-data" || ok "profile folder removed with --delete-data"
 X "$snap > /tmp/after.txt"
 say "leftovers"
 X "comm -13 /tmp/before.txt /tmp/after.txt | grep -Ev '^/(var/(cache|log|lib/(flatpak|dnf|rpm|systemd))|root/\.local/share/flatpak|run|etc/ld\.so\.cache|usr/lib/sysimage|mnt/proofroot)'" 
-echo "(the profile folder under /root/.var/app is the app's data; flatpak keeps it on uninstall unless asked)"
 echo; [ $fail = 0 ] && echo "RESULT: PASS (flatpak)" || echo "RESULT: FAIL (flatpak)"
 exit $fail

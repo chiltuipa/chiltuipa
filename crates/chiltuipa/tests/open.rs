@@ -91,10 +91,10 @@ fn a_wrong_word_is_refused_before_the_terminal_changes() {
         (vec!["/nowhere/at/all"], "That file or folder is not there: /nowhere/at/all\n"),
         (vec!["/"], "Not opened: that folder is not a place for music: /\n"),
         (vec!["http://example.org/a"], "Paste a valid HTTPS music link\n"),
-        (vec!["https://user:pw@example.org/"], "Chilpa cannot read this link\n"),
+        (vec!["https://user:pw@example.org/"], "Cannot read this link\n"),
         (vec!["https://user:pw@example.org/", "x"], "That file or folder is not there: (a link) x\n"),
         (vec!["x", "https://user:pw@example.org/"], "That file or folder is not there: x (a link)\n"),
-        (vec!["\"https://user:pw@example.org/\""], "Chilpa cannot read this link\n"),
+        (vec!["\"https://user:pw@example.org/\""], "Cannot read this link\n"),
     ] {
         let out = Command::new(BIN).args(&words).output().unwrap();
         assert_eq!(out.status.code(), Some(2), "{words:?}");

@@ -410,7 +410,7 @@ impl Model {
             } else if g.fidelity.is_empty() {
                 g.label.clone()
             } else {
-                format!("{} ({})", g.label, chilpa_i18n::t_args("{}: {}", &[&chilpa_i18n::t("Chilpa says"), &g.fidelity]))
+                format!("{} ({})", g.label, chilpa_i18n::t_args("{}: {}", &[&chilpa_i18n::t("Reported"), &g.fidelity]))
             };
             all.push(Line::Heading(heading));
             if !g.caveat.is_empty() {

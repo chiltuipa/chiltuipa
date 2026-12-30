@@ -425,7 +425,7 @@ spoken "W speaks the name that is typed already" 'Like Jazz song 1'
 press Return; record "Enter on the name"
 spoken "that it was saved is said in words" 'Added [0-9]+ tracks? to Like Jazz song 1'
 press E; record "E (infinite play)"
-spoken "E says that infinite play is on, and what it does" 'Infinite play is on: Chilpa adds songs like the last one'
+spoken "E says that infinite play is on, and what it does" 'Infinite play is on: chiltuipa adds songs like the last one'
 press E; record "E again"
 spoken "E again says that it is off" 'Infinite play is off'
 press Escape; albums
@@ -482,7 +482,7 @@ said_once "the outputs page title is spoken exactly once" 'Outputs'
 no_garbage "no drawing characters on the outputs page"
 rows_speak "outputs" 2
 press Home; press Down; press Return; record "Enter on an output"
-spoken "choosing an output is said in words" 'Asked Chilpa|Now using|no output|cannot|could not'
+spoken "choosing an output is said in words" 'Switching output to|Now using|no output|cannot|could not'
 press Escape; record "leaving the outputs page"
 spoken "leaving the outputs page speaks the row one is on" 'Morning Field'
 albums; press Return; press Return; settle 3 20; collect; record "playing on a device that is not there"
