@@ -164,6 +164,41 @@ pub fn already_running() -> String {
     chilpa_i18n::t("Chiltuipa is already running in another terminal. Close it there with :qa.")
 }
 
+/// What a second chiltuipa on one profile is told when the holder's process id is known.
+pub fn already_running_for(pid: Option<u32>) -> String {
+    let Some(pid) = pid else { return already_running() };
+    let end = if cfg!(windows) { format!("taskkill /PID {pid}") } else { format!("kill {pid}") };
+    chilpa_i18n::t_args(
+        "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
+        &[&pid.to_string(), &end],
+    )
+}
+
+pub fn is_already_running(why: &str) -> bool {
+    if why == already_running() {
+        return true;
+    }
+    let template = chilpa_i18n::t(
+        "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
+    );
+    let prefix = template.split("{}").next().unwrap_or("");
+    !prefix.is_empty() && why.starts_with(prefix)
+}
+
+fn write_holder_pid(file: &mut std::fs::File, pid: u32) -> io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    file.set_len(0)?;
+    file.seek(SeekFrom::Start(0))?;
+    writeln!(file, "{pid}")?;
+    file.flush()
+}
+
+fn read_holder_pid(path: &Path) -> Option<u32> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let pid: u32 = text.trim().parse().ok()?;
+    (pid > 0).then_some(pid)
+}
+
 /// How long a start waits for a lock held by a player that is ending: the player saves, then waits for the settings
 /// to reach the disk, and only then lets the lock go.
 const ENDING: std::time::Duration = std::time::Duration::from_millis(2500);
@@ -173,7 +208,7 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
     let until = std::time::Instant::now() + ENDING;
     loop {
         match lock_at(root) {
-            Err(why) if why == already_running() && std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(why) if is_already_running(&why) && std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(50)),
             other => return other,
         }
     }
@@ -183,11 +218,13 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
 /// goes with the process, however it ends.
 pub fn lock_at(root: &Path) -> Result<ProfileLock, String> {
     private_dirs(root).map_err(|why| chilpa_i18n::t_args("chiltuipa: {} cannot be made: {}", &[&root.display().to_string(), &why.to_string()]))?;
-    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("running"))
+    let lock_path = root.join("running");
+    let mut file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&lock_path)
         .map_err(|why| chilpa_i18n::t_args("chiltuipa: its lock cannot be opened: {}", &[&why.to_string()]))?;
     if file.try_lock().is_err() {
-        return Err(already_running());
+        return Err(already_running_for(read_holder_pid(&lock_path)));
     }
+    let _ = write_holder_pid(&mut file, std::process::id());
     Ok(ProfileLock(std::sync::Arc::new(file)))
 }
 
@@ -721,12 +758,27 @@ mod lock_tests {
             }
         }
         let refused = lock_at(&root).unwrap_err();
-        assert_eq!(refused, "Chiltuipa is already running in another terminal. Close it there with :qa.");
+        let pid = child.id();
+        let end = if cfg!(windows) { format!("taskkill /PID {pid}") } else { format!("kill {pid}") };
+        assert!(refused.contains("already running"), "{refused}");
+        assert!(refused.contains(&format!("process {pid}")), "must name the holder process: {refused}");
+        assert!(refused.contains(&end), "must offer a way out: {refused}");
         assert!(!refused.contains("Chilpa") && !refused.to_lowercase().contains("window"), "{refused}");
         assert!(lock_at(&root).is_err(), "a second holder got the lock");
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(lock_at(&root).is_ok(), "a killed holder kept the lock");
+        assert_eq!(read_holder_pid(&root.join("running")), Some(std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn already_running_without_pid_keeps_base_sentence_and_with_pid_offers_way_out() {
+        assert_eq!(already_running_for(None), "Chiltuipa is already running in another terminal. Close it there with :qa.");
+        let msg = already_running_for(Some(4242));
+        assert!(msg.contains("already running") && msg.contains("process 4242"), "{msg}");
+        assert!(msg.contains(if cfg!(windows) { "taskkill /PID 4242" } else { "kill 4242" }), "{msg}");
+        assert!(is_already_running(&already_running()));
+        assert!(is_already_running(&msg));
     }
 }

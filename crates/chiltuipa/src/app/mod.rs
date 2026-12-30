@@ -10,6 +10,7 @@ use crate::term::Terminal;
 use chilpa_api::navigation::{Route, Screen, Tabs};
 use chilpa_api::{Chilpa, Filter, Marks, QueryWorker, Repeat, VolumeView};
 mod actions;
+pub mod album_cover;
 #[doc(hidden)]
 pub mod command;
 #[doc(hidden)]
@@ -170,6 +171,8 @@ pub struct App {
     pub stations: crate::radio::Stations,
     /// Cover, artist photo and station logo lookup for live radio (#375).
     pub radio_pictures: radio_cover::RadioPictures,
+    /// Off-thread subfolder cover lookup and cache for records without a library cover (#300).
+    pub album_covers: album_cover::AlbumCovers,
     /// Chosen picture, artist photo and credited album cover lookup for selected artists (#394).
     pub artist_pictures: artist_cover::ArtistPictures,
     /// Cursor dwell before requesting an online artist portrait.
@@ -219,6 +222,13 @@ pub struct App {
     pub reader: crate::reader::Reader,
     /// The question to a track's server that a play or add waits for.
     pub reach: crate::reach::Reach,
+    /// Tracks repeated server failures so playback waits instead of burning the queue (#294).
+    pub(super) server_watch: crate::server_watch::ServerWatch,
+    /// The last remote track path seen playing or stopped (used to name the server on skip, #206).
+    last_remote_path: String,
+    /// Cached server sync progress line and when it was last refreshed (#296).
+    servers_sync_at: Option<Instant>,
+    servers_sync_line: String,
     pub filter_text: String,
     pub quit: bool,
     /// `:qa`: the player ends too, when there is one.
@@ -433,6 +443,7 @@ impl App {
             stations: crate::radio::load_stations(),
             radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
             radio_pictures: Default::default(),
+            album_covers: album_cover::AlbumCovers::new(if cfg!(test) { None } else { album_cover::default_store_path() }),
             artist_pictures: Default::default(),
             artist_dwell: artist_cover::PORTRAIT_DWELL,
             artist_album_dwell: artist_cover::ALBUM_DWELL,
@@ -457,6 +468,10 @@ impl App {
             notice: String::new(),
             reader: Default::default(),
             reach: Default::default(),
+            server_watch: Default::default(),
+            last_remote_path: String::new(),
+            servers_sync_at: None,
+            servers_sync_line: String::new(),
             filter_text: String::new(),
             quit: false,
             quit_player: false,

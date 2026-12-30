@@ -263,6 +263,10 @@ pub struct FacadeEngine {
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
     cast_pending: bool,
+    /// Waits for a music server that went away under the last songs of the queue, and plays on (#294).
+    server_watch: crate::server_watch::ServerWatch,
+    /// The last remote track path seen playing or stopped (for naming skipped tracks, #206).
+    last_remote_path: String,
 }
 
 /// Returns true once when a server sync finishes (`true -> false`).
@@ -317,6 +321,8 @@ impl FacadeEngine {
             was_syncing: false,
             cast_open: false,
             cast_pending: false,
+            server_watch: Default::default(),
+            last_remote_path: String::new(),
         }
     }
 
@@ -390,7 +396,22 @@ impl FacadeEngine {
         }
         let (source, error, path, is_load) = {
             let now = self.api.now_playing();
-            (now.quality.long(), now.error.clone(), now.path.clone(), !now.playing && !now.paused)
+            if now.path.starts_with("remote:") {
+                self.last_remote_path = now.path.clone();
+            }
+            let (source, raw_err, path, is_load) = (
+                now.quality.long(),
+                now.error.clone(),
+                now.path.clone(),
+                !now.playing && !now.paused,
+            );
+            let err = if crate::server_watch::parse_skipped_unavailable(&raw_err).is_some() {
+                let servers = self.api.servers();
+                crate::server_watch::name_skipped_server(&raw_err, &self.last_remote_path, &servers)
+            } else {
+                raw_err
+            };
+            (source, err, path, is_load)
         };
         self.sound_reads += 1;
         let view = self.api.player_volume();
@@ -864,6 +885,21 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
         let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
+        let raw_error = now.error.clone();
+        if !path.is_empty() {
+            self.last_remote_path = if path.starts_with("remote:") { path.clone() } else { String::new() };
+        }
+        let still = crate::server_watch::stands_still(&self.api) && self.station.url().is_none();
+        let api = &mut self.api;
+        match self.server_watch.observe(Instant::now(), still, &raw_error, || crate::server_watch::look_at_end(api)) {
+            crate::server_watch::Action::None => {}
+            crate::server_watch::Action::Wait { notice } => eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240)),
+            crate::server_watch::Action::Resume { path, notice } => {
+                if crate::server_watch::play_on(&mut self.api, &path) {
+                    eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240));
+                }
+            }
+        }
         let current = self.rows.iter().position(|r| r.index == index);
         let restored = self.station.is_restored_stopped();
         let is_live = self.station.url().is_some()
@@ -947,7 +983,9 @@ impl Engine for FacadeEngine {
                     }
                 }
                 // Ours says which output and where playback stands; Chilpa's, when it said something, follows.
-                if !gone.is_empty() {
+                if let Some(waiting) = self.server_watch.notice() {
+                    sound.trouble = cut(&waiting);
+                } else if !gone.is_empty() {
                     sound.trouble = if sound.trouble.is_empty() { cut(&gone) } else { cut(&format!("{gone} {}", sound.trouble)) };
                 }
                 sound
@@ -976,6 +1014,8 @@ impl Engine for FacadeEngine {
         let (playing, paused, live, seconds, total, path) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds, now.path.clone());
         let on_a_station = self.station.url().is_some() || live || crate::radio::is_relay_address(&path);
         match cmd {
+            // The music only waits for its server: the pause key ends that, the next press plays.
+            PlayerCmd::Pause | PlayerCmd::Toggle if self.server_watch.is_waiting() => self.server_watch.cancel(),
             // As the window does it (app/actions.rs): resume what is paused, else play the chosen queue.
             PlayerCmd::Play if self.station.url().is_some() && (!playing || paused || self.station.is_restored_stopped() || self.station.cast_paused()) => {
                 if !self.station.busy(playing && !paused) {
@@ -1017,6 +1057,8 @@ impl Engine for FacadeEngine {
             PlayerCmd::Toggle => {
                 if live {
                     if playing && !paused {
+                        self.server_watch.cancel();
+                        self.last_remote_path.clear();
                         self.api.stop();
                     } else if !playing {
                         self.api.listen_command("play", "", "");
@@ -1028,6 +1070,8 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Stop => {
+                self.server_watch.cancel();
+                self.last_remote_path.clear();
                 self.station.stop();
                 self.api.stop();
             }
@@ -1044,6 +1088,8 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Station { url, name } => {
+                self.server_watch.cancel();
+                self.last_remote_path.clear();
                 self.play_station(&url, &name)?;
             }
             PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {
@@ -1320,7 +1366,8 @@ impl Engine for FacadeEngine {
         self.look_for_the_station();
         let now = self.api.now_playing();
         let playing = !self.station.is_restored_stopped() && now.playing && !now.paused;
-        self.station.busy(playing)
+        // Music that waits for its server goes on by itself: the player must still be there then.
+        self.server_watch.is_waiting() || self.station.busy(playing)
     }
 }
 

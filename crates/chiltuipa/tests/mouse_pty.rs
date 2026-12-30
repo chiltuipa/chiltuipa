@@ -251,3 +251,32 @@ fn the_terminal_is_put_back_on_a_closed_terminal_a_stop_and_the_signals() {
     pane.wait("left with 0");
     assert_eq!(pane.modes(), "00000");
 }
+
+/// A paste longer than one read of the terminal, in pieces, while kitty pictures are on their way and wait for their
+/// second frame: it stays a paste, its line breaks press no Enter, and a mouse report behind it still counts.
+#[test]
+fn a_long_paste_in_pieces_and_a_mouse_report_survive_a_new_picture() {
+    let pane = Pane::start("paste", "--art kitty", Some("start = albums\n"));
+    pane.wait("Morning Field");
+    pane.keys(&[":"]);
+    // Each line would end the program if its break were read as Enter.
+    let text = "quit\r".repeat(400);
+    assert!(text.len() > 1024);
+    pane.send("\x1b[200~");
+    for piece in text.as_bytes().chunks(300) {
+        pane.send(std::str::from_utf8(piece).unwrap());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    pane.send("\x1b[201~");
+    pane.wait("quitquitquit");
+    std::thread::sleep(Duration::from_millis(500));
+    let screen = pane.screen();
+    assert!(!screen.contains("left with") && screen.contains("quitquitquit"), "a line break of the paste was a key:\n{screen}");
+    pane.keys(&["Escape"]);
+    pane.until("the command line closed", |pane| !pane.screen().contains("quitquit"));
+    // Another row brings another picture; the click comes right behind it.
+    pane.keys(&["Down"]);
+    let at = pane.tab_column("Artists");
+    pane.send(&pane.click(at, 0));
+    pane.wait("1 album");
+}

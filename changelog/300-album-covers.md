@@ -1,0 +1,2 @@
+type: Fixed
+Covers missing from the library are now looked up one folder below the songs (`Artwork`, `Scans`, `Covers` and similar folders) off the drawing thread, remembered in chiltuipa's own cache without writing into Chilpa's library, searched anew when their file is gone, and forgotten when the library gets a cover of its own. The tiles, the pane beside a list, and the player bar now show the same cover, including a cover found while a song plays. Late covers from music servers stay visible and are retried if the file was not yet ready.

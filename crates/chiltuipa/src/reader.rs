@@ -610,7 +610,7 @@ fn first_look_error(said: &[String], sounding: bool, error: &str) -> Option<Stri
 
 /// What the player does, as a word instead of a sign.
 pub fn state(app: &App) -> String {
-    if !app.now.playing { app.api.t("Stopped") } else if app.now.paused { app.api.t("Paused") } else { app.api.t("Playing") }
+    if !app.now.playing { app.api.t("Stopped") } else if app.now.paused { app.api.t("Paused") } else if app.now.loading { app.api.t("Loading…") } else { app.api.t("Playing") }
 }
 
 /// What is spoken is text from outside (tags, names, errors): control characters and the invisible ones that

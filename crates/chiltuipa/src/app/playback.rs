@@ -228,6 +228,12 @@ impl App {
             let _ = self.radio_toggle();
             return;
         }
+        if self.server_watch.is_waiting() {
+            // The music only waits for its server: the pause key ends that, the next press plays.
+            self.server_watch.cancel();
+            self.notice = chilpa_i18n::t("Stopped");
+            return;
+        }
         self.api.set_paused(self.now.playing && !self.now.paused);
     }
 
@@ -349,6 +355,8 @@ impl App {
         }
         // Or the station would be joined again as a broken one.
         self.pending_tune = None;
+        self.server_watch.cancel();
+        self.last_remote_path.clear();
         self.radio.stop();
         self.api.stop();
     }

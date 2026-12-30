@@ -41,6 +41,8 @@ impl App {
                     let _ = self.radio_toggle();
                 } else if self.now.playing && !self.now.paused {
                     self.hold_still(true);
+                } else if self.server_watch.is_waiting() {
+                    self.toggle();
                 }
             }
             "playback.toggle" => {

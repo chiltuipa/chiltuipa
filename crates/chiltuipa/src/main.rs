@@ -251,7 +251,36 @@ fn main() {
         std::process::exit(1);
     });
     chilpa_api::startup_chain::arm();
-    let mut api = chiltuipa::services::new_facade();
+    let mut api = if options.outputs {
+        chiltuipa::services::new_facade()
+    } else {
+        on_signals();
+        let data_dir = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(chiltuipa::platform::data_base);
+        let target = chiltuipa::startup_wait::waiting_target(data_dir.as_deref());
+        let mut waiting_restore: Option<Restore> = None;
+        let facade = chiltuipa::startup_wait::wait_for_startup(
+            chiltuipa::services::new_facade,
+            target,
+            chiltuipa::startup_wait::FIRST_SCREEN_AFTER,
+            &LEAVE,
+            |msg| {
+                eprintln!("chiltuipa: {msg}");
+                if enable_raw_mode().is_ok() {
+                    waiting_restore = Some(Restore);
+                    let _ = execute!(stdout(), EnterAlternateScreen, crossterm::cursor::Hide);
+                }
+            },
+            |target, cmd| {
+                let _ = chiltuipa::startup_wait::draw_waiting(&mut stdout(), target, cmd);
+            },
+            chiltuipa::startup_wait::poll_event,
+        );
+        drop(waiting_restore);
+        match facade {
+            Some(api) => api,
+            None => std::process::exit(0),
+        }
+    };
     if options.outputs {
         let until = Instant::now() + Duration::from_secs(5);
         while !api.outputs_listed() && Instant::now() < until {

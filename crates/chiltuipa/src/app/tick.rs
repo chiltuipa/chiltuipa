@@ -61,6 +61,7 @@ impl App {
         let album_playing = if own_playback_is_remote(self) { self.playing_album() } else { now.album_id };
         let held = self.queue_held_tick();
         let own = remote.is_none();
+        let raw_error = remote.as_ref().map(|r| r.error.clone()).unwrap_or_else(|| now.error.clone());
         let mut shown = remote.unwrap_or_else(|| Playing {
             source: now.quality.long(),
             path: now.path,
@@ -70,6 +71,7 @@ impl App {
             artwork: now.artwork_path,
             playing: now.playing,
             paused: now.paused,
+            loading: now.loading,
             live: now.live,
             // Whole seconds: nothing finer is drawn.
             seconds: now.seconds.floor(),
@@ -78,8 +80,20 @@ impl App {
             bit_perfect: now.bit_perfect,
             index: now.index,
             count: now.queue_len,
-            error: if !self.chilpa_said.is_empty() && now.error == self.chilpa_said { String::new() } else { now.error },
+            error: raw_error.clone(),
         });
+        if !shown.path.is_empty() {
+            self.last_remote_path = if shown.path.starts_with("remote:") { shown.path.clone() } else { String::new() };
+        }
+        if !self.chilpa_said.is_empty() && raw_error == self.chilpa_said {
+            shown.error.clear();
+        } else if self.chilpa_said != raw_error {
+            self.chilpa_said.clear();
+        }
+        if crate::server_watch::parse_skipped_unavailable(&shown.error).is_some() {
+            let servers = self.servers_rows();
+            shown.error = crate::server_watch::name_skipped_server(&shown.error, &self.last_remote_path, &servers);
+        }
         if own {
             let gone = if self.casting_active() {
                 self.api.watch_outputs(false);
@@ -108,6 +122,21 @@ impl App {
         let raw_radio_error = shown.error.clone();
         self.radio_overlay(&mut shown);
         if !shown.live {
+            if !shown.artwork.is_empty() && album_playing > 0 {
+                let has_library_cover = match self.album_covers.known_library_cover(album_playing) {
+                    Some(known) => known,
+                    None => {
+                        let has = !self.api.album(album_playing).is_some_and(|a| a.artwork_path.is_empty());
+                        self.album_covers.record_library_cover(album_playing, has);
+                        has
+                    }
+                };
+                if has_library_cover {
+                    self.album_covers.forget(album_playing);
+                } else {
+                    self.album_covers.remember(album_playing, &shown.artwork);
+                }
+            }
             shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
         }
         // A title comes with the length, a moment after the start. One that is blank then has nothing to say: the file's name does.
@@ -182,7 +211,7 @@ impl App {
             self.scan = if running {
                 format!("Scanning {}/{}", status.done, status.total.max(status.found))
             } else if error.is_empty() {
-                String::new()
+                self.servers_sync_line.clone()
             } else {
                 super::folders::reading_stopped(&error)
             };
@@ -196,10 +225,13 @@ impl App {
                 };
             }
         }
+        changed |= self.server_sync_tick();
+        changed |= self.server_watch_tick();
         let library_changed = self.api.library_changed() || self.remote_library_changed();
         if library_changed {
             self.marks = None;
             self.play_library_changed();
+            self.album_covers.library_changed();
             self.artist_pictures.library_changed();
             self.reload_as(true);
             changed = true;
@@ -215,6 +247,7 @@ impl App {
             self.art_revision = self.api.artwork_rev();
             self.artist_pictures.artwork_changed(self.art_revision);
             self.gallery.renew(self.terminal.art.clone());
+            changed = true;
         }
         if self.api.search_changed() {
             self.show_hits();
@@ -263,6 +296,7 @@ impl App {
             self.outputs_refresh();
             changed = true;
         }
+        changed |= self.album_covers_tick();
         changed |= self.artist_pictures_tick();
         changed |= self.play_tick();
         changed |= self.info_tick();
@@ -282,7 +316,7 @@ impl App {
 
     /// Whether something is on its way that should not wait for a slow tick.
     pub fn busy(&self) -> bool {
-        self.output_lookup.is_some() || (self.outputs.is_some() && self.cast_status().searching) || self.radio.cast_connecting() || self.gallery.waiting() || self.radio_pictures.library_waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.remote_busy() || self.servers_page.as_ref().is_some_and(|p| p.step.busy) || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
+        self.output_lookup.is_some() || (self.outputs.is_some() && self.cast_status().searching) || self.radio.cast_connecting() || self.gallery.waiting() || self.radio_pictures.library_waiting() || self.album_covers.waiting() || self.artist_pictures.album_waiting() || self.queue_held.is_some() || self.remote_busy() || self.servers_page.as_ref().is_some_and(|p| p.step.busy) || self.mix_busy() || self.hunt.is_some() || self.discover.busy() || self.plugins.as_ref().is_some_and(|p| p.busy()) || self.plugins_catalog.merging() || (self.tabs.current().screen == chilpa_api::navigation::Screen::Home && self.home_waiting()) || matches!(self.pages.get(&self.tabs.visit()).map(|p| &p.rows), Some(Rows::Loading))
     }
 
     /// True while waiting for an artist portrait dwell timer to fire.
@@ -296,6 +330,57 @@ fn own_playback_is_remote(app: &App) -> bool {
 }
 
 impl App {
+    /// Refreshes the plain server-sync progress line in `self.scan` when no local scan runs (#296).
+    fn server_sync_tick(&mut self) -> bool {
+        let local_running = self.api.scan_status().running;
+        if local_running {
+            return false;
+        }
+        let interval = if self.servers_sync_line.is_empty() {
+            std::time::Duration::from_secs(2)
+        } else {
+            std::time::Duration::from_secs(1)
+        };
+        if self.servers_sync_at.is_some_and(|t| t.elapsed() < interval) {
+            return false;
+        }
+        self.servers_sync_at = Some(std::time::Instant::now());
+        let servers = self.servers_rows();
+        let line = crate::server_watch::sync_progress_line(&servers, self.is_remote());
+        let changed = line != self.servers_sync_line;
+        if changed {
+            let old = std::mem::replace(&mut self.servers_sync_line, line.clone());
+            if self.scan.is_empty() || self.scan == old {
+                self.scan = line;
+            }
+        }
+        changed
+    }
+
+    /// Waits for a music server that went away under the last songs of the queue, and plays on when it answers
+    /// again (#294). A window of the player leaves this to the player.
+    fn server_watch_tick(&mut self) -> bool {
+        if self.is_remote() {
+            return false;
+        }
+        let still = crate::server_watch::stands_still(&self.api) && !self.radio_active();
+        let error = self.api.now_playing().error.clone();
+        let api = &mut self.api;
+        match self.server_watch.observe(std::time::Instant::now(), still, &error, || crate::server_watch::look_at_end(api)) {
+            crate::server_watch::Action::None => false,
+            crate::server_watch::Action::Wait { notice } => {
+                self.chilpa_said = error;
+                self.now.error.clear();
+                self.notice = notice;
+                true
+            }
+            crate::server_watch::Action::Resume { path, notice } => {
+                self.notice = if crate::server_watch::play_on(&mut self.api, &path) { notice } else { String::new() };
+                true
+            }
+        }
+    }
+
     /// The sentence for an output that went away while this window's own music played; it goes to the log once.
     /// A window that is a client of the player gets it from the player.
     fn output_gone(&mut self, playing: bool, paused: bool, seconds: f64) -> String {
