@@ -1,0 +1,53 @@
+# Deterministic heap and growth guard on every pull request (crates/chiltuipa/tests/memory_guard.rs).
+# Measures peak heap and heap left at the end across seven scenes (1,000 and 100,000 tracks,
+# album scroll, search, 100,000-track queue, 100 covers, and an hour of playback ticks) against
+# crates/chiltuipa/tests/memory_limits.toml. Needs no secrets; 45-minute limit fits a cold release build.
+name: memory
+
+on:
+  pull_request:
+  push:
+    branches: [main, pre-launch]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) && github.sha || github.ref }}
+  cancel-in-progress: ${{ !contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_STABLE: 1.100.0
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  memory:
+    name: heap guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/install-deps.sh
+      - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          shared-key: memory-release
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/chiltuipa-memory-guard
+          key: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs', 'Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs', 'Cargo.lock') }}-
+      - name: heap and growth guard
+        env:
+          CHILTUIPA_MEMORY_GUARD: "1"
+        run: cargo test --locked --release -p chiltuipa --test memory_guard
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref)
+        with:
+          path: ~/.cache/chiltuipa-memory-guard
+          key: memory-guard-${{ hashFiles('crates/chiltuipa/tests/synth/mod.rs', 'Cargo.lock') }}-${{ github.run_id }}

@@ -55,7 +55,7 @@ use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
 use chilpa_chiltuipa_remote::state::{ItemId, Mode, Model, Op, Snapshot, State, INTERNED_FROM, MAX_ENQUEUE, MAX_POSITION_MS};
 use chilpa_chiltuipa_remote::unix::{Listener, TransportError};
 use chilpa_chiltuipa_remote::writer::{ClientWriter, SnapshotFn};
-use chilpa_chiltuipa_remote::{write_frame, ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, CURRENT, MAX_SLEEP_MINUTES};
+use chilpa_chiltuipa_remote::{write_frame, ClientKind, Cmd, CmdResult, Code, Message, RefuseReason, Row, CURRENT, MAX_SLEEP_MINUTES};
 
 use crate::clients::{Client, Clients, Event, Gone, Phase};
 use crate::engine::{Engine, EngineError, EnqueueAt, IntoEngine, PlayerCmd, QueueCmd};
@@ -73,6 +73,9 @@ pub const POLL_IDLE: Duration = Duration::from_secs(1);
 const MANY: usize = chilpa_chiltuipa_remote::observe::MANY;
 /// Frames waiting for the command loop.
 const INBOX: usize = 1024;
+/// Most similar artists returned in one `Page` reply, and longest name in bytes.
+const MAX_SIMILAR_ARTISTS: usize = 64;
+const MAX_SIMILAR_NAME_BYTES: usize = 512;
 
 /// How the host is set up.
 #[derive(Clone, Debug)]
@@ -251,6 +254,7 @@ impl Host {
                     socket_seen: Instant::now(),
                     fast_until: None,
                     texts: HashMap::new(),
+                    setup_owner: None,
                     cast_open: false,
                 };
                 core.run(accept, &stopping, &*waker)
@@ -425,6 +429,8 @@ struct Core<E> {
     /// The socket path, looked at every few seconds: when it is gone nobody can reach the player.
     socket: Option<std::path::PathBuf>,
     socket_seen: Instant,
+    /// Client id that currently has an open music-server setup on this player.
+    setup_owner: Option<u64>,
     /// Whether any connected client currently has `:outputs` / `:output NAME` speaker discovery open.
     cast_open: bool,
 }
@@ -525,6 +531,9 @@ impl<E: Engine> Core<E> {
         let mut observed = self.engine.observe();
         self.fill_texts(&mut observed);
         let changes = self.state.observe_or_whole(&observed, now, MANY);
+        if matches!(self.state.model().server_setup.step.as_str(), "" | "idle" | "done") {
+            self.setup_owner = None;
+        }
         let (mut events, mut whole) = (changes.events, changes.whole);
         let rev = self.engine.library_rev();
         let library = self.state.apply(Op::LibraryChanged { rev }).events;
@@ -554,13 +563,19 @@ impl<E: Engine> Core<E> {
                 dead.push(*id);
             }
         }
-        let had_dead = !dead.is_empty();
         for id in dead {
-            self.clients.remove(id);
+            self.drop_client(id);
         }
-        if had_dead {
-            self.sync_cast_watch();
+    }
+
+    fn drop_client(&mut self, id: u64) {
+        self.clients.remove(id);
+        if self.setup_owner == Some(id) {
+            self.setup_owner = None;
+            let _ = self.engine.player(PlayerCmd::ServerSetup(chilpa_chiltuipa_remote::ServerSetupCmd::Cancel));
+            self.sync();
         }
+        self.sync_cast_watch();
     }
 
     /// Updates the engine's speaker-discovery watch whenever the set of clients wanting it flips.
@@ -578,8 +593,7 @@ impl<E: Engine> Core<E> {
             Event::Accepted(stream) => self.accept(stream),
             Event::Gone(id, why) => {
                 let _: Gone = why;
-                self.clients.remove(id);
-                self.sync_cast_watch();
+                self.drop_client(id);
             }
             Event::Frame(id, msg, bytes) => {
                 self.clients.taken(bytes);
@@ -617,8 +631,7 @@ impl<E: Engine> Core<E> {
                 if let Some(Client { phase: Phase::Welcomed { writer, subscribed, .. }, .. }) = self.clients.get_mut(id) {
                     *subscribed = true;
                     if writer.request_snapshot().is_err() {
-                        self.clients.remove(id);
-                        self.sync_cast_watch();
+                        self.drop_client(id);
                     }
                 }
             }
@@ -631,6 +644,8 @@ impl<E: Engine> Core<E> {
                     self.sync();
                     end = !self.playing() && !self.engine.busy() && self.clients.other_windows(id) == 0;
                     if end { CmdResult::Ok } else { CmdResult::Err { code: Code::Busy, args: Vec::new() } }
+                } else if let Cmd::SimilarArtists { artist } = cmd {
+                    self.similar_artists_reply(id, req, &artist)?
                 } else if let Cmd::CastWatch { open } = &cmd {
                     if let Some(Client { phase: Phase::Welcomed { cast_open, .. }, .. }) = self.clients.get_mut(id) {
                         *cast_open = *open;
@@ -639,12 +654,11 @@ impl<E: Engine> Core<E> {
                     self.sync();
                     CmdResult::Ok
                 } else {
-                    self.command(cmd)
+                    self.command(id, cmd)
                 };
                 if let Some(c) = self.clients.get_mut(id) {
                     if c.send(Message::Done { req, result }).is_err() {
-                        self.clients.remove(id);
-                        self.sync_cast_watch();
+                        self.drop_client(id);
                     }
                 }
                 if end {
@@ -655,7 +669,7 @@ impl<E: Engine> Core<E> {
             // reader and writer threads do. Not a command (no rate limit) and not activity: the quiet period is not touched.
             (true, Message::Ping { n }) => {
                 if self.clients.get_mut(id).is_some_and(|c| c.send(Message::Pong { n }).is_err()) {
-                    self.clients.remove(id);
+                    self.drop_client(id);
                 }
             }
             // From a window that has said `Hello` or not: the player always saves (`save` is kept for old readers).
@@ -663,7 +677,7 @@ impl<E: Engine> Core<E> {
             // A message of a newer version: ignored.
             (_, Message::Unknown) => {}
             // Anything else is not what a window says at this point.
-            _ => self.clients.remove(id),
+            _ => self.drop_client(id),
         }
         None
     }
@@ -676,7 +690,7 @@ impl<E: Engine> Core<E> {
                         self.refuse(s, RefuseReason::Protocol);
                     }
                 }
-                self.clients.remove(id);
+                self.drop_client(id);
             }
             Ok(version) => {
                 let published = Arc::clone(&self.published);
@@ -692,11 +706,11 @@ impl<E: Engine> Core<E> {
                     // A window that was let in and cannot be written to is gone without a word: the log says so.
                     Ok(_) => {
                         eprintln!("chiltuipa player: a window was let go: its welcome could not be sent");
-                        self.clients.remove(id)
+                        self.drop_client(id)
                     }
                     Err(why) => {
                         eprintln!("chiltuipa player: a window was let go: its writer could not be made: {why}");
-                        self.clients.remove(id)
+                        self.drop_client(id)
                     }
                 }
             }
@@ -704,13 +718,29 @@ impl<E: Engine> Core<E> {
     }
 
     /// Does one command of a window and returns the answer.
-    fn command(&mut self, cmd: Cmd) -> CmdResult {
+    fn command(&mut self, client_id: u64, cmd: Cmd) -> CmdResult {
         // The engine moves on by itself: look first, so that the ids are checked against how
         // things are now and not a moment ago.
         self.sync();
-        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. } | Cmd::CastConnect { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        if matches!(&cmd, Cmd::ServerSetup { action } if !matches!(action, chilpa_chiltuipa_remote::ServerSetupCmd::Unknown))
+            && self.setup_owner.is_some_and(|owner| owner != client_id)
+        {
+            return CmdResult::Err { code: Code::Busy, args: Vec::new() };
+        }
+        let starts = matches!(cmd, Cmd::Play | Cmd::Toggle | Cmd::Next { .. } | Cmd::Previous { .. } | Cmd::PlayFrom { .. } | Cmd::Station { .. } | Cmd::ServerSetup { .. } | Cmd::CastConnect { .. }) || matches!(&cmd, Cmd::Found { act, .. } if act == "play");
+        let setup_action = match &cmd {
+            Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Cancel } => Some(false),
+            Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Unknown } => None,
+            Cmd::ServerSetup { .. } => Some(true),
+            _ => None,
+        };
         let result = self.run_command(cmd);
         if result == CmdResult::Ok {
+            match setup_action {
+                Some(true) => self.setup_owner = Some(client_id),
+                Some(false) => self.setup_owner = None,
+                None => {}
+            }
             if starts {
                 self.fast_until = Some(Instant::now() + START_WATCH);
             }
@@ -823,12 +853,71 @@ impl<E: Engine> Core<E> {
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
             Cmd::Station { url, .. } if url.is_empty() || url.len() > MAX_PATH => bad(),
             Cmd::Station { url, name } => player(&mut self.engine, PlayerCmd::Station { url, name }),
+            Cmd::SyncServer { id } => player(&mut self.engine, PlayerCmd::SyncServer(id)),
+            Cmd::SetServerEnabled { id, on } => player(&mut self.engine, PlayerCmd::SetServerEnabled(id, on)),
+            Cmd::RemoveServer { id } => player(&mut self.engine, PlayerCmd::RemoveServer(id)),
+            Cmd::Rate { kind, stars, .. } if kind.is_empty() || !(0..=5).contains(&stars) => bad(),
+            Cmd::Rate { kind, id, stars } => player(&mut self.engine, PlayerCmd::Rate { kind, id, stars }),
+            Cmd::SetFavorite { kind, key, .. } if kind.is_empty() || key.is_empty() => bad(),
+            Cmd::SetFavorite { kind, key, on } => player(&mut self.engine, PlayerCmd::SetFavorite { kind, key, on }),
+            Cmd::ServerSetup { action: chilpa_chiltuipa_remote::ServerSetupCmd::Unknown } => unsupported(),
+            Cmd::ServerSetup { action } => match &action {
+                chilpa_chiltuipa_remote::ServerSetupCmd::Begin { provider } if provider.is_empty() => bad(),
+                chilpa_chiltuipa_remote::ServerSetupCmd::Address { address } if address.is_empty() => bad(),
+                chilpa_chiltuipa_remote::ServerSetupCmd::Pick { identity } if identity.is_empty() => bad(),
+                _ => player(&mut self.engine, PlayerCmd::ServerSetup(action)),
+            },
+            Cmd::AddToPlaylist { playlist, tracks } => {
+                if playlist <= 0 || tracks.is_empty() || tracks.len() > MAX_ENQUEUE || tracks.iter().any(|t| *t <= 0) {
+                    return bad();
+                }
+                player(&mut self.engine, PlayerCmd::AddToPlaylist { playlist, tracks })
+            }
             // Handled in frame() where the client id and client list are visible.
             Cmd::EndIfIdle => CmdResult::Err { code: Code::Busy, args: Vec::new() },
             // Not in the first version.
-            Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::Unknown => unsupported(),
+            Cmd::Query { .. } | Cmd::Cover { .. } | Cmd::AddLocal { .. } | Cmd::SimilarArtists { .. } | Cmd::Unknown => unsupported(),
         }
     }
+
+    /// Queries the engine's artist network and sends a bounded `Message::Page` before `Done`.
+    /// Returns `None` if sending failed and the client was dropped.
+    fn similar_artists_reply(&mut self, id: u64, req: u64, artist: &str) -> Option<CmdResult> {
+        if artist.trim().is_empty() || artist.chars().any(char::is_control) {
+            return Some(CmdResult::Err { code: Code::BadRequest, args: Vec::new() });
+        }
+        match self.engine.similar_artists(artist) {
+            Ok((names, loading)) => {
+                let rows: Vec<Row> = names
+                    .into_iter()
+                    .map(|n| cut_clean_text(&n, MAX_SIMILAR_NAME_BYTES))
+                    .filter(|n| !n.is_empty())
+                    .take(MAX_SIMILAR_ARTISTS)
+                    .map(|label| Row { id: String::new(), label, detail: String::new() })
+                    .collect();
+                let page = Message::Page { req, offset: 0, total: u64::from(loading), rows };
+                if let Some(c) = self.clients.get_mut(id) {
+                    if c.send(page).is_err() {
+                        self.drop_client(id);
+                        return None;
+                    }
+                }
+                Some(CmdResult::Ok)
+            }
+            Err(e) => Some(answer(Err(e))),
+        }
+    }
+}
+
+fn cut_clean_text(s: &str, max_bytes: usize) -> String {
+    let mut out = String::with_capacity(s.len().min(max_bytes));
+    for c in s.chars().filter(|c| !c.is_control()) {
+        if out.len() + c.len_utf8() > max_bytes {
+            break;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Longest path a window may send as `path:...` (bytes).

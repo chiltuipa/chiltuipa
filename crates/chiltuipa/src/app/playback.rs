@@ -444,13 +444,45 @@ impl App {
         self.api.listen_menu(key)
     }
 
+    /// Rates a library or catalog item (routed to the player when remote so server ratings sync).
+    pub fn rate_track(&mut self, kind: &str, id: i64, stars: i32) -> bool {
+        if self.is_remote() {
+            let sent = self.ask_player(vec![Cmd::Rate { kind: kind.into(), id, stars }]);
+            if sent {
+                if let Playback::Remote(r) = &mut self.playback {
+                    r.marks_pending = true;
+                }
+            }
+            return sent;
+        }
+        self.api.rate_as(kind, id, stars)
+    }
+
+    /// Marks or unmarks a track as favorite (routed to the player when remote so server favorites sync).
+    pub fn favorite_track(&mut self, id: i64, on: bool) -> bool {
+        if self.is_remote() {
+            let sent = self.ask_player(vec![Cmd::SetFavorite { kind: "track".into(), key: id.to_string(), on }]);
+            if sent {
+                if let Playback::Remote(r) = &mut self.playback {
+                    r.marks_pending = true;
+                    r.pending_favorites.insert(id, on);
+                }
+            }
+            return sent;
+        }
+        self.api.set_favorite("track", &id.to_string(), on)
+    }
+
     /// The favorite key for what plays: whether the mark was kept, and whether the song was a favorite before.
     /// In a window of a player the song is the player's, found by its library id: the window's own facade plays nothing.
     pub fn like_playing_now(&mut self) -> (bool, bool) {
         if self.is_remote() {
             let Some(id) = self.playing_id("") else { return (false, false) };
-            let was = self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
-            return (self.api.set_favorite("track", &id.to_string(), !was), was);
+            let was = match &self.playback {
+                Playback::Remote(r) if r.pending_favorites.contains_key(&id) => r.pending_favorites[&id],
+                _ => self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string())),
+            };
+            return (self.favorite_track(id, !was), was);
         }
         let id = self.api.playing_track_id();
         let was = id != 0 && self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
@@ -482,7 +514,13 @@ impl App {
             let model = r.player.model();
             return model.current.and_then(|id| model.queue.iter().find(|q| q.id == id)).map(|q| q.track).filter(|t| *t < chilpa_chiltuipa_remote::state::INTERNED_FROM && *t > 0).map(|t| t as i64);
         }
-        self.api.queue_rows().into_iter().find(|row| row.path == path).map(|row| row.id).filter(|id| *id != 0)
+        if !path.is_empty() && self.api.now_playing().path == path {
+            let id = self.api.playing_track_id();
+            if id != 0 {
+                return Some(id);
+            }
+        }
+        self.api.reader()?.catalog_facts(&[path.to_string()])?.into_keys().find(|id| *id != 0)
     }
 
     /// The record of the track that plays (0: none).

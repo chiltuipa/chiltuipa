@@ -197,7 +197,7 @@ impl App {
             return true;
         }
         let want = self.stars(id).after(pressed);
-        if self.api.rate_as("track", id, i32::from(want.count())) {
+        if self.rate_track("track", id, i32::from(want.count())) {
             self.marks = None;
             self.notice = format!("{}: {title}", self.said(want));
         } else {
@@ -240,7 +240,7 @@ impl App {
         if !stars.is_none() {
             parts.push(self.said(stars));
         }
-        if self.marks.as_ref().is_some_and(|marks| marks.favorite("track", &id.to_string())) {
+        if self.favorite(id) {
             parts.push(self.api.t("Favorite"));
         }
         parts.join(" \u{b7} ")

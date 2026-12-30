@@ -57,6 +57,24 @@ pub struct Remote {
     station_said: String,
     /// Station URLs and logo URLs cached for an attached window (`radio_overlay` and `radio_add_current`).
     pub(super) station_logos: Vec<(String, String)>,
+    /// Last library revision observed from the player, so marks and lists refresh when servers/ratings change.
+    pub(super) library_rev: u64,
+    /// True after sending a `ServerSetup` command until the player's command queue drains.
+    pub(super) setup_pending: bool,
+    /// True when the pending `ServerSetup` command is `Begin`.
+    pub(super) setup_begin: bool,
+    /// Refusal code when a pending `ServerSetup` command got `Code::Busy`, or any refusal of `Begin`.
+    pub(super) setup_refused: Option<chilpa_chiltuipa_remote::Code>,
+    /// True after sending a `Rate`, `SetFavorite`, or `AddToPlaylist` command until the player answers.
+    pub(super) marks_pending: bool,
+    /// Pending optimistic favorite states by track id while `SetFavorite` commands are in flight.
+    pub(super) pending_favorites: HashMap<i64, bool>,
+    /// In-flight `Cmd::SimilarArtists` requests by artist name.
+    pub(super) similar_in_flight: HashMap<String, u64>,
+    /// Completed `Cmd::SimilarArtists` answers for the current lookup (`loading == false`).
+    pub(super) similar_cache: HashMap<String, Vec<String>>,
+    /// True if the player returned `Code::Unsupported` for `Cmd::SimilarArtists`.
+    pub(super) similar_unsupported: bool,
     /// The question for a player that does not answer (`hang.rs`).
     pub(super) hung: super::hang::Hung,
 }
@@ -70,7 +88,32 @@ impl Remote {
     }
 
     pub fn new(player: RemotePlayer) -> Remote {
-        Remote { player, current: None, rows: HashMap::new(), seen: u64::MAX, queue_seen: None, said_lost: false, restart: None, resume: false, failed: 0, rebuilds: 0, output_followed: String::new(), station_said: String::new(), station_logos: Vec::new(), hung: Default::default() }
+        let library_rev = player.model().library_rev;
+        Remote {
+            player,
+            current: None,
+            rows: HashMap::new(),
+            seen: u64::MAX,
+            queue_seen: None,
+            said_lost: false,
+            restart: None,
+            resume: false,
+            failed: 0,
+            rebuilds: 0,
+            output_followed: String::new(),
+            station_said: String::new(),
+            station_logos: Vec::new(),
+            library_rev,
+            setup_pending: false,
+            setup_begin: false,
+            setup_refused: None,
+            marks_pending: false,
+            pending_favorites: HashMap::new(),
+            similar_in_flight: HashMap::new(),
+            similar_cache: HashMap::new(),
+            similar_unsupported: false,
+            hung: Default::default(),
+        }
     }
 
     /// Remembers a station logo URL by station URL so looking up an older active
@@ -88,6 +131,28 @@ impl Remote {
     pub(super) fn station_logo_for(&self, url: &str) -> Option<&str> {
         self.station_logos.iter().rev().find(|(u, _)| u == url).map(|(_, l)| l.as_str())
     }
+
+    /// Resets cached per-player state after `:restart` or reconnect to a new player.
+    fn reset_for_new_player(&mut self, player: RemotePlayer) -> bool {
+        self.player = player;
+        self.restart = None;
+        self.said_lost = false;
+        self.current = None;
+        self.seen = u64::MAX;
+        self.queue_seen = None;
+        self.output_followed.clear();
+        self.station_said.clear();
+        self.library_rev = self.player.model().library_rev;
+        self.setup_pending = false;
+        self.setup_begin = false;
+        self.setup_refused = None;
+        self.marks_pending = false;
+        self.pending_favorites.clear();
+        self.similar_in_flight.clear();
+        self.similar_cache.clear();
+        self.similar_unsupported = false;
+        std::mem::take(&mut self.resume)
+    }
 }
 
 /// Text from the player or a tag, without control characters.
@@ -102,6 +167,23 @@ fn blank(path: String, title: &str, artist: &str, album: &str, ms: u64) -> Track
         composer: String::new(), disc_subtitle: String::new(), work: String::new(), composer_target: String::new(),
         groups: None, explicit: None, ai_generated: None, credits: None, position: String::new(), root_work_id: 0, section: String::new(),
     }
+}
+
+/// Range of queue positions whose library metadata is fetched when displaying the remote queue.
+/// Small queues load everything; large queues load a window around `center` so opening a 100,000-track
+/// queue does not fetch and cache every `TrackRow` at once.
+const QUEUE_LOAD_ALL: usize = 1_000;
+const QUEUE_WINDOW: usize = 200;
+
+fn queue_fetch_range(len: usize, center: usize) -> std::ops::Range<usize> {
+    if len <= QUEUE_LOAD_ALL {
+        return 0..len;
+    }
+    let half = QUEUE_WINDOW / 2;
+    let start = center.saturating_sub(half);
+    let end = (start + QUEUE_WINDOW).min(len);
+    let start = end.saturating_sub(QUEUE_WINDOW);
+    start..end
 }
 
 impl App {
@@ -143,6 +225,81 @@ impl App {
         if r.restart.is_some() {
             r.resume = resume_after(r.resume, cmds);
         }
+    }
+
+    /// Whether the setup of a music server, a mark or an add to a server playlist still waits for the player's answer.
+    /// Other commands do not count: a window that only waits for an answer is not busy (`busy` decides how fast the
+    /// window ticks, and `:output` of a window of a player resolves at once).
+    pub(super) fn remote_busy(&self) -> bool {
+        matches!(&self.playback, super::Playback::Remote(r) if r.setup_pending || r.marks_pending)
+    }
+
+    /// True once when the player's library revision advances (server sync, add/remove, remote rating).
+    pub(super) fn remote_library_changed(&mut self) -> bool {
+        let super::Playback::Remote(r) = &mut self.playback else { return false };
+        let rev = r.player.model().library_rev;
+        if rev == r.library_rev {
+            return false;
+        }
+        r.library_rev = rev;
+        true
+    }
+
+    /// True once when a pending `Rate`, `SetFavorite`, or `AddToPlaylist` command has been answered by the player.
+    pub(super) fn remote_marks_answered(&mut self) -> bool {
+        let super::Playback::Remote(r) = &mut self.playback else { return false };
+        if !r.marks_pending || r.player.waiting() > 0 {
+            return false;
+        }
+        r.marks_pending = false;
+        r.pending_favorites.clear();
+        true
+    }
+
+    /// Sends a music-server setup action to the player and holds `page.follow` until acknowledged.
+    pub(super) fn send_server_setup(&mut self, action: chilpa_chiltuipa_remote::ServerSetupCmd) {
+        let begin = matches!(action, chilpa_chiltuipa_remote::ServerSetupCmd::Begin { .. });
+        if self.ask_player(vec![Cmd::ServerSetup { action }]) {
+            if let super::Playback::Remote(r) = &mut self.playback {
+                r.setup_pending = true;
+                r.setup_begin = begin;
+                r.setup_refused = None;
+            }
+        }
+    }
+
+    /// The player's server setup view once the pending setup command has drained, or `None` locally / while waiting.
+    /// Returns `(setup, refused)` where `refused` is the error code if `Busy` (or any refusal of `Begin`) ended it.
+    pub(super) fn remote_server_setup(&mut self) -> (Option<chilpa_api::ServerSetup>, Option<chilpa_chiltuipa_remote::Code>) {
+        if !matches!(self.playback, super::Playback::Remote(_)) {
+            return (None, None);
+        }
+        if matches!(&self.playback, super::Playback::Remote(r) if r.player.waiting() > 0) {
+            return (None, None);
+        }
+        // Read before checking `setup_refused`: an answer that arrived after `remote_now` is already in `answers`.
+        self.player_said();
+        let super::Playback::Remote(r) = &mut self.playback else { return (None, None) };
+        r.setup_pending = false;
+        r.setup_begin = false;
+        if let Some(code) = r.setup_refused.take() {
+            return (None, Some(code));
+        }
+        let s = &r.player.model().server_setup;
+        (
+            Some(chilpa_api::ServerSetup {
+                step: s.step.clone(),
+                error: s.error.clone(),
+                busy: s.busy,
+                product: s.product.clone(),
+                code: s.code.clone(),
+                link: s.link.clone(),
+                api_key: s.api_key,
+                choices: s.choices.clone(),
+                ..Default::default()
+            }),
+            None,
+        )
     }
 
     /// Sends the commands and goes on: the answer is taken up at a later tick (`queue_held_tick`), and the
@@ -285,7 +442,7 @@ impl App {
     }
 
     /// How many commands sent to the background player have not been answered yet.
-    pub(super) fn remote_waiting(&self) -> usize {
+    pub fn remote_waiting(&self) -> usize {
         match &self.playback {
             super::Playback::Remote(r) => r.player.waiting(),
             super::Playback::Own => 0,
@@ -301,7 +458,7 @@ impl App {
     }
 
     /// How many commands the background player has refused since this window opened.
-    pub(super) fn remote_failed(&self) -> usize {
+    pub fn remote_failed(&self) -> usize {
         match &self.playback {
             super::Playback::Remote(r) => r.failed,
             super::Playback::Own => 0,
@@ -311,9 +468,14 @@ impl App {
     /// Takes the sentences of the commands the player refused: the last one is the notice, and each is counted.
     pub(super) fn player_said(&mut self) {
         let super::Playback::Remote(r) = &mut self.playback else { return };
-        let said = r.player.sentences();
-        r.failed += said.len();
-        if let Some(said) = said.into_iter().last() {
+        let answers = r.player.answers();
+        r.failed += answers.len();
+        if r.setup_pending {
+            if let Some(f) = answers.iter().rev().find(|f| f.code == chilpa_chiltuipa_remote::Code::Busy || r.setup_begin) {
+                r.setup_refused = Some(f.code);
+            }
+        }
+        if let Some(said) = answers.into_iter().last().map(|f| crate::player::client::code_text(f.code)) {
             self.notice = said;
         }
     }
@@ -452,15 +614,22 @@ impl App {
         let super::Playback::Remote(r) = &mut self.playback else { return };
         r.rebuilds += 1;
         let model = r.player.model();
-        let ids: Vec<i64> = model.queue.iter().map(|q| q.track).filter(|t| *t < INTERNED_FROM).map(|t| t as i64).collect();
-        if r.seen != model.library_rev || ids.iter().any(|id| !r.rows.contains_key(&(*id as u64))) {
-            r.seen = model.library_rev;
-            for row in self.api.track_rows(&ids).into_iter().flatten() {
-                r.rows.insert(row.id as u64, row);
-            }
-        }
         // The same three parts as the facade's own page, with the same words.
         let current = model.current.and_then(|id| model.queue.iter().position(|q| q.id == id)).unwrap_or(0);
+        let cursor = self.queue.as_ref().map_or(current, |p| p.cursor);
+        let range = queue_fetch_range(model.queue.len(), cursor);
+        let ids: Vec<i64> = model.queue[range.clone()].iter().map(|q| q.track).filter(|t| *t < INTERNED_FROM).map(|t| t as i64).collect();
+        if r.seen != model.library_rev || ids.iter().any(|id| !r.rows.contains_key(&(*id as u64))) {
+            if r.seen != model.library_rev || r.rows.len() > QUEUE_LOAD_ALL * 2 {
+                r.rows.clear();
+            }
+            r.seen = model.library_rev;
+            for piece in ids.chunks(1_000) {
+                for row in self.api.track_rows(piece).into_iter().flatten() {
+                    r.rows.insert(row.id as u64, row);
+                }
+            }
+        }
         let now = if model.transport.mode == Mode::Stopped { self.api.t("Saved position") } else { self.api.t("Now playing") };
         let (history, next) = (self.api.t("History"), self.api.t("Up next"));
         let mut items: Vec<Item> = Vec::with_capacity(model.queue.len() + 3);
@@ -534,6 +703,11 @@ impl App {
     pub fn remote_mode(&self) -> Option<Mode> {
         let super::Playback::Remote(r) = &self.playback else { return None };
         matches!(r.player.state(), State::Connected).then(|| r.player.model().transport.mode)
+    }
+
+    pub fn remote_model(&self) -> Option<std::sync::Arc<chilpa_chiltuipa_remote::state::Model>> {
+        let super::Playback::Remote(r) = &self.playback else { return None };
+        matches!(r.player.state(), State::Connected).then(|| r.player.model())
     }
 
     /// Whether the window is a client of a player at all.
@@ -636,15 +810,7 @@ impl App {
         let Some(rx) = &r.restart else { return };
         match rx.try_recv() {
             Ok(Ok(player)) => {
-                r.player = player;
-                r.restart = None;
-                let resume = std::mem::take(&mut r.resume);
-                r.said_lost = false;
-                r.current = None;
-                r.seen = u64::MAX;
-                r.queue_seen = None;
-                r.output_followed.clear();
-                r.station_said.clear();
+                let resume = r.reset_for_new_player(player);
                 self.cast_watched = false;
                 self.cast_remote_seen = None;
                 self.outputs_asked = None;
@@ -774,5 +940,90 @@ mod tests {
         assert!(resume_after(true, &[Cmd::Next { from: 1 }]), "other keys change nothing");
         assert!(!resume_after(false, &[Cmd::Stop]));
         assert!(!resume_after(false, &[Cmd::Toggle, Cmd::Toggle]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn restarting_player_clears_pending_favorites_and_similar_state() {
+        use chilpa_chiltuipa_remote::unix::{HoldsProfileLock, Listener, Policy, SocketPaths};
+        use chilpa_chiltuipa_remote::{read_frame, write_frame, Message, Transport, CURRENT};
+        use std::os::unix::fs::PermissionsExt;
+        use std::time::Duration;
+
+        struct Lock;
+        impl HoldsProfileLock for Lock {}
+        struct DirGuard(std::path::PathBuf);
+        impl Drop for DirGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let dir = DirGuard(std::env::temp_dir().join(format!("rr-{}", std::process::id())));
+        let _ = std::fs::remove_dir_all(&dir.0);
+        std::fs::create_dir_all(&dir.0).unwrap();
+        std::fs::set_permissions(&dir.0, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let connect_one = |name: &str, rev: u64| {
+            let paths = SocketPaths::new(Some(&dir.0), name).unwrap();
+            let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
+            let join_paths = paths.clone();
+            let client = std::thread::spawn(move || RemotePlayer::connect(&join_paths, "test", Duration::from_secs(5)).unwrap());
+            let mut s = listener.accept().unwrap();
+            assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Hello { .. })));
+            write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: rev, library: None }).unwrap();
+            assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
+            write_frame(&mut s, &Message::SnapshotBegin {
+                seq: 0,
+                now_playing: None,
+                transport: Transport { playing: false, paused: false, position_ms: 0, rate_milli: 1000 },
+                volume: 50,
+                outputs: vec![],
+                library_rev: rev,
+                queue_len: 0,
+                current: None,
+                shuffle: false,
+                repeat: RepeatMode::Off,
+                sound: Default::default(),
+                server_setup: Default::default(),
+                servers: Default::default(),
+            }).unwrap();
+            write_frame(&mut s, &Message::SnapshotEnd).unwrap();
+            (client.join().unwrap(), s, listener)
+        };
+
+        let (p1, _s1, _l1) = connect_one("one", 1);
+        let (p2, _s2, _l2) = connect_one("two", 2);
+        let mut remote = Remote::new(p1);
+        remote.pending_favorites.insert(42, true);
+        remote.similar_in_flight.insert("Band".into(), 9);
+        remote.similar_cache.insert("Band".into(), vec!["Other".into()]);
+        remote.similar_unsupported = true;
+        remote.setup_pending = true;
+        remote.setup_begin = true;
+        remote.setup_refused = Some(chilpa_chiltuipa_remote::Code::Busy);
+        remote.marks_pending = true;
+        remote.resume = true;
+
+        assert!(remote.reset_for_new_player(p2));
+        assert!(remote.pending_favorites.is_empty());
+        assert!(remote.similar_in_flight.is_empty());
+        assert!(remote.similar_cache.is_empty());
+        assert!(!remote.similar_unsupported);
+        assert!(!remote.setup_pending);
+        assert!(!remote.setup_begin);
+        assert!(remote.setup_refused.is_none());
+        assert!(!remote.marks_pending);
+        assert_eq!(remote.library_rev, 2);
+    }
+
+    #[test]
+    fn queue_fetch_range_loads_all_for_small_and_windows_for_large() {
+        assert_eq!(queue_fetch_range(0, 0), 0..0);
+        assert_eq!(queue_fetch_range(500, 250), 0..500);
+        assert_eq!(queue_fetch_range(1_000, 0), 0..1_000);
+        assert_eq!(queue_fetch_range(100_000, 0), 0..200);
+        assert_eq!(queue_fetch_range(100_000, 50_000), 49_900..50_100);
+        assert_eq!(queue_fetch_range(100_000, 99_999), 99_800..100_000);
     }
 }

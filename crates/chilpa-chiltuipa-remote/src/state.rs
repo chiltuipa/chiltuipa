@@ -242,6 +242,81 @@ impl Sound {
     }
 }
 
+/// Most choices in a server setup step.
+pub const MAX_SETUP_CHOICES: usize = 500;
+/// Most JSON-escaped bytes in `ServerSetup::choices` so `SnapshotBegin` and `Change::ServerSetup`
+/// always fit inside [`crate::MAX_FRAME`] even when every field has JSON-escaped characters.
+pub const MAX_SETUP_CHOICES_WEIGHT: usize = 384 * 1024;
+/// Most music-server runtime states in one snapshot or change.
+pub const MAX_SERVER_STATES: usize = 64;
+/// Longest status text (bytes) for one music server.
+pub const MAX_SERVER_STATE_TEXT: usize = 512;
+/// Most JSON-escaped bytes across all music-server states in one frame.
+pub const MAX_SERVER_STATES_WEIGHT: usize = 32 * 1024;
+
+/// Number of bytes `serde_json` emits inside quotes for `s`.
+pub fn json_escaped_len(s: &str) -> usize {
+    s.bytes()
+        .map(|b| match b {
+            b'"' | b'\\' | b'\x08' | b'\x0c' | b'\n' | b'\r' | b'\t' => 2,
+            0..=0x1f => 6,
+            _ => 1,
+        })
+        .sum()
+}
+
+/// JSON byte weight of one `(id, name, detail)` choice tuple in `ServerSetup::choices`.
+pub fn setup_choice_weight(id: &str, name: &str, detail: &str) -> usize {
+    10 + json_escaped_len(id) + json_escaped_len(name) + json_escaped_len(detail)
+}
+
+/// Total JSON byte weight of `choices`.
+pub fn setup_choices_weight(choices: &[(String, String, String)]) -> usize {
+    choices.iter().map(|(a, b, c)| setup_choice_weight(a, b, c)).sum()
+}
+
+/// JSON byte weight of one server state object.
+pub fn server_state_weight(state: &str) -> usize {
+    64 + json_escaped_len(state)
+}
+
+/// Music-server setup view held by the player's state model.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerSetup {
+    pub step: String,
+    pub error: String,
+    pub busy: bool,
+    pub product: String,
+    pub code: String,
+    pub link: String,
+    pub api_key: bool,
+    pub choices: Vec<(String, String, String)>,
+}
+
+impl ServerSetup {
+    pub(crate) fn ok(&self) -> bool {
+        [&self.step, &self.error, &self.product, &self.code, &self.link].iter().all(|s| s.len() <= MAX_TEXT)
+            && self.choices.len() <= MAX_SETUP_CHOICES
+            && self.choices.iter().all(|(a, b, c)| a.len() <= MAX_TEXT && b.len() <= MAX_TEXT && c.len() <= MAX_TEXT)
+            && setup_choices_weight(&self.choices) <= MAX_SETUP_CHOICES_WEIGHT
+    }
+}
+
+/// Runtime sync/auth status of one music server held by the player's state model.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerState {
+    pub id: i64,
+    pub syncing: bool,
+    pub reachable: bool,
+    pub state: String,
+}
+
+pub(crate) fn servers_ok(servers: &[ServerState]) -> bool {
+    servers.len() <= MAX_SERVER_STATES
+        && servers.iter().all(|s| s.state.len() <= MAX_SERVER_STATE_TEXT)
+        && servers.iter().map(|s| server_state_weight(&s.state)).sum::<usize>() <= MAX_SERVER_STATES_WEIGHT
+}
+
 /// Whether and how the queue repeats.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Repeat {
@@ -272,6 +347,10 @@ pub struct Model {
     pub current: Option<ItemId>,
     /// Sound, output and why the volume is fixed (see [`Sound`]).
     pub sound: Sound,
+    /// Active music-server setup view on the player.
+    pub server_setup: ServerSetup,
+    /// Per-server runtime sync and auth state held by the player.
+    pub servers: Vec<ServerState>,
 }
 
 impl Model {
@@ -288,6 +367,8 @@ impl Model {
             queue: Default::default(),
             current: None,
             sound: Sound::default(),
+            server_setup: ServerSetup::default(),
+            servers: Vec::new(),
         }
     }
 
@@ -386,6 +467,8 @@ pub enum Change {
         id: Option<ItemId>,
     },
     Sound(Sound),
+    ServerSetup(ServerSetup),
+    Servers(Vec<ServerState>),
     /// A change of a newer minor version: its `seq` counts and nothing else happens.
     Unknown,
     LibraryChanged {
@@ -647,6 +730,8 @@ impl Snapshot {
             current: m.current,
             queue_len: m.queue.len(),
             sound: m.sound.clone(),
+            server_setup: Box::new(m.server_setup.clone()),
+            servers: m.servers.clone(),
         });
         std::iter::once(begin)
             .chain(

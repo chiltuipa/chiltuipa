@@ -253,10 +253,23 @@ pub struct FacadeEngine {
     said: String,
     asked: Option<Instant>,
     outputs_seen: (u64, Vec<(String, String)>),
+    /// Per-server runtime sync and auth states as last read from `api.servers()`.
+    servers: Vec<chilpa_chiltuipa_remote::state::ServerState>,
+    servers_at: Option<Instant>,
+    servers_dirty: bool,
+    /// Whether any server was syncing on the last check, so `trim_heap` runs once per finished sync.
+    was_syncing: bool,
     /// Whether any attached client currently wants speaker discovery open.
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
     cast_pending: bool,
+}
+
+/// Returns true once when a server sync finishes (`true -> false`).
+fn sync_finished(was: &mut bool, now: bool) -> bool {
+    let finished = *was && !now;
+    *was = now;
+    finished
 }
 
 impl FacadeEngine {
@@ -298,9 +311,39 @@ impl FacadeEngine {
             said: String::new(),
             asked: None,
             outputs_seen: (u64::MAX, Vec::new()),
+            servers: Vec::new(),
+            servers_at: None,
+            servers_dirty: true,
+            was_syncing: false,
             cast_open: false,
             cast_pending: false,
         }
+    }
+
+    fn read_servers(&mut self) -> Vec<chilpa_chiltuipa_remote::state::ServerState> {
+        let active = self.servers.iter().any(|s| s.syncing);
+        let interval = if active { Duration::from_secs(1) } else { Duration::from_secs(5) };
+        if !self.servers_dirty && self.servers_at.is_some_and(|t| t.elapsed() < interval) {
+            return self.servers.clone();
+        }
+        self.servers_dirty = false;
+        self.servers_at = Some(Instant::now());
+        self.servers = self
+            .api
+            .servers()
+            .into_iter()
+            .take(chilpa_chiltuipa_remote::state::MAX_SERVER_STATES)
+            .map(|s| chilpa_chiltuipa_remote::state::ServerState {
+                id: s.id,
+                syncing: s.syncing,
+                reachable: s.reachable,
+                state: crate::radio::hide_addresses(&s.state),
+            })
+            .collect();
+        if sync_finished(&mut self.was_syncing, self.servers.iter().any(|s| s.syncing)) {
+            super::process::trim_heap();
+        }
+        self.servers.clone()
     }
 
     /// Takes over the station of a window that was detached.
@@ -501,17 +544,23 @@ impl FacadeEngine {
         for (entry, key) in entries.into_iter().zip(keys) {
             let TrackEntry::Track(t) = entry else { continue };
             let Some(index) = key.rsplit(':').next().and_then(|i| i.parse::<usize>().ok()) else { continue };
-            let text = ObservedText { title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(), duration_ms: t.duration_ms };
-            let track = match u64::try_from(t.id) {
-                Ok(id) if id > 0 => id,
-                _ => self.intern_with(&t.path, Some(text.clone())),
+            let is_cursor = index == cursor;
+            let is_library = matches!(u64::try_from(t.id), Ok(id) if id > 0);
+            // Only the playing/cursor entry and non-library (interned) entries need text kept in memory.
+            let (track, text) = if is_library {
+                let text = is_cursor.then_some(ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms });
+                (t.id as u64, text)
+            } else {
+                let text = ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms };
+                let id = self.intern_with(&t.path, Some(text.clone()));
+                (id, is_cursor.then_some(text))
             };
             let number = old.remove(&key).unwrap_or_else(|| {
                 self.next_key += 1;
                 self.next_key - 1
             });
             self.keys.insert(key.clone(), number);
-            if index == cursor {
+            if let Some(text) = text {
                 self.cursor_text = Some((index, text));
             }
             self.items.push(ObservedItem { track, key: Some(number) });
@@ -543,6 +592,9 @@ impl FacadeEngine {
     /// would keep every path a window ever named.
     fn let_go(&mut self) {
         self.round += 1;
+        if self.interned.is_empty() && self.by_path.is_empty() {
+            return;
+        }
         let (round, queued): (u64, std::collections::HashSet<u64>) = (self.round, self.items.iter().map(|i| i.track).collect());
         self.interned.retain(|number, i| queued.contains(number) || i.used + 1 >= round);
         let interned = &self.interned;
@@ -882,6 +934,20 @@ impl Engine for FacadeEngine {
                 }
                 sound
             },
+            server_setup: {
+                let s = self.api.server_setup();
+                chilpa_chiltuipa_remote::state::ServerSetup {
+                    step: s.step.clone(),
+                    error: s.error.clone(),
+                    busy: s.busy,
+                    product: s.product.clone(),
+                    code: s.code.clone(),
+                    link: s.link.clone(),
+                    api_key: s.api_key,
+                    choices: s.choices.clone(),
+                }
+            },
+            servers: self.read_servers(),
         }
     }
 
@@ -1046,6 +1112,58 @@ impl Engine for FacadeEngine {
                 RepeatMode::One => FacadeRepeat::One,
                 _ => FacadeRepeat::Off,
             }),
+            PlayerCmd::SyncServer(id) => {
+                self.api.sync_server(id);
+                self.servers_dirty = true;
+            }
+            PlayerCmd::SetServerEnabled(id, on) => {
+                if !self.api.set_server_enabled(id, on) {
+                    return Err(EngineError::Failed);
+                }
+                self.servers_dirty = true;
+                self.library_rev += 1;
+            }
+            PlayerCmd::RemoveServer(id) => {
+                if !self.api.remove_server(id) {
+                    return Err(EngineError::Failed);
+                }
+                self.servers_dirty = true;
+                self.library_rev += 1;
+            }
+            PlayerCmd::Rate { kind, id, stars } => {
+                if !self.api.rate_as(&kind, id, stars) {
+                    return Err(EngineError::Failed);
+                }
+            }
+            PlayerCmd::SetFavorite { kind, key, on } => {
+                if !self.api.set_favorite(&kind, &key, on) {
+                    return Err(EngineError::Failed);
+                }
+            }
+            PlayerCmd::AddToPlaylist { playlist, tracks } => {
+                let res = self.api.add_track_ids_to_playlist(playlist, &tracks);
+                if res.rejected {
+                    return Err(EngineError::Failed);
+                }
+            }
+            PlayerCmd::ServerSetup(action) => {
+                use chilpa_chiltuipa_remote::ServerSetupCmd;
+                match action {
+                    ServerSetupCmd::Begin { provider } => self.api.setup_server(&provider),
+                    ServerSetupCmd::Address { address } => self.api.setup_address(&address),
+                    ServerSetupCmd::SignIn { user, secret, as_key } => self.api.setup_sign_in(&user, secret.as_str(), as_key),
+                    ServerSetupCmd::SendPassword { user, secret, only_here } => self.api.setup_send_password(&user, secret.as_str(), only_here),
+                    ServerSetupCmd::Pick { identity } => self.api.setup_pick_server(&identity),
+                    ServerSetupCmd::Finish { libraries } => {
+                        if !self.api.setup_finish(&libraries) && self.api.server_setup().error.is_empty() {
+                            return Err(EngineError::Failed);
+                        }
+                    }
+                    ServerSetupCmd::Cancel => self.api.setup_cancel(),
+                    ServerSetupCmd::Unknown => return Err(EngineError::Unsupported),
+                }
+                self.servers_dirty = true;
+            }
         }
         Ok(())
     }
@@ -1069,19 +1187,30 @@ impl Engine for FacadeEngine {
             return Err(EngineError::NotFound);
         }
         let found: Vec<chilpa_api::FoundRow> = rows.into_iter().map(found_of).collect();
-        // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
-        // first, so that they stand in the order they were given.
-        let order: Vec<(usize, &str)> = match act {
-            "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
-            "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
-            "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
-            _ => (0..found.len()).map(|i| (i, "queue")).collect(),
-        };
+        // Songs go to the facade together so a play launches with the whole list in its queue
+        // rather than launching the first track alone and appending the rest behind it.
         if act == "play" {
             self.let_station_go();
         }
-        for (i, what) in order {
-            self.api.act_on_found(&found, i, what);
+        if !found.is_empty() && found.iter().all(|r| r.kind() == 4) {
+            let what = match act {
+                "play" => "play",
+                "next" => "next",
+                _ => "queue",
+            };
+            self.api.act_on_found_songs(&found, what, "");
+        } else {
+            // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
+            // first, so that they stand in the order they were given.
+            let order: Vec<(usize, &str)> = match act {
+                "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
+                "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
+                "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
+                _ => (0..found.len()).map(|i| (i, "queue")).collect(),
+            };
+            for (i, what) in order {
+                self.api.act_on_found(&found, i, what);
+            }
         }
         self.dirty = true;
         Ok(())
@@ -1129,6 +1258,7 @@ impl Engine for FacadeEngine {
         if self.api.library_changed() {
             self.library_rev += 1;
             self.dirty = true;
+            self.servers_dirty = true;
         }
         self.look_for_the_station();
         let now = self.api.now_playing();
@@ -1142,6 +1272,12 @@ impl Engine for FacadeEngine {
             self.station_said.clear();
             self.station_said_at = None;
         }
+    }
+
+    fn similar_artists(&mut self, artist: &str) -> Result<(Vec<String>, bool), EngineError> {
+        let _keep = crate::services::Keeping::new();
+        let text = self.api.artist_network(artist);
+        Ok(crate::app::similar_names_in(&text))
     }
 
     fn busy(&mut self) -> bool {
@@ -1185,6 +1321,18 @@ pub fn take_out(api: &mut Chilpa, gone: impl Fn(&str) -> bool) {
 #[cfg(test)]
 mod tests {
     use crate::radio::hide_addresses;
+
+    #[test]
+    fn heap_trim_triggers_only_when_sync_finishes() {
+        let mut was_syncing = false;
+        assert!(!super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(super::sync_finished(&mut was_syncing, false));
+    }
 
     const TOKEN: &str = "SECRET-TOKEN-4711";
 

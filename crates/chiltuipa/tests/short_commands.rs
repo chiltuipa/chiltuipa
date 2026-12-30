@@ -104,7 +104,7 @@ fn a_command_that_closes_something_is_completed_in_the_line_and_the_second_enter
 
 /// What a short form may run at once: it ends nothing, replaces no music and changes no stored thing. A
 /// command that is not here and not careful fails the test below until somebody decides which it is.
-const HARMLESS: &[&str] = &["blacklist", "detach", "folders", "go", "headless", "help", "intro", "loop", "lyrics", "next", "outputs", "pause", "plugins", "prev", "queue", "radio", "servers"];
+const HARMLESS: &[&str] = &["blacklist", "boss", "detach", "folders", "go", "headless", "help", "home", "intro", "language", "loop", "lyrics", "next", "outputs", "pause", "plugins", "prev", "queue", "radio", "servers", "settings"];
 
 #[test]
 fn every_short_form_of_a_real_command_is_careful_or_harmless_by_name() {

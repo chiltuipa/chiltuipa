@@ -356,7 +356,7 @@ impl chilpa_chiltuipa_tui_player::Engine for Slow {
     fn observe(&mut self) -> chilpa_chiltuipa_remote::observe::Observed {
         chilpa_chiltuipa_remote::observe::Observed {
             queue: Vec::new(), current: None, mode: chilpa_chiltuipa_remote::state::Mode::Stopped, position_ms: 0, rate_milli: 1000, volume: 50,
-            shuffle: false, repeat: chilpa_chiltuipa_remote::state::Repeat::Off, now_playing: None, texts: Default::default(), sound: Default::default(),
+            shuffle: false, repeat: chilpa_chiltuipa_remote::state::Repeat::Off, now_playing: None, texts: Default::default(), sound: Default::default(), server_setup: Default::default(), servers: Default::default(),
         }
     }
     fn player(&mut self, _: chilpa_chiltuipa_tui_player::PlayerCmd) -> std::result::Result<(), chilpa_chiltuipa_tui_player::EngineError> { Ok(()) }
@@ -507,4 +507,208 @@ fn a_volume_set_and_at_once_player_stop_is_not_lost() {
 #[test]
 fn a_volume_set_and_at_once_shutdown_over_the_socket_is_not_lost() {
     the_volume_set_just_before_the_end_is_there_after_it("shutdown");
+}
+
+#[test]
+fn player_waits_briefly_for_plugins_without_blocking_on_load_plugins() {
+    let source = include_str!("../src/player/process.rs");
+    let (_, after_main) = source.split_once("pub fn main()").expect("player::process::main");
+    let (body, _) = after_main.split_once("ready_tx.send(())").expect("ready_tx.send");
+    assert!(body.contains("api.start_plugins()"), "player::process::main must keep async api.start_plugins()");
+    assert!(body.contains("wait_for_plugins(&mut api, PLUGINS_WAIT)"), "player::process::main must wait with a bounded timeout before signalling ready");
+    assert!(!body.contains("api.load_plugins()"), "player::process::main must not call blocking api.load_plugins()");
+}
+
+/// Regression test for #299 review: an approved plugin that never answers `initialize` must not
+/// hold up `Welcome` or library playback beyond the window's 15 s start limit.
+#[test]
+fn a_hung_plugin_does_not_block_player_welcome_or_library_playback() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const ID: &str = "com.test.hungplugin";
+    let home = home();
+    let plugin_dir = home.dir.join("data/chilpa/plugins").join(ID);
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(
+        plugin_dir.join("manifest.json"),
+        format!(r#"{{"id":"{ID}","name":"Hung fixture","version":"0.1.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}}]}}"#),
+    ).unwrap();
+    let bin = plugin_dir.join("plugin");
+    std::fs::write(&bin, "#!/usr/bin/bash\nwhile IFS= read -r _; do sleep 60; done\n").unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let sandbox_ok = {
+        let _turn = common::turn();
+        let vars = [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")];
+        let saved = vars.map(|(k, _)| (k, std::env::var_os(k)));
+        for (k, sub) in vars {
+            std::env::set_var(k, home.dir.join(sub));
+        }
+        let mut api = chiltuipa::services::new_facade();
+        api.load_plugins();
+        api.approve_plugin(ID);
+        let unavailable = api.plugins().iter().any(|p| p.id == ID && p.state == "unavailable");
+        drop(api);
+        chilpa_api::settle_preferences(Duration::from_secs(5));
+        for (k, old) in saved {
+            match old {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
+        }
+        !unavailable
+    };
+    if !sandbox_ok {
+        assert!(std::env::var_os("CI").is_none(), "the plugin sandbox is not available in CI");
+        eprintln!("skipped: the plugin sandbox is not available here");
+        return;
+    }
+
+    let started = Instant::now();
+    let _player = home.start();
+    let mut w = home.window();
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_secs(12), "hung plugin delayed Welcome by {elapsed:?} (limit 15 s)");
+    six_playing(&mut w);
+}
+
+/// Serves one WAV file over loopback HTTP, supporting byte ranges.
+fn serve_wav(file: &Path) -> String {
+    use std::io::{BufRead, BufReader, Write};
+    let body = std::fs::read(file).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/song.wav", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let _ = stream.set_nonblocking(false);
+            let body = body.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let (mut head, mut range) = (String::new(), None);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() { break; }
+                    if let Some(r) = line.to_lowercase().strip_prefix("range: bytes=") {
+                        let (a, b) = r.trim().split_once('-').unwrap_or(("0", ""));
+                        range = Some((a.parse::<usize>().unwrap_or(0), b.parse::<usize>().ok()));
+                    }
+                    head.push_str(&line);
+                }
+                let mut stream = stream;
+                let total = body.len();
+                let (status, from, to) = match range {
+                    Some((a, b)) => ("206 Partial Content", a.min(total), b.map_or(total, |b| (b + 1).min(total))),
+                    None => ("200 OK", 0, total),
+                };
+                let slice = &body[from..to.max(from)];
+                let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: audio/wav\r\nAccept-Ranges: bytes\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{}/{total}\r\nConnection: close\r\n\r\n", slice.len(), to.saturating_sub(1));
+                if !head.starts_with("HEAD") { let _ = stream.write_all(slice); }
+            });
+        }
+    });
+    url
+}
+
+/// Regression test for #299: with a used profile that already holds a library and an approved
+/// streaming plugin, the very first song asked of `chiltuipa player` right after start must be
+/// sent to the plugin and play rather than being rejected or skipped as unavailable.
+#[test]
+fn first_service_song_after_player_start_plays_on_a_used_profile() {
+    use chilpa_chiltuipa_remote::state::Mode;
+    use std::os::unix::fs::PermissionsExt;
+
+    const ID: &str = "com.test.firstsong";
+    let home = home();
+    let wav = home.dir.join("song.wav");
+    common::playable_wav(&wav, &[]);
+    let url = serve_wav(&wav);
+    let plugin_dir = home.dir.join("data/chilpa/plugins").join(ID);
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(
+        plugin_dir.join("manifest.json"),
+        format!(r#"{{"id":"{ID}","name":"First song fixture","version":"0.1.0","api_version":1,"kind":"source","runtime":"process","capabilities":[{{"type":"register_source"}}]}}"#),
+    ).unwrap();
+    let script = format!(r##"#!/usr/bin/bash
+while IFS= read -r line; do
+ id=$(printf '%s' "$line" | sed -E 's/.*"id":([0-9]+).*/\1/')
+ method=$(printf '%s' "$line" | sed -E 's/.*"method":"([^"]*)".*/\1/')
+ case "$method" in
+ initialize) result='{{"protocol":1,"capabilities":{{"search":true,"pages":true,"audio":true}},"name":"First song fixture"}}' ;;
+ track.resolve) result='{{"url":"{url}","format":{{"codec":"wav"}}}}' ;;
+ *) result='{{}}' ;;
+ esac
+ printf '{{"jsonrpc":"2.0","id":%s,"result":%s}}\n' "$id" "$result"
+done
+"##);
+    let bin = plugin_dir.join("plugin");
+    std::fs::write(&bin, script).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Approve the plugin inside this profile before starting the player process, matching a used profile.
+    // Guarded with `common::turn()` and restoring XDG_* afterwards so other tests are unaffected.
+    let sandbox_ok = {
+        let _turn = common::turn();
+        let vars = [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache")];
+        let saved = vars.map(|(k, _)| (k, std::env::var_os(k)));
+        for (k, sub) in vars {
+            std::env::set_var(k, home.dir.join(sub));
+        }
+        let mut api = chiltuipa::services::new_facade();
+        api.load_plugins();
+        api.approve_plugin(ID);
+        let unavailable = api.plugins().iter().any(|p| p.id == ID && p.state == "unavailable");
+        drop(api);
+        chilpa_api::settle_preferences(Duration::from_secs(5));
+        for (k, old) in saved {
+            match old {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
+        }
+        !unavailable
+    };
+    if !sandbox_ok {
+        assert!(std::env::var_os("CI").is_none(), "the plugin sandbox is not available in CI");
+        eprintln!("skipped: the plugin sandbox is not available here");
+        return;
+    }
+
+    let _player = home.start();
+    let mut w = home.window();
+    let card = FoundCard {
+        source: ID.into(),
+        id: "track:one".into(),
+        title: "First Service Song".into(),
+        detail: "Fixture Band".into(),
+        art: String::new(),
+        duration_ms: 1000,
+        collection: false,
+        entity: "track".into(),
+        item: String::new(),
+    };
+    write_frame(&mut w.stream, &Message::Command { req: 1, cmd: Cmd::Found { act: "play".into(), rows: vec![card] } }).unwrap();
+
+    w.stream.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut played = false;
+    while Instant::now() < deadline {
+        match read_frame(&mut w.stream) {
+            Ok(Some(Message::Done { req: 1, result: CmdResult::Err { code, args } })) => {
+                panic!("first service song was rejected by player: {code:?} {args:?}");
+            }
+            Ok(Some(msg)) => {
+                w.apply(&msg);
+                let m = w.mirror.model().unwrap();
+                assert!(!m.sound.trouble.contains("unavailable track"), "first service song was skipped: {}", m.sound.trouble);
+                if m.transport.mode == Mode::Playing {
+                    played = true;
+                    break;
+                }
+            }
+            Ok(None) => panic!("player closed connection unexpectedly"),
+            Err(Error::Io(std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)) => {}
+            Err(e) => panic!("read error: {e}"),
+        }
+    }
+    assert!(played, "first service song never started playing within deadline");
 }

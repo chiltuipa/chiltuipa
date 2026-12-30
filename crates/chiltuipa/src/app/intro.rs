@@ -135,6 +135,23 @@ impl App {
         if self.reader.on || self.reader.woke() {
             return Err(chilpa_i18n::t("Start animations are off in screen reader mode"));
         }
+        if anim.full_screen() {
+            if !self.config.intro {
+                return Err("Start animations are turned off (intro = off)".into());
+            }
+            if self.terminal.colors.is_none()
+                || self.config.theme.shown(self.terminal.colors) == crate::ui::theme::Theme::None
+                || std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
+            {
+                return Err("Start animations are turned off without color".into());
+            }
+            if reduced_motion() {
+                return Err("Start animations are turned off with reduced motion".into());
+            }
+            if slow_line() {
+                return Err("Start animations are turned off on a slow line".into());
+            }
+        }
         if matches!(self.gallery.kind(), Kind::Off) {
             return Err(chilpa_i18n::t("Cover art is turned off"));
         }
@@ -157,7 +174,9 @@ impl App {
 
         self.intro_armed = false;
         self.intro_line = line_for(release.version, Some(release));
-        self.enable_intro_preview();
+        if !anim.full_screen() {
+            self.enable_intro_preview();
+        }
         self.intro = Some(Playing::new(anim));
         Ok(())
     }

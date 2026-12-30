@@ -30,7 +30,7 @@ impl App {
         match item {
             Some(item) if !entries.is_empty() => {
                 let keys = self.menu_keys(&entries);
-                self.menu = Some(Menu { entries, keys, cursor: 0, key: String::new(), row: None, item: Some(item) });
+                self.menu = Some(Menu { entries, keys, cursor: 0, key: String::new(), row: None, item: Some(item), at: None });
             }
             _ => self.notice = self.api.t("This row has no menu"),
         }
@@ -149,7 +149,7 @@ impl App {
                     went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&artist.name]))
                 };
             }
-            (_, "swarm") => self.mix_key(),
+            (_, "swarm") => self.mix_highlighted_key(),
             (_, "keep") => self.mix_keep_key(),
             (_, "block") => self.block_key(false),
             (Item::Source { row, .. }, _) => self.found_menu_do(row, act),

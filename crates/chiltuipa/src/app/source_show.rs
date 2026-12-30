@@ -19,14 +19,42 @@ impl App {
         Ok(())
     }
 
-    /// How the source is shown: the word in screen reader mode whatever was chosen, because a reader says the
-    /// row's words and no picture.
-    pub fn source_show(&self) -> SourceShow {
-        if self.reader.on { SourceShow::Word } else { self.config.source }
+    /// `icons on | off` sets and saves it and says which; `icons` alone says which is on.
+    pub(super) fn set_icons(&mut self, name: &str) -> Result<(), String> {
+        if !name.is_empty() {
+            match name {
+                "on" => self.config.icons = true,
+                "off" => {
+                    self.config.icons = false;
+                    self.icons.forget();
+                }
+                _ => return Err(self.api.t("icons on or icons off")),
+            }
+            self.config.save()?;
+        }
+        self.notice = format!("{}: {}", self.api.t("Icons"), self.api.t(if self.config.icons { "on" } else { "off" }));
+        Ok(())
     }
 
-    /// One line of the keys sheet on a search page: what the signs before the titles mean.
+    /// Whether page and UI signs are drawn: off in screen reader mode, when `:icons off`,
+    /// or where the terminal cannot draw emoji (the Linux console, `TERM=dumb`, xterm, `NO_COLOR`).
+    pub fn icons_on(&self) -> bool {
+        !self.reader.on && self.config.icons && self.terminal.emoji()
+    }
+
+    /// How the source is shown: the word in screen reader mode whatever was chosen, because a reader says the
+    /// row's words and no picture. With `:icons off`, a source set to `icon` is named in words.
+    pub fn source_show(&self) -> SourceShow {
+        if self.reader.on || (self.config.source == SourceShow::Icon && !self.config.icons) {
+            SourceShow::Word
+        } else {
+            self.config.source
+        }
+    }
+
+    /// Lines of the keys sheet about signs: `:icons on | off` and, on a search page, what the signs before the titles mean.
     pub(super) fn source_help(&mut self, lines: &mut Vec<(String, String)>) {
+        lines.push((self.api.t("Icons"), self.api.t("Show or hide signs in tabs, page headings and search results: :icons on or :icons off")));
         if self.tabs.current().screen == Screen::Search && self.source_show() == SourceShow::Icon {
             lines.push((self.api.t("Sign before a title"), self.api.t("The sign says where the result comes from; the line of the row under the cursor names it; :source word shows the words")));
         }
@@ -71,6 +99,30 @@ impl App {
         from
     }
 
+    /// The unique non-local source of a record for `provider`: `(key, label, icon)`.
+    /// `key` may be either `"provider:id"` or `"provider:<instance>"`.
+    pub(crate) fn server_of_album(&mut self, album_id: i64, provider: &str) -> Option<(String, String, String)> {
+        if album_id <= 0 {
+            return None;
+        }
+        let prefix = format!("{provider}:");
+        let sources = self.api.album_sources(album_id);
+        let mut found = sources.into_iter().filter(|s| !s.local && s.key.starts_with(&prefix));
+        found.next().filter(|_| found.next().is_none()).map(|s| (s.key, s.label, s.icon))
+    }
+
+    /// The server source of what plays now, read from its record (the player's, else the queue entry's).
+    fn playing_server_source(&mut self, provider: &str) -> Option<(String, String, String)> {
+        let mut album_id = self.playing_album();
+        if album_id <= 0 {
+            let path = self.now.path.clone();
+            if let Some(id) = self.playing_id(&path) {
+                album_id = self.api.track_rows(&[id]).into_iter().flatten().next().map_or(0, |row| row.album_id);
+            }
+        }
+        self.server_of_album(album_id, provider)
+    }
+
     /// Where what plays comes from; asked once for each song.
     pub(crate) fn playing_from(&mut self) -> Origin {
         if let Some((path, from)) = &self.playing_from {
@@ -90,18 +142,33 @@ impl App {
             return Origin::Named { id, name, icon: String::new() };
         }
         // A song of a server: the key in its address is a hash that Chilpa does not hand out, so the server is the
-        // one whose name the player gave, else the one enabled server of that provider. With none or several, and
-        // before the servers are read, there is no sign, asked anew each frame, never the provider's own.
+        // one its record names, else the one whose name the player gave, else the one enabled server of that
+        // provider. With none or several, and before the servers are read, there is no sign, asked anew each frame,
+        // never the provider's own.
         if let Some((provider, _)) = crate::reach::provider_of(&self.now.path) {
             let _ = self.server_origin(Origin::Named { name: String::new(), id: String::new(), icon: String::new() });
             let list = self.signs.servers.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
+            let by_album = self.playing_server_source(&provider);
             let name = self.api.playing_source_name();
-            let own = list.iter().find(|s| s.provider == provider && s.name == name).or_else(|| {
-                let mut on = list.iter().filter(|s| s.enabled && s.provider == provider);
-                on.next().filter(|_| on.next().is_none())
+            let by_album_srv = by_album.as_ref().and_then(|(key, label, _)| {
+                list.iter().find(|s| format!("{}:{}", s.provider, s.id) == *key)
+                    .or_else(|| {
+                        let mut named = list.iter().filter(|s| s.provider == provider && !label.is_empty() && s.name == *label);
+                        named.next().filter(|_| named.next().is_none())
+                    })
             });
+            let own = by_album_srv
+                .or_else(|| {
+                    let mut named = list.iter().filter(|s| s.provider == provider && !name.is_empty() && s.name == name);
+                    named.next().filter(|_| named.next().is_none())
+                })
+                .or_else(|| {
+                    let mut on = list.iter().filter(|s| s.enabled && s.provider == provider);
+                    on.next().filter(|_| on.next().is_none())
+                });
             let Some(s) = own else { return Origin::Named { name: String::new(), id: String::new(), icon: String::new() } };
-            let from = self.server_origin(Origin::Named { name: s.name.clone(), id: format!("{}:{}", s.provider, s.id), icon: String::new() });
+            let icon = by_album.map(|(_, _, i)| i).unwrap_or_default();
+            let from = self.server_origin(Origin::Named { name: s.name.clone(), id: format!("{}:{}", s.provider, s.id), icon });
             self.playing_from = Some((self.now.path.clone(), from.clone()));
             return from;
         }

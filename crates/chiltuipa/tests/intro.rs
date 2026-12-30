@@ -604,3 +604,91 @@ fn unreadable_config_is_not_overwritten_by_arm_intro() {
     app.arm_intro(false);
     assert_eq!(std::fs::read(&path).unwrap(), b"\xff\xfeinvalid-utf8");
 }
+
+#[test]
+fn matrix_intro_command_runs_phases_skips_on_key_and_mouse_and_respects_guards() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let _turn = turn_with(covered);
+    let _env = EnvRestore::save(&["CHILTUIPA_REDUCED_MOTION", "SSH_CONNECTION", "NO_COLOR"]);
+    std::env::remove_var("CHILTUIPA_REDUCED_MOTION");
+    std::env::remove_var("SSH_CONNECTION");
+    std::env::remove_var("NO_COLOR");
+
+    let run_cmd = |app: &mut App, cmd: &str| {
+        app.key(KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE));
+        for c in cmd.chars() {
+            app.key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    };
+
+    // Happy path: all 4 phases and clean completion at 2.0 s.
+    let mut app = cells_app("ui.home.discover = off\n");
+    run_cmd(&mut app, "intro matrix");
+    assert!(app.intro.is_some(), ":intro matrix starts");
+    assert_eq!(app.intro.as_ref().unwrap().animation.name(), "matrix");
+    assert_eq!(app.intro.as_ref().unwrap().animation.duration(), Duration::from_millis(2000));
+
+    app.intro_at(Duration::from_millis(150));
+    let p1 = draw_test(&mut app, 100, 30);
+
+    app.intro_at(Duration::from_millis(600));
+    let p2 = draw_test(&mut app, 100, 30);
+    assert_ne!(p1, p2, "rain phase differs from tint phase");
+
+    app.intro_at(Duration::from_millis(1300));
+    let p3 = draw_test(&mut app, 100, 30);
+    assert!(buffer_text(&p3).contains("Welcome to Chiltuipa"), "welcome banner visible in phase 3");
+
+    app.intro_at(Duration::from_millis(1800));
+    let p4 = draw_test(&mut app, 100, 30);
+    assert!(!buffer_text(&p4).contains("Welcome to Chiltuipa"), "banner gone in phase 4");
+
+    app.intro_at(Duration::from_millis(2000));
+    assert!(app.intro.is_none(), "matrix intro finishes at 2.0 s");
+
+    // Key skips immediately.
+    run_cmd(&mut app, "intro matrix");
+    assert!(app.intro.is_some());
+    app.key(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE));
+    assert!(app.intro.is_none(), "key skips matrix intro instantly");
+
+    // Mouse click skips immediately.
+    run_cmd(&mut app, "intro matrix");
+    assert!(app.intro.is_some());
+    app.mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: 10, row: 10, modifiers: KeyModifiers::NONE });
+    app.mouse(MouseEvent { kind: MouseEventKind::Up(MouseButton::Left), column: 10, row: 10, modifiers: KeyModifiers::NONE });
+    assert!(app.intro.is_none(), "mouse click skips matrix intro instantly");
+
+    // Guard: intro = off.
+    let mut off_app = cells_app("ui.home.discover = off\nintro = off\n");
+    run_cmd(&mut off_app, "intro matrix");
+    assert!(off_app.intro.is_none(), "intro = off blocks matrix");
+    assert!(off_app.command.as_ref().is_some_and(|l| !l.error.is_empty()));
+
+    // Guard: screen reader.
+    let mut sr_app = cells_app("ui.home.discover = off\nscreen_reader = on\n");
+    sr_app.reader.on = true;
+    run_cmd(&mut sr_app, "intro matrix");
+    assert!(sr_app.intro.is_none(), "screen reader blocks matrix");
+
+    // Guard: NO_COLOR / no terminal colors.
+    let mut nc_app = cells_app("ui.home.discover = off\n");
+    nc_app.terminal.colors = None;
+    run_cmd(&mut nc_app, "intro matrix");
+    assert!(nc_app.intro.is_none(), "missing colors blocks matrix");
+
+    // Guard: REDUCED_MOTION.
+    std::env::set_var("CHILTUIPA_REDUCED_MOTION", "1");
+    let mut rm_app = cells_app("ui.home.discover = off\n");
+    run_cmd(&mut rm_app, "intro matrix");
+    assert!(rm_app.intro.is_none(), "REDUCED_MOTION blocks matrix");
+    std::env::remove_var("CHILTUIPA_REDUCED_MOTION");
+
+    // Guard: slow line (SSH_CONNECTION).
+    std::env::set_var("SSH_CONNECTION", "1.2.3.4 1 2 3");
+    let mut sl_app = cells_app("ui.home.discover = off\n");
+    run_cmd(&mut sl_app, "intro matrix");
+    assert!(sl_app.intro.is_none(), "slow line blocks matrix");
+    std::env::remove_var("SSH_CONNECTION");
+}

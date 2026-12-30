@@ -221,7 +221,97 @@ pub enum Change {
     LibraryChanged { rev: u64 },
     Notice { code: String, #[serde(default)] args: Vec<String> },
     Sound(Sound),
+    /// Server setup state (1.x addition).
+    ServerSetup(ServerSetup),
+    /// Per-server runtime sync and auth state (1.x addition).
+    Servers { servers: Vec<ServerState> },
     /// A change of a newer minor version: skipped by the reader.
+    #[serde(other)]
+    Unknown,
+}
+
+/// A secret sent only from a local window to the player over the Unix socket;
+/// redacted in `Debug` and zeroed on drop.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SecretText(String);
+
+impl SecretText {
+    pub fn new(s: impl Into<String>) -> Self {
+        Self(s.into())
+    }
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl std::fmt::Debug for SecretText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
+impl Drop for SecretText {
+    fn drop(&mut self) {
+        let mut bytes = std::mem::take(&mut self.0).into_bytes();
+        bytes.fill(0);
+        std::hint::black_box(&bytes);
+    }
+}
+
+/// Runtime sync/auth status of one music server sent from the player (1.x addition).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerState {
+    pub id: i64,
+    #[serde(default)]
+    pub syncing: bool,
+    #[serde(default)]
+    pub reachable: bool,
+    #[serde(default)]
+    pub state: String,
+}
+
+/// Music-server setup view sent from the player (1.x addition).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerSetup {
+    #[serde(default)]
+    pub step: String,
+    #[serde(default)]
+    pub error: String,
+    #[serde(default)]
+    pub busy: bool,
+    #[serde(default)]
+    pub product: String,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub api_key: bool,
+    #[serde(default)]
+    pub choices: Vec<(String, String, String)>,
+}
+
+impl ServerSetup {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// Interactive server-setup action forwarded to the player (credentials honoured on local Unix socket only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "step", rename_all = "snake_case")]
+pub enum ServerSetupCmd {
+    Begin { provider: String },
+    Address { address: String },
+    SignIn { user: String, secret: SecretText, as_key: bool },
+    SendPassword { user: String, secret: SecretText, only_here: bool },
+    Pick { identity: String },
+    Finish { libraries: Vec<String> },
+    Cancel,
     #[serde(other)]
     Unknown,
 }
@@ -326,6 +416,23 @@ pub enum Cmd {
     /// Play a built-in radio station. The player resolves the address, keeps the station as the source, steps through
     /// the saved list on next and previous and joins again after a break.
     Station { url: String, name: String },
+    /// Ask the player's server syncer to sync this server id.
+    SyncServer { id: i64 },
+    /// Enable or disable a music server on the player.
+    SetServerEnabled { id: i64, on: bool },
+    /// Remove a music server and its credentials via the player.
+    RemoveServer { id: i64 },
+    /// Rate a library or catalog item (stars 0..=5) via the player so server ratings sync.
+    Rate { kind: String, id: i64, stars: i32 },
+    /// Mark or unmark a library item as favorite via the player so server favorites sync.
+    SetFavorite { kind: String, key: String, on: bool },
+    /// Interactive server setup steps (sign-in credentials honoured on local Unix socket only).
+    ServerSetup { action: ServerSetupCmd },
+    /// Add library tracks to a music-server playlist via the player so its server writer sends them.
+    AddToPlaylist { playlist: i64, tracks: Vec<i64> },
+    /// Ask the player's artist network for artists similar to `artist`. Answered with `Message::Page`
+    /// (`total == 1` while loading, `0` when done) followed by `Done::Ok`.
+    SimilarArtists { artist: String },
     /// Ask the player to start or stop searching for network speakers while `:outputs` or `:output NAME` is open.
     CastWatch { open: bool },
     /// Connect to a network speaker by protocol and identifier.
@@ -440,7 +547,13 @@ pub enum Message {
         repeat: RepeatMode,
         /// Sound and output (1.0, a missing one is empty).
         #[serde(default)]
-        sound: Sound,
+        sound: Box<Sound>,
+        /// Server setup view (1.x addition).
+        #[serde(default, skip_serializing_if = "ServerSetup::is_empty")]
+        server_setup: Box<ServerSetup>,
+        /// Per-server runtime sync and auth state (1.x addition).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        servers: Vec<ServerState>,
     },
     QueueChunk { items: Vec<QueueItem> },
     SnapshotEnd,
@@ -460,10 +573,14 @@ impl Message {
     pub fn validate(&self) -> Result<()> {
         match self {
             Message::Subscribe { topics } if topics.len() > 16 => Err(Error::ListTooLong),
-            Message::SnapshotBegin { volume, transport, sound, .. } => {
+            Message::SnapshotBegin { volume, transport, sound, servers, .. } => {
                 check_volume(*volume)?;
                 check_transport(transport)?;
-                check_cast(&sound.cast)
+                check_cast(&sound.cast)?;
+                if servers.len() > crate::state::MAX_SERVER_STATES {
+                    return Err(Error::ListTooLong);
+                }
+                Ok(())
             }
             Message::QueueChunk { items } if items.len() > QUEUE_CHUNK => Err(Error::ListTooLong),
             Message::Change { change, .. } => match change {
@@ -471,11 +588,13 @@ impl Message {
                 Change::Transport(t) => check_transport(t),
                 Change::Sound(s) => check_cast(&s.cast),
                 Change::Notice { args, .. } if args.len() > MAX_ARGS => Err(Error::ListTooLong),
+                Change::Servers { servers } if servers.len() > crate::state::MAX_SERVER_STATES => Err(Error::ListTooLong),
                 _ => Ok(()),
             },
             Message::Command { cmd, .. } => match cmd {
                 Cmd::SetVolume { volume } => check_volume(*volume),
                 Cmd::Query { limit, .. } if *limit == 0 || *limit > MAX_PAGE => Err(Error::Invalid("limit")),
+                Cmd::AddToPlaylist { tracks, .. } if tracks.len() > crate::state::MAX_ENQUEUE => Err(Error::ListTooLong),
                 Cmd::CastConnect { protocol, id } if protocol.is_empty() || id.is_empty() || protocol.len() > 64 => Err(Error::Invalid("cast connect")),
                 _ => Ok(()),
             },

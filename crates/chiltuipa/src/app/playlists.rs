@@ -36,6 +36,7 @@ impl App {
                 Ok(())
             }
             Command::New(name) => self.make_playlist(&name).map(|_| ()),
+            Command::NewSmart { name, rules } => self.make_smart_playlist(&name, &rules).map(|_| ()),
             Command::Add(text) => self.pick_playlist_with(&text),
             Command::Play if self.smart_here() => self.play_smart(),
             Command::Play => self.play_playlist(),
@@ -135,6 +136,7 @@ impl App {
             CommandError::Name(why) => self.name_wrong(why),
             CommandError::Unknown => self.api.t("playlist: new NAME, add, play, queue, freeze, delete, or playlists to list them"),
             CommandError::NoArgument => self.api.t("That playlist word takes no argument"),
+            CommandError::NoRules => self.api.t("Write rules for the smart playlist"),
         }
     }
 
@@ -172,6 +174,19 @@ impl App {
         self.notice = self.api.tf("Made the playlist {}", "Made the playlist {}", 1, &[name]);
         self.refresh_playlists(Some(id));
         Ok(id)
+    }
+
+    /// Makes a smart playlist from Chilpa's library filter query syntax. Returns `(id, matched_count)`.
+    fn make_smart_playlist(&mut self, name: &str, rules: &str) -> Result<(i64, usize), String> {
+        let (id, count) = create_smart_playlist(&mut self.api, name, rules)?;
+        self.notice = self.api.tf(
+            "Made the smart playlist \"{}\" with {} song.",
+            "Made the smart playlist \"{}\" with {} songs.",
+            count as i64,
+            &[name, &count.to_string()],
+        );
+        self.refresh_playlists(None);
+        Ok((id, count))
     }
 
     /// Reads the open page again when it is the list of playlists or one of them, and puts the
@@ -359,9 +374,61 @@ impl App {
         }
     }
 
+    /// For tests: runs the add-to-playlist path for `ids` on `playlist`.
+    #[doc(hidden)]
+    pub fn add_ids_to_playlist(&mut self, playlist: i64, ids: &[i64]) {
+        self.add_to(playlist, ids);
+    }
+
     fn add_to(&mut self, id: i64, ids: &[i64]) {
+        if ids.is_empty() {
+            return;
+        }
         let name = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
         let owner = self.owner_of_playlist(id);
+        if self.is_remote() && owner.is_some() {
+            if let Some((origin_name, origin)) = owner {
+                let mut held: std::collections::HashSet<i64> = self
+                    .api
+                    .playlist_rows(id)
+                    .into_iter()
+                    .filter(|row| row.id > 0)
+                    .map(|row| row.id)
+                    .collect();
+                let new_ids: Vec<i64> = ids.iter().copied().filter(|track_id| held.insert(*track_id)).collect();
+                if new_ids.is_empty() {
+                    self.notice = self.api.tf("{} track is already in {}", "{} tracks are already in {}", ids.len() as i64, &strs(&counted(ids.len(), &[&name])));
+                    self.refresh_playlists(None);
+                    return;
+                }
+                if new_ids.len() > chilpa_chiltuipa_remote::state::MAX_ENQUEUE {
+                    self.notice = self.api.tf("{} cannot take these tracks", "{} cannot take these tracks", 1, &[&name]);
+                    return;
+                }
+                let added = new_ids.len();
+                let cmd = chilpa_chiltuipa_remote::Cmd::AddToPlaylist { playlist: id, tracks: new_ids };
+                let super::Playback::Remote(r) = &mut self.playback else { return };
+                match r.player.send(cmd) {
+                    Ok(()) => {
+                        // Until the player answers, the window is busy: it ticks fast and shows the answer (or the refusal of an older player) at once.
+                        r.marks_pending = true;
+                        self.notice = self.api.tf(
+                            "Sent {} track to {} on {}; it shows once the server has taken it",
+                            "Sent {} tracks to {} on {}; they show once the server has taken them",
+                            added as i64,
+                            &strs(&counted(added, &[&origin_name, &origin])),
+                        );
+                    }
+                    Err(why) => {
+                        self.notice = why.text();
+                        if why == crate::player::client::Refused::Lost {
+                            self.restart_player();
+                        }
+                    }
+                }
+            }
+            return;
+        }
         let result = self.api.add_track_ids_to_playlist(id, ids);
         self.notice = if result.rejected {
             self.api.tf("{} cannot take these tracks", "{} cannot take these tracks", 1, &[&name])
@@ -392,4 +459,37 @@ pub(super) fn counted(n: usize, rest: &[&str]) -> Vec<String> {
 
 pub(super) fn strs(all: &[String]) -> Vec<&str> {
     all.iter().map(String::as_str).collect()
+}
+
+/// Validates `name` and `rules` through Chilpa's library filter and saves a new smart playlist.
+/// Returns `(id, matched_count)`.
+pub fn create_smart_playlist(api: &mut chilpa_api::Chilpa, name: &str, rules: &str) -> Result<(i64, usize), String> {
+    let name = chilpa_chiltuipa_playlists::clean(name).map_err(|why| api.t(&why.to_string()))?;
+    if rules.trim().is_empty() {
+        return Err(api.t("Write rules for the smart playlist"));
+    }
+    let Some(reader) = api.reader() else {
+        return Err(api.t("The library cannot be read"));
+    };
+    let definition = if rules.trim_start().starts_with('{') {
+        rules.to_string()
+    } else {
+        let parsed: serde_json::Value = serde_json::from_str(&reader.smart_list_from_query(rules)).unwrap_or_default();
+        if let Some(error) = parsed["error"].as_str().filter(|e| !e.is_empty()) {
+            return Err(error.to_string());
+        }
+        parsed["definition"].to_string()
+    };
+    let preview: serde_json::Value = serde_json::from_str(&reader.smart_list_preview(&definition)).unwrap_or_default();
+    if let Some(error) = preview["error"].as_str().filter(|e| !e.is_empty()) {
+        return Err(error.to_string());
+    }
+    let count = preview["matched"].as_u64().unwrap_or(0) as usize;
+    drop(reader);
+    let saved: serde_json::Value = serde_json::from_str(&api.save_smart_list(0, &name, "", &definition)).unwrap_or_default();
+    if let Some(error) = saved["error"].as_str().filter(|e| !e.is_empty()) {
+        return Err(error.to_string());
+    }
+    let id = saved["id"].as_i64().filter(|id| *id > 0).ok_or_else(|| api.t("The playlist was not made"))?;
+    Ok((id, count))
 }

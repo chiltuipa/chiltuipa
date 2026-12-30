@@ -16,6 +16,10 @@ fn click(app: &mut App, column: u16, row: u16) -> bool {
     app.mouse(event(MouseEventKind::Down(MouseButton::Left), column, row, KeyModifiers::NONE))
 }
 
+fn right_click(app: &mut App, column: u16, row: u16) -> bool {
+    app.mouse(event(MouseEventKind::Down(MouseButton::Right), column, row, KeyModifiers::NONE))
+}
+
 fn wheel(app: &mut App, kind: MouseEventKind, times: usize) {
     for _ in 0..times {
         app.mouse(event(kind, 10, 5, KeyModifiers::NONE));
@@ -98,7 +102,9 @@ fn a_click_on_a_tab_opens_it_and_one_off_every_area_does_nothing() {
     let _turn = turn();
     let mut app = app(true, true);
     let screen = settle(&mut app, 80, 24);
-    let column = screen.lines().next().unwrap().find("Artists").unwrap() as u16 + 1;
+    let line = screen.lines().next().unwrap();
+    // common::text emits every buffer cell, so each 2-cell sign is 1 char plus its 1-space placeholder.
+    let column = line[..line.find("Artists").unwrap()].chars().count() as u16 + 1;
     assert!(click(&mut app, column, 0));
     let artists = settle(&mut app, 80, 24);
     assert!(artists.contains("1 album"), "{artists}");
@@ -140,8 +146,9 @@ fn a_press_with_a_modifier_a_release_and_motion_do_nothing() {
     tracks(&mut app);
     for modifiers in [KeyModifiers::SHIFT, KeyModifiers::CONTROL, KeyModifiers::ALT] {
         assert!(!app.mouse(event(MouseEventKind::Down(MouseButton::Left), 10, 4, modifiers)));
+        assert!(!app.mouse(event(MouseEventKind::Down(MouseButton::Right), 10, 4, modifiers)));
     }
-    for kind in [MouseEventKind::Up(MouseButton::Left), MouseEventKind::Moved, MouseEventKind::Down(MouseButton::Right), MouseEventKind::ScrollLeft] {
+    for kind in [MouseEventKind::Up(MouseButton::Left), MouseEventKind::Up(MouseButton::Right), MouseEventKind::Down(MouseButton::Middle), MouseEventKind::Moved, MouseEventKind::ScrollLeft] {
         assert!(!app.mouse(event(kind, 10, 4, KeyModifiers::NONE)));
     }
     assert!(!app.wheel());
@@ -165,6 +172,7 @@ fn nothing_is_read_while_a_line_is_typed_a_sheet_is_open_or_the_mouse_is_off() {
     settle(&mut app, 80, 24);
     app.config.mouse = false;
     assert!(!click(&mut app, 10, 4));
+    assert!(!right_click(&mut app, 10, 4));
     wheel(&mut app, MouseEventKind::ScrollDown, 3);
     assert_eq!(cursor(&mut app), 0);
 }
@@ -179,6 +187,7 @@ fn the_mouse_command_switches_it_and_says_what_it_takes() {
     }
     assert!(!app.config.mouse);
     assert!(!click(&mut app, 10, 4));
+    assert!(!right_click(&mut app, 10, 4));
     for c in ":mouse maybe\n".chars() {
         key(&mut app, if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) });
     }
@@ -214,4 +223,50 @@ fn a_click_cancels_the_rating_prompt() {
     assert!(app.rating_waits());
     assert!(click(&mut app, 10, 3));
     assert!(!app.rating_waits());
+}
+
+#[test]
+fn a_right_click_opens_the_menu_at_the_pointer_inside_the_window() {
+    let _turn = turn();
+    let mut app = app(true, true);
+    tracks(&mut app);
+    assert!(right_click(&mut app, 10, 4));
+    assert_eq!(cursor(&mut app), 3);
+    assert!(app.menu.is_some());
+    assert_eq!(app.menu.as_ref().unwrap().at, Some((10, 4)));
+    settle(&mut app, 80, 24);
+    let area = app.pointer.menu_area.expect("menu was drawn");
+    assert_eq!((area.x, area.y), (10, 4));
+
+    // Close by clicking outside the menu.
+    assert!(click(&mut app, 0, 1));
+    assert!(app.menu.is_none());
+
+    // Near the right/bottom edge of the list: clamped inside the list area.
+    let list = app.pointer.map.list.expect("list was drawn");
+    let list_right = list.area.x + list.area.width;
+    let list_bottom = list.area.y + list.area.height;
+    let edge_x = list_right.saturating_sub(1);
+    let edge_y = list.area.y + 4;
+    assert!(right_click(&mut app, edge_x, edge_y));
+    settle(&mut app, 80, 24);
+    let clamped = app.pointer.menu_area.expect("clamped menu was drawn");
+    assert!(clamped.x + clamped.width <= list_right, "{clamped:?} vs {list:?}");
+    assert!(clamped.y + clamped.height <= list_bottom, "{clamped:?} vs {list:?}");
+
+    // Clicking on the border does not close it.
+    assert!(click(&mut app, clamped.x, clamped.y));
+    assert!(app.menu.is_some());
+
+    // Wheel moves inside the menu.
+    wheel(&mut app, MouseEventKind::ScrollDown, 1);
+    assert!(app.menu.as_ref().unwrap().cursor > 0);
+    wheel(&mut app, MouseEventKind::ScrollUp, 1);
+    assert_eq!(app.menu.as_ref().unwrap().cursor, 0);
+
+    // Left-clicking the first entry ("Play now") runs it and closes the menu.
+    let inside = app.pointer.menu_inside.expect("menu inside was drawn");
+    assert!(click(&mut app, inside.x + 1, inside.y));
+    assert!(app.menu.is_none());
+    common::wait(&mut app, "menu click plays the row", |app| app.now.playing);
 }

@@ -8,9 +8,14 @@
 //! for byte unchanged. Upstream ICY metadata is stripped before AAC decoding
 //! and re-inserted cleanly on a fixed downstream interval.
 
-use crate::ts::strip_leading_id3v2;
+use crate::flac_mux::{
+    check_id3v2_prefix, parse_icy_metaint, DownstreamIcyMuxer, FlacStreamMuxer, Id3Prefix,
+    UpstreamIcyDemuxer, DOWNSTREAM_ICY_METAINT,
+};
+use crate::flv::{probe_flv_stream, FlvAudioReader, FlvProbe, MAX_FLV_PROBE_BYTES};
+use crate::ogg::{probe_ogg_stream, OggFlacReader, OggProbe, MAX_OGG_PROBE_BYTES};
 use crate::{RadioError, Result};
-use rusty_aac::{config, is_adts, parse_adts, AacDecoder, AdtsHeader, DecodedAudio};
+use rusty_aac::{adts_raw_blocks, config, is_adts, parse_adts, AacDecoder, AdtsHeader, DecodedAudio};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,7 +27,6 @@ const MAX_PROBE_AUDIO_BYTES: usize = 48 * 1024;
 const MAX_PROBE_FRAMES: usize = 8;
 const MIN_PROVEN_ADTS_FRAMES: usize = 3;
 const MIN_RATE_CHANGE_FRAMES: usize = 3;
-const MAX_PROBE_ID3_BYTES: usize = 256 * 1024;
 const MAX_ADTS_FRAME_BYTES: usize = 8192;
 const MAX_IN_BUFFER_BYTES: usize = 32 * 1024;
 const MAX_RESYNC_BYTES: usize = 16 * 1024;
@@ -31,366 +35,19 @@ const MAX_READ_TIMEOUTS_IN_PROBE: usize = 4;
 const PROBE_WAIT_BUDGET: Duration = Duration::from_secs(4);
 const READ_CHUNK_SIZE: usize = 8192;
 
-const DOWNSTREAM_ICY_METAINT: usize = 16_384;
-const MAX_UPSTREAM_ICY_METAINT: usize = 1024 * 1024;
-const MAX_ICY_META_BYTES: usize = 255 * 16;
-const MAX_META_QUEUE: usize = 32;
-
-const FLAC_BLOCK_SIZE: usize = 2048;
-const FLAC_CHANNELS: u16 = 2;
-const FLAC_BITS_PER_SAMPLE: u8 = 16;
-const MAX_FLAC_FRAME_INDEX: u32 = 0x7FFF_FFFF;
-
-const CRC16_TABLE: [u16; 256] = build_crc16_table();
-
-const fn build_crc16_table() -> [u16; 256] {
-    let mut table = [0u16; 256];
-    let mut i = 0;
-    while i < 256 {
-        let mut crc = (i as u16) << 8;
-        let mut bit = 0;
-        while bit < 8 {
-            crc = if (crc & 0x8000) != 0 {
-                (crc << 1) ^ 0x8005
-            } else {
-                crc << 1
-            };
-            bit += 1;
-        }
-        table[i] = crc;
-        i += 1;
-    }
-    table
-}
-
-fn flac_crc8(data: &[u8]) -> u8 {
-    let mut crc = 0u8;
-    for &b in data {
-        crc ^= b;
-        for _ in 0..8 {
-            crc = if (crc & 0x80) != 0 {
-                (crc << 1) ^ 0x07
-            } else {
-                crc << 1
-            };
-        }
-    }
-    crc
-}
-
-fn flac_crc16(data: &[u8]) -> u16 {
-    let mut crc = 0u16;
-    for &b in data {
-        let idx = usize::from((crc >> 8) as u8 ^ b);
-        crc = (crc << 8) ^ CRC16_TABLE[idx];
-    }
-    crc
-}
-
-fn push_utf8_u32(out: &mut Vec<u8>, value: u32) {
-    if value < 0x80 {
-        out.push(value as u8);
-    } else if value < 0x800 {
-        out.push(0xC0 | ((value >> 6) as u8));
-        out.push(0x80 | ((value & 0x3F) as u8));
-    } else if value < 0x1_0000 {
-        out.push(0xE0 | ((value >> 12) as u8));
-        out.push(0x80 | (((value >> 6) & 0x3F) as u8));
-        out.push(0x80 | ((value & 0x3F) as u8));
-    } else if value < 0x20_0000 {
-        out.push(0xF0 | ((value >> 18) as u8));
-        out.push(0x80 | (((value >> 12) & 0x3F) as u8));
-        out.push(0x80 | (((value >> 6) & 0x3F) as u8));
-        out.push(0x80 | ((value & 0x3F) as u8));
-    } else if value < 0x400_0000 {
-        out.push(0xF8 | ((value >> 24) as u8));
-        out.push(0x80 | (((value >> 18) & 0x3F) as u8));
-        out.push(0x80 | (((value >> 12) & 0x3F) as u8));
-        out.push(0x80 | (((value >> 6) & 0x3F) as u8));
-        out.push(0x80 | ((value & 0x3F) as u8));
-    } else {
-        out.push(0xFC | ((value >> 30) as u8));
-        out.push(0x80 | (((value >> 24) & 0x3F) as u8));
-        out.push(0x80 | (((value >> 18) & 0x3F) as u8));
-        out.push(0x80 | (((value >> 12) & 0x3F) as u8));
-        out.push(0x80 | (((value >> 6) & 0x3F) as u8));
-        out.push(0x80 | ((value & 0x3F) as u8));
-    }
-}
-
-fn sample_to_i16(sample: f32) -> i16 {
-    if !sample.is_finite() {
-        return 0;
-    }
-    (sample.clamp(-1.0, 1.0) * 32767.0).round() as i16
-}
-
-struct FlacStreamMuxer {
-    sample_rate: u32,
-    frame_index: u32,
-    left: Vec<i16>,
-    right: Vec<i16>,
-}
-
-impl FlacStreamMuxer {
-    fn new(sample_rate: u32) -> Self {
-        Self {
-            sample_rate,
-            frame_index: 0,
-            left: Vec::with_capacity(FLAC_BLOCK_SIZE * 2),
-            right: Vec::with_capacity(FLAC_BLOCK_SIZE * 2),
-        }
-    }
-
-    fn write_header(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(b"fLaC");
-        out.push(0x80); // Last metadata block, type 0 = STREAMINFO.
-        out.extend_from_slice(&[0x00, 0x00, 34]);
-
-        let block_be = (FLAC_BLOCK_SIZE as u16).to_be_bytes();
-        out.extend_from_slice(&block_be); // min_block_size
-        out.extend_from_slice(&block_be); // max_block_size
-        out.extend_from_slice(&[0x00, 0x00, 0x00]); // min_frame_size (unknown)
-        out.extend_from_slice(&[0x00, 0x00, 0x00]); // max_frame_size (unknown)
-
-        // 20-bit sample_rate | 3-bit (channels - 1) | 5-bit (bps - 1) | 36-bit total_samples (0 = endless).
-        let packed: u64 = (u64::from(self.sample_rate & 0xF_FFFF) << 44)
-            | (u64::from((FLAC_CHANNELS - 1) & 0x07) << 41)
-            | (u64::from((FLAC_BITS_PER_SAMPLE - 1) & 0x1F) << 36);
-        out.extend_from_slice(&packed.to_be_bytes());
-        out.extend_from_slice(&[0u8; 16]); // MD5 unset for streaming.
-    }
-
-    fn push_decoded(&mut self, audio: &DecodedAudio, out: &mut Vec<u8>) -> Result<()> {
-        if audio.channels == 1 {
-            for &s in &audio.samples {
-                let pcm = sample_to_i16(s);
-                self.left.push(pcm);
-                self.right.push(pcm);
-            }
-        } else if audio.channels == 2 {
-            for &pair in audio.samples.as_chunks::<2>().0 {
-                self.left.push(sample_to_i16(pair[0]));
-                self.right.push(sample_to_i16(pair[1]));
-            }
-        } else {
-            return Err(RadioError::UnsupportedFormat);
-        }
-
-        while self.left.len() >= FLAC_BLOCK_SIZE {
-            self.emit_block(FLAC_BLOCK_SIZE, out)?;
-        }
-        Ok(())
-    }
-
-    fn finish(&mut self, out: &mut Vec<u8>) -> Result<()> {
-        if !self.left.is_empty() {
-            let n = self.left.len();
-            self.emit_block(n, out)?;
-        }
-        Ok(())
-    }
-
-    fn emit_block(&mut self, count: usize, out: &mut Vec<u8>) -> Result<()> {
-        if self.frame_index > MAX_FLAC_FRAME_INDEX {
-            return Err(RadioError::UnsupportedFormat);
-        }
-        let frame_start = out.len();
-        let sr_code: u8 = match self.sample_rate {
-            88_200 => 0b0001,
-            176_400 => 0b0010,
-            192_000 => 0b0011,
-            8_000 => 0b0100,
-            16_000 => 0b0101,
-            22_050 => 0b0110,
-            24_000 => 0b0111,
-            32_000 => 0b1000,
-            44_100 => 0b1001,
-            48_000 => 0b1010,
-            96_000 => 0b1011,
-            _ => 0b0000, // From STREAMINFO.
-        };
-        let bs_code: u8 = if count == FLAC_BLOCK_SIZE { 0b1011 } else { 0b0111 };
-
-        out.push(0xFF);
-        out.push(0xF8); // Fixed blocksize strategy.
-        out.push((bs_code << 4) | sr_code);
-        out.push((1 << 4) | (0b100 << 1)); // 2 independent channels, 16-bit, reserved 0.
-        push_utf8_u32(out, self.frame_index);
-        if bs_code == 0b0111 {
-            out.extend_from_slice(&((count - 1) as u16).to_be_bytes());
-        }
-        let crc8 = flac_crc8(&out[frame_start..]);
-        out.push(crc8);
-
-        out.reserve(2 + count * 4 + 2);
-        // Subframe 0 (Left): VERBATIM 16-bit (header 0x02).
-        out.push(0x02);
-        for &s in &self.left[..count] {
-            out.extend_from_slice(&s.to_be_bytes());
-        }
-        // Subframe 1 (Right): VERBATIM 16-bit (header 0x02).
-        out.push(0x02);
-        for &s in &self.right[..count] {
-            out.extend_from_slice(&s.to_be_bytes());
-        }
-
-        let crc16 = flac_crc16(&out[frame_start..]);
-        out.extend_from_slice(&crc16.to_be_bytes());
-
-        self.left.drain(..count);
-        self.right.drain(..count);
-        self.frame_index += 1;
-        Ok(())
-    }
-}
-
-#[derive(Clone, Debug)]
-enum IcyState {
-    Audio { remaining: usize },
-    WaitLen,
-    Meta { remaining: usize, buf: Vec<u8> },
-}
-
-#[derive(Clone, Debug)]
-struct UpstreamIcyDemuxer {
-    metaint: Option<usize>,
-    state: IcyState,
-    audio_bytes: u64,
-}
-
-impl UpstreamIcyDemuxer {
-    fn new(metaint: Option<usize>) -> Self {
-        let state = match metaint {
-            Some(n) if n > 0 => IcyState::Audio { remaining: n },
-            _ => IcyState::Audio { remaining: usize::MAX },
-        };
-        Self {
-            metaint,
-            state,
-            audio_bytes: 0,
-        }
-    }
-
-    fn feed(
-        &mut self,
-        mut chunk: &[u8],
-        audio_out: &mut Vec<u8>,
-        meta_queue: &mut VecDeque<(u64, Vec<u8>)>,
-    ) {
-        let Some(interval) = self.metaint else {
-            audio_out.extend_from_slice(chunk);
-            self.audio_bytes = self.audio_bytes.saturating_add(chunk.len() as u64);
-            return;
-        };
-        while !chunk.is_empty() {
-            match &mut self.state {
-                IcyState::Audio { remaining } => {
-                    let take = chunk.len().min(*remaining);
-                    audio_out.extend_from_slice(&chunk[..take]);
-                    self.audio_bytes = self.audio_bytes.saturating_add(take as u64);
-                    chunk = &chunk[take..];
-                    *remaining -= take;
-                    if *remaining == 0 {
-                        self.state = IcyState::WaitLen;
-                    }
-                }
-                IcyState::WaitLen => {
-                    let len = usize::from(chunk[0]) * 16;
-                    chunk = &chunk[1..];
-                    if len == 0 {
-                        self.state = IcyState::Audio { remaining: interval };
-                    } else {
-                        self.state = IcyState::Meta {
-                            remaining: len.min(MAX_ICY_META_BYTES),
-                            buf: Vec::with_capacity(len.min(MAX_ICY_META_BYTES)),
-                        };
-                    }
-                }
-                IcyState::Meta { remaining, buf } => {
-                    let take = chunk.len().min(*remaining);
-                    buf.extend_from_slice(&chunk[..take]);
-                    chunk = &chunk[take..];
-                    *remaining -= take;
-                    if *remaining == 0 {
-                        let meta = std::mem::take(buf);
-                        if meta.iter().any(|&b| b != 0) {
-                            if meta_queue.len() >= MAX_META_QUEUE {
-                                meta_queue.pop_front();
-                            }
-                            meta_queue.push_back((self.audio_bytes, meta));
-                        }
-                        self.state = IcyState::Audio { remaining: interval };
-                    }
-                }
-            }
-        }
-    }
-}
-
-struct DownstreamIcyMuxer {
-    metaint: Option<usize>,
-    until_meta: usize,
-}
-
-impl DownstreamIcyMuxer {
-    fn new(enabled: bool) -> Self {
-        if enabled {
-            Self {
-                metaint: Some(DOWNSTREAM_ICY_METAINT),
-                until_meta: DOWNSTREAM_ICY_METAINT,
-            }
-        } else {
-            Self {
-                metaint: None,
-                until_meta: usize::MAX,
-            }
-        }
-    }
-
-    fn emit(&mut self, mut bytes: &[u8], pending_meta: &mut Option<Vec<u8>>, out: &mut Vec<u8>) {
-        let Some(interval) = self.metaint else {
-            out.extend_from_slice(bytes);
-            return;
-        };
-        while !bytes.is_empty() {
-            let take = bytes.len().min(self.until_meta);
-            out.extend_from_slice(&bytes[..take]);
-            bytes = &bytes[take..];
-            self.until_meta -= take;
-            if self.until_meta == 0 {
-                if let Some(meta) = pending_meta.take() {
-                    let padded_units = meta.len().min(MAX_ICY_META_BYTES).div_ceil(16);
-                    let total = padded_units * 16;
-                    out.push(padded_units as u8);
-                    let copy_len = meta.len().min(total);
-                    out.extend_from_slice(&meta[..copy_len]);
-                    out.resize(out.len() + (total - copy_len), 0);
-                } else {
-                    out.push(0);
-                }
-                self.until_meta = interval;
-            }
-        }
-    }
-}
-
-fn parse_icy_metaint(headers: &BTreeMap<String, String>) -> Option<usize> {
-    let raw = headers
-        .iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("icy-metaint"))
-        .map(|(_, v)| v.trim())?;
-    let n = raw.parse::<usize>().ok()?;
-    (1..=MAX_UPSTREAM_ICY_METAINT).contains(&n).then_some(n)
-}
-
 fn valid_adts_at(data: &[u8], pos: usize) -> Option<AdtsHeader> {
     let slice = data.get(pos..)?;
     if slice.len() < 7 || !is_adts(slice) {
         return None;
     }
     let hdr = parse_adts(slice).ok()?;
-    if !(hdr.header_len..=MAX_ADTS_FRAME_BYTES).contains(&hdr.frame_length) {
+    let blocks = usize::from(adts_raw_blocks(slice));
+    let min_len = if hdr.header_len == 9 && blocks > 0 {
+        7 + 2 * blocks + 2
+    } else {
+        hdr.header_len
+    };
+    if !(min_len..=MAX_ADTS_FRAME_BYTES).contains(&hdr.frame_length) {
         return None;
     }
     Some(hdr)
@@ -461,42 +118,6 @@ fn all_prefix_frames_match(data: &[u8], rate: u32) -> bool {
     true
 }
 
-enum Id3Prefix {
-    None,
-    Incomplete,
-    Complete(usize),
-}
-
-fn check_id3v2_prefix(data: &[u8]) -> Id3Prefix {
-    if data.is_empty() {
-        return Id3Prefix::None;
-    }
-    if (data == b"I" || data == b"ID") || (data.starts_with(b"ID3") && data.len() < 10) {
-        return Id3Prefix::Incomplete;
-    }
-    if !data.starts_with(b"ID3") {
-        return Id3Prefix::None;
-    }
-    if data[3] == 0xFF || data[4] == 0xFF || ((data[6] | data[7] | data[8] | data[9]) & 0x80 != 0) {
-        return Id3Prefix::None;
-    }
-    let size = (usize::from(data[6]) << 21)
-        | (usize::from(data[7]) << 14)
-        | (usize::from(data[8]) << 7)
-        | usize::from(data[9]);
-    let footer = if data[5] & 0x10 != 0 { 10 } else { 0 };
-    let total = 10usize.saturating_add(size).saturating_add(footer);
-    if total > MAX_PROBE_ID3_BYTES {
-        return Id3Prefix::None;
-    }
-    if data.len() < total {
-        Id3Prefix::Incomplete
-    } else {
-        let skipped = data.len() - strip_leading_id3v2(data).len();
-        Id3Prefix::Complete(skipped.max(total))
-    }
-}
-
 fn definitely_not_adts(audio: &[u8]) -> bool {
     if audio.len() >= 4 && matches!(&audio[..4], b"fLaC" | b"OggS" | b"RIFF") {
         return true;
@@ -505,6 +126,118 @@ fn definitely_not_adts(audio: &[u8]) -> bool {
         return true;
     }
     false
+}
+
+/// Bitrates in kbps indexed by `[version_group][layer_index][bitrate_index]`:
+/// `version_group`: 0 = MPEG-1, 1 = MPEG-2/2.5.
+/// `layer_index`: 0 = Layer I, 1 = Layer II, 2 = Layer III.
+const MPEG_BITRATES_KBPS: [[[u16; 15]; 3]; 2] = [
+    [
+        [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+        [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+        [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+    ],
+    [
+        [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+        [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+        [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+    ],
+];
+
+const MPEG_RATES_V1: [u32; 3] = [44_100, 48_000, 32_000];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct MpegFrameHdr {
+    version_id: u8,
+    layer_id: u8,
+    sr_idx: u8,
+    len: usize,
+}
+
+fn parse_mpeg_frame_header(data: &[u8]) -> Option<MpegFrameHdr> {
+    if data.len() < 4 || data[0] != 0xFF || (data[1] & 0xE0) != 0xE0 {
+        return None;
+    }
+    let version_id = (data[1] >> 3) & 0x03;
+    let layer_id = (data[1] >> 1) & 0x03;
+    let bitrate_idx = ((data[2] >> 4) & 0x0F) as usize;
+    let sr_idx = (data[2] >> 2) & 0x03;
+    let padding = usize::from((data[2] >> 1) & 0x01);
+    if version_id == 1 || layer_id == 0 || bitrate_idx == 0 || bitrate_idx == 15 || sr_idx == 3 {
+        return None;
+    }
+    // Reject ADTS (layer 00 already excluded above; version_id != 1 ensures real MPEG version).
+    let v_group = usize::from(version_id != 3);
+    let l_idx = usize::from(3 - layer_id);
+    let bitrate_kbps = u32::from(MPEG_BITRATES_KBPS[v_group][l_idx][bitrate_idx]);
+    let base_rate = MPEG_RATES_V1[usize::from(sr_idx)];
+    let sample_rate = match version_id {
+        3 => base_rate,
+        2 => base_rate / 2,
+        0 => base_rate / 4,
+        _ => return None,
+    };
+    let len = if layer_id == 3 {
+        // Layer I: 384 samples -> 4-byte slots
+        ((12 * bitrate_kbps * 1000 / sample_rate) as usize + padding) * 4
+    } else if layer_id == 1 && version_id != 3 {
+        // MPEG-2/2.5 Layer III: 576 samples
+        (72 * bitrate_kbps * 1000 / sample_rate) as usize + padding
+    } else {
+        // Layer II or MPEG-1 Layer III: 1152 samples
+        (144 * bitrate_kbps * 1000 / sample_rate) as usize + padding
+    };
+    (len >= 4).then_some(MpegFrameHdr {
+        version_id,
+        layer_id,
+        sr_idx,
+        len,
+    })
+}
+
+fn has_proven_mpeg_chain(data: &[u8]) -> bool {
+    let limit = data.len().min(MAX_RESYNC_BYTES);
+    let mut pos = 0usize;
+    while pos + 4 <= limit {
+        if let Some(first) = parse_mpeg_frame_header(&data[pos..]) {
+            let second_off = pos + first.len;
+            if second_off + 4 <= data.len() {
+                if let Some(second) = parse_mpeg_frame_header(&data[second_off..]) {
+                    if second.version_id == first.version_id
+                        && second.layer_id == first.layer_id
+                        && second.sr_idx == first.sr_idx
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        pos += 1;
+    }
+    false
+}
+
+fn looks_like_incomplete_mpeg(data: &[u8]) -> bool {
+    if let Some(first) = parse_mpeg_frame_header(data) {
+        return first.len + 4 > data.len();
+    }
+    false
+}
+
+fn sniff_passthrough_content_type(tail: &[u8], current_mime: &str) -> Option<&'static str> {
+    if tail.starts_with(b"fLaC") {
+        return (!matches!(current_mime, "audio/flac" | "audio/x-flac")).then_some("audio/flac");
+    }
+    if tail.starts_with(b"OggS") {
+        return (!matches!(current_mime, "audio/ogg" | "application/ogg")).then_some("application/ogg");
+    }
+    if tail.len() >= 12 && &tail[..4] == b"RIFF" && &tail[8..12] == b"WAVE" {
+        return (!matches!(current_mime, "audio/wav" | "audio/x-wav" | "audio/wave")).then_some("audio/wav");
+    }
+    if has_proven_mpeg_chain(tail) {
+        return (!matches!(current_mime, "audio/mpeg" | "audio/mp3")).then_some("audio/mpeg");
+    }
+    None
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -532,6 +265,7 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
     if frames.is_empty() {
         return None;
     }
+    let mut multi_fallback: Option<HeAacMode> = None;
     let mut dec = AacDecoder::new();
     for (idx, &frame) in frames.iter().enumerate() {
         let Ok(hdr) = parse_adts(frame) else {
@@ -549,6 +283,21 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
             if let Some(mode) = he_aac_mode_from_decoded(hdr, &decoded) {
                 return Some(mode);
             }
+            if adts_raw_blocks(frame) > 0 && multi_fallback.is_none() {
+                multi_fallback = Some(HeAacMode {
+                    core_header: hdr,
+                    out_rate: decoded.sample_rate,
+                    sbr: false,
+                    ps: false,
+                });
+            }
+        } else if adts_raw_blocks(frame) > 0 && multi_fallback.is_none() {
+            multi_fallback = Some(HeAacMode {
+                core_header: hdr,
+                out_rate: hdr.sample_rate,
+                sbr: false,
+                ps: false,
+            });
         }
         // `rusty_aac` ignores implicit SBR first appearing after frame 0 once locked.
         // Probe frame `idx > 0` with an unlocked decoder to catch pre-roll streams.
@@ -561,7 +310,7 @@ fn detect_he_aac_in_frames(frames: &[&[u8]]) -> Option<HeAacMode> {
             }
         }
     }
-    None
+    multi_fallback
 }
 
 fn build_he_aac_decoder(mode: HeAacMode) -> AacDecoder {
@@ -576,29 +325,38 @@ fn build_he_aac_decoder(mode: HeAacMode) -> AacDecoder {
     AacDecoder::with_stream_config(cfg)
 }
 
-/// Inspects a stream's initial frames to decide between HE-AAC decoding to stereo
-/// 16-bit FLAC and byte-for-byte passthrough.
+/// Inspects a stream's initial frames to decide between HE-AAC decoding,
+/// chained Ogg decoding, FLV audio extraction, and byte-for-byte passthrough.
 pub(crate) enum AudioRelayStream {
     Passthrough(PassthroughReader),
     Transcode(Box<HeAacFlacReader>),
+    OggFlac(Box<OggFlacReader>),
+    Flv(Box<FlvAudioReader>),
 }
 
 enum ProbeOutcome {
     HeAac { mode: HeAacMode, sync_abs: usize },
     PlainAdts { core_rate: u32, sync_abs: usize },
+    Ogg(Box<OggFlacReader>),
+    Flv {
+        reader: Box<FlvAudioReader>,
+        content_type: &'static str,
+    },
     Passthrough,
 }
 
 impl AudioRelayStream {
-    /// Reads just enough of `upstream` to distinguish HE-AAC v1/v2 from plain
-    /// AAC-LC, MP3, and other containers, updating response `headers` to
-    /// `audio/flac` (and `icy-metaint: 16384` when ICY is active) if HE-AAC.
+    /// Reads just enough of `upstream` to distinguish HE-AAC v1/v2 and
+    /// chained Ogg (Vorbis/Opus/FLAC) from plain AAC-LC, MP3, and other
+    /// containers, updating response `headers` to `audio/flac` (and
+    /// `icy-metaint: 16384` when ICY is active or Ogg comments provide titles).
     pub(crate) fn open(
-        mut upstream: Box<dyn Read + Send>,
+        upstream: Box<dyn Read + Send>,
         headers: &mut BTreeMap<String, String>,
         stop: Option<Arc<AtomicBool>>,
     ) -> Result<Self> {
         let upstream_metaint = parse_icy_metaint(headers);
+        let mut upstream_opt = Some(upstream);
         let mut raw_buf = Vec::new();
         let mut audio_buf = Vec::new();
         let mut icy_demux = UpstreamIcyDemuxer::new(upstream_metaint);
@@ -609,6 +367,8 @@ impl AudioRelayStream {
         let mut chunk = [0u8; READ_CHUNK_SIZE];
 
         let outcome = loop {
+            let mut ogg_needs_more = false;
+            let mut flv_needs_more = false;
             let skip = match check_id3v2_prefix(&audio_buf) {
                 Id3Prefix::None => Some(0),
                 Id3Prefix::Complete(n) => Some(n),
@@ -617,46 +377,104 @@ impl AudioRelayStream {
 
             if let Some(after_id3) = skip {
                 let tail = &audio_buf[after_id3..];
-                if definitely_not_adts(tail) {
-                    break ProbeOutcome::Passthrough;
-                }
-                if let Some((sync_rel, frames)) =
-                    find_proven_adts_chain(tail, MIN_PROVEN_ADTS_FRAMES, MAX_PROBE_FRAMES)
-                {
-                    let sync_abs = after_id3 + sync_rel;
-                    if let Some(mode) = detect_he_aac_in_frames(&frames) {
-                        break ProbeOutcome::HeAac { mode, sync_abs };
-                    }
-                    if frames.len() >= MAX_PROBE_FRAMES
-                        || hit_eof
-                        || raw_buf.len() >= MAX_PROBE_RAW_BYTES
-                        || audio_buf.len() >= MAX_PROBE_AUDIO_BYTES
-                        || Instant::now() >= deadline
-                    {
-                        if let Some(core_rate) =
-                            consistent_adts_rate(&frames[..MIN_PROVEN_ADTS_FRAMES])
-                        {
-                            break ProbeOutcome::PlainAdts { core_rate, sync_abs };
+                if tail.starts_with(b"OggS") {
+                    match probe_ogg_stream(
+                        &mut upstream_opt,
+                        hit_eof,
+                        tail,
+                        &icy_demux,
+                        &mut meta_queue,
+                        stop.clone(),
+                    )? {
+                        OggProbe::Ready(reader) => break ProbeOutcome::Ogg(reader),
+                        OggProbe::NeedMore => {
+                            ogg_needs_more = true;
                         }
+                        OggProbe::NotOgg => break ProbeOutcome::Passthrough,
+                    }
+                } else if tail.starts_with(b"FLV") {
+                    match probe_flv_stream(
+                        &mut upstream_opt,
+                        hit_eof,
+                        tail,
+                        &icy_demux,
+                        &mut meta_queue,
+                        upstream_metaint.is_some(),
+                        stop.clone(),
+                    )? {
+                        FlvProbe::Ready {
+                            reader,
+                            content_type,
+                        } => break ProbeOutcome::Flv { reader, content_type },
+                        FlvProbe::NeedMore => {
+                            flv_needs_more = true;
+                        }
+                        FlvProbe::NotFlv => break ProbeOutcome::Passthrough,
+                    }
+                }
+                if !ogg_needs_more && !flv_needs_more {
+                    if definitely_not_adts(tail) {
+                        if !looks_like_incomplete_mpeg(tail) || tail.len() >= MAX_RESYNC_BYTES || hit_eof {
+                            break ProbeOutcome::Passthrough;
+                        }
+                    } else if let Some((sync_rel, frames)) =
+                        find_proven_adts_chain(tail, MIN_PROVEN_ADTS_FRAMES, MAX_PROBE_FRAMES)
+                    {
+                        let sync_abs = after_id3 + sync_rel;
+                        if let Some(mode) = detect_he_aac_in_frames(&frames) {
+                            break ProbeOutcome::HeAac { mode, sync_abs };
+                        }
+                        if frames.len() >= MAX_PROBE_FRAMES
+                            || hit_eof
+                            || raw_buf.len() >= MAX_PROBE_RAW_BYTES
+                            || audio_buf.len() >= MAX_PROBE_AUDIO_BYTES
+                            || Instant::now() >= deadline
+                        {
+                            if let Some(core_rate) =
+                                consistent_adts_rate(&frames[..MIN_PROVEN_ADTS_FRAMES])
+                            {
+                                break ProbeOutcome::PlainAdts { core_rate, sync_abs };
+                            }
+                            break ProbeOutcome::Passthrough;
+                        }
+                    } else if tail.len() >= MAX_RESYNC_BYTES || hit_eof {
                         break ProbeOutcome::Passthrough;
                     }
-                } else if tail.len() >= MAX_RESYNC_BYTES || hit_eof {
-                    break ProbeOutcome::Passthrough;
                 }
             }
 
+            let raw_cap = if flv_needs_more {
+                MAX_FLV_PROBE_BYTES * 2
+            } else if ogg_needs_more {
+                MAX_OGG_PROBE_BYTES * 2
+            } else {
+                MAX_PROBE_RAW_BYTES
+            };
+            let audio_cap = if flv_needs_more {
+                MAX_FLV_PROBE_BYTES
+            } else if ogg_needs_more {
+                MAX_OGG_PROBE_BYTES
+            } else {
+                MAX_PROBE_AUDIO_BYTES
+            };
             if hit_eof
-                || raw_buf.len() >= MAX_PROBE_RAW_BYTES
-                || audio_buf.len() >= MAX_PROBE_AUDIO_BYTES
+                || raw_buf.len() >= raw_cap
+                || audio_buf.len() >= audio_cap
                 || Instant::now() >= deadline
             {
+                if flv_needs_more {
+                    return Err(RadioError::UnsupportedFormat);
+                }
                 break ProbeOutcome::Passthrough;
             }
             if stop.as_ref().is_some_and(|s| s.load(Ordering::Acquire)) {
                 return Err(RadioError::Timeout);
             }
 
-            match upstream.read(&mut chunk) {
+            let Some(up) = upstream_opt.as_mut() else {
+                break ProbeOutcome::Passthrough;
+            };
+            match up.read(&mut chunk) {
                 Ok(0) => {
                     hit_eof = true;
                 }
@@ -671,7 +489,9 @@ impl AudioRelayStream {
                         return Err(RadioError::Timeout);
                     }
                     // Stalled short non-ADTS prefix (e.g. "ID3" or banner): pass through promptly.
-                    let stalled_non_adts = !audio_buf.is_empty()
+                    let stalled_non_adts = !ogg_needs_more
+                        && !flv_needs_more
+                        && !audio_buf.is_empty()
                         && find_adts_sync(&audio_buf, 0, false).is_none();
                     timeouts += 1;
                     if stalled_non_adts || timeouts >= MAX_READ_TIMEOUTS_IN_PROBE || Instant::now() >= deadline {
@@ -686,7 +506,25 @@ impl AudioRelayStream {
         };
 
         match outcome {
+            ProbeOutcome::Ogg(reader) => {
+                headers.insert("content-type".to_string(), "audio/flac".to_string());
+                headers.insert("icy-metaint".to_string(), DOWNSTREAM_ICY_METAINT.to_string());
+                Ok(AudioRelayStream::OggFlac(reader))
+            }
+            ProbeOutcome::Flv {
+                reader,
+                content_type,
+            } => {
+                headers.insert("content-type".to_string(), content_type.to_string());
+                if upstream_metaint.is_some() {
+                    headers.insert("icy-metaint".to_string(), DOWNSTREAM_ICY_METAINT.to_string());
+                } else {
+                    headers.retain(|k, _| !k.eq_ignore_ascii_case("icy-metaint"));
+                }
+                Ok(AudioRelayStream::Flv(reader))
+            }
             ProbeOutcome::HeAac { mode, sync_abs } => {
+                let upstream = upstream_opt.ok_or(RadioError::NoNetwork)?;
                 headers.insert("content-type".to_string(), "audio/flac".to_string());
                 if upstream_metaint.is_some() {
                     headers.insert("icy-metaint".to_string(), DOWNSTREAM_ICY_METAINT.to_string());
@@ -707,6 +545,15 @@ impl AudioRelayStream {
                 Ok(AudioRelayStream::Transcode(Box::new(pipe)))
             }
             ProbeOutcome::PlainAdts { core_rate, sync_abs } => {
+                let upstream = upstream_opt.ok_or(RadioError::NoNetwork)?;
+                let current_mime = headers
+                    .get("content-type")
+                    .and_then(|s| s.split(';').next())
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .unwrap_or_default();
+                if !matches!(current_mime.as_str(), "audio/aac" | "audio/aacp") {
+                    headers.insert("content-type".to_string(), "audio/aac".to_string());
+                }
                 let mut passthrough = PassthroughReader {
                     prefix: raw_buf,
                     prefix_pos: 0,
@@ -724,18 +571,38 @@ impl AudioRelayStream {
                 }
                 Ok(AudioRelayStream::Passthrough(passthrough))
             }
-            ProbeOutcome::Passthrough => Ok(AudioRelayStream::Passthrough(PassthroughReader {
-                prefix: raw_buf,
-                prefix_pos: 0,
-                upstream,
-                upstream_eof: hit_eof,
-                stop,
-                icy_demux,
-                adts_buf: Vec::new(),
-                expected_core_rate: None,
-                sync_locked: false,
-                pending_err: None,
-            })),
+            ProbeOutcome::Passthrough => {
+                let upstream = upstream_opt.ok_or(RadioError::NoNetwork)?;
+                let current_mime = headers
+                    .get("content-type")
+                    .and_then(|s| s.split(';').next())
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .unwrap_or_default();
+                let after = match check_id3v2_prefix(&audio_buf) {
+                    Id3Prefix::Complete(n) => Some(n),
+                    Id3Prefix::None => Some(0),
+                    Id3Prefix::Incomplete => None,
+                };
+                if let Some(after_id3) = after {
+                    if let Some(detected) =
+                        sniff_passthrough_content_type(&audio_buf[after_id3..], &current_mime)
+                    {
+                        headers.insert("content-type".to_string(), detected.to_string());
+                    }
+                }
+                Ok(AudioRelayStream::Passthrough(PassthroughReader {
+                    prefix: raw_buf,
+                    prefix_pos: 0,
+                    upstream,
+                    upstream_eof: hit_eof,
+                    stop,
+                    icy_demux,
+                    adts_buf: Vec::new(),
+                    expected_core_rate: None,
+                    sync_locked: false,
+                    pending_err: None,
+                }))
+            }
         }
     }
 }
@@ -745,6 +612,8 @@ impl Read for AudioRelayStream {
         match self {
             AudioRelayStream::Passthrough(p) => p.read(buf),
             AudioRelayStream::Transcode(t) => t.read(buf),
+            AudioRelayStream::OggFlac(o) => o.read(buf),
+            AudioRelayStream::Flv(f) => f.read(buf),
         }
     }
 }
@@ -890,6 +759,8 @@ pub(crate) struct HeAacFlacReader {
     upstream_eof: bool,
     stop: Option<Arc<AtomicBool>>,
     core_rate: u32,
+    core_channels: u16,
+    mode: HeAacMode,
     out_rate: u32,
     decoder: AacDecoder,
     in_audio: Vec<u8>,
@@ -940,6 +811,8 @@ impl HeAacFlacReader {
             upstream_eof,
             stop,
             core_rate: mode.core_header.sample_rate,
+            core_channels: mode.core_header.channels,
+            mode,
             out_rate: mode.out_rate,
             decoder,
             in_audio: audio_buf,
@@ -1036,6 +909,21 @@ impl HeAacFlacReader {
             self.in_pos += hdr.frame_length;
             self.audio_consumed = self.audio_consumed.saturating_add(hdr.frame_length as u64);
 
+            if hdr.channels != self.core_channels {
+                // Rebuild decoder so an inline channel-count switch (e.g. mono PS <-> stereo SBR)
+                // preserves SBR/PS state and ext_sample_rate instead of dropping back to LC.
+                self.core_channels = hdr.channels;
+                let probed =
+                    detect_he_aac_in_frames(&[frame]).filter(|m| m.out_rate == self.out_rate);
+                self.mode = probed.unwrap_or(HeAacMode {
+                    core_header: hdr,
+                    out_rate: self.out_rate,
+                    sbr: self.mode.sbr,
+                    ps: hdr.channels == 1 && self.mode.sbr,
+                });
+                self.decoder = build_he_aac_decoder(self.mode);
+            }
+
             while let Some((at, _)) = self.meta_queue.front() {
                 if *at <= self.audio_consumed {
                     if let Some((_, meta)) = self.meta_queue.pop_front() {
@@ -1053,7 +941,11 @@ impl HeAacFlacReader {
                         return;
                     }
                     self.consecutive_errors = 0;
-                    if self.flac_mux.push_decoded(&decoded, &mut self.flac_scratch).is_err() {
+                    if self
+                        .flac_mux
+                        .push_f32_interleaved(decoded.channels, &decoded.samples, &mut self.flac_scratch)
+                        .is_err()
+                    {
                         self.fail_stream("failed to frame FLAC output");
                         return;
                     }
@@ -1162,6 +1054,7 @@ pub fn fuzz_relay_audio_stream(raw: &[u8], upstream_metaint: Option<usize>) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flac_mux::{flac_crc16, flac_crc8};
 
     #[test]
     fn crc16_matches_known_vector() {
@@ -1220,37 +1113,26 @@ mod tests {
         mux.write_header(&mut flac);
 
         // Push 1920 mono samples (e.g. 960-core HE-AAC) then 2548 stereo samples (2048 + 500 tail).
-        let mono = DecodedAudio {
-            sample_rate: 48_000,
-            channels: 1,
-            samples: (0..1920).map(|i| ((i as f32) * 0.01).sin() * 0.5).collect(),
-            pts: None,
-        };
-        mux.push_decoded(&mono, &mut flac).unwrap();
+        let mono_samples: Vec<f32> = (0..1920).map(|i| ((i as f32) * 0.01).sin() * 0.5).collect();
+        mux.push_f32_interleaved(1, &mono_samples, &mut flac).unwrap();
 
         let mut stereo_samples = Vec::with_capacity(2548 * 2);
         for i in 0..2548 {
             stereo_samples.push(((i as f32) * 0.02).sin() * 0.4);
             stereo_samples.push(-((i as f32) * 0.03).sin() * 0.4);
         }
-        let stereo = DecodedAudio {
-            sample_rate: 48_000,
-            channels: 2,
-            samples: stereo_samples,
-            pts: None,
-        };
-        mux.push_decoded(&stereo, &mut flac).unwrap();
+        mux.push_f32_interleaved(2, &stereo_samples, &mut flac).unwrap();
         mux.finish(&mut flac).unwrap();
 
         // Validate fLaC header + STREAMINFO (34 bytes).
         assert_eq!(&flac[0..8], b"fLaC\x80\x00\x00\x22");
         let min_bs = u16::from_be_bytes([flac[8], flac[9]]);
         let max_bs = u16::from_be_bytes([flac[10], flac[11]]);
-        assert_eq!(min_bs, FLAC_BLOCK_SIZE as u16);
-        assert_eq!(max_bs, FLAC_BLOCK_SIZE as u16);
+        assert_eq!(min_bs, 2048);
+        assert_eq!(max_bs, 2048);
         let packed = u64::from_be_bytes(flac[18..26].try_into().unwrap());
         let rate = ((packed >> 44) & 0xF_FFFF) as u32;
-        let channels = ((packed >> 41) & 0x07) as u8 + 1;
+        let channels = ((packed >> 41) & 0x07) as u16 + 1;
         let bps = ((packed >> 36) & 0x1F) as u8 + 1;
         let total_samples = packed & ((1u64 << 36) - 1);
         assert_eq!((rate, channels, bps, total_samples), (48_000, 2, 16, 0));
@@ -1270,14 +1152,14 @@ mod tests {
                 2048
             };
             assert_eq!(bs, expected_counts[frame_idx]);
-            assert_eq!(flac_crc8(&flac[pos..hdr_end]), flac[hdr_end]);
+            assert_eq!(crate::flac_mux::flac_crc8(&flac[pos..hdr_end]), flac[hdr_end]);
             let sub0 = hdr_end + 1;
             assert_eq!(flac[sub0], 0x02);
             let sub1 = sub0 + 1 + bs * 2;
             assert_eq!(flac[sub1], 0x02);
             let frame_body_end = sub1 + 1 + bs * 2;
             let expected_crc16 = u16::from_be_bytes([flac[frame_body_end], flac[frame_body_end + 1]]);
-            assert_eq!(flac_crc16(&flac[pos..frame_body_end]), expected_crc16);
+            assert_eq!(crate::flac_mux::flac_crc16(&flac[pos..frame_body_end]), expected_crc16);
             total_decoded_samples += bs;
             pos = frame_body_end + 2;
             frame_idx += 1;

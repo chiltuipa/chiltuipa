@@ -48,6 +48,10 @@ fn link_failed(why: &str) -> String {
 }
 
 impl App {
+    pub fn opening_busy(&self) -> bool {
+        self.opening.reading || self.opening.link
+    }
+
     /// What was given on the command line. A sentence the start already said stays in front of the answer.
     pub fn open_given(&mut self, given: &Target) {
         self.opening.first = std::mem::take(&mut self.notice);
@@ -201,7 +205,7 @@ impl App {
             Some(Leads::Source(line)) => {
                 self.notice = format!("That link leads to {}, which has no page in the console version", plain(&line, MAX_NOTICE));
             }
-            _ => self.notice = "Chilpa found nothing at that link".into(),
+            _ => self.notice = "Nothing was found at that link".into(),
         }
         self.api.close_link();
         true
@@ -215,6 +219,6 @@ mod tests {
     #[test]
     fn what_was_not_opened_is_said_so() {
         assert_eq!(too_many(), "Not opened: that is more than 20000 tracks; open a smaller folder");
-        assert_eq!(link_failed("Chilpa cannot read this link"), "The link could not be opened: Chilpa cannot read this link");
+        assert_eq!(link_failed("Cannot read this link"), "The link could not be opened: Cannot read this link");
     }
 }

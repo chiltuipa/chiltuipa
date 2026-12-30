@@ -21,3 +21,24 @@ path = "fuzz_targets/radio_he_aac.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "radio_ogg"
+path = "fuzz_targets/radio_ogg.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "radio_fmp4"
+path = "fuzz_targets/radio_fmp4.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "radio_flv"
+path = "fuzz_targets/radio_flv.rs"
+test = false
+doc = false
+bench = false

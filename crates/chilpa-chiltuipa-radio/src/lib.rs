@@ -21,12 +21,16 @@ use std::time::{Duration, Instant};
 use url::Url;
 
 mod cover;
+mod flac_mux;
+mod flv;
+mod fmp4;
 mod he_aac;
 mod hls;
 mod hls_stream;
 mod last;
 mod net;
 mod now_playing;
+mod ogg;
 mod relay;
 mod title_probe;
 mod ts;
@@ -37,7 +41,13 @@ pub use cover::{
     MAX_COVER_BYTES, MAX_COVER_RELEASES, MUSICBRAINZ_API, MUSICBRAINZ_PACE, REPOSITORY_URL,
 };
 #[doc(hidden)]
+pub use flv::fuzz_relay_flv_stream;
+#[doc(hidden)]
+pub use fmp4::fuzz_relay_fmp4_segment;
+#[doc(hidden)]
 pub use he_aac::fuzz_relay_audio_stream;
+#[doc(hidden)]
+pub use ogg::fuzz_relay_ogg_stream;
 pub use hls::{MAX_HLS_PLAYLIST_BYTES, MAX_HLS_SEGMENTS, MAX_HLS_SEGMENT_BYTES, MAX_HLS_VARIANTS};
 pub use hls_stream::HlsCursor;
 pub use last::{
@@ -147,9 +157,8 @@ impl fmt::Display for RadioError {
             RadioError::MixedAddress => chilpa_i18n::t("That station address leads both into your own network and to the internet, so it is not opened."),
             RadioError::NotFound => chilpa_i18n::t("That station address was not found."),
             RadioError::NotStation => chilpa_i18n::t("That address is not a radio station."),
-            RadioError::UnsupportedFormat => chilpa_i18n::t("This station uses a format chiltuipa cannot play."),
+            RadioError::UnsupportedFormat | RadioError::HlsFmp4 => chilpa_i18n::t("This station uses a format chiltuipa cannot play."),
             RadioError::HlsEncrypted => chilpa_i18n::t("This station uses encrypted HLS, which chiltuipa cannot play."),
-            RadioError::HlsFmp4 => chilpa_i18n::t("This station uses fragmented MP4 HLS, which chiltuipa cannot play."),
             RadioError::Offline => chilpa_i18n::t("Network access is disabled in settings."),
             RadioError::EmptyQuery => chilpa_i18n::t("Enter a station name, country or kind to search."),
             RadioError::SearchFailed => chilpa_i18n::t("The radio directory could not be reached."),
@@ -500,7 +509,8 @@ pub fn classify_content_type(header: &str) -> ContentKind {
         "" | "application/octet-stream" => ContentKind::Unknown,
         "audio/mpeg" | "audio/mp3" | "audio/aac" | "audio/aacp" | "audio/ogg" | "application/ogg"
         | "audio/flac" | "audio/x-flac" | "audio/wav" | "audio/x-wav" | "audio/wave"
-        | "audio/mp4" | "audio/x-m4a" | "audio/opus" | "audio/webm" => ContentKind::Audio,
+        | "audio/mp4" | "audio/x-m4a" | "audio/opus" | "audio/webm"
+        | "video/x-flv" | "application/x-flv" | "flv-application/octet-stream" => ContentKind::Audio,
         "audio/x-mpegurl" | "audio/mpegurl" | "application/x-mpegurl"
         | "application/vnd.apple.mpegurl" | "audio/x-scpls" | "application/pls+xml" => ContentKind::Playlist,
         "audio/x-ms-wma" | "audio/x-pn-realaudio" | "application/x-shockwave-flash" => ContentKind::Unsupported,

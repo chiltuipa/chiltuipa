@@ -33,18 +33,51 @@ pub fn asked_to_sync(name: &str) -> String {
     chilpa_i18n::t_args("Asked to sync \"{}\".", &[name])
 }
 
+/// Overlays player-reported runtime sync/auth states onto facade server rows.
+pub(super) fn overlay_server_states(servers: &mut [chilpa_api::ServerRow], states: &[chilpa_chiltuipa_remote::state::ServerState]) {
+    for row in servers {
+        if let Some(st) = states.iter().find(|s| s.id == row.id) {
+            row.syncing = st.syncing;
+            row.reachable = st.reachable;
+            if !st.state.is_empty() {
+                row.state = super::remote::clean(&st.state);
+            }
+        }
+    }
+}
+
 impl App {
+    pub(super) fn servers_rows(&mut self) -> Vec<chilpa_api::ServerRow> {
+        let mut servers = self.api.servers();
+        if let super::Playback::Remote(r) = &self.playback {
+            overlay_server_states(&mut servers, &r.player.model().servers);
+        }
+        servers
+    }
+
     pub fn open_servers(&mut self) {
         self.close_pages();
-        let servers = self.api.servers();
+        if let super::Playback::Remote(r) = &mut self.playback {
+            r.setup_pending = false;
+            r.setup_begin = false;
+            r.setup_refused = None;
+        }
+        let servers = self.servers_rows();
         self.servers_page = Some(Model::new(&servers));
         self.servers_ahead = None;
     }
 
     /// Closes the page and ends a setup that is under way; what was typed goes with it.
     pub(super) fn close_servers(&mut self) {
+        let was_setup = self.servers_page.as_ref().is_some_and(|p| *p.mode() == Mode::Setup);
         self.servers_page = None;
-        self.api.setup_cancel();
+        if self.is_remote() {
+            if was_setup {
+                self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::Cancel);
+            }
+        } else {
+            self.api.setup_cancel();
+        }
     }
 
     /// A held key moves in the list and types; it never starts, answers or changes anything.
@@ -57,20 +90,36 @@ impl App {
         }
         self.past_the_user();
         let Some(mut page) = self.servers_page.take() else { return };
+        let remote = self.is_remote();
         let said = match page.input(input) {
             Request::Nothing => None,
             Request::Close => {
                 // The page was taken out above and stays out.
-                self.api.setup_cancel();
+                if remote {
+                    if *page.mode() == Mode::Setup {
+                        self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::Cancel);
+                    }
+                } else {
+                    self.api.setup_cancel();
+                }
                 return;
             }
             Request::Sync(id) => {
-                self.api.sync_server(id);
+                if remote {
+                    self.tell(vec![chilpa_chiltuipa_remote::Cmd::SyncServer { id }]);
+                } else {
+                    self.api.sync_server(id);
+                }
                 Some(asked_to_sync(&page.name_of(id)))
             }
             Request::Enable(id, on) => {
                 let name = page.name_of(id);
-                Some(match (self.api.set_server_enabled(id, on), on) {
+                let ok = if remote {
+                    self.ask_player(vec![chilpa_chiltuipa_remote::Cmd::SetServerEnabled { id, on }])
+                } else {
+                    self.api.set_server_enabled(id, on)
+                };
+                Some(match (ok, on) {
                     (true, true) => chilpa_i18n::t_args("Turned \"{}\" on.", &[&name]),
                     (true, false) => chilpa_i18n::t_args("Turned \"{}\" off.", &[&name]),
                     (false, _) => chilpa_i18n::t_args("\"{}\" could not be turned on or off.", &[&name]),
@@ -82,41 +131,88 @@ impl App {
             }
             Request::Remove(id) => {
                 let name = page.name_of(id);
-                Some(if self.api.remove_server(id) { chilpa_i18n::t_args("Removing \"{}\".", &[&name]) } else { chilpa_i18n::t_args("\"{}\" could not be removed now; another removal may be under way.", &[&name]) })
+                let ok = if remote {
+                    self.ask_player(vec![chilpa_chiltuipa_remote::Cmd::RemoveServer { id }])
+                } else {
+                    self.api.remove_server(id)
+                };
+                Some(if ok { chilpa_i18n::t_args("Removing \"{}\".", &[&name]) } else { chilpa_i18n::t_args("\"{}\" could not be removed now; another removal may be under way.", &[&name]) })
             }
             Request::Begin(provider) => {
-                self.api.setup_server(provider);
+                if remote {
+                    self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::Begin { provider: provider.into() });
+                } else {
+                    self.api.setup_server(provider);
+                }
                 None
             }
             Request::Address(address) => {
-                self.api.setup_address(&address);
+                if remote {
+                    self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::Address { address });
+                } else {
+                    self.api.setup_address(&address);
+                }
                 None
             }
             Request::SignIn { user, as_key } => {
-                page.with_secret(|secret| self.api.setup_sign_in(&user, secret, as_key));
+                page.with_secret(|secret| {
+                    if remote {
+                        self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::SignIn {
+                            user,
+                            secret: chilpa_chiltuipa_remote::SecretText::new(secret),
+                            as_key,
+                        });
+                    } else {
+                        self.api.setup_sign_in(&user, secret, as_key);
+                    }
+                });
                 None
             }
             Request::SendPassword { user, only_here } => {
-                page.with_secret(|secret| self.api.setup_send_password(&user, secret, only_here));
+                page.with_secret(|secret| {
+                    if remote {
+                        self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::SendPassword {
+                            user,
+                            secret: chilpa_chiltuipa_remote::SecretText::new(secret),
+                            only_here,
+                        });
+                    } else {
+                        self.api.setup_send_password(&user, secret, only_here);
+                    }
+                });
                 None
             }
             Request::Pick(identity) => {
-                self.api.setup_pick_server(&identity);
+                if remote {
+                    self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::Pick { identity });
+                } else {
+                    self.api.setup_pick_server(&identity);
+                }
                 None
             }
             Request::Libraries(ids) => {
-                self.api.setup_finish(&ids);
+                if remote {
+                    self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::Finish { libraries: ids });
+                } else {
+                    self.api.setup_finish(&ids);
+                }
                 None
             }
             Request::CancelSetup => {
-                self.api.setup_cancel();
+                if remote {
+                    self.send_server_setup(chilpa_chiltuipa_remote::ServerSetupCmd::Cancel);
+                } else {
+                    self.api.setup_cancel();
+                }
                 None
             }
         };
         if let Some(said) = said {
             page.notice = said;
         }
-        page.follow(self.api.server_setup());
+        if !remote {
+            page.follow(self.api.server_setup());
+        }
         self.servers_page = Some(page);
     }
 
@@ -161,16 +257,35 @@ impl App {
         }
     }
 
-    /// The servers and the setup again, from the facade, only while the page is open. True when what is drawn changed.
+    /// The servers and the setup again, from the facade (or player), only while the page is open. True when what is drawn changed.
     pub fn servers_tick(&mut self) -> bool {
         if self.servers_page.is_none() {
+            if let super::Playback::Remote(r) = &mut self.playback {
+                if r.setup_pending && r.player.waiting() == 0 {
+                    r.setup_pending = false;
+                    r.setup_begin = false;
+                    r.setup_refused = None;
+                }
+            }
             return false;
         }
-        let servers = self.api.servers();
-        let setup = self.api.server_setup().clone();
+        let servers = self.servers_rows();
+        let remote = self.is_remote();
+        let (setup, refused) = if remote {
+            self.remote_server_setup()
+        } else {
+            (Some(self.api.server_setup().clone()), None)
+        };
         let Some(page) = &mut self.servers_page else { return false };
         let rows = page.update(&servers);
-        let changed = page.follow(&setup) | rows;
+        let mut changed = rows;
+        if let Some(code) = refused {
+            page.follow(&chilpa_api::ServerSetup { step: "idle".into(), ..Default::default() });
+            page.notice = crate::player::client::code_text(code);
+            changed = true;
+        } else if let Some(setup) = setup.as_ref() {
+            changed |= page.follow(setup);
+        }
         self.past_the_user();
         changed
     }

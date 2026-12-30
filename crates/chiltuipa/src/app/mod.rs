@@ -10,7 +10,8 @@ use crate::term::Terminal;
 use chilpa_api::navigation::{Route, Screen, Tabs};
 use chilpa_api::{Chilpa, Filter, Marks, QueryWorker, Repeat, VolumeView};
 mod actions;
-mod command;
+#[doc(hidden)]
+pub mod command;
 #[doc(hidden)]
 pub mod short_command;
 mod discover;
@@ -35,14 +36,15 @@ mod mix_service;
 mod mix_recent;
 mod mouse;
 mod outputs;
-mod pagemouse;
+#[doc(hidden)]
+pub mod pagemouse;
 mod open;
 mod pages;
 pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
-mod playlists;
+pub mod playlists;
 mod playback;
 pub mod radio;
 pub mod radio_cover;
@@ -67,6 +69,7 @@ mod timers;
 mod volume_start;
 
 pub use focus::Focus;
+pub(crate) use mix_alike::names_in as similar_names_in;
 pub use pagemouse::{FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
@@ -135,6 +138,8 @@ pub struct App {
     pub lyrics: bool,
     /// The cover and nothing else: the immersive view.
     pub immersive: bool,
+    /// Full-screen classic spreadsheet boss key overlay (`:boss`).
+    pub boss: Option<crate::boss::Boss>,
     pub command: Option<CommandLine>,
     pub sheet: Option<Sheet>,
     pub menu: Option<Menu>,
@@ -307,6 +312,7 @@ pub struct App {
     cast_remote_seen: Option<chilpa_chiltuipa_remote::state::CastState>,
     /// Pending `:output NAME` lookup waiting on network speaker discovery.
     output_lookup: Option<outputs::OutputLookup>,
+    output_verdict: Option<Result<String, String>>,
     /// The plugins page while it is open; it takes every key.
     pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
@@ -403,6 +409,7 @@ impl App {
             chord: false,
             lyrics: false,
             immersive: false,
+            boss: None,
             command: None,
             sheet: None,
             menu: None,
@@ -498,6 +505,7 @@ impl App {
             cast_seen: String::new(),
             cast_remote_seen: None,
             output_lookup: None,
+            output_verdict: None,
             plugins: None,
             plugins_seen: None,
             plugins_updates: None,

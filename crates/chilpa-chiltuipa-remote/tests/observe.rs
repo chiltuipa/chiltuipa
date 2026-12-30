@@ -25,6 +25,8 @@ fn observed(queue: &[ObservedItem], current: Option<usize>, mode: Mode, position
         now_playing: current.map(|i| ObservedText { title: format!("t{}", queue[i].track), artist: "a".into(), album: "b".into(), duration_ms: 1000 }),
         texts: Default::default(),
         sound: Default::default(),
+        server_setup: Default::default(),
+        servers: Default::default(),
     }
 }
 
@@ -543,4 +545,63 @@ fn five_thousand_entries_with_three_long_texts_arrive_as_changes_and_as_a_snapsh
     assert!(chunks > 1);
     assert_eq!(late.model(), Some(s.model()));
     assert_eq!(late.model().unwrap().queue.len(), 5000);
+}
+
+#[test]
+fn server_setup_with_most_and_longest_escaped_choices_fits_one_frame() {
+    use chilpa_chiltuipa_remote::state::{ServerSetup, Sound, MAX_SETUP_CHOICES, MAX_TEXT};
+    use chilpa_chiltuipa_remote::{decode_message, encode_frame, Message};
+
+    let escaped = "\x00\"\\\n".repeat(MAX_TEXT / 4);
+    let mut s = State::new(1);
+    let t = Instant::now();
+    let q = [item(1, 1)];
+    let mut o = observed(&q, Some(0), Mode::Stopped, 0);
+    o.now_playing = Some(ObservedText { title: escaped.clone(), artist: escaped.clone(), album: escaped.clone(), duration_ms: 1 });
+    o.sound = Sound {
+        muted: true,
+        locked: escaped.clone(),
+        source: escaped.clone(),
+        output: escaped.clone(),
+        route: escaped.clone(),
+        status: escaped.clone(),
+        summary: escaped.clone(),
+        processing: escaped.clone(),
+        trouble: escaped.clone(),
+        output_id: escaped.clone(),
+        live: true,
+        station: escaped.clone().into(),
+        station_name: escaped.clone().into(),
+        station_said: escaped.clone().into(),
+        ..Sound::default()
+    };
+    let mut choices = Vec::with_capacity(MAX_SETUP_CHOICES + 1);
+    choices.push(("oversized-id-".to_string() + &"x".repeat(MAX_TEXT), "Dropped".into(), "Detail".into()));
+    for i in 0..MAX_SETUP_CHOICES {
+        choices.push((format!("id-{i:04}"), escaped.clone(), escaped.clone()));
+    }
+    o.server_setup = ServerSetup {
+        step: "libraries".into(),
+        error: escaped.clone(),
+        busy: false,
+        product: escaped.clone(),
+        code: escaped.clone(),
+        link: escaped.clone(),
+        api_key: true,
+        choices,
+    };
+
+    let events = s.observe(&o, t);
+    let setup_ev = events.iter().find(|e| matches!(e.change, Change::ServerSetup(_))).expect("ServerSetup change");
+    let Change::ServerSetup(setup) = &setup_ev.change else { unreachable!() };
+    assert!(!setup.choices.iter().any(|(id, _, _)| id.starts_with("oversized-id-")), "choice with too-long id must be left out, not cut");
+    assert!(!setup.choices.is_empty());
+
+    let wire_change = chilpa_chiltuipa_remote::convert::event_to_wire(setup_ev, s.model()).unwrap();
+    let change_frame = encode_frame(&wire_change).expect("Change::ServerSetup frame must fit");
+    assert!(matches!(decode_message(&change_frame[4..]).unwrap(), Message::Change { .. }));
+
+    let snap_begin = SnapshotMessages::at(Arc::new(s.snapshot()), t).next().expect("SnapshotBegin");
+    let snap_frame = encode_frame(&snap_begin).expect("SnapshotBegin frame must fit");
+    assert!(matches!(decode_message(&snap_frame[4..]).unwrap(), Message::SnapshotBegin { .. }));
 }

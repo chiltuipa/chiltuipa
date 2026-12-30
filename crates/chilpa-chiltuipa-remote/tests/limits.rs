@@ -228,6 +228,8 @@ fn rate_is_between_one_and_four_thousand_thousandths() {
         current: None,
         shuffle: false,
         sound: Default::default(),
+        server_setup: Default::default(),
+        servers: Default::default(),
         repeat: RepeatMode::Off,
     };
     for make in [&change as &dyn Fn(u32) -> Message, &snap] {
@@ -265,4 +267,32 @@ fn the_long_string_allowance_is_by_key_name() {
     let under = |k: &str| format!(r#"{{"type":"shutdown","save":true,"x":{{"{k}":"{long}"}}}}"#);
     assert_eq!(decode_message(under("data_b64").as_bytes()), Ok(Message::Shutdown { save: true }));
     assert_eq!(decode_message(under("other").as_bytes()), Err(Error::StringTooLong));
+}
+
+#[test]
+fn server_setup_weight_and_server_states_limits_are_enforced() {
+    use chilpa_chiltuipa_remote::convert::{server_setup_from_wire, servers_from_wire};
+    use chilpa_chiltuipa_remote::state::{json_escaped_len, MAX_SERVER_STATES, MAX_SERVER_STATE_TEXT, MAX_SETUP_CHOICES, MAX_TEXT};
+
+    // Verify json_escaped_len matches serde_json across all ASCII bytes and multi-byte UTF-8.
+    let all_ascii: String = (0u8..=127).map(|b| b as char).collect();
+    let sample = format!("{all_ascii}é中🎵");
+    let serialized = serde_json::to_string(&sample).unwrap();
+    assert_eq!(json_escaped_len(&sample), serialized.len() - 2);
+
+    // Choices exceeding MAX_SETUP_CHOICES_WEIGHT are refused even if count <= 500 and each string <= MAX_TEXT.
+    let heavy = "\x00".repeat(MAX_TEXT);
+    let over_weight = ServerSetup {
+        step: "libraries".into(),
+        choices: (0..25).map(|i| (format!("id-{i}"), heavy.clone(), heavy.clone())).collect(),
+        ..Default::default()
+    };
+    assert!(over_weight.choices.len() < MAX_SETUP_CHOICES);
+    assert!(server_setup_from_wire(&over_weight).is_err());
+
+    // Server states over MAX_SERVER_STATES or MAX_SERVER_STATE_TEXT are refused.
+    let too_many: Vec<ServerState> = (0..=MAX_SERVER_STATES as i64).map(|id| ServerState { id, syncing: false, reachable: true, state: "ok".into() }).collect();
+    assert!(servers_from_wire(&too_many).is_err());
+    let too_long = vec![ServerState { id: 1, syncing: true, reachable: true, state: "x".repeat(MAX_SERVER_STATE_TEXT + 1) }];
+    assert!(servers_from_wire(&too_long).is_err());
 }

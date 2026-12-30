@@ -1,5 +1,5 @@
 order: 200
 risk: Slowness or memory with a large library
-test: A library of 100,000 tracks: start, scroll, search, queue
-where: before a release
-state: partial: `chilpa-chiltuipa-copies` groups 100,000 tracks in three shapes within a time bound (`cargo test`); start, scroll, search and queue on such a library are not tested as a job; one measurement on the rc1 program with 100,000 synthetic files: scan 139 s, home page 2.9 s, albums page 1.5 s, search 0.06 s
+test: A library of 100,000 tracks: start, scroll, search, queue (`crates/chiltuipa/tests/memory_guard.rs` against `memory_limits.toml`, and `scripts/small-machine.sh` in 0.25 CPU / 512 MiB and 1 CPU / 1 GiB containers for 300 s per round)
+where: pull request (`memory.yml`); nightly and by hand (`small-machine.yml`)
+state: exists: `memory_guard` checks peak heap and end heap on 1,000 and 100,000 synthetic tracks, album scrolling, search, a 100,000-track queue, and 100 covers; `small-machine.sh` measures real container startup, key-to-frame latency, `memory.peak`, CPU, threads, verified non-silent playback, and OOM status nightly and by hand

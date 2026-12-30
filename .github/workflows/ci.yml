@@ -171,7 +171,7 @@ jobs:
   # A smoke run of each fuzz target, so that a target that no longer builds or that falls over at
   # once is seen in the pull request. The long runs are not here.
   fuzz-smoke:
-    name: fuzz smoke (chilpa-chiltuipa-info)
+    name: fuzz smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -189,6 +189,15 @@ jobs:
       - name: radio_he_aac for 30 seconds
         working-directory: crates/chilpa-chiltuipa-radio
         run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu radio_he_aac -- -max_total_time=30
+      - name: radio_ogg for 30 seconds
+        working-directory: crates/chilpa-chiltuipa-radio
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu radio_ogg -- -max_total_time=30
+      - name: radio_fmp4 for 30 seconds
+        working-directory: crates/chilpa-chiltuipa-radio
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu radio_fmp4 -- -max_total_time=30
+      - name: radio_flv for 30 seconds
+        working-directory: crates/chilpa-chiltuipa-radio
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu radio_flv -- -max_total_time=30
 
   deny:
     name: cargo deny
@@ -230,6 +239,8 @@ jobs:
       - run: packaging/proof/version-test.sh
       # The script that decides which crates a pull request can affect (CI speed).
       - run: .github/scripts/tests/affected-test.sh
+      # The script that gates the nightly beta pre-release (#359).
+      - run: .github/scripts/tests/beta-check-test.sh
 
   pin:
     name: pin agrees

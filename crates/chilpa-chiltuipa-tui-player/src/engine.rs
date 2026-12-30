@@ -44,6 +44,20 @@ pub enum PlayerCmd {
     CastConnect { protocol: String, id: String },
     /// Make this built-in radio station the source; the engine resolves it and looks after it.
     Station { url: String, name: String },
+    /// Ask the player's server syncer to sync this server id.
+    SyncServer(i64),
+    /// Enable or disable a music server on the player.
+    SetServerEnabled(i64, bool),
+    /// Remove a music server and its credentials via the player.
+    RemoveServer(i64),
+    /// Rate a library or catalog item (stars 0..=5).
+    Rate { kind: String, id: i64, stars: i32 },
+    /// Mark or unmark a library item as favorite.
+    SetFavorite { kind: String, key: String, on: bool },
+    /// Forward a server setup step to the player's facade.
+    ServerSetup(chilpa_chiltuipa_remote::ServerSetupCmd),
+    /// Add library tracks to a music-server playlist.
+    AddToPlaylist { playlist: i64, tracks: Vec<i64> },
 }
 
 /// Where an enqueued track goes. `After` is an index in the queue as it is when the engine is called.
@@ -142,6 +156,10 @@ pub trait Engine: 'static {
     /// Called by the loop every time round, before it looks at the engine, so that an engine that
     /// needs to be run now and then (the facade advances tracks in `poll`) is.
     fn tick(&mut self);
+    /// Ask the engine's artist network for artists similar to `artist`. Returns `(names, loading)`.
+    fn similar_artists(&mut self, _artist: &str) -> Result<(Vec<String>, bool), EngineError> {
+        Err(EngineError::Unsupported)
+    }
     /// Whether the engine is busy with work that has not reached `Playing` yet (such as a radio
     /// station resolving or reconnecting), so the host must not end on `EndIfIdle` or the quiet timer.
     fn busy(&mut self) -> bool {

@@ -24,7 +24,7 @@
 Name:           chiltuipa
 Version:        %{pkg_version}
 Release:        %{pkg_release}%{?dist}
-Summary:        Terminal interface for the Chilpa music player
+Summary:        Music player for your terminal
 License:        %{?crate_licenses}%{!?crate_licenses:%{crate_licenses_default}}
 URL:            https://github.com/chiltuipa/chiltuipa
 %if %{without legacy}
@@ -78,9 +78,8 @@ BuildRequires:  desktop-file-utils
 %endif
 
 %description
-Chilpa in a terminal: library, search, queue and playback.
-An independent project, not part of Chilpa. It has its own program name, chiltuipa, and shares no file
-with the Chilpa packages.
+A music player for your terminal: library, search, queue and playback.
+It has its own program name, chiltuipa.
 
 %prep
 %if %{without prebuilt}

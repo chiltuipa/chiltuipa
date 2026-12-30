@@ -87,7 +87,7 @@ impl App {
                 let cursor = self.page().cursor;
                 if let Some(Item::Track { row, .. } | Item::Pick { row, .. }) = self.item(cursor) {
                     let on = !self.favorite(row.id);
-                    let kept = self.api.set_favorite("track", &row.id.to_string(), on);
+                    let kept = self.favorite_track(row.id, on);
                     self.marks = None;
                     if kept {
                         self.say_favorite(&row.title, on);
@@ -254,7 +254,7 @@ impl App {
         self.add_swarm_entries(&mut entries);
         if !entries.is_empty() {
             let keys = self.menu_keys(&entries);
-            self.menu = Some(Menu { entries, keys, cursor: 0, key, row: Some(row), item: None });
+            self.menu = Some(Menu { entries, keys, cursor: 0, key, row: Some(row), item: None, at: None });
         }
     }
 
@@ -274,7 +274,15 @@ impl App {
                     let act = menu.entries[menu.cursor].0.clone();
                     return self.row_menu_do(item, &act);
                 }
-                let (act, _) = &menu.entries[menu.cursor];
+                let (act, label) = &menu.entries[menu.cursor];
+                if let Some(code) = act.strip_prefix("language:") {
+                    if let Some(why) = self.choose_language(code) {
+                        self.notice = why;
+                    } else {
+                        self.notice = label.clone();
+                    }
+                    return;
+                }
                 let Some(row) = &menu.row else { return };
                 let song = std::slice::from_ref(row);
                 // What the facade names the row by: its key in a queue, else its file.
@@ -286,7 +294,7 @@ impl App {
                     "next" => { self.add_songs(song, Place::Next); }
                     "later" => { self.add_songs(song, Place::Later); }
                     "info" => self.open_info(Some(path.clone())),
-                    "swarm" => self.mix_key(),
+                    "swarm" => self.mix_highlighted_key(),
                     "keep" => self.mix_keep_key(),
                     "album" => self.go(route(Screen::Album, row.album_id, "")),
                     "artist" => self.go(route(Screen::Artist, 0, &row.artist)),

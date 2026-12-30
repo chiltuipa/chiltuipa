@@ -23,6 +23,7 @@ const MAX_ID3_TAGS: usize = 8;
 pub(crate) enum AudioFormat {
     Aac,
     Mp3,
+    Flac,
 }
 
 impl AudioFormat {
@@ -30,6 +31,7 @@ impl AudioFormat {
         match self {
             AudioFormat::Aac => "audio/aac",
             AudioFormat::Mp3 => "audio/mpeg",
+            AudioFormat::Flac => "audio/flac",
         }
     }
 }

@@ -13,8 +13,10 @@ pub struct Config {
     pub mouse: bool,
     /// How soon a second click on one row is a double click, in milliseconds.
     pub double_click: u64,
-    /// The colors: terminal (the default), dark, light, high-contrast, red or none.
+    /// The colors: terminal (the default), dark, light, high-contrast, red, chilpa (or a Chilpa slug), or none.
     pub theme: Theme,
+    /// Explicit Chilpa theme slug when `theme == Theme::Chilpa`; empty follows Chilpa's chosen theme and accent.
+    pub chilpa_theme: String,
     /// The page that opens first: the home page, or the albums.
     pub start: Start,
     /// The screen reader mode: auto (the desktop says whether one runs), on or off.
@@ -23,6 +25,8 @@ pub struct Config {
     pub skip_silent: bool,
     /// How a search row shows where it comes from: a small icon (the default), a word at the right, or nothing.
     pub source: SourceShow,
+    /// Signs in tabs, page headings, the `o` menu, the player bar and search results (`icons = on | off`).
+    pub icons: bool,
     /// How the home page is drawn: shelves of covers or lines (`ui.home.view`). Ours alone, never Chilpa's.
     pub home_view: crate::views::View,
     /// `enter = play`: Enter plays a playlist or a record from its first song; Right and `l` open. Chilpa's own Enter opens.
@@ -69,7 +73,7 @@ pub const DOUBLE_CLICK: std::ops::RangeInclusive<u64> = 100..=1500;
 
 impl Default for Config {
     fn default() -> Config {
-        Config { keyline: true, mouse: true, double_click: chilpa_chiltuipa_mouse::DOUBLE_MS, theme: Theme::default(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, quit_stops_music: false, ban_strict: true, intro: true, intro_seen: String::new() }
+        Config { keyline: true, mouse: true, double_click: chilpa_chiltuipa_mouse::DOUBLE_MS, theme: Theme::default(), chilpa_theme: String::new(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, icons: true, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, quit_stops_music: false, ban_strict: true, intro: true, intro_seen: String::new() }
     }
 }
 
@@ -100,12 +104,21 @@ impl Config {
                 "quit_stops_music" => config.quit_stops_music = matches!(value.trim().to_ascii_lowercase().as_str(), "on" | "true" | "yes" | "1"),
                 // Anything but a clear off keeps the strict meaning.
                 "ban_strict" => config.ban_strict = !is_off(&value.to_ascii_lowercase()),
-                "theme" => config.theme = Theme::parse(value).unwrap_or_default(),
+                "theme" => {
+                    if let Some((theme, slug)) = crate::ui::theme::parse_setting(value) {
+                        config.theme = theme;
+                        config.chilpa_theme = slug;
+                    } else {
+                        config.theme = Theme::default();
+                        config.chilpa_theme.clear();
+                    }
+                }
                 "enter" => config.enter_plays = value.trim() == "play",
                 "ui.home.view" => config.home_view = crate::views::View::parse(value).unwrap_or_default(),
                 "ui.home.discover" => config.home_discover = !is_off(value),
                 "start" => config.start = Start::parse(value).unwrap_or_default(),
                 "source" => config.source = SourceShow::parse(value).unwrap_or_default(),
+                "icons" => config.icons = !is_off(&value.to_ascii_lowercase()),
                 "screen_reader" => config.screen_reader = crate::reader::Wanted::named(value).unwrap_or_default(),
                 // A number out of range or not a number leaves the default.
                 "double_click" => config.double_click = value.trim().parse().ok().filter(|ms| DOUBLE_CLICK.contains(ms)).unwrap_or(config.double_click),
@@ -120,7 +133,12 @@ impl Config {
     pub fn write(&self) -> String {
         let on = |on: bool| if on { "on" } else { "off" };
         let seen = self.intro_seen.replace(['\r', '\n'], "");
-        format!("keyline = {}\nmouse = {}\ndouble_click = {}\ntheme = {}\nstart = {}\nscreen_reader = {}\nskip_silent = {}\nsource = {}\nui.home.view = {}\nui.home.discover = {}\nbackground_player = {}\nquit_stops_music = {}\nban_strict = {}\nenter = {}\nintro = {}\nintro_seen = {}\n", on(self.keyline), on(self.mouse), self.double_click, self.theme.name(), self.start.name(), self.screen_reader.name(), on(self.skip_silent), self.source.name(), self.home_view.name(), on(self.home_discover), on(self.background_player), on(self.quit_stops_music), on(self.ban_strict), if self.enter_plays { "play" } else { "open" }, on(self.intro), seen.trim())
+        let theme_name = if self.theme == Theme::Chilpa && !self.chilpa_theme.is_empty() {
+            self.chilpa_theme.as_str()
+        } else {
+            self.theme.name()
+        };
+        format!("keyline = {}\nmouse = {}\ndouble_click = {}\ntheme = {}\nstart = {}\nscreen_reader = {}\nskip_silent = {}\nsource = {}\nicons = {}\nui.home.view = {}\nui.home.discover = {}\nbackground_player = {}\nquit_stops_music = {}\nban_strict = {}\nenter = {}\nintro = {}\nintro_seen = {}\n", on(self.keyline), on(self.mouse), self.double_click, theme_name, self.start.name(), self.screen_reader.name(), on(self.skip_silent), self.source.name(), on(self.icons), self.home_view.name(), on(self.home_discover), on(self.background_player), on(self.quit_stops_music), on(self.ban_strict), if self.enter_plays { "play" } else { "open" }, on(self.intro), seen.trim())
     }
 
     /// Written to a file beside the config and renamed over it, so a failed write never leaves half a file.
@@ -147,6 +165,23 @@ mod tests {
         assert_eq!(Config::parse("theme = dark\n").theme, Theme::Dark);
         assert_eq!(Config::parse("theme = pink\n").theme, Theme::Terminal);
         assert_eq!(Config::parse("").theme, Theme::Terminal);
+    }
+
+    #[test]
+    fn chilpa_theme_and_slugs_round_trip() {
+        let chilpa = Config::parse("theme = chilpa\n");
+        assert_eq!(chilpa.theme, Theme::Chilpa);
+        assert_eq!(chilpa.chilpa_theme, "");
+        assert_eq!(Config::parse(&chilpa.write()), chilpa);
+
+        let nord = Config::parse("theme = nord\n");
+        assert_eq!(nord.theme, Theme::Chilpa);
+        assert_eq!(nord.chilpa_theme, "nord");
+        assert_eq!(Config::parse(&nord.write()), nord);
+
+        let bad = Config::parse("theme = pink\n");
+        assert_eq!(bad.theme, Theme::Terminal);
+        assert_eq!(bad.chilpa_theme, "");
     }
 
     #[test]
@@ -246,6 +281,17 @@ mod tests {
         assert!(!Config::parse("").quit_stops_music);
         assert!(Config::parse("quit_stops_music = on").quit_stops_music);
         assert!(!Config::parse("quit_stops_music = off").quit_stops_music);
+    }
+
+    #[test]
+    fn icons_are_on_unless_switched_off_and_kept() {
+        assert!(Config::parse("").icons);
+        assert!(Config::parse("icons = on\n").icons);
+        assert!(!Config::parse("icons = off\n").icons);
+        assert!(!Config::parse("icons = OFF\n").icons);
+        assert!(Config::parse("icons = maybe\n").icons);
+        let off = Config { icons: false, ..Config::default() };
+        assert_eq!(Config::parse(&off.write()), off);
     }
 
     #[test]

@@ -125,6 +125,8 @@ pub struct Reader {
     command: bool,
     /// The cover view was drawn in the last frame.
     cover: bool,
+    /// The boss spreadsheet screen was drawn in the last frame.
+    boss: bool,
     notice: String,
     /// The player's error said at the first look of a window that joined it (#38): not said again when the greeting goes.
     error_said: String,
@@ -298,6 +300,38 @@ fn join(parts: &[String]) -> String {
 /// The page, without drawing characters, with what the last key did said under it.
 pub fn draw(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
+    if let Some(boss) = &app.boss {
+        crate::boss::draw(frame, boss, app.terminal.colors, app.command.as_ref().map(|c| c.text.as_str()));
+        if !app.reader.boss {
+            app.reader.boss = true;
+            app.reader.said.clear();
+            app.reader.place = Rect { x: area.x, y: area.y + area.height.saturating_sub(1), width: area.width, height: u16::from(area.height > 0) };
+            app.reader.write("Boss mode. Classic spreadsheet view. Press Escape or q to return.");
+        }
+        if area.height > 0 && app.command.is_none() && !app.reader.said.is_empty() {
+            let width = usize::from(area.width);
+            let y = area.bottom() - 1;
+            let cells = frame.buffer_mut();
+            for x in area.left()..area.right() {
+                cells[(x, y)].set_symbol(" ").set_style(Style::new());
+            }
+            for (at, symbol) in app.reader.said.iter().enumerate().filter(|(_, s)| *s != " ") {
+                let x = area.x + (at % width) as u16;
+                if x < area.right() {
+                    cells[(x, y)].set_symbol(symbol).set_style(Style::new().add_modifier(Modifier::BOLD));
+                }
+            }
+            let pos = app.reader.end.min(app.reader.said.len().saturating_sub(1));
+            frame.set_cursor_position(Position::new(area.x + (pos % width) as u16, y));
+        }
+        app.reader.pressed = false;
+        return;
+    }
+    if app.reader.boss {
+        app.reader.boss = false;
+        app.reader.waiting = true;
+        app.reader.said.clear();
+    }
     let Ok(mut page) = Terminal::new(TestBackend::new(area.width, area.height));
     let cover = crate::ui::cover_view(app);
     (app.reader.place, app.reader.under) = (Rect::default(), 0);

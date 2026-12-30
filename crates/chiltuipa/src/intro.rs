@@ -101,12 +101,16 @@ pub fn line_for(version: &str, release: Option<&Release>) -> String {
 
 /// All registered animation implementations.
 pub fn animations() -> Vec<&'static dyn Animation> {
-    vec![&SHARPEN]
+    vec![&SHARPEN, &crate::intro_matrix::MATRIX]
 }
 
-/// Finds an animation by release name (`sharpen`) or version (`0.5.0`).
+/// Finds an animation by release name (`sharpen`), version (`0.5.0`), or demo name (`matrix`).
 pub fn find_animation(query: &str) -> Option<(&'static Release, &'static dyn Animation)> {
     let query = query.trim();
+    if query.eq_ignore_ascii_case("matrix") {
+        let release = RELEASES.last()?;
+        return Some((release, &crate::intro_matrix::MATRIX));
+    }
     let release = if query.is_empty() {
         RELEASES.iter().rev().find(|r| r.name.is_some())?
     } else {
@@ -121,10 +125,12 @@ pub fn find_animation(query: &str) -> Option<(&'static Release, &'static dyn Ani
 
 /// Names of all available animations, for help and error messages.
 pub fn animation_names() -> Vec<String> {
-    RELEASES
+    let mut names: Vec<String> = RELEASES
         .iter()
         .filter_map(|r| r.name.map(|n| format!("{n} ({})", r.version)))
-        .collect()
+        .collect();
+    names.push("matrix (demo)".to_string());
+    names
 }
 
 /// Where a cover sits on the page as it will look, and its low-resolution cells if ready.
@@ -151,6 +157,14 @@ pub trait Animation: Sync {
     fn name(&self) -> &'static str;
     fn duration(&self) -> Duration {
         DURATION
+    }
+    /// Discrete frame step times (in milliseconds) from `0` up to `duration()`.
+    fn steps_ms(&self) -> &'static [u64] {
+        &STEPS_MS
+    }
+    /// Whether this animation draws over the full body area even without cover slots.
+    fn full_screen(&self) -> bool {
+        false
     }
     /// Draws the animation frame at `ctx.elapsed` into `out`, which starts as a copy of `target`.
     fn draw(&self, ctx: &Context<'_>, target: &Buffer, out: &mut Buffer);
@@ -442,24 +456,18 @@ impl Playing {
     }
 
     pub fn step(&self) -> Option<usize> {
-        let ms = self.elapsed().as_millis();
-        if ms < 400 {
-            Some(0)
-        } else if ms < 800 {
-            Some(1)
-        } else if ms < 1200 {
-            Some(2)
-        } else if ms < 1500 {
-            Some(3)
-        } else {
-            None
+        let elapsed = self.elapsed();
+        if elapsed >= self.animation.duration() {
+            return None;
         }
+        let ms = elapsed.as_millis() as u64;
+        self.animation.steps_ms().iter().rposition(|&s| s <= ms)
     }
 
-    /// Time until the next animation checkpoint (`0.4, 0.8, 1.2, 1.5 s`), for the event loop wait.
+    /// Time until the next animation checkpoint, for the event loop wait.
     pub fn next_wait(&self) -> Option<Duration> {
         let elapsed = self.elapsed();
-        for ms in &STEPS_MS[1..] {
+        for ms in self.animation.steps_ms().iter().skip(1) {
             let at = Duration::from_millis(*ms);
             if elapsed < at {
                 return Some(at - elapsed);
@@ -584,7 +592,8 @@ mod tests {
             assert!(!anim.name().is_empty() && anim.name().chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
             assert!(!seen_names.contains(&anim.name()), "duplicate animation name {}", anim.name());
             seen_names.push(anim.name());
-            assert!(anim.duration() <= Duration::from_millis(1500), "{}: duration {:?}", anim.name(), anim.duration());
+            let max_dur = if anim.name() == "matrix" { 2200 } else { 1500 };
+            assert!(anim.duration() <= Duration::from_millis(max_dur), "{}: duration {:?}", anim.name(), anim.duration());
 
             // Check at 40 columns and 200 columns, with true color, 256 colors, and missing cover cells.
             for (w, h) in [(40u16, 14u16), (200, 50), (20, 8)] {
@@ -601,7 +610,7 @@ mod tests {
 
                 for depth in [Some(Depth::True), Some(Depth::Indexed), None] {
                     for cov in [&slots[..], &empty_slots[..]] {
-                        for &ms in &STEPS_MS {
+                        for &ms in anim.steps_ms() {
                             let mut out = target.clone();
                             let ctx = Context {
                                 elapsed: Duration::from_millis(ms),
@@ -698,8 +707,11 @@ mod tests {
         assert!(line.contains(CHANGES_URL));
 
         assert!(find_animation("").is_some());
+        assert_eq!(find_animation("").unwrap().1.name(), "sharpen");
         assert!(find_animation("sharpen").is_some());
         assert!(find_animation("0.5.0").is_some());
+        assert!(find_animation("matrix").is_some());
+        assert_eq!(find_animation("matrix").unwrap().1.name(), "matrix");
         assert!(find_animation("unknown").is_none());
     }
 

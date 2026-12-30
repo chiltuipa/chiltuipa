@@ -105,6 +105,18 @@ pub fn draw_panes(
     looks: &Looks,
     fit: fn(&str, usize) -> String,
 ) -> (Rect, Rect) {
+    draw_panes_with_icon(frame, area, model, looks, fit, None)
+}
+
+/// Like [`draw_panes`], with an optional heading sign placed before the title when it fits.
+pub fn draw_panes_with_icon(
+    frame: &mut Frame,
+    area: Rect,
+    model: &mut Model,
+    looks: &Looks,
+    fit: fn(&str, usize) -> String,
+    icon: Option<&str>,
+) -> (Rect, Rect) {
     let width = usize::from(area.width);
     model.set_width(width);
     let notice = fit(&model.notice, width.saturating_sub(1))
@@ -128,7 +140,14 @@ pub fn draw_panes(
     let summary = fit(&model.summary(), width.saturating_sub(1))
         .trim_end()
         .to_string();
-    let header = fit(&model.header_title(), width.saturating_sub(2))
+    let raw_header = model.header_title();
+    let header_text = match icon.filter(|s| {
+        Span::raw(*s).width() + 1 + Span::raw(raw_header.as_str()).width() + 2 <= width
+    }) {
+        Some(s) => format!("{s} {raw_header}"),
+        None => raw_header,
+    };
+    let header = fit(&header_text, width.saturating_sub(2))
         .trim_end()
         .to_string();
     frame.render_widget(
@@ -1175,7 +1194,7 @@ mod tests {
         let (screen, _, _) = render_at(&mut m, 80, 24);
         let joined = screen.join("\n");
         let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(norm.contains("not Chilpa.") && norm.contains(long_author), "{joined}");
+        assert!(norm.contains("not chiltuipa.") && norm.contains(long_author), "{joined}");
 
         let mut m2 = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
         m2.set_arm(std::time::Duration::ZERO);
@@ -1324,7 +1343,7 @@ mod tests {
             let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(norm.contains("Install third-party plugin"), "2-third-party {w}x{h}:\n{joined}");
             assert!(
-                norm.contains("not Chilpa.") && long_author.split_whitespace().all(|word| norm.contains(word)),
+                norm.contains("not chiltuipa.") && long_author.split_whitespace().all(|word| norm.contains(word)),
                 "2-third-party {w}x{h}:\n{joined}"
             );
             eprintln!("=== SCENARIO 2 ({w}x{h}): third-party question ===\n{joined}");

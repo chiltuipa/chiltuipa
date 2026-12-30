@@ -1,4 +1,4 @@
-//! Chilpa in a terminal, on `chilpa-api` alone (ADR-001).
+//! A music player for your terminal, on `chilpa-api` alone (ADR-001).
 //!
 //! The facade decides what plays, what each key means and what the output
 //! did to the samples; this crate draws it in cells and turns the
@@ -7,6 +7,7 @@
 pub mod adding;
 pub mod app;
 pub mod art;
+pub mod boss;
 pub mod calm;
 pub mod cells;
 pub mod cli;
@@ -14,10 +15,13 @@ pub mod config;
 pub mod copies;
 pub mod editions;
 pub mod intro;
+pub mod intro_matrix;
 pub mod keys;
 pub mod log;
 pub mod media;
+pub mod missing_artist;
 pub mod overlay;
+pub mod page_icons;
 pub mod platform;
 pub mod radio;
 pub mod station;
@@ -26,6 +30,7 @@ pub mod reach;
 pub mod reader;
 pub mod scale;
 pub mod services;
+pub mod shell;
 pub mod shield;
 pub mod source_icon;
 pub mod source_sign;

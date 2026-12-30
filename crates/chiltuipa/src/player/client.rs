@@ -10,7 +10,7 @@
 
 // Windows has no player process: only what a window needs to say that is compiled there.
 #![cfg_attr(not(unix), allow(dead_code, unused_imports))]
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -201,16 +201,30 @@ struct Inner {
     state: State,
     pending: HashSet<u64>,
     answers: VecDeque<Failure>,
+    page_reqs: HashSet<u64>,
+    pages: HashMap<u64, (bool, Vec<String>)>,
+    page_answers: HashMap<u64, std::result::Result<(bool, Vec<String>), Code>>,
+}
+
+struct WipedFrame(Vec<u8>);
+
+impl Drop for WipedFrame {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        std::hint::black_box(&self.0);
+    }
 }
 
 struct Outbox {
-    frames: VecDeque<(Vec<u8>, Option<u64>)>,
+    frames: VecDeque<(WipedFrame, Option<u64>)>,
     closed: bool,
 }
 
 struct Shared {
     inner: Mutex<Inner>,
     rev: AtomicU64,
+    rev_lock: Mutex<()>,
+    rev_wake: Condvar,
     out: Mutex<Outbox>,
     wake: Condvar,
     next_req: AtomicU64,
@@ -229,7 +243,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Shared {
     fn bump(&self) {
+        let _guard = lock(&self.rev_lock);
         self.rev.fetch_add(1, Ordering::Release);
+        self.rev_wake.notify_all();
     }
 
     /// The first loss counts; later ones change nothing.
@@ -242,6 +258,9 @@ impl Shared {
             }
             g.state = State::Lost(why);
             g.pending.clear();
+            g.page_reqs.clear();
+            g.pages.clear();
+            g.page_answers.clear();
         }
         {
             let mut lv = lock(&self.leave);
@@ -336,8 +355,19 @@ impl RemotePlayer {
             return Err(Why::Closed);
         }
         let shared = Arc::new(Shared {
-            inner: Mutex::new(Inner { model, anchor: Instant::now(), state: State::Connected, pending: HashSet::new(), answers: VecDeque::new() }),
+            inner: Mutex::new(Inner {
+                model,
+                anchor: Instant::now(),
+                state: State::Connected,
+                pending: HashSet::new(),
+                answers: VecDeque::new(),
+                page_reqs: HashSet::new(),
+                pages: HashMap::new(),
+                page_answers: HashMap::new(),
+            }),
             rev: AtomicU64::new(1),
+            rev_lock: Mutex::new(()),
+            rev_wake: Condvar::new(),
             out: Mutex::new(Outbox { frames: VecDeque::new(), closed: false }),
             wake: Condvar::new(),
             next_req: AtomicU64::new(1),
@@ -445,17 +475,32 @@ impl RemotePlayer {
 
     /// Several commands of one user action: all queued in this order, or none.
     pub fn send_all(&self, cmds: Vec<Cmd>) -> Result<(), Refused> {
-        self.send_tracked(cmds).map(|_| ())
+        self.send_batch(cmds, false).map(|_| ())
     }
 
     /// Sends one or more commands of one user action, returning the first request id on success.
     pub fn send_tracked(&self, cmds: Vec<Cmd>) -> Result<u64, Refused> {
+        self.send_batch(cmds, false)
+    }
+
+    /// Sends one query command whose answer arrives as a `Message::Page` + `Message::Done`.
+    /// Returns the request id used to poll [`Self::take_page`].
+    pub fn send_query(&self, cmd: Cmd) -> Result<u64, Refused> {
+        self.send_batch(vec![cmd], true)
+    }
+
+    /// Takes the completed page answer for `req` (`Ok((loading, rows))` or `Err(code)`).
+    pub fn take_page(&self, req: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
+        lock(&self.shared.inner).page_answers.remove(&req)
+    }
+
+    fn send_batch(&self, cmds: Vec<Cmd>, is_page: bool) -> Result<u64, Refused> {
         let mut frames = Vec::with_capacity(cmds.len());
         let first = self.shared.next_req.fetch_add(cmds.len() as u64, Ordering::Relaxed);
         for (i, cmd) in cmds.into_iter().enumerate() {
             let req = first + i as u64;
             let bytes = encode_frame(&Message::Command { req, cmd }).map_err(|_| Refused::Invalid)?;
-            frames.push((bytes, Some(req)));
+            frames.push((WipedFrame(bytes), Some(req)));
         }
         let mut inner = lock(&self.shared.inner);
         if matches!(inner.state, State::Lost(_)) {
@@ -469,7 +514,12 @@ impl RemotePlayer {
             return Err(Refused::Full);
         }
         for (_, req) in &frames {
-            inner.pending.extend(*req);
+            if let Some(r) = *req {
+                inner.pending.insert(r);
+                if is_page {
+                    inner.page_reqs.insert(r);
+                }
+            }
         }
         out.frames.extend(frames);
         self.shared.wake.notify_all();
@@ -484,13 +534,72 @@ impl RemotePlayer {
         lock(&self.shared.inner).pending.contains(&req)
     }
 
+    /// Blocks without polling until `rev` differs from `seen`, the connection is lost, or `timeout` expires.
+    pub fn wait_change(&self, seen: u64, timeout: Option<Duration>) -> u64 {
+        let mut guard = lock(&self.shared.rev_lock);
+        let deadline = timeout.map(|d| Instant::now() + d);
+        loop {
+            let now_rev = self.shared.rev.load(Ordering::Acquire);
+            if now_rev != seen || matches!(lock(&self.shared.inner).state, State::Lost(_)) {
+                return now_rev;
+            }
+            match deadline {
+                Some(until) => {
+                    let left = until.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return now_rev;
+                    }
+                    let (g, to) = self.shared.rev_wake.wait_timeout(guard, left).unwrap_or_else(|e| e.into_inner());
+                    guard = g;
+                    if to.timed_out() {
+                        return self.shared.rev.load(Ordering::Acquire);
+                    }
+                }
+                None => {
+                    guard = self.shared.rev_wake.wait(guard).unwrap_or_else(|e| e.into_inner());
+                }
+            }
+        }
+    }
+
+    /// Sends commands and waits for the player to answer all of them, returning the first failure sentence if any.
+    pub fn send_and_wait(&self, cmds: Vec<Cmd>, timeout: Duration) -> Result<(), String> {
+        let count = cmds.len() as u64;
+        if count == 0 {
+            return Ok(());
+        }
+        let first = self.send_tracked(cmds).map_err(|e| e.text())?;
+        let deadline = Instant::now() + timeout;
+        let mut rev = self.rev();
+        loop {
+            let still_waiting = {
+                let inner = lock(&self.shared.inner);
+                if let State::Lost(why) = &inner.state {
+                    return Err(why.text());
+                }
+                (first..first + count).any(|id| inner.pending.contains(&id))
+            };
+            if !still_waiting {
+                if let Some(sentence) = self.sentences().into_iter().next() {
+                    return Err(sentence);
+                }
+                return Ok(());
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(chilpa_i18n::t("The player does not answer"));
+            }
+            rev = self.wait_change(rev, Some(left));
+        }
+    }
+
     /// Asks the player to end (`save`: write the queue first). Nothing is promised: the caller waits
     /// for the socket to go. Not sent when the player is gone.
     pub fn shutdown(&self, save: bool) {
         let Ok(bytes) = encode_frame(&Message::Shutdown { save }) else { return };
         let mut out = lock(&self.shared.out);
         if !out.closed {
-            out.frames.push_back((bytes, None));
+            out.frames.push_back((WipedFrame(bytes), None));
             self.shared.wake.notify_all();
         }
     }
@@ -516,7 +625,7 @@ impl RemotePlayer {
             if out.closed {
                 return false;
             }
-            out.frames.push_back((bytes, Some(req)));
+            out.frames.push_back((WipedFrame(bytes), Some(req)));
             self.shared.wake.notify_all();
         }
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -607,7 +716,7 @@ fn ask_snapshot(shared: &Shared) -> bool {
     if o.closed || o.frames.len() >= OUTBOX + 4 {
         return false;
     }
-    o.frames.push_back((bytes, None));
+    o.frames.push_back((WipedFrame(bytes), None));
     shared.wake.notify_all();
     true
 }
@@ -632,6 +741,13 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
             }
             Message::Shutdown { save } => return shared.lose(Why::Shutdown { save }),
             Message::Refused { reason, player_protocol, player_build } => return shared.lose(Why::Refused { reason, protocol: player_protocol, build: player_build }),
+            Message::Page { req, total, rows, .. } => {
+                let mut g = lock(&shared.inner);
+                if g.pending.contains(&req) && g.page_reqs.contains(&req) {
+                    let labels = rows.into_iter().map(|r| r.label).collect();
+                    g.pages.insert(req, (total != 0, labels));
+                }
+            }
             Message::Done { req, result } => {
                 {
                     let mut lv = lock(&shared.leave);
@@ -645,6 +761,22 @@ fn read_loop(mut stream: UnixStream, mut mirror: Mirror, run: u64, shared: Arc<S
                 }
                 let mut g = lock(&shared.inner);
                 if g.pending.remove(&req) {
+                    if g.page_reqs.remove(&req) {
+                        let page = g.pages.remove(&req);
+                        let ans = match result {
+                            CmdResult::Ok => Ok(page.unwrap_or((false, Vec::new()))),
+                            CmdResult::Err { code, .. } => Err(code),
+                            CmdResult::Stale => Ok((false, Vec::new())),
+                            CmdResult::Unknown => Err(Code::Other),
+                        };
+                        if g.page_answers.len() >= ANSWERS_KEPT {
+                            g.page_answers.clear();
+                        }
+                        g.page_answers.insert(req, ans);
+                        drop(g);
+                        shared.bump();
+                        continue;
+                    }
                     if let CmdResult::Err { code, args } = result {
                         let args = args.iter().map(|a| a.chars().filter(|c| !c.is_control()).collect()).collect();
                         if g.answers.len() >= ANSWERS_KEPT {
@@ -719,7 +851,7 @@ fn ping_loop(shared: Arc<Shared>) {
                 let mut o = lock(&shared.out);
                 // Never more than a few waiting: a player that does not read gets no heap of them.
                 if !o.closed && o.frames.len() < OUTBOX + 4 {
-                    o.frames.push_back((bytes, None));
+                    o.frames.push_back((WipedFrame(bytes), None));
                     shared.wake.notify_all();
                 }
             }
@@ -746,7 +878,9 @@ fn write_loop(mut stream: UnixStream, shared: Arc<Shared>) {
                 o = shared.wake.wait(o).unwrap_or_else(|e| e.into_inner());
             }
         };
-        if stream.write_all(&frame.0).is_err() {
+        let write = stream.write_all(&frame.0 .0);
+        drop(frame);
+        if write.is_err() {
             if !shared.stop.load(Ordering::Acquire) {
                 shared.lose(Why::Closed);
             }
@@ -796,10 +930,22 @@ impl RemotePlayer {
     pub fn send_all(&self, _: Vec<Cmd>) -> Result<(), Refused> {
         match self.0 {}
     }
+    pub fn send_query(&self, _: Cmd) -> Result<u64, Refused> {
+        match self.0 {}
+    }
+    pub fn take_page(&self, _: u64) -> Option<std::result::Result<(bool, Vec<String>), Code>> {
+        match self.0 {}
+    }
     pub fn send_tracked(&self, _: Vec<Cmd>) -> Result<u64, Refused> {
         match self.0 {}
     }
     pub fn req_pending(&self, _: u64) -> bool {
+        match self.0 {}
+    }
+    pub fn wait_change(&self, _: u64, _: Option<Duration>) -> u64 {
+        match self.0 {}
+    }
+    pub fn send_and_wait(&self, _: Vec<Cmd>, _: Duration) -> Result<(), String> {
         match self.0 {}
     }
     pub fn shutdown(&self, _: bool) {
