@@ -1341,6 +1341,7 @@ fn a_blocked_record_leaves_the_station_on_in_a_window_that_plays_itself() {
             assert_eq!(app.radio_active_url().as_deref(), Some(url.as_str()), "the station is still the source; {case}");
             assert_eq!(app.api.now_playing().path, relay, "{case}");
             assert!(app.now.playing && app.now.seconds > before, "it still sounds; {case}");
+            assert!(!app.now.error.contains("No network"), "music that cannot start is no fault of the station; {case}");
         }
     }
 

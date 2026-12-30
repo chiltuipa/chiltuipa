@@ -937,7 +937,8 @@ impl Engine for FacadeEngine {
             crate::server_watch::Action::None => {}
             crate::server_watch::Action::Wait { notice } => eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240)),
             crate::server_watch::Action::Resume { path, notice } => {
-                if crate::server_watch::play_on(&mut self.api, &path) {
+                let row = crate::server_watch::passed_over(&mut self.api, &path);
+                if row.is_some_and(|key| self.api.listen_row_action(&key, "play", "")) {
                     eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240));
                 }
             }
@@ -1018,10 +1019,9 @@ impl Engine for FacadeEngine {
                 sound.station_name = cut(&self.station.name().unwrap_or_default()).into();
                 sound.station_said = cut(&self.station_said).into();
                 if let Some(active) = &self.station.active {
-                    if !sound.trouble.is_empty() && radio_snap.is_none() {
-                        sound.trouble = crate::radio::classify_error(&sound.trouble).to_string();
-                    } else if !playing && radio_snap.is_none() {
-                        sound.trouble = cut(&active.last_error);
+                    // While the station sounds an error is about something else, such as music that could not start.
+                    if !playing && radio_snap.is_none() {
+                        sound.trouble = if sound.trouble.is_empty() { cut(&active.last_error) } else { crate::radio::classify_error(&sound.trouble).to_string() };
                     }
                 }
                 // Ours says which output and where playback stands; Chilpa's, when it said something, follows.

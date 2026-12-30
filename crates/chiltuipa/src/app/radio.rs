@@ -834,7 +834,8 @@ impl App {
                 shown.error.clear();
             }
         }
-        if !shown.error.is_empty() && cast_snap.is_none() {
+        // While the station sounds an error is about something else, such as music that could not start.
+        if !shown.error.is_empty() && cast_snap.is_none() && !shown.playing {
             shown.error = radio::classify_error(&shown.error).to_string();
         } else if !active_last_err.is_empty() && !shown.playing {
             shown.error = active_last_err;

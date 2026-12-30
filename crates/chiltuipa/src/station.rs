@@ -764,6 +764,10 @@ impl RadioState {
                 self.resolved(result, playing, &mut turn);
             }
         }
+        // The stream is only being opened: what was heard until now, an old error too, is not about it.
+        if matches!(turn.order, Some(Order::Open(_))) {
+            return turn;
+        }
         self.follow(path);
         if self.cast_session.is_some() {
             return turn;
@@ -956,6 +960,22 @@ mod tests {
         // What is chosen after that is the source.
         radio.tick(heard("/music/3 Lark.wav"));
         assert_eq!(radio.url(), None);
+    }
+
+    #[test]
+    fn an_error_from_before_the_station_is_not_taken_for_its_own() {
+        for error in ["none of that can be played: the blacklist hides it", "HTTP 404 Not Found"] {
+            let mut radio = RadioState::default();
+            let url = "http://127.0.0.1:9/live";
+            radio.play(Station::new("New", url, "", "").unwrap(), String::new());
+            radio.resolve_gen += 1;
+            radio.answer(url, 0, Ok(Resolved { url: "https://radio.example/live".into(), name: "New".into(), content_type: "audio/mpeg".into(), private: false }));
+            let turn = radio.tick(Heard { error, ..Default::default() });
+            assert!(matches!(turn.order, Some(Order::Open(_))), "{error}");
+            assert!(turn.said.as_ref().is_some_and(|said| said.contains("Playing radio")), "{error}: {:?}", turn.said);
+            let active = radio.active.as_ref().unwrap();
+            assert!(!active.stopped && active.reconnect.attempts == 0 && active.reconnect.next_at.is_none(), "{error}");
+        }
     }
 
     #[test]

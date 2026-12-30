@@ -123,10 +123,10 @@ pub fn look_at_end(api: &mut Chilpa) -> (Option<Failed>, Vec<ServerRow>) {
     (failed_end(&songs), api.servers())
 }
 
-/// Plays the active queue on from the song `path` that was passed over. False when it is no longer there.
-pub fn play_on(api: &mut Chilpa, path: &str) -> bool {
-    let key = queue_from_here(api).into_iter().find(|((song, available), _)| !available && song == path).map(|(_, key)| key);
-    key.is_some_and(|key| api.listen_row_action(&key, "play", ""))
+/// The row of the song `path` that was passed over in the active queue, for the caller to play the queue on from; none
+/// when it is no longer there. Nothing is started here (`tests/one_way_in.rs`).
+pub fn passed_over(api: &mut Chilpa, path: &str) -> Option<String> {
+    queue_from_here(api).into_iter().find(|((song, available), _)| !available && song == path).map(|(_, key)| key)
 }
 
 /// The unique enabled server matching a track's `remote:<provider>/...` path.

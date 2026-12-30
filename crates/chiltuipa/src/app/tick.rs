@@ -382,7 +382,12 @@ impl App {
                 true
             }
             crate::server_watch::Action::Resume { path, notice } => {
-                self.notice = if crate::server_watch::play_on(&mut self.api, &path) { notice } else { String::new() };
+                self.notice.clear();
+                // Through the way in, like every start: a song banned meanwhile stays silent, and that is said.
+                let row = crate::server_watch::passed_over(&mut self.api, &path);
+                if row.is_some_and(|key| self.queue_act(&key, "play", "")) {
+                    self.notice = notice;
+                }
                 true
             }
         }
