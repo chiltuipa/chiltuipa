@@ -174,6 +174,10 @@ impl App {
                 let target = args["target"].as_str().unwrap_or_default().to_string();
                 match argument {
                     Some("clear") => self.queue_command("clear", &target, ""),
+                    Some("save") => {
+                        self.open_command("queue save ");
+                        return;
+                    }
                     Some(save) if save.starts_with("save ") => {
                         let name = save[5..].trim().trim_matches(['"', '\'']).to_string();
                         self.queue_command("saveNamed", &target, &name);
