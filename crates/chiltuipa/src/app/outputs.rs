@@ -40,11 +40,7 @@ fn catalog_codec_for_path(api: &mut chilpa_api::Chilpa, path: &str) -> Option<St
     if path.is_empty() {
         return None;
     }
-    api.queue_rows()
-        .into_iter()
-        .find(|row| row.path == path)
-        .map(|row| row.quality.format)
-        .filter(|fmt| !fmt.is_empty())
+    super::playback::queue_row_format(api, path)
 }
 
 fn explain_cast_error_with_lookup(
