@@ -3,29 +3,33 @@
 #   CHILTUIPA_MEMORY_GUARD=1 cargo test --locked --release -p chiltuipa --test memory_guard -- --measure
 
 [first_screen_1000]
-peak_bytes = 1390430
-end_bytes = 139503
+peak_bytes = 1381655
+end_bytes = 141148
 
 [first_screen_100000]
-peak_bytes = 96898215
-end_bytes = 19253402
+peak_bytes = 97777802
+end_bytes = 18140159
 
 [scroll_albums_100000]
-peak_bytes = 1232179
+peak_bytes = 1231519
 end_bytes = 1172700
 
 [search_100000]
-peak_bytes = 3485708
-end_bytes = 1033850
+peak_bytes = 3490636
+end_bytes = 1038303
 
 [queue_100000]
-peak_bytes = 312045845
-end_bytes = 82018600
+peak_bytes = 318305604
+end_bytes = 83429141
 
 [covers_100]
-peak_bytes = 3596964
-end_bytes = 308888
+peak_bytes = 3599147
+end_bytes = 311018
 
 [play_hour_ticks]
-peak_bytes = 81500
-end_bytes = 16384
+peak_bytes = 77990
+end_bytes = 24576
+
+[player_alone_100000]
+peak_bytes = 97969184
+end_bytes = 46391

@@ -461,7 +461,13 @@ impl App {
             let model = r.player.model();
             return model.current.and_then(|id| model.queue.iter().find(|q| q.id == id)).map(|q| q.track).filter(|t| *t < chilpa_chiltuipa_remote::state::INTERNED_FROM && *t > 0).map(|t| t as i64);
         }
-        self.api.queue_rows().into_iter().find(|row| row.path == path).map(|row| row.id).filter(|id| *id != 0)
+        if !path.is_empty() && self.api.now_playing().path == path {
+            let id = self.api.playing_track_id();
+            if id != 0 {
+                return Some(id);
+            }
+        }
+        self.api.reader()?.catalog_facts(&[path.to_string()])?.into_keys().find(|id| *id != 0)
     }
 
     /// The record of the track that plays (0: none).

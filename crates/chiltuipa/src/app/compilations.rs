@@ -64,9 +64,6 @@ impl App {
         if done {
             // What only the last reading knew is no compilation any more.
             *known = std::mem::take(&mut self.fresh);
-            if self.every_album.is_none() {
-                self.every_album = Some(hunt.into_albums());
-            }
         } else {
             self.hunt = Some(hunt);
         }

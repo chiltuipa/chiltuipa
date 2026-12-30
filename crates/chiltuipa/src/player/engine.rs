@@ -257,10 +257,19 @@ pub struct FacadeEngine {
     servers: Vec<chilpa_chiltuipa_remote::state::ServerState>,
     servers_at: Option<Instant>,
     servers_dirty: bool,
+    /// Whether any server was syncing on the last check, so `trim_heap` runs once per finished sync.
+    was_syncing: bool,
     /// Whether any attached client currently wants speaker discovery open.
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
     cast_pending: bool,
+}
+
+/// Returns true once when a server sync finishes (`true -> false`).
+fn sync_finished(was: &mut bool, now: bool) -> bool {
+    let finished = *was && !now;
+    *was = now;
+    finished
 }
 
 impl FacadeEngine {
@@ -305,6 +314,7 @@ impl FacadeEngine {
             servers: Vec::new(),
             servers_at: None,
             servers_dirty: true,
+            was_syncing: false,
             cast_open: false,
             cast_pending: false,
         }
@@ -330,6 +340,9 @@ impl FacadeEngine {
                 state: crate::radio::hide_addresses(&s.state),
             })
             .collect();
+        if sync_finished(&mut self.was_syncing, self.servers.iter().any(|s| s.syncing)) {
+            super::process::trim_heap();
+        }
         self.servers.clone()
     }
 
@@ -494,17 +507,23 @@ impl FacadeEngine {
         for (entry, key) in entries.into_iter().zip(keys) {
             let TrackEntry::Track(t) = entry else { continue };
             let Some(index) = key.rsplit(':').next().and_then(|i| i.parse::<usize>().ok()) else { continue };
-            let text = ObservedText { title: t.title.clone(), artist: t.artist.clone(), album: t.album.clone(), duration_ms: t.duration_ms };
-            let track = match u64::try_from(t.id) {
-                Ok(id) if id > 0 => id,
-                _ => self.intern_with(&t.path, Some(text.clone())),
+            let is_cursor = index == cursor;
+            let is_library = matches!(u64::try_from(t.id), Ok(id) if id > 0);
+            // Only the playing/cursor entry and non-library (interned) entries need text kept in memory.
+            let (track, text) = if is_library {
+                let text = is_cursor.then_some(ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms });
+                (t.id as u64, text)
+            } else {
+                let text = ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms };
+                let id = self.intern_with(&t.path, Some(text.clone()));
+                (id, is_cursor.then_some(text))
             };
             let number = old.remove(&key).unwrap_or_else(|| {
                 self.next_key += 1;
                 self.next_key - 1
             });
             self.keys.insert(key.clone(), number);
-            if index == cursor {
+            if let Some(text) = text {
                 self.cursor_text = Some((index, text));
             }
             self.items.push(ObservedItem { track, key: Some(number) });
@@ -536,6 +555,9 @@ impl FacadeEngine {
     /// would keep every path a window ever named.
     fn let_go(&mut self) {
         self.round += 1;
+        if self.interned.is_empty() && self.by_path.is_empty() {
+            return;
+        }
         let (round, queued): (u64, std::collections::HashSet<u64>) = (self.round, self.items.iter().map(|i| i.track).collect());
         self.interned.retain(|number, i| queued.contains(number) || i.used + 1 >= round);
         let interned = &self.interned;
@@ -1193,6 +1215,18 @@ pub fn take_out(api: &mut Chilpa, gone: impl Fn(&str) -> bool) {
 #[cfg(test)]
 mod tests {
     use crate::radio::hide_addresses;
+
+    #[test]
+    fn heap_trim_triggers_only_when_sync_finishes() {
+        let mut was_syncing = false;
+        assert!(!super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, false));
+        assert!(!super::sync_finished(&mut was_syncing, true));
+        assert!(super::sync_finished(&mut was_syncing, false));
+    }
 
     const TOKEN: &str = "SECRET-TOKEN-4711";
 

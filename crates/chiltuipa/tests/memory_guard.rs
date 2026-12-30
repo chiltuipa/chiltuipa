@@ -301,7 +301,8 @@ fn main() {
     // Prepare fixtures before measuring any scene.
     prepare_profile(&dir_1k, 1_000, 1, 0);
     prepare_profile(&dir_100k, 100_000, 1, 0);
-    prepare_profile(&dir_play, 120, 7, 1);
+    // Use 10 s tracks so slow runners do not cross a track boundary mid-scene under realtime capture.
+    prepare_profile(&dir_play, 120, 7, 10);
     let covers = prepare_covers(&dir_covers, 100);
 
     // Warm up one-time process catalog initialization so cold and warm library runs match.
@@ -435,6 +436,55 @@ fn main() {
     app_play.api.clear_queue();
     drop(app_play);
     drop(screen_play);
+
+    // 8. Player alone with 100,000 songs (no window, nothing in the queue, nothing playing).
+    #[cfg(unix)]
+    {
+        let (m8, _) = measure_scene("player_alone_100000", || {
+            use chilpa_chiltuipa_tui_player::Engine;
+            set_profile(&dir_100k);
+            let mark = |label: &str, base: usize| {
+                fence(Ordering::SeqCst);
+                let live = LIVE_BYTES.load(Ordering::SeqCst);
+                eprintln!("player_alone_100000 phase {label}: live={} B (delta={} B)", live, live as isize - base as isize);
+                live
+            };
+            let b0 = mark("before", 0);
+            let mut api = chiltuipa::services::new_facade();
+            let b1 = mark("after new_facade", b0);
+            api.start_plugins();
+            let b2 = mark("after start_plugins", b1);
+            api.start_scrobbling();
+            let b3 = mark("after start_scrobbling", b2);
+            api.start_servers();
+            let b4 = mark("after start_servers", b3);
+            let mut engine = chiltuipa::player::process::ProcessEngine::new(chiltuipa::player::FacadeEngine::new(api));
+            let b5 = mark("after ProcessEngine::new", b4);
+            chiltuipa::player::process::trim_heap();
+            let b6 = mark("after trim_heap", b5);
+            engine.tick();
+            let b7 = mark("after tick", b6);
+            let _ = b7;
+            drop(engine);
+            chilpa_api::settle_preferences(Duration::from_secs(10));
+            // Background threads started by start_plugins/start_servers/media::start exit
+            // asynchronously after drop(engine); give them a moment to finish dropping.
+            let settle_deadline = Instant::now() + Duration::from_secs(2);
+            let mut last_live = LIVE_BYTES.load(Ordering::SeqCst);
+            let mut stable_since = Instant::now();
+            while Instant::now() < settle_deadline && stable_since.elapsed() < Duration::from_millis(150) {
+                std::thread::sleep(Duration::from_millis(15));
+                fence(Ordering::SeqCst);
+                let now_live = LIVE_BYTES.load(Ordering::SeqCst);
+                if now_live != last_live {
+                    last_live = now_live;
+                    stable_since = Instant::now();
+                }
+            }
+            mark("after settle", b0);
+        });
+        results.push(m8);
+    }
 
     let limits_path = std::env::var_os("CHILTUIPA_MEMORY_LIMITS")
         .map(PathBuf::from)
