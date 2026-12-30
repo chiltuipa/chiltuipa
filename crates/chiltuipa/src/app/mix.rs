@@ -104,6 +104,8 @@ pub(super) struct MixState {
     again: std::collections::HashSet<u64>,
     /// What each draw was started from (playlist, album, artist, or song), keyed by variation.
     origins: HashMap<u64, SeedFrom>,
+    /// Insertion order of `origins` so the oldest entry is evicted when full.
+    origin_order: std::collections::VecDeque<u64>,
     /// The listener's own playlists, and those still to be read.
     playlists: Vec<Playlist>,
     lists_left: Vec<(i64, String)>,
@@ -118,6 +120,22 @@ pub(super) struct MixState {
 }
 
 impl MixState {
+    fn record_origin(&mut self, variation: u64, from: SeedFrom) {
+        if let std::collections::hash_map::Entry::Occupied(mut entry) = self.origins.entry(variation) {
+            entry.insert(from);
+            return;
+        }
+        while self.origins.len() >= MADE {
+            if let Some(oldest) = self.origin_order.pop_front() {
+                self.origins.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        self.origin_order.push_back(variation);
+        self.origins.insert(variation, from);
+    }
+
     /// Decides whether a library change is deferred during a running sync, or resets the cached library.
     /// Returns `None` when deferred (`stale = true`), or `Some(keep_waiting)` when reset.
     fn forget_step(&mut self, sync_change: bool, summary: String, syncing: bool, now: std::time::Instant) -> Option<bool> {
@@ -144,7 +162,7 @@ impl MixState {
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
     }
 }
 
@@ -271,10 +289,7 @@ impl App {
     fn mix_open(&mut self, seed: i64, len: usize, note: Option<String>, from: Option<SeedFrom>) {
         let variation = fresh_seed();
         if let Some(from) = from {
-            if self.mix.origins.len() >= MADE {
-                self.mix.origins.clear();
-            }
-            self.mix.origins.insert(variation, from);
+            self.mix.record_origin(variation, from);
         }
         self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{variation}")));
         if let Some(note) = note {
@@ -1031,5 +1046,18 @@ mod tests {
         // 4. After the settle window expires, a later sync progress step defers as stale.
         assert_eq!(mix.forget_step(true, "v2".into(), true, t0 + std::time::Duration::from_secs(10)), None);
         assert!(mix.stale);
+    }
+
+    #[test]
+    fn record_origin_evicts_oldest_only() {
+        let mut mix = MixState::default();
+        for i in 0..=MADE as u64 {
+            mix.record_origin(i, SeedFrom { kind: SeedKind::Song, name: format!("song-{i}") });
+        }
+        assert_eq!(mix.origins.len(), MADE);
+        assert!(!mix.origins.contains_key(&0), "oldest origin should be evicted");
+        for i in 1..=MADE as u64 {
+            assert_eq!(mix.origins.get(&i).map(|s| s.name.as_str()), Some(format!("song-{i}").as_str()));
+        }
     }
 }
