@@ -135,7 +135,10 @@ pub fn split(songs: &[Song]) -> Vec<Vec<usize>> {
     let best = |members: &Vec<usize>| members.iter().map(|&m| songs[m].rank).max();
     lists.sort_by_key(|members| std::cmp::Reverse(best(members)));
     for members in &mut lists {
-        members.sort_unstable();
+        members.sort_unstable_by_key(|&m| {
+            let s = &songs[m];
+            (s.disc, s.number, m)
+        });
     }
     lists
 }
@@ -427,5 +430,65 @@ mod tests {
         let lists = split(&[s0, s1, s2]);
         assert!(lists.iter().all(|list| list.windows(2).all(|pair| pair[0] < pair[1])), "{lists:?}");
         assert_eq!(lists, vec![vec![0, 1], vec![2]]);
+    }
+
+    #[test]
+    fn editions_sort_by_disc_then_track_number_not_input_order() {
+        // Two editions handed over scrambled: disc 2 before disc 1, track 3 before track 1.
+        let rows = vec![
+            song("z/Elephant CD", "FLAC 16-44.1", 16, 2, 2, "CD D2T2"),
+            song("a/Elephant HD", "FLAC 24-96", 24, 3, 1, "HD D1T3"),
+            song("z/Elephant CD", "FLAC 16-44.1", 16, 1, 1, "CD D1T1"),
+            song("a/Elephant HD", "FLAC 24-96", 24, 1, 2, "HD D2T1"),
+            song("z/Elephant CD", "FLAC 16-44.1", 16, 2, 1, "CD D1T2"),
+            song("a/Elephant HD", "FLAC 24-96", 24, 1, 1, "HD D1T1"),
+            song("z/Elephant CD", "FLAC 16-44.1", 16, 3, 1, "CD D1T3"),
+            song("a/Elephant HD", "FLAC 24-96", 24, 2, 1, "HD D1T2"),
+            song("z/Elephant CD", "FLAC 16-44.1", 16, 1, 2, "CD D2T1"),
+            song("a/Elephant HD", "FLAC 24-96", 24, 2, 2, "HD D2T2"),
+        ];
+        let parts = split(&rows);
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        let keys = |p: &[usize]| -> Vec<(u16, u16)> { p.iter().map(|&i| (rows[i].disc, rows[i].number)).collect() };
+        assert_eq!(keys(&parts[0]), vec![(1, 1), (1, 2), (1, 3), (2, 1), (2, 2)], "HD order");
+        assert_eq!(keys(&parts[1]), vec![(1, 1), (1, 2), (1, 3), (2, 1), (2, 2)], "CD order");
+    }
+
+    #[test]
+    fn split_edition_reorders_disc_two_before_disc_one() {
+        let rows = vec![
+            song("Elephant (2)", "FLAC 16-44.1", 16, 1, 2, "D2T1"),
+            song("Elephant (2)", "FLAC 16-44.1", 16, 1, 1, "D1T1"),
+            song("Elephant (1)", "FLAC 16-44.1", 16, 1, 1, "Other D1T1"),
+        ];
+        let parts = split(&rows);
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        assert_eq!(parts[1], vec![1, 0]);
+    }
+
+    #[test]
+    fn mixed_24_192_and_96_set_in_one_folder_is_not_split_by_format() {
+        // Disc 1 in 24-192 and disc 2 in 24-96 sharing one folder: no repeated (disc, number), so one copy.
+        let mut rows: Vec<Song> = (1..=14).map(|n| song("Elephant HD", "FLAC 24-192", 24, n, 1, &format!("D1 {n}"))).collect();
+        rows.extend((1..=27).map(|n| song("Elephant HD", "FLAC 24-96", 24, n, 2, &format!("D2 {n}"))));
+        let parts = split(&rows);
+        assert_eq!(parts.len(), 1, "one two-disc set, not split by format");
+        assert_eq!(parts[0].len(), 41);
+    }
+
+    #[test]
+    fn subsonic_style_paths_stay_apart_and_in_album_order() {
+        // Server tracks often hide local folders behind opaque URIs.
+        let rows = vec![
+            song("subsonic://srv/album/10", "FLAC 16-44.1", 16, 2, 1, "B"),
+            song("subsonic://srv/album/20", "FLAC 24-96", 24, 2, 1, "B"),
+            song("subsonic://srv/album/10", "FLAC 16-44.1", 16, 1, 1, "A"),
+            song("subsonic://srv/album/20", "FLAC 24-96", 24, 1, 1, "A"),
+        ];
+        let parts = split(&rows);
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        assert!(parts[0].iter().all(|&i| rows[i].format == "FLAC 24-96"));
+        assert_eq!(parts[0].iter().map(|&i| rows[i].number).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(parts[1].iter().map(|&i| rows[i].number).collect::<Vec<_>>(), vec![1, 2]);
     }
 }

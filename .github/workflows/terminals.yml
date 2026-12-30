@@ -1,0 +1,202 @@
+# chiltuipa in REAL terminals: kitty, foot, xterm (sixel), a VTE terminal, each also through tmux. A job per
+# terminal in a Fedora container: a display (Xvfb or headless sway), the terminal, a pty proxy (`script`) that
+# keeps the bytes the program sent, a picture of the window, and tools/terminals (termcheck) that looks for the
+# plain colours of generated covers where the program says it drew them. See docs/test-plan.d/terminal-check.md.
+# Not required: it runs every night, by hand, and for pull requests that touch drawing code or this check.
+name: terminals
+
+on:
+  schedule:
+    - cron: "47 2 * * *"
+  # A branch named agent/terminals-ci-old... runs the check against the program of the commit before the calm
+  # sixel drawing (9a7615b): foot and xterm must be red on the count of pictures and screen clears.
+  push:
+    branches: ["agent/terminals-ci-old*"]
+  workflow_dispatch:
+    inputs:
+      old_ref:
+        description: "Run the check against the program built from this commit (a build with an old fault, to see a step go red); empty = this commit"
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - "crates/chiltuipa/src/art.rs"
+      - "crates/chiltuipa/src/calm.rs"
+      - "crates/chiltuipa/src/cells.rs"
+      - "crates/chiltuipa/src/scale.rs"
+      - "crates/chiltuipa/src/term.rs"
+      - "crates/chiltuipa/src/ui.rs"
+      - "crates/chiltuipa/src/ui/**"
+      - "crates/chiltuipa/src/main.rs"
+      - "crates/chiltuipa/examples/terminal_library.rs"
+      - "tests/terminals/**"
+      - "tools/terminals/**"
+      - ".github/workflows/terminals.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  OLD_REF: ${{ inputs.old_ref || (startsWith(github.ref_name, 'agent/terminals-ci-old') && '9a7615bc114082ef7fa079e6f70eac2f1394da9c' || '') }}
+  RUST_STABLE: 1.100.0
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: build the program and the analyser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: registry.fedoraproject.org/fedora:45@sha256:41860454cf28c8c6a5b4196c2c828efecd5dec39ece2969a295dbb700d11895c
+    steps:
+      - name: Install the build tools (the program is built on Fedora, the system the terminals run on)
+        run: |
+          dnf -y install --setopt=install_weak_deps=False rust cargo gcc gcc-c++ clang clang-devel cmake nasm pkgconf-pkg-config alsa-lib-devel jack-audio-connection-kit-devel pulseaudio-libs-devel pipewire-devel dbus-devel openssl-devel sqlite-devel make perl-core git-core tar gzip
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: env.OLD_REF != ''
+        with:
+          ref: ${{ env.OLD_REF }}
+          path: old
+          persist-credentials: false
+      - run: rustc --version && cargo --version
+      - run: cargo build --locked -p chiltuipa --bin chiltuipa --example terminal_library
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+      - name: The program of the old commit (the library and the analyser stay from this commit)
+        if: env.OLD_REF != ''
+        working-directory: old
+        run: cargo build --locked -p chiltuipa --bin chiltuipa
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+      - run: cargo build --locked --release --manifest-path tools/terminals/Cargo.toml
+      - name: Collect
+        run: |
+          mkdir -p bundle
+          if [ -n "$OLD_REF" ]; then cp old/target/debug/chiltuipa bundle/chiltuipa; else cp target/debug/chiltuipa bundle/chiltuipa; fi
+          cp target/debug/examples/terminal_library tools/terminals/target/release/termcheck bundle/
+          echo "program from: ${OLD_REF:-$GITHUB_SHA}" > bundle/built-from.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: terminal-check-bundle
+          path: bundle
+          retention-days: 1
+
+  terminals:
+    name: ${{ matrix.name }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    container:
+      image: registry.fedoraproject.org/fedora:45@sha256:41860454cf28c8c6a5b4196c2c828efecd5dec39ece2969a295dbb700d11895c
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: kitty, terminal: kitty, via: direct, known_red: false, note: "", packages: "kitty mesa-dri-drivers mesa-libEGL mesa-libGL xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: xterm, terminal: xterm, via: direct, known_red: false, note: "", packages: "xterm xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: vte, terminal: vte, via: direct, known_red: false, note: "", packages: "xfce4-terminal mesa-dri-drivers xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: foot, terminal: foot, via: direct, known_red: false, note: "", packages: "foot sway grim wtype wlrctl jq mesa-dri-drivers" }
+          - { name: alacritty, terminal: alacritty, via: direct, known_red: false, note: "", packages: "alacritty libXi libXcursor libXrandr libxkbcommon-x11 mesa-dri-drivers mesa-libEGL mesa-libGL xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: konsole, terminal: konsole, via: direct, known_red: false, note: "", packages: "konsole mesa-dri-drivers mesa-libEGL xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: kitty-tmux, terminal: kitty, via: tmux, known_red: false, note: "", packages: "kitty mesa-dri-drivers mesa-libEGL mesa-libGL xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: xterm-tmux, terminal: xterm, via: tmux, known_red: true, note: "known red (#310)", packages: "xterm xorg-x11-server-Xvfb xdotool ImageMagick" }
+          - { name: foot-tmux, terminal: foot, via: tmux, known_red: true, note: "known red (#310)", packages: "foot sway grim wtype wlrctl jq mesa-dri-drivers" }
+    steps:
+      - name: Install the terminal and what it needs
+        env:
+          MATRIX_PACKAGES: ${{ matrix.packages }}
+        run: |
+          # shellcheck disable=SC2086
+          dnf -y install --setopt=install_weak_deps=False $MATRIX_PACKAGES \
+            tmux util-linux-script procps-ng dbus-daemon dbus-x11 dejavu-sans-mono-fonts which findutils \
+            alsa-lib openssl-libs sqlite-libs pipewire-libs pulseaudio-libs jack-audio-connection-kit-dbus dbus-libs libgcc
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: terminal-check-bundle
+          path: bundle
+      - name: Run the check
+        id: run
+        continue-on-error: ${{ matrix.known_red }}
+        env:
+          CHECK_OUT: ${{ github.workspace }}/out
+          MATRIX_TERMINAL: ${{ matrix.terminal }}
+          MATRIX_VIA: ${{ matrix.via }}
+        run: |
+          chmod +x bundle/*
+          cat bundle/built-from.txt
+          ldd bundle/chiltuipa | grep 'not found' && exit 1
+          export CHILTUIPA_BIN=$PWD/bundle/chiltuipa LIBRARY_BIN=$PWD/bundle/terminal_library TERMCHECK=$PWD/bundle/termcheck
+          tests/terminals/run.sh "$MATRIX_TERMINAL" "$MATRIX_VIA"
+      - name: Job summary
+        if: always()
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
+          MATRIX_NOTE: ${{ matrix.note }}
+        run: |
+          d=out/$MATRIX_NAME
+          mkdir -p "$d"
+          printf '%s\n' "$MATRIX_NOTE" > "$d/note.txt"
+          [ -n "$MATRIX_NOTE" ] && printf 'Note: %s\n\n' "$MATRIX_NOTE" >> "$GITHUB_STEP_SUMMARY"
+          [ -f "$d/summary.md" ] && cat "$d/summary.md" >> "$GITHUB_STEP_SUMMARY" || echo "No summary: the check did not get as far as a terminal." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with:
+          name: terminal-${{ matrix.name }}
+          path: |
+            out/${{ matrix.name }}/shots
+            out/${{ matrix.name }}/steps
+            out/${{ matrix.name }}/summary.md
+            out/${{ matrix.name }}/note.txt
+            out/${{ matrix.name }}/results.tsv
+            out/${{ matrix.name }}/probe.txt
+            out/${{ matrix.name }}/program.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  table:
+    name: table of terminals
+    needs: terminals
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: terminal-*
+          path: all
+      - name: One table for all terminals
+        run: |
+          {
+            echo "## Chiltuipa in real terminals"
+            echo
+            echo "| Terminal | Version | Protocol (probe) | Steps green | Steps red | Note |"
+            echo "| --- | --- | --- | --- | --- | --- |"
+            for d in all/terminal-*; do
+              [ -f "$d/summary.md" ] || continue
+              name=${d#all/terminal-}
+              # shellcheck disable=SC2016
+              version=$(sed -n 's/^Version: `\(.*\)`\. Protocol.*/\1/p' "$d/summary.md" | head -1)
+              # shellcheck disable=SC2016
+              proto=$(sed -n 's/.*Protocol: `\(.*\)`\./\1/p' "$d/summary.md" | head -1 | sed 's/.*art=//; s/ every_key.*//')
+              green=$(grep -c '| green |' "$d/summary.md" || true); red=$(grep -c '| red |' "$d/summary.md" || true)
+              note=""; [ -f "$d/note.txt" ] && note=$(cat "$d/note.txt")
+              echo "| $name | $version | $proto | $green | $red | $note |"
+            done
+            echo
+            echo "Pictures of every step are in the artifacts of the terminal jobs (7 days)."
+          } >> "$GITHUB_STEP_SUMMARY"
