@@ -125,7 +125,7 @@ impl App {
             Screen::Home => format!("↑↓ move · Enter open · {play} · {search} search · ? keys · {quit}"),
             Screen::Albums if self.config.enter_plays => format!("↑↓ move · Enter play · → open · {play} · {search} search · B block · ? keys · {quit}"),
             Screen::Artist => format!("↑↓ move · Enter open · {play} · Esc back · {search} search · B block · ? keys · {quit}"),
-            Screen::Albums | Screen::Artists | Screen::Library => format!("↑↓ move · Enter open · {play} · {search} search · B block · ? keys · {quit}"),
+            Screen::Albums | Screen::Artists | Screen::Library => format!("↑↓ move · Enter open · {play} · B block · ? keys · {quit}"),
             Screen::Tracks => format!("↑↓ move · Enter open · {search} search · B block · ? keys · {quit}"),
             _ => format!("Esc back · ? keys · {quit}"),
         }
