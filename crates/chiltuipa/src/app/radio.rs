@@ -211,14 +211,6 @@ impl App {
     pub fn radio_play_station(&mut self, mut station: Station) -> Result<(), String> {
         station.url = radio::check_station_url(&station.url).map_err(|e| e.to_string())?;
         self.pending_tune = None;
-        if self.casting_active() {
-            let msg = chilpa_i18n::t("Radio plays on this computer only.");
-            self.notice = msg.clone();
-            if let Some(page) = &mut self.radio_page {
-                page.notice = msg.clone();
-            }
-            return Err(msg);
-        }
         if let Some(saved) = self.stations.items.iter().find(|s| s.url == station.url) {
             let mut merged = saved.clone();
             if merged.logo.is_empty() && !station.logo.is_empty() {
@@ -244,6 +236,13 @@ impl App {
             return Ok(());
         }
         let previous_path = self.now.path.clone();
+        if let Err(err) = self.take_chilpa_speaker_for_radio() {
+            self.notice = err.clone();
+            if let Some(page) = &mut self.radio_page {
+                page.notice = err.clone();
+            }
+            return Err(err);
+        }
         if self.radio.active.is_some() || self.now.live {
             self.now.title.clear();
             self.now.artist.clear();
@@ -263,6 +262,7 @@ impl App {
 
     /// Clears active radio state when normal library/playlist playback starts.
     pub(super) fn radio_clear(&mut self) {
+        self.handoff_speaker_to_chilpa();
         self.pending_tune = None;
         self.radio_pictures.clear();
         self.radio.clear();
@@ -313,11 +313,6 @@ impl App {
     /// Handles `Space` (stop/start) while a radio station is active. Returns `true` if handled.
     pub(super) fn radio_toggle(&mut self) -> bool {
         self.pending_tune = None;
-        if self.casting_active() && (self.radio.active.is_some() || self.now.live) {
-            self.radio_clear();
-            self.notice = chilpa_i18n::t("Radio plays on this computer only.");
-            return true;
-        }
         // A relay of an earlier run is not there any more.
         if !self.is_remote() && self.radio.active.is_none() && radio::is_relay_address(&self.now.path) {
             return true;
@@ -340,7 +335,12 @@ impl App {
             }
             return false;
         }
-        let (order, said) = self.radio.toggle(self.now.playing && !self.now.paused);
+        let playing_now = if self.radio.cast_active() {
+            self.radio.cast_playing() || self.radio.cast_connecting()
+        } else {
+            self.now.playing && !self.now.paused
+        };
+        let (order, said) = self.radio.toggle(playing_now);
         self.radio_order(order);
         self.notice = said;
         true
@@ -349,7 +349,7 @@ impl App {
     fn radio_order(&mut self, order: Option<Order>) {
         match order {
             Some(Order::Open(wire)) => self.play_radio_url(&wire),
-            Some(Order::Stop) => self.stop_playing(),
+            Some(Order::Stop) => self.stop_facade_for_radio(),
             None => {}
         }
     }
@@ -787,7 +787,12 @@ impl App {
         };
         shown.live = true;
         let restored = self.radio.is_restored_stopped();
-        let stream_title = if restored { String::new() } else { shown.title.clone() };
+        let cast_snap = self.radio.cast_snapshot();
+        let raw_title = match &cast_snap {
+            Some(snap) => snap.stream_title.clone(),
+            None => shown.title.clone(),
+        };
+        let stream_title = if restored { String::new() } else { raw_title };
         let station_url = active.station.url.clone();
         let station_name = active.station.display_name();
         let station_logo = active.station.logo.clone();
@@ -795,6 +800,21 @@ impl App {
         shown.title = title;
         shown.artist = subtitle;
         shown.total = 0.0;
+        if let Some(snap) = &cast_snap {
+            use crate::station_cast::CastPhase;
+            if !self.radio.cast_switching || matches!(snap.phase, CastPhase::Playing) {
+                shown.playing = matches!(snap.phase, CastPhase::Playing);
+                shown.paused = matches!(snap.phase, CastPhase::Paused | CastPhase::Stopped);
+            }
+            if !snap.mime.is_empty() {
+                shown.source = snap.mime.clone();
+            } else if shown.source.is_empty() {
+                shown.source = chilpa_i18n::t("Live radio");
+            }
+            if !snap.error.is_empty() {
+                shown.error = snap.error.clone();
+            }
+        }
         if shown.path.is_empty() {
             shown.path = active.playing_url.clone();
         }
@@ -814,7 +834,7 @@ impl App {
                 shown.error.clear();
             }
         }
-        if !shown.error.is_empty() {
+        if !shown.error.is_empty() && cast_snap.is_none() {
             shown.error = radio::classify_error(&shown.error).to_string();
         } else if !active_last_err.is_empty() && !shown.playing {
             shown.error = active_last_err;
@@ -1199,6 +1219,7 @@ mod tests {
             wire_url: url.clone(),
             connect_started: None,
             hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(crate::radio::HlsCursor::default())),
+            last_resolved: None,
         });
         // Initial drop schedules retry 1 of 3.
         app.radio_tick(false);
@@ -1330,6 +1351,7 @@ mod tests {
             wire_url: String::new(),
             connect_started: None,
             hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(crate::radio::HlsCursor::default())),
+            last_resolved: None,
         });
         let mut shown = super::super::Playing {
             path: url,

@@ -364,9 +364,22 @@ impl FacadeEngine {
     /// or the outputs changed.
     fn read_sound(&mut self) -> Sound {
         let seen = (self.api.volume_revision(), self.api.outputs_revision());
-        let (cast_status, cast) = read_cast_state(&self.api);
+        let (mut cast_status, mut cast) = read_cast_state(&self.api);
         if cast_status.active || !cast_status.error.is_empty() {
             self.cast_pending = false;
+        }
+        let radio_snap = self.station.cast_snapshot();
+        if let Some(radio_cast) = self.station.cast_status() {
+            cast_status = radio_cast;
+            if let Some(snap) = &radio_snap {
+                snap.merge_cast_state(&mut cast);
+            } else {
+                crate::station_cast::overlay_cast_state(&mut cast, &cast_status);
+            }
+        } else if !self.station.cast_last_error().is_empty() && cast_status.error.is_empty() {
+            let err = self.station.cast_last_error().to_string();
+            cast_status.error = err.clone();
+            cast.error = err;
         }
         if seen == self.sound_seen
             && cast == *self.sound.cast
@@ -395,10 +408,26 @@ impl FacadeEngine {
         } else {
             ""
         };
+        let (muted, locked, source_text, station_title) = if let Some(snap) = &radio_snap {
+            let src = if snap.mime.is_empty() { chilpa_i18n::t("Live radio") } else { snap.mime.clone() };
+            (
+                if snap.volume_known { snap.muted } else { view.muted },
+                String::new(),
+                src,
+                snap.stream_title.clone(),
+            )
+        } else {
+            (
+                view.muted,
+                if view.locked { cut(&if view.why.is_empty() { "fixed".to_string() } else { view.why }) } else { String::new() },
+                source,
+                String::new(),
+            )
+        };
         let sound = Sound {
-            muted: view.muted,
-            locked: if view.locked { cut(&if view.why.is_empty() { "fixed".to_string() } else { view.why }) } else { String::new() },
-            source: cut(&source),
+            muted,
+            locked,
+            source: cut(&source_text),
             output: cut(&output),
             route: cut(&route),
             status: text(&path["status"]),
@@ -409,6 +438,7 @@ impl FacadeEngine {
             live: self.station.url().is_some(),
             station: Default::default(),
             station_name: Default::default(),
+            station_title: cut(&station_title).into(),
             station_said: Default::default(),
             cast: Box::new(cast),
         };
@@ -641,28 +671,12 @@ impl FacadeEngine {
         }
     }
 
-    /// Stops computer radio playback once a speaker has taken over, without dropping the station while a connection is pending.
-    fn stop_station_on_cast(&mut self) {
-        if self.api.cast_destination().is_none() {
-            return;
-        }
-        let now = self.api.now_playing();
-        let live = self.station.url().is_some()
-            || (now.playing && (now.live || crate::radio::is_relay_address(&now.path)))
-            || self.api.queue_paths().iter().any(|p| crate::radio::is_relay_address(p));
-        if !live {
-            return;
-        }
-        self.station.stop();
-        self.api.stop();
-        self.let_station_go();
-        forget_relay(&mut self.api);
-        self.dirty = true;
-        self.say(chilpa_i18n::t("Radio plays on this computer only."));
-    }
-
-    /// Other music, or none, is the source now.
+    /// Other music, or none, is the source now. Hands any active speaker back to Chilpa before starting a song.
     fn let_station_go(&mut self) {
+        if let Some(target) = self.station.take_speaker_for_chilpa() {
+            self.cast_pending = true;
+            self.api.cast_connect_device(target.device);
+        }
         self.station.clear();
         self.station_said.clear();
     }
@@ -689,6 +703,29 @@ impl FacadeEngine {
     /// Makes this station the source, with what the saved list knows about it.
     fn play_station(&mut self, url: &str, name: &str) -> Result<(), EngineError> {
         let url = crate::radio::check_station_url(url).map_err(|_| EngineError::Failed)?;
+        if !self.station.cast_active() {
+            if let Some(dest_name) = self.api.cast_destination() {
+                let status = read_cast_state(&self.api).0;
+                let target = match crate::station_cast::lookup_target(&status.chosen_id, &dest_name, &status.protocol) {
+                    Ok(t) => t,
+                    Err(msg) => {
+                        self.say(msg);
+                        return Err(EngineError::Failed);
+                    }
+                };
+                self.api.stop();
+                self.api.cast_disconnect();
+                self.cast_pending = false;
+                if let Err(msg) = self.station.switch_to_speaker(
+                    target,
+                    true,
+                    Some(f64::from(self.volume.1) / 100.0),
+                ) {
+                    self.say(msg);
+                    return Err(EngineError::Failed);
+                }
+            }
+        }
         let saved = crate::radio::load_stations().items.into_iter().find(|s| s.url == url);
         let station = match saved {
             Some(station) => station,
@@ -827,7 +864,12 @@ impl Engine for FacadeEngine {
             self.api.cast_picker(false);
         }
         let revision = self.api.volume_revision();
-        if self.volume.0 != revision || self.api.cast_destination().is_some() {
+        let radio_snap = self.station.cast_snapshot();
+        if let Some(snap) = &radio_snap {
+            if snap.volume_known {
+                self.volume.1 = snap.volume;
+            }
+        } else if self.volume.0 != revision || self.api.cast_destination().is_some() {
             self.volume = (revision, self.api.player_volume().percent);
         }
         let repeat = match self.api.repeat() {
@@ -837,6 +879,12 @@ impl Engine for FacadeEngine {
         };
         let mode = if restored {
             Mode::Stopped
+        } else if let Some(snap) = radio_snap.as_ref().filter(|s| !self.station.cast_switching || matches!(s.phase, crate::station_cast::CastPhase::Playing)) {
+            match snap.phase {
+                crate::station_cast::CastPhase::Playing => Mode::Playing,
+                crate::station_cast::CastPhase::Paused | crate::station_cast::CastPhase::Stopped => Mode::Paused,
+                crate::station_cast::CastPhase::Connecting | crate::station_cast::CastPhase::Failed => Mode::Stopped,
+            }
         } else {
             match (playing, paused) {
                 (true, false) => Mode::Playing,
@@ -844,7 +892,7 @@ impl Engine for FacadeEngine {
                 _ => Mode::Stopped,
             }
         };
-        let gone = if self.api.cast_destination().is_some() {
+        let gone = if self.api.cast_destination().is_some() || self.station.cast_active() {
             self.api.watch_outputs(false);
             String::new()
         } else {
@@ -853,7 +901,13 @@ impl Engine for FacadeEngine {
         let live = if is_live {
             let station_name = self.station.name().unwrap_or_default();
             // Until the station's stream is what plays (or while restored stopped), the title is not an announced song.
-            let title = if self.station.url().is_none() || (!restored && self.station.on_stream(&path)) { title.as_str() } else { "" };
+            let title = if let Some(snap) = &radio_snap {
+                if restored { "" } else { snap.stream_title.as_str() }
+            } else if self.station.url().is_none() || (!restored && self.station.on_stream(&path)) {
+                title.as_str()
+            } else {
+                ""
+            };
             let (shown_title, shown_artist) = crate::radio::format_now_playing(&station_name, title, &path);
             Some(ObservedText { title: shown_title, artist: shown_artist, album: String::new(), duration_ms: 0 })
         } else {
@@ -863,7 +917,7 @@ impl Engine for FacadeEngine {
             queue: self.items.clone(),
             current,
             mode,
-            position_ms: if restored { 0 } else { (seconds.max(0.0) * 1000.0) as u64 },
+            position_ms: if restored || radio_snap.is_some() { 0 } else { (seconds.max(0.0) * 1000.0) as u64 },
             rate_milli: 1000,
             volume: self.volume.1,
             shuffle: self.api.shuffle(),
@@ -878,9 +932,9 @@ impl Engine for FacadeEngine {
                 sound.station_name = cut(&self.station.name().unwrap_or_default()).into();
                 sound.station_said = cut(&self.station_said).into();
                 if let Some(active) = &self.station.active {
-                    if !sound.trouble.is_empty() {
+                    if !sound.trouble.is_empty() && radio_snap.is_none() {
                         sound.trouble = crate::radio::classify_error(&sound.trouble).to_string();
-                    } else if !playing {
+                    } else if !playing && radio_snap.is_none() {
                         sound.trouble = cut(&active.last_error);
                     }
                 }
@@ -915,7 +969,7 @@ impl Engine for FacadeEngine {
         let on_a_station = self.station.url().is_some() || live || crate::radio::is_relay_address(&path);
         match cmd {
             // As the window does it (app/actions.rs): resume what is paused, else play the chosen queue.
-            PlayerCmd::Play if self.station.url().is_some() && (!playing || paused || self.station.is_restored_stopped()) => {
+            PlayerCmd::Play if self.station.url().is_some() && (!playing || paused || self.station.is_restored_stopped() || self.station.cast_paused()) => {
                 if !self.station.busy(playing && !paused) {
                     self.station.start();
                 }
@@ -926,10 +980,24 @@ impl Engine for FacadeEngine {
                 self.api.listen_command("play", "", "");
             }
             PlayerCmd::Play => {}
+            PlayerCmd::Pause if self.station.cast_active() => {
+                if self.station.cast_playing() || self.station.busy(false) {
+                    self.station.stop();
+                    let said = self.station.name().map_or_else(
+                        || chilpa_i18n::t("Stopped connecting to radio station."),
+                        |n| chilpa_i18n::t_args("Stopped {}.", &[&n]),
+                    );
+                    self.say(said);
+                }
+            }
             PlayerCmd::Pause if playing && !paused => self.api.set_paused(true),
             PlayerCmd::Pause => {}
             PlayerCmd::Toggle if self.station.url().is_some() => {
-                if paused && !self.station.is_restored_stopped() {
+                if self.station.cast_active() {
+                    let (order, said) = self.station.toggle(self.station.cast_playing() || self.station.cast_connecting());
+                    self.order(order);
+                    self.say(said);
+                } else if paused && !self.station.is_restored_stopped() {
                     self.api.set_paused(false);
                 } else {
                     let (order, said) = self.station.toggle(playing && !paused);
@@ -968,10 +1036,6 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Station { url, name } => {
-                if self.api.cast_destination().is_some() {
-                    self.say(chilpa_i18n::t("Radio plays on this computer only."));
-                    return Err(EngineError::Failed);
-                }
                 self.play_station(&url, &name)?;
             }
             PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {
@@ -983,12 +1047,23 @@ impl Engine for FacadeEngine {
                 self.api.seek(if total > 0.0 { to.min(total) } else { to });
             }
             PlayerCmd::SetVolume(v) => {
-                if self.api.player_volume().locked {
-                    return Err(EngineError::Failed);
+                if self.station.cast_active() {
+                    self.station.cast_set_volume(f64::from(v) / 100.0);
+                    self.volume.1 = v;
+                } else {
+                    if self.api.player_volume().locked {
+                        return Err(EngineError::Failed);
+                    }
+                    self.api.set_player_volume(v);
                 }
-                self.api.set_player_volume(v);
             }
-            PlayerCmd::Mute(on) => self.api.set_player_muted(on),
+            PlayerCmd::Mute(on) => {
+                if self.station.cast_active() {
+                    self.station.cast_set_muted(on);
+                } else {
+                    self.api.set_player_muted(on);
+                }
+            }
             PlayerCmd::Sleep(0) => {
                 self.sleep.off();
                 self.api.set_sleep_timer(None);
@@ -1016,8 +1091,10 @@ impl Engine for FacadeEngine {
                 if !chilpa_chiltuipa_outputs::read(&self.api).iter().any(|group| group.outputs.iter().any(|item| item.id == id)) {
                     return Err(EngineError::NotFound);
                 }
+                let order = self.station.leave_speaker_to_local();
                 let cast_pending = std::mem::take(&mut self.cast_pending);
                 use_local_output(&mut self.api, &id, cast_pending);
+                self.order(order);
             }
             PlayerCmd::CastWatch(open) => {
                 self.cast_open = open;
@@ -1029,9 +1106,32 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::CastConnect { protocol, id } => {
-                self.cast_pending = !id.is_empty();
-                self.api.cast_connect(&protocol, &id);
-                self.stop_station_on_cast();
+                if !id.is_empty() && self.station.active.is_some() && !self.station.is_restored_stopped() {
+                    let full_id = chilpa_chiltuipa_outputs::speaker_id(&protocol, &id);
+                    let device = match crate::station_cast::lookup_device(&full_id) {
+                        Ok(d) => d,
+                        Err(msg) => {
+                            self.say(msg);
+                            return Err(EngineError::Failed);
+                        }
+                    };
+                    let had_chilpa = self.api.cast_destination().is_some();
+                    if had_chilpa {
+                        self.api.cast_disconnect();
+                    }
+                    self.cast_pending = false;
+                    if let Err(msg) = self.station.switch_to_speaker(
+                        crate::station_cast::CastTarget { output_id: full_id, device },
+                        had_chilpa,
+                        Some(f64::from(self.volume.1) / 100.0),
+                    ) {
+                        self.say(msg);
+                        return Err(EngineError::Failed);
+                    }
+                } else {
+                    self.cast_pending = !id.is_empty();
+                    self.api.cast_connect(&protocol, &id);
+                }
             }
             PlayerCmd::Shuffle(on) => self.api.set_shuffle(on),
             PlayerCmd::Repeat(mode) => self.api.set_repeat(match mode {
@@ -1181,7 +1281,6 @@ impl Engine for FacadeEngine {
         self.last_poll = Some(now);
         let last = crate::station::is_last(&self.api);
         self.api.poll();
-        self.stop_station_on_cast();
         self.sleep_look(Instant::now());
         if self.api.library_changed() {
             self.library_rev += 1;
@@ -1220,7 +1319,7 @@ impl Engine for FacadeEngine {
 impl Drop for FacadeEngine {
     /// The relay ends with the player: its address goes out of the queue before the facade saves that.
     fn drop(&mut self) {
-        if self.station.opened {
+        if self.station.opened || self.station.cast_active() {
             self.station.leave();
             forget_relay(&mut self.api);
         }

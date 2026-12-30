@@ -190,6 +190,9 @@ pub struct Sound {
     pub station: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub station_name: String,
+    /// Announced song title on a live station (filled when playing on a speaker, where no queue track carries it).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub station_title: String,
     /// The last line the station said (connecting, joining again, given up).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub station_said: String,
@@ -202,6 +205,7 @@ pub struct Sound {
 pub const MAX_SLEEP_MINUTES: u32 = 24 * 60;
 
 /// A change after a snapshot. Each travels in a `Message::Change` with the next `seq`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Change {
