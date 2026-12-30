@@ -34,7 +34,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Songs without an artist: take the name from the album or folder, look up compilations on request ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)) · medium
 - [ ] One key that plays the chosen playlist or album, the same paging keys in every list ([#291](https://github.com/chiltuipa/chiltuipa/issues/291)) · small
 - [ ] A music server that is slow or away: wait, say so, go on ([#294](https://github.com/chiltuipa/chiltuipa/issues/294)) · large
-- [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
+- [x] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) (since 0.5.1) · small
 - [ ] Covers arrive by themselves and are the same everywhere, also from a folder such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300)) · large
 - [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301)) · medium
 - [ ] Mouse: menu at the pointer, copying, the queue and the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302)) · large
