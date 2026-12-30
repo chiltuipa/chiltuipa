@@ -11,8 +11,32 @@ use super::{App, CommandLine, Sheet};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::Value;
 
+/// A named page that opens both as `:NAME` and as `:go NAME`.
+pub struct NamedPage {
+    pub name: &'static str,
+    pub open: fn(&mut App),
+}
+
+/// Every named page of this window. Feeds `:NAME`, `:go NAME`, completion,
+/// help, and the page-table tests so a new page gets both forms automatically.
+/// Chilpa's own `:go album`, `:go artist` and `:go library` stay with Chilpa.
+pub const PAGES: &[NamedPage] = &[
+    NamedPage { name: "settings", open: App::open_settings },
+    NamedPage { name: "outputs", open: App::open_outputs },
+    NamedPage { name: "plugins", open: App::open_plugins },
+    NamedPage { name: "servers", open: App::open_servers },
+    NamedPage { name: "folders", open: App::open_folders },
+    NamedPage { name: "blacklist", open: App::open_blacklist },
+    NamedPage { name: "radio", open: App::open_radio },
+    NamedPage { name: "lyrics", open: App::open_lyrics },
+    NamedPage { name: "playlists", open: |app| app.open_playlists("") },
+    NamedPage { name: "home", open: |app| app.go(chilpa_api::navigation::Route::of(chilpa_api::navigation::Screen::Home)) },
+    NamedPage { name: "language", open: App::open_language },
+    NamedPage { name: "info", open: |app| app.open_info(None) },
+];
+
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "blacklist", "block genre ", "detach", "discover again", "discover off", "discover on", "folders", "go language", "headless", "infinite off", "infinite on", "infinite", "info", "intro ", "intro", "keyline off", "keyline on", "language ", "language", "lyrics follow", "lyrics reject", "lyrics source", "lyrics", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "outputs", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlists", "plugins", "q", "qa", "quit", "radio ", "radio", "restart", "servers", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "source icon", "source off", "source word", "start albums", "start home", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -34,6 +58,15 @@ impl App {
         // The window's own words: Chilpa's :q closes a tab and :qa leaves.
         let typed = line.text.trim_start();
         choices.retain(|c| !matches!(c.trim(), "q" | "qa"));
+        for page in PAGES {
+            if page.name.starts_with(typed) && !choices.iter().any(|c| c == page.name) {
+                choices.push(page.name.to_string());
+            }
+            let go_form = format!("go {}", page.name);
+            if go_form.starts_with(typed) && !choices.iter().any(|c| c == &go_form) {
+                choices.push(go_form);
+            }
+        }
         for own in OWN_COMMANDS {
             if own.starts_with(typed) && !choices.iter().any(|c| c == own) {
                 choices.push((*own).to_string());
@@ -156,6 +189,10 @@ impl App {
                 return;
             }
         }
+        if typed == "queue save" {
+            self.open_command("queue save ");
+            return;
+        }
         match self.own_command(&typed) {
             Some(Ok(())) => {
                 if let Some(ran) = ran.filter(|_| self.notice.is_empty()) { self.notice = ran; }
@@ -198,7 +235,12 @@ impl App {
                 (":detach :headless".to_string(), chilpa_i18n::t("Leave the music playing in the background and give the terminal back")),
                 (":restart".to_string(), chilpa_i18n::t("Start the player in the background again with this program, at the same place")),
                 (":outputs".to_string(), chilpa_i18n::t("Choose the audio output")),
+                (":settings".to_string(), "Open the settings page".to_string()),
                 (":language [CODE], :go language".to_string(), chilpa_i18n::t("Choose the language")),
+                (":go NAME".to_string(), {
+                    let names: Vec<&str> = PAGES.iter().map(|p| p.name).collect();
+                    format!("Open a page by name: {}", names.join(", "))
+                }),
                 (":output NAME".to_string(), chilpa_i18n::t("Play to an output or network speaker by its name")),
                 (":servers".to_string(), chilpa_i18n::t("Add, sync and remove music servers")),
                 (":play words".to_string(), chilpa_i18n::t("Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas")),
@@ -224,6 +266,7 @@ impl App {
                 (":infinite on | off".to_string(), self.api.t("Infinite play on or off; without a word it switches")),
                 (":mouse on | off".to_string(), "Read the mouse, or leave it to the terminal (to select text)".to_string()),
                 (":theme terminal | dark | light | high-contrast | red | none".to_string(), self.api.t("Choose the colors of the window")),
+                (":icons on | off".to_string(), self.api.t("Show or hide signs in tabs, page headings and search results: :icons on or :icons off")),
                 (":source icon | word | off".to_string(), self.api.t("Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing")),
                 (":start home | albums".to_string(), self.api.t("Choose the page the program opens on")),
                 (":discover on | off | again".to_string(), self.api.t("Show or hide Discover on the home page, or make another list")),
@@ -290,13 +333,13 @@ impl App {
                 self.run("nav.closeTab", &Value::Null);
                 Some(Ok(()))
             }
-            "outputs" if rest.is_empty() => {
-                self.open_outputs();
-                Some(Ok(()))
-            }
-            "go" if rest == "language" => {
-                self.open_language();
-                Some(Ok(()))
+            "go" => {
+                if let Some(page) = PAGES.iter().find(|p| p.name == rest) {
+                    (page.open)(self);
+                    Some(Ok(()))
+                } else {
+                    None
+                }
             }
             "language" => Some(self.language_command(rest)),
             "output" => Some(self.output_command(rest)),
@@ -309,43 +352,23 @@ impl App {
                 "off" => self.infinite_play(false),
                 _ => Err(self.api.t("Use :infinite, :infinite on or :infinite off")),
             }),
-            "lyrics" => Some(match rest {
-                "" => { self.open_lyrics(); Ok(()) }
+            "lyrics" if !rest.is_empty() => Some(match rest {
                 "follow" => self.lyrics_follow(),
                 "reject" => self.lyrics_other(true),
                 "source" => self.lyrics_other(false),
                 _ => Err(self.api.t("Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source")),
             }),
-            "blacklist" if rest.is_empty() => {
-                self.open_blacklist();
-                Some(Ok(()))
-            }
             "block" | "unblock" => Some(match rest.strip_prefix("genre ").map(str::trim).filter(|g| !g.is_empty()) {
                 Some(genre) => self.block_genre(genre, word == "block"),
                 None => Err(self.api.t("Use :block genre NAME or :unblock genre NAME; B blocks an artist or a record")),
             }),
-            "plugins" if rest.is_empty() => {
-                self.open_plugins();
-                Some(Ok(()))
-            }
-            "info" if rest.is_empty() => {
-                self.open_info(None);
-                Some(Ok(()))
-            }
-            "folders" if rest.is_empty() => {
-                self.open_folders();
-                Some(Ok(()))
-            }
-            "servers" if rest.is_empty() => {
-                self.open_servers();
-                Some(Ok(()))
-            }
-            "radio" => Some(self.radio_command(rest)),
+            "radio" if !rest.is_empty() => Some(self.radio_command(rest)),
             "add" => Some(self.add_folder(rest)),
             "swarm" | "mix" => Some(self.mix_command(rest)),
             "theme" => Some(self.set_theme(rest)),
+            "icons" => Some(self.set_icons(rest)),
             "source" => Some(self.set_source(rest)),
-            "playlist" | "playlists" => self.playlist_command(typed),
+            "playlist" | "playlists" if word == "playlist" || !rest.is_empty() => self.playlist_command(typed),
             "open" => Some(self.open_typed(rest)),
             "play" if !rest.is_empty() => Some(self.play_command(rest)),
             "intro" => Some(self.intro_command(rest)),
@@ -373,6 +396,11 @@ impl App {
             "discover" => Some(self.discover_command(rest)),
             "skipsilent" => Some(self.skip_command(rest)),
             "strictban" => Some(self.strict_command(rest)),
+            other if rest.is_empty() => {
+                let page = PAGES.iter().find(|p| p.name == other)?;
+                (page.open)(self);
+                Some(Ok(()))
+            }
             _ => None,
         }
     }

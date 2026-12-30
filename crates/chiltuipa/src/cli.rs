@@ -192,6 +192,7 @@ pub fn man_for(version: &str, linux: bool) -> String {
          It is an independent project, not part of Chilpa, and runs on its own; if Chilpa is installed, it can use that library and settings.\n\
          .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
          The keys \\fBh\\fR, \\fBj\\fR, \\fBk\\fR and \\fBl\\fR are the arrow keys. \
+         \\fB:icons on\\fR and \\fB:icons off\\fR turn the signs in tabs, headings and search results on or off (kept as \\fBicons = on | off\\fR in the config file; off automatically on the Linux console, TERM=dumb, xterm, NO_COLOR and with a screen reader). \
          Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
          {}\
          .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: decades (like \"90s\" or \"1990s\") and years (like \"1994\") filter by release year, genres and aliases (like \"alt rock\" or \"hip hop\") match genres, and remaining words narrow by artist, album or title. \

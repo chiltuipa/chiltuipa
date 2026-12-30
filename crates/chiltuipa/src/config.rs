@@ -25,6 +25,8 @@ pub struct Config {
     pub skip_silent: bool,
     /// How a search row shows where it comes from: a small icon (the default), a word at the right, or nothing.
     pub source: SourceShow,
+    /// Signs in tabs, page headings, the `o` menu, the player bar and search results (`icons = on | off`).
+    pub icons: bool,
     /// How the home page is drawn: shelves of covers or lines (`ui.home.view`). Ours alone, never Chilpa's.
     pub home_view: crate::views::View,
     /// `enter = play`: Enter plays a playlist or a record from its first song; Right and `l` open. Chilpa's own Enter opens.
@@ -71,7 +73,7 @@ pub const DOUBLE_CLICK: std::ops::RangeInclusive<u64> = 100..=1500;
 
 impl Default for Config {
     fn default() -> Config {
-        Config { keyline: true, mouse: true, double_click: chilpa_chiltuipa_mouse::DOUBLE_MS, theme: Theme::default(), chilpa_theme: String::new(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, quit_stops_music: false, ban_strict: true, intro: true, intro_seen: String::new() }
+        Config { keyline: true, mouse: true, double_click: chilpa_chiltuipa_mouse::DOUBLE_MS, theme: Theme::default(), chilpa_theme: String::new(), start: Start::Home, screen_reader: Default::default(), skip_silent: false, source: SourceShow::Icon, icons: true, home_view: crate::views::View::default(), enter_plays: false, home_discover: true, background_player: false, quit_stops_music: false, ban_strict: true, intro: true, intro_seen: String::new() }
     }
 }
 
@@ -116,6 +118,7 @@ impl Config {
                 "ui.home.discover" => config.home_discover = !is_off(value),
                 "start" => config.start = Start::parse(value).unwrap_or_default(),
                 "source" => config.source = SourceShow::parse(value).unwrap_or_default(),
+                "icons" => config.icons = !is_off(&value.to_ascii_lowercase()),
                 "screen_reader" => config.screen_reader = crate::reader::Wanted::named(value).unwrap_or_default(),
                 // A number out of range or not a number leaves the default.
                 "double_click" => config.double_click = value.trim().parse().ok().filter(|ms| DOUBLE_CLICK.contains(ms)).unwrap_or(config.double_click),
@@ -135,7 +138,7 @@ impl Config {
         } else {
             self.theme.name()
         };
-        format!("keyline = {}\nmouse = {}\ndouble_click = {}\ntheme = {}\nstart = {}\nscreen_reader = {}\nskip_silent = {}\nsource = {}\nui.home.view = {}\nui.home.discover = {}\nbackground_player = {}\nquit_stops_music = {}\nban_strict = {}\nenter = {}\nintro = {}\nintro_seen = {}\n", on(self.keyline), on(self.mouse), self.double_click, theme_name, self.start.name(), self.screen_reader.name(), on(self.skip_silent), self.source.name(), self.home_view.name(), on(self.home_discover), on(self.background_player), on(self.quit_stops_music), on(self.ban_strict), if self.enter_plays { "play" } else { "open" }, on(self.intro), seen.trim())
+        format!("keyline = {}\nmouse = {}\ndouble_click = {}\ntheme = {}\nstart = {}\nscreen_reader = {}\nskip_silent = {}\nsource = {}\nicons = {}\nui.home.view = {}\nui.home.discover = {}\nbackground_player = {}\nquit_stops_music = {}\nban_strict = {}\nenter = {}\nintro = {}\nintro_seen = {}\n", on(self.keyline), on(self.mouse), self.double_click, theme_name, self.start.name(), self.screen_reader.name(), on(self.skip_silent), self.source.name(), on(self.icons), self.home_view.name(), on(self.home_discover), on(self.background_player), on(self.quit_stops_music), on(self.ban_strict), if self.enter_plays { "play" } else { "open" }, on(self.intro), seen.trim())
     }
 
     /// Written to a file beside the config and renamed over it, so a failed write never leaves half a file.
@@ -281,6 +284,17 @@ mod tests {
         assert!(!Config::parse("").quit_stops_music);
         assert!(Config::parse("quit_stops_music = on").quit_stops_music);
         assert!(!Config::parse("quit_stops_music = off").quit_stops_music);
+    }
+
+    #[test]
+    fn icons_are_on_unless_switched_off_and_kept() {
+        assert!(Config::parse("").icons);
+        assert!(Config::parse("icons = on\n").icons);
+        assert!(!Config::parse("icons = off\n").icons);
+        assert!(!Config::parse("icons = OFF\n").icons);
+        assert!(Config::parse("icons = maybe\n").icons);
+        let off = Config { icons: false, ..Config::default() };
+        assert_eq!(Config::parse(&off.write()), off);
     }
 
     #[test]
