@@ -33,7 +33,9 @@ fn play_album(app: &mut App, at: usize) {
     key(app, KeyCode::Enter);
     settle(app, 100, 30);
     key(app, KeyCode::Enter);
-    wait(app, "a song plays", |app| app.now.playing);
+    // `playing` is true from the key on. Until the song sounds it has no title, so the screen reader keeps what changed
+    // for later, and "Loading…" stands before the timers, which a narrow line then cuts off.
+    wait(app, "a song sounds", |app| app.now.playing && !app.now.loading && !app.now.title.is_empty());
 }
 
 fn playing() -> App {

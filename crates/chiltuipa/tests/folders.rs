@@ -4,10 +4,12 @@
 mod common;
 
 use chiltuipa::app::{App, FolderLine};
+use chiltuipa::platform::{link_folder, real_path};
 use common::{app, settle, turn, wait};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 fn press(app: &mut App, keys: &str) {
     for c in keys.chars() {
@@ -248,6 +250,16 @@ fn add(app: &mut App, folder: &Path) {
     wait(app, "the folder is read", |app| app.notice.starts_with("Finished reading"));
 }
 
+/// Waits for the end of a reading that was not started from the page or the command line, which say nothing of it.
+fn scanned(app: &mut App) {
+    let until = Instant::now() + Duration::from_secs(60);
+    while app.api.scan_status().running {
+        assert!(Instant::now() < until, "the reading never ended");
+        app.tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 fn read_again(app: &mut App) {
     if app.folders.is_none() {
         press(app, "T");
@@ -381,7 +393,8 @@ fn schedule_cycles_and_saves_and_r_reads_one_folder_while_capital_r_reads_all() 
     app.notice.clear();
     press(&mut app, "r");
     assert!(app.folders.as_ref().unwrap().notice.contains("Reading this folder again"), "{:?}", app.folders.as_ref().unwrap().notice);
-    assert_eq!(app.api.scan_status().root, other.to_string_lossy());
+    // A folder is added under its real path; the temporary folder of a test may be a link or a short name of Windows.
+    assert_eq!(Path::new(&app.api.scan_status().root), real_path(&other).unwrap());
     wait(&mut app, "one folder is read again", |a| a.notice.starts_with("The library was read again"));
 
     // `R` reads all folders of the library.
@@ -395,6 +408,34 @@ fn schedule_cycles_and_saves_and_r_reads_one_folder_while_capital_r_reads_all() 
     press(&mut app, "\n");
     press(&mut app, "s");
     assert!(app.folders.as_ref().unwrap().notice.contains("Only a whole folder"), "{:?}", app.folders.as_ref().unwrap().notice);
+}
+
+/// Chilpa keeps a folder as it was given, here by a link. The same folder added by its real path, by the link or with
+/// `--add` is that folder, not a second one with every song twice.
+#[test]
+fn a_folder_the_library_has_under_another_name_is_not_added_a_second_time() {
+    let turn = turn();
+    let (folder, link) = (turn.join("behind-the-link"), turn.join("linked-music"));
+    common::many(&folder, 1);
+    link_folder(&folder, &link).unwrap();
+    let mut app = app(false, false);
+    settle(&mut app, 100, 30);
+    assert!(app.api.start_scan(&link), "{}", app.api.now_playing().error);
+    scanned(&mut app);
+    let roots = |app: &mut App| app.api.library_folders().into_iter().map(|f| f.path).collect::<Vec<_>>();
+    let before = roots(&mut app);
+    assert!(before.iter().any(|path| Path::new(path) == link), "{before:?}");
+
+    for name in [&folder, &link] {
+        add(&mut app, name);
+        assert_eq!(roots(&mut app), before, "added as {}", name.display());
+    }
+    let mut waiting = std::collections::VecDeque::from([folder.clone()]);
+    assert!(chiltuipa::adding::next(&mut app.api, &mut waiting));
+    assert_eq!(Path::new(&app.api.scan_status().root), link);
+    scanned(&mut app);
+    assert_eq!(roots(&mut app), before, "added with --add");
+    assert_eq!(songs_in(&mut app, &link.join("Zed").join("Record 01")).len(), 1);
 }
 
 #[test]

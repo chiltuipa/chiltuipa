@@ -441,6 +441,7 @@ impl App {
         if !path.is_dir() {
             return Err(format!("{} is not a folder", path.display()));
         }
+        let path = crate::adding::as_in_library(&mut self.api, path);
         if !self.api.start_scan(&path) {
             // A reading that was cut off refuses every other one until it is dealt with, which the folders page does.
             if self.api.scan_status().can_resume {
