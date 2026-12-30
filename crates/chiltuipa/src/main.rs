@@ -824,9 +824,15 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
         code = 1;
     }
     if ending {
-        let gone = chiltuipa::player::start::paths().is_ok_and(|p| chiltuipa::player::start::wait_gone(&p, Duration::from_secs(5)));
-        if !gone {
-            let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
+        use chiltuipa::player::start::{ensure_gone, paths, Stopped};
+        match paths().map(|p| ensure_gone(&p, &chiltuipa::player::identity().0, Duration::from_secs(2), Duration::from_secs(5))) {
+            Ok(Stopped::Nobody | Stopped::Gone) => {}
+            Ok(Stopped::Terminated | Stopped::Killed) => {
+                let _ = writeln!(stdout(), "{}", chilpa_i18n::t("The music has stopped (the player did not answer and was ended)."));
+            }
+            Ok(Stopped::Still | Stopped::Failed(_)) | Err(_) => {
+                let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
+            }
         }
     } else if paused && !tuned {
         if app.window_only || app.keep_player {
