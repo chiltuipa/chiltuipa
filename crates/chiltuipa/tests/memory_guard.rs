@@ -466,6 +466,22 @@ fn main() {
             let b7 = mark("after tick", b6);
             let _ = b7;
             drop(engine);
+            chilpa_api::settle_preferences(Duration::from_secs(10));
+            // Background threads started by start_plugins/start_servers/media::start exit
+            // asynchronously after drop(engine); give them a moment to finish dropping.
+            let settle_deadline = Instant::now() + Duration::from_secs(2);
+            let mut last_live = LIVE_BYTES.load(Ordering::SeqCst);
+            let mut stable_since = Instant::now();
+            while Instant::now() < settle_deadline && stable_since.elapsed() < Duration::from_millis(150) {
+                std::thread::sleep(Duration::from_millis(15));
+                fence(Ordering::SeqCst);
+                let now_live = LIVE_BYTES.load(Ordering::SeqCst);
+                if now_live != last_live {
+                    last_live = now_live;
+                    stable_since = Instant::now();
+                }
+            }
+            mark("after settle", b0);
         });
         results.push(m8);
     }
