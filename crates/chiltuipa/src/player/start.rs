@@ -426,7 +426,7 @@ pub fn sentence(outcome: Outcome) -> String {
         Outcome::Refused(Refusal { reason: RefuseReason::Busy, .. }) => chilpa_i18n::t("The player has no place for another window now; close one or try again in a moment"),
         Outcome::Refused(_) => refused(),
         Outcome::Silent => silent(),
-        Outcome::Library(_) => chilpa_i18n::t("A player that works with another version of Chilpa's library is running. chiltuipa player --stop ends it."),
+        Outcome::Library(_) => chilpa_i18n::t("A player that works with another version of the library is running. chiltuipa player --stop ends it."),
         Outcome::Failed(why) => chilpa_i18n::t_args("chiltuipa: {}", &[&why.to_string()]),
     }
 }
@@ -555,8 +555,8 @@ pub fn refusal_words(refusal: &Refusal, ours: &(String, chilpa_chiltuipa_remote:
 /// What the plain terminal says before it asks about a player that works with another version of the library.
 pub fn library_words(other: &OtherLibrary, own: u32) -> String {
     let theirs = match other.player {
-        Some(number) => chilpa_i18n::t_args("works with version {} of Chilpa's library", &[&number.to_string()]),
-        None => chilpa_i18n::t("does not say which version of Chilpa's library it works with"),
+        Some(number) => chilpa_i18n::t_args("works with library version {}", &[&number.to_string()]),
+        None => chilpa_i18n::t("does not say which library version it works with"),
     };
     chilpa_i18n::t_args(
         "A player of build {} is running; it {}. This program works with version {}. Two programs of different library versions must not use one library, so the library is left alone while that player runs.\nEnding the player saves its queue and its place; the music stops, and the new player has them when you start it.\nEnd it and go on? [y/N] ",

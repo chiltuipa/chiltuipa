@@ -96,7 +96,7 @@ impl App {
     }
 
     /// The songs of the selected playlist that can play, in order.
-    pub(super) fn playlist_rows_now(&mut self) -> Vec<chilpa_api::TrackRow> {
+    pub(crate) fn playlist_rows_now(&mut self) -> Vec<chilpa_api::TrackRow> {
         match self.selected_playlist() {
             Some((id, _)) => self.playlist_rows_of(id).into_iter().filter(|row| row.available).collect(),
             None => Vec::new(),
