@@ -8,6 +8,16 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+struct ReleaseOnDrop(Option<mpsc::Sender<()>>);
+
+impl Drop for ReleaseOnDrop {
+    fn drop(&mut self) {
+        if let Some(tx) = self.0.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("chiltuipa-hung-share-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -80,6 +90,7 @@ fn fast_startup_returns_without_showing_waiting_screen() {
 fn slow_startup_shows_screen_within_two_seconds_and_quits_on_ctrl_q() {
     let leave = AtomicBool::new(false);
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let _release = ReleaseOnDrop(Some(gate_tx));
     let started = Instant::now();
     let mut shown_at = None;
     let mut shown_msg = String::new();
@@ -111,7 +122,7 @@ fn slow_startup_shows_screen_within_two_seconds_and_quits_on_ctrl_q() {
         },
     );
     let total = started.elapsed();
-    let _ = gate_tx.send(());
+    drop(_release);
 
     assert_eq!(result, None, "Ctrl+Q must end startup wait immediately");
     assert!(shown_at.unwrap() < Duration::from_secs(2), "first screen took {:?}", shown_at);
@@ -126,6 +137,7 @@ fn slow_startup_shows_screen_within_two_seconds_and_quits_on_ctrl_q() {
 fn slow_startup_quits_on_colon_q_command_even_while_read_hangs() {
     let leave = AtomicBool::new(false);
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let _release = ReleaseOnDrop(Some(gate_tx));
     let mut events = vec![
         press(KeyCode::Char(':'), KeyModifiers::NONE),
         press(KeyCode::Char('q'), KeyModifiers::NONE),
@@ -148,7 +160,7 @@ fn slow_startup_quits_on_colon_q_command_even_while_read_hangs() {
         |_| events.next(),
     );
     let elapsed = started.elapsed();
-    let _ = gate_tx.send(());
+    drop(_release);
 
     assert_eq!(result, None, ":q must quit while the read is still blocked");
     assert!(elapsed < Duration::from_secs(5), ":q took {elapsed:?}");
@@ -159,6 +171,7 @@ fn slow_startup_quits_on_colon_q_command_even_while_read_hangs() {
 fn slow_startup_quits_when_leave_signal_flag_is_set() {
     let leave = AtomicBool::new(false);
     let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let _release = ReleaseOnDrop(Some(gate_tx));
     let started = Instant::now();
     let result = wait_for_startup(
         move || {
@@ -174,7 +187,7 @@ fn slow_startup_quits_when_leave_signal_flag_is_set() {
         |_, _| {},
         |_| None,
     );
-    let _ = gate_tx.send(());
+    drop(_release);
     assert_eq!(result, None);
     assert!(started.elapsed() < Duration::from_secs(5));
 }
@@ -186,6 +199,8 @@ fn quit_input_ignores_unrelated_keys_and_escape_cancels_command() {
     assert_eq!(input.handle_key(KeyEvent::new_with_kind(KeyCode::Char(':'), KeyModifiers::NONE, KeyEventKind::Press)), WaitAction::Continue);
     assert_eq!(input.line(), ":");
     assert_eq!(input.handle_key(KeyEvent::new_with_kind(KeyCode::Char('q'), KeyModifiers::NONE, KeyEventKind::Press)), WaitAction::Continue);
+    assert_eq!(input.line(), ":q");
+    assert_eq!(input.handle_key(KeyEvent::new_with_kind(KeyCode::Char('\x1b'), KeyModifiers::NONE, KeyEventKind::Press)), WaitAction::Continue);
     assert_eq!(input.line(), ":q");
     assert_eq!(input.handle_key(KeyEvent::new_with_kind(KeyCode::Esc, KeyModifiers::NONE, KeyEventKind::Press)), WaitAction::Continue);
     assert_eq!(input.line(), "");

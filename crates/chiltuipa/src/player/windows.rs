@@ -7,10 +7,13 @@
 //! Sleep is not an end. The last window leaving starts the quiet period, as on Linux.
 
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::Mutex;
+use std::thread::JoinHandle;
 
 static WATCHING: AtomicBool = AtomicBool::new(false);
 static TRAY: AtomicBool = AtomicBool::new(false);
 static TRAY_HWND: AtomicIsize = AtomicIsize::new(0);
+static TRAY_THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 
 const WM_TRAY: u32 = 0x8001;
 const WM_QUERYENDSESSION: u32 = 0x0011;
@@ -122,33 +125,48 @@ unsafe fn install_ctrl() -> bool {
 
 /// The tray sign: shown while the player has no window. Pause and End are named.
 pub fn show_tray() {
-    if TRAY.swap(true, Ordering::Relaxed) {
-        return;
+    let mut slot = TRAY_THREAD.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(prev) = slot.take() {
+        if !prev.is_finished() && TRAY.load(Ordering::SeqCst) {
+            *slot = Some(prev);
+            return;
+        }
+        // Previous tray is stopping or finished; join it before starting a new one.
+        let _ = prev.join();
     }
-    std::thread::Builder::new()
-        .name("player-tray".into())
-        .spawn(|| unsafe { tray_loop() })
-        .ok();
+    TRAY.store(true, Ordering::SeqCst);
+    match std::thread::Builder::new().name("player-tray".into()).spawn(|| {
+        // SAFETY: runs the Win32 message-only window and notification-icon loop on its own thread.
+        unsafe { tray_loop() };
+    }) {
+        Ok(handle) => *slot = Some(handle),
+        Err(_) => TRAY.store(false, Ordering::SeqCst),
+    }
 }
 
 pub fn hide_tray() {
-    TRAY.store(false, Ordering::Relaxed);
-    let hwnd = TRAY_HWND.swap(0, Ordering::Relaxed);
+    TRAY.store(false, Ordering::SeqCst);
+    let hwnd = TRAY_HWND.swap(0, Ordering::SeqCst);
     if hwnd != 0 {
-        // Wake the tray thread: GetMessage waits until a message arrives.
+        // SAFETY: `hwnd` belongs to the tray thread; posting WM_CLOSE wakes its `GetMessageW`.
         unsafe {
             windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(hwnd as _, 0x0010, 0, 0);
         }
     }
+    let prev = TRAY_THREAD.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(handle) = prev {
+        let _ = handle.join();
+    }
 }
 
 unsafe fn tray_loop() {
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
     use windows_sys::Win32::UI::Shell::{Shell_NotifyIconW, NOTIFYICONDATAW};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW, GetMessageW, InsertMenuW,
-        LoadIconW, PostQuitMessage, RegisterClassW, TrackPopupMenu, TranslateMessage, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT,
-        HMENU, HWND_MESSAGE, IDI_APPLICATION, MSG, WM_DESTROY, WNDCLASSW, WS_OVERLAPPED,
+        CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW, GetCursorPos, GetMessageW,
+        InsertMenuW, LoadIconW, PostQuitMessage, RegisterClassW, SetForegroundWindow, TrackPopupMenu, TranslateMessage,
+        CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, HMENU, HWND_MESSAGE, IDI_APPLICATION, MSG, WM_DESTROY, WNDCLASSW,
+        WS_OVERLAPPED,
     };
 
     unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -198,10 +216,10 @@ unsafe fn tray_loop() {
     RegisterClassW(&wc);
     let hwnd = CreateWindowExW(0, class.as_ptr(), wide("Chiltuipa").as_ptr(), WS_OVERLAPPED, CW_USEDEFAULT, CW_USEDEFAULT, 0, 0, HWND_MESSAGE, 0 as HMENU, std::ptr::null_mut(), std::ptr::null());
     if hwnd.is_null() {
-        TRAY.store(false, Ordering::Relaxed);
+        TRAY.store(false, Ordering::SeqCst);
         return;
     }
-    TRAY_HWND.store(hwnd as isize, Ordering::Relaxed);
+    TRAY_HWND.store(hwnd as isize, Ordering::SeqCst);
     let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
     nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
     nid.hWnd = hwnd;
@@ -214,17 +232,21 @@ unsafe fn tray_loop() {
     Shell_NotifyIconW(NIM_ADD, &nid);
 
     let mut msg: MSG = std::mem::zeroed();
-    while TRAY.load(Ordering::Relaxed) && GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+    while TRAY.load(Ordering::SeqCst) && GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
     Shell_NotifyIconW(NIM_DELETE, &nid);
+    TRAY_HWND.compare_exchange(hwnd as isize, 0, Ordering::SeqCst, Ordering::SeqCst).ok();
 
     unsafe fn popup(hwnd: HWND) {
         let menu = CreatePopupMenu();
-        InsertMenuW(menu, 0, MF_STRING, ID_PAUSE, wide("Pause").as_ptr());
-        InsertMenuW(menu, 1, MF_STRING, ID_END, wide("End").as_ptr());
-        TrackPopupMenu(menu, TPM_RIGHTBUTTON, 0, 0, 0, hwnd, std::ptr::null());
+        InsertMenuW(menu, 0, MF_STRING, ID_PAUSE, wide(&chilpa_i18n::t("Pause")).as_ptr());
+        InsertMenuW(menu, 1, MF_STRING, ID_END, wide(&chilpa_i18n::t("End")).as_ptr());
+        let mut pt = POINT { x: 0, y: 0 };
+        GetCursorPos(&mut pt);
+        SetForegroundWindow(hwnd);
+        TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, std::ptr::null());
         DestroyMenu(menu);
     }
 }

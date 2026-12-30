@@ -267,6 +267,8 @@ pub struct FacadeEngine {
     server_watch: crate::server_watch::ServerWatch,
     /// The last remote track path seen playing or stopped (for naming skipped tracks, #206).
     last_remote_path: String,
+    /// Whether the player was actively playing on the previous `observe` tick.
+    last_playing: bool,
     /// Last server-watch notice logged to stderr.
     server_watch_said: String,
 }
@@ -325,6 +327,7 @@ impl FacadeEngine {
             cast_pending: false,
             server_watch: Default::default(),
             last_remote_path: String::new(),
+            last_playing: false,
             server_watch_said: String::new(),
         }
     }
@@ -841,7 +844,12 @@ impl Engine for FacadeEngine {
         let raw_error = now.error.clone();
         if path.starts_with("remote:") {
             self.last_remote_path = path.clone();
+        } else if !path.is_empty() {
+            self.last_remote_path.clear();
+            self.server_watch.clear();
+            self.server_watch_said.clear();
         }
+        let was_playing = (playing && !paused) || self.last_playing;
         if playing && !paused && self.server_watch.is_waiting() {
             self.server_watch.clear();
             self.server_watch_said.clear();
@@ -855,19 +863,19 @@ impl Engine for FacadeEngine {
                 &self.last_remote_path,
                 &queue_paths,
                 index,
-                playing || !self.last_remote_path.is_empty(),
+                was_playing,
                 &servers,
             );
             match action {
                 crate::server_watch::Action::None => {}
                 crate::server_watch::Action::Wait { notice } => {
                     if notice != self.server_watch_said {
-                        eprintln!("chiltuipa player: {notice}");
+                        eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240));
                         self.server_watch_said = notice;
                     }
                 }
                 crate::server_watch::Action::Resume { path: target_path, index: target_index, was_playing, notice } => {
-                    eprintln!("chiltuipa player: {notice}");
+                    eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240));
                     self.server_watch_said.clear();
                     if was_playing {
                         let target = queue_paths.iter().position(|p| p == &target_path).unwrap_or(target_index);
@@ -878,6 +886,7 @@ impl Engine for FacadeEngine {
                 }
             }
         }
+        self.last_playing = playing && !paused;
         let current = self.rows.iter().position(|r| r.index == index);
         let restored = self.station.is_restored_stopped();
         let is_live = self.station.url().is_some()
@@ -1002,6 +1011,10 @@ impl Engine for FacadeEngine {
             PlayerCmd::Toggle => {
                 if live {
                     if playing && !paused {
+                        self.server_watch.clear();
+                        self.server_watch_said.clear();
+                        self.last_remote_path.clear();
+                        self.last_playing = false;
                         self.api.stop();
                     } else if !playing {
                         self.api.listen_command("play", "", "");
@@ -1013,16 +1026,24 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Stop => {
+                self.server_watch.clear();
+                self.server_watch_said.clear();
+                self.last_remote_path.clear();
+                self.last_playing = false;
                 self.station.stop();
                 self.api.stop();
             }
             PlayerCmd::Next => {
+                self.server_watch.clear();
+                self.server_watch_said.clear();
                 if !self.step_station(1) {
                     self.api.next_track();
                 }
             }
             // The same key as a window of its own (`App::previous`): it restarts the track or goes back, as the setting says.
             PlayerCmd::Previous => {
+                self.server_watch.clear();
+                self.server_watch_said.clear();
                 if !self.step_station(-1) {
                     let (device, exact) = self.api.chosen_output();
                     self.api.back_pressed(&device, exact);
@@ -1033,6 +1054,10 @@ impl Engine for FacadeEngine {
                     self.say(chilpa_i18n::t("Radio plays on this computer only."));
                     return Err(EngineError::Failed);
                 }
+                self.server_watch.clear();
+                self.server_watch_said.clear();
+                self.last_remote_path.clear();
+                self.last_playing = false;
                 self.play_station(&url, &name)?;
             }
             PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {

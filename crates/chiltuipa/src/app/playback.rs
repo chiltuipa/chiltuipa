@@ -300,6 +300,8 @@ impl App {
         }
         // Or the station would be joined again as a broken one.
         self.pending_tune = None;
+        self.server_watch.clear();
+        self.last_remote_path.clear();
         self.radio.stop();
         self.api.stop();
     }
