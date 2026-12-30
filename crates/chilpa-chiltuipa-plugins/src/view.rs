@@ -69,8 +69,11 @@ impl Model {
             return chilpa_i18n::t("y yes · n or Esc no");
         }
         match &self.step {
-            Step::ZipPrompt { .. } | Step::ExportPrompt { .. } => {
+            Step::ZipPrompt { .. } => {
                 chilpa_i18n::t("type path · Enter install · Esc cancel")
+            }
+            Step::ExportPrompt { .. } => {
+                chilpa_i18n::t("type · Enter save · Esc cancel")
             }
             Step::Repositories { adding: true, .. } => chilpa_i18n::t("type URL · Enter add · Esc cancel"),
             Step::Repositories { .. } => chilpa_i18n::t("↑↓ move · a add · r refresh · u remove · Esc back"),
@@ -82,12 +85,12 @@ impl Model {
                 Tab::Updates => chilpa_i18n::t("↑↓ scroll · U install updates · c check · Space automatic · Esc back"),
             },
             Step::List if self.narrow() => match self.tab {
-                Tab::Installed => chilpa_i18n::t("↑↓ move · Tab Catalog/Updates · Enter details · e turn on or off · s settings · u remove · z ZIP · R repos · Esc close"),
+                Tab::Installed => chilpa_i18n::t("↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"),
                 Tab::Catalog => chilpa_i18n::t("↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"),
                 Tab::Updates => chilpa_i18n::t("↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"),
             },
             Step::List => match self.tab {
-                Tab::Installed => chilpa_i18n::t("↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close"),
+                Tab::Installed => chilpa_i18n::t("↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close"),
                 Tab::Catalog => chilpa_i18n::t("↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"),
                 Tab::Updates => chilpa_i18n::t("↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"),
             },
@@ -149,6 +152,9 @@ impl Model {
                     parts.push(with_package_name(&entry.problem));
                 } else {
                     parts.push(chilpa_i18n::t("Runs on this system."));
+                }
+                if let Some(repo) = self.added_repository(&entry) {
+                    parts.push(repo_name(repo).to_string());
                 }
                 if entry.third_party {
                     parts.push(chilpa_i18n::t("Third-party plugin, not part of chiltuipa."));
@@ -213,9 +219,26 @@ impl Model {
                 (head, body, true)
             }
             Step::ConfirmCompatible(proposal) => {
-                let mut body = vec![chilpa_i18n::t(
+                let mut body = Vec::new();
+                let version = if !proposal.version.is_empty() {
+                    proposal.version.clone()
+                } else {
+                    self.snapshot
+                        .compatible_catalog
+                        .iter()
+                        .find(|c| {
+                            (c.id == proposal.catalog_id || c.id == proposal.id)
+                                && c.repository_id == proposal.repository_id
+                        })
+                        .map(|c| c.version.clone())
+                        .unwrap_or_default()
+                };
+                if !version.is_empty() {
+                    body.push(chilpa_i18n::t_args("Version: {}", &[&version]));
+                }
+                body.push(chilpa_i18n::t(
                     "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior.",
-                )];
+                ));
                 if !proposal.domains.is_empty() {
                     body.push(chilpa_i18n::t_args("Domains: {}", &[&proposal.domains.join(", ")]));
                 }
@@ -234,8 +257,8 @@ impl Model {
                     format!(" ({})", entry.third_party_by)
                 };
                 (
-                    chilpa_i18n::t_args("Install third-party plugin \"{}\"{}? It is published by an independent author, not chiltuipa.", &[&entry.name, &by]),
-                    vec![],
+                    chilpa_i18n::t_args("Install third-party plugin \"{}\"{}?", &[&entry.name, &by]),
+                    vec![chilpa_i18n::t("It is published by an independent author, not chiltuipa.")],
                     false,
                 )
             }
@@ -551,6 +574,9 @@ impl Model {
                     }
                     if entry.compatible {
                         push_wrapped(&mut out, &chilpa_i18n::t("compatible"), true);
+                    }
+                    if let Some(repo) = self.added_repository(&entry) {
+                        push_wrapped(&mut out, repo, true);
                     }
                     if entry.third_party {
                         let by = if entry.third_party_by.is_empty() {
@@ -890,6 +916,7 @@ impl Model {
             if selected {
                 *at = Some(all.len());
             }
+            let added_repo = self.added_repository(entry);
             let marks = if !entry.unavailable.is_empty() || !entry.problem.is_empty() {
                 chilpa_i18n::t("unavailable")
             } else if entry.update {
@@ -898,10 +925,12 @@ impl Model {
                 chilpa_i18n::t("third-party")
             } else if entry.compatible {
                 chilpa_i18n::t("compatible")
+            } else if added_repo.is_some() {
+                repo_name(added_repo.unwrap_or_default()).to_string()
             } else {
                 chilpa_i18n::t("runs here")
             };
-            let text = if self.reader() {
+            let mut text = if self.reader() {
                 let author = if entry.author.is_empty() {
                     String::new()
                 } else {
@@ -911,6 +940,9 @@ impl Model {
             } else {
                 entry.name.clone()
             };
+            if let Some(repo) = added_repo {
+                text = format!("{text} · {}", repo_name(repo));
+            }
             all.push(Line::Row {
                 selected,
                 text,
@@ -1040,7 +1072,17 @@ fn update_phase_text(phase: &str) -> String {
 
 fn window_lines(all: Vec<Line>, at: Option<usize>, height: usize) -> (Vec<Line>, Option<usize>) {
     let start = at.map_or(0, |a| {
-        if a < height && all.first().is_some_and(|l| matches!(l, Line::Note(_))) {
+        if a < height
+            && matches!(
+                all.first(),
+                Some(
+                    Line::Note(_)
+                        | Line::Form(
+                            FormLine::Note(_) | FormLine::Status { .. } | FormLine::Tabs { .. }
+                        )
+                )
+            )
+        {
             return 0;
         }
         // The address under a link stays whole in the window where it has room.
@@ -1058,6 +1100,29 @@ fn window_lines(all: Vec<Line>, at: Option<usize>, height: usize) -> (Vec<Line>,
 }
 
 /// `text` broken into lines of at most `width` columns, preferring word boundaries.
+impl Model {
+    /// URL of the user-added repository this catalog offer came from, if any.
+    fn added_repository(&self, entry: &crate::read::CatalogOffer) -> Option<&str> {
+        if entry.repository_id.is_empty()
+            || matches!(entry.repository_id.as_str(), "native" | "third-party")
+        {
+            return None;
+        }
+        self.snapshot
+            .repositories
+            .iter()
+            .find(|r| r.id == entry.repository_id)
+            .map(|r| r.url.as_str())
+    }
+}
+
+fn repo_name(url: &str) -> &str {
+    url.strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or(url)
+        .trim_end_matches('/')
+}
+
 fn wrap_words(text: &str, width: usize) -> Vec<String> {
     wrap_words_marked(text, width)
         .into_iter()

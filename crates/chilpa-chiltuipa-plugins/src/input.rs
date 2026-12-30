@@ -1071,6 +1071,7 @@ impl Model {
                 return Request::Nothing;
             }
             Input::CheckUpdates => {
+                self.checking_updates = true;
                 self.notice = chilpa_i18n::t("Checking for plugin updates…");
                 return Request::UpdatesCheck;
             }

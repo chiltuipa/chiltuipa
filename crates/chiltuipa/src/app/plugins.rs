@@ -32,8 +32,14 @@ pub(super) struct CatalogMerge {
 }
 
 impl CatalogMerge {
-    fn reset(&mut self) {
+    fn reset_keeping_actions(&mut self) {
+        let held: Vec<Request> = self
+            .held
+            .drain(..)
+            .filter(stays_after_close)
+            .collect();
         *self = Self::default();
+        self.held = held;
     }
 
     pub(super) fn merging(&self) -> bool {
@@ -73,7 +79,7 @@ impl App {
         self.plugins_updates = None;
         self.plugins_ahead = None;
         self.plugins_wait_poll = None;
-        self.plugins_catalog.reset();
+        self.plugins_catalog.reset_keeping_actions();
         self.plugins_catalog.ask(String::new());
         let document = self.api.plugin_center_json();
         let mut snapshot = chilpa_chiltuipa_plugins::read(&document).unwrap_or_default();
@@ -98,7 +104,7 @@ impl App {
         }
         self.plugins_ahead = None;
         self.plugins_wait_poll = None;
-        self.plugins_catalog.reset();
+        self.plugins_catalog.reset_keeping_actions();
     }
 
     pub(super) fn plugins_key(&mut self, event: KeyEvent) {
@@ -188,7 +194,13 @@ impl App {
 
     fn plugins_handle(&mut self, page: &mut Model, request: Request) {
         // Chilpa drops a command that comes while another one runs, so what must not get lost waits for its turn.
-        if (self.plugins_catalog.waiting.is_some() && holds_for_catalog(&request)) || ((page.busy() || !self.plugins_catalog.held.is_empty()) && one_at_a_time(&request)) {
+        let center_busy = one_at_a_time(&request)
+            && chilpa_chiltuipa_plugins::read(&self.api.plugin_center_json())
+                .is_ok_and(|s| s.busy);
+        if (self.plugins_catalog.waiting.is_some() && holds_for_catalog(&request))
+            || ((page.busy() || center_busy || !self.plugins_catalog.held.is_empty())
+                && one_at_a_time(&request))
+        {
             if let Request::InstallLocal { path, permission_revision: None } = &request {
                 if file_url_of(path).is_none() {
                     page.notice = chilpa_i18n::t("Choose a local ZIP file.");
@@ -208,7 +220,7 @@ impl App {
                 page.wipe_secrets();
                 self.plugins_ahead = None;
                 self.plugins_wait_poll = None;
-                self.plugins_catalog.reset();
+                self.plugins_catalog.reset_keeping_actions();
             }
             Request::Review(id) => {
                 self.api
@@ -293,15 +305,20 @@ impl App {
                 self.api.plugin_center_command("settings_closed", "{}");
             }
             Request::SubmitSettings {
-                id: _,
+                id,
                 action,
                 fields,
                 revision,
             } => {
                 let api = &mut self.api;
-                page.with_submission(&action, &fields, &revision, |_, submission_json| {
-                    api.plugin_center_command("submit", submission_json);
-                });
+                if page
+                    .with_submission(&id, &action, &fields, &revision, |_, submission_json| {
+                        api.plugin_center_command("submit", submission_json);
+                    })
+                    .is_none()
+                {
+                    page.notice.clear();
+                }
             }
             Request::OpenSignIn {
                 id,
@@ -457,6 +474,14 @@ impl App {
     /// The facade's document again, when it changed; true when the page now shows something else.
     pub fn plugins_refresh(&mut self) -> bool {
         if self.plugins.is_none() {
+            if !self.plugins_catalog.held.is_empty() {
+                let busy = chilpa_chiltuipa_plugins::read(&self.api.plugin_center_json())
+                    .is_ok_and(|s| s.busy);
+                if !busy {
+                    let request = self.plugins_catalog.held.remove(0);
+                    self.send_deferred_plugin_request(request);
+                }
+            }
             return false;
         }
         let mut waited = self.plugins.as_mut().is_some_and(|page| page.tick());
@@ -596,17 +621,63 @@ impl App {
         if self.plugins_catalog.held.is_empty() {
             return;
         }
+        let busy = chilpa_chiltuipa_plugins::read(&self.api.plugin_center_json())
+            .is_ok_and(|s| s.busy);
+        if busy {
+            return;
+        }
         let Some(mut page) = self.plugins.take() else {
             return;
         };
         // One at a time: Chilpa is busy with it from now on and would drop the next one.
         let mut rest = std::mem::take(&mut self.plugins_catalog.held);
         let request = rest.remove(0);
-        page.set_held(rest.iter().any(page_waits_for));
-        self.plugins_handle(&mut page, request);
         self.plugins_catalog.held = rest;
+        page.set_held(self.plugins_catalog.held.iter().any(page_waits_for));
+        self.plugins_handle(&mut page, request);
         self.plugins = Some(page);
     }
+
+    fn send_deferred_plugin_request(&mut self, request: Request) {
+        match request {
+            Request::Disable(id) => {
+                self.api
+                    .plugin_center_command("disable", &json!({"id": id}).to_string());
+            }
+            Request::Uninstall(id) => {
+                self.api
+                    .plugin_center_command("uninstall", &json!({"id": id}).to_string());
+            }
+            Request::CancelPermissions => {
+                self.api.plugin_center_command("cancel_permissions", "{}");
+            }
+            Request::Enable { id, revision } => {
+                self.api.plugin_center_command(
+                    "enable",
+                    &json!({"id": id, "permission_revision": revision}).to_string(),
+                );
+            }
+            Request::GrantNetwork { id } => {
+                self.api.plugin_center_command(
+                    "grant_network",
+                    &json!({"id": id, "domain": "*"}).to_string(),
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Actions the listener confirmed before closing the page while the catalog loaded.
+fn stays_after_close(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::Disable(_)
+            | Request::Uninstall(_)
+            | Request::CancelPermissions
+            | Request::Enable { .. }
+            | Request::GrantNetwork { .. }
+    )
 }
 
 /// What the page stays on its step for until the answer is there.
