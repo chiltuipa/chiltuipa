@@ -148,7 +148,7 @@ impl App {
             return self.picker_paste(text);
         }
         if let Some(line) = &mut self.command {
-            let text: String = text.chars().filter(|c| !c.is_control()).collect();
+            let text: String = text.chars().filter(|c| !c.is_control() && !chilpa_chiltuipa_playlists::is_invisible(*c)).collect();
             line.text.insert_str(line.at, &text);
             line.at += text.len();
             self.complete();
