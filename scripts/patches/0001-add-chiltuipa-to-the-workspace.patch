@@ -5733,7 +5733,7 @@ index aaa40fd67..47e6fbd22 100644
  msgid "{}s"
  msgstr "{}er"
  
-@@ -14430,3 +17225,105 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
+@@ -14430,3 +17225,144 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
  
  msgid "“{}” saved"
  msgstr "„{}“ gespeichert"
@@ -5839,6 +5839,45 @@ index aaa40fd67..47e6fbd22 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Verwende :stopafter, :stopafter on oder :stopafter off"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "Chiltuipa läuft bereits in einem anderen Terminal (Prozess {}). Schließe es dort mit :qa. Wenn es nicht antwortet, beende es mit: {}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} nimmt keine Verbindung an (1 nicht verfügbaren Titel übersprungen)"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} nimmt keine Verbindung an ({} nicht verfügbare Titel übersprungen)"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "Der Server {} antwortet nicht. Warte…"
++
++msgid "The server {} is back. Playing again."
++msgstr "Der Server {} ist wieder erreichbar. Wiedergabe läuft weiter."
++
++msgid "Reading the library of {}"
++msgstr "Bibliothek von {} wird gelesen"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "Bibliothek von {} wird gelesen (startet beim Schließen neu)"
++
++msgid "Reading the library of {}: {}"
++msgstr "Bibliothek von {} wird gelesen: {}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "Bibliothek von {} wird gelesen: {} (startet beim Schließen neu)"
++
++msgid "Waiting for {} to answer..."
++msgstr "Warte auf Antwort von {}..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "Warte auf Antwort eines Musikordners..."
++
++msgid "The music folder is not answering yet."
++msgstr "Der Musikordner antwortet noch nicht."
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "Drücke Strg+Q oder gib :q und Enter ein, um zu beenden."
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..1a93868b6 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -11554,7 +11593,7 @@ index a4c439c47..1a93868b6 100644
  msgid "{}s"
  msgstr ""
  
-@@ -14430,3 +17225,105 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
+@@ -14430,3 +17225,144 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
  
  msgid "“{}” saved"
  msgstr ""
@@ -11659,6 +11698,45 @@ index a4c439c47..1a93868b6 100644
 +msgstr ""
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr ""
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr ""
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr ""
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr ""
++
++msgid "The server {} does not answer. Waiting…"
++msgstr ""
++
++msgid "The server {} is back. Playing again."
++msgstr ""
++
++msgid "Reading the library of {}"
++msgstr ""
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr ""
++
++msgid "Reading the library of {}: {}"
++msgstr ""
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr ""
++
++msgid "Waiting for {} to answer..."
++msgstr ""
++
++msgid "Waiting for a music folder to answer..."
++msgstr ""
++
++msgid "The music folder is not answering yet."
++msgstr ""
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..9b2a1cf15 100644
@@ -17348,7 +17426,7 @@ index c0a0ccc36..9b2a1cf15 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17225,105 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
+@@ -14430,3 +17225,144 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
  
  msgid "“{}” saved"
  msgstr "«{}» guardada"
@@ -17454,6 +17532,45 @@ index c0a0ccc36..9b2a1cf15 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Usa :stopafter, :stopafter on o :stopafter off"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "Chiltuipa ya se está ejecutando en otra terminal (proceso {}). Ciérralo allí con :qa. Si no responde, termínalo con: {}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} no acepta la conexión (se omitió 1 pista no disponible)"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} no acepta la conexión (se omitieron {} pistas no disponibles)"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "El servidor {} no responde. Esperando…"
++
++msgid "The server {} is back. Playing again."
++msgstr "El servidor {} volvió. Reproduciendo de nuevo."
++
++msgid "Reading the library of {}"
++msgstr "Leyendo la biblioteca de {}"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "Leyendo la biblioteca de {} (empieza de nuevo si se cierra)"
++
++msgid "Reading the library of {}: {}"
++msgstr "Leyendo la biblioteca de {}: {}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "Leyendo la biblioteca de {}: {} (empieza de nuevo si se cierra)"
++
++msgid "Waiting for {} to answer..."
++msgstr "Esperando respuesta de {}..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "Esperando respuesta de una carpeta de música..."
++
++msgid "The music folder is not answering yet."
++msgstr "La carpeta de música aún no responde."
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "Pulsa Ctrl+Q o escribe :q y Enter para salir."
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..1ee0afa85 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -23142,7 +23259,7 @@ index 12d2b4707..1ee0afa85 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17225,105 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
+@@ -14430,3 +17225,144 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
  
  msgid "“{}” saved"
  msgstr "« {} » enregistrée"
@@ -23248,6 +23365,45 @@ index 12d2b4707..1ee0afa85 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Utilisez :stopafter, :stopafter on ou :stopafter off"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "Chiltuipa fonctionne déjà dans un autre terminal (processus {}). Fermez-le là-bas avec :qa. S'il ne répond pas, arrêtez-le avec : {}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} n'accepte pas de connexion (1 titre indisponible ignoré)"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} n'accepte pas de connexion ({} titres indisponibles ignorés)"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "Le serveur {} ne répond pas. En attente…"
++
++msgid "The server {} is back. Playing again."
++msgstr "Le serveur {} est de nouveau disponible. Reprise de la lecture."
++
++msgid "Reading the library of {}"
++msgstr "Lecture de la bibliothèque de {}"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "Lecture de la bibliothèque de {} (recommence en cas de fermeture)"
++
++msgid "Reading the library of {}: {}"
++msgstr "Lecture de la bibliothèque de {} : {}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "Lecture de la bibliothèque de {} : {} (recommence en cas de fermeture)"
++
++msgid "Waiting for {} to answer..."
++msgstr "En attente d'une réponse de {}..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "En attente d'une réponse d'un dossier de musique..."
++
++msgid "The music folder is not answering yet."
++msgstr "Le dossier de musique ne répond pas encore."
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "Appuyez sur Ctrl+Q ou saisissez :q puis Entrée pour quitter."
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..8967014d3 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -28836,7 +28992,7 @@ index f2e1169bf..8967014d3 100644
  msgid "{}s"
  msgstr "{}年代"
  
-@@ -14328,3 +17023,105 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
+@@ -14328,3 +17023,144 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
  
  msgid "“{}” saved"
  msgstr "「{}」を保存しました"
@@ -28942,6 +29098,45 @@ index f2e1169bf..8967014d3 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr ":stopafter、:stopafter on または :stopafter off を使用してください"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "Chiltuipa は別の端末で実行中です（プロセス {}）。そちらで :qa を実行して終了してください。応答しない場合は次で終了してください: {}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} が接続を受け付けません（利用できない 1 曲をスキップしました）"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} が接続を受け付けません（利用できない {} 曲をスキップしました）"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "サーバー {} が応答しません。待機中…"
++
++msgid "The server {} is back. Playing again."
++msgstr "サーバー {} に再接続しました。再生を再開します。"
++
++msgid "Reading the library of {}"
++msgstr "{} のライブラリを読み込み中"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "{} のライブラリを読み込み中（閉じると最初からやり直します）"
++
++msgid "Reading the library of {}: {}"
++msgstr "{} のライブラリを読み込み中: {}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "{} のライブラリを読み込み中: {}（閉じると最初からやり直します）"
++
++msgid "Waiting for {} to answer..."
++msgstr "{} の応答を待っています..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "音楽フォルダーの応答を待っています..."
++
++msgid "The music folder is not answering yet."
++msgstr "音楽フォルダーはまだ応答していません。"
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "終了するには Ctrl+Q を押すか、:q と入力して Enter を押してください。"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..5774d888a 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -34627,7 +34822,7 @@ index fb298781c..5774d888a 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17225,105 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
+@@ -14430,3 +17225,144 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
  
  msgid "“{}” saved"
  msgstr "“{}” opgeslagen"
@@ -34733,6 +34928,45 @@ index fb298781c..5774d888a 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Gebruik :stopafter, :stopafter on of :stopafter off"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "Chiltuipa draait al in een andere terminal (proces {}). Sluit het daar af met :qa. Als het niet reageert, beëindig het met: {}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} accepteert geen verbinding (1 niet-beschikbaar nummer overgeslagen)"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} accepteert geen verbinding ({} niet-beschikbare nummers overgeslagen)"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "De server {} antwoordt niet. Wachten…"
++
++msgid "The server {} is back. Playing again."
++msgstr "De server {} is terug. Het afspelen gaat weer verder."
++
++msgid "Reading the library of {}"
++msgstr "Bibliotheek van {} wordt gelezen"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "Bibliotheek van {} wordt gelezen (begint opnieuw bij sluiten)"
++
++msgid "Reading the library of {}: {}"
++msgstr "Bibliotheek van {} wordt gelezen: {}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "Bibliotheek van {} wordt gelezen: {} (begint opnieuw bij sluiten)"
++
++msgid "Waiting for {} to answer..."
++msgstr "Wachten op antwoord van {}..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "Wachten op antwoord van een muziekmap..."
++
++msgid "The music folder is not answering yet."
++msgstr "De muziekmap antwoordt nog niet."
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "Druk op Ctrl+Q of typ :q en Enter om af te sluiten."
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..a4373108d 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -40425,7 +40659,7 @@ index 2a72526af..a4373108d 100644
  msgid "{}s"
  msgstr "anos {}"
  
-@@ -14430,3 +17225,105 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
+@@ -14430,3 +17225,144 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
  
  msgid "“{}” saved"
  msgstr "“{}” salva"
@@ -40531,6 +40765,45 @@ index 2a72526af..a4373108d 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Use :stopafter, :stopafter on ou :stopafter off"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "O Chiltuipa já está em execução noutro terminal (processo {}). Feche-o lá com :qa. Se não responder, termine-o com: {}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} não aceita a ligação (1 faixa indisponível ignorada)"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} não aceita a ligação ({} faixas indisponíveis ignoradas)"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "O servidor {} não responde. A aguardar…"
++
++msgid "The server {} is back. Playing again."
++msgstr "O servidor {} voltou. A reproduzir novamente."
++
++msgid "Reading the library of {}"
++msgstr "A ler a biblioteca de {}"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "A ler a biblioteca de {} (recomeça se fechar)"
++
++msgid "Reading the library of {}: {}"
++msgstr "A ler a biblioteca de {}: {}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "A ler a biblioteca de {}: {} (recomeça se fechar)"
++
++msgid "Waiting for {} to answer..."
++msgstr "A aguardar resposta de {}..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "A aguardar resposta de uma pasta de música..."
++
++msgid "The music folder is not answering yet."
++msgstr "A pasta de música ainda não responde."
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "Prima Ctrl+Q ou escreva :q e Enter para sair."
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..a084771c2 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -46327,7 +46600,7 @@ index a100af0dc..a084771c2 100644
  msgid "{}s"
  msgstr "{}-е"
  
-@@ -14532,3 +17427,105 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
+@@ -14532,3 +17427,144 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
  
  msgid "“{}” saved"
  msgstr "«{}» сохранён"
@@ -46433,6 +46706,45 @@ index a100af0dc..a084771c2 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Используйте :stopafter, :stopafter on или :stopafter off"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "Chiltuipa уже запущен в другом терминале (процесс {}). Закройте его там командой :qa. Если он не отвечает, завершите его командой: {}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} не принимает соединение (пропущен 1 недоступный трек)"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} не принимает соединение (пропущено недоступных треков: {})"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "Сервер {} не отвечает. Ожидание…"
++
++msgid "The server {} is back. Playing again."
++msgstr "Сервер {} снова доступен. Воспроизведение возобновлено."
++
++msgid "Reading the library of {}"
++msgstr "Чтение библиотеки {}"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "Чтение библиотеки {} (при закрытии начнётся заново)"
++
++msgid "Reading the library of {}: {}"
++msgstr "Чтение библиотеки {}: {}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "Чтение библиотеки {}: {} (при закрытии начнётся заново)"
++
++msgid "Waiting for {} to answer..."
++msgstr "Ожидание ответа от {}..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "Ожидание ответа от папки с музыкой..."
++
++msgid "The music folder is not answering yet."
++msgstr "Папка с музыкой пока не отвечает."
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "Нажмите Ctrl+Q или введите :q и Enter для выхода."
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2358fb792 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -52021,7 +52333,7 @@ index b7bf18337..2358fb792 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14336,3 +17031,105 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
+@@ -14336,3 +17031,144 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
  
  msgid "“{}” saved"
  msgstr "已儲存「{}」"
@@ -52127,6 +52439,45 @@ index b7bf18337..2358fb792 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "請使用 :stopafter、:stopafter on 或 :stopafter off"
++
++msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
++msgstr "Chiltuipa 已在另一個終端機中執行（處理程序 {}）。請在那裡輸入 :qa 關閉。若無回應，請使用以下指令結束：{}"
++
++msgid "{} does not accept a connection (skipped 1 unavailable track)"
++msgstr "{} 不接受連線（已略過 1 首無法播放的曲目）"
++
++msgid "{} does not accept a connection (skipped {} unavailable tracks)"
++msgstr "{} 不接受連線（已略過 {} 首無法播放的曲目）"
++
++msgid "The server {} does not answer. Waiting…"
++msgstr "伺服器 {} 無回應。正在等待…"
++
++msgid "The server {} is back. Playing again."
++msgstr "伺服器 {} 已恢復連線。繼續播放。"
++
++msgid "Reading the library of {}"
++msgstr "正在讀取 {} 的音樂庫"
++
++msgid "Reading the library of {} (starts over if closed)"
++msgstr "正在讀取 {} 的音樂庫（關閉後會重新開始）"
++
++msgid "Reading the library of {}: {}"
++msgstr "正在讀取 {} 的音樂庫：{}"
++
++msgid "Reading the library of {}: {} (starts over if closed)"
++msgstr "正在讀取 {} 的音樂庫：{}（關閉後會重新開始）"
++
++msgid "Waiting for {} to answer..."
++msgstr "正在等待 {} 回應..."
++
++msgid "Waiting for a music folder to answer..."
++msgstr "正在等待音樂資料夾回應..."
++
++msgid "The music folder is not answering yet."
++msgstr "音樂資料夾尚未回應。"
++
++msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr "按 Ctrl+Q 或輸入 :q 並按 Enter 即可結束。"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
 --- a/tools/lint/arquitectura
