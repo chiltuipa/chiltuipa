@@ -36,7 +36,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlist rename ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme terminal", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlist rename ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -267,7 +267,7 @@ impl App {
                 (":playlist delete".to_string(), "Delete the open playlist, or the one under the cursor, after one question (D)".to_string()),
                 (":infinite on | off".to_string(), self.api.t("Infinite play on or off; without a word it switches")),
                 (":mouse on | off".to_string(), "Read the mouse, or leave it to the terminal (to select text)".to_string()),
-                (":theme terminal | dark | light | high-contrast | red | none".to_string(), self.api.t("Choose the colors of the window")),
+                (":theme terminal | dark | light | high-contrast | red | chilpa | bunny | ribbon | turbo | <name> | reload | none".to_string(), self.api.t("Choose the colors of the window")),
                 (":icons on | off".to_string(), self.api.t("Show or hide signs in tabs, page headings and search results: :icons on or :icons off")),
                 (":source icon | word | off".to_string(), self.api.t("Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing")),
                 (":start home | albums".to_string(), self.api.t("Choose the page the program opens on")),

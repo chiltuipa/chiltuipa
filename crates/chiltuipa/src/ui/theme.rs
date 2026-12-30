@@ -68,14 +68,13 @@ pub fn chilpa_slugs() -> Vec<String> {
 }
 
 /// Parses a `theme = ...` setting or `:theme ...` argument.
-/// Built-in names (`dark`, `light`, `high-contrast`, etc.) always keep their own palette;
-/// `chilpa` follows Chilpa's chosen theme and accent; any other Chilpa slug picks that theme.
+/// Precedence: built-in chiltuipa names > user `themes/<slug>.json` (and bundled) > Chilpa registry slugs.
 pub fn parse_setting(word: &str) -> Option<(Theme, String)> {
     let word = word.trim();
     if let Some(theme) = Theme::parse(word) {
         return Some((theme, String::new()));
     }
-    if is_chilpa_slug(word) {
+    if super::theme_file::exists_for_slug(word) || is_chilpa_slug(word) {
         return Some((Theme::Chilpa, word.to_string()));
     }
     None
@@ -86,7 +85,7 @@ pub fn is_high_contrast_slug(slug: &str) -> bool {
     matches!(slug, "high-contrast" | "high-contrast-light" | "wcag-dark" | "wcag-light")
 }
 
-type Rgb = [u8; 3];
+pub type Rgb = [u8; 3];
 
 /// The colors of a theme with a background of its own.
 pub struct Palette {
@@ -207,33 +206,61 @@ fn blend(fg: chilpa_api::theme::Rgba, bg: chilpa_api::theme::Rgba) -> Rgb {
     [mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b)]
 }
 
-/// Converts a Chilpa theme into a terminal `Palette`, moving colors toward black or white so every
-/// text/background pair reaches 4.5:1 (7:1 for high-contrast themes) at both true color and 256 colors.
-pub fn from_chilpa(ct: &chilpa_api::theme::Theme, depth: Option<Depth>) -> Palette {
-    let need = if is_high_contrast_slug(ct.id()) { 7.0 } else { 4.5 };
+/// Applies WCAG contrast correction (`need` = 4.5:1 or 7:1) to a raw palette at the given color depth.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn resolve_palette(
+    raw_back: Rgb,
+    raw_text: Rgb,
+    raw_dim: Rgb,
+    raw_accent: Rgb,
+    raw_row: Rgb,
+    raw_ink: Rgb,
+    raw_good: Rgb,
+    raw_changed: Rgb,
+    raw_bad: Rgb,
+    need: f64,
+    depth: Option<Depth>,
+) -> Palette {
     let indexed = depth == Some(Depth::Indexed);
-    let back_rgba = ct.color("surface.window").unwrap_or(chilpa_api::theme::Rgba { r: 0.0, g: 0.0, b: 0.0, a: 1.0 });
-    let pick = |token: &str, fallback: Rgb| ct.color(token).map_or(fallback, |c| blend(c, back_rgba));
     let fix = |fg: Rgb, bg: Rgb| if indexed { ensure_cube_contrast(fg, bg, need) } else { ensure_contrast(fg, bg, need) };
-    let raw_back = rgba_to_rgb(back_rgba);
     let back = if indexed { nearest_cube(raw_back) } else { raw_back };
-    let text = fix(pick("text.primary", [255, 255, 255]), back);
-    let dim = fix(pick("text.secondary", [135, 135, 135]), back);
-    let accent = fix(pick("accent", [95, 175, 255]), back);
-    let good = fix(pick("status.positive", [135, 215, 135]), back);
-    let changed = fix(pick("status.warning", [255, 215, 95]), back);
-    let mut bad = fix(pick("status.negative", [255, 135, 135]), back);
+    let text = fix(raw_text, back);
+    let dim = fix(raw_dim, back);
+    let accent = fix(raw_accent, back);
+    let good = fix(raw_good, back);
+    let changed = fix(raw_changed, back);
+    let mut bad = fix(raw_bad, back);
     if bad == accent {
         let dark = luminance(back) < 0.5;
         let alt = if dark { [255, 95, 95] } else { [175, 0, 0] };
         let alt = if fix(alt, back) == accent { if dark { [255, 135, 175] } else { [135, 0, 95] } } else { alt };
         bad = fix(alt, back);
     }
-    let raw_row = pick("accent", [95, 175, 255]);
-    let raw_row = if indexed { nearest_cube(raw_row) } else { raw_row };
-    let raw_ink = ct.color("text.onAccent").map_or([0, 0, 0], rgba_to_rgb);
-    let (row, ink) = ensure_row_and_ink(raw_row, raw_ink, need, indexed);
+    let row_in = if indexed { nearest_cube(raw_row) } else { raw_row };
+    let (row, ink) = ensure_row_and_ink(row_in, raw_ink, need, indexed);
     Palette { back, text, dim, accent, row, ink, good, changed, bad }
+}
+
+/// Converts a Chilpa theme into a terminal `Palette`, moving colors toward black or white so every
+/// text/background pair reaches 4.5:1 (7:1 for high-contrast themes) at both true color and 256 colors.
+pub fn from_chilpa(ct: &chilpa_api::theme::Theme, depth: Option<Depth>) -> Palette {
+    let need = if is_high_contrast_slug(ct.id()) { 7.0 } else { 4.5 };
+    let back_rgba = ct.color("surface.window").unwrap_or(chilpa_api::theme::Rgba { r: 0.0, g: 0.0, b: 0.0, a: 1.0 });
+    let pick = |token: &str, fallback: Rgb| ct.color(token).map_or(fallback, |c| blend(c, back_rgba));
+    let raw_accent = pick("accent", [95, 175, 255]);
+    resolve_palette(
+        rgba_to_rgb(back_rgba),
+        pick("text.primary", [255, 255, 255]),
+        pick("text.secondary", [135, 135, 135]),
+        raw_accent,
+        raw_accent,
+        ct.color("text.onAccent").map_or([0, 0, 0], rgba_to_rgb),
+        pick("status.positive", [135, 215, 135]),
+        pick("status.warning", [255, 215, 95]),
+        pick("status.negative", [255, 135, 135]),
+        need,
+        depth,
+    )
 }
 
 /// The pairs of text and background that are drawn, with the ratio each must reach.

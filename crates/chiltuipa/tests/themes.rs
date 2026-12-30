@@ -28,8 +28,9 @@ fn drawn(app: &mut App) -> ratatui::Terminal<TestBackend> {
 fn the_words_are_the_same_in_every_theme_and_the_cells_follow_the_theme() {
     let _turn = turn();
     let mut app = app(true, false);
-    let plain = settle(&mut app, 80, 24);
     for theme in ALL {
+        app.config.theme = Theme::Terminal;
+        let plain = settle(&mut app, 80, 24);
         app.config.theme = theme;
         assert_eq!(settle(&mut app, 80, 24), plain, "{theme:?}: a state must not live in color alone");
         let screen = drawn(&mut app);
@@ -147,4 +148,20 @@ fn chilpa_theme_and_named_chilpa_slug_work_via_command() {
     assert_eq!(app.config.theme, Theme::Dark);
     assert_eq!(app.config.chilpa_theme, "");
     assert!(settle(&mut app, 80, 24).contains("Theme: dark"));
+}
+
+#[test]
+fn bundled_themes_and_reload_work() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    for slug in ["bunny", "ribbon", "turbo", "borland"] {
+        press(&mut app, &format!("\u{1b}:theme {slug}\n"));
+        assert_eq!(app.config.theme, Theme::Chilpa);
+        assert_eq!(app.config.chilpa_theme, slug);
+        assert!(chiltuipa::ui::theme_file::load_for_slug(slug).unwrap().is_some());
+        assert!(settle(&mut app, 80, 24).contains(&format!("Theme: {slug}")));
+    }
+    press(&mut app, "\u{1b}:theme reload\n");
+    assert_eq!(app.config.chilpa_theme, "borland");
+    assert!(settle(&mut app, 80, 24).contains("Theme: borland"));
 }
