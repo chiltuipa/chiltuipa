@@ -65,6 +65,19 @@ fn mode(p: &Path) -> u32 {
 }
 
 #[test]
+fn a_long_macos_tmpdir_falls_back_to_a_short_private_place() {
+    use chilpa_chiltuipa_remote::unix::macos_runtime_choice;
+    let short = Path::new("/tmp/ct");
+    assert_eq!(macos_runtime_choice(Some(short), 501), short);
+    let long = format!("/var/folders/xx/{}/T", "a".repeat(80));
+    let chosen = macos_runtime_choice(Some(Path::new(&long)), 501);
+    assert_eq!(chosen, Path::new("/tmp/chiltuipa-501"));
+    let socket = chosen.join("chiltuipa/default/player.sock");
+    assert!(socket.as_os_str().len() + 11 <= chilpa_chiltuipa_remote::unix::MAX_SOCKET_PATH, "{}", socket.display());
+    assert_eq!(macos_runtime_choice(None, 42), Path::new("/tmp/chiltuipa-42"));
+}
+
+#[test]
 fn no_runtime_dir_and_bad_profiles_are_refused() {
     assert_eq!(SocketPaths::new(None, "default"), Err(TransportError::NoRuntimeDir));
     assert_eq!(SocketPaths::new(Some(Path::new("")), "default"), Err(TransportError::NoRuntimeDir));
@@ -290,6 +303,29 @@ fn the_peer_uid_is_the_uid_of_the_connecting_process() {
     let me = Policy::current().uid;
     assert_eq!(peer_uid(&a).unwrap(), me);
     assert_eq!(peer_uid(&b).unwrap(), me);
+}
+
+/// A second user must not open the socket. `getpeereid` is the check off Linux; `SO_PEERCRED` on
+/// Linux. Skipped when this machine cannot run a command as `nobody`.
+#[test]
+fn a_second_user_cannot_open_the_socket() {
+    let can = std::process::Command::new("sudo")
+        .args(["-n", "-u", "nobody", "true"])
+        .stderr(std::process::Stdio::null())
+        .status();
+    if !matches!(can, Ok(s) if s.success()) {
+        return;
+    }
+    let rt = Runtime::new();
+    let paths = rt.paths("default");
+    let listener = Listener::bind(&paths, Policy::current(), Held).unwrap();
+    let path = paths.socket().to_string_lossy().into_owned();
+    let script = format!("import socket; s=socket.socket(socket.AF_UNIX); s.connect({path:?})");
+    let out = std::process::Command::new("sudo").args(["-n", "-u", "nobody", "python3", "-c", &script]).output().unwrap();
+    assert!(!out.status.success(), "nobody opened the socket");
+    // The owner still can, and the listener takes that connection.
+    let _ours = UnixStream::connect(paths.socket()).unwrap();
+    assert!(listener.accept().is_ok());
 }
 
 #[test]

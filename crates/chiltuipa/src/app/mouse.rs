@@ -249,9 +249,13 @@ impl App {
                 }
             }
             Act::Seek(thousandths) => {
-                let (playing, total) = (!self.now.path.is_empty() && !self.now.live, self.place().1);
-                if playing && total > 0.0 {
-                    self.seek(total * f64::from(thousandths) / 1000.0);
+                if self.now.live || self.radio_active() {
+                    self.notice = chilpa_i18n::t("Cannot seek in live radio.");
+                } else {
+                    let (playing, total) = (!self.now.path.is_empty(), self.place().1);
+                    if playing && total > 0.0 {
+                        self.seek(total * f64::from(thousandths) / 1000.0);
+                    }
                 }
             }
         }

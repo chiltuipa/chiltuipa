@@ -537,6 +537,10 @@ impl Model {
                 form_state.backspace(item.as_ref(), has_error);
                 FormOutcome::Nothing
             }
+            Input::Clear if typing => {
+                form_state.clear_secret(item.as_ref(), has_error);
+                FormOutcome::Nothing
+            }
             Input::Char(c) if typing => {
                 form_state.push_char(c, item.as_ref(), has_error);
                 FormOutcome::Nothing
@@ -1071,6 +1075,7 @@ impl Model {
                 return Request::Nothing;
             }
             Input::CheckUpdates => {
+                self.checking_updates = true;
                 self.notice = chilpa_i18n::t("Checking for plugin updates…");
                 return Request::UpdatesCheck;
             }

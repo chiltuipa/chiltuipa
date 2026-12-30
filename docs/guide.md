@@ -163,7 +163,7 @@ The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the 
 
 **Where a search result comes from** (#244): `:source icon` (the default, `source = icon` in the file) puts a sign of two cells before every title. In kitty it is the service's own icon; one that has a single colour is drawn in the service's colour (Spotify green, Qobuz blue, Tidal white on dark and black on light). In any other terminal, and for a service without an icon, it is an emoji (a house for the library, a radio, headphones for podcasts) or a letter on the service's colour, two letters where a letter is taken; a source keeps its sign on every page. The same sign stands before the artist on a record's page and in the line of what plays; `:source word` shows the word in a column at the right, and under 100 columns leaves the cover out of the search page to make room for it; `:source off` shows neither. The row under the cursor names its source in its detail, `?` explains the sign, and screen reader mode always gets the word and never a sign. If you use a screen reader and hear signs or spelled characters (over ssh it cannot be recognised), start with `chiltuipa --screen-reader on`; see [With a screen reader](#with-a-screen-reader).
 
-`:enter play` (`enter = play` in the file; the default is `open`, as in Chilpa) makes Enter play a playlist or a record from its first song, in the order shown; Right and `l` open it. A service's playlist says that it is loading, then starts. Artists always open, and so does everything on the shelves of the home page, where Right moves along the shelf. `:enter` says which is on.
+`:enter play` (`enter = play` in the file; the default is `open`, as in Chilpa) makes Enter play a playlist or a record from its first song, in the order shown; Right and `l` open it. A service's playlist says that it is loading, then starts. Artists always open, and so does everything on the shelves of the home page, where Right moves along the shelf. `:enter` says which is on. Regardless of `:enter`, `y` plays the playlist, album or artist under the cursor from its first song in every list, the search and the home page.
 
 `:skipsilent on` (`skip_silent = on` in the file, off by default) leaves runs of silent filler tracks out of playback. It applies only when a track is started on a record's page; playing a whole record (the record's row in a list, or the play and queue actions of the whole record) does not honour it.
 
@@ -279,7 +279,7 @@ Plugins that run as separate programs need `bubblewrap` and user namespaces, as 
 
 ## Radio without a plugin
 
-`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` (including live HLS with ADTS AAC, MP3, or fragmented MP4 AAC and lossless FLAC segments) and `.pls` station lists (picking the best playable quality or first address that answers). HE-AAC v1 (SBR), HE-AAC v2 (Parametric Stereo), multi-frame ADTS AAC packets, chained Ogg (Vorbis, Opus, and lossless FLAC across song changes without reconnecting), and FLV streams (extracting AAC or MP3 audio) play through the relay in full quality with song titles, sniffing stream bytes rather than trusting server `Content-Type` headers, while plain AAC-LC, MP3, and other formats pass through unchanged. From a shell, `chiltuipa --radio ADDRESS` starts directly on the station. Encrypted HLS (`#EXT-X-KEY` other than `NONE`, or encrypted fMP4 `pssh`/`enca`/`senc`) is refused with a clear message.
+`:radio ADDRESS` plays an internet radio station over `http` or `https`, including `.m3u`, `.m3u8` (including live HLS with ADTS AAC, MP3, or fragmented MP4 AAC and lossless FLAC segments) and `.pls` station lists (picking the best playable quality or first address that answers). HE-AAC v1 (SBR), HE-AAC v2 (Parametric Stereo), multi-frame ADTS AAC packets, chained Ogg (Vorbis, Opus, and lossless FLAC across song changes without reconnecting), and FLV streams (extracting AAC or MP3 audio) play through the relay in full quality with song titles, sniffing stream bytes rather than trusting server `Content-Type` headers, while plain AAC-LC, MP3, and other formats pass through unchanged. From a shell, `chiltuipa --radio ADDRESS` starts directly on the station. An address given with `--radio` is visible in the process list to other users on the machine; use `:radio` for an address that carries a token. Encrypted HLS (`#EXT-X-KEY` other than `NONE`, or encrypted fMP4 `pssh`/`enca`/`senc`) is refused with a clear message.
 
 - **The queue:** a station takes the place of the queue: what was in it is gone when the station starts to play. A station that cannot be opened changes nothing; what played goes on, and `Space`, next and previous stay with it.
 - **Player bar:** shows a radio sign (in words in screen reader mode, never an emoji), the station name, the song it announces, and `Live` with no progress line.
@@ -361,6 +361,7 @@ These actions work on every page (and in the immersive view over a page), using 
 | `gg` / `G` | to the top / to the bottom |
 | `Ctrl+D` / `Ctrl+U` | half a page down / up |
 | `Enter`, `Right`, `l` | open the album or artist, play the track |
+| `y` | play the playlist, album or artist under the cursor from its first song |
 | `h`, `Esc`, `Backspace`, `Left` | back |
 | `Alt+Right`, `Ctrl+I` | forward in the history (Ctrl+I is Tab in a terminal without a keyboard protocol) |
 | `Tab` / `Shift+Tab` | in a search, to the next / previous group |
@@ -382,7 +383,8 @@ These actions work on every page (and in the immersive view over a page), using 
 | `:folders` or `T` | the folders of the library: look through them, play from them, add, read again, take out |
 | `:servers` | add, sync, turn off and remove music servers |
 | `:open PATH` or `:open LINK` | play files, a folder or a music link without adding them to the library (also `chiltuipa PATH` on the command line) |
-| `:sleep 30`, `:sleep off` | stop playing after 30 minutes; take it back |
+| `:sleep 30`, `:sleep end`, `:sleep off` | stop playing after 30 minutes or at the end of the current track; take it back |
+| `:stopafter`, `:stopafter on`, `:stopafter off` | toggle stopping playback after the current track finishes, keeping the queue intact |
 | `:loop a`, `:loop b`, `:loop off` | repeat a part of the track |
 | `:infinite on`, `:infinite off`, `E` on the Song Swarm page | Chilpa's infinite play: it adds songs like the last one when the queue runs out |
 | `:skipsilent on` | leave runs of silent filler tracks out of playback |
@@ -436,7 +438,8 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:seek +10`, `:seek 1:30` | jump |
 | `:vol 50`, `:vol +5` | volume; a new profile starts at 100 %, which leaves the samples unchanged, and the volume you set is kept |
 | `:mute` | mute or unmute |
-| `:sleep 30`, `:sleep off` | stop playback after 30 minutes (a day at most), whatever is played until then; take it back. The time left shows beside the volume; a computer that sleeps itself stops the clock too |
+| `:sleep 30`, `:sleep end`, `:sleep off` | stop playback after 30 minutes (a day at most), whatever is played until then, or at the end of the current track (same as `:stopafter on`); take it back. The time left shows beside the volume; a computer that sleeps itself stops the clock too |
+| `:stopafter`, `:stopafter on`, `:stopafter off` | stop playback cleanly after the current track finishes, keep the queue intact, and reset the flag automatically. Shows "Stop after track" beside the volume, announces changes once to screen readers, and works with the background player (`:detach`) |
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |

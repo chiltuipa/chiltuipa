@@ -184,6 +184,8 @@ impl App {
                 ("play", _) => self.tell(vec![Cmd::Play]),
                 ("next", Some(from)) => self.tell(vec![Cmd::Next { from }]),
                 ("previous", Some(from)) => self.tell(vec![Cmd::Previous { from }]),
+                ("next", None) if self.radio_active_url().is_some() => self.tell(vec![Cmd::Next { from: 0 }]),
+                ("previous", None) if self.radio_active_url().is_some() => self.tell(vec![Cmd::Previous { from: 0 }]),
                 ("clear", _) if target.is_empty() => self.tell(vec![Cmd::Clear]),
                 ("saveNamed", _) if !text.trim().is_empty() => self.tell(vec![Cmd::SaveQueue { name: text.trim().to_string() }]),
                 ("next" | "previous", None) => {}
@@ -239,6 +241,10 @@ impl App {
     }
 
     pub fn seek(&mut self, seconds: f64) {
+        if self.radio_active() || self.now.live {
+            self.notice = chilpa_i18n::t("Cannot seek in live radio.");
+            return;
+        }
         if self.is_remote() {
             if let Some(item) = self.current_item() {
                 self.tell(vec![Cmd::Seek { item, to_ms: (seconds.max(0.0) * 1000.0) as u64 }]);
@@ -252,6 +258,8 @@ impl App {
         if self.is_remote() {
             if let Some(from) = self.current_item().or_else(|| self.remote_station_on().then_some(0)) {
                 self.tell(vec![Cmd::Next { from }]);
+            } else if self.radio_active_url().is_some() {
+                self.tell(vec![Cmd::Next { from: 0 }]);
             }
             return;
         }
@@ -262,6 +270,8 @@ impl App {
         if self.is_remote() {
             if let Some(from) = self.current_item().or_else(|| self.remote_station_on().then_some(0)) {
                 self.tell(vec![Cmd::Previous { from }]);
+            } else if self.radio_active_url().is_some() {
+                self.tell(vec![Cmd::Previous { from: 0 }]);
             }
             return;
         }
@@ -652,7 +662,25 @@ impl App {
             return self.remote_read_queue();
         }
         let (rows, keys) = self.api.listen_rows(self.api.listen_selected(), "", true);
-        let items: Vec<Item> = rows.into_iter().zip(keys).map(|(entry, key)| item(entry, key)).collect();
+        let station_name = self.radio.name();
+        let items: Vec<Item> = rows
+            .into_iter()
+            .zip(keys)
+            .map(|(entry, key)| {
+                let mut item = item(entry, key);
+                if let Item::Track { ref mut row, .. } = item {
+                    if crate::radio::is_relay_address(&row.path) {
+                        row.title = if self.radio.on_stream(&row.path) {
+                            station_name.clone().unwrap_or_else(|| chilpa_i18n::t("Radio"))
+                        } else {
+                            chilpa_i18n::t("Radio")
+                        };
+                        row.artist = chilpa_i18n::t("Live radio");
+                    }
+                }
+                item
+            })
+            .collect();
         let playing = self.api.listen_playing_key();
         self.show_queue(items, &playing);
     }

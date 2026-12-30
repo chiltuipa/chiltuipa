@@ -158,6 +158,7 @@ fn seek_volume_and_status_format_parse_cleanly() {
         transport: Transport { mode: Mode::Playing, position_ms: 42_000, rate_milli: 1000 },
         volume: 65,
         shuffle: false,
+        stop_after: false,
         repeat: Repeat::All,
         library_rev: 0,
         queue: Default::default(),

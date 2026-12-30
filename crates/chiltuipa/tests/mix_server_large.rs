@@ -633,6 +633,7 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
             queue_len: 0,
             current: None,
             shuffle: false,
+            stop_after: false,
             repeat: RepeatMode::Off,
             sound: Default::default(),
             server_setup: Default::default(),

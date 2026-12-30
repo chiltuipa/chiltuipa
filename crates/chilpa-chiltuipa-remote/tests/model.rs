@@ -535,6 +535,7 @@ fn head() -> SnapshotBegin {
         },
         volume: 100,
         shuffle: false,
+        stop_after: false,
         repeat: Repeat::Off,
         library_rev: 0,
         current: None,

@@ -105,6 +105,7 @@ impl App {
                 shown.error = gone;
             }
         }
+        let raw_radio_error = shown.error.clone();
         self.radio_overlay(&mut shown);
         if !shown.live {
             shown.artwork = self.standin(album_playing, std::mem::take(&mut shown.artwork));
@@ -251,7 +252,7 @@ impl App {
         // The timer first: a station it stopped is not a broken one.
         changed |= self.timers_tick();
         let was_casting = own && self.casting_active();
-        changed |= self.radio_tick(last);
+        changed |= self.radio_tick_error(last, &raw_radio_error);
         if own && self.casting_active() != was_casting {
             if self.casting_active() {
                 let cast = self.cast_status();
@@ -272,6 +273,7 @@ impl App {
         }
         changed |= self.intro_tick();
         changed |= self.servers_tick();
+        changed |= self.playlists_tick();
         changed |= held;
         changed |= self.source_albums_tick();
         changed |= self.pictures_tick();

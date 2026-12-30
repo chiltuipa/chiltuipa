@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use chilpa_chiltuipa_remote::state::Mode;
-use chilpa_chiltuipa_remote::unix::{connect, connect_retry, Policy, TransportError};
+use chilpa_chiltuipa_remote::local::{connect, connect_retry, Policy, TransportError};
 use chilpa_chiltuipa_remote::*;
 use chilpa_chiltuipa_tui_player::EndReason;
 use common::*;
@@ -317,9 +317,9 @@ fn shutdown_saves_and_ends_although_the_socket_file_is_gone() {
 
 #[test]
 fn accept_errors_never_stop_the_music_or_the_host() {
-    use chilpa_chiltuipa_remote::unix::TransportError::{Io, NoPlayer};
+    use chilpa_chiltuipa_remote::local::TransportError::{Io, NoPlayer};
     use std::io::ErrorKind::{OutOfMemory, Other, PermissionDenied};
-    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    let (ours, theirs) = chilpa_chiltuipa_remote::local::pair().unwrap();
     // Descriptors used up, no memory, something odd; then a window gets in.
     let source = ScriptSource::new(vec![Err(Io(Other)), Err(Io(OutOfMemory)), Err(NoPlayer), Err(Io(PermissionDenied)), Ok(ours)]);
     let asked = std::sync::Arc::clone(&source.asked);
@@ -508,7 +508,7 @@ fn a_connection_that_never_finishes_its_hello_is_closed() {
 fn connections_that_say_nothing_cannot_hold_every_place_and_a_window_still_gets_in() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     // Four that say nothing hold the places for such; a fifth, at once, is told the player is busy.
-    let silent: Vec<std::os::unix::net::UnixStream> = (0..4).map(|_| rig.raw()).collect();
+    let silent: Vec<chilpa_chiltuipa_remote::local::Stream> = (0..4).map(|_| rig.raw()).collect();
     let mut fifth = rig.raw();
     assert!(matches!(recv(&mut fifth, Duration::from_secs(5)), Some(Message::Refused { reason: RefuseReason::Busy, .. })));
     // After a second the one that has been silent longest is sent away for a window that says Hello.

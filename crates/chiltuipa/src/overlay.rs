@@ -156,8 +156,8 @@ fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
 #[allow(dead_code)] // held for its Drop only
 pub struct ProfileLock(std::sync::Arc<std::fs::File>);
 
-#[cfg(unix)]
-impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for ProfileLock {}
+#[cfg(any(unix, windows))]
+impl chilpa_chiltuipa_remote::local::HoldsProfileLock for ProfileLock {}
 
 /// What a second chiltuipa on one profile is told; it says nothing of Chilpa or a window.
 pub fn already_running() -> String {

@@ -260,6 +260,7 @@ pub fn change_to_wire(c: &m::Change, model: &Model) -> Result<w::Change, Invalid
         m::Change::Transport(t) => w::Change::Transport(transport_to_wire(t)),
         m::Change::Volume(v) => w::Change::Volume { volume: volume_to_wire(*v) },
         m::Change::Shuffle(on) => w::Change::Shuffle { on: *on },
+        m::Change::StopAfter(on) => w::Change::StopAfter { on: *on },
         m::Change::Repeat(r) => w::Change::Repeat { mode: repeat_to_wire(*r) },
         m::Change::QueueInsert { after, items } => {
             w::Change::QueueInsert { after: after.as_ref().map(id), items: items.iter().map(item_to_wire).collect() }
@@ -286,6 +287,7 @@ pub fn change_from_wire(c: &w::Change) -> Result<m::Change, Invalid> {
         w::Change::Transport(t) => m::Change::Transport(transport_from_wire(t)?),
         w::Change::Volume { volume } => m::Change::Volume(volume_from_wire(*volume)?),
         w::Change::Shuffle { on } => m::Change::Shuffle(*on),
+        w::Change::StopAfter { on } => m::Change::StopAfter(*on),
         // A mode this build does not know is skipped like a change it does not know.
         w::Change::Repeat { mode } => match repeat_from_wire(*mode) {
             Some(r) => m::Change::Repeat(r),
@@ -351,6 +353,7 @@ impl Iterator for SnapshotMessages {
                 transport: transport_to_wire(&m::Transport { position_ms: self.snap.position_at(self.now), ..model.transport }),
                 volume: volume_to_wire(model.volume),
                 shuffle: model.shuffle,
+                stop_after: model.stop_after,
                 repeat: repeat_to_wire(model.repeat),
                 outputs: Vec::new(),
                 library_rev: model.library_rev,
@@ -379,7 +382,7 @@ impl Iterator for SnapshotMessages {
 /// from `Welcome`. Other messages (and a change this build does not know) give `None`.
 pub fn update_from_wire(msg: &w::Message, run: u64) -> Result<Option<Update>, Invalid> {
     Ok(Some(match msg {
-        w::Message::SnapshotBegin { seq, now_playing, transport, volume, library_rev, queue_len, current, shuffle, repeat, sound, server_setup, servers, .. } => {
+        w::Message::SnapshotBegin { seq, now_playing, transport, volume, library_rev, queue_len, current, shuffle, stop_after, repeat, sound, server_setup, servers, .. } => {
             let now = now_playing.as_ref().map(now_playing_from_wire).transpose()?;
             // A player without the field: the entry that plays is the current one.
             let current = current.or(now_playing.as_ref().map(|n| n.id)).map(ItemId);
@@ -390,6 +393,7 @@ pub fn update_from_wire(msg: &w::Message, run: u64) -> Result<Option<Update>, In
                 transport: transport_from_wire(transport)?,
                 volume: volume_from_wire(*volume)?,
                 shuffle: *shuffle,
+                stop_after: *stop_after,
                 // A mode this build does not know is shown as off.
                 repeat: repeat_from_wire(*repeat).unwrap_or_default(),
                 library_rev: *library_rev,

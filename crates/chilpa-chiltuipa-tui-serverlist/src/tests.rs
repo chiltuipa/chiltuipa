@@ -146,6 +146,10 @@ fn keys_map_and_chords_are_not_used() {
     assert_eq!(input(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)), None);
     assert_eq!(input(KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE)), None);
     assert_eq!(input(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)), Some(Input::Backspace));
+    assert_eq!(input(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE)), Some(Input::PageUp));
+    assert_eq!(input(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE)), Some(Input::PageDown));
+    assert_eq!(input(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE)), Some(Input::Home));
+    assert_eq!(input(KeyEvent::new(KeyCode::End, KeyModifiers::NONE)), Some(Input::End));
 }
 
 #[test]

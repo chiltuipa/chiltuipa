@@ -660,6 +660,7 @@ fn settings_form_keeps_secrets_out_of_values_and_reader_and_wipes_on_submit() {
     );
     let sent = p
         .with_submission(
+            "srv",
             "login",
             &["user".into(), "pass".into(), "mode".into(), "rem".into()],
             &serde_json::json!(1),
@@ -786,6 +787,7 @@ fn a_typed_path_is_submitted_as_a_file_url() {
         Request::SubmitSettings { .. }
     ));
     p.with_submission(
+        "srv",
         "save",
         &["folder".into()],
         &serde_json::json!(1),
@@ -970,7 +972,7 @@ fn submitted(
     typing(&mut p);
     let keys: Vec<String> = keys.iter().map(|k| (*k).to_string()).collect();
     let mut out = Value::Null;
-    p.with_submission("save", &keys, &serde_json::json!(1), |_, json| {
+    p.with_submission("srv", "save", &keys, &serde_json::json!(1), |_, json| {
         out = serde_json::from_str::<Value>(json).unwrap()["submission"]["values"].clone();
     });
     out
@@ -1110,6 +1112,7 @@ fn proposal(repository: &str, permission: &str, domain: &str) -> crate::read::Pr
         catalog_id: "c.three".into(),
         repository_id: repository.into(),
         name: "Three".into(),
+        version: "2.0".into(),
         domains: vec![domain.into()],
         permissions: vec![permission.into()],
         limitations: vec![],
@@ -1582,4 +1585,239 @@ fn settings_need_full_width_uses_grapheme_width_for_arabic_pairs() {
     p.input(Input::Settings);
     p.update(snap);
     assert!(p.settings_need_full_width(53));
+}
+
+#[test]
+fn added_repository_is_shown_on_catalog_row_even_for_updates() {
+    let doc = r#"{
+        "repositories": [{"id": "extra", "url": "https://plugins.example.test/index.json"}],
+        "native_catalog": [
+            {"id": "a.one", "name": "One", "version": "1.0", "repository_id": "extra"},
+            {"id": "b.two", "name": "Two", "version": "2.0", "repository_id": "extra", "update": true}
+        ]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.input(Input::Tab);
+    let (lines, _) = p.lines(10);
+    let rows: Vec<_> = lines
+        .iter()
+        .filter_map(|l| match l {
+            Line::Row { text, marks, .. } => Some((text.as_str(), marks.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert!(rows[0].0.contains("plugins.example.test/index.json"), "{rows:?}");
+    assert!(!rows[0].1.contains("runs here"), "{rows:?}");
+    assert!(rows[1].0.contains("plugins.example.test/index.json"), "{rows:?}");
+    assert_eq!(rows[1].1, "update");
+}
+
+#[test]
+fn third_party_warning_lives_in_question_body() {
+    let doc = r#"{
+        "native_catalog": [{
+            "id": "ext.long",
+            "name": "Very Long Third Party Plugin Name That Fills Multiple Lines Easily",
+            "version": "1.0",
+            "repository_id": "third-party",
+            "third_party": true,
+            "third_party_by": "Independent Author"
+        }]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_arm(Duration::ZERO);
+    p.input(Input::Tab);
+    p.input(Input::Install);
+    let q = drawn(&mut p, 40, 12);
+    assert!(
+        q.body.join(" ").contains("not chiltuipa."),
+        "warning should be in body: {q:?}"
+    );
+}
+
+#[test]
+fn compatible_plugin_question_shows_version() {
+    let mut p = inspecting();
+    p.update(with_proposal(Some(proposal("repo1", "perm", "ok.test")), false));
+    let q = drawn(&mut p, 80, 12);
+    assert!(
+        q.body.iter().any(|l| l.contains("Version: 2.0")),
+        "missing version in compatible question: {q:?}"
+    );
+}
+
+#[test]
+fn submit_settings_refuses_mismatched_plugin_id() {
+    let doc = r#"{
+        "installed": [{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id": "srv",
+        "form": {"revision": 1, "form": {"fields": [{"key":"pass","label":"Pass","required":true,"control":{"type":"secret","max_length":64}}], "actions": []}, "values": {}}
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    for c in "secret".chars() {
+        p.input(Input::Char(c));
+    }
+    let mut called = false;
+    let res = p.with_submission("other", "save", &["pass".into()], &serde_json::json!(1), |_, _| {
+        called = true;
+    });
+    assert!(res.is_none());
+    assert!(!called);
+}
+
+#[test]
+fn installed_key_line_fits_with_quit_and_export_prompt_says_save() {
+    let mut p = page();
+    p.set_width(80);
+    let hint = p.keys_hint();
+    assert!(hint.contains("Esc close"), "{hint}");
+    assert!(
+        hint.chars().count() + " · quit Ctrl+Q or :q".chars().count() <= 80,
+        "hint too wide for 80 cols: {hint} ({})",
+        hint.chars().count()
+    );
+    p.set_width(160);
+    let wide = p.keys_hint();
+    assert!(wide.contains("s settings") && wide.contains("u remove"), "{wide}");
+    assert_eq!(wide.split(" · ").count(), hint.split(" · ").count(), "the mouse finds the keys by their place");
+    p.step = Step::ExportPrompt {
+        id: "a.one".into(),
+        input: String::new(),
+    };
+    let eh = p.keys_hint();
+    assert!(eh.contains("Enter save"), "{eh}");
+    assert!(!eh.contains("Enter install"), "{eh}");
+}
+
+#[test]
+fn wizard_text_above_first_control_stays_visible_and_device_codes_are_spoken() {
+    let doc = r#"{
+        "installed": [{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id": "srv",
+        "form": {
+            "revision": 1,
+            "wizard": {"steps": [{"label":"Auth","state":"active"}], "step": 1, "title": "Sign in", "description": "Enter this code on the web page."},
+            "form": {
+                "fields": [{"key":"code","label":"Device code","required":false,"control":{"type":"copy"}}],
+                "actions": []
+            },
+            "values": {"code": "ABCD-1234"}
+        }
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.set_reader(true);
+    p.input(Input::Settings);
+    p.update(read(doc).unwrap());
+    let (lines, at) = p.lines(10);
+    assert!(
+        lines.iter().any(|l| matches!(l, Line::Form(FormLine::Status { label, .. }) if label.contains("Sign in"))),
+        "wizard header scrolled out of reach: {lines:?} at={at:?}"
+    );
+    assert_eq!(p.prompt(), "Device code: ABCD-1234");
+}
+
+#[test]
+fn updates_check_clears_notice_when_done_and_working_keeps_installing() {
+    let mut p = page();
+    p.input(Input::CheckUpdates);
+    assert!(p.notice.contains("Checking"), "{}", p.notice);
+    p.update_notifications(read_updates(r#"{"checked": 1, "items": []}"#).unwrap());
+    assert!(!p.notice.contains("Checking"), "{}", p.notice);
+    assert!(p.notice.contains("No plugin updates available."), "{}", p.notice);
+
+    let mut snap = read(r#"{"installed":[],"native_catalog":[{"id":"p.one","name":"One","version":"1.0","repository_id":"native"}]}"#).unwrap();
+    let mut q = Model::new(snap.clone());
+    q.input(Input::Tab);
+    assert!(matches!(q.input(Input::Install), Request::InstallNative { .. }));
+    snap.working = true;
+    q.update(snap);
+    q.step = Step::Installing("p.one".into(), Instant::now() - Duration::from_secs(60));
+    assert!(!q.tick(), "slow working download should not time out");
+}
+
+#[test]
+fn a_held_backspace_never_clears_the_stored_secret() {
+    let field = r#"{"key":"pass","label":"Password","required":false,"control":{"type":"secret","max_length":64}}"#;
+    // One repeat more or less must not matter.
+    for repeats in 4..=9 {
+        let values = submitted(field, "{}", &["pass"], |p| {
+            for c in "abc".chars() {
+                p.input(Input::Char(c));
+            }
+            for _ in 0..repeats {
+                p.input(Input::Backspace);
+            }
+        });
+        assert!(values.get("pass").is_none(), "{repeats}: {values}");
+    }
+}
+
+#[test]
+fn delete_is_taken_back_by_typing_or_backspace_and_ignored_on_a_required_secret() {
+    let optional = r#"{"key":"pass","label":"Password","required":false,"control":{"type":"secret","max_length":64}}"#;
+    let values = submitted(optional, "{}", &["pass"], |p| {
+        p.input(Input::Clear);
+        assert_eq!(p.prompt(), "Password, clear");
+        p.input(Input::Backspace);
+        assert!(p.prompt().contains("Delete clears the stored value"), "{}", p.prompt());
+    });
+    assert!(values.get("pass").is_none(), "{values}");
+    let values = submitted(optional, "{}", &["pass"], |p| {
+        p.input(Input::Clear);
+        p.input(Input::Char('x'));
+    });
+    assert_eq!(values["pass"], "x");
+    let required = r#"{"key":"pass","label":"Password","required":true,"control":{"type":"secret","max_length":64}}"#;
+    let values = submitted(required, "{}", &["pass"], |p| {
+        p.input(Input::Char('x'));
+        p.input(Input::Clear);
+    });
+    assert_eq!(values["pass"], "x");
+}
+
+#[test]
+fn optional_secret_can_be_cleared_with_delete_also_when_held() {
+    let values = submitted(
+        r#"{"key":"pass","label":"Password","required":false,"control":{"type":"secret","max_length":64}}"#,
+        "{}",
+        &["pass"],
+        |p| {
+            for c in "abc".chars() {
+                p.input(Input::Char(c));
+            }
+            p.input(Input::Clear);
+            p.input(Input::Clear);
+        },
+    );
+    assert_eq!(values["pass"], "");
+}
+
+#[test]
+fn catalog_refuses_unavailable_plugin_and_loading_form_refuses_second_submission() {
+    let doc = r#"{
+        "native_catalog": [{
+            "id": "app.chilpa.proc",
+            "name": "Proc",
+            "version": "1.0",
+            "repository_id": "native",
+            "unavailable": "Process plugins need /usr/bin/bwrap, which is not installed."
+        }]
+    }"#;
+    let mut p = Model::new(read(doc).unwrap());
+    p.input(Input::Tab);
+    assert_eq!(p.input(Input::Install), Request::Nothing);
+    assert!(p.notice.contains("bubblewrap"), "{}", p.notice);
+
+    let form_doc = r#"{
+        "installed": [{"id":"srv","name":"Srv","version":"1.0","enabled":true,"settings":true}],
+        "settings_id": "srv",
+        "settings_loading_id": "srv",
+        "form": {"revision": 1, "form": {"fields": [], "actions": [{"key":"save","label":"Save","fields":[]}]}, "values": {}}
+    }"#;
+    let mut fp = Model::new(read(form_doc).unwrap());
+    fp.input(Input::Settings);
+    fp.update(read(form_doc).unwrap());
+    assert_eq!(fp.input(Input::Enter), Request::Nothing);
 }

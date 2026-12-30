@@ -5,6 +5,7 @@
 mod common;
 
 use chiltuipa::app::App;
+use chiltuipa::reader::{Reader, Wanted};
 use common::{app, settle, turn, wait};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::time::{Duration, Instant};
@@ -128,4 +129,106 @@ fn a_loop_is_said_let_go_and_refused_without_a_song() {
     // The same as a key bound to the action.
     app.run("playback.loop", &serde_json::Value::Null);
     assert_eq!(app.notice, "A loop needs a playing track whose length is known");
+}
+
+#[test]
+fn stop_after_toggles_shows_in_status_and_refuses_when_stopped() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    settle(&mut app, 100, 30);
+    line(&mut app, "stopafter on");
+    assert!(!app.stop_after_on());
+    assert_eq!(app.notice, "Nothing is playing");
+
+    play_album(&mut app, 0);
+    line(&mut app, "stopafter on");
+    assert!(app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track on");
+    assert!(app.timers_text().iter().any(|t| t == "Stop after track"));
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("Stop after track"), "{screen}");
+
+    // Toggle off via bare :stopafter.
+    line(&mut app, "stopafter");
+    assert!(!app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track off");
+    assert!(!app.timers_text().iter().any(|t| t == "Stop after track"));
+
+    // :sleep end enables the same stop-after-track flag.
+    line(&mut app, "sleep end");
+    assert!(app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track on");
+
+    // Action binding toggles off cleanly.
+    app.run("playback.stopAfter", &serde_json::Value::Null);
+    assert!(!app.stop_after_on());
+    assert_eq!(app.notice, "Stop after track off");
+
+    app.api.stop();
+}
+
+/// One look at the window, and what the screen reader has in its place then.
+fn spoken(app: &mut App) -> String {
+    let mut screen = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    app.tick();
+    screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
+    let place = app.reader.place;
+    common::text(screen.backend()).lines().skip(usize::from(place.y)).take(usize::from(place.height)).map(str::trim).collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn a_screen_reader_hears_the_toggle_once() {
+    let _turn = turn();
+    let mut app = playing();
+    app.reader = Reader::new(Wanted::On);
+    settle(&mut app, 100, 30);
+    line(&mut app, "stopafter on");
+    let said = spoken(&mut app);
+    assert_eq!(said.matches("Stop after track on").count(), 1, "{said}");
+    // Changed without a notice of this window: the state itself is said.
+    app.api.set_stop_after(None);
+    let said = spoken(&mut app);
+    assert_eq!(said.matches("Stop after track off").count(), 1, "{said}");
+    app.api.stop();
+}
+
+#[test]
+fn stop_after_stops_at_track_end_keeps_queue_and_resets() {
+    let _turn = turn();
+    let mut app = playing();
+    let queue_before = app.api.queue_paths().to_vec();
+    assert!(queue_before.len() >= 2, "need at least two tracks in queue: {queue_before:?}");
+    let first_index = app.api.now_playing().index;
+
+    // Arm with repeat all active to verify stop-after wins over repeat.
+    app.api.set_repeat(chilpa_api::Repeat::All);
+    line(&mut app, "stopafter on");
+    assert!(app.stop_after_on());
+
+    // Wait for the current track to finish.
+    wait(&mut app, "stop after track ended playback", |app| !app.now.playing);
+    app.tick();
+
+    assert_eq!(app.api.queue_paths(), queue_before, "queue must stay intact");
+    assert!(!app.stop_after_on(), "flag must reset automatically");
+    assert_eq!(app.notice, "Stopped after track");
+    assert!(!app.timers_text().iter().any(|t| t == "Stop after track"));
+    assert_eq!(app.api.now_playing().index, first_index, "did not advance past the stopped track");
+}
+
+#[test]
+fn stop_after_with_repeat_one_stops_and_resets() {
+    let _turn = turn();
+    let mut app = playing();
+    let queue_before = app.api.queue_paths().to_vec();
+    app.api.set_repeat(chilpa_api::Repeat::One);
+    line(&mut app, "stopafter on");
+    assert!(app.stop_after_on());
+
+    wait(&mut app, "stop after track ended playback with repeat one", |app| !app.now.playing);
+    app.tick();
+
+    assert_eq!(app.api.queue_paths(), queue_before, "queue must stay intact");
+    assert!(!app.stop_after_on(), "flag must reset automatically");
+    assert_eq!(app.notice, "Stopped after track");
 }

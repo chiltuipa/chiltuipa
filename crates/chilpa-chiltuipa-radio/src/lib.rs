@@ -442,7 +442,7 @@ pub fn redact_url(raw: &str) -> String {
 
 /// Every address in `text` cut to its host, so a log line never keeps a token.
 pub fn hide_addresses(text: &str) -> String {
-    let ends = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | '`');
+    let ends = |c: char| c.is_whitespace() || matches!(c, '"' | '<' | '>');
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find("://") {
@@ -781,8 +781,27 @@ fn ipv6_blocked(v6: Ipv6Addr) -> bool {
     if let Some(v4) = v6.to_ipv4_mapped() {
         return ipv4_blocked(v4);
     }
-    let first = v6.segments()[0];
-    v6.is_loopback() || v6.is_unspecified() || (first & 0xffc0) == 0xfe80 || (first & 0xfe00) == 0xfc00
+    let segs = v6.segments();
+    let octets = v6.octets();
+    // NAT64 well-known prefix (64:ff9b::/96, RFC 6052) carries an IPv4 address in the last 32 bits.
+    if segs[0] == 0x0064 && segs[1] == 0xff9b && segs[2..6] == [0, 0, 0, 0] {
+        return ipv4_blocked(Ipv4Addr::new(octets[12], octets[13], octets[14], octets[15]));
+    }
+    // NAT64 local-use prefix (64:ff9b:1::/48, RFC 8215) is inside the local network.
+    if segs[0] == 0x0064 && segs[1] == 0xff9b && segs[2] == 0x0001 {
+        return true;
+    }
+    // 6to4 (2002::/16, RFC 3056) embeds an IPv4 address in bits 16..48.
+    if segs[0] == 0x2002 {
+        return ipv4_blocked(Ipv4Addr::new(octets[2], octets[3], octets[4], octets[5]));
+    }
+    let first = segs[0];
+    // Loopback, unspecified, link-local (fe80::/10), deprecated site-local (fec0::/10), and ULA (fc00::/7).
+    v6.is_loopback()
+        || v6.is_unspecified()
+        || (first & 0xffc0) == 0xfe80
+        || (first & 0xffc0) == 0xfec0
+        || (first & 0xfe00) == 0xfc00
 }
 
 pub(crate) fn ip_blocked(ip: IpAddr) -> bool {
@@ -993,14 +1012,18 @@ where
     Ok(Resolved { url: reply.final_url, name, content_type: ct, private: reply.private })
 }
 
+/// Total wall-clock limit for resolving a playlist across all candidate entries.
+const PLAYLIST_TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// `inside`: the list itself came from the listener's own network, so its entries may be there too.
 fn pick_first_working<G>(inside: bool, candidates: &[Candidate], hint: &str, stop: Option<&std::sync::Arc<std::sync::atomic::AtomicBool>>, mut get: G) -> Result<Resolved>
 where
     G: FnMut(&str, &mut bool) -> Result<net::OpenResponse>,
 {
+    let deadline = Instant::now() + PLAYLIST_TOTAL_TIMEOUT;
     let mut last_err = RadioError::NotStation;
     for candidate in candidates {
-        if stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire)) {
+        if stop.is_some_and(|s| s.load(std::sync::atomic::Ordering::Acquire)) || Instant::now() >= deadline {
             return Err(RadioError::Timeout);
         }
         if check_station_url(&candidate.url).is_err() {
@@ -1020,7 +1043,11 @@ where
         }
         match inspect_response(&reply.headers) {
             Ok((kind, _, icy_name)) if kind == ContentKind::Playlist || (kind == ContentKind::Unknown && is_playlist_url(&reply.final_url)) => {
-                let bytes = match net::read_bounded_body_stop(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT, stop, RadioError::NotStation) {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(RadioError::Timeout);
+                }
+                let bytes = match net::read_bounded_body_stop(reply.body, MAX_HLS_PLAYLIST_BYTES, hls::PLAYLIST_TIMEOUT.min(left), stop, RadioError::NotStation) {
                     Ok(bytes) => bytes,
                     Err(err) => { last_err = err; continue; }
                 };
@@ -1712,5 +1739,32 @@ mod tests {
         });
         assert_eq!(resolve_address(&format!("http://127.0.0.1:{port}/big.m3u"), ""), Err(RadioError::NotStation));
         srv.join().unwrap();
+    }
+
+    #[test]
+    fn hide_addresses_keeps_brackets_and_apostrophes_inside_url() {
+        let log = "failed https://radio.example/live(hq)?token=secret123 and https://a.example/it's?key=xyz";
+        let clean = hide_addresses(log);
+        assert_eq!(clean, "failed https://radio.example and https://a.example");
+        assert!(!clean.contains("secret123") && !clean.contains("key=xyz"));
+        assert_eq!(hide_addresses("see <https://h.example/a(b)?t=1> done"), "see <https://h.example> done");
+    }
+
+    #[test]
+    fn ipv6_blocked_covers_nat64_6to4_and_site_local() {
+        // NAT64 well-known prefix (64:ff9b::/96)
+        assert!(ip_blocked(Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, 0x0a00, 0x0001).into()));
+        assert!(ip_blocked("64:ff9b::127.0.0.1".parse().unwrap()));
+        assert!(ip_blocked("64:ff9b::100.64.0.1".parse().unwrap()));
+        assert!(!ip_blocked("64:ff9b::8.8.8.8".parse().unwrap()));
+        // NAT64 local-use prefix (64:ff9b:1::/48)
+        assert!(ip_blocked("64:ff9b:1::1".parse().unwrap()));
+        // 6to4 (2002::/16)
+        assert!(ip_blocked("2002:0a00:0001::1".parse().unwrap()));
+        assert!(ip_blocked("2002:7f00:0001::1".parse().unwrap()));
+        assert!(!ip_blocked("2002:0808:0808::1".parse().unwrap()));
+        // Deprecated site-local (fec0::/10)
+        assert!(ip_blocked("fec0::1".parse().unwrap()));
+        assert!(ip_blocked("feff::1".parse().unwrap()));
     }
 }
