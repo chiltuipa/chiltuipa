@@ -222,6 +222,10 @@ pub struct Stream {
     /// True on the listening side: the first bytes must pass the impersonation check.
     server: bool,
     peer_checked: Arc<AtomicBool>,
+    closed: Arc<AtomicBool>,
+    /// Manual-reset event signaled by `shutdown` so pending overlapped I/O cancels cleanly
+    /// without calling `DisconnectNamedPipe` (which would drop unread buffered bytes).
+    cancel_event: Arc<OwnedHandle>,
 }
 
 impl Stream {
@@ -229,19 +233,32 @@ impl Stream {
         if handle == INVALID_HANDLE_VALUE || handle.is_null() {
             return Err(last_error());
         }
-        // SAFETY: the handle is a live pipe this process owns.
+        let cancel_raw = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
+        if cancel_raw.is_null() {
+            let err = last_error();
+            unsafe { CloseHandle(handle) };
+            return Err(err);
+        }
+        // SAFETY: both handles are live and owned by this process.
         let owned = unsafe { OwnedHandle::from_raw_handle(handle as RawHandle) };
+        let cancel_event = unsafe { OwnedHandle::from_raw_handle(cancel_raw as RawHandle) };
         Ok(Stream {
             handle: Arc::new(owned),
             read_timeout_ms: Arc::new(AtomicU64::new(0)),
             write_timeout_ms: Arc::new(AtomicU64::new(0)),
             server,
             peer_checked: Arc::new(AtomicBool::new(!server)),
+            closed: Arc::new(AtomicBool::new(false)),
+            cancel_event: Arc::new(cancel_event),
         })
     }
 
     fn raw(&self) -> HANDLE {
         self.handle.as_raw_handle() as HANDLE
+    }
+
+    fn cancel_handle(&self) -> HANDLE {
+        self.cancel_event.as_raw_handle() as HANDLE
     }
 
     pub fn try_clone(&self) -> io::Result<Stream> {
@@ -251,6 +268,8 @@ impl Stream {
             write_timeout_ms: Arc::clone(&self.write_timeout_ms),
             server: self.server,
             peer_checked: Arc::clone(&self.peer_checked),
+            closed: Arc::clone(&self.closed),
+            cancel_event: Arc::clone(&self.cancel_event),
         })
     }
 
@@ -265,6 +284,9 @@ impl Stream {
     }
 
     pub fn shutdown(&self, _: std::net::Shutdown) -> io::Result<()> {
+        self.closed.store(true, Ordering::Release);
+        // SAFETY: `cancel_event` is a live manual-reset event owned by this `Stream`.
+        unsafe { SetEvent(self.cancel_handle()) };
         // SAFETY: the handle is ours; cancelling ends a blocking read or write on this side.
         // Do NOT call DisconnectNamedPipe here: it immediately discards unread bytes sitting in
         // the server-to-client pipe buffer before the client reads them (breaking writer drain).
@@ -286,7 +308,15 @@ impl Stream {
     }
 
     fn read_inner(&self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = pipe_io(self.raw(), buf.as_mut_ptr(), buf.len(), true, self.read_timeout_ms.load(Ordering::Relaxed))?;
+        let n = pipe_io(
+            self.raw(),
+            buf.as_mut_ptr(),
+            buf.len(),
+            true,
+            self.read_timeout_ms.load(Ordering::Relaxed),
+            &self.closed,
+            self.cancel_handle(),
+        )?;
         if n > 0 {
             self.ensure_peer()?;
         }
@@ -294,7 +324,15 @@ impl Stream {
     }
 
     fn write_inner(&self, buf: &[u8]) -> io::Result<usize> {
-        pipe_io(self.raw(), buf.as_ptr() as *mut u8, buf.len(), false, self.write_timeout_ms.load(Ordering::Relaxed))
+        pipe_io(
+            self.raw(),
+            buf.as_ptr() as *mut u8,
+            buf.len(),
+            false,
+            self.write_timeout_ms.load(Ordering::Relaxed),
+            &self.closed,
+            self.cancel_handle(),
+        )
     }
 
     /// After the client has written, the thread token of the impersonated client must be this user.
@@ -339,9 +377,20 @@ impl AsRawHandle for Stream {
     }
 }
 
-fn pipe_io(handle: HANDLE, buf: *mut u8, len: usize, read: bool, timeout_ms: u64) -> io::Result<usize> {
+fn pipe_io(
+    handle: HANDLE,
+    buf: *mut u8,
+    len: usize,
+    read: bool,
+    timeout_ms: u64,
+    closed: &AtomicBool,
+    cancel_event: HANDLE,
+) -> io::Result<usize> {
     if len == 0 {
         return Ok(0);
+    }
+    if closed.load(Ordering::Acquire) {
+        return Err(io::ErrorKind::BrokenPipe.into());
     }
     let event = unsafe { CreateEventW(ptr::null(), 1, 0, ptr::null()) };
     if event.is_null() {
@@ -352,7 +401,7 @@ fn pipe_io(handle: HANDLE, buf: *mut u8, len: usize, read: bool, timeout_ms: u64
     overlapped.hEvent = event;
     let mut done = 0u32;
     // SAFETY: `buf` is valid for `io_len` bytes, `overlapped` and `event` stay live until the
-    // operation completes (synchronously, via `WaitForSingleObject`, or after `CancelIoEx`).
+    // operation completes (synchronously, via `WaitForMultipleObjects`, or after `CancelIoEx`).
     let ok = unsafe {
         if read {
             ReadFile(handle, buf, io_len, &mut done, &mut overlapped)
@@ -368,11 +417,18 @@ fn pipe_io(handle: HANDLE, buf: *mut u8, len: usize, read: bool, timeout_ms: u64
             Err(io::Error::from_raw_os_error(err as i32))
         } else {
             let wait = if timeout_ms == 0 { INFINITE } else { timeout_ms.min(u32::MAX as u64) as u32 };
-            let w = unsafe { WaitForSingleObject(event, wait) };
+            let handles = [event, cancel_event];
+            let w = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, wait) };
             if w == WAIT_TIMEOUT {
                 unsafe { windows_sys::Win32::System::IO::CancelIoEx(handle, &overlapped) };
                 unsafe { WaitForSingleObject(event, INFINITE) };
                 Err(io::ErrorKind::TimedOut.into())
+            } else if w == WAIT_OBJECT_0 + 1 {
+                // SAFETY: `overlapped` and `event` remain live on this frame until
+                // `WaitForSingleObject(event, INFINITE)` confirms cancellation completed.
+                unsafe { windows_sys::Win32::System::IO::CancelIoEx(handle, &overlapped) };
+                unsafe { WaitForSingleObject(event, INFINITE) };
+                Err(io::ErrorKind::BrokenPipe.into())
             } else if w != WAIT_OBJECT_0 {
                 Err(last_error())
             } else {
