@@ -105,11 +105,21 @@ jobs:
           echo "::add-mask::$COPR_BETA_WEBHOOK"
           url=${COPR_BETA_WEBHOOK/\/webhooks\/custom\//\/webhooks\/github\/}
           echo "::add-mask::$url"
+          case "$url" in
+            https://*) ;;
+            *) echo "::error::COPR_BETA_WEBHOOK must start with https://"; exit 1 ;;
+          esac
+          if printf '%s' "$url" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+            echo "::error::COPR_BETA_WEBHOOK must not contain control characters"
+            exit 1
+          fi
+          escaped_url=${url//\\/\\\\}
+          escaped_url=${escaped_url//\"/\\\"}
           jq -n --arg sha "$SHA" --arg clone_url "https://github.com/$REPO.git" '{
               ref: "refs/heads/main", ref_type: "branch", after: $sha,
               repository: {clone_url: $clone_url},
               commits: [{added: [], removed: [], modified: ["crates/chiltuipa/Cargo.toml"]}]}' > "$RUNNER_TEMP/payload.json"
-          printf 'url = "%s"\n' "$url" | curl --silent --show-error --fail --max-time 60 --retry 3 --retry-all-errors \
+          printf 'url = "%s"\n' "$escaped_url" | curl --silent --show-error --fail --max-time 60 --retry 3 --retry-all-errors \
             --request POST --header "X-GitHub-Event: push" --header "Content-Type: application/json" \
             --data @"$RUNNER_TEMP/payload.json" --output /dev/null --config -
           echo "COPR beta build of $SHA started: https://copr.fedorainfracloud.org/coprs/aclater/chiltuipa-beta/builds/"

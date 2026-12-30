@@ -17,6 +17,103 @@ use chilpa_chiltuipa_outputs::{
 use crossterm::event::KeyEvent;
 use std::time::{Duration, Instant};
 
+const RENDERER_REFUSED: &str = "The renderer refused the command.";
+
+fn is_upnp_protocol(protocol: &str) -> bool {
+    let proto = protocol.to_ascii_lowercase();
+    proto.contains("upnp") || proto.contains("dlna")
+}
+
+/// Returns true when the track's quality label or path indicates Opus audio.
+fn is_opus_track(source: &str, path: &str) -> bool {
+    let source_lc = source.to_ascii_lowercase();
+    if source_lc.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == "opus") {
+        return true;
+    }
+    let path_no_query = path.split('?').next().unwrap_or(path);
+    std::path::Path::new(path_no_query)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("opus"))
+}
+
+fn catalog_codec_for_path(api: &mut chilpa_api::Chilpa, path: &str) -> Option<String> {
+    if path.is_empty() {
+        return None;
+    }
+    super::playback::queue_row_format(api, path)
+}
+
+fn explain_cast_error_with_lookup(
+    protocol: &str,
+    source: &str,
+    path: &str,
+    is_load: bool,
+    raw_error: &str,
+    translated_refusal: &str,
+    catalog_format: impl FnOnce(&str) -> Option<String>,
+) -> String {
+    let trimmed = raw_error.trim();
+    let is_refusal = trimmed == RENDERER_REFUSED || trimmed == translated_refusal.trim();
+    if !is_load || !is_upnp_protocol(protocol) || !is_refusal {
+        return raw_error.to_string();
+    }
+    let is_opus = is_opus_track(source, path)
+        || catalog_format(path).is_some_and(|fmt| is_opus_track(&fmt, ""));
+    if is_opus {
+        chilpa_i18n::t("This speaker does not accept Opus directly. Choose FLAC or another format, or another output.")
+    } else {
+        raw_error.to_string()
+    }
+}
+
+#[cfg(test)]
+fn explain_cast_error_with_refusal(
+    protocol: &str,
+    is_opus: bool,
+    is_load: bool,
+    raw_error: &str,
+    translated_refusal: &str,
+) -> String {
+    explain_cast_error_with_lookup(
+        protocol,
+        if is_opus { "Opus" } else { "" },
+        "",
+        is_load,
+        raw_error,
+        translated_refusal,
+        |_| None,
+    )
+}
+
+/// Rewrites a generic UPnP/DLNA load refusal into a plain message when the track is Opus.
+#[cfg(test)]
+fn explain_cast_error(protocol: &str, is_opus: bool, is_load: bool, raw_error: &str) -> String {
+    let translated = chilpa_i18n::t("The renderer refused the command.");
+    explain_cast_error_with_refusal(protocol, is_opus, is_load, raw_error, &translated)
+}
+
+/// Rewrites a generic UPnP/DLNA load refusal for an Opus track, consulting the queue's
+/// library/catalog format when `source` was cleared (e.g. `remote:` Subsonic tracks).
+pub fn explain_cast_load_error(
+    api: &mut chilpa_api::Chilpa,
+    protocol: &str,
+    source: &str,
+    path: &str,
+    is_load: bool,
+    raw_error: &str,
+) -> String {
+    let translated = chilpa_i18n::t("The renderer refused the command.");
+    explain_cast_error_with_lookup(
+        protocol,
+        source,
+        path,
+        is_load,
+        raw_error,
+        &translated,
+        |p| catalog_codec_for_path(api, p),
+    )
+}
+
 /// Upper bound on waiting for a remote `:output NAME` discovery pass that stalls.
 const OUTPUT_LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -94,6 +191,36 @@ fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bo
 }
 
 impl App {
+    /// Cached wrapper around `explain_cast_load_error` so repeated ticks on the same
+    /// `(path, source, raw_error)` do not rescan `api.queue_rows()`.
+    pub(super) fn cached_cast_load_error(
+        &mut self,
+        protocol: &str,
+        source: &str,
+        path: &str,
+        is_load: bool,
+        raw_error: &str,
+    ) -> String {
+        if !is_load || !is_upnp_protocol(protocol) {
+            self.cast_error_seen = None;
+            return raw_error.to_string();
+        }
+        if let Some((seen_path, seen_source, seen_raw, seen_explained)) = &self.cast_error_seen {
+            if seen_path == path && seen_source == source && seen_raw == raw_error {
+                return seen_explained.clone();
+            }
+        }
+        let explained =
+            explain_cast_load_error(&mut self.api, protocol, source, path, is_load, raw_error);
+        self.cast_error_seen = Some((
+            path.to_string(),
+            source.to_string(),
+            raw_error.to_string(),
+            explained.clone(),
+        ));
+        explained
+    }
+
     /// Current speaker inventory and active cast state, whether playback is local or in a background player.
     pub(super) fn cast_status(&self) -> CastStatus {
         if self.is_remote() {
@@ -387,7 +514,15 @@ impl App {
                     asked.stale_cast.clear();
                 }
                 if !cast.error.is_empty() && cast.error != asked.stale_cast {
-                    Err(cast.error)
+                    let is_load = !self.now.playing && !self.now.paused;
+                    Err(explain_cast_load_error(
+                        &mut self.api,
+                        &cast.protocol,
+                        &self.now.source,
+                        &self.now.path,
+                        is_load,
+                        &cast.error,
+                    ))
                 } else if !error.is_empty() && error != asked.stale_error {
                     Err(error)
                 } else if !waiting && chosen == asked.id && !cast_connecting {
@@ -408,5 +543,97 @@ impl App {
         } else {
             self.notice = msg;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        explain_cast_error, explain_cast_error_with_lookup, explain_cast_error_with_refusal,
+        is_opus_track, RENDERER_REFUSED,
+    };
+
+    const OPUS_UNSUPPORTED_MSG: &str =
+        "This speaker does not accept Opus directly. Choose FLAC or another format, or another output.";
+
+    #[test]
+    fn explain_cast_error_rewrites_upnp_opus_refusal() {
+        let msg = explain_cast_error("upnp", true, true, RENDERER_REFUSED);
+        assert_eq!(msg, OPUS_UNSUPPORTED_MSG);
+        let msg_title = explain_cast_error("DLNA / UPnP", true, true, RENDERER_REFUSED);
+        assert_eq!(msg_title, OPUS_UNSUPPORTED_MSG);
+    }
+
+    #[test]
+    fn explain_cast_error_matches_translated_refusal() {
+        let translated = "El reproductor rechazó el comando.";
+        let msg = explain_cast_error_with_refusal("upnp", true, true, translated, translated);
+        assert_eq!(msg, OPUS_UNSUPPORTED_MSG);
+    }
+
+    #[test]
+    fn explain_cast_error_keeps_non_load_control_refusal() {
+        assert_eq!(
+            explain_cast_error("upnp", true, false, RENDERER_REFUSED),
+            RENDERER_REFUSED
+        );
+    }
+
+    #[test]
+    fn explain_cast_error_rewrites_remote_opus_from_catalog_format() {
+        let msg = explain_cast_error_with_lookup(
+            "DLNA / UPnP",
+            "",
+            "remote:subsonic:42",
+            true,
+            RENDERER_REFUSED,
+            RENDERER_REFUSED,
+            |path| (path == "remote:subsonic:42").then(|| "Opus".to_string()),
+        );
+        assert_eq!(msg, OPUS_UNSUPPORTED_MSG);
+
+        let flac_msg = explain_cast_error_with_lookup(
+            "DLNA / UPnP",
+            "",
+            "remote:subsonic:43",
+            true,
+            RENDERER_REFUSED,
+            RENDERER_REFUSED,
+            |_| Some("FLAC".to_string()),
+        );
+        assert_eq!(flac_msg, RENDERER_REFUSED);
+    }
+
+    #[test]
+    fn explain_cast_error_keeps_upnp_flac_refusal() {
+        assert_eq!(
+            explain_cast_error("upnp", false, true, RENDERER_REFUSED),
+            RENDERER_REFUSED
+        );
+    }
+
+    #[test]
+    fn explain_cast_error_keeps_chromecast_opus_refusal() {
+        assert_eq!(
+            explain_cast_error("chromecast", true, true, RENDERER_REFUSED),
+            RENDERER_REFUSED
+        );
+    }
+
+    #[test]
+    fn explain_cast_error_keeps_other_upnp_opus_error() {
+        assert_eq!(
+            explain_cast_error("upnp", true, true, "Connection timed out."),
+            "Connection timed out."
+        );
+    }
+
+    #[test]
+    fn is_opus_track_matches_quality_or_extension() {
+        assert!(is_opus_track("Opus · 48 kHz", "http://example.invalid/stream?id=1"));
+        assert!(is_opus_track("Lossy", "/music/track.opus"));
+        assert!(is_opus_track("", "/music/track.OPUS?foo=bar"));
+        assert!(!is_opus_track("FLAC · 44.1 kHz / 16-bit", "/music/track.flac"));
+        assert!(!is_opus_track("FLAC", "/music/opus.dir/track.flac"));
     }
 }
