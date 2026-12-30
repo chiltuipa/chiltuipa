@@ -5772,7 +5772,7 @@ index aaa40fd67..d6dc7df82 100644
  msgid "{}s"
  msgstr "{}er"
  
-@@ -14430,3 +17228,144 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
+@@ -14430,3 +17228,147 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
  
  msgid "“{}” saved"
  msgstr "„{}“ gespeichert"
@@ -5917,6 +5917,9 @@ index aaa40fd67..d6dc7df82 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "Drücke Strg+Q oder gib :q und Enter ein, um zu beenden."
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Dieser Lautsprecher akzeptiert Opus nicht direkt. Wähle FLAC oder ein anderes Format oder eine andere Ausgabe."
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..348163127 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -11607,7 +11610,7 @@ index a4c439c47..348163127 100644
  msgid "{}s"
  msgstr ""
  
-@@ -14430,3 +17228,144 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
+@@ -14430,3 +17228,147 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
  
  msgid "“{}” saved"
  msgstr ""
@@ -11751,6 +11754,9 @@ index a4c439c47..348163127 100644
 +msgstr ""
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
++msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..4e435487b 100644
@@ -17446,7 +17452,7 @@ index c0a0ccc36..4e435487b 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17228,144 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
+@@ -14430,3 +17228,147 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
  
  msgid "“{}” saved"
  msgstr "«{}» guardada"
@@ -17591,6 +17597,9 @@ index c0a0ccc36..4e435487b 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "Pulsa Ctrl+Q o escribe :q y Enter para salir."
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Este altavoz no acepta Opus directamente. Elige FLAC u otro formato, u otra salida."
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..7ed1ab797 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -23285,7 +23294,7 @@ index 12d2b4707..7ed1ab797 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17228,144 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
+@@ -14430,3 +17228,147 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
  
  msgid "“{}” saved"
  msgstr "« {} » enregistrée"
@@ -23430,6 +23439,9 @@ index 12d2b4707..7ed1ab797 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "Appuyez sur Ctrl+Q ou saisissez :q puis Entrée pour quitter."
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Cette enceinte n'accepte pas Opus directement. Choisissez FLAC, un autre format ou une autre sortie."
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..2e2fd804b 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -29022,7 +29034,7 @@ index f2e1169bf..2e2fd804b 100644
  msgid "{}s"
  msgstr "{}年代"
  
-@@ -14328,3 +17026,144 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
+@@ -14328,3 +17026,147 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
  
  msgid "“{}” saved"
  msgstr "「{}」を保存しました"
@@ -29167,6 +29179,9 @@ index f2e1169bf..2e2fd804b 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "終了するには Ctrl+Q を押すか、:q と入力して Enter を押してください。"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "このスピーカーは Opus に直接対応していません。FLAC や別の形式、または別の出力を選んでください。"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..bdc4b4725 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -34891,7 +34906,7 @@ index fb298781c..bdc4b4725 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17228,144 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
+@@ -14430,3 +17228,147 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
  
  msgid "“{}” saved"
  msgstr "“{}” opgeslagen"
@@ -35036,6 +35051,9 @@ index fb298781c..bdc4b4725 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "Druk op Ctrl+Q of typ :q en Enter om af te sluiten."
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Deze luidspreker accepteert Opus niet rechtstreeks. Kies FLAC of een ander formaat, of een andere uitvoer."
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..f4220ac95 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -40730,7 +40748,7 @@ index 2a72526af..f4220ac95 100644
  msgid "{}s"
  msgstr "anos {}"
  
-@@ -14430,3 +17228,144 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
+@@ -14430,3 +17228,147 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
  
  msgid "“{}” saved"
  msgstr "“{}” salva"
@@ -40875,6 +40893,9 @@ index 2a72526af..f4220ac95 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "Prima Ctrl+Q ou escreva :q e Enter para sair."
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Este alto-falante não aceita Opus diretamente. Escolha FLAC ou outro formato, ou outra saída."
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..6b306f2d4 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -46673,7 +46694,7 @@ index a100af0dc..6b306f2d4 100644
  msgid "{}s"
  msgstr "{}-е"
  
-@@ -14532,3 +17430,144 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
+@@ -14532,3 +17430,147 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
  
  msgid "“{}” saved"
  msgstr "«{}» сохранён"
@@ -46818,6 +46839,9 @@ index a100af0dc..6b306f2d4 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "Нажмите Ctrl+Q или введите :q и Enter для выхода."
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Эта колонка не поддерживает Opus напрямую. Выберите FLAC, другой формат или другой вывод."
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..988e42a81 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -52408,7 +52432,7 @@ index b7bf18337..988e42a81 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14336,3 +17034,144 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
+@@ -14336,3 +17034,147 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
  
  msgid "“{}” saved"
  msgstr "已儲存「{}」"
@@ -52553,6 +52577,9 @@ index b7bf18337..988e42a81 100644
 +
 +msgid "Press Ctrl+Q or type :q and Enter to quit."
 +msgstr "按 Ctrl+Q 或輸入 :q 並按 Enter 即可結束。"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "這個喇叭不支援直接播放 Opus。請選擇 FLAC、其他格式或其他輸出裝置。"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..f727575a1 100755
 --- a/tools/lint/arquitectura

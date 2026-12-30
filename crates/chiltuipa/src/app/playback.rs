@@ -839,3 +839,12 @@ impl App {
         Some(out)
     }
 }
+
+/// Returns the catalog format string for the first queue row matching `path`, if non-empty.
+pub(super) fn queue_row_format(api: &mut chilpa_api::Chilpa, path: &str) -> Option<String> {
+    api.queue_rows()
+        .into_iter()
+        .find(|row| row.path == path)
+        .map(|row| row.quality.format)
+        .filter(|fmt| !fmt.is_empty())
+}
