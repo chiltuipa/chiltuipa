@@ -28,3 +28,28 @@ Sizes: S under an hour, M a day, L several days. The steps are meant to be done 
 ## Name check
 
 Nothing is published to crates.io or to a package repository. The names planned for the split, looked up on the crates.io API on 24 December 2026, are all free: `chiltuipa`, `chilpa-chiltuipa-remote`, `chilpa-tui-keys`, `chilpa-tui-art`, `chilpa-tui-term`, `chilpa-tui-library`, `chilpa-chiltuipa-tui-player`, `chilpa-tui-client`, `chiltuipa-protocol`, `chiltuipa-player`. The `chilpa-` prefix is Chilpa's own namespace: it is used on purpose so a crate can be dropped into Chilpa, and it could be mistaken for a Chilpa crate. Inside this repository such crates should stay marked `publish = false`, and the README should say they are not Chilpa's. Chilpa's workspace has no `chilpa-chiltuipa-remote` or `chilpa-tui-*` crate at the pin. The installed program and packages are called `chiltuipa`, which differs from Chilpa's `chilpa`.
+
+## Chilpa's commands
+
+All 18 commands reported by Chilpa's `:help` at pin `67dfb08` are guarded by `crates/chiltuipa/tests/commands_guard.rs`.
+
+| Command | Form | Effect in chiltuipa |
+| --- | --- | --- |
+| `filter` | `:filter <query>`, `:filter` | Filters albums view; empty argument clears filter |
+| `go` | `:go album\|artist\|library\|settings\|NAME` | `album`, `artist`, `library` go through Chilpa; all named pages in `PAGES` (`settings`, `outputs`, `plugins`, `servers`, `folders`, `blacklist`, `radio`, `lyrics`, `playlists`, `home`, `language`, `info`) work both as `:NAME` and `:go NAME` |
+| `help` | `:help` | Opens the Command help sheet (includes `:settings` and `:go NAME`) |
+| `like` | `:like` | Marks/unmarks the playing track as favorite |
+| `loop` | `:loop a\|b\|off` | Sets or clears the A-B loop on the playing track |
+| `mute` | `:mute` | Toggles mute |
+| `next` | `:next` | Plays next track (or next saved station on live radio) |
+| `pause` | `:pause` | Pauses playback |
+| `play` | `:play` | Resumes playback (Chilpa's `playback.play`). `:play <words>` is chiltuipa's own smart-radio command |
+| `prev` | `:prev` | Plays previous track (or previous saved station on live radio) |
+| `q` | `:q` | Differs from Chilpa's tab close (#38): closes this window and keeps background music playing; `:tabclose` closes a tab |
+| `qa` | `:qa` | Quits everything: music, player and all windows |
+| `queue` | `:queue`, `:queue clear`, `:queue save <name>` | Opens/closes queue view, clears queue, or saves it as a playlist |
+| `search` | `:search <text>` | Opens the Search page |
+| `seek` | `:seek <seconds\|+n\|-n>` | Seeks to position |
+| `set` | `:set <key> <value>` | Changes a setting; Tab lists keys; unsupported keys report `cannot be changed from the console version` |
+| `sleep` | `:sleep <minutes\|off>` | Starts or cancels the sleep timer |
+| `vol` | `:vol <0..100\|+n\|-n>` | Sets or adjusts volume |
