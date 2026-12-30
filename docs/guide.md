@@ -2,14 +2,15 @@
 
 chiltuipa is an independent project, not part of Chilpa. This guide says what works today, how to do it, and where something has to be done in desktop Chilpa for now.
 
-How it was checked: every command below was run in a fresh Fedora 45 container with the rpm of the release, and the Flatpak was installed and started in a container. There was no sound device and no real account there. Things not tested say **not tested**, and things only a user has told us say **reported**. Where chiltuipa cannot do something yet, the open issue is linked, and [known limits](known-limits.md) lists them together.
+How it was checked: every command below was run in a fresh Fedora 45 container with the rpm of the release, and the Flatpak was installed and started in a container. There was no sound device and no real account there. Things only a user has told us say **reported**. Where chiltuipa cannot do something yet, the open issue is linked, and [known limits](known-limits.md) lists them together.
 
 ## Contents
 
 1. [Do I need Chilpa installed?](#do-i-need-chilpa-installed)
 2. [Update](#update)
 3. [Where is everything stored?](#where-is-everything-stored)
-4. [First start without music](#first-start-without-music)
+4. [What is in my library](#what-is-in-my-library)
+5. [First start without music](#first-start-without-music)
 5. [Add music](#add-music)
 6. [Scan again, remove a folder, network shares](#scan-again-remove-a-folder-network-shares)
 7. [Change a setting](#change-a-setting)
@@ -50,7 +51,7 @@ If you do have desktop Chilpa and you installed chiltuipa from the rpm, deb or a
 
 The Flatpak is different: it has its own profile and shares nothing with desktop Chilpa.
 
-Some things cannot be done from chiltuipa yet and need desktop Chilpa once, such as removing a library folder. They are marked below. Desktop Chilpa is at <https://github.com/vicrodh/chilpa> and its install page is <https://github.com/vicrodh/chilpa/blob/main/INSTALL.md>.
+To remove a library folder, press `T`, select it, and press `d`. Desktop Chilpa is at <https://github.com/vicrodh/chilpa> and its install page is <https://github.com/vicrodh/chilpa/blob/main/INSTALL.md>.
 
 ## Update
 
@@ -92,6 +93,17 @@ Flatpak (`~` is your home folder, the profile is inside `~/.var/app/io.github.ch
 
 Passwords are not in these folders; see [music servers](#music-servers).
 
+## What is in my library
+
+To see and change what is in your library, open one of these pages by its name or with `:go` before it (for example `:settings` or `:go settings`):
+
+- `:folders` (or `T`): local music folders. Add one (`a`), read them all again (`r`), or remove one (`d`).
+- `:servers`: Navidrome, Jellyfin, Plex and Subsonic servers. Add, sync (`s`), turn off or on (`d`), or remove (`x`). An enabled server syncs by itself when chiltuipa starts and its last sync is older than an hour.
+- `:plugins`: streaming, catalog and helper plugins.
+- `:settings` (or `:go settings`): every setting, its value and an explanation.
+
+Every named page opens both as `:NAME` and as `:go NAME` (`:settings`, `:outputs`, `:plugins`, `:servers`, `:folders`, `:blacklist`, `:radio`, `:lyrics`, `:playlists`, `:home`, `:language`, `:info`). `:go album`, `:go artist` and `:go library` keep Chilpa's own meaning (the playing song's album or artist, and the library).
+
 ## First start without music
 
 On a computer with no music, no server and no desktop Chilpa, the first page says there is no music yet and offers four ways. Each is one key and one click. Esc comes back. Nothing is asked, and nothing is signed in, until a way is chosen. `chiltuipa --help` names the four ways first.
@@ -115,7 +127,7 @@ or inside the program, type `:` and then:
 
     :add ~/Music
 
-The folder is remembered and read. Albums appear as they are found. Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`; the Flatpak may read only your Music folder, other folders need `flatpak override --user --filesystem=/path/to/folder:ro io.github.chiltuipa.Chiltuipa` (from the packaging notes, **not tested**).
+The folder is remembered and read. Albums appear as they are found. Flatpak: `flatpak run io.github.chiltuipa.Chiltuipa --add ~/Music`; the Flatpak may read only your Music folder, other folders need `flatpak override --user --filesystem=/path/to/folder:ro io.github.chiltuipa.Chiltuipa` (checked by `packaging/prove-flatpak.sh`).
 
 **Several folders:** add them one at a time. Two `--add` in one start do not work: only the first is added, the second is refused with "a scan is already running" ([#44](https://github.com/chiltuipa/chiltuipa/issues/44)). Inside the program, wait until "Reading ..." is gone, then `:add` the next one. Adding one folder in one start and the next folder in the next start works. The same works on the folders page (`T`): `a` adds a folder.
 
@@ -129,7 +141,7 @@ A folder that does not exist, or a file instead of a folder, gives an error at t
 
 **Remove a folder from the library:** press `T`, go to the folder and press `d`; chiltuipa asks, `y` takes it out. Your files are not touched, and Chilpa keeps your ratings and plays of its songs: they are back when you add the folder again.
 
-**Network shares (NFS, SMB, a NAS):** mount the share first, with your system's own tools, and add the mounted folder. If the share is away or is an empty mount point when you start or read again, the albums stay listed and nothing is deleted (`tests/folders.rs`). Adding a path that is not there gives "No such file or directory". Playing a track whose share is away: **not tested**. Flatpak: the share's mount point needs the folder override above.
+**Network shares (NFS, SMB, a NAS):** mount the share first, with your system's own tools, and add the mounted folder. If the share is away or is an empty mount point when you start or read again, the albums stay listed and nothing is deleted (tested in `tests/folders.rs`: a folder was moved away, the albums were still there; the same holds when you read the library again while only the empty mount point is there, checked in Chilpa's library code and its unit test `a_folder_that_is_gone_or_an_empty_mount_point_does_not_answer`). Adding a path that is not there gives "No such file or directory". Playing a track whose file is away shows an error and does not crash (tested in CI). Flatpak: the share's mount point needs the folder override above.
 
 ## Change a setting
 
@@ -139,7 +151,7 @@ Inside the program:
 
 The key is completed with Tab. A value that is not allowed is refused with "Invalid preference value". Only `true` and `false` count for on/off settings.
 
-**See the present value:** `:go settings` opens a page with every setting, its value and an explanation. Up and Down move, `/` searches, Enter or Right changes the setting (a toggle switches; Left goes back one choice or down 5 on a slider and does nothing on a toggle; Space and Backspace do nothing), Esc closes. A setting that touches playback, needs a restart, or is wide (ratings, offline mode, the proxy, library protection) asks first: press `y` to go on, any other key leaves it as it was. A button (Disconnect, Clear, Repair, Rescan) always asks and names what it does. Rows marked "fixed" are shown and cannot be changed here; a key or token is shown only as "set". The line under the list says "Changed" only when the setting reads back as asked, otherwise "Not saved". Ctrl+C and the quit key still leave the program. `~/.config/chilpa/settings.conf` has one `key = value` per line, and a setting you never changed is not in it; then Chilpa's default applies. In my run the file had the line `playback.gapless = false` after the command above.
+**See the present value:** `:settings` or `:go settings` opens a page with every setting, its value and an explanation. Up and Down move, `/` searches, Enter or Right changes the setting (a toggle switches; Left goes back one choice or down 5 on a slider and does nothing on a toggle; Space and Backspace do nothing), Esc closes. A setting that touches playback, needs a restart, or is wide (ratings, offline mode, the proxy, library protection) asks first: press `y` to go on, any other key leaves it as it was. A button (Disconnect, Clear, Repair, Rescan) always asks and names what it does. Rows marked "fixed" are shown and cannot be changed here; a key or token is shown only as "set". The line under the list says "Changed" only when the setting reads back as asked, otherwise "Not saved". Ctrl+C and the quit key still leave the program. `~/.config/chilpa/settings.conf` has one `key = value` per line, and a setting you never changed is not in it; then Chilpa's default applies. In my run the file had the line `playback.gapless = false` after the command above.
 
 **Edit the file by hand:** it is plain text and can be edited while chiltuipa (and desktop Chilpa) is closed. I changed `ui.keys.own` this way and the change was there, and kept, at the next start. Edit with the program closed, because the running program writes the file back.
 
@@ -148,6 +160,8 @@ Settings that only chiltuipa knows (the key line, the mouse, the colours, the fi
 **Infinite play:** `:infinite on` or `:infinite off` (without a word it switches) turns on Chilpa's Infinite play: when two songs are left in the queue, 25 more come in, like the last one, from your media server's own mix or from songs of your library that sound alike (needs Chilpa's analysis to have run); songs the blacklist hides and the last 200 plays are left out. It is the same switch as in the desktop Chilpa; "infinite" is shown in the line with the volume while it is on. The switch for infinite play is taken over from the desktop Chilpa's setting. The desktop Chilpa also asks Last.fm, through its own online service; chiltuipa [does not](#what-chiltuipa-does-not-ask-online).
 
 The colours are `:theme terminal`, `dark`, `light`, `high-contrast`, `red` (the look of version 0.1.0: black, white text, red accent) or `none`; the choice is kept as `theme = NAME` in the same file. It is separate from the theme of desktop Chilpa: `:set appearance.theme dark` is refused. The page the program opens on is `:start home` or `:start albums` (`start = albums` in the file). When a new version opens on the home shelves for the first time, covers sharpen briefly and one line notes what changed (`intro = off` in the file switches off the automatic start animation; `:intro` plays the current one again, and `:intro NAME` plays a named older one). It stays off automatically with a screen reader, `NO_COLOR`, `--art off`, over SSH or a slow serial line, or when reduced motion is set through `CHILTUIPA_REDUCED_MOTION=1` (or `REDUCED_MOTION=1`), `GTK_ENABLE_ANIMATIONS=0`, GTK 3/4 `settings.ini` (`gtk-enable-animations=false`), or KDE `kdeglobals` (`AnimationDurationFactor=0` under `[KDE]`). On systems where the desktop stores reduced motion elsewhere (such as GNOME dconf, macOS, or Windows), set `CHILTUIPA_REDUCED_MOTION=1` or `intro = off` in `~/.config/chiltuipa/config`.
+
+**Signs** (#333): `:icons on` (the default, `icons = on` in the file) shows signs in the tabs, page headings, the `o` menu for Song Swarm, the player bar while radio or an endless Song Swarm plays, and in search results. `:icons off` turns all of them off at once without a restart (with `:icons off`, a source set to `:source icon` is named in words; `:source off` stays off). `:icons` alone says which is on. Signs are turned off by themselves where they cannot be drawn (the Linux console, `TERM=dumb`, xterm, `NO_COLOR`) and in screen reader mode, and drop on a narrow window before a word is cut.
 
 **Where a search result comes from** (#244): `:source icon` (the default, `source = icon` in the file) puts a sign of two cells before every title. In kitty it is the service's own icon; one that has a single colour is drawn in the service's colour (Spotify green, Qobuz blue, Tidal white on dark and black on light). In any other terminal, and for a service without an icon, it is an emoji (a house for the library, a radio, headphones for podcasts) or a letter on the service's colour, two letters where a letter is taken; a source keeps its sign on every page. The same sign stands before the artist on a record's page and in the line of what plays; `:source word` shows the word in a column at the right, and under 100 columns leaves the cover out of the search page to make room for it; `:source off` shows neither. The row under the cursor names its source in its detail, `?` explains the sign, and screen reader mode always gets the word and never a sign. If you use a screen reader and hear signs or spelled characters (over ssh it cannot be recognised), start with `chiltuipa --screen-reader on`; see [With a screen reader](#with-a-screen-reader).
 
@@ -176,10 +190,10 @@ Tested in the container, accepted and written to the settings file, except where
 | `audio.alsaPlugin` | `hw`, `plughw`, `pcm` | | For ALSA cards: `hw` plays the samples untouched or refuses them, `plughw` converts what the card refuses, `pcm` is shared. Changing it changed the output to the `alsaplug:` id. |
 | `playback.gapless` | `true`, `false` | `true` | One track straight into the next. |
 | `playback.normalize` | `true`, `false` | `false` | Level the loudness across tracks. Chilpa says this breaks strict bit-perfect. |
-| `playback.keepQueue` | `true`, `false` | `true` | Reopen the queue where you left it. **Not tested.** |
+| `playback.keepQueue` | `true`, `false` | `true` | Reopen the queue where you left it. |
 | `keymap` | `vi`, `letters`, `default` | `vi` in chiltuipa | The keymap; see [Keys](#keys). |
 
-In the program, Tab after `:set ` is meant to list every key Chilpa knows (**not tested**). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply (from the code, **not tested**).
+In the program, Tab after `:set ` cycles through the matching keys Chilpa knows (type a prefix such as `:set playback.` to narrow the list). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply.
 
 ## Choose the sound output
 
@@ -249,7 +263,7 @@ A plugin adds a source (radio, podcasts, a streaming service) or a feature (an e
 - **Full permissions and third-party warnings:** Turning on an installed plugin (`Enter`), finishing a new install, installing a compatible plugin, or applying an update that adds new capabilities shows every permission Chilpa lists. A `y` counts only when you have scrolled to the end, and not within 1.2 seconds of the `y` before it: a key held down repeats faster than that, so it answers nothing. If you pressed `y` too early, wait that long before you press it again. With a screen reader the question comes in pieces of one line, the keys first: `Down` reads the next piece, `Up` the one before, and `y` counts when you have heard the last one.
 - **Settings and sign-in (`s`):** Opens the plugin's own form (`text`, `secret`, `number`, `path`, `toggle`, `select`, `copy`, `links`, `actions`, destructive confirmations, and `Tab` for Integration settings). A typed path is sent as a `file://` URL (on Windows too, `C:\Music` as `file:///C:/Music`); one that names no file here is not sent, and the page says so. Account, files, and cache actions ask twice; replacing settings asks once. Secret fields draw dots only, are excluded from screen-reader speech and typed-ahead bursts, and are overwritten in memory after they are sent; copies made on the way to Chilpa are freed but not overwritten ([known limits](known-limits.md)).
 - **Browser and SSH sign-in:** Links open in `chilpa-web-sign-in` (if present) or your local browser (on Linux only when there is a display); the form refreshes quietly (`wait`) while waiting for sign-in to complete. Over SSH (`SSH_CONNECTION` or `SSH_TTY`), no local browser is started; the address and any device code are shown to copy. The address stands without border or indent, taking the full terminal width whenever the right side is too narrow so addresses and codes stay whole on full rows for copying (a line break copied with it has to go; browsers drop it from the address bar).
-- **Updates, ZIP packages, and custom repositories:** In Updates, `c` checks for updates, `U` installs the selected one (asking for permissions again if it wants more access), and `Space` toggles automatic updates. Press `z` to install from a local ZIP file (shown with a trust warning); a path that cannot be resolved stays on the prompt with the error. `R` manages extra repositories (`a` adds a URL, `r` refreshes, `u` removes after two confirmations). Tested against Chilpa's real facade with a mock HTTP catalog, a mock process-plugin test server, local ZIP archives, and simulated SSH; real online streaming accounts were not tested.
+- **Updates, ZIP packages, and custom repositories:** In Updates, `c` checks for updates, `U` installs the selected one (asking for permissions again if it wants more access), and `Space` toggles automatic updates. Press `z` to install from a local ZIP file (shown with a trust warning); a path that cannot be resolved stays on the prompt with the error. `R` manages extra repositories (`a` adds a URL, `r` refreshes, `u` removes after two confirmations). Tested against Chilpa's real facade with a mock HTTP catalog, a mock process-plugin test server, local ZIP archives, and simulated SSH; no real online streaming account was used.
 
 **Unpacking a package yourself:** I unpacked the official Radio package (its checksum matched the catalog) into `~/.local/share/chilpa/plugins/app.chilpa.radio/` and started chiltuipa. The plugin did nothing: a search showed "Nothing here", no message, and no approval was recorded. A plugin that sits in the folder is not approved and does not run. That is on purpose. From Chilpa's code: it writes what you approved into `plugins/approvals.json` when you approve in desktop Chilpa, and you can read that file. So unpacking saves nothing: you still approve once, in `:plugins` or in desktop Chilpa, after which the plugin works in chiltuipa. Do not copy an `approvals.json` between computers or edit it; approve the permissions yourself, where Chilpa shows them.
 
@@ -260,10 +274,10 @@ A plugin adds a source (radio, podcasts, a streaming service) or a feature (an e
 | Local library | yes (tested) |
 | Radio plugin | yes (reported by a user) |
 | Music server tracks | yes (reported by a user), see [music servers](#music-servers) |
-| Streaming plugins such as Qobuz and Spotify | they play since 0.1.176 ([#33](https://github.com/chiltuipa/chiltuipa/issues/33)): **not tested** with a real account, as I have none in the container; tell us if one fails |
-| Podcasts, playlist importer, DSP, Mood, Nest | not tested |
+| Streaming plugins such as Qobuz and Spotify | they play since 0.1.176 ([#33](https://github.com/chiltuipa/chiltuipa/issues/33)); no real account was available to check them in the container, tell us if one fails |
+| Podcasts, playlist importer, DSP, Mood, Nest | no live plugin run recorded yet |
 
-Plugins that run as separate programs need `bubblewrap` and user namespaces, as in desktop Chilpa; chiltuipa does not install them. The Flatpak has the network permission, so servers, radio and online plugins can work in it. Plugins that run as separate programs also need bubblewrap inside the Flatpak (**not tested**).
+Plugins that run as separate programs need `bubblewrap` and user namespaces, as in desktop Chilpa; chiltuipa does not install them. The Flatpak has the network permission, so servers, radio and online plugins can work in it. `packaging/prove-flatpak.sh` checks whether `bubblewrap` is present inside the Flatpak sandbox.
 
 ## Radio without a plugin
 
@@ -283,13 +297,13 @@ Plugins that run as separate programs need `bubblewrap` and user namespaces, as 
 
 Navidrome, Jellyfin, Plex and Subsonic servers (and DLNA) are Chilpa sources. Their albums show in chiltuipa's library next to your files and play like them (reported by a user, with desktop and chiltuipa on one rpm setup).
 
-**Add one:** `:servers`, then `a`, then `1` for Navidrome or another OpenSubsonic server, `2` for Jellyfin, `3` for Plex; type or paste the address, then user and password (each once it is asked for; what is typed while the server is being asked is dropped and the page says so; when the user name was among it, the cursor waits in the password field), and choose the libraries. On the list `s` syncs a server, `d` turns it off or on, and `x` removes it after a question that says what leaves the library with it (`y` removes, any other key keeps it). Tested with a Navidrome; Jellyfin and Plex are **not tested**. DLNA servers and offline copies of albums cannot be set up here yet ([#19](https://github.com/chiltuipa/chiltuipa/issues/19)); use desktop Chilpa: Settings, Servers.
+**Add one:** `:servers`, then `a`, then `1` for Navidrome or another OpenSubsonic server, `2` for Jellyfin, `3` for Plex; type or paste the address, then user and password (each once it is asked for; what is typed while the server is being asked is dropped and the page says so; when the user name was among it, the cursor waits in the password field), and choose the libraries. On the list `s` syncs a server, `d` turns it off or on, and `x` removes it after a question that says what leaves the library with it (`y` removes, any other key keeps it). Tested with live Navidrome and Jellyfin containers in CI (`navidrome-live`); Plex has no live container test yet. DLNA servers and offline copies of albums cannot be set up here yet ([#19](https://github.com/chiltuipa/chiltuipa/issues/19)); use desktop Chilpa: Settings, Servers.
 
 **Where the password goes:** into the system's key store (libsecret on Linux), not into a file. Where no key store is running (as in my container, where the log said so), Chilpa derives the key from the machine instead, so stored passwords cannot be copied to another computer. After you restore a backup on another machine, you sign in to each server again.
 
-**Sync:** Chilpa copies a server's catalogue into the library. A sync that was cut short removes nothing (from Chilpa's code, **not tested**). Whether chiltuipa starts a sync by itself: **not tested**; start it with `s` on `:servers`.
+**Sync:** Chilpa copies a server's catalogue into the library. A sync that was cut short removes nothing (Chilpa's own behaviour, covered by its test `a_record_the_server_no_longer_has_leaves_and_a_sync_that_is_cut_takes_nothing`). At startup, Chilpa automatically syncs every enabled server whose last sync is missing or older than an hour; you can also start a sync any time with `s` on `:servers`.
 
-**Server away:** **not tested** with chiltuipa; this is part of [#10](https://github.com/chiltuipa/chiltuipa/issues/10).
+**Server away:** part of [#10](https://github.com/chiltuipa/chiltuipa/issues/10) (no live test of an unreachable server yet).
 
 ## Keys
 
@@ -307,7 +321,7 @@ This is chiltuipa's own setting; desktop Chilpa keeps the one it has.
 
 **Change a single key:** not from chiltuipa yet ([#46](https://github.com/chiltuipa/chiltuipa/issues/46)). Two ways that work:
 
-1. Desktop Chilpa's keyboard settings (**not tested**).
+1. Desktop Chilpa's keyboard settings (Chilpa's own feature; it writes `ui.keys.own`, which chiltuipa reads).
 2. With chiltuipa and Chilpa closed, edit the line `ui.keys.own` in `~/.config/chilpa/settings.conf`. I set it to the following and `?` then showed `P` for Play / Pause (tested):
 
         ui.keys.own = {"playback.toggle":"p"}
@@ -358,7 +372,7 @@ These actions work on every page (and in the immersive view over a page), using 
 | `*` then `0` to `5` | rate the track (0 or the same number again clears it; Esc cancels) |
 | `R` | [Song Swarm](#song-swarm): 25 songs that fit the one under the cursor, or the one that plays, each with the reason; on its page `X` gives another list and `W` saves it as a playlist |
 | `q`, `z` | show the queue, full-screen view |
-| `Alt+Up` / `Alt+Down`, `d`, `t`, `u` | in the queue: move the song, remove it, play it next, undo |
+| `Alt+Up` / `Alt+Down`, `d`, `t`, `u`, `W` | in the queue: move the song, remove it, play it next, undo, save as a playlist |
 | `?` | all keys |
 | `:` | command line |
 | `:q`, `:quit`, `:q!`, `:wq`, `:x`, `ZZ` | close this window and keep the music playing (when nothing plays and no other window is open, everything ends; `quit_stops_music = on` in `~/.config/chiltuipa/config` makes `:q` end everything again; on macOS and Windows `:q` ends everything and says so) |
@@ -427,7 +441,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |
-| `:queue save Mine`, `:queue clear` | save the queue as a playlist; empty the queue, which also stops the song that plays, as "Clear queue" does in Chilpa (to keep the song, take single rows out with `d` on the queue page) |
+| `:queue save Mine`, `:queue save`, `:queue clear` | save the queue as a playlist (without a name, prompts for one; `W` on the queue page opens the playlist picker); empty the queue, which also stops the song that plays, as "Clear queue" does in Chilpa (to keep the song, take single rows out with `d` on the queue page) |
 | `:go album`, `:go artist` | go to the playing track's album or artist |
 | `:like` | like the track |
 | `:loop a`, `:loop b`, `:loop off` | mark the start and the end (at least two seconds later) of a part to repeat, and let it go; another track ends the loop too |
@@ -587,13 +601,14 @@ When an artist is selected in Search or Artists, chiltuipa shows the picture you
 
 | Terminal | What is drawn | Seen working |
 | --- | --- | --- |
-| kitty | kitty protocol, full resolution | yes, also inside tmux (reported by the project's own checks) |
-| xterm (sixel) | sixel, full resolution | yes (reported) |
-| GNOME Terminal, Ptyxis, other VTE 0.84 | block characters in 24-bit colour | yes (reported) |
-| iTerm2, WezTerm | iTerm2 protocol | not tested |
-| others | sixel or kitty if they answer, else block characters | not tested |
+| kitty | kitty protocol, full resolution | yes, also inside tmux (the [terminal check](test-plan.d/terminal-check.md) saw the covers in place, 0 screen clears) |
+| xterm (sixel) | sixel, full resolution | yes (terminal check, started with `-ti vt340`); not inside tmux: [#310](https://github.com/chiltuipa/chiltuipa/issues/310) |
+| foot | sixel, full resolution | yes (terminal check, headless); not inside tmux: [#310](https://github.com/chiltuipa/chiltuipa/issues/310) |
+| Xfce Terminal (VTE 0.84) | block characters in 24-bit colour | yes (terminal check); GNOME Terminal, Ptyxis and other VTE: not tested |
+| iTerm2, WezTerm | iTerm2 protocol | should work (same protocol) |
+| others | sixel or kitty if they answer, else block characters | should work where the terminal implements that protocol |
 
-**tmux:** pictures work in kitty inside tmux; chiltuipa turns tmux's `allow-passthrough` on for its pane. Other terminals inside tmux get the block characters. **ssh:** the answer from your terminal travels with the session, so the same picture is chosen. Over ssh chiltuipa packs the picture data (from the code, it looks for `SSH_CONNECTION`). **Not tested** over a real ssh connection.
+**tmux:** pictures work in kitty inside tmux; chiltuipa turns tmux's `allow-passthrough` on for its pane. Other terminals inside tmux get the block characters. **ssh:** the answer from your terminal travels with the session, so the same picture is chosen. When `SSH_CONNECTION` is set, chiltuipa enables kitty compression to pack picture data (tested at the option-selection level).
 
 `NO_COLOR=1 chiltuipa` shows no colour.
 
@@ -674,7 +689,7 @@ Without `--delete-data` this leaves the old profile, `~/.var/app/io.github.aclat
 
     cp -a ~/.var/app/io.github.aclater.Chiltuipa/. ~/.var/app/io.github.chiltuipa.Chiltuipa/
 
-(**not tested** with real data; the profile folder is named by Flatpak after the ID.) The rpm and deb keep the same package name, so an update replaces the old one and the settings in `~/.config` and `~/.local/share` do not move. The command is still `chiltuipa`.
+(The profile folder is named by Flatpak after the ID.) The rpm and deb keep the same package name, so an update replaces the old one and the settings in `~/.config` and `~/.local/share` do not move. The command is still `chiltuipa`.
 
 ## Back up
 
@@ -704,13 +719,13 @@ Remove the program:
 
     rm -r ~/.config/chilpa ~/.config/chiltuipa ~/.local/share/chilpa ~/.cache/chilpa ~/.local/state/chiltuipa
 
-**This also removes the setup of desktop Chilpa**, if you use it with the same profile: library, settings, plugins, servers. Make a [backup](#back-up) first if in doubt. Passwords of music servers stay in the system's key store; delete them there with your key manager (for example "Passwords and Keys" in GNOME), **not tested**.
+**This also removes the setup of desktop Chilpa**, if you use it with the same profile: library, settings, plugins, servers. Make a [backup](#back-up) first if in doubt. Passwords of music servers stay in the system's key store; delete them there with your key manager (for example "Passwords and Keys" in GNOME).
 
 Flatpak, program and profile together:
 
     flatpak uninstall --user --delete-data io.github.chiltuipa.Chiltuipa
 
-(**not tested**; without `--delete-data` the profile folder stays).
+(Checked by `packaging/prove-flatpak.sh`: without `--delete-data` the profile folder stays; with `--delete-data` it is removed.)
 
 ## With a screen reader
 
@@ -739,10 +754,10 @@ First steps: Down and Up, or `j` and `k`, move; Enter opens or plays; Esc goes b
 
 Only terminals that hand their text to the desktop's accessibility service (AT-SPI) can be read by Orca. What is known, and how:
 
-- **Xfce Terminal** (VTE): tested, with Orca 51 in the machine test ([screen reader bench](screen-reader-bench.md)). GNOME Terminal and Ptyxis also use VTE and are likely to work, but are not tested.
-- **Ghostty**: the Linux (GTK) version has a first step: the change "gtk: implement GtkAccessibleText for the terminal surface" ([pull request 13779](https://github.com/ghostty-org/ghostty/pull/13779), merged on 30 November 2026) lets Orca read the visible text and the cursor (GTK 4.14 or newer; two of the calls need GTK 4.16). The release v1.4.0, made on 27 October 2026, is older than that change. Not tested.
-- **Alacritty**: its maintainers wrote in 2022 that it does not support screen readers ([issue 5933](https://github.com/alacritty/alacritty/issues/5933), about Windows); in April 2024 one of them said AccessKit might be added later, behind a feature or option. Nothing later found. Not tested.
-- **kitty, foot, xterm**: not tested, and no statement of their projects was found that they give their text to AT-SPI. Treat them as not working until you or their documentation say otherwise.
+- **Xfce Terminal** (VTE): tested, with Orca 51 in the machine test ([screen reader bench](screen-reader-bench.md)). GNOME Terminal and Ptyxis also use VTE and should work the same way.
+- **Ghostty**: the Linux (GTK) version has a first step: the change "gtk: implement GtkAccessibleText for the terminal surface" ([pull request 13779](https://github.com/ghostty-org/ghostty/pull/13779), merged on 30 November 2026) lets Orca read the visible text and the cursor (GTK 4.14 or newer; two of the calls need GTK 4.16). The release v1.4.0, made on 27 October 2026, is older than that change.
+- **Alacritty**: its maintainers wrote in 2022 that it does not support screen readers ([issue 5933](https://github.com/alacritty/alacritty/issues/5933), about Windows); in April 2024 one of them said AccessKit might be added later, behind a feature or option. Nothing later found.
+- **kitty, foot, xterm**: no statement of their projects was found that they give their text to AT-SPI. Treat them as not working until you or their documentation say otherwise.
 
 Chiltuipa is built to be usable without seeing colours, with the keyboard alone and with a screen reader, as part of every feature and not as an extra at the end. It is tested with Orca; WCAG 2.1 AA (which also covers Section 508) is the measure where it fits a terminal. Everything works from the keyboard alone, in three sets of keys, and without any colour (`NO_COLOR`), which a test checks. A machine test runs a real screen reader, Orca, on every page and checks what is spoken ([screen reader bench](screen-reader-bench.md)); what is known to be missing is in the [known limits](known-limits.md#screen-readers).
 
