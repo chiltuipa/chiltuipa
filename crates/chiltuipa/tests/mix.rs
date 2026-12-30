@@ -518,3 +518,136 @@ fn the_menu_of_a_song_starts_a_swarm_with_its_key_beside_it_and_keeps_one_as_a_p
     press(&mut app, "\n");
     shows(&settle(&mut app, 100, 24), &[&format!("Added {} tracks to Like Jazz song", shown.len())]);
 }
+
+#[test]
+fn menu_swarm_seeds_from_highlighted_playlist_album_artist_and_song_not_playing() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+
+    // Create a playlist containing Jazz song 1.
+    let pl_name = "Seed Test Playlist";
+    press(&mut app, &format!(":playlist new {pl_name}\n"));
+    settle(&mut app, 100, 24);
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, &format!("P{pl_name}\n"));
+    settle(&mut app, 100, 24);
+
+    // Start playing Metal song 1 so any accidental fallback to the playing song is caught.
+    press(&mut app, ":search Metal song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "\n");
+    wait(&mut app, "metal plays", |app| app.now.playing && app.now.title == "Metal song 1");
+
+    // Helper: open `o` menu, move cursor to "Song Swarm", press Enter.
+    let open_menu_swarm = |app: &mut App| {
+        press(app, "o");
+        let menu = settle(app, 100, 24);
+        let at = menu
+            .lines()
+            .filter(|l| l.contains('│'))
+            .position(|l| l.contains("Song Swarm"))
+            .unwrap_or_else(|| panic!("no Song Swarm entry in menu:\n{menu}"));
+        press(app, &"j".repeat(at));
+        press(app, "\n");
+        settle(app, 100, 24)
+    };
+
+    // 1. Playlist
+    press(&mut app, ":playlists\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "g");
+    while !matches!({ let at = app.page().cursor; app.item(at) }, Some(Item::Playlist { name, .. }) if name == pl_name) {
+        press(&mut app, "j");
+    }
+    let page = open_menu_swarm(&mut app);
+    shows(&page, &[&format!("Song Swarm from playlist: {pl_name}"), "Songs that fit Jazz song 1"]);
+    assert_eq!(titles(&mut app)[0], "Jazz song 1");
+    assert_ne!(titles(&mut app)[0], "Metal song 1");
+
+    // 2. Album
+    go(&mut app, "library");
+    assert_eq!(app.tabs.current().screen, chilpa_api::navigation::Screen::Albums);
+    press(&mut app, "g");
+    settle(&mut app, 100, 24);
+    let under_album = app.beside();
+    let page = open_menu_swarm(&mut app);
+    shows(&page, &[&format!("Song Swarm from album: {}", under_album.1)]);
+    let first_album_song = match &app.page().rows {
+        Rows::Mixed(items) => items.iter().find_map(|i| if let Item::Pick { row, .. } = i { Some(row.clone()) } else { None }).unwrap(),
+        _ => panic!("no mix rows for album"),
+    };
+    assert_eq!(first_album_song.album, under_album.1);
+
+    // 3. Artist
+    for _ in 0..10 {
+        if app.tabs.current().screen == chilpa_api::navigation::Screen::Artists {
+            break;
+        }
+        app.run("nav.nextTab", &serde_json::Value::Null);
+    }
+    settle(&mut app, 100, 24);
+    assert_eq!(app.tabs.current().screen, chilpa_api::navigation::Screen::Artists);
+    press(&mut app, "g");
+    settle(&mut app, 100, 24);
+    let under_artist = app.beside();
+    let page = open_menu_swarm(&mut app);
+    shows(&page, &[&format!("Song Swarm from artist: {}", under_artist.1)]);
+    let first_artist_song = match &app.page().rows {
+        Rows::Mixed(items) => items.iter().find_map(|i| if let Item::Pick { row, .. } = i { Some(row.clone()) } else { None }).unwrap(),
+        _ => panic!("no mix rows for artist"),
+    };
+    assert_eq!(first_artist_song.artist, under_artist.1);
+
+    // 4. Song
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    let page = open_menu_swarm(&mut app);
+    shows(&page, &["Song Swarm from song: Jazz song 1", "Songs that fit Jazz song 1"]);
+    assert_eq!(titles(&mut app)[0], "Jazz song 1");
+
+    // 5. Empty playlist via `o` menu must NOT fall back to the playing song.
+    let empty_name = "Empty Seed Playlist";
+    press(&mut app, &format!(":playlist new {empty_name}\n"));
+    settle(&mut app, 100, 24);
+    press(&mut app, ":playlists\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "g");
+    let mut steps = 0;
+    while !matches!({ let at = app.page().cursor; app.item(at) }, Some(Item::Playlist { name, .. }) if name == empty_name) {
+        press(&mut app, "j");
+        steps += 1;
+        assert!(steps < 20, "{empty_name} not found in playlists");
+    }
+    let page = open_menu_swarm(&mut app);
+    shows(&page, &[&format!("{empty_name} has nothing to play")]);
+    assert!(!page.contains("Songs that fit Metal song 1"));
+}
+
+#[test]
+fn r_seeds_from_highlighted_item_and_falls_back_to_playing_when_nothing_playable_is_highlighted() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+
+    // Play Metal song 1.
+    press(&mut app, ":search Metal song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "\n");
+    wait(&mut app, "metal plays", |app| app.now.playing && app.now.title == "Metal song 1");
+
+    // Highlight Jazz song 1 and press R -> seeds from highlighted song, not playing song.
+    press(&mut app, ":search Jazz song 1\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let page = settle(&mut app, 100, 24);
+    shows(&page, &["Song Swarm from song: Jazz song 1", "Songs that fit Jazz song 1"]);
+    assert_eq!(titles(&mut app)[0], "Jazz song 1");
+
+    // Nothing playable highlighted -> R falls back to playing song (Metal song 1).
+    press(&mut app, ":search nothing has this name\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let page = settle(&mut app, 100, 24);
+    shows(&page, &["Song Swarm from song: Metal song 1", "Songs that fit Metal song 1"]);
+    assert_eq!(titles(&mut app)[0], "Metal song 1");
+}
