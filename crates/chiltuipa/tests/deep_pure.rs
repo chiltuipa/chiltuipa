@@ -349,8 +349,14 @@ proptest! {
         if !songs.is_empty() {
             prop_assert!(lists.iter().all(|list| !list.is_empty()));
         }
-        // Each edition keeps the order of the files.
-        prop_assert!(lists.iter().all(|list| list.windows(2).all(|pair| pair[0] < pair[1])));
+        // A split edition is ordered by disc, then track number, then position; an unsplit record keeps input order.
+        if lists.len() > 1 {
+            let order = |i: usize| (songs[i].disc, songs[i].number, i);
+            let ordered = lists.iter().all(|list| list.windows(2).all(|pair| order(pair[0]) < order(pair[1])));
+            prop_assert!(ordered, "{lists:?}");
+        } else {
+            prop_assert!(lists.iter().all(|list| list.windows(2).all(|pair| pair[0] < pair[1])));
+        }
         for list in lists.iter().filter(|list| !list.is_empty()) {
             let _ = editions::label(&songs, list);
         }
