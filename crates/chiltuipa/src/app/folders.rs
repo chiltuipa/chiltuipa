@@ -316,12 +316,15 @@ impl App {
         };
         let (path, next) = (path.clone(), next_policy(*policy));
         if self.api.set_folder_scan_policy(&path, next.key()) {
-            let _ = crate::overlay::save_scan_policy(&path, next.key());
+            let saved = crate::overlay::save_scan_policy(&path, next.key());
             let label = policy_label(next);
             let dir = self.folders.as_ref().map(|p| p.dir.clone()).unwrap_or_default();
             self.folders_read(dir);
             if let Some(page) = &mut self.folders {
-                page.notice = chilpa_i18n::t_args("Read again: {}", &[&label]);
+                page.notice = match saved {
+                    Ok(()) => chilpa_i18n::t_args("Read again: {}", &[&label]),
+                    Err(why) => chilpa_i18n::t_args("Read again: {} (settings not saved: {})", &[&label, &why.to_string()]),
+                };
             }
         } else {
             let why = self.scan_failure();

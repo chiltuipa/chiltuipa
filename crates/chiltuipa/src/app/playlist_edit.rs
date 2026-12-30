@@ -21,7 +21,7 @@
 
 use super::{App, Item, Rows};
 use chilpa_api::navigation::Screen;
-use chilpa_chiltuipa_playlists::{plan_move, PlaylistEdit, PopResult, SongOrder, Stamp};
+use chilpa_chiltuipa_playlists::{plain, plan_move, PlaylistEdit, PopResult, SongOrder, Stamp, MAX_NAME};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// What the keys of the playlist page ask for.
@@ -119,6 +119,7 @@ impl App {
             self.notice = self.api.t("That playlist is gone");
             return;
         }
+        let name = plain(&name, MAX_NAME);
         self.open_command(&format!("playlist rename {name}"));
     }
 
@@ -312,11 +313,18 @@ impl App {
                 let res = self.api.add_track_ids_again(playlist_id, &[track_id]);
                 if res.added > 0 {
                     let len = self.api.playlist_rows(playlist_id).len();
-                    if len > 0 && position < len - 1 {
-                        let _ = self.api.move_in_playlist(playlist_id, len - 1, position);
+                    let moved = if len > 0 && position < len - 1 {
+                        self.api.move_in_playlist(playlist_id, len - 1, position)
+                    } else {
+                        true
+                    };
+                    if moved {
+                        self.notice = self.api.t("Undo");
+                        self.reload_playlist_at(position);
+                    } else {
+                        self.notice = self.api.t("The playlist could not be changed");
+                        self.reload_playlist_at(len.saturating_sub(1));
                     }
-                    self.notice = self.api.t("Undo");
-                    self.reload_playlist_at(position);
                 } else {
                     self.notice = self.api.t("The playlist could not be changed");
                     self.reload_playlist_at(position);

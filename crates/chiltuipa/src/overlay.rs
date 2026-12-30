@@ -144,17 +144,53 @@ pub fn save_scan_policy(path: &str, policy_key: &str) -> io::Result<()> {
     save_scan_policy_in(real, path, policy_key)
 }
 
+fn read_existing(file: &Path) -> io::Result<String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(e),
+    }
+}
+
+fn unique_temp(file: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.{}.tmp", std::process::id(), n));
+    file.with_file_name(name)
+}
+
+fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
+    use std::io::Write;
+    let new = unique_temp(file);
+    let result = private_file(&new).and_then(|mut out| {
+        out.write_all(text.as_bytes())?;
+        out.sync_all()
+    });
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&new);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&new, file) {
+        let _ = std::fs::remove_file(&new);
+        return Err(e);
+    }
+    Ok(())
+}
+
 fn save_scan_policy_in(real: &Path, path: &str, policy_key: &str) -> io::Result<()> {
     let dir = real.join(NAME);
     let file = dir.join("settings.conf");
     private_dirs(&dir)?;
-    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let old = read_existing(&file)?;
     let existing = old
         .lines()
         .find(|l| l.contains('=') && key_of(l) == SCAN_POLICIES)
         .and_then(|l| l.split_once('='))
         .map_or("{}", |(_, v)| v.trim());
-    let mut map: BTreeMap<String, String> = serde_json::from_str(existing).unwrap_or_default();
+    let mut map: BTreeMap<String, String> = serde_json::from_str(existing)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     if policy_key == "manual" {
         map.remove(path);
     } else {
@@ -166,16 +202,11 @@ fn save_scan_policy_in(real: &Path, path: &str, policy_key: &str) -> io::Result<
 
 /// Makes `key = value` the only line for that key in a settings file, written through a new file.
 fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
-    use std::io::Write;
-    let old = std::fs::read_to_string(file).unwrap_or_default();
+    let old = read_existing(file)?;
     let mut text: String = old.lines().filter(|l| !(l.contains('=') && key_of(l) == key)).map(|l| format!("{l}\n")).collect();
     text.push_str(&format!("{key} = {value}\n"));
     if text != old {
-        let new = file.with_extension("conf.new");
-        let mut out = private_file(&new)?;
-        out.write_all(text.as_bytes())?;
-        out.sync_all()?;
-        std::fs::rename(new, file)?;
+        write_atomic(file, &text)?;
     }
     Ok(())
 }
@@ -305,7 +336,6 @@ fn own_setting(key: &str) -> bool {
 /// The home sections are the exception: Chilpa's choice, unless the user set
 /// one here (see `FOLLOWED_SETTING`).
 fn settings(real: &Path, own: &Path) -> io::Result<()> {
-    use std::io::Write;
     let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
     let (theirs, ours) = (read(real), read(own));
     let mine: BTreeMap<&str, &str> = ours.lines().filter(|l| l.contains('=') && own_setting(key_of(l))).map(|l| (key_of(l), l)).collect();
@@ -362,11 +392,7 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
     }
     if text != ours {
         // Written through a new file, as Chilpa writes its own, for the user alone.
-        let new = own.with_extension("conf.new");
-        let mut file = private_file(&new)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(new, own)?;
+        write_atomic(own, &text)?;
     }
     Ok(())
 }
@@ -475,6 +501,45 @@ mod tests {
         save_scan_policy_in(&root.0, "/a", "manual").unwrap();
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(!text.contains("\"/a\"") && text.contains("\"/b\":\"24h\""), "{text}");
+    }
+
+    #[test]
+    fn save_scan_policy_refuses_malformed_json_without_wiping_file() {
+        let root = TempDir::new("scan-policy-bad-json");
+        let dir = root.join(NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.conf");
+        let original = "playback.gapless = true\nlibrary.scanPolicies = {not valid json}\n";
+        std::fs::write(&file, original).unwrap();
+        let err = save_scan_policy_in(&root.0, "/b", "24h").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+    }
+
+    #[test]
+    fn save_scan_policy_and_force_line_refuse_non_notfound_io_errors() {
+        let root = TempDir::new("scan-policy-io-err");
+        let dir = root.join(NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.conf");
+        let invalid_utf8 = [0xff, 0xfe, b'\n'];
+        std::fs::write(&file, invalid_utf8).unwrap();
+        let err = save_scan_policy_in(&root.0, "/b", "24h").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read(&file).unwrap(), invalid_utf8);
+        let err = force_line(&file, SCAN_POLICIES, "{}").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read(&file).unwrap(), invalid_utf8);
+    }
+
+    #[test]
+    fn unique_temp_uses_distinct_names() {
+        let file = Path::new("/tmp/settings.conf");
+        let a = unique_temp(file);
+        let b = unique_temp(file);
+        assert_ne!(a, b);
+        assert!(a.to_string_lossy().contains(&format!(".{}.", std::process::id())));
+        assert!(!a.to_string_lossy().ends_with("conf.new"));
     }
 
     /// The settings file the program works on after one start, from the text of
