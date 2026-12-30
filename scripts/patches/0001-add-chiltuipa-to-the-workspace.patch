@@ -5764,7 +5764,7 @@ index aaa40fd67..6292d73cb 100644
  msgid "{}s"
  msgstr "{}er"
  
-@@ -14430,3 +17228,105 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
+@@ -14430,3 +17228,108 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
  
  msgid "“{}” saved"
  msgstr "„{}“ gespeichert"
@@ -5870,6 +5870,9 @@ index aaa40fd67..6292d73cb 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Verwende :stopafter, :stopafter on oder :stopafter off"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Dieser Lautsprecher akzeptiert Opus nicht direkt. Wähle FLAC oder ein anderes Format oder eine andere Ausgabe."
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..4d5879134 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -11561,7 +11564,7 @@ index a4c439c47..4d5879134 100644
  msgid "{}s"
  msgstr ""
  
-@@ -14430,3 +17228,105 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
+@@ -14430,3 +17228,108 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
  
  msgid "“{}” saved"
  msgstr ""
@@ -11666,6 +11669,9 @@ index a4c439c47..4d5879134 100644
 +msgstr ""
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr ""
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..60be0e152 100644
@@ -17357,7 +17363,7 @@ index c0a0ccc36..60be0e152 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17228,105 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
+@@ -14430,3 +17228,108 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
  
  msgid "“{}” saved"
  msgstr "«{}» guardada"
@@ -17463,6 +17469,9 @@ index c0a0ccc36..60be0e152 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Usa :stopafter, :stopafter on o :stopafter off"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Este altavoz no acepta Opus directamente. Elige FLAC u otro formato, u otra salida."
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..b5bea2311 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -23153,7 +23162,7 @@ index 12d2b4707..b5bea2311 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17228,105 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
+@@ -14430,3 +17228,108 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
  
  msgid "“{}” saved"
  msgstr "« {} » enregistrée"
@@ -23259,6 +23268,9 @@ index 12d2b4707..b5bea2311 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Utilisez :stopafter, :stopafter on ou :stopafter off"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Cette enceinte n'accepte pas Opus directement. Choisissez FLAC, un autre format ou une autre sortie."
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..5c06eb602 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -28856,7 +28868,7 @@ index f2e1169bf..5c06eb602 100644
  msgid "{}s"
  msgstr "{}年代"
  
-@@ -14328,3 +17026,105 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
+@@ -14328,3 +17026,108 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
  
  msgid "“{}” saved"
  msgstr "「{}」を保存しました"
@@ -28962,6 +28974,9 @@ index f2e1169bf..5c06eb602 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr ":stopafter、:stopafter on または :stopafter off を使用してください"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "このスピーカーは Opus に直接対応していません。FLAC や別の形式、または別の出力を選んでください。"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..193e74202 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -34678,7 +34693,7 @@ index fb298781c..193e74202 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17228,105 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
+@@ -14430,3 +17228,108 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
  
  msgid "“{}” saved"
  msgstr "“{}” opgeslagen"
@@ -34784,6 +34799,9 @@ index fb298781c..193e74202 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Gebruik :stopafter, :stopafter on of :stopafter off"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Deze luidspreker accepteert Opus niet rechtstreeks. Kies FLAC of een ander formaat, of een andere uitvoer."
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..1d98fbd61 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -40478,7 +40496,7 @@ index 2a72526af..1d98fbd61 100644
  msgid "{}s"
  msgstr "anos {}"
  
-@@ -14430,3 +17228,105 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
+@@ -14430,3 +17228,108 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
  
  msgid "“{}” saved"
  msgstr "“{}” salva"
@@ -40584,6 +40602,9 @@ index 2a72526af..1d98fbd61 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Use :stopafter, :stopafter on ou :stopafter off"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Este alto-falante não aceita Opus diretamente. Escolha FLAC ou outro formato, ou outra saída."
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..21ff5563f 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -46391,7 +46412,7 @@ index a100af0dc..21ff5563f 100644
  msgid "{}s"
  msgstr "{}-е"
  
-@@ -14532,3 +17430,105 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
+@@ -14532,3 +17430,108 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
  
  msgid "“{}” saved"
  msgstr "«{}» сохранён"
@@ -46497,6 +46518,9 @@ index a100af0dc..21ff5563f 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "Используйте :stopafter, :stopafter on или :stopafter off"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "Эта колонка не поддерживает Opus напрямую. Выберите FLAC, другой формат или другой вывод."
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2107492aa 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -52092,7 +52116,7 @@ index b7bf18337..2107492aa 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14336,3 +17034,105 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
+@@ -14336,3 +17034,108 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
  
  msgid "“{}” saved"
  msgstr "已儲存「{}」"
@@ -52198,6 +52222,9 @@ index b7bf18337..2107492aa 100644
 +
 +msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr "請使用 :stopafter、:stopafter on 或 :stopafter off"
++
++msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
++msgstr "這個喇叭不支援直接播放 Opus。請選擇 FLAC、其他格式或其他輸出裝置。"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..f727575a1 100755
 --- a/tools/lint/arquitectura

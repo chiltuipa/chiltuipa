@@ -1,6 +1,6 @@
 //! Drop-in JSON theme files (#25, #406) compatible with Chilpa's `CustomThemeBase`
 //! format (`is_dark` + 11 `#rrggbb` keys), plus optional terminal metadata
-//! (`name`, `high_contrast`, `frames`, `sign`, `ansi16`).
+//! (`name`, `high_contrast`, `frames`, `sign`).
 
 use super::theme::{self, Palette, Rgb, Theme};
 use crate::cells::Depth;
@@ -55,7 +55,6 @@ pub struct ThemeFile {
     pub high_contrast: bool,
     pub frames: Option<String>,
     pub sign: Option<String>,
-    pub ansi16: Option<Value>,
 }
 
 /// Validates a theme slug (lowercase ASCII letters, digits, `-`, or `_`; no paths).
@@ -132,9 +131,23 @@ pub fn load_for_slug(slug: &str) -> Result<Option<ThemeFile>, String> {
     Ok(None)
 }
 
+/// Maximum allowed size of a drop-in theme JSON file (64 KiB).
+const MAX_FILE_BYTES: u64 = 64 * 1024;
+
 /// Reads and strictly validates a theme file from an explicit path.
 pub fn load_path(path: &Path) -> Result<ThemeFile, String> {
-    let text = std::fs::read_to_string(path)
+    if !path.is_file() {
+        return Err(format!("theme path {} is not a regular file", path.display()));
+    }
+    let file = std::fs::File::open(path)
+        .map_err(|e| format!("cannot read theme file {}: {e}", path.display()))?;
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(file, MAX_FILE_BYTES + 1), &mut bytes)
+        .map_err(|e| format!("cannot read theme file {}: {e}", path.display()))?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err(format!("theme file {} exceeds {MAX_FILE_BYTES} bytes", path.display()));
+    }
+    let text = String::from_utf8(bytes)
         .map_err(|e| format!("cannot read theme file {}: {e}", path.display()))?;
     parse_json(&text)
 }
@@ -142,11 +155,16 @@ pub fn load_path(path: &Path) -> Result<ThemeFile, String> {
 /// Parses an opaque `#rrggbb` hex string strictly (no shorthand, no alpha, no fallback).
 pub fn parse_hex(s: &str) -> Option<Rgb> {
     let bytes = s.as_bytes();
-    if bytes.len() != 7 || bytes[0] != b'#' {
+    if bytes.len() != 7 || bytes[0] != b'#' || !bytes[1..].iter().all(u8::is_ascii_hexdigit) {
         return None;
     }
     let hex_byte = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).ok();
     Some([hex_byte(1)?, hex_byte(3)?, hex_byte(5)?])
+}
+
+/// Strips control characters and truncates untrusted text before putting it in an error message.
+fn sanitize_for_error(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(32).collect()
 }
 
 /// Formats an RGB triple as lowercase `#rrggbb`.
@@ -171,7 +189,9 @@ pub fn parse_json(text: &str) -> Result<ThemeFile, String> {
             Some(_) => return Err(format!("theme field '{key}' must be a #rrggbb string")),
             None => return Err(format!("missing required theme field '{key}'")),
         };
-        parse_hex(s).ok_or_else(|| format!("invalid hex color for '{key}': expected #rrggbb, got '{s}'"))
+        parse_hex(s).ok_or_else(|| {
+            format!("invalid hex color for '{key}': expected #rrggbb, got '{}'", sanitize_for_error(s))
+        })
     };
 
     let name = match obj.get("name") {
@@ -198,8 +218,6 @@ pub fn parse_json(text: &str) -> Result<ThemeFile, String> {
         Some(_) => return Err("theme field 'sign' must be a non-empty string without control characters".into()),
     };
 
-    let ansi16 = obj.get("ansi16").cloned();
-
     Ok(ThemeFile {
         is_dark,
         surface_main: color("surface_main")?,
@@ -217,7 +235,6 @@ pub fn parse_json(text: &str) -> Result<ThemeFile, String> {
         high_contrast,
         frames,
         sign,
-        ansi16,
     })
 }
 
@@ -253,7 +270,8 @@ impl ThemeFile {
     pub fn report(&self, label: &str) -> String {
         let need = if self.high_contrast { 7.0 } else { 4.5 };
         let mut out = String::new();
-        out.push_str(&format!("Theme: {} ({})\n", self.name.as_deref().unwrap_or(label), if self.is_dark { "dark" } else { "light" }));
+        let clean_label: String = label.chars().filter(|c| !c.is_control()).collect();
+        out.push_str(&format!("Theme: {} ({})\n", self.name.as_deref().unwrap_or(&clean_label), if self.is_dark { "dark" } else { "light" }));
         out.push_str(&format!("Target contrast: {:.1}:1\n", need));
         if let Some(frames) = &self.frames {
             out.push_str(&format!("Frames: {frames}\n"));
@@ -393,5 +411,62 @@ mod tests {
         }
         assert!(exists_for_slug("borland"));
         assert_eq!(load_for_slug("borland").unwrap(), load_for_slug("turbo").unwrap());
+    }
+
+    #[test]
+    fn parse_hex_rejects_non_ascii_and_signs_without_panicking() {
+        assert_eq!(parse_hex("#112233"), Some([0x11, 0x22, 0x33]));
+        assert_eq!(parse_hex("#aAbBcC"), Some([0xaa, 0xbb, 0xcc]));
+        // 7-byte UTF-8 string whose byte offsets split multibyte chars.
+        assert_eq!("#ééé".len(), 7);
+        assert_eq!(parse_hex("#ééé"), None);
+        // Leading '+' is accepted by u8::from_str_radix if not guarded.
+        assert_eq!(parse_hex("#+a+b+c"), None);
+        assert_eq!(parse_hex("+a+b+c"), None);
+    }
+
+    #[test]
+    fn parse_json_sanitizes_invalid_hex_errors() {
+        let escaped = valid_json().replace("#4285f4", r"\u001b[31mnot-a-color\u001b[0m");
+        let err = parse_json(&escaped).unwrap_err();
+        assert!(!err.chars().any(char::is_control), "control chars leaked: {err:?}");
+        assert!(err.contains("[31mnot-a-color[0m"), "{err:?}");
+
+        let long = "z".repeat(80);
+        let too_long = valid_json().replace("#4285f4", &long);
+        let err = parse_json(&too_long).unwrap_err();
+        assert!(err.contains(&format!("got '{}'", "z".repeat(32))), "{err:?}");
+        assert!(!err.contains(&"z".repeat(33)), "{err:?}");
+    }
+
+    #[test]
+    fn load_path_checks_regular_file_and_size_cap() {
+        let dir = std::env::temp_dir().join(format!("chiltuipa-theme-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let dir_err = load_path(&dir).unwrap_err();
+        assert!(dir_err.contains("not a regular file"), "{dir_err}");
+
+        let big = dir.join("big.json");
+        std::fs::write(&big, vec![b' '; (MAX_FILE_BYTES + 1) as usize]).unwrap();
+        let big_err = load_path(&big).unwrap_err();
+        assert!(big_err.contains("exceeds"), "{big_err}");
+
+        let ok = dir.join("ok.json");
+        std::fs::write(&ok, valid_json()).unwrap();
+        assert!(load_path(&ok).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn report_sanitizes_label_fallback() {
+        let tf = parse_json(valid_json()).expect("valid JSON");
+        assert!(tf.name.is_none());
+        let report = tf.report("bad\u{1b}[31mlabel\n");
+        let first_line = report.lines().next().unwrap();
+        assert!(!first_line.chars().any(char::is_control), "{first_line:?}");
+        assert_eq!(first_line, "Theme: bad[31mlabel (dark)");
     }
 }
