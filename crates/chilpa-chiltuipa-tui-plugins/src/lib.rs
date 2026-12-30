@@ -1175,7 +1175,7 @@ mod tests {
         let (screen, _, _) = render_at(&mut m, 80, 24);
         let joined = screen.join("\n");
         let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
-        assert!(norm.contains("not Chilpa.") && norm.contains(long_author), "{joined}");
+        assert!(norm.contains("not chiltuipa.") && norm.contains(long_author), "{joined}");
 
         let mut m2 = Model::new(chilpa_chiltuipa_plugins::read(&doc).unwrap());
         m2.set_arm(std::time::Duration::ZERO);
@@ -1324,7 +1324,7 @@ mod tests {
             let norm = joined.split_whitespace().collect::<Vec<_>>().join(" ");
             assert!(norm.contains("Install third-party plugin"), "2-third-party {w}x{h}:\n{joined}");
             assert!(
-                norm.contains("not Chilpa.") && long_author.split_whitespace().all(|word| norm.contains(word)),
+                norm.contains("not chiltuipa.") && long_author.split_whitespace().all(|word| norm.contains(word)),
                 "2-third-party {w}x{h}:\n{joined}"
             );
             eprintln!("=== SCENARIO 2 ({w}x{h}): third-party question ===\n{joined}");

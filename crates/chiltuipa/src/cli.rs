@@ -83,12 +83,12 @@ pub const OPTIONS: &[Opt] = &[
     Opt { long: "art", short: None, takes: Takes::Choice("HOW", ART), help: "auto, kitty, iterm, sixel, cells or off" },
     Opt { long: "screen-reader", short: None, takes: Takes::Choice("HOW", READER), help: SCREEN_READER_HELP },
     Opt { long: "language", short: None, takes: Takes::Choice("CODE", LANGUAGES), help: "speak this language for this run only (nothing saved)" },
-    Opt { long: "upgrade-library", short: None, takes: Takes::Nothing, help: "upgrade an older Chilpa library (asks first), then end: start chiltuipa again" },
+    Opt { long: "upgrade-library", short: None, takes: Takes::Nothing, help: "upgrade an older library (asks first), then end: start chiltuipa again" },
     Opt { long: "keep-playing", short: None, takes: Takes::Nothing, help: KEEP_PLAYING_HELP },
     Opt { long: "headless", short: None, takes: Takes::Nothing, help: "start in the background without opening a window" },
     Opt { long: "no-mouse", short: None, takes: Takes::Nothing, help: "leave the mouse to the terminal in this run (also :mouse off)" },
     Opt { long: "probe", short: None, takes: Takes::Nothing, help: "say what the terminal can show and leave" },
-    Opt { long: "log", short: None, takes: Takes::File("FILE"), help: "where Chilpa's messages go" },
+    Opt { long: "log", short: None, takes: Takes::File("FILE"), help: "where log messages go" },
     Opt { long: "man", short: None, takes: Takes::Nothing, help: "print the manual page (roff) and leave" },
     Opt { long: "completion", short: None, takes: Takes::Choice("SHELL", SHELLS), help: "print the completion for bash, zsh or fish and leave" },
     Opt { long: "help", short: Some('h'), takes: Takes::Nothing, help: "show this text and leave" },
@@ -127,7 +127,7 @@ pub fn help_for(linux: bool) -> String {
     };
     let width = OPTIONS.iter().map(|o| left(o).len()).max().unwrap_or(0) + 2;
     let mut text = format!(
-        "Chilpa in a terminal.\n\n\
+        "A music player for your terminal.\n\n\
          No music yet? Four ways to begin:\n\
            a  add a folder of music          chiltuipa --add FOLDER\n\
            s  connect a music server         :servers\n\
@@ -185,19 +185,19 @@ pub fn man(version: &str) -> String {
 pub fn man_for(version: &str, linux: bool) -> String {
     let mut page = format!(
         ".TH CHILTUIPA 1 \"\" \"chiltuipa {}\" \"User Commands\"\n\
-         .SH NAME\nchiltuipa \\- Chilpa in a terminal\n\
+         .SH NAME\nchiltuipa \\- a music player for your terminal\n\
          .SH SYNOPSIS\n.B chiltuipa\n[\\fIOPTION\\fR]...\n[\\fIFILE-OR-FOLDER\\fR...]\n\
          .SH DESCRIPTION\n\
-         .B chiltuipa\nis the terminal interface of the Chilpa music player: library, search, queue and playback in a terminal window. \
-         It is an independent project, not part of Chilpa, and reads Chilpa's own library and settings.\n\
+         .B chiltuipa\nis a music player for your terminal: library, search, queue and playback in a terminal window. \
+         It is an independent project, not part of Chilpa, and runs on its own; if Chilpa is installed, it can use that library and settings.\n\
          .PP\nIn the window, \\fB?\\fR shows the keys as they are now and \\fB:\\fR opens the command line. \
          The keys \\fBh\\fR, \\fBj\\fR, \\fBk\\fR and \\fBl\\fR are the arrow keys. \
          Every page names the way to leave on its bottom line. The cursor stays on the selected row, so a screen reader reads the row that is selected.\n\
          {}\
          .SH PLAYING WORDS\nWith \\fB\\-\\-play\\fR the words are matched against the library: decades (like \"90s\" or \"1990s\") and years (like \"1994\") filter by release year, genres and aliases (like \"alt rock\" or \"hip hop\") match genres, and remaining words narrow by artist, album or title. \
          For example, \"90s alt rock\" plays Alternative Rock from the 1990s. \
-         One line says what was understood and how much there is, and the words are kept as one of Chilpa's smart playlists (the same words use the same one). \
-         It plays without end and stays on the theme: every song once in a mixed order, then a new order; music added later joins. Chilpa's blacklist counts. \
+         One line says what was understood and how much there is, and the words are kept as a smart playlist (the same words use the same one). \
+         It plays without end and stays on the theme: every song once in a mixed order, then a new order; music added later joins. Your blacklist counts. \
          Exactly one song, album or artist starts a Song Swarm from it; several meanings are asked; when nothing fits, the nearest genres are named and nothing starts. \\fB\\-\\-swarm\\fR WORDS always starts a Song Swarm without end, from the one song, album or artist the words name, else from the best matching song (title and artist typed together, in any order, count); nothing fits: nothing starts. \\fB\\-\\-play\\fR and \\fB\\-\\-swarm\\fR together are refused. \
          A playlist whose name is the words plays alone; playlists whose names hold all the words join the theme, each song once. Fewer than fifteen songs of the words are played once and a Song Swarm from one of them goes on without end, and the line says so. When a genre and words fit separately and no song has both, the words alone play, never the whole genre, and the line says so. Inside the window the same is \\fB:play\\fR WORDS.\n\
          .SH SHELL COMMANDS\n\
@@ -218,7 +218,7 @@ pub fn man_for(version: &str, linux: bool) -> String {
          .TP\n\\fBchiltuipa swarm\\fR [\\fIWORDS\\fR]\n\
          Start a Song Swarm from WORDS or the currently playing song on the running player.\n\
          .TP\n\\fBchiltuipa playlist new\\fR \\fINAME\\fR \\fB\\-\\-rules\\fR \\fIRULES\\fR [\\fB\\-\\-play\\fR] [\\fB\\-\\-output\\fR \\fINAME\\fR]\n\
-         Create a smart playlist from Chilpa filter rules (and start playing it when \\fB\\-\\-play\\fR is passed). Inside the window the same is \\fB:playlist new NAME RULES\\fR.\n\
+         Create a smart playlist from filter rules (and start playing it when \\fB\\-\\-play\\fR is passed). Inside the window the same is \\fB:playlist new NAME RULES\\fR.\n\
          .SH OPTIONS\n",
         roff(version),
         man_screen_reader(linux)
@@ -236,11 +236,11 @@ pub fn man_for(version: &str, linux: bool) -> String {
     }
     page.push_str(
         ".SH EXIT STATUS\n.TP\n0\nThe window was left normally, or the option only printed something and left.\n\
-         .TP\n1\nChilpa's library could not be used safely, the log could not be written, or the window failed. \
+         .TP\n1\nThe library could not be used safely, the log could not be written, or the window failed. \
          The message says what was left unchanged.\n\
          .TP\n2\nAn unknown option or a missing value, or no terminal to run in.\n\
          .TP\n3\nNothing in the library fits the words of \\fB\\-\\-play\\fR or \\fB\\-\\-swarm\\fR: nothing was started.\n\
-         .SH FILES\n.TP\n.I $XDG_STATE_HOME/chiltuipa/chiltuipa.log\nWhere Chilpa's messages go (\\fB\\-\\-log\\fR names another file). \
+         .SH FILES\n.TP\n.I $XDG_STATE_HOME/chiltuipa/chiltuipa.log\nWhere log messages go (\\fB\\-\\-log\\fR names another file). \
          The folder is private to the user. Without XDG_STATE_HOME it is under \\fI~/.local/state\\fR.\n\
          .SH SEE ALSO\nThe user guide in the package documentation, and https://github.com/chiltuipa/chiltuipa\n",
     );
