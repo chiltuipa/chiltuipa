@@ -169,7 +169,12 @@ pub mod front {
 pub mod process {
     use crate::overlay::ProfileLock;
 
+    /// The profile name of the socket; matches the Unix player process.
+    pub const PROFILE: &str = "default";
+
     pub struct Ready;
+
+    pub fn request_stop() {}
 
     pub fn settle_settings() {}
 

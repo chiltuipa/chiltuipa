@@ -405,8 +405,8 @@ pub fn connect(paths: &SocketPaths, _policy: Policy) -> Result<Stream> {
         }
         return Err(TransportError::NoPlayer);
     }
-    let mut mode: NAMED_PIPE_MODE = PIPE_READMODE_BYTE;
-    unsafe { SetNamedPipeHandleState(handle, &mut mode, ptr::null_mut(), ptr::null_mut()) };
+    let mode: NAMED_PIPE_MODE = PIPE_READMODE_BYTE;
+    unsafe { SetNamedPipeHandleState(handle, &mode, ptr::null_mut(), ptr::null_mut()) };
     check_server_sid(handle)?;
     Stream::from_handle(handle, false).map_err(Into::into)
 }
@@ -472,9 +472,8 @@ impl Listener {
     fn accept_wait(&self, waker: Option<&Waker>) -> Result<Stream> {
         loop {
             let pending = *self.pending.lock().unwrap_or_else(|p| p.into_inner());
-            match connect_pending(pending, waker)? {
-                None => return Err(TransportError::Io(io::ErrorKind::WouldBlock)),
-                Some(()) => {}
+            if connect_pending(pending, waker)?.is_none() {
+                return Err(TransportError::Io(io::ErrorKind::WouldBlock));
             }
             if check_client_pid(pending).is_err() {
                 unsafe { DisconnectNamedPipe(pending) };
@@ -489,14 +488,14 @@ impl Listener {
 
 fn create_instance(name: &str, first: bool) -> Result<HANDLE> {
     let sd = user_only_sd()?;
-    let mut sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 };
+    let sa = SECURITY_ATTRIBUTES { nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd, bInheritHandle: 0 };
     let mut open = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
     if first {
         open |= FILE_FLAG_FIRST_PIPE_INSTANCE;
     }
     let mode = PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
     let handle = unsafe {
-        CreateNamedPipeW(wide(name).as_ptr(), open, mode, PIPE_UNLIMITED_INSTANCES, PIPE_BUF, PIPE_BUF, 0, &mut sa)
+        CreateNamedPipeW(wide(name).as_ptr(), open, mode, PIPE_UNLIMITED_INSTANCES, PIPE_BUF, PIPE_BUF, 0, &sa)
     };
     unsafe { LocalFree(sd as _) };
     if handle == INVALID_HANDLE_VALUE {
