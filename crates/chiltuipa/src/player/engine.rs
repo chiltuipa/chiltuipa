@@ -375,9 +375,9 @@ impl FacadeEngine {
         {
             return self.sound.clone();
         }
-        let (source, error, path) = {
+        let (source, error, path, is_load) = {
             let now = self.api.now_playing();
-            (now.quality.long(), now.error.clone(), now.path.clone())
+            (now.quality.long(), now.error.clone(), now.path.clone(), !now.playing && !now.paused)
         };
         self.sound_reads += 1;
         let view = self.api.player_volume();
@@ -395,9 +395,12 @@ impl FacadeEngine {
         } else {
             ""
         };
-        let err_explained = crate::app::explain_cast_error(
+        let err_explained = crate::app::explain_cast_load_error(
+            &mut self.api,
             &cast_status.protocol,
-            crate::app::is_opus_track(&source, &path),
+            &source,
+            &path,
+            is_load,
             err_text,
         );
         let sound = Sound {

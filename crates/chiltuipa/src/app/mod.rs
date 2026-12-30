@@ -71,7 +71,7 @@ mod volume_start;
 pub use focus::Focus;
 pub(crate) use mix_alike::names_in as similar_names_in;
 pub use pagemouse::{FullPage, ALL_PAGES, EXTRA_EVERYWHERE};
-pub use outputs::{explain_cast_error, is_opus_track};
+pub use outputs::{explain_cast_error, explain_cast_load_error, is_opus_track};
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;

@@ -89,8 +89,15 @@ impl App {
                 self.api.watch_outputs(false);
                 if !shown.error.is_empty() {
                     let cast = self.cast_status();
-                    let is_opus = super::outputs::is_opus_track(&shown.source, &shown.path);
-                    shown.error = super::outputs::explain_cast_error(&cast.protocol, is_opus, &shown.error);
+                    let is_load = !shown.playing && !shown.paused;
+                    shown.error = super::outputs::explain_cast_load_error(
+                        &mut self.api,
+                        &cast.protocol,
+                        &shown.source,
+                        &shown.path,
+                        is_load,
+                        &shown.error,
+                    );
                 }
                 String::new()
             } else {
