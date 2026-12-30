@@ -43,15 +43,15 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] First start of a new version: `:intro matrix` animation ([#306](https://github.com/chiltuipa/chiltuipa/issues/306)) · medium
 - [ ] Song Swarm: never ending, and by how a song sounds (DJ mode with leveling on by default) ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
 - [ ] Start and end at once when a network share does not answer ([#326](https://github.com/chiltuipa/chiltuipa/issues/326)) · medium
-- [ ] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328)) · large
+- [x] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328)) (since 0.5.1) · large
 - [ ] Song Swarm: remembers recent lists with two windows, reads the similar artists a desktop Chilpa has kept ([#330](https://github.com/chiltuipa/chiltuipa/issues/330)) · small
 - [ ] Signs for the pages and `:icons on | off` ([#333](https://github.com/chiltuipa/chiltuipa/issues/333)) · medium
 - [ ] macOS: an installer package ([#338](https://github.com/chiltuipa/chiltuipa/issues/338)) · small
 - [ ] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344)) · medium
-- [ ] Stop after this song ([#352](https://github.com/chiltuipa/chiltuipa/issues/352)) · small
+- [x] Stop after this song ([#352](https://github.com/chiltuipa/chiltuipa/issues/352)) (since 0.5.1) · small
 - [ ] Beta stream: a build of `main` each night, for those who want it early ([#359](https://github.com/chiltuipa/chiltuipa/issues/359)) · medium
-- [ ] Plugins: smaller points of the page ([#361](https://github.com/chiltuipa/chiltuipa/issues/361)) · medium
-- [ ] Radio: smaller points from its review ([#362](https://github.com/chiltuipa/chiltuipa/issues/362)) · small
+- [x] Plugins: smaller points of the page ([#361](https://github.com/chiltuipa/chiltuipa/issues/361)) (since 0.5.1) · medium
+- [x] Radio: smaller points from its review ([#362](https://github.com/chiltuipa/chiltuipa/issues/362)) (since 0.5.1) · small
 - [ ] Radio: every station plays, and in full quality ([#382](https://github.com/chiltuipa/chiltuipa/issues/382)) · large
 - [ ] Light on small computers: smaller background player memory on large libraries ([#395](https://github.com/chiltuipa/chiltuipa/issues/395)) · medium
 - [ ] Korean translation ([#405](https://github.com/chiltuipa/chiltuipa/issues/405)) · small
