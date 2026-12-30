@@ -94,8 +94,8 @@ impl App {
             let servers = self.servers_rows();
             shown.error = crate::server_watch::name_skipped_server(&shown.error, &self.last_remote_path, &servers);
         }
-        if own {
-            let gone = if self.casting_active() {
+        let gone = if own {
+            if self.casting_active() {
                 self.api.watch_outputs(false);
                 if !shown.error.is_empty() {
                     let cast = self.cast_status();
@@ -114,13 +114,14 @@ impl App {
             } else {
                 self.cast_error_seen = None;
                 self.output_gone(shown.playing, shown.paused, shown.seconds)
-            };
-            if !gone.is_empty() && shown.error.is_empty() {
-                shown.error = gone;
             }
-        }
+        } else {
+            String::new()
+        };
         let raw_radio_error = shown.error.clone();
         self.radio_overlay(&mut shown);
+        // Apply after `radio_overlay` so `radio::classify_error` does not turn the missing-output sentence into "No network" (#35).
+        apply_output_gone(&mut shown, gone);
         if !shown.live {
             if !shown.artwork.is_empty() && album_playing > 0 {
                 let has_library_cover = match self.album_covers.known_library_cover(album_playing) {
@@ -329,6 +330,12 @@ fn own_playback_is_remote(app: &App) -> bool {
     app.is_client()
 }
 
+fn apply_output_gone(shown: &mut Playing, gone: String) {
+    if !gone.is_empty() {
+        shown.error = if shown.error.is_empty() { gone } else { format!("{gone} {}", shown.error) };
+    }
+}
+
 impl App {
     /// Refreshes the plain server-sync progress line in `self.scan` when no local scan runs (#296).
     fn server_sync_tick(&mut self) -> bool {
@@ -413,5 +420,24 @@ impl App {
         }
         self.gone_said = said;
         self.gone_said.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_gone_is_preserved_after_radio_error_classification() {
+        let mut shown = Playing { live: true, playing: true, paused: true, ..Default::default() };
+        let gone = "The output Headset is gone. Paused at 0:15.".to_string();
+        // Before #35, `radio::classify_error` ran after `gone` and turned it into `NoNetwork`.
+        assert_eq!(crate::radio::classify_error(&gone), crate::radio::RadioError::NoNetwork);
+        apply_output_gone(&mut shown, gone.clone());
+        assert_eq!(shown.error, gone);
+
+        let mut both = Playing { live: true, playing: true, paused: true, error: "No network.".into(), ..Default::default() };
+        apply_output_gone(&mut both, gone.clone());
+        assert_eq!(both.error, "The output Headset is gone. Paused at 0:15. No network.");
     }
 }

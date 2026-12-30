@@ -30,7 +30,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)) · small
 - [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223)) · medium
 - [ ] A seek near the end never stops the player ([#231](https://github.com/chiltuipa/chiltuipa/issues/231)) · medium
-- [ ] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248)) · medium
+- [x] Replaced or deleted files: say what to do ([#248](https://github.com/chiltuipa/chiltuipa/issues/248)) (since 0.5.1) · medium
 - [ ] Songs without an artist: take the name from the album or folder, look up compilations on request ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)) · medium
 - [x] One key that plays the chosen playlist or album, the same paging keys in every list ([#291](https://github.com/chiltuipa/chiltuipa/issues/291)) (since 0.5.1) · small
 - [ ] A music server that is slow or away: wait, say so, go on ([#294](https://github.com/chiltuipa/chiltuipa/issues/294)) · large

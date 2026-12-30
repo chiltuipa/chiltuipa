@@ -1,0 +1,2 @@
+type: Fixed
+In screen reader mode, pages that show only a message (such as loading, failed, or an empty playlists page) now put the cursor on the message line instead of leaving it on the tab row, opening `:plugins` waits for the first reply from the plugin centre before drawing or saying the plugin count when the initial list is empty, and the setting order (option, then `CHILTUIPA_SCREEN_READER`, then file) has a table test (#210).

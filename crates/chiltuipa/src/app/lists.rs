@@ -250,6 +250,17 @@ impl App {
             .filter(|(act, _)| can.contains(&act.as_str()) || act.starts_with("listen:"))
             .collect();
         let mut entries = entries;
+        let (pl_move, pl_remove, pl_undo) = self.playlist_editable_here();
+        if pl_move {
+            entries.push(("pl:up".to_string(), self.api.t("Move up")));
+            entries.push(("pl:down".to_string(), self.api.t("Move down")));
+        }
+        if pl_remove {
+            entries.push(("pl:remove".to_string(), self.api.t("Remove from playlist")));
+        }
+        if pl_undo {
+            entries.push(("pl:undo".to_string(), self.api.t("Undo")));
+        }
         entries.push(("info".to_string(), self.api.t("Information")));
         self.add_swarm_entries(&mut entries);
         if !entries.is_empty() {
@@ -299,6 +310,10 @@ impl App {
                     "album" => self.go(route(Screen::Album, row.album_id, "")),
                     "artist" => self.go(route(Screen::Artist, 0, &row.artist)),
                     "pick" => self.pick_playlist(),
+                    "pl:up" => self.playlist_step(true),
+                    "pl:down" => self.playlist_step(false),
+                    "pl:remove" => self.playlist_remove_row(),
+                    "pl:undo" => self.playlist_undo(),
                     act => {
                         self.queue_act(path, act.trim_start_matches("listen:"), "");
                         self.read_queue();

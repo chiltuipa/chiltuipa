@@ -9,7 +9,7 @@ mod common;
 use chilpa_chiltuipa_remote::unix::SocketPaths;
 use chiltuipa::player::client::{RemotePlayer, Watch, PING_EVERY, SILENT_AFTER};
 use chiltuipa::player::process::PROFILE;
-use chiltuipa::player::start::{peer_pid, replace, start, stop, Limits, Outcome, Peer, Stopped};
+use chiltuipa::player::start::{ensure_gone, peer_pid, replace, start, stop, Limits, Outcome, Peer, Stopped};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -289,4 +289,23 @@ fn a_slow_but_living_player_gives_no_question() {
         assert!(!window.silent());
         std::thread::sleep(Duration::from_millis(250));
     }
+}
+
+#[test]
+fn ensure_gone_ends_a_stopped_player() {
+    let h = home();
+    let (_window, peer) = stopped_player(&h);
+    let stopped = ensure_gone(&h.paths(), "test", Duration::from_secs(1), Duration::from_secs(5));
+    assert!(matches!(stopped, Stopped::Terminated | Stopped::Killed), "got {stopped:?}");
+    assert!(peer.wait_gone(Duration::from_secs(5)), "the stopped player is gone");
+}
+
+#[test]
+fn ensure_gone_waits_for_a_living_player_after_shutdown() {
+    let h = home();
+    let (window, peer) = h.player();
+    window.shutdown(true);
+    let stopped = ensure_gone(&h.paths(), "test", Duration::from_secs(2), Duration::from_secs(5));
+    assert_eq!(stopped, Stopped::Gone);
+    assert!(peer.wait_gone(Duration::from_secs(5)), "the living player is gone");
 }

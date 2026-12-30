@@ -1011,4 +1011,33 @@ mod tests {
         assert!(t0.elapsed() < Duration::from_millis(600), "stop took {:?}", t0.elapsed());
         srv.join().unwrap();
     }
+
+    #[test]
+    fn radio_stream_paused_when_output_vanishes_reconnects_live_on_one_toggle() {
+        let mut radio = RadioState::default();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/live.mp3", listener.local_addr().unwrap().port());
+        let srv = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.set_nonblocking(false);
+                let _ = s.read(&mut [0u8; 512]);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n");
+                let _ = s.flush();
+            }
+        });
+        radio.play(Station::new("Example Radio", &url, "", "").unwrap(), String::new());
+        let _ = settled(&mut radio);
+        // Simulate external pause after output disappears: playback is no longer advancing, and `active.stopped` is still false.
+        if let Some(active) = &mut radio.active {
+            active.connect_started = None;
+            active.reconnect.next_at = None;
+            active.was_playing = true;
+        }
+        assert!(!radio.busy(false));
+        let (order, said) = radio.toggle(false);
+        assert_eq!(order, None, "toggle after pause should reconnect live, not stop");
+        assert_eq!(said, "Connecting to Example Radio.");
+        radio.stop();
+        let _ = srv.join();
+    }
 }

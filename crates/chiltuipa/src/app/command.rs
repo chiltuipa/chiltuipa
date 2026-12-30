@@ -36,7 +36,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist new ", "playlist play", "playlist rename ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -148,7 +148,7 @@ impl App {
             return self.picker_paste(text);
         }
         if let Some(line) = &mut self.command {
-            let text: String = text.chars().filter(|c| !c.is_control()).collect();
+            let text: String = text.chars().filter(|c| !c.is_control() && !chilpa_chiltuipa_playlists::is_invisible(*c)).collect();
             line.text.insert_str(line.at, &text);
             line.at += text.len();
             self.complete();
@@ -259,6 +259,7 @@ impl App {
                 (":keyline on | off".to_string(), "Show or hide the line with the keys at the bottom".to_string()),
                 (":playlists [words]".to_string(), self.api.t("Open the list of playlists, or only those with these words in the name")),
                 (":playlist new name".to_string(), "Make an empty playlist (c on the list of playlists)".to_string()),
+                (":playlist rename name".to_string(), chilpa_i18n::t("Rename the open or selected playlist (e)")),
                 (":playlist new NAME RULES".to_string(), chilpa_i18n::t("Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)")),
                 (":swarm [words|number|again|on|off|similar on|save]".to_string(), self.api.t("Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)")),
                 (":playlist add".to_string(), "Choose a playlist for the track or record under the cursor (P)".to_string()),

@@ -1,0 +1,2 @@
+type: Fixed
+The command line now strips invisible and direction-changing characters when text is pasted, monochrome terminals such as `xterm-mono` fall back to no colour, a failed settings save names the file and the reason it failed, option and profile-lock errors escape control and invisible characters before printing, and the manual page notes that `h`, `j`, `k` and `l` are the arrow keys (part of #223).

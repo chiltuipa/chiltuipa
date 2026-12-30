@@ -57,6 +57,11 @@ impl Wanted {
 
 }
 
+/// The screen reader wish: command line option, then environment, then settings file.
+pub fn resolve(option: Option<Wanted>, env: Option<&str>, file: Wanted) -> Wanted {
+    option.or_else(|| env.and_then(Wanted::named)).unwrap_or(file)
+}
+
 /// Which way a key goes in a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
@@ -467,7 +472,7 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
         }
     }).filter(|q| !q.is_empty()).unwrap_or(asked);
     // The plugins page: its text prompts, fields and empty tabs are not rows either.
-    let asked = app.plugins.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
+    let asked = app.plugins.as_ref().filter(|_| app.page_over() && !app.plugins_loading()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
     let asked = told.as_ref().map_or(asked, |(piece, _)| piece.clone());
     if told.is_none() && !asked.is_empty() && asked != app.reader.asked {
         words.push(asked.clone());
@@ -795,5 +800,25 @@ mod tests {
     fn the_keys_are_words() {
         assert_eq!(keys("↑↓ move · Enter open"), "Up or Down move, Enter open");
         assert_eq!(keys("Alt+↑↓ move"), "Alt+Up or Down move");
+    }
+
+    #[test]
+    fn option_then_environment_then_file_decides_the_screen_reader_setting() {
+        let cases = [
+            (Some(Wanted::On), Some("off"), Wanted::Off, Wanted::On),
+            (Some(Wanted::Off), Some("on"), Wanted::On, Wanted::Off),
+            (Some(Wanted::Auto), Some("on"), Wanted::On, Wanted::Auto),
+            (None, Some("on"), Wanted::Off, Wanted::On),
+            (None, Some("off"), Wanted::On, Wanted::Off),
+            (None, Some(" auto "), Wanted::On, Wanted::Auto),
+            (None, Some("yes"), Wanted::On, Wanted::On),
+            (None, Some(""), Wanted::Off, Wanted::Off),
+            (None, None, Wanted::On, Wanted::On),
+            (None, None, Wanted::Off, Wanted::Off),
+            (None, None, Wanted::Auto, Wanted::Auto),
+        ];
+        for (option, env, file, want) in cases {
+            assert_eq!(resolve(option, env, file), want, "option={option:?} env={env:?} file={file:?}");
+        }
     }
 }

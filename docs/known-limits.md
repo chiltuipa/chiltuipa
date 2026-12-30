@@ -29,7 +29,6 @@ What chiltuipa 0.5.0 cannot do or has not been tested on. Each line links the op
 - Only Orca 51 in a VTE terminal (GNOME Terminal and Xfce's terminal are of this kind) has been tested, in a machine test; no blind user has tested it yet. Braille displays, other screen readers and other terminals were not tested.
 - Orca older than 49 may not be reported by the desktop: use `--screen-reader on`. The Flatpak was not tested with a screen reader, and its sandbox may hide the reader from chiltuipa: use the option there too.
 - "End of list" can be spoken twice after the arrow keys ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)). A page opened with a command and Enter is read in full, and sometimes its last lines twice, when the terminal hands it over in two pieces.
-- Pages that show only a message (Loading, Failed, Nothing here, No playlists yet) leave the cursor on the tab row ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)).
 - Not tested: the playlist notices "{} was not deleted; it is still there", "Sent ... to ...", "{} cannot take these tracks" and the reasons a playlist takes none (they need a server that refuses or answers later), and "Nothing was added to {}: it has tracks like these" ([#291](https://github.com/chiltuipa/chiltuipa/issues/291)).
 - While you type a command, the suggestions of the command line are not shown; Tab still completes.
 - When you move into another section of a list, the name of the section is not said; it is read when the page opens.
