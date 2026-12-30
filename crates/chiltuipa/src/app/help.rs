@@ -99,7 +99,7 @@ impl App {
             return "y delete · n keep · Esc keep".into();
         }
         if self.queue.is_some() {
-            return format!("{} · Esc back · ? keys · {quit}", self.api.t("Alt+↑↓ move · d remove · t next · u undo"));
+            return format!("{} · W save as a playlist · Esc back · ? keys · {quit}", self.api.t("Alt+↑↓ move · d remove · t next · u undo"));
         }
         if self.is_mix_page() {
             let on = if self.infinite_on() { "infinite play off" } else { "infinite play on" };
@@ -140,6 +140,7 @@ impl App {
             ("d, Delete".into(), self.api.t("Remove from queue")),
             ("t".into(), self.api.t("Play next")),
             ("u".into(), self.api.t("Undo the last change of the queue")),
+            ("W".into(), self.api.t("On its page: save it as a playlist")),
             (String::new(), self.api.t("Menu of a row")),
             ("o".into(), self.api.t("Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service")),
             (String::new(), self.api.t("Playlists")),
