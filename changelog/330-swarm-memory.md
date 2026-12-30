@@ -1,0 +1,2 @@
+type: Fixed
+Song Swarm now merges `swarm-recent.json` across windows and the player under a file lock with a unique temporary file, drops entries dated in the future, keeps an open page's songs steady after a library scan, lets a later window on an endless Song Swarm use "Keep as playlist" and `:swarm keep`, and reads similar artists a desktop Chilpa kept in `artist-notes.db` without making any request (#330, #321).

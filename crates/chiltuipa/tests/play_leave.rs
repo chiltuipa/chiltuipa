@@ -233,6 +233,23 @@ fn a_window_with_no_endless_play_leaves_nothing_queued_and_says_nothing_new() {
     assert_eq!(watcher.model().queue.len(), 0);
 }
 
+#[test]
+fn later_window_on_endless_swarm_can_keep_as_playlist() {
+    let _turn = turn_with(songs);
+    let rig = Rig::start();
+    let watcher = rig.client();
+    let first = started(&rig, "ember", &watcher);
+    // The first window has NOT called play_leave(); the swarm state was saved when it queued songs.
+    assert!(chiltuipa::config::Config::path().expect("config path").with_file_name("play-leave.json").exists());
+    let mut second = rig.window();
+    until(&mut second, "second window sees the playing song", |app| !app.now.path.is_empty());
+    second.play_tick();
+    press(&mut second, ":swarm keep\n");
+    assert_ne!(second.notice, "There is no Song Swarm to save", "expected :swarm keep to find the restored swarm");
+    assert!(second.picker.is_some(), "expected playlist picker to open for :swarm keep");
+    drop(first);
+}
+
 /// Numbers on a big real library, run by hand with the profile of a copy in the environment
 /// (`CHILTUIPA_REAL_WORDS="a|b"`, see docs/test-plan.md): how long leaving takes and how many songs it queued.
 /// It prints counts and times only, never a name.

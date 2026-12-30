@@ -44,7 +44,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Song Swarm: never ending, and by how a song sounds (DJ mode with leveling on by default) ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
 - [x] Start and end at once when a network share does not answer ([#326](https://github.com/chiltuipa/chiltuipa/issues/326)) (since 0.5.1) · medium
 - [x] Music without a window on macOS and Windows ([#328](https://github.com/chiltuipa/chiltuipa/issues/328)) (since 0.5.1) · large
-- [ ] Song Swarm: remembers recent lists with two windows, reads the similar artists a desktop Chilpa has kept ([#330](https://github.com/chiltuipa/chiltuipa/issues/330)) · small
+- [x] Song Swarm: remembers recent lists with two windows, reads the similar artists a desktop Chilpa has kept ([#330](https://github.com/chiltuipa/chiltuipa/issues/330)) (since 0.5.1) · small
 - [ ] Signs for the pages and `:icons on | off` ([#333](https://github.com/chiltuipa/chiltuipa/issues/333)) · medium
 - [ ] macOS: an installer package ([#338](https://github.com/chiltuipa/chiltuipa/issues/338)) · small
 - [x] Tests that do not depend on luck ([#344](https://github.com/chiltuipa/chiltuipa/issues/344)) (since 0.5.1) · medium

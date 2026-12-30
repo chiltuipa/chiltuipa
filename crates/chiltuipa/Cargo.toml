@@ -15,6 +15,10 @@ bundled-opus = ["chilpa-api/bundled-opus"]
 [dependencies]
 # The only part of Chilpa a frontend may use (ADR-001).
 chilpa-api.workspace = true
+# Reads similar artists that a desktop Chilpa kept under its own online-service key, without making any request (#321).
+chilpa-artist-notes.workspace = true
+# Locates Chilpa's cache folder on every platform for artist-notes.db (#321).
+chilpa-dirs.workspace = true
 # The desktop's media controls under this program's name, not Chilpa's.
 chilpa-chiltuipa-media = { path = "../chilpa-chiltuipa-media", version = "0.1.0" }
 # What the playlist screens decide apart from drawing.

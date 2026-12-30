@@ -2,15 +2,18 @@
 //!
 //! Chilpa asks the music server that has the artist and keeps the answers. Last.fm, which it asks next, goes through
 //! Chilpa's own online service, and this program keeps away from that (`services`); what a desktop Chilpa kept with
-//! that service on stands under another key in its notes and is not found from here.
+//! that service on stands under another key in `artist-notes.db` and is read here without making any request or
+//! changing the network policy (#321).
 //! Invariants: without the switch (`:swarm similar on`, off at first) only kept answers are read, by a
 //! call that asks nobody; with it Chilpa is asked for the seed's artist and for up to five of those
 //! named, only such as the library has; a page waits for them for a few seconds at most, and a list that
 //! is shown never changes by itself.
 
 use super::App;
+use chilpa_artist_notes::Notes;
 use chilpa_chiltuipa_mix::Alike;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Kept with this program's own settings.
@@ -24,6 +27,23 @@ const LOOK: Duration = Duration::from_millis(250);
 
 /// The artists being asked about: since when, and when it was looked last.
 pub(super) type Asked = HashMap<String, (Instant, Instant)>;
+
+/// Path to Chilpa's shared artist notes database.
+fn desktop_notes_path() -> PathBuf {
+    chilpa_dirs::cache().join("artist-notes.db")
+}
+
+/// Reads similar artists kept by a desktop Chilpa under the other (`proxy = true`) key without making any request
+/// and without switching the network policy on. Returns empty if the database file does not exist (never creates it).
+pub(crate) fn read_desktop_notes(path: &Path, artist: &str, musicbrainz: bool) -> Vec<String> {
+    let artist = artist.trim();
+    if artist.is_empty() || !path.is_file() {
+        return Vec::new();
+    }
+    let notes = Notes::new(path.to_path_buf());
+    let key = format!("{musicbrainz}:true::{artist}");
+    notes.get(&key).map(|(known, _)| known.similar).unwrap_or_default()
+}
 
 /// The names in Chilpa's page of an artist (`shelves`) or in its answer about one (`similar`).
 pub(crate) fn names_in(text: &str) -> (Vec<String>, bool) {
@@ -120,7 +140,13 @@ impl App {
             }
         }
         let text = if ask { self.api.artist_network(artist) } else { self.api.artist_document(artist) };
-        names_in(&text)
+        let (names, loading) = names_in(&text);
+        if !names.is_empty() || (ask && loading) {
+            return (names, loading);
+        }
+        let kept = read_desktop_notes(&desktop_notes_path(), artist, self.api.musicbrainz_enabled());
+        let allowed = kept.into_iter().filter(|n| !self.api.blacklist_artist_blocked(n)).collect();
+        (allowed, loading)
     }
 
     /// The answers for a list from a song of `artist`; `has` says whether the library has an artist.
@@ -160,7 +186,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::names_in;
+    use super::{names_in, read_desktop_notes};
+    use chilpa_artist_notes::{Known, Notes};
 
     #[test]
     fn both_of_chilpas_answers_are_read_and_junk_is_nothing() {
@@ -169,5 +196,22 @@ mod tests {
         assert_eq!(names_in(r#"{"loading":true,"similar":[]}"#), (vec![], true));
         assert_eq!(names_in(r#"{"loading":false,"similar":["One",7]}"#), (vec!["One".to_string()], false));
         assert_eq!(names_in("no"), (vec![], false));
+    }
+
+    #[test]
+    fn desktop_notes_are_read_without_request_or_policy_change() {
+        let dir = std::env::temp_dir().join(format!("chiltuipa-notes-{}", super::super::mix_recent::fresh_seed()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("artist-notes.db");
+        assert!(read_desktop_notes(&path, "Miles Davis", true).is_empty());
+        assert!(!path.exists(), "missing notes database must not be created");
+        let known = Known { similar: vec!["John Coltrane".into(), "Bill Evans".into()], ..Default::default() };
+        Notes::new(path.clone()).put("true:true::Miles Davis", &known, 9_999_999_999);
+        crate::services::keep();
+        assert!(!chilpa_stream::network::current().proxy);
+        let found = read_desktop_notes(&path, "miles davis", true);
+        assert_eq!(found, vec!["John Coltrane".to_string(), "Bill Evans".to_string()]);
+        assert!(!chilpa_stream::network::current().proxy, "reading desktop notes must never turn proxy on");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

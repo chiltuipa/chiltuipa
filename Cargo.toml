@@ -9,7 +9,9 @@ rust-version = "1.96"
 
 [workspace.dependencies]
 chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
+chilpa-artist-notes = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
 chilpa-cast = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
+chilpa-dirs = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
 chilpa-i18n = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
 chilpa-stream = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
 

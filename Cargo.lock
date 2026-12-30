@@ -1453,6 +1453,7 @@ name = "chiltuipa"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
+ "chilpa-artist-notes",
  "chilpa-cast",
  "chilpa-chiltuipa-ban",
  "chilpa-chiltuipa-copies",
@@ -1480,6 +1481,7 @@ dependencies = [
  "chilpa-chiltuipa-tui-radio",
  "chilpa-chiltuipa-tui-serverlist",
  "chilpa-chiltuipa-tui-settings",
+ "chilpa-dirs",
  "chilpa-i18n",
  "chilpa-stream",
  "crossterm",
