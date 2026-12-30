@@ -19,14 +19,42 @@ impl App {
         Ok(())
     }
 
-    /// How the source is shown: the word in screen reader mode whatever was chosen, because a reader says the
-    /// row's words and no picture.
-    pub fn source_show(&self) -> SourceShow {
-        if self.reader.on { SourceShow::Word } else { self.config.source }
+    /// `icons on | off` sets and saves it and says which; `icons` alone says which is on.
+    pub(super) fn set_icons(&mut self, name: &str) -> Result<(), String> {
+        if !name.is_empty() {
+            match name {
+                "on" => self.config.icons = true,
+                "off" => {
+                    self.config.icons = false;
+                    self.icons.forget();
+                }
+                _ => return Err(self.api.t("icons on or icons off")),
+            }
+            self.config.save()?;
+        }
+        self.notice = format!("{}: {}", self.api.t("Icons"), self.api.t(if self.config.icons { "on" } else { "off" }));
+        Ok(())
     }
 
-    /// One line of the keys sheet on a search page: what the signs before the titles mean.
+    /// Whether page and UI signs are drawn: off in screen reader mode, when `:icons off`,
+    /// or where the terminal cannot draw emoji (the Linux console, `TERM=dumb`, xterm, `NO_COLOR`).
+    pub fn icons_on(&self) -> bool {
+        !self.reader.on && self.config.icons && self.terminal.emoji()
+    }
+
+    /// How the source is shown: the word in screen reader mode whatever was chosen, because a reader says the
+    /// row's words and no picture. With `:icons off`, a source set to `icon` is named in words.
+    pub fn source_show(&self) -> SourceShow {
+        if self.reader.on || (self.config.source == SourceShow::Icon && !self.config.icons) {
+            SourceShow::Word
+        } else {
+            self.config.source
+        }
+    }
+
+    /// Lines of the keys sheet about signs: `:icons on | off` and, on a search page, what the signs before the titles mean.
     pub(super) fn source_help(&mut self, lines: &mut Vec<(String, String)>) {
+        lines.push((self.api.t("Icons"), self.api.t("Show or hide signs in tabs, page headings and search results: :icons on or :icons off")));
         if self.tabs.current().screen == Screen::Search && self.source_show() == SourceShow::Icon {
             lines.push((self.api.t("Sign before a title"), self.api.t("The sign says where the result comes from; the line of the row under the cursor names it; :source word shows the words")));
         }
