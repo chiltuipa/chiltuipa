@@ -62,6 +62,35 @@ enum Phase {
     Ready(Box<Library>),
 }
 
+/// What the listener started a Song Swarm from: the kind of row and its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SeedKind {
+    Playlist,
+    Album,
+    Artist,
+    Song,
+}
+
+type MixSeed = (Option<(i64, SeedFrom)>, Option<String>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SeedFrom {
+    kind: SeedKind,
+    name: String,
+}
+
+impl SeedFrom {
+    fn label(&self, api: &chilpa_api::Chilpa) -> String {
+        let name = clean(&self.name);
+        match self.kind {
+            SeedKind::Playlist => api.tf("Song Swarm from playlist: {}", "Song Swarm from playlist: {}", 1, &[&name]),
+            SeedKind::Album => api.tf("Song Swarm from album: {}", "Song Swarm from album: {}", 1, &[&name]),
+            SeedKind::Artist => api.tf("Song Swarm from artist: {}", "Song Swarm from artist: {}", 1, &[&name]),
+            SeedKind::Song => api.tf("Song Swarm from song: {}", "Song Swarm from song: {}", 1, &[&name]),
+        }
+    }
+}
+
 /// What the mix keeps between pages.
 pub(super) struct MixState {
     phase: Phase,
@@ -73,6 +102,8 @@ pub(super) struct MixState {
     recents: Recents,
     /// Draws that came from "again": the page does not announce them again.
     again: std::collections::HashSet<u64>,
+    /// What each draw was started from (playlist, album, artist, or song), keyed by variation.
+    origins: HashMap<u64, SeedFrom>,
     /// The listener's own playlists, and those still to be read.
     playlists: Vec<Playlist>,
     lists_left: Vec<(i64, String)>,
@@ -113,7 +144,7 @@ impl MixState {
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: HashMap::new(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None }
     }
 }
 
@@ -145,9 +176,16 @@ impl App {
         }
     }
 
-    /// The key `R` on a song.
+    /// The key `R` on a song, record, artist or playlist, falling back to the playing song.
     pub(super) fn mix_key(&mut self) {
         if let Err(why) = self.mix_from_song(DEFAULT_LEN) {
+            self.notice = why;
+        }
+    }
+
+    /// The menu entry `o` -> `Song Swarm`: seeds from the highlighted item only.
+    pub(super) fn mix_highlighted_key(&mut self) {
+        if let Err(why) = self.mix_from_highlighted(DEFAULT_LEN) {
             self.notice = why;
         }
     }
@@ -230,8 +268,15 @@ impl App {
         }
     }
 
-    fn mix_open(&mut self, seed: i64, len: usize, note: Option<String>) {
-        self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{}", fresh_seed())));
+    fn mix_open(&mut self, seed: i64, len: usize, note: Option<String>, from: Option<SeedFrom>) {
+        let variation = fresh_seed();
+        if let Some(from) = from {
+            if self.mix.origins.len() >= MADE {
+                self.mix.origins.clear();
+            }
+            self.mix.origins.insert(variation, from);
+        }
+        self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{variation}")));
         if let Some(note) = note {
             self.notice = note;
         }
@@ -239,42 +284,110 @@ impl App {
 
     fn mix_from_playing(&mut self, len: usize) -> Result<(), String> {
         let (seed, note) = self.playing_seed()?;
-        self.mix_open(seed, len, note);
+        let from = if note.is_some() && !self.now.artist.is_empty() {
+            SeedFrom { kind: SeedKind::Artist, name: self.now.artist.clone() }
+        } else {
+            let name = if self.now.title.is_empty() {
+                self.api.track_rows(&[seed]).into_iter().flatten().next().map(|row| row.title).unwrap_or_default()
+            } else {
+                self.now.title.clone()
+            };
+            SeedFrom { kind: SeedKind::Song, name }
+        };
+        self.mix_open(seed, len, note, Some(from));
         Ok(())
     }
 
     /// The song a list starts from: the one under the cursor, the first of the record, artist or
-    /// playlist under the cursor, or else the one that plays. `Err` is a song the library does not have.
-    fn mix_seed(&mut self) -> Result<(Option<i64>, Option<String>), String> {
+    /// playlist under the cursor, or (when `allow_playing_fallback` is true) the one that plays.
+    /// `Err` is a song the library does not have or an empty highlighted item when fallback is off.
+    fn mix_seed(&mut self, allow_playing_fallback: bool) -> Result<MixSeed, String> {
         // A song of a service has no id of the library: the same song there, or its artist, is the seed.
         if let Some((title, by)) = self.service_song_under_cursor() {
             let (id, note) = self.seed_for_service_song(&title, &by)?;
-            return Ok((Some(id), note));
+            let from = if note.is_some() {
+                SeedFrom { kind: SeedKind::Artist, name: by }
+            } else {
+                SeedFrom { kind: SeedKind::Song, name: title }
+            };
+            return Ok((Some((id, from)), note));
         }
         let cursor = self.page().cursor;
-        let found = match self.item(cursor) {
+        let (found, missing_name) = match self.item(cursor) {
             Some(Item::Artist(artist)) => {
                 let albums: Vec<i64> = self.api.artist_albums(&artist.name).iter().map(|a| a.id).collect();
-                albums.into_iter().flat_map(|id| self.editions_of(id)).flat_map(|(_, _, rows)| rows).map(|row| row.id).find(|id| *id > 0)
+                let id = albums.into_iter().flat_map(|id| self.editions_of(id)).flat_map(|(_, _, rows)| rows).map(|row| row.id).find(|id| *id > 0);
+                let name = artist.name;
+                (id.map(|id| (id, SeedKind::Artist, name.clone())), Some(name))
             }
-            Some(Item::Playlist { id, .. }) => self.api.playlist_rows(id).into_iter().map(|row| row.id).find(|id| *id > 0),
-            _ => self.chosen_ids().first().copied(),
+            Some(Item::Playlist { id, name, .. }) => {
+                let track = self.api.playlist_rows(id).into_iter().map(|row| row.id).find(|id| *id > 0);
+                (track.map(|id| (id, SeedKind::Playlist, name.clone())), Some(name))
+            }
+            Some(Item::Album(album) | Item::Found { album, .. }) => {
+                let first = self.chosen_ids().first().copied();
+                if matches!(first, Some(id) if id <= 0) {
+                    return Err(self.api.t("Only a song of the library can start a Song Swarm"));
+                }
+                let name = album.title;
+                (first.map(|id| (id, SeedKind::Album, name.clone())), Some(name))
+            }
+            Some(Item::Edition { album_id, .. }) => {
+                let first = self.chosen_ids().first().copied();
+                if matches!(first, Some(id) if id <= 0) {
+                    return Err(self.api.t("Only a song of the library can start a Song Swarm"));
+                }
+                let name = self.api.album(album_id).map(|a| a.title).unwrap_or_default();
+                (first.map(|id| (id, SeedKind::Album, name.clone())), Some(name).filter(|n| !n.is_empty()))
+            }
+            Some(Item::Track { row, .. } | Item::Pick { row, .. }) => {
+                if row.id <= 0 {
+                    return Err(self.api.t("Only a song of the library can start a Song Swarm"));
+                }
+                (Some((row.id, SeedKind::Song, row.title)), None)
+            }
+            _ => (None, None),
         };
-        if found.is_none() && !self.now.path.is_empty() {
-            return self.playing_seed().map(|(id, note)| (Some(id), note));
+        if let Some((id, kind, name)) = found {
+            return Ok((Some((id, SeedFrom { kind, name })), None));
         }
-        match found {
-            Some(id) if id <= 0 => Err(self.api.t("Only a song of the library can start a Song Swarm")),
-            found => Ok((found, None)),
+        if allow_playing_fallback && !self.now.path.is_empty() {
+            let (id, note) = self.playing_seed()?;
+            let from = if note.is_some() && !self.now.artist.is_empty() {
+                SeedFrom { kind: SeedKind::Artist, name: self.now.artist.clone() }
+            } else {
+                let name = if self.now.title.is_empty() {
+                    self.api.track_rows(&[id]).into_iter().flatten().next().map(|row| row.title).unwrap_or_default()
+                } else {
+                    self.now.title.clone()
+                };
+                SeedFrom { kind: SeedKind::Song, name }
+            };
+            return Ok((Some((id, from)), note));
         }
+        if !allow_playing_fallback {
+            if let Some(name) = missing_name {
+                return Err(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&name]));
+            }
+        }
+        Ok((None, None))
     }
 
     fn mix_from_song(&mut self, len: usize) -> Result<(), String> {
-        let (seed, note) = self.mix_seed()?;
-        let Some(seed) = seed else {
+        let (seed, note) = self.mix_seed(true)?;
+        let Some((seed, from)) = seed else {
             return Err(self.api.t("Put the cursor on a song, a record, an artist or a playlist, or play a song, to start a Song Swarm from it"));
         };
-        self.mix_open(seed, len, note);
+        self.mix_open(seed, len, note, Some(from));
+        Ok(())
+    }
+
+    fn mix_from_highlighted(&mut self, len: usize) -> Result<(), String> {
+        let (seed, note) = self.mix_seed(false)?;
+        let Some((seed, from)) = seed else {
+            return Err(self.api.t("Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"));
+        };
+        self.mix_open(seed, len, note, Some(from));
         Ok(())
     }
 
@@ -683,17 +796,18 @@ impl App {
         }
         // The name of the page and what it holds, in the line of messages, which is what a screen reader says.
         if announce {
+            let label = self.mix.origins.get(&variation).map(|s| s.label(&self.api)).unwrap_or_else(|| NAME.to_string());
             self.notice = if let Some(why) = shortage {
-                format!("{NAME}: {}", self.api.tf("{} song fits; {}", "{} songs fit; {}", items.len() as i64, &[&items.len().to_string(), &why]))
+                format!("{label} · {}", self.api.tf("{} song fits; {}", "{} songs fit; {}", items.len() as i64, &[&items.len().to_string(), &why]))
             } else if let Some(w) = widened {
-                let base = format!("{NAME}: {} · {w}", self.api.tf("{} song that fits {}", "{} songs that fit {}", items.len() as i64, &[&items.len().to_string(), &title]));
+                let base = format!("{label} · {} · {w}", self.api.tf("{} song that fits {}", "{} songs that fit {}", items.len() as i64, &[&items.len().to_string(), &title]));
                 if self.similar_could_help() {
                     format!("{base}. {}", self.api.t(":swarm similar on asks who sounds alike"))
                 } else {
                     base
                 }
             } else {
-                format!("{NAME}: {}", self.api.tf("{} song that fits {}", "{} songs that fit {}", items.len() as i64, &[&items.len().to_string(), &title]))
+                format!("{label} · {}", self.api.tf("{} song that fits {}", "{} songs that fit {}", items.len() as i64, &[&items.len().to_string(), &title]))
             };
         }
         items.insert(0, Item::Heading(heading));

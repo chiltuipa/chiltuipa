@@ -57,7 +57,7 @@ The releases below stand in the order they are planned; each has a [milestone](h
 - [ ] Korean translation ([#405](https://github.com/chiltuipa/chiltuipa/issues/405)) · small
 - [ ] Send album art when streaming to a device with a display ([#411](https://github.com/chiltuipa/chiltuipa/issues/411)) · small
 - [ ] Boss key (`:boss`): classic 1980s spreadsheet screen ([#428](https://github.com/chiltuipa/chiltuipa/issues/428)) · small
-- [ ] Song Swarm: seed from the highlighted playlist, album, artist, or song ([#434](https://github.com/chiltuipa/chiltuipa/issues/434)) · small
+- [x] Song Swarm: seed from the highlighted playlist, album, artist, or song ([#434](https://github.com/chiltuipa/chiltuipa/issues/434)) (since 0.5.1) · small
 
 ## 0.6.0, casting, speed, reuse and proof
 
