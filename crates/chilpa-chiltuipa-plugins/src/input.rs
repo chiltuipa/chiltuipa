@@ -89,14 +89,14 @@ impl Model {
                 };
                 if item.enabled {
                     self.expect = Some(Expect::Off(item.id.clone()));
-                    self.notice = chilpa_i18n::t("Waiting for Chilpa to turn the plugin off.");
+                    self.notice = chilpa_i18n::t("Waiting to turn the plugin off.");
                     return Request::Disable(item.id);
                 }
                 if !item.unavailable.is_empty() {
                     self.notice = with_package_name(&item.unavailable);
                     return Request::Nothing;
                 }
-                self.notice = chilpa_i18n::t("Asking Chilpa what the plugin may do.");
+                self.notice = chilpa_i18n::t("Checking what the plugin may do.");
                 self.step = Step::Reviewing(item.id.clone(), None, Instant::now());
                 return Request::Review(item.id);
             }
@@ -300,7 +300,7 @@ impl Model {
                 "native".into(),
                 format!(
                     "{} — {}",
-                    chilpa_i18n::t("Chilpa plugins"),
+                    chilpa_i18n::t("Plugins"),
                     self.snapshot.native_repository
                 ),
                 false,
@@ -695,7 +695,7 @@ impl Model {
                 match input {
                     Input::Yes if !complete => {
                         self.notice = chilpa_i18n::t(
-                            "Chilpa lists more than can be shown. The plugin stays off.",
+                            "More permissions are listed than can be shown. The plugin stays off.",
                         )
                     }
                     Input::Yes if self.armed() => {
@@ -703,13 +703,13 @@ impl Model {
                         self.answered_approval = Some(revision.clone());
                         if network_only {
                             self.notice =
-                                chilpa_i18n::t("Waiting for Chilpa to grant network access.");
+                                chilpa_i18n::t("Waiting to grant network access.");
                             return Request::GrantNetwork { id };
                         }
                         if local_update {
                             self.expect = Some(Expect::Updated { id, version });
                             self.notice =
-                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
+                                chilpa_i18n::t("Waiting to update the plugin.");
                             return Request::InstallLocal {
                                 path,
                                 permission_revision: Some(revision),
@@ -721,7 +721,7 @@ impl Model {
                                 version,
                             });
                             self.notice =
-                                chilpa_i18n::t("Waiting for Chilpa to update the plugin.");
+                                chilpa_i18n::t("Waiting to update the plugin.");
                             return Request::InstallNative {
                                 id,
                                 repository,
@@ -729,7 +729,7 @@ impl Model {
                             };
                         }
                         self.expect = Some(Expect::On(id.clone()));
-                        self.notice = chilpa_i18n::t("Waiting for Chilpa to turn the plugin on.");
+                        self.notice = chilpa_i18n::t("Waiting to turn the plugin on.");
                         return Request::Enable { id, revision };
                     }
                     Input::Yes => {
@@ -750,13 +750,13 @@ impl Model {
                 match input {
                     Input::Yes if !proposal.complete => {
                         self.notice = chilpa_i18n::t(
-                            "Chilpa lists more than can be shown. The plugin was not installed.",
+                            "More permissions are listed than can be shown. The plugin was not installed.",
                         );
                     }
                     Input::Yes if self.armed() => {
                         self.step = Step::List;
                         self.expect = Some(Expect::Installed(proposal.id));
-                        self.notice = chilpa_i18n::t("Waiting for Chilpa to install the plugin.");
+                        self.notice = chilpa_i18n::t("Waiting to install the plugin.");
                         return Request::InstallCompatible {
                             domains: proposal.domains,
                         };
@@ -798,7 +798,7 @@ impl Model {
                     Input::Yes if self.armed() => {
                         self.step = Step::List;
                         self.expect = Some(Expect::Gone(id.clone()));
-                        self.notice = chilpa_i18n::t("Waiting for Chilpa to remove the plugin.");
+                        self.notice = chilpa_i18n::t("Waiting to remove the plugin.");
                         return Request::Uninstall(id);
                     }
                     Input::Yes => self.notice = chilpa_i18n::t("Read the question first."),
