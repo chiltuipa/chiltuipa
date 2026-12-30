@@ -157,6 +157,10 @@ impl App {
                 self.radio_paste(text);
             } else if self.plugins.is_some() {
                 self.plugins_paste(text);
+            } else if let Some(page) = &mut self.settings {
+                if let chilpa_chiltuipa_settings::Request::Search(text) = page.paste(text) {
+                    self.settings_search(&text);
+                }
             } else {
                 self.servers_paste(text);
             }

@@ -272,6 +272,7 @@ impl App {
         }
         changed |= self.intro_tick();
         changed |= self.servers_tick();
+        changed |= self.settings_tick();
         changed |= held;
         changed |= self.source_albums_tick();
         changed |= self.pictures_tick();

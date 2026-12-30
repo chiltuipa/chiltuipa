@@ -342,3 +342,12 @@ fn the_prompt_says_what_the_page_waits_for_and_never_the_password() {
     m.step = Step { name: "libraries".into(), choices: vec![("1".into(), "Music".into(), String::new())], ..Step::default() };
     assert_eq!((m.prompt(), m.selected(), m.ticks()), (String::new(), Some(0), true));
 }
+
+#[test]
+fn the_cursor_goes_to_a_server_that_is_in_the_list_and_stays_for_one_that_is_not() {
+    let mut m = Model::new(&[server(1, "Attic"), server(2, "Cellar")]);
+    m.select(2);
+    assert_eq!(m.current().unwrap().name, "Cellar");
+    m.select(9);
+    assert_eq!(m.current().unwrap().name, "Cellar");
+}

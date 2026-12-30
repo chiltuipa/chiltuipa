@@ -679,6 +679,7 @@ impl Model {
     }
 
     pub fn input(&mut self, input: Input) -> Request {
+        self.wanted = None;
         match self.step.clone() {
             Step::Allow {
                 id,

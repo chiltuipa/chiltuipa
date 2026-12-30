@@ -1583,3 +1583,20 @@ fn settings_need_full_width_uses_grapheme_width_for_arabic_pairs() {
     p.update(snap);
     assert!(p.settings_need_full_width(53));
 }
+
+#[test]
+fn a_plugin_asked_for_before_the_list_came_gets_the_cursor_unless_a_key_was_pressed() {
+    let list = r#"{"installed":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}"#;
+    for pressed in [false, true] {
+        let mut p = Model::new(Snapshot::default());
+        p.select("b");
+        if pressed {
+            p.input(Input::Up);
+        }
+        p.update(read(list).unwrap());
+        assert_eq!(p.current().map(|i| i.id.as_str()), Some(if pressed { "a" } else { "b" }));
+        p.select("a");
+        p.update(read(list).unwrap());
+        assert_eq!(p.current().map(|i| i.id.as_str()), Some("a"), "it was asked for once");
+    }
+}

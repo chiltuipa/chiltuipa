@@ -14,6 +14,7 @@ fn entry(section: &str, group: &str, key: &str, kind: Kind, value: &str, values:
         value: value.into(),
         options: values.iter().map(|v| v.to_uppercase()).collect(),
         values: values.iter().map(|v| v.to_string()).collect(),
+        held: false,
     }
 }
 
@@ -233,4 +234,119 @@ fn the_line_after_a_change_says_changed_only_when_it_reads_back_as_asked() {
     assert_eq!(saved_notice("Gapless", "true", false, Some(("false", "Off"))), "Not saved: \"Gapless\" is still \"Off\".");
     assert_eq!(saved_notice("Gapless", "true", false, None), "Not saved: \"Gapless\".");
     assert!(saved_notice("Gapless", "true", true, Some(("true", "On"))).contains("cannot be changed in the terminal"));
+}
+
+#[test]
+fn a_row_with_a_page_of_its_own_opens_it_and_says_so() {
+    for (key, page) in [
+        ("sources.server/7", Page::Server(7)),
+        ("sources.addServer", Page::NewServer),
+        ("sources.plugin/app.example", Page::Plugin(Some("app.example".into()))),
+        ("sources.token/app.example", Page::Plugin(Some("app.example".into()))),
+        ("plugins.installed", Page::Plugin(None)),
+        ("audio.device", Page::Outputs),
+        ("library.folders", Page::Folders),
+        ("blacklist.manage", Page::Blacklist),
+    ] {
+        let mut m = Model::new(vec![entry("x", "Y", key, kind_of(key, "status", false), "Connected", &[])]);
+        assert!(m.current().unwrap().detail().iter().any(|l| l == "Enter opens the page."), "{key}");
+        let (lines, _) = m.lines(5);
+        assert!(matches!(&lines[1], Line::Row { marks, value, opens: true, .. } if marks == "opens page" && value == "Connected"), "{lines:?}");
+        assert_eq!(m.input(Input::Left), Request::Nothing, "{key}: Left opens nothing");
+        assert_eq!(m.input(Input::Enter), Request::Open(page), "{key}");
+    }
+    assert_eq!(page_of("sources.server/x"), None);
+    assert_eq!(page_of("playback.gapless"), None);
+}
+
+#[test]
+fn a_text_is_typed_from_what_is_there_and_escape_leaves_it() {
+    let mut m = Model::new(vec![entry("integrations", "Koito", "integrations.koito.url", Kind::Text, "http://a", &[])]);
+    assert_eq!(m.input(Input::Enter), Request::Nothing);
+    assert_eq!((m.mode(), m.typing()), (Mode::Type, Some(("integrations.koito.url", "http://a".to_string()))));
+    m.input(Input::Backspace);
+    assert_eq!(m.paste("\nb/q\nsecond line"), Request::Nothing);
+    assert_eq!(m.typing().unwrap().1, "http://b/q");
+    assert_eq!(m.input(Input::Enter), Request::Typed { key: "integrations.koito.url".into() });
+    assert_eq!((m.mode(), m.take_typed(str::to_string)), (Mode::List, "http://b/q".to_string()));
+    assert_eq!(m.take_typed(str::to_string), "", "it is handed on once");
+    m.input(Input::Enter);
+    assert_eq!(m.input(Input::Esc), Request::Nothing);
+    assert_eq!((m.mode(), m.take_typed(str::to_string)), (Mode::List, String::new()));
+    assert!(!m.notice.is_empty());
+}
+
+#[test]
+fn a_typed_secret_is_dots_and_an_empty_one_changes_nothing() {
+    let mut m = Model::new(vec![entry("integrations", "Discogs", "integrations.discogs.token", Kind::Secret, "", &[])]);
+    m.input(Input::Enter);
+    m.paste("s3cr\u{e9}t");
+    assert_eq!(m.typing().unwrap().1, "\u{2022}".repeat(6));
+    let request = m.input(Input::Enter);
+    let (lines, _) = m.lines(5);
+    assert!(!format!("{request:?} {lines:?} {} {:?}", m.notice, m.current().unwrap().detail()).contains("cr\u{e9}t"));
+    assert_eq!(m.take_typed(str::to_string), "s3cr\u{e9}t");
+    m.input(Input::Enter);
+    m.input(Input::Char(' '));
+    assert_eq!(m.input(Input::Enter), Request::Nothing, "nothing was typed");
+    assert!(!m.notice.is_empty());
+}
+
+#[test]
+fn a_row_that_waits_for_another_setting_goes_to_it_out_of_a_search_too() {
+    let mut m = Model::new(vec![
+        entry("audio", "Output", "audio.exclusive", Kind::Toggle, "false", &[]),
+        entry("audio", "Output", "audio.forceRate", Kind::Fixed, "false", &[]),
+        entry("library", "Protection", "library.protect.sidecars", Kind::Fixed, "false", &[]),
+        Entry { held: true, ..entry("integrations", "Lyrics", "integrations.lyrics.service", Kind::Fixed, "false", &[]) },
+    ]);
+    m.input(Input::Char('/'));
+    m.input(Input::Char('r'));
+    m.found(&["audio.forceRate".into()]);
+    m.input(Input::Enter);
+    assert_eq!(m.input(Input::Enter), Request::Nothing);
+    assert_eq!((m.current().unwrap().key.as_str(), m.query(), m.count()), ("audio.exclusive", "", 4));
+    assert!(m.notice.contains("audio.forceRate"), "{}", m.notice);
+    // Nothing on the page to go to, and one that the program holds off itself: the row says what it is.
+    for _ in 0..2 {
+        m.input(Input::Down);
+        m.input(Input::Down);
+        let key = m.current().unwrap().key.clone();
+        m.input(Input::Enter);
+        assert_eq!(m.current().unwrap().key, key);
+        assert!(m.notice.contains("cannot be changed"), "{}", m.notice);
+        m.input(Input::Up);
+    }
+}
+
+#[test]
+fn a_search_finds_a_server_by_its_name_and_by_what_the_schema_calls_them_all() {
+    let named = |key: &str, title: &str| Entry { title: title.into(), ..entry("sources", "Servers", key, Kind::Link, "", &[]) };
+    let mut m = Model::new(vec![entry("library", "Scan", "library.rescan", Kind::Button, "", &[]), named("sources.server/1", "Attic Box"), named("sources.server/2", "Cellar"), named("sources.addServer", "Add a new server")]);
+    m.input(Input::Char('/'));
+    "cellar".chars().for_each(|c| { m.input(Input::Char(c)); });
+    m.found(&[]);
+    assert_eq!((m.count(), m.current().unwrap().key.as_str()), (1, "sources.server/2"));
+    m.found(&["library.rescan".into(), "sources.servers".into()]);
+    assert_eq!(m.count(), 4);
+    assert_eq!(m.current().unwrap().key, "sources.server/2");
+}
+
+#[test]
+fn a_section_read_again_brings_new_rows_drops_gone_ones_and_keeps_search_and_cursor() {
+    let row = |key: &str| entry("sources", "Servers", key, Kind::Link, "", &[]);
+    let mut m = Model::new(vec![entry("library", "Scan", "library.rescan", Kind::Button, "", &[]), row("sources.server/1"), row("sources.server/2"), entry("updates", "A", "updates.check", Kind::Button, "", &[])]);
+    m.input(Input::Down);
+    m.input(Input::Down);
+    assert!(!m.replace("sources", vec![row("sources.server/1"), row("sources.server/2")]), "the same again");
+    assert!(m.replace("sources", vec![row("sources.server/2"), row("sources.server/3")]));
+    assert_eq!((m.current().unwrap().key.as_str(), m.count()), ("sources.server/2", 4));
+    // The one under the cursor is gone: the cursor stays on the line.
+    m.replace("sources", vec![row("sources.server/3")]);
+    assert_eq!((m.current().unwrap().key.as_str(), m.count()), ("sources.server/3", 3));
+    m.input(Input::Char('/'));
+    m.input(Input::Char('s'));
+    m.found(&["sources.servers".into()]);
+    m.replace("sources", vec![row("sources.server/3"), row("sources.server/4")]);
+    assert_eq!((m.query(), m.count()), ("s", 1));
 }
