@@ -147,7 +147,7 @@ fn two_enabled_servers_of_one_kind_are_told_apart_by_the_songs_record() {
         assert!(matches!(read_frame(&mut stream).unwrap(), Some(Message::Subscribe { .. })));
         let item = QueueItem { id: 1, track: "1".into(), title: "Dew".into(), artist: "Someone".into(), album: "Morning Field".into(), duration_ms: Some(10_000) };
         let transport = Transport { playing: true, paused: false, position_ms: 0, rate_milli: 1000 };
-        write_frame(&mut stream, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
+        write_frame(&mut stream, &Message::SnapshotBegin { seq: 0, now_playing: Some(item.clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 1, current: Some(1), shuffle: false, repeat: RepeatMode::Off, stop_after: false, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
         write_frame(&mut stream, &Message::QueueChunk { items: vec![item] }).unwrap();
         write_frame(&mut stream, &Message::SnapshotEnd).unwrap();
         let remote = handle.join().unwrap().unwrap();
