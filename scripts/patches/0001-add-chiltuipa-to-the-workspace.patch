@@ -5808,7 +5808,7 @@ index aaa40fd67..47e6fbd22 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "Dieser Lautsprecher akzeptiert Opus nicht direkt. Wähle FLAC oder ein anderes Format oder eine andere Ausgabe."
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..1a93868b6 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -17363,7 +17363,7 @@ index c0a0ccc36..9b2a1cf15 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "Este altavoz no acepta Opus directamente. Elige FLAC u otro formato, u otra salida."
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..1ee0afa85 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -23127,7 +23127,7 @@ index 12d2b4707..1ee0afa85 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "Cette enceinte n'accepte pas Opus directement. Choisissez FLAC, un autre format ou une autre sortie."
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..8967014d3 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -28791,7 +28791,7 @@ index f2e1169bf..8967014d3 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "このスピーカーは Opus に直接対応していません。FLAC や別の形式、または別の出力を選んでください。"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..5774d888a 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -34552,7 +34552,7 @@ index fb298781c..5774d888a 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "Deze luidspreker accepteert Opus niet rechtstreeks. Kies FLAC of een ander formaat, of een andere uitvoer."
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..a4373108d 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -40320,7 +40320,7 @@ index 2a72526af..a4373108d 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "Este alto-falante não aceita Opus diretamente. Escolha FLAC ou outro formato, ou outra saída."
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..a084771c2 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -46192,7 +46192,7 @@ index a100af0dc..a084771c2 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "Эта колонка не поддерживает Opus напрямую. Выберите FLAC, другой формат или другой вывод."
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2358fb792 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -51856,7 +51856,7 @@ index b7bf18337..2358fb792 100644
 +msgstr ""
 +
 +msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
-+msgstr ""
++msgstr "這個喇叭不支援直接播放 Opus。請選擇 FLAC、其他格式或其他輸出裝置。"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
 --- a/tools/lint/arquitectura

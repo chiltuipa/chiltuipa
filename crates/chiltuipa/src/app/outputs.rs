@@ -196,7 +196,7 @@ fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bo
 
 impl App {
     /// Cached wrapper around `explain_cast_load_error` so repeated ticks on the same
-    /// `(path, raw_error)` do not rescan `api.queue_rows()`.
+    /// `(path, source, raw_error)` do not rescan `api.queue_rows()`.
     pub(super) fn cached_cast_load_error(
         &mut self,
         protocol: &str,
@@ -209,14 +209,19 @@ impl App {
             self.cast_error_seen = None;
             return raw_error.to_string();
         }
-        if let Some((seen_path, seen_raw, seen_explained)) = &self.cast_error_seen {
-            if seen_path == path && seen_raw == raw_error {
+        if let Some((seen_path, seen_source, seen_raw, seen_explained)) = &self.cast_error_seen {
+            if seen_path == path && seen_source == source && seen_raw == raw_error {
                 return seen_explained.clone();
             }
         }
         let explained =
             explain_cast_load_error(&mut self.api, protocol, source, path, is_load, raw_error);
-        self.cast_error_seen = Some((path.to_string(), raw_error.to_string(), explained.clone()));
+        self.cast_error_seen = Some((
+            path.to_string(),
+            source.to_string(),
+            raw_error.to_string(),
+            explained.clone(),
+        ));
         explained
     }
 

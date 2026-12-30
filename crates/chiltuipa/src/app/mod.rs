@@ -307,8 +307,8 @@ pub struct App {
     cast_watched: bool,
     /// Last `cast_json` seen in `Own` mode so incremental discovery updates refresh `:outputs`.
     cast_seen: String,
-    /// Cached `(path, raw_error, explained)` for UPnP/DLNA load refusals so ticks do not rescan `queue_rows()`.
-    cast_error_seen: Option<(String, String, String)>,
+    /// Cached `(path, source, raw_error, explained)` for UPnP/DLNA load refusals so ticks do not rescan `queue_rows()`.
+    cast_error_seen: Option<(String, String, String, String)>,
     /// Last `CastState` mirrored from the background player so `:outputs` refreshes in `Remote` mode.
     cast_remote_seen: Option<chilpa_chiltuipa_remote::state::CastState>,
     /// Pending `:output NAME` lookup waiting on network speaker discovery.
