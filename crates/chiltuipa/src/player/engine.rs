@@ -263,6 +263,12 @@ pub struct FacadeEngine {
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
     cast_pending: bool,
+    /// Tracks repeated failures on a music server so the headless player waits and resumes (#294).
+    server_watch: crate::server_watch::ServerWatch,
+    /// The last remote track path seen playing or stopped (for naming skipped tracks, #206).
+    last_remote_path: String,
+    /// Last server-watch notice logged to stderr.
+    server_watch_said: String,
 }
 
 /// Returns true once when a server sync finishes (`true -> false`).
@@ -317,6 +323,9 @@ impl FacadeEngine {
             was_syncing: false,
             cast_open: false,
             cast_pending: false,
+            server_watch: Default::default(),
+            last_remote_path: String::new(),
+            server_watch_said: String::new(),
         }
     }
 
@@ -377,7 +386,17 @@ impl FacadeEngine {
         }
         let (source, error) = {
             let now = self.api.now_playing();
-            (now.quality.long(), now.error.clone())
+            if now.path.starts_with("remote:") {
+                self.last_remote_path = now.path.clone();
+            }
+            let (source, raw_err) = (now.quality.long(), now.error.clone());
+            let err = if crate::server_watch::parse_skipped_unavailable(&raw_err).is_some() {
+                let servers = self.api.servers();
+                crate::server_watch::name_skipped_server(&raw_err, &self.last_remote_path, &servers)
+            } else {
+                raw_err
+            };
+            (source, err)
         };
         self.sound_reads += 1;
         let view = self.api.player_volume();
@@ -819,6 +838,46 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
         let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
+        let raw_error = now.error.clone();
+        if path.starts_with("remote:") {
+            self.last_remote_path = path.clone();
+        }
+        if playing && !paused && self.server_watch.is_waiting() {
+            self.server_watch.clear();
+            self.server_watch_said.clear();
+        }
+        if self.server_watch.is_waiting() || crate::server_watch::parse_skipped_unavailable(&raw_error).is_some() {
+            let servers = self.api.servers();
+            let queue_paths = self.api.queue_paths().to_vec();
+            let action = self.server_watch.observe(
+                Instant::now(),
+                &raw_error,
+                &self.last_remote_path,
+                &queue_paths,
+                index,
+                playing || !self.last_remote_path.is_empty(),
+                &servers,
+            );
+            match action {
+                crate::server_watch::Action::None => {}
+                crate::server_watch::Action::Wait { notice } => {
+                    if notice != self.server_watch_said {
+                        eprintln!("chiltuipa player: {notice}");
+                        self.server_watch_said = notice;
+                    }
+                }
+                crate::server_watch::Action::Resume { path: target_path, index: target_index, was_playing, notice } => {
+                    eprintln!("chiltuipa player: {notice}");
+                    self.server_watch_said.clear();
+                    if was_playing {
+                        let target = queue_paths.iter().position(|p| p == &target_path).unwrap_or(target_index);
+                        if target < queue_paths.len() {
+                            self.api.play_from(&queue_paths, target);
+                        }
+                    }
+                }
+            }
+        }
         let current = self.rows.iter().position(|r| r.index == index);
         let restored = self.station.is_restored_stopped();
         let is_live = self.station.url().is_some()
@@ -885,7 +944,9 @@ impl Engine for FacadeEngine {
                     }
                 }
                 // Ours says which output and where playback stands; Chilpa's, when it said something, follows.
-                if !gone.is_empty() {
+                if let Some(waiting) = self.server_watch.notice() {
+                    sound.trouble = cut(&waiting);
+                } else if !gone.is_empty() {
                     sound.trouble = if sound.trouble.is_empty() { cut(&gone) } else { cut(&format!("{gone} {}", sound.trouble)) };
                 }
                 sound
