@@ -5733,7 +5733,7 @@ index aaa40fd67..47e6fbd22 100644
  msgid "{}s"
  msgstr "{}er"
  
-@@ -14430,3 +17225,87 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
+@@ -14430,3 +17225,105 @@ msgstr "„{}“ nimmt nur Titel aus {} auf. Um Quellen zu mischen, speichere di
  
  msgid "“{}” saved"
  msgstr "„{}“ gespeichert"
@@ -5821,6 +5821,24 @@ index aaa40fd67..47e6fbd22 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "Ende"
++
++msgid "Stop after track"
++msgstr "Nach Titel stoppen"
++
++msgid "Stop after track off"
++msgstr "Nach Titel stoppen aus"
++
++msgid "Stop after track on"
++msgstr "Nach Titel stoppen an"
++
++msgid "Stopped after track"
++msgstr "Nach Titel gestoppt"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr "Verwende :stopafter, :stopafter on oder :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 index a4c439c47..1a93868b6 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
@@ -11536,7 +11554,7 @@ index a4c439c47..1a93868b6 100644
  msgid "{}s"
  msgstr ""
  
-@@ -14430,3 +17225,87 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
+@@ -14430,3 +17225,105 @@ msgstr "“{}” only takes tracks from {}. To mix sources, save its tracks to a
  
  msgid "“{}” saved"
  msgstr ""
@@ -11623,6 +11641,24 @@ index a4c439c47..1a93868b6 100644
 +msgstr ""
 +
 +msgid "Song Swarm from song: {}"
++msgstr ""
++
++msgid "End"
++msgstr ""
++
++msgid "Stop after track"
++msgstr ""
++
++msgid "Stop after track off"
++msgstr ""
++
++msgid "Stop after track on"
++msgstr ""
++
++msgid "Stopped after track"
++msgstr ""
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 index c0a0ccc36..9b2a1cf15 100644
@@ -17312,7 +17348,7 @@ index c0a0ccc36..9b2a1cf15 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17225,87 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
+@@ -14430,3 +17225,105 @@ msgstr "«{}» solo acepta pistas de {}. Para mezclar fuentes, guarda sus pistas
  
  msgid "“{}” saved"
  msgstr "«{}» guardada"
@@ -17400,6 +17436,24 @@ index c0a0ccc36..9b2a1cf15 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "Fin"
++
++msgid "Stop after track"
++msgstr "Parar tras la pista"
++
++msgid "Stop after track off"
++msgstr "Parar tras la pista desactivado"
++
++msgid "Stop after track on"
++msgstr "Parar tras la pista activado"
++
++msgid "Stopped after track"
++msgstr "Detenido tras la pista"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr "Usa :stopafter, :stopafter on o :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 index 12d2b4707..1ee0afa85 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
@@ -23088,7 +23142,7 @@ index 12d2b4707..1ee0afa85 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17225,87 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
+@@ -14430,3 +17225,105 @@ msgstr "« {} » n'accepte que des pistes de {}. Pour mélanger les sources, enr
  
  msgid "“{}” saved"
  msgstr "« {} » enregistrée"
@@ -23176,6 +23230,24 @@ index 12d2b4707..1ee0afa85 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "Fin"
++
++msgid "Stop after track"
++msgstr "Arrêter après le titre"
++
++msgid "Stop after track off"
++msgstr "Arrêt après le titre désactivé"
++
++msgid "Stop after track on"
++msgstr "Arrêt après le titre activé"
++
++msgid "Stopped after track"
++msgstr "Arrêté après le titre"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr "Utilisez :stopafter, :stopafter on ou :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 index f2e1169bf..8967014d3 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
@@ -28764,7 +28836,7 @@ index f2e1169bf..8967014d3 100644
  msgid "{}s"
  msgstr "{}年代"
  
-@@ -14328,3 +17023,87 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
+@@ -14328,3 +17023,105 @@ msgstr "「{}」に追加できるのは {} のトラックだけです。ソー
  
  msgid "“{}” saved"
  msgstr "「{}」を保存しました"
@@ -28852,6 +28924,24 @@ index f2e1169bf..8967014d3 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "終了"
++
++msgid "Stop after track"
++msgstr "この曲で停止"
++
++msgid "Stop after track off"
++msgstr "この曲で停止：オフ"
++
++msgid "Stop after track on"
++msgstr "この曲で停止：オン"
++
++msgid "Stopped after track"
++msgstr "この曲で停止しました"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr ":stopafter、:stopafter on または :stopafter off を使用してください"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 index fb298781c..5774d888a 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
@@ -34537,7 +34627,7 @@ index fb298781c..5774d888a 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14430,3 +17225,87 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
+@@ -14430,3 +17225,105 @@ msgstr "‘{}’ accepteert alleen nummers van {}. Sla de nummers op in een geme
  
  msgid "“{}” saved"
  msgstr "“{}” opgeslagen"
@@ -34625,6 +34715,24 @@ index fb298781c..5774d888a 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "Einde"
++
++msgid "Stop after track"
++msgstr "Stoppen na nummer"
++
++msgid "Stop after track off"
++msgstr "Stoppen na nummer uit"
++
++msgid "Stop after track on"
++msgstr "Stoppen na nummer aan"
++
++msgid "Stopped after track"
++msgstr "Gestopt na nummer"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr "Gebruik :stopafter, :stopafter on of :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 index 2a72526af..a4373108d 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
@@ -40317,7 +40425,7 @@ index 2a72526af..a4373108d 100644
  msgid "{}s"
  msgstr "anos {}"
  
-@@ -14430,3 +17225,87 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
+@@ -14430,3 +17225,105 @@ msgstr "“{}” só aceita faixas de {}. Para misturar fontes, salve as faixas
  
  msgid "“{}” saved"
  msgstr "“{}” salva"
@@ -40405,6 +40513,24 @@ index 2a72526af..a4373108d 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "Fim"
++
++msgid "Stop after track"
++msgstr "Parar após a faixa"
++
++msgid "Stop after track off"
++msgstr "Parar após a faixa desligado"
++
++msgid "Stop after track on"
++msgstr "Parar após a faixa ligado"
++
++msgid "Stopped after track"
++msgstr "Parado após a faixa"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr "Use :stopafter, :stopafter on ou :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 index a100af0dc..a084771c2 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
@@ -46201,7 +46327,7 @@ index a100af0dc..a084771c2 100644
  msgid "{}s"
  msgstr "{}-е"
  
-@@ -14532,3 +17427,87 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
+@@ -14532,3 +17427,105 @@ msgstr "«{}» принимает только треки из {}. Чтобы о
  
  msgid "“{}” saved"
  msgstr "«{}» сохранён"
@@ -46289,6 +46415,24 @@ index a100af0dc..a084771c2 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "Конец"
++
++msgid "Stop after track"
++msgstr "Остановить после трека"
++
++msgid "Stop after track off"
++msgstr "Остановка после трека выкл."
++
++msgid "Stop after track on"
++msgstr "Остановка после трека вкл."
++
++msgid "Stopped after track"
++msgstr "Остановлено после трека"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr "Используйте :stopafter, :stopafter on или :stopafter off"
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 index b7bf18337..2358fb792 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
@@ -51877,7 +52021,7 @@ index b7bf18337..2358fb792 100644
  msgid "{}s"
  msgstr "{}s"
  
-@@ -14336,3 +17031,87 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
+@@ -14336,3 +17031,105 @@ msgstr "「{}」只接受來自 {} 的曲目。若要混合來源，請將曲目
  
  msgid "“{}” saved"
  msgstr "已儲存「{}」"
@@ -51965,6 +52109,24 @@ index b7bf18337..2358fb792 100644
 +
 +msgid "Song Swarm from song: {}"
 +msgstr ""
++
++msgid "End"
++msgstr "結束"
++
++msgid "Stop after track"
++msgstr "播完此曲後停止"
++
++msgid "Stop after track off"
++msgstr "播完此曲後停止：關閉"
++
++msgid "Stop after track on"
++msgstr "播完此曲後停止：開啟"
++
++msgid "Stopped after track"
++msgstr "已於此曲後停止"
++
++msgid "Use :stopafter, :stopafter on or :stopafter off"
++msgstr "請使用 :stopafter、:stopafter on 或 :stopafter off"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac03..266582d0a 100755
 --- a/tools/lint/arquitectura
