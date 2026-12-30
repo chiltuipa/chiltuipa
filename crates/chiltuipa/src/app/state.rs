@@ -135,6 +135,8 @@ pub struct Menu {
     pub(super) row: Option<TrackRow>,
     /// The row the menu is of when it is no song: a record, an artist, a playlist, a result of a service.
     pub(super) item: Option<Item>,
+    /// Pointer position when opened with the right mouse button; `None` centers it (or anchors left for screen readers).
+    pub at: Option<(u16, u16)>,
 }
 
 /// A text over the page: the keys, or the help of the command line.

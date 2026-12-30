@@ -1,7 +1,7 @@
 # The formula of the tap chiltuipa/tap: brew install chiltuipa/tap/chiltuipa
 # A release writes the address, the checksum and the commit (URL, SHA256 and COMMIT here).
 class Chiltuipa < Formula
-  desc "Terminal music player on the engine of Chilpa"
+  desc "Music player for your terminal"
   homepage "https://github.com/chiltuipa/chiltuipa"
   url "URL"
   version "VERSION"

@@ -136,6 +136,49 @@ impl App {
         self.notice = text;
     }
 
+    /// The one enabled server of `provider` that owns the tracks of `again`, read from their records when more
+    /// than one server of that provider is enabled.
+    fn server_for_reach(&mut self, again: Again, provider: &str, servers: &[chilpa_api::ServerRow]) -> Option<chilpa_api::ServerRow> {
+        if let [server] = servers {
+            return Some(server.clone());
+        }
+        if servers.is_empty() {
+            return None;
+        }
+        let rows = match again {
+            Again::Play => {
+                let cursor = self.page().cursor;
+                match self.item(cursor) {
+                    Some(Item::Track { row, .. } | Item::Pick { row, .. }) => vec![row],
+                    _ => Vec::new(),
+                }
+            }
+            Again::Queue => self.chosen_rows(),
+            Again::Playlist | Again::QueuePlaylist => self.playlist_rows_now(),
+        };
+        let mut chosen: Option<(String, String)> = None;
+        for row in rows {
+            if !provider_of(&row.path).is_some_and(|(p, _)| p == provider) {
+                continue;
+            }
+            let mut album_id = row.album_id;
+            if album_id <= 0 && row.id > 0 {
+                album_id = self.api.track_rows(&[row.id]).into_iter().flatten().next().map_or(0, |t| t.album_id);
+            }
+            let (key, label, _) = self.server_of_album(album_id, provider)?;
+            match &chosen {
+                None => chosen = Some((key, label)),
+                Some((prev_key, _)) if *prev_key != key => return None,
+                Some(_) => {}
+            }
+        }
+        let (key, label) = chosen?;
+        servers.iter().find(|s| format!("{}:{}", s.provider, s.id) == key).cloned().or_else(|| {
+            let mut named = servers.iter().filter(|s| !label.is_empty() && s.name == label);
+            named.next().filter(|_| named.next().is_none()).cloned()
+        })
+    }
+
     /// True when the action is held: the server is being asked first, or an
     /// earlier question is still out and this key is ignored. The held action
     /// runs from [`App::reach_tick`] on a yes.
@@ -148,8 +191,7 @@ impl App {
         }
         let Some((provider, _)) = paths.iter().find_map(|p| provider_of(p)) else { return false };
         let servers: Vec<_> = self.api.servers().into_iter().filter(|s| s.enabled && s.provider == provider).collect();
-        // Two servers of one kind cannot be told apart from the path alone: Chilpa decides then.
-        let [server] = servers.as_slice() else { return false };
+        let Some(server) = self.server_for_reach(again, &provider, &servers) else { return false };
         let Some(answer) = ask(&server.address) else { return false };
         self.show_notice(format!("Checking {}…", server.name));
         self.reach.pending = Some(Pending {
