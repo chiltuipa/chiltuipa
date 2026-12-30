@@ -2,6 +2,7 @@
 
 use crate::app::{App, Item, Rows};
 pub mod theme;
+pub mod theme_file;
 
 use chilpa_api::format::clock;
 use chilpa_api::navigation::Screen;

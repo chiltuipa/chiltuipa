@@ -227,6 +227,8 @@ pub struct App {
     /// `:detach`: the window goes and the music plays on, if it can.
     pub detach: bool,
     pub config: Config,
+    /// Loaded drop-in JSON theme when active (avoids reading disk on every draw frame).
+    pub(crate) theme_file: Option<crate::ui::theme_file::ThemeFile>,
     /// The sections of the home page and what arrived for them.
     home: screens::Home,
     /// The list of Discover on the home page.
@@ -456,6 +458,11 @@ impl App {
             window_only: false,
             keep_player: false,
             detach: false,
+            theme_file: if config.theme == crate::ui::theme::Theme::Chilpa && !config.chilpa_theme.is_empty() {
+                crate::ui::theme_file::load_for_slug(&config.chilpa_theme).ok().flatten()
+            } else {
+                None
+            },
             config,
             home: screens::Home::default(),
             discover: Default::default(),
