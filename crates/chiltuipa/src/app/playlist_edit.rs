@@ -154,10 +154,10 @@ impl App {
                 new_name: new_name.to_string(),
                 after,
             });
-            self.notice = self.api.tf("Renamed playlist to {}", "Renamed playlist to {}", 1, &[new_name]);
+            self.notice = chilpa_i18n::t_args("Renamed playlist to {}", &[new_name]);
         } else {
             self.playlist_edits.clear();
-            self.notice = self.api.tf("Sent rename to {} to the server", "Sent rename to {} to the server", 1, &[new_name]);
+            self.notice = chilpa_i18n::t_args("Sent rename to {} to the server", &[new_name]);
         }
         self.refresh_playlists(Some(id));
         Ok(())
