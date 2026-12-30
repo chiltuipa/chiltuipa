@@ -1,0 +1,16 @@
+{
+  "name": "Ribbon",
+  "is_dark": false,
+  "surface_main": "#fff8fa",
+  "surface_card": "#fdeef3",
+  "surface_elevated": "#f8dce5",
+  "text_primary": "#1a1114",
+  "text_secondary": "#5c3d47",
+  "accent": "#c81d4e",
+  "danger": "#a61134",
+  "warning": "#8f5d00",
+  "success": "#1e6f4f",
+  "border": "#e6bcc9",
+  "favorite": "#d49b00",
+  "sign": "🎀"
+}
