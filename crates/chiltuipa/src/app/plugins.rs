@@ -443,7 +443,7 @@ impl App {
         }
     }
 
-    fn open_browser_url(&mut self, url: &str) -> Result<(), String> {
+    pub(super) fn open_browser_url(&mut self, url: &str) -> Result<(), String> {
         if !chilpa_chiltuipa_plugins::read::valid_web_url(url) {
             return Err(chilpa_i18n::t("Refused to open an invalid web address."));
         }

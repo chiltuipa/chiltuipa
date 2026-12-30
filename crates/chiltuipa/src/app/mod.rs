@@ -157,6 +157,10 @@ pub struct App {
     pub outputs_watched: bool,
     /// The settings page while it is open; it takes every key.
     pub settings: Option<chilpa_chiltuipa_settings::Model>,
+    /// The settings page behind a page that one of its rows opened; Escape there brings it back.
+    settings_behind: Option<chilpa_chiltuipa_settings::Model>,
+    /// The section of the settings page that is read again for a while, because it changes by itself.
+    settings_watched: Option<settings::Watch>,
     /// The lyrics page, while it is open.
     pub(super) lyricpage: Option<lyricpage::LyricPage>,
     /// Where tracks go (and which tracks): open while the listener chooses a playlist.
@@ -440,6 +444,8 @@ impl App {
             outputs_trouble: String::new(),
             outputs_watched: false,
             settings: None,
+            settings_behind: None,
+            settings_watched: None,
             lyricpage: None,
             picker: None,
             confirm: None,
