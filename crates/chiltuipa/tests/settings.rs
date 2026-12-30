@@ -3,7 +3,7 @@
 
 mod common;
 
-use chilpa_chiltuipa_settings::{Caution, Kind, Mode};
+use chilpa_chiltuipa_settings::{page_of, Caution, Kind, Mode, Page};
 use common::{app, settle, turn};
 use chiltuipa::app::App;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -181,4 +181,335 @@ fn a_long_value_leaves_the_title_room_at_40_columns_and_the_instruction_stays() 
     let screen = settle(&mut app, 40, 20);
     assert!(screen.contains("Press y to") && screen.contains("any other key to leave it"), "{screen}");
     assert!(screen.lines().any(|l| l.starts_with("> ") && l.chars().filter(|c| c.is_alphabetic()).count() >= 6), "{screen}");
+}
+
+/// The row with this key, found on the page without a search.
+fn go_to(app: &mut App, wanted: &str) {
+    press(app, KeyCode::Home);
+    for _ in 0..app.settings.as_ref().unwrap().count() {
+        if key(app) == wanted {
+            return;
+        }
+        press(app, KeyCode::Down);
+    }
+    panic!("no row {wanted}");
+}
+
+/// Two servers and two plugins, made as Chilpa keeps them. No server answers: nothing listens on port 9.
+fn servers_and_plugins(root: &std::path::Path) {
+    fn library(at: &std::path::Path) -> Option<std::path::PathBuf> {
+        std::fs::read_dir(at).ok()?.flatten().map(|e| e.path()).find_map(|path| {
+            if path.is_dir() { library(&path) } else { path.file_name().is_some_and(|n| n == "library.db").then_some(path) }
+        })
+    }
+    let mut sql = String::new();
+    for (instance, label) in [("3f9c2a7be41d8056", "Attic"), ("9d01c44be7a25f13", "Cellar")] {
+        sql += &format!("INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', '{instance}', '{label}', 'server'); INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0);");
+    }
+    let out = std::process::Command::new("sqlite3").arg(library(&root.join("data")).expect("library.db")).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
+    common::no_catalog_is_fetched();
+    for id in ["app.example.first", "app.example.second"] {
+        let folder = chilpa_api::Chilpa::plugins_dir().join(id);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("manifest.json"), format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0","api_version":1,"kind":"source","capabilities":[{{"type":"register_source"}}]}}"#)).unwrap();
+        std::fs::write(folder.join("plugin.wasm"), b"\0asm\x01\0\0\0").unwrap();
+    }
+}
+
+#[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
+fn a_server_found_by_its_name_opens_on_the_servers_page_and_escape_comes_back_to_it() {
+    let turn = turn();
+    servers_and_plugins(&turn);
+    let mut app = app(true, false);
+    open(&mut app);
+    search(&mut app, "cellar");
+    let row = key(&app);
+    assert!(row.starts_with("sources.server/"), "{row}");
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("opens page") && screen.contains("Enter opens the page.") && app.hints().contains("Enter open the page"), "{screen}");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.settings.is_none());
+    assert_eq!(app.servers_page.as_ref().and_then(|p| p.current()).map(|r| (r.name.as_str(), r.enabled)), Some(("Cellar", true)));
+    // Switched there, and the row says so on the way back, with the search as it was.
+    press(&mut app, KeyCode::Char('d'));
+    settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.servers_page.is_none());
+    let page = app.settings.as_ref().expect("the settings again");
+    assert_eq!((page.query(), page.count(), page.current().unwrap().key.as_str()), ("cellar", 1, row.as_str()));
+    assert_eq!(page.current().unwrap().shown(), "Disabled");
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.settings.is_none() && app.active_full_page().is_none());
+}
+
+#[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
+fn every_row_with_a_page_opens_it_on_the_same_thing_and_escape_comes_back() {
+    let turn = turn();
+    servers_and_plugins(&turn);
+    let mut app = app(true, false);
+    // As the program does before its window opens: without it Chilpa lists no plugin.
+    app.api.start_plugins();
+    common::wait(&mut app, "both plugins are listed", |a| a.api.plugins().len() == 2);
+    open(&mut app);
+    let rows: Vec<String> = chilpa_chiltuipa_settings::read(&mut app.api).into_iter().filter(|e| e.kind == Kind::Link).map(|e| e.key).collect();
+    for wanted in ["audio.device", "library.folders", "blacklist.manage", "sources.addServer", "sources.plugin/app.example.second"] {
+        assert!(rows.iter().any(|r| r == wanted), "{wanted} opens no page: {rows:?}");
+    }
+    assert_eq!(rows.iter().filter(|r| r.starts_with("sources.server/")).count(), 2);
+    for row in rows {
+        go_to(&mut app, &row);
+        press(&mut app, KeyCode::Enter);
+        settle(&mut app, 100, 30);
+        assert!(app.settings.is_none(), "{row}");
+        let right = match page_of(&row).unwrap() {
+            Page::Server(id) => app.servers_page.as_ref().and_then(|p| p.current()).is_some_and(|r| r.id == id),
+            Page::NewServer => app.servers_page.as_ref().is_some_and(|p| *p.mode() == chilpa_chiltuipa_serverlist::Mode::Kind),
+            Page::Plugin(Some(id)) => {
+                common::wait(&mut app, "the plugin under the cursor", |a| a.plugins.as_ref().and_then(|p| p.current()).is_some_and(|p| p.id == id));
+                true
+            }
+            Page::Plugin(None) => app.plugins.is_some(),
+            Page::Outputs => app.outputs.as_ref().and_then(|p| p.current()).is_some_and(|o| o.id == "file:capture"),
+            Page::Folders => app.folders.as_ref().is_some_and(|p| !p.lines.is_empty()),
+            Page::Blacklist => app.blocklist.is_some(),
+        };
+        assert!(right, "{row}: the wrong page, or the cursor is on something else");
+        // Adding a server is a step of its own page: Escape leaves that first.
+        for _ in 0..2 {
+            if app.settings.is_none() {
+                press(&mut app, KeyCode::Esc);
+            }
+        }
+        assert!(app.settings.is_some(), "{row}: Escape did not come back");
+        assert_eq!(key(&app), row);
+    }
+}
+
+#[test]
+fn another_way_out_of_the_opened_page_does_not_bring_the_settings_back() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    open(&mut app);
+    go_to(&mut app, "library.folders");
+    press(&mut app, KeyCode::Enter);
+    app.open_blacklist();
+    press(&mut app, KeyCode::Esc);
+    assert!(app.settings.is_none() && app.active_full_page().is_none(), "the page was opened by name, not from the settings");
+}
+
+/// Rows that neither change here nor open a page, each with its reason. A new row of Chilpa's that is a dead end
+/// here fails the test below; whoever adds it to this list has looked.
+const SAID: &[(&str, Kind)] = &[
+    // How much is stored: nothing to change.
+    ("storage.total", Kind::Info),
+    ("storage.remote", Kind::Info),
+    ("storage.embedded", Kind::Info),
+    ("storage.derivatives", Kind::Info),
+    ("storage.other", Kind::Info),
+    ("storage.open", Kind::Info),
+    // Dialogs and parts that only Chilpa's own window has.
+    ("audio.hifiWizard", Kind::Desktop),
+    ("audio.wizard", Kind::Desktop),
+    ("navigation.sidebar", Kind::Desktop),
+    ("library.removedAlbums", Kind::Desktop),
+    ("library.analysis.inventory", Kind::Desktop),
+    ("updates.changelog", Kind::Desktop),
+    // Held off by this program, and the row says why.
+    ("integrations.proxy.enabled", Kind::Fixed),
+    ("integrations.lyrics.service", Kind::Fixed),
+];
+
+#[test]
+fn every_row_is_changed_here_opens_a_page_or_says_why_not() {
+    let _turn = turn();
+    common::no_catalog_is_fetched();
+    let mut app = app(true, false);
+    // As the program does before its window opens: the two switches for sending listens belong to what this starts.
+    // There is no account here, so nothing is sent.
+    app.api.start_scrobbling();
+    // Switches that bring out rows which are hidden while they are off.
+    for (key, value) in [("integrations.discord.enabled", "true"), ("integrations.discord.upload", "true"), ("library.protect", "true"), ("appearance.background", "wallpaper")] {
+        app.run("settings.set", &serde_json::json!({"key": key, "argument": value}));
+    }
+    app.notice.clear();
+    open(&mut app);
+    let all: Vec<String> = chilpa_chiltuipa_settings::read(&mut app.api).into_iter().map(|e| e.key).collect();
+    assert!(all.len() >= 80, "{}", all.len());
+    let mut dead = Vec::new();
+    for row in all {
+        // These two change every other row (what may be reached, the words this test reads) and have tests of their own.
+        if matches!(row.as_str(), "integrations.offline" | "appearance.language") {
+            continue;
+        }
+        open(&mut app);
+        let page = app.settings.as_mut().unwrap();
+        page.select_key(&row);
+        if key(&app) != row {
+            continue; // Gone after a change of another row.
+        }
+        let before = app.settings.as_ref().unwrap().current().unwrap().clone();
+        if let Some((_, kind)) = SAID.iter().find(|(said, _)| *said == row) {
+            press(&mut app, KeyCode::Enter);
+            let page = app.settings.as_ref().unwrap();
+            if before.kind != *kind || page.notice.is_empty() {
+                dead.push(format!("{row}: {:?}, {:?}", before.kind, page.notice));
+            }
+            continue;
+        }
+        match before.kind {
+            Kind::Toggle | Kind::Choice | Kind::Slider => {
+                if before.kind == Kind::Choice && before.values.len() < 2 {
+                    continue; // One choice on this computer (its only sound system).
+                }
+                press(&mut app, if before.kind == Kind::Slider { KeyCode::Left } else { KeyCode::Enter });
+                let asked = app.settings.as_ref().unwrap().mode() == Mode::Ask;
+                // Another sound system is asked about and not taken: the test makes no sound on a real one.
+                let sound = row == "audio.backend";
+                if asked {
+                    settle(&mut app, 100, 30);
+                    press(&mut app, KeyCode::Char(if sound { 'n' } else { 'y' }));
+                }
+                let page = app.settings.as_ref().unwrap();
+                if !page.notice.starts_with("Changed") && !(sound && asked) {
+                    dead.push(format!("{row}: {}", page.notice));
+                }
+            }
+            Kind::Text => {
+                press(&mut app, KeyCode::Enter);
+                before.value.chars().for_each(|_| press(&mut app, KeyCode::Backspace));
+                let text = if row.ends_with(".url") { "http://127.0.0.1:9" } else { "/x" };
+                typed(&mut app, text);
+                press(&mut app, KeyCode::Enter);
+                let page = app.settings.as_ref().unwrap();
+                if !page.notice.starts_with("Changed") {
+                    dead.push(format!("{row}: {}", page.notice));
+                }
+            }
+            Kind::Secret => {
+                press(&mut app, KeyCode::Enter);
+                if app.settings.as_ref().unwrap().mode() != Mode::Type {
+                    dead.push(row.clone());
+                }
+                press(&mut app, KeyCode::Esc);
+            }
+            Kind::Button => {
+                press(&mut app, KeyCode::Enter);
+                if app.settings.as_ref().unwrap().mode() != Mode::Ask {
+                    dead.push(row.clone());
+                }
+                press(&mut app, KeyCode::Esc);
+            }
+            Kind::Link => {
+                press(&mut app, KeyCode::Enter);
+                if app.settings.is_some() || app.active_full_page().is_none() {
+                    dead.push(row.clone());
+                }
+            }
+            // It waits for another setting: the cursor goes there.
+            Kind::Fixed => {
+                press(&mut app, KeyCode::Enter);
+                if key(&app) == row {
+                    dead.push(format!("{row}: {}", app.settings.as_ref().unwrap().notice));
+                }
+            }
+            Kind::Web | Kind::Info | Kind::Desktop => dead.push(format!("{row}: {:?} and not in the list", before.kind)),
+        }
+    }
+    assert!(dead.is_empty(), "dead ends:\n{}", dead.join("\n"));
+}
+
+/// The buttons that Chilpa's own window runs itself, and the facade does not know.
+#[test]
+fn rescan_reads_the_folders_again_and_a_token_is_never_on_the_screen() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    open(&mut app);
+    go_to(&mut app, "library.rescan");
+    press(&mut app, KeyCode::Enter);
+    settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(app.settings.as_ref().unwrap().notice, "Reading the folders of the library again");
+    common::wait(&mut app, "the folders were read", |a| a.notice.starts_with("The library was read again"));
+    go_to(&mut app, "integrations.gnufm.key");
+    press(&mut app, KeyCode::Enter);
+    app.paste("k3y-of-mine\nand more");
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains(&"\u{2022}".repeat(11)) && !screen.contains("k3y-of-mine"), "{screen}");
+    // Letters that are keys elsewhere are text here.
+    typed(&mut app, "q:?");
+    assert!(app.command.is_none() && app.sheet.is_none() && app.settings.is_some());
+    press(&mut app, KeyCode::Enter);
+    let screen = settle(&mut app, 100, 30);
+    assert!(!screen.contains("k3y-of-mine"), "{screen}");
+    assert_eq!(app.settings.as_ref().unwrap().current().unwrap().shown(), "set");
+    assert_eq!(app.api.preference("integrations.gnufm.key").as_deref(), Some("k3y-of-mineq:?"));
+}
+
+/// Over SSH no browser opens, and the address is all the listener has: none of it may be cut off.
+#[test]
+fn an_address_that_no_browser_took_is_on_the_screen_whole() {
+    const WHY: &str = "No local browser available. Copy the address shown on the page.";
+    let _turn = turn();
+    let mut app = app(true, false);
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let hook = asked.clone();
+    app.open_url = Some(Box::new(move |url| {
+        hook.lock().unwrap().push(url.to_string());
+        Err(WHY.to_string())
+    }));
+    let start = "https://libre.example.org/api/auth/?api_key=0123456789abcdefghijklmnopqrstuv&token=";
+    let address = format!("{start}{}", "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars().cycle().take(100 - start.len()).collect::<String>());
+    assert_eq!(address.len(), 100);
+    let row = |value: &str| chilpa_chiltuipa_settings::Entry {
+        section: "integrations".into(),
+        place: "Integrations".into(),
+        group: "Last.fm".into(),
+        key: "integrations.lastfm.account".into(),
+        title: "Account".into(),
+        description: "Allow Chilpa on Last.fm; this updates by itself.".into(),
+        kind: Kind::Web,
+        caution: Caution::None,
+        action: "Open Last.fm".into(),
+        value: value.into(),
+        options: Vec::new(),
+        values: Vec::new(),
+        held: false,
+    };
+    // Drawn without a tick: a tick reads the section again, and this row is not one of Chilpa's.
+    let look = |app: &mut App, width: u16| {
+        let mut screen = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, 24)).unwrap();
+        screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
+        common::text(screen.backend())
+    };
+    for reader in [false, true] {
+        if reader {
+            app.reader = chiltuipa::reader::Reader::new(chiltuipa::reader::Wanted::On);
+        }
+        for width in [80, 40] {
+            app.settings = Some(chilpa_chiltuipa_settings::Model::new(vec![row(&address)]));
+            let before = look(&mut app, width);
+            assert!(!before.contains("https://"), "{before}");
+            press(&mut app, KeyCode::Enter);
+            assert_eq!(asked.lock().unwrap().pop().as_deref(), Some(address.as_str()));
+            let screen = look(&mut app, width);
+            let joined: String = screen.lines().map(str::trim_end).collect();
+            assert!(joined.contains(&address), "{width} columns, reader {reader}:\n{screen}");
+            let words = screen.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(reader || words.contains(WHY), "{width} columns:\n{screen}");
+            // The next key puts the explanation back.
+            press(&mut app, KeyCode::Down);
+            let after = look(&mut app, width);
+            assert!(!after.contains("https://"), "{after}");
+        }
+    }
+    // What is no web address is refused, and not offered for copying.
+    app.settings = Some(chilpa_chiltuipa_settings::Model::new(vec![row("file:///x")]));
+    press(&mut app, KeyCode::Enter);
+    let page = app.settings.as_ref().unwrap();
+    assert!(page.address().is_none() && page.notice.starts_with("Refused"), "{}", page.notice);
+    assert!(asked.lock().unwrap().is_empty());
 }

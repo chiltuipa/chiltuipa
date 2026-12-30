@@ -119,6 +119,7 @@ pub fn reason() -> String {
 pub fn told(mut rows: Vec<chilpa_chiltuipa_settings::Entry>) -> Vec<chilpa_chiltuipa_settings::Entry> {
     for row in rows.iter_mut().filter(|row| held_off(&row.key)) {
         row.kind = chilpa_chiltuipa_settings::Kind::Fixed;
+        row.held = true;
         row.value = "false".into();
         row.caution = chilpa_chiltuipa_settings::Caution::None;
         row.options.clear();

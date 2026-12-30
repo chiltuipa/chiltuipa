@@ -290,6 +290,11 @@ impl Model {
         self.rows.get(self.at)
     }
 
+    /// Puts the cursor on this server, if it is in the list.
+    pub fn select(&mut self, id: i64) {
+        self.at = self.rows.iter().position(|r| r.id == id).unwrap_or(self.at);
+    }
+
     /// The name of a server for a notice.
     pub fn name_of(&self, id: i64) -> String {
         self.rows.iter().find(|r| r.id == id).map(|r| r.name.clone()).unwrap_or_default()
