@@ -10,27 +10,43 @@
 
 use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::thread::JoinHandle;
 
 static SHOWN: AtomicBool = AtomicBool::new(false);
+static SIGN_THREAD: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 
 /// Shows the menu bar sign while music plays without a window. Safe to call more than once.
 pub fn show_sign() {
-    if SHOWN.swap(true, Ordering::Relaxed) {
-        return;
+    let mut slot = SIGN_THREAD.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(prev) = slot.take() {
+        if !prev.is_finished() && SHOWN.load(Ordering::Acquire) {
+            *slot = Some(prev);
+            return;
+        }
+        // Previous sign is stopping or finished; join it before starting a new one.
+        let _ = prev.join();
     }
-    std::thread::Builder::new()
-        .name("player-sign".into())
-        .spawn(|| {
-            if let Err(why) = unsafe { appkit_sign() } {
-                eprintln!("chiltuipa player: the menu bar sign could not be shown: {why}");
-            }
-        })
-        .ok();
+    SHOWN.store(true, Ordering::Release);
+    match std::thread::Builder::new().name("player-sign".into()).spawn(|| {
+        // SAFETY: calls Objective-C AppKit/MediaPlayer APIs. Note: AppKit expects main-thread
+        // use; moving the sign onto the main thread or a helper process is tracked separately.
+        if let Err(why) = unsafe { appkit_sign() } {
+            eprintln!("chiltuipa player: the menu bar sign could not be shown: {why}");
+        }
+    }) {
+        Ok(handle) => *slot = Some(handle),
+        Err(_) => SHOWN.store(false, Ordering::Release),
+    }
 }
 
-/// Hides the sign when a window is open or the player ends.
+/// Hides the sign when a window is open or the player ends, waiting for its thread to exit.
 pub fn hide_sign() {
-    SHOWN.store(false, Ordering::Relaxed);
+    SHOWN.store(false, Ordering::Release);
+    let prev = SIGN_THREAD.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(handle) = prev {
+        let _ = handle.join();
+    }
 }
 
 unsafe fn appkit_sign() -> Result<(), String> {
@@ -51,8 +67,8 @@ unsafe fn appkit_sign() -> Result<(), String> {
     send_obj(button, "setAccessibilityLabel:", title);
 
     let menu = send_id(class("NSMenu")?, "new")?;
-    add_item(menu, "Pause", "pause:")?;
-    add_item(menu, "End", "end:")?;
+    add_item(menu, &chilpa_i18n::t("Pause"), "pause:")?;
+    add_item(menu, &chilpa_i18n::t("End"), "end:")?;
     send_obj(item, "setMenu:", menu);
     media_keys()?;
 
@@ -182,41 +198,55 @@ unsafe fn send_id_obj(obj: *mut Object, name: &str) -> Result<*mut Object, Strin
     if r.is_null() { Err(format!("{name} gave nothing")) } else { Ok(r) }
 }
 unsafe fn send_obj(obj: *mut Object, name: &str, arg: *mut Object) {
+    let Ok(s) = sel(name) else { return };
+    // SAFETY: caller ensures `obj` responds to `s` with a single object argument and void return.
     let f: extern "C" fn(*mut Object, *const Sel, *mut Object) = std::mem::transmute(objc_msgSend as *const ());
-    f(obj, sel(name).unwrap(), arg);
+    f(obj, s, arg);
 }
 unsafe fn send_i64(obj: *mut Object, name: &str, arg: i64) {
+    let Ok(s) = sel(name) else { return };
+    // SAFETY: caller ensures `obj` responds to `s` with an `i64` argument and void return.
     let f: extern "C" fn(*mut Object, *const Sel, i64) = std::mem::transmute(objc_msgSend as *const ());
-    f(obj, sel(name).unwrap(), arg);
+    f(obj, s, arg);
 }
 unsafe fn send_f64(obj: *const Class, name: &str, arg: f64) -> Result<*mut Object, String> {
     send_f64_obj(obj as *mut Object, name, arg)
 }
 unsafe fn send_f64_obj(obj: *mut Object, name: &str, arg: f64) -> Result<*mut Object, String> {
+    // SAFETY: caller ensures `obj` responds to `name` with an `f64` argument and object return.
     let f: extern "C" fn(*mut Object, *const Sel, f64) -> *mut Object = std::mem::transmute(objc_msgSend as *const ());
     let r = f(obj, sel(name)?, arg);
     if r.is_null() { Err(format!("{name} gave nothing")) } else { Ok(r) }
 }
 unsafe fn send_bool(obj: *mut Object, name: &str, arg: bool) {
-    // Objective-C BOOL is a signed char, also on Apple silicon with the runtime we call.
+    let Ok(s) = sel(name) else { return };
+    // SAFETY: Objective-C BOOL is a signed char on Apple silicon; caller ensures matching selector.
     let f: extern "C" fn(*mut Object, *const Sel, i8) = std::mem::transmute(objc_msgSend as *const ());
-    f(obj, sel(name).unwrap(), i8::from(arg));
+    f(obj, s, i8::from(arg));
 }
 unsafe fn send_sel(obj: *mut Object, name: &str, arg: *const Sel) {
+    let Ok(s) = sel(name) else { return };
+    // SAFETY: caller ensures `obj` responds to `s` with a `SEL` argument and void return.
     let f: extern "C" fn(*mut Object, *const Sel, *const Sel) = std::mem::transmute(objc_msgSend as *const ());
-    f(obj, sel(name).unwrap(), arg);
+    f(obj, s, arg);
 }
 unsafe fn init_item(obj: *mut Object, title: *mut Object, key: *mut Object) -> *mut Object {
+    let Ok(s) = sel("initWithTitle:action:keyEquivalent:") else { return std::ptr::null_mut() };
+    // SAFETY: caller passes an allocated `NSMenuItem` and valid `NSString` pointers.
     let f: extern "C" fn(*mut Object, *const Sel, *mut Object, *const Sel, *mut Object) -> *mut Object = std::mem::transmute(objc_msgSend as *const ());
-    f(obj, sel("initWithTitle:action:keyEquivalent:").unwrap(), title, std::ptr::null(), key)
+    f(obj, s, title, std::ptr::null(), key)
 }
 unsafe fn next_event(app: *mut Object, until: *mut Object, mode: *mut Object) -> *mut Object {
+    let Ok(s) = sel("nextEventMatchingMask:untilDate:inMode:dequeue:") else { return std::ptr::null_mut() };
+    // SAFETY: caller passes a valid `NSApplication`, `NSDate`, and run-loop mode string.
     let f: extern "C" fn(*mut Object, *const Sel, u64, *mut Object, *mut Object, i8) -> *mut Object = std::mem::transmute(objc_msgSend as *const ());
-    f(app, sel("nextEventMatchingMask:untilDate:inMode:dequeue:").unwrap(), u64::MAX, until, mode, 1)
+    f(app, s, u64::MAX, until, mode, 1)
 }
 unsafe fn add_target(cmd: *mut Object, target: *mut Object, action: *const Sel) {
+    let Ok(s) = sel("addTarget:action:") else { return };
+    // SAFETY: caller passes a valid `MPRemoteCommand`, target object, and selector.
     let f: extern "C" fn(*mut Object, *const Sel, *mut Object, *const Sel) -> *mut Object = std::mem::transmute(objc_msgSend as *const ());
-    let _ = f(cmd, sel("addTarget:action:").unwrap(), target, action);
+    let _ = f(cmd, s, target, action);
 }
 
 extern "C" {

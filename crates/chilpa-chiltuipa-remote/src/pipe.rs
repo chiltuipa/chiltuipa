@@ -349,14 +349,17 @@ fn pipe_io(handle: HANDLE, buf: *mut u8, len: usize, read: bool, timeout_ms: u64
     if event.is_null() {
         return Err(last_error());
     }
+    let io_len = len.min(u32::MAX as usize) as u32;
     let mut overlapped = unsafe { std::mem::zeroed::<windows_sys::Win32::System::IO::OVERLAPPED>() };
     overlapped.hEvent = event;
     let mut done = 0u32;
+    // SAFETY: `buf` is valid for `io_len` bytes, `overlapped` and `event` stay live until the
+    // operation completes (synchronously, via `WaitForSingleObject`, or after `CancelIoEx`).
     let ok = unsafe {
         if read {
-            ReadFile(handle, buf, len as u32, &mut done, &mut overlapped)
+            ReadFile(handle, buf, io_len, &mut done, &mut overlapped)
         } else {
-            WriteFile(handle, buf, len as u32, &mut done, &mut overlapped)
+            WriteFile(handle, buf, io_len, &mut done, &mut overlapped)
         }
     };
     let result = if ok != 0 {
@@ -520,9 +523,16 @@ fn connect_pending(handle: HANDLE, waker: Option<&Waker>) -> Result<Option<()>> 
         let handles = [event, waker.event()];
         let w = unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) };
         if w == WAIT_OBJECT_0 + 1 {
-            unsafe { windows_sys::Win32::System::IO::CancelIoEx(handle, &overlapped) };
-            unsafe { CloseHandle(event) };
-            return Ok(None);
+            // SAFETY: `overlapped` and `event` live on this frame and remain valid until
+            // `GetOverlappedResult(..., 1)` confirms the cancelled I/O has finished.
+            let mut transferred = 0u32;
+            let completed = unsafe {
+                windows_sys::Win32::System::IO::CancelIoEx(handle, &overlapped);
+                let c = windows_sys::Win32::System::IO::GetOverlappedResult(handle, &overlapped, &mut transferred, 1);
+                CloseHandle(event);
+                c
+            };
+            return if completed != 0 { Ok(Some(())) } else { Ok(None) };
         }
         w == WAIT_OBJECT_0
     } else {
@@ -637,7 +647,11 @@ fn check_client_impersonation(pipe: HANDLE) -> Result<()> {
             Ok(())
         }
     })();
-    unsafe { RevertToSelf() };
+    // SAFETY: reverting thread impersonation started by `ImpersonateNamedPipeClient`.
+    // If reverting fails we cannot safely continue running with a client token.
+    if unsafe { RevertToSelf() } == 0 {
+        std::process::abort();
+    }
     result
 }
 
@@ -671,16 +685,46 @@ fn token_user_sid(process: HANDLE, current: bool) -> io::Result<Vec<u8>> {
 
 fn token_sid_from_handle(token: HANDLE) -> io::Result<Vec<u8>> {
     let mut needed = 0u32;
+    // SAFETY: probing required buffer size with a null output pointer.
     unsafe { GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut needed) };
-    let mut buf = vec![0u8; needed as usize];
+    let needed_usize = needed as usize;
+    if needed_usize < std::mem::size_of::<TOKEN_USER>() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "TOKEN_USER buffer too small"));
+    }
+    let words = needed_usize.div_ceil(std::mem::size_of::<usize>());
+    let mut buf = vec![0usize; words];
+    let buf_bytes = buf.len() * std::mem::size_of::<usize>();
+    // SAFETY: `buf` is non-null, writable, pointer-aligned, and holds at least `needed` bytes.
     let ok = unsafe { GetTokenInformation(token, TokenUser, buf.as_mut_ptr() as _, needed, &mut needed) };
     if ok == 0 {
         return Err(last_error());
     }
+    let filled = needed as usize;
+    if filled < std::mem::size_of::<TOKEN_USER>() || filled > buf_bytes {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid TOKEN_USER size"));
+    }
+    // SAFETY: `buf` is aligned to `usize` (>= align of `TOKEN_USER`) and holds at least
+    // `size_of::<TOKEN_USER>()` initialized bytes.
     let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
     let sid_ptr = user.User.Sid;
+    if sid_ptr.is_null() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "null SID pointer"));
+    }
+    let base = buf.as_ptr() as usize;
+    let sid_addr = sid_ptr as usize;
+    let end = base.checked_add(filled).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "buffer overflow"))?;
+    let offset = sid_addr.checked_sub(base).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "SID outside buffer"))?;
+    if sid_addr >= end {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "SID outside buffer"));
+    }
+    // SAFETY: `sid_ptr` is non-null and points inside `buf[..filled]`.
     let len = unsafe { windows_sys::Win32::Security::GetLengthSid(sid_ptr) } as usize;
+    let sid_end = offset.checked_add(len).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "SID length overflow"))?;
+    if len == 0 || sid_end > filled {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "SID extends past TOKEN_USER buffer"));
+    }
     let mut sid = vec![0u8; len];
+    // SAFETY: `sid_ptr..sid_ptr+len` lies inside `buf[..filled]` and does not overlap `sid`.
     unsafe { ptr::copy_nonoverlapping(sid_ptr as *const u8, sid.as_mut_ptr(), len) };
     Ok(sid)
 }

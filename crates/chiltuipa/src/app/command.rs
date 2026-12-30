@@ -415,7 +415,7 @@ impl App {
                     self.stop_after_action(Some(rest));
                     Some(Ok(()))
                 }
-                _ => Some(Err("Use :stopafter, :stopafter on or :stopafter off".into())),
+                _ => Some(Err(self.stop_after_usage())),
             },
             "strictban" => Some(self.strict_command(rest)),
             other if rest.is_empty() => {
