@@ -1775,3 +1775,41 @@ fn handover_to_player_closes_picker_without_dropping_session_or_pending_choice()
     }
     assert_eq!(engine_pending.api().cast_destination().as_deref(), Some("Handover Sonos"));
 }
+
+#[test]
+fn explain_cast_load_error_checks_real_queue_row() {
+    let _turn = common::turn();
+    let mut app = common::app(true, false);
+    let tmp = common::base_temp().join(format!("ct-opus-row-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let wav = tmp.join("01 First.wav");
+    common::playable_wav(&wav, &[("TIT2", "First"), ("TPE1", "Artist")]);
+    app.api.enqueue_here(&[wav.to_string_lossy().into_owned()]);
+    let rows = app.api.queue_rows();
+    assert!(!rows.is_empty(), "queue should contain the enqueued track");
+    let row = &rows[0];
+    let refusal = "The renderer refused the command.";
+    let explained_non_opus = chiltuipa::app::explain_cast_load_error(
+        &mut app.api,
+        "DLNA / UPnP",
+        "",
+        &row.path,
+        true,
+        refusal,
+    );
+    assert_eq!(explained_non_opus, refusal);
+    let explained_opus_path = chiltuipa::app::explain_cast_load_error(
+        &mut app.api,
+        "DLNA / UPnP",
+        "",
+        "/music/track.opus",
+        true,
+        refusal,
+    );
+    assert_eq!(
+        explained_opus_path,
+        "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}

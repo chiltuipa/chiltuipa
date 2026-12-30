@@ -97,8 +97,22 @@ impl App {
         let gone = if own {
             if self.casting_active() {
                 self.api.watch_outputs(false);
+                if !shown.error.is_empty() {
+                    let cast = self.cast_status();
+                    let is_load = !shown.playing && !shown.paused;
+                    shown.error = self.cached_cast_load_error(
+                        &cast.protocol,
+                        &shown.source,
+                        &shown.path,
+                        is_load,
+                        &shown.error,
+                    );
+                } else {
+                    self.cast_error_seen = None;
+                }
                 String::new()
             } else {
+                self.cast_error_seen = None;
                 self.output_gone(shown.playing, shown.paused, shown.seconds)
             }
         } else {
