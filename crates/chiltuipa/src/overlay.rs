@@ -236,7 +236,7 @@ pub fn already_running_for(pid: Option<u32>) -> String {
     )
 }
 
-fn is_already_running(why: &str) -> bool {
+pub fn is_already_running(why: &str) -> bool {
     if why == already_running() {
         return true;
     }
