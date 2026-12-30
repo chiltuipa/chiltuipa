@@ -251,6 +251,9 @@ fn every_row_with_a_page_opens_it_on_the_same_thing_and_escape_comes_back() {
     let turn = turn();
     servers_and_plugins(&turn);
     let mut app = app(true, false);
+    // As the program does before its window opens: without it Chilpa lists no plugin.
+    app.api.start_plugins();
+    common::wait(&mut app, "both plugins are listed", |a| a.api.plugins().len() == 2);
     open(&mut app);
     let rows: Vec<String> = chilpa_chiltuipa_settings::read(&mut app.api).into_iter().filter(|e| e.kind == Kind::Link).map(|e| e.key).collect();
     for wanted in ["audio.device", "library.folders", "blacklist.manage", "sources.addServer", "sources.plugin/app.example.second"] {
@@ -325,6 +328,9 @@ fn every_row_is_changed_here_opens_a_page_or_says_why_not() {
     let _turn = turn();
     common::no_catalog_is_fetched();
     let mut app = app(true, false);
+    // As the program does before its window opens: the two switches for sending listens belong to what this starts.
+    // There is no account here, so nothing is sent.
+    app.api.start_scrobbling();
     // Switches that bring out rows which are hidden while they are off.
     for (key, value) in [("integrations.discord.enabled", "true"), ("integrations.discord.upload", "true"), ("library.protect", "true"), ("appearance.background", "wallpaper")] {
         app.run("settings.set", &serde_json::json!({"key": key, "argument": value}));
