@@ -1,0 +1,264 @@
+//! Boundary tests: for each rule, one example just inside and one just outside the limit.
+
+mod common;
+
+use chilpa_chiltuipa_beats::Beat;
+use chilpa_chiltuipa_lines::{
+    find_lines, find_lines_with, place_line_with, tempo_ratio, LiftedLine, LineOptions,
+    MatchOptions, NoFitReason, PhraseScore, PlacementResult, TwoStems, WordTime,
+    GRID_CERTAINTY_MIN, TEMPO_FREE, TEMPO_TOLERANCE,
+};
+use common::*;
+
+fn dummy_line(from: f64, to: f64) -> LiftedLine {
+    LiftedLine {
+        from,
+        to,
+        confidence: 0.8,
+        is_hook: false,
+        hook_score: 0.0,
+        score: PhraseScore::default(),
+        vocal_surety: 0.9,
+        tags: Vec::new(),
+        reason: String::new(),
+    }
+}
+
+fn simple_pair(src_dur: f64, next_dur: f64, next_singer_at: Option<f64>, next_chord: &[f64]) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    let sn = (src_dur * f64::from(SR)) as usize;
+    let nn = (next_dur * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; sn];
+    let sm = vec![0.0_f32; sn];
+    add_sung(&mut sv, SR, 1.0, 2.5, 440.0, 0.5);
+    let mut nv = vec![0.0_f32; nn];
+    let mut nm = vec![0.0_f32; nn];
+    if let Some(ts) = next_singer_at {
+        add_sung(&mut nv, SR, ts, (ts + 2.0).min(next_dur), 440.0, 0.5);
+    }
+    add_chord(&mut nm, SR, 0.0, next_dur, next_chord, 0.25);
+    (sv, sm, nv, nm)
+}
+
+#[test]
+fn gap_before_next_singer_inside_and_outside_04_to_10() {
+    // Line is 1.5 s long (1.0..2.5 s).
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(6.0, 120.0, 0.75);
+
+    // Next singer at 1.92 s: max possible line end is 1.52 s -> gap = 0.42 s (just inside 0.4).
+    let (sv, sm, nv, nm) = simple_pair(4.0, 6.0, Some(1.92), &[110.0, 261.63, 329.63]);
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => {
+            let gap = p.gap_before_next_singer.unwrap();
+            assert!((0.4..=1.0).contains(&gap), "gap={gap}");
+        }
+        other => panic!("expected Fit at 0.42 s gap, got {other:?}"),
+    }
+
+    // Next singer at 1.82 s: earliest start 0.0 ends at 1.50 -> gap = 0.32 s (just outside 0.4).
+    let (sv, sm, nv, nm) = simple_pair(4.0, 6.0, Some(1.82), &[110.0, 261.63, 329.63]);
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    assert!(matches!(res, PlacementResult::NoFit { reason: NoFitReason::NoRoomBeforeSinger, .. }), "got {res:?}");
+
+    // Next singer at 2.55 s: line fits with gap in [0.4, 1.0].
+    let (sv, sm, nv, nm) = simple_pair(4.0, 6.0, Some(2.55), &[110.0, 261.63, 329.63]);
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => {
+            let gap = p.gap_before_next_singer.unwrap();
+            assert!((0.4..=1.0).contains(&gap), "gap={gap}");
+        }
+        other => panic!("expected Fit with ample room, got {other:?}"),
+    }
+}
+
+#[test]
+fn tempo_tolerance_just_inside_and_outside_5_and_10_percent() {
+    assert!(tempo_ratio(100.0, 105.0, TEMPO_TOLERANCE).is_some());
+    assert!(tempo_ratio(100.0, 109.9, TEMPO_TOLERANCE).is_some());
+    assert!(tempo_ratio(100.0, 110.1, TEMPO_TOLERANCE).is_none());
+
+    let line = dummy_line(1.0, 2.5);
+    let (sv, sm, nv, nm) = simple_pair(4.0, 8.0, Some(5.0), &[110.0, 261.63, 329.63]);
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let src_beats = steady_beats(4.0, 100.0, 0.75);
+
+    // 104.9 BPM (just inside 5 % free zone): cost == 0 when key shift == 0.
+    let beats_free = steady_beats(8.0, 104.9, 0.75);
+    let fit_free = place_line_with(&line, &src, &src_beats, &next, &beats_free, &[], &MatchOptions::default()).unwrap();
+    match fit_free {
+        PlacementResult::Fit(p) => assert_eq!(p.cost, 0.0, "inside 5% should be free: {p:?}"),
+        other => panic!("expected Fit at 104.9 BPM, got {other:?}"),
+    }
+
+    // 109.8 BPM (just inside 10 % limit): allowed, cost > 0.
+    let beats_ok = steady_beats(8.0, 109.8, 0.75);
+    let fit_ok = place_line_with(&line, &src, &src_beats, &next, &beats_ok, &[], &MatchOptions::default()).unwrap();
+    match fit_ok {
+        PlacementResult::Fit(p) => assert!(p.cost > 0.0, "between 5% and 10% should cost > 0: {p:?}"),
+        other => panic!("expected Fit at 109.8 BPM, got {other:?}"),
+    }
+
+    // 110.2 BPM (just outside 10 % limit): refused.
+    let beats_bad = steady_beats(8.0, 110.2, 0.75);
+    let rejected = place_line_with(&line, &src, &src_beats, &next, &beats_bad, &[], &MatchOptions::default()).unwrap();
+    assert!(matches!(rejected, PlacementResult::NoFit { reason: NoFitReason::NoTempoMatch, .. }), "got {rejected:?}");
+    assert!((TEMPO_FREE - 0.05).abs() < 1e-12);
+}
+
+#[test]
+fn key_shift_allows_plus_or_minus_one_but_clamps_out_two() {
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(6.0, 120.0, 0.75);
+
+    // Vocal is Bb4 (466.16 Hz) over A root/fifth (110 Hz, 220 Hz, 329.63 Hz):
+    // Bb over A is b9 (-1.0) and over E is tritone (-0.6). Shifting -1 semitone gives A unison.
+    let sn = (4.0 * f64::from(SR)) as usize;
+    let nn = (6.0 * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; sn];
+    let sm = vec![0.0_f32; sn];
+    add_sung(&mut sv, SR, 1.0, 2.5, 466.16, 0.5);
+    let mut nv = vec![0.0_f32; nn];
+    let mut nm = vec![0.0_f32; nn];
+    add_sung(&mut nv, SR, 5.0, 6.0, 440.0, 0.5);
+    add_chord(&mut nm, SR, 0.0, 6.0, &[110.0, 220.0, 329.63], 0.25);
+
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => assert_eq!(p.key_shift, -1, "expected -1 semitone shift: {p:?}"),
+        other => panic!("expected Fit with -1 shift, got {other:?}"),
+    }
+
+    // Passing key_range: 2 must still clamp to [-1, 1] per #518.
+    let opts = MatchOptions { key_range: 2, ..Default::default() };
+    let res2 = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &opts).unwrap();
+    if let PlacementResult::Fit(p) = res2 {
+        assert!((-1..=1).contains(&p.key_shift));
+    }
+}
+
+#[test]
+fn masking_boundary_just_inside_and_outside() {
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(6.0, 120.0, 0.75);
+
+    let (mut sv, sm, nv, mut nm) = simple_pair(4.0, 6.0, Some(5.0), &[440.0]);
+    sv.fill(0.0);
+    add_sung(&mut sv, SR, 1.0, 2.5, 440.0, 0.08);
+    nm.fill(0.0);
+    add_chord(&mut nm, SR, 0.0, 6.0, &[440.0, 880.0], 0.90);
+
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let strict = MatchOptions { max_masking: 0.30, ..Default::default() };
+    let loose = MatchOptions { max_masking: 1.0, ..Default::default() };
+    assert!(matches!(
+        place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &strict).unwrap(),
+        PlacementResult::NoFit { reason: NoFitReason::TooMasked, .. }
+    ));
+    assert!(matches!(
+        place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &loose).unwrap(),
+        PlacementResult::Fit(_)
+    ));
+}
+
+#[test]
+fn beat_certainty_boundary_inside_and_outside() {
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    add_sung(&mut vocal, SR, 1.0, 3.0, 440.0, 0.5);
+    let src = TwoStems::new(&vocal, &music, SR);
+
+    let above: Vec<Beat> = steady_beats(dur, 120.0, GRID_CERTAINTY_MIN + 0.02);
+    let below: Vec<Beat> = steady_beats(dur, 120.0, GRID_CERTAINTY_MIN - 0.02);
+    assert!(find_lines(&src, &above, &[]).unwrap().used_beats);
+    assert!(!find_lines(&src, &below, &[]).unwrap().used_beats);
+}
+
+#[test]
+fn word_boundary_prevents_cutting_inside_a_word() {
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    add_sung(&mut vocal, SR, 1.0, 2.5, 440.0, 0.5);
+    let words = [WordTime { from: 0.85, to: 1.40 }, WordTime { from: 2.10, to: 2.65 }];
+    let src = TwoStems::new(&vocal, &music, SR);
+    let found = find_lines(&src, &[], &words).unwrap();
+    assert!(!found.lines.is_empty());
+    let l = &found.lines[0];
+    assert!(l.from <= 0.85, "should not start inside first word: {l:?}");
+    assert!(l.to >= 2.65, "should not end inside last word: {l:?}");
+}
+
+#[test]
+fn harmony_clash_boundary_and_two_stem_kick_resistance() {
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(6.0, 120.0, 0.75);
+
+    // Vocal A4 (440 Hz) against tritone Eb (155.56 Hz, 311.13 Hz) with key_range = 0: harsh clash.
+    let (sv, sm, nv, mut nm) = simple_pair(4.0, 6.0, Some(5.0), &[155.56, 311.13]);
+    // Add strong kick drums every beat: bass root must still be heard clearly over kicks.
+    for b in 0..12 {
+        add_kick(&mut nm, SR, b as f64 * 0.5, 0.6);
+    }
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let clash = MatchOptions { key_range: 0, min_harmony: 0.05, max_masking: 1.0, ..Default::default() };
+    let loose = MatchOptions { key_range: 0, min_harmony: 0.0, max_masking: 1.0, ..Default::default() };
+    let r_clash = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &clash).unwrap();
+    let r_loose = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &loose).unwrap();
+    assert!(matches!(r_clash, PlacementResult::NoFit { reason: NoFitReason::HarmonyClash, .. }), "clash={r_clash:?}");
+    assert!(matches!(r_loose, PlacementResult::Fit(_)), "loose={r_loose:?}");
+}
+
+#[test]
+fn line_duration_bounds_just_inside_and_outside() {
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    add_sung(&mut vocal, SR, 1.0, 2.0, 440.0, 0.5);
+    let src = TwoStems::new(&vocal, &music, SR);
+
+    let inside = LineOptions { min_seconds: 0.90, max_seconds: 1.50, ..Default::default() };
+    let too_short = LineOptions { min_seconds: 1.40, max_seconds: 2.00, ..Default::default() };
+    let too_long = LineOptions { min_seconds: 0.20, max_seconds: 0.80, ..Default::default() };
+    assert!(!find_lines_with(&src, &[], &[], &inside).unwrap().lines.is_empty());
+    assert!(find_lines_with(&src, &[], &[], &too_short).unwrap().lines.is_empty());
+    assert!(find_lines_with(&src, &[], &[], &too_long).unwrap().lines.is_empty());
+}
+
+#[test]
+fn high_band_cymbal_bleed_only_is_ignored() {
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    // Pure high-frequency hiss (>= ~4 kHz) in vocal stem.
+    let sr = f64::from(SR);
+    let a = (1.0 * sr) as usize;
+    let b = (3.0 * sr) as usize;
+    for (offset, slot) in vocal[a..b].iter_mut().enumerate() {
+        let t = (a + offset) as f64 / sr;
+        *slot = 0.25 * (core::f64::consts::TAU * 4800.0 * t).sin() as f32;
+    }
+    let src = TwoStems::new(&vocal, &music, SR);
+    assert!(find_lines(&src, &[], &[]).unwrap().lines.is_empty());
+}
