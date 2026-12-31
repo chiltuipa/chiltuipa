@@ -93,3 +93,43 @@ fn songs_that_say_little_or_new_things_break_nothing() {
     empty.add(&track(5, "Alone", "Alone", "Zydeco"));
     assert_eq!(ids(&list(&empty, 5)), [5]);
 }
+
+/// The library with a name that a Skiffle and a Techno artist share: ids 10 to 13 and 20 to 23.
+fn with_namesakes() -> Vec<Track> {
+    let mut lib = library();
+    for song in 0..4 {
+        lib.push(track(10 + song, "Twin", "Washboard", "Skiffle"));
+        lib.push(track(20 + song, "Twin", "Machine", "Techno"));
+    }
+    lib
+}
+
+#[test]
+fn a_new_name_does_not_mix_up_those_who_share_one() {
+    let mut lib = Library::new(&with_namesakes());
+    let before = [10, 20, 100].map(|seed| ids(&list(&lib, seed)));
+    // Two names that were not there, and neither fits the lists.
+    lib.add(&Track { album_artist: "Another".into(), ..track(1, "Newcomer", "Fresh", "Polka") });
+    assert_eq!([10, 20, 100].map(|seed| ids(&list(&lib, seed))), before);
+}
+
+#[test]
+fn a_song_put_in_later_is_by_the_one_of_two_namesakes_that_its_tags_tell() {
+    // By its genre, and by its album when it has none. Then the limit for an album keeps the others of that album out,
+    // and the genre of the list says whose song it is taken for.
+    for (late, own, genre, named) in [
+        (track(1, "Twin", "Fresh", "Techno"), 20..24, 1000..1060, true),
+        (track(1, "Twin", "Fresh", "Skiffle"), 10..14, 100..160, true),
+        (track(1, "Twin", "Machine", ""), 20..24, 1000..1060, false),
+        (track(1, "Twin", "Washboard", ""), 10..14, 100..160, false),
+    ] {
+        let mut lib = Library::new(&with_namesakes());
+        // Before it a name that was not there, so that the numbers have moved.
+        lib.add(&track(2, "Newcomer", "Other", "Polka"));
+        lib.add(&late);
+        let m = list(&lib, 1);
+        assert_eq!(m.picks.len(), 12, "{late:?}: {:?}", m.picks);
+        assert!(ids(&m)[1..].iter().all(|id| own.contains(id) || genre.contains(id)), "{late:?}: {:?}", m.picks);
+        assert!(!named || ids(&m).iter().any(|id| own.contains(id)), "{late:?}: {:?}", m.picks);
+    }
+}

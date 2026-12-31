@@ -31,7 +31,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [x] Song Swarm: seed from the highlighted playlist, album, artist, or song ([#434](https://github.com/chiltuipa/chiltuipa/issues/434)) (since 0.5.1) · small
 - [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
 - [ ] Song Swarm from a playing song that the library does not have, or has under another copy ([#451](https://github.com/chiltuipa/chiltuipa/issues/451)) · small
-- [ ] Song Swarm: no songs that come in only through a namesake or the decade; better a short list that fits than a long one ([#476](https://github.com/chiltuipa/chiltuipa/issues/476)) · medium
+- [x] Song Swarm: no songs that come in only through a namesake or the decade; better a short list that fits than a long one ([#476](https://github.com/chiltuipa/chiltuipa/issues/476)) (since 0.5.1) · medium
 - [x] The first song after `:detach` waits up to four seconds for the services to be ready (part of [#299](https://github.com/chiltuipa/chiltuipa/issues/299)) (since 0.5.1)
 - [x] An album in several editions plays each one by disc and track number (part of [#5](https://github.com/chiltuipa/chiltuipa/issues/5)) (since 0.5.1)
 - [x] Playlists: move songs and take them out, undo, rename (part of [#12](https://github.com/chiltuipa/chiltuipa/issues/12)) (since 0.5.1)

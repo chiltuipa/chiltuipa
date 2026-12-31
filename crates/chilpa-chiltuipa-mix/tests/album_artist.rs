@@ -137,7 +137,7 @@ fn duets_with_a_dozen_partners_count_for_their_main_artist() {
 }
 
 #[test]
-fn no_limit_is_lifted_while_other_artists_of_the_genre_or_the_decade_are_left() {
+fn no_limit_is_lifted_while_other_artists_of_a_near_genre_are_left() {
     let year = |mut t: Track, year: i32| {
         t.year = Some(year);
         t
@@ -148,16 +148,16 @@ fn no_limit_is_lifted_while_other_artists_of_the_genre_or_the_decade_are_left() 
     }
     for n in 0..30i64 {
         let name = format!("Seventies {n}");
-        lib.push(year(track(100 + n, &name, &name, &name, "Polka"), 1970 + (n % 9) as i32));
+        lib.push(year(track(100 + n, &name, &name, &name, "Skiffle Revival"), 1970 + (n % 9) as i32));
     }
     let ready = Library::new(&lib);
     let guests = |m: &Mix| m.picks.iter().filter(|p| (10..15).contains(&p.id)).count();
     for draw in [None, Some(1), Some(2), Some(3)] {
         let m = ready.mix(1, &Context::default(), &Options { len: 12, ..swarm(draw) }).unwrap();
-        assert_eq!((m.picks.len(), guests(&m), m.widened), (12, 2, Some(Widened::Decade)), "draw {draw:?}: {:?}", ids(&m));
-        // More than the decade has: now a third one comes, before the rest of the library.
+        assert_eq!((m.picks.len(), guests(&m), m.widened), (12, 2, Some(Widened::NearGenre)), "draw {draw:?}: {:?}", ids(&m));
+        // More than the others have: now a third one comes.
         let m = ready.mix(1, &Context::default(), &Options { len: 34, ..swarm(draw) }).unwrap();
-        assert_eq!((m.picks.len(), guests(&m), m.widened), (34, 3, Some(Widened::Decade)), "draw {draw:?}: {:?}", ids(&m));
+        assert_eq!((m.picks.len(), guests(&m), m.widened), (34, 3, Some(Widened::NearGenre)), "draw {draw:?}: {:?}", ids(&m));
     }
 }
 

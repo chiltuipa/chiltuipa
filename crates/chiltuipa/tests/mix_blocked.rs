@@ -11,7 +11,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// The four styles, a jazz song with a guest, and two songs that stand on a sampler and on the artist's own record.
+/// The four styles, a jazz song with a guest, two songs that stand on a sampler and on the artist's own record, and polkas.
 fn music(root: &Path) {
     common::styles(root);
     for (artist, by, album, title, genre) in [
@@ -20,6 +20,11 @@ fn music(root: &Path) {
         ("Copper Lane", "Copper Lane", "Copper Own", "Twin Song", "Folk"),
         ("Silver Lane", "Tape Owner", "Mixed Tape", "Mirror Song", "Folk"),
         ("Silver Lane", "Silver Lane", "Silver Own", "Mirror Song", "Folk"),
+        // These fit the polka copy, and a block of "Polka" does not hide them.
+        ("Barn Quartet", "Barn Quartet", "Barn Dances", "Barn Song", "Village Polka"),
+        ("Mill Trio", "Mill Trio", "Mill Dances", "Mill Song", "Village Polka"),
+        ("Orchard Six", "Orchard Six", "Orchard Dances", "Orchard Song", "Village Polka"),
+        ("Ferry Duo", "Ferry Duo", "Ferry Dances", "Ferry Song", "Village Polka"),
     ] {
         let folder = root.join(by).join(album);
         std::fs::create_dir_all(&folder).unwrap();
