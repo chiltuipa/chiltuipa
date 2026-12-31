@@ -1,6 +1,7 @@
 # chilpa-chiltuipa-separate
 
-Voice and music separator behind an exchangeable interface (`Separator`), with Spleeter 2-stems as the first model. Stereo samples at any rate between 8 kHz and 768 kHz go in; voice and music of the exact same length, channel count and sample rate come out, with `voice + music == input` (after clamping non-finite input samples to silence). A future model in 0.5.3 implements the same `Separator` trait.
+Voice and music separator behind an exchangeable interface (`Separator`), with Spleeter 2-stems as the first model. Stereo samples at any supported sample rate go in; voice and music of the exact same length and rate
+come out, with `voice + music == input` (after clamping non-finite samples to silence and finite samples to `[-8, 8]`). A future model in 0.5.3 implements the same `Separator` trait.
 
 This crate opens no file, asks no server, needs no GPU, carries no Python and runs entirely on the CPU. Callers pass the model bytes to `Spleeter::read`, which checks the SHA-256 before parsing.
 
@@ -71,7 +72,7 @@ Spleeter 2-stems processes bins `0..1024` (0 to ~11.0 kHz at 44.1 kHz). Four mad
 The 37.5 MiB fp16 weight file is **not** committed to git (no binary over 10 MB enters git history). Instead:
 
 - `scripts/convert-spleeter.py` reproducibly generates `spleeter-2stems-f16.bin` from Deezer's v1.4.0 archive with SHA-256 verification.
-- The release/packaging pipeline publishes `spleeter-2stems-f16.bin` as a checksummed release asset (or build-input cache) verified against `MODEL_FP16_SHA256`, and bundles it directly into every platform package so users need no download and no network.
+- Packaging step (still to be done): publishing `spleeter-2stems-f16.bin` as a checksummed release asset verified against `MODEL_FP16_SHA256` and bundling it into every platform package so users need no download and no network is not wired into the release pipeline yet.
 - All unit and property tests run completely without the weight file using tiny deterministic synthetic `CSPL` models built in memory.
 
 ## Speed and memory
@@ -82,7 +83,7 @@ On a 30 s stereo 44.1 kHz made-up signal with fp16 weights (release build, x86-6
 - 4 threads (default): 0.979 s (1.068 s standalone process, peak RSS 241.4 MiB)
 - 6 threads: 0.951 s
 
-`music` is computed as `cleaned_input - voice`, guaranteeing `voice + music == input` within float32 rounding (`max_err <= 6e-8`).
+`music` is computed as `cleaned_input - voice`, guaranteeing `voice + music == input` within float32 rounding (`max_err <= 6e-8`). Inputs longer than one 512-frame U-Net chunk (~11.89 s at 44.1 kHz) overlap adjacent chunks by 32 STFT frames (~0.74 s) and blend masks with a raised-cosine crossfade across the seam; single-chunk inputs run unchanged.
 
 ## Licence
 

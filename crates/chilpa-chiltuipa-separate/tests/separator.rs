@@ -222,6 +222,26 @@ fn f16_and_f32_synthetic_models_agree_and_range_matches_slice() {
 }
 
 #[test]
+fn voice_follows_input_across_non_44k_rates_with_unit_mask() {
+    // Voice mask near 1.0, accompaniment mask near 0.0 across 0..11 kHz.
+    let sep = Spleeter::unchecked(&synthetic_model(2, 10.0, -10.0)).unwrap().with_threads(2);
+    for rate in [8_000, 16_000, 22_050, 48_000, 96_000, 44_056] {
+        let input = synth_stereo(rate, 0.4, 440.0, 880.0);
+        let out = sep.separate(Sound { samples: &input, channels: 2, rate }, &Cancel::new()).unwrap();
+        // Skip 50 ms at each edge to avoid resampler/STFT startup transients.
+        let skip = (rate as usize / 20) * 2;
+        let x = &input[skip..input.len() - skip];
+        let v = &out.voice[skip..out.voice.len() - skip];
+        let diff_rms = rms(&x.iter().zip(v).map(|(a, b)| a - b).collect::<Vec<_>>());
+        let sig_rms = rms(x);
+        assert!(
+            diff_rms < sig_rms * 0.02,
+            "rate {rate}: voice did not follow input (diff_rms={diff_rms:.5}, sig_rms={sig_rms:.5})"
+        );
+    }
+}
+
+#[test]
 fn multi_chunk_overlap_keeps_exact_sum_and_avoids_seam_drop() {
     // 14 s at 44.1 kHz spans two overlapping U-Net chunks (~11.89 s chunk, 0.74 s overlap).
     let sep = Spleeter::unchecked(&synthetic_model(2, 1.5, -1.5)).unwrap().with_threads(2);

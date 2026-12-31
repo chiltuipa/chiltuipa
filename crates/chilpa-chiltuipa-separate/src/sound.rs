@@ -23,7 +23,7 @@ pub struct Sound<'a> {
 
 /// Output of separating a [`Sound`]: voice and music with the same length, channel count and rate.
 ///
-/// Always satisfies `voice[i] + music[i] == input[i]` (after clamping non-finite input samples to 0).
+/// Always satisfies `voice[i] + music[i] == input[i]` (after clamping non-finite input samples to 0 and finite samples to `[-8, 8]`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Separated {
     pub voice: Vec<f32>,

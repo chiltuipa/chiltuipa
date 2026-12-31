@@ -196,22 +196,20 @@ impl Separator for Spleeter {
                 let row_l = &mut spec_l[sf * FREQ_BINS_FULL..(sf + 1) * FREQ_BINS_FULL];
                 let row_r = &mut spec_r[sf * FREQ_BINS_FULL..(sf + 1) * FREQ_BINS_FULL];
                 if has_prev && t < OVERLAP_FRAMES {
-                    // Raised-cosine fade: zero slope at both chunk edges suppresses boundary steps.
-                    let w = 0.5 - 0.5 * (core::f32::consts::PI * (t as f32 + 0.5) / OVERLAP_FRAMES as f32).cos();
-                    let w_prev = 1.0 - w;
                     let off = t * FREQ_BINS;
+                    let w = overlap_weight(t);
                     for b in 0..FREQ_BINS {
                         let i0 = base + b * 2;
                         let i1 = i0 + 1;
-                        let rl = tail_l[off + b] * w_prev + ratio_mask(mv[i0], ma[i0], mag[i0]) * w;
-                        let rr = tail_r[off + b] * w_prev + ratio_mask(mv[i1], ma[i1], mag[i1]) * w;
+                        let rl = blend_mask(tail_l[off + b], ratio_mask(mv[i0], ma[i0], mag[i0]), w);
+                        let rr = blend_mask(tail_r[off + b], ratio_mask(mv[i1], ma[i1], mag[i1]), w);
                         row_l[b].re *= rl;
                         row_l[b].im *= rl;
                         row_r[b].re *= rr;
                         row_r[b].im *= rr;
                     }
-                    let hl = tail_hi_l[t] * w_prev + hl_new * w;
-                    let hr = tail_hi_r[t] * w_prev + hr_new * w;
+                    let hl = blend_mask(tail_hi_l[t], hl_new, w);
+                    let hr = blend_mask(tail_hi_r[t], hr_new, w);
                     for b in FREQ_BINS..FREQ_BINS_FULL {
                         row_l[b].re *= hl;
                         row_l[b].im *= hl;
@@ -265,4 +263,38 @@ fn ratio_mask(mv: f32, ma: f32, mag: f32) -> f32 {
     let v2 = v * v;
     let a2 = a * a;
     (v2 + 0.5 * MASK_EPS) / (v2 + a2 + MASK_EPS)
+}
+
+/// Raised-cosine blend weight for frame `t` inside the `OVERLAP_FRAMES` seam band.
+#[inline]
+fn overlap_weight(t: usize) -> f32 {
+    0.5 - 0.5 * (core::f32::consts::PI * (t as f32 + 0.5) / OVERLAP_FRAMES as f32).cos()
+}
+
+/// Blends the previous chunk's tail mask (`prev`) into the new chunk's head mask (`next`).
+#[inline]
+fn blend_mask(prev: f32, next: f32, weight: f32) -> f32 {
+    prev * (1.0 - weight) + next * weight
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{blend_mask, overlap_weight, OVERLAP_FRAMES};
+
+    #[test]
+    fn overlap_blend_moves_smoothly_from_previous_mask_to_new_mask() {
+        let mut prev_out = blend_mask(0.0, 1.0, overlap_weight(0));
+        assert!(prev_out < 0.01, "start of seam should keep previous mask, got {prev_out}");
+        for t in 1..OVERLAP_FRAMES {
+            let cur = blend_mask(0.0, 1.0, overlap_weight(t));
+            assert!(cur > prev_out, "blend must increase across overlap at t={t}: {prev_out} -> {cur}");
+            assert!(cur - prev_out < 0.06, "unexpected seam step at t={t}: {}", cur - prev_out);
+            prev_out = cur;
+        }
+        assert!(prev_out > 0.99, "end of seam should adopt new mask, got {prev_out}");
+
+        // Distinct previous and new masks must never swap weights.
+        assert!(blend_mask(0.9, 0.1, overlap_weight(0)) > 0.89);
+        assert!(blend_mask(0.9, 0.1, overlap_weight(OVERLAP_FRAMES - 1)) < 0.11);
+    }
 }

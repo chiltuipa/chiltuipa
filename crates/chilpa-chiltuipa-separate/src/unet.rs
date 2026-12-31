@@ -41,7 +41,7 @@ pub(crate) fn run_stem(
     let mut skips: Vec<(usize, usize, Vec<f32>)> = Vec::with_capacity(5);
 
     // Encoder: 6 Conv2D(5x5, stride=2, SAME) layers.
-    for (i, layer) in stem.enc.iter().enumerate() {
+    for layer in &stem.enc {
         check_cancel(cancel)?;
         let out_h = h / 2;
         let out_w = w / 2;
@@ -60,7 +60,6 @@ pub(crate) fn run_stem(
         }
         h = out_h;
         w = out_w;
-        let _ = i;
     }
 
     // Decoder: 6 Conv2DTranspose(5x5, stride=2, SAME) layers.

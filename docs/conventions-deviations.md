@@ -23,7 +23,7 @@ Sizes: S under an hour, M a day, L several days. The steps are meant to be done 
 
 ## Python in Chilpa's scripts
 
-`tools/lint/*`, `tools/i18n/extract`, `scripts/*.py` and release tooling are Python. They are Chilpa's to run, unmodified, in a checkout of Chilpa. No Python is written here, and nothing here is ported to it.
+`tools/lint/*`, `tools/i18n/extract`, `scripts/*.py` and release tooling are Python. They are Chilpa's to run, unmodified, in a checkout of Chilpa. No Python is written here, and nothing here is ported to it, with one development-time exception: `scripts/convert-spleeter.py` and `scripts/verify-spleeter.py` read Deezer's TensorFlow v1 Spleeter 2-stems checkpoint to build the `CSPL` weight file and dump reference arrays for comparison. Neither script is shipped in the product or run in CI.
 
 ## Name check
 

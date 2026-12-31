@@ -80,9 +80,8 @@ impl Fft {
 
     /// Computes forward STFT for a single channel.
     ///
-    /// Pads `input` with `FFT_SIZE - HOP_SIZE` zeros on the end (matching Spleeter's `stft` framing,
-    /// where frame `t` starts at `t * HOP_SIZE`). Wait: to ensure exact edge reconstruction with
-    /// `mask = 1`, `pad_left` zeros are placed before sample 0 and normalized in `istft`.
+    /// Places `pad_left` zero samples before sample 0 so the first sample has full overlap-add
+    /// coverage, and zero-pads past the end of `samples` to fill the last frame.
     pub(crate) fn stft_channel(&self, samples: &[f32], stride: usize, offset: usize, pad_left: usize, frames: usize, out: &mut [Complex]) {
         let mut buf = [Complex::default(); FFT_SIZE];
         let in_len = samples.len() / stride;

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Verify converted CSPL weights against Deezer's original Spleeter v1.4.0 checkpoint.
+"""Dump reference masks and waveforms from Deezer's original Spleeter v1.4.0 checkpoint.
 
 Development-time tool only; requires TensorFlow and NumPy in a local virtualenv.
-Generates made-up stereo signals (no music), dumps reference masks from TensorFlow,
-and verifies every tensor in a converted f32 CSPL file matches the checkpoint.
+Generates made-up stereo signals (no music) and writes reference .f32 arrays from
+TensorFlow so the Rust crate can be compared against them.
 """
 from __future__ import annotations
 
