@@ -419,11 +419,11 @@ fn handles_40_and_200_columns_and_resize_and_key_and_mouse_in_the_middle() {
 }
 
 #[test]
-fn skips_empty_library_and_library_without_covers_without_consuming_empty_start() {
+fn skips_empty_library_and_library_without_covers_and_a_new_profile_has_seen_its_version() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _env = EnvRestore::save(&["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"]);
 
-    // 1) Empty library: first-start page has priority, no animation, no release line, intro_seen untouched.
+    // 1) Empty library: first-start page has priority, no animation, no release line.
     let empty_dir = common::TempDir::new(common::base_temp().join(format!("ct-intro-empty-{}", std::process::id())));
     common::set_profile(&empty_dir);
     for folder in ["config", "data", "cache"] {
@@ -431,7 +431,7 @@ fn skips_empty_library_and_library_without_covers_without_consuming_empty_start(
     }
     let empty_cfg = Config::path().unwrap();
     std::fs::create_dir_all(empty_cfg.parent().unwrap()).unwrap();
-    std::fs::write(empty_cfg, "").unwrap();
+    std::fs::write(&empty_cfg, "").unwrap();
     let mut app = app(false, false);
     app.gallery.renew(Kind::Cells { shapes: Shapes::Quadrants, depth: Depth::True, cell: (10, 20) });
     app.terminal.art = app.gallery.kind().clone();
@@ -441,8 +441,17 @@ fn skips_empty_library_and_library_without_covers_without_consuming_empty_start(
     let buf = draw_test(&mut app, 120, 34);
     assert!(!app.intro_armed && app.intro.is_none());
     assert!(app.intro_line.is_empty());
-    assert_eq!(Config::load().intro_seen, "", "empty library must not mark intro_seen");
-    assert!(!buffer_text(&buf).contains("New in 0.5.0"));
+    assert!(!buffer_text(&buf).contains("New in "));
+    let first = Config::load().intro_seen;
+    assert!(!first.is_empty(), "nothing is new to a new profile, also not at its second start");
+    app.arm_intro(false);
+    assert!(app.intro_line.is_empty() && !app.intro_armed, "the second start says nothing");
+    // After an update the version stays unseen until there is music to show it over.
+    app.config.intro_seen = "0.4.4".into();
+    app.config.save().unwrap();
+    app.arm_intro(false);
+    assert!(app.intro_line.is_empty() && !app.intro_armed);
+    assert_eq!(Config::load().intro_seen, "0.4.4", "an update is not marked seen on an empty library");
 
     // 2) Library with albums, zero covers: no crash, animation skipped cleanly.
     let nocover_dir = common::TempDir::new(common::base_temp().join(format!("ct-intro-nocover-{}", std::process::id())));

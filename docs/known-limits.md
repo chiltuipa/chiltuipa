@@ -24,13 +24,14 @@ What chiltuipa 0.5.1 cannot do or has not been tested on. Each line links the op
 - Radio: encrypted HLS streams (`#EXT-X-KEY` or copy-locked fMP4) and stations requiring an account are refused; stations whose song changes change the audio sample rate mid-stream stop cleanly ([#382](https://github.com/chiltuipa/chiltuipa/issues/382)).
 - Sound cards, converters (DACs), exclusive output and native DSD are the work of Chilpa's own sound engine. chiltuipa uses it unchanged and has no code of its own there.
 - Where the sound is calculated (DSD to PCM, volume below 100 %) it is measured against stored limits; where nothing may change it is compared bit for bit.
+- Network speakers are told the next song ahead of time, tested against pretend speakers only: how long the silence between two songs is on a real Google Cast, Sonos or DLNA speaker has not been measured yet. The macOS and Windows programs, and a build from this repository without `scripts/setup.sh`, use Chilpa as it is and load each song when the one before is over. BluOS players are not told ahead ([#435](https://github.com/chiltuipa/chiltuipa/issues/435)).
 - Playback may stop when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)).
 
 ## Screen readers
 
 - Only Orca 51 in a VTE terminal (GNOME Terminal and Xfce's terminal are of this kind) has been tested, in a machine test; no blind user has tested it yet. Braille displays, other screen readers and other terminals were not tested.
 - Orca older than 49 may not be reported by the desktop: use `--screen-reader on`. The Flatpak was not tested with a screen reader, and its sandbox may hide the reader from chiltuipa: use the option there too.
-- "End of list" can be spoken twice after the arrow keys ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)). A page opened with a command and Enter is read in full, and sometimes its last lines twice, when the terminal hands it over in two pieces.
+- A page opened with a command and Enter is read in full, and sometimes its last lines twice, when the terminal hands it over in two pieces ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)).
 - Not tested: the playlist notices "{} was not deleted; it is still there", "Sent ... to ...", "{} cannot take these tracks" and the reasons a playlist takes none (they need a server that refuses or answers later), and "Nothing was added to {}: it has tracks like these" ([#291](https://github.com/chiltuipa/chiltuipa/issues/291)).
 - While you type a command, the suggestions of the command line are not shown; Tab still completes.
 - When you move into another section of a list, the name of the section is not said; it is read when the page opens.

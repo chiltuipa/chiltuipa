@@ -27,6 +27,7 @@ impl Model {
             .filter(|i| i.enabled)
             .count()
             .to_string();
+        let unread = !self.snapshot.listed && self.count() == 0;
         let count = chilpa_i18n::t_args("{} installed, {} on", &[&self.count().to_string(), &on]);
         let avail = self.snapshot.native_catalog.len() + self.snapshot.compatible_catalog.len();
         let updates = self
@@ -34,7 +35,8 @@ impl Model {
             .iter()
             .filter(|r| r.phase != "updated")
             .count();
-        let mut parts = vec![count];
+        // Nobody is told of "0 installed" before there is a list to count.
+        let mut parts = if unread { Vec::new() } else { vec![count] };
         if self.automatic {
             parts.push(chilpa_i18n::t("Automatic updates are on, here too"));
         }
@@ -45,6 +47,32 @@ impl Model {
             parts.push(chilpa_i18n::t_args("{} updates", &[&updates.to_string()]));
         }
         parts.join(" · ")
+    }
+
+    /// The plugin centre has given neither its list nor an error yet, so what is empty is still being read.
+    pub(crate) fn unread(&self) -> bool {
+        !self.snapshot.listed && self.snapshot.error.is_empty()
+    }
+
+    /// What stands in place of the installed plugins when there is none to show.
+    fn no_plugin(&self) -> String {
+        if self.unread() { chilpa_i18n::t("Loading…") } else { chilpa_i18n::t("No plugin is installed.") }
+    }
+
+    /// The same for the catalog.
+    fn no_offer(&self) -> String {
+        if self.unread() {
+            chilpa_i18n::t("Reading the catalog…")
+        } else if self.query.is_empty() {
+            chilpa_i18n::t("No plugins in catalog.")
+        } else {
+            chilpa_i18n::t("No matching plugins")
+        }
+    }
+
+    /// The same for the updates, which are found in the catalog.
+    pub(crate) fn no_update(&self) -> String {
+        if self.unread() { chilpa_i18n::t("Reading the catalog…") } else { chilpa_i18n::t("No plugin updates available.") }
     }
 
     /// The title shown in the page header for the current sub-view.
@@ -58,6 +86,20 @@ impl Model {
             Step::ZipPrompt { .. } => chilpa_i18n::t("Install plugin from ZIP"),
             _ => chilpa_i18n::t("Plugins"),
         }
+    }
+
+    /// What stands in the place of a list that has nothing in it yet, while the plugins are being read: the name of the
+    /// list and that it loads. `None` where the page has something else to show: a row, a prompt, a question or a search.
+    pub fn loading_line(&self) -> Option<String> {
+        if !self.in_list_view() || self.asking() || self.searching {
+            return None;
+        }
+        let (name, empty) = match self.tab {
+            Tab::Installed => (chilpa_i18n::t("Plugins"), self.count() == 0),
+            Tab::Catalog => (chilpa_i18n::t("Catalog"), self.filtered_catalog().is_empty()),
+            Tab::Updates => (chilpa_i18n::t("Updates"), self.update_rows().is_empty()),
+        };
+        empty.then(|| format!("{name}: {}", chilpa_i18n::t("Loading…")))
     }
 
     /// Context hints for the bottom keyline.
@@ -538,8 +580,9 @@ impl Model {
                             true,
                         );
                     }
-                } else {
-                    push_wrapped(&mut out, &chilpa_i18n::t("No plugin is installed."), true);
+                } else if !self.reader() {
+                    // A screen reader has it from the list above, and would say it twice.
+                    push_wrapped(&mut out, &self.no_plugin(), true);
                 }
             }
             Tab::Catalog => {
@@ -609,12 +652,7 @@ impl Model {
                         push_perms(&mut out, &inst.permissions);
                     }
                 } else {
-                    let msg = if self.query.is_empty() {
-                        chilpa_i18n::t("No plugins in catalog.")
-                    } else {
-                        chilpa_i18n::t("No matching plugins")
-                    };
-                    push_wrapped(&mut out, &msg, true);
+                    push_wrapped(&mut out, &self.no_offer(), true);
                     let warns = self.system_warnings();
                     if !warns.is_empty() {
                         out.push(DetailLine::Blank);
@@ -674,11 +712,7 @@ impl Model {
                         push_wrapped(&mut out, &row.message, false);
                     }
                 } else {
-                    push_wrapped(
-                        &mut out,
-                        &chilpa_i18n::t("No plugin updates available."),
-                        true,
-                    );
+                    push_wrapped(&mut out, &self.no_update(), true);
                 }
             }
         }
@@ -870,7 +904,7 @@ impl Model {
 
     fn push_installed_lines(&self, all: &mut Vec<Line>, at: &mut Option<usize>) {
         if self.snapshot.items.is_empty() {
-            all.push(Line::Note(chilpa_i18n::t("No plugin is installed.")));
+            all.push(Line::Note(self.no_plugin()));
         }
         for (n, item) in self.snapshot.items.iter().enumerate() {
             let selected = self.cursor == Some(n);
@@ -912,11 +946,7 @@ impl Model {
     fn push_catalog_lines(&self, all: &mut Vec<Line>, at: &mut Option<usize>) {
         let entries = self.filtered_catalog();
         if entries.is_empty() {
-            all.push(Line::Note(if self.query.is_empty() {
-                chilpa_i18n::t("No plugins in catalog.")
-            } else {
-                chilpa_i18n::t("No matching plugins")
-            }));
+            all.push(Line::Note(self.no_offer()));
             return;
         }
         for (n, entry) in entries.iter().enumerate() {
@@ -962,7 +992,7 @@ impl Model {
     fn push_updates_lines(&self, all: &mut Vec<Line>, at: &mut Option<usize>) {
         let rows = self.update_rows();
         if rows.is_empty() {
-            all.push(Line::Note(chilpa_i18n::t("No plugin updates available.")));
+            all.push(Line::Note(self.no_update()));
             return;
         }
         for (n, row) in rows.iter().enumerate() {
