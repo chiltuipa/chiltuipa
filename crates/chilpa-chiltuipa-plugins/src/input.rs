@@ -119,6 +119,9 @@ impl Model {
                     self.notice = if item.enabled && self.unread() {
                         // Whether it has any is in the list of the plugin centre.
                         chilpa_i18n::t("Loading…")
+                    } else if item.enabled && self.snapshot.early {
+                        // That list does not come, and this is why.
+                        with_package_name(&self.snapshot.error)
                     } else if item.enabled {
                         chilpa_i18n::t("This plugin has no settings.")
                     } else {

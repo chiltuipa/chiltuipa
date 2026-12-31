@@ -351,6 +351,27 @@ fn the_cursor_stays_on_its_plugin_and_a_vanished_one_closes_the_question() {
 }
 
 #[test]
+fn an_error_that_comes_with_a_vanished_plugin_stays_on_the_page() {
+    let mut p = page();
+    let failed = r#"{"installed":[],"error":"The plugin repository list is invalid."}"#;
+    for _ in 0..2 {
+        p.update(read(failed).unwrap());
+        assert_eq!(p.notice, "The plugin repository list is invalid.");
+    }
+}
+
+#[test]
+fn a_plugin_shown_in_place_of_a_list_that_failed_is_not_said_to_have_no_settings() {
+    let mut early = read(r#"{"installed":[],"error":"The plugin repository list is invalid."}"#).unwrap();
+    early.items = read(r#"{"installed":[{"id":"a","name":"A","enabled":true}]}"#).unwrap().items;
+    early.early = true;
+    let mut p = Model::new(early);
+    p.notice.clear();
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert_eq!(p.notice, "The plugin repository list is invalid.");
+}
+
+#[test]
 fn a_document_without_a_list_of_plugins_is_not_an_empty_list() {
     assert!(!read(r#"{"busy":true}"#).unwrap().listed);
     assert!(!Snapshot::default().listed);

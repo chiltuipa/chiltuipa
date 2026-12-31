@@ -941,7 +941,7 @@ impl Model {
                 };
                 self.expect = None;
             }
-        } else if keep.is_some() && at.is_none() && self.tab == Tab::Installed {
+        } else if !failed && keep.is_some() && at.is_none() && self.tab == Tab::Installed {
             self.notice = chilpa_i18n::t("The plugin you were on is gone.");
         }
         if keep.is_some()

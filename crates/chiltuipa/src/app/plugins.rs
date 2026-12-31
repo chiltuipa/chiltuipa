@@ -28,6 +28,8 @@ pub(super) struct CatalogMerge {
     collected: Vec<CatalogOffer>,
     merged: Vec<CatalogOffer>,
     ready: bool,
+    /// The last request for a tab came back with an error and without that tab.
+    refused: bool,
     held: Vec<Request>,
 }
 
@@ -593,8 +595,10 @@ impl App {
 
     /// Fills in what the plugin centre's document does not have, or not yet.
     fn overlay(&self, snapshot: &mut Snapshot) {
-        if !snapshot.listed && snapshot.items.is_empty() {
+        // With an error an empty list may be one that was never read: the centre starts with it.
+        if snapshot.items.is_empty() && (!snapshot.listed || !snapshot.error.is_empty()) {
             snapshot.items = installed_here(&self.api.plugins());
+            snapshot.early = !snapshot.items.is_empty();
         }
         if self.plugins_catalog.ready {
             snapshot.compatible_catalog = self.plugins_catalog.merged.clone();
@@ -612,6 +616,7 @@ impl App {
         }
         self.plugins_catalog.collected.clear();
         self.plugins_catalog.waiting = Some(0);
+        self.plugins_catalog.refused = false;
         self.plugins_catalog.needed = false;
         self.send_catalog_filter(0);
     }
@@ -637,9 +642,17 @@ impl App {
         }
         let want_query = self.plugins_catalog.query.to_lowercase();
         if snapshot.catalog_tab != CATALOG_TABS[at] || snapshot.catalog_query != want_query {
+            // The error can be that of the command before, so the tab is asked for once more. After that there is none to wait
+            // for: Chilpa does not get as far as the tab when it cannot read its list of repositories.
+            if !snapshot.error.is_empty() && self.plugins_catalog.refused {
+                self.plugins_catalog.waiting = None;
+                return;
+            }
+            self.plugins_catalog.refused = !snapshot.error.is_empty();
             self.send_catalog_filter(at);
             return;
         }
+        self.plugins_catalog.refused = false;
         merge_offers(
             &mut self.plugins_catalog.collected,
             &snapshot.compatible_catalog,
@@ -711,8 +724,9 @@ impl App {
 }
 
 /// The plugins Chilpa has loaded from this computer, for as long as the plugin centre has no list: it asks for its catalogs
-/// first, and without an answer from the network that takes half a minute (#510). They go through the same reader as the
-/// centre's own document. What only the centre knows (settings, integration, who publishes it) comes with its list.
+/// first, and without an answer from the network that takes half a minute (#510), or it ends in an error before its list.
+/// They go through the same reader as the centre's own document. What only the centre knows (settings, integration, who
+/// publishes it) comes with its list.
 fn installed_here(plugins: &[chilpa_api::PluginInfo]) -> Vec<Item> {
     let rows: Vec<_> = plugins
         .iter()

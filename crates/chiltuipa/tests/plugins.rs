@@ -97,6 +97,24 @@ fn installed_plugins_are_listed_at_once_while_the_catalog_does_not_answer() {
 }
 
 #[test]
+fn installed_plugins_stay_listed_and_the_cause_is_said_when_the_plugin_centre_cannot_start() {
+    let _turn = turn();
+    install();
+    let dir = chilpa_api::Chilpa::plugins_dir().join(".repositories");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("repositories.json"), "not a list").unwrap();
+    let mut app = app(true, false);
+    app.api.start_plugins();
+    wait(&mut app, "Chilpa has loaded the plugins", |a| a.api.plugins().len() == 2);
+    open(&mut app);
+    // `settle` also shows that the page does not ask for the catalog for ever.
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("2 installed, 0 on") && screen.contains("First") && screen.contains("Second"), "{screen}");
+    assert!(screen.contains("The plugin repository list is invalid."), "{screen}");
+    assert!(!screen.contains("No plugin is installed") && !screen.contains("is gone"), "{screen}");
+}
+
+#[test]
 fn no_plugin_is_installed_is_said_only_when_it_is_known() {
     for reader in [false, true] {
         let _turn = turn();
