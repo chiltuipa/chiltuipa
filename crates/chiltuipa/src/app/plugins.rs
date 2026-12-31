@@ -447,6 +447,18 @@ impl App {
         if !chilpa_chiltuipa_plugins::read::valid_web_url(url) {
             return Err(chilpa_i18n::t("Refused to open an invalid web address."));
         }
+        self.open_with_system(url)
+    }
+
+    /// Opens a folder of this computer in its file manager. The address comes from the facade, never from a tag or a server.
+    pub(super) fn open_folder_url(&mut self, url: &str) -> Result<(), String> {
+        if !url.starts_with("file:///") {
+            return Err(chilpa_i18n::t("Refused to open an invalid web address."));
+        }
+        self.open_with_system(url)
+    }
+
+    fn open_with_system(&mut self, url: &str) -> Result<(), String> {
         if let Some(hook) = self.open_url.as_mut() {
             return hook(url);
         }

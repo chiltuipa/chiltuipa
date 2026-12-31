@@ -42,6 +42,26 @@ impl App {
             Request::Nothing => {}
             Request::Close => return,
             Request::Open(to) => return self.settings_open(&to, page),
+            // What changed in this program: nothing on the page follows from reading it.
+            Request::Browse { address } if address == crate::intro::CHANGES_URL => {
+                page.notice = match self.open_browser_url(&address) {
+                    Ok(()) => chilpa_i18n::t("Opened in the browser."),
+                    Err(why) => {
+                        page.show_address();
+                        why
+                    }
+                };
+            }
+            Request::Reveal { address } => {
+                page.notice = match self.open_folder_url(&address) {
+                    Ok(()) => chilpa_i18n::t("Opened in the file manager."),
+                    Err(why) => {
+                        page.show_address();
+                        why
+                    }
+                };
+            }
+            Request::Inventory => page.notice = self.inventory_words(),
             Request::Browse { address } => {
                 page.notice = match self.open_browser_url(&address) {
                     Ok(()) => chilpa_i18n::t("Opened in the browser. This page follows by itself."),
@@ -135,7 +155,12 @@ impl App {
             }
             // It opens on the output in use, which is the one the row names.
             Page::Outputs => self.open_outputs(),
-            Page::Folders => self.open_folders(),
+            Page::Folders(path) => {
+                self.open_folders();
+                if let (Some(page), Some(path)) = (&mut self.folders, path) {
+                    page.select(path);
+                }
+            }
             Page::Blacklist => self.open_blacklist(),
         }
         self.settings_behind = Some(from);
@@ -184,8 +209,29 @@ impl App {
         self.settings_watch(section, kind == Kind::Secret);
     }
 
+    /// How many tracks of the library are analyzed, as the facade counts them.
+    fn inventory_words(&mut self) -> String {
+        let counts = self.api.analysis_inventory("all", "", 0);
+        let Some(total) = counts["total"].as_u64() else { return chilpa_i18n::t("Could not read the analysis inventory.") };
+        let part = |name: String, key: &str| format!("{name}: {}", counts[key].as_u64().unwrap_or(0));
+        [format!("{}: {total}", chilpa_i18n::t("Local tracks")), part(chilpa_i18n::t("Standard processed"), "standard"), part(chilpa_i18n::t("Mood stored"), "mood")].join(" · ")
+    }
+
+    /// Brings an album back that was taken out of the library, and what to say about it.
+    fn bring_back(&mut self, album: i64) -> String {
+        if !self.api.restore_removed_album(album) {
+            let why = self.api.now_playing().error.clone();
+            return if why.is_empty() { chilpa_i18n::t("The library could not be changed") } else { why };
+        }
+        self.reload();
+        chilpa_i18n::t("The album is back in the library.")
+    }
+
     /// Runs a button. The facade knows most of them; these are the ones Chilpa's own window does itself.
     fn settings_run(&mut self, key: &str) -> Option<String> {
+        if let Some(album) = chilpa_chiltuipa_settings::removed_album(key) {
+            return Some(self.bring_back(album));
+        }
         match key {
             "library.rescan" => return Some(self.rescan_library()),
             "library.analysis" => {

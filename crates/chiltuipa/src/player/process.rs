@@ -178,13 +178,19 @@ pub fn main() -> ! {
     config.library = super::library_version();
     watch_login(&mut config);
     let (ready_tx, ready) = channel::<()>();
+    let library = overlay::existing_library();
+    let refused = std::sync::Arc::new(AtomicBool::new(false));
+    let (its_library, its_refused) = (library.clone(), refused.clone());
     let host = Host::start(listener, move || {
         // On the loop thread for good: Chilpa's facade is not made to move.
         // A test makes the start hang here, as a library on a dead disk does.
         if let Some(ms) = dev_ms("CHILTUIPA_PLAYER_STALL_MS") {
             std::thread::sleep(Duration::from_millis(ms));
         }
-        let mut api = crate::services::new_facade();
+        // The library may be in use by another program: it is waited for here, until a stop (#469).
+        let Some((mut api, over)) = crate::startup_wait::facade_with_library_until(its_library.as_deref(), &its_refused, &STOP) else {
+            return Err(EngineError::Failed);
+        };
         // Not start_services: it starts Chilpa's own media controls under Chilpa's name.
         api.start_plugins();
         // Wait briefly so normal startup finishes loading plugins and installs openers before
@@ -193,14 +199,18 @@ pub fn main() -> ! {
         wait_for_plugins(&mut api, PLUGINS_WAIT);
         api.start_scrobbling();
         api.start_servers();
-        let engine = ProcessEngine::new(FacadeEngine::new(api));
+        let engine = ProcessEngine::new(FacadeEngine::new(api).error_is_over(over));
         trim_heap();
         let _ = ready_tx.send(());
-        engine
+        Ok(engine)
     }, config).unwrap_or_else(|why| fail(1, &chilpa_i18n::t_args("chiltuipa player: {}", &[&why.to_string()])));
-    let waiting = Instant::now() + ready_within();
+    let mut waiting = Instant::now() + ready_within();
     let mut engine_ready = false;
     loop {
+        // The time another program keeps the library is not the engine's.
+        if refused.load(Ordering::Relaxed) || library.as_deref().and_then(crate::library_user::held).is_some() {
+            waiting = Instant::now() + ready_within();
+        }
         match ready.recv_timeout(Duration::from_millis(50)) {
             Ok(()) => {
                 engine_ready = true;
@@ -219,6 +229,10 @@ pub fn main() -> ! {
         let _ = host.wait();
         settle_settings();
         fail(1, &chilpa_i18n::t("chiltuipa player: the engine could not be started (see player.log)"));
+    }
+    if !engine_ready {
+        // Told to end before it was ready: no crash, and no fault.
+        crate::startup_wait::ended_by_the_listener();
     }
     if engine_ready {
         chilpa_api::startup_chain::mark_healthy();
@@ -293,6 +307,10 @@ fn to_the_end(host: Host, lock: overlay::ProfileLock) -> ! {
     let end = wait_then_release(host, lock);
     if end.reason == EndReason::LoginEnded {
         eprintln!("{}", chilpa_i18n::t("chiltuipa player: the login is over, the queue is saved, ending"));
+    }
+    if end.reason == EndReason::EngineFailed && STOP.load(Ordering::Relaxed) {
+        // Stopped while it waited for the library: nothing was opened, played or changed.
+        std::process::exit(0);
     }
     if end.save_failed || matches!(end.reason, EndReason::LoopFailed | EndReason::EngineFailed) {
         eprintln!("{}", chilpa_i18n::t_args("chiltuipa player: ended with a fault: {}", &[&format!("{end:?}")]));

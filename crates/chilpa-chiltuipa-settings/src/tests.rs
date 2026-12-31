@@ -14,7 +14,7 @@ fn entry(section: &str, group: &str, key: &str, kind: Kind, value: &str, values:
         value: value.into(),
         options: values.iter().map(|v| v.to_uppercase()).collect(),
         values: values.iter().map(|v| v.to_string()).collect(),
-        held: false,
+        held: None,
     }
 }
 
@@ -245,7 +245,10 @@ fn a_row_with_a_page_of_its_own_opens_it_and_says_so() {
         ("sources.token/app.example", Page::Plugin(Some("app.example".into()))),
         ("plugins.installed", Page::Plugin(None)),
         ("audio.device", Page::Outputs),
-        ("library.folders", Page::Folders),
+        ("audio.hifiWizard", Page::Outputs),
+        ("audio.wizard", Page::Outputs),
+        ("library.folders", Page::Folders(None)),
+        ("library.folder//mnt/Attic/Music", Page::Folders(Some("/mnt/Attic/Music".into()))),
         ("blacklist.manage", Page::Blacklist),
     ] {
         let mut m = Model::new(vec![entry("x", "Y", key, kind_of(key, "status", false), "Connected", &[])]);
@@ -298,7 +301,7 @@ fn a_row_that_waits_for_another_setting_goes_to_it_out_of_a_search_too() {
         entry("audio", "Output", "audio.exclusive", Kind::Toggle, "false", &[]),
         entry("audio", "Output", "audio.forceRate", Kind::Fixed, "false", &[]),
         entry("library", "Protection", "library.protect.sidecars", Kind::Fixed, "false", &[]),
-        Entry { held: true, ..entry("integrations", "Lyrics", "integrations.lyrics.service", Kind::Fixed, "false", &[]) },
+        Entry { held: Some("Off for a reason.".into()), ..entry("integrations", "Lyrics", "integrations.lyrics.service", Kind::Fixed, "false", &[]) },
     ]);
     m.input(Input::Char('/'));
     m.input(Input::Char('r'));
@@ -308,13 +311,13 @@ fn a_row_that_waits_for_another_setting_goes_to_it_out_of_a_search_too() {
     assert_eq!((m.current().unwrap().key.as_str(), m.query(), m.count()), ("audio.exclusive", "", 4));
     assert!(m.notice.contains("audio.forceRate"), "{}", m.notice);
     // Nothing on the page to go to, and one that the program holds off itself: the row says what it is.
-    for _ in 0..2 {
+    for said in ["cannot be changed", "Off for a reason."] {
         m.input(Input::Down);
         m.input(Input::Down);
         let key = m.current().unwrap().key.clone();
         m.input(Input::Enter);
         assert_eq!(m.current().unwrap().key, key);
-        assert!(m.notice.contains("cannot be changed"), "{}", m.notice);
+        assert!(m.notice.contains(said), "{}", m.notice);
         m.input(Input::Up);
     }
 }
@@ -330,6 +333,85 @@ fn a_search_finds_a_server_by_its_name_and_by_what_the_schema_calls_them_all() {
     m.found(&["library.rescan".into(), "sources.servers".into()]);
     assert_eq!(m.count(), 4);
     assert_eq!(m.current().unwrap().key, "sources.server/2");
+}
+
+#[test]
+fn a_search_finds_a_folder_by_its_path_and_a_removed_album_by_its_title() {
+    let folder = |path: &str| Entry { title: "Music".into(), description: path.into(), ..entry("library", "Folders", &format!("library.folder/{path}"), Kind::Link, "", &[]) };
+    let album = Entry { title: "Morning Field".into(), action: "Bring back".into(), ..entry("library", "Records", "library.removedAlbum/7", kind_of("library.removedAlbum/7", "button", false), "", &[]) };
+    let mut m = Model::new(vec![entry("library", "Folders", "library.folders", Kind::Link, "", &[]), folder("/mnt/attic/Music"), folder("/mnt/cellar/Music"), album]);
+    m.input(Input::Char('/'));
+    m.paste("cellar mus");
+    m.found(&[]);
+    assert_eq!((m.count(), m.current().unwrap().key.as_str()), (1, "library.folder//mnt/cellar/Music"));
+    m.found(&["library.folders".into()]);
+    assert_eq!(m.count(), 3, "the schema's one key stands for each folder");
+    m.input(Input::Esc);
+    m.input(Input::Char('/'));
+    m.paste("morning");
+    m.found(&[]);
+    assert_eq!((m.count(), m.current().unwrap().shown().as_str()), (1, "Bring back"));
+    m.input(Input::Enter);
+    m.input(Input::Enter);
+    assert!(m.question().unwrap().starts_with("Bring back \"Morning Field\""), "{:?}", m.question());
+    assert_eq!(m.input(Input::Char('y')), Request::Maintain { key: "library.removedAlbum/7".into() });
+    assert_eq!((removed_album("library.removedAlbum/7"), removed_album("library.removedAlbums")), (Some(7), None));
+}
+
+#[test]
+fn a_folder_comes_first_by_its_own_name_and_after_the_settings_by_the_rest_of_its_path() {
+    let folder = |path: &str, name: &str| Entry { title: name.into(), description: path.into(), ..entry("library", "Folders", &format!("library.folder/{path}"), Kind::Link, "", &[]) };
+    let keys = |m: &Model| m.shown.iter().map(|&at| m.entries[at].key.clone()).collect::<Vec<_>>();
+    let (below, own) = ("library.folder//mnt/blacklist/Music", "library.folder//mnt/Blacklist");
+    let mut m = Model::new(vec![folder("/mnt/blacklist/Music", "Music"), folder("/mnt/Blacklist", "Blacklist"), entry("blacklist", "Manage", "blacklist.manage", Kind::Link, "", &[])]);
+    m.input(Input::Char('/'));
+    m.paste("blacklist");
+    m.found(&["blacklist.manage".into()]);
+    assert_eq!(keys(&m), [own, "blacklist.manage", below]);
+    // The cursor stood on the first row, the folder further down now: it does not stay there, or Enter would open the wrong page.
+    assert_eq!(m.current().unwrap().key, own);
+    // The words may be spread over the path and the name: that is a match by the path, too.
+    m.input(Input::Esc);
+    m.input(Input::Char('/'));
+    m.paste("blacklist mus");
+    m.found(&["blacklist.manage".into()]);
+    assert_eq!(keys(&m), ["blacklist.manage", below]);
+    // Nothing better: the cursor stays on the folder.
+    m.select_key(below);
+    m.found(&[]);
+    assert_eq!((keys(&m), m.current().unwrap().key.as_str()), (vec![below.to_string()], below));
+}
+
+#[test]
+fn a_row_that_only_tells_goes_to_the_row_that_acts_on_it() {
+    let mut m = Model::new(vec![
+        entry("storage", "Usage", "storage.remote", Kind::Info, "12 MiB", &[]),
+        entry("storage", "Cleanup", "storage.clear.remote", Kind::Button, "", &[]),
+        entry("library", "Analysis", "library.analysis.inventory", Kind::Info, "", &[]),
+        entry("library", "Analysis", "library.analysis", Kind::Button, "", &[]),
+        entry("library", "Records", "library.removedAlbums", Kind::Info, "", &[]),
+    ]);
+    assert_eq!(m.input(Input::Left), Request::Nothing);
+    assert_eq!(m.current().unwrap().key, "storage.remote", "Left goes nowhere");
+    assert_eq!(m.input(Input::Enter), Request::Nothing);
+    assert_eq!(m.current().unwrap().key, "storage.clear.remote");
+    assert!(m.notice.contains("storage.remote"), "{}", m.notice);
+    m.input(Input::Down);
+    assert_eq!(m.input(Input::Enter), Request::Inventory);
+    assert_eq!(m.current().unwrap().key, "library.analysis");
+    m.input(Input::Down);
+    assert_eq!(m.input(Input::Enter), Request::Nothing);
+    assert_eq!(m.current().unwrap().key, "library.removedAlbums");
+    assert!(m.notice.contains("nothing to change"), "{}", m.notice);
+}
+
+#[test]
+fn every_row_that_a_telling_row_goes_to_is_in_the_schema() {
+    let known = |key: &str| chilpa_api::settings_schema::SECTIONS.iter().flat_map(|s| s.groups.iter()).flat_map(|g| g.settings.iter()).any(|s| s.key == key);
+    for key in ["library.analysis.inventory", "storage.total", "storage.remote", "storage.embedded", "storage.derivatives", "storage.other"] {
+        assert!(known(key) && known(acts_on(key).unwrap()), "{key}");
+    }
+    assert!(NOT_HERE.iter().all(|key| known(key)));
 }
 
 #[test]

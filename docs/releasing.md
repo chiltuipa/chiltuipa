@@ -198,7 +198,9 @@ the source rpm). Only release tags are built, and only commits of `main`:
   `v0.M.P-rcN` that is not the tag the version came from (`v0.2.0-rc1` is built as `0.2.0~rc1`, `v0.2.0` as `0.2.0`).
 - A build takes 16 to 26 minutes (cargo-about and the program are built in the COPR builder, the chroots in parallel).
 
-## The install page
+## The site: front page and install page
+
+`packaging/site/build.sh` makes the whole site from the newest release: the front page `https://chiltuipa.com/` and, with `packaging/site/install/build.sh`, the install page. The front page takes its version, date and "What is new" from the release: `packaging/site/news.jq` reads the part `## What is new` or `## What changed` of the release text and takes the first sentence of the first line of each group (a bold line, then `- ` lines), three to five in all. So keep that shape in the release text. The pictures are `chiltuipa-kitty-home.webp`, `chiltuipa-kitty-search.webp` and `chiltuipa-kitty.webp` of `docs/`; new ones keep the names. The picture for shared links, `packaging/site/preview.jpg`, is made from `preview.html` beside it. GitHub Pages publishes a commit only once, so after a change to the site is merged, start the workflow by hand on `main` (Actions, install page, Run workflow), or wait for the daily run: the merge is a new commit.
 
 `https://chiltuipa.com/install/` is made by `.github/workflows/install-page.yml` from the newest GitHub release (`packaging/site/install/build.sh`, with `gh api repos/chiltuipa/chiltuipa/releases/latest`): version, date, file names, sizes and SHA-256 checksums are read from the release, so nothing about a version is in `site/`. It is made again when a release is published and once a day, so a release candidate (a pre-release) never shows. A release that lacks a file (the deb, AppImage, Flatpak or archive) drops that block's line and turns the run red after the page is published; a pull request only runs the test (`tools/tests/install-page/test.sh`, with stored answers) and the accessibility check, and publishes nothing.
 
