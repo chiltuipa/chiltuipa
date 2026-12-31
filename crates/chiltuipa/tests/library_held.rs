@@ -236,6 +236,8 @@ fn a_library_taken_again_before_the_window_does_not_hold_it_up() {
     let writer = Writer::on(&run.library());
     assert!(!run.log().contains("first frame after"), "the lock came too late for this test:\n{}", run.log());
     run.wait("Anna Bell");
+    // The program writes the line after it has drawn the frame.
+    run.wait_for("the first frame in the log", || run.log().contains("first frame after "));
     let log = run.log();
     let frame: u64 = log.lines().find_map(|line| line.split_once("first frame after ")?.1.split(' ').next()?.parse().ok()).unwrap();
     // The pause of 1.5 seconds is part of it. One refused write alone takes five seconds.
