@@ -29,8 +29,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [x] Radio: smaller points from its review ([#362](https://github.com/chiltuipa/chiltuipa/issues/362)) (since 0.5.1) · small
 - [x] Boss key (`:boss`): classic 1980s spreadsheet screen ([#428](https://github.com/chiltuipa/chiltuipa/issues/428)) (since 0.5.1) · small
 - [x] Song Swarm: seed from the highlighted playlist, album, artist, or song ([#434](https://github.com/chiltuipa/chiltuipa/issues/434)) (since 0.5.1) · small
-- [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
-- [ ] Song Swarm from a playing song that the library does not have, or has under another copy ([#451](https://github.com/chiltuipa/chiltuipa/issues/451)) · small
+- [x] Song Swarm from a playing song that the library does not have, or has under another copy ([#451](https://github.com/chiltuipa/chiltuipa/issues/451)) (since 0.5.1) · small
 - [x] Song Swarm: no songs that come in only through a namesake or the decade; better a short list that fits than a long one ([#476](https://github.com/chiltuipa/chiltuipa/issues/476)) (since 0.5.1) · medium
 - [x] The first song after `:detach` waits up to four seconds for the services to be ready (part of [#299](https://github.com/chiltuipa/chiltuipa/issues/299)) (since 0.5.1)
 - [x] An album in several editions plays each one by disc and track number (part of [#5](https://github.com/chiltuipa/chiltuipa/issues/5)) (since 0.5.1)
@@ -60,6 +59,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 
 ## 0.5.2, casting, speed, reuse and proof
 
+- [ ] After `:detach`, the bar shows the sign of the streaming service and the name of the record ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
 - [ ] Keep editions of an album apart ([#5](https://github.com/chiltuipa/chiltuipa/issues/5)) · medium
 - [ ] Playlists: rename, reorder, take out, import and export ([#12](https://github.com/chiltuipa/chiltuipa/issues/12)) · large
 - [ ] Save the queue as a playlist, several queues side by side ([#16](https://github.com/chiltuipa/chiltuipa/issues/16)) · medium
