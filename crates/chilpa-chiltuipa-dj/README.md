@@ -99,7 +99,7 @@ A blend of 16 s in which the bass changes over in the middle and the old song go
 - The first song plays from the start of its file, the last one to the end of its file. There is one change between each two songs.
 - `begin`, `end` and `from` are places in a song. Every other time (`after`, `at`, `every`, `bass`) is on the clock of the change, in seconds of what is heard; 0 is the moment the old song reaches `begin`.
 - `gain` of a song is a factor for all of it: what brings the songs to one loudness. The points of a change are multiplied by it.
-- Between points gain and speed move in straight lines; after the last one they stay, also until the next change. The old song starts from what it had, so a first point at 0 can only repeat that. The new song comes in with its first point, or with 1.
+- Between points gain, music and speed move in straight lines; after the last one they stay, also until the next change. The old song starts from what it had, so a first point at 0 can only repeat that. The new song comes in with its first point, or with 1.
 - `music` is a gain like that for everything in the song but the voice, from 0 to 1. At 0 the voice is alone: the old one finishes its line over the next song, or the new one comes in before its beat. A mixer that cannot take voice and music apart refuses a sheet in which a value of `music` is not 1.
 - `speed` changes the tempo and not the pitch; 1 is as recorded.
 - `bass`: until then only the old song has the bass, from then on only the new one. Without it both keep theirs.

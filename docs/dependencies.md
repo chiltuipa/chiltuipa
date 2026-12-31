@@ -79,7 +79,7 @@ The protocol crate of #38 reads and writes JSON messages with `serde` (derive) a
 
 ## `serde` and `serde_json`, for `chilpa-chiltuipa-dj`
 
-The notes of a song and the sheet of the mixer are JSON, read and written with `serde` (derive) and `serde_json`, both in Chilpa's `Cargo.lock` already. The crate switches on the feature `float_roundtrip` of `serde_json`, which brings no further crate: without it a time can come back one step of a 64-bit number beside the one that was written, and the same sheet has to give the same samples. The feature makes reading numbers slower, in every crate that is built together with this one; today no program is. `proptest` is a dev-dependency, as for `chilpa-chiltuipa-copies`. The patch gets the crate's own lock entry; generating it again also moved `smallvec`, which the patch had already lifted above Chilpa's version, from 1.16.7 to 1.16.8.
+The notes of a song and the sheet of the mixer are JSON, read and written with `serde` (derive) and `serde_json`, both in Chilpa's `Cargo.lock` already. The crate switches on the feature `float_roundtrip` of `serde_json`, which brings no further crate: without it a time can come back one step of a 64-bit number beside the one that was written, and the same sheet has to give the same samples. The feature makes reading numbers slower, in every crate that is built together with this one; today no program is. `proptest` is a dev-dependency, as for `chilpa-chiltuipa-copies`. The patch gets the crate's own lock entry and nothing else.
 
 ## `chilpa-chiltuipa-tui-player`
 
