@@ -95,6 +95,8 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 
 `chilpa-chiltuipa-dj-plan` too: no dependency, and `proptest` for its tests only.
 
+`chilpa-chiltuipa-tempo` too: no dependency, and `proptest` for its tests only. Signalsmith Stretch, `timestretch` and Bungee were measured against it; why none of them was taken is in its [README](../crates/chilpa-chiltuipa-tempo/README.md#why-not-a-library).
+
 `chilpa-chiltuipa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-chiltuipa-copies`. Its fuzz targets (`crates/chilpa-chiltuipa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
 
 ## `sha2`, and the model of `chilpa-chiltuipa-voices`
