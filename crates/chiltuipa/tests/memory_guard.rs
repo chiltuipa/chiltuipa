@@ -269,13 +269,11 @@ fn swarm_scene(root: &Path) {
     for n in [1, 4, 5, names.len()] {
         ask(&format!("songs of {n} artists"), &|| reader.snapshot(&Filter { artists: names[..n].to_vec(), ..Filter::default() }, TrackOrder::Title).ids.len());
     }
-    ask("the genres of 5,000 songs", &|| {
-        let ids = reader.snapshot(&Filter::default(), TrackOrder::Title).ids;
-        reader.catalog_facts(&reader.paths(&ids[..5_000])).unwrap().len()
-    });
+    let all = reader.snapshot(&Filter::default(), TrackOrder::Title).ids;
+    ask("the genres of 5,000 songs", &|| reader.catalog_facts(&reader.paths(&all[..5_000])).unwrap().len());
 
     let (before, library) = measure_scene("swarm_before", || whole_library(&mut app.api));
-    assert_eq!(library.len(), reader.snapshot(&Filter::default(), TrackOrder::Title).ids.len());
+    assert_eq!(library.len(), all.len());
     drop(library);
     // The other tab is read before, so that going there and back is not part of a list.
     for way in ["nav.nextTab", "nav.previousTab"] {

@@ -86,6 +86,9 @@ pub fn same_name(a: &str, b: &str) -> bool {
 /// it, after it and without, and with "&" for "and". Accents stay as they are. Four at most, the likely ones first.
 pub fn spellings(name: &str) -> Vec<String> {
     let name = clip(name).trim();
+    if name.is_empty() {
+        return Vec::new();
+    }
     let strip = |s: &str, at: usize, the: &str| match (s.get(..at), s.get(at..)) {
         (Some(a), Some(b)) if a.eq_ignore_ascii_case(the) => Some(b.trim().to_string()),
         (Some(a), Some(b)) if b.eq_ignore_ascii_case(the) => Some(a.trim().to_string()),
