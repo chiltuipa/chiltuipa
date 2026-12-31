@@ -42,12 +42,18 @@ improvements can be shared back upstream.
   power-chroma Shannon entropy (`>= 0.65`) gated on high non-leaked vocal certainty (`>= 0.55`)
   avoids rejecting rap for harmonic clashes while still running harmony and key-shift checks on
   multi-note sung melodies and keeping bleed filtered out.
+- **Shared loudness-invariant voice gate (`src/gate.rs`)**: replaces the fixed `-8 dB` floor in
+  both `find_lines` and `place_line` with one shared rule (`check_voice_gate`): active full-band
+  voice-to-music ratio `>= -1.0 dB`, sub-bass power below 120 Hz `<= 0.10`, and normalized
+  time-domain correlation with the music stem `<= 0.15` (with a `-75 dBFS` silence floor).
+  Tuned strictly on openly licensed music and checked on held-out test sets for both Spleeter
+  2-stems and SC-Former 4-stem separation.
 - **Placement rules from #445 and #518 (`src/place.rs`)**: restricts key shifts to `-1`, `0`,
   or `+1` semitone; allows tempo changes freely up to `±5 %`, with cost up to `±10 %`, and
   refuses above `±10 %`; requires both songs to have certain beats (`NoFitReason::UncertainBeat`
   otherwise); requires sung lines to fit well (`min_harmony = 0.65`, `min_harmony_bar = 0.50`);
-  refuses faint lines weaker than `-8 dB` against the source music (`NoFitReason::WeakVoice`
-  and dropped by `find_lines`); requires the lifted line to end `0.4` to `1.0` s before the next
+  applies the shared `voice_gate` (`NoFitReason::WeakVoice` when refused and dropped by
+  `find_lines`); requires the lifted line to end `0.4` to `1.0` s before the next
   singer starts; reports `PlacementResult::NoFit` with a plain-word reason when nothing fits.
 - **Duration preference (`src/lines.rs`)**: favours whole lines and hooks of `4` to `12` seconds
   over shorter fragments (`< 4` s) and longer spans (`> 12` s).
@@ -56,12 +62,12 @@ improvements can be shared back upstream.
 
 ## Tests
 
-- `src/dsp.rs`, `src/grid.rs`, `src/sound.rs`, `src/vocals.rs`, `src/mashup.rs`: unit tests.
+- `src/dsp.rs`, `src/gate.rs`, `src/grid.rs`, `src/sound.rs`, `src/vocals.rs`, `src/mashup.rs`: unit tests.
 - `tests/genres.rs`: synthetic signals for dance music, rock with a live drummer, rap with word
   times, a slow ballad with reverb and no beats, a quiet singer over loud music, and leaked
   music copies.
 - `tests/boundaries.rs`: one example just inside and one just outside each limit (gap before the
-  next singer, 5 % and 10 % tempo limits, ±1 key shift clamped from ±2, masking, harmony clash
+  next singer, 5 % and 10 % tempo limits, ±1 key shift clamped from ±2, voice gate ratio/sub-bass/correlation and loudness invariance, masking, harmony clash
   with kicks, beat certainty, duration bounds, word boundaries, high-band bleed).
 - `tests/properties.rs`: property tests (`proptest`) over arbitrary samples (including `NaN` and
   infinities), rates, lengths, beats, and word spans.

@@ -102,9 +102,9 @@ fn rap_respects_words_and_is_not_rejected_for_harmony() {
     let mut vocal = vec![0.0_f32; n];
     let mut music = vec![0.0_f32; n];
 
-    add_chord(&mut music, SR, 0.0, dur, &[82.41, 123.47, 164.81], 0.30);
+    add_chord(&mut music, SR, 0.0, dur, &[82.41, 123.47, 164.81], 0.14);
     for b in 0..16 {
-        add_kick(&mut music, SR, b as f64 * 0.5, 0.45);
+        add_kick(&mut music, SR, b as f64 * 0.5, 0.18);
     }
 
     // Rhythmic flat-chroma rap line from 1.0 to 3.0 s.
@@ -115,7 +115,7 @@ fn rap_respects_words_and_is_not_rejected_for_harmony() {
         WordTime { from: 2.25, to: 2.90 },
     ];
     for (idx, w) in words.iter().enumerate() {
-        add_rap_syllable(&mut vocal, SR, w.from, w.to, 0.55, idx as u64 + 100);
+        add_rap_syllable(&mut vocal, SR, w.from, w.to, 0.70, idx as u64 + 100);
     }
 
     let beats = steady_beats(dur, 92.0, 0.72);
@@ -175,19 +175,20 @@ fn quiet_singer_over_loud_music_respects_weak_voice_floor() {
     add_chord(&mut music, SR, 0.0, dur, &[110.0, 164.81, 220.0, 277.18], 0.70);
     let beats = steady_beats(dur, 100.0, 0.7);
 
-    // Buried voice (~ -23 dB below music): refused so separator leftovers are not lifted.
+    // Quiet voice well below the -1 dB active gate (~ -4 dB below music): refused so leaked
+    // separator leftovers are not lifted.
     let mut buried = vec![0.0_f32; n];
-    add_melody(&mut buried, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.045);
+    add_melody(&mut buried, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.42);
     assert!(
         find_lines(&TwoStems::new(&buried, &music, SR), &beats, &[]).unwrap().lines.is_empty(),
-        "voice -23 dB below music should be refused"
+        "voice -4 dB below music should be refused by the voice gate"
     );
 
-    // Quiet but clearly audible voice (~ -4 dB below music): still detected.
+    // Clear foreground voice (~ +1 dB over music): detected.
     let mut clear = vec![0.0_f32; n];
-    add_melody(&mut clear, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.42);
+    add_melody(&mut clear, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.78);
     let found = find_lines(&TwoStems::new(&clear, &music, SR), &beats, &[]).unwrap();
-    assert!(!found.lines.is_empty(), "audible quiet singer should be detected: {found:?}");
+    assert!(!found.lines.is_empty(), "clear foreground singer should be detected: {found:?}");
     assert!(found.lines[0].from >= 1.2 && found.lines[0].to <= 3.9, "{:?}", found.lines[0]);
 }
 

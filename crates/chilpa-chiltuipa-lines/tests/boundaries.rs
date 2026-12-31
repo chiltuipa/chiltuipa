@@ -4,9 +4,9 @@ mod common;
 
 use chilpa_chiltuipa_beats::Beat;
 use chilpa_chiltuipa_lines::{
-    find_lines, find_lines_with, place_line_with, tempo_ratio, LiftedLine, LineOptions,
-    MatchOptions, NoFitReason, PhraseScore, PlacementResult, TwoStems, WordTime,
-    GRID_CERTAINTY_MIN, TEMPO_FREE, TEMPO_TOLERANCE,
+    check_voice_gate, find_lines, find_lines_with, place_line_with, tempo_ratio, LiftedLine,
+    LineOptions, MatchOptions, NoFitReason, PhraseScore, PlacementResult, TwoStems,
+    VoiceGateOptions, VoiceGateReason, WordTime, GRID_CERTAINTY_MIN, TEMPO_FREE, TEMPO_TOLERANCE,
 };
 use common::*;
 
@@ -674,9 +674,9 @@ fn weak_voice_against_source_music_is_refused() {
     let mut sm_loud = vec![0.0_f32; sn];
     add_chord(&mut sm_loud, SR, 0.0, dur, &[110.0, 164.81, 220.0, 277.18], 0.70);
     let mut sv_weak = vec![0.0_f32; sn];
-    add_sung(&mut sv_weak, SR, 1.0, 3.0, 440.0, 0.08);
+    add_sung(&mut sv_weak, SR, 1.0, 3.0, 440.0, 0.45);
     let mut sv_strong = vec![0.0_f32; sn];
-    add_sung(&mut sv_strong, SR, 1.0, 3.0, 440.0, 0.45);
+    add_sung(&mut sv_strong, SR, 1.0, 3.0, 440.0, 0.85);
 
     let beats = steady_beats(dur, 120.0, 0.75);
     assert!(find_lines(&TwoStems::new(&sv_weak, &sm_loud, SR), &beats, &[]).unwrap().lines.is_empty());
@@ -713,6 +713,52 @@ fn weak_voice_against_source_music_is_refused() {
     )
     .unwrap();
     assert!(matches!(strong_res, PlacementResult::Fit(_)), "expected Fit for strong voice, got {strong_res:?}");
+}
+
+#[test]
+fn voice_gate_boundary_just_inside_and_outside_all_three_limits() {
+    let dur = 4.0;
+    let sn = (dur * f64::from(SR)) as usize;
+    let opts = VoiceGateOptions::default();
+
+    // 1. Active voice-to-music ratio (-1.0 dB): just above (-0.5 dB) passes, just below (-1.3 dB) fails.
+    let mut music = vec![0.0_f32; sn];
+    add_chord(&mut music, SR, 0.0, dur, &[220.0, 330.0], 0.40);
+    let mut v_above = vec![0.0_f32; sn];
+    add_sung(&mut v_above, SR, 0.5, 3.5, 440.0, 0.48);
+    let mut v_below = vec![0.0_f32; sn];
+    add_sung(&mut v_below, SR, 0.5, 3.5, 440.0, 0.44);
+    let r_above = check_voice_gate(&TwoStems::new(&v_above, &music, SR), 0.5, 3.5, &opts).unwrap();
+    let r_below = check_voice_gate(&TwoStems::new(&v_below, &music, SR), 0.5, 3.5, &opts).unwrap();
+    assert!(r_above.passed(), "expected above -1 dB to pass: {r_above:?}");
+    assert!(r_above.active_voice_to_music_db > -1.0 && r_above.active_voice_to_music_db < 0.0, "{r_above:?}");
+    assert_eq!(r_below.reason, Some(VoiceGateReason::TooQuietAgainstMusic), "{r_below:?}");
+    assert!(r_below.active_voice_to_music_db < -1.0 && r_below.active_voice_to_music_db > -2.0, "{r_below:?}");
+
+    // 2. Loudness invariance across -20 dB gain shift.
+    let quiet_v: Vec<f32> = v_above.iter().map(|&x| x * 0.1).collect();
+    let quiet_m: Vec<f32> = music.iter().map(|&x| x * 0.1).collect();
+    let r_scaled = check_voice_gate(&TwoStems::new(&quiet_v, &quiet_m, SR), 0.5, 3.5, &opts).unwrap();
+    assert!(r_scaled.passed(), "{r_scaled:?}");
+    assert!((r_above.active_voice_to_music_db - r_scaled.active_voice_to_music_db).abs() < 0.02);
+
+    // 3. Sub-bass bleed share (0.10): 70 Hz tone just under vs just over 10 % of vocal energy.
+    let mut v_sub_ok = v_above.clone();
+    let mut v_sub_bad = v_above.clone();
+    add_chord(&mut v_sub_ok, SR, 0.5, 3.5, &[70.0], 0.06);
+    add_chord(&mut v_sub_bad, SR, 0.5, 3.5, &[70.0], 0.18);
+    let r_sub_ok = check_voice_gate(&TwoStems::new(&v_sub_ok, &music, SR), 0.5, 3.5, &opts).unwrap();
+    let r_sub_bad = check_voice_gate(&TwoStems::new(&v_sub_bad, &music, SR), 0.5, 3.5, &opts).unwrap();
+    assert!(r_sub_ok.passed(), "expected low sub-bass to pass: {r_sub_ok:?}");
+    assert_eq!(r_sub_bad.reason, Some(VoiceGateReason::SubBassBleed), "{r_sub_bad:?}");
+
+    // 4. Time-domain correlation (0.15): uncorrelated passes, 25 % leak copy fails.
+    let mut v_corr_bad = v_above.clone();
+    for (dst, &m) in v_corr_bad.iter_mut().zip(&music) {
+        *dst += 0.25 * m;
+    }
+    let r_corr_bad = check_voice_gate(&TwoStems::new(&v_corr_bad, &music, SR), 0.5, 3.5, &opts).unwrap();
+    assert_eq!(r_corr_bad.reason, Some(VoiceGateReason::MusicCorrelated), "{r_corr_bad:?}");
 }
 
 #[test]

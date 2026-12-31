@@ -10,11 +10,12 @@
 //!   or no real voice), returns [`PlacementResult::NoFit`] with a plain-word reason.
 
 use crate::error::Result;
+use crate::gate::{check_prepared_gate, VoiceGateOptions, VoiceGateReason};
 use crate::grid::BeatTrack;
-use crate::lines::{FineGrid, LiftedLine, MIN_VOICE_OVER_MUSIC_DB, SILENT_MUSIC_DB};
+use crate::lines::{FineGrid, LiftedLine};
 use crate::mashup::{
     consonance_kernel, dot12, frame_chroma_flatness_median, harmony01, instrumental_chroma, rotate,
-    slice_chroma_raw_and_norm, slice_db, tempo_cost, tempo_ratio, MashupFeatures, KEY_RANGE_MAX,
+    slice_chroma_raw_and_norm, tempo_cost, tempo_ratio, MashupFeatures, KEY_RANGE_MAX,
     TEMPO_FREE, TEMPO_TOLERANCE, TWO_STEM_BASS_WEIGHT,
 };
 use crate::sound::{clean_words, TwoStems, WordTime};
@@ -48,9 +49,8 @@ pub struct MatchOptions {
     /// Minimum weakest-bar harmony score (`0..1`) required for pitched singing (clamped to
     /// `<= min_harmony`).
     pub min_harmony_bar: f32,
-    /// Minimum voice RMS minus source music RMS (dB) required to place a line (ignored when
-    /// source music is below `-75` dBFS).
-    pub min_voice_over_music_db: f32,
+    /// Shared loudness-invariant quality gate applied to the lifted source line.
+    pub voice_gate: VoiceGateOptions,
     /// Maximum vocal-band masking (`0..1`) tolerated before reporting `TooMasked`.
     pub max_masking: f32,
     /// Loudness adjustment (dB) applied to the vocal song (0.0 when already normalised).
@@ -70,7 +70,7 @@ impl Default for MatchOptions {
             bass_weight: TWO_STEM_BASS_WEIGHT,
             min_harmony: MIN_HARMONY_DEFAULT,
             min_harmony_bar: MIN_HARMONY_BAR_DEFAULT,
-            min_voice_over_music_db: MIN_VOICE_OVER_MUSIC_DB,
+            voice_gate: VoiceGateOptions::default(),
             max_masking: 0.85,
             vocal_gain_db: 0.0,
             next_gain_db: 0.0,
@@ -118,7 +118,7 @@ impl NoFitReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NoVoice => "no clear voice found in the lifted line",
-            Self::WeakVoice => "voice is too weak against the source music to lift cleanly",
+            Self::WeakVoice => "voice separation is too weak or polluted to lift cleanly",
             Self::UncertainBeat => "beats are not certain enough to place the line on the beat",
             Self::TooShort => "next song stretch is shorter than the line",
             Self::NoTempoMatch => "tempo difference exceeds the 10% limit",
@@ -235,17 +235,19 @@ pub fn place_line_with(
     let a = ((local_from * src_prep.rate).floor() as usize).min(src_prep.vocal.len());
     let b = ((local_to * src_prep.rate).ceil() as usize).clamp(a, src_prep.vocal.len());
     let vocal_slice = &src_prep.vocal[a..b];
-    let vocal_db = slice_db(vocal_slice);
-    if vocal_slice.is_empty() || vocal_db < SILENT_MUSIC_DB || line.vocal_surety < 0.2 {
+    if line.vocal_surety < 0.2 {
         return Ok(no_fit(NoFitReason::NoVoice, MatchDiagnostics::default()));
     }
-    let mb = b.min(src_prep.music.len());
-    let ma = a.min(mb);
-    let src_music_db = slice_db(&src_prep.music[ma..mb]);
-    if src_music_db > SILENT_MUSIC_DB
-        && vocal_db - src_music_db < options.min_voice_over_music_db
-    {
-        return Ok(no_fit(NoFitReason::WeakVoice, MatchDiagnostics::default()));
+    let gate = check_prepared_gate(&src_prep, local_from, local_to, &options.voice_gate);
+    let vocal_db = gate.voice_db;
+    if let Some(reason) = gate.reason {
+        let no_fit_reason = match reason {
+            VoiceGateReason::SilentVoice => NoFitReason::NoVoice,
+            VoiceGateReason::TooQuietAgainstMusic
+            | VoiceGateReason::SubBassBleed
+            | VoiceGateReason::MusicCorrelated => NoFitReason::WeakVoice,
+        };
+        return Ok(no_fit(no_fit_reason, MatchDiagnostics::default()));
     }
 
     let tempo_tol = if options.tempo_tolerance.is_finite() {

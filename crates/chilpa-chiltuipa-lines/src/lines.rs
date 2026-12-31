@@ -6,20 +6,14 @@
 //! or missing, the analysis still works using 2-second stretches and reports lower confidence.
 
 use crate::error::Result;
+use crate::gate::{check_prepared_gate, VoiceGateOptions};
 use crate::grid::BeatTrack;
-use crate::mashup::slice_db;
 use crate::sound::{clean_words, PreparedStems, TwoStems, WordTime};
 use crate::vocals::{self, compute_from_prepared, smoothstep, FrameActivity, PhraseScore, VocalMap, SILENT_STEM_DB};
 use chilpa_chiltuipa_beats::Beat;
 
 /// Step size for silence-boundary detection, in seconds (20 ms, per `#518`).
 pub const SILENCE_STEP_S: f64 = 0.020;
-
-/// Default minimum voice RMS over source music RMS, in dB (refuses weak/leaked voices).
-pub const MIN_VOICE_OVER_MUSIC_DB: f32 = -8.0;
-
-/// Below this source-music RMS (dBFS), the backing counts as silent for the weak-voice check.
-pub(crate) const SILENT_MUSIC_DB: f32 = -75.0;
 
 /// Preferred shortest duration of a whole line or hook, in seconds.
 pub const PREFERRED_MIN_S: f64 = 4.0;
@@ -46,9 +40,8 @@ pub struct LineOptions {
     pub max_lines: usize,
     /// Require a clean silent boundary at both start and end.
     pub require_silent_edges: bool,
-    /// Minimum voice RMS minus source music RMS (dB) required to keep a line (ignored when
-    /// source music is below `-75` dBFS).
-    pub min_voice_over_music_db: f32,
+    /// Shared loudness-invariant quality gate applied to each candidate line.
+    pub voice_gate: VoiceGateOptions,
 }
 
 impl Default for LineOptions {
@@ -62,7 +55,7 @@ impl Default for LineOptions {
             min_quality: 0.15,
             max_lines: 12,
             require_silent_edges: true,
-            min_voice_over_music_db: MIN_VOICE_OVER_MUSIC_DB,
+            voice_gate: VoiceGateOptions::default(),
         }
     }
 }
@@ -580,15 +573,7 @@ fn score_line(
     options: &LineOptions,
 ) -> Option<LiftedLine> {
     let begins_at = prep.begins_at;
-    let sa = ((from * prep.rate).floor() as usize).min(prep.vocal.len());
-    let sb = ((to * prep.rate).ceil() as usize).clamp(sa, prep.vocal.len());
-    let voice_db = slice_db(&prep.vocal[sa..sb]);
-    let mb = sb.min(prep.music.len());
-    let ma = sa.min(mb);
-    let music_db = slice_db(&prep.music[ma..mb]);
-    if voice_db < SILENT_MUSIC_DB
-        || (music_db > SILENT_MUSIC_DB && voice_db - music_db < options.min_voice_over_music_db)
-    {
+    if !check_prepared_gate(prep, from, to, &options.voice_gate).passed() {
         return None;
     }
 
