@@ -94,7 +94,7 @@ impl App {
         if self.is_remote() {
             self.remote_sound().is_some_and(|s| s.cast.active)
         } else {
-            self.api.cast_destination().is_some() || self.radio.cast_active()
+            self.api.cast_destination().is_some() || self.radio.cast_active() || self.radio.speaker_waits()
         }
     }
 

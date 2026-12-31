@@ -404,7 +404,8 @@ impl RadioState {
         if let Some(session) = &self.cast_session {
             return Some(session.snapshot().to_cast_status());
         }
-        let target = self.cast_target.as_ref()?;
+        // A speaker Chilpa waits for stays the chosen one all the time.
+        let target = self.cast_target.as_ref().or(self.cast_parked.as_ref())?;
         Some(CastStatus {
             active: true,
             searching: false,
@@ -412,7 +413,7 @@ impl RadioState {
             chosen_id: target.output_id.clone(),
             name: target.device.name.clone(),
             protocol: target.device.kind.title(),
-            state: if self.resolving { chilpa_i18n::t("Connecting…") } else { chilpa_i18n::t("Paused") },
+            state: if self.resolving || self.cast_parked.is_some() { chilpa_i18n::t("Connecting…") } else { chilpa_i18n::t("Paused") },
             ..Default::default()
         })
     }
@@ -494,6 +495,11 @@ impl RadioState {
             return None;
         }
         Some(target)
+    }
+
+    /// Whether Chilpa still waits for a speaker the station leaves.
+    pub fn speaker_waits(&self) -> bool {
+        self.cast_parked.is_some()
     }
 
     /// The speaker Chilpa waits for, once the last session on it has ended.
