@@ -396,7 +396,9 @@ fn slow_player_with(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>,
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
     write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: items.len() as u64, current: Some(1), shuffle: false, stop_after: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
-    write_frame(&mut s, &Message::QueueChunk { items: items.clone() }).unwrap();
+    for piece in items.chunks(message::QUEUE_CHUNK) {
+        write_frame(&mut s, &Message::QueueChunk { items: piece.to_vec() }).unwrap();
+    }
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let wire = Arc::new(Wire { out: Mutex::new((s.try_clone().unwrap(), 0)) });
     let serve = wire.clone();
