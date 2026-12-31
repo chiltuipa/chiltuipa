@@ -6,7 +6,7 @@
 mod common;
 
 use chiltuipa::app::{App, Item, Rows};
-use common::{app, settle, turn_with, wait};
+use common::{app, keep_similar, settle, turn_with, wait};
 use chiltuipa::reader::{Reader, Wanted};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::backend::TestBackend;
