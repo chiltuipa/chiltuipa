@@ -27,6 +27,25 @@ pub const PREFERRED_MIN_S: f64 = 4.0;
 /// Preferred longest duration of a whole line or hook, in seconds.
 pub const PREFERRED_MAX_S: f64 = 12.0;
 
+/// Minimum quiet run length (seconds) to count as a breath or pause when no word times are given.
+/// Ten 20 ms steps (0.20 s) sits at the dip-duration valley measured on 40 CC-BY ccmixter voices
+/// (119 min), excluding 20-180 ms consonant and syllable dips while keeping real breaths.
+pub const BREATH_MIN_S: f64 = 0.20;
+
+/// Minimum clear pause length (seconds) accepted at a confident bar boundary without word times.
+pub const BAR_PAUSE_MIN_S: f64 = 0.12;
+
+/// Minimum level drop (dB) below the nearby voice peak before an edge outside a word counts as
+/// fallen away (above typical 18 dB syllable dips).
+pub const WORD_FALL_DB: f32 = 20.0;
+
+/// Maximum time (seconds) to keep voice outside a word edge while waiting for it to fall away.
+pub const WORD_TAIL_MAX_S: f64 = 0.40;
+
+const BAR_EDGE_TOL_S: f64 = 0.10;
+const BAR_PAUSE_DIP_DB: f32 = 15.0;
+const EDGE_REF_WINDOW_S: f64 = 0.30;
+
 /// Options controlling which lines are kept.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LineOptions {
@@ -140,6 +159,7 @@ pub(crate) struct FineGrid {
     pub step_s: f64,
     pub duration: f64,
     pub sung: Vec<f32>,
+    pub levels_db: Vec<f32>,
     pub silent: Vec<bool>,
     pub loud_db: f32,
 }
@@ -163,6 +183,7 @@ impl FineGrid {
                 step_s,
                 duration: duration.max(0.0),
                 sung: vec![0.0; n],
+                levels_db: vec![-120.0; n],
                 silent: vec![true; n],
                 loud_db: frames.loud_db,
             };
@@ -195,11 +216,71 @@ impl FineGrid {
             let around = levels_db[a..b].iter().copied().fold(-90.0_f32, f32::max);
             silent.push(levels_db[k] < around - 9.0);
         }
-        Self { step_s, duration, sung, silent, loud_db: frames.loud_db }
+        Self { step_s, duration, sung, levels_db, silent, loud_db: frames.loud_db }
     }
 
     pub(crate) fn step_time(&self, idx: usize) -> f64 {
         (idx as f64 * self.step_s).clamp(0.0, self.duration)
+    }
+
+    /// Returns the maximal silent run `[rs, re)` containing `idx`, if `idx` is silent.
+    pub(crate) fn silent_run_bounds(&self, idx: usize) -> Option<(usize, usize)> {
+        let n = self.silent.len();
+        if idx >= n || !self.silent[idx] {
+            return None;
+        }
+        let mut rs = idx;
+        while rs > 0 && self.silent[rs - 1] {
+            rs -= 1;
+        }
+        let mut re = idx + 1;
+        while re < n && self.silent[re] {
+            re += 1;
+        }
+        Some((rs, re))
+    }
+
+    /// Returns peak level (dB) over `[from, to)`, falling back to `self.loud_db`.
+    fn peak_db_in(&self, from: usize, to: usize) -> f32 {
+        let n = self.levels_db.len();
+        let a = from.min(n);
+        let b = to.min(n);
+        if b <= a {
+            return self.loud_db;
+        }
+        self.levels_db[a..b].iter().copied().fold(-120.0_f32, f32::max)
+    }
+
+    /// True when silent run `[rs, re)` is a clear pause near a confident bar boundary.
+    fn is_bar_end_pause(&self, bt: &BeatTrack, rs: usize, re: usize) -> bool {
+        if !bt.has_beats || !bt.steady || bt.downbeat_certainty < 0.25 {
+            return false;
+        }
+        let min_steps = (BAR_PAUSE_MIN_S / self.step_s).round().max(1.0) as usize;
+        if re.saturating_sub(rs) < min_steps {
+            return false;
+        }
+        let t0 = self.step_time(rs);
+        let t1 = self.step_time(re);
+        let mid = 0.5 * (t0 + t1);
+        let near_bar = [t0, mid, t1].iter().any(|&t| {
+            let bar_t = bt.time_of_bar(bt.bar_at(t).round());
+            (t - bar_t).abs() <= BAR_EDGE_TOL_S
+        });
+        if !near_bar {
+            return false;
+        }
+        let ref_steps = (EDGE_REF_WINDOW_S / self.step_s).round() as usize;
+        let around = self
+            .peak_db_in(rs.saturating_sub(ref_steps), rs)
+            .max(self.peak_db_in(re, re.saturating_add(ref_steps)));
+        (rs..re).any(|k| self.sung[k] < 0.25 || self.levels_db[k] <= around - BAR_PAUSE_DIP_DB)
+    }
+
+    /// True when silent run `[rs, re)` is long enough to be a breath or a bar-end clear pause.
+    pub(crate) fn is_valid_pause_run(&self, bt: &BeatTrack, rs: usize, re: usize) -> bool {
+        let breath_steps = (BREATH_MIN_S / self.step_s).round().max(1.0) as usize;
+        re.saturating_sub(rs) >= breath_steps || self.is_bar_end_pause(bt, rs, re)
     }
 }
 
@@ -248,12 +329,12 @@ pub fn find_lines_with(
     let min_steps = (options.min_seconds.max(0.0) / fine.step_s).ceil().max(1.0) as usize;
     let mut spans = Vec::new();
     for (s_idx, e_idx) in raw_spans {
-        split_long_span(&fine, s_idx, e_idx, max_steps, min_steps, &local_words, &mut spans);
+        split_long_span(&fine, &bt, s_idx, e_idx, max_steps, min_steps, &local_words, &mut spans);
     }
     let mut lines: Vec<LiftedLine> = Vec::new();
     for (s_idx, e_idx) in spans {
         let Some((from, to, start_silent, end_silent)) =
-            snap_to_safe_bounds(&fine, s_idx, e_idx, &local_words, options.require_silent_edges)
+            snap_to_safe_bounds(&fine, &bt, s_idx, e_idx, &local_words, options.require_silent_edges)
         else {
             continue;
         };
@@ -340,11 +421,13 @@ fn collect_active_spans(fine: &FineGrid, max_gap_s: f64) -> Vec<(usize, usize)> 
     spans
 }
 
-/// Splits an active span exceeding `max_steps` at its longest safe silent breath gap so long
-/// continuous verses (e.g. rapid rap or nonstop pop singing with < 0.30 s breaths) yield clean
-/// liftable lines instead of being discarded whole.
+/// Splits an active span exceeding `max_steps` at a real breath gap (or bar-end clear pause when
+/// steady beats are known). Without word times, short syllable dips are never chosen: if no valid
+/// pause exists, the span is returned unsplit and dropped for exceeding `max_seconds`.
+#[allow(clippy::too_many_arguments)]
 fn split_long_span(
     fine: &FineGrid,
+    bt: &BeatTrack,
     s_idx: usize,
     e_idx: usize,
     max_steps: usize,
@@ -362,22 +445,31 @@ fn split_long_span(
         out.push((s_idx, e_idx));
         return;
     }
-    // Prefer splitting near the midpoint among silent runs so pieces stay balanced and avoid
-    // peeling off tiny fragments; only choose a gap that does not fall strictly inside a word.
     let mid = s_idx + (e_idx - s_idx) / 2;
     let span_len = (e_idx - s_idx).max(1) as f64;
-    let mut best: Option<(usize, usize, f64)> = None;
+    let mut best: Option<(usize, usize, bool, f64)> = None;
     let mut i = lo;
     while i < hi {
         if !fine.silent[i] {
             i += 1;
             continue;
         }
-        let rs = i;
-        while i < hi && fine.silent[i] {
-            i += 1;
+        // Expand to the full silent run inside [s_idx, e_idx) so runs crossing lo or hi are
+        // measured at their true duration rather than truncated.
+        let mut rs = i;
+        while rs > s_idx && fine.silent[rs - 1] {
+            rs -= 1;
         }
-        let re = i;
+        let mut re = i;
+        while re < e_idx && fine.silent[re] {
+            re += 1;
+        }
+        i = re.max(i + 1);
+
+        let valid_pause = fine.is_valid_pause_run(bt, rs, re);
+        if words.is_empty() && !valid_pause {
+            continue;
+        }
         // Pick a step inside the silent run that does not lie strictly inside any word
         // (preferring the midpoint of the run, falling back to any safe step such as a shared
         // boundary between touching words).
@@ -397,39 +489,163 @@ fn split_long_span(
         let run_len = (re - rs) as f64;
         let dist = (split_at as f64 - mid as f64).abs() / span_len;
         let score = run_len - dist * 4.0;
-        if best.is_none_or(|(_, _, bs)| score > bs) {
-            best = Some((rs, re, score));
+        let better = match best {
+            None => true,
+            Some((_, _, bv, bs)) => (valid_pause && !bv) || (valid_pause == bv && score > bs),
+        };
+        if better {
+            best = Some((rs, re, valid_pause, score));
         }
     }
-    let Some((rs, re, _)) = best else {
+    let Some((left_end, right_start, _, _)) = best else {
         out.push((s_idx, e_idx));
         return;
     };
-    let mut left_end = rs;
-    while left_end > s_idx && fine.silent[left_end - 1] {
-        left_end -= 1;
-    }
-    let mut right_start = re;
-    while right_start < e_idx && fine.silent[right_start] {
-        right_start += 1;
-    }
     if left_end <= s_idx || right_start >= e_idx || (left_end == s_idx && right_start == e_idx) {
         out.push((s_idx, e_idx));
         return;
     }
-    // Guard against degenerate non-shrinking recursion.
     if left_end.saturating_sub(s_idx) < e_idx.saturating_sub(s_idx) {
-        split_long_span(fine, s_idx, left_end, max_steps, min_steps, words, out);
+        split_long_span(fine, bt, s_idx, left_end, max_steps, min_steps, words, out);
     }
     if e_idx.saturating_sub(right_start) < e_idx.saturating_sub(s_idx) {
-        split_long_span(fine, right_start, e_idx, max_steps, min_steps, words, out);
+        split_long_span(fine, bt, right_start, e_idx, max_steps, min_steps, words, out);
     }
 }
 
-/// Adjusts a raw active span `[s_idx, e_idx)` so both edges are silent 20 ms steps and neither
-/// edge lies strictly inside any word span. Returns local `(from, to, start_silent, end_silent)`.
+/// Walks forward from `from_idx` up to `cap_idx` until voice has fallen by `WORD_FALL_DB` below
+/// `ref_db`. Returns `(idx, fell_away)`.
+fn walk_end_to_fall(fine: &FineGrid, from_idx: usize, cap_idx: usize, ref_db: f32) -> (usize, bool) {
+    let n = fine.levels_db.len();
+    if n == 0 {
+        return (from_idx, false);
+    }
+    let lo = from_idx.min(n - 1);
+    let hi = cap_idx.clamp(lo, n - 1);
+    let target = ref_db - WORD_FALL_DB;
+    for (k, &lv) in fine.levels_db.iter().enumerate().take(hi + 1).skip(lo) {
+        if lv <= target {
+            return (k, true);
+        }
+    }
+    (hi, false)
+}
+
+/// Walks backward from `from_idx` down to `floor_idx` until voice has fallen by `WORD_FALL_DB`
+/// below `ref_db`. Returns `(idx, fell_away)`.
+fn walk_start_to_fall(fine: &FineGrid, from_idx: usize, floor_idx: usize, ref_db: f32) -> (usize, bool) {
+    let n = fine.levels_db.len();
+    if n == 0 {
+        return (from_idx, false);
+    }
+    let hi = from_idx.min(n - 1);
+    let lo = floor_idx.min(hi);
+    let target = ref_db - WORD_FALL_DB;
+    let mut k = hi;
+    loop {
+        if fine.levels_db[k] <= target {
+            return (k, true);
+        }
+        if k == lo {
+            return (lo, false);
+        }
+        k -= 1;
+    }
+}
+
+/// Finds a valid breath or bar-end pause at or before `start_idx`, backing past short syllable
+/// dips and quiet initial consonants that have not yet fallen by `WORD_FALL_DB`.
+fn find_valid_start(fine: &FineGrid, bt: &BeatTrack, s_idx: usize, e_idx: usize) -> Option<usize> {
+    let n = fine.silent.len();
+    let ref_steps = (EDGE_REF_WINDOW_S / fine.step_s).round() as usize;
+    let tail_steps = (WORD_TAIL_MAX_S / fine.step_s).round() as usize;
+    let mut cur = s_idx.min(n.saturating_sub(1));
+    loop {
+        let probe = if cur > 0 && fine.silent[cur - 1] {
+            Some(cur - 1)
+        } else if fine.silent[cur] {
+            Some(cur)
+        } else {
+            None
+        };
+        if let Some(p) = probe {
+            if let Some((rs, re)) = fine.silent_run_bounds(p) {
+                if fine.is_valid_pause_run(bt, rs, re) {
+                    let ref_db = fine.peak_db_in(re, (re + ref_steps).min(e_idx.max(re)));
+                    let floor = rs.max(re.saturating_sub(1).saturating_sub(tail_steps));
+                    let (idx, fell) = walk_start_to_fall(fine, re - 1, floor, ref_db);
+                    if fell {
+                        return Some(idx);
+                    }
+                    // If the whole pause sits within 20 dB of the onset (e.g. loud inhale/room),
+                    // pick its quietest point within [floor, re - 1].
+                    let best = (floor..re)
+                        .min_by(|&a, &b| fine.levels_db[a].total_cmp(&fine.levels_db[b]))
+                        .unwrap_or(re - 1);
+                    return Some(best);
+                }
+                if rs == 0 {
+                    return None;
+                }
+                cur = rs - 1;
+                continue;
+            }
+        }
+        if cur == 0 {
+            return None;
+        }
+        cur -= 1;
+    }
+}
+
+/// Finds a valid breath or bar-end pause at or after `end_idx`, stepping past short syllable
+/// dips and quiet final consonants that have not yet fallen by `WORD_FALL_DB`.
+fn find_valid_end(fine: &FineGrid, bt: &BeatTrack, s_idx: usize, e_idx: usize) -> Option<usize> {
+    let n = fine.silent.len();
+    if n == 0 {
+        return None;
+    }
+    let ref_steps = (EDGE_REF_WINDOW_S / fine.step_s).round() as usize;
+    let tail_steps = (WORD_TAIL_MAX_S / fine.step_s).round() as usize;
+    let mut cur = e_idx.min(n - 1);
+    loop {
+        if fine.silent[cur] {
+            if let Some((rs, re)) = fine.silent_run_bounds(cur) {
+                if fine.is_valid_pause_run(bt, rs, re) {
+                    let ref_db = fine.peak_db_in(rs.saturating_sub(ref_steps).max(s_idx.min(rs)), rs);
+                    let cap = re.saturating_sub(1).min(rs.saturating_add(tail_steps));
+                    let (idx, fell) = walk_end_to_fall(fine, rs, cap, ref_db);
+                    if fell {
+                        return Some(idx);
+                    }
+                    // Pick the quietest point within [rs, cap] when the breath/tail stays loud.
+                    let best = (rs..=cap)
+                        .min_by(|&a, &b| fine.levels_db[a].total_cmp(&fine.levels_db[b]))
+                        .unwrap_or(rs);
+                    return Some(best);
+                }
+                if re >= n {
+                    return None;
+                }
+                cur = re;
+                continue;
+            }
+        }
+        if cur + 1 >= n {
+            return None;
+        }
+        cur += 1;
+    }
+}
+
+/// Adjusts a raw active span `[s_idx, e_idx)` so both edges are safe:
+/// - Without word times: each edge must lie in a breath (`>= BREATH_MIN_S`) or a clear bar-end
+///   pause, keeping quiet initial/final consonants until the voice falls by `WORD_FALL_DB`.
+/// - With word times: neither edge lies strictly inside any word, and voice outside a word edge
+///   is kept until it has fallen by `WORD_FALL_DB` (at most `WORD_TAIL_MAX_S`).
 fn snap_to_safe_bounds(
     fine: &FineGrid,
+    bt: &BeatTrack,
     s_idx: usize,
     e_idx: usize,
     words: &[WordTime],
@@ -440,7 +656,26 @@ fn snap_to_safe_bounds(
         return None;
     }
 
-    // Start: step backward to the nearest silent step (so the cut begins in silence).
+    if words.is_empty() {
+        let start_opt = find_valid_start(fine, bt, s_idx, e_idx);
+        let end_opt = find_valid_end(fine, bt, s_idx, e_idx);
+        let start_silent = start_opt.is_some();
+        let end_silent = end_opt.is_some();
+        if require_silent_edges && (!start_silent || !end_silent) {
+            return None;
+        }
+        let from = start_opt.map(|k| fine.step_time(k)).unwrap_or(0.0);
+        let to = end_opt.map(|k| fine.step_time(k)).unwrap_or(fine.duration);
+        if to <= from {
+            return None;
+        }
+        return Some((from, to, start_silent, end_silent));
+    }
+
+    let ref_steps = (EDGE_REF_WINDOW_S / fine.step_s).round() as usize;
+    let tail_steps = (WORD_TAIL_MAX_S / fine.step_s).round() as usize;
+
+    // Start: step backward to the nearest silent step and keep any quiet onset before it.
     let mut start_idx = s_idx;
     let mut start_silent = false;
     if start_idx > 0 && fine.silent[start_idx - 1] {
@@ -449,7 +684,6 @@ fn snap_to_safe_bounds(
     } else if fine.silent[start_idx] {
         start_silent = true;
     } else {
-        // Walk backwards looking for silence; if none exists, audio was cut mid-line at t=0.
         let mut k = start_idx;
         while k > 0 {
             k -= 1;
@@ -459,6 +693,23 @@ fn snap_to_safe_bounds(
                 break;
             }
         }
+    }
+    if start_silent {
+        let mut s_t = fine.step_time(start_idx);
+        if let Some(w) = words.iter().find(|w| s_t > w.from && s_t < w.to) {
+            s_t = w.from.clamp(0.0, fine.duration);
+            start_idx = ((s_t / fine.step_s).floor() as usize).min(n - 1);
+        }
+        let ref_db = fine.peak_db_in(start_idx, (start_idx + ref_steps).min(n));
+        let floor = start_idx.saturating_sub(tail_steps);
+        let prev_limit = words
+            .iter()
+            .filter(|w| w.to <= s_t)
+            .map(|w| (w.to / fine.step_s).ceil() as usize)
+            .max()
+            .unwrap_or(0);
+        let (k, _) = walk_start_to_fall(fine, start_idx, floor.max(prev_limit), ref_db);
+        start_idx = k;
     }
 
     // End: step forward to the nearest silent step.
@@ -477,8 +728,24 @@ fn snap_to_safe_bounds(
             k += 1;
         }
     }
+    if end_silent {
+        let mut e_t = fine.step_time(end_idx);
+        if let Some(w) = words.iter().find(|w| e_t > w.from && e_t < w.to) {
+            e_t = w.to.clamp(0.0, fine.duration);
+            end_idx = ((e_t / fine.step_s).ceil() as usize).min(n - 1);
+        }
+        let ref_db = fine.peak_db_in(end_idx.saturating_sub(ref_steps), end_idx);
+        let cap = end_idx.saturating_add(tail_steps).min(n - 1);
+        let next_limit = words
+            .iter()
+            .filter(|w| w.from >= e_t)
+            .map(|w| (w.from / fine.step_s).floor() as usize)
+            .min()
+            .unwrap_or(n - 1);
+        let (k, _) = walk_end_to_fall(fine, end_idx, cap.min(next_limit), ref_db);
+        end_idx = k;
+    }
 
-    // Respect word times: push edges outward past any enclosing word, keeping silence if present.
     let mut from = fine.step_time(start_idx);
     let mut to = if end_idx >= n {
         fine.duration
@@ -486,26 +753,28 @@ fn snap_to_safe_bounds(
         fine.step_time(end_idx)
     };
 
-    // Iterate to handle adjacent words after pushing outward.
+    // Respect word times: push edges outward past any enclosing word, then keep voice outside
+    // that word until it falls by WORD_FALL_DB (at most WORD_TAIL_MAX_S) without entering a
+    // neighbouring word.
     for _ in 0..words.len().saturating_add(1) {
         let mut moved = false;
         if let Some(w) = words.iter().find(|w| from > w.from && from < w.to) {
             from = w.from.clamp(0.0, fine.duration);
             let k_edge = ((from / fine.step_s).floor() as usize).min(n - 1);
             if fine.silent[k_edge] {
-                // Rest right on the shared word boundary when it is silent there.
                 start_silent = true;
             } else {
-                let mut k = k_edge;
-                while k > 0 && !fine.silent[k] {
-                    k -= 1;
-                }
-                if fine.silent[k] {
-                    from = fine.step_time(k);
-                    start_silent = true;
-                } else {
-                    start_silent = false;
-                }
+                let ref_db = fine.peak_db_in(k_edge, (k_edge + ref_steps).min(n));
+                let prev_limit = words
+                    .iter()
+                    .filter(|p| p.to <= w.from)
+                    .map(|p| (p.to / fine.step_s).ceil() as usize)
+                    .max()
+                    .unwrap_or(0);
+                let floor = k_edge.saturating_sub(tail_steps).max(prev_limit);
+                let (k, fell) = walk_start_to_fall(fine, k_edge, floor, ref_db);
+                from = fine.step_time(k);
+                start_silent = fell || fine.silent[k] || k == floor;
             }
             moved = true;
         }
@@ -513,19 +782,20 @@ fn snap_to_safe_bounds(
             to = w.to.clamp(0.0, fine.duration);
             let k_edge = ((to / fine.step_s).floor() as usize).min(n - 1);
             if fine.silent[k_edge] {
-                // Rest right on the shared word boundary when it is silent there.
                 end_silent = true;
             } else {
-                let mut k = ((to / fine.step_s).ceil() as usize).min(n);
-                while k < n && !fine.silent[k] {
-                    k += 1;
-                }
-                if k < n && fine.silent[k] {
-                    to = fine.step_time(k);
-                    end_silent = true;
-                } else {
-                    end_silent = false;
-                }
+                let k_start = ((to / fine.step_s).ceil() as usize).min(n - 1);
+                let ref_db = fine.peak_db_in(k_start.saturating_sub(ref_steps), k_start);
+                let next_limit = words
+                    .iter()
+                    .filter(|p| p.from >= w.to)
+                    .map(|p| (p.from / fine.step_s).floor() as usize)
+                    .min()
+                    .unwrap_or(n - 1);
+                let cap = k_start.saturating_add(tail_steps).min(next_limit);
+                let (k, fell) = walk_end_to_fall(fine, k_start, cap, ref_db);
+                to = fine.step_time(k);
+                end_silent = fell || fine.silent[k] || k == cap;
             }
             moved = true;
         }

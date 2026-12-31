@@ -28,7 +28,8 @@ pub use error::{Error, Result};
 pub use grid::{BeatGrid, BeatTrack, BEAT_CERTAINTY_MIN, FALLBACK_BPM, GRID_CERTAINTY_MIN, STEADY_CV_MAX};
 pub use lines::{
     find_lines, find_lines_with, FoundLines, LiftedLine, LineOptions, LineReason,
-    MIN_VOICE_OVER_MUSIC_DB, PREFERRED_MAX_S, PREFERRED_MIN_S, SILENCE_STEP_S,
+    BAR_PAUSE_MIN_S, BREATH_MIN_S, MIN_VOICE_OVER_MUSIC_DB, PREFERRED_MAX_S, PREFERRED_MIN_S,
+    SILENCE_STEP_S, WORD_FALL_DB, WORD_TAIL_MAX_S,
 };
 pub use mashup::{
     bar_consonance, tempo_ratio, BarFeatures, MashupFeatures, CONSONANCE, FEATURE_VERSION,

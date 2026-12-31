@@ -32,9 +32,13 @@ improvements can be shared back upstream.
   slices using piecewise-linear interpolation across real beat times (handling live drummers),
   and falls back to fixed 2-second stretches with lower confidence when beats are missing or
   doubtful (`certainty < 0.25`).
-- **20 ms silence edges and word times (`src/lines.rs`)**: every returned line begins and ends
-  on a silent 20 ms step (with ClubCraft's 9 dB reverb-dip rule) and never cuts strictly inside
-  any supplied `WordTime`.
+- **20 ms silence edges, breath rule and word times (`src/lines.rs`)**: without word times, a
+  line starts and ends only in a breath of at least `0.20 s` (`BREATH_MIN_S`, chosen from the
+  dip-duration valley across 40 openly licensed CC-BY voices) or a clear pause of at least
+  `0.12 s` at a confident bar boundary (`BAR_PAUSE_MIN_S`), keeping quiet initial and final
+  consonants until the voice falls `20 dB` (`WORD_FALL_DB`); stretches with no such pause are left
+  out. With word times, no line cuts strictly inside any supplied `WordTime`, and voice outside a
+  word edge is kept until it falls `20 dB` (at most `0.40 s`, `WORD_TAIL_MAX_S`).
 - **Relative hook alignment (`src/vocals.rs`)**: `hook_between` searches offsets spaced by
   multiples of a bar (or beat) relative to the candidate line's start with ±1 step jitter so
   pickup lines starting between bar lines still match their repeats.
