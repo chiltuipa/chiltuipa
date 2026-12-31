@@ -2,7 +2,7 @@ diff --git a/Cargo.toml b/Cargo.toml
 index cae5d4e0..e3ec9b6f 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,33 @@ members = [
+@@ -57,6 +57,34 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -16,6 +16,7 @@ index cae5d4e0..e3ec9b6f 100644
 +    "crates/chilpa-chiltuipa-timers",
 +    "crates/chilpa-chiltuipa-serverlist",
 +    "crates/chilpa-chiltuipa-open",
++    "crates/chilpa-chiltuipa-lang",
 +    "crates/chilpa-chiltuipa-mix",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
@@ -56059,7 +56060,7 @@ diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac0..f727575a 100755
 --- a/tools/lint/arquitectura
 +++ b/tools/lint/arquitectura
-@@ -51,6 +51,19 @@ ALLOWED = {
+@@ -51,6 +51,20 @@ ALLOWED = {
      "chilpa-output-routing": set(),
      "chilpa-audio": {"chilpa-models"},
      "chilpa-tags": {"chilpa-models"},
@@ -56068,14 +56069,15 @@ index 3fbbfac0..f727575a 100755
 +    "chilpa-chiltuipa-ban": set(),
 +    "chilpa-chiltuipa-silent": set(),
 +    "chilpa-chiltuipa-rank": set(),
-+    "chilpa-chiltuipa-tui-serverlist": {"chilpa-i18n", "chilpa-chiltuipa-serverlist"},
-+    "chilpa-chiltuipa-radio": {"chilpa-i18n", "chilpa-chiltuipa-open", "chilpa-stream"},
-+    "chilpa-chiltuipa-tui-radio": {"chilpa-i18n", "chilpa-chiltuipa-radio"},
++    "chilpa-chiltuipa-tui-serverlist": {"chilpa-i18n", "chilpa-chiltuipa-serverlist", "chilpa-chiltuipa-lang"},
++    "chilpa-chiltuipa-radio": {"chilpa-i18n", "chilpa-chiltuipa-open", "chilpa-chiltuipa-lang", "chilpa-stream"},
++    "chilpa-chiltuipa-tui-radio": {"chilpa-i18n", "chilpa-chiltuipa-radio", "chilpa-chiltuipa-lang"},
 +    "chilpa-chiltuipa-timers": set(),
-+    "chilpa-chiltuipa-serverlist": {"chilpa-api", "chilpa-i18n"},
++    "chilpa-chiltuipa-serverlist": {"chilpa-api", "chilpa-i18n", "chilpa-chiltuipa-lang"},
 +    "chilpa-chiltuipa-open": set(),
++    "chilpa-chiltuipa-lang": {"chilpa-i18n"},
 +    "chilpa-chiltuipa-mix": set(),
-+    "chilpa-chiltuipa-info": {"chilpa-i18n"},
++    "chilpa-chiltuipa-info": {"chilpa-i18n", "chilpa-chiltuipa-lang"},
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),
      # Lo que se puede saber de una pista escuchándola. No toca la salida;
@@ -56092,7 +56094,7 @@ index 3fbbfac0..f727575a 100755
 +    # What a mouse click and the wheel mean in a terminal window, from where things were drawn.
 +    "chilpa-chiltuipa-mouse": set(),
 +    # The words of the song as rows for a page: depends on the catalogs only.
-+    "chilpa-chiltuipa-lyricview": {"chilpa-i18n"},
++    "chilpa-chiltuipa-lyricview": {"chilpa-i18n", "chilpa-chiltuipa-lang"},
 +    # The data of the home page: sections, rows as plain cards, views. No terminal code.
 +    "chilpa-chiltuipa-home": set(),
 +    # What a playlist screen decides apart from drawing it (names, command words, the picker).
@@ -56105,18 +56107,18 @@ index 3fbbfac0..f727575a 100755
      # PipeWire se alcanza por el PCM que él mismo instala, así que escribe
      # por donde chilpa-alsa ya sabe escribir. No hay una segunda
 +    # The terminal frontend: on the facade and the media crate (ADR-001).
-+    "chiltuipa": {"chilpa-api", "chilpa-cast", "chilpa-dirs", "chilpa-stream", "chilpa-chiltuipa-media", "chilpa-chiltuipa-playlists", "chilpa-chiltuipa-mouse", "chilpa-chiltuipa-ratings", "chilpa-chiltuipa-mix", "chilpa-chiltuipa-silent", "chilpa-chiltuipa-timers", "chilpa-chiltuipa-rank", "chilpa-chiltuipa-copies", "chilpa-chiltuipa-ban", "chilpa-chiltuipa-outputs", "chilpa-chiltuipa-tui-outputs", "chilpa-chiltuipa-settings", "chilpa-chiltuipa-tui-settings", "chilpa-chiltuipa-lyricview", "chilpa-chiltuipa-plugins", "chilpa-chiltuipa-tui-plugins", "chilpa-chiltuipa-home", "chilpa-chiltuipa-open", "chilpa-chiltuipa-info", "chilpa-chiltuipa-serverlist", "chilpa-chiltuipa-tui-serverlist", "chilpa-chiltuipa-radio", "chilpa-chiltuipa-tui-radio", "chilpa-chiltuipa-tui-player", "chilpa-chiltuipa-remote"},
++    "chiltuipa": {"chilpa-api", "chilpa-cast", "chilpa-dirs", "chilpa-stream", "chilpa-chiltuipa-media", "chilpa-chiltuipa-playlists", "chilpa-chiltuipa-mouse", "chilpa-chiltuipa-ratings", "chilpa-chiltuipa-mix", "chilpa-chiltuipa-silent", "chilpa-chiltuipa-timers", "chilpa-chiltuipa-rank", "chilpa-chiltuipa-copies", "chilpa-chiltuipa-ban", "chilpa-chiltuipa-outputs", "chilpa-chiltuipa-tui-outputs", "chilpa-chiltuipa-settings", "chilpa-chiltuipa-tui-settings", "chilpa-chiltuipa-lyricview", "chilpa-chiltuipa-plugins", "chilpa-chiltuipa-tui-plugins", "chilpa-chiltuipa-home", "chilpa-chiltuipa-open", "chilpa-chiltuipa-lang", "chilpa-chiltuipa-info", "chilpa-chiltuipa-serverlist", "chilpa-chiltuipa-tui-serverlist", "chilpa-chiltuipa-radio", "chilpa-chiltuipa-tui-radio", "chilpa-chiltuipa-tui-player", "chilpa-chiltuipa-remote"},
 +    # The outputs page: its data on the facade and the catalogs, its drawing on the data.
-+    "chilpa-chiltuipa-outputs": {"chilpa-api", "chilpa-i18n"},
++    "chilpa-chiltuipa-outputs": {"chilpa-api", "chilpa-i18n", "chilpa-chiltuipa-lang"},
 +    # The player process: owns sound and queue, windows are clients on a socket; no drawing.
 +    "chilpa-chiltuipa-tui-player": {"chilpa-chiltuipa-remote"},
-+    "chilpa-chiltuipa-tui-outputs": {"chilpa-chiltuipa-outputs"},
++    "chilpa-chiltuipa-tui-outputs": {"chilpa-chiltuipa-outputs", "chilpa-chiltuipa-lang"},
 +    # The settings page: its data on the facade and the catalogs, its drawing on the data.
-+    "chilpa-chiltuipa-settings": {"chilpa-api", "chilpa-i18n"},
++    "chilpa-chiltuipa-settings": {"chilpa-api", "chilpa-i18n", "chilpa-chiltuipa-lang"},
 +    "chilpa-chiltuipa-tui-settings": {"chilpa-chiltuipa-settings"},
 +    # The plugins page: its data on the catalogs, its drawing on the data.
-+    "chilpa-chiltuipa-plugins": {"chilpa-i18n"},
-+    "chilpa-chiltuipa-tui-plugins": {"chilpa-chiltuipa-plugins", "chilpa-i18n"},
++    "chilpa-chiltuipa-plugins": {"chilpa-i18n", "chilpa-chiltuipa-lang"},
++    "chilpa-chiltuipa-tui-plugins": {"chilpa-chiltuipa-plugins", "chilpa-i18n", "chilpa-chiltuipa-lang"},
      # implementación de mandar muestras a un aparato.
      "chilpa-pipewire": {"chilpa-audio", "chilpa-alsa"},
      # El protocolo de PulseAudio, por su propia biblioteca. No pasa por ALSA:

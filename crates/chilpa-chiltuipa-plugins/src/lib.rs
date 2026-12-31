@@ -577,7 +577,7 @@ impl Model {
     /// Enter Installing after a local ZIP path became a `file://` URL.
     pub fn begin_local_install(&mut self) {
         self.step = Step::Installing(String::new(), Instant::now());
-        self.notice = chilpa_i18n::t("Checking ZIP package…");
+        self.notice = chilpa_chiltuipa_lang::t("Checking ZIP package…");
     }
 
     pub fn web_sign_in_available(&self) -> bool {
@@ -712,7 +712,7 @@ impl Model {
             out.push(with_package_name(&self.snapshot.compatibility_reason));
         }
         if !self.snapshot.web_sign_in {
-            out.push(chilpa_i18n::t(
+            out.push(chilpa_chiltuipa_lang::t(
                 "No sign-in web engine (chilpa-web-sign-in): browser sign-in opens your browser or shows an address to copy.",
             ));
         }
@@ -841,9 +841,9 @@ impl Model {
                     .filter(|r| r.phase != "updated")
                     .count();
                 self.notice = if pending == 0 {
-                    chilpa_i18n::t("No plugin updates available.")
+                    chilpa_chiltuipa_lang::t("No plugin updates available.")
                 } else {
-                    chilpa_i18n::t_args("{} updates", &[&pending.to_string()])
+                    chilpa_chiltuipa_lang::t_args("{} updates", &[&pending.to_string()])
                 };
             }
         }
@@ -927,18 +927,18 @@ impl Model {
             if done {
                 let name = self.name_of(id);
                 self.notice = match &expect {
-                    Expect::On(_) => chilpa_i18n::t_args("{} is on.", &[&name]),
-                    Expect::Off(_) => chilpa_i18n::t_args("{} is off.", &[&name]),
-                    Expect::Gone(_) => chilpa_i18n::t("The plugin was removed."),
-                    Expect::Installed(_) => chilpa_i18n::t_args("{} is installed.", &[&name]),
+                    Expect::On(_) => chilpa_chiltuipa_lang::t_args("{} is on.", &[&name]),
+                    Expect::Off(_) => chilpa_chiltuipa_lang::t_args("{} is off.", &[&name]),
+                    Expect::Gone(_) => chilpa_chiltuipa_lang::t("The plugin was removed."),
+                    Expect::Installed(_) => chilpa_chiltuipa_lang::t_args("{} is installed.", &[&name]),
                     Expect::Updated { version, .. } => {
-                        chilpa_i18n::t_args("{} updated to {}.", &[&name, version])
+                        chilpa_chiltuipa_lang::t_args("{} updated to {}.", &[&name, version])
                     }
                 };
                 self.expect = None;
             }
         } else if keep.is_some() && at.is_none() && self.tab == Tab::Installed {
-            self.notice = chilpa_i18n::t("The plugin you were on is gone.");
+            self.notice = chilpa_chiltuipa_lang::t("The plugin you were on is gone.");
         }
         if keep.is_some()
             && at.is_none()
@@ -1022,7 +1022,7 @@ impl Model {
                 }
                 _ => {
                     self.step = Step::List;
-                    self.notice = chilpa_i18n::t("The plugin was not installed.");
+                    self.notice = chilpa_chiltuipa_lang::t("The plugin was not installed.");
                 }
             }
         } else if let Step::Installing(..) = self.step {
@@ -1044,7 +1044,7 @@ impl Model {
                 let wait = self.snapshot.wait.as_ref().map(|w| (w.every_ms, w.over));
                 let settled = self.snapshot.settled.as_ref().map(|s| s.number);
                 if form_state.update(matching_form, loading, wait, settled) {
-                    self.notice = chilpa_i18n::t("Sign-in finished.");
+                    self.notice = chilpa_chiltuipa_lang::t("Sign-in finished.");
                 }
             }
         }
@@ -1083,12 +1083,12 @@ impl Model {
         match &self.step {
             Step::Reviewing(_, _, since) if since.elapsed() > REVIEW_WAIT => {
                 self.step = Step::List;
-                self.notice = chilpa_i18n::t("No answer. The plugin stays off.");
+                self.notice = chilpa_chiltuipa_lang::t("No answer. The plugin stays off.");
                 true
             }
             Step::Installing(_, since) if since.elapsed() > Duration::from_secs(30) => {
                 self.step = Step::List;
-                self.notice = chilpa_i18n::t("No answer.");
+                self.notice = chilpa_chiltuipa_lang::t("No answer.");
                 true
             }
             _ => false,

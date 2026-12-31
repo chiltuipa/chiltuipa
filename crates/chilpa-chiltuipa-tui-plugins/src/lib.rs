@@ -480,9 +480,9 @@ fn draw_detail(
         .collect();
     if more_below && area.height >= 2 {
         let hint = if narrow {
-            chilpa_i18n::t("More below: Down scrolls.")
+            chilpa_chiltuipa_lang::t("More below: Down scrolls.")
         } else {
-            chilpa_i18n::t("More below: PageDown scrolls.")
+            chilpa_chiltuipa_lang::t("More below: PageDown scrolls.")
         };
         if rows.len() >= usize::from(area.height) {
             rows.truncate(usize::from(area.height) - 1);
@@ -557,8 +557,8 @@ fn push_form_line<'a>(
 ) -> usize {
     match line {
         FormLine::Tabs { account, .. } => {
-            let acc = chilpa_i18n::t("Account");
-            let int = chilpa_i18n::t("Integration");
+            let acc = chilpa_chiltuipa_lang::t("Account");
+            let int = chilpa_chiltuipa_lang::t("Integration");
             let text = if *account {
                 format!("[{acc}]   {int}")
             } else {
@@ -640,14 +640,14 @@ fn push_form_line<'a>(
             );
             let prefix_w = cols(&prefix);
             let mask = if *clearing {
-                format!("[{}]", chilpa_i18n::t("clear"))
+                format!("[{}]", chilpa_chiltuipa_lang::t("clear"))
             } else {
                 "•".repeat((*dots).min(24))
             };
             let cursor_x = prefix_w + cols(&mask);
             // An empty optional secret keeps the stored one; how to clear it is said where one types.
             let how = if *selected && !*required && !*clearing && *dots == 0 {
-                fit(&format!(" {}", chilpa_i18n::t("Delete clears the stored value")), width.saturating_sub(cursor_x)).trim_end().to_string()
+                fit(&format!(" {}", chilpa_chiltuipa_lang::t("Delete clears the stored value")), width.saturating_sub(cursor_x)).trim_end().to_string()
             } else {
                 String::new()
             };
@@ -669,9 +669,9 @@ fn push_form_line<'a>(
                 Style::new()
             };
             let mark = if *on {
-                chilpa_i18n::t("on")
+                chilpa_chiltuipa_lang::t("on")
             } else {
-                chilpa_i18n::t("off")
+                chilpa_chiltuipa_lang::t("off")
             };
             let room = width.saturating_sub(4 + cols(&mark) + 4);
             rows.push(Text::from(vec![
@@ -713,7 +713,7 @@ fn push_form_line<'a>(
             } else {
                 Style::new()
             };
-            let copy_tag = chilpa_i18n::t("copy");
+            let copy_tag = chilpa_chiltuipa_lang::t("copy");
             let room = chilpa_chiltuipa_plugins::copy_text_room(width, cols(&copy_tag));
             let text = if value.is_empty() {
                 label.clone()

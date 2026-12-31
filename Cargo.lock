@@ -771,14 +771,23 @@ dependencies = [
 name = "chilpa-chiltuipa-info"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-i18n",
  "serde_json",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-lang"
+version = "0.1.0"
+dependencies = [
+ "chilpa-i18n",
 ]
 
 [[package]]
 name = "chilpa-chiltuipa-lyricview"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-i18n",
  "serde_json",
 ]
@@ -818,6 +827,7 @@ name = "chilpa-chiltuipa-outputs"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
+ "chilpa-chiltuipa-lang",
  "chilpa-i18n",
  "serde_json",
 ]
@@ -833,6 +843,7 @@ dependencies = [
 name = "chilpa-chiltuipa-plugins"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-i18n",
  "serde_json",
  "unicode-segmentation",
@@ -844,6 +855,7 @@ dependencies = [
 name = "chilpa-chiltuipa-radio"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-open",
  "chilpa-i18n",
  "chilpa-stream",
@@ -888,6 +900,7 @@ name = "chilpa-chiltuipa-serverlist"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
+ "chilpa-chiltuipa-lang",
  "chilpa-i18n",
  "serde_json",
 ]
@@ -897,6 +910,7 @@ name = "chilpa-chiltuipa-settings"
 version = "0.1.0"
 dependencies = [
  "chilpa-api",
+ "chilpa-chiltuipa-lang",
  "chilpa-i18n",
  "serde_json",
 ]
@@ -916,6 +930,7 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-outputs"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-outputs",
  "chilpa-i18n",
  "crossterm",
@@ -934,6 +949,7 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-plugins"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-plugins",
  "chilpa-i18n",
  "crossterm",
@@ -944,6 +960,7 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-radio"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-radio",
  "chilpa-i18n",
  "ratatui",
@@ -954,6 +971,7 @@ dependencies = [
 name = "chilpa-chiltuipa-tui-serverlist"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-serverlist",
  "chilpa-i18n",
  "crossterm",
@@ -1459,6 +1477,7 @@ dependencies = [
  "chilpa-chiltuipa-copies",
  "chilpa-chiltuipa-home",
  "chilpa-chiltuipa-info",
+ "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-lyricview",
  "chilpa-chiltuipa-media",
  "chilpa-chiltuipa-mix",

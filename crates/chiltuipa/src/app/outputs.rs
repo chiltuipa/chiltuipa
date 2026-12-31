@@ -60,7 +60,7 @@ fn explain_cast_error_with_lookup(
     let is_opus = is_opus_track(source, path)
         || catalog_format(path).is_some_and(|fmt| is_opus_track(&fmt, ""));
     if is_opus {
-        chilpa_i18n::t("This speaker does not accept Opus directly. Choose FLAC or another format, or another output.")
+        crate::lang::t("This speaker does not accept Opus directly. Choose FLAC or another format, or another output.")
     } else {
         raw_error.to_string()
     }
@@ -88,7 +88,7 @@ fn explain_cast_error_with_refusal(
 /// Rewrites a generic UPnP/DLNA load refusal into a plain message when the track is Opus.
 #[cfg(test)]
 fn explain_cast_error(protocol: &str, is_opus: bool, is_load: bool, raw_error: &str) -> String {
-    let translated = chilpa_i18n::t("The renderer refused the command.");
+    let translated = crate::lang::t("The renderer refused the command.");
     explain_cast_error_with_refusal(protocol, is_opus, is_load, raw_error, &translated)
 }
 
@@ -102,7 +102,7 @@ pub fn explain_cast_load_error(
     is_load: bool,
     raw_error: &str,
 ) -> String {
-    let translated = chilpa_i18n::t("The renderer refused the command.");
+    let translated = crate::lang::t("The renderer refused the command.");
     explain_cast_error_with_lookup(
         protocol,
         source,
@@ -140,9 +140,9 @@ fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bo
     let mut chosen_id = c.chosen_id.clone();
     let groups: Vec<Group> = if offline || c.offline {
         vec![Group {
-            label: chilpa_i18n::t("Speakers on the network"),
+            label: crate::lang::t("Speakers on the network"),
             present: false,
-            missing: chilpa_i18n::t("offline mode"),
+            missing: crate::lang::t("offline mode"),
             fidelity: String::new(),
             caveat: String::new(),
             outputs: Vec::new(),
@@ -296,11 +296,11 @@ impl App {
                     stale_cast.clear();
                 }
                 self.outputs_asked = Some(OutputAsked { id, name: name.clone(), stale_error, stale_cast, stale_failed, cast_req });
-                chilpa_i18n::t_args("Switching output to \"{}\".", &[&name])
+                crate::lang::t_args("Switching output to \"{}\".", &[&name])
             }
             Err(why) => {
                 self.outputs_asked = None;
-                why
+                crate::lang::translate(&why)
             }
         }
     }
@@ -340,7 +340,7 @@ impl App {
         self.output_verdict = None;
         let query = clean_query(raw);
         if query.is_empty() {
-            return Err(chilpa_i18n::t("Use :output NAME"));
+            return Err(crate::lang::t("Use :output NAME"));
         }
         let offline = self.api.offline();
         let (groups, _, _, cast) = self.combined_outputs();
@@ -375,7 +375,7 @@ impl App {
                 if offline || already_idle {
                     let msg = name_error_sentence(&query, &other);
                     let msg = if offline {
-                        format!("{msg} {}", chilpa_i18n::t("Offline mode is on, so network speakers were not searched."))
+                        format!("{msg} {}", crate::lang::t("Offline mode is on, so network speakers were not searched."))
                     } else {
                         msg
                     };
@@ -390,7 +390,7 @@ impl App {
         }
         self.output_lookup = Some(OutputLookup { query: query.clone(), started: Instant::now(), saw_searching: false });
         self.sync_cast_watch();
-        self.notice = chilpa_i18n::t_args("Looking for output \"{}\"…", &[&query]);
+        self.notice = crate::lang::t_args("Looking for output \"{}\"…", &[&query]);
         Ok(())
     }
 
@@ -511,14 +511,14 @@ impl App {
             page.update(groups, chosen.clone(), route);
         }
         let cast_connecting = if self.is_remote() {
-            cast.active && cast.state == chilpa_i18n::t("Connecting…")
+            cast.active && cast.state == crate::lang::t("Connecting…")
         } else {
             self.radio.cast_connecting()
         };
         let resolved = {
             let Some(asked) = self.outputs_asked.as_mut() else { return };
             if failed_now > asked.stale_failed {
-                Err(Some(self.notice.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| chilpa_i18n::t("The player could not do that")))
+                Err(Some(self.notice.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| crate::lang::t("The player could not do that")))
             } else {
                 if cast_answered {
                     asked.cast_req = None;
@@ -546,7 +546,7 @@ impl App {
             }
         };
         let msg = match &resolved {
-            Ok(name) => chilpa_i18n::t_args("Now using \"{}\".", &[name]),
+            Ok(name) => crate::lang::t_args("Now using \"{}\".", &[name]),
             Err(why) => why.clone(),
         };
         self.outputs_asked = None;

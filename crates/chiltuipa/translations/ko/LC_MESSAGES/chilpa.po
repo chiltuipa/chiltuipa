@@ -5109,3 +5109,286 @@ msgstr "→ 열기"
 
 msgid "↓ scroll · y yes · n or Esc no"
 msgstr "↓ 스크롤 · y 예 · n 또는 Esc 아니요"
+
+
+msgid "file"
+msgstr "파일"
+
+msgid "system"
+msgstr "시스템"
+
+msgid "shared"
+msgstr "공유"
+
+msgid "exclusive"
+msgstr "독점"
+
+msgid "exact"
+msgstr "정확함"
+
+msgid "depends"
+msgstr "조건부"
+
+msgid "never"
+msgstr "해당 없음"
+
+msgid "Output switched to {}."
+msgstr "출력이 {}(으)로 전환되었습니다."
+
+msgid "The output was disconnected."
+msgstr "출력 연결이 끊어졌습니다."
+
+msgid "The output was disconnected; switched to {}."
+msgstr "출력 연결이 끊어져 {}(으)로 전환되었습니다."
+
+msgid "Negotiation prediction, not a playback test: {}"
+msgstr "재생 테스트가 아닌 협상 예측: {}"
+
+msgid "Only the first {} outputs are listed."
+msgstr "처음 {}개의 출력만 표시됩니다."
+
+msgid "Predicted unchanged PCM; DoP decoding and audible output are untested"
+msgstr "변경 없는 PCM으로 예측됨; DoP 디코딩과 실제 소리 출력은 테스트되지 않음"
+
+msgid "cannot be done"
+msgstr "실행할 수 없음"
+
+msgid "converted to {}"
+msgstr "{}(으)로 변환됨"
+
+msgid "the device could not be opened: {}"
+msgstr "장치를 열 수 없습니다: {}"
+
+msgid "the device did not answer in {} ms"
+msgstr "장치가 {} ms 내에 응답하지 않았습니다"
+
+msgid "the device is gone: unplugged, turned off or taken by another program"
+msgstr "장치가 사라졌습니다. 연결이 끊겼거나 전원이 꺼졌거나 다른 프로그램이 사용 중입니다"
+
+msgid "the device ran out of samples"
+msgstr "장치의 샘플이 부족합니다"
+
+msgid "the device was already closed"
+msgstr "장치가 이미 닫혀 있습니다"
+
+msgid "this output has no volume control of its own"
+msgstr "이 출력에는 자체 음량 조절 기능이 없습니다"
+
+msgid "through {}"
+msgstr "{} 경유"
+
+msgid "Auto (dynamic)"
+msgstr "자동 (동적)"
+
+msgid "Custom"
+msgstr "사용자 지정"
+
+msgid "Dark"
+msgstr "어둡게"
+
+msgid "Dark OLED"
+msgstr "OLED 어둡게"
+
+msgid "Light"
+msgstr "밝게"
+
+msgid "Custom Image"
+msgstr "사용자 지정 이미지"
+
+msgid "System Colors"
+msgstr "시스템 색상"
+
+msgid "Wallpaper Sync"
+msgstr "배경화면 동기화"
+
+msgid "Format"
+msgstr "형식"
+
+msgid "Genre"
+msgstr "장르"
+
+msgid "Label"
+msgstr "레이블"
+
+msgid "Release date"
+msgstr "발매일"
+
+msgid "Composer"
+msgstr "작곡가"
+
+msgid "Work"
+msgstr "작품"
+
+msgid "Copyright"
+msgstr "저작권"
+
+msgid "Barcode"
+msgstr "바코드"
+
+msgid "Catalog number"
+msgstr "카탈로그 번호"
+
+msgid "Track gain"
+msgstr "트랙 게인"
+
+msgid "Track peak"
+msgstr "트랙 피크"
+
+msgid "Album gain"
+msgstr "앨범 게인"
+
+msgid "Album peak"
+msgstr "앨범 피크"
+
+msgid "Opus track gain"
+msgstr "Opus 트랙 게인"
+
+msgid "Opus album gain"
+msgstr "Opus 앨범 게인"
+
+msgid "Server item"
+msgstr "서버 항목"
+
+msgid "Bit depth"
+msgstr "비트 심도"
+
+msgid "Sample rate"
+msgstr "샘플 레이트"
+
+msgid "Channels"
+msgstr "채널"
+
+msgid "Duration"
+msgstr "재생 시간"
+
+msgid "File size"
+msgstr "파일 크기"
+
+msgid "Closing stops a scan. Saved progress can be continued here after reopening."
+msgstr "창을 닫으면 스캔이 중지됩니다. 저장된 진행 상황은 다시 연 후 여기에서 이어서 할 수 있습니다."
+
+msgid "Cloud"
+msgstr "클라우드"
+
+msgid "Codec"
+msgstr "코덱"
+
+msgid "Lossless"
+msgstr "무손실"
+
+msgid "Opening and optional endpoint readback. Audibility remains untested."
+msgstr "열기 및 선택적 엔드포인트 읽기 확인. 실제 가청 여부는 테스트되지 않았습니다."
+
+msgid "Opening checks"
+msgstr "열기 확인"
+
+msgid "Opening device connection"
+msgstr "장치 연결 열기"
+
+msgid "The people behind the music in your library."
+msgstr "라이브러리 음악을 만든 사람들입니다."
+
+msgid "The people who play the classical works in your library, the most recorded first."
+msgstr "라이브러리에서 클래식 작품을 연주한 사람들입니다(녹음 횟수 순)."
+
+msgid "Waiting in the offline queue"
+msgstr "오프라인 대기열에서 대기 중"
+
+msgid "servers are not started"
+msgstr "서버가 시작되지 않았습니다"
+
+msgid "shared at {}"
+msgstr "{}에 공유됨"
+
+msgid "shared with you"
+msgstr "회원님과 공유됨"
+
+msgid "sign in to {} again"
+msgstr "{}에 다시 로그인하세요"
+
+msgid "some from your sources"
+msgstr "일부는 소스에서 가져옴"
+
+msgid "songs"
+msgstr "곡"
+
+msgid "No connection"
+msgstr "연결 없음"
+
+msgid "Connected"
+msgstr "연결됨"
+
+msgid "Not connected"
+msgstr "연결되지 않음"
+
+msgid "Offline"
+msgstr "오프라인"
+
+msgid "Compatible plugins do not run while Chilpa runs as root."
+msgstr "Chilpa가 루트 권한으로 실행 중일 때는 호환 플러그인이 작동하지 않습니다."
+
+msgid "Compatible plugins need the Flatpak portal, which is not available."
+msgstr "호환 플러그인에는 Flatpak 포털이 필요하지만 사용할 수 없습니다."
+
+msgid "Compatible plugins need {}, which is not installed."
+msgstr "호환 플러그인에는 설치되어 있지 않은 {}이(가) 필요합니다."
+
+msgid "Process plugins do not run while Chilpa runs as root."
+msgstr "Chilpa가 루트 권한으로 실행 중일 때는 프로세스 플러그인이 작동하지 않습니다."
+
+msgid "Process plugins need the Flatpak portal, which is not available."
+msgstr "프로세스 플러그인에는 Flatpak 포털이 필요하지만 사용할 수 없습니다."
+
+msgid "Process plugins need {}, which is not installed."
+msgstr "프로세스 플러그인에는 설치되어 있지 않은 {}이(가) 필요합니다."
+
+msgid "* 0-5 stars"
+msgstr "* 별점 0-5"
+
+msgid "Original channels"
+msgstr "원본 채널"
+
+msgid "Restart the track, then go back"
+msgstr "트랙을 다시 시작한 뒤 이전으로 이동"
+
+msgid "This one makes no sound. It writes what would have gone to the device, so the file can be compared against the track it came from -- which is the only way to prove bit-perfect rather than claim it."
+msgstr "이 출력은 소리를 내지 않습니다. 장치로 보낼 데이터를 파일로 저장하여 원본 트랙과 비교할 수 있으며, 이것이 비트 퍼펙트를 입증하는 유일한 방법입니다."
+
+msgid "This is wherever the machine is already sending sound, so what happens to the samples is whatever that is set up to do -- usually mixing them with everything else and resampling the result. It always works. For samples that arrive as they left, choose the card itself."
+msgstr "시스템이 이미 소리를 보내고 있는 기본 경로입니다. 보통 다른 소리와 믹싱하거나 리샘플링이 적용되지만 항상 작동합니다. 원본 샘플을 그대로 전달하려면 사운드 카드 자체를 선택하세요."
+
+msgid "Wherever the system is sending sound"
+msgstr "시스템이 소리를 보내는 곳"
+
+msgid "up to {} bits"
+msgstr "최대 {}비트"
+
+msgid "internal"
+msgstr "내장"
+
+msgid "BluOS (experimental)"
+msgstr "BluOS (실험적 기능)"
+
+msgid "No devices found"
+msgstr "장치를 찾을 수 없습니다"
+
+msgid "no sound server answered; install pipewire and pipewire-pulse"
+msgstr "사운드 서버가 응답하지 않습니다. pipewire와 pipewire-pulse를 설치하세요"
+
+msgid "no server is answering the PulseAudio protocol"
+msgstr "PulseAudio 프로토콜에 응답하는 서버가 없습니다"
+
+msgid "no JACK graph is running"
+msgstr "실행 중인 JACK 그래프가 없습니다"
+
+msgid "no JACK graph is running; start one, or install pipewire-jack to have PipeWire answer for it"
+msgstr "실행 중인 JACK 그래프가 없습니다. 그래프를 시작하거나 pipewire-jack을 설치해 PipeWire가 대신 응답하도록 하세요"
+
+msgid "no JACK graph answered, and PipeWire's own socket, through which PipeWire answers for JACK, cannot be reached from here; start a JACK graph, or inside a Flatpak allow the socket with: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa"
+msgstr "JACK 그래프가 응답하지 않으며 PipeWire가 JACK 요청을 처리하는 소켓에도 연결할 수 없습니다. JACK 그래프를 시작하거나 Flatpak 내부라면 다음 명령으로 소켓 접근을 허용하세요: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa"
+
+msgid "Enter use"
+msgstr "Enter 사용"
+
+msgid "Esc close"
+msgstr "Esc 닫기"

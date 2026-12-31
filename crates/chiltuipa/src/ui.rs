@@ -834,7 +834,7 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let state = [transport(app), app.playing_marks()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
     let rest = width.saturating_sub(state.width() + 2);
     let has_trouble = trouble.is_some();
-    let (last, style) = trouble.map(|(w, s)| (crate::lang::translate_parts(&w), s)).unwrap_or_else(|| (format!("{} · {}", crate::lang::translate_parts(&device), crate::lang::translate_parts(&route)), look.dim));
+    let (last, style) = trouble.map(|(w, s)| (crate::lang::translate_parts(&w), s)).unwrap_or_else(|| (format!("{device} · {}", crate::lang::translate_parts(&route)), look.dim));
     if app.question_waits() && !app.reader.on {
         // A question that waits comes first and alone: the rest of the line gives way, so it fits in 40 columns.
         lines.push(Line::styled(fit(&crate::lang::translate_parts(&app.notice), width), look.accent.add_modifier(Modifier::BOLD)));
@@ -941,7 +941,6 @@ fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let wide = sheet.lines.iter().map(|(key, _)| key.width()).max().unwrap_or(0).min(usize::from(area.width) / 2);
     let lines: Vec<Line> = sheet.lines.iter().skip(sheet.top).take(inside.height.into())
         .map(|(key, said)| {
-            let said = if is_lyrics { said.clone() } else { crate::lang::translate(said) };
             if key.is_empty() && sheet.lines.iter().any(|(k, _)| k.is_empty()) && !said.contains("  ") && !said.contains(':') {
                 Line::styled(format!(" {said}"), look.accent.add_modifier(Modifier::BOLD))
             } else {

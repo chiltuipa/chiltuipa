@@ -14,3 +14,4 @@ ratatui = { version = "0.30.1", default-features = false, features = ["crossterm
 crossterm = "0.29"
 unicode-width = "0.2"
 chilpa-i18n.workspace = true
+chilpa-chiltuipa-lang = { path = "../chilpa-chiltuipa-lang", version = "0.1.0" }

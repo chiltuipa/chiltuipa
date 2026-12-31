@@ -311,7 +311,7 @@ impl App {
             })
             .unwrap_or_default();
         if entries.is_empty() {
-            self.notice = chilpa_i18n::t("Languages could not be read");
+            self.notice = crate::lang::t("Languages could not be read");
             return;
         }
         let current = format!("language:{}", crate::services::current_language(&self.api));

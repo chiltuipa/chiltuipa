@@ -468,7 +468,7 @@ pub(crate) fn words(v: &Value) -> (Vec<String>, bool) {
         })
         .collect();
     if all.len() > MAX_PERMISSIONS {
-        out.push(chilpa_i18n::t_args(
+        out.push(chilpa_chiltuipa_lang::t_args(
             "(+{} more not shown)",
             &[&(all.len() - MAX_PERMISSIONS).to_string()],
         ));
@@ -1041,9 +1041,10 @@ pub(crate) fn url_of_path(path: &[u8], windows: bool) -> String {
 
 /// Adds the package name when Chilpa names `bwrap` or a missing web engine.
 pub fn with_package_name(reason: &str) -> String {
+    let translated = chilpa_chiltuipa_lang::translate(reason);
     if reason.contains("bwrap") && !reason.contains("bubblewrap") {
-        format!("{reason} ({})", chilpa_i18n::t("package: bubblewrap"))
+        format!("{translated} ({})", chilpa_chiltuipa_lang::t("package: bubblewrap"))
     } else {
-        reason.to_string()
+        translated
     }
 }

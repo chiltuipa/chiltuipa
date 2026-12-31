@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 chilpa-i18n.workspace = true
+chilpa-chiltuipa-lang = { path = "../chilpa-chiltuipa-lang", version = "0.1.0" }
 chilpa-chiltuipa-open = { path = "../chilpa-chiltuipa-open", version = "0.1.0" }
 # Stream probe and the offline switch; Chilpa's own stream crate at the pin.
 chilpa-stream.workspace = true

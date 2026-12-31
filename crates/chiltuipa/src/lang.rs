@@ -7,7 +7,6 @@
 //! through [`translate`] or [`translate_parts`] before width measurement.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -15,6 +14,8 @@ use std::sync::OnceLock;
 pub const CODE: &str = "ko";
 /// Language name in Korean itself, so anyone can find it regardless of the active language.
 pub const SELF_NAME: &str = "한국어";
+/// Dotted key under `ui.` kept in `settings.conf` via Chilpa's preference writer.
+pub const PREF_KEY: &str = "ui.language";
 
 const PO_SOURCE: &str = include_str!("../translations/ko/LC_MESSAGES/chilpa.po");
 
@@ -368,8 +369,39 @@ pub fn is_korean() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
+/// Registers translation hooks with `chilpa-chiltuipa-lang` once so page crates follow `ko`.
+pub fn register() {
+    chilpa_chiltuipa_lang::register(chilpa_chiltuipa_lang::Hooks {
+        t: hook_t,
+        tn: hook_tn,
+        text: translate,
+        parts: translate_parts,
+    });
+}
+
 pub fn set_korean(on: bool) {
+    if on {
+        register();
+    }
     ACTIVE.store(on, Ordering::Relaxed);
+}
+
+fn hook_t(msgid: &str) -> Option<String> {
+    if is_korean() {
+        catalog().get(msgid).map(str::to_string)
+    } else {
+        None
+    }
+}
+
+fn hook_tn(singular: &str, plural: &str, n: i64) -> Option<String> {
+    if !is_korean() {
+        return None;
+    }
+    if let Some(found) = catalog().get_plural(singular) {
+        return Some(found.to_string());
+    }
+    Some(if n == 1 { singular.to_string() } else { plural.to_string() })
 }
 
 /// True when a POSIX/BCP-47 locale string selects Korean (`ko`, `ko_KR`, `ko-KR`, `ko_KR.UTF-8`, ...).
@@ -385,81 +417,6 @@ pub fn from_environment() -> bool {
         .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
         .unwrap_or_default();
     locale_is_korean(&raw)
-}
-
-/// Reads the `language = ...` line from a `settings.conf` text.
-pub fn saved_language_in(text: &str) -> Option<String> {
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if let Some((k, v)) = trimmed.split_once('=') {
-            if k.trim() == "language" {
-                return Some(v.trim().to_string());
-            }
-        }
-    }
-    None
-}
-
-/// Rewrites or appends the `language = CODE` line while preserving every other line and comment.
-pub fn set_saved_language_in(text: &str, code: &str) -> String {
-    let mut out = Vec::new();
-    let mut replaced = false;
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if !trimmed.starts_with('#') {
-            if let Some((k, _)) = trimmed.split_once('=') {
-                if k.trim() == "language" {
-                    if !replaced {
-                        out.push(format!("language = {code}"));
-                        replaced = true;
-                    }
-                    continue;
-                }
-            }
-        }
-        out.push(line.to_string());
-    }
-    if !replaced {
-        out.push(format!("language = {code}"));
-    }
-    out.join("\n") + "\n"
-}
-
-fn settings_path() -> std::path::PathBuf {
-    chilpa_dirs::config().join("settings.conf")
-}
-
-/// Reads the saved `language` value from the active profile's `settings.conf`.
-pub fn read_saved_language() -> Option<String> {
-    let text = std::fs::read_to_string(settings_path()).ok()?;
-    saved_language_in(&text)
-}
-
-/// Saves `language = ko` atomically in the active profile's `settings.conf`.
-pub fn save_language_ko() -> Result<(), String> {
-    save_language_at(&settings_path(), CODE)
-}
-
-fn save_language_at(path: &Path, code: &str) -> Result<(), String> {
-    let existing = std::fs::read_to_string(path).unwrap_or_default();
-    let updated = set_saved_language_in(&existing, code);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    let tmp = path.with_extension("part");
-    std::fs::write(&tmp, updated.as_bytes()).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
-    }
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })
 }
 
 /// Translates `msgid` using the Korean catalog when active, else delegates to `chilpa_i18n::t`.
@@ -528,6 +485,7 @@ pub fn translate_parts(text: &str) -> String {
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+    use std::path::Path;
 
     fn holes(text: &str) -> std::collections::BTreeMap<usize, usize> {
         let mut used = std::collections::BTreeMap::new();
@@ -579,18 +537,25 @@ mod tests {
 
     #[test]
     fn every_msgid_added_by_chiltuipa_is_in_korean_catalog() {
-        let patches = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/patches");
-        let Some(patch) = std::fs::read_dir(patches).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("0001-")) else {
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+        // Inside Chilpa's drop-in tree there is no scripts/patches; chilpa-i18n sits beside us.
+        if manifest.join("../chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po").is_file() {
             return;
-        };
+        }
+        let patches = manifest.join("../../scripts/patches");
+        let patch = std::fs::read_dir(&patches)
+            .expect("scripts/patches directory must exist")
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with("0001-"))
+            .expect("scripts/patches/0001-*.patch must exist");
         let text = std::fs::read_to_string(patch.path()).unwrap();
-        let Some(after_en) = text.split("diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po").nth(1) else {
+        let Some(after_english) = text.split("diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po").nth(1) else {
             panic!("missing en section in patch 0001");
         };
-        let en = after_en.split("diff --git ").next().unwrap_or(after_en);
+        let english = after_english.split("diff --git ").next().unwrap_or(after_english);
         let mut added = BTreeSet::new();
         let mut open: Option<String> = None;
-        for line in en.lines() {
+        for line in english.lines() {
             if let Some(rest) = line.strip_prefix('+') {
                 let t = rest.trim();
                 if let Some(id) = t.strip_prefix("msgid ") {
@@ -621,25 +586,12 @@ mod tests {
             }
         }
         let cat = catalog();
+        assert!(added.len() > 900, "expected >900 msgids in patch 0001 en section, got {}", added.len());
         let missing: Vec<&String> = added
             .iter()
-            .filter(|id| {
-                // Ignore header / entries that are not in chiltuipa's catalog
-                cat.get(id).is_none() && cat.get_plural(id).is_none()
-            })
+            .filter(|id| cat.get(id).is_none() && cat.get_plural(id).is_none())
             .collect();
-        // A few context lines from Chilpa itself may appear in patch hunks; allow zero missing for ours.
-        assert!(added.len() > 900, "expected >900 msgids in patch 0001 en section, got {}", added.len());
-        let ours_missing: Vec<&&String> = missing.iter().filter(|id| !chilpa_i18n::t(id).is_empty()).collect();
-        // Verify we have at most a tiny handful of moved Chilpa-only lines if any.
-        let mut chilpa_only_sample = Vec::new();
-        for id in ours_missing {
-            if !id.is_empty() {
-                chilpa_only_sample.push((*id).clone());
-            }
-        }
-        // Any missing string should be strictly absent from our own crate code; print exact list on failure.
-        assert!(chilpa_only_sample.len() < 40, "missing {} entries from Korean catalog: {:?}", chilpa_only_sample.len(), &chilpa_only_sample[..chilpa_only_sample.len().min(10)]);
+        assert!(missing.is_empty(), "missing {} entries from Korean catalog: {:?}", missing.len(), missing);
     }
 
     #[test]
@@ -650,22 +602,6 @@ mod tests {
         for loc in ["", "C", "POSIX", "en", "en_US.UTF-8", "ja_JP.UTF-8", "zh_TW.UTF-8", "kok_IN.UTF-8", "fr_FR"] {
             assert!(!locale_is_korean(loc), "expected non-Korean for {loc:?}");
         }
-    }
-
-    #[test]
-    fn saved_language_round_trips_and_preserves_other_lines() {
-        let before = "# note\noutput = hw:0\nlanguage = fr\nui.tabs = [home]\n";
-        assert_eq!(saved_language_in(before).as_deref(), Some("fr"));
-        let after = set_saved_language_in(before, "ko");
-        assert!(after.contains("# note\n"));
-        assert!(after.contains("output = hw:0\n"));
-        assert!(after.contains("language = ko\n"));
-        assert!(!after.contains("language = fr"));
-        assert!(after.contains("ui.tabs = [home]\n"));
-        assert_eq!(saved_language_in(&after).as_deref(), Some("ko"));
-
-        let added = set_saved_language_in("output = hw:0\n", "ko");
-        assert_eq!(added, "output = hw:0\nlanguage = ko\n");
     }
 
     #[test]

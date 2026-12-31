@@ -30,7 +30,7 @@ pub struct Ahead {
 
 /// What the notice says after `s`: the facade was asked, nothing is claimed about the outcome.
 pub fn asked_to_sync(name: &str) -> String {
-    chilpa_i18n::t_args("Asked to sync \"{}\".", &[name])
+    crate::lang::t_args("Asked to sync \"{}\".", &[name])
 }
 
 /// Overlays player-reported runtime sync/auth states onto facade server rows.
@@ -120,9 +120,9 @@ impl App {
                     self.api.set_server_enabled(id, on)
                 };
                 Some(match (ok, on) {
-                    (true, true) => chilpa_i18n::t_args("Turned \"{}\" on.", &[&name]),
-                    (true, false) => chilpa_i18n::t_args("Turned \"{}\" off.", &[&name]),
-                    (false, _) => chilpa_i18n::t_args("\"{}\" could not be turned on or off.", &[&name]),
+                    (true, true) => crate::lang::t_args("Turned \"{}\" on.", &[&name]),
+                    (true, false) => crate::lang::t_args("Turned \"{}\" off.", &[&name]),
+                    (false, _) => crate::lang::t_args("\"{}\" could not be turned on or off.", &[&name]),
                 })
             }
             Request::AskRemoval(id) => {
@@ -136,7 +136,7 @@ impl App {
                 } else {
                     self.api.remove_server(id)
                 };
-                Some(if ok { chilpa_i18n::t_args("Removing \"{}\".", &[&name]) } else { chilpa_i18n::t_args("\"{}\" could not be removed now; another removal may be under way.", &[&name]) })
+                Some(if ok { crate::lang::t_args("Removing \"{}\".", &[&name]) } else { crate::lang::t_args("\"{}\" could not be removed now; another removal may be under way.", &[&name]) })
             }
             Request::Begin(provider) => {
                 if remote {
@@ -226,7 +226,7 @@ impl App {
             if self.servers_ahead.take().is_some() { page.notice.clear(); }
             return false;
         }
-        page.notice = chilpa_i18n::t("Typed too early: that was not used. Type it again.");
+        page.notice = crate::lang::t("Typed too early: that was not used. Type it again.");
         self.servers_ahead = Some(Ahead { last: Instant::now(), past_user: goes_on || before.is_some_and(|ahead| ahead.past_user) });
         true
     }

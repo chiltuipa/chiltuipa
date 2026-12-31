@@ -271,8 +271,8 @@ fn begin_sentence(app: &App) -> String {
     if let Some(Rows::Mixed(items)) = app.pages.get(&app.tabs.visit()).map(|page| &page.rows) {
         for item in items {
             match item {
-                Item::Heading(text) => parts.push(text.clone()),
-                Item::Begin { key, label } => parts.push(format!("{key} {label}")),
+                Item::Heading(text) => parts.push(crate::lang::translate(text)),
+                Item::Begin { key, label } => parts.push(format!("{key} {}", crate::lang::translate(label))),
                 _ => {}
             }
         }
@@ -282,11 +282,11 @@ fn begin_sentence(app: &App) -> String {
 
 fn volume_said(app: &App) -> String {
     if app.volume.locked {
-        app.api.t("Volume fixed")
+        crate::lang::t("Volume fixed")
     } else if app.volume.muted {
-        app.api.t("Muted")
+        crate::lang::t("Muted")
     } else {
-        chilpa_i18n::t_args("Volume {} %", &[&app.volume.percent.to_string()])
+        crate::lang::t_args("Volume {} %", &[&app.volume.percent.to_string()])
     }
 }
 
@@ -312,7 +312,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             app.reader.boss = true;
             app.reader.said.clear();
             app.reader.place = Rect { x: area.x, y: area.y + area.height.saturating_sub(1), width: area.width, height: u16::from(area.height > 0) };
-            app.reader.write(&chilpa_i18n::t("Boss mode. Classic spreadsheet view. Press Escape or q to return."));
+            app.reader.write(&crate::lang::t("Boss mode. Classic spreadsheet view. Press Escape or q to return."));
         }
         if area.height > 0 && app.command.is_none() && !app.reader.said.is_empty() {
             let width = usize::from(area.width);
@@ -434,7 +434,7 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     let notice = [from_page, app.notice.as_str(), app.now.error.as_str(), app.outputs_trouble.as_str()].into_iter().find(|s| !s.is_empty()).unwrap_or_default().to_string();
     // The same text again counts as new only when the key wrote it, not when it still stands.
     if !notice.is_empty() && notice != app.reader.error_said && (notice != app.reader.notice || (app.reader.pressed && notice == app.notice)) {
-        words.push(notice.clone());
+        words.push(crate::lang::translate_parts(&notice));
     }
     app.reader.notice = notice;
     player(app, &mut words);
@@ -444,8 +444,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
         if let Some(Rows::Mixed(items)) = app.pages.get(&app.tabs.visit()).map(|page| &page.rows) {
             for item in items {
                 match item {
-                    Item::Heading(text) => words.push(text.clone()),
-                    Item::Begin { key, label } => words.push(format!("{key} {label}")),
+                    Item::Heading(text) => words.push(crate::lang::translate(text)),
+                    Item::Begin { key, label } => words.push(format!("{key} {}", crate::lang::translate(label))),
                     _ => {}
                 }
             }
@@ -455,18 +455,18 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     }
     // A step of the servers page, or a question about a folder, is not a row: what it waits for is said when it changes.
     let asked = app.servers_page.as_ref().filter(|_| app.page_over()).map(|page| page.prompt()).unwrap_or_default();
-    let asked = app.folders.as_ref().filter(|_| app.page_over()).map(|page| page.question()).filter(|q| !q.is_empty()).unwrap_or(asked);
+    let asked = app.folders.as_ref().filter(|_| app.page_over()).map(|page| crate::lang::translate(&page.question())).filter(|q| !q.is_empty()).unwrap_or(asked);
     let asked = app.radio_page.as_ref().filter(|_| app.page_over()).map(|page| {
         let prompt = page.prompt();
         if !prompt.is_empty() {
-            return prompt;
+            return crate::lang::translate(&prompt);
         }
         match &page.mode {
             crate::app::radio::RadioMode::List if app.stations.items.is_empty() => {
-                chilpa_i18n::t("No saved stations yet. Press A to add an address, a to save the playing station, or s to search.")
+                crate::lang::t("No saved stations yet. Press A to add an address, a to save the playing station, or s to search.")
             }
             crate::app::radio::RadioMode::SearchResults { rows, busy: false, .. } if rows.is_empty() => {
-                chilpa_i18n::t("No stations found. Press s to search again or Esc to go back.")
+                crate::lang::t("No stations found. Press s to search again or Esc to go back.")
             }
             _ => String::new(),
         }
@@ -486,7 +486,7 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     let (entered, left) = (cover && !app.reader.cover, !cover && app.reader.cover);
     app.reader.cover = cover;
     if entered {
-        words.push(app.api.t("Cover view"));
+        words.push(crate::lang::t("Cover view"));
         if app.now.live {
             if !app.now.title.is_empty() {
                 words.push(app.now.title.clone());
@@ -494,8 +494,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
             if !app.now.artist.is_empty() {
                 words.push(app.now.artist.clone());
             }
-            if app.now.artist != chilpa_i18n::t("Live radio") {
-                words.push(chilpa_i18n::t("Live"));
+            if app.now.artist != crate::lang::t("Live radio") && app.now.artist != chilpa_i18n::t("Live radio") {
+                words.push(crate::lang::t("Live"));
             }
         }
     }
@@ -505,13 +505,13 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     let opened = app.command.is_some();
     let closed = app.reader.command && !opened;
     if opened && !app.reader.command {
-        words.push(app.api.t("Command line"));
+        words.push(crate::lang::t("Command line"));
     }
     app.reader.command = opened;
     let reader = &mut app.reader;
     let same = reader.page.len() == usize::from(reader.place.y) && (0..reader.under).zip(&reader.page).all(|(y, line)| *line == row_text(cells, y)) && row.map(|r| r.0) == reader.row.as_ref().map(|r| r.0);
     if let (true, Some(step), true, true) = (same && !opened && !closed, reader.step, reader.pressed, words.is_empty()) {
-        words.push(if step == Step::Down { app.api.t("End of list") } else { app.api.t("Start of list") });
+        words.push(if step == Step::Down { crate::lang::t("End of list") } else { crate::lang::t("Start of list") });
         // The cursor goes to the sentence here, so the row is in it.
         if let (Key::Other, Some((_, text))) = (reader.key, row) {
             words.push(text.clone());
@@ -540,7 +540,7 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     // A page without a row (loading, failed, empty) says where one is on leaving the cover.
     if let (true, None) = (left, row) {
         if let Some(page) = &app.radio_page {
-            words.push(page.title());
+            words.push(crate::lang::translate(&page.title()));
         } else {
             let route = app.tabs.routes()[app.tabs.active()].clone();
             words.push(app.tab_name(&route));
@@ -553,9 +553,9 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
 fn player(app: &mut App, words: &mut Vec<String>) {
     let volume = volume_said(app);
     let repeat = match app.repeat {
-        chilpa_api::Repeat::Off => app.api.t("Repeat off"),
-        chilpa_api::Repeat::All => app.api.t("Repeat all"),
-        chilpa_api::Repeat::One => app.api.t("Repeat one"),
+        chilpa_api::Repeat::Off => crate::lang::t("Repeat off"),
+        chilpa_api::Repeat::All => crate::lang::t("Repeat all"),
+        chilpa_api::Repeat::One => crate::lang::t("Repeat one"),
     };
     let now = Player { title: app.now.title.clone(), playing: app.now.playing, paused: app.now.paused, volume, shuffle: app.shuffle, stop_after: app.stop_after_on(), repeat, mouse: app.config.mouse };
     // The title comes a moment after the start; both are said together.
@@ -569,7 +569,7 @@ fn player(app: &mut App, words: &mut Vec<String>) {
             let state = state(app);
             words.push(if now.title.is_empty() { state } else { format!("{state}: {}", now.title) });
             // The same error as the time before is news again when it stopped another try.
-            let error = app.now.error.clone();
+            let error = crate::lang::translate(&app.now.error);
             if !now.playing && !error.is_empty() && !words.contains(&error) {
                 words.push(error);
             }
@@ -578,10 +578,10 @@ fn player(app: &mut App, words: &mut Vec<String>) {
             words.push(now.volume.clone());
         }
         if now.shuffle != before.shuffle {
-            words.push(if now.shuffle { app.api.t("Shuffle on") } else { app.api.t("Shuffle off") });
+            words.push(if now.shuffle { crate::lang::t("Shuffle on") } else { crate::lang::t("Shuffle off") });
         }
         if now.stop_after != before.stop_after {
-            let said = if now.stop_after { app.api.t("Stop after track on") } else { app.api.t("Stop after track off") };
+            let said = if now.stop_after { crate::lang::t("Stop after track on") } else { crate::lang::t("Stop after track off") };
             // The notice of the command, or of the end of the track, has said it already.
             let ended = !now.stop_after && app.reader.notice == app.api.t("Stopped after track");
             if app.reader.notice != said && !ended {
@@ -589,7 +589,7 @@ fn player(app: &mut App, words: &mut Vec<String>) {
             }
         }
         if now.mouse != before.mouse {
-            words.push(if now.mouse { app.api.t("The mouse is on") } else { app.api.t("The mouse is off") });
+            words.push(if now.mouse { crate::lang::t("The mouse is on") } else { crate::lang::t("The mouse is off") });
         }
         if now.repeat != before.repeat {
             words.push(now.repeat.clone());
@@ -598,12 +598,12 @@ fn player(app: &mut App, words: &mut Vec<String>) {
         // The first look names the volume, and that a song that was resumed is paused.
         words.push(now.volume.clone());
         if now.paused && !now.title.is_empty() {
-            words.push(format!("{}: {}", app.api.t("Paused"), now.title));
+            words.push(format!("{}: {}", crate::lang::t("Paused"), now.title));
         }
         // A window that joins a player which stands or is paused with a sentence to say (the output went away) says it
         // at its first look: the greeting holds the place of the notice, and the changed-state branch above never comes.
         if let Some(error) = first_look_error(words, now.playing && !now.paused, &app.now.error) {
-            words.push(error.clone());
+            words.push(crate::lang::translate(&error));
             app.reader.error_said = error;
         }
     }
@@ -617,7 +617,7 @@ fn first_look_error(said: &[String], sounding: bool, error: &str) -> Option<Stri
 
 /// What the player does, as a word instead of a sign.
 pub fn state(app: &App) -> String {
-    if !app.now.playing { app.api.t("Stopped") } else if app.now.paused { app.api.t("Paused") } else if app.now.loading { app.api.t("Loading…") } else { app.api.t("Playing") }
+    if !app.now.playing { crate::lang::t("Stopped") } else if app.now.paused { crate::lang::t("Paused") } else if app.now.loading { crate::lang::t("Loading…") } else { crate::lang::t("Playing") }
 }
 
 /// What is spoken is text from outside (tags, names, errors): control characters and the invisible ones that
@@ -628,7 +628,7 @@ pub fn clean(text: &str) -> String {
 
 /// Signs in a line of keys, as words.
 pub fn keys(text: &str) -> String {
-    text.replace("↑↓", &chilpa_i18n::t("Up or Down")).replace('↑', &chilpa_i18n::t("Up")).replace('↓', &chilpa_i18n::t("Down")).replace(" · ", ", ")
+    text.replace("↑↓", &crate::lang::t("Up or Down")).replace('↑', &crate::lang::t("Up")).replace('↓', &crate::lang::t("Down")).replace(" · ", ", ")
 }
 
 /// Whether a character is part of a drawing and not of a text.

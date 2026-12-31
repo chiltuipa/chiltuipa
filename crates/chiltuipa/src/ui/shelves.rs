@@ -61,7 +61,7 @@ fn note_of(item: &Item) -> &str {
 /// Discover tile. The screen reader mode has the page as lines and does not come here.
 fn more_of(app: &App, item: &Item, tile: Tile, width: usize) -> String {
     let (_, title, under) = named(app, item);
-    let songs = |count: usize| app.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()]);
+    let songs = |count: usize| crate::lang::tf("{} song", "{} songs", count as i64, &[&count.to_string()]);
     let mut parts: Vec<String> = Vec::new();
     let first = if tile.text > 2 { split_title(&title, width) } else { (title.clone(), String::new()) };
     if [&first.0, &first.1].iter().any(|line| Span::raw(line.as_str()).width() > width) {
@@ -168,7 +168,7 @@ fn where_in(shelf: &crate::shelf_layout::Shelf, offset: usize, across: usize) ->
     }
     let (first, last, total) = (at.first.to_string(), at.last.to_string(), at.total.to_string());
     // Two literal texts, so that the extractor sees both.
-    let range = if at.first == at.last { chilpa_i18n::t_args("{} of {}", &[&first, &total]) } else { chilpa_i18n::t_args("{}-{} of {}", &[&first, &last, &total]) };
+    let range = if at.first == at.last { crate::lang::t_args("{} of {}", &[&first, &total]) } else { crate::lang::t_args("{}-{} of {}", &[&first, &last, &total]) };
     format!("{} {range} {}", if at.more_left { "‹" } else { " " }, if at.more_right { "›" } else { " " })
 }
 
@@ -244,10 +244,11 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
                 let place = shelves.iter().position(|s| s.heading == p.row).map(|n| where_in(&shelves[n], app.shelf.scroll.offsets.get(n).copied().unwrap_or(0), across)).unwrap_or_default();
                 let area = Rect::new(body.x + tile.left, y, body.width.saturating_sub(2 * tile.left), 1);
                 let room = usize::from(area.width).saturating_sub(Span::raw(place.as_str()).width() + usize::from(!place.is_empty()));
+                let shown = crate::lang::translate(name);
                 let heading = if *name == discover_word {
-                    crate::page_icons::prefix_if_fits(crate::page_icons::PageIcon::Discover, icons_on, name, room)
+                    crate::page_icons::prefix_if_fits(crate::page_icons::PageIcon::Discover, icons_on, &shown, room)
                 } else {
-                    name.clone()
+                    shown
                 };
                 let line = Line::from(vec![
                     Span::styled(fit(&heading, room), look.accent.add_modifier(Modifier::BOLD)),

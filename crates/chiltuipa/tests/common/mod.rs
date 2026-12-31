@@ -158,7 +158,12 @@ pub fn turn_with(more: fn(&Path)) -> MutexGuard<'static, PathBuf> {
         more(&root.join("music"));
         let mut api = chiltuipa::services::new_facade();
         assert!(api.start_scan(&root.join("music")), "{}", api.now_playing().error);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while api.scan_status().running {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "scan did not finish within 30s"
+            );
             api.poll();
             std::thread::sleep(Duration::from_millis(10));
         }

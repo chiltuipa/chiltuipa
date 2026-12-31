@@ -234,9 +234,9 @@ impl App {
                 let Some(p) = &self.settings else { return Vec::new() };
                 match p.mode() {
                     chilpa_chiltuipa_settings::Mode::Search | chilpa_chiltuipa_settings::Mode::Ask => Vec::new(),
-                    chilpa_chiltuipa_settings::Mode::Type => zip_hints(&chilpa_i18n::t("type · Enter save · Esc cancel"), &[]),
+                    chilpa_chiltuipa_settings::Mode::Type => zip_hints(&crate::lang::t("type · Enter save · Esc cancel"), &[]),
                     chilpa_chiltuipa_settings::Mode::List if p.current().is_some_and(|e| e.kind == chilpa_chiltuipa_settings::Kind::Link) => zip_hints(
-                        &chilpa_i18n::t("↑↓ move · Enter open the page · / search · Esc close"),
+                        &crate::lang::t("↑↓ move · Enter open the page · / search · Esc close"),
                         &[MOVE_FULL, SETTINGS_CHANGE, SLASH, ESC],
                     ),
                     chilpa_chiltuipa_settings::Mode::List => zip_hints(
@@ -316,16 +316,16 @@ impl App {
             FullPage::Radio => {
                 let Some(p) = &self.radio_page else { return Vec::new() };
                 match &p.mode {
-                    super::radio::RadioMode::ConfirmRemove => zip_hints(&chilpa_i18n::t("y remove · n or Esc keep"), &[]),
-                    super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => zip_hints(&chilpa_i18n::t("type · Enter save · Esc cancel"), &[]),
-                    super::radio::RadioMode::SearchForm { .. } => zip_hints(&chilpa_i18n::t("Tab field · Enter search · Esc back"), &[]),
+                    super::radio::RadioMode::ConfirmRemove => zip_hints(&crate::lang::t("y remove · n or Esc keep"), &[]),
+                    super::radio::RadioMode::Rename { .. } | super::radio::RadioMode::AddUrl { .. } => zip_hints(&crate::lang::t("type · Enter save · Esc cancel"), &[]),
+                    super::radio::RadioMode::SearchForm { .. } => zip_hints(&crate::lang::t("Tab field · Enter search · Esc back"), &[]),
                     super::radio::RadioMode::SearchResults { .. } => zip_hints(
-                        &chilpa_i18n::t("↑↓ move · Enter play · a save · s search again · Esc back"),
+                        &crate::lang::t("↑↓ move · Enter play · a save · s search again · Esc back"),
                         &[MOVE_UD, ENTER, K_A, K_S, ESC_LEFT],
                     ),
                     super::radio::RadioMode::List => {
                         let mut hints = zip_hints(
-                            &chilpa_i18n::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"),
+                            &crate::lang::t("↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"),
                             &[MOVE_UD, ENTER, SPACE, K_A, K_CAP_A, K_E, ALT_UD, K_D_DEL, K_S, ESC_LEFT],
                         );
                         // With no station as the source, Space is not the radio's key: both its hint and its claim go.
