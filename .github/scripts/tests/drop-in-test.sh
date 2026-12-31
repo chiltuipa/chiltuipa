@@ -55,6 +55,7 @@ gives "$a_fails" "$good" "error: could not compile"; expect "the second run has 
 gives "$a_fails" "$a_fails"; expect "a test fails without them too" 0 "::warning title=drop-in::tests of chilpa-cast that fail in Chilpa without our patches too:%0Aa%0A" same
 gives "$both_fail" "$a_fails"; expect "one more test fails with them" 1 "that fail only with our patches:%0Ab%0A" same
 gives "error[E0063]: missing field" "$good"; expect "it does not build with our patches" 1 "gave no verdict with our patches:%0Aerror[E0063]: missing field" same
+gives "no bus for the tests: FAILED to start" "$good"; expect "it does not start, for a reason of its own" 1 "gave no verdict with our patches:%0Ano bus for the tests" same
 gives "$a_fails" "error: could not compile"; expect "it does not build without them" 1 "did not all finish" same
 gives "$a_fails"$'\nerror: 100% gone' "$good"$'\n'"$good"; expect "a test program ended early" 1 "100%25 gone" same
 torn=$'test a ... [trace] on\nFAILED\ntest b ... ok\n\nfailures:\n\n---- a stdout ----\n    odd\n\nfailures:\n    a\n\ntest result: FAILED. 1 passed; 1 failed'

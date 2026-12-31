@@ -85,7 +85,11 @@ same_tests() {
         } | sort -u
     }
     finished() { grep -c '^test result: ' "$1" || true; }
-    why() { grep -E -A4 '^error|panicked at|^test .* FAILED$' "$1" | head -n 60 | cut -c1-300 || true; }
+    why() {
+        local said
+        said=$(grep -E -A4 '^error|panicked at|^test .* FAILED$' "$1" | head -n 60 | cut -c1-300 || true)
+        if [ -n "$said" ]; then echo "$said"; else tail -n 5 "$1" | cut -c1-300; fi
+    }
     if own_tests "$patched" "$logs/ours"; then return 0; fi
     ours=$(failed "$logs/ours")
     if [ -z "$ours" ]; then
