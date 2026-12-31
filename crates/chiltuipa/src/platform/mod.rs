@@ -134,6 +134,23 @@ pub fn programs() -> Option<Vec<String>> {
     Some(names(&String::from_utf8_lossy(&said.stdout)))
 }
 
+/// The name of the process with that number, without folder. None when it is gone or the system does not say.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub fn program_name(pid: u32) -> Option<String> {
+    std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|name| name.trim().to_string()).filter(|name| !name.is_empty())
+}
+
+/// The name of the process with that number, without folder. None when it is gone or the system does not say.
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+pub fn program_name(pid: u32) -> Option<String> {
+    if cfg!(windows) {
+        return None;
+    }
+    let said = std::process::Command::new("/bin/ps").args(["-c", "-o", "comm=", "-p", &pid.to_string()])
+        .stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok().filter(|out| out.status.success())?;
+    names(&String::from_utf8_lossy(&said.stdout)).into_iter().next()
+}
+
 /// `tasklist.exe` of the system, by its absolute path: Windows looks for a bare program name in the
 /// folder the program was started from first, and a file planted there would run. `system_root` is
 /// the value of `SystemRoot`; missing or relative (also empty) it is None: the system does not say.
