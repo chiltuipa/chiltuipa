@@ -97,6 +97,13 @@ impl Run {
         std::fs::write(self.root.join("data/chilpa/queue.json"), queue).unwrap();
     }
 
+    /// A music server that nothing answers for is stored in the library.
+    fn store_a_server(&self) {
+        let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'aaaa1111aaaa1111', 'Home', 'server'); \
+                   INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0);";
+        assert!(Command::new("sqlite3").arg(self.library()).arg(sql).status().unwrap().success());
+    }
+
     /// How many starts Chilpa counts as crashed.
     fn crashes(&self) -> String {
         std::fs::read_to_string(self.root.join("data/chilpa/startup_probe")).unwrap_or_default()
@@ -228,9 +235,7 @@ fn the_start_after_a_plugin_update_is_not_held_up() {
 #[test]
 fn a_library_taken_again_before_the_window_does_not_hold_it_up() {
     let run = Run::new("again");
-    let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'aaaa1111aaaa1111', 'Home', 'server'); \
-               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0);";
-    assert!(Command::new("sqlite3").arg(run.library()).arg(sql).status().unwrap().success());
+    run.store_a_server();
     run.start_with("CHILTUIPA_START_STALL_MS=1500", "--output file:capture");
     run.wait_for("the library is open", || run.log().contains("its library ready after"));
     let writer = Writer::on(&run.library());
@@ -245,6 +250,27 @@ fn a_library_taken_again_before_the_window_does_not_hold_it_up() {
     drop(writer);
     run.quit();
     assert_eq!(run.crashes(), "0");
+}
+
+/// `--play` needs the playlists of the music servers before its words are read, so it starts them before the window.
+/// While the library is held that is waited for on the waiting screen, not on a blank terminal.
+#[test]
+fn a_start_with_words_to_play_shows_that_it_waits_for_a_held_library() {
+    let run = Run::new("words");
+    run.store_a_server();
+    run.start_with("CHILTUIPA_START_STALL_MS=1500", "--play 'Anna Bell' --output file:capture");
+    run.wait_for("the library is open", || run.log().contains("its library ready after"));
+    let writer = Writer::on(&run.library());
+    run.wait("The library is in use by another program.");
+    // Past the pause of 1.5 seconds, and in the time Chilpa would wait for its first refused write.
+    std::thread::sleep(Duration::from_secs(4));
+    let screen = run.screen();
+    assert!(screen.contains("The library is in use by another program."), "the waiting screen is gone:\n{screen}\n--- log\n{}", run.log());
+    assert!(run.first_screen() < FIRST_SCREEN_MS, "{}", run.log());
+    drop(writer);
+    // The server does not answer: its playlists are waited for, eight seconds at most.
+    run.wait("Anna Bell");
+    run.wait_for("the first frame in the log", || run.log().contains("first frame after "));
 }
 
 /// With the music in a process of its own the window waits for that process, which waits for the library.

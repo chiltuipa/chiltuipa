@@ -56,7 +56,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [x] The player in the background uses less memory with a large library (part of [#395](https://github.com/chiltuipa/chiltuipa/issues/395)) (since 0.5.1)
 - [x] Radio stations play on the speakers of the network (part of [#47](https://github.com/chiltuipa/chiltuipa/issues/47)) (since 0.5.1)
 - [x] Settings: every row can be changed there or opens the page where it is, and Esc comes back to it ([#468](https://github.com/chiltuipa/chiltuipa/issues/468)) (since 0.5.1) · medium
-- [x] A start is not held up by another program that writes to the library (part of [#469](https://github.com/chiltuipa/chiltuipa/issues/469)) (since 0.5.1)
+- [x] The first screen within about a second, also after plugin updates and while another program writes to the library, and a waiting screen that names what it waits for ([#469](https://github.com/chiltuipa/chiltuipa/issues/469)) (since 0.5.1)
 
 ## 0.5.2, casting, speed, reuse and proof
 
@@ -105,7 +105,6 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) · large
 - [ ] Outputs page: say in plain words whether the sound arrives unchanged ([#463](https://github.com/chiltuipa/chiltuipa/issues/463)) · small
 - [ ] Song Swarm and music servers use the database instead of reading the whole library again ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)) · large
-- [ ] The first screen within about a second, also after plugin updates, and a waiting screen that names what it waits for ([#469](https://github.com/chiltuipa/chiltuipa/issues/469)) · medium
 
 ## 0.5.3, several computers
 
