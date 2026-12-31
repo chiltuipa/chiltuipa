@@ -18,10 +18,12 @@ status=0
 rm -f "$out/MISSING" "$out/install/.nojekyll"
 if [ "$status" = 3 ]; then mv "$out/install/MISSING" "$out/MISSING"; fi
 news=$(jq -r -f "$site/news.jq" "$json")
+about="Play your FLAC files, your Navidrome or Jellyfin server and internet radio in the terminal, with real album covers and vi keys. Free and open source."
 
 {
-page_head "chiltuipa, a music player for your terminal" "Your library, your music servers and your plugins in one terminal player, with vi keys and real album covers." / "'none'"
+page_head "chiltuipa: terminal music player with album covers for Linux, macOS and Windows" "$about" / "'none'"
 echo '<body>'
+app_data "$about" chiltuipa-kitty-home.webp
 site_bar ./ install/ front
 cat <<HTML
 <main>
@@ -58,6 +60,14 @@ cat <<HTML
 <div class="card"><h3>And the rest</h3><p>Playlists, ratings, lyrics and a sleep timer.</p></div>
 </div>
 
+<h2 id="plays">What it plays, and from where</h2>
+<div class="cards">
+<div class="card"><h3>Your files</h3><p>FLAC, WAV and DSD (DSF) from the folders you add.</p></div>
+<div class="card"><h3>Your music server</h3><p>Navidrome and Jellyfin. <code>:servers</code> adds a server, and its albums stand in the library next to your files.</p></div>
+<div class="card"><h3>Streaming services</h3><p>Through <a href="https://github.com/$REPO/blob/$tag/docs/guide.md#plugins">Chilpa's plugins</a>: the catalog in <code>:plugins</code> shows which services there are.</p></div>
+<div class="card"><h3>Radio stations</h3><p>Internet radio in AAC, Ogg Vorbis, Opus and FLAC, with the title of the song when the station sends it.</p></div>
+</div>
+
 <h2 id="get">Install</h2>
 <div class="cards">
 <div class="card"><h3>Fedora</h3>
@@ -91,5 +101,14 @@ HTML
 
 cp "$docs/chiltuipa-kitty-home.webp" "$docs/chiltuipa-kitty-search.webp" "$docs/chiltuipa-kitty.webp" "$site/install/icon.png" "$site/preview.jpg" "$out/"
 touch "$out/.nojekyll"
+# For search engines: every page may be read, and the site map names both with the day of the release they show.
+cp "$site/favicon.ico" "$out/"
+printf 'User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n' "$SITE" > "$out/robots.txt"
+{
+echo '<?xml version="1.0" encoding="UTF-8"?>'
+echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+printf "<url><loc>$SITE%s</loc><lastmod>$date</lastmod></url>\n" / /install/
+echo '</urlset>'
+} > "$out/sitemap.xml"
 echo "site for $tag written to $out"
 exit "$status"

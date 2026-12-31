@@ -25,6 +25,7 @@ page_head() {
 <meta name="color-scheme" content="light dark">
 <title>$1</title>
 <meta name="description" content="$2">
+<link rel="canonical" href="$SITE$3">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="chiltuipa">
 <meta property="og:title" content="$1">
@@ -41,6 +42,26 @@ $(cat "$site/style.css")
 </style>
 </head>
 HTML
+}
+
+# app_data DESCRIPTION SCREENSHOT: what the site shows about the program, as data for search engines (schema.org), from the values
+# release_head has checked. A system whose file the release lacks is not named. The browser never runs a script of
+# type application/ld+json, so the page's policy stays script-src 'none'. No "<" can end the element early.
+app_data() {
+    local systems="Linux"
+    grep -q '^macos' "$out/MISSING" 2>/dev/null || systems+=", macOS"
+    grep -q '^windows' "$out/MISSING" 2>/dev/null || systems+=", Windows"
+    echo '<script type="application/ld+json">'
+    jq -n --arg site "$SITE" --arg source "https://github.com/$REPO" --arg tag "$tag" --arg version "$version" --arg date "$date" --arg systems "$systems" --arg description "$1" --arg screenshot "$2" '{
+        "@context": "https://schema.org", "@type": "SoftwareApplication",
+        name: "chiltuipa", description: $description, url: ($site + "/"),
+        applicationCategory: "MultimediaApplication", operatingSystem: $systems,
+        softwareVersion: $version, datePublished: $date, license: ($source + "/blob/" + $tag + "/LICENSE"),
+        offers: {"@type": "Offer", price: "0", priceCurrency: "USD"},
+        image: ($site + "/preview.jpg"), screenshot: ($site + "/" + $screenshot),
+        downloadUrl: ($site + "/install/"), sameAs: $source
+    }' | sed 's/</\\u003c/g'
+    echo '</script>'
 }
 
 # site_bar HOME INSTALL CURRENT: the header of both pages; HOME and INSTALL are relative addresses

@@ -277,7 +277,7 @@ A plugin adds a source (radio, podcasts, a streaming service) or a feature (an e
 
 | Kind | Plays in chiltuipa |
 | --- | --- |
-| Local library | yes (tested) |
+| Local library | yes; tested with FLAC, WAV and DSD (DSF) files |
 | Radio plugin | yes (reported by a user) |
 | Music server tracks | yes (reported by a user), see [music servers](#music-servers) |
 | Streaming plugins such as Qobuz and Spotify | they play since 0.1.176 ([#33](https://github.com/chiltuipa/chiltuipa/issues/33)); no real account was available to check them in the container, tell us if one fails |
