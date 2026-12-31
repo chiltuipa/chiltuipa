@@ -898,6 +898,7 @@ version = "0.1.0"
 dependencies = [
  "chilpa-api",
  "chilpa-i18n",
+ "serde_json",
 ]
 
 [[package]]

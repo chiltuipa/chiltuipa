@@ -1328,7 +1328,8 @@ fn a_blocked_record_leaves_the_station_on_in_a_window_that_plays_itself() {
     for strict in [true, false] {
         app.config.ban_strict = strict;
         for whole in [true, false] {
-            let before = app.now.seconds;
+            // The window rounds down to whole seconds, too coarse for one second of listening.
+            let before = app.api.now_playing().seconds;
             if whole {
                 app.start_all(&blocked);
             } else {
@@ -1340,7 +1341,8 @@ fn a_blocked_record_leaves_the_station_on_in_a_window_that_plays_itself() {
             let case = format!("strict {strict}, whole record {whole}: {:?}", app.now);
             assert_eq!(app.radio_active_url().as_deref(), Some(url.as_str()), "the station is still the source; {case}");
             assert_eq!(app.api.now_playing().path, relay, "{case}");
-            assert!(app.now.playing && app.now.seconds > before, "it still sounds; {case}");
+            let after = app.api.now_playing().seconds;
+            assert!(app.now.playing && after > before, "it still sounds, {before} to {after}; {case}");
             assert!(!app.now.error.contains("No network"), "music that cannot start is no fault of the station; {case}");
         }
     }
