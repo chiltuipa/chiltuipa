@@ -99,28 +99,21 @@ impl App {
         from
     }
 
-    /// The unique non-local source of a record for `provider`: `(key, label, icon)`.
-    /// `key` may be either `"provider:id"` or `"provider:<instance>"`.
-    pub(crate) fn server_of_album(&mut self, album_id: i64, provider: &str) -> Option<(String, String, String)> {
-        if album_id <= 0 {
-            return None;
-        }
-        let prefix = format!("{provider}:");
-        let sources = self.api.album_sources(album_id);
-        let mut found = sources.into_iter().filter(|s| !s.local && s.key.starts_with(&prefix));
-        found.next().filter(|_| found.next().is_none()).map(|s| (s.key, s.label, s.icon))
+    /// The server of the song `path`, read from its record: `(key, label, icon)`.
+    pub(crate) fn server_of_album(&mut self, album_id: i64, path: &str) -> Option<(String, String, String)> {
+        crate::server_watch::source_of_song(&mut self.api, album_id, path).map(|s| (s.key, s.label, s.icon))
     }
 
     /// The server source of what plays now, read from its record (the player's, else the queue entry's).
-    fn playing_server_source(&mut self, provider: &str) -> Option<(String, String, String)> {
+    fn playing_server_source(&mut self) -> Option<(String, String, String)> {
         let mut album_id = self.playing_album();
+        let path = self.now.path.clone();
         if album_id <= 0 {
-            let path = self.now.path.clone();
             if let Some(id) = self.playing_id(&path) {
                 album_id = self.api.track_rows(&[id]).into_iter().flatten().next().map_or(0, |row| row.album_id);
             }
         }
-        self.server_of_album(album_id, provider)
+        self.server_of_album(album_id, &path)
     }
 
     /// Where what plays comes from; asked once for each song.
@@ -148,7 +141,7 @@ impl App {
         if let Some((provider, _)) = crate::reach::provider_of(&self.now.path) {
             let _ = self.server_origin(Origin::Named { name: String::new(), id: String::new(), icon: String::new() });
             let list = self.signs.servers.as_ref().map(|(_, l)| l.clone()).unwrap_or_default();
-            let by_album = self.playing_server_source(&provider);
+            let by_album = self.playing_server_source();
             let name = self.api.playing_source_name();
             let by_album_srv = by_album.as_ref().and_then(|(key, label, _)| {
                 list.iter().find(|s| format!("{}:{}", s.provider, s.id) == *key)

@@ -266,6 +266,8 @@ pub struct FacadeEngine {
     station_said_at: Option<Instant>,
     /// The listener's sleep timer: the facade lets its own go when a stream ends, a station is then joined again.
     sleep: chilpa_chiltuipa_timers::Sleep,
+    /// The speaker that was told to stop at the end of it.
+    speaker_stop: chilpa_chiltuipa_timers::SpeakerStop,
     /// The sound as last read, when, and the volume and outputs revisions it was read at: the output,
     /// volume and signal-path calls are not made on every look.
     sound: Sound,
@@ -338,6 +340,7 @@ impl FacadeEngine {
             station_said: String::new(),
             station_said_at: None,
             sleep: Default::default(),
+            speaker_stop: Default::default(),
             sound: Sound::default(),
             sound_at: None,
             sound_seen: (u64::MAX, u64::MAX),
@@ -441,7 +444,7 @@ impl FacadeEngine {
             );
             let err = if crate::server_watch::parse_skipped_unavailable(&raw_err).is_some() {
                 let servers = self.api.servers();
-                crate::server_watch::name_skipped_server(&raw_err, &self.last_remote_path, &servers)
+                self.server_watch.name_skipped(&mut self.api, &raw_err, &self.last_remote_path, servers)
             } else {
                 raw_err
             };
@@ -762,21 +765,28 @@ impl FacadeEngine {
     }
 
     /// The sleep timer, after the facade was polled. While a station is the source the listener's time holds through
-    /// its breaks; at that time the station ends for good and is not joined again.
-    fn sleep_look(&mut self, now: Instant) {
+    /// its breaks; at that time the station ends for good and is not joined again. `played`: something played before the poll.
+    fn sleep_look(&mut self, now: Instant, played: bool) {
         let on_station = self.station.url().is_some();
         match self.sleep.look(now, self.api.sleep_timer_remaining()) {
             Act::Rest => {}
             // The facade's timer ran out in this very poll, a moment before the note of it here.
             Act::Again(left) if on_station && left > POLL_EVERY => self.api.set_sleep_timer(Some(left)),
-            Act::Again(_) | Act::Stop => {
+            act => {
                 self.sleep.off();
                 if on_station {
                     self.station.stop();
                     self.api.stop();
                     self.station_said.clear();
+                } else if played && !matches!(act, Act::Again(left) if left > POLL_EVERY) {
+                    // The facade stopped in its poll. With time left the queue ended or was stopped, and nothing is due.
+                    // A speaker that played nothing may refuse a stop; nothing is said of it.
+                    crate::app::speaker_told(&mut self.api, &mut self.speaker_stop, now);
                 }
             }
+        }
+        if let Some(refused) = crate::app::look_at_speaker(&mut self.api, &mut self.speaker_stop, now) {
+            self.say(refused);
         }
     }
 
@@ -1395,8 +1405,9 @@ impl Engine for FacadeEngine {
         }
         self.last_poll = Some(now);
         let last = crate::station::is_last(&self.api);
+        let played = self.api.now_playing().playing;
         self.api.poll();
-        self.sleep_look(Instant::now());
+        self.sleep_look(Instant::now(), played);
         if self.api.library_changed() {
             self.library_rev += 1;
             self.dirty = true;
