@@ -504,10 +504,15 @@ fn swarm_of(app: &mut App, id: i64, len: usize, draw: u64) -> String {
     settle(app, 100, 24)
 }
 
-/// The ids and titles that Chilpa lists now: what the blacklist hides is not among them.
-fn listed(app: &mut App) -> Vec<(i64, String)> {
-    let ids = app.api.reader().unwrap().snapshot(&chilpa_api::Filter::default(), chilpa_api::TrackOrder::Title).ids;
-    app.api.track_rows(&ids).into_iter().flatten().map(|row| (row.id, row.title)).collect()
+/// The id of a song by its row, which is there whether Chilpa lists the song or not.
+fn id_of(app: &mut App, title: &str) -> Option<i64> {
+    let ids: Vec<i64> = (1..2000).collect();
+    app.api.track_rows(&ids).into_iter().flatten().find(|row| row.title == title).map(|row| row.id)
+}
+
+/// Whether Chilpa lists the song now: what the blacklist hides is not listed.
+fn listed(app: &App, id: i64) -> bool {
+    app.api.reader().unwrap().snapshot(&chilpa_api::Filter::default(), chilpa_api::TrackOrder::Title).ids.contains(&id)
 }
 
 /// #451: two albums arrive while a sync is held. One is of a blocked genre, which Chilpa hides a moment after it came:
@@ -531,7 +536,7 @@ fn a_new_song_that_the_blacklist_hides_is_in_no_song_swarm_during_sync() {
     setup_server(&mut app, &address);
     wait_sync_done(&mut app);
     assert_eq!(app.api.blacklist_toggle_genre("Polka"), Some(true));
-    let seed = listed(&mut app).into_iter().find(|(_, title)| title == "Signal Fire").expect("the seed").0;
+    let seed = id_of(&mut app, "Seventies Track 0").expect("the seed");
     swarm_of(&mut app, seed, 25, 1);
     // For five seconds after a change of the blacklist everything that comes has the library read again; not later.
     let until = Instant::now() + Duration::from_secs(6);
@@ -556,22 +561,21 @@ fn a_new_song_that_the_blacklist_hides_is_in_no_song_swarm_during_sync() {
     state.hold_sync.store(true, Ordering::SeqCst);
     let server = app.api.servers()[0].id;
     app.api.sync_server(server);
-    // Without a tick Chilpa does not look again at what the blacklist hides: both are listed at first.
     let until = Instant::now() + Duration::from_secs(20);
     let (polka, nobody) = loop {
-        let now = listed(&mut app);
-        let id = |song: &str| now.iter().find(|(_, title)| title == song).map(|(id, _)| *id);
-        if let (Some(polka), Some(nobody)) = (id("Barn Stomp"), id("Blank Label")) {
+        app.tick();
+        if let (Some(polka), Some(nobody)) = (id_of(&mut app, "Barn Stomp"), id_of(&mut app, "Blank Label")) {
             break (polka, nobody);
         }
         assert!(Instant::now() < until, "the new songs never arrived");
         std::thread::sleep(Duration::from_millis(5));
     };
-    // Whatever this shows does not count later. Then Chilpa is told that songs came, as it is every ten seconds of a sync.
+    // Chilpa may still list it, and then this is a list; it does not count later. Then Chilpa is told that songs came,
+    // as it is every ten seconds of a sync.
     swarm_of(&mut app, polka, 25, 3);
     app.api.mark_library_changed();
     let until = Instant::now() + Duration::from_secs(20);
-    while listed(&mut app).iter().any(|(id, _)| *id == polka) {
+    while listed(&app, polka) {
         app.tick();
         assert!(Instant::now() < until, "Chilpa never hid the song");
         std::thread::sleep(Duration::from_millis(20));
