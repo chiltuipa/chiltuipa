@@ -750,7 +750,9 @@ impl FacadeEngine {
     fn play_station(&mut self, url: &str, name: &str) -> Result<(), EngineError> {
         let url = crate::radio::check_station_url(url).map_err(|_| EngineError::Failed)?;
         if !self.station.cast_active() {
-            if let Some(dest_name) = self.api.cast_destination() {
+            if self.station.reclaim_speaker() {
+                self.api.stop();
+            } else if let Some(dest_name) = self.api.cast_destination() {
                 let status = read_cast_state(&self.api).0;
                 let target = match crate::station_cast::lookup_target(&status.chosen_id, &dest_name, &status.protocol) {
                     Ok(t) => t,
@@ -824,6 +826,7 @@ impl FacadeEngine {
             QueueCmd::Move { from, after } => self.move_row(from, after),
             QueueCmd::Clear => {
                 self.let_station_go();
+                self.station.stop_handed();
                 self.api.clear_queue();
                 Ok(())
             }
@@ -1202,7 +1205,8 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::CastConnect { protocol, id } => {
-                if !id.is_empty() && self.station.active.is_some() && !self.station.is_restored_stopped() {
+                if !id.is_empty() && self.station.active.is_some() {
+                    // Also for the station of the last run, which has not been joined yet: it starts on this speaker.
                     let full_id = chilpa_chiltuipa_outputs::speaker_id(&protocol, &id);
                     let device = match crate::station_cast::lookup_device(&full_id) {
                         Ok(d) => d,
@@ -1225,6 +1229,7 @@ impl Engine for FacadeEngine {
                         return Err(EngineError::Failed);
                     }
                 } else {
+                    self.station.unpark_speaker();
                     self.cast_pending = !id.is_empty();
                     self.api.cast_connect(&protocol, &id);
                 }
@@ -1367,6 +1372,10 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
         let had = self.station.url().is_some();
+        if let Some(target) = self.station.speaker_free() {
+            self.cast_pending = true;
+            self.api.cast_connect_device(target.device);
+        }
         let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
         self.order(turn.order);
         if let Some(said) = turn.said {
@@ -1396,7 +1405,7 @@ impl Engine for FacadeEngine {
 impl Drop for FacadeEngine {
     /// The relay ends with the player: its address goes out of the queue before the facade saves that.
     fn drop(&mut self) {
-        if self.station.opened || self.station.cast_active() {
+        if self.station.opened || self.station.speakers_to_stop() {
             self.station.leave();
             forget_relay(&mut self.api);
         }

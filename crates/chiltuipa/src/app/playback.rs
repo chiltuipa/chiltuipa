@@ -54,6 +54,10 @@ impl App {
         if self.is_remote() || self.radio.cast_active() {
             return Ok(());
         }
+        if self.radio.reclaim_speaker() {
+            self.api.stop();
+            return Ok(());
+        }
         let Some(dest_name) = self.api.cast_destination() else {
             return Ok(());
         };
@@ -77,6 +81,14 @@ impl App {
         }
     }
 
+    /// Connects Chilpa to the speaker it waited for, once the station has left it.
+    pub(super) fn parked_speaker_tick(&mut self) -> bool {
+        let Some(target) = self.radio.speaker_free() else { return false };
+        self.cast_pending = true;
+        self.api.cast_connect_device(target.device);
+        true
+    }
+
     /// Whether playback is currently directed to a network speaker (casting).
     pub fn casting_active(&self) -> bool {
         if self.is_remote() {
@@ -91,7 +103,8 @@ impl App {
         if self.is_remote() {
             let req = self.tell_tracked(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }])?;
             Ok(Some(req))
-        } else if !id.is_empty() && self.radio.active.is_some() && !self.radio.is_restored_stopped() {
+        } else if !id.is_empty() && self.radio.active.is_some() {
+            // Also for the station of the last run, which has not been joined yet: it starts on this speaker.
             let full_id = chilpa_chiltuipa_outputs::speaker_id(protocol, id);
             let device = crate::station_cast::lookup_device(&full_id)?;
             let had_chilpa = self.api.cast_destination().is_some();
@@ -106,6 +119,7 @@ impl App {
             )?;
             Ok(None)
         } else {
+            self.radio.unpark_speaker();
             self.cast_pending = !id.is_empty();
             self.api.cast_connect(protocol, id);
             Ok(None)
@@ -381,7 +395,7 @@ impl App {
 
     /// Before the window ends: a station's relay and speaker session end with it, so its address goes out of the queue that is saved.
     pub fn leave_station(&mut self) {
-        if !self.is_remote() && (self.radio.opened || self.radio.cast_active()) {
+        if !self.is_remote() && (self.radio.opened || self.radio.speakers_to_stop()) {
             self.radio.leave();
             crate::player::engine::forget_relay(&mut self.api);
         }

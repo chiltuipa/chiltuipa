@@ -232,7 +232,8 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
             app.intro_armed = false;
         }
     }
-    let intro_running = app.intro.is_some();
+    // An animation over the whole page keeps the covers and draws around them; the others show them in steps.
+    let intro_running = app.intro.as_ref().is_some_and(|playing| !playing.animation.full_screen());
     let icons_on = app.icons_on();
     let discover_word = app.api.t("Discover");
     for p in &placed {

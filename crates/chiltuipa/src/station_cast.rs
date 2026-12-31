@@ -31,6 +31,14 @@ const ENDPOINT_READ_ATTEMPTS: usize = 8;
 const ENDPOINT_READ_STEP: Duration = Duration::from_millis(25);
 const ENDPOINT_FILE_MAX_BYTES: u64 = 4 * 1024 * 1024;
 const NETWORK_GRACE_POLLS: u8 = 4;
+/// How many looks in a row must find a speaker silent: some say "stopped" for a moment between two streams.
+const SILENT_POLLS: u8 = 2;
+/// How long a speaker that took a station may stand still before it counts as one that cannot play it.
+const START_PATIENCE: Duration = Duration::from_secs(8);
+/// The same for one that says it is still filling its buffer.
+const BUFFER_PATIENCE: Duration = Duration::from_secs(20);
+/// A station that ends this soon after its first sound is one the speaker cannot play.
+const SOUNDED: Duration = Duration::from_secs(5);
 
 /// A resolved network speaker chosen to play an internet radio station.
 #[derive(Clone, Debug)]
@@ -423,12 +431,70 @@ pub struct StartSpec {
 }
 
 enum WorkerCmd {
-    Load(StartSpec),
+    /// Which load it is (see [`SharedState::asked`]), and what to play.
+    Load(u64, StartSpec),
     Pause,
-    Resume(StartSpec),
     SetVolume(f64),
     SetMuted(bool),
+    /// Other music is about to take the speaker: say nothing more to it and wait for one of the next two.
+    Hold,
+    /// Go without a word to the speaker: other music plays on it now, and a stop would end that.
+    Release,
     Disconnect,
+}
+
+/// What a speaker's own state says about the station it was handed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Word {
+    /// Nothing certain yet.
+    Waiting,
+    Playing,
+    /// Paused at the speaker, or with its own app.
+    Held,
+    /// It never played, or fell silent right after it began.
+    CannotPlay,
+    /// It played and has stopped.
+    Ended,
+}
+
+/// Follows what a speaker says about one station, from the moment it took it.
+struct Watch {
+    since: Instant,
+    heard: Option<Instant>,
+    silent: u8,
+}
+
+impl Watch {
+    fn new(now: Instant) -> Self {
+        Watch { since: now, heard: None, silent: 0 }
+    }
+
+    fn look(&mut self, state: &CastPlayState, now: Instant) -> Word {
+        if !matches!(state, CastPlayState::Stopped | CastPlayState::Finished) {
+            self.silent = 0;
+        }
+        match state {
+            CastPlayState::Playing => {
+                self.heard.get_or_insert(now);
+                Word::Playing
+            }
+            CastPlayState::Paused if self.heard.is_some() => Word::Held,
+            CastPlayState::Paused | CastPlayState::Buffering => {
+                if self.heard.is_none() && now.duration_since(self.since) >= BUFFER_PATIENCE { Word::CannotPlay } else { Word::Waiting }
+            }
+            CastPlayState::Stopped | CastPlayState::Finished => {
+                self.silent = self.silent.saturating_add(1);
+                match self.heard {
+                    _ if self.silent < SILENT_POLLS => Word::Waiting,
+                    // "Finished" is about this stream; a plain "stopped" can still be from before it began.
+                    None if *state == CastPlayState::Stopped && now.duration_since(self.since) < START_PATIENCE => Word::Waiting,
+                    None => Word::CannotPlay,
+                    Some(at) if now.duration_since(at) < SOUNDED => Word::CannotPlay,
+                    Some(_) => Word::Ended,
+                }
+            }
+        }
+    }
 }
 
 /// Active background session driving one radio station on one network speaker.
@@ -443,12 +509,17 @@ pub struct SpeakerRadio {
 struct SharedState {
     snapshot: CastSnapshot,
     event: Option<CastEvent>,
+    /// The number of the last load that was asked for. A title that was read for an earlier one is not shown.
+    asked: u64,
+    /// The number of the last load the worker is done with, whatever became of it.
+    done: u64,
 }
 
 impl SpeakerRadio {
     /// Connects to `target.device` in the background, loads `spec`, and starts
-    /// polling speaker status + lightweight stream titles.
-    pub fn start(target: CastTarget, spec: StartSpec) -> Self {
+    /// polling speaker status + lightweight stream titles. `before` is the session that still says goodbye to the same
+    /// speaker: the new one waits for its end, on its own thread, so that only one of them ever talks to the speaker.
+    pub fn start(target: CastTarget, spec: StartSpec, before: Option<JoinHandle<()>>) -> Self {
         let mime = build_speaker_load(&target.device, &spec.resolved)
             .mime()
             .to_string();
@@ -470,6 +541,8 @@ impl SpeakerRadio {
                 speaker_volume_rev: 0,
             },
             event: None,
+            asked: 1,
+            done: 0,
         }));
         let active_cancel = Arc::new(Mutex::new(ResolveCancel::new()));
         let stopping = Arc::new(AtomicBool::new(false));
@@ -477,10 +550,15 @@ impl SpeakerRadio {
         let shared_bg = Arc::clone(&shared);
         let cancel_bg = Arc::clone(&active_cancel);
         let stopping_bg = Arc::clone(&stopping);
-        let _ = tx.send(WorkerCmd::Load(spec));
+        let _ = tx.send(WorkerCmd::Load(1, spec));
         let join = thread::Builder::new()
             .name("station-cast".into())
-            .spawn(move || worker_loop(target, rx, shared_bg, cancel_bg, stopping_bg))
+            .spawn(move || {
+                if let Some(before) = before {
+                    let _ = before.join();
+                }
+                worker_loop(target, rx, shared_bg, cancel_bg, stopping_bg);
+            })
             .ok();
         Self {
             shared,
@@ -499,7 +577,10 @@ impl SpeakerRadio {
 
     pub fn load_station(&mut self, spec: StartSpec) {
         self.cancel_in_flight();
+        let mut number = 0;
         if let Ok(mut guard) = self.shared.lock() {
+            guard.asked += 1;
+            number = guard.asked;
             let mime = build_speaker_load(&guard.snapshot.target.device, &spec.resolved)
                 .mime()
                 .to_string();
@@ -510,7 +591,7 @@ impl SpeakerRadio {
             guard.snapshot.error.clear();
             guard.event = None;
         }
-        let _ = self.tx.send(WorkerCmd::Load(spec));
+        let _ = self.tx.send(WorkerCmd::Load(number, spec));
     }
 
     pub fn pause(&mut self) {
@@ -519,15 +600,6 @@ impl SpeakerRadio {
             guard.snapshot.said = String::new();
         }
         let _ = self.tx.send(WorkerCmd::Pause);
-    }
-
-    pub fn resume(&mut self, spec: StartSpec) {
-        if let Ok(mut guard) = self.shared.lock() {
-            guard.snapshot.phase = CastPhase::Connecting;
-            guard.snapshot.said = chilpa_i18n::t("Connecting…");
-            guard.snapshot.error.clear();
-        }
-        let _ = self.tx.send(WorkerCmd::Resume(spec));
     }
 
     pub fn set_volume(&self, level: f64) {
@@ -563,26 +635,36 @@ impl SpeakerRadio {
         self.snapshot().target
     }
 
-    /// Synchronously stops, disconnects the transport, and waits for the worker thread
-    /// to exit so only one owner ever holds the speaker at a time.
-    pub fn stop_sync(mut self) {
-        self.stopping.store(true, Ordering::Release);
+    /// Whether the worker has nothing under way that would still change what the speaker plays.
+    pub fn is_calm(&self) -> bool {
+        self.shared.lock().is_ok_and(|g| g.asked == g.done)
+    }
+
+    /// Other music is about to take the speaker. The session says nothing more to it, but is still there to stop it
+    /// when that music does not come: [`SpeakerRadio::release`] or [`SpeakerRadio::let_go`] ends it.
+    pub fn hold(&self) {
         self.cancel_in_flight();
-        let _ = self.tx.send(WorkerCmd::Disconnect);
-        if let Some(handle) = self.join.take() {
-            let _ = handle.join();
-        }
+        let _ = self.tx.send(WorkerCmd::Hold);
+    }
+
+    /// Ends the session and leaves the speaker as it is: other music plays on it.
+    pub fn release(self) {
+        let _ = self.tx.send(WorkerCmd::Release);
+    }
+
+    /// Stops the speaker and disconnects, on the worker's thread. A speaker that is slow or gone takes seconds for that:
+    /// nobody who draws a window waits for the handle.
+    pub fn let_go(mut self) -> Option<JoinHandle<()>> {
+        self.join.take()
     }
 }
 
 impl Drop for SpeakerRadio {
     fn drop(&mut self) {
-        self.stopping.store(true, Ordering::Release);
         self.cancel_in_flight();
+        // After a release this is not read any more.
         let _ = self.tx.send(WorkerCmd::Disconnect);
-        if let Some(handle) = self.join.take() {
-            let _ = handle.join();
-        }
+        self.stopping.store(true, Ordering::Release);
     }
 }
 
@@ -595,6 +677,25 @@ fn is_refusal_error(err: &CastError) -> bool {
         err,
         CastError::Unsupported | CastError::Silent | CastError::Protocol | CastError::Fault(_)
     )
+}
+
+/// The last thing a session says: the event for the window, and its sentence on the screen.
+fn finish(shared: &Mutex<SharedState>, phase: CastPhase, event: CastEvent) {
+    let (CastEvent::Refused(msg) | CastEvent::ConnectFailed(msg) | CastEvent::Gone(msg) | CastEvent::VolumeError(msg)) = &event;
+    if let Ok(mut guard) = shared.lock() {
+        guard.snapshot.phase = phase;
+        guard.snapshot.said = msg.clone();
+        guard.snapshot.error = msg.clone();
+        guard.event = Some(event);
+    }
+}
+
+fn volume_failed(shared: &Mutex<SharedState>, err: &CastError) {
+    if let Ok(mut guard) = shared.lock() {
+        let msg = err.to_string();
+        guard.snapshot.error = msg.clone();
+        guard.event = Some(CastEvent::VolumeError(msg));
+    }
 }
 
 fn metadata_for(spec: &StartSpec, stream_title: &str) -> Metadata {
@@ -647,53 +748,60 @@ fn worker_loop(
     let mut dlna_rc: Option<DlnaRenderingControl> = None;
     let mut probe_cancel = ResolveCancel::new();
     let mut probe_stop = Arc::new(AtomicBool::new(false));
-    let mut paused = false;
-    let mut loaded = false;
+    // The station the speaker plays, as far as the listener asked for it; none while paused or before the first load.
+    let mut watch: Option<Watch> = None;
+    let mut held_there = false;
+    let mut holding = false;
+    let mut released = false;
     let mut net_errors: u8 = 0;
     let mut last_reported_vol: Option<u8> = None;
     let mut last_reported_mute: Option<bool> = None;
 
     'outer: loop {
+        // The offline switch is for the speaker too: the station comes from the internet, whoever fetches it.
+        if !holding && chilpa_stream::network::current().offline {
+            finish(&shared, CastPhase::Stopped, CastEvent::Gone(crate::radio::RadioError::Offline.to_string()));
+            break 'outer;
+        }
         match rx.recv_timeout(STATUS_POLL_EVERY) {
             Ok(WorkerCmd::Disconnect) | Err(mpsc::RecvTimeoutError::Disconnected) => break 'outer,
+            Ok(WorkerCmd::Release) => {
+                released = true;
+                break 'outer;
+            }
+            Ok(WorkerCmd::Hold) => {
+                holding = true;
+                probe_stop.store(true, Ordering::Release);
+                probe_cancel.cancel();
+            }
             Ok(WorkerCmd::Pause) => {
-                paused = true;
-                loaded = false;
+                watch = None;
                 probe_stop.store(true, Ordering::Release);
                 probe_cancel.cancel();
                 if let Some(t) = transport.as_mut() {
                     let _ = t.stop();
                 }
                 if let Ok(mut guard) = shared.lock() {
-                    guard.snapshot.phase = CastPhase::Paused;
-                    guard.snapshot.said.clear();
+                    // A load that was asked for after this pause has set its own phase already.
+                    if guard.asked == guard.done {
+                        guard.snapshot.phase = CastPhase::Paused;
+                        guard.snapshot.said.clear();
+                    }
                 }
             }
             Ok(WorkerCmd::SetVolume(level)) => {
-                if let Some(t) = transport.as_mut() {
-                    if let Err(err) = t.volume(level) {
-                        if let Ok(mut guard) = shared.lock() {
-                            let msg = err.to_string();
-                            guard.snapshot.error = msg.clone();
-                            guard.event = Some(CastEvent::VolumeError(msg));
-                        }
-                    }
+                if let Some(Err(err)) = transport.as_mut().map(|t| t.volume(level)) {
+                    volume_failed(&shared, &err);
                 }
             }
             Ok(WorkerCmd::SetMuted(muted)) => {
-                if let Some(t) = transport.as_mut() {
-                    if let Err(err) = t.mute(muted) {
-                        if let Ok(mut guard) = shared.lock() {
-                            let msg = err.to_string();
-                            guard.snapshot.error = msg.clone();
-                            guard.event = Some(CastEvent::VolumeError(msg));
-                        }
-                    }
+                if let Some(Err(err)) = transport.as_mut().map(|t| t.mute(muted)) {
+                    volume_failed(&shared, &err);
                 }
             }
-            Ok(WorkerCmd::Load(mut spec) | WorkerCmd::Resume(mut spec)) => {
-                paused = false;
-                loaded = false;
+            Ok(WorkerCmd::Load(mut number, mut spec)) => {
+                watch = None;
+                held_there = false;
                 net_errors = 0;
                 let mut pending_volume: Option<f64> = None;
                 let mut pending_muted: Option<bool> = None;
@@ -703,14 +811,18 @@ fn worker_loop(
                     while let Some(left) = deadline.checked_duration_since(Instant::now()) {
                         match rx.recv_timeout(left) {
                             Ok(WorkerCmd::Disconnect) | Err(mpsc::RecvTimeoutError::Disconnected) => break 'outer,
-                            Ok(WorkerCmd::Load(newer) | WorkerCmd::Resume(newer)) => {
-                                spec = newer;
+                            Ok(WorkerCmd::Release) => {
+                                released = true;
+                                break 'outer;
                             }
-                            Ok(WorkerCmd::Pause) => {
-                                paused = true;
+                            Ok(WorkerCmd::Load(newer, newer_spec)) => (number, spec) = (newer, newer_spec),
+                            Ok(WorkerCmd::Pause | WorkerCmd::Hold) => {
                                 if let Ok(mut guard) = shared.lock() {
-                                    guard.snapshot.phase = CastPhase::Paused;
-                                    guard.snapshot.said.clear();
+                                    guard.done = number;
+                                    if guard.asked == number {
+                                        guard.snapshot.phase = CastPhase::Paused;
+                                        guard.snapshot.said.clear();
+                                    }
                                 }
                                 continue 'outer;
                             }
@@ -736,91 +848,57 @@ fn worker_loop(
                         }
                         Err(err) => {
                             let msg = err.to_string();
-                            if let Ok(mut guard) = shared.lock() {
-                                guard.snapshot.phase = CastPhase::Failed;
-                                guard.snapshot.said = msg.clone();
-                                guard.snapshot.error = msg.clone();
-                                guard.event = Some(if spec.is_switch {
-                                    CastEvent::ConnectFailed(msg)
-                                } else {
-                                    CastEvent::Gone(msg)
-                                });
-                            }
+                            finish(&shared, CastPhase::Failed, if spec.is_switch { CastEvent::ConnectFailed(msg) } else { CastEvent::Gone(msg) });
                             break 'outer;
                         }
                     }
                 }
                 let Some(t) = transport.as_deref_mut() else { continue };
-                match send_load(t, &target.device, &spec) {
-                    Ok(()) => {
-                        loaded = true;
-                        if let Some(level) = pending_volume.take() {
-                            if let Err(err) = t.volume(level) {
-                                if let Ok(mut guard) = shared.lock() {
-                                    let msg = err.to_string();
-                                    guard.snapshot.error = msg.clone();
-                                    guard.event = Some(CastEvent::VolumeError(msg));
-                                }
-                            }
-                        }
-                        if let Some(muted) = pending_muted.take() {
-                            if let Err(err) = t.mute(muted) {
-                                if let Ok(mut guard) = shared.lock() {
-                                    let msg = err.to_string();
-                                    guard.snapshot.error = msg.clone();
-                                    guard.event = Some(CastEvent::VolumeError(msg));
-                                }
-                            }
-                        }
-                        probe_stop.store(true, Ordering::Release);
-                        probe_cancel.cancel();
-                        probe_cancel = ResolveCancel::new();
-                        probe_stop = Arc::new(AtomicBool::new(false));
-                        if let Ok(mut guard) = active_cancel.lock() {
-                            *guard = probe_cancel.clone();
-                        }
-                        spawn_title_poller(
-                            TitleProber::new(&spec.resolved),
-                            probe_cancel.clone(),
-                            Arc::clone(&probe_stop),
-                            Arc::clone(&shared),
-                        );
-                        if let Ok(mut st) = t.status() {
-                            if let Some(rc) = &dlna_rc {
-                                rc.overlay_status(&mut st);
-                            }
-                            sync_status_fields(
-                                &st,
-                                &shared,
-                                &mut last_reported_vol,
-                                &mut last_reported_mute,
-                            );
-                        }
-                        if let Ok(mut guard) = shared.lock() {
-                            guard.snapshot.phase = CastPhase::Playing;
-                            guard.snapshot.said.clear();
-                            guard.snapshot.error.clear();
-                        }
+                if let Err(err) = send_load(t, &target.device, &spec) {
+                    let event = if is_refusal_error(&err) {
+                        CastEvent::Refused(refusal_sentence())
+                    } else if spec.is_switch {
+                        CastEvent::ConnectFailed(err.to_string())
+                    } else {
+                        CastEvent::Gone(err.to_string())
+                    };
+                    finish(&shared, CastPhase::Failed, event);
+                    break 'outer;
+                }
+                watch = Some(Watch::new(Instant::now()));
+                if let Some(Err(err)) = pending_volume.map(|level| t.volume(level)) {
+                    volume_failed(&shared, &err);
+                }
+                if let Some(Err(err)) = pending_muted.map(|muted| t.mute(muted)) {
+                    volume_failed(&shared, &err);
+                }
+                probe_stop.store(true, Ordering::Release);
+                probe_cancel.cancel();
+                probe_cancel = ResolveCancel::new();
+                probe_stop = Arc::new(AtomicBool::new(false));
+                if let Ok(mut guard) = active_cancel.lock() {
+                    *guard = probe_cancel.clone();
+                }
+                spawn_title_poller(
+                    TitleProber::new(&spec.resolved),
+                    probe_cancel.clone(),
+                    Arc::clone(&probe_stop),
+                    Arc::clone(&shared),
+                    number,
+                );
+                if let Ok(mut st) = t.status() {
+                    if let Some(rc) = &dlna_rc {
+                        rc.overlay_status(&mut st);
                     }
-                    Err(err) => {
-                        let _ = t.stop();
-                        let _ = t.disconnect();
-                        transport = None;
-                        let refusal = is_refusal_error(&err);
-                        let msg = if refusal { refusal_sentence() } else { err.to_string() };
-                        if let Ok(mut guard) = shared.lock() {
-                            guard.snapshot.phase = CastPhase::Failed;
-                            guard.snapshot.said = msg.clone();
-                            guard.snapshot.error = msg.clone();
-                            guard.event = Some(if refusal {
-                                CastEvent::Refused(msg)
-                            } else if spec.is_switch {
-                                CastEvent::ConnectFailed(msg)
-                            } else {
-                                CastEvent::Gone(msg)
-                            });
-                        }
-                        break 'outer;
+                    sync_status_fields(&st, &shared, &mut last_reported_vol, &mut last_reported_mute);
+                }
+                if let Ok(mut guard) = shared.lock() {
+                    guard.done = number;
+                    // A pause or another station may have been asked for meanwhile: its command is next.
+                    if guard.asked == number && guard.snapshot.phase == CastPhase::Connecting {
+                        guard.snapshot.phase = CastPhase::Playing;
+                        guard.snapshot.said.clear();
+                        guard.snapshot.error.clear();
                     }
                 }
             }
@@ -828,65 +906,75 @@ fn worker_loop(
         }
 
         // Poll speaker status (volume, mute, external stop/takeover).
-        if let Some(t) = transport.as_mut() {
-            match t.status() {
-                Ok(mut st) => {
-                    net_errors = 0;
-                    if let Some(rc) = &dlna_rc {
-                        rc.overlay_status(&mut st);
-                    }
-                    sync_status_fields(
-                        &st,
-                        &shared,
-                        &mut last_reported_vol,
-                        &mut last_reported_mute,
-                    );
-                    if loaded && !paused && matches!(st.state, CastPlayState::Finished) {
-                        let msg = CastError::Taken.to_string();
-                        if let Ok(mut guard) = shared.lock() {
-                            guard.snapshot.phase = CastPhase::Stopped;
-                            guard.snapshot.said = msg.clone();
-                            guard.snapshot.error = msg.clone();
-                            guard.event = Some(CastEvent::Gone(msg));
-                        }
-                        break 'outer;
-                    }
+        if holding {
+            continue;
+        }
+        let Some(t) = transport.as_mut() else { continue };
+        match t.status() {
+            Ok(mut st) => {
+                net_errors = 0;
+                if let Some(rc) = &dlna_rc {
+                    rc.overlay_status(&mut st);
                 }
-                Err(err) => {
-                    if err.ends_session() {
-                        let msg = err.to_string();
-                        if let Ok(mut guard) = shared.lock() {
-                            guard.snapshot.phase = CastPhase::Failed;
-                            guard.snapshot.said = msg.clone();
-                            guard.snapshot.error = msg.clone();
-                            guard.event = Some(CastEvent::Gone(msg));
+                sync_status_fields(&st, &shared, &mut last_reported_vol, &mut last_reported_mute);
+                match watch.as_mut().map(|w| w.look(&st.state, Instant::now())) {
+                    None | Some(Word::Waiting) => {}
+                    Some(Word::Playing) => {
+                        if std::mem::take(&mut held_there) {
+                            move_phase(&shared, CastPhase::Paused, CastPhase::Playing);
                         }
-                        transport = None;
+                    }
+                    Some(Word::Held) => held_there |= move_phase(&shared, CastPhase::Playing, CastPhase::Paused),
+                    Some(Word::CannotPlay) => {
+                        finish(&shared, CastPhase::Failed, CastEvent::Refused(refusal_sentence()));
                         break 'outer;
                     }
-                    net_errors = net_errors.saturating_add(1);
-                    if net_errors >= NETWORK_GRACE_POLLS {
-                        let msg = err.to_string();
-                        if let Ok(mut guard) = shared.lock() {
-                            guard.snapshot.phase = CastPhase::Failed;
-                            guard.snapshot.said = msg.clone();
-                            guard.snapshot.error = msg.clone();
-                            guard.event = Some(CastEvent::Gone(msg));
+                    Some(Word::Ended) => {
+                        let msg = chilpa_i18n::t("The station stopped on the speaker. Start it again to hear it on this computer.");
+                        finish(&shared, CastPhase::Stopped, CastEvent::Gone(msg));
+                        // Nothing of ours plays there now, and what plays next is somebody else's: no stop is sent.
+                        // A Chromecast closes our app only.
+                        if let Some(mut t) = transport.take().filter(|_| target.device.kind == Kind::Chromecast) {
+                            let _ = t.disconnect();
                         }
                         break 'outer;
                     }
                 }
             }
+            // A Chromecast says only now that it cannot play what it took.
+            Err(CastError::Unsupported | CastError::Silent) if watch.is_some() => {
+                finish(&shared, CastPhase::Failed, CastEvent::Refused(refusal_sentence()));
+                break 'outer;
+            }
+            Err(err) => {
+                net_errors = net_errors.saturating_add(1);
+                if err.ends_session() || net_errors >= NETWORK_GRACE_POLLS {
+                    finish(&shared, CastPhase::Failed, CastEvent::Gone(err.to_string()));
+                    if err.ends_session() {
+                        transport = None;
+                    }
+                    break 'outer;
+                }
+            }
         }
-
     }
 
     probe_stop.store(true, Ordering::Release);
     probe_cancel.cancel();
-    if let Some(mut t) = transport {
+    if let Some(mut t) = transport.filter(|_| !released) {
         let _ = t.stop();
         let _ = t.disconnect();
     }
+}
+
+/// Changes the phase the window sees when it is still `from`; what the listener did meanwhile counts more.
+fn move_phase(shared: &Mutex<SharedState>, from: CastPhase, to: CastPhase) -> bool {
+    let Ok(mut guard) = shared.lock() else { return false };
+    let moves = guard.asked == guard.done && guard.snapshot.phase == from;
+    if moves {
+        guard.snapshot.phase = to;
+    }
+    moves
 }
 
 fn spawn_title_poller(
@@ -894,6 +982,7 @@ fn spawn_title_poller(
     cancel: ResolveCancel,
     stop: Arc<AtomicBool>,
     shared: Arc<Mutex<SharedState>>,
+    number: u64,
 ) {
     let _ = thread::Builder::new()
         .name("station-title-probe".into())
@@ -904,7 +993,9 @@ fn spawn_title_poller(
                         break;
                     }
                     if let Ok(mut guard) = shared.lock() {
-                        guard.snapshot.stream_title = title;
+                        if guard.asked == number {
+                            guard.snapshot.stream_title = title;
+                        }
                     }
                 }
                 let Some(wait) = prober.poll_interval() else {
@@ -1213,6 +1304,39 @@ mod tests {
             content_type: ct.into(),
             private: false,
         }
+    }
+
+    #[test]
+    fn a_speaker_that_stands_still_stops_or_pauses_is_told_apart() {
+        let start = Instant::now();
+        let at = |secs: u64| start + Duration::from_secs(secs);
+        // Stopped for a moment before it begins, then playing; stopped once between two looks is nothing.
+        let mut watch = Watch::new(start);
+        for (state, secs, word) in [
+            (CastPlayState::Stopped, 0, Word::Waiting),
+            (CastPlayState::Stopped, 1, Word::Waiting),
+            (CastPlayState::Buffering, 2, Word::Waiting),
+            (CastPlayState::Playing, 3, Word::Playing),
+            (CastPlayState::Stopped, 30, Word::Waiting),
+            (CastPlayState::Playing, 31, Word::Playing),
+            (CastPlayState::Paused, 32, Word::Held),
+            (CastPlayState::Stopped, 33, Word::Waiting),
+            (CastPlayState::Stopped, 34, Word::Ended),
+        ] {
+            assert_eq!(watch.look(&state, at(secs)), word, "{state:?} at {secs} s");
+        }
+        // Never a sound: stopped, or filling its buffer for ever.
+        let mut watch = Watch::new(start);
+        assert_eq!(watch.look(&CastPlayState::Stopped, at(7)), Word::Waiting);
+        assert_eq!(watch.look(&CastPlayState::Stopped, at(9)), Word::CannotPlay);
+        let mut watch = Watch::new(start);
+        assert_eq!(watch.look(&CastPlayState::Buffering, at(19)), Word::Waiting);
+        assert_eq!(watch.look(&CastPlayState::Buffering, at(21)), Word::CannotPlay);
+        // A Chromecast says "finished" for a stream it gave up right after it began.
+        let mut watch = Watch::new(start);
+        assert_eq!(watch.look(&CastPlayState::Playing, at(1)), Word::Playing);
+        assert_eq!(watch.look(&CastPlayState::Finished, at(2)), Word::Waiting);
+        assert_eq!(watch.look(&CastPlayState::Finished, at(3)), Word::CannotPlay);
     }
 
     #[test]

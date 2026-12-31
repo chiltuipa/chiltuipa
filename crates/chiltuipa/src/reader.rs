@@ -312,7 +312,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             app.reader.boss = true;
             app.reader.said.clear();
             app.reader.place = Rect { x: area.x, y: area.y + area.height.saturating_sub(1), width: area.width, height: u16::from(area.height > 0) };
-            app.reader.write("Boss mode. Classic spreadsheet view. Press Escape or q to return.");
+            app.reader.write(&chilpa_i18n::t("Boss mode. Classic spreadsheet view. Press Escape or q to return."));
         }
         if area.height > 0 && app.command.is_none() && !app.reader.said.is_empty() {
             let width = usize::from(area.width);
