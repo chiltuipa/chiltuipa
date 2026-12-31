@@ -17,5 +17,11 @@ path = "fuzz_targets/command.rs"
 test = false
 doc = false
 
+[[bin]]
+name = "m3u"
+path = "fuzz_targets/m3u.rs"
+test = false
+doc = false
+
 # Not a member of the workspace: cargo-fuzz builds it on its own.
 [workspace]

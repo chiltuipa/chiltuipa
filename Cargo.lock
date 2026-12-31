@@ -800,6 +800,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-mixer"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-mouse"
 version = "0.1.0"
 dependencies = [
