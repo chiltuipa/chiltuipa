@@ -77,6 +77,10 @@ not in the list fails the check; it is not added to the list without a reason wr
 
 The protocol crate of #38 reads and writes JSON messages with `serde` (derive) and `serde_json`, and checks the cover pieces, which travel as base64 text, with `base64` 0.22. All three are in Chilpa's `Cargo.lock` (`base64` at 0.22.1, one of its two versions), so they add nothing to the patch. `libc` (0.2.189 in the lock, licence MIT OR Apache-2.0, already there through other crates, Unix only) is used for the uid of the peer of a socket (`SO_PEERCRED` on Linux, `getpeereid` elsewhere), the effective uid of the process and the lock of the tests, which `std` does not offer on stable; it adds one line to the crate's entry in the lock and in the patch. The tests use `proptest`, as `chilpa-chiltuipa-copies` does, so the patch adds nothing for them either.
 
+## `serde` and `serde_json`, for `chilpa-chiltuipa-dj`
+
+The notes of a song and the sheet of the mixer are JSON, read and written with `serde` (derive) and `serde_json`, both in Chilpa's `Cargo.lock` already. The crate switches on the feature `float_roundtrip` of `serde_json`, which brings no further crate: without it a time can come back one step of a 64-bit number beside the one that was written, and the same sheet has to give the same samples. The feature makes reading numbers slower, in every crate that is built together with this one; today no program is. `proptest` is a dev-dependency, as for `chilpa-chiltuipa-copies`. The patch gets the crate's own lock entry and nothing else.
+
 ## `chilpa-chiltuipa-tui-player`
 
 The player host depends on `chilpa-chiltuipa-remote` (this repository) and on nothing else: no crate of Chilpa's, not even `chilpa-api`, so it adds nothing to Chilpa's lock and only its own entry to the patch. Its tests use the standard library and the fake engine in `tests/common`.
