@@ -181,7 +181,7 @@ fn decimate(src: &[f32], len: usize, factor: usize) -> Vec<f32> {
     let out_len = len / factor;
     let mut out = Vec::with_capacity(out_len);
     let inv = 1.0 / factor as f32;
-    for chunk in src.iter().take(out_len * factor).copied().collect::<Vec<_>>().chunks_exact(factor) {
+    for chunk in src[..out_len * factor].chunks_exact(factor) {
         let sum: f32 = chunk.iter().copied().map(finite_or_zero).sum();
         out.push(sum * inv);
     }

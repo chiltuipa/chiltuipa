@@ -156,10 +156,22 @@ impl BeatTrack {
         let med_dt = sorted[sorted.len() / 2];
         let bpm = (60.0 / med_dt).clamp(30.0, 300.0);
 
-        let mean_dt = intervals.iter().sum::<f64>() / intervals.len() as f64;
-        let var_dt = intervals.iter().map(|dt| (dt - mean_dt).powi(2)).sum::<f64>() / intervals.len() as f64;
-        let cv = if mean_dt > 0.0 { var_dt.sqrt() / mean_dt } else { 1.0 };
-        let steady = cv <= STEADY_CV_MAX;
+        // Ignore isolated dropped-beat gaps (e.g. 2x med_dt) when judging steadiness so a
+        // steady drum machine with a few skipped beats is not mislabelled as a drifting drummer.
+        let inliers: Vec<f64> = intervals
+            .iter()
+            .copied()
+            .filter(|&dt| dt >= 0.65 * med_dt && dt <= 1.35 * med_dt)
+            .collect();
+        let inlier_share = inliers.len() as f64 / intervals.len() as f64;
+        let cv = if inliers.len() >= 2 {
+            let mean_dt = inliers.iter().sum::<f64>() / inliers.len() as f64;
+            let var_dt = inliers.iter().map(|dt| (dt - mean_dt).powi(2)).sum::<f64>() / inliers.len() as f64;
+            if mean_dt > 0.0 { var_dt.sqrt() / mean_dt } else { 1.0 }
+        } else {
+            1.0
+        };
+        let steady = inlier_share >= 0.75 && cv <= STEADY_CV_MAX;
 
         // Infer beats per bar from confident downbeat spacing (default 4).
         let downbeats: Vec<usize> = dedup
@@ -347,5 +359,18 @@ mod tests {
         let bt = BeatTrack::from_beats(&doubtful, 0.0, 10.0);
         assert!(!bt.has_beats);
         assert!((bt.certainty - 0.15).abs() < 1e-9);
+    }
+
+    #[test]
+    fn skipped_beats_do_not_mark_steady_tempo_as_drifting() {
+        // Steady 120 BPM (0.5 s) with beats 6 and 14 dropped (1.0 s gaps).
+        let beats: Vec<Beat> = (0..24)
+            .filter(|&i| i != 6 && i != 14)
+            .map(|i| beat(i as f64 * 0.5, (i % 4 + 1) as u8, 0.7))
+            .collect();
+        let bt = BeatTrack::from_beats(&beats, 0.0, 12.0);
+        assert!(bt.has_beats);
+        assert!(bt.steady, "isolated skipped beats should stay steady: {bt:?}");
+        assert!((bt.grid.bpm - 120.0).abs() < 0.5);
     }
 }

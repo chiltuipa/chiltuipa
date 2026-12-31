@@ -227,8 +227,14 @@ pub fn find_lines_with(
     }
 
     let raw_spans = collect_active_spans(&fine, options.max_inner_silence);
-    let mut lines: Vec<LiftedLine> = Vec::new();
+    let max_steps = (options.max_seconds.max(options.min_seconds) / fine.step_s).floor().max(1.0) as usize;
+    let min_steps = (options.min_seconds.max(0.0) / fine.step_s).ceil().max(1.0) as usize;
+    let mut spans = Vec::new();
     for (s_idx, e_idx) in raw_spans {
+        split_long_span(&fine, s_idx, e_idx, max_steps, min_steps, &local_words, &mut spans);
+    }
+    let mut lines: Vec<LiftedLine> = Vec::new();
+    for (s_idx, e_idx) in spans {
         let Some((from, to, start_silent, end_silent)) =
             snap_to_safe_bounds(&fine, s_idx, e_idx, &local_words, options.require_silent_edges)
         else {
@@ -298,6 +304,81 @@ fn collect_active_spans(fine: &FineGrid, max_gap_s: f64) -> Vec<(usize, usize)> 
         spans.push((start, (last_active + 1).min(n)));
     }
     spans
+}
+
+/// Splits an active span exceeding `max_steps` at its longest safe silent breath gap so long
+/// continuous verses (e.g. rapid rap or nonstop pop singing with < 0.30 s breaths) yield clean
+/// liftable lines instead of being discarded whole.
+fn split_long_span(
+    fine: &FineGrid,
+    s_idx: usize,
+    e_idx: usize,
+    max_steps: usize,
+    min_steps: usize,
+    words: &[WordTime],
+    out: &mut Vec<(usize, usize)>,
+) {
+    if e_idx.saturating_sub(s_idx) <= max_steps {
+        out.push((s_idx, e_idx));
+        return;
+    }
+    let lo = s_idx.saturating_add(min_steps);
+    let hi = e_idx.saturating_sub(min_steps);
+    if lo >= hi {
+        out.push((s_idx, e_idx));
+        return;
+    }
+    // Prefer splitting near the midpoint among silent runs so pieces stay balanced and avoid
+    // peeling off tiny fragments; only choose a gap that does not fall strictly inside a word.
+    let mid = s_idx + (e_idx - s_idx) / 2;
+    let span_len = (e_idx - s_idx).max(1) as f64;
+    let mut best: Option<(usize, usize, f64)> = None;
+    let mut i = lo;
+    while i < hi {
+        if !fine.silent[i] {
+            i += 1;
+            continue;
+        }
+        let rs = i;
+        while i < hi && fine.silent[i] {
+            i += 1;
+        }
+        let re = i;
+        let split_at = rs + (re - rs) / 2;
+        let t = fine.step_time(split_at);
+        if words.iter().any(|w| t > w.from && t < w.to) {
+            continue;
+        }
+        let run_len = (re - rs) as f64;
+        let dist = (split_at as f64 - mid as f64).abs() / span_len;
+        let score = run_len - dist * 4.0;
+        if best.is_none_or(|(_, _, bs)| score > bs) {
+            best = Some((rs, re, score));
+        }
+    }
+    let Some((rs, re, _)) = best else {
+        out.push((s_idx, e_idx));
+        return;
+    };
+    let mut left_end = rs;
+    while left_end > s_idx && fine.silent[left_end - 1] {
+        left_end -= 1;
+    }
+    let mut right_start = re;
+    while right_start < e_idx && fine.silent[right_start] {
+        right_start += 1;
+    }
+    if left_end <= s_idx || right_start >= e_idx || (left_end == s_idx && right_start == e_idx) {
+        out.push((s_idx, e_idx));
+        return;
+    }
+    // Guard against degenerate non-shrinking recursion.
+    if left_end.saturating_sub(s_idx) < e_idx.saturating_sub(s_idx) {
+        split_long_span(fine, s_idx, left_end, max_steps, min_steps, words, out);
+    }
+    if e_idx.saturating_sub(right_start) < e_idx.saturating_sub(s_idx) {
+        split_long_span(fine, right_start, e_idx, max_steps, min_steps, words, out);
+    }
 }
 
 /// Adjusts a raw active span `[s_idx, e_idx)` so both edges are silent 20 ms steps and neither
@@ -456,11 +537,16 @@ fn score_line(
     let lyrical = vm.lyrical_span(step_s, step_len);
     let start_score = if start_silent { 1.0 } else { 0.0 };
     let end_score = if end_silent { 1.0 } else { 0.0 };
+    // Gently favour full sung/rapped lines (>= 2 s) over sub-second grunts/ad-libs so
+    // repeated fragments do not tie at 1.0 and displace chorus hooks.
+    let len_s = (to - from) as f32;
+    let dur_factor = 0.65 + 0.35 * smoothstep((len_s - 0.4) / 1.6);
     let quality = smoothstep(cover / 0.5)
         * (0.25 + 0.75 * lyrical)
         * (0.2 + 0.8 * start_score)
         * (0.5 + 0.5 * end_score)
-        * (0.45 + 0.55 * hook);
+        * (0.45 + 0.55 * hook)
+        * dur_factor;
 
     if quality < options.min_quality {
         return None;

@@ -13,7 +13,7 @@ use crate::error::Result;
 use crate::grid::BeatTrack;
 use crate::lines::{FineGrid, LiftedLine};
 use crate::mashup::{
-    chroma_flatness, consonance_kernel, dot12, harmony01, instrumental_chroma, rotate,
+    consonance_kernel, dot12, frame_chroma_flatness_median, harmony01, instrumental_chroma, rotate,
     slice_chroma_raw_and_norm, slice_db, tempo_cost, tempo_ratio, MashupFeatures, KEY_RANGE_MAX,
     TEMPO_FREE, TEMPO_TOLERANCE, TWO_STEM_BASS_WEIGHT,
 };
@@ -265,10 +265,11 @@ pub fn place_line_with(
         None => (0.0, (next_prep.duration - placed_len).max(0.0)),
     };
 
-    let (v_chroma_raw, v_chroma) = slice_chroma_raw_and_norm(vocal_slice, src_prep.rate, 100.0, 2000.0);
-    let v_flatness = chroma_flatness(&v_chroma_raw);
-    // Gate unpitched-rap bypass on real non-leaked voice certainty so noisy bleed never slips past.
-    let unpitched_rap = v_flatness >= 0.80 && line.vocal_surety >= 0.55;
+    let (_, v_chroma) = slice_chroma_raw_and_norm(vocal_slice, src_prep.rate, 100.0, 2000.0);
+    let v_flatness = frame_chroma_flatness_median(vocal_slice, src_prep.rate, 100.0, 2000.0);
+    // Gate unpitched-rap bypass on per-frame power-chroma entropy and non-leaked voice certainty
+    // so multi-note sung melodies still undergo harmony and key-shift checks.
+    let unpitched_rap = v_flatness >= 0.65 && line.vocal_surety >= 0.55;
 
     let inst_features = MashupFeatures::compute(&next_prep, &next_bt, options.next_gain_db);
     let max_key = options.key_range.clamp(0, KEY_RANGE_MAX);
@@ -439,14 +440,15 @@ fn evaluate_slot(
     }
 }
 
-/// Finds when the next song's singer starts (3 consecutive active 20 ms steps, or earliest word).
+/// Finds when the next song's singer starts (8 consecutive active 20 ms steps = 160 ms, or
+/// earliest word) so brief percussion/bleed ticks do not block an instrumental intro.
 fn find_next_singer_start(fine: &FineGrid, words: &[WordTime]) -> Option<f64> {
     let mut audio_start: Option<f64> = None;
     let mut run = 0usize;
     for (i, &s) in fine.silent.iter().enumerate() {
         if !s {
             run += 1;
-            if run >= 3 {
+            if run >= 8 {
                 audio_start = Some(fine.step_time(i + 1 - run));
                 break;
             }

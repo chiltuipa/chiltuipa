@@ -262,3 +262,104 @@ fn high_band_cymbal_bleed_only_is_ignored() {
     let src = TwoStems::new(&vocal, &music, SR);
     assert!(find_lines(&src, &[], &[]).unwrap().lines.is_empty());
 }
+
+#[test]
+fn multi_note_melody_is_not_misclassified_as_unpitched_rap() {
+    let dur = 8.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; n];
+    let sm = vec![0.0_f32; n];
+    // 8 distinct notes spanning a full C major scale (plus chromatic passing tone) over 3.2 s.
+    // Summing whole-line chroma spreads energy across all 12 pitch classes, yet each frame is pitched.
+    let notes = [
+        (0.0, 0.35, 261.63), (0.35, 0.35, 293.66), (0.70, 0.35, 329.63), (1.05, 0.35, 349.23),
+        (1.40, 0.35, 392.00), (1.75, 0.35, 440.00), (2.10, 0.35, 493.88), (2.45, 0.35, 466.16),
+        (2.80, 0.40, 311.13),
+    ];
+    add_melody(&mut sv, SR, 1.0, &notes, 0.55);
+    let line = dummy_line(1.0, 4.2);
+    let src_beats = steady_beats(dur, 120.0, 0.75);
+    let next_beats = steady_beats(dur, 120.0, 0.75);
+    let nv = vec![0.0_f32; n];
+    let mut nm = vec![0.0_f32; n];
+    add_chord(&mut nm, SR, 0.0, dur, &[130.81, 196.0, 261.63, 329.63], 0.25);
+
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => assert!(!p.unpitched_rap, "sung melody should stay pitched: {p:?}"),
+        PlacementResult::NoFit { reason, .. } => assert_ne!(reason, NoFitReason::NoVoice),
+    }
+}
+
+#[test]
+fn long_continuous_vocal_splits_at_brief_breaths() {
+    let dur = 26.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    // 24 s of continuous singing with only 0.16 s breath gaps (< max_inner_silence = 0.30 s).
+    let mut t = 1.0_f64;
+    let mut k = 0;
+    while t < 24.0 {
+        let end = (t + 4.0).min(24.8);
+        add_sung(&mut vocal, SR, t, end, if k % 2 == 0 { 440.0 } else { 523.25 }, 0.5);
+        t = end + 0.16;
+        k += 1;
+    }
+    let words = [WordTime { from: 4.5, to: 5.5 }, WordTime { from: 12.0, to: 13.0 }];
+    let src = TwoStems::new(&vocal, &music, SR);
+    let found = find_lines(&src, &[], &words).unwrap();
+    assert!(!found.lines.is_empty(), "long vocal with brief breaths should yield split lines");
+    for l in &found.lines {
+        assert!(l.duration() <= 16.0);
+        for w in &words {
+            assert!(!(l.from > w.from && l.from < w.to), "cut start inside {w:?}: {l:?}");
+            assert!(!(l.to > w.from && l.to < w.to), "cut end inside {w:?}: {l:?}");
+        }
+    }
+}
+
+#[test]
+fn longer_hook_ranks_above_sub_second_fragment() {
+    let dur = 18.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    // Short repeated fragment (~0.45 s) earlier in the track.
+    add_sung(&mut vocal, SR, 1.0, 1.45, 523.25, 0.55);
+    add_sung(&mut vocal, SR, 5.0, 5.45, 523.25, 0.55);
+    // Full repeated chorus line (~2.4 s) later in the track.
+    let hook = [(0.0, 0.6, 440.0), (0.6, 0.6, 523.25), (1.2, 0.6, 659.25), (1.8, 0.6, 523.25)];
+    add_melody(&mut vocal, SR, 8.0, &hook, 0.55);
+    add_melody(&mut vocal, SR, 12.0, &hook, 0.55);
+
+    let beats = steady_beats(dur, 120.0, 0.75);
+    let src = TwoStems::new(&vocal, &music, SR);
+    let found = find_lines(&src, &beats, &[]).unwrap();
+    assert!(found.lines.len() >= 2, "{found:?}");
+    assert!(found.lines[0].duration() >= 1.8, "full hook should rank above 0.45 s fragment: {:?}", found.lines);
+}
+
+#[test]
+fn brief_bleed_blip_does_not_block_next_song_intro() {
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(8.0, 120.0, 0.75);
+    let (sv, sm, mut nv, nm) = simple_pair(4.0, 8.0, Some(5.0), &[110.0, 261.63, 329.63]);
+    // Add an isolated 80 ms bleed blip at 0.50 s before the real singer starts at 5.0 s.
+    add_sung(&mut nv, SR, 0.50, 0.58, 440.0, 0.45);
+
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => {
+            let gap = p.gap_before_next_singer.expect("real singer at 5.0 s should be detected");
+            assert!((0.4..=1.0).contains(&gap), "gap={gap}");
+            assert!(p.ends_at >= 3.9 && p.ends_at <= 4.7, "should place before real singer at 5.0 s: {p:?}");
+        }
+        other => panic!("expected Fit ignoring 80 ms blip, got {other:?}"),
+    }
+}

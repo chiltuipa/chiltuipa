@@ -321,6 +321,68 @@ pub(crate) fn slice_chroma_raw_and_norm(x: &[f32], sr: f64, fmin: f64, fmax: f64
     (acc, norm)
 }
 
+/// Returns the median per-frame (~93 ms) power-chroma Shannon entropy (normalised to `0..1`)
+/// across voiced frames of a mono vocal slice.
+///
+/// Measuring per short frame rather than summing chroma over the entire line avoids falsely
+/// marking multi-note sung melodies (whose combined notes and harmonics fill all 12 pitch
+/// classes) as unpitched rap. Power (`norm_sqr`) further suppresses weak broadband bleed.
+pub(crate) fn frame_chroma_flatness_median(x: &[f32], sr: f64, fmin: f64, fmax: f64) -> f32 {
+    let n_fft = dsp::fft_size_for(sr, 93.0, 4_096);
+    let hop = (n_fft / 4).max(1);
+    let bin_hz = sr / n_fft as f64;
+    let mut map: Vec<(usize, usize, f32)> = Vec::new();
+    for k in 1..n_fft / 2 {
+        let f = k as f64 * bin_hz;
+        if f < fmin || f > fmax {
+            continue;
+        }
+        let p = 69.0 + 12.0 * (f / 440.0).log2();
+        let r = p.round();
+        let w = (core::f64::consts::PI * (p - r)).cos().powi(2);
+        if w < 0.05 {
+            continue;
+        }
+        map.push((k, (r as i64).rem_euclid(12) as usize, w as f32));
+    }
+    let frames = dsp::stft_map(x, n_fft, hop, |_, spec| {
+        let mut p = [0_f32; 12];
+        for &(k, pc, w) in &map {
+            if let Some(s) = spec.get(k) {
+                p[pc] += s.norm_sqr() * w;
+            }
+        }
+        p
+    });
+    let totals: Vec<f32> = frames.iter().map(|p| p.iter().sum()).collect();
+    let peak = totals.iter().copied().fold(0.0_f32, f32::max);
+    if peak <= 1e-12 || !peak.is_finite() {
+        return 1.0;
+    }
+    let floor = peak * 1e-4; // -40 dB below peak frame power
+    let ln12 = 12.0_f32.ln();
+    let mut ents: Vec<f32> = frames
+        .iter()
+        .zip(&totals)
+        .filter(|&(_, &tot)| tot >= floor && tot.is_finite())
+        .map(|(p, &tot)| {
+            let entropy: f32 = p
+                .iter()
+                .filter(|&&v| v > 1e-12)
+                .map(|&v| {
+                    let q = v / tot;
+                    -q * q.ln()
+                })
+                .sum();
+            (entropy / ln12).clamp(0.0, 1.0)
+        })
+        .collect();
+    if ents.is_empty() {
+        return 1.0;
+    }
+    dsp::median_inplace(&mut ents)
+}
+
 /// Computes the RMS level in dBFS of a mono slice.
 pub(crate) fn slice_db(x: &[f32]) -> f32 {
     if x.is_empty() {
@@ -328,32 +390,6 @@ pub(crate) fn slice_db(x: &[f32]) -> f32 {
     }
     let s: f64 = x.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
     db(s / x.len() as f64)
-}
-
-/// Returns how flat (unpitched/speech-like) a raw chroma vector is, in `0..1`.
-/// `0` = single pure pitch; `1` = energy spread equally across all 12 pitch classes.
-///
-/// Always pass raw (not log-compressed) chroma here so harmonics of a single sung note stay
-/// clearly peaked rather than looking flat.
-pub(crate) fn chroma_flatness(c: &[f32; 12]) -> f32 {
-    let s: f32 = c.iter().sum();
-    if s <= 1e-9 || !s.is_finite() {
-        return 1.0;
-    }
-    let max_share = c.iter().copied().fold(0.0_f32, f32::max) / s;
-    let active = c.iter().filter(|&&v| v > 0.04 * s).count();
-    if active < 7 || max_share > 0.25 {
-        return (1.0 - max_share).clamp(0.0, 0.70);
-    }
-    let entropy: f32 = c
-        .iter()
-        .filter(|&&v| v > 1e-9)
-        .map(|&v| {
-            let p = v / s;
-            -p * p.ln()
-        })
-        .sum();
-    (entropy / 12.0_f32.ln()).clamp(0.0, 1.0)
 }
 
 pub(crate) fn db(power: f64) -> f32 {
