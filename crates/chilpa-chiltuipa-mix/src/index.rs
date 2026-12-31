@@ -1,6 +1,6 @@
 //! The library, read once: names as numbers, and for every artist which genres its songs carry.
 use crate::key::{
-    album_artist, artist_key, clip, credits, genre_key, genre_words, is_edition, is_no_genre, is_nobody, is_seasonal, is_umbrella, leaders, norm, plain, song_key,
+    album_artist, artist_key, clip, credit, credited, credits, genre_key, genre_words, is_edition, is_no_genre, is_nobody, is_seasonal, is_umbrella, leaders, norm, plain, song_key,
     MAX_NAMES,
 };
 use crate::{Alike, Kind, Track};
@@ -190,13 +190,7 @@ impl Library {
         let mut by_id = HashMap::with_capacity(tracks.len());
         let mut group_of: HashMap<(u32, Vec<u32>), u32> = HashMap::new();
         let mut group_keys: Vec<(u32, Vec<u32>)> = Vec::new();
-        let credit = |t: &Track| {
-            if is_nobody(clip(&t.artist)) {
-                clip(&t.album_artist).to_string()
-            } else {
-                clip(&t.artist).to_string()
-            }
-        };
+        let credit = |t: &Track| credit(&t.artist, &t.album_artist).to_string();
         let credited: HashMap<String, Vec<String>> = tracks
             .iter()
             .map(credit)
@@ -384,8 +378,7 @@ impl Library {
     /// artist and the same title, whatever the edition says after it. For a copy that is kept out of
     /// the library behind a preferred one.
     pub fn same_song(&self, title: &str, artist: &str, album_artist: &str) -> Option<i64> {
-        let credit = if is_nobody(clip(artist)) { clip(album_artist) } else { clip(artist) };
-        let first = credits(credit).into_iter().find(|a| !is_nobody(a))?;
+        let first = credited(artist, album_artist).into_iter().next()?;
         let (artist, title) = (self.number(&first), song_key(clip(title)));
         if artist == 0 || title.is_empty() {
             return None;

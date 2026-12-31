@@ -64,7 +64,7 @@ To remove a library folder, press `T`, select it, and press `d`. Desktop Chilpa 
 
 Your ratings, hearts, plays and playlists are in the library and come over with it. The library is raised once; it is never raised a second time, and a library of a newer Chilpa than this chiltuipa knows is never written to (the message says to update chiltuipa).
 
-**Where the copy lies.** Before the library is raised, a copy of it is kept beside it, named `library.db.before-upgrade`: `~/.local/share/chilpa/library.db.before-upgrade` for the rpm, the deb and the archive, `~/.var/app/io.github.chiltuipa.Chiltuipa/data/chilpa/library.db.before-upgrade` for the Flatpak. It is a whole copy and takes as much room as the library. To go back to Chilpa 0.1.5 and chiltuipa 0.2.0, close every program, put the copy in place of `library.db` and install the older versions; whatever you did after the update (plays, ratings, new music) is not in the copy. If the disk is full the upgrade says so and stops; nothing is lost, free room and run it again.
+**Where the copy lies.** Before the library is raised, a copy of it is kept beside it, named `library.db.before-upgrade`: `~/.local/share/chilpa/library.db.before-upgrade` for the rpm, the deb and the archive, `~/.var/app/io.github.chiltuipa.Chiltuipa/data/chilpa/library.db.before-upgrade` for the Flatpak. It is a whole copy and takes as much room as the library. To go back to Chilpa 0.1.5 and chiltuipa 0.2.0, close every program, put the copy in place of `library.db` and install the older versions; whatever you did after the update (plays, ratings, new music) is not in the copy. If the disk is full the upgrade says so and stops; nothing is lost, free room and run it again. If an upgrade was broken off in the middle and run again, a second copy may lie there with the old version in its name, `library.db.before-upgrade-60`: that is the one from before the first try, and the one to put back for an older Chilpa.
 
 **The Flatpak** has its own application ID since 0.2.0 and its own library; see [I have the old Flatpak](#i-have-the-old-flatpak-before-020).
 
@@ -508,7 +508,7 @@ A song comes in because its artist sounds like that of your song, because an exa
 
 Who sounds alike is read from what Chilpa keeps of its artist pages. Many libraries have little of that at first: `:swarm similar on` lets Chilpa ask. Then the names of the song's artist and of up to five artists like it go to your music server and MusicBrainz; it is off until you switch it on. The first list may take up to 8 seconds then. More in [the written rules](more-like-this.md).
 
-What the blacklist of Chilpa hides is in no Song Swarm.
+What the blacklist of Chilpa hides is in no Song Swarm. A list stays as it is, also while a music server syncs, until you ask for another one; only songs that are gone from the library or that you block are taken out of it.
 
 What it cannot do yet: songs you heard in the last hours are not left out, because Chilpa does not tell chiltuipa when a song was played. What you played together is not used. It takes songs from your library only, servers included, not from streaming services. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests).
 

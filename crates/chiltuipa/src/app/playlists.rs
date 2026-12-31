@@ -294,6 +294,7 @@ impl App {
                     // A tab that was on it goes back to where it came from.
                     self.tabs.forget(&Route { screen: Screen::Playlist, id: ask.id, key: String::new() });
                 }
+                self.mix_note_places();
                 self.pages.clear();
                 self.searched.clear();
                 self.load();

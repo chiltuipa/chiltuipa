@@ -11,7 +11,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -25,7 +25,7 @@ struct ServerAlbum {
 }
 
 struct SubsonicState {
-    albums: Vec<ServerAlbum>,
+    albums: Mutex<Vec<ServerAlbum>>,
     wav: Vec<u8>,
     sync_delay_ms: u64,
     hold_sync: AtomicBool,
@@ -123,9 +123,10 @@ fn answer(stream: TcpStream, state: &SubsonicState) {
                     std::thread::sleep(Duration::from_millis(10));
                 }
             }
-            let slice = if offset < state.albums.len() {
-                let end = (offset + size).min(state.albums.len());
-                &state.albums[offset..end]
+            let albums = state.albums.lock().unwrap().clone();
+            let slice = if offset < albums.len() {
+                let end = (offset + size).min(albums.len());
+                &albums[offset..end]
             } else {
                 &[]
             };
@@ -145,7 +146,8 @@ fn answer(stream: TcpStream, state: &SubsonicState) {
         }
         "getAlbum" => {
             let id = query_param(path, "id").unwrap_or("");
-            if let Some(a) = state.albums.iter().find(|a| a.id == id) {
+            let found = state.albums.lock().unwrap().iter().find(|a| a.id == id).cloned();
+            if let Some(a) = found {
                 let songs: Vec<serde_json::Value> = a.songs.iter().enumerate().map(|(i, (sid, title))| {
                     serde_json::json!({
                         "id": sid,
@@ -328,7 +330,7 @@ fn subsonic_seed_with_odd_genre_and_copies_fills_25_and_does_not_clash_with_infi
     let room = common::room("swarm-srv", "full");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums: Mutex::new(large_server_albums()),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -374,7 +376,7 @@ fn server_sync_running_does_not_drop_waiting_song_swarm() {
     let room = common::room("swarm-srv", "sync");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums: Mutex::new(large_server_albums()),
         wav,
         sync_delay_ms: 400,
         hold_sync: AtomicBool::new(true),
@@ -418,6 +420,145 @@ fn swarm_artists(app: &mut App) -> Vec<String> {
     }
 }
 
+/// The songs of the open list in order, and the one under the cursor.
+fn open_list(app: &mut App) -> (Vec<String>, String) {
+    let titles = swarm_titles(app);
+    let page = app.page();
+    let under = match &page.rows {
+        Rows::Mixed(items) => items.get(page.cursor).and_then(|i| if let Item::Pick { row, .. } = i { Some(row.title.clone()) } else { None }),
+        _ => None,
+    };
+    (titles, under.unwrap_or_default())
+}
+
+/// How many lists were drawn so far, by the file that the next draw steps back from.
+fn draws() -> usize {
+    let file = chiltuipa::config::Config::path().unwrap().with_file_name("swarm-recent.json");
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    kept["lists"].as_array().unwrap().len()
+}
+
+/// Thirty more records that fit the seed better than most of what the first list had.
+fn add_records(state: &SubsonicState, round: usize) {
+    let new = (0..30).map(|i| ServerAlbum {
+        id: format!("al_new_{round}_{i}"),
+        name: format!("Fresh LP {round} {i}"),
+        artist: format!("Fresh Band {round} {i}"),
+        genre: "Skiffle Beat".into(),
+        year: 1974,
+        songs: vec![(format!("tr_new_{round}_{i}"), format!("Fresh Track {round} {i}"))],
+    });
+    state.albums.lock().unwrap().extend(new);
+}
+
+/// One sync from its first request to its end; `each` looks at the window after every tick.
+fn sync_through(app: &mut App, state: &SubsonicState, each: impl Fn(&mut App)) {
+    let calls = state.page_calls.load(Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(60);
+    while state.page_calls.load(Ordering::SeqCst) == calls || app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        each(app);
+        assert!(Instant::now() < until, "the sync never ended");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // What the last batch brought is read, and the open list is looked through.
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until || app.mix_busy() {
+        app.tick();
+        each(app);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    settle(app, 100, 24);
+    each(app);
+}
+
+#[test]
+fn an_open_list_keeps_its_songs_through_syncs_until_another_one_is_asked_for() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "stays");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(large_server_albums()),
+        wav,
+        sync_delay_ms: 50,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    press(&mut app, "jjjjj");
+    let before = open_list(&mut app);
+    assert_eq!(before.0.len(), 25);
+    assert_eq!(before.1, before.0[5], "the cursor is on the sixth song");
+    let drawn = draws();
+
+    // Syncs that bring songs, with the list open: the same songs, order and cursor after every tick.
+    for round in 0..2 {
+        add_records(&state, round);
+        sync_through(&mut app, &state, |app| assert_eq!(open_list(app), before, "sync {round}"));
+    }
+
+    // Saved while a sync runs: the songs that were shown.
+    add_records(&state, 2);
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    press(&mut app, "W");
+    settle(&mut app, 100, 24);
+    press(&mut app, "\n");
+    settle(&mut app, 100, 24);
+    let saved = app.api.playlists().into_iter().find(|l| l.name == "Like Signal Fire").expect("the saved list").id;
+    let songs: Vec<String> = app.api.playlist_rows(saved).into_iter().map(|row| row.title).collect();
+    assert_eq!(songs, before.0);
+    assert_eq!(open_list(&mut app), before);
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+    settle(&mut app, 100, 24);
+
+    // Left during a sync and opened again.
+    press(&mut app, ":playlists\n");
+    settle(&mut app, 100, 24);
+    add_records(&state, 3);
+    sync_through(&mut app, &state, |_| {});
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(open_list(&mut app), before, "the page opened again");
+    assert_eq!(draws(), drawn, "the list was drawn again");
+
+    // A song that the server has no longer is taken out; the others and the cursor stay.
+    let gone = before.0.iter().find(|t| **t != before.1 && (t.starts_with("Seventies Track") || t.starts_with("Rest Track"))).expect("a record of one song").clone();
+    state.albums.lock().unwrap().retain(|a| a.songs.iter().all(|(_, title)| *title != gone));
+    sync_through(&mut app, &state, |_| {});
+    let rest: Vec<String> = before.0.iter().filter(|t| **t != gone).cloned().collect();
+    assert_eq!(open_list(&mut app), (rest, before.1.clone()), "without {gone}");
+    assert_eq!(draws(), drawn, "the list was drawn again");
+
+    // Another list is drawn from the library as it is now.
+    press(&mut app, "X");
+    settle(&mut app, 100, 24);
+    let next = swarm_titles(&mut app);
+    assert!(next.iter().any(|t| t.starts_with("Fresh Track")), "{next:?}");
+    assert_eq!(draws(), drawn + 1);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
 #[test]
 fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_sync() {
     chilpa_api::settle_preferences(Duration::from_secs(10));
@@ -427,7 +568,7 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     let mut albums = large_server_albums();
     albums.retain(|a| a.genre != "Electric Skiffle");
     let state = Arc::new(SubsonicState {
-        albums,
+        albums: Mutex::new(albums),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -559,7 +700,7 @@ fn tiny_library_with_copies_explains_shortage_in_one_sentence() {
         });
     }
     let state = Arc::new(SubsonicState {
-        albums,
+        albums: Mutex::new(albums),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -599,7 +740,7 @@ fn a_song_without_a_genre_gives_a_short_list_that_says_why_and_what_helps() {
     let mut albums = vec![album("t1", "The Tonic", "Doc Tre", "", "Tonic Intro"), album("t2", "Second Tonic", "Doc Tre", "", "Tonic Two")];
     albums.extend((0..30).map(|i| album(&format!("o{i}"), &format!("Nineties LP {i}"), &format!("Nineties Band {i}"), ["Rap", "Jazz", "Pop"][i % 3], &format!("Nineties Track {i}"))));
     let state = Arc::new(SubsonicState {
-        albums,
+        albums: Mutex::new(albums),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -637,7 +778,7 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
     let room = common::room("swarm-srv", "win-sync");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums: Mutex::new(large_server_albums()),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -726,6 +867,9 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
     assert!(!app.mix_busy(), "swarm is ready");
 
     // Once Ready, a further library_rev bump while still syncing keeps the list without restarting.
+    press(&mut app, "jjj");
+    let before = open_list(&mut app);
+    let drawn = draws();
     write_frame(&mut s, &Message::Change { seq: 4, change: Change::LibraryChanged { rev: 4 } }).unwrap();
     write_frame(&mut s, &Message::Change { seq: 5, change: Change::Volume { volume: 540 } }).unwrap();
     let until = Instant::now() + Duration::from_secs(10);
@@ -737,6 +881,19 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
     }
     assert!(!app.mix_busy(), "Song Swarm must not be restarted while player server sync runs");
     assert_eq!(swarm_titles(&mut app).len(), 25);
+    // The batches of a sync change nothing in the list that is open (#473).
+    for batch in 0..4 {
+        write_frame(&mut s, &Message::Change { seq: 6 + batch * 2, change: Change::LibraryChanged { rev: 5 + batch } }).unwrap();
+        write_frame(&mut s, &Message::Change { seq: 7 + batch * 2, change: Change::Volume { volume: 550 + 10 * batch as u16 } }).unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while u64::from(app.volume.percent) != 55 + batch {
+            app.tick();
+            assert_eq!(open_list(&mut app), before, "batch {batch}");
+            assert!(Instant::now() < until, "player library_rev {} never arrived", 5 + batch);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    assert_eq!(draws(), drawn, "the list was drawn again");
 
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }

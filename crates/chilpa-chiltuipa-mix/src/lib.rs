@@ -22,7 +22,7 @@ mod why;
 
 pub use discover::{discover, Pick as Discovery, Reason as DiscoverReason, Record};
 pub use index::Library;
-pub use key::{kind_of, main_artist};
+pub use key::{credited, kind_of, main_artist};
 pub use why::Why;
 
 use index::Row;
@@ -428,6 +428,12 @@ impl Library {
 }
 
 impl Library {
+    /// Whether `allow` lets the song with this id into a list, asked with the names a draw asks with.
+    /// False when it is not in the library.
+    pub fn lets_in(&self, id: i64, allow: &dyn Allow) -> bool {
+        self.by_id.get(&id).is_some_and(|&at| self.allowed(&self.rows[at], allow))
+    }
+
     fn allowed(&self, r: &Row, allow: &dyn Allow) -> bool {
         let names: Vec<&str> = r.artists.iter().map(|&a| self.artist_names.shown[a as usize].as_str()).collect();
         allow.may_be_chosen(r.id, &names)

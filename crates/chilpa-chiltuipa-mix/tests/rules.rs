@@ -488,6 +488,19 @@ fn a_song_that_may_not_be_chosen_is_not() {
     let mut from_bad = ids(5);
     from_bad.sort_unstable();
     assert_eq!(from_bad, [1, 4], "a refused seed says what fits and is not in the list");
+    // One song asked for by itself gets the same answer.
+    let let_in: Vec<i64> = (1..=6).filter(|&id| lib.lets_in(id, &Not("Bad"))).collect();
+    assert_eq!(let_in, [1, 4], "a guest counts, and a song that is not there is not let in");
+}
+
+#[test]
+fn a_song_is_credited_to_its_guests_and_to_the_album_artist_only_when_it_names_nobody() {
+    use chilpa_chiltuipa_mix::credited;
+    assert_eq!(credited("One feat. Two", "Three"), ["One", "Two"]);
+    assert_eq!(credited("One; Two", ""), ["One", "Two"]);
+    assert_eq!(credited("", "Three"), ["Three"]);
+    assert_eq!(credited("Various Artists", "Three"), ["Three"]);
+    assert!(credited("", "Various Artists").is_empty());
 }
 
 /// 4,000 songs, a third of them "Rock Music"; ten artists of four songs carry "Garage Rock".
