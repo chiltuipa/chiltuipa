@@ -47,6 +47,11 @@ struct Args {
     duration_s: Option<f64>,
     chunk_samples: usize,
     overlap: usize,
+    step_samples: Option<usize>,
+    fade_samples: Option<usize>,
+    no_border_pad: bool,
+    hann_fade: bool,
+    prepack: bool,
     threads: usize,
     rate: u32,
 }
@@ -65,6 +70,11 @@ fn parse_args() -> Result<Args, String> {
     let mut duration_s = None;
     let mut chunk_samples = SCFORMER_DEFAULT_CHUNK;
     let mut overlap = SCFORMER_DEFAULT_OVERLAP;
+    let mut step_samples = None;
+    let mut fade_samples = None;
+    let mut no_border_pad = false;
+    let mut hann_fade = false;
+    let mut prepack = false;
     let mut threads = 4usize;
     let mut rate = 44_100u32;
 
@@ -88,6 +98,11 @@ fn parse_args() -> Result<Args, String> {
             "--duration" => duration_s = Some(next(&mut i, "--duration")?.parse().map_err(|_| "bad --duration")?),
             "--chunk-samples" => chunk_samples = next(&mut i, "--chunk-samples")?.parse().map_err(|_| "bad --chunk-samples")?,
             "--overlap" => overlap = next(&mut i, "--overlap")?.parse().map_err(|_| "bad --overlap")?,
+            "--step-samples" => step_samples = Some(next(&mut i, "--step-samples")?.parse().map_err(|_| "bad --step-samples")?),
+            "--fade-samples" => fade_samples = Some(next(&mut i, "--fade-samples")?.parse().map_err(|_| "bad --fade-samples")?),
+            "--no-border-pad" => no_border_pad = true,
+            "--hann-fade" => hann_fade = true,
+            "--prepack" => prepack = true,
             "--threads" => threads = next(&mut i, "--threads")?.parse().map_err(|_| "bad --threads")?,
             "--rate" => rate = next(&mut i, "--rate")?.parse().map_err(|_| "bad --rate")?,
             other => return Err(format!("unknown flag: {other}")),
@@ -108,9 +123,32 @@ fn parse_args() -> Result<Args, String> {
         duration_s,
         chunk_samples,
         overlap,
+        step_samples,
+        fade_samples,
+        no_border_pad,
+        hann_fade,
+        prepack,
         threads,
         rate,
     })
+}
+
+#[cfg(any(feature = "scformer-rten", feature = "scformer-ort"))]
+fn configure_sep<R: ScFormerRunner>(runner: R, args: &Args) -> ScFormer<R> {
+    let mut sep = ScFormer::from_runner(runner, args.chunk_samples).with_num_overlap(args.overlap);
+    if let Some(s) = args.step_samples {
+        sep = sep.with_step_samples(s);
+    }
+    if let Some(f) = args.fade_samples {
+        sep = sep.with_fade_samples(f);
+    }
+    if args.no_border_pad {
+        sep = sep.with_border_pad(false);
+    }
+    if args.hann_fade {
+        sep = sep.with_hann_fade(true);
+    }
+    sep
 }
 
 #[cfg(any(feature = "scformer-rten", feature = "scformer-ort"))]
@@ -120,10 +158,10 @@ fn run() -> Result<(), String> {
         #[cfg(feature = "scformer-rten")]
         "rten" => {
             let t_load = Instant::now();
-            let r = chilpa_chiltuipa_separate::RtenRunner::load_file(&args.model, args.threads)
+            let r = chilpa_chiltuipa_separate::RtenRunner::load_file_opts(&args.model, args.threads, args.prepack)
                 .map_err(|e| format!("load rten model: {e}"))?;
             let load_s = t_load.elapsed().as_secs_f64();
-            execute_with_runner(ScFormer::from_runner(r, args.chunk_samples).with_num_overlap(args.overlap), &args, load_s)
+            execute_with_runner(configure_sep(r, &args), &args, load_s)
         }
         #[cfg(feature = "scformer-ort")]
         "ort" => {
@@ -132,7 +170,7 @@ fn run() -> Result<(), String> {
             let r = chilpa_chiltuipa_separate::OrtRunner::load_file(dylib, &args.model, args.threads)
                 .map_err(|e| format!("load ort model: {e}"))?;
             let load_s = t_load.elapsed().as_secs_f64();
-            execute_with_runner(ScFormer::from_runner(r, args.chunk_samples).with_num_overlap(args.overlap), &args, load_s)
+            execute_with_runner(configure_sep(r, &args), &args, load_s)
         }
         other => Err(format!("runner '{other}' is not enabled in this build")),
     }

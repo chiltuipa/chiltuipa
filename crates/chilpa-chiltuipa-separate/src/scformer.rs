@@ -50,6 +50,10 @@ pub struct ScFormer<R> {
     window: Vec<f32>,
     chunk_samples: usize,
     num_overlap: usize,
+    step_samples: Option<usize>,
+    fade_samples: Option<usize>,
+    border_pad: bool,
+    hann_fade: bool,
 }
 
 impl<R: ScFormerRunner> ScFormer<R> {
@@ -61,12 +65,41 @@ impl<R: ScFormerRunner> ScFormer<R> {
             window: symmetric_hann(),
             chunk_samples: chunk_samples.max(HOP_SIZE),
             num_overlap: SCFORMER_DEFAULT_OVERLAP,
+            step_samples: None,
+            fade_samples: None,
+            border_pad: true,
+            hann_fade: false,
         }
     }
 
     /// Sets the chunk overlap divisor (e.g. 2 = 50% overlap, 4 = 75% overlap).
     pub fn with_num_overlap(mut self, num_overlap: usize) -> Self {
         self.num_overlap = num_overlap.max(1);
+        self.step_samples = None;
+        self
+    }
+
+    /// Sets an explicit step size in 44.1 kHz frames (allowing fractional overlap such as 1.33 or 1.15).
+    pub fn with_step_samples(mut self, step_samples: usize) -> Self {
+        self.step_samples = Some(step_samples.clamp(1, self.chunk_samples));
+        self
+    }
+
+    /// Sets an explicit cross-fade length in 44.1 kHz frames at each chunk edge.
+    pub fn with_fade_samples(mut self, fade_samples: usize) -> Self {
+        self.fade_samples = Some(fade_samples.min(self.chunk_samples / 2));
+        self
+    }
+
+    /// Enables or disables reflect-padding both ends by `chunk_samples - step`.
+    pub fn with_border_pad(mut self, border_pad: bool) -> Self {
+        self.border_pad = border_pad;
+        self
+    }
+
+    /// Uses a raised-cosine (Hann half-period) cross-fade curve instead of a linear ramp.
+    pub fn with_hann_fade(mut self, hann_fade: bool) -> Self {
+        self.hann_fade = hann_fade;
         self
     }
 
@@ -121,32 +154,38 @@ impl<R: ScFormerRunner> ScFormer<R> {
     fn demix_44k(&self, input: &[f32], cancel: &Cancel) -> Result<[Vec<f32>; SCFORMER_STEMS]> {
         let length_init = input.len() / 2;
         let chunk_size = self.chunk_samples;
-        let step = (chunk_size / self.num_overlap).max(1);
-        let border = chunk_size - step;
-        let fade_size = if border > 0 { (chunk_size / 10).min(border) } else { chunk_size / 10 };
+        let step = self.step_samples.unwrap_or_else(|| (chunk_size / self.num_overlap).max(1));
+        let border = if self.border_pad { chunk_size - step } else { 0 };
+        let overlap_len = chunk_size - step;
+        let fade_size = self.fade_samples.unwrap_or_else(|| {
+            if overlap_len > 0 { (chunk_size / 10).min(overlap_len) } else { chunk_size / 10 }
+        });
 
-        let padded = if length_init > 2 * border && border > 0 {
-            reflect_pad_stereo(input, border, border)
-        } else {
-            input.to_vec()
-        };
-        let total = padded.len() / 2;
-        let base_win = make_window(chunk_size, fade_size);
+        let use_border = self.border_pad && length_init > 2 * border && border > 0;
+        let pad_off = if use_border { border } else { 0 };
+        let total = length_init + 2 * pad_off;
+        let base_win = make_window_curve(chunk_size, fade_size, self.hann_fade);
         let frames = scformer_frame_count(chunk_size);
         let envelope = build_envelope(&self.window, frames);
+        let istft_total = (frames - 1) * HOP_SIZE + FFT_SIZE;
 
-        let mut acc: [Vec<f32>; SCFORMER_STEMS] = core::array::from_fn(|_| vec![0.0f32; total * 2]);
-        let mut counter = vec![0.0f32; total];
+        // Accumulate directly into output-sized buffers (saves padded + second output copy).
+        let mut acc: [Vec<f32>; SCFORMER_STEMS] = core::array::from_fn(|_| vec![0.0f32; length_init * 2]);
+        let mut counter = vec![0.0f32; length_init];
         let mut spec = vec![0.0f32; 4 * SCFORMER_FREQ_BINS * frames];
         let mut chunk_buf = vec![0.0f32; chunk_size * 2];
+        let mut istft_acc = vec![0.0f32; istft_total];
 
         let mut pos = 0usize;
-        while pos < total {
+        loop {
             if cancel.is_cancelled() {
                 return Err(Error::Cancelled);
             }
+            if !use_border && total > chunk_size && pos + chunk_size >= total {
+                pos = total - chunk_size;
+            }
             let seg_len = (total - pos).min(chunk_size);
-            fill_chunk(&padded[pos * 2..(pos + seg_len) * 2], seg_len, chunk_size, &mut chunk_buf);
+            fill_chunk_reflected(input, length_init, pos, pad_off, seg_len, chunk_size, &mut chunk_buf);
 
             self.stft_chunk(&chunk_buf, frames, &mut spec);
             let masks = self.runner.run_spec(&spec, frames)?;
@@ -156,39 +195,51 @@ impl<R: ScFormerRunner> ScFormer<R> {
             }
 
             let first = pos == 0;
-            let last = pos + step >= total;
-            for stem in 0..SCFORMER_STEMS {
-                let stem_mask = &masks[stem * 4 * SCFORMER_FREQ_BINS * frames..(stem + 1) * 4 * SCFORMER_FREQ_BINS * frames];
-                let out_stem = self.istft_masked(&spec, stem_mask, frames, chunk_size, &envelope);
-                for i in 0..seg_len {
-                    let w = chunk_weight(&base_win, i, fade_size, first, last);
-                    acc[stem][(pos + i) * 2] += out_stem[i * 2] * w;
-                    acc[stem][(pos + i) * 2 + 1] += out_stem[i * 2 + 1] * w;
+            let last = if use_border { pos + step >= total } else { pos + chunk_size >= total };
+            let i_start = pad_off.saturating_sub(pos);
+            let i_end = seg_len.min((pad_off + length_init).saturating_sub(pos));
+            if i_start < i_end {
+                let stem_stride = 4 * SCFORMER_FREQ_BINS * frames;
+                for stem in 0..SCFORMER_STEMS {
+                    let stem_mask = &masks[stem * stem_stride..(stem + 1) * stem_stride];
+                    self.istft_masked_into(
+                        &spec,
+                        stem_mask,
+                        frames,
+                        &envelope,
+                        &base_win,
+                        fade_size,
+                        first,
+                        last,
+                        i_start,
+                        i_end,
+                        pos + i_start - pad_off,
+                        &mut istft_acc,
+                        &mut acc[stem],
+                    );
+                }
+                let out_base = pos + i_start - pad_off;
+                for (k, i) in (i_start..i_end).enumerate() {
+                    counter[out_base + k] += chunk_weight(&base_win, i, fade_size, first, last);
                 }
             }
-            for i in 0..seg_len {
-                counter[pos + i] += chunk_weight(&base_win, i, fade_size, first, last);
+            if last || pos + step >= total {
+                break;
             }
             pos += step;
         }
 
-        let (trim_s, trim_e) = if length_init > 2 * border && border > 0 {
-            (border, border + length_init)
-        } else {
-            (0, length_init)
-        };
-        let mut out: [Vec<f32>; SCFORMER_STEMS] = core::array::from_fn(|_| Vec::with_capacity(length_init * 2));
-        for stem in 0..SCFORMER_STEMS {
-            for i in trim_s..trim_e {
-                let c = counter[i];
-                let inv = if c > 0.0 { 1.0 / c } else { 0.0 };
+        for i in 0..length_init {
+            let c = counter[i];
+            let inv = if c > 0.0 { 1.0 / c } else { 0.0 };
+            for stem in 0..SCFORMER_STEMS {
                 let l = acc[stem][i * 2] * inv;
                 let r = acc[stem][i * 2 + 1] * inv;
-                out[stem].push(if l.is_finite() { l } else { 0.0 });
-                out[stem].push(if r.is_finite() { r } else { 0.0 });
+                acc[stem][i * 2] = if l.is_finite() { l } else { 0.0 };
+                acc[stem][i * 2 + 1] = if r.is_finite() { r } else { 0.0 };
             }
         }
-        Ok(out)
+        Ok(acc)
     }
 
     fn stft_chunk(&self, chunk: &[f32], frames: usize, out_spec: &mut [f32]) {
@@ -196,71 +247,128 @@ impl<R: ScFormerRunner> ScFormer<R> {
         let stride_c = SCFORMER_FREQ_BINS * frames;
         let mut buf = [Complex::default(); FFT_SIZE];
         for ch in 0..2usize {
-            for t in 0..frames {
-                let start = t * HOP_SIZE;
+            let re_off = (ch * 2) * stride_c;
+            let im_off = (ch * 2 + 1) * stride_c;
+            let mut t = 0usize;
+            while t < frames {
+                let has_pair = t + 1 < frames;
+                let s0 = t * HOP_SIZE;
+                let s1 = (t + 1) * HOP_SIZE;
                 for (i, slot) in buf.iter_mut().enumerate() {
-                    let sidx = (start + i) as isize - PAD_LEFT as isize;
-                    let x = if sidx >= 0 && (sidx as usize) < len {
-                        chunk[(sidx as usize) * 2 + ch]
+                    let w = self.window[i];
+                    let i0 = (s0 + i) as isize - PAD_LEFT as isize;
+                    let x0 = if i0 >= 0 && (i0 as usize) < len { chunk[(i0 as usize) * 2 + ch] } else { 0.0 };
+                    let x1 = if has_pair {
+                        let i1 = (s1 + i) as isize - PAD_LEFT as isize;
+                        if i1 >= 0 && (i1 as usize) < len { chunk[(i1 as usize) * 2 + ch] } else { 0.0 }
                     } else {
                         0.0
                     };
-                    *slot = Complex { re: x * self.window[i], im: 0.0 };
+                    *slot = Complex { re: x0 * w, im: x1 * w };
                 }
                 self.fft.transform(&mut buf, false);
-                let re_off = (ch * 2) * stride_c;
-                let im_off = (ch * 2 + 1) * stride_c;
-                for f in 0..SCFORMER_FREQ_BINS {
-                    out_spec[re_off + f * frames + t] = buf[f].re;
-                    out_spec[im_off + f * frames + t] = buf[f].im;
+                out_spec[re_off + t] = buf[0].re;
+                out_spec[im_off + t] = 0.0;
+                if has_pair {
+                    out_spec[re_off + t + 1] = buf[0].im;
+                    out_spec[im_off + t + 1] = 0.0;
+                    for f in 1..SCFORMER_FREQ_BINS {
+                        let a = buf[f];
+                        let b = buf[FFT_SIZE - f];
+                        let idx = f * frames + t;
+                        out_spec[re_off + idx] = 0.5 * (a.re + b.re);
+                        out_spec[im_off + idx] = 0.5 * (a.im - b.im);
+                        out_spec[re_off + idx + 1] = 0.5 * (a.im + b.im);
+                        out_spec[im_off + idx + 1] = 0.5 * (b.re - a.re);
+                    }
+                } else {
+                    for f in 1..SCFORMER_FREQ_BINS {
+                        let idx = f * frames + t;
+                        out_spec[re_off + idx] = buf[f].re;
+                        out_spec[im_off + idx] = buf[f].im;
+                    }
                 }
+                t += 2;
             }
         }
     }
 
-    fn istft_masked(&self, spec: &[f32], mask: &[f32], frames: usize, out_len: usize, envelope: &[f32]) -> Vec<f32> {
+    #[allow(clippy::too_many_arguments)]
+    fn istft_masked_into(
+        &self,
+        spec: &[f32],
+        mask: &[f32],
+        frames: usize,
+        envelope: &[f32],
+        base_win: &[f32],
+        fade_size: usize,
+        first: bool,
+        last: bool,
+        i_start: usize,
+        i_end: usize,
+        out_base: usize,
+        acc: &mut [f32],
+        dst: &mut [f32],
+    ) {
         let stride_c = SCFORMER_FREQ_BINS * frames;
-        let total = (frames - 1) * HOP_SIZE + FFT_SIZE;
-        let mut out = vec![0.0f32; out_len * 2];
         let mut buf = [Complex::default(); FFT_SIZE];
-        let mut acc = vec![0.0f32; total];
 
         for ch in 0..2usize {
             acc.fill(0.0);
             let re_off = (ch * 2) * stride_c;
             let im_off = (ch * 2 + 1) * stride_c;
-            for t in 0..frames {
-                buf[0] = {
-                    let sr = spec[re_off + t];
-                    let si = spec[im_off + t];
-                    let mr = mask[re_off + t];
-                    let mi = mask[im_off + t];
-                    Complex { re: sr * mr - si * mi, im: 0.0 }
+            let mut t = 0usize;
+            while t < frames {
+                let has_pair = t + 1 < frames;
+                let x0_dc = spec[re_off + t] * mask[re_off + t] - spec[im_off + t] * mask[im_off + t];
+                let x1_dc = if has_pair {
+                    spec[re_off + t + 1] * mask[re_off + t + 1] - spec[im_off + t + 1] * mask[im_off + t + 1]
+                } else {
+                    0.0
                 };
-                for f in 1..SCFORMER_FREQ_BINS {
-                    let idx = f * frames + t;
-                    let sr = spec[re_off + idx];
-                    let si = spec[im_off + idx];
-                    let mr = mask[re_off + idx];
-                    let mi = mask[im_off + idx];
-                    let re = sr * mr - si * mi;
-                    let im = sr * mi + si * mr;
-                    buf[f] = Complex { re, im };
-                    buf[FFT_SIZE - f] = Complex { re, im: -im };
-                }
+                buf[0] = Complex { re: x0_dc, im: x1_dc };
                 buf[SCFORMER_FREQ_BINS] = Complex::default();
-                self.fft.transform(&mut buf, true);
-                let base = t * HOP_SIZE;
-                for i in 0..FFT_SIZE {
-                    acc[base + i] += buf[i].re * self.window[i];
+                if has_pair {
+                    for f in 1..SCFORMER_FREQ_BINS {
+                        let i0 = f * frames + t;
+                        let i1 = i0 + 1;
+                        let x0_re = spec[re_off + i0] * mask[re_off + i0] - spec[im_off + i0] * mask[im_off + i0];
+                        let x0_im = spec[re_off + i0] * mask[im_off + i0] + spec[im_off + i0] * mask[re_off + i0];
+                        let x1_re = spec[re_off + i1] * mask[re_off + i1] - spec[im_off + i1] * mask[im_off + i1];
+                        let x1_im = spec[re_off + i1] * mask[im_off + i1] + spec[im_off + i1] * mask[re_off + i1];
+                        buf[f] = Complex { re: x0_re - x1_im, im: x0_im + x1_re };
+                        buf[FFT_SIZE - f] = Complex { re: x0_re + x1_im, im: x1_re - x0_im };
+                    }
+                } else {
+                    for f in 1..SCFORMER_FREQ_BINS {
+                        let i0 = f * frames + t;
+                        let re = spec[re_off + i0] * mask[re_off + i0] - spec[im_off + i0] * mask[im_off + i0];
+                        let im = spec[re_off + i0] * mask[im_off + i0] + spec[im_off + i0] * mask[re_off + i0];
+                        buf[f] = Complex { re, im };
+                        buf[FFT_SIZE - f] = Complex { re, im: -im };
+                    }
                 }
+                self.fft.transform(&mut buf, true);
+                let base0 = t * HOP_SIZE;
+                for i in 0..FFT_SIZE {
+                    acc[base0 + i] += buf[i].re * self.window[i];
+                }
+                if has_pair {
+                    let base1 = base0 + HOP_SIZE;
+                    for i in 0..FFT_SIZE {
+                        acc[base1 + i] += buf[i].im * self.window[i];
+                    }
+                }
+                t += 2;
             }
-            for i in 0..out_len {
+            for (k, i) in (i_start..i_end).enumerate() {
                 let env = envelope[PAD_LEFT + i];
-                out[i * 2 + ch] = if env > 0.0 { acc[PAD_LEFT + i] / env } else { 0.0 };
+                if env > 0.0 {
+                    let w = chunk_weight(base_win, i, fade_size, first, last);
+                    dst[(out_base + k) * 2 + ch] += (acc[PAD_LEFT + i] / env) * w;
+                }
             }
         }
-        out
     }
 }
 
@@ -289,42 +397,40 @@ fn reflect_index(idx: isize, len: usize) -> usize {
     if m < len as isize { m as usize } else { (period - m) as usize }
 }
 
-fn reflect_pad_stereo(input: &[f32], pad_l: usize, pad_r: usize) -> Vec<f32> {
-    let len = input.len() / 2;
-    let total = len + pad_l + pad_r;
-    let mut out = Vec::with_capacity(total * 2);
-    for i in 0..total {
-        let idx = reflect_index(i as isize - pad_l as isize, len);
-        out.push(input[idx * 2]);
-        out.push(input[idx * 2 + 1]);
+fn fill_chunk_reflected(input: &[f32], input_len: usize, pos: usize, pad_off: usize, seg_len: usize, chunk_size: usize, dst: &mut [f32]) {
+    if pad_off == 0 {
+        let src = &input[pos * 2..(pos + seg_len) * 2];
+        dst[..seg_len * 2].copy_from_slice(src);
+    } else {
+        for i in 0..seg_len {
+            let idx = reflect_index((pos + i) as isize - pad_off as isize, input_len);
+            dst[i * 2] = input[idx * 2];
+            dst[i * 2 + 1] = input[idx * 2 + 1];
+        }
     }
-    out
-}
-
-fn fill_chunk(src: &[f32], seg_len: usize, chunk_size: usize, dst: &mut [f32]) {
-    let copy = seg_len * 2;
-    dst[..copy].copy_from_slice(&src[..copy]);
     if seg_len >= chunk_size {
         return;
     }
     if seg_len > chunk_size / 2 {
         for i in seg_len..chunk_size {
             let idx = reflect_index(i as isize, seg_len);
-            dst[i * 2] = src[idx * 2];
-            dst[i * 2 + 1] = src[idx * 2 + 1];
+            dst[i * 2] = dst[idx * 2];
+            dst[i * 2 + 1] = dst[idx * 2 + 1];
         }
     } else {
-        dst[copy..].fill(0.0);
+        dst[seg_len * 2..].fill(0.0);
     }
 }
 
-fn make_window(size: usize, fade: usize) -> Vec<f32> {
+fn make_window_curve(size: usize, fade: usize, hann_fade: bool) -> Vec<f32> {
     let mut w = vec![1.0f32; size];
     if fade == 0 || fade * 2 > size {
         return w;
     }
+    let denom = fade.saturating_sub(1).max(1) as f64;
     for i in 0..fade {
-        let v = i as f32 / (fade.saturating_sub(1).max(1)) as f32;
+        let t = i as f64 / denom;
+        let v = if hann_fade { (0.5 * (1.0 - (PI * t).cos())) as f32 } else { t as f32 };
         w[i] = v;
         w[size - 1 - i] = v;
     }
@@ -365,7 +471,14 @@ pub struct RtenRunner {
 impl RtenRunner {
     /// Loads a float32 ONNX SC-Former model from disk and configures CPU thread count.
     pub fn load_file(path: impl AsRef<std::path::Path>, threads: usize) -> Result<Self> {
-        let model = rten::Model::load_file(path).map_err(|_| Error::Runner)?;
+        Self::load_file_opts(path, threads, false)
+    }
+
+    /// Loads a float32 ONNX SC-Former model with optional weight prepacking.
+    pub fn load_file_opts(path: impl AsRef<std::path::Path>, threads: usize, prepack: bool) -> Result<Self> {
+        let mut opts = rten::ModelOptions::with_all_ops();
+        opts.prepack_weights(prepack);
+        let model = opts.load_file(path).map_err(|_| Error::Runner)?;
         Self::from_model(model, threads)
     }
 
