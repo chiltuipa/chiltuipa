@@ -74,10 +74,11 @@ fn the_words_become_one_line_one_smart_playlist_and_music_that_plays() {
     let _turn = turn_with(music);
     let mut app = app(true, false);
     press(&mut app, ":play hip hop christmas\n");
+    // "Loading…" stands before the line and cuts its end off, so the screen is read when the song plays.
+    wait(&mut app, "it plays", |app| app.now.playing && !app.now.loading);
     let screen = settle(&mut app, 80, 24);
     assert!(app.notice.starts_with("Hip-Hop + \"christmas\": 3 songs, then a Song Swarm from \""), "{}", app.notice);
     assert!(screen.contains("Hip-Hop + \"christmas\": 3 songs, then a Song Swarm"), "{screen}");
-    wait(&mut app, "it plays", |app| app.now.playing);
     println!("{screen}");
     // The same words again use the same smart playlist.
     press(&mut app, ":play hip hop christmas\n");

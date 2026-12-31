@@ -163,8 +163,10 @@ pub(super) struct MixState {
     made: Lists,
     /// What the last swarms had (kept in a file for some days), for the draw to step back from.
     recents: Recents,
-    /// Draws that came from "again": the page says only that, when their list is there.
-    again: std::collections::HashSet<u64>,
+    /// What is said of a draw in place of the name of its page, when its list is there: that it is another list, or that
+    /// it starts from another song than the one asked for. The list comes later than the key, so a line said with the key
+    /// would be written over.
+    lines: HashMap<u64, String>,
     /// What each draw was started from (playlist, album, artist, or song), keyed by variation.
     origins: HashMap<u64, SeedFrom>,
     /// Insertion order of `origins` so the oldest entry is evicted when full.
@@ -334,10 +336,10 @@ impl App {
         if let Some(from) = from {
             self.mix.record_origin(variation, from);
         }
-        self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{variation}")));
         if let Some(note) = note {
-            self.notice = note;
+            self.mix.lines.insert(variation, note);
         }
+        self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{variation}")));
     }
 
     fn mix_from_playing(&mut self, len: usize) -> Result<(), String> {
@@ -459,7 +461,8 @@ impl App {
             return Err(self.api.t("The list is not there yet"));
         }
         let again = fresh_seed();
-        self.mix.again.insert(again);
+        let line = self.api.t("Another list from the same song");
+        self.mix.lines.insert(again, line);
         self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{again}")));
         Ok(())
     }
@@ -970,9 +973,9 @@ impl App {
         // Why it was short when it was drawn; a song that left it later is no shortage.
         let drawn = mix.picks.len();
         let little = drawn < len;
-        // "Again" is said with its list, so that a screen reader says it with the first song and not before it.
-        let again = say && self.mix.again.remove(&variation);
-        let announce = say && !again;
+        // Said with the list, so that a screen reader says it with the first song and not before it.
+        let line = if say { self.mix.lines.remove(&variation) } else { None };
+        let announce = say && line.is_none();
         let widened = mix.widened.map(|w| match w {
             Widened::Genre => self.api.t("widened to the same genre"),
             Widened::NearGenre => self.api.t("widened to neighbouring genres"),
@@ -1026,8 +1029,8 @@ impl App {
                 format!("{label} · {}", self.api.tf("{} song that fits {}", "{} songs that fit {}", items.len() as i64, &[&items.len().to_string(), &title]))
             };
         }
-        if again {
-            self.notice = self.api.t("Another list from the same song");
+        if let Some(line) = line {
+            self.notice = line;
         }
         items.insert(0, Item::Heading(heading));
         Rows::Mixed(items)
