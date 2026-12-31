@@ -366,11 +366,14 @@ n=$(players | wc -l); [ "$n" = 1 ]; check "H16 nothing plays, --keep-playing: th
 window; wait_for "Hour" 15; typeline ":q"; sleep 3
 n=$(players | wc -l); [ "$n" = 0 ]; check "H16 nothing plays, an ordinary window: the player ends with it" $? "$n players"
 # :q in a window of the player leaves playing music running; :qa ends the music and the player within 2 seconds.
-window; wait_for "Hour" 15; key Space; mp_wait_status Playing 10; typeline ":q"; sleep 2
+# The queue is empty here, so a song is started from its record: Space alone would play nothing.
+window --output file:capture; wait_for "Hour" 15; key Home Enter; sleep 1; key Enter
+mp_wait_status Playing 10; check "H16b music plays before :q" $? "$(mp_status)"; typeline ":q"; sleep 2
 n=$(players | wc -l); [ "$n" = 1 ]; check "H16b :q in a window of the player leaves playing music running" $? "$n players"
 window; wait_for "Hour" 15; typeline ":qa"; sleep 2
 n=$(players | wc -l); [ "$n" = 0 ]; check "H16b :qa in a window of the player ends the player" $? "$n players"
-window --keep-playing; wait_for "Hour" 15; key Space; mp_wait_status Playing 10; typeline ":q"; sleep 2
+window --keep-playing; wait_for "Hour" 15; key Space
+mp_wait_status Playing 10; check "H16c music plays before :q" $? "$(mp_status)"; typeline ":q"; sleep 2
 n=$(players | wc -l); [ "$n" = 1 ]; check "H16c --keep-playing: :q leaves the music on" $? "$n players"
 in_profile "$BIN" player --stop >/dev/null 2>&1
 

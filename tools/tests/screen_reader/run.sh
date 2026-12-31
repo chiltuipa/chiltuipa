@@ -3,6 +3,7 @@
 #   tools/tests/screen_reader/run.sh            builds the image if missing, runs everything, prints the report path
 # Needs podman (rootless is enough). The container has no network.
 # Environment: CHILTUIPA_BIN  path of a chiltuipa binary built for Fedora 45 (default: cargo build in the builder image)
+#              CHILTUIPA_LIBRARY_BIN  the program that writes the test music, built the same way (default: examples/library beside CHILTUIPA_BIN)
 #              BENCH_ART      art mode the program starts with (default off; "auto" shows the cover mosaic)
 #              BENCH_READER  auto (default), on or off: "off" shows that the checks fail without the mode
 #              BENCH_CMD     another program in the terminal, such as "sleep 9999": every check of a spoken word must fail
@@ -29,7 +30,11 @@ if [ -z "$bin" ]; then
 else
   lib=${CHILTUIPA_LIBRARY_BIN:-$(dirname "$bin")/examples/library}
 fi
-rm -rf "$out/music" "$out/many" "$out/styles"; "$lib" "$out/music"; "$lib" "$out/many" 40; "$lib" "$out/styles" styles
+rm -rf "$out/music" "$out/many" "$out/styles"
+# The program that writes the test music is built for Fedora 45 like chiltuipa itself, so it runs in the bench's image and
+# not on the host, whose libraries may be other ones.
+podman run --rm --network=none -v "$lib:/opt/library:ro,z" -v "$out:/out:z" "$image" \
+  sh -c '/opt/library /out/music && /opt/library /out/many 40 && /opt/library /out/styles styles' || { echo "report: none (the test music could not be made)" >&2; exit 2; }
 name=srbench-$$
 cleanup() { [ -n "${BENCH_KEEP:-}" ] || podman rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT

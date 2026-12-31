@@ -1,0 +1,2 @@
+type: Fixed
+Screen reader: "End of list" and "Start of list" are written so that Orca says them once after an arrow key. An empty page opened with a command, such as `:playlists` or `:plugins`, no longer repeats its sentence, and `:plugins` says "Loading…" until the plugins were read, before it says that no plugin is installed. A new profile no longer hears or sees "New in ..." at its second start. The player in the background no longer waits for plugins when none is installed.
