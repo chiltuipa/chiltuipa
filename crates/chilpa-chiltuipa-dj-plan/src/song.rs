@@ -179,6 +179,11 @@ impl<'a> Known<'a> {
         Some(stretches.iter().rev().find(big).map_or(outro, |s| s.1))
     }
 
+    /// Where the song stops being louder than near silence, never before [`Known::first_sound`] or after [`Known::last_sound`].
+    pub fn audible_end(&self) -> f64 {
+        self.level.as_ref().map_or(self.last_sound, |l| l.audible_last(self.last_sound).clamp(self.first_sound, self.last_sound))
+    }
+
     /// How strong the 12 notes are between two places, when at least half of it is known.
     fn notes(&self, from: f64, to: f64) -> Option<[f64; 12]> {
         let (mut sum, mut known) = ([0.0; 12], 0.0);
@@ -218,6 +223,8 @@ pub(crate) struct Level {
 
 /// Quieter than this counts as silence, in LUFS.
 const SILENT: f64 = -60.0;
+/// Below this, in LUFS, a fading tail is too quiet to wait on in silence.
+const NEAR_SILENCE: f64 = -50.0;
 
 impl Level {
     fn new(level: &[f64]) -> Option<Level> {
@@ -246,6 +253,14 @@ impl Level {
         let edge = 2.0f64.min((to - from) / 2.0);
         let falls = self.mean(from, from + edge).zip(self.mean(to - edge, to)).is_none_or(|(a, b)| b < a - 4.0);
         quietest.is_finite() && quietest > self.loud - 12.0 && !falls
+    }
+
+    /// The end of the sound that is louder than near silence (`-50` dBFS, or 36 dB below `loud` for quieter songs).
+    pub fn audible_last(&self, last: f64) -> f64 {
+        let quiet = (self.loud - 36.0).clamp(SILENT, NEAR_SILENCE);
+        let end = ((last / LEVEL_SECONDS).round().max(0.0) as usize).min(self.raw.len());
+        let Some(pos) = self.raw.get(..end).and_then(|s| s.iter().rposition(|&l| l >= quiet)) else { return last };
+        ((pos + 1) as f64 * LEVEL_SECONDS).min(last)
     }
 
     /// From where on the song stays more than 6 dB below its loud parts, looked for in its last 20 s.

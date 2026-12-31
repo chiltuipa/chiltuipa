@@ -28,15 +28,17 @@ The next song always comes in at its first sound. Nothing of a beginning is cut 
 | Kind | Only when |
 | --- | --- |
 | joined | the songs follow each other on the album; or one of them is music to be left alone (classical music, spoken word, live albums), which plays to its end |
-| last hit | the ending is a hit or a long chord. The next song starts on the hit or under the chord; behind the ending when it starts softly or a voice is still there; after a breath of 0.3 s when the notes clash. The breath is the silence at the end of the file; when that is shorter, the next song starts where the file ends |
+| last hit | the ending is a hit or a long chord. The next song starts on the hit or under the chord; behind the ending when it starts softly or a voice is still there (stopping the wait at near silence, `-50` dBFS or 36 dB below loud, while the tail keeps decaying underneath); after a breath of 0.3 s when the notes clash. The breath is the silence at the end of the file; when that is shorter, the next song starts where the file ends |
 | long blend, bass handover | tempos within 5 %, every beat within 20 ms of one of the other song, notes that fit, no old voice in the second half and no new one in the first, and an old song that is not fading. Eight or four bars |
 | half or double | the same, and one song has twice the tempo |
 | long blend over a bare beginning | the next song has 3 to 30 s before its drums and its voice, and the notes fit. They lie under the end of the old song, which is gone when the drums or the voice come in |
 | echo and drop | the tempos are more than 5 % apart, a line has ended within the last beat of the bar, and the next song starts strongly |
 | clean cut | the next song starts strongly, and the tempos are within 4 % or the notes fit |
-| fade | always |
+| fade | always; does not wait past near silence (`-50` dBFS or 36 dB below loud) unless a voice continues into the tail |
 
 The highest score wins: how well the notes fit, a first beat, a phrase, a bare stretch, how little is cut away. A kind is not taken twice in a row, except the plain ones (joined, last hit, fade), and echo and half or double at most once in three changes. When two known songs have nothing better than a fade, the plan says that another song between them would help (`between`).
+
+The 20 ms beat tolerance expects sub-frame beat times; a beat tracker that snaps to a coarse frame grid (for example 50 frames a second, or 20 ms steps) should refine steady windows before calling the planner.
 
 The limits come from the clips judged so far in [#445](https://github.com/chiltuipa/chiltuipa/issues/445) and its parts, or are first guesses (the scores, 3 to 30 s, the last minute). They are constants with names, to be set again from the blind test.
 

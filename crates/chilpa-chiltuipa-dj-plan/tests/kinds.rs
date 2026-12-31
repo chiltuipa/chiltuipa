@@ -214,3 +214,46 @@ fn songs_come_to_one_loudness() {
     // The whole file, its silence at the start left out.
     assert_eq!(plan(&songs, &[]).sheet.changes[0].enter.from, FIRST);
 }
+
+#[test]
+fn fade_and_last_hit_do_not_wait_in_near_silence() {
+    let mut soft = Made { bare_bars: 2, ..new() }.song();
+    for level in soft.notes.level.iter_mut().flatten().take(40) { *level -= 8.0; }
+    let tail_drop = 216.0;
+    for ending in [EndingKind::Fade, EndingKind::Hit] {
+        let mut song = Made { ending, after_voice: 0, ..old() }.song();
+        if ending == EndingKind::Fade {
+            // Avoid a line ending after the audible sound so only the -55 dBFS tail remains.
+            song.notes.voices = Some(vec![Voice { from: 10.0, to: 180.0, certainty: 0.9 }]);
+        }
+        for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+            let at = i as f64 * LEVEL_SECONDS;
+            if (tail_drop..=219.5).contains(&at) { *level = -55.0; }
+        }
+        let plan = between(&song, &soft, &[]);
+        if ending == EndingKind::Fade {
+            assert_eq!(plan.change.kind, Kind::Fade);
+            assert!(plan.change.leave.end <= tail_drop + 0.2, "fade waited in near silence: {plan:?}");
+            assert!((plan.change.enter.after - (plan.change.leave.end - plan.change.leave.begin)).abs() < 1e-9);
+        } else {
+            assert_eq!((plan.change.kind, plan.why), (Kind::LastHit, Reason::PlayedOut));
+            assert!(plan.change.leave.begin <= tail_drop + 0.2, "last hit waited in near silence: {plan:?}");
+            assert_eq!(plan.change.leave.end, song.notes.marks.last_sound.unwrap().time);
+        }
+    }
+}
+
+#[test]
+fn quiet_songs_keep_their_soft_coda() {
+    let mut soft = Made { bare_bars: 2, ..new() }.song();
+    for level in soft.notes.level.iter_mut().flatten().take(40) { *level -= 8.0; }
+    let mut song = Made { ending: EndingKind::Hit, loudness: -24.0, ..old() }.song();
+    // -54 dBFS is only 30 dB below a quiet -24 dBFS song, so it stays audible and is not skipped.
+    for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+        let at = i as f64 * LEVEL_SECONDS;
+        if (216.0..=219.5).contains(&at) { *level = -54.0; }
+    }
+    let plan = between(&song, &soft, &[]);
+    assert_eq!((plan.change.kind, plan.why), (Kind::LastHit, Reason::PlayedOut));
+    assert_eq!(plan.change.leave.begin, song.notes.marks.last_sound.unwrap().time);
+}
