@@ -1,0 +1,24 @@
+mixless
+Copyright (c) 2026 BackRunner and mixless contributors
+
+This product includes software developed by the mixless project
+(https://github.com/backrunner/mixless), licensed under the Mozilla Public
+License, v. 2.0. The full license text is in LICENSE.
+
+Third-party components bundled with, linked into, or downloaded by this
+software retain their own licenses and notices; see THIRD_PARTY_NOTICES.md
+and the license texts under third-party/.
+
+---
+Vendored in chiltuipa from https://github.com/backrunner/mixless at commit
+5896796a49b47b9653c969c724ac32d120c64621 (crates/mixless-protocol and
+crates/mixless-mixplan only).
+
+All files under vendor/mixless-protocol and vendor/mixless-mixplan remain
+licensed under MPL-2.0 (see LICENSE). Changes to upstream files are kept
+separately in ../patches/:
+- 0001-standalone-manifests.patch: replaces workspace-inherited manifest
+  fields with explicit MPL-2.0 metadata and path dependencies, moves
+  serde_json to [dev-dependencies] in mixless-protocol, and allows upstream
+  clippy/rustdoc lints on the unmodified vendored sources.
+No Rust source file under src/ or examples/ was modified.

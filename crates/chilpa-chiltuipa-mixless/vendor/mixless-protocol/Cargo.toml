@@ -1,0 +1,21 @@
+[package]
+name = "mixless-protocol"
+version = "0.2.0"
+edition = "2021"
+license = "MPL-2.0"
+rust-version = "1.89"
+repository = "https://github.com/backrunner/mixless"
+description = "Shared Mixless command, event, and analysis types. No I/O."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+# Vendored upstream MPL-2.0 crate: keep src/ unmodified; do not enforce chiltuipa's clippy/rustdoc rules here.
+[lints.clippy]
+all = "allow"
+
+[lints.rustdoc]
+all = "allow"

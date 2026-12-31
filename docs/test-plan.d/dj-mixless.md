@@ -1,0 +1,4 @@
+risk: Translating SongNotes to mixless invents missing fields, hides untranslated MixPlan features or #445 rule violations, breaks on unanalysed or malformed songs, or produces a broken ordering
+test: `chilpa-chiltuipa-mixless`: `tests/translate.rs` (unanalysed song stays unknown, conservative unknown voices, gaps and untranslated lists, invalid metadata rejection, determinism, failure and pitch-shift warnings), `tests/compare.rs` (side-by-side comparison against `chilpa-chiltuipa-dj-plan` on steady, drifting live drummer, no-beat, quiet intro, singing-to-end, hit/chord endings, album pair, and `as_is`), `tests/order_bench.rs` (`order::best_cycle` permutation validity, tempo jumps, and timing for 20, 100, and 500 songs)
+where: `cargo test -p chilpa-chiltuipa-mixless --locked`
+state: partial: made-up notes only; no audio rendered or listened to yet, and the adapter is not wired into the player

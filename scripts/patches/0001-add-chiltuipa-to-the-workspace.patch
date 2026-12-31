@@ -2,7 +2,7 @@ diff --git a/Cargo.toml b/Cargo.toml
 index cae5d4e0..9a33bda2 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,37 @@ members = [
+@@ -57,6 +57,38 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -21,6 +21,7 @@ index cae5d4e0..9a33bda2 100644
 +    "crates/chilpa-chiltuipa-beats",
 +    "crates/chilpa-chiltuipa-voices",
 +    "crates/chilpa-chiltuipa-dj-plan",
++    "crates/chilpa-chiltuipa-mixless",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
 +    "crates/chilpa-chiltuipa-ratings",
@@ -57265,7 +57266,7 @@ diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac0..99b7eec7 100755
 --- a/tools/lint/arquitectura
 +++ b/tools/lint/arquitectura
-@@ -51,6 +51,27 @@ ALLOWED = {
+@@ -51,6 +51,28 @@ ALLOWED = {
      "chilpa-output-routing": set(),
      "chilpa-audio": {"chilpa-models"},
      "chilpa-tags": {"chilpa-models"},
@@ -57274,6 +57275,7 @@ index 3fbbfac0..99b7eec7 100755
 +    "chilpa-chiltuipa-ban": set(),
 +    "chilpa-chiltuipa-silent": set(),
 +    "chilpa-chiltuipa-rank": set(),
++    "chilpa-chiltuipa-mixless": {"chilpa-chiltuipa-dj-plan"},
 +    "chilpa-chiltuipa-tui-serverlist": {"chilpa-i18n", "chilpa-chiltuipa-serverlist"},
 +    "chilpa-chiltuipa-radio": {"chilpa-i18n", "chilpa-chiltuipa-open", "chilpa-stream"},
 +    "chilpa-chiltuipa-tui-radio": {"chilpa-i18n", "chilpa-chiltuipa-radio"},

@@ -1,0 +1,73 @@
+--- a/crates/mixless-protocol/Cargo.toml	2026-12-31 22:02:59.741489092 +0100
++++ b/crates/mixless-protocol/Cargo.toml	2026-12-31 22:08:58.568574298 +0100
+@@ -1,10 +1,21 @@
+ [package]
+ name = "mixless-protocol"
+-version.workspace = true
+-edition.workspace = true
+-license.workspace = true
++version = "0.2.0"
++edition = "2021"
++license = "MPL-2.0"
++rust-version = "1.89"
++repository = "https://github.com/backrunner/mixless"
+ description = "Shared Mixless command, event, and analysis types. No I/O."
+ 
+ [dependencies]
+-serde = { workspace = true }
+-serde_json = { workspace = true }
++serde = { version = "1", features = ["derive"] }
++
++[dev-dependencies]
++serde_json = "1"
++
++# Vendored upstream MPL-2.0 crate: keep src/ unmodified; do not enforce chiltuipa's clippy/rustdoc rules here.
++[lints.clippy]
++all = "allow"
++
++[lints.rustdoc]
++all = "allow"
+--- a/crates/mixless-mixplan/Cargo.toml	2026-12-31 22:02:59.733024451 +0100
++++ b/crates/mixless-mixplan/Cargo.toml	2026-12-31 22:08:58.577012208 +0100
+@@ -1,14 +1,16 @@
+ [package]
+ name = "mixless-mixplan"
+-version.workspace = true
+-edition.workspace = true
+-license.workspace = true
++version = "0.2.0"
++edition = "2021"
++license = "MPL-2.0"
++rust-version = "1.89"
++repository = "https://github.com/backrunner/mixless"
+ description = "Deterministic mix planning with optional offline scoring diagnostics."
+ 
+ [dependencies]
+-mixless-protocol = { workspace = true }
++mixless-protocol = { path = "../mixless-protocol" }
+ rayon = "1"
+-serde_json = { workspace = true, optional = true }
++serde_json = { version = "1", optional = true }
+ 
+ [features]
+ # Run the offline auditor with production parallelism and no rejection tracing.
+@@ -17,7 +19,7 @@
+ trace = ["audit"]
+ 
+ [dev-dependencies]
+-serde_json = { workspace = true }
++serde_json = "1"
+ 
+ [[example]]
+ name = "automix-audit"
+@@ -26,3 +28,10 @@
+ [[example]]
+ name = "order-matrix-audit"
+ required-features = ["audit"]
++
++# Vendored upstream MPL-2.0 crate: keep src/ unmodified; do not enforce chiltuipa's clippy/rustdoc rules here.
++[lints.clippy]
++all = "allow"
++
++[lints.rustdoc]
++all = "allow"
