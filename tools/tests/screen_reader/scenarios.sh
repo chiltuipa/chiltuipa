@@ -169,7 +169,10 @@ press Escape; press Escape; press Escape; record "leaving the settings page"
 albums; cursor_on "after the settings page the cursor is on an album" 'Morning Field'
 
 section "Plugins page"
-command_line "plugins"; record ":plugins"
+command_line "plugins"
+# "Plugins: Loading…" comes first when the list takes longer than the speech: Chilpa asks for its catalogs before it.
+something_spoken ":plugins says something while the plugins are being read"
+wait_said 'Plugins [0-9]+ installed' 45; collect; record ":plugins"
 # The heading with its count, because a sentence about plugins (as root: that they do not run) holds the word as well.
 said_once "the plugins page title is spoken exactly once" 'Plugins [0-9]+ installed'
 not_spoken "nothing is said of an empty page before the plugins are read" '(^|[^0-9])0 installed|No plugin is installed'

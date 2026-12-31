@@ -263,9 +263,15 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else if let Some(settings) = &mut app.settings {
         let looks = chilpa_chiltuipa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
         chilpa_chiltuipa_tui_settings::draw(frame, body, settings, &looks, fit)
-    } else if app.reader.on && app.plugins_loading() {
-        // Wait for the first snapshot before speaking "Plugins 0 installed, 0 on ... No plugin is installed".
-        body
+    } else if let Some(line) = app.plugins_loading_line() {
+        // Not "0 installed" and "No plugin is installed" before the plugins were read, and not an empty page either.
+        app.reader.message = true;
+        let row = Rect { height: body.height.min(1), ..body };
+        frame.render_widget(Line::styled(format!(" {}", fit(&line, usize::from(row.width).saturating_sub(1)).trim_end()), look.dim), row);
+        if row.width > 0 && row.height > 0 {
+            focus(frame, row);
+        }
+        Rect::default()
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);

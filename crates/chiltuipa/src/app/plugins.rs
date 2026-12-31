@@ -490,6 +490,12 @@ impl App {
         !self.plugins_known && self.plugins.as_ref().is_some_and(|p| p.count() == 0)
     }
 
+    /// What the screen reader mode shows and says in place of the list while the plugins are being read. The first list can
+    /// take half a minute on a slow network, because Chilpa asks for its catalogs first (#210).
+    pub(crate) fn plugins_loading_line(&self) -> Option<String> {
+        self.plugins.as_ref().filter(|_| self.reader.on && self.plugins_loading()).and_then(Model::loading_line)
+    }
+
     /// The facade's document again, when it changed; true when the page now shows something else.
     pub fn plugins_refresh(&mut self) -> bool {
         if self.plugins.is_none() {

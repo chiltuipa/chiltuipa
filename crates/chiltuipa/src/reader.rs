@@ -138,6 +138,8 @@ pub struct Reader {
     boss: bool,
     /// The list holds no rows but a sentence that says why; the page sets it as it is drawn.
     pub(crate) message: bool,
+    /// The plugins were still being read in the last frame.
+    loading: bool,
     notice: String,
     /// The player's error said at the first look of a window that joined it (#38): not said again when the greeting goes.
     error_said: String,
@@ -488,7 +490,7 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     // The line typed for a setting: which setting it is for. The text itself is followed by the cursor.
     let asked = app.settings.as_ref().filter(|_| app.page_over()).and_then(|page| page.typing().map(|(title, _)| format!("{title}:"))).unwrap_or(asked);
     // The plugins page: its text prompts, fields and empty tabs are not rows either.
-    let asked = app.plugins.as_ref().filter(|_| app.page_over() && !app.plugins_loading()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
+    let asked = app.plugins.as_ref().filter(|page| app.page_over() && !(app.plugins_loading() && page.in_list_view())).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
     let asked = told.as_ref().map_or(asked, |(piece, _)| piece.clone());
     // After Enter the reader says a new page whole, and with it the note of an empty list of plugins ("Installed: ...").
     let place = app.reader.place.y;
@@ -527,12 +529,17 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
         words.push(app.api.t("Command line"));
     }
     app.reader.command = opened;
+    // The plugins are still being read: the line that says so is no list with an end, and the first row is said when it comes.
+    let loading = app.page_over() && app.plugins_loading_line().is_some();
     let reader = &mut app.reader;
+    let loaded = std::mem::replace(&mut reader.loading, loading) && !loading;
     let same = reader.page.len() == usize::from(reader.place.y) && (0..reader.under).zip(&reader.page).all(|(y, line)| *line == row_text(cells, y)) && row.map(|r| r.0) == reader.row.as_ref().map(|r| r.0);
     if let (true, Some(step), true, true) = (same && !opened && !closed, reader.step, reader.pressed, words.is_empty()) {
-        words.push(if step == Step::Down { app.api.t("End of list") } else { app.api.t("Start of list") });
+        if !loading {
+            words.push(if step == Step::Down { app.api.t("End of list") } else { app.api.t("Start of list") });
+        }
         // The cursor goes to the sentence here, so the row is in it.
-        if let (Key::Other, Some((_, text))) = (reader.key, row) {
+        if let (true, Some((_, text))) = (loading || reader.key == Key::Other, row) {
             words.push(text.clone());
         }
     }
@@ -542,8 +549,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
         let changed = moved || closed || before.is_none_or(|(_, said)| said != text) || !same;
         // A page that Enter opened and that holds a sentence and no rows is spoken whole, so the sentence is not repeated.
         let read = reader.key == Key::Enter && reader.message && !reader.page.contains(text);
-        // The reader speaks the line an arrow key moved the cursor to.
-        if changed && !text.is_empty() && !read && !(reader.key == Key::Arrow && moved && !closed && words.is_empty()) {
+        // The reader speaks the line an arrow key moved the cursor to; a list that came by itself moved it without a key.
+        if changed && !text.is_empty() && !read && !(reader.key == Key::Arrow && moved && !closed && !loaded && words.is_empty()) {
             words.push(text.clone());
             // What the setting is and does, which the page leaves out for this; the arrow keys say the row alone.
             if let (Key::Letter | Key::Other, Some(page)) = (reader.key, &app.settings) {
@@ -556,7 +563,7 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
                 words.push(detail);
             }
         }
-        reader.waiting = false;
+        reader.waiting = loading;
     }
     // A page without a row (loading, failed, empty) says where one is on leaving the cover.
     if let (true, None) = (left, row) {

@@ -358,6 +358,22 @@ fn a_document_without_a_list_of_plugins_is_not_an_empty_list() {
 }
 
 #[test]
+fn a_list_that_is_being_read_says_so_and_a_prompt_stands_in_its_place() {
+    let mut p = Model::new(Snapshot::default());
+    p.set_reader(true);
+    assert_eq!(p.loading_line().as_deref(), Some("Plugins: Loading…"));
+    assert!(!p.summary().contains("installed"), "nothing was counted yet: {}", p.summary());
+    p.input(Input::Tab);
+    assert_eq!(p.loading_line().as_deref(), Some("Catalog: Loading…"));
+    p.input(Input::Zip);
+    assert_eq!(p.loading_line(), None, "the prompt is shown, so that nobody types into a page that is not there");
+    let mut read_empty = Model::new(read(r#"{"installed":[]}"#).unwrap());
+    read_empty.set_reader(true);
+    assert_eq!(read_empty.summary(), "0 installed, 0 on");
+    assert_eq!(page().loading_line(), None, "a list with rows is shown");
+}
+
+#[test]
 fn no_plugins_has_no_cursor_one_note_and_escape_closes() {
     let mut p = Model::new(Snapshot::default());
     assert!(p.current().is_none());

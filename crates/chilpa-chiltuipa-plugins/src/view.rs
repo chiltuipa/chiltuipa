@@ -27,6 +27,7 @@ impl Model {
             .filter(|i| i.enabled)
             .count()
             .to_string();
+        let unread = self.reader() && !self.snapshot.listed && self.count() == 0;
         let count = chilpa_i18n::t_args("{} installed, {} on", &[&self.count().to_string(), &on]);
         let avail = self.snapshot.native_catalog.len() + self.snapshot.compatible_catalog.len();
         let updates = self
@@ -34,7 +35,8 @@ impl Model {
             .iter()
             .filter(|r| r.phase != "updated")
             .count();
-        let mut parts = vec![count];
+        // A screen reader is not told of "0 installed" before there is a list to count.
+        let mut parts = if unread { Vec::new() } else { vec![count] };
         if self.automatic {
             parts.push(chilpa_i18n::t("Automatic updates are on, here too"));
         }
@@ -58,6 +60,20 @@ impl Model {
             Step::ZipPrompt { .. } => chilpa_i18n::t("Install plugin from ZIP"),
             _ => chilpa_i18n::t("Plugins"),
         }
+    }
+
+    /// What stands in the place of a list that has nothing in it yet, while the plugins are being read: the name of the
+    /// list and that it loads. `None` where the page has something else to show: a row, a prompt, a question or a search.
+    pub fn loading_line(&self) -> Option<String> {
+        if !self.in_list_view() || self.asking() || self.searching {
+            return None;
+        }
+        let (name, empty) = match self.tab {
+            Tab::Installed => (chilpa_i18n::t("Plugins"), self.count() == 0),
+            Tab::Catalog => (chilpa_i18n::t("Catalog"), self.filtered_catalog().is_empty()),
+            Tab::Updates => (chilpa_i18n::t("Updates"), self.update_rows().is_empty()),
+        };
+        empty.then(|| format!("{name}: {}", chilpa_i18n::t("Loading…")))
     }
 
     /// Context hints for the bottom keyline.
