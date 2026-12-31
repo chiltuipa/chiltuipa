@@ -340,6 +340,14 @@ fn kitty_draws_cached_real_picture_per_size_and_theme() {
     // Different size renders a new picture.
     let _fourth = draw(&mut app, 80, 24);
     assert_eq!(app.radio_art.renders, 3, "size change must render a new picture");
+
+    // Two themes of Chilpa are two sets of colours, though both are the theme `chilpa` here.
+    app.config.theme = Theme::Chilpa;
+    for (n, slug) in ["nord", "dracula"].into_iter().enumerate() {
+        app.config.chilpa_theme = slug.into();
+        let _ = draw(&mut app, 80, 24);
+        assert_eq!(app.radio_art.renders, 4 + n, "the picture has the colours of {slug}");
+    }
 }
 
 #[test]

@@ -10,7 +10,7 @@
 
 use crate::cells::Depth;
 use crate::intro::{Animation, Context};
-use ratatui::buffer::Buffer;
+use ratatui::buffer::{Buffer, Cell, CellDiffOption};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use std::time::Duration;
@@ -190,11 +190,30 @@ fn phosphor_fg(orig_fg: Color) -> [u8; 3] {
     lerp_rgb(TINT_DARK_RGB, TINT_BRIGHT_RGB, lum)
 }
 
+/// Whether a picture of the terminal lies on the cell. Such a cell stays as it is: kitty reads the number of the picture
+/// from its colour, and sixel and iTerm2 pictures are sent with it.
+fn holds_picture(cell: &Cell) -> bool {
+    cell.diff_option != CellDiffOption::None || cell.symbol().starts_with(|c| c == '\x1b' || crate::ui::is_placeholder(c))
+}
+
+/// Where a box of `width` and `height` lies in the middle of a row and on no picture, as near to the middle of `area` as
+/// there is.
+fn free_place(area: Rect, target: &Buffer, width: u16, height: u16) -> Option<Rect> {
+    if width > area.width || height > area.height {
+        return None;
+    }
+    let x = area.x + (area.width - width) / 2;
+    let middle = area.y + (area.height - height) / 2;
+    let mut rows: Vec<u16> = (area.y..=area.bottom() - height).collect();
+    rows.sort_by_key(|y| y.abs_diff(middle));
+    rows.into_iter().map(|y| Rect::new(x, y, width, height)).find(|at| at.positions().all(|p| target.cell(p).is_some_and(|cell| !holds_picture(cell))))
+}
+
 fn draw_tinted_home(area: Rect, target: &Buffer, out: &mut Buffer, strength: f32, mode: PaletteMode) {
     let s = strength.clamp(0.0, 1.0);
     for y in area.top()..area.bottom() {
         for x in area.left()..area.right() {
-            let Some(src) = target.cell((x, y)) else { continue };
+            let Some(src) = target.cell((x, y)).filter(|cell| !holds_picture(cell)) else { continue };
             let Some(dst) = out.cell_mut((x, y)) else { continue };
             if mode == PaletteMode::Ansi16 {
                 if s >= 0.5 {
@@ -250,6 +269,9 @@ fn draw_rain_curtain(area: Rect, target: &Buffer, out: &mut Buffer, elapsed_ms: 
             if dist < 0.0 || dist > tail_len {
                 continue;
             }
+            if target.cell((x, y)).is_none_or(holds_picture) {
+                continue;
+            }
             let Some(dst) = out.cell_mut((x, y)) else { continue };
             let ch = glyph_for(col, row, shimmer_frame + u64::from(row) / 3);
             if dist < 1.0 {
@@ -285,7 +307,7 @@ fn draw_rain_curtain(area: Rect, target: &Buffer, out: &mut Buffer, elapsed_ms: 
     }
 }
 
-fn draw_banner(area: Rect, out: &mut Buffer, version: &str, mode: PaletteMode) {
+fn draw_banner(area: Rect, target: &Buffer, out: &mut Buffer, version: &str, mode: PaletteMode) {
     if area.is_empty() {
         return;
     }
@@ -306,12 +328,9 @@ fn draw_banner(area: Rect, out: &mut Buffer, version: &str, mode: PaletteMode) {
     let text_style = Style::new().fg(fg).bg(bg).add_modifier(Modifier::BOLD);
     let border_style = Style::new().fg(border_fg).bg(bg);
 
-    let boxed = area.width >= text_len.saturating_add(6) && area.height >= 5;
-    if boxed {
-        let box_w = text_len + 4;
-        let box_h = 3u16;
-        let bx = area.x + (area.width - box_w) / 2;
-        let by = area.y + (area.height - box_h) / 2;
+    let roomy = area.width >= text_len.saturating_add(6) && area.height >= 5;
+    let boxed = if roomy { free_place(area, target, text_len + 4, 3) } else { None };
+    if let Some(Rect { x: bx, y: by, width: box_w, .. }) = boxed {
         let inner_w = usize::from(box_w - 2);
 
         let top_bot = format!("+{}+", "-".repeat(inner_w));
@@ -334,10 +353,9 @@ fn draw_banner(area: Rect, out: &mut Buffer, version: &str, mode: PaletteMode) {
             }
         }
     } else {
-        let y = area.y + area.height / 2;
         let max_w = usize::from(area.width);
         let shown: String = text.chars().take(max_w).collect();
-        let x0 = area.x + area.width.saturating_sub(shown.len() as u16) / 2;
+        let Some(Rect { x: x0, y, .. }) = free_place(area, target, shown.len() as u16, 1) else { return };
         for (dx, ch) in shown.chars().enumerate() {
             let x = x0 + dx as u16;
             if x >= area.right() {
@@ -381,7 +399,7 @@ impl Matrix {
             draw_rain_curtain(area, target, out, elapsed_ms, mode);
         } else if elapsed_ms < PHASE3_END_MS {
             draw_tinted_home(area, target, out, 1.0, mode);
-            draw_banner(area, out, version, mode);
+            draw_banner(area, target, out, version, mode);
         } else {
             let t = (elapsed_ms - PHASE3_END_MS) as f32 / (PHASE4_END_MS - PHASE3_END_MS) as f32;
             draw_tinted_home(area, target, out, 1.0 - t, mode);
@@ -510,6 +528,53 @@ mod tests {
         let mut end = target.clone();
         MATRIX.draw_with_mode(&ctx_at(2000, target.area, Some(Depth::True)), &target, &mut end, PaletteMode::TrueColor, "0.5.0");
         assert_eq!(end, target);
+    }
+
+    #[test]
+    fn the_cells_of_a_picture_stay_as_they_are_and_the_banner_finds_a_place_beside_them() {
+        let kitty = |x: u16, y: u16, cell: &mut Cell| {
+            cell.set_symbol("\u{10EEEE}\u{305}\u{30D}").set_fg(Color::Rgb(0, x as u8, y as u8 + 1));
+        };
+        let sixel = |x: u16, _: u16, cell: &mut Cell| {
+            cell.set_diff_option(if x == 10 { CellDiffOption::ForcedWidth(std::num::NonZeroU16::new(60).unwrap()) } else { CellDiffOption::Skip });
+        };
+        type Paint<'a> = &'a dyn Fn(u16, u16, &mut Cell);
+        let kinds: [Paint; 2] = [&kitty, &sixel];
+        for picture in kinds {
+            // Over the middle, where the banner would be.
+            let mut target = sample_target(80, 24);
+            for y in 6..18 {
+                for x in 10..70 {
+                    picture(x, y, &mut target[(x, y)]);
+                }
+            }
+            for mode in [PaletteMode::TrueColor, PaletteMode::Indexed256, PaletteMode::Ansi16] {
+                for &ms in &MATRIX_STEPS_MS {
+                    let mut out = target.clone();
+                    MATRIX.draw_with_mode(&ctx_at(ms, target.area, Some(Depth::True)), &target, &mut out, mode, "0.5.0");
+                    for y in 6..18 {
+                        for x in 10..70 {
+                            assert_eq!(out[(x, y)], target[(x, y)], "the picture's cell {x},{y} at {ms} ms");
+                        }
+                    }
+                    if (PHASE2_END_MS..PHASE3_END_MS).contains(&ms) {
+                        assert!(buf_text(&out).contains("| Welcome to Chiltuipa 0.5.0 |"), "no banner at {ms} ms");
+                    }
+                }
+            }
+        }
+        // Only one row is free: the words without their box. None is free: no banner.
+        for (from, seen) in [(1, true), (0, false)] {
+            let mut target = sample_target(60, 9);
+            for y in from..9 {
+                for x in 0..60 {
+                    kitty(x, y, &mut target[(x, y)]);
+                }
+            }
+            let mut out = target.clone();
+            MATRIX.draw_with_mode(&ctx_at(1300, target.area, Some(Depth::True)), &target, &mut out, PaletteMode::TrueColor, "0.5.0");
+            assert_eq!(buf_text(&out).contains("Welcome to Chiltuipa 0.5.0"), seen);
+        }
     }
 
     #[test]

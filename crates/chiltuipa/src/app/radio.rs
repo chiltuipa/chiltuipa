@@ -473,7 +473,11 @@ impl App {
             false
         };
         let searched = self.radio_searched();
-        let turn = self.radio.tick(Heard { playing: self.now.playing, seconds: self.now.seconds, error: raw_error, path: &self.now.path, last });
+        let (speaker, loading) = (self.api.cast_destination(), self.api.awaiting_audio());
+        let turn = self.radio.tick(Heard {
+            playing: self.now.playing, seconds: self.now.seconds, error: raw_error, path: &self.now.path, last,
+            speaker: speaker.as_deref(), loading,
+        });
         self.radio_order(turn.order);
         if let Some(said) = turn.said {
             self.notice = said;

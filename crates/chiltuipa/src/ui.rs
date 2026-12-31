@@ -475,6 +475,7 @@ fn other_artist(shown: &str, own: &str) -> String {
 
 fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     app.room = usize::from(area.height);
+    app.remote_queue_follow();
     let (height, width) = (usize::from(area.height), usize::from(area.width));
     let numbered = app.queue.is_none() && app.tabs.current().screen == Screen::Album;
     let playing = app.now.path.clone();

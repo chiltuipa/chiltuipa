@@ -48,7 +48,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, from: &Origin, x: u16, y: u
     let kind = app.gallery.kind().clone();
     let lies_on = row.unwrap_or(can.back);
     let need = if shown == Theme::HighContrast { 4.5 } else { 3.0 };
-    let ink = sign.colour.map_or_else(|| ink(shown, app.terminal.dark, row), |colour| crate::source_sign::against(colour, lies_on, need));
+    let ink = sign.colour.map_or_else(|| ink(lies_on), |colour| crate::source_sign::against(colour, lies_on, need));
     if app.icons.draw(&kind, &sign.picture, ink, lies_on, at, buffer) {
         for x in at.left()..at.right() {
             let cell = &mut buffer[(x, y)];
@@ -58,12 +58,27 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, from: &Origin, x: u16, y: u
     }
 }
 
-/// What a picture of one colour is drawn in: near the text's own.
-fn ink(theme: Theme, dark: bool, row: Option<[u8; 3]>) -> [u8; 3] {
-    if let Some(row) = row { return if theme::luminance(row) > 0.18 { [20, 20, 20] } else { [235, 235, 235] }; }
-    match theme {
-        Theme::Light => [40, 40, 40],
-        Theme::Dark | Theme::HighContrast | Theme::Red | Theme::Chilpa => [225, 225, 225],
-        Theme::Terminal | Theme::None => if dark { [210, 210, 210] } else { [60, 60, 60] },
+/// What a picture of one colour is drawn in: near the text's own, by what it lies on. The name of the theme does not say
+/// it: a theme of Chilpa or of a file can be light.
+fn ink(lies_on: [u8; 3]) -> [u8; 3] {
+    if theme::luminance(lies_on) > 0.18 { [20, 20, 20] } else { [235, 235, 235] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_of_one_colour_stands_out_from_every_background() {
+        for grey in 0..=255u8 {
+            let back = [grey; 3];
+            assert!(theme::contrast(ink(back), back) >= 3.0, "on {back:?}: {}", theme::contrast(ink(back), back));
+        }
+        for entry in chilpa_api::theme::choice::entries().iter() {
+            let palette = theme::from_chilpa(&chilpa_api::theme::choice::resolve(&entry.slug, false, None), Some(Depth::True));
+            for back in [palette.back, palette.row] {
+                assert!(theme::contrast(ink(back), back) >= 3.0, "{} on {back:?}", entry.slug);
+            }
+        }
     }
 }

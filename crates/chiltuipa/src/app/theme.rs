@@ -44,7 +44,7 @@ impl App {
                     self.theme_file = tf;
                 } else if self.theme_file.is_some() {
                     let slug = self.config.chilpa_theme.clone();
-                    self.notice = format!("Theme file '{slug}' was removed from disk; keeping loaded theme");
+                    self.notice = chilpa_i18n::t_args("The file of the theme {} is gone; the colors stay as they are", &[&slug]);
                     return Ok(());
                 }
             } else if self.config.theme == Theme::Chilpa {
