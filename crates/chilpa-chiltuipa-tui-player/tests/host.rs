@@ -157,7 +157,8 @@ fn a_newer_major_is_refused_and_a_newer_minor_works() {
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "macOS socket buffers: 5 seconds against 1 (the player is Linux only)")]
 fn a_window_that_does_not_read_does_not_delay_another() {
-    let rig = Rig::start(FakeEngine::new(4000, Mode::Paused), |_| {});
+    // The commands below come faster than a window may send them.
+    let rig = Rig::start(FakeEngine::new(4000, Mode::Paused), |c| c.commands_per_second = 1000);
     // Joined, snapshot asked for, never read: its writer is stuck on a full socket.
     let mut idle = rig.raw();
     write_frame(&mut idle, &hello(CURRENT)).unwrap();
