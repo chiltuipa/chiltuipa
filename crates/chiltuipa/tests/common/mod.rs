@@ -395,6 +395,20 @@ pub fn settle(app: &mut App, width: u16, height: u16) -> String {
     text(screen.backend())
 }
 
+/// Ticks until nothing has changed for a whole second: on a busy machine the last answers of the start land late.
+/// A window that never comes to rest fails here.
+pub fn quiet(app: &mut App) {
+    let until = Instant::now() + Duration::from_secs(30);
+    let mut since = Instant::now();
+    while since.elapsed() < Duration::from_secs(1) {
+        if app.tick() {
+            since = Instant::now();
+        }
+        assert!(Instant::now() < until, "the window never came to rest");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 pub fn text(backend: &TestBackend) -> String {
     let buffer = backend.buffer();
     let mut out = String::new();
