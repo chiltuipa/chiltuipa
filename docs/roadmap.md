@@ -99,7 +99,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] Tests with real libraries and an existing Chilpa setup ([#286](https://github.com/chiltuipa/chiltuipa/issues/286)) · medium
 - [ ] A fuller web page and tested README first steps ([#327](https://github.com/chiltuipa/chiltuipa/issues/327)) · medium
 - [ ] Play to a TV or a speaker in the network: `:cast` ([#335](https://github.com/chiltuipa/chiltuipa/issues/335)) · large
-- [ ] Chromecast: gapless playback between songs ([#435](https://github.com/chiltuipa/chiltuipa/issues/435)) · medium
+- [ ] Speakers: albums and playlists without a gap between songs, on Google Cast, Sonos and DLNA ([#435](https://github.com/chiltuipa/chiltuipa/issues/435)) · medium
 - [ ] Reuse upstream Chilpa crates and drop duplicate code ([#437](https://github.com/chiltuipa/chiltuipa/issues/437)) · medium
 - [ ] Song Swarm as a DJ: crossfade, bass swap and beat matching, here and on speakers ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)) · large
 - [ ] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) · large

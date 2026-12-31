@@ -141,6 +141,11 @@ for c in $keep; do
     echo "== cargo test --locked -p $c"
     cargo "${no_services[@]}" test --locked -p "$c"
 done
+# 0004-speakers-next-song.patch changes Chilpa's casting: Chilpa's own tests of it still pass.
+if [ -z "$only" ]; then
+    echo "== cargo test --locked -p chilpa-cast (Chilpa's own tests, with our patch)"
+    cargo "${no_services[@]}" test --locked -p chilpa-cast
+fi
 
 # 3. Chilpa's own cheap lints (its dependency graph rules, its catalogs, its licences).
 echo "== tools/lint/fast"
@@ -182,7 +187,9 @@ fi
 
 # 5. Nothing of Chilpa changed beyond what the patches carry.
 echo "== only the allowed files changed"
-allowed_tracked='^(Cargo\.toml|Cargo\.lock|tools/lint/arquitectura|tools/lint/permitidas-idioma\.txt|crates/chilpa-i18n/translations/[A-Za-z_]+/LC_MESSAGES/chilpa\.po)$'
+allowed_tracked='^(Cargo\.toml|Cargo\.lock|tools/lint/arquitectura|tools/lint/permitidas-idioma\.txt|crates/chilpa-i18n/translations/[A-Za-z_]+/LC_MESSAGES/chilpa\.po'
+# The files of 0004-speakers-next-song.patch, by name: another file of Chilpa's is still a fault.
+allowed_tracked+='|crates/chilpa-cast/src/(lib|chromecast|media_server|dlna/mod|dlna/device)\.rs|crates/chilpa-api/src/(queue|casting/mod|casting/worker|casting/direct)\.rs)$'
 unexpected=$(git status --porcelain --untracked-files=all | sed 's/^...//' | while read -r f; do
     case "$f" in
         crates/*)
