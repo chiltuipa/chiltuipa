@@ -308,6 +308,11 @@ fn every_reason_is_true_and_short() {
         t(4, "Both", "r", "s4", "Ska"),
         t(5, "Quiet", "u", "s5", ""),
         t(6, "Writer", "v", "s6", ""),
+        // Two more who play both: one alone could be two artists of one name.
+        t(7, "Both Too", "q", "s7", "Punk"),
+        t(8, "Both Too", "r", "s8", "Ska"),
+        t(9, "Both As Well", "q", "s9", "Punk"),
+        t(10, "Both As Well", "r", "s10", "Ska"),
     ];
     lib[1].album_artist = "Various".into();
     lib[2].album_artist = "Various".into();

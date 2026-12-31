@@ -270,19 +270,19 @@ fn large_server_albums() -> Vec<ServerAlbum> {
             songs: vec![("tr_hf4".into(), "Night Pier".into()), ("tr_hf5".into(), "Low Bell".into())],
         },
     ];
-    // 12 other artists in the 1970s (Synth), and 220 tracks in other genres/decades.
+    // 12 other artists of a near genre in the 1970s, and 220 others, of which a quarter is of another near genre.
     for i in 0..12 {
         albums.push(ServerAlbum {
             id: format!("al_70s_{i}"),
             name: format!("Seventies LP {i}"),
             artist: format!("Seventies Band {i}"),
-            genre: "Synth".into(),
+            genre: "Skiffle Synth".into(),
             year: 1970 + (i % 9),
             songs: vec![(format!("tr_70s_{i}"), format!("Seventies Track {i}"))],
         });
     }
     for i in 0..220 {
-        let genre = ["Ambient", "Techno", "Classical", "Polka"][i % 4];
+        let genre = ["Ambient", "Techno", "Classical", "Electric Skiffle"][i % 4];
         albums.push(ServerAlbum {
             id: format!("al_rest_{i}"),
             name: format!("Rest LP {i}"),
@@ -423,8 +423,11 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     chilpa_api::settle_preferences(Duration::from_secs(10));
     let room = common::room("swarm-srv", "blk-sync");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    // Only the Seventies fit, so that each of them is in every list, beside the songs of Harbor Five.
+    let mut albums = large_server_albums();
+    albums.retain(|a| a.genre != "Electric Skiffle");
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums,
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -442,6 +445,8 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     press(&mut app, "R");
     settle(&mut app, 100, 24);
     assert!(swarm_artists(&mut app).iter().any(|a| a == "Seventies Band 0"));
+    let all = swarm_artists(&mut app).len();
+    assert!((13..25).contains(&all), "all that fit are in it: {all}");
     press(&mut app, "\u{1b}");
     settle(&mut app, 100, 24);
 
@@ -462,7 +467,7 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     loop {
         let screen = settle(&mut app, 100, 24);
         let artists = swarm_artists(&mut app);
-        if artists.len() == 25 && !artists.iter().any(|a| a == "Seventies Band 0") {
+        if artists.len() == all - 1 && !artists.iter().any(|a| a == "Seventies Band 0") {
             break;
         }
         assert!(Instant::now() < until, "blocked artist leaked into swarm during sync:\n{screen}");
@@ -479,7 +484,7 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     loop {
         let screen = settle(&mut app, 100, 24);
         let artists = swarm_artists(&mut app);
-        if artists.len() == 25 && artists.iter().any(|a| a == "Seventies Band 0") {
+        if artists.len() == all && artists.iter().any(|a| a == "Seventies Band 0") {
             break;
         }
         assert!(Instant::now() < until, "unblocked artist never returned during sync:\n{screen}");
@@ -497,7 +502,7 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     loop {
         let screen = settle(&mut app, 100, 24);
         let titles = swarm_titles(&mut app);
-        if titles.len() == 25 && !titles.iter().any(|t| t == "Seventies Track 1") {
+        if titles.len() == all - 1 && !titles.iter().any(|t| t == "Seventies Track 1") {
             break;
         }
         assert!(Instant::now() < until, "blocked record stayed in swarm during sync:\n{screen}");
@@ -508,13 +513,13 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     // Blocking a genre during sync removes all tracks of that genre before sync ends.
     press(&mut app, "\u{1b}");
     settle(&mut app, 100, 24);
-    assert_eq!(app.api.blacklist_toggle_genre("Synth"), Some(true));
+    assert_eq!(app.api.blacklist_toggle_genre("Skiffle Synth"), Some(true));
     press(&mut app, "R");
     let until = Instant::now() + Duration::from_secs(10);
     loop {
         let screen = settle(&mut app, 100, 24);
         let titles = swarm_titles(&mut app);
-        if titles.len() == 25 && !titles.iter().any(|t| t.starts_with("Seventies Track ")) {
+        if titles.len() == all - 12 && !titles.iter().any(|t| t.starts_with("Seventies Track ")) {
             break;
         }
         assert!(Instant::now() < until, "blocked genre stayed in swarm during sync:\n{screen}");
@@ -573,6 +578,45 @@ fn tiny_library_with_copies_explains_shortage_in_one_sentence() {
     let list = swarm_titles(&mut app);
     assert_eq!(list.len(), 4, "1 + 3 distinct songs, copies collapsed:\n{screen}");
     assert!(app.notice.contains("the library has only 4 distinct songs"), "{}", app.notice);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+#[test]
+fn a_song_without_a_genre_gives_a_short_list_that_says_why_and_what_helps() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "no-genre");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let album = |id: &str, name: &str, artist: &str, genre: &str, title: &str| ServerAlbum {
+        id: format!("al_{id}"),
+        name: name.into(),
+        artist: artist.into(),
+        genre: genre.into(),
+        year: 1992,
+        songs: vec![(format!("tr_{id}"), title.into())],
+    };
+    // Thirty others, all of the same year: that alone brings none of them in.
+    let mut albums = vec![album("t1", "The Tonic", "Doc Tre", "", "Tonic Intro"), album("t2", "Second Tonic", "Doc Tre", "", "Tonic Two")];
+    albums.extend((0..30).map(|i| album(&format!("o{i}"), &format!("Nineties LP {i}"), &format!("Nineties Band {i}"), ["Rap", "Jazz", "Pop"][i % 3], &format!("Nineties Track {i}"))));
+    let state = Arc::new(SubsonicState {
+        albums,
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state);
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    press(&mut app, ":search Tonic Intro\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    assert_eq!(swarm_titles(&mut app), ["Tonic Intro", "Tonic Two"], "{screen}");
+    assert!(app.notice.contains("2 songs fit; the song has no genre tag, and a tag would bring in more"), "{}", app.notice);
 
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }

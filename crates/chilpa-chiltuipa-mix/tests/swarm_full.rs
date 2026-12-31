@@ -1,5 +1,6 @@
 //! Made-up large library reproducing the three-song Song Swarm on a song with an odd or missing
 //! genre and several copies, then checking step-by-step widening, copy deduplication, and real shortage.
+//! Fit goes before length (chiltuipa #476): a list is full when enough fits, and ends short when no more does.
 
 use chilpa_chiltuipa_mix::{mix, Allow, Context, Kind, Library, Options, Recent, Track, Why, Widened};
 use std::collections::HashSet;
@@ -42,20 +43,21 @@ fn large_odd_library() -> Vec<Track> {
 }
 
 #[test]
-fn odd_genre_with_copies_fills_all_25_places_when_widened() {
+fn odd_genre_with_copies_gives_every_song_that_fits_and_no_other() {
     let lib = large_odd_library();
     // Before widening, strict caps stop at 3 songs (seed + 2 of Harbor Five).
     let strict = mix(1, &lib, &Context::default(), &Options::default()).unwrap();
     assert_eq!(strict.picks.len(), 3, "strict caps stop at 3 songs");
 
     let full = mix(1, &lib, &Context::default(), &Options { widen: true, ..Options::default() }).unwrap();
-    assert_eq!(full.picks.len(), 25, "expected 25 songs, got {}", full.picks.len());
+    // The seed and the six songs of its artist: nobody else has the genre, and the decade alone is no reason.
+    let ids: HashSet<i64> = full.picks.iter().map(|p| p.id).collect();
+    assert_eq!(ids, HashSet::from([1, 10, 11, 12, 13, 14, 15]));
+    assert_eq!((full.shortage.unfit, full.shortage.untagged), (978, false));
     for copy_id in [2, 3, 4] {
         assert!(!full.picks.iter().any(|p| p.id == copy_id), "copy {copy_id} should not appear");
     }
     assert_eq!(full.widened, Some(Widened::Artist));
-    assert!(full.picks.iter().any(|p| p.why.iter().any(|w| matches!(w, Why::SameDecade(1970)))));
-    assert!(full.picks.iter().filter(|p| (10..16).contains(&p.id)).count() == 6);
 }
 
 #[test]
@@ -83,16 +85,15 @@ fn rules_widen_step_by_step_and_stop_as_soon_as_full() {
     assert!(m.picks.iter().all(|p| p.id <= 30));
     assert!(m.picks[1..].iter().all(|p| p.why.contains(&Why::NearGenre("Electric Blues".into()))));
 
-    // 3. Decade step stops at Widened::Decade.
-    let mut lib = vec![track(1, "Seed", "S", "Seed Song", "", Some(1974))];
-    for i in 2..=40i64 {
-        let year = if i <= 30 { 1970 + (i % 9) as i32 } else { 2010 };
-        lib.push(track(i, &format!("A{i}"), &format!("B{i}"), &format!("T{i}"), "Polka", Some(year)));
+    // 3. The decade orders what a genre brings, with the reason beside it, and alone brings nothing.
+    let mut lib = vec![track(1, "Seed", "S", "Seed Song", "Rock", Some(1974))];
+    for i in 2..=400i64 {
+        let (genre, year) = if i <= 300 { ("Rock", if i <= 40 { 1970 + (i % 9) as i32 } else { 2010 }) } else { ("Polka", 1974) };
+        lib.push(track(i, &format!("A{i}"), &format!("B{i}"), &format!("T{i}"), genre, Some(year)));
     }
     let m = mix(1, &lib, &Context::default(), &Options { widen: true, ..Options::default() }).unwrap();
-    assert_eq!(m.picks.len(), 25);
-    assert_eq!(m.widened, Some(Widened::Decade));
-    assert!(m.picks[1..].iter().all(|p| p.id <= 30 && p.why.contains(&Why::SameDecade(1970))));
+    assert_eq!((m.picks.len(), m.widened), (25, Some(Widened::Genre)));
+    assert!(m.picks[1..].iter().all(|p| p.id <= 40 && p.why == [Why::SameGenre("Rock".into()), Why::SameDecade(1970)]), "{:?}", m.picks);
 
     // 4. Artist step stops at Widened::Artist.
     let mut lib = vec![track(1, "Same Band", "A0", "Song 1", "", Some(1974))];
@@ -107,15 +108,14 @@ fn rules_widen_step_by_step_and_stop_as_soon_as_full() {
     assert_eq!(m.widened, Some(Widened::Artist));
     assert!(m.picks.iter().all(|p| p.id <= 30));
 
-    // 5. Rest step fills the remainder from the rest of the library.
-    let mut lib = vec![track(1, "Seed", "S", "Seed Song", "", None)];
+    // 5. Nothing ties the rest of the library to the seed: the list ends, and says that a genre is missing.
+    let mut lib = vec![track(1, "Seed", "S", "Seed Song", "", Some(2005))];
     for i in 2..=35i64 {
         lib.push(track(i, &format!("Other {i}"), &format!("OA {i}"), &format!("OT {i}"), "Jazz", Some(2005)));
     }
     let m = mix(1, &lib, &Context::default(), &Options { widen: true, ..Options::default() }).unwrap();
-    assert_eq!(m.picks.len(), 25);
-    assert_eq!(m.widened, Some(Widened::Rest));
-    assert!(m.picks[1..].iter().all(|p| p.why.contains(&Why::FromLibrary)));
+    assert_eq!((m.picks.len(), m.widened), (1, None));
+    assert_eq!((m.shortage.unfit, m.shortage.untagged), (34, true));
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn real_shortage_counts_copies_blocked_and_non_music() {
     let ready = Library::new(&lib);
     let m = ready.mix_allowed(1, &Context::default(), &Options { widen: true, ..Options::default() }, &NoBlocked).unwrap();
     assert_eq!(m.picks.len(), 6, "seed + 5 distinct non-blocked recordings");
-    assert_eq!(m.shortage.recordings, 5);
+    assert_eq!((m.shortage.recordings, m.shortage.unfit), (5, 0));
     assert_eq!(m.shortage.copies, 10);
     assert_eq!(m.shortage.blocked, 1);
     assert_eq!(m.shortage.other, 1);
@@ -224,13 +224,11 @@ fn artist_widening_only_adds_seed_artist_not_other_artists_in_list() {
     for i in 2..=6i64 {
         lib.push(track(i, "Guest Band", &format!("G{i}"), &format!("Guest Song {i}"), "Rare Genre", Some(1985)));
     }
-    // Unrelated tracks so Widened::Rest is needed if Guest Band's extra tracks aren't taken by Widened::Artist.
     for i in 10..=40i64 {
         lib.push(track(i, &format!("Other {i}"), &format!("O{i}"), &format!("Other Song {i}"), "Jazz", Some(2005)));
     }
     let m = mix(1, &lib, &Context::default(), &Options { len: 25, widen: true, ..Options::default() }).unwrap();
-    assert_eq!(m.picks.len(), 25);
-    assert_eq!(m.widened, Some(Widened::Rest));
-    let guest_count = m.picks.iter().filter(|p| (2..=6).contains(&p.id)).count();
-    assert_eq!(guest_count, 3, "strict loosen allows 3 of Guest Band, Widened::Artist must not add more");
+    assert_eq!(m.picks.len(), 4, "the seed and three of Guest Band; Widened::Artist must not add more, nor the Jazz");
+    assert!(m.picks[1..].iter().all(|p| (2..=6).contains(&p.id)));
+    assert_eq!((m.shortage.unfit, m.shortage.untagged), (33, false));
 }

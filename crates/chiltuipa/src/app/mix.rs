@@ -693,7 +693,7 @@ impl App {
     /// The songs `range` of the ids, as the mix reads them. What the facade
     /// has no cheap way to give stays empty: when a song was last played, the
     /// songs played in the same sessions and the label. The album artist is read
-    /// per album, and so is the release year, for decade widening only.
+    /// per album, and so is the release year, which only orders songs of one genre.
     fn mix_read(&mut self, bulk: &Bulk, tracks: &mut Vec<chilpa_chiltuipa_mix::Track>, range: std::ops::Range<usize>, albums: &mut HashMap<i64, (Option<i32>, String)>) {
         let rows = self.api.track_rows(&bulk.ids[range]);
         let mut missing: Vec<i64> = Vec::new();
@@ -788,12 +788,17 @@ impl App {
         let widened = mix.widened.map(|w| match w {
             Widened::Genre => self.api.t("widened to the same genre"),
             Widened::NearGenre => self.api.t("widened to neighbouring genres"),
-            Widened::Decade => self.api.t("widened to the same decade"),
+            Widened::Together => self.api.t("widened to your playlists and plays"),
             Widened::Artist => self.api.t("widened to more by the same artist"),
-            Widened::Rest => self.api.t("widened to the rest of the library"),
         });
+        // The library has more, and it does not fit.
+        let unfit = little && mix.shortage.unfit > 0;
         let shortage = little.then(|| {
-            if mix.shortage.blocked > 0 && mix.shortage.recordings + mix.shortage.blocked >= len.saturating_sub(1) {
+            if unfit && mix.shortage.untagged {
+                self.api.t("the song has no genre tag, and a tag would bring in more")
+            } else if unfit {
+                self.api.t("the library has no more fitting music")
+            } else if mix.shortage.blocked > 0 && mix.shortage.recordings + mix.shortage.blocked >= len.saturating_sub(1) {
                 self.api.t("blocked artists left out the rest")
             } else if mix.shortage.copies > 0 {
                 self.api.tf("the library has only {} distinct song", "the library has only {} distinct songs", items.len() as i64, &[&items.len().to_string()])
@@ -814,7 +819,12 @@ impl App {
         if announce {
             let label = self.mix.origins.get(&variation).map(|s| s.label(&self.api)).unwrap_or_else(|| NAME.to_string());
             self.notice = if let Some(why) = shortage {
-                format!("{label} · {}", self.api.tf("{} song fits; {}", "{} songs fit; {}", items.len() as i64, &[&items.len().to_string(), &why]))
+                let base = format!("{label} · {}", self.api.tf("{} song fits; {}", "{} songs fit; {}", items.len() as i64, &[&items.len().to_string(), &why]));
+                if unfit && self.similar_could_help() {
+                    format!("{base}. {}", self.api.t(":swarm similar on asks who sounds alike"))
+                } else {
+                    base
+                }
             } else if let Some(w) = widened {
                 let base = format!("{label} · {} · {w}", self.api.tf("{} song that fits {}", "{} songs that fit {}", items.len() as i64, &[&items.len().to_string(), &title]));
                 if self.similar_could_help() {
@@ -888,7 +898,6 @@ impl App {
             Why::PlayedTogether(n) => self.api.tf("Played together {} times", "Played together {} times", 1, &[&n.to_string()]),
             Why::SameLabel(label) => self.api.tf("Same label ({})", "Same label ({})", 1, &[label]),
             Why::SameDecade(decade) => self.api.tf("From the {}s", "From the {}s", 1, &[&decade.to_string()]),
-            Why::FromLibrary => self.api.t("From your library"),
             Why::Liked => self.api.t("You liked it"),
             Why::NeverPlayed => self.api.t("Never played"),
             Why::Rated(stars) => self.api.tf("You rated it {} of 5", "You rated it {} of 5", 1, &[&stars.to_string()]),
@@ -985,12 +994,11 @@ fn mix_log_line(mix: &chilpa_chiltuipa_mix::Mix, asked: usize) -> String {
         None => "strict",
         Some(Widened::Genre) => "genre",
         Some(Widened::NearGenre) => "near-genre",
-        Some(Widened::Decade) => "decade",
+        Some(Widened::Together) => "together",
         Some(Widened::Artist) => "artist",
-        Some(Widened::Rest) => "rest",
     };
     format!(
-        "chiltuipa: song-swarm: {}/{} songs (considered {}, widened: {}, shortage: recordings={}, copies={}, blocked={}, other={})",
+        "chiltuipa: song-swarm: {}/{} songs (considered {}, widened: {}, shortage: recordings={}, copies={}, blocked={}, other={}, unfit={}{})",
         mix.picks.len(),
         asked,
         mix.considered,
@@ -999,6 +1007,8 @@ fn mix_log_line(mix: &chilpa_chiltuipa_mix::Mix, asked: usize) -> String {
         mix.shortage.copies,
         mix.shortage.blocked,
         mix.shortage.other,
+        mix.shortage.unfit,
+        if mix.shortage.untagged { ", no genre" } else { "" },
     )
 }
 
@@ -1020,13 +1030,13 @@ mod tests {
         let m = Mix {
             picks: Vec::new(),
             considered: 1200,
-            widened: Some(Widened::Decade),
-            shortage: Shortage { recordings: 5, copies: 3, blocked: 2, other: 1 },
+            widened: Some(Widened::Together),
+            shortage: Shortage { recordings: 5, copies: 3, blocked: 2, other: 1, unfit: 4, untagged: true },
         };
         let line = mix_log_line(&m, 25);
         assert_eq!(
             line,
-            "chiltuipa: song-swarm: 0/25 songs (considered 1200, widened: decade, shortage: recordings=5, copies=3, blocked=2, other=1)"
+            "chiltuipa: song-swarm: 0/25 songs (considered 1200, widened: together, shortage: recordings=5, copies=3, blocked=2, other=1, unfit=4, no genre)"
         );
     }
 

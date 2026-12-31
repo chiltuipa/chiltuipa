@@ -1,5 +1,6 @@
 //! The points. Measured by `tests/fits.rs`, see `docs/more-like-this.md`.
 use crate::index::{log2, Library, Near, Row};
+use crate::key::is_umbrella;
 use crate::{Context, Why};
 use std::collections::{HashMap, HashSet};
 
@@ -81,7 +82,7 @@ impl<'a> Seed<'a> {
         // Nothing but "Rock" on the seed and its artist: then what the similar artists play says more.
         let learned = if own.norm > 0.0 { None } else { lib.genres_of(alike.iter().filter(|a| a.1.via == 0).map(|a| *a.0)) };
         let own = learned.as_ref().unwrap_or(own);
-        let genres = lib.related(own);
+        let genres = lib.related(own, row);
         // How sure a genre is: one tag on one of ten records says little about the other nine.
         let sure = |base: &[(u32, f32)]| {
             let w: f32 = base.iter().filter(|b| lib.says[b.0 as usize] > 0.0).map(|b| b.1).sum();
@@ -101,7 +102,7 @@ impl<'a> Seed<'a> {
                 }
             })
             .collect();
-        let mates = if artist == 0 { HashMap::new() } else { lib.album_mates(artist) };
+        let mates = if artist == 0 { HashMap::new() } else { lib.album_mates(row.act, artist) };
         let (listed, listed_songs) = listed(lib, row, ctx);
         Seed {
             lib,
@@ -165,7 +166,7 @@ impl<'a> Seed<'a> {
     fn parts(&self, r: &Row, add: &mut dyn FnMut(f32, Part)) {
         let artist = r.artist();
         let near = self.near[r.group as usize];
-        if r.same_artist(self.row) {
+        if self.lib.same_artist(r, self.row) {
             add(SAME_ARTIST, Part::Artist);
         } else {
             if let Some(n) = self.alike.get(&artist) {
@@ -189,7 +190,8 @@ impl<'a> Seed<'a> {
             }
             let common = (self.lib.rows.len() / 50).max(20) as u32;
             let same = |c: &&u32| self.row.composers.contains(c) && self.lib.composer_songs[**c as usize] <= common;
-            if let Some(&c) = r.composers.iter().find(same) {
+            // Who wrote both says nothing against what the genres say: a reggae song is no jazz.
+            if let Some(&c) = r.composers.iter().find(same).filter(|_| !self.strange(r)) {
                 add(COMPOSER, Part::Composer(c));
             }
         }
@@ -208,6 +210,30 @@ impl<'a> Seed<'a> {
         if r.label != 0 && r.label == self.row.label {
             add(LABEL, Part::Label(r.label));
         }
+    }
+
+    /// Whether both songs have a genre that is no broad one, and none in common or near.
+    fn strange(&self, r: &Row) -> bool {
+        let base = |r: &Row| &self.lib.groups[r.group as usize].base;
+        let exact = |r: &Row| base(r).iter().any(|g| !is_umbrella(&self.lib.genre_names.shown[g.0 as usize]));
+        self.near[r.group as usize] < NEAR && exact(r) && exact(self.row) && !base(r).iter().any(|g| base(self.row).iter().any(|s| s.0 == g.0))
+    }
+
+    /// What the listener or somebody outside the library says of the two songs, however little: played together, artists on
+    /// one playlist, artists alike. 0 for a song of which only tags say something.
+    pub fn tie(&self, r: &Row) -> u32 {
+        let mut points = 0.0;
+        self.parts(r, &mut |p, part| {
+            if matches!(part, Part::Alike | Part::Playlist(_) | Part::Sounds | Part::Together(_)) {
+                points += p;
+            }
+        });
+        points as u32
+    }
+
+    /// The genres taken from the similar artists.
+    pub fn learned(&self) -> &[u32] {
+        &self.learned
     }
 
     fn name(&self, r: &Row, part: Part) -> Option<Why> {
@@ -269,13 +295,13 @@ fn listed(lib: &Library, seed: &Row, ctx: &Context) -> Listed {
     }
     for (at, list) in ctx.playlists.iter().enumerate().filter(|(_, l)| l.songs.len() <= PLAYLIST_SONGS) {
         let rows: Vec<&Row> = list.songs.iter().filter_map(|id| lib.by_id.get(id)).map(|&i| &lib.rows[i]).collect();
-        if !rows.iter().any(|r| r.artist() == seed.artist()) {
+        if !rows.iter().any(|r| r.artist() == seed.artist() && !lib.only_namesakes(r, seed)) {
             continue;
         }
         let on: HashSet<u32> = rows.iter().map(|r| r.artist()).filter(|&a| a != 0).collect();
         let says = (3.0 / log2(2.0 + on.len() as f32)).min(1.0);
         songs.extend(rows.iter().map(|r| r.id));
-        for a in on {
+        for a in on.into_iter().filter(|&a| a != seed.artist()) {
             let m = artists.entry(a).or_insert((0.0, at));
             m.0 += says;
         }

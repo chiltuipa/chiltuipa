@@ -123,7 +123,7 @@ pub struct Options {
     pub max_per_album: usize,
     /// Too few fitting songs for the length: allow one more song for each artist
     /// and album before the list ends short. False keeps to the limits whatever comes.
-    /// With [`Options::widen`] only after the steps for genre and decade gave all they have within the limits.
+    /// With [`Options::widen`] only after the other steps gave all they have within the limits.
     pub loosen: bool,
     /// Songs played less than this many hours ago stay out. 0 keeps all.
     pub min_hours_since_played: u32,
@@ -140,8 +140,8 @@ pub struct Options {
     /// A draw puts in this many songs the listener never played (with that as the reason), when it has the
     /// play history at all and some fit.
     pub fresh: usize,
-    /// When too few fit under the strict rules, widen step by step (genre, neighbouring genres, decade,
-    /// artist, then the rest of the library) until `len` is reached.
+    /// When too few fit under the strict rules, widen step by step (genre, neighbouring genres, what the listener put
+    /// together, artist) until `len` is reached or nothing more fits: a song comes for a reason, never to fill a place.
     pub widen: bool,
 }
 
@@ -182,12 +182,10 @@ pub enum Widened {
     Genre,
     /// Shared a neighbouring or related genre.
     NearGenre,
-    /// From the same decade.
-    Decade,
-    /// More songs by artists already in the list (artist and album limits lifted).
+    /// Put together by the listener, or alike to somebody, however little that says (a long playlist, played together once).
+    Together,
+    /// More songs by the seed's artist (artist and album limits lifted).
     Artist,
-    /// Filled from the rest of the library.
-    Rest,
 }
 
 /// Why a list ended shorter than asked for even after widening.
@@ -201,6 +199,11 @@ pub struct Shortage {
     pub blocked: usize,
     /// Tracks left out as spoken, silent, fragments, unknown artist or another season.
     pub other: usize,
+    /// Of `recordings`, those that nothing ties to the seed: more than 0 says that the list is short because the rest
+    /// does not fit, not because the library is small.
+    pub unfit: usize,
+    /// No genre is known of the seed, not even through its artist or similar ones. A tag would bring in more.
+    pub untagged: bool,
 }
 
 /// One song of the list.
@@ -225,7 +228,7 @@ pub struct Mix {
     /// How many songs were scored (the library without the seed and the
     /// duplicate ids).
     pub considered: usize,
-    /// The furthest widening step used to fill the list, or `None` when the strict rules sufficed.
+    /// The furthest widening step that brought a song, or `None` when the strict rules sufficed.
     pub widened: Option<Widened>,
     /// Counts explaining a short list when the library really had too little.
     pub shortage: Shortage,
@@ -406,7 +409,12 @@ impl Library {
                 }),
         );
         let shortage = if picks.len() < len {
-            self.shortage(start, allow)
+            let shortage = self.shortage(start, allow);
+            Shortage {
+                unfit: shortage.recordings.saturating_sub(picks.len() - with_seed),
+                untagged: self.groups[start.group as usize].base.is_empty() && scoring.learned().is_empty(),
+                ..shortage
+            }
         } else {
             Shortage::default()
         };
@@ -482,7 +490,8 @@ impl Library {
         s
     }
 
-    /// Widens the rules step by step: genre, neighbouring genres, decade, artist, then the rest of the library.
+    /// Widens the rules step by step: genre, neighbouring genres, what the listener put together, artist. No step takes a
+    /// song for its decade or for being there: the list ends short when nothing more fits.
     /// The limits on artists and albums hold in the first three, and only when these have nobody else left is one
     /// more song of each let in. `strict` is what fits without widening.
     #[allow(clippy::too_many_arguments)]
@@ -512,8 +521,7 @@ impl Library {
             step_back.entry(rec.id).and_modify(|h| *h = h.min(k)).or_insert(k);
         }
         let seed_genres = self.genres_of_row(start);
-        let near_genres = self.neighbouring_genres(&seed_genres, scoring);
-        let seed_decade = start.decade();
+        let near_genres = self.neighbouring_genres(start, &seed_genres, scoring);
 
         let eligible: Vec<&'a Row> = self
             .rows
@@ -542,7 +550,7 @@ impl Library {
                 .iter()
                 .filter_map(|&r| {
                     let (score, why) = self.match_genre(r, &seed_genres)?;
-                    Some((r, score, with_marks(r, why)))
+                    Some(of_genre(start, r, score, why))
                 })
                 .collect();
             if step.take(&candidates, Some(0)) {
@@ -557,7 +565,7 @@ impl Library {
                 .iter()
                 .filter_map(|&r| {
                     let why = self.match_near_genre(r, &near_genres)?;
-                    Some((r, 200, with_marks(r, why)))
+                    Some(of_genre(start, r, 200, why))
                 })
                 .collect();
             if step.take(&candidates, Some(0)) {
@@ -566,19 +574,16 @@ impl Library {
             stages.push((Widened::NearGenre, candidates));
         }
 
-        // 3. Decade: same decade as the seed.
+        // 3. What the listener put together, and who is alike: also where it says too little to stand before a genre.
         if step.chosen.len() < room {
-            if let Some(decade) = seed_decade {
-                let candidates: Vec<_> = eligible
-                    .iter()
-                    .filter(|&&r| r.decade() == Some(decade))
-                    .map(|&r| (r, 150, with_marks(r, Why::SameDecade(decade))))
-                    .collect();
-                if step.take(&candidates, Some(0)) {
-                    furthest = Some(Widened::Decade);
-                }
-                stages.push((Widened::Decade, candidates));
+            let candidates: Vec<_> = eligible
+                .iter()
+                .filter_map(|&r| Some((r, Some(scoring.tie(r)).filter(|&tie| tie > 0)?, scoring.why(r))))
+                .collect();
+            if step.take(&candidates, Some(0)) {
+                furthest = Some(Widened::Together);
             }
+            stages.push((Widened::Together, candidates));
         }
 
         // Nobody else fits: one more song of each artist and album, in the same order.
@@ -595,26 +600,11 @@ impl Library {
         if step.chosen.len() < room {
             let candidates: Vec<_> = eligible
                 .iter()
-                .filter(|&&r| r.same_artist(start))
+                .filter(|&&r| self.same_artist(r, start))
                 .map(|&r| (r, 400, with_marks(r, Why::SameArtist)))
                 .collect();
             if step.take(&candidates, None) {
                 furthest = Some(Widened::Artist);
-            }
-        }
-
-        // 5. The rest of the library: variety pass under caps first, then uncapped if still short.
-        if step.chosen.len() < room {
-            let rest: Vec<Candidate<'a>> = eligible
-                .iter()
-                .filter(|&&r| !step.have.contains(&r.id) && (r.song == 0 || !step.limits.songs.contains(&r.song)))
-                .map(|&r| (r, 0, with_marks(r, Why::FromLibrary)))
-                .collect();
-            for more in [Some(0), opts.loosen.then_some(1), None] {
-                // Without `loosen` the second pass is the uncapped one already, and the third finds nothing new.
-                if step.take(&rest, more) {
-                    furthest = Some(Widened::Rest);
-                }
             }
         }
 
@@ -626,11 +616,19 @@ impl Library {
         self.groups[r.group as usize].base.iter().map(|b| b.0).collect()
     }
 
+    /// Whether one of a song's own genres is no broad one: then it says what the song is, and not what else its artist plays.
+    fn has_exact(&self, own: &[u32]) -> bool {
+        own.iter().any(|&g| !key::is_umbrella(&self.genre_names.shown[g as usize]))
+    }
+
     fn match_genre(&self, r: &Row, seed_genres: &HashSet<u32>) -> Option<(u32, Why)> {
         let own = &self.groups[r.group as usize].genres;
         if let Some(&g) = own.iter().filter(|g| seed_genres.contains(g)).max_by_key(|&&g| (self.says[g as usize] > 0.0, g)) {
             let score = if self.says[g as usize] > 0.0 { 400 } else { 250 };
             return Some((score, Why::SameGenre(self.genre_names.shown[g as usize].clone())));
+        }
+        if self.has_exact(own) {
+            return None;
         }
         self.groups[r.group as usize]
             .base
@@ -643,36 +641,20 @@ impl Library {
             })
     }
 
-    fn neighbouring_genres(&self, seed_genres: &HashSet<u32>, scoring: &score::Seed<'_>) -> HashSet<u32> {
-        let mut near = HashSet::new();
-        for (g, &w) in scoring.genres.iter().enumerate() {
-            let id = g as u32;
-            if w > 0.0 && !seed_genres.contains(&id) {
-                near.insert(id);
-            }
-        }
+    fn neighbouring_genres(&self, start: &Row, seed_genres: &HashSet<u32>, scoring: &score::Seed<'_>) -> HashSet<u32> {
+        let mut near: HashSet<u32> = scoring.learned().iter().copied().collect();
         let seed_words: HashSet<&str> = seed_genres.iter().flat_map(|&g| self.genre_words[g as usize].iter().map(String::as_str)).collect();
         if !seed_words.is_empty() {
             for (id, words) in self.genre_words.iter().enumerate().skip(1) {
-                let g = id as u32;
-                if !seed_genres.contains(&g) && words.iter().any(|w| seed_words.contains(w.as_str())) {
-                    near.insert(g);
+                if words.iter().any(|w| seed_words.contains(w.as_str())) {
+                    near.insert(id as u32);
                 }
             }
         }
-        // Genres co-occurring on the same artists with a non-umbrella genre of the seed.
-        let specific: HashSet<u32> = seed_genres.iter().copied().filter(|&g| !key::is_umbrella(&self.genre_names.shown[g as usize])).collect();
-        if !specific.is_empty() {
-            for a in &self.artists {
-                if a.genres.iter().any(|(g, _)| specific.contains(g)) {
-                    for &(g, _) in &a.genres {
-                        if !seed_genres.contains(&g) && !key::is_umbrella(&self.genre_names.shown[g as usize]) {
-                            near.insert(g);
-                        }
-                    }
-                }
-            }
-        }
+        // Genres that several artists play beside one of the seed's. One artist who plays both ties nothing.
+        let exact = |g: &u32| !key::is_umbrella(&self.genre_names.shown[*g as usize]);
+        near.extend(self.beside(&seed_genres.iter().copied().filter(exact).collect(), start).into_iter().filter(exact));
+        near.retain(|g| !seed_genres.contains(g));
         near
     }
 
@@ -680,6 +662,9 @@ impl Library {
         let own = &self.groups[r.group as usize].genres;
         if let Some(&g) = own.iter().find(|g| near_genres.contains(g)) {
             return Some(Why::NearGenre(self.genre_names.shown[g as usize].clone()));
+        }
+        if self.has_exact(own) {
+            return None;
         }
         self.groups[r.group as usize]
             .base
@@ -756,6 +741,18 @@ impl<'a, 'b> WidenState<'a, 'b> {
             }
         }
         self.chosen.len() > before
+    }
+}
+
+/// A song that a genre brings: one of the seed's decade comes sooner. The decade alone brings nothing.
+fn of_genre<'a>(start: &Row, r: &'a Row, score: u32, why: Why) -> Candidate<'a> {
+    let mut why = with_marks(r, why);
+    match r.decade() {
+        Some(decade) if start.decade() == Some(decade) => {
+            why.insert(1, Why::SameDecade(decade));
+            (r, score + 150, why)
+        }
+        _ => (r, score, why),
     }
 }
 

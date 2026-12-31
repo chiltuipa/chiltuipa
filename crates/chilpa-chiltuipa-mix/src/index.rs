@@ -5,6 +5,7 @@ use crate::key::{
 };
 use crate::{Alike, Kind, Track};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 
 /// How much of a song's genre vector is its own tags; the rest is its artist's.
 /// Tags of one song are coarse ("Rock"), those of an artist's songs together less so.
@@ -63,6 +64,10 @@ pub struct Row {
     pub artists: Vec<u32>,
     /// The artist of its album. 0 when that is nobody or many (a sampler).
     pub owner: u32,
+    /// Which of those who share the name of its main artist it is by, and the same for `owner`: a number of its own
+    /// ([`split_names`]), or the name's when nobody shares it or the tags do not tell.
+    pub act: u32,
+    pub owner_act: u32,
     pub album: u32,
     pub song: u32,
     pub group: u32,
@@ -129,7 +134,10 @@ pub struct Library {
     pub(crate) rows: Vec<Row>,
     pub(crate) by_id: HashMap<i64, usize>,
     pub(crate) groups: Vec<Group>,
+    /// By name, and after the names those that [`split_names`] found under one name.
     pub(crate) artists: Vec<Artist>,
+    /// The places in `artists` of those who share a name.
+    pub(crate) namesakes: HashMap<u32, Range<u32>>,
     pub(crate) artist_names: Names,
     pub(crate) genre_names: Names,
     pub(crate) composer_names: Names,
@@ -276,8 +284,10 @@ impl Library {
                 rating: t.rating,
                 hours_since_played: t.hours_since_played,
                 year: t.year.filter(|&y| y > 0),
+                act: artist,
                 artists,
                 owner: 0,
+                owner_act: 0,
             });
         }
         // After all songs, so that a name is shown as the songs spell it where they do.
@@ -289,19 +299,34 @@ impl Library {
             }
             if let Some(name) = &owners[clip(&t.album_artist)] {
                 rows[at].owner = number_artist(&mut artist_names, name, &known);
+                rows[at].owner_act = rows[at].owner;
             }
             at += 1;
         }
-        let artists = read_artists(&rows, &group_keys, artist_names.shown.len(), Row::artist);
+        let names = artist_names.shown.len();
+        let genre_words: Vec<Vec<String>> = genre_names.shown.iter().map(|g| genre_words(g)).collect();
+        let mut artists = read_artists(&rows, &group_keys, names, Row::artist);
+        let namesakes = split_names(&mut rows, &group_keys, &artists, &genre_names, &genre_words);
+        let all = namesakes.values().map(|r| r.end as usize).max().unwrap_or(names);
+        // Of those who share a name each has the genres of its own records.
+        let part = |act: u32| if act as usize >= names { act } else { 0 };
+        artists.extend(read_artists(&rows, &group_keys, all, |r| part(r.act)).drain(names..));
+        for r in rows.iter_mut().filter(|r| r.act as usize >= names) {
+            r.group = *group_of.entry((r.act, group_keys[r.group as usize].1.clone())).or_insert_with_key(|k| {
+                group_keys.push(k.clone());
+                group_keys.len() as u32 - 1
+            });
+        }
         // A song without a genre whose artist has none either (a list of musicians that no other song has)
         // takes what the other songs on the albums of its album artist carry.
-        let by_owner = read_artists(&rows, &group_keys, artist_names.shown.len(), |r| r.owner);
+        let mut by_owner = read_artists(&rows, &group_keys, names, |r| r.owner);
+        by_owner.extend(read_artists(&rows, &group_keys, all, |r| part(r.owner_act)).drain(names..));
         let own_groups = group_keys.len();
         let mut lent: HashMap<u32, u32> = HashMap::new();
         for r in &mut rows {
-            let bare = group_keys[r.group as usize].1.is_empty() && artists[r.artist() as usize].genres.is_empty();
-            if bare && !by_owner[r.owner as usize].genres.is_empty() {
-                let owner = r.owner;
+            let bare = group_keys[r.group as usize].1.is_empty() && artists[r.act as usize].genres.is_empty();
+            if bare && !by_owner[r.owner_act as usize].genres.is_empty() {
+                let owner = r.owner_act;
                 r.group = *lent.entry(owner).or_insert_with(|| {
                     group_keys.push((owner, Vec::new()));
                     group_keys.len() as u32 - 1
@@ -309,7 +334,7 @@ impl Library {
             }
         }
         let says = coverage(&rows, &group_keys, &genre_names);
-        let (rarity, weight) = read_genres(&artists, &says);
+        let (rarity, weight) = read_genres(&artists[..names], &says);
         let groups = group_keys
             .into_iter()
             .enumerate()
@@ -334,12 +359,12 @@ impl Library {
                 }
             })
             .collect();
-        let genre_words = genre_names.shown.iter().map(|g| genre_words(g)).collect();
         Library {
             rows,
             by_id,
             groups,
             artists,
+            namesakes,
             artist_names,
             genre_names,
             composer_names,
@@ -399,7 +424,7 @@ fn number_artist(names: &mut Names, name: &str, known: &HashSet<String>) -> u32 
 }
 
 /// What the songs of each artist carry; `who` says whose a song is.
-fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize, who: fn(&Row) -> u32) -> Vec<Artist> {
+fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize, who: impl Fn(&Row) -> u32) -> Vec<Artist> {
     let mut artists: Vec<Artist> = (0..n).map(|_| Artist::default()).collect();
     let mut tagged = vec![0u32; n];
     let mut counts: Vec<BTreeMap<u32, u32>> = vec![BTreeMap::new(); n];
@@ -435,6 +460,104 @@ fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize, who: fn(&Row
         artist.genres.sort_unstable_by_key(|g| g.0);
     }
     artists
+}
+
+/// Whether artists other than `but` tie two genres together: two at least carry both, and a fifth of those who carry the
+/// rarer one. `held` is who carries each genre, in order.
+fn tied(held: &[Vec<u32>], x: u32, y: u32, but: u32) -> bool {
+    let (x, y) = (&held[x as usize], &held[y as usize]);
+    let (few, many) = if x.len() <= y.len() { (x, y) } else { (y, x) };
+    let both = few.iter().filter(|&&a| a != but && many.binary_search(&a).is_ok()).count();
+    enough(both, few.iter().filter(|&&a| a != but).count())
+}
+
+fn enough(both: usize, of: usize) -> bool {
+    both >= 2 && both * 5 >= of
+}
+
+/// Two artists can have one name, and only their genres tell them apart. The records of a name are by one artist when
+/// they share a genre, when one genre is a kind of the other ("Hard Rock" is "Rock"), or when most genres of the one are
+/// tied to a genre of the other by the rest of the library: "Rock" and "Metal" are, "Rock" and "Rap" are not. So a song
+/// tagged "Rock" keeps the "Metal" of its artist's other records, and does not take the "Rap" of a namesake.
+/// Sets `act` and `owner_act` of the rows, and returns the numbers given out for each name that was split.
+fn split_names(rows: &mut [Row], groups: &[(u32, Vec<u32>)], artists: &[Artist], names: &Names, words: &[Vec<String>]) -> HashMap<u32, Range<u32>> {
+    let mut held: Vec<Vec<u32>> = vec![Vec::new(); names.shown.len()];
+    for (a, artist) in artists.iter().enumerate() {
+        artist.genres.iter().for_each(|g| held[g.0 as usize].push(a as u32));
+    }
+    let mut songs: Vec<Vec<usize>> = vec![Vec::new(); artists.len()];
+    for (at, r) in rows.iter().enumerate() {
+        r.counted().for_each(|n| songs[n as usize].push(at));
+    }
+    let keys: Vec<String> = names.shown.iter().map(|g| genre_key(g)).collect();
+    let kind_of = |x: u32, y: u32| {
+        let (x, y) = (x as usize, y as usize);
+        let (short, long) = if keys[x].len() <= keys[y].len() { (&keys[x], &keys[y]) } else { (&keys[y], &keys[x]) };
+        short.chars().count() >= 3 && long.ends_with(short.as_str()) || words[x].iter().any(|w| words[y].contains(w))
+    };
+    let mut next = artists.len() as u32;
+    let mut split = HashMap::new();
+    for (name, songs) in songs.iter().enumerate().skip(1) {
+        // A record is an album; a song that names none stands alone.
+        let record = |at: usize| (rows[at].album, if rows[at].album == 0 { at } else { 0 });
+        let mut records: BTreeMap<(u32, usize), BTreeSet<u32>> = BTreeMap::new();
+        for &at in songs {
+            records.entry(record(at)).or_default().extend(&groups[rows[at].group as usize].1);
+        }
+        // Each genre with the number of the part it is in.
+        let mut part: BTreeMap<u32, u32> = records.values().flatten().map(|&g| (g, g)).collect();
+        // Hundreds of genres at one name say nothing.
+        if part.len() < 2 || part.len() > MAX_NAMES {
+            continue;
+        }
+        let join = |part: &mut BTreeMap<u32, u32>, x: u32, y: u32| {
+            let (x, y) = (part[&x], part[&y]);
+            part.values_mut().filter(|p| **p == x.max(y)).for_each(|p| *p = x.min(y));
+        };
+        for genres in records.values() {
+            if let Some(&first) = genres.first() {
+                genres.iter().for_each(|&g| join(&mut part, first, g));
+            }
+        }
+        let genres: Vec<u32> = part.keys().copied().collect();
+        for (i, &x) in genres.iter().enumerate() {
+            for &y in &genres[i + 1..] {
+                if part[&x] != part[&y] && kind_of(x, y) {
+                    join(&mut part, x, y);
+                }
+            }
+        }
+        let mut parts: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        part.iter().for_each(|(&g, &p)| parts.entry(p).or_default().push(g));
+        let parts: Vec<Vec<u32>> = parts.into_values().collect();
+        let most = |of: &[u32], with: &[u32]| of.iter().filter(|&&x| with.iter().any(|&y| tied(&held, x, y, name as u32))).count() * 2 > of.len();
+        for (i, one) in parts.iter().enumerate() {
+            for other in &parts[i + 1..] {
+                if most(one, other) && most(other, one) {
+                    join(&mut part, one[0], other[0]);
+                }
+            }
+        }
+        let found: BTreeSet<u32> = part.values().copied().collect();
+        if found.len() < 2 {
+            continue;
+        }
+        let number: HashMap<u32, u32> = found.into_iter().zip(next..).collect();
+        // A song without a genre is with the others of its album. When none of these has one, nobody can tell.
+        let acts: Vec<Option<u32>> = songs.iter().map(|&at| records[&record(at)].first().map(|g| number[&part[g]])).collect();
+        for (&at, act) in songs.iter().zip(acts) {
+            let (r, Some(act)) = (&mut rows[at], act) else { continue };
+            if r.artist() == name as u32 {
+                r.act = act;
+            }
+            if r.owner == name as u32 {
+                r.owner_act = act;
+            }
+        }
+        split.insert(name as u32, next..next + number.len() as u32);
+        next += number.len() as u32;
+    }
+    split
 }
 
 /// What each genre says about a song, by the share of the library's songs that carry it: all where it is
@@ -513,8 +636,8 @@ fn group(artist: u32, genres: Vec<u32>, artists: &[Artist], rarity: &[f32]) -> G
 impl Library {
     /// The seed's genres with those that the same artists play added: who has
     /// Punk also finds Ska, if this library's artists mix them. Weighted by
-    /// rarity, length one, one number for each genre.
-    pub(crate) fn related(&self, group: &Group) -> Vec<f32> {
+    /// rarity, length one, one number for each genre. `seed` is the song they are of: its namesakes tie nothing.
+    pub(crate) fn related(&self, group: &Group, seed: &Row) -> Vec<f32> {
         const RELATED: f32 = 0.4;
         /// Keeps a pair seen at one artist only from counting as much as one seen at many.
         const FEW: f32 = 2.0;
@@ -522,7 +645,7 @@ impl Library {
         let mut v = vec![0f32; n];
         for &(x, w) in group.base.iter().filter(|b| self.says[b.0 as usize] > 0.0) {
             let mut both = vec![0f32; n];
-            for a in &self.artists {
+            for a in self.players(seed) {
                 if let Ok(i) = a.genres.binary_search_by_key(&x, |g| g.0) {
                     a.genres
                         .iter()
@@ -546,13 +669,69 @@ impl Library {
         v
     }
 
-    /// Whom the artist shares an album with: how much that says, and on which album.
-    pub(crate) fn album_mates(&self, artist: u32) -> HashMap<u32, (f32, u32)> {
+    /// Every name with what is played under it, and of the names of this song only what the same artist plays.
+    fn players<'a>(&'a self, seed: &'a Row) -> impl Iterator<Item = &'a Artist> {
+        let names = self.artist_names.shown.len();
+        let own = move |n: usize| (n == seed.artist() as usize && seed.act as usize != n) || (n == seed.owner as usize && seed.owner_act as usize != n);
+        let parts = [seed.act, if seed.owner_act == seed.act { 0 } else { seed.owner_act }];
+        self.artists[..names]
+            .iter()
+            .enumerate()
+            .filter(move |(n, _)| !own(*n))
+            .map(|(_, a)| a)
+            .chain(parts.into_iter().filter(move |&p| p as usize >= names).map(move |p| &self.artists[p as usize]))
+    }
+
+    /// The genres that several artists play beside one of these: a fifth of those who play the rarer one, and two at least.
+    pub(crate) fn beside(&self, genres: &HashSet<u32>, seed: &Row) -> HashSet<u32> {
+        let mut held: HashMap<u32, usize> = HashMap::new();
+        let mut both: HashMap<(u32, u32), usize> = HashMap::new();
+        for a in self.players(seed) {
+            for &(g, _) in &a.genres {
+                *held.entry(g).or_default() += 1;
+                for &(x, _) in a.genres.iter().filter(|x| genres.contains(&x.0) && x.0 != g) {
+                    *both.entry((x, g)).or_default() += 1;
+                }
+            }
+        }
+        both.into_iter().filter(|((x, g), n)| enough(*n, held[x].min(held[g]))).map(|((_, g), _)| g).collect()
+    }
+
+    /// Whether an artist of the one is one of the other: the same name, and not two who share it.
+    pub(crate) fn same_artist(&self, a: &Row, b: &Row) -> bool {
+        a.same_artist(b) && !self.only_namesakes(a, b)
+    }
+
+    /// Whether all that two songs have in common is a name that two artists share.
+    pub(crate) fn only_namesakes(&self, a: &Row, b: &Row) -> bool {
+        if self.namesakes.is_empty() {
+            return false;
+        }
+        let names = |r: &Row| r.artists.iter().copied().chain([r.owner]).filter(|&n| n != 0).collect::<Vec<u32>>();
+        let theirs = names(b);
+        let mut shared = names(a).into_iter().filter(|n| theirs.contains(n)).peekable();
+        shared.peek().is_some() && shared.all(|n| matches!((self.act(a, n), self.act(b, n)), (Some(x), Some(y)) if x != y))
+    }
+
+    /// Which of those who share the name is on the song; `None` when nobody shares it or nothing tells.
+    fn act(&self, r: &Row, name: u32) -> Option<u32> {
+        let parts = self.namesakes.get(&name)?.clone();
+        if r.artist() == name || r.owner == name {
+            let act = if r.artist() == name { r.act } else { r.owner_act };
+            return parts.contains(&act).then_some(act);
+        }
+        // A guest: who plays a genre of the song.
+        let genres = &self.groups[r.group as usize].genres;
+        parts.into_iter().find(|&p| self.artists[p as usize].genres.iter().any(|g| genres.contains(&g.0)))
+    }
+
+    /// Whom the artist (by its place in `artists`) shares an album with: how much that says, and on which album.
+    pub(crate) fn album_mates(&self, artist: u32, name: u32) -> HashMap<u32, (f32, u32)> {
         let mut mates: HashMap<u32, (f32, u32, usize)> = HashMap::new();
         for &album in &self.artists[artist as usize].albums {
             let on = &self.album_artists[album as usize];
             let says = 1.0 / log2(1.0 + on.len() as f32);
-            for &a in on.iter().filter(|&&a| a != artist) {
+            for &a in on.iter().filter(|&&a| a != name) {
                 let m = mates.entry(a).or_insert((0.0, album, on.len()));
                 m.0 += says;
                 if on.len() < m.2 {
