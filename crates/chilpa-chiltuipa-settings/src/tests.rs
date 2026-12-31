@@ -359,6 +359,30 @@ fn a_search_finds_a_folder_by_its_path_and_a_removed_album_by_its_title() {
 }
 
 #[test]
+fn a_folder_comes_first_by_its_own_name_and_after_the_settings_by_the_rest_of_its_path() {
+    let folder = |path: &str, name: &str| Entry { title: name.into(), description: path.into(), ..entry("library", "Folders", &format!("library.folder/{path}"), Kind::Link, "", &[]) };
+    let keys = |m: &Model| m.shown.iter().map(|&at| m.entries[at].key.clone()).collect::<Vec<_>>();
+    let (below, own) = ("library.folder//mnt/blacklist/Music", "library.folder//mnt/Blacklist");
+    let mut m = Model::new(vec![folder("/mnt/blacklist/Music", "Music"), folder("/mnt/Blacklist", "Blacklist"), entry("blacklist", "Manage", "blacklist.manage", Kind::Link, "", &[])]);
+    m.input(Input::Char('/'));
+    m.paste("blacklist");
+    m.found(&["blacklist.manage".into()]);
+    assert_eq!(keys(&m), [own, "blacklist.manage", below]);
+    // The cursor stood on the first row, the folder further down now: it does not stay there, or Enter would open the wrong page.
+    assert_eq!(m.current().unwrap().key, own);
+    // The words may be spread over the path and the name: that is a match by the path, too.
+    m.input(Input::Esc);
+    m.input(Input::Char('/'));
+    m.paste("blacklist mus");
+    m.found(&["blacklist.manage".into()]);
+    assert_eq!(keys(&m), ["blacklist.manage", below]);
+    // Nothing better: the cursor stays on the folder.
+    m.select_key(below);
+    m.found(&[]);
+    assert_eq!((keys(&m), m.current().unwrap().key.as_str()), (vec![below.to_string()], below));
+}
+
+#[test]
 fn a_row_that_only_tells_goes_to_the_row_that_acts_on_it() {
     let mut m = Model::new(vec![
         entry("storage", "Usage", "storage.remote", Kind::Info, "12 MiB", &[]),

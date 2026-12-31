@@ -440,19 +440,24 @@ impl Model {
 
     /// The answer to [`Request::Search`]: the keys that match, in the order to show them. An empty text shows all.
     /// The schema has one key for all servers, one for all plugins, one for all folders and one for all removed albums;
-    /// it stands for each of their rows. A row whose own name has the words (for a folder: its path) comes first: the
-    /// search over the schema does not know the names.
+    /// it stands for each of their rows. A row whose own name has the words comes first: the search over the schema does
+    /// not know the names. A folder that has them only in the rest of its path comes last, and the cursor does not stay on
+    /// it while there is a better match: a word of a parent directory must not stand before the setting of that name.
     pub fn found(&mut self, keys: &[String]) {
         let key = self.current().map(|e| e.key.clone());
         let query = self.query.to_lowercase();
         let words: Vec<&str> = query.split_whitespace().collect();
+        // How many rows stand before the folders that match only by their path.
+        let mut better = 0;
         self.shown = if words.is_empty() {
             (0..self.entries.len()).collect()
         } else {
-            let named = |e: &Entry| {
-                let name = if e.key.starts_with(FOLDER) { &e.description } else { &e.title };
-                e.key.contains('/') && words.iter().all(|word| name.to_lowercase().contains(word))
+            let has = |text: &str| {
+                let text = text.to_lowercase();
+                words.iter().all(|word| text.contains(word))
             };
+            let named = |e: &Entry| e.key.contains('/') && has(&e.title);
+            let lies_in = |e: &Entry| e.key.starts_with(FOLDER) && has(&e.description);
             let stands = |wanted: &str, e: &Entry| match wanted {
                 "sources.servers" => e.key.starts_with("sources.server/") || e.key == "sources.addServer",
                 "plugins.installed" => e.section == "plugins",
@@ -468,9 +473,15 @@ impl Model {
                     }
                 }
             }
+            better = shown.len();
+            for (at, entry) in self.entries.iter().enumerate() {
+                if lies_in(entry) && !shown.contains(&at) {
+                    shown.push(at);
+                }
+            }
             shown
         };
-        self.cursor = key.and_then(|k| self.shown.iter().position(|&at| self.entries[at].key == k)).unwrap_or(0);
+        self.cursor = key.and_then(|k| self.shown.iter().position(|&at| self.entries[at].key == k)).filter(|&at| better == 0 || at < better).unwrap_or(0);
         self.top = 0;
     }
 
