@@ -1,6 +1,6 @@
 //! The parsers on any text.
 
-use chilpa_chiltuipa_playlists::block::{gathered, steps, target, with_new, Go};
+use chilpa_chiltuipa_playlists::block::{gathered, moves_needed, steps, target, with_new, Go};
 use chilpa_chiltuipa_playlists::m3u::{asks, best, read, Place, Song, MAX_PATH, MAX_SHOWN};
 use chilpa_chiltuipa_playlists::{clean, marked, parse, plain, Choice, Command, PickError, Picker, Target, Why, MAX_NAME, MAX_ORIGIN};
 use proptest::prelude::*;
@@ -20,6 +20,7 @@ proptest! {
     fn the_steps_of_any_order_give_it_and_turned_round_take_it_back(order in Just((0..40usize).collect::<Vec<_>>()).prop_shuffle()) {
         let moves = steps(&order);
         prop_assert!(moves.len() < order.len());
+        prop_assert_eq!(moves.len(), moves_needed(&order));
         prop_assert_eq!(&after(order.len(), &moves), &order);
         let back: Vec<_> = moves.iter().rev().map(|&(from, to)| (to, from)).collect();
         let both: Vec<_> = moves.into_iter().chain(back).collect();

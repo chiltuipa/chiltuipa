@@ -1,7 +1,7 @@
 //! In-session edit history of open playlists.
 //!
 //! Playlists in Chilpa are addressed by position rather than stable row keys,
-//! so each edit records the playlist id, name, and track ids as it left them
+//! so each edit records the playlist id, its name and its songs as it left them
 //! ([`Stamp`]). An edit is taken back, or made again, only while the playlist
 //! still matches that stamp, so a playlist changed elsewhere (or another
 //! playlist) is never overwritten.
@@ -23,7 +23,8 @@ pub const DEPTH: usize = 50;
 pub struct Stamp {
     pub playlist_id: i64,
     pub name: String,
-    pub track_ids: Vec<i64>,
+    /// By id and path: all songs that the library does not hold have the id 0.
+    pub songs: Vec<Song>,
 }
 
 /// A song as an edit keeps it.
@@ -168,7 +169,11 @@ mod tests {
     use super::*;
 
     fn stamp(id: i64, name: &str, ids: &[i64]) -> Stamp {
-        Stamp { playlist_id: id, name: name.to_string(), track_ids: ids.to_vec() }
+        Stamp { playlist_id: id, name: name.to_string(), songs: ids.iter().map(|&id| song(id, &format!("/music/{id}.flac"))).collect() }
+    }
+
+    fn song(id: i64, path: &str) -> Song {
+        Song { id, path: path.to_string() }
     }
 
     fn moved(from: usize, to: usize, after: Stamp) -> PlaylistEdit {
@@ -192,6 +197,19 @@ mod tests {
         h.push(PlaylistEdit { change: Change::Remove(vec![(1, gone)]), after: stamp(1, "Mix", &[20]) });
         assert_eq!(h.pop_if_matches(&stamp(1, "Mix", &[20, 99])), PopResult::Changed);
         assert!(h.is_empty());
+    }
+
+    #[test]
+    fn songs_without_an_id_are_told_apart_by_their_paths() {
+        let holds = |paths: [&str; 2]| Stamp { playlist_id: 1, name: "Mix".into(), songs: paths.iter().map(|path| song(0, path)).collect() };
+        let added = PlaylistEdit { change: Change::Insert(vec![(1, song(0, "/b.flac"))]), after: holds(["/a.flac", "/b.flac"]) };
+        let mut h = History::new();
+        h.push(added.clone());
+        assert_eq!(h.pop_if_matches(&holds(["/b.flac", "/a.flac"])), PopResult::Changed);
+        h.push(added.clone());
+        assert_eq!(h.pop_if_matches(&holds(["/a.flac", "/c.flac"])), PopResult::Changed);
+        h.push(added.clone());
+        assert_eq!(h.pop_if_matches(&holds(["/a.flac", "/b.flac"])), PopResult::Edit(added));
     }
 
     #[test]

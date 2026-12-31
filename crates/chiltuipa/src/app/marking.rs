@@ -325,12 +325,17 @@ impl App {
             self.add_to(id, &ids);
             return;
         }
-        let songs = self.copied.iter().map(|row| Song { id: row.id, path: row.path.clone() }).collect();
+        // A plugin's song that the library does not keep goes in only while Chilpa still knows it.
+        let of_plugins: Vec<i64> = self.copied.iter().map(|row| row.id).filter(|id| *id < 0).collect();
+        let known: HashSet<i64> = self.api.track_rows(&of_plugins).into_iter().flatten().map(|row| row.id).collect();
+        let songs: Vec<Song> = self.copied.iter().filter(|row| row.id >= 0 || known.contains(&row.id)).map(|row| Song { id: row.id, path: row.path.clone() }).collect();
+        let (lost, asked) = (asked - songs.len(), songs.len());
         let Some(count) = self.playlist_insert(id, songs) else { return };
         let said = (count > 0).then(|| self.api.tf("Pasted {} song", "Pasted {} songs", count as i64, &strs(&counted(count, &[]))));
         let left = asked - count;
         let there = (left > 0).then(|| self.api.tf("{} was already there", "{} were already there", left as i64, &strs(&counted(left, &[]))));
-        self.notice = [said, there].into_iter().flatten().collect::<Vec<_>>().join("; ");
+        let lost = (lost > 0).then(|| self.api.tf("{} song could not be put in", "{} songs could not be put in", lost as i64, &strs(&counted(lost, &[]))));
+        self.notice = [said, there, lost].into_iter().flatten().collect::<Vec<_>>().join("; ");
     }
 
     fn paste_into_queue(&mut self) {

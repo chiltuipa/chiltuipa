@@ -18,7 +18,7 @@
 //! - After an edit the cursor stays on the moved row, or on the row that took
 //!   a removed row's place, so a screen reader reads where the listener is.
 //! - Local playlist edits are pushed onto a bounded undo stack stamped with
-//!   the playlist's id, name, and track ids; undo and redo run only while the
+//!   the playlist's id, name and songs (ids and paths); undo and redo run only while the
 //!   stamp still matches. The newest edit is the one undone, on its own playlist
 //!   only: `u` elsewhere, and edits of a server's playlist, leave it alone.
 //! - A song that cannot be put back or pasted is never dropped without a word.
@@ -31,7 +31,7 @@
 use super::playlists::{counted, strs};
 use super::{App, Item, Rows};
 use chilpa_api::navigation::Screen;
-use chilpa_chiltuipa_playlists::block::{gathered, steps, target, with_new, Go};
+use chilpa_chiltuipa_playlists::block::{gathered, moves_needed, steps, target, with_new, Go};
 use chilpa_chiltuipa_playlists::{plain, Change, Marks, PlaylistEdit, PopResult, Song, SongOrder, Stamp, MAX_NAME};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::collections::{BTreeSet, HashSet};
@@ -200,8 +200,12 @@ impl App {
     /// Snapshot of a local playlist for undo guarding.
     fn playlist_stamp(&mut self, id: i64) -> Stamp {
         let name = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
-        let track_ids = self.api.playlist_rows(id).into_iter().map(|r| r.id).collect();
-        Stamp { playlist_id: id, name, track_ids }
+        Stamp { playlist_id: id, name, songs: self.songs_now(id) }
+    }
+
+    /// The songs a playlist holds now, in its own order.
+    fn songs_now(&mut self, id: i64) -> Vec<Song> {
+        self.api.playlist_rows(id).into_iter().map(|row| Song { id: row.id, path: row.path }).collect()
     }
 
     /// The open playlist, when its songs can be changed now: its id and whether it is a local one. Otherwise the
@@ -323,16 +327,21 @@ impl App {
             return;
         }
         let order = gathered(chosen.songs.len(), &chosen.rows, to);
-        let now = |old: usize| order.iter().position(|&row| row == old).unwrap_or(0);
+        let mut places = vec![0; order.len()];
+        for (place, &old) in order.iter().enumerate() {
+            places[old] = place;
+        }
+        let now = |old: usize| places.get(old).copied().unwrap_or(0);
+        // Asked before the moves are worked out, which takes long too when they are many.
+        if self.too_many(if count == 1 { 1 } else { moves_needed(&order) }, chosen.songs.len()) {
+            return;
+        }
         // One song is one move, and that move is about this song, not about the one it changes places with.
         let moves = match chosen.rows.first() {
             Some(&from) if count == 1 => vec![(from, now(from))],
             _ => steps(&order),
         };
         let cursor = chosen.at.map_or(0, now);
-        if self.too_many(moves.len(), chosen.songs.len()) {
-            return;
-        }
         let Some(done) = self.make_change(id, &Change::Move(moves)) else {
             self.notice = self.api.t("The playlist could not be changed");
             self.reload_playlist_at(chosen.at.unwrap_or(0));
@@ -384,7 +393,7 @@ impl App {
         }
         // Putting them back must be possible too, so its steps count as well.
         let places: Vec<usize> = chosen.rows.iter().copied().collect();
-        let back = steps(&with_new(chosen.songs.len() - count, &places)).len();
+        let back = moves_needed(&with_new(chosen.songs.len() - count, &places));
         let out = if whole_ids(&chosen.songs, &gone).is_some() { 1 } else { count };
         if self.too_many(back.max(out), chosen.songs.len()) {
             return;
@@ -411,14 +420,14 @@ impl App {
         let there = self.songs_as_shown(id)?;
         let len = there.len();
         // Chilpa does not take a song by its path a second time.
-        if songs.iter().all(|song| song.id <= 0 && there.iter().any(|old| old.path == song.path)) {
+        if songs.iter().all(|song| song.id == 0 && there.iter().any(|old| old.path == song.path)) {
             return Some(0);
         }
         let at = self.place_under_cursor().map_or(len, |at| at + 1);
         let wanted: Vec<(usize, Song)> = songs.into_iter().enumerate().map(|(nth, song)| (at + nth, song)).collect();
         let places: Vec<usize> = wanted.iter().map(|(place, _)| *place).collect();
         // A song without an id is added alone, and all may have to be taken out again one by one.
-        if self.too_many(steps(&with_new(len, &places)).len().max(wanted.iter().filter(|(_, song)| song.id <= 0).count()), len + wanted.len()) {
+        if self.too_many(moves_needed(&with_new(len, &places)).max(wanted.iter().filter(|(_, song)| song.id == 0).count()), len + wanted.len()) {
             return None;
         }
         let done = self.make_change(id, &Change::Insert(wanted));
@@ -455,7 +464,7 @@ impl App {
         match change {
             Change::Move(moves) => self.make_moves(id, moves).then(|| change.clone()),
             Change::Remove(songs) => {
-                let now: Vec<Song> = self.api.playlist_rows(id).into_iter().map(|row| Song { id: row.id, path: row.path }).collect();
+                let now = self.songs_now(id);
                 if let Some(ids) = whole_ids(&now, songs).filter(|_| songs.len() > 1) {
                     return (self.api.remove_tracks_from_playlist(id, &ids) == songs.len()).then(|| change.clone());
                 }
@@ -466,9 +475,16 @@ impl App {
             }
             Change::Insert(songs) => {
                 let len = self.api.playlist_rows(id).len();
-                let added = self.append_songs(id, songs);
+                let mut added = self.append_songs(id, songs);
                 if added.is_empty() {
                     return None;
+                }
+                // Chilpa keeps a plugin's song in the library when a playlist takes it: from here on it has that id,
+                // which stays true when the plugin's own list has forgotten the song.
+                for ((_, song), stored) in added.iter_mut().zip(self.songs_now(id).into_iter().skip(len)) {
+                    if stored.path == song.path {
+                        song.id = stored.id;
+                    }
                 }
                 let places: Vec<usize> = added.iter().map(|(place, _)| *place).collect();
                 if self.make_moves(id, &steps(&with_new(len, &places))) {
@@ -503,13 +519,14 @@ impl App {
     fn append_songs(&mut self, id: i64, songs: &[(usize, Song)]) -> Vec<(usize, Song)> {
         let mut added: Vec<(usize, Song)> = Vec::with_capacity(songs.len());
         let mut missed = 0;
-        // Songs of the library go in together, for each call writes the whole playlist.
-        for run in songs.chunk_by(|(_, a), (_, b)| a.id > 0 && b.id > 0) {
+        // Songs with an id go in together, for each call writes the whole playlist. A plugin's song has one below 0
+        // until the library keeps it; by its path alone it would go in without title, artist and length.
+        for run in songs.chunk_by(|(_, a), (_, b)| a.id != 0 && b.id != 0) {
             let ids: Vec<i64> = run.iter().map(|(_, song)| song.id).collect();
-            let all = ids[0] > 0 && self.api.add_track_ids_again(id, &ids).added == ids.len();
+            let all = ids[0] != 0 && self.api.add_track_ids_again(id, &ids).added == ids.len();
             for (place, song) in run {
                 // A file or a server's song the library does not hold has no id; it goes in by its path.
-                if all || self.api.add_to_playlist(id, std::slice::from_ref(&song.path)) > 0 {
+                if all || (song.id >= 0 && self.api.add_to_playlist(id, std::slice::from_ref(&song.path)) > 0) {
                     added.push((place - missed, song.clone()));
                 } else {
                     missed += 1;

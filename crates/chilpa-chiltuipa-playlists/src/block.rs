@@ -70,6 +70,11 @@ pub fn with_new(len: usize, places: &[usize]) -> Vec<usize> {
     order
 }
 
+/// How many single moves [`steps`] gives for `order`, without working them out: on a very long list that takes long.
+pub fn moves_needed(order: &[usize]) -> usize {
+    order.len() - longest_rising(order).len()
+}
+
 /// The single moves, each `(from, to)`, that turn a list into `order`: as few as there can be.
 pub fn steps(order: &[usize]) -> Vec<(usize, usize)> {
     let stay = longest_rising(order);

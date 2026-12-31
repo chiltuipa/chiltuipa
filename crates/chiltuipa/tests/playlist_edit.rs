@@ -464,6 +464,34 @@ fn an_edit_is_not_made_on_a_playlist_that_changed_since_the_page_was_read() {
 }
 
 #[test]
+fn undo_and_redo_take_out_no_other_song_when_songs_outside_the_library_changed_places() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    let one = app.api.create_playlist("One").expect("create playlist");
+    assert_eq!(app.api.add_to_playlist(one, &["/nowhere/z.flac".to_string()]), 1);
+    open_playlist(&mut app, "One");
+    press(&mut app, "ggC");
+    let pid = letters(&mut app, "Moved");
+    press(&mut app, "V");
+    assert_eq!(app.notice, "Pasted 1 song");
+    assert_eq!(order(&mut app, pid), "azbcdef");
+    // Another program moves the song. None of them has an id, so only the paths tell that b stands there now.
+    assert!(app.api.move_in_playlist(pid, 1, 3));
+    press(&mut app, "u");
+    assert_eq!(app.notice, "The playlist has changed, nothing to undo");
+    assert_eq!(order(&mut app, pid), "abczdef");
+
+    open_playlist(&mut app, "Moved");
+    press(&mut app, "ggdu");
+    assert_eq!(app.notice, "Undo");
+    assert_eq!(order(&mut app, pid), "abczdef");
+    assert!(app.api.move_in_playlist(pid, 0, 2));
+    press(&mut app, "U");
+    assert_eq!(app.notice, "The playlist has changed, nothing to redo");
+    assert_eq!(order(&mut app, pid), "bcazdef");
+}
+
+#[test]
 fn escape_takes_the_marks_away_before_it_goes_back() {
     let _turn = turn();
     let mut app = app(true, false);
