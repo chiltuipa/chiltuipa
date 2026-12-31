@@ -8,3 +8,6 @@ extend-ignore-re = [
 [default.extend-words]
 # The crate names; typos reads "ratatui" as "ratatouille".
 ratatui = "ratatui"
+# Musicians in the texts of the pictures.
+Sade = "Sade"
+Pharoah = "Pharoah"
