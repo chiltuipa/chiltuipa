@@ -32,7 +32,7 @@ cat <<HTML
 <p class="buttons"><a class="button" href="install/">Install</a> <a class="button second" href="https://github.com/$REPO/blob/$tag/docs/guide.md">Guide</a></p>
 </div>
 <figure>
-<img class="shot" src="chiltuipa-kitty-home.webp" width="2000" height="1219" alt="The home page of chiltuipa in a terminal: three shelves of album covers named Discover, Recently played and Recently added, each cover with title and artist, and the player bar at the bottom.">
+<img class="shot" src="chiltuipa-kitty-home.webp" width="1877" height="1334" alt="The home page of chiltuipa in a terminal: three shelves of album covers named Discover, Recently played and Recently added, each cover with title and artist, and the player bar at the bottom.">
 <figcaption>The home page in the kitty terminal, with <code>:theme red</code>.</figcaption>
 </figure>
 
@@ -41,16 +41,20 @@ cat <<HTML
 <div class="text"><h3>One search for your music</h3>
 <p>Your own library, your music servers and streaming services through plugins, together. The best result comes first, and each one shows where it comes from.</p>
 <p><code>:plugins</code> installs a plugin, shows what it asks for, and signs you in, all in the terminal.</p></div>
-<img class="shot" src="chiltuipa-kitty-search.webp" width="2000" height="1219" loading="lazy" alt="A search for the word blue: five songs with format and length, four albums below them, and the large cover of the chosen record on the right.">
+<img class="shot" src="chiltuipa-kitty-search.webp" width="1793" height="1321" loading="lazy" alt="A search for the word blue: artists, songs with format and length, and albums in one list, and the large cover of the chosen song on the right.">
 </div>
 <div class="wide turn">
 <div class="text"><h3>Covers, and Discover</h3>
 <p>The home page has shelves of covers: Discover, what you played, what you added. An album opens with its cover beside the songs.</p>
 <p>Covers are shown as pictures in terminals with kitty graphics or sixel, and as coloured blocks in others.</p></div>
-<img class="shot" src="chiltuipa-kitty.webp" width="2000" height="1219" loading="lazy" alt="An album page: ten songs with format and length on the left, the large cover on the right, and the player bar with the song that plays.">
+<img class="shot" src="chiltuipa-kitty.webp" width="1793" height="1321" loading="lazy" alt="An album page: fourteen songs with format and length on the left, the large cover on the right, and the player bar with the song that plays.">
+</div>
+<div class="wide">
+<div class="text"><h3>Song Swarm</h3>
+<p>Press <kbd>R</kbd> on a song and get 25 songs of your library that fit it, each with the reason. An artist you block is never heard.</p></div>
+<img class="shot" src="chiltuipa-kitty-swarm.webp" width="1793" height="1321" loading="lazy" alt="A Song Swarm: the song it started from and 24 more hip hop songs, each with the reason it fits, and the large cover of the chosen song on the right.">
 </div>
 <div class="cards">
-<div class="card"><h3>Song Swarm</h3><p>Press <kbd>R</kbd> on a song and get 25 songs of your library that fit it, each with the reason. An artist you block is never heard.</p></div>
 <div class="card"><h3>The music plays on</h3><p>On Linux, <code>:q</code> closes the window and the music goes on in the background. <code>chiltuipa</code> opens it again, with the song, the queue and the position.</p></div>
 <div class="card"><h3>Keyboard, mouse, screen reader</h3><p>Everything works from the keyboard alone, with vi keys, and without colour. The mouse works too, and so does a screen reader (tested with Orca).</p></div>
 <div class="card"><h3>Sound</h3><p>A track is sent on unchanged where the output supports it, and the outputs page marks those outputs <code>bit-perfect</code>.</p></div>
@@ -89,7 +93,7 @@ cat <<HTML
 HTML
 } > "$out/index.html"
 
-cp "$docs/chiltuipa-kitty-home.webp" "$docs/chiltuipa-kitty-search.webp" "$docs/chiltuipa-kitty.webp" "$site/install/icon.png" "$site/preview.jpg" "$out/"
+cp "$docs/chiltuipa-kitty-home.webp" "$docs/chiltuipa-kitty-search.webp" "$docs/chiltuipa-kitty.webp" "$docs/chiltuipa-kitty-swarm.webp" "$site/install/icon.png" "$site/preview.jpg" "$out/"
 touch "$out/.nojekyll"
 echo "site for $tag written to $out"
 exit "$status"
