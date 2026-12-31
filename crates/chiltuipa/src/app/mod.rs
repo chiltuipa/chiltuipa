@@ -48,6 +48,7 @@ pub mod play_words;
 mod plugins;
 mod queue_edit;
 mod playlist_edit;
+pub mod playlist_files;
 pub mod playlists;
 mod playback;
 pub mod radio;
@@ -357,6 +358,8 @@ pub struct App {
     reading: Option<std::path::PathBuf>,
     /// What `open.rs` keeps: files and links opened from outside.
     opening: open::Opening,
+    /// A playlist file that is being read (`playlist_files.rs`).
+    importing: Option<playlist_files::Importing>,
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
     /// Active first-start animation (`0.5.0` "sharpen", or `:intro NAME`).
@@ -558,6 +561,7 @@ impl App {
             scan_seen: u64::MAX,
             reading: None,
             opening: Default::default(),
+            importing: None,
             play: Default::default(),
             intro: None,
             intro_line: String::new(),
