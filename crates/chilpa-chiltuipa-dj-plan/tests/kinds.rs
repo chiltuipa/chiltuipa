@@ -1,0 +1,216 @@
+//! Each kind of change where it fits, and the simpler one where a condition is not met.
+mod common;
+use common::{beats_apart, check, Made, FIRST};
+use chilpa_chiltuipa_dj_plan::*;
+
+fn between(old: &Song, new: &Song, history: &[Kind]) -> Plan {
+    let set = plan(&[old.clone(), new.clone()], history);
+    let plan = set.plans[0].clone();
+    check(old, new, &plan.change, 0.0, 0.0);
+    assert_eq!(plan.change.reason.split(". Another").next().unwrap().trim_end_matches('.'), plan.why.to_string().trim_end_matches('.'));
+    plan
+}
+
+fn old() -> Made { Made::default() }
+fn new() -> Made { Made { id: 2, bpm: 122.0, ..Made::default() } }
+
+/// All that fits, best first: each kind that was taken is forbidden by the history the next time.
+fn kinds(old: &Song, new: &Song) -> Vec<Kind> {
+    let mut found = Vec::new();
+    for last in [None, Some(Kind::LongBlend), Some(Kind::BassHandover), Some(Kind::CleanCut), Some(Kind::EchoAndDrop), Some(Kind::HalfOrDouble)] {
+        let kind = between(old, new, last.as_slice()).change.kind;
+        if !found.contains(&kind) { found.push(kind); }
+    }
+    found
+}
+
+#[test]
+fn close_tempos_and_the_same_notes_play_together() {
+    let (old, new) = (old().song(), new().song());
+    let plan = between(&old, &new, &[]);
+    assert!(matches!(plan.why, Reason::TogetherFor { .. }), "{plan:?}");
+    assert!((plan.change.enter.speed[0].value - 122.0f64.recip() * 120.0).abs() < 0.04);
+    let apart = beats_apart(&old, &new, &plan.change);
+    assert!(apart.len() >= 16 && apart.iter().all(|a| *a < BEATS_APART), "{apart:?}");
+    // The same kind does not come twice in a row.
+    assert_ne!(between(&old, &new, &[plan.change.kind]).change.kind, plan.change.kind);
+}
+
+#[test]
+fn twice_the_tempo_counts_as_the_same() {
+    for (one, two) in [(160.0, 80.0), (80.0, 160.0), (158.0, 80.0)] {
+        let (old, new) = (Made { bpm: one, ..old() }.song(), Made { bpm: two, ..new() }.song());
+        assert!(kinds(&old, &new).contains(&Kind::HalfOrDouble), "{one} to {two}");
+    }
+}
+
+#[test]
+fn a_live_drummer_is_not_matched() {
+    let (mut old, new) = (old().song(), new().song());
+    for (n, beat) in old.notes.beats.iter_mut().flatten().enumerate() { beat.time += if n % 3 == 0 { 0.035 } else { 0.0 }; }
+    let found = kinds(&old, &new);
+    assert!(!found.iter().any(|k| matches!(k, Kind::LongBlend | Kind::BassHandover | Kind::HalfOrDouble)), "{found:?}");
+}
+
+#[test]
+fn far_tempos_echo_and_drop() {
+    let (old, new) = (Made { after_voice: 0, ..old() }.song(), Made { bpm: 90.0, key: 6, ..new() }.song());
+    let plan = between(&old, &new, &[]);
+    assert_eq!(plan.change.kind, Kind::EchoAndDrop, "{plan:?}");
+    let echo = plan.change.repeats[0];
+    assert!((echo.every - 0.5).abs() < 1e-6 && echo.fade == 0.62 && echo.times == 8 && echo.without_bass);
+    // One bar later, right after a line, on the first beat of a bar.
+    assert!((plan.change.enter.after - 2.0).abs() < 1e-6);
+    let cut = plan.change.leave.end;
+    assert!(old.notes.voices.iter().flatten().any(|v| (0.0..0.5).contains(&(cut - v.to))));
+    assert!(old.notes.beats.iter().flatten().any(|b| b.place == 1 && b.time == cut));
+    // Rare: not when one of the last two changes was showy.
+    for before in [[Kind::EchoAndDrop, Kind::LastHit], [Kind::HalfOrDouble, Kind::Fade], [Kind::Fade, Kind::EchoAndDrop]] {
+        let plan = between(&old, &new, &before);
+        assert_eq!((plan.change.kind, plan.why, plan.between), (Kind::Fade, Reason::JustUsed, false));
+    }
+}
+
+/// Judged rough by ear: 5 % apart and notes that do not fit.
+#[test]
+fn a_clean_cut_needs_the_tempo_or_the_notes() {
+    let cut = |bpm, key| {
+        let old = Made { after_voice: 0, ..old() }.song();
+        // It sings at once, so the two cannot play together.
+        let new = Made { bpm, key, before_voice: 0, ..new() }.song();
+        kinds(&old, &new).contains(&Kind::CleanCut)
+    };
+    assert!(cut(120.0, 0) && cut(122.0, 6) && cut(126.0, 0));
+    assert!(!cut(126.0, 6));
+}
+
+#[test]
+fn an_ending_worth_hearing_is_played() {
+    for ending in [EndingKind::Hit, EndingKind::LongChord] {
+        let made = Made { ending, ..old() };
+        let plan = between(&made.song(), &new().song(), &[Kind::LastHit]);
+        assert_eq!(plan.change.kind, Kind::LastHit);
+        assert_eq!(plan.change.leave.end, made.last());
+        assert!(plan.change.leave.gain.is_empty());
+        if ending == EndingKind::Hit {
+            assert_eq!(plan.why, Reason::LastHit);
+            assert!((plan.change.leave.begin - made.stroke()).abs() < 1e-6, "{plan:?}");
+        } else {
+            assert_eq!(plan.why, Reason::LastChord);
+            assert!(plan.change.leave.begin > made.stroke() + 2.0 && plan.change.leave.begin < made.last());
+        }
+    }
+}
+
+#[test]
+fn a_short_breath_when_the_notes_clash() {
+    let made = Made { ending: EndingKind::Hit, ..old() };
+    let mut clash = Made { key: 6, ..new() }.song();
+    let plan = between(&made.song(), &clash, &[]);
+    assert_eq!(plan.why, Reason::Breath);
+    assert!((plan.change.leave.begin - made.last() - BREATH).abs() < 1e-9 && plan.change.enter.after == 0.0);
+    // The file is over too soon for a breath: what there is of a pause, and no word of a breath.
+    for rest in [0.0, 0.2] {
+        let mut short = made.song();
+        short.length = made.last() + rest;
+        let plan = between(&short, &clash, &[]);
+        assert_eq!((plan.why, plan.change.leave.begin), (Reason::PlayedOut, short.length));
+    }
+    // Unknown notes do not clash.
+    clash.notes.notes = None;
+    assert_eq!(between(&made.song(), &clash, &[]).why, Reason::LastHit);
+}
+
+#[test]
+fn a_soft_beginning_is_not_covered() {
+    let made = Made { ending: EndingKind::Hit, ..old() };
+    let mut soft = Made { bare_bars: 2, ..new() }.song();
+    for level in soft.notes.level.iter_mut().flatten().take(40) { *level -= 8.0; }
+    let hit = between(&made.song(), &soft, &[]);
+    assert_eq!((hit.why, hit.change.leave.begin), (Reason::PlayedOut, made.last()));
+    let fade = between(&Made { after_voice: 0, ..old() }.song(), &soft, &[]);
+    assert_eq!(fade.change.kind, Kind::Fade);
+    assert!((fade.change.enter.after - (fade.change.leave.end - fade.change.leave.begin)).abs() < 1e-9);
+}
+
+/// The old song plays over the bare beginning, and is gone when the drums come in.
+#[test]
+fn a_bare_beginning_lies_under_the_end() {
+    let next = Made { bare_bars: 4, bpm: 100.0, ..new() };
+    let bare = 4.0 * next.bar();
+    for ending in [EndingKind::Cut, EndingKind::Hit, EndingKind::LongChord] {
+        let made = Made { ending, ..old() };
+        let plan = between(&made.song(), &next.song(), &[]);
+        assert_eq!(plan.why, Reason::BareBeginning { seconds: bare }, "{ending:?}");
+        let drums = plan.change.leave.begin + bare;
+        if ending == EndingKind::Cut {
+            assert!((plan.change.leave.end - drums).abs() < 1e-6);
+        } else {
+            assert!((drums - made.stroke()).abs() < 1e-6 && plan.change.leave.end == made.last());
+        }
+    }
+    // Not when the notes do not fit.
+    let other = Made { key: 6, ..next };
+    assert!(!matches!(between(&old().song(), &other.song(), &[]).why, Reason::BareBeginning { .. }));
+}
+
+#[test]
+fn a_song_that_fades_out_does_it_by_itself() {
+    let made = Made { ending: EndingKind::Fade, after_voice: 0, ..old() };
+    let plan = between(&made.song(), &Made { bpm: 90.0, key: 6, ..new() }.song(), &[Kind::EchoAndDrop]);
+    assert_eq!((plan.change.kind, plan.why), (Kind::Fade, Reason::FadesByItself));
+    assert!(plan.change.leave.begin > made.last() - 11.0 && plan.change.enter.after == 0.0, "{plan:?}");
+}
+
+#[test]
+fn an_album_stays_joined_and_some_music_is_left_alone() {
+    let (mut one, mut two) = (old().song(), Made { loudness: -20.0, ..new() }.song());
+    one.album = Some(Place { album: 5, number: 3 });
+    two.album = Some(Place { album: 5, number: 4 });
+    let set = plan(&[one.clone(), two.clone()], &[]);
+    let change = &set.sheet.changes[0];
+    assert_eq!((change.kind, change.leave.begin, change.leave.end, change.enter.from), (Kind::Joined, one.length, one.length, 0.0));
+    assert_eq!(set.sheet.songs[0].gain, set.sheet.songs[1].gain);
+    // Another order is not the record.
+    assert_ne!(between(&two, &one, &[]).change.kind, Kind::Joined);
+    two.album = None;
+    two.as_is = true;
+    assert_eq!(between(&one, &two, &[]).why, Reason::AsItIs);
+    assert_eq!(between(&two, &one, &[]).change.leave.end, two.length);
+}
+
+#[test]
+fn a_song_gets_its_time() {
+    let next = new().song();
+    // Without knowing the voices nothing is cut away.
+    let mut unknown = old().song();
+    unknown.notes.voices = None;
+    assert!(between(&unknown, &next, &[]).change.leave.end >= old().last() - 0.01);
+    // Two minutes: played to its end.
+    let short = Made { seconds: 120.0, ..old() };
+    assert!(between(&short.song(), &next, &[]).change.leave.end >= short.last() - 0.01);
+    // The long outro is not all cut away.
+    let long = Made { seconds: 400.0, after_voice: 80, ..old() };
+    assert!(between(&long.song(), &next, &[]).change.leave.end >= long.last() - LOST_MOST);
+}
+
+#[test]
+fn it_says_when_nothing_fits() {
+    // Both known, far tempos, clashing notes, no line shortly before the end, and no strong start.
+    let old = Made { after_voice: 40, ..old() }.song();
+    let new = Made { bpm: 93.0, key: 6, bare_bars: 1, before_voice: 0, ..new() }.song();
+    let plan = between(&old, &new, &[]);
+    assert_eq!((plan.why, plan.between), (Reason::NothingFits, true));
+    assert!(plan.change.reason.ends_with("Another song in between would fit better."));
+}
+
+#[test]
+fn songs_come_to_one_loudness() {
+    let songs = [-8.0, -12.0, -30.0].map(|loudness| Made { loudness, ..old() }.song());
+    let gains: Vec<f64> = plan(&songs, &[]).sheet.songs.iter().map(|s| s.gain).collect();
+    assert!((gains[0] - 10f64.powf(-0.5)).abs() < 1e-9 && (gains[1] / gains[0] - 10f64.powf(0.2)).abs() < 1e-9);
+    // Never raised: it could clip.
+    assert_eq!(gains[2], 1.0);
+    // The whole file, its silence at the start left out.
+    assert_eq!(plan(&songs, &[]).sheet.changes[0].enter.from, FIRST);
+}

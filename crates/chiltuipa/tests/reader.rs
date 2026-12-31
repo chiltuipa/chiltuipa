@@ -90,6 +90,54 @@ fn the_end_of_a_list_is_said_every_time_and_the_cursor_goes_to_the_sentence() {
     assert_eq!(said(&look(&mut app).1), "Start of list");
 }
 
+/// Text that ends at the cursor is the answer to an arrow key for Orca, and it does not say the line again (#210).
+#[test]
+fn the_cursor_stands_behind_the_end_of_a_list_after_an_arrow_key() {
+    let _turn = turn();
+    let mut app = reading();
+    press(&mut app, KeyCode::End);
+    look(&mut app);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Down);
+        settle(&mut app, 100, 30);
+        let mut screen = ratatui::Terminal::new(TestBackend::new(100, 30)).unwrap();
+        screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+        let (at, text) = (screen.backend().cursor_position(), common::text(screen.backend()));
+        let line = text.lines().nth(usize::from(at.y)).unwrap();
+        let before: String = line.chars().take(usize::from(at.x)).collect();
+        assert_eq!(before.trim(), "End of list", "all of the sentence is before the cursor: {at:?} in {line:?}");
+    }
+}
+
+/// Orca reads a page that Enter opened from its first to its last line, so its sentence is not written a second time (#210).
+#[test]
+fn the_message_of_an_empty_page_is_not_repeated_after_enter() {
+    let _turn = turn();
+    let mut app = reading();
+    command(&mut app, "playlists");
+    let (screen, places, cursor) = look(&mut app);
+    assert_eq!(said(&places), "", "{screen}");
+    assert_eq!(screen.matches("No playlists yet").count(), 1, "{screen}");
+    assert!(cursor.starts_with("No playlists yet"), "{cursor}");
+    press(&mut app, KeyCode::Esc);
+    look(&mut app);
+    // After a letter only what the sentence says is certain to be heard, so it is there.
+    press(&mut app, KeyCode::Char('q'));
+    assert!(sentence(&mut app).contains("The queue is empty"), "{}", sentence(&mut app));
+}
+
+#[test]
+fn an_empty_plugins_page_says_so_once_when_the_plugins_were_read() {
+    let _turn = turn();
+    let mut app = reading();
+    command(&mut app, "plugins");
+    wait(&mut app, "the plugins were read", |app| !app.plugins_loading());
+    let (screen, places, cursor) = look(&mut app);
+    assert_eq!(screen.matches("No plugin is installed").count(), 1, "{screen}");
+    assert!(!said(&places).contains("No plugin is installed"), "{places:?}");
+    assert!(cursor.starts_with("No plugin is installed"), "{cursor}\n{screen}");
+}
+
 #[test]
 fn no_page_shows_a_drawing_character() {
     let _turn = turn();
@@ -471,17 +519,49 @@ fn pages_without_a_row_put_the_cursor_on_the_message_line() {
     }
 }
 
+/// The first list can take half a minute on a slow network: until then the page says that it loads, and no more (#210).
 #[test]
-fn plugins_page_says_nothing_about_plugins_before_the_first_snapshot() {
+fn plugins_page_says_that_it_loads_and_nothing_about_plugins_before_the_first_snapshot() {
     let _turn = turn();
     let mut app = reading();
-    // Simulate :plugins opened while the plugin centre has not yet returned its first snapshot.
+    let draw = |app: &mut App| {
+        let mut screen = ratatui::Terminal::new(TestBackend::new(100, 30)).unwrap();
+        screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
+        let text = common::text(screen.backend());
+        let line = |y: u16| text.lines().nth(usize::from(y)).unwrap_or_default().trim().to_string();
+        let place = app.reader.place;
+        let cursor = line(screen.backend().cursor_position().y);
+        (text.clone(), [line(place.y), line(place.y + place.height - 1)], cursor)
+    };
+    // Nothing ticks here, so the plugin centre has not yet returned its first snapshot.
     command(&mut app, "plugins");
     assert!(app.plugins.is_some());
     assert!(app.plugins_loading(), "empty plugins before first snapshot must be loading");
-    let mut screen = ratatui::Terminal::new(TestBackend::new(100, 30)).unwrap();
-    screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
-    let text = common::text(screen.backend());
-    assert!(!text.contains("0 installed"), "must not show 0 installed before snapshot:\n{text}");
-    assert!(!text.contains("No plugin is installed"), "must not say no plugin before snapshot:\n{text}");
+    for _ in 0..2 {
+        let (text, places, cursor) = draw(&mut app);
+        assert_eq!(text.matches("Plugins: Loading…").count(), 1, "Enter reads the page, so it stands there once:\n{text}");
+        assert_eq!(said(&places), "", "{text}");
+        assert_eq!(cursor, "Plugins: Loading…", "{text}");
+        assert!(!text.contains("0 installed"), "must not show 0 installed before snapshot:\n{text}");
+        assert!(!text.contains("No plugin is installed"), "must not say no plugin before snapshot:\n{text}");
+    }
+    // The line is no list with an end.
+    press(&mut app, KeyCode::Down);
+    let (text, places, _) = draw(&mut app);
+    assert_eq!(said(&places), "Plugins: Loading…", "{text}");
+    // A key that opens a prompt shows and says the prompt.
+    press(&mut app, KeyCode::Char('z'));
+    let (text, places, _) = draw(&mut app);
+    assert!(text.contains("Path to plugin ZIP file:") && !text.contains("Loading…"), "{text}");
+    assert!(!said(&places).is_empty(), "{text}");
+    assert!(!text.contains("0 installed"), "{text}");
+    // Back on the list, what was read is said when it comes, also after an arrow key.
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Down);
+    let (text, _, cursor) = draw(&mut app);
+    assert!(cursor.contains("Plugins: Loading…"), "{text}");
+    wait(&mut app, "the plugins were read", |app| !app.plugins_loading());
+    let (text, places, _) = draw(&mut app);
+    assert!(said(&places).contains("No plugin is installed"), "{text}");
+    assert!(!text.contains("Loading…"), "{text}");
 }

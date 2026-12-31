@@ -346,6 +346,8 @@ pub struct App {
     pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
     plugins_seen: Option<u64>,
+    /// A document of the plugin centre with a list of plugins, or with an error, was read since the page was opened.
+    plugins_known: bool,
     /// The same of its document about updates.
     plugins_updates: Option<u64>,
     /// When the last typed-ahead key arrived while the plugin centre was busy.
@@ -555,6 +557,7 @@ impl App {
             output_verdict: None,
             plugins: None,
             plugins_seen: None,
+            plugins_known: false,
             plugins_updates: None,
             plugins_ahead: None,
             plugins_wait_poll: None,

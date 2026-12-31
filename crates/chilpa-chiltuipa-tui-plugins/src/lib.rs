@@ -289,6 +289,8 @@ fn draw_reader(
     .areas(rest);
     let _ = gap_area;
     let (lines, at) = model.left_lines(usize::from(list_area.height));
+    // An empty list has no row: the cursor stands on the note that says so.
+    let at = at.or_else(|| lines.iter().rposition(|line| matches!(line, Line::Note(_))));
     render_lines(
         frame,
         list_area,
@@ -1220,6 +1222,15 @@ mod tests {
         // Detail appears in fixed order below the list.
         let detail_y = screen.iter().position(|r| r.contains("Author: Alice")).unwrap();
         assert!(detail_y > usize::from(cursor.1), "{screen:?}");
+    }
+
+    #[test]
+    fn an_empty_list_says_so_once_in_screen_reader_mode_with_the_cursor_on_it() {
+        let mut m = Model::new(chilpa_chiltuipa_plugins::read(r#"{"installed":[]}"#).unwrap());
+        m.set_reader(true);
+        let (screen, cursor, _) = render_at(&mut m, 100, 30);
+        assert_eq!(screen.iter().filter(|r| r.contains("No plugin is installed.")).count(), 1, "{screen:?}");
+        assert!(cursor.0 < 4 && screen[usize::from(cursor.1)].contains("No plugin is installed."), "{cursor:?} {screen:?}");
     }
 
     #[test]
