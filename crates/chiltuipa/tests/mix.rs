@@ -422,21 +422,6 @@ fn blacklist_switched_off_lets_blocked_artist_start_and_join_swarm() {
     }
 }
 
-/// Writes what Chilpa would have kept of an artist from an earlier look at its page, in Chilpa's own form.
-/// Written as this program finds it: MusicBrainz on, Chilpa's own online service off (the second word of the key).
-fn keep_similar(root: &std::path::Path, artist: &str, names: &[&str]) {
-    let folder = root.join("cache").join("chilpa");
-    std::fs::create_dir_all(&folder).unwrap();
-    let names = names.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(",");
-    let sql = format!(
-        "CREATE TABLE IF NOT EXISTS artists(key TEXT PRIMARY KEY, until INTEGER NOT NULL, known TEXT NOT NULL) WITHOUT ROWID;
-         INSERT INTO artists VALUES ('true:false::{}', 99999999999, '{{\"bio\":\"x\",\"similar\":[{names}]}}');",
-        artist.to_lowercase()
-    );
-    let out = std::process::Command::new("sqlite3").arg(folder.join("artist-notes.db")).arg(sql).output().expect("the sqlite3 program is needed for this test");
-    assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
-}
-
 #[test]
 #[cfg_attr(windows, ignore = "needs the sqlite3 program")]
 fn similar_artists_that_chilpa_keeps_come_first_without_asking_anybody() {

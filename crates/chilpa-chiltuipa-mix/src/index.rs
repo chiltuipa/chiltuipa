@@ -589,11 +589,8 @@ fn split_names(rows: &mut [Row], groups: &[(u32, Vec<u32>)], artists: &[Artist],
     split
 }
 
-/// What each genre says about a song, by the share of the library's songs that carry it: all where it is
-/// a hundredth, nothing from a fifth on. "Rock" and its like count as six times as many songs, whatever
-/// this library has of them. Of a genre with fewer than 200 songs a list can hold a good part.
+/// What each genre [`says`] about a song, by the share of the library's songs that carry it.
 fn coverage(rows: &[Row], groups: &[(u32, Vec<u32>)], names: &Names, part: &Part) -> Vec<f32> {
-    const FEW_SONGS: f32 = 200.0;
     let mut songs = vec![0f32; names.shown.len()];
     let mut by_song: HashMap<u32, BTreeSet<u32>> = HashMap::new();
     let mut untitled = 0usize;
@@ -615,16 +612,31 @@ fn coverage(rows: &[Row], groups: &[(u32, Vec<u32>)], names: &Names, part: &Part
         .iter()
         .zip(&part.counted)
         .zip(&names.shown)
-        .map(|((&here, &counted), name)| {
-            let n = here.max(counted);
-            let share = (n - FEW_SONGS).max(0.0) / all * if is_umbrella(name) { 6.0 } else { 1.0 };
-            if share <= 0.01 {
-                1.0
-            } else {
-                log2((0.2 / share).max(1.0)) / log2(20.0)
-            }
-        })
+        .map(|((&here, &counted), name)| says(name, here.max(counted), all))
         .collect()
+}
+
+/// What a genre says that `songs` of `all` songs have: 1 where it is a hundredth, 0 from a fifth on. "Rock" and its like
+/// count as six times as many songs, whatever this library has of them. Of a genre with fewer than 200 songs a list can
+/// hold a good part.
+fn says(name: &str, songs: f32, all: f32) -> f32 {
+    const FEW_SONGS: f32 = 200.0;
+    let share = (songs - FEW_SONGS).max(0.0) / all * if is_umbrella(name) { 6.0 } else { 1.0 };
+    if share <= 0.01 {
+        1.0
+    } else {
+        log2((0.2 / share).max(1.0)) / log2(20.0)
+    }
+}
+
+impl Census {
+    /// Whether a genre says anything in this library: "Other" never does, and one that much of the library has does not.
+    /// When no genre of a song and its artist does, a list goes by what similar artists play.
+    pub fn tells(&self, genre: &str) -> bool {
+        let key = genre_key(clip(genre));
+        let songs: usize = self.genres.iter().filter(|(name, _)| genre_key(clip(name)) == key).map(|(_, n)| n).sum();
+        !is_no_genre(&key) && says(genre, songs as f32, self.songs.max(1) as f32) > 0.0
+    }
 }
 
 /// How rare each genre is among the artists, and its weight for [`Library::related`].

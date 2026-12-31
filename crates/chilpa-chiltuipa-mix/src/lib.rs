@@ -22,7 +22,7 @@ mod why;
 
 pub use discover::{discover, Pick as Discovery, Reason as DiscoverReason, Record};
 pub use index::Library;
-pub use key::{album_artist, credited, genre_words, kind_of, main_artist, same_name, spellings};
+pub use key::{album_artist, credited, genre_key, genre_words, is_no_genre, is_umbrella, kind_of, main_artist, same_name, spellings};
 pub use why::Why;
 
 use index::Row;

@@ -180,7 +180,7 @@ fn prepare_genres(from: &Path, root: &Path) {
     std::fs::create_dir_all(root).unwrap();
     let copied = std::process::Command::new("cp").arg("-r").arg(from.join("data")).arg(from.join("config")).arg(root).status().unwrap();
     assert!(copied.success(), "the library was not copied");
-    let db = library_file(&root.join("data")).expect("the library file");
+    let db = common::library_file(&root.join("data")).expect("the library file");
     // An artist's name ends with a number, and that says the style. The files last a moment, and what is so short is in no list.
     let mut styles: Vec<(usize, &str)> = (0..12).map(|n| (n, "Rock")).chain((12..18).map(|n| (n, "Pop"))).collect();
     styles.extend((18..38).zip(["Jazz", "Jazz", "Blues", "Blues", "Soul", "Folk", "Folk", "Electronic", "Electronic", "Electronic", "Ambient", "Techno", "Metal", "Metal", "Hard Rock", "Punk", "Reggae", "Classical", "Classical", "Hip-Hop"]));
@@ -200,15 +200,6 @@ fn prepare_genres(from: &Path, root: &Path) {
     let done = std::process::Command::new("sqlite3").arg(&db).arg(&sql).status().expect("the sqlite3 program is needed for this scene");
     assert!(done.success());
     std::fs::write(marker, "ok\n").unwrap();
-}
-
-fn library_file(dir: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path()).find_map(|path| {
-        if path.is_dir() {
-            return library_file(&path);
-        }
-        (path.extension().is_some_and(|e| e == "db") && path.file_name().is_some_and(|n| n.to_string_lossy().contains("library"))).then_some(path)
-    })
 }
 
 /// The songs of a genre.

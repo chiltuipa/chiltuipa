@@ -14,13 +14,14 @@
 //! goes through the one filter of the window like all text, and the name of a saved list through `clean`; nothing is stored.
 
 use crate::reader::clean;
+use super::mix_alike::{Answer, KEPT};
 use super::mix_kept::{place_of, Key, Lists};
 use super::mix_read::{self, Ask, Found};
 use super::mix_recent::{fresh_seed, now, Recents};
 use super::{route, App, Item, Rows};
 use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::{Filter, TrackOrder};
-use chilpa_chiltuipa_mix::{Alike, Allow, Census, Context, Library, Options, Playlist, Why, Widened};
+use chilpa_chiltuipa_mix::{Allow, Census, Context, Library, Options, Playlist, Why, Widened};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
@@ -97,6 +98,8 @@ struct Job {
 enum Step {
     /// The playlists, and who sounds alike.
     Asking,
+    /// Which of these artists the library has.
+    Looking(Receiver<Option<HashSet<String>>>, Vec<String>),
     Reading(Receiver<Option<Found>>),
     /// The rows of the songs found, a chunk a tick.
     Rows(Box<Found>, usize),
@@ -144,6 +147,7 @@ impl SeedFrom {
 }
 
 /// What the mix keeps between pages.
+#[derive(Default)]
 pub(super) struct MixState {
     /// The list that is made just now. One at a time.
     job: Option<Job>,
@@ -202,12 +206,6 @@ impl MixState {
     /// Whether the page of this visit waits for its list.
     fn waits(&self, visit: u64) -> bool {
         self.waiting.iter().any(|(v, _)| *v == visit) || matches!(&self.job, Some(Job { want: Want::Page(v, _), .. }) if *v == visit)
-    }
-}
-
-impl Default for MixState {
-    fn default() -> Self {
-        MixState { job: None, waiting: Vec::new(), asked: None, given: None, hold: false, held: None, made: Lists::default(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), block_seen: String::new(), block_at: None, looked_at: None }
     }
 }
 
@@ -592,28 +590,8 @@ impl App {
         job.context.playlists.push(Playlist { name, songs });
     }
 
-    /// Who sounds alike, or `None` while Chilpa is asked.
-    fn mix_ask_alike(&mut self, job: &mut Job) -> Option<Vec<Alike>> {
-        if self.mix_asked.get(&job.artist).is_some_and(|(_, looked)| looked.elapsed() < super::mix_alike::LOOK) {
-            return None;
-        }
-        let reader = self.api.reader();
-        let known = std::cell::RefCell::new(&mut job.has);
-        let has = |name: &str| {
-            let mut known = known.borrow_mut();
-            if let Some(has) = known.get(name) {
-                return *has;
-            }
-            let has = known.len() < LOOKED_UP
-                && reader.as_ref().is_some_and(|reader| !reader.snapshot(&Filter { artists: chilpa_chiltuipa_mix::spellings(name), ..Filter::default() }, TrackOrder::Title).ids.is_empty());
-            known.insert(name.to_string(), has);
-            has
-        };
-        self.mix_alike(&job.artist, &has)
-    }
-
     /// Asks the query thread. `Err` is why it cannot be asked.
-    fn mix_submit(&mut self, question: impl FnOnce(&chilpa_api::Reader) -> Option<Found> + Send + 'static) -> Result<Receiver<Option<Found>>, String> {
+    fn mix_submit<T: Send + 'static>(&mut self, question: impl FnOnce(&chilpa_api::Reader) -> Option<T> + Send + 'static) -> Result<Receiver<Option<T>>, String> {
         if self.worker.is_none() {
             self.worker = self.api.query_worker();
         }
@@ -714,15 +692,31 @@ impl App {
                         return Ok((job, false));
                     }
                 }
-                let Some(alike) = self.mix_ask_alike(&mut job) else {
-                    if let Want::Page(visit, _) = job.want {
-                        let text = self.api.t("Asking who sounds alike…");
-                        said = !matches!(self.pages.get(&visit).map(|p| &p.rows), Some(Rows::Mixed(items)) if matches!(items.first(), Some(Item::Heading(was)) if *was == text));
-                        if said {
-                            self.mix_say(visit, text);
+                let alike = match self.mix_alike(&job.artist, &job.has) {
+                    Answer::There(alike) => alike,
+                    Answer::Unknown(mut names) => {
+                        // Those over the limit count as not there.
+                        let over = names.split_off(names.len().min(LOOKED_UP.saturating_sub(job.has.len())));
+                        job.has.extend(over.into_iter().map(|name| (name, false)));
+                        if !names.is_empty() {
+                            let asked = names.clone();
+                            match self.mix_submit(move |reader| Some(mix_read::known(reader, &names, KEPT))) {
+                                Ok(told) => job.step = Step::Looking(told, asked),
+                                Err(why) => return Err(self.mix_failed(job.want, why)),
+                            }
                         }
+                        return Ok((job, false));
                     }
-                    return Ok((job, said));
+                    Answer::Waiting => {
+                        if let Want::Page(visit, _) = job.want {
+                            let text = self.api.t("Asking who sounds alike…");
+                            said = !matches!(self.pages.get(&visit).map(|p| &p.rows), Some(Rows::Mixed(items)) if matches!(items.first(), Some(Item::Heading(was)) if *was == text));
+                            if said {
+                                self.mix_say(visit, text);
+                            }
+                        }
+                        return Ok((job, said));
+                    }
                 };
                 for (at, answer) in alike.iter().enumerate() {
                     let most = if at == 0 { ALIKE_FIRST } else { ALIKE_OTHERS };
@@ -735,6 +729,17 @@ impl App {
                     Err(why) => return Err(self.mix_failed(job.want, why)),
                 }
             }
+            Step::Looking(told, asked) => match told.try_recv() {
+                Err(TryRecvError::Empty) => job.step = Step::Looking(told, asked),
+                there => {
+                    // When it could not be read, none of them is there, and the next question says why.
+                    let there = there.ok().flatten().unwrap_or_default();
+                    for name in asked {
+                        let has = there.contains(&name);
+                        job.has.insert(name, has);
+                    }
+                }
+            },
             Step::Reading(told) => match told.try_recv() {
                 Ok(Some(mut found)) => {
                     if !job.whole {

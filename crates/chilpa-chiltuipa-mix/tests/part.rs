@@ -87,3 +87,11 @@ fn a_name_is_looked_for_as_tags_write_it() {
     assert!(spellings("  ").is_empty() && spellings("\u{e9}\u{e9}\u{e9}").len() == 2);
     assert!(same_name("Clash, The", "the clash") && !same_name("Clash", "Crash") && !same_name("", ""));
 }
+
+#[test]
+fn a_census_says_which_genres_tell_something() {
+    let census = census(100_000, &[("Rock", 30_000), ("Techno", 15_000), ("Techno Music", 10_000), ("Blues", 900), ("Other", 50)]);
+    for (genre, tells) in [("Blues", true), ("never counted", true), ("Rock", false), ("Techno", false), ("Other", false), ("Unknown", false), ("", false)] {
+        assert_eq!(census.tells(genre), tells, "{genre:?}");
+    }
+}

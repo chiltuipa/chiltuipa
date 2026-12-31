@@ -137,6 +137,8 @@ A library of up to 3,000 songs is read whole. Of a larger one come:
 - the songs of the artists said to be similar (1,500), and of those who are on a playlist of yours with the artist (1,000);
 - what the composers of the song wrote (300 each), unless one wrote more than a fiftieth of the library;
 - of up to eight genres of the song and its artist 1,200 songs together: the 50 most played ones of each, the others by chance, so another list looks at others. When there are fewer than 500, songs of genres that share a word with them come too;
+- the same again for up to eight genres of the similar artists, when the song and its artist have no genre that says anything: none, only "Other" or "Unknown", or only broad ones such as "Rock";
+- of up to three genres of the guests as much, when nothing else says what the song is;
 - then the other songs of all artists found so far (at most 4,000), because what an artist plays is known only from all songs.
 
 How much a genre says goes by the whole library, so the genres of these songs are counted there (`Census`, `Library::of_part`). Without that every genre would look common, because the songs were looked for by it. "The library has no more fitting music" is said of the whole library too. What this costs: in a genre with tens of thousands of songs one list sees a part of them, so a song you like but seldom play can be missing from it and be in the next.

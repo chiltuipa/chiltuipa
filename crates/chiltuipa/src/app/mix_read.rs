@@ -11,7 +11,7 @@
 //! looked for.
 
 use chilpa_api::{Filter, Reader, Snapshot, TrackOrder};
-use chilpa_chiltuipa_mix::{genre_words, spellings, Census};
+use chilpa_chiltuipa_mix::{genre_key, genre_words, is_no_genre, is_umbrella, spellings, Census};
 use std::collections::{HashMap, HashSet};
 
 /// A library with no more songs than this is read whole.
@@ -73,6 +73,11 @@ pub(super) struct Found {
     pub(super) played: Vec<i64>,
 }
 
+/// Which of these artists the library has, the first `most` of them.
+pub(super) fn known(reader: &Reader, names: &[String], most: usize) -> HashSet<String> {
+    names.iter().filter(|name| !by_artists(reader, spellings(name)).is_empty()).take(most).cloned().collect()
+}
+
 /// Which songs of the library to read for a list. `None` when the library gives none at all.
 pub(super) fn first(reader: &Reader, ask: &Ask) -> Option<Found> {
     let mut all = songs(reader, Filter::default());
@@ -101,18 +106,29 @@ pub(super) fn first(reader: &Reader, ask: &Ask) -> Option<Found> {
     let mut ids: Vec<i64> = [ask.seed].into_iter().chain(own.iter().copied()).chain(on_records).chain(alike.iter().copied()).collect();
     let mut genres = genres_of(reader, &ids);
 
-    // The genres of the song, then those of its artist, and without any those of the artists alike.
+    // The genres of the song, then those of its artist.
     let mut wanted = genres.get(&ask.seed).cloned().unwrap_or_default();
-    wanted.extend(ranked(&genres, own.iter()).into_iter().map(|(genre, _)| genre));
-    if wanted.is_empty() {
-        wanted = ranked(&genres, alike.iter()).into_iter().map(|(genre, _)| genre).collect();
-    }
+    wanted.retain(|genre| is_genre(genre));
+    wanted.extend(ranked(&genres, own.iter()));
     once(&mut wanted);
     wanted.truncate(GENRES);
-    let of_genres = of_genres(reader, &wanted, &given, ask.roll, &mut census);
-    near.extend(&of_genres);
-    let few = of_genres.len() < FEW;
-    ids.extend(of_genres);
+    let mut fitting = of_genres(reader, &wanted, &given, ask.roll, &mut census);
+    if !wanted.iter().any(|genre| !is_umbrella(genre) && census.tells(genre)) {
+        // None, or nothing but "Rock": then the list goes by what the artists alike play. Their broad genres come last.
+        let mut learned = ranked(&genres, alike.iter());
+        learned.retain(|genre| !wanted.contains(genre));
+        learned.sort_by_key(|genre| is_umbrella(genre));
+        learned.truncate(GENRES);
+        if !learned.is_empty() {
+            near.extend(&fitting);
+            ids.extend(fitting);
+            fitting = of_genres(reader, &learned, &given, ask.roll, &mut census);
+            wanted = learned;
+        }
+    }
+    near.extend(&fitting);
+    let few = fitting.len() < FEW;
+    ids.extend(fitting);
     if few {
         let mut words: Vec<String> = wanted.iter().flat_map(|genre| genre_words(genre)).collect();
         once(&mut words);
@@ -149,8 +165,8 @@ pub(super) fn second(reader: &Reader, names: Vec<String>, have: &Genres, mut cen
     let mut ids = thin(ids, MORE, roll);
     let mut genres = genres_of(reader, &ids);
     if census.genres.is_empty() {
-        // Nothing is known of the song: then it may go on with what those on its record play.
-        let wanted: Vec<String> = ranked(&genres, ids.iter()).into_iter().map(|(genre, _)| genre).take(3).collect();
+        // Nothing is known of the song: then it may go on with what those on its record play, if that is no broad genre.
+        let wanted: Vec<String> = ranked(&genres, ids.iter()).into_iter().filter(|genre| !is_umbrella(genre)).take(3).collect();
         let mut more = of_genres(reader, &wanted, &played.iter().copied().collect(), roll, &mut census);
         more.retain(|id| !have.contains_key(id) && !genres.contains_key(id));
         genres.extend(genres_of(reader, &more));
@@ -162,7 +178,7 @@ pub(super) fn second(reader: &Reader, names: Vec<String>, have: &Genres, mut cen
     }
     // One that few of these songs have says little about any of them.
     let least = (have.len() + genres.len()) / 100;
-    let mut common: Vec<(&str, usize)> = counts.into_iter().filter(|(genre, n)| *n > least && !census.genres.contains_key(*genre)).collect();
+    let mut common: Vec<(&str, usize)> = counts.into_iter().filter(|(genre, n)| *n > least && is_genre(genre) && !census.genres.contains_key(*genre)).collect();
     common.sort_unstable_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
     for (genre, _) in common.into_iter().take(COUNTED) {
         let songs = songs(reader, Filter { genres: vec![genre.to_string()], ..Filter::default() }).len();
@@ -221,15 +237,20 @@ fn split(line: &str) -> Vec<String> {
     genres
 }
 
+/// Whether the tag names a genre: "Other" and "Unknown" do not.
+fn is_genre(tag: &str) -> bool {
+    !is_no_genre(&genre_key(tag))
+}
+
 /// The genres of these songs, the most common one first.
-fn ranked<'a>(genres: &Genres, ids: impl Iterator<Item = &'a i64>) -> Vec<(String, usize)> {
+fn ranked<'a>(genres: &Genres, ids: impl Iterator<Item = &'a i64>) -> Vec<String> {
     let mut counts: HashMap<&String, usize> = HashMap::new();
-    for genre in ids.filter_map(|id| genres.get(id)).flatten() {
+    for genre in ids.filter_map(|id| genres.get(id)).flatten().filter(|genre| is_genre(genre)) {
         *counts.entry(genre).or_default() += 1;
     }
-    let mut ranked: Vec<(String, usize)> = counts.into_iter().map(|(genre, n)| (genre.clone(), n)).collect();
-    ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    ranked
+    let mut ranked: Vec<(&String, usize)> = counts.into_iter().collect();
+    ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    ranked.into_iter().map(|(genre, _)| genre.clone()).collect()
 }
 
 /// Leaves the first of equals.
@@ -277,8 +298,8 @@ mod tests {
     }
 
     #[test]
-    fn the_most_common_genre_comes_first() {
-        let genres = Genres::from([(1, vec!["Rap".into()]), (2, vec!["Pop".into(), "Rap".into()]), (3, vec!["Jazz".into()])]);
-        assert_eq!(ranked(&genres, [1, 2, 9].iter()), [("Rap".to_string(), 2), ("Pop".to_string(), 1)]);
+    fn the_most_common_genre_comes_first_and_a_tag_that_says_nothing_is_none() {
+        let genres = Genres::from([(1, vec!["Rap".into(), "Other".into()]), (2, vec!["Pop".into(), "Rap".into(), "Other".into()]), (3, vec!["Jazz".into()])]);
+        assert_eq!(ranked(&genres, [1, 2, 9].iter()), ["Rap", "Pop"]);
     }
 }
