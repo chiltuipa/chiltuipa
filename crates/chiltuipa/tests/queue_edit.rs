@@ -404,6 +404,11 @@ fn songs_marked_in_the_queue_are_copied_into_it_and_into_a_playlist() {
     press(&mut app, 'd');
     assert_eq!(app.notice, "Marks in the queue are for copying (C); Esc takes them away");
     assert_eq!(titles(&mut app), ["Dew", "Gate", "Lark"]);
+    // `P` is about all of them too.
+    for c in "PBoth".chars() { press(&mut app, c); }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    let both = app.api.local_playlists().into_iter().find(|list| list.name == "Both").expect("the playlist was made").id;
+    assert_eq!(app.api.playlist_rows(both).into_iter().map(|row| row.title).collect::<Vec<_>>(), ["Gate", "Lark"]);
     press(&mut app, 'C');
     press(&mut app, 'V');
     assert_eq!(app.notice, "Pasted 2 songs at the end of the queue");

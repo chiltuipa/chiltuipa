@@ -511,7 +511,7 @@ On an open playlist, `x` marks the song under the cursor and goes on to the next
 | `P` | add them to a playlist you choose |
 | `u`, `U` | undo, and make the change again; a new change ends what `U` could bring back |
 
-In the queue `x`, `v` and `C` do the same, and `V` pastes at the end of the queue; moving and removing is for one song at a time there.
+In the queue `x`, `v`, `C` and `P` do the same, and `V` pastes at the end of the queue; moving and removing is for one song at a time there.
 
 What to know:
 

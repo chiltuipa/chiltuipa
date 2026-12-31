@@ -229,32 +229,35 @@ impl App {
         self.api.t("Marks in the queue are for copying (C); Esc takes them away")
     }
 
-    /// The marked songs of the open playlist, in the order shown. Empty when none is marked there.
-    pub(super) fn marked_songs(&mut self) -> Vec<TrackRow> {
+    /// The marked songs of the open playlist or the queue page, in the order shown, and how many more are marked that
+    /// have no file to copy. Empty when none is marked there.
+    pub(super) fn marked_songs(&mut self) -> (Vec<TrackRow>, usize) {
+        if self.queue.is_some() {
+            let keys = self.queue_marked.keys.clone();
+            return self.queue_songs(&keys);
+        }
         let places = self.marked_places();
-        match &self.page().rows {
+        let rows = match &self.page().rows {
             Rows::Mixed(items) if !places.is_empty() => super::playlist_edit::tracks(items).enumerate().filter(|(at, _)| places.contains(at)).map(|(_, row)| row.clone()).collect(),
             _ => Vec::new(),
-        }
+        };
+        (rows, 0)
     }
 
     /// Copies the marked songs, or the one under the cursor.
     pub(super) fn copy_songs(&mut self) {
-        let (mut rows, mut left_out) = (Vec::new(), 0);
-        if self.queue.is_some() {
-            let one = if self.marked_count() == 0 { self.queue_key_here() } else { None };
-            let keys: HashSet<String> = one.map_or_else(|| self.queue_marked.keys.clone(), |key| HashSet::from([key]));
-            (rows, left_out) = self.queue_songs(&keys);
+        let (rows, left_out) = if self.marked_count() > 0 {
+            self.marked_songs()
+        } else if self.queue.is_some() {
+            let one = self.queue_key_here().into_iter().collect();
+            self.queue_songs(&one)
         } else {
-            rows.extend(self.marked_songs());
-            if rows.is_empty() {
-                let cursor = self.page().cursor;
-                rows.extend(match self.item(cursor) {
-                    Some(Item::Track { row, .. }) => Some(row),
-                    _ => None,
-                });
+            let cursor = self.page().cursor;
+            match self.item(cursor) {
+                Some(Item::Track { row, .. }) => (vec![row], 0),
+                _ => (Vec::new(), 0),
             }
-        }
+        };
         let count = rows.len();
         let left = (left_out > 0).then(|| self.api.tf("{} song is not in the library and is left out", "{} songs are not in the library and are left out", left_out as i64, &strs(&counted(left_out, &[]))));
         if count == 0 {
