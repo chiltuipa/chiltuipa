@@ -224,7 +224,7 @@ fn what_each_page_says_when_it_opens_and_closes_is_a_fixed_sentence() {
     let said = sentence(&mut app);
     assert!(said.starts_with("Write to a file, ") && said.ends_with(", in use"), "{said}");
     if cfg!(target_os = "linux") {
-        assert_eq!(said, "Write to a file, /tmp/chilpa-capture.raw [exact], in use");
+        assert_eq!(said, "Write to a file, /tmp/chilpa-capture.raw, unchanged (bit-perfect), in use");
     }
     keys(&mut app, "\u{1b}");
     assert_eq!(sentence(&mut app), FIRST_ROW);

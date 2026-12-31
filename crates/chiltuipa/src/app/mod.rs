@@ -80,6 +80,7 @@ pub use outputs::explain_cast_load_error;
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
+pub(crate) use playback::{look_at_speaker, speaker_told};
 pub use blacklist::{BlockMarks, Blocks, Entry as BlockedEntry};
 pub use folders::{Folders, Line as FolderLine};
 pub use found::place as found_place;

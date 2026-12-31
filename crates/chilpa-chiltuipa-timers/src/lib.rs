@@ -2,7 +2,8 @@
 //!
 //! Invariants: the time left changes at most once a minute, so a line that
 //! shows it is redrawn once a minute and is quiet in between; a timer that has
-//! run out is `Left::Ended`, never "0 min"; a clock never wraps.
+//! run out is `Left::Seconds`, never "0 min"; a clock never wraps; a speaker
+//! is told to stop again only while nothing plays.
 
 use std::time::{Duration, Instant};
 
@@ -72,11 +73,83 @@ impl Sleep {
     }
 }
 
+/// How long a stop may go unanswered before silence counts as consent. A speaker has ten seconds for its answer and
+/// Chilpa asks a second time by itself, so a stop fails after 20 seconds. At the end of the timer a window sends a stop
+/// after Chilpa's own; the two are worked off one after the other, and only the error of the second is heard, after 40
+/// seconds. The rest is room: a question about the speaker's state that is under way takes up to ten seconds.
+pub const ANSWER_WITHIN: Duration = Duration::from_secs(50);
+
+/// How often a speaker that refused is told again.
+const TOLD_AGAIN: u8 = 2;
+
+/// The stop a speaker was told when the sleep timer ended. The facade sends it and goes on as if it had happened; a
+/// speaker that refuses it or does not answer comes back later as an error.
+#[derive(Clone, Debug, Default)]
+pub struct SpeakerStop {
+    /// The speaker's name, when it was told, and how often it may be told again.
+    told: Option<(String, Instant, u8)>,
+}
+
+/// What the frontend sees of the speaker at a look.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Seen {
+    /// Something plays: it was started since.
+    pub playing: bool,
+    /// The facade has an error.
+    pub failed: bool,
+    /// The speaker is gone, or takes no second stop.
+    pub deaf: bool,
+}
+
+/// What the frontend does after a look at the speaker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Told {
+    Rest,
+    /// It refused: tell it again.
+    Again,
+    /// This speaker never took the stop: the listener is told.
+    Refused(String),
+}
+
+impl SpeakerStop {
+    /// The speaker was told to stop.
+    pub fn tell(&mut self, name: String, now: Instant) {
+        self.told = Some((name, now, TOLD_AGAIN));
+    }
+
+    pub fn is_waiting(&self) -> bool {
+        self.told.is_some()
+    }
+
+    pub fn look(&mut self, now: Instant, seen: Seen) -> Told {
+        let Some((name, since, left)) = &mut self.told else { return Told::Rest };
+        if seen.failed && !seen.playing {
+            if seen.deaf || *left == 0 {
+                let name = std::mem::take(name);
+                self.told = None;
+                return Told::Refused(name);
+            }
+            (*since, *left) = (now, *left - 1);
+            return Told::Again;
+        }
+        if seen.playing || now.saturating_duration_since(*since) >= ANSWER_WITHIN {
+            self.told = None;
+        }
+        Told::Rest
+    }
+}
+
 /// A position as `m:ss`, or `h:mm:ss` from an hour on.
 pub fn clock(seconds: f64) -> String {
     let whole = if seconds.is_finite() && seconds > 0.0 { seconds as u64 } else { 0 };
     let (h, m, s) = (whole / 3600, whole % 3600 / 60, whole % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}
+
+/// A position with its tenth of a second, cut and not rounded: `m:ss.t`.
+pub fn clock_tenths(seconds: f64) -> String {
+    let tenth = if seconds.is_finite() && seconds > 0.0 { (seconds.fract() * 10.0) as u8 } else { 0 };
+    format!("{}.{tenth}", clock(seconds))
 }
 
 /// The loop as the facade reports it (`ab_state`): none, a start waiting for
@@ -97,13 +170,13 @@ impl Marks {
         }
     }
 
-    /// Whole seconds of both marks, which is all that is drawn.
-    pub fn whole(self) -> (i32, u64, u64) {
-        let s = |x: f64| if x.is_finite() && x > 0.0 { x as u64 } else { 0 };
+    /// The marks as they are drawn. The facade starts a loop at a whole second and ends it where it was marked, so the
+    /// end has its tenth.
+    pub fn clocks(self) -> Option<(String, Option<String>)> {
         match self {
-            Marks::None => (0, 0, 0),
-            Marks::Start(a) => (1, s(a), 0),
-            Marks::Loop(a, b) => (2, s(a), s(b)),
+            Marks::None => None,
+            Marks::Start(a) => Some((clock(a), None)),
+            Marks::Loop(a, b) => Some((clock(a), Some(clock_tenths(b)))),
         }
     }
 }
@@ -154,8 +227,68 @@ mod tests {
     #[test]
     fn marks_from_the_facade() {
         assert_eq!(Marks::from_state((0, 1.0, 2.0)), Marks::None);
-        assert_eq!(Marks::from_state((1, 65.4, 0.0)).whole(), (1, 65, 0));
-        assert_eq!(Marks::from_state((2, 5.0, 70.9)).whole(), (2, 5, 70));
+        assert_eq!(Marks::from_state((1, 65.4, 0.0)).clocks(), Some(("1:05".into(), None)));
+        assert_eq!(Marks::from_state((2, 5.0, 70.9)).clocks(), Some(("0:05".into(), Some("1:10.9".into()))));
+        assert_eq!(Marks::None.clocks(), None);
+    }
+
+    #[test]
+    fn tenths_are_cut_so_a_loop_never_seems_to_end_later_than_it_does() {
+        assert_eq!(clock_tenths(130.25), "2:10.2");
+        assert_eq!(clock_tenths(59.99), "0:59.9");
+        assert_eq!(clock_tenths(3725.0), "1:02:05.0");
+        assert_eq!((clock_tenths(f64::NAN), clock_tenths(-4.5)), ("0:00.0".into(), "0:00.0".into()));
+    }
+
+    #[test]
+    fn a_speaker_that_refuses_is_told_again_and_then_named() {
+        let (start, secs) = (Instant::now(), Duration::from_secs);
+        let refused = Seen { failed: true, ..Seen::default() };
+        let mut stop = SpeakerStop::default();
+        assert_eq!(stop.look(start, refused), Told::Rest, "nothing was told");
+        stop.tell("Kitchen".into(), start);
+        assert_eq!(stop.look(start + secs(1), Seen::default()), Told::Rest);
+        assert_eq!(stop.look(start + secs(20), refused), Told::Again);
+        // The time begins anew with each stop.
+        assert_eq!(stop.look(start + secs(40), Seen::default()), Told::Rest);
+        assert!(stop.is_waiting());
+        assert_eq!(stop.look(start + secs(41), refused), Told::Again);
+        assert_eq!(stop.look(start + secs(42), refused), Told::Refused("Kitchen".into()));
+        assert_eq!(stop.look(start + secs(43), refused), Told::Rest, "said once");
+    }
+
+    #[test]
+    fn a_speaker_that_does_not_answer_at_all_is_told_again_and_then_named() {
+        let (start, secs) = (Instant::now(), Duration::from_secs);
+        let (silent, failed) = (Seen::default(), Seen { failed: true, ..Seen::default() });
+        let mut stop = SpeakerStop::default();
+        stop.tell("Kitchen".into(), start);
+        // Two stops, each asked twice with ten seconds for the answer: the error that counts comes after 40 seconds.
+        for s in 1..=40 {
+            assert_eq!(stop.look(start + secs(s), silent), Told::Rest);
+            assert!(stop.is_waiting(), "given up after {s} s");
+        }
+        assert_eq!(stop.look(start + secs(41), failed), Told::Again);
+        // From here on one stop at a time, perhaps behind a question about the speaker's state: 30 seconds.
+        assert_eq!(stop.look(start + secs(70), silent), Told::Rest);
+        assert_eq!(stop.look(start + secs(71), failed), Told::Again);
+        assert_eq!(stop.look(start + secs(100), silent), Told::Rest);
+        assert_eq!(stop.look(start + secs(101), failed), Told::Refused("Kitchen".into()));
+    }
+
+    #[test]
+    fn a_speaker_is_let_be_when_it_took_the_stop_or_plays_something_new() {
+        let (start, secs) = (Instant::now(), Duration::from_secs);
+        let mut stop = SpeakerStop::default();
+        stop.tell("Kitchen".into(), start);
+        stop.look(start + ANSWER_WITHIN, Seen::default());
+        assert!(!stop.is_waiting(), "no complaint in time");
+        stop.tell("Kitchen".into(), start);
+        assert_eq!(stop.look(start + secs(1), Seen { playing: true, failed: true, deaf: false }), Told::Rest);
+        assert!(!stop.is_waiting(), "never stops what was started since");
+        // One that is gone, or takes no second stop, is not told again.
+        stop.tell("Kitchen".into(), start);
+        assert_eq!(stop.look(start + secs(1), Seen { playing: false, failed: true, deaf: true }), Told::Refused("Kitchen".into()));
     }
 
     proptest! {
