@@ -9,6 +9,7 @@
 //! tries to open it again on every question, five seconds each time. That is why the wait is here and not there.
 
 use crate::library_user::{held, refused_for_now, User};
+use crate::player::start::Meanwhile;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -168,10 +169,10 @@ impl Reasons {
     }
 }
 
-/// Waits until nobody else holds the library's write lock, `most` at the longest.
-fn wait_until_free(library: &Path, most: Duration) {
+/// Waits until nobody else holds the library's write lock, `most` at the longest and not after `leave` is set.
+fn wait_until_free(library: &Path, most: Duration, leave: &AtomicBool) {
     let until = Instant::now() + most;
-    while held(library).is_some() && Instant::now() < until {
+    while held(library).is_some() && Instant::now() < until && !leave.load(Ordering::Relaxed) {
         std::thread::sleep(LOOK_EVERY);
     }
 }
@@ -184,9 +185,27 @@ fn wait_until_free(library: &Path, most: Duration) {
 /// here: two threads that both open a library that does not exist yet get in each other's way, and the one that
 /// looks between two steps of its creation is refused ("this library has to be updated first").
 pub fn facade_with_library(library: Option<&Path>, refused: &AtomicBool) -> (chilpa_api::Chilpa, String) {
+    let made = facade_with_library_until(library, refused, &AtomicBool::new(false)).expect("nobody asks this start to stop");
+    if let Some(ms) = stall() {
+        std::thread::sleep(ms);
+    }
+    made
+}
+
+/// A pause between the opened library and the window, in which a test takes the lock; only in a development run.
+fn stall() -> Option<Duration> {
+    std::env::var_os("CHILPA_DEV").filter(|v| v == "1")?;
+    std::env::var("CHILTUIPA_START_STALL_MS").ok()?.parse().ok().map(Duration::from_millis)
+}
+
+/// [`facade_with_library`], for the background player: `None` when `leave` was set before the library was open.
+pub fn facade_with_library_until(library: Option<&Path>, refused: &AtomicBool, leave: &AtomicBool) -> Option<(chilpa_api::Chilpa, String)> {
     let begun = Instant::now();
     if let Some(library) = library {
-        wait_until_free(library, LIBRARY_PATIENCE);
+        wait_until_free(library, LIBRARY_PATIENCE, leave);
+    }
+    if leave.load(Ordering::Relaxed) {
+        return None;
     }
     let mut api = crate::services::new_facade();
     let mut over = String::new();
@@ -199,8 +218,13 @@ pub fn facade_with_library(library: Option<&Path>, refused: &AtomicBool) -> (chi
         }
         over = why;
         refused.store(true, Ordering::Relaxed);
+        if leave.load(Ordering::Relaxed) {
+            // Never dropped: its end writes the queue down, and this one may not have restored it.
+            std::mem::forget(api);
+            return None;
+        }
         match library {
-            Some(library) if held(library).is_some() => wait_until_free(library, BETWEEN_TRIES),
+            Some(library) if held(library).is_some() => wait_until_free(library, BETWEEN_TRIES, leave),
             _ => std::thread::sleep(REASON_EVERY),
         }
     }
@@ -210,7 +234,65 @@ pub fn facade_with_library(library: Option<&Path>, refused: &AtomicBool) -> (chi
     }
     refused.store(false, Ordering::Relaxed);
     eprintln!("chiltuipa: Chilpa and its library ready after {} ms", begun.elapsed().as_millis());
-    (api, over)
+    Some((api, over))
+}
+
+/// The waiting screen of a start that has no helper thread: a window that waits for its background player makes its
+/// own profile first, and until then the process may have no other thread.
+pub struct Waits {
+    reasons: Reasons,
+    started: Instant,
+    input: QuitInput,
+    /// What the screen says now; `None` before it is shown.
+    drawn: Option<(Waiting, String)>,
+    /// What it said, for the log, which is not open yet.
+    pub said: Vec<String>,
+}
+
+impl Waits {
+    pub fn new(started: Instant, library: Option<PathBuf>) -> Waits {
+        // No data folder, so no thread that asks for a music folder: the player restores the queue, not the window.
+        let reasons = Reasons::new(None, library, Arc::new(AtomicBool::new(false)));
+        Waits { reasons, started, input: QuitInput::default(), drawn: None, said: Vec::new() }
+    }
+
+    /// One look, a twentieth of a second long. `show` takes the terminal, once, when the start has lasted
+    /// [`FIRST_SCREEN_AFTER`].
+    pub fn look(
+        &mut self,
+        leave: &AtomicBool,
+        show: impl FnOnce(),
+        out: &mut impl Write,
+        next_event: impl FnOnce(Duration) -> Option<Event>,
+    ) -> Meanwhile {
+        let waiting = self.reasons.now();
+        let meanwhile = if matches!(waiting, Waiting::Library(_)) { Meanwhile::InUse } else { Meanwhile::Go };
+        if self.drawn.is_none() {
+            let early = FIRST_SCREEN_AFTER.saturating_sub(self.started.elapsed());
+            if !early.is_zero() {
+                std::thread::sleep(early.min(POLL_EVERY));
+                return meanwhile;
+            }
+            show();
+        }
+        if self.drawn.as_ref().is_none_or(|(before, line)| *before != waiting || line != self.input.line()) {
+            match &self.drawn {
+                None => self.said.push(format!("waiting screen after {} ms: {}", self.started.elapsed().as_millis(), waiting_message(&waiting))),
+                Some((before, _)) if *before != waiting => self.said.push(waiting_message(&waiting)),
+                Some(_) => {}
+            }
+            let _ = draw_waiting(out, &waiting, self.input.line());
+            self.drawn = Some((waiting.clone(), self.input.line().to_string()));
+        }
+        match next_event(POLL_EVERY) {
+            Some(Event::Key(key)) if self.input.handle_key(key) == WaitAction::Quit => return Meanwhile::Leave,
+            Some(Event::Resize(_, _)) => {
+                let _ = draw_waiting(out, &waiting, self.input.line());
+            }
+            _ => {}
+        }
+        if leave.load(Ordering::Relaxed) { Meanwhile::Leave } else { meanwhile }
+    }
 }
 
 /// The listener ended a start that had not shown its window yet. That is not a crash: Chilpa counts the starts that

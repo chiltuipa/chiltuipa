@@ -35,9 +35,13 @@ impl Run {
     }
 
     fn start(&self, more: &str) {
+        self.start_with("", &format!("{more} --output file:capture"));
+    }
+
+    fn start_with(&self, env: &str, options: &str) {
         let _ = std::fs::remove_file(self.root.join("log"));
         let command = format!(
-            "exec env -u DISPLAY -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null CHILPA_DEV=1 XDG_CONFIG_HOME={0}/config XDG_DATA_HOME={0}/data XDG_CACHE_HOME={0}/cache TMPDIR={0} {1} {more} --output file:capture --log {0}/log",
+            "exec env -u DISPLAY -u WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null CHILPA_DEV=1 XDG_CONFIG_HOME={0}/config XDG_DATA_HOME={0}/data XDG_CACHE_HOME={0}/cache TMPDIR={0} {env} {1} {options} --log {0}/log",
             self.root.display(), env!("CARGO_BIN_EXE_chiltuipa")
         );
         let started = self.tmux(&["-f", "/dev/null", "new-session", "-d", "-s", "chilpa", "-x", "100", "-y", "30", &command]);
@@ -76,6 +80,14 @@ impl Run {
 
     fn library(&self) -> PathBuf {
         self.root.join("data/chilpa/library.db")
+    }
+
+    fn wait_for(&self, what: &str, mut ok: impl FnMut() -> bool) {
+        let until = Instant::now() + Duration::from_secs(20);
+        while !ok() {
+            assert!(Instant::now() < until, "never: {what}\n{}\n--- log\n{}", self.screen(), self.log());
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// The next start restores a queue whose first song comes from a plugin.
@@ -208,5 +220,76 @@ fn the_start_after_a_plugin_update_is_not_held_up() {
     drop(writer);
     run.wait("Anna Bell");
     run.quit();
+    assert_eq!(run.crashes(), "0");
+}
+
+/// The lock is taken again between the opened library and the window, as a scan does between two batches. Chilpa
+/// writes to the library for each music server when the servers are started; the window does not wait for that.
+#[test]
+fn a_library_taken_again_before_the_window_does_not_hold_it_up() {
+    let run = Run::new("again");
+    let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', 'aaaa1111aaaa1111', 'Home', 'server'); \
+               INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0);";
+    assert!(Command::new("sqlite3").arg(run.library()).arg(sql).status().unwrap().success());
+    run.start_with("CHILTUIPA_START_STALL_MS=1500", "--output file:capture");
+    run.wait_for("the library is open", || run.log().contains("its library ready after"));
+    let writer = Writer::on(&run.library());
+    assert!(!run.log().contains("first frame after"), "the lock came too late for this test:\n{}", run.log());
+    run.wait("Anna Bell");
+    let log = run.log();
+    let frame: u64 = log.lines().find_map(|line| line.split_once("first frame after ")?.1.split(' ').next()?.parse().ok()).unwrap();
+    // The pause of 1.5 seconds is part of it. One refused write alone takes five seconds.
+    assert!(frame < 5000, "the window waited for a write: {frame} ms\n{log}");
+    drop(writer);
+    run.quit();
+    assert_eq!(run.crashes(), "0");
+}
+
+/// With the music in a process of its own the window waits for that process, which waits for the library.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_window_of_the_background_player_waits_for_a_held_library_too() {
+    use chilpa_chiltuipa_remote::unix::SocketPaths;
+    use chiltuipa::player::process::PROFILE;
+    use chiltuipa::player::start::{player_runs, stop};
+    use std::os::unix::fs::PermissionsExt;
+
+    let run = Run::new("bg");
+    let runtime = run.root.join("run");
+    std::fs::create_dir_all(&runtime).unwrap();
+    std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let paths = SocketPaths::new(Some(&runtime), PROFILE).unwrap();
+    /// No player outlives the test, however it ends.
+    struct Ends<'a>(&'a SocketPaths);
+    impl Drop for Ends<'_> {
+        fn drop(&mut self) {
+            stop(self.0, "test", Duration::from_secs(8));
+        }
+    }
+    let _ends = Ends(&paths);
+    let env = format!("XDG_RUNTIME_DIR={} XDG_STATE_HOME={}/state", runtime.display(), run.root.display());
+    let writer = Writer::on(&run.library());
+
+    // Left while it waits: the player it started goes too, and nothing counts as a crash.
+    run.start_with(&env, "--keep-playing");
+    let begun = Instant::now();
+    run.wait("The library is in use by another program.");
+    assert!(begun.elapsed() < Duration::from_millis(FIRST_SCREEN_MS + 1000), "{:?}", begun.elapsed());
+    run.wait_for("the player is on its way", || player_runs(&paths));
+    run.quit();
+    run.wait_for("the player ends", || !player_runs(&paths));
+    run.wait_for("no crash is counted", || run.crashes() == "0");
+
+    run.start_with(&env, "--keep-playing");
+    run.wait("The library is in use by another program.");
+    // Longer than a player may take to start.
+    std::thread::sleep(Duration::from_secs(17));
+    run.wait("The library is in use by another program.");
+    drop(writer);
+    let screen = run.wait("Connected to the player");
+    assert!(!screen.contains("could not be opened"), "{screen}");
+    assert!(run.first_screen() < FIRST_SCREEN_MS, "{}", run.log());
+    run.quit();
+    run.wait_for("the player ends", || !player_runs(&paths));
     assert_eq!(run.crashes(), "0");
 }
