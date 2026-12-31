@@ -53,54 +53,76 @@ fn paths_of(rows: &[TrackRow]) -> Vec<String> {
 }
 
 impl App {
+    /// Starts other music; call it only when there is something to start. While the station's stream stands in this
+    /// window's queue it stays the source until that queue was replaced: the facade starts nothing when none of the
+    /// songs can be played, and the station then plays on. The player does the same (`player/engine.rs`).
+    pub(super) fn start_other<T>(&mut self, start: impl FnOnce(&mut App) -> T) -> T {
+        let in_queue = self.station_in_queue();
+        if !in_queue {
+            self.radio_clear();
+        }
+        let done = start(self);
+        if in_queue {
+            if self.station_in_queue() {
+                // Songs of a service may come later; the station's own look lets it go then.
+                let path = self.api.now_playing().path.clone();
+                self.radio.other_music_asked(&path);
+            } else {
+                self.radio_clear();
+            }
+        }
+        done
+    }
+
+    fn station_in_queue(&self) -> bool {
+        self.api.queue_paths().iter().any(|path| self.radio.on_stream(path))
+    }
+
+    /// Plays `paths` from `at`. None of them: nothing starts, and what plays goes on.
+    fn start_from(&mut self, paths: &[String], at: usize) {
+        if !paths.is_empty() {
+            self.start_other(|app| app.play_from(paths, at));
+        }
+    }
+
     /// The listener chose the song at `at`: it plays, with `rows` as the queue.
     pub fn start_song(&mut self, rows: &[TrackRow], at: usize) -> Went {
-        self.radio_clear();
         if self.bans_any() {
             let (paths, at, went) = self.sift(rows, Some(at));
-            if !paths.is_empty() {
-                self.play_from(&paths, at);
-            }
+            self.start_from(&paths, at);
             return went;
         }
-        self.play_from(&paths_of(rows), at);
+        self.start_from(&paths_of(rows), at);
         Went::all(rows.len())
     }
 
     /// The same for a list held as ids (the page of all tracks), whose rows are not read for it.
     pub fn start_id(&mut self, ids: &[i64], at: usize) -> Went {
-        self.radio_clear();
         if self.bans_any() {
             let Some((paths, at, went)) = self.sift_ids(ids, at) else { return Went::default() };
-            if !paths.is_empty() {
-                self.play_from(&paths, at);
-            }
+            self.start_from(&paths, at);
             return went;
         }
         let Some(reader) = self.api.reader() else { return Went::default() };
         let (paths, start) = reader.paths_with_start(ids, at);
         let Some(start) = start else { return Went::default() };
-        self.play_from(&paths, start);
+        self.start_from(&paths, start);
         Went::all(paths.len())
     }
 
     /// Plays `rows` as a whole from the first (a mix, an album); no song of them was chosen.
     pub fn start_all(&mut self, rows: &[TrackRow]) -> Went {
-        self.radio_clear();
         if self.bans_any() {
             let (paths, at, went) = self.sift(rows, None);
-            if !paths.is_empty() {
-                self.play_from(&paths, at);
-            }
+            self.start_from(&paths, at);
             return went;
         }
-        self.play_from(&paths_of(rows), 0);
+        self.start_from(&paths_of(rows), 0);
         Went::all(rows.len())
     }
 
     /// Plays a saved playlist, whose rows are `rows`. No song in the result: it has nothing to play.
     pub fn start_playlist(&mut self, id: i64, rows: &[TrackRow]) -> Went {
-        self.radio_clear();
         // A plugin's playlist is a card and no saved list. Chilpa plays a saved list in its own order only, so
         // a list shown in another order plays the rows as shown (Chilpa then does not count the play).
         if id < 0 || self.song_order(id).0 != chilpa_chiltuipa_playlists::SongOrder::Own {
@@ -114,7 +136,8 @@ impl App {
             }
             return went;
         }
-        Went::all(self.play_saved(id, &paths_of(rows)))
+        let paths = paths_of(rows);
+        Went::all(self.start_other(|app| app.play_saved(id, &paths)))
     }
 
     /// Adds songs to the queue; they start if nothing plays.
@@ -138,10 +161,9 @@ impl App {
 
     /// Plays these paths from the first, as a list of no smart playlist (a theme of `--play` made of playlists).
     pub(super) fn start_paths(&mut self, paths: &[String]) {
-        self.radio_clear();
         let paths = self.sieve_paths(paths.to_vec());
         if !paths.is_empty() {
-            self.play_paths(&paths);
+            self.start_other(|app| app.play_paths(&paths));
         }
     }
 
@@ -155,14 +177,13 @@ impl App {
 
     /// Plays the result of a source at `at` among the facade's hits.
     pub(super) fn start_hit(&mut self, at: usize) {
-        self.radio_clear();
         let Some(hit) = self.api.found().get(at) else { return };
         let (artist, title) = (hit.artist.clone(), hit.title.clone());
         // Chilpa does not ask its list here, so it is asked also when the ban is not strict.
         if !self.may_play_hit(&artist, &title) {
             return;
         }
-        self.play_hit(at);
+        self.start_other(|app| app.play_hit(at));
         // The facade queues the other local results behind it.
         self.ban_looks();
     }
@@ -170,9 +191,6 @@ impl App {
     /// Enter on what a source found: a song plays; a record or a playlist says where its page is.
     pub(super) fn start_found(&mut self, row: FoundRow) -> Leads {
         let opens = matches!(&row, FoundRow::Remote(r) if r.collection);
-        if !opens {
-            self.radio_clear();
-        }
         if self.bans_any() && !opens && !self.is_remote() {
             // The songs the row stands for, as rows (the facade takes a remote song into its catalogue first).
             let ids = self.api.found_track_ids(&row);
@@ -182,8 +200,15 @@ impl App {
                 return Leads::Nowhere;
             }
         }
-        let act = if opens { "open" } else { "play" };
-        self.act_on_found(row, act)
+        if opens {
+            return self.act_on_found(row, "open");
+        }
+        self.start_other(|app| app.act_on_found(row, "play"))
+    }
+
+    /// Plays a record or a playlist of a service as a whole. Its songs may come later; a station plays until then.
+    pub(super) fn start_collection(&mut self, row: FoundRow) {
+        self.start_other(|app| app.act_on_found(row, "play"));
     }
 
     /// Makes a queue of files from outside; none of them plays until it is chosen on its page. True when the window shows it (a window of a background player has them played by the player and shows nothing).
@@ -198,7 +223,12 @@ impl App {
             return false;
         }
         if act == "play" {
-            self.radio_clear();
+            // The facade changes to the row a moment later, so its answer counts here and not the queue.
+            let starts = self.row_action(key, act);
+            if starts {
+                self.radio_clear();
+            }
+            return starts;
         }
         match act {
             "move" => self.move_row(key, target),
@@ -227,7 +257,8 @@ impl App {
         }
     }
 
-    /// Plays the queue that waits, from where it stands.
+    /// Plays the queue that waits, from where it stands. Never asked while a station is the source: the key then
+    /// starts or stops the station (`actions.rs`), and only a station that was about to be tuned in is dropped here.
     pub(super) fn start_queue(&mut self) {
         self.radio_clear();
         if self.bans_any() {

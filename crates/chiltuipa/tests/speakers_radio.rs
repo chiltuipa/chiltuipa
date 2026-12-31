@@ -90,6 +90,12 @@ struct DlnaState {
     muted: bool,
     playing: bool,
     reject_set_uri: bool,
+    /// Takes a stream and "Play" and stays stopped, as a speaker does that cannot decode it.
+    stands_still: bool,
+    /// How long it lets every question wait.
+    slow: Duration,
+    /// The stations and songs it was sent, counted before that wait.
+    sent: usize,
 }
 
 struct PretendDlna {
@@ -185,6 +191,12 @@ fn handle_dlna_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<DlnaStat
         let _ = reader.read_exact(&mut body);
     }
     let body = String::from_utf8_lossy(&body).into_owned();
+    let slow = {
+        let mut st = shared.lock().unwrap();
+        st.sent += usize::from(action == "SetAVTransportURI");
+        st.slow
+    };
+    std::thread::sleep(slow);
     let field = |tag: &str| {
         body.split(&format!("<{tag}>"))
             .nth(1)
@@ -217,7 +229,7 @@ fn handle_dlna_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<DlnaStat
                 ("AVTransport", String::new())
             }
             "Play" => {
-                st.playing = true;
+                st.playing = !st.stands_still;
                 st.events.push("PLAY".into());
                 ("AVTransport", String::new())
             }
@@ -1166,4 +1178,262 @@ fn song_and_radio_handoff_and_detached_second_window() {
     let _ = host.wait();
     assert!(!sonos.state.lock().unwrap().playing, "player shutdown must stop speaker");
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// A window with one pretend DLNA speaker that is chosen, and two saved stations: "One FM" with a song title and
+/// "Two FM" without one.
+fn on_a_speaker(speaker: &PretendDlna, name: &str, srv: &MockRadioServer) -> App {
+    on_the_network(NetPlan { search_urls: vec![speaker.description_url.clone()], ..Default::default() }, name, srv)
+}
+
+fn on_the_network(plan: NetPlan, name: &str, srv: &MockRadioServer) -> App {
+    let net = MockNet(Arc::new(Mutex::new(plan)));
+    let mut app = common::app(true, false);
+    app.api.cast_inventory_over(Arc::new(net));
+    chiltuipa::radio::change_stations(&mut app.stations, |s| {
+        let _ = s.add(Station::new("One FM", &srv.url("/stream.mp3"), "", "").unwrap())?;
+        s.add(Station::new("Two FM", &srv.url("/aac"), "", "").unwrap())
+    })
+    .unwrap();
+    connect_output(&mut app, name);
+    app
+}
+
+#[test]
+fn a_speaker_that_takes_a_station_and_stays_silent_gives_it_back_to_this_computer() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:stands-still", "Still Speaker", "AV Receiver");
+    speaker.state.lock().unwrap().stands_still = true;
+    let srv = MockRadioServer::start("Morning Live Show");
+    let mut app = on_a_speaker(&speaker, "Still Speaker", &srv);
+    app.radio_play_address(&srv.url("/stream.mp3"), None).unwrap();
+    wait_until(&mut app, "the station plays on this computer", |a| {
+        !a.casting_active() && a.radio_active() && a.now.playing && a.notice == "The speaker refused this station, so it plays on this computer."
+    });
+    assert_eq!(speaker.state.lock().unwrap().uris.len(), 1);
+}
+
+#[test]
+fn a_station_that_stops_on_the_speaker_is_noticed_and_starts_on_this_computer_when_asked() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:stops-later", "Later Speaker", "AV Receiver");
+    let srv = MockRadioServer::start("Morning Live Show");
+    let mut app = on_a_speaker(&speaker, "Later Speaker", &srv);
+    app.radio_play_address(&srv.url("/stream.mp3"), None).unwrap();
+    wait_until(&mut app, "it plays on the speaker", |a| a.casting_active() && a.now.playing && speaker.state.lock().unwrap().playing);
+    // Longer than a speaker needs that cannot play it at all.
+    let end = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < end {
+        app.tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.now.playing && app.casting_active());
+    speaker.state.lock().unwrap().playing = false;
+    wait_until(&mut app, "the silence is noticed", |a| !a.now.playing && !a.casting_active());
+    assert_eq!(app.notice, "The station stopped on the speaker. Start it again to hear it on this computer.");
+    press(&mut app, KeyCode::Char(' '));
+    wait_until(&mut app, "it plays here", |a| a.now.playing && !a.casting_active());
+    assert_eq!(speaker.state.lock().unwrap().uris.len(), 1, "the speaker is left alone");
+}
+
+#[test]
+fn the_next_station_on_a_speaker_does_not_keep_the_title_and_format_of_the_one_before() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:next-station", "Next Speaker", "AV Receiver");
+    let srv = MockRadioServer::start("Anna Bell - Morning Field");
+    let mut app = on_a_speaker(&speaker, "Next Speaker", &srv);
+    app.radio_play_address(&srv.url("/stream.mp3"), None).unwrap();
+    wait_until(&mut app, "the first one with its song", |a| a.now.title == "Anna Bell - Morning Field" && a.now.source == "audio/mpeg");
+    app.run("playback.next", &Value::Null);
+    let until = Instant::now() + Duration::from_secs(15);
+    while !(app.now.playing && app.now.source == "audio/aac") {
+        app.tick();
+        if app.radio_active_url().is_some_and(|url| url.ends_with("/aac")) {
+            assert_ne!(app.now.title, "Anna Bell - Morning Field", "the song of the station before");
+            assert_ne!(app.now.source, "audio/mpeg", "the format of the station before");
+        }
+        assert!(Instant::now() < until, "the next station never came: {:?} {:?}", app.now.title, app.now.source);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(app.now.title.contains("Two FM"), "{}", app.now.title);
+}
+
+#[test]
+fn the_station_of_the_last_run_starts_on_the_speaker_that_was_chosen() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:last-run", "Last Speaker", "AV Receiver");
+    let srv = MockRadioServer::start("Morning Live Show");
+    {
+        let mut first = common::app(true, false);
+        first.radio_play_address(&srv.url("/stream.mp3"), Some("One FM".into())).unwrap();
+        wait_until(&mut first, "it plays here", |a| a.now.playing && a.now.live);
+        first.leave_station();
+    }
+    let net = MockNet(Arc::new(Mutex::new(NetPlan { search_urls: vec![speaker.description_url.clone()], ..Default::default() })));
+    // As a new start does it: the queue is not emptied first.
+    let mut api = chiltuipa::services::new_facade();
+    api.cast_inventory_over(Arc::new(net));
+    let mut app = App::new(api, common::terminal(true, false), true);
+    wait_until(&mut app, "the station is back, stopped", |a| a.radio_active() && !a.now.playing);
+    connect_output(&mut app, "Last Speaker");
+    assert!(speaker.state.lock().unwrap().uris.is_empty(), "nothing starts by itself");
+    press(&mut app, KeyCode::Char(' '));
+    wait_until(&mut app, "it plays on the speaker", |a| a.now.playing && a.casting_active() && speaker.state.lock().unwrap().playing);
+    assert_eq!(speaker.state.lock().unwrap().uris, [srv.url("/stream.mp3")]);
+}
+
+#[test]
+fn a_slow_speaker_does_not_hold_the_window_and_the_song_after_the_station_is_not_stopped() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:slow", "Slow Speaker", "AV Receiver");
+    let srv = MockRadioServer::start("Morning Live Show");
+    let tmp = common::base_temp().join(format!("slow-speaker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let wav = tmp.join("01 Song.wav");
+    common::playable_wav(&wav, &[("TIT2", "Song One"), ("TPE1", "Band")]);
+    let mut app = on_a_speaker(&speaker, "Slow Speaker", &srv);
+    app.radio_play_address(&srv.url("/stream.mp3"), None).unwrap();
+    wait_until(&mut app, "it plays on the speaker", |a| a.now.playing && a.now.title == "Morning Live Show" && speaker.state.lock().unwrap().playing);
+    speaker.state.lock().unwrap().slow = Duration::from_millis(1_500);
+    // A question of the session is on its way now.
+    std::thread::sleep(Duration::from_millis(600));
+    let started = Instant::now();
+    app.play_from(&[wav.display().to_string()], 0);
+    app.tick();
+    assert!(started.elapsed() < Duration::from_millis(1_000), "the window stood still for {:?}", started.elapsed());
+    speaker.state.lock().unwrap().slow = Duration::ZERO;
+    wait_until(&mut app, "the song plays on the speaker", |a| {
+        let st = speaker.state.lock().unwrap();
+        a.casting_active() && st.uris.len() == 2 && st.playing
+    });
+    // Longer than the station's session waits for the song to come.
+    let end = Instant::now() + Duration::from_millis(1_800);
+    while Instant::now() < end {
+        app.tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let st = speaker.state.lock().unwrap();
+    let song = st.events.iter().rposition(|e| e.starts_with("LOAD:")).unwrap();
+    assert!(!st.events[song..].iter().any(|e| e == "STOP"), "the station's session stopped the song: {:?}", st.events);
+    drop(st);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn every_song_chosen_while_the_station_leaves_the_speaker_waits_for_it() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:busy", "Busy Speaker", "AV Receiver");
+    let srv = MockRadioServer::start("Morning Live Show");
+    let tmp = common::base_temp().join(format!("busy-speaker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let songs = ["01 Song.wav", "02 Song.wav"].map(|name| tmp.join(name).display().to_string());
+    for song in &songs {
+        common::long_wav(std::path::Path::new(song), &[("TPE1", "Band")]);
+    }
+    let mut app = on_a_speaker(&speaker, "Busy Speaker", &srv);
+    app.radio_play_address(&srv.url("/stream.mp3"), None).unwrap();
+    wait_until(&mut app, "it plays on the speaker", |a| a.now.playing && a.now.title == "Morning Live Show" && speaker.state.lock().unwrap().playing);
+    // The next station is on its way to the speaker, which takes its time: the speaker is not free for a song yet.
+    speaker.state.lock().unwrap().slow = Duration::from_millis(1_500);
+    app.run("playback.next", &Value::Null);
+    wait_until(&mut app, "the next station is sent", |_| speaker.state.lock().unwrap().sent == 2);
+    // The second song, and the same one once more, wait as the first does.
+    for song in [&songs[0], &songs[1], &songs[1]] {
+        app.play_from(std::slice::from_ref(song), 0);
+        assert!(!app.api.now_playing().paused, "a song that is started is not paused yet");
+        wait_until(&mut app, "the song waits without a sound", |a| {
+            let now = a.api.now_playing();
+            now.path == *song && now.playing && now.paused
+        });
+        assert_eq!(speaker.state.lock().unwrap().sent, 2, "the speaker was free too early for this test");
+    }
+    speaker.state.lock().unwrap().slow = Duration::ZERO;
+    wait_until(&mut app, "the last song plays on the speaker", |a| {
+        let st = speaker.state.lock().unwrap();
+        a.api.cast_destination().is_some() && a.now.playing && !a.now.paused && st.sent == 3 && st.playing
+    });
+    assert_eq!(app.api.now_playing().path, songs[1]);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn offline_mode_stops_the_station_on_the_speaker() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:offline", "Offline Speaker", "AV Receiver");
+    let srv = MockRadioServer::start("Morning Live Show");
+    let mut app = on_a_speaker(&speaker, "Offline Speaker", &srv);
+    app.radio_play_address(&srv.url("/stream.mp3"), None).unwrap();
+    wait_until(&mut app, "it plays on the speaker", |a| a.now.playing && speaker.state.lock().unwrap().playing);
+    let before = chilpa_stream::network::current();
+    chilpa_stream::network::configure(chilpa_stream::network::Policy { offline: true, ..before });
+    let end = Instant::now() + Duration::from_secs(10);
+    while (speaker.state.lock().unwrap().playing || app.casting_active()) && Instant::now() < end {
+        app.tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let (sounds, shown) = (speaker.state.lock().unwrap().playing, app.now.playing);
+    chilpa_stream::network::configure(before);
+    assert!(!sounds, "the speaker plays on in offline mode");
+    assert!(!shown && !app.casting_active(), "{}", app.notice);
+}
+
+/// A song the speaker cannot play ends the station there, and one it can play is not stopped with it. `sounds` is the
+/// address the speaker plays.
+fn songs_after_a_station(app: &mut App, srv: &MockRadioServer, tag: &str, sounds: &dyn Fn() -> Option<String>) {
+    let tmp = common::base_temp().join(format!("songs-after-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let (dsf, wav) = (tmp.join("01 Song.dsf"), tmp.join("02 Song.wav"));
+    std::fs::write(&dsf, b"DSD of a kind").unwrap();
+    common::playable_wav(&wav, &[("TIT2", "Song Two"), ("TPE1", "Band")]);
+    let station = srv.url("/stream.mp3");
+
+    app.radio_play_address(&station, None).unwrap();
+    wait_until(app, "the station on the speaker", |a| a.now.playing && sounds().as_ref() == Some(&station));
+    app.play_from(&[dsf.display().to_string()], 0);
+    wait_until(app, "the song refused and the station stopped", |a| !a.now.playing && !a.now.error.is_empty() && sounds().is_none());
+
+    app.radio_play_address(&station, None).unwrap();
+    wait_until(app, "the station once more", |a| a.now.playing && a.now.live && sounds().as_ref() == Some(&station));
+    app.play_from(&[wav.display().to_string()], 0);
+    wait_until(app, "the song on the speaker", |a| a.now.playing && !a.now.live && sounds().is_some_and(|url| url != station));
+    // Longer than the station's session waits for a song that is not on its way.
+    let end = Instant::now() + Duration::from_millis(1_800);
+    while Instant::now() < end {
+        app.tick();
+        assert!(sounds().is_some_and(|url| url != station), "the station's session stopped the song");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn a_song_a_chromecast_cannot_play_ends_the_station_on_it() {
+    let _turn = common::turn();
+    let cast = PretendChromecast::new();
+    let srv = MockRadioServer::start("Morning Live Show");
+    let plan = NetPlan { sightings: vec![cast.sighting("cast-refuses", "Refusing Cast")], ..Default::default() };
+    let mut app = on_the_network(plan, "Refusing Cast", &srv);
+    songs_after_a_station(&mut app, &srv, "cast", &|| {
+        let st = cast.state.lock().unwrap();
+        if st.player_state != "PLAYING" {
+            return None;
+        }
+        st.loads.last()?["media"]["contentId"].as_str().map(str::to_string)
+    });
+}
+
+#[test]
+fn a_song_a_bluos_player_cannot_play_ends_the_station_on_it() {
+    let _turn = common::turn();
+    let bluos = PretendBluos::new("00:11:22:33:44:66", "Refusing Bluesound");
+    let srv = MockRadioServer::start("Morning Live Show");
+    let plan = NetPlan { player_urls: vec![bluos.sync_url()], ..Default::default() };
+    let mut app = on_the_network(plan, "Refusing Bluesound", &srv);
+    songs_after_a_station(&mut app, &srv, "bluos", &|| {
+        let st = bluos.state.lock().unwrap();
+        (st.word == "stream").then(|| st.current_url.clone())
+    });
 }

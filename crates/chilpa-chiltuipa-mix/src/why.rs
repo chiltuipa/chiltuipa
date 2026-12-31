@@ -28,8 +28,8 @@ pub enum Why {
     /// Played in the same sessions as the seed, this many times.
     PlayedTogether(u32),
     SameLabel(String),
+    /// Said beside a genre only.
     SameDecade(i32),
-    FromLibrary,
     Liked,
     Rated(u8),
     /// A draw put it in because the listener never played it.
@@ -56,7 +56,6 @@ impl Why {
             Why::PlayedTogether(n) => format!("played together {n} times"),
             Why::SameLabel(l) => format!("same label ({l})"),
             Why::SameDecade(decade) => format!("from the {decade}s"),
-            Why::FromLibrary => "from your library".into(),
             Why::Liked => "you liked it".into(),
             Why::Rated(r) => format!("you rated it {r} of 5"),
             Why::NeverPlayed => "never played".into(),

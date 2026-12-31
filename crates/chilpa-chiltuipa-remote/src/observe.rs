@@ -60,6 +60,7 @@ pub struct Observed {
     /// Percent, 0 to 100.
     pub volume: u8,
     pub shuffle: bool,
+    pub stop_after: bool,
     pub repeat: Repeat,
     pub now_playing: Option<ObservedText>,
     /// The text of the queue's entries that are not library tracks (numbers from [`crate::state::INTERNED_FROM`] up), by
@@ -102,77 +103,20 @@ impl State {
     }
 
     fn observe_inner(&mut self, o: &Observed, now: Instant, many: usize) -> Changes {
-        let mut whole = false;
         let mut out = Vec::new();
         let queue = &o.queue[..o.queue.len().min(MAX_QUEUE)];
-
-        let targets = self.pair(queue);
-        let fresh: HashSet<ItemId> = targets.iter().filter(|(_, new)| *new).map(|(id, _)| *id).collect();
-        let ids: Vec<ItemId> = targets.iter().map(|(id, _)| *id).collect();
-        let kept: HashSet<ItemId> = ids.iter().copied().filter(|id| !fresh.contains(id)).collect();
-
-        let gone: Vec<ItemId> = self.model.queue.iter().map(|q| q.id).filter(|id| !kept.contains(id)).collect();
-        let order: Vec<ItemId> = ids.iter().copied().filter(|id| kept.contains(id)).collect();
-        // How many of the entries that stay have to move: all but a longest run that is in order already.
-        let place: HashMap<ItemId, usize> = self.model.queue.iter().enumerate().map(|(i, q)| (q.id, i)).collect();
-        let at: Vec<usize> = order.iter().filter_map(|id| place.get(id).copied()).collect();
-        let stays = longest_increasing(&at);
-        let moves = stays.iter().filter(|s| !**s).count();
-        for id in &gone {
-            self.keys.remove(id);
-        }
-        if moves > many {
-            // The whole queue in its new order, in one step.
-            whole = true;
-            let old: HashMap<ItemId, QueueItem> = self.model.queue.iter().map(|q| (q.id, q.clone())).collect();
-            let items: Vec<QueueItem> = ids.iter().enumerate().map(|(i, id)| match old.get(id).filter(|_| !fresh.contains(id)) {
-                Some(q) => q.clone(),
-                None => QueueItem { id: *id, track: queue[i].track, text: o.texts.get(&queue[i].track).map(cut_text) },
-            }).collect();
-            self.model.queue = std::sync::Arc::new(items);
-            if self.model.current.is_some_and(|c| !kept.contains(&c)) {
-                self.model.current = None;
-            }
-            self.model.seq += 1;
+        // Every command and every poll comes by here twice or more, nearly always with the queue as it was. The maps
+        // below cost with every entry of it, so they are only made when an entry came, went or moved.
+        let mut whole = false;
+        let current = if self.unmoved(queue) {
+            o.current.and_then(|i| self.model.queue.get(i)).map(|m| m.id)
         } else {
-            // 1. Removals.
-            for part in gone.chunks(MAX_ENQUEUE) {
-                self.push(Change::QueueRemove { ids: part.to_vec() }, &mut out);
-            }
-            // 2. Moves of the entries that stay.
-            self.reorder(&order, &stays, &mut out);
-
-            // 3. Insertions, each run of new entries after the entry before it.
-            let mut p = 0;
-            while p < ids.len() {
-            if !fresh.contains(&ids[p]) {
-                p += 1;
-                continue;
-            }
-            let mut after = p.checked_sub(1).map(|k| ids[k]);
-            let mut end = p;
-            while end < ids.len() && fresh.contains(&ids[end]) {
-                end += 1;
-            }
-            // A piece ends at a count or at a weight (long texts): one frame must hold it.
-            let run: Vec<QueueItem> = (p..end)
-                .map(|k| QueueItem { id: ids[k], track: queue[k].track, text: o.texts.get(&queue[k].track).map(cut_text) })
-                .collect();
-            let mut from = 0;
-            while from < run.len() {
-                let n = piece_len(&run[from..], MAX_ENQUEUE);
-                let items = run[from..from + n].to_vec();
-                let last = items.last().map(|i| i.id);
-                self.push(Change::QueueInsert { after, items }, &mut out);
-                after = last;
-                from += n;
-            }
-                p = end;
-            }
-        }
+            let (ids, all) = self.observe_queue(o, queue, many, &mut out);
+            whole = all;
+            o.current.and_then(|i| ids.get(i)).copied()
+        };
 
         // 4. Current and what plays.
-        let current = o.current.and_then(|i| ids.get(i)).copied();
         let current_changed = self.model.current != current;
         if current_changed {
             self.push(Change::QueueCurrent { id: current }, &mut out);
@@ -217,9 +161,12 @@ impl State {
             self.push(Change::Volume(volume), &mut out);
         }
 
-        // 7. Shuffle and repeat.
+        // 7. Shuffle, stop-after, and repeat.
         if self.model.shuffle != o.shuffle {
             self.push(Change::Shuffle(o.shuffle), &mut out);
+        }
+        if self.model.stop_after != o.stop_after {
+            self.push(Change::StopAfter(o.stop_after), &mut out);
         }
         if self.model.repeat != o.repeat {
             self.push(Change::Repeat(o.repeat), &mut out);
@@ -246,6 +193,87 @@ impl State {
         Changes { events: out, whole }
     }
 
+    /// Steps 1 to 3: makes the model's queue equal to `queue`. Returns the ids in the new order, and whether the
+    /// change was put into the model in one step (see [`State::observe_or_whole`]).
+    fn observe_queue(&mut self, o: &Observed, queue: &[ObservedItem], many: usize, out: &mut Vec<Event>) -> (Vec<ItemId>, bool) {
+        let mut whole = false;
+        let targets = self.pair(queue);
+        let fresh: HashSet<ItemId> = targets.iter().filter(|(_, new)| *new).map(|(id, _)| *id).collect();
+        let ids: Vec<ItemId> = targets.iter().map(|(id, _)| *id).collect();
+        let kept: HashSet<ItemId> = ids.iter().copied().filter(|id| !fresh.contains(id)).collect();
+
+        let gone: Vec<ItemId> = self.model.queue.iter().map(|q| q.id).filter(|id| !kept.contains(id)).collect();
+        let order: Vec<ItemId> = ids.iter().copied().filter(|id| kept.contains(id)).collect();
+        // How many of the entries that stay have to move: all but a longest run that is in order already.
+        let place: HashMap<ItemId, usize> = self.model.queue.iter().enumerate().map(|(i, q)| (q.id, i)).collect();
+        let at: Vec<usize> = order.iter().filter_map(|id| place.get(id).copied()).collect();
+        let stays = longest_increasing(&at);
+        let moves = stays.iter().filter(|s| !**s).count();
+        for id in &gone {
+            self.keys.remove(id);
+        }
+        if moves > many {
+            // The whole queue in its new order, in one step.
+            whole = true;
+            let old: HashMap<ItemId, QueueItem> = self.model.queue.iter().map(|q| (q.id, q.clone())).collect();
+            let items: Vec<QueueItem> = ids.iter().enumerate().map(|(i, id)| match old.get(id).filter(|_| !fresh.contains(id)) {
+                Some(q) => q.clone(),
+                None => QueueItem { id: *id, track: queue[i].track, text: o.texts.get(&queue[i].track).map(cut_text) },
+            }).collect();
+            self.model.queue = std::sync::Arc::new(items);
+            if self.model.current.is_some_and(|c| !kept.contains(&c)) {
+                self.model.current = None;
+            }
+            self.model.seq += 1;
+        } else {
+            // 1. Removals.
+            for part in gone.chunks(MAX_ENQUEUE) {
+                self.push(Change::QueueRemove { ids: part.to_vec() }, out);
+            }
+            // 2. Moves of the entries that stay.
+            self.reorder(&order, &stays, out);
+
+            // 3. Insertions, each run of new entries after the entry before it.
+            let mut p = 0;
+            while p < ids.len() {
+            if !fresh.contains(&ids[p]) {
+                p += 1;
+                continue;
+            }
+            let mut after = p.checked_sub(1).map(|k| ids[k]);
+            let mut end = p;
+            while end < ids.len() && fresh.contains(&ids[end]) {
+                end += 1;
+            }
+            // A piece ends at a count or at a weight (long texts): one frame must hold it.
+            let run: Vec<QueueItem> = (p..end)
+                .map(|k| QueueItem { id: ids[k], track: queue[k].track, text: o.texts.get(&queue[k].track).map(cut_text) })
+                .collect();
+            let mut from = 0;
+            while from < run.len() {
+                let n = piece_len(&run[from..], MAX_ENQUEUE);
+                let items = run[from..from + n].to_vec();
+                let last = items.last().map(|i| i.id);
+                self.push(Change::QueueInsert { after, items }, out);
+                after = last;
+                from += n;
+            }
+                p = end;
+            }
+        }
+        (ids, whole)
+    }
+
+    /// Whether every entry is still at its place with its key (or, with no key, its track). No maps needed.
+    fn unmoved(&self, queue: &[ObservedItem]) -> bool {
+        queue.len() == self.model.queue.len()
+            && queue.iter().zip(self.model.queue.iter()).all(|(it, m)| match (it.key, self.keys.get(&m.id)) {
+                (Some(a), Some(b)) => a == *b && it.track == m.track,
+                (None, None) => it.track == m.track,
+                _ => false,
+            })
+    }
+
     /// Applies one change to the model and records it with the next `seq`.
     fn push(&mut self, change: Change, out: &mut Vec<Event>) {
         // A change made here is valid by construction; if one were not, it is left out and the
@@ -268,17 +296,6 @@ impl State {
     /// (removing the first of two equal tracks leaves the first one's id on the survivor, and
     /// the last is dropped), which is why an engine should give keys.
     fn pair(&mut self, queue: &[ObservedItem]) -> Vec<(ItemId, bool)> {
-        // The usual case, nothing moved: every entry is still at its place with its key (or, with
-        // no key, its track). No maps needed.
-        let same = queue.len() == self.model.queue.len()
-            && queue.iter().zip(self.model.queue.iter()).all(|(it, m)| match (it.key, self.keys.get(&m.id)) {
-                (Some(a), Some(b)) => a == *b && it.track == m.track,
-                (None, None) => it.track == m.track,
-                _ => false,
-            });
-        if same {
-            return self.model.queue.iter().map(|m| (m.id, false)).collect();
-        }
         let mut assigned: Vec<Option<ItemId>> = vec![None; queue.len()];
         let mut used: HashSet<ItemId> = HashSet::new();
         // Keyed entries of the model, by key (the first one if a key was ever doubled).
@@ -538,6 +555,7 @@ mod tests {
             rate_milli: 1000,
             volume: 50,
             shuffle: false,
+            stop_after: false,
             repeat: Repeat::Off,
             now_playing: None,
             texts: Default::default(),

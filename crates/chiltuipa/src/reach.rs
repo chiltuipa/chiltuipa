@@ -126,6 +126,16 @@ pub fn down_notice(name: &str) -> String {
 }
 
 impl App {
+    /// Shows a reachability notice without letting a stale player error hide it (#207).
+    fn show_notice(&mut self, text: String) {
+        let raw = if matches!(self.playback, crate::app::Playback::Remote(_)) { self.now.error.clone() } else { self.api.now_playing().error.clone() };
+        if !raw.is_empty() {
+            self.chilpa_said = raw;
+            self.now.error.clear();
+        }
+        self.notice = text;
+    }
+
     /// The one enabled server of `provider` that owns the tracks of `again`, read from their records when more
     /// than one server of that provider is enabled.
     fn server_for_reach(&mut self, again: Again, provider: &str, servers: &[chilpa_api::ServerRow]) -> Option<chilpa_api::ServerRow> {
@@ -183,7 +193,7 @@ impl App {
         let servers: Vec<_> = self.api.servers().into_iter().filter(|s| s.enabled && s.provider == provider).collect();
         let Some(server) = self.server_for_reach(again, &provider, &servers) else { return false };
         let Some(answer) = ask(&server.address) else { return false };
-        self.notice = format!("Checking {}…", server.name);
+        self.show_notice(format!("Checking {}…", server.name));
         self.reach.pending = Some(Pending {
             name: server.name.clone(),
             again,
@@ -207,7 +217,7 @@ impl App {
         let Some(up) = self.reach.pending.as_ref().and_then(|p| p.poll(Instant::now())) else { return false };
         let Some(pending) = self.reach.pending.take() else { return false };
         if !up {
-            self.notice = down_notice(&pending.name);
+            self.show_notice(down_notice(&pending.name));
             return true;
         }
         self.notice.clear();

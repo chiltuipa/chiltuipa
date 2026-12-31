@@ -115,10 +115,16 @@ pub fn reason() -> String {
 }
 
 /// The rows of the settings page, told the truth about the two switches: off, and not to be changed here (a change
-/// would be written into the file that a Chilpa beside this program reads).
+/// would be written into the file that a Chilpa beside this program reads). And the changelog is this program's own:
+/// Chilpa's window shows its news in a dialog.
 pub fn told(mut rows: Vec<chilpa_chiltuipa_settings::Entry>) -> Vec<chilpa_chiltuipa_settings::Entry> {
+    for row in rows.iter_mut().filter(|row| row.key == "updates.changelog") {
+        row.kind = chilpa_chiltuipa_settings::Kind::Web;
+        row.value = crate::intro::CHANGES_URL.into();
+    }
     for row in rows.iter_mut().filter(|row| held_off(&row.key)) {
         row.kind = chilpa_chiltuipa_settings::Kind::Fixed;
+        row.held = Some(reason());
         row.value = "false".into();
         row.caution = chilpa_chiltuipa_settings::Caution::None;
         row.options.clear();

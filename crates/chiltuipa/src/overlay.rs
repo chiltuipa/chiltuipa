@@ -24,9 +24,13 @@ use std::sync::OnceLock;
 const NAME: &str = "chilpa";
 
 /// Settings that are the program's own: how it looks and what it was asked.
-/// The scan settings are here too, so that a scan Chilpa schedules or has
-/// left interrupted is not started again from this program.
-const OWN_SETTINGS: &[&str] = &["ui.", "layout", "visualizer", "window.", "library.scanPolicies", "library.scanIntent"];
+/// The interrupted scan intent is here too, so that a scan Chilpa left
+/// interrupted is not started again from this program. `library.scanPolicies`
+/// is shared with Chilpa so both programs follow the same folder schedules.
+const OWN_SETTINGS: &[&str] = &["ui.", "layout", "visualizer", "window.", "library.scanIntent"];
+
+/// The scan schedule key shared with desktop Chilpa.
+const SCAN_POLICIES: &str = "library.scanPolicies";
 
 /// Settings this program saves itself (the output it plays to, its language, the
 /// order of albums, the last folder, the volume and its mute, infinite play): they start as
@@ -133,18 +137,76 @@ pub fn leave_window(api: chilpa_api::Chilpa, code: i32) -> ! {
     std::process::exit(code)
 }
 
+/// Writes one folder's scan policy into Chilpa's own settings file (when running
+/// under the overlay profile), so desktop Chilpa sees the same schedule.
+pub fn save_scan_policy(path: &str, policy_key: &str) -> io::Result<()> {
+    let Some(real) = real_config_base() else { return Ok(()) };
+    save_scan_policy_in(real, path, policy_key)
+}
+
+fn read_existing(file: &Path) -> io::Result<String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => Err(e),
+    }
+}
+
+fn unique_temp(file: &Path) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.{}.tmp", std::process::id(), n));
+    file.with_file_name(name)
+}
+
+fn write_atomic(file: &Path, text: &str) -> io::Result<()> {
+    use std::io::Write;
+    let new = unique_temp(file);
+    let result = private_file(&new).and_then(|mut out| {
+        out.write_all(text.as_bytes())?;
+        out.sync_all()
+    });
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&new);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&new, file) {
+        let _ = std::fs::remove_file(&new);
+        return Err(e);
+    }
+    Ok(())
+}
+
+fn save_scan_policy_in(real: &Path, path: &str, policy_key: &str) -> io::Result<()> {
+    let dir = real.join(NAME);
+    let file = dir.join("settings.conf");
+    private_dirs(&dir)?;
+    let old = read_existing(&file)?;
+    let existing = old
+        .lines()
+        .find(|l| l.contains('=') && key_of(l) == SCAN_POLICIES)
+        .and_then(|l| l.split_once('='))
+        .map_or("{}", |(_, v)| v.trim());
+    let mut map: BTreeMap<String, String> = serde_json::from_str(existing)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    if policy_key == "manual" {
+        map.remove(path);
+    } else {
+        map.insert(path.to_owned(), policy_key.to_owned());
+    }
+    let json = serde_json::to_string(&map).map_err(io::Error::other)?;
+    force_line(&file, SCAN_POLICIES, &json)
+}
+
 /// Makes `key = value` the only line for that key in a settings file, written through a new file.
 fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
-    use std::io::Write;
-    let old = std::fs::read_to_string(file).unwrap_or_default();
+    let old = read_existing(file)?;
     let mut text: String = old.lines().filter(|l| !(l.contains('=') && key_of(l) == key)).map(|l| format!("{l}\n")).collect();
     text.push_str(&format!("{key} = {value}\n"));
     if text != old {
-        let new = file.with_extension("conf.new");
-        let mut out = private_file(&new)?;
-        out.write_all(text.as_bytes())?;
-        out.sync_all()?;
-        std::fs::rename(new, file)?;
+        write_atomic(file, &text)?;
     }
     Ok(())
 }
@@ -156,12 +218,53 @@ fn force_line(file: &Path, key: &str, value: &str) -> io::Result<()> {
 #[allow(dead_code)] // held for its Drop only
 pub struct ProfileLock(std::sync::Arc<std::fs::File>);
 
-#[cfg(unix)]
-impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for ProfileLock {}
+#[cfg(any(unix, windows))]
+impl chilpa_chiltuipa_remote::local::HoldsProfileLock for ProfileLock {}
 
 /// What a second chiltuipa on one profile is told; it says nothing of Chilpa or a window.
 pub fn already_running() -> String {
     chilpa_i18n::t("Chiltuipa is already running in another terminal. Close it there with :qa.")
+}
+
+/// What a second chiltuipa on one profile is told when the holder's process id is known.
+pub fn already_running_for(pid: Option<u32>) -> String {
+    let Some(pid) = pid else { return already_running() };
+    let end = if cfg!(windows) { format!("taskkill /PID {pid}") } else { format!("kill {pid}") };
+    chilpa_i18n::t_args(
+        "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
+        &[&pid.to_string(), &end],
+    )
+}
+
+pub fn is_already_running(why: &str) -> bool {
+    if why == already_running() {
+        return true;
+    }
+    let template = chilpa_i18n::t(
+        "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}",
+    );
+    let prefix = template.split("{}").next().unwrap_or("");
+    !prefix.is_empty() && why.starts_with(prefix)
+}
+
+fn write_holder_pid(file: &mut std::fs::File, pid: u32) -> io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    file.set_len(0)?;
+    file.seek(SeekFrom::Start(0))?;
+    writeln!(file, "{pid}")?;
+    file.flush()
+}
+
+/// Where the holder of the lock in `root` writes its process id. Windows lets no other process read a locked file, so
+/// there it is a file beside the lock.
+fn holder_file(root: &Path) -> PathBuf {
+    root.join(if cfg!(windows) { "running.pid" } else { "running" })
+}
+
+fn read_holder_pid(path: &Path) -> Option<u32> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let pid: u32 = text.trim().parse().ok()?;
+    (pid > 0).then_some(pid)
 }
 
 /// How long a start waits for a lock held by a player that is ending: the player saves, then waits for the settings
@@ -173,7 +276,7 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
     let until = std::time::Instant::now() + ENDING;
     loop {
         match lock_at(root) {
-            Err(why) if why == already_running() && std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Err(why) if is_already_running(&why) && std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(50)),
             other => return other,
         }
     }
@@ -183,11 +286,17 @@ fn lock_when_free(root: &Path) -> Result<ProfileLock, String> {
 /// goes with the process, however it ends.
 pub fn lock_at(root: &Path) -> Result<ProfileLock, String> {
     private_dirs(root).map_err(|why| chilpa_i18n::t_args("chiltuipa: {} cannot be made: {}", &[&root.display().to_string(), &why.to_string()]))?;
-    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("running"))
+    let mut file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("running"))
         .map_err(|why| chilpa_i18n::t_args("chiltuipa: its lock cannot be opened: {}", &[&why.to_string()]))?;
     if file.try_lock().is_err() {
-        return Err(already_running());
+        return Err(already_running_for(read_holder_pid(&holder_file(root))));
     }
+    let pid = std::process::id();
+    let _ = if cfg!(windows) {
+        std::fs::File::create(holder_file(root)).and_then(|mut beside| write_holder_pid(&mut beside, pid))
+    } else {
+        write_holder_pid(&mut file, pid)
+    };
     Ok(ProfileLock(std::sync::Arc::new(file)))
 }
 
@@ -247,7 +356,6 @@ fn own_setting(key: &str) -> bool {
 /// The home sections are the exception: Chilpa's choice, unless the user set
 /// one here (see `FOLLOWED_SETTING`).
 fn settings(real: &Path, own: &Path) -> io::Result<()> {
-    use std::io::Write;
     let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
     let (theirs, ours) = (read(real), read(own));
     let mine: BTreeMap<&str, &str> = ours.lines().filter(|l| l.contains('=') && own_setting(key_of(l))).map(|l| (key_of(l), l)).collect();
@@ -304,11 +412,7 @@ fn settings(real: &Path, own: &Path) -> io::Result<()> {
     }
     if text != ours {
         // Written through a new file, as Chilpa writes its own, for the user alone.
-        let new = own.with_extension("conf.new");
-        let mut file = private_file(&new)?;
-        file.write_all(text.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(new, own)?;
+        write_atomic(own, &text)?;
     }
     Ok(())
 }
@@ -390,16 +494,72 @@ mod tests {
     fn settings_are_chilpas_except_the_ones_that_are_its_own() {
         let root = TempDir::new("settings");
         let (real, own) = (root.join("real.conf"), root.join("own.conf"));
-        std::fs::write(&real, "playback.crossfade = 1\nplayback.volume = 100\nui.tabs = [desktop]\nlibrary.scanPolicies = {\"/m\":\"startup\"}\nplayback.gapless = true\n").unwrap();
+        std::fs::write(&real, "playback.crossfade = 1\nplayback.volume = 100\nui.tabs = [desktop]\nlibrary.scanPolicies = {\"/m\":\"startup\"}\nlibrary.scanIntent = [\"/m\"]\nplayback.gapless = true\n").unwrap();
         std::fs::write(&own, "ui.tabs = [mine]\nplayback.crossfade = old\nplayback.volume = 7\n").unwrap();
         settings(&real, &own).unwrap();
         let text = std::fs::read_to_string(&own).unwrap();
         assert!(text.contains("playback.crossfade = 1") && text.contains("playback.gapless = true"), "{text}");
         assert!(text.contains("playback.volume = 7") && !text.contains("playback.volume = 100"), "the volume is the program's own (#208): {text}");
         assert!(text.contains("ui.tabs = [mine]") && !text.contains("desktop"), "{text}");
-        assert!(!text.contains("scanPolicies"), "a scan is not scheduled from here: {text}");
-        // Chilpa's file is not touched.
+        assert!(text.contains("library.scanPolicies = {\"/m\":\"startup\"}"), "folder schedules are shared with Chilpa: {text}");
+        assert!(!text.contains("scanIntent"), "an interrupted scan is not restarted from here: {text}");
+        // Chilpa's file is not touched by sync.
         assert!(std::fs::read_to_string(&real).unwrap().contains("ui.tabs = [desktop]"));
+    }
+
+    #[test]
+    fn save_scan_policy_updates_chilpas_file_without_losing_other_folders() {
+        let root = TempDir::new("scan-policy");
+        let dir = root.join(NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.conf");
+        std::fs::write(&file, "playback.gapless = true\nlibrary.scanPolicies = {\"/a\":\"weekly\"}\n").unwrap();
+        save_scan_policy_in(&root.0, "/b", "24h").unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("playback.gapless = true"), "{text}");
+        assert!(text.contains("\"/a\":\"weekly\"") && text.contains("\"/b\":\"24h\""), "{text}");
+        save_scan_policy_in(&root.0, "/a", "manual").unwrap();
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("\"/a\"") && text.contains("\"/b\":\"24h\""), "{text}");
+    }
+
+    #[test]
+    fn save_scan_policy_refuses_malformed_json_without_wiping_file() {
+        let root = TempDir::new("scan-policy-bad-json");
+        let dir = root.join(NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.conf");
+        let original = "playback.gapless = true\nlibrary.scanPolicies = {not valid json}\n";
+        std::fs::write(&file, original).unwrap();
+        let err = save_scan_policy_in(&root.0, "/b", "24h").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+    }
+
+    #[test]
+    fn save_scan_policy_and_force_line_refuse_non_notfound_io_errors() {
+        let root = TempDir::new("scan-policy-io-err");
+        let dir = root.join(NAME);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.conf");
+        let invalid_utf8 = [0xff, 0xfe, b'\n'];
+        std::fs::write(&file, invalid_utf8).unwrap();
+        let err = save_scan_policy_in(&root.0, "/b", "24h").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read(&file).unwrap(), invalid_utf8);
+        let err = force_line(&file, SCAN_POLICIES, "{}").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert_eq!(std::fs::read(&file).unwrap(), invalid_utf8);
+    }
+
+    #[test]
+    fn unique_temp_uses_distinct_names() {
+        let file = Path::new("/tmp/settings.conf");
+        let a = unique_temp(file);
+        let b = unique_temp(file);
+        assert_ne!(a, b);
+        assert!(a.to_string_lossy().contains(&format!(".{}.", std::process::id())));
+        assert!(!a.to_string_lossy().ends_with("conf.new"));
     }
 
     /// The settings file the program works on after one start, from the text of
@@ -577,7 +737,7 @@ pub fn before_upgrade(library: &std::path::Path) -> std::path::PathBuf {
 /// process). One in another sandbox is not seen.
 pub fn chilpa_running() -> bool {
     // Unknown counts as running: this is asked before the library is upgraded.
-    platform::programs().is_none_or(|names| names.iter().any(|name| matches!(name.to_lowercase().as_str(), "chilpa-qt" | "chilpa")))
+    platform::programs().is_none_or(|names| names.iter().any(|name| crate::library_user::is_chilpa(name)))
 }
 
 #[cfg(test)]
@@ -721,12 +881,27 @@ mod lock_tests {
             }
         }
         let refused = lock_at(&root).unwrap_err();
-        assert_eq!(refused, "Chiltuipa is already running in another terminal. Close it there with :qa.");
+        let pid = child.id();
+        let end = if cfg!(windows) { format!("taskkill /PID {pid}") } else { format!("kill {pid}") };
+        assert!(refused.contains("already running"), "{refused}");
+        assert!(refused.contains(&format!("process {pid}")), "must name the holder process: {refused}");
+        assert!(refused.contains(&end), "must offer a way out: {refused}");
         assert!(!refused.contains("Chilpa") && !refused.to_lowercase().contains("window"), "{refused}");
         assert!(lock_at(&root).is_err(), "a second holder got the lock");
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(lock_at(&root).is_ok(), "a killed holder kept the lock");
+        assert_eq!(read_holder_pid(&holder_file(&root)), Some(std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn already_running_without_pid_keeps_base_sentence_and_with_pid_offers_way_out() {
+        assert_eq!(already_running_for(None), "Chiltuipa is already running in another terminal. Close it there with :qa.");
+        let msg = already_running_for(Some(4242));
+        assert!(msg.contains("already running") && msg.contains("process 4242"), "{msg}");
+        assert!(msg.contains(if cfg!(windows) { "taskkill /PID 4242" } else { "kill 4242" }), "{msg}");
+        assert!(is_already_running(&already_running()));
+        assert!(is_already_running(&msg));
     }
 }

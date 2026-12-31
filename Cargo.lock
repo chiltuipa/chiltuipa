@@ -887,6 +887,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -904,6 +905,7 @@ version = "0.1.0"
 dependencies = [
  "chilpa-api",
  "chilpa-i18n",
+ "serde_json",
 ]
 
 [[package]]

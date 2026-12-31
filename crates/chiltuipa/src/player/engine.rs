@@ -32,6 +32,28 @@ use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_chiltuipa_remote::state::{CastGroup, CastSpeaker, CastState, Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
 use chilpa_chiltuipa_remote::RepeatMode;
 
+/// Connects Chilpa to the speaker it waits for, once the station has left it; true when it did. Music that was started
+/// meanwhile is meant for that speaker: it waits without a sound and begins there, not on this computer. Each song that
+/// is started is paused once, so the listener's own "play" on the song that waits still counts.
+pub fn connect_waiting_speaker(api: &mut Chilpa, station: &mut crate::station::RadioState) -> bool {
+    let free = station.speaker_free();
+    let now = api.now_playing();
+    let (sounds, paused) = (now.playing && !now.paused, now.playing && now.paused);
+    if free.is_none() && station.speaker_waits() {
+        if sounds && station.music_waits.as_deref() != Some(now.path.as_str()) {
+            station.music_waits = Some(now.path.clone());
+            api.set_paused(true);
+        }
+        return false;
+    }
+    if station.music_waits.take().is_some() && paused {
+        api.set_paused(false);
+    }
+    let Some(target) = free else { return false };
+    api.cast_connect_device(target.device);
+    true
+}
+
 /// Switches back to a local computer output, disconnecting any active cast session (or withdrawing a pending speaker choice) and resuming playback if casting was active.
 pub fn use_local_output(api: &mut Chilpa, id: &str, cast_pending: bool) {
     let was_casting = api.cast_destination().is_some();
@@ -210,6 +232,8 @@ struct Interned {
 /// The player's engine: Chilpa's facade behind the host's trait.
 pub struct FacadeEngine {
     api: Chilpa,
+    /// An error of the start that is over, which Chilpa keeps until the next song (#469).
+    over: String,
     rows: Vec<Row>,
     /// The id of the active queue buffer; 0 when there is none.
     active: u64,
@@ -263,6 +287,10 @@ pub struct FacadeEngine {
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
     cast_pending: bool,
+    /// Waits for a music server that went away under the last songs of the queue, and plays on (#294).
+    server_watch: crate::server_watch::ServerWatch,
+    /// The last remote track path seen playing or stopped (for naming skipped tracks, #206).
+    last_remote_path: String,
 }
 
 /// Returns true once when a server sync finishes (`true -> false`).
@@ -273,6 +301,12 @@ fn sync_finished(was: &mut bool, now: bool) -> bool {
 }
 
 impl FacadeEngine {
+    /// The windows are not told `why`, which the library said before it opened.
+    pub fn error_is_over(mut self, why: String) -> FacadeEngine {
+        self.over = why;
+        self
+    }
+
     /// Takes a facade that has had `start_services` and an output chosen.
     pub fn new(mut api: Chilpa) -> FacadeEngine {
         crate::services::keep();
@@ -281,6 +315,7 @@ impl FacadeEngine {
         api.cast_picker(false);
         FacadeEngine {
             api,
+            over: String::new(),
             rows: Vec::new(),
             active: 0,
             items: Vec::new(),
@@ -317,6 +352,8 @@ impl FacadeEngine {
             was_syncing: false,
             cast_open: false,
             cast_pending: false,
+            server_watch: Default::default(),
+            last_remote_path: String::new(),
         }
     }
 
@@ -390,7 +427,25 @@ impl FacadeEngine {
         }
         let (source, error, path, is_load) = {
             let now = self.api.now_playing();
-            (now.quality.long(), now.error.clone(), now.path.clone(), !now.playing && !now.paused)
+            if now.error != self.over {
+                self.over.clear();
+            }
+            if now.path.starts_with("remote:") {
+                self.last_remote_path = now.path.clone();
+            }
+            let (source, raw_err, path, is_load) = (
+                now.quality.long(),
+                if self.over.is_empty() { now.error.clone() } else { String::new() },
+                now.path.clone(),
+                !now.playing && !now.paused,
+            );
+            let err = if crate::server_watch::parse_skipped_unavailable(&raw_err).is_some() {
+                let servers = self.api.servers();
+                crate::server_watch::name_skipped_server(&raw_err, &self.last_remote_path, &servers)
+            } else {
+                raw_err
+            };
+            (source, err, path, is_load)
         };
         self.sound_reads += 1;
         let view = self.api.player_volume();
@@ -552,7 +607,15 @@ impl FacadeEngine {
                 let text = is_cursor.then_some(ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms });
                 (t.id as u64, text)
             } else {
-                let text = ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms };
+                let mut text = ObservedText { title: t.title, artist: t.artist, album: t.album, duration_ms: t.duration_ms };
+                if crate::radio::is_relay_address(&t.path) {
+                    text.title = if self.station.on_stream(&t.path) {
+                        self.station.name().unwrap_or_else(|| chilpa_i18n::t("Radio"))
+                    } else {
+                        chilpa_i18n::t("Radio")
+                    };
+                    text.artist = chilpa_i18n::t("Live radio");
+                }
                 let id = self.intern_with(&t.path, Some(text.clone()));
                 (id, is_cursor.then_some(text))
             };
@@ -574,7 +637,11 @@ impl FacadeEngine {
             self.next_interned += 1;
             self.next_interned - 1
         });
-        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+        let name = if crate::radio::is_relay_address(path) {
+            chilpa_i18n::t("Radio")
+        } else {
+            path.rsplit('/').next().unwrap_or(path).to_owned()
+        };
         let round = self.round;
         let entry = self.interned.entry(number).or_insert_with(|| Interned {
             path: path.to_owned(),
@@ -677,6 +744,23 @@ impl FacadeEngine {
         self.station_said.clear();
     }
 
+    /// Starts other music. While the station's stream stands in the queue it stays the source until that queue was
+    /// replaced: the facade starts nothing when none of the songs can be played, and the station then plays on.
+    fn start_other(&mut self, start: impl FnOnce(&mut Chilpa)) {
+        let in_queue = self.station_in_queue();
+        if !in_queue {
+            self.let_station_go();
+        }
+        start(&mut self.api);
+        if in_queue && !self.station_in_queue() {
+            self.let_station_go();
+        }
+    }
+
+    fn station_in_queue(&self) -> bool {
+        self.api.queue_paths().iter().any(|path| self.station.on_stream(path))
+    }
+
     /// The sleep timer, after the facade was polled. While a station is the source the listener's time holds through
     /// its breaks; at that time the station ends for good and is not joined again.
     fn sleep_look(&mut self, now: Instant) {
@@ -700,7 +784,9 @@ impl FacadeEngine {
     fn play_station(&mut self, url: &str, name: &str) -> Result<(), EngineError> {
         let url = crate::radio::check_station_url(url).map_err(|_| EngineError::Failed)?;
         if !self.station.cast_active() {
-            if let Some(dest_name) = self.api.cast_destination() {
+            if self.station.reclaim_speaker() {
+                self.api.stop();
+            } else if let Some(dest_name) = self.api.cast_destination() {
                 let status = read_cast_state(&self.api).0;
                 let target = match crate::station_cast::lookup_target(&status.chosen_id, &dest_name, &status.protocol) {
                     Ok(t) => t,
@@ -752,14 +838,17 @@ impl FacadeEngine {
             QueueCmd::Enqueue { tracks, at } => self.enqueue(&tracks, at),
             QueueCmd::PlayTracks { tracks, start } => {
                 let paths = self.paths_of(&tracks).ok_or(EngineError::Failed)?;
-                self.let_station_go();
-                self.api.play_from(&paths, start);
+                self.start_other(|api| api.play_from(&paths, start));
                 Ok(())
             }
             QueueCmd::PlayIndex(i) => {
                 let key = self.rows.get(i).ok_or(EngineError::Failed)?.key.clone();
-                self.let_station_go();
-                if self.api.listen_row_action(&key, "play", "") { Ok(()) } else { Err(EngineError::Failed) }
+                if self.api.listen_row_action(&key, "play", "") {
+                    self.let_station_go();
+                    Ok(())
+                } else {
+                    Err(EngineError::Failed)
+                }
             }
             QueueCmd::Remove(at) => {
                 // All that can go go; the entry that plays is refused by the facade and that is `Failed`.
@@ -771,6 +860,7 @@ impl FacadeEngine {
             QueueCmd::Move { from, after } => self.move_row(from, after),
             QueueCmd::Clear => {
                 self.let_station_go();
+                self.station.stop_handed();
                 self.api.clear_queue();
                 Ok(())
             }
@@ -797,6 +887,32 @@ impl FacadeEngine {
             None => self.rows[0].key.clone(),
         };
         if self.api.listen_row_action(&key, "move", &target) { Ok(()) } else { Err(EngineError::Failed) }
+    }
+}
+
+/// Plays or queues what was found.
+fn act_on(api: &mut Chilpa, found: &[chilpa_api::FoundRow], act: &str) {
+    // Songs go to the facade together so a play launches with the whole list in its queue
+    // rather than launching the first track alone and appending the rest behind it.
+    if !found.is_empty() && found.iter().all(|r| r.kind() == 4) {
+        let what = match act {
+            "play" => "play",
+            "next" => "next",
+            _ => "queue",
+        };
+        api.act_on_found_songs(found, what, "");
+    } else {
+        // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
+        // first, so that they stand in the order they were given.
+        let order: Vec<(usize, &str)> = match act {
+            "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
+            "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
+            "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
+            _ => (0..found.len()).map(|i| (i, "queue")).collect(),
+        };
+        for (i, what) in order {
+            api.act_on_found(found, i, what);
+        }
     }
 }
 
@@ -848,6 +964,22 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
         let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
+        let raw_error = now.error.clone();
+        if !path.is_empty() {
+            self.last_remote_path = if path.starts_with("remote:") { path.clone() } else { String::new() };
+        }
+        let still = crate::server_watch::stands_still(&self.api) && self.station.url().is_none();
+        let api = &mut self.api;
+        match self.server_watch.observe(Instant::now(), still, &raw_error, || crate::server_watch::look_at_end(api)) {
+            crate::server_watch::Action::None => {}
+            crate::server_watch::Action::Wait { notice } => eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240)),
+            crate::server_watch::Action::Resume { path, notice } => {
+                let row = crate::server_watch::passed_over(&mut self.api, &path);
+                if row.is_some_and(|key| self.api.listen_row_action(&key, "play", "")) {
+                    eprintln!("chiltuipa player: {}", chilpa_chiltuipa_open::plain(&notice, 240));
+                }
+            }
+        }
         let current = self.rows.iter().position(|r| r.index == index);
         let restored = self.station.is_restored_stopped();
         let is_live = self.station.url().is_some()
@@ -913,6 +1045,7 @@ impl Engine for FacadeEngine {
             rate_milli: 1000,
             volume: self.volume.1,
             shuffle: self.api.shuffle(),
+            stop_after: crate::station::is_last(&self.api),
             repeat,
             now_playing: current.and_then(|_| live.or_else(|| self.cursor_text.as_ref().map(|(_, t)| t.clone()))),
             texts: HashMap::new(),
@@ -923,14 +1056,15 @@ impl Engine for FacadeEngine {
                 sound.station_name = cut(&self.station.name().unwrap_or_default()).into();
                 sound.station_said = cut(&self.station_said).into();
                 if let Some(active) = &self.station.active {
-                    if !sound.trouble.is_empty() && radio_snap.is_none() {
-                        sound.trouble = crate::radio::classify_error(&sound.trouble).to_string();
-                    } else if !playing && radio_snap.is_none() {
-                        sound.trouble = cut(&active.last_error);
+                    // While the station sounds an error is about something else, such as music that could not start.
+                    if !playing && radio_snap.is_none() {
+                        sound.trouble = if sound.trouble.is_empty() { cut(&active.last_error) } else { crate::radio::classify_error(&sound.trouble).to_string() };
                     }
                 }
                 // Ours says which output and where playback stands; Chilpa's, when it said something, follows.
-                if !gone.is_empty() {
+                if let Some(waiting) = self.server_watch.notice() {
+                    sound.trouble = cut(&waiting);
+                } else if !gone.is_empty() {
                     sound.trouble = if sound.trouble.is_empty() { cut(&gone) } else { cut(&format!("{gone} {}", sound.trouble)) };
                 }
                 sound
@@ -959,6 +1093,8 @@ impl Engine for FacadeEngine {
         let (playing, paused, live, seconds, total, path) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds, now.path.clone());
         let on_a_station = self.station.url().is_some() || live || crate::radio::is_relay_address(&path);
         match cmd {
+            // The music only waits for its server: the pause key ends that, the next press plays.
+            PlayerCmd::Pause | PlayerCmd::Toggle if self.server_watch.is_waiting() => self.server_watch.cancel(),
             // As the window does it (app/actions.rs): resume what is paused, else play the chosen queue.
             PlayerCmd::Play if self.station.url().is_some() && (!playing || paused || self.station.is_restored_stopped() || self.station.cast_paused()) => {
                 if !self.station.busy(playing && !paused) {
@@ -1000,6 +1136,8 @@ impl Engine for FacadeEngine {
             PlayerCmd::Toggle => {
                 if live {
                     if playing && !paused {
+                        self.server_watch.cancel();
+                        self.last_remote_path.clear();
                         self.api.stop();
                     } else if !playing {
                         self.api.listen_command("play", "", "");
@@ -1011,6 +1149,8 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Stop => {
+                self.server_watch.cancel();
+                self.last_remote_path.clear();
                 self.station.stop();
                 self.api.stop();
             }
@@ -1027,9 +1167,13 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::Station { url, name } => {
+                self.server_watch.cancel();
+                self.last_remote_path.clear();
                 self.play_station(&url, &name)?;
             }
-            PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {}
+            PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {
+                self.say(chilpa_i18n::t("Cannot seek in live radio."));
+            }
             PlayerCmd::Seek { to_ms } => self.api.seek(to_ms as f64 / 1000.0),
             PlayerCmd::SeekBy { by_ms } => {
                 let to = (seconds + by_ms as f64 / 1000.0).max(0.0);
@@ -1053,7 +1197,22 @@ impl Engine for FacadeEngine {
                     self.api.set_player_muted(on);
                 }
             }
+            PlayerCmd::Sleep(0) => {
+                self.sleep.off();
+                self.api.set_sleep_timer(None);
+            }
             PlayerCmd::Sleep(minutes) => self.api.sleep_in_minutes(i32::try_from(minutes).unwrap_or(i32::MAX)),
+            PlayerCmd::StopAfter(on) => {
+                if on {
+                    let now = self.api.now_playing();
+                    if !now.playing {
+                        return Err(EngineError::Failed);
+                    }
+                    self.api.set_stop_after(Some(now.index));
+                } else {
+                    self.api.set_stop_after(None);
+                }
+            }
             PlayerCmd::Set { key, value } => {
                 // What `:set` does in a window, for the keys of the sound path only.
                 if !is_player_setting(&key) || !apply_setting(&mut self.api, &key, &value) && !self.api.adjust(&key, &value) {
@@ -1080,7 +1239,8 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::CastConnect { protocol, id } => {
-                if !id.is_empty() && self.station.active.is_some() && !self.station.is_restored_stopped() {
+                if !id.is_empty() && self.station.active.is_some() {
+                    // Also for the station of the last run, which has not been joined yet: it starts on this speaker.
                     let full_id = chilpa_chiltuipa_outputs::speaker_id(&protocol, &id);
                     let device = match crate::station_cast::lookup_device(&full_id) {
                         Ok(d) => d,
@@ -1103,6 +1263,7 @@ impl Engine for FacadeEngine {
                         return Err(EngineError::Failed);
                     }
                 } else {
+                    self.station.unpark_speaker();
                     self.cast_pending = !id.is_empty();
                     self.api.cast_connect(&protocol, &id);
                 }
@@ -1188,30 +1349,10 @@ impl Engine for FacadeEngine {
             return Err(EngineError::NotFound);
         }
         let found: Vec<chilpa_api::FoundRow> = rows.into_iter().map(found_of).collect();
-        // Songs go to the facade together so a play launches with the whole list in its queue
-        // rather than launching the first track alone and appending the rest behind it.
         if act == "play" {
-            self.let_station_go();
-        }
-        if !found.is_empty() && found.iter().all(|r| r.kind() == 4) {
-            let what = match act {
-                "play" => "play",
-                "next" => "next",
-                _ => "queue",
-            };
-            self.api.act_on_found_songs(&found, what, "");
+            self.start_other(|api| act_on(api, &found, act));
         } else {
-            // The first row of a play starts and replaces the queue; the rest of the list follows it. Songs for "next" go last to
-            // first, so that they stand in the order they were given.
-            let order: Vec<(usize, &str)> = match act {
-                "play" => found.iter().enumerate().map(|(i, _)| (i, if i == 0 { "play" } else { "queue" })).collect(),
-                "next" => (0..found.len()).rev().map(|i| (i, "next")).collect(),
-                "later" => (0..found.len()).map(|i| (i, "queue")).collect(),
-                _ => (0..found.len()).map(|i| (i, "queue")).collect(),
-            };
-            for (i, what) in order {
-                self.api.act_on_found(&found, i, what);
-            }
+            act_on(&mut self.api, &found, act);
         }
         self.dirty = true;
         Ok(())
@@ -1265,7 +1406,9 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
         let had = self.station.url().is_some();
-        let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
+        self.cast_pending |= connect_waiting_speaker(&mut self.api, &mut self.station);
+        let (speaker, loading) = (self.api.cast_destination(), self.api.awaiting_audio());
+        let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last, speaker: speaker.as_deref(), loading });
         self.order(turn.order);
         if let Some(said) = turn.said {
             self.say(said);
@@ -1286,14 +1429,15 @@ impl Engine for FacadeEngine {
         self.look_for_the_station();
         let now = self.api.now_playing();
         let playing = !self.station.is_restored_stopped() && now.playing && !now.paused;
-        self.station.busy(playing)
+        // Music that waits for its server goes on by itself: the player must still be there then.
+        self.server_watch.is_waiting() || self.station.busy(playing)
     }
 }
 
 impl Drop for FacadeEngine {
     /// The relay ends with the player: its address goes out of the queue before the facade saves that.
     fn drop(&mut self) {
-        if self.station.opened || self.station.cast_active() {
+        if self.station.opened || self.station.speakers_to_stop() {
             self.station.leave();
             forget_relay(&mut self.api);
         }

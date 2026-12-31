@@ -18,11 +18,13 @@
 
 chiltuipa is a music player for your terminal. It runs on its own and nothing else has to be installed; if [Chilpa](https://github.com/vicrodh/chilpa) is installed, your library and settings are already there.
 
-![The home page of chiltuipa in the kitty terminal, in the red theme: three shelves of covers, Discover (Coltrane, Monk, Wayne Shorter, Dexter Gordon), Recently played (Street Smartz, Lord Finesse, The White Stripes, The Beatles) and Recently added (The Notorious B.I.G., Ringo Starr, Akira the Don), each tile with title and artist, and the player bar with "Christmas Is Coming" by the Vince Guaraldi Trio.](docs/chiltuipa-kitty-home.webp)
+![The home page of chiltuipa in the kitty terminal, in the red theme: three shelves of covers, Discover (Sade, Mudhoney, Crowded House, Pink Floyd, Dinosaur Jr., David Bowie), Recently played (N.W.A, The White Stripes, Miles Davis, Led Zeppelin, Michael Jackson, A Tribe Called Quest, Prince) and Recently added (Ry Cooder, Santana, Roger Waters, Pharoah Sanders, Ray Charles), each tile with title and artist, and the player bar with "Straight Outta Compton" by N.W.A.](docs/chiltuipa-kitty-home.webp)
 
-![The album page of Thelonious Alone In San Francisco by Thelonious Monk: ten songs with format and length on the left, the large cover with Monk on a cable car on the right, and the player bar below with "Blue Monk" 47 seconds in, its format and the sound path.](docs/chiltuipa-kitty.webp)
+![A Song Swarm started from "Check the Rhime" by A Tribe Called Quest: 25 hip hop songs by DJ Jazzy Jeff, Jurassic 5, Cypress Hill, Common, the Beastie Boys, N.W.A, the Fugees and others, each with the reason it fits, and the large cover of the chosen song on the right.](docs/chiltuipa-kitty-swarm.webp)
 
-![The search page for "blue": songs by John Coltrane, Miles Davis, Thelonious Monk and Bob Dylan with "All songs (40)" below them, then the albums Blue Train, Midnight Blue, Kind Of Blue and Weezer (Blue Album), each row with the library sign, and the large cover of Blue Train on the right.](docs/chiltuipa-kitty-search.webp)
+![The album page of The Low End Theory by A Tribe Called Quest: fourteen songs with format and length on the left, the large cover on the right, and the player bar below with "Excursions", its format and the sound path.](docs/chiltuipa-kitty.webp)
+
+![The search page for "blue": artists (Blue Cheer, The Moody Blues, Blue Öyster Cult), songs with "All songs (100)" below them, then albums, each row with the library sign, and on the right the large cover of the chosen song, B.B. King In London.](docs/chiltuipa-kitty-search.webp)
 
 The pictures use `:theme red`.
 
@@ -37,7 +39,7 @@ The pictures use `:theme red`.
 
 ## Install
 
-**One page for every system, always the newest release: <https://chiltuipa.com>.**
+**One page for every system, always the newest release: <https://chiltuipa.com/install/>.**
 
 Fedora 44 and 45 (x86_64) use the COPR repository, so `sudo dnf update` keeps chiltuipa current:
 
@@ -58,7 +60,7 @@ macOS installs with Homebrew or from the signed archive. The other systems have 
 
 If no Linux package fits there are an AppImage, a Flatpak file and a plain archive (x86_64). The exact file names, the details of each and the Flatpak permissions are in [docs/install.md](docs/install.md).
 
-**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.5.0 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
+**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.5.1 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
 
 After the install line, four ways begin when there is no music yet. Nothing else has to be installed.
 

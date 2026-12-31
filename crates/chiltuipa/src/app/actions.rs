@@ -41,6 +41,8 @@ impl App {
                     let _ = self.radio_toggle();
                 } else if self.now.playing && !self.now.paused {
                     self.hold_still(true);
+                } else if self.server_watch.is_waiting() {
+                    self.toggle();
                 }
             }
             "playback.toggle" => {
@@ -73,10 +75,11 @@ impl App {
                 }
             }
             "playback.sleep" => self.sleep_action(argument),
+            "playback.stopAfter" => self.stop_after_action(argument),
             "playback.loop" => self.loop_action(argument),
             "playback.next" => {
                 if !self.radio_step(1) {
-                    if self.queue_length() == 0 && !self.remote_station_on() {
+                    if self.queue_length() == 0 && self.radio_active_url().is_none() && !self.remote_station_on() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_next();
@@ -85,7 +88,7 @@ impl App {
             }
             "playback.prev" => {
                 if !self.radio_step(-1) {
-                    if self.queue_length() == 0 && !self.remote_station_on() {
+                    if self.queue_length() == 0 && self.radio_active_url().is_none() && !self.remote_station_on() {
                         self.notice = chilpa_i18n::t("Nothing is playing");
                     } else {
                         self.go_back();
@@ -284,6 +287,7 @@ impl App {
             }
         };
         self.api.choose_language(code);
+        self.mix_note_places();
         self.pages.clear();
         self.searched.clear();
         self.load();
@@ -326,6 +330,27 @@ impl App {
         Ok(())
     }
 
+    /// Why a change of this setting would be lost here, when it would: in a window of a player.
+    pub(super) fn not_kept_here(&self, key: &str) -> Option<String> {
+        (self.is_remote() && !crate::player::engine::is_player_setting(key) && !crate::overlay::window_keeps(key))
+            .then(|| self.api.t("That setting cannot be changed in a window of the player yet: the change would be lost. End the player with :qa, change it and start chiltuipa again"))
+    }
+
+    /// The settings that the facade's `adjust` leaves to Chilpa's own window, kept the way that window keeps them
+    /// (`settings_page.rs` and `SettingsRow.qml` at the pin). False for any other key.
+    fn window_setting(&mut self, key: &str, value: &str) -> bool {
+        match key {
+            "integrations.listenbrainz.enabled" => self.api.enable_listenbrainz(value == "true"),
+            "integrations.lastfm.enabled" => self.api.enable_lastfm(value == "true"),
+            "navigation.playerLayout" => { self.api.remember_player_layout(value); }
+            "navigation.extraControls" => self.api.remember_preference("playback.extra", value),
+            "navigation.autoHide" => self.api.remember_preference("playback.autoHide", value),
+            "navigation.newtab" | "navigation.restoreTabs" | "navigation.albumClick" | "navigation.playlistArtwork" | "navigation.folderColors" | "library.metaSrc" => self.api.remember_preference(key, value),
+            _ => return false,
+        }
+        true
+    }
+
     /// `:set`, which the facade checks and leaves to the frontend. Most keys
     /// go to `adjust`; the engine's own have a method each, and which is
     /// which is only written in the desktop's `settings_page.rs`.
@@ -333,8 +358,8 @@ impl App {
         // In a window of a player a setting is the player's (it goes there), the window's own (kept in its profile), or neither: a
         // change of that kind would be written into a profile that is made anew from Chilpa's at the next start, and lost
         // without a word. It is not made; the window says so.
-        if self.is_remote() && !crate::player::engine::is_player_setting(key) && !crate::overlay::window_keeps(key) {
-            self.notice = self.api.t("That setting cannot be changed in a window of the player yet: the change would be lost. End the player with :qa, change it and start chiltuipa again");
+        if let Some(why) = self.not_kept_here(key) {
+            self.notice = why;
             return;
         }
         if key == "appearance.language" {
@@ -344,7 +369,7 @@ impl App {
         } else if !self.player_setting(key, value) {
             if key.starts_with("appearance.") {
                 self.api.remember_preference(key, value);
-            } else if !self.api.adjust(key, value) {
+            } else if !self.api.adjust(key, value) && !self.window_setting(key, value) {
                 self.notice = format!("{key} cannot be changed from the console version");
             }
         }
@@ -359,6 +384,7 @@ impl App {
             Ok(query) => {
                 self.filter.query = query;
                 self.filter_text = text.trim().to_string();
+                self.mix_note_places();
                 self.pages.clear();
                 self.searched.clear();
                 self.go(Route::of(Screen::Albums));

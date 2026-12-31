@@ -15,7 +15,8 @@ terminal's keys into the ones the facade reads.
   part is `crates/chiltuipa/src/app/rating.rs`; the rating is read and written through `chilpa-api` only.
 - `chilpa-chiltuipa-settings` (core crate, no terminal code): the settings page as data, generated from Chilpa's own
   schema (`settings_schema`, `settings_rows`): rows, values, search through the facade, and the questions asked
-  before a change that touches playback, needs a restart, is wide in effect or runs a button
+  before a change that touches playback, needs a restart, is wide in effect or runs a button; a row whose setting has a
+  page of its own names that page and the thing on it (`Page`)
   ([README](../crates/chilpa-chiltuipa-settings/README.md)). It writes nothing; a change is returned as a request.
 - `chilpa-chiltuipa-tui-settings` (terminal crate): draws that page and reads its keys. The connecting part is
   `crates/chiltuipa/src/app/settings.rs`; every write goes through `App::set` or the facade's `maintain`.

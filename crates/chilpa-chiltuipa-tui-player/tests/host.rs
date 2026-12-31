@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use chilpa_chiltuipa_remote::state::Mode;
-use chilpa_chiltuipa_remote::unix::{connect, connect_retry, Policy, TransportError};
+use chilpa_chiltuipa_remote::local::{connect, connect_retry, Policy, TransportError};
 use chilpa_chiltuipa_remote::*;
 use chilpa_chiltuipa_tui_player::EndReason;
 use common::*;
@@ -76,6 +76,28 @@ fn next_twice_with_one_id_advances_once() {
 }
 
 #[test]
+fn next_and_previous_reach_a_station_that_failed_on_an_empty_queue() {
+    let with_station = |tracks| {
+        let engine = FakeEngine::new(tracks, Mode::Stopped);
+        engine.with(|f| f.station = "https://radio.example/live".into());
+        Rig::start(engine, |_| {})
+    };
+    let rig = with_station(0);
+    let mut w = rig.window();
+    assert!(ok(w.call(Cmd::Next { from: 0 })));
+    assert_eq!(rig.engine.with(|f| f.nexts), 1);
+    assert!(ok(w.call(Cmd::Previous { from: 0 })));
+
+    // Without a station, or with an entry to step from, 0 names nothing.
+    for rig in [Rig::start(FakeEngine::new(0, Mode::Stopped), |_| {}), with_station(3)] {
+        let mut w = rig.window();
+        assert_eq!(w.call(Cmd::Next { from: 0 }), CmdResult::Stale);
+        assert_eq!(w.call(Cmd::Previous { from: 0 }), CmdResult::Stale);
+        assert_eq!(rig.engine.with(|f| f.nexts), 0);
+    }
+}
+
+#[test]
 fn stale_unsupported_and_bad_requests_change_nothing() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let mut w = rig.window();
@@ -135,7 +157,8 @@ fn a_newer_major_is_refused_and_a_newer_minor_works() {
 #[test]
 #[cfg_attr(target_os = "macos", ignore = "macOS socket buffers: 5 seconds against 1 (the player is Linux only)")]
 fn a_window_that_does_not_read_does_not_delay_another() {
-    let rig = Rig::start(FakeEngine::new(4000, Mode::Paused), |_| {});
+    // The commands below come faster than a window may send them.
+    let rig = Rig::start(FakeEngine::new(4000, Mode::Paused), |c| c.commands_per_second = 1000);
     // Joined, snapshot asked for, never read: its writer is stuck on a full socket.
     let mut idle = rig.raw();
     write_frame(&mut idle, &hello(CURRENT)).unwrap();
@@ -283,6 +306,40 @@ fn shutdown_with_save_saves_once() {
 }
 
 #[test]
+fn a_command_sent_just_before_a_stop_from_outside_is_still_done() {
+    // The stop does not come over the window's socket, so it can overtake a command that is written but not yet read.
+    let mut lost = Vec::new();
+    for round in 0..20u16 {
+        let mut rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
+        let mut w = rig.window();
+        let handle = rig.handle();
+        let volume = 1 + round;
+        write_frame(&mut w.stream, &Message::Command { req: 99, cmd: Cmd::SetVolume { volume: volume * 10 } }).unwrap();
+        handle.shutdown(true);
+        assert_eq!(rig.host.take().unwrap().wait().reason, EndReason::Requested);
+        // Done, and saved after it was done.
+        if rig.engine.with(|f| f.vol_saved.map(u16::from)) != Some(volume) {
+            lost.push(round);
+        }
+    }
+    assert!(lost.is_empty(), "{} of 20 volumes were lost: rounds {lost:?}", lost.len());
+}
+
+#[test]
+fn an_engine_that_fails_in_a_command_sent_just_before_a_stop_is_not_a_clean_end() {
+    let mut rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
+    let mut w = rig.window();
+    rig.engine.with(|f| f.panic_in = Some("player"));
+    let handle = rig.handle();
+    write_frame(&mut w.stream, &Message::Command { req: 99, cmd: Cmd::SetVolume { volume: 70 } }).unwrap();
+    handle.shutdown(true);
+    let end = rig.host.take().unwrap().wait();
+    assert_eq!(end.reason, EndReason::LoopFailed);
+    assert!(!end.save_failed);
+    assert!(rig.engine.with(|f| f.saved) >= 1, "the queue was not saved");
+}
+
+#[test]
 fn the_engine_is_asked_slowly_when_nothing_happens() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     let _w = rig.window();
@@ -317,9 +374,9 @@ fn shutdown_saves_and_ends_although_the_socket_file_is_gone() {
 
 #[test]
 fn accept_errors_never_stop_the_music_or_the_host() {
-    use chilpa_chiltuipa_remote::unix::TransportError::{Io, NoPlayer};
+    use chilpa_chiltuipa_remote::local::TransportError::{Io, NoPlayer};
     use std::io::ErrorKind::{OutOfMemory, Other, PermissionDenied};
-    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    let (ours, theirs) = chilpa_chiltuipa_remote::local::pair().unwrap();
     // Descriptors used up, no memory, something odd; then a window gets in.
     let source = ScriptSource::new(vec![Err(Io(Other)), Err(Io(OutOfMemory)), Err(NoPlayer), Err(Io(PermissionDenied)), Ok(ours)]);
     let asked = std::sync::Arc::clone(&source.asked);
@@ -508,7 +565,7 @@ fn a_connection_that_never_finishes_its_hello_is_closed() {
 fn connections_that_say_nothing_cannot_hold_every_place_and_a_window_still_gets_in() {
     let rig = Rig::start(FakeEngine::new(3, Mode::Paused), |_| {});
     // Four that say nothing hold the places for such; a fifth, at once, is told the player is busy.
-    let silent: Vec<std::os::unix::net::UnixStream> = (0..4).map(|_| rig.raw()).collect();
+    let silent: Vec<chilpa_chiltuipa_remote::local::Stream> = (0..4).map(|_| rig.raw()).collect();
     let mut fifth = rig.raw();
     assert!(matches!(recv(&mut fifth, Duration::from_secs(5)), Some(Message::Refused { reason: RefuseReason::Busy, .. })));
     // After a second the one that has been silent longest is sent away for a window that says Hello.

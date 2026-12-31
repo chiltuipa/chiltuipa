@@ -21,6 +21,7 @@ fn observed(queue: &[ObservedItem], current: Option<usize>, mode: Mode, position
         rate_milli: 1000,
         volume: 80,
         shuffle: false,
+        stop_after: false,
         repeat: chilpa_chiltuipa_remote::state::Repeat::Off,
         now_playing: current.map(|i| ObservedText { title: format!("t{}", queue[i].track), artist: "a".into(), album: "b".into(), duration_ms: 1000 }),
         texts: Default::default(),

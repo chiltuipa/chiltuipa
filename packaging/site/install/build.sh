@@ -6,17 +6,15 @@
 # line of its block (the block says the file is missing) and the script ends with status 3 AFTER writing
 # the page, so the workflow can publish what is there and still turn red. Needs bash and jq.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "$0")" && pwd); site=$(cd "$here/.." && pwd)
 json=${1:?release.json}; out=${2:?output folder}
 . "$here/config.env"
+. "$site/parts.sh"
 mkdir -p "$out"
-tag=$(jq -er .tag_name "$json"); version=${tag#v}
-rawdate=$(jq -er .published_at "$json"); date=${rawdate%%T*}
 # Everything from the answer is checked against a strict pattern before it is used; one that does not match is
 # refused (tag and date: no page at all, status 2; a file: it counts as missing). Nothing from the answer is
 # written into the page unchecked, and the lines to copy are escaped as well.
-[[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "install page: refused, the tag '$tag' is not of the form v1.2.3 or v1.2.3-rc1" >&2; exit 2; }
-[[ $rawdate =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] || { echo "install page: refused, the date is not of the form YYYY-MM-DDTHH:MM:SSZ" >&2; exit 2; }
+release_head "$json"
 missing=()
 
 # asset KEY REGEX: sets a_name a_size a_sha a_url, returns 1 when the release has no such file
@@ -33,44 +31,26 @@ asset() {
     a_mb=$(awk -v s="$a_size" 'BEGIN { printf "%.1f", s/1048576 }')
     return 0
 }
-esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 # block ID TITLE: starts a block of one system; endblock closes it
 block() { printf '<details open id="%s" data-system="%s">\n<summary>%s</summary>\n' "$1" "$1" "$2"; }
 endblock() { printf '</details>\n'; }
-code() { printf '<pre tabindex="0" role="region" aria-label="commands to copy"><code>%s</code></pre>\n' "$(esc)"; }
 gone() { printf '<p class="warn">This file is not on the latest release (%s). Use another block, or the <a href="https://github.com/%s/releases/latest">release page</a>.</p>\n' "$1" "$REPO"; }
-fileinfo() { printf '<p class="meta">%s, %s MB, SHA-256 <code>%s</code></p>\n' "$a_name" "$a_mb" "$a_sha"; }
+# the long checksum is folded away; the line to open it is a <summary>, which the keyboard and a screen reader reach
+fileinfo() { printf '<details class="sum"><summary>Checksum of %s (%s MB)</summary><p class="meta">SHA-256 <code>%s</code></p></details>\n' "$a_name" "$a_mb" "$a_sha"; }
 # download NAME: the commands that fetch a file and check it (no pipe into a shell)
 download() { printf 'curl -fLO %s\necho "%s  %s" | sha256sum -c -\n' "$a_url" "$a_sha" "$a_name"; }
 
 {
+page_head "Install chiltuipa $version" "chiltuipa, a music player for your terminal: install it on Fedora, Debian, Ubuntu, Arch, openSUSE, RHEL, any Linux, macOS and Windows." /install/ "'unsafe-inline'"
+echo '<body class="narrow">'
+site_bar ../ ./ install
 cat <<HTML
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<meta name="color-scheme" content="light dark">
-<title>Install chiltuipa $version</title>
-<meta name="description" content="chiltuipa, a music player for your terminal: install it on Fedora, Debian, Ubuntu, Arch, openSUSE, RHEL, any Linux, macOS and Windows.">
-<link rel="icon" href="icon.png">
-<style>
-$(cat "$here/style.css")
-</style>
-</head>
-<body>
-<header>
-<img src="icon.png" width="64" height="64" alt="">
-<div><h1>chiltuipa</h1>
-<p>A music player for your terminal: your library, search, queue and playback with the keyboard, in any terminal.</p></div>
-</header>
 <main>
+<h1>Install chiltuipa</h1>
 <p class="version">Version <strong>$version</strong>, released $date. Linux (x86_64), macOS (Apple silicon) and Windows 11. <a href="https://github.com/$REPO/releases/tag/$tag">Release notes</a></p>
-<img class="shot" src="chiltuipa.webp" width="1000" alt="The home page of chiltuipa in a terminal: shelves of album covers for Discover, Recently played and Recently added, and the player line at the bottom.">
 
 <h2 id="system">Your system</h2>
-<p>Pick your system. Each block has the lines to copy. Fedora and macOS get chiltuipa from a package source (COPR, Homebrew), which checks what it downloads; the other lines download the file, check its checksum, and install it with your system's own tool. Nothing is piped into a shell.</p>
+<p>Pick your system and copy its lines.</p>
 HTML
 
 # Each system gets its own, native package first. AppImage, Flatpak and the archive are in one closed block at the end.
@@ -80,15 +60,16 @@ native() { # key regex install-command-format
 }
 
 block fedora "Fedora"
-printf '<p>Tested on Fedora 44 and 45. The COPR repository follows every release, so <code>sudo dnf update</code> keeps chiltuipa current.</p>\n'
 printf 'sudo dnf copr enable %s\nsudo dnf install chiltuipa\n' "$COPR" | code
+printf '<p>Tested on Fedora 44 and 45. The COPR repository follows every release, so <code>sudo dnf update</code> keeps chiltuipa current.</p>\n'
 printf '<p>Or the file from this release, for Fedora 45 (the COPR has the builds for Fedora 44 and 45). The rpm adds the package source, so that updates come with your system'"'"'s; <code>sudo dnf copr disable %s</code> switches it off.</p>\n' "$COPR"
 native rpmfedora '^chiltuipa-[0-9][0-9.~-]*-1\.x86_64\.rpm$' 'sudo dnf install ./%s'
 endblock
 
 block debian "Debian, Ubuntu, Linux Mint"
-printf '<p>Tested on Debian 12, Debian 13, Ubuntu 24.04 and Linux Mint 22 (in the container image of each). Debian 12 and newer, Ubuntu 24.04 and newer, Mint 22 and newer:</p>\n'
+printf '<p>Debian 12 and newer, Ubuntu 24.04 and newer, Mint 22 and newer:</p>\n'
 native deb '^chiltuipa_[0-9][0-9.~+-]*_amd64\.deb$' 'sudo apt install ./%s'
+printf '<p>Tested on Debian 12, Debian 13, Ubuntu 24.04 and Linux Mint 22 (in the container image of each).</p>\n'
 printf '<p>Ubuntu 22.04 and Linux Mint 21 have a PipeWire and an SQLite that are too old for that file (apt says so and installs nothing). This one brings its own, in a folder only chiltuipa uses, and replaces nothing of your system; those two libraries are updated with our releases, not with your system. Tested on Ubuntu 22.04 and Linux Mint 21 (in the container image of each).</p>\n'
 native deb2204 '^chiltuipa_.*_ubuntu22\.04_amd64\.deb$' 'sudo apt install ./%s'
 endblock
@@ -101,17 +82,17 @@ native rpmrhel9 '^chiltuipa-.*\.rhel9\.x86_64\.rpm$' 'sudo dnf install ./%s'
 endblock
 
 block opensuse "openSUSE Leap and Tumbleweed"
-printf '<p>Tested on Leap 15.6 and Tumbleweed.</p>\n'
 native rpmgeneric '^chiltuipa-.*\.generic\.x86_64\.rpm$' 'sudo zypper install --allow-unsigned-rpm ./%s'
+printf '<p>Tested on Leap 15.6 and Tumbleweed.</p>\n'
 endblock
 
 block arch "Arch Linux, Manjaro"
-printf '<p>Tested on Arch Linux and Manjaro (in the container image of each).</p>\n'
 if [ "$AUR" = 1 ]; then
     printf '<p>From the AUR (build from the release archive):</p>\n'
     printf 'yay -S chiltuipa-bin\n' | code
 fi
 native pacman '^chiltuipa-bin-.*-x86_64\.pkg\.tar\.zst$' 'sudo pacman -U ./%s'
+printf '<p>Tested on Arch Linux and Manjaro (in the container image of each).</p>\n'
 endblock
 
 block macos "macOS"
@@ -155,6 +136,8 @@ printf '</details>\n'
 endblock
 
 cat <<HTML
+<p>Fedora and macOS get chiltuipa from a package source (COPR, Homebrew), which checks what it downloads; the other lines download the file, check its checksum, and install it with your system's own tool. Nothing is piped into a shell.</p>
+
 <h2 id="first">Four ways to begin</h2>
 <p>After the install, four ways begin when there is no music yet. Nothing else has to be installed.</p>
 <ol>
@@ -163,6 +146,7 @@ cat <<HTML
 <li>Add a service or another plugin: on the first page, <kbd>p</kbd> (or <code>:plugins</code>).</li>
 <li>Play a radio: on the first page, <kbd>r</kbd> (or <code>:radio</code>).</li>
 </ol>
+<img class="shot" src="chiltuipa.webp" width="1000" alt="The home page of chiltuipa in a terminal: shelves of album covers for Discover, Recently played and Recently added, and the player line at the bottom.">
 <p>Press <kbd>?</kbd> for the keys and <kbd>Enter</kbd> on a song to play it. Quit with <kbd>Ctrl</kbd>+<kbd>q</kbd>. Everything else is in the <a href="https://github.com/$REPO/blob/main/docs/guide.md">guide</a>.</p>
 
 <h2 id="update">Update and remove</h2>
@@ -177,7 +161,7 @@ $macos_update
 </ul>
 
 <h2 id="checksums">Checksums</h2>
-<p>Each block shows the SHA-256 of its file, read from the release. All of them are also in the file <code>SHA256SUMS</code> on the <a href="https://github.com/$REPO/releases/tag/$tag">release page</a>.</p>
+<p>Each block has the SHA-256 of its file, read from the release, folded under the lines to copy. All of them are also in the file <code>SHA256SUMS</code> on the <a href="https://github.com/$REPO/releases/tag/$tag">release page</a>.</p>
 </main>
 <footer><p>chiltuipa is an independent project, not part of Chilpa. <a href="https://github.com/$REPO">Source and issues</a>. No cookies, no tracking, no scripts or fonts from elsewhere.</p></footer>
 <script>
@@ -185,10 +169,11 @@ $macos_update
   var ua = navigator.userAgent.toLowerCase(), want = null;
   var map = [["windows","windows"],["mac os","macos"],["macintosh","macos"],["fedora","fedora"],["ubuntu","debian"],["debian","debian"],["mint","debian"],["arch","arch"],["manjaro","arch"],["suse","opensuse"],["rhel","rhel"],["alma","rhel"],["rocky","rhel"]];
   for (var i = 0; i < map.length; i++) { if (ua.indexOf(map[i][0]) >= 0) { want = map[i][1]; break; } }
-  if (!want && ua.indexOf("linux") >= 0) { want = "other"; }
-  if (!want) { return; }
+  // a browser seldom says which Linux it is on: then every block for Linux stays open
+  var linux = !want && ua.indexOf("linux") >= 0;
+  if (!want && !linux) { return; }
   var blocks = document.querySelectorAll("details[data-system]");
-  for (var j = 0; j < blocks.length; j++) { if (blocks[j].getAttribute("data-system") !== want) { blocks[j].removeAttribute("open"); } else { blocks[j].setAttribute("open", ""); } }
+  for (var j = 0; j < blocks.length; j++) { var name = blocks[j].getAttribute("data-system"), show = linux ? !/^(macos|windows|other)$/.test(name) : name === want; if (show) { blocks[j].setAttribute("open", ""); } else { blocks[j].removeAttribute("open"); } }
 })();
 </script>
 </body>

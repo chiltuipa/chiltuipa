@@ -64,14 +64,15 @@ fn a_mix_from_a_song_lists_it_first_with_title_artist_and_reason() {
     settle(&mut app, 100, 24);
     press(&mut app, "R");
     let page = settle(&mut app, 100, 24);
-    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1 · 25 songs · widened to the rest of the library", "The song you started from", "Same genre (Jazz"]);
+    shows(&page, &["Song Swarm", "Songs that fit Jazz song 1 · 8 songs · the library has no more fitting music", "The song you started from", "Same genre (Jazz"]);
     // The genre carried an escape sequence; none of it reaches the screen.
     assert!(!page.contains('\u{1b}'), "an escape is on\n{page}");
-    // The first song is the one the mix started from, the rest of its style come next, and the list fills to 25.
+    // The first song is the one the mix started from, the rest of its style come next, and nothing else.
     let list = titles(&mut app);
-    assert_eq!(list.len(), 25, "{list:?}");
+    assert_eq!(list.len(), 8, "{list:?}");
     assert_eq!(list[0], "Jazz song 1", "{list:?}");
-    assert_eq!(list[..9].iter().filter(|t| t.starts_with("Jazz")).count(), 8, "{list:?}");
+    assert!(list.iter().all(|t| t.starts_with("Jazz")), "{list:?}");
+    assert!(app.notice.contains("8 songs fit; the library has no more fitting music"), "{}", app.notice);
     // The cursor is on the selected row, which reads title, artist, reason.
     let ((x, y), screen) = cursor(&mut app);
     let line: &str = screen.lines().nth(usize::from(y)).unwrap();
@@ -143,9 +144,12 @@ fn nothing_redraws_while_the_mix_is_idle() {
     let _turn = turn_with(common::styles);
     let mut app = app(true, false);
     start(&mut app, 25);
+    // What the start of the window moved may be drawn a moment later (`pictures_every`), on a busy machine only now.
+    common::quiet(&mut app);
     for _ in 0..5 {
         assert!(!app.tick(), "a tick says something changed with nothing going on");
         assert!(!app.busy());
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 
@@ -332,6 +336,47 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_later()
 }
 
 #[test]
+fn blocking_an_artist_takes_only_their_songs_out_of_the_open_list_and_keeps_the_cursor() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    start(&mut app, 25);
+    let blocked = "Velvet Moth";
+    let (songs, by) = (titles(&mut app), artists(&mut app));
+    let left: Vec<String> = songs.iter().zip(&by).filter(|(_, a)| *a != blocked).map(|(t, _)| t.clone()).collect();
+    assert!(left.len() < songs.len(), "{by:?}");
+    // The cursor on the last song that stays, so that all of the blocked ones above it move it up.
+    let at = by.iter().rposition(|a| a != blocked).unwrap();
+    press(&mut app, &"j".repeat(at));
+    let under = |app: &mut App| {
+        let page = app.page();
+        match &page.rows {
+            Rows::Mixed(items) => items.get(page.cursor).and_then(|i| if let Item::Pick { row, .. } = i { Some(row.title.clone()) } else { None }),
+            _ => None,
+        }
+    };
+    assert_eq!(under(&mut app).as_ref(), Some(&songs[at]));
+    assert_eq!(app.api.blacklist_toggle_artist(blocked, ""), Some(true));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while titles(&mut app) != left {
+        settle(&mut app, 100, 24);
+        assert!(std::time::Instant::now() < end, "{:?} is not {left:?}", titles(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(under(&mut app).as_ref(), Some(&songs[at]));
+    let screen = settle(&mut app, 100, 24);
+    shows(&screen, &[&songs[at]]);
+    // Unblocked, the songs are back where they were.
+    assert_eq!(app.api.blacklist_toggle_artist(blocked, ""), Some(false));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while titles(&mut app) != songs {
+        settle(&mut app, 100, 24);
+        assert!(std::time::Instant::now() < end, "{:?} is not {songs:?}", titles(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(under(&mut app).as_ref(), Some(&songs[at]));
+}
+
+#[test]
 fn blacklist_switched_off_lets_blocked_artist_start_and_join_swarm() {
     let _turn = turn_with(common::styles);
     let mut app = app(true, false);
@@ -403,10 +448,11 @@ fn similar_artists_that_chilpa_keeps_come_first_without_asking_anybody() {
     let page = start(&mut app, 25);
     shows(&page, &["Similar to Blue Harbor Trio (your music server)", "Similar to Willow Ferry, who is similar to Blue Harbor"]);
     let list = titles(&mut app);
-    assert_eq!(list.len(), 25, "{list:?}");
-    assert!(list[1].starts_with("Folk song"), "{list:?}");
-    // Widened to fill 25: the line says so, and the notice says what could help.
-    shows(&page, &["widened to the rest of the library"]);
+    // Eight of jazz, two of folk and two of techno; the metal fits by nothing.
+    assert_eq!(list.len(), 12, "{list:?}");
+    assert!(list[1].starts_with("Folk song") && !list.iter().any(|t| t.starts_with("Metal")), "{list:?}");
+    // Fewer than 25: the line says why, and the notice says what could help.
+    shows(&page, &["the library has no more fitting music"]);
     assert!(app.notice.contains(":swarm similar on"), "{}", app.notice);
 
     // The switch says what leaves the computer; kept answers that are still good are not asked for again.
@@ -414,7 +460,7 @@ fn similar_artists_that_chilpa_keeps_come_first_without_asking_anybody() {
     assert!(app.notice.contains("the names of the song's artist and of up to five like it go to"), "{}", app.notice);
     start(&mut app, 25);
     let now = titles(&mut app);
-    assert_eq!(now.len(), 25);
+    assert_eq!(now.len(), 12, "{now:?}");
     assert!(now[1].starts_with("Folk song"), "{now:?}");
     assert!(!app.notice.contains(":swarm similar on"), "{}", app.notice);
     press(&mut app, ":swarm similar off\n");
@@ -432,9 +478,9 @@ fn every_start_is_a_new_draw_and_each_list_still_fits() {
         press(&mut app, "R");
         settle(&mut app, 100, 24);
         let list = titles(&mut app);
-        assert_eq!(list.len(), 25, "{list:?}");
+        assert_eq!(list.len(), 8, "{list:?}");
         assert_eq!(list[0], "Jazz song 1", "{list:?}");
-        assert_eq!(list[..9].iter().filter(|t| t.starts_with("Jazz")).count(), 8, "{list:?}");
+        assert!(list.iter().all(|t| t.starts_with("Jazz")), "{list:?}");
         lists.insert(list);
         press(&mut app, "\u{1b}");
         settle(&mut app, 100, 24);

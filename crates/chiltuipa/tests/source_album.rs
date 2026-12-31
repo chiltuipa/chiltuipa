@@ -332,8 +332,7 @@ fn a_picture_that_arrives_late_is_sent_to_the_terminal_without_a_key() {
     assert!(id < 0, "the page is not a record of a source");
     assert!(!sent(&screen).contains("_G"), "a picture was sent before there was one");
     // What the choice itself stirs up is taken in, so that only the picture is left to tell the window.
-    let dir = std::env::temp_dir().join(format!("chiltuipa-late-cover-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-late-cover-{}", std::process::id())));
     let first = dir.join("first.png");
     png(&first, 200);
     assert!(app.api.choose_album_art(id, Some(&first)));
@@ -351,7 +350,6 @@ fn a_picture_that_arrives_late_is_sent_to_the_terminal_without_a_key() {
     for (at, _) in new.match_indices("_G") {
         assert!(at > 0 && new.as_bytes()[at - 1] == 0x1b, "a picture command without its ESC at {at}");
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Pictures that keep arriving are drawn at most as often as the window allows, and the one held back is
@@ -367,8 +365,7 @@ fn pictures_that_keep_arriving_are_drawn_at_most_four_times_a_second() {
     press(&mut app, KeyCode::Enter);
     until(&mut app, 20, "the songs", |s| s.contains("Late Song"));
     let id = app.tabs.current().id;
-    let dir = std::env::temp_dir().join(format!("chiltuipa-late-cover2-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-late-cover2-{}", std::process::id())));
     let (first, second) = (dir.join("first.png"), dir.join("second.png"));
     png(&first, 200);
     png(&second, 20);
@@ -389,5 +386,4 @@ fn pictures_that_keep_arriving_are_drawn_at_most_four_times_a_second() {
     assert!(app.pictures_tick(), "the held back picture was never drawn");
     assert!(!app.pictures_tick(), "drawn twice for one picture");
     assert!(!app.busy(), "the fast tick is on");
-    let _ = std::fs::remove_dir_all(&dir);
 }

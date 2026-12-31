@@ -11,7 +11,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -25,7 +25,7 @@ struct ServerAlbum {
 }
 
 struct SubsonicState {
-    albums: Vec<ServerAlbum>,
+    albums: Mutex<Vec<ServerAlbum>>,
     wav: Vec<u8>,
     sync_delay_ms: u64,
     hold_sync: AtomicBool,
@@ -123,9 +123,10 @@ fn answer(stream: TcpStream, state: &SubsonicState) {
                     std::thread::sleep(Duration::from_millis(10));
                 }
             }
-            let slice = if offset < state.albums.len() {
-                let end = (offset + size).min(state.albums.len());
-                &state.albums[offset..end]
+            let albums = state.albums.lock().unwrap().clone();
+            let slice = if offset < albums.len() {
+                let end = (offset + size).min(albums.len());
+                &albums[offset..end]
             } else {
                 &[]
             };
@@ -145,7 +146,8 @@ fn answer(stream: TcpStream, state: &SubsonicState) {
         }
         "getAlbum" => {
             let id = query_param(path, "id").unwrap_or("");
-            if let Some(a) = state.albums.iter().find(|a| a.id == id) {
+            let found = state.albums.lock().unwrap().iter().find(|a| a.id == id).cloned();
+            if let Some(a) = found {
                 let songs: Vec<serde_json::Value> = a.songs.iter().enumerate().map(|(i, (sid, title))| {
                     serde_json::json!({
                         "id": sid,
@@ -270,19 +272,19 @@ fn large_server_albums() -> Vec<ServerAlbum> {
             songs: vec![("tr_hf4".into(), "Night Pier".into()), ("tr_hf5".into(), "Low Bell".into())],
         },
     ];
-    // 12 other artists in the 1970s (Synth), and 220 tracks in other genres/decades.
+    // 12 other artists of a near genre in the 1970s, and 220 others, of which a quarter is of another near genre.
     for i in 0..12 {
         albums.push(ServerAlbum {
             id: format!("al_70s_{i}"),
             name: format!("Seventies LP {i}"),
             artist: format!("Seventies Band {i}"),
-            genre: "Synth".into(),
+            genre: "Skiffle Synth".into(),
             year: 1970 + (i % 9),
             songs: vec![(format!("tr_70s_{i}"), format!("Seventies Track {i}"))],
         });
     }
     for i in 0..220 {
-        let genre = ["Ambient", "Techno", "Classical", "Polka"][i % 4];
+        let genre = ["Ambient", "Techno", "Classical", "Electric Skiffle"][i % 4];
         albums.push(ServerAlbum {
             id: format!("al_rest_{i}"),
             name: format!("Rest LP {i}"),
@@ -328,7 +330,7 @@ fn subsonic_seed_with_odd_genre_and_copies_fills_25_and_does_not_clash_with_infi
     let room = common::room("swarm-srv", "full");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums: Mutex::new(large_server_albums()),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -374,7 +376,7 @@ fn server_sync_running_does_not_drop_waiting_song_swarm() {
     let room = common::room("swarm-srv", "sync");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums: Mutex::new(large_server_albums()),
         wav,
         sync_delay_ms: 400,
         hold_sync: AtomicBool::new(true),
@@ -411,6 +413,188 @@ fn server_sync_running_does_not_drop_waiting_song_swarm() {
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
 
+/// #451: the library was read for a Song Swarm, a sync runs, and a new album arrives that the reading does not have.
+/// Later the album is gone from the server: only then is its song "not in the library any more".
+#[test]
+fn a_new_album_that_arrives_during_sync_starts_a_song_swarm() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "late");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(large_server_albums()),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    // A first list, so that the library is read before the album is there.
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    assert_eq!(swarm_titles(&mut app).len(), 25);
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+
+    // The next sync brings the album with its first page and is held at the second.
+    state.albums.lock().unwrap().insert(0, ServerAlbum {
+        id: "al_late".into(),
+        name: "Fresh Paint".into(),
+        artist: "Newcomer Nine".into(),
+        genre: "Skiffle Synth".into(),
+        year: 1975,
+        songs: vec![("tr_late1".into(), "Wet Varnish".into()), ("tr_late2".into(), "Second Coat".into())],
+    });
+    state.page_calls.store(0, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(20);
+    while !app.api.albums(500, 0).iter().any(|a| a.title == "Fresh Paint") {
+        app.tick();
+        assert!(Instant::now() < until, "the new album never arrived");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    for song in ["Wet Varnish", "Second Coat"] {
+        press(&mut app, &format!(":search {song}\n"));
+        settle(&mut app, 100, 24);
+        press(&mut app, "R");
+        let screen = settle(&mut app, 100, 24);
+        assert!(app.api.servers().iter().any(|s| s.syncing), "the sync still runs");
+        let list = swarm_titles(&mut app);
+        assert_eq!(list.len(), 25, "{song}:\n{screen}");
+        assert_eq!(list[0], song, "{screen}");
+        // Its own genre counts: the twelve songs of that genre are in, with that as the reason.
+        assert_eq!(list.iter().filter(|t| t.starts_with("Seventies Track ")).count(), 12, "{list:?}");
+        assert!(screen.contains("Same genre (Skiffle Synth)"), "{screen}");
+        press(&mut app, "\u{1b}");
+        settle(&mut app, 100, 24);
+    }
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+
+    // Chilpa keeps the row of a song that the server has no longer; that is no new song.
+    press(&mut app, ":search Wet Varnish\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    assert_eq!(swarm_titles(&mut app)[0], "Wet Varnish");
+    state.albums.lock().unwrap().retain(|a| a.id != "al_late");
+    sync_through(&mut app, &state, |_| {});
+    press(&mut app, "X");
+    let screen = settle(&mut app, 100, 24);
+    assert!(screen.contains("That song is not in the library any more"), "{screen}");
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+/// Opens the Song Swarm of the song with this id, as `R` on its row does, and gives the screen.
+fn swarm_of(app: &mut App, id: i64, len: usize, draw: u64) -> String {
+    app.tabs.go(chilpa_api::navigation::Route { screen: chilpa_api::navigation::Screen::Source, id: 0, key: format!("mix:{id}:{len}:{draw}") });
+    // The window reads a page when it comes to its tab.
+    app.run("nav.nextTab", &serde_json::Value::Null);
+    app.run("nav.previousTab", &serde_json::Value::Null);
+    settle(app, 100, 24)
+}
+
+/// The id of a song by its row, which is there whether Chilpa lists the song or not.
+fn id_of(app: &mut App, title: &str) -> Option<i64> {
+    let ids: Vec<i64> = (1..2000).collect();
+    app.api.track_rows(&ids).into_iter().flatten().find(|row| row.title == title).map(|row| row.id)
+}
+
+/// Whether Chilpa lists the song now: what the blacklist hides is not listed.
+fn listed(app: &App, id: i64) -> bool {
+    app.api.reader().unwrap().snapshot(&chilpa_api::Filter::default(), chilpa_api::TrackOrder::Title).ids.contains(&id)
+}
+
+/// #451: two albums arrive while a sync is held. One is of a blocked genre, which Chilpa hides a moment after it came:
+/// from then on its song starts no list and is in none, also when a list was started from it before. The song of the
+/// other names no artist, and starts one.
+#[test]
+fn a_new_song_that_the_blacklist_hides_is_in_no_song_swarm_during_sync() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "late-hidden");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(large_server_albums()),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+    assert_eq!(app.api.blacklist_toggle_genre("Polka"), Some(true));
+    let seed = id_of(&mut app, "Seventies Track 0").expect("the seed");
+    swarm_of(&mut app, seed, 25, 1);
+    // For five seconds after a change of the blacklist everything that comes has the library read again; later only now and
+    // then, and what is read then can have a song that Chilpa has not hidden yet.
+    let until = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < until {
+        app.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    swarm_of(&mut app, seed, 25, 2);
+    assert_eq!(swarm_titles(&mut app).len(), 25);
+
+    let album = |id: &str, name: &str, artist: &str, genre: &str, song: &str| ServerAlbum {
+        id: id.into(),
+        name: name.into(),
+        artist: artist.into(),
+        genre: genre.into(),
+        year: 1975,
+        songs: vec![(format!("tr_{id}"), song.into())],
+    };
+    state.albums.lock().unwrap().insert(0, album("al_nobody", "Blank Reel", "", "Skiffle Synth", "Blank Label"));
+    state.albums.lock().unwrap().insert(0, album("al_polka", "Barn Dance", "Hay Wagon", "Polka", "Barn Stomp"));
+    state.page_calls.store(0, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let server = app.api.servers()[0].id;
+    app.api.sync_server(server);
+    let until = Instant::now() + Duration::from_secs(20);
+    let (polka, nobody) = loop {
+        app.tick();
+        if let (Some(polka), Some(nobody)) = (id_of(&mut app, "Barn Stomp"), id_of(&mut app, "Blank Label")) {
+            break (polka, nobody);
+        }
+        assert!(Instant::now() < until, "the new songs never arrived");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    // Chilpa may still list it, and then this is a list; it does not count later. Then Chilpa is told that songs came,
+    // as it is every ten seconds of a sync.
+    swarm_of(&mut app, polka, 25, 3);
+    app.api.mark_library_changed();
+    let until = Instant::now() + Duration::from_secs(20);
+    while listed(&app, polka) {
+        app.tick();
+        assert!(Instant::now() < until, "Chilpa never hid the song");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let screen = swarm_of(&mut app, polka, 25, 4);
+    assert!(screen.contains("That song is not in the library any more"), "{screen}");
+    let screen = swarm_of(&mut app, nobody, 100, 5);
+    let list = swarm_titles(&mut app);
+    assert!(list.len() > 25 && list[0] == "Blank Label", "{list:?}\n{screen}");
+    assert!(!list.iter().any(|t| t == "Barn Stomp"), "{list:?}");
+    assert!(app.api.servers().iter().any(|s| s.syncing), "the sync still runs");
+
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
 fn swarm_artists(app: &mut App) -> Vec<String> {
     match &app.page().rows {
         Rows::Mixed(items) => items.iter().filter_map(|i| if let Item::Pick { row, .. } = i { Some(row.artist.clone()) } else { None }).collect(),
@@ -418,13 +602,155 @@ fn swarm_artists(app: &mut App) -> Vec<String> {
     }
 }
 
+/// The songs of the open list in order, and the one under the cursor.
+fn open_list(app: &mut App) -> (Vec<String>, String) {
+    let titles = swarm_titles(app);
+    let page = app.page();
+    let under = match &page.rows {
+        Rows::Mixed(items) => items.get(page.cursor).and_then(|i| if let Item::Pick { row, .. } = i { Some(row.title.clone()) } else { None }),
+        _ => None,
+    };
+    (titles, under.unwrap_or_default())
+}
+
+/// How many lists were drawn so far, by the file that the next draw steps back from.
+fn draws() -> usize {
+    let file = chiltuipa::config::Config::path().unwrap().with_file_name("swarm-recent.json");
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    kept["lists"].as_array().unwrap().len()
+}
+
+/// Thirty more records that fit the seed better than most of what the first list had.
+fn add_records(state: &SubsonicState, round: usize) {
+    let new = (0..30).map(|i| ServerAlbum {
+        id: format!("al_new_{round}_{i}"),
+        name: format!("Fresh LP {round} {i}"),
+        artist: format!("Fresh Band {round} {i}"),
+        genre: "Skiffle Beat".into(),
+        year: 1974,
+        songs: vec![(format!("tr_new_{round}_{i}"), format!("Fresh Track {round} {i}"))],
+    });
+    state.albums.lock().unwrap().extend(new);
+}
+
+/// One sync from its first request to its end; `each` looks at the window after every tick.
+fn sync_through(app: &mut App, state: &SubsonicState, each: impl Fn(&mut App)) {
+    let calls = state.page_calls.load(Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(60);
+    while state.page_calls.load(Ordering::SeqCst) == calls || app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        each(app);
+        assert!(Instant::now() < until, "the sync never ended");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // What the last batch brought is read, and the open list is looked through.
+    let until = Instant::now() + Duration::from_millis(1500);
+    while Instant::now() < until || app.mix_busy() {
+        app.tick();
+        each(app);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    settle(app, 100, 24);
+    each(app);
+}
+
+#[test]
+fn an_open_list_keeps_its_songs_through_syncs_until_another_one_is_asked_for() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "stays");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(large_server_albums()),
+        wav,
+        sync_delay_ms: 50,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    press(&mut app, "jjjjj");
+    let before = open_list(&mut app);
+    assert_eq!(before.0.len(), 25);
+    assert_eq!(before.1, before.0[5], "the cursor is on the sixth song");
+    let drawn = draws();
+
+    // Syncs that bring songs, with the list open: the same songs, order and cursor after every tick.
+    for round in 0..2 {
+        add_records(&state, round);
+        sync_through(&mut app, &state, |app| assert_eq!(open_list(app), before, "sync {round}"));
+    }
+
+    // Saved while a sync runs: the songs that were shown.
+    add_records(&state, 2);
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    press(&mut app, "W");
+    settle(&mut app, 100, 24);
+    press(&mut app, "\n");
+    settle(&mut app, 100, 24);
+    let saved = app.api.playlists().into_iter().find(|l| l.name == "Like Signal Fire").expect("the saved list").id;
+    let songs: Vec<String> = app.api.playlist_rows(saved).into_iter().map(|row| row.title).collect();
+    assert_eq!(songs, before.0);
+    assert_eq!(open_list(&mut app), before);
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+    settle(&mut app, 100, 24);
+
+    // Left during a sync and opened again.
+    press(&mut app, ":playlists\n");
+    settle(&mut app, 100, 24);
+    add_records(&state, 3);
+    sync_through(&mut app, &state, |_| {});
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(open_list(&mut app), before, "the page opened again");
+    assert_eq!(draws(), drawn, "the list was drawn again");
+
+    // A song that the server has no longer is taken out; the others and the cursor stay.
+    let gone = before.0.iter().find(|t| **t != before.1 && (t.starts_with("Seventies Track") || t.starts_with("Rest Track"))).expect("a record of one song").clone();
+    state.albums.lock().unwrap().retain(|a| a.songs.iter().all(|(_, title)| *title != gone));
+    sync_through(&mut app, &state, |_| {});
+    let rest: Vec<String> = before.0.iter().filter(|t| **t != gone).cloned().collect();
+    assert_eq!(open_list(&mut app), (rest, before.1.clone()), "without {gone}");
+    assert_eq!(draws(), drawn, "the list was drawn again");
+
+    // Another list is drawn from the library as it is now.
+    press(&mut app, "X");
+    settle(&mut app, 100, 24);
+    let next = swarm_titles(&mut app);
+    assert!(next.iter().any(|t| t.starts_with("Fresh Track")), "{next:?}");
+    assert_eq!(draws(), drawn + 1);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
 #[test]
 fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_sync() {
     chilpa_api::settle_preferences(Duration::from_secs(10));
     let room = common::room("swarm-srv", "blk-sync");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    // Only the Seventies fit, so that each of them is in every list, beside the songs of Harbor Five.
+    let mut albums = large_server_albums();
+    albums.retain(|a| a.genre != "Electric Skiffle");
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums: Mutex::new(albums),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -442,6 +768,8 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     press(&mut app, "R");
     settle(&mut app, 100, 24);
     assert!(swarm_artists(&mut app).iter().any(|a| a == "Seventies Band 0"));
+    let all = swarm_artists(&mut app).len();
+    assert!((13..25).contains(&all), "all that fit are in it: {all}");
     press(&mut app, "\u{1b}");
     settle(&mut app, 100, 24);
 
@@ -462,7 +790,7 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     loop {
         let screen = settle(&mut app, 100, 24);
         let artists = swarm_artists(&mut app);
-        if artists.len() == 25 && !artists.iter().any(|a| a == "Seventies Band 0") {
+        if artists.len() == all - 1 && !artists.iter().any(|a| a == "Seventies Band 0") {
             break;
         }
         assert!(Instant::now() < until, "blocked artist leaked into swarm during sync:\n{screen}");
@@ -479,7 +807,7 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     loop {
         let screen = settle(&mut app, 100, 24);
         let artists = swarm_artists(&mut app);
-        if artists.len() == 25 && artists.iter().any(|a| a == "Seventies Band 0") {
+        if artists.len() == all && artists.iter().any(|a| a == "Seventies Band 0") {
             break;
         }
         assert!(Instant::now() < until, "unblocked artist never returned during sync:\n{screen}");
@@ -497,7 +825,7 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     loop {
         let screen = settle(&mut app, 100, 24);
         let titles = swarm_titles(&mut app);
-        if titles.len() == 25 && !titles.iter().any(|t| t == "Seventies Track 1") {
+        if titles.len() == all - 1 && !titles.iter().any(|t| t == "Seventies Track 1") {
             break;
         }
         assert!(Instant::now() < until, "blocked record stayed in swarm during sync:\n{screen}");
@@ -508,13 +836,13 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     // Blocking a genre during sync removes all tracks of that genre before sync ends.
     press(&mut app, "\u{1b}");
     settle(&mut app, 100, 24);
-    assert_eq!(app.api.blacklist_toggle_genre("Synth"), Some(true));
+    assert_eq!(app.api.blacklist_toggle_genre("Skiffle Synth"), Some(true));
     press(&mut app, "R");
     let until = Instant::now() + Duration::from_secs(10);
     loop {
         let screen = settle(&mut app, 100, 24);
         let titles = swarm_titles(&mut app);
-        if titles.len() == 25 && !titles.iter().any(|t| t.starts_with("Seventies Track ")) {
+        if titles.len() == all - 12 && !titles.iter().any(|t| t.starts_with("Seventies Track ")) {
             break;
         }
         assert!(Instant::now() < until, "blocked genre stayed in swarm during sync:\n{screen}");
@@ -524,6 +852,102 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     state.hold_sync.store(false, Ordering::SeqCst);
     wait_sync_done(&mut app);
 
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+/// Another program that is in the middle of writing to the library.
+#[cfg(unix)]
+struct Writer(std::process::Child);
+
+#[cfg(unix)]
+impl Writer {
+    fn on(library: &Path) -> Writer {
+        use std::process::{Command, Stdio};
+        let child = Command::new("sqlite3").arg(library).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("the sqlite3 program is needed for this test");
+        let mut writer = Writer(child);
+        writer.0.stdin.as_mut().unwrap().write_all(b".bail on\n.timeout 10000\nBEGIN IMMEDIATE;\n.shell echo done\n").unwrap();
+        let locked = BufReader::new(writer.0.stdout.as_mut().unwrap()).lines().any(|line| line.unwrap() == "done");
+        assert!(locked, "sqlite3 did not get the lock");
+        writer
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Writer {
+    /// It ends without a commit, and the system takes its lock away.
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Chilpa writes down what the blacklist hides when the library is free, which can be many seconds after the key.
+#[cfg(unix)]
+#[test]
+fn a_record_blocked_while_the_library_is_busy_leaves_the_list_before_the_sync_ends() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "blk-late");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let mut albums = large_server_albums();
+    albums.retain(|a| a.genre != "Electric Skiffle");
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(albums),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    let all = swarm_titles(&mut app);
+    assert!(all.iter().any(|t| t == "Seventies Track 1"), "{all:?}");
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) || !app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let writer = Writer::on(&room.dir.join("data/chilpa/library.db"));
+    let lp1 = app.api.albums(500, 0).into_iter().find(|a| a.title == "Seventies LP 1").expect("Seventies LP 1").id;
+    assert_eq!(app.api.blacklist_album_call("blacklist:block", lp1), Some(true));
+    let blocked = Instant::now();
+    press(&mut app, "R");
+    // Longer than the first seconds, in which every change of the library reads it again.
+    while blocked.elapsed() < Duration::from_millis(6500) {
+        settle(&mut app, 100, 24);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(swarm_titles(&mut app).iter().any(|t| t == "Seventies Track 1"), "Chilpa could not write yet, so the song is still there");
+    drop(writer);
+    // Chilpa gives up a request that is held for 20 s, and the sync with it.
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let titles = swarm_titles(&mut app);
+        if titles.len() == all.len() - 1 && !titles.iter().any(|t| t == "Seventies Track 1") {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked record stayed in swarm:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "the sync should still run");
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
 
@@ -554,7 +978,7 @@ fn tiny_library_with_copies_explains_shortage_in_one_sentence() {
         });
     }
     let state = Arc::new(SubsonicState {
-        albums,
+        albums: Mutex::new(albums),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -577,6 +1001,90 @@ fn tiny_library_with_copies_explains_shortage_in_one_sentence() {
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
 
+#[test]
+fn a_song_without_a_genre_gives_a_short_list_that_says_why_and_what_helps() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "no-genre");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let album = |id: &str, name: &str, artist: &str, genre: &str, title: &str| ServerAlbum {
+        id: format!("al_{id}"),
+        name: name.into(),
+        artist: artist.into(),
+        genre: genre.into(),
+        year: 1992,
+        songs: vec![(format!("tr_{id}"), title.into())],
+    };
+    // Thirty others, all of the same year: that alone brings none of them in.
+    let mut albums = vec![album("t1", "The Tonic", "Doc Tre", "", "Tonic Intro"), album("t2", "Second Tonic", "Doc Tre", "", "Tonic Two")];
+    albums.extend((0..30).map(|i| album(&format!("o{i}"), &format!("Nineties LP {i}"), &format!("Nineties Band {i}"), ["Rap", "Jazz", "Pop"][i % 3], &format!("Nineties Track {i}"))));
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(albums),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state);
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    press(&mut app, ":search Tonic Intro\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    assert_eq!(swarm_titles(&mut app), ["Tonic Intro", "Tonic Two"], "{screen}");
+    assert!(app.notice.contains("2 songs fit; the song has no genre tag, and a tag would bring in more"), "{}", app.notice);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+#[test]
+fn a_short_list_says_when_only_the_limits_kept_fitting_songs_out() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "limits");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    // Four jazz records of ten songs, each by another artist, and one song that does not fit.
+    let mut albums: Vec<ServerAlbum> = ["Amber", "Cobalt", "Crimson", "Olive"]
+        .iter()
+        .map(|name| ServerAlbum {
+            id: format!("al_{name}"),
+            name: format!("{name} Sessions"),
+            artist: format!("{name} Quartet"),
+            genre: "Jazz".into(),
+            year: 1961,
+            songs: (0..10).map(|n| (format!("tr_{name}_{n}"), if (*name, n) == ("Amber", 0) { "Lantern Walk".into() } else { format!("{name} Tune {n}") })).collect(),
+        })
+        .collect();
+    albums.push(ServerAlbum { id: "al_polka".into(), name: "Polka Night".into(), artist: "Village Band".into(), genre: "Polka".into(), year: 1961, songs: vec![("tr_polka".into(), "Village Polka".into())] });
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(albums),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state);
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    press(&mut app, ":search Lantern Walk\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    // The ten of the starting song's artist and two of each other record; 24 more would fit.
+    let list = swarm_titles(&mut app);
+    assert_eq!(list.len(), 16, "{list:?}\n{screen}");
+    assert!(!list.iter().any(|t| t == "Village Polka"), "{list:?}");
+    assert!(app.notice.contains("16 songs fit; the limit for each artist and album left out more songs that fit"), "{}", app.notice);
+    assert!(!app.notice.contains("no more fitting music"), "{}", app.notice);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
 #[cfg(unix)]
 #[test]
 fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
@@ -593,7 +1101,7 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
     let room = common::room("swarm-srv", "win-sync");
     let wav = std::fs::read(playable_song(&room.dir)).unwrap();
     let state = Arc::new(SubsonicState {
-        albums: large_server_albums(),
+        albums: Mutex::new(large_server_albums()),
         wav,
         sync_delay_ms: 0,
         hold_sync: AtomicBool::new(false),
@@ -633,6 +1141,7 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
             queue_len: 0,
             current: None,
             shuffle: false,
+            stop_after: false,
             repeat: RepeatMode::Off,
             sound: Default::default(),
             server_setup: Default::default(),
@@ -681,6 +1190,9 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
     assert!(!app.mix_busy(), "swarm is ready");
 
     // Once Ready, a further library_rev bump while still syncing keeps the list without restarting.
+    press(&mut app, "jjj");
+    let before = open_list(&mut app);
+    let drawn = draws();
     write_frame(&mut s, &Message::Change { seq: 4, change: Change::LibraryChanged { rev: 4 } }).unwrap();
     write_frame(&mut s, &Message::Change { seq: 5, change: Change::Volume { volume: 540 } }).unwrap();
     let until = Instant::now() + Duration::from_secs(10);
@@ -692,6 +1204,19 @@ fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {
     }
     assert!(!app.mix_busy(), "Song Swarm must not be restarted while player server sync runs");
     assert_eq!(swarm_titles(&mut app).len(), 25);
+    // The batches of a sync change nothing in the list that is open (#473).
+    for batch in 0..4 {
+        write_frame(&mut s, &Message::Change { seq: 6 + batch * 2, change: Change::LibraryChanged { rev: 5 + batch } }).unwrap();
+        write_frame(&mut s, &Message::Change { seq: 7 + batch * 2, change: Change::Volume { volume: 550 + 10 * batch as u16 } }).unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while u64::from(app.volume.percent) != 55 + batch {
+            app.tick();
+            assert_eq!(open_list(&mut app), before, "batch {batch}");
+            assert!(Instant::now() < until, "player library_rev {} never arrived", 5 + batch);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    assert_eq!(draws(), drawn, "the list was drawn again");
 
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }

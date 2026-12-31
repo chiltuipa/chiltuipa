@@ -303,6 +303,20 @@ impl Gallery {
         matches!(self.ready.get(&wish), Some(None))
     }
 
+    /// Drops cached negative (`None`) results so a late-arriving cover file is retried (#249).
+    pub fn forget_missing(&mut self) {
+        let cell = self.kind.cell();
+        let gone: Vec<Wish> = self.ready.iter().filter(|(_, pic)| pic.is_none()).map(|(w, _)| w.clone()).collect();
+        for wish in &gone {
+            if self.ready.remove(wish).is_some() {
+                self.held = self.held.saturating_sub(weight(wish, cell));
+            }
+        }
+        if !gone.is_empty() {
+            self.order.retain(|w| !gone.contains(w));
+        }
+    }
+
     /// Reads an already-ready start-animation preview without mutating `self` or cloning the picture.
     pub fn peek_preview(&self, path: &str, columns: u16, rows: u16) -> Option<&CellPicture> {
         if path.is_empty() || columns == 0 || rows == 0 || matches!(self.kind, Kind::Off) {

@@ -11,6 +11,7 @@ use crate::radio::{self, RadioError, Reconnect, Resolved, Station, Stations, MAX
 use crate::station_cast::{CastEvent, CastPhase, CastSnapshot, CastTarget, SpeakerRadio, StartSpec};
 use chilpa_chiltuipa_outputs::CastStatus;
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 enum Job {
@@ -19,6 +20,12 @@ enum Job {
 
 /// Seconds of a station's sound after which the next break is a new one with all its tries.
 const STEADY: f64 = 10.0;
+
+/// How long a speaker that was given to other music goes on with the station when none is on its way.
+const HANDED_FOR: Duration = Duration::from_secs(1);
+
+/// How long the end of the program waits for the speakers to be stopped.
+const GOODBYE: Duration = Duration::from_secs(2);
 
 /// What the facade says at one look.
 #[derive(Clone, Copy, Debug, Default)]
@@ -30,6 +37,10 @@ pub struct Heard<'a> {
     pub path: &'a str,
     /// "Stop after this track" was set on what played (as it was before the facade was polled, which takes it away).
     pub last: bool,
+    /// The speaker Chilpa plays on, by its name.
+    pub speaker: Option<&'a str>,
+    /// That speaker has not taken the song yet: the facade says "playing" from the moment it was asked for.
+    pub loading: bool,
 }
 
 /// Whether what plays is marked as the last one.
@@ -117,6 +128,18 @@ pub struct RadioState {
     cast_last_vol_rev: u64,
     cast_last_error: String,
     pub(crate) cast_switching: bool,
+    /// The address of the station the speaker was told to play last: the title and the format it reports are that one's.
+    cast_station: String,
+    /// Sessions that still stop their speaker, by its output id. That can take seconds, so nothing here waits for them:
+    /// the next session on the same speaker does, on its own thread.
+    cast_leaving: Vec<(String, JoinHandle<()>)>,
+    /// The session of a speaker that was given to Chilpa for other music, until that music plays.
+    cast_handed: Option<(SpeakerRadio, Instant)>,
+    /// A speaker that is for Chilpa as soon as the last session on it has ended.
+    cast_parked: Option<CastTarget>,
+    /// The path of the music that was started for that speaker and is paused until it is there; empty when other music
+    /// was asked for since.
+    pub music_waits: Option<String>,
 }
 
 
@@ -145,6 +168,11 @@ impl Default for RadioState {
             cast_last_vol_rev: 0,
             cast_last_error: String::new(),
             cast_switching: false,
+            cast_station: String::new(),
+            cast_leaving: Vec::new(),
+            cast_handed: None,
+            cast_parked: None,
+            music_waits: None,
         }
     }
 }
@@ -269,7 +297,9 @@ impl RadioState {
     /// Something else is the source now.
     pub fn clear(&mut self) {
         self.none_on();
-        self.leave();
+        self.drop_resolve();
+        self.drop_cast();
+        self.active = None;
     }
 
     /// Remembers that no station is on, whichever was the last one.
@@ -280,15 +310,46 @@ impl RadioState {
     }
 
     /// The program ends: the relay and speaker session go, and the station is remembered as the one that was on.
+    /// The one place that waits for a speaker, and not for long: after this nobody is left to stop it.
     pub fn leave(&mut self) {
         self.drop_resolve();
         self.drop_cast();
         self.active = None;
+        self.cast_parked = None;
+        if let Some((session, _)) = self.cast_handed.take() {
+            self.say_goodbye(session);
+        }
+        let end = Instant::now() + GOODBYE;
+        while self.cast_leaving.iter().any(|(_, worker)| !worker.is_finished()) && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        self.cast_leaving.clear();
+    }
+
+    /// Whether a speaker is still to be stopped before the program may end.
+    pub fn speakers_to_stop(&self) -> bool {
+        self.cast_active() || self.cast_handed.is_some() || self.cast_leaving.iter().any(|(_, worker)| !worker.is_finished())
+    }
+
+    /// Ends a session without waiting for its speaker.
+    fn say_goodbye(&mut self, session: SpeakerRadio) {
+        let id = session.target().output_id;
+        self.cast_leaving.retain(|(_, worker)| !worker.is_finished());
+        if let Some(worker) = session.let_go() {
+            self.cast_leaving.push((id, worker));
+        }
+    }
+
+    /// The session that still says goodbye to this speaker.
+    fn leaving(&mut self, output_id: &str) -> Option<JoinHandle<()>> {
+        self.cast_leaving.retain(|(_, worker)| !worker.is_finished());
+        let at = self.cast_leaving.iter().rposition(|(id, _)| id == output_id)?;
+        Some(self.cast_leaving.remove(at).1)
     }
 
     fn drop_cast(&mut self) {
         if let Some(session) = self.cast_session.take() {
-            session.stop_sync();
+            self.say_goodbye(session);
         }
         self.cast_target = None;
         self.cast_connect_delay = Duration::ZERO;
@@ -317,8 +378,15 @@ impl RadioState {
             .is_some_and(|s| matches!(s.snapshot().phase, CastPhase::Connecting))
     }
 
+    /// What the speaker says. While the next station is looked for it still plays the one before, whose song title and
+    /// format are not the next one's.
     pub fn cast_snapshot(&self) -> Option<CastSnapshot> {
-        self.cast_session.as_ref().map(SpeakerRadio::snapshot)
+        let mut snap = self.cast_session.as_ref().map(SpeakerRadio::snapshot)?;
+        if self.url() != Some(self.cast_station.as_str()) {
+            snap.stream_title.clear();
+            snap.mime.clear();
+        }
+        Some(snap)
     }
 
     pub fn cast_playing(&self) -> bool {
@@ -340,7 +408,8 @@ impl RadioState {
         if let Some(session) = &self.cast_session {
             return Some(session.snapshot().to_cast_status());
         }
-        let target = self.cast_target.as_ref()?;
+        // A speaker Chilpa waits for stays the chosen one all the time.
+        let target = self.cast_target.as_ref().or(self.cast_parked.as_ref())?;
         Some(CastStatus {
             active: true,
             searching: false,
@@ -348,7 +417,7 @@ impl RadioState {
             chosen_id: target.output_id.clone(),
             name: target.device.name.clone(),
             protocol: target.device.kind.title(),
-            state: if self.resolving { chilpa_i18n::t("Connecting…") } else { chilpa_i18n::t("Paused") },
+            state: if self.resolving || self.cast_parked.is_some() { chilpa_i18n::t("Connecting…") } else { chilpa_i18n::t("Paused") },
             ..Default::default()
         })
     }
@@ -381,8 +450,9 @@ impl RadioState {
         {
             return Ok(());
         }
+        self.cast_parked = None;
         if let Some(prev) = self.cast_session.take() {
-            prev.stop_sync();
+            self.say_goodbye(prev);
         }
         self.cast_target = Some(target);
         self.cast_connect_delay = if wait_for_chilpa_disconnect {
@@ -399,30 +469,101 @@ impl RadioState {
             .filter(|a| !a.stopped)
             .and_then(|a| a.last_resolved.clone().map(|r| (a.station.url.clone(), r)))
         {
-            self.start_or_reload_cast(raw_url, resolved, false, true);
+            self.start_or_reload_cast(raw_url, resolved, true);
         }
         Ok(())
     }
 
-    /// Stops and disconnects any active speaker session synchronously before Chilpa connects
-    /// to the same speaker for song playback, returning its `CastTarget` for seamless handoff.
+    /// Gives the station's speaker to Chilpa, which is about to play other music there; the caller connects it. The
+    /// speaker is not stopped here, because that stop could come after the other music has begun: the session is held
+    /// until the speaker has taken the music, and stops the station when it does not (see [`RadioState::tick`]). When
+    /// the speaker is still busy with the station, `None`: it is Chilpa's once that has ended
+    /// ([`RadioState::speaker_free`]), and until then the music waits.
     pub fn take_speaker_for_chilpa(&mut self) -> Option<CastTarget> {
-        if let Some(session) = self.cast_session.take() {
-            session.stop_sync();
-        }
         self.cast_connect_delay = Duration::ZERO;
         self.cast_initial_volume = None;
         self.cast_last_title.clear();
         self.cast_last_vol_rev = 0;
         self.cast_switching = false;
-        self.cast_target.take()
+        // Also the same song again waits again. What waits now still goes on when nothing else starts.
+        if let Some(song) = &mut self.music_waits {
+            song.clear();
+        }
+        let target = self.cast_target.take()?;
+        match self.cast_session.take() {
+            Some(session) if session.is_calm() => {
+                session.hold();
+                self.cast_handed = Some((session, Instant::now()));
+                return Some(target);
+            }
+            Some(session) => self.say_goodbye(session),
+            None => {}
+        }
+        if self.cast_leaving.iter().any(|(id, worker)| *id == target.output_id && !worker.is_finished()) {
+            self.cast_parked = Some(target);
+            return None;
+        }
+        Some(target)
+    }
+
+    /// Whether Chilpa still waits for a speaker the station leaves.
+    pub fn speaker_waits(&self) -> bool {
+        self.cast_parked.is_some()
+    }
+
+    /// The speaker Chilpa waits for, once the last session on it has ended.
+    pub fn speaker_free(&mut self) -> Option<CastTarget> {
+        let id = &self.cast_parked.as_ref()?.output_id;
+        if self.cast_leaving.iter().any(|(leaving, worker)| leaving == id && !worker.is_finished()) {
+            return None;
+        }
+        self.cast_parked.take()
+    }
+
+    /// A station is asked for again before Chilpa got its speaker: the speaker is still the station's. True when it was
+    /// so; other music that began on this computer meanwhile is the caller's to stop.
+    pub fn reclaim_speaker(&mut self) -> bool {
+        let Some(target) = self.cast_parked.take() else { return false };
+        self.cast_target = Some(target);
+        self.cast_switching = true;
+        true
+    }
+
+    /// Another output was chosen: Chilpa waits for no speaker any more.
+    pub fn unpark_speaker(&mut self) {
+        self.cast_parked = None;
+    }
+
+    /// Stops a speaker that was given to other music which will not come.
+    pub fn stop_handed(&mut self) {
+        if let Some((session, _)) = self.cast_handed.take() {
+            self.say_goodbye(session);
+        }
+    }
+
+    /// A song that was only asked for does not end the station: Chilpa may refuse its format or fail to read it, and
+    /// says nothing to a Chromecast or a BluOS player then.
+    fn look_after_handed(&mut self, playing: bool, speaker: Option<&str>, loading: bool) {
+        let Some((session, since)) = &self.cast_handed else { return };
+        let there = speaker.is_some_and(|name| name == session.target().device.name);
+        if there && loading {
+            return;
+        }
+        if there && playing {
+            if let Some((session, _)) = self.cast_handed.take() {
+                session.release();
+            }
+        } else if since.elapsed() >= HANDED_FOR {
+            self.stop_handed();
+        }
     }
 
     /// Disconnects any active speaker session and resumes the station locally when moving back
     /// to a computer audio output.
     pub fn leave_speaker_to_local(&mut self) -> Option<Order> {
+        self.cast_parked = None;
         if let Some(session) = self.cast_session.take() {
-            session.stop_sync();
+            self.say_goodbye(session);
         }
         self.cast_target = None;
         self.cast_connect_delay = Duration::ZERO;
@@ -458,7 +599,7 @@ impl RadioState {
         }
     }
 
-    fn start_or_reload_cast(&mut self, raw_url: String, resolved: Resolved, is_resume: bool, is_switch: bool) {
+    fn start_or_reload_cast(&mut self, raw_url: String, resolved: Resolved, is_switch: bool) {
         let Some(target) = self.cast_target.clone() else { return };
         let artwork = self
             .active
@@ -466,6 +607,7 @@ impl RadioState {
             .and_then(|a| radio::check_logo_url(a.station.url.trim(), a.station.logo.trim()))
             .unwrap_or_default();
         self.note_persisted_on();
+        self.cast_station.clone_from(&raw_url);
         let spec = StartSpec {
             raw_url,
             resolved: resolved.clone(),
@@ -484,18 +626,16 @@ impl RadioState {
         self.before = None;
         if let Some(session) = &mut self.cast_session {
             if !matches!(session.snapshot().phase, CastPhase::Failed) {
-                if is_resume {
-                    session.resume(spec);
-                } else {
-                    session.load_station(spec);
-                }
+                session.load_station(spec);
                 return;
             }
         }
         if let Some(prev) = self.cast_session.take() {
-            prev.stop_sync();
+            self.say_goodbye(prev);
         }
-        self.cast_session = Some(SpeakerRadio::start(target, spec));
+        self.stop_handed();
+        let before = self.leaving(&target.output_id);
+        self.cast_session = Some(SpeakerRadio::start(target, spec, before));
     }
 
     fn poll_cast(&mut self, turn: &mut Turn) -> bool {
@@ -519,8 +659,8 @@ impl RadioState {
         }
         match ev {
             Some(CastEvent::Refused(msg)) => {
-                if let Some(s) = self.cast_session.take() {
-                    s.stop_sync();
+                if let Some(session) = self.cast_session.take() {
+                    self.say_goodbye(session);
                 }
                 self.cast_target = None;
                 self.cast_switching = false;
@@ -552,8 +692,8 @@ impl RadioState {
                 true
             }
             Some(CastEvent::ConnectFailed(msg)) => {
-                if let Some(s) = self.cast_session.take() {
-                    s.stop_sync();
+                if let Some(session) = self.cast_session.take() {
+                    self.say_goodbye(session);
                 }
                 self.cast_target = None;
                 self.cast_switching = false;
@@ -569,8 +709,8 @@ impl RadioState {
                 true
             }
             Some(CastEvent::Gone(msg)) => {
-                if let Some(s) = self.cast_session.take() {
-                    s.stop_sync();
+                if let Some(session) = self.cast_session.take() {
+                    self.say_goodbye(session);
                 }
                 self.cast_target = None;
                 self.cast_switching = false;
@@ -612,7 +752,8 @@ impl RadioState {
                 && (playing
                     || cast_busy
                     || self.resolving
-                    || a.connect_started.is_some()
+                    // On a speaker its session says so: paused at the speaker is not on its way.
+                    || (self.cast_session.is_none() && a.connect_started.is_some())
                     || a.reconnect.next_at.is_some())
         })
     }
@@ -711,6 +852,16 @@ impl RadioState {
         })
     }
 
+    /// The listener chose other music while this station plays (`path` is what sounds): from now on also the track
+    /// that played before the station ends it, should that be the one that comes.
+    pub fn other_music_asked(&mut self, path: &str) {
+        if self.on_stream(path) {
+            if let Some(active) = &mut self.active {
+                active.previous_path.clear();
+            }
+        }
+    }
+
     /// Lets the station go when something else plays (queue advance, media key, another client). The track
     /// that played when the station started does not count.
     pub fn follow(&mut self, path: &str) {
@@ -732,8 +883,9 @@ impl RadioState {
     /// Takes up what was resolved, lets go of a station something else replaced, and joins a broken one
     /// again. A stop that was asked for is no break: the caller says those with [`RadioState::stop`].
     pub fn tick(&mut self, heard: Heard) -> Turn {
-        let Heard { playing, seconds, error, path, last } = heard;
+        let Heard { playing, seconds, error, path, last, speaker, loading } = heard;
         let mut turn = Turn::default();
+        self.look_after_handed(playing, speaker, loading);
         if self.poll_cast(&mut turn) {
             return turn;
         }
@@ -753,6 +905,10 @@ impl RadioState {
                 active.public |= public;
                 self.resolved(result, playing, &mut turn);
             }
+        }
+        // The stream is only being opened: what was heard until now, an old error too, is not about it.
+        if matches!(turn.order, Some(Order::Open(_))) {
+            return turn;
         }
         self.follow(path);
         if self.cast_session.is_some() {
@@ -847,7 +1003,7 @@ impl RadioState {
                 let raw_url = active.station.url.clone();
                 if self.cast_target.is_some() {
                     let is_switch = self.cast_switching;
-                    self.start_or_reload_cast(raw_url, resolved.clone(), self.cast_session.is_some(), is_switch);
+                    self.start_or_reload_cast(raw_url, resolved.clone(), is_switch);
                     turn.said = Some(chilpa_i18n::t_args("Playing radio: {}.", &[&resolved.name]));
                 } else {
                     match self.open(&resolved.url) {
@@ -949,6 +1105,22 @@ mod tests {
     }
 
     #[test]
+    fn an_error_from_before_the_station_is_not_taken_for_its_own() {
+        for error in ["none of that can be played: the blacklist hides it", "HTTP 404 Not Found"] {
+            let mut radio = RadioState::default();
+            let url = "http://127.0.0.1:9/live";
+            radio.play(Station::new("New", url, "", "").unwrap(), String::new());
+            radio.resolve_gen += 1;
+            radio.answer(url, 0, Ok(Resolved { url: "https://radio.example/live".into(), name: "New".into(), content_type: "audio/mpeg".into(), private: false }));
+            let turn = radio.tick(Heard { error, ..Default::default() });
+            assert!(matches!(turn.order, Some(Order::Open(_))), "{error}");
+            assert!(turn.said.as_ref().is_some_and(|said| said.contains("Playing radio")), "{error}: {:?}", turn.said);
+            let active = radio.active.as_ref().unwrap();
+            assert!(!active.stopped && active.reconnect.attempts == 0 && active.reconnect.next_at.is_none(), "{error}");
+        }
+    }
+
+    #[test]
     fn a_station_that_was_public_is_not_joined_again_at_a_private_address_until_it_is_started_again() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}/live", listener.local_addr().unwrap().port());
@@ -1010,5 +1182,34 @@ mod tests {
         closed_rx.recv_timeout(Duration::from_millis(600)).expect("stop did not abort in-flight resolve");
         assert!(t0.elapsed() < Duration::from_millis(600), "stop took {:?}", t0.elapsed());
         srv.join().unwrap();
+    }
+
+    #[test]
+    fn radio_stream_paused_when_output_vanishes_reconnects_live_on_one_toggle() {
+        let mut radio = RadioState::default();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/live.mp3", listener.local_addr().unwrap().port());
+        let srv = std::thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let _ = s.set_nonblocking(false);
+                let _ = s.read(&mut [0u8; 512]);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\n");
+                let _ = s.flush();
+            }
+        });
+        radio.play(Station::new("Example Radio", &url, "", "").unwrap(), String::new());
+        let _ = settled(&mut radio);
+        // Simulate external pause after output disappears: playback is no longer advancing, and `active.stopped` is still false.
+        if let Some(active) = &mut radio.active {
+            active.connect_started = None;
+            active.reconnect.next_at = None;
+            active.was_playing = true;
+        }
+        assert!(!radio.busy(false));
+        let (order, said) = radio.toggle(false);
+        assert_eq!(order, None, "toggle after pause should reconnect live, not stop");
+        assert_eq!(said, "Connecting to Example Radio.");
+        radio.stop();
+        let _ = srv.join();
     }
 }

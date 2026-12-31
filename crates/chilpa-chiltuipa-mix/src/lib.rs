@@ -22,7 +22,7 @@ mod why;
 
 pub use discover::{discover, Pick as Discovery, Reason as DiscoverReason, Record};
 pub use index::Library;
-pub use key::{kind_of, main_artist};
+pub use key::{credited, kind_of, main_artist};
 pub use why::Why;
 
 use index::Row;
@@ -116,12 +116,14 @@ pub struct Options {
     pub variation: u64,
     /// The seed is the first song of the list.
     pub include_seed: bool,
-    /// At most this many songs of one artist, the seed's included. 0 is no cap.
+    /// At most this many songs of one artist, the seed's included. 0 is no cap. A song counts for its main artist
+    /// and for the artist of its album, when that is one ("Various Artists" is not).
     pub max_per_artist: usize,
     /// At most this many songs of one album, the seed's included. 0 is no cap.
     pub max_per_album: usize,
     /// Too few fitting songs for the length: allow one more song for each artist
     /// and album before the list ends short. False keeps to the limits whatever comes.
+    /// With [`Options::widen`] only after the other steps gave all they have within the limits.
     pub loosen: bool,
     /// Songs played less than this many hours ago stay out. 0 keeps all.
     pub min_hours_since_played: u32,
@@ -138,8 +140,8 @@ pub struct Options {
     /// A draw puts in this many songs the listener never played (with that as the reason), when it has the
     /// play history at all and some fit.
     pub fresh: usize,
-    /// When too few fit under the strict rules, widen step by step (genre, neighbouring genres, decade,
-    /// artist, then the rest of the library) until `len` is reached.
+    /// When too few fit under the strict rules, widen step by step (genre, neighbouring genres, what the listener put
+    /// together, artist) until `len` is reached or nothing more fits: a song comes for a reason, never to fill a place.
     pub widen: bool,
 }
 
@@ -180,12 +182,10 @@ pub enum Widened {
     Genre,
     /// Shared a neighbouring or related genre.
     NearGenre,
-    /// From the same decade.
-    Decade,
-    /// More songs by artists already in the list (artist and album limits lifted).
+    /// Put together by the listener, or alike to somebody, however little that says (a long playlist, played together once).
+    Together,
+    /// More songs by the seed's artist (artist and album limits lifted).
     Artist,
-    /// Filled from the rest of the library.
-    Rest,
 }
 
 /// Why a list ended shorter than asked for even after widening.
@@ -199,6 +199,14 @@ pub struct Shortage {
     pub blocked: usize,
     /// Tracks left out as spoken, silent, fragments, unknown artist or another season.
     pub other: usize,
+    /// Of `recordings`, those that fit and that only the limits on artists and albums kept out.
+    pub held: usize,
+    /// Of `recordings`, those that nothing ties to the seed (and those that [`Options::skip`] or the hours since they
+    /// were played left out): more than 0 says that the list is short because the rest does not fit, not because the
+    /// library is small.
+    pub unfit: usize,
+    /// No genre is known of the seed, not even through its artist or similar ones. A tag would bring in more.
+    pub untagged: bool,
 }
 
 /// One song of the list.
@@ -223,7 +231,7 @@ pub struct Mix {
     /// How many songs were scored (the library without the seed and the
     /// duplicate ids).
     pub considered: usize,
-    /// The furthest widening step used to fill the list, or `None` when the strict rules sufficed.
+    /// The furthest widening step that brought a song, or `None` when the strict rules sufficed.
     pub widened: Option<Widened>,
     /// Counts explaining a short list when the library really had too little.
     pub shortage: Shortage,
@@ -338,8 +346,10 @@ impl Library {
 
         let with_seed = usize::from(opts.include_seed && len > 0 && allowed(start));
         let room = len - with_seed;
-        let order: Vec<&Row> = scored.iter().map(|s| s.2).collect();
-        let mut chosen = choose(start, opts, room, &[], &order);
+        let mut order: Vec<&Row> = scored.iter().map(|s| s.2).collect();
+        // A list that may widen looks for other artists first, and is loosened there.
+        let more = usize::from(opts.loosen && !opts.widen);
+        let mut chosen = choose(start, opts, room, &[], &order, more);
         let mut never: HashSet<i64> = HashSet::new();
         let expanded_recent = if opts.draw.is_some() {
             self.expand_recent(&opts.recent)
@@ -352,12 +362,16 @@ impl Library {
             let floor = chosen.iter().map(|r| points_of(r)).min().unwrap_or(0);
             let pointed: Vec<(u32, &Row)> = order.iter().map(|&r| (points_of(r), r)).collect();
             let drawn = draw::draw(&pointed, draw::Bar { floor, credit: score::PLAYED as u32, caps: (opts.max_per_artist, opts.max_per_album) }, len, roll, &expanded_recent, opts.fresh.min(room));
-            let rank: HashMap<i64, usize> = drawn.order.iter().enumerate().map(|(at, r)| (r.id, at)).collect();
-            chosen = choose(start, opts, room, &drawn.fresh, &drawn.order);
+            // The pot is small: what it left out comes after it, best first, before a limit is lifted.
+            let in_draw: HashSet<i64> = drawn.order.iter().map(|r| r.id).collect();
+            let left_out = pointed.iter().filter(|p| p.0 >= floor && !in_draw.contains(&p.1.id)).map(|p| p.1);
+            order = drawn.order.iter().copied().chain(left_out).collect();
+            let rank: HashMap<i64, usize> = order.iter().enumerate().map(|(at, r)| (r.id, at)).collect();
+            chosen = choose(start, opts, room, &drawn.fresh, &order, more);
             never = drawn.fresh.iter().filter(|r| chosen.iter().any(|c| c.id == r.id)).map(|r| r.id).collect();
             // The first is a close one: the most points; the others as they were drawn.
             // (One of the seed's artist would be moved away again by the rule on artists in a row.)
-            let other = |i: &usize| chosen[*i].artist() != start.artist();
+            let other = |i: &usize| !chosen[*i].counts_with(start);
             let pool: Vec<usize> = if (0..chosen.len()).any(|i| other(&i)) { (0..chosen.len()).filter(other).collect() } else { (0..chosen.len()).collect() };
             let at = pool.into_iter().max_by_key(|&i| (points_of(chosen[i]), std::cmp::Reverse(rank[&chosen[i].id])));
             if let Some(at) = at {
@@ -377,9 +391,21 @@ impl Library {
             })
             .collect();
         let mut widened = None;
+        let mut matched: Vec<&Row> = Vec::new();
         if opts.widen && chosen.len() < room {
-            widened = self.widen(start, opts, &scoring, &fits, &allowed, &expanded_recent, shuffle, room, &mut chosen, &mut reasons);
+            // All that fits by the strict rules, in the order of the draw, then what is below its bar.
+            let in_order: HashSet<i64> = order.iter().map(|r| r.id).collect();
+            order.extend(scored.iter().map(|s| s.2).filter(|r| !in_order.contains(&r.id)));
+            (widened, matched) = self.widen(start, opts, &scoring, &fits, &allowed, &expanded_recent, shuffle, room, &order, &mut chosen, &mut reasons);
         }
+        // What fits and is not in a short list: only the limits kept it out. Each recording once.
+        let held = if chosen.len() < room {
+            let mut ids: HashSet<i64> = chosen.iter().map(|r| r.id).collect();
+            let mut songs: HashSet<u32> = chosen.iter().map(|r| r.song).chain([start.song]).collect();
+            scored.iter().map(|s| s.2).chain(matched).filter(|r| ids.insert(r.id) && (r.song == 0 || songs.insert(r.song))).count()
+        } else {
+            0
+        };
         let mut picks = Vec::with_capacity(chosen.len() + with_seed);
         if with_seed == 1 {
             picks.push(pick(seed, u32::MAX, vec![Why::Seed]));
@@ -387,7 +413,7 @@ impl Library {
         // The points without what the variation added.
         let points = |r: &Row| scoring.score(r, opts.min_score).or_else(|| scoring.score(r, 1)).unwrap_or(1);
         picks.extend(
-            spread(start.artist(), chosen)
+            spread(start, chosen)
                 .into_iter()
                 .map(|r| {
                     let why = reasons.remove(&r.id).unwrap_or_else(|| scoring.why(r));
@@ -395,7 +421,13 @@ impl Library {
                 }),
         );
         let shortage = if picks.len() < len {
-            self.shortage(start, allow)
+            let shortage = self.shortage(start, allow);
+            Shortage {
+                held,
+                unfit: shortage.recordings.saturating_sub(picks.len() - with_seed + held),
+                untagged: self.groups[start.group as usize].base.is_empty() && scoring.learned().is_empty(),
+                ..shortage
+            }
         } else {
             Shortage::default()
         };
@@ -409,6 +441,12 @@ impl Library {
 }
 
 impl Library {
+    /// Whether `allow` lets the song with this id into a list, asked with the names a draw asks with.
+    /// False when it is not in the library.
+    pub fn lets_in(&self, id: i64, allow: &dyn Allow) -> bool {
+        self.by_id.get(&id).is_some_and(|&at| self.allowed(&self.rows[at], allow))
+    }
+
     fn allowed(&self, r: &Row, allow: &dyn Allow) -> bool {
         let names: Vec<&str> = r.artists.iter().map(|&a| self.artist_names.shown[a as usize].as_str()).collect();
         allow.may_be_chosen(r.id, &names)
@@ -471,7 +509,11 @@ impl Library {
         s
     }
 
-    /// Widens the rules step by step: genre, neighbouring genres, decade, artist, then the rest of the library.
+    /// Widens the rules step by step: genre, neighbouring genres, what the listener put together, artist. No step takes a
+    /// song for its decade or for being there: the list ends short when nothing more fits.
+    /// The limits on artists and albums hold in the first three, and only when these have nobody else left is one
+    /// more song of each let in. `strict` is what fits without widening. Returns the furthest step that brought a song,
+    /// and all songs that the steps with limits matched, also those that the limits kept out.
     #[allow(clippy::too_many_arguments)]
     fn widen<'a>(
         &'a self,
@@ -483,9 +525,10 @@ impl Library {
         recent: &[Recent],
         shuffle: u64,
         room: usize,
+        strict: &[&'a Row],
         chosen: &mut Vec<&'a Row>,
         reasons: &mut HashMap<i64, Vec<Why>>,
-    ) -> Option<Widened> {
+    ) -> (Option<Widened>, Vec<&'a Row>) {
         let mut limits = Limits::new(start, opts);
         let mut have: HashSet<i64> = HashSet::from([start.id]);
         for r in chosen.iter() {
@@ -498,9 +541,7 @@ impl Library {
             step_back.entry(rec.id).and_modify(|h| *h = h.min(k)).or_insert(k);
         }
         let seed_genres = self.genres_of_row(start);
-        let near_genres = self.neighbouring_genres(&seed_genres, scoring);
-        let seed_decade = start.decade();
-        let seed_artists: HashSet<u32> = start.artists.iter().copied().collect();
+        let near_genres = self.neighbouring_genres(start, &seed_genres, scoring);
 
         let eligible: Vec<&'a Row> = self
             .rows
@@ -520,6 +561,8 @@ impl Library {
             room,
         };
         let mut furthest = None;
+        let mut stages: Vec<(Widened, Vec<Candidate<'a>>)> = Vec::new();
+        step.take_strict(strict, 0);
 
         // 1. Genre: shared genre (including umbrella or weak tags).
         if step.chosen.len() < room && !seed_genres.is_empty() {
@@ -527,12 +570,13 @@ impl Library {
                 .iter()
                 .filter_map(|&r| {
                     let (score, why) = self.match_genre(r, &seed_genres)?;
-                    Some((r, score, with_marks(r, why)))
+                    Some(of_genre(start, r, score, why))
                 })
                 .collect();
-            if step.take(candidates, false) {
+            if step.take(&candidates, Some(0)) {
                 furthest = Some(Widened::Genre);
             }
+            stages.push((Widened::Genre, candidates));
         }
 
         // 2. Neighbouring genres: related or word-family genres.
@@ -541,24 +585,33 @@ impl Library {
                 .iter()
                 .filter_map(|&r| {
                     let why = self.match_near_genre(r, &near_genres)?;
-                    Some((r, 200, with_marks(r, why)))
+                    Some(of_genre(start, r, 200, why))
                 })
                 .collect();
-            if step.take(candidates, false) {
+            if step.take(&candidates, Some(0)) {
                 furthest = Some(Widened::NearGenre);
             }
+            stages.push((Widened::NearGenre, candidates));
         }
 
-        // 3. Decade: same decade as the seed.
+        // 3. What the listener put together, and who is alike: also where it says too little to stand before a genre.
         if step.chosen.len() < room {
-            if let Some(decade) = seed_decade {
-                let candidates: Vec<_> = eligible
-                    .iter()
-                    .filter(|&&r| r.decade() == Some(decade))
-                    .map(|&r| (r, 150, with_marks(r, Why::SameDecade(decade))))
-                    .collect();
-                if step.take(candidates, false) {
-                    furthest = Some(Widened::Decade);
+            let candidates: Vec<_> = eligible
+                .iter()
+                .filter_map(|&r| Some((r, Some(scoring.tie(r)).filter(|&tie| tie > 0)?, scoring.why(r))))
+                .collect();
+            if step.take(&candidates, Some(0)) {
+                furthest = Some(Widened::Together);
+            }
+            stages.push((Widened::Together, candidates));
+        }
+
+        // Nobody else fits: one more song of each artist and album, in the same order.
+        if opts.loosen {
+            step.take_strict(strict, 1);
+            for (stage, candidates) in &stages {
+                if step.take(candidates, Some(1)) {
+                    furthest = furthest.max(Some(*stage));
                 }
             }
         }
@@ -567,37 +620,26 @@ impl Library {
         if step.chosen.len() < room {
             let candidates: Vec<_> = eligible
                 .iter()
-                .filter(|&&r| r.artists.iter().any(|a| seed_artists.contains(a)))
+                .filter(|&&r| self.same_artist(r, start))
                 .map(|&r| (r, 400, with_marks(r, Why::SameArtist)))
                 .collect();
-            if step.take(candidates, true) {
+            if step.take(&candidates, None) {
                 furthest = Some(Widened::Artist);
             }
         }
 
-        // 5. The rest of the library: variety pass under caps first, then uncapped if still short.
-        if step.chosen.len() < room {
-            let rest: Vec<(&'a Row, u32, Vec<Why>)> = eligible
-                .iter()
-                .filter(|&&r| !step.have.contains(&r.id) && (r.song == 0 || !step.limits.songs.contains(&r.song)))
-                .map(|&r| (r, 0, with_marks(r, Why::FromLibrary)))
-                .collect();
-            let added_capped = step.take(rest.clone(), false);
-            let added_uncapped = if step.chosen.len() < room { step.take(rest, true) } else { false };
-            if added_capped || added_uncapped {
-                furthest = Some(Widened::Rest);
-            }
-        }
-
-        furthest
+        let matched = stages.iter().flat_map(|(_, candidates)| candidates.iter().map(|c| c.0)).collect();
+        (furthest, matched)
     }
 
     fn genres_of_row(&self, r: &Row) -> HashSet<u32> {
-        let mut set: HashSet<u32> = self.groups[r.group as usize].genres.iter().copied().collect();
-        for &(g, _) in &self.artists[r.artist() as usize].genres {
-            set.insert(g);
-        }
-        set
+        // Its own, those of its artist, or those lent by the artist of its album.
+        self.groups[r.group as usize].base.iter().map(|b| b.0).collect()
+    }
+
+    /// Whether one of a song's own genres is no broad one: then it says what the song is, and not what else its artist plays.
+    fn has_exact(&self, own: &[u32]) -> bool {
+        own.iter().any(|&g| !key::is_umbrella(&self.genre_names.shown[g as usize]))
     }
 
     fn match_genre(&self, r: &Row, seed_genres: &HashSet<u32>) -> Option<(u32, Why)> {
@@ -606,8 +648,11 @@ impl Library {
             let score = if self.says[g as usize] > 0.0 { 400 } else { 250 };
             return Some((score, Why::SameGenre(self.genre_names.shown[g as usize].clone())));
         }
-        let artist = &self.artists[r.artist() as usize].genres;
-        artist
+        if self.has_exact(own) {
+            return None;
+        }
+        self.groups[r.group as usize]
+            .base
             .iter()
             .filter(|(g, _)| seed_genres.contains(g))
             .max_by(|a, b| a.1.total_cmp(&b.1))
@@ -617,36 +662,20 @@ impl Library {
             })
     }
 
-    fn neighbouring_genres(&self, seed_genres: &HashSet<u32>, scoring: &score::Seed<'_>) -> HashSet<u32> {
-        let mut near = HashSet::new();
-        for (g, &w) in scoring.genres.iter().enumerate() {
-            let id = g as u32;
-            if w > 0.0 && !seed_genres.contains(&id) {
-                near.insert(id);
-            }
-        }
+    fn neighbouring_genres(&self, start: &Row, seed_genres: &HashSet<u32>, scoring: &score::Seed<'_>) -> HashSet<u32> {
+        let mut near: HashSet<u32> = scoring.learned().iter().copied().collect();
         let seed_words: HashSet<&str> = seed_genres.iter().flat_map(|&g| self.genre_words[g as usize].iter().map(String::as_str)).collect();
         if !seed_words.is_empty() {
             for (id, words) in self.genre_words.iter().enumerate().skip(1) {
-                let g = id as u32;
-                if !seed_genres.contains(&g) && words.iter().any(|w| seed_words.contains(w.as_str())) {
-                    near.insert(g);
+                if words.iter().any(|w| seed_words.contains(w.as_str())) {
+                    near.insert(id as u32);
                 }
             }
         }
-        // Genres co-occurring on the same artists with a non-umbrella genre of the seed.
-        let specific: HashSet<u32> = seed_genres.iter().copied().filter(|&g| !key::is_umbrella(&self.genre_names.shown[g as usize])).collect();
-        if !specific.is_empty() {
-            for a in &self.artists {
-                if a.genres.iter().any(|(g, _)| specific.contains(g)) {
-                    for &(g, _) in &a.genres {
-                        if !seed_genres.contains(&g) && !key::is_umbrella(&self.genre_names.shown[g as usize]) {
-                            near.insert(g);
-                        }
-                    }
-                }
-            }
-        }
+        // Genres that several artists play beside one of the seed's. One artist who plays both ties nothing.
+        let exact = |g: &u32| !key::is_umbrella(&self.genre_names.shown[*g as usize]);
+        near.extend(self.beside(&seed_genres.iter().copied().filter(exact).collect(), start).into_iter().filter(exact));
+        near.retain(|g| !seed_genres.contains(g));
         near
     }
 
@@ -655,13 +684,19 @@ impl Library {
         if let Some(&g) = own.iter().find(|g| near_genres.contains(g)) {
             return Some(Why::NearGenre(self.genre_names.shown[g as usize].clone()));
         }
-        self.artists[r.artist() as usize]
-            .genres
+        if self.has_exact(own) {
+            return None;
+        }
+        self.groups[r.group as usize]
+            .base
             .iter()
             .find(|(g, _)| near_genres.contains(g))
             .map(|&(g, _)| Why::NearGenre(self.genre_names.shown[g as usize].clone()))
     }
 }
+
+/// A song a widening step brings, with its points for that and the reason.
+type Candidate<'a> = (&'a Row, u32, Vec<Why>);
 
 struct WidenState<'a, 'b> {
     opts: &'b Options,
@@ -675,12 +710,33 @@ struct WidenState<'a, 'b> {
 }
 
 impl<'a, 'b> WidenState<'a, 'b> {
-    fn take(&mut self, candidates: Vec<(&'a Row, u32, Vec<Why>)>, lift_caps: bool) -> bool {
-        let mut ranked: Vec<(f64, u64, &'a Row, Vec<Why>)> = candidates
-            .into_iter()
-            .filter(|(r, _, _)| !self.have.contains(&r.id) && (r.song == 0 || !self.limits.songs.contains(&r.song)))
-            .map(|(r, base, why)| {
-                let bonus = widen_bonus(r) + f64::from(base);
+    /// The songs that fit by the strict rules, in their order, with `more` than the limits. Their reasons are the
+    /// ordinary ones, made later.
+    fn take_strict(&mut self, order: &[&'a Row], more: usize) {
+        self.limits.more = more;
+        for &r in order {
+            if self.chosen.len() >= self.room {
+                break;
+            }
+            if !self.have.contains(&r.id) && self.limits.take(r) {
+                self.have.insert(r.id);
+                self.chosen.push(r);
+            }
+        }
+    }
+
+    /// Takes candidates until the list is full, with `more` than the limits on artists and albums (`None`: without
+    /// these limits). True when one came.
+    fn take(&mut self, candidates: &[Candidate<'a>], more: Option<usize>) -> bool {
+        if self.chosen.len() >= self.room {
+            return false;
+        }
+        let mut ranked: Vec<(f64, u64, &'a Row, &Vec<Why>)> = candidates
+            .iter()
+            .filter(|c| !self.have.contains(&c.0.id) && (c.0.song == 0 || !self.limits.songs.contains(&c.0.song)))
+            .map(|c| {
+                let (r, why) = (c.0, &c.2);
+                let bonus = widen_bonus(r) + f64::from(c.1);
                 let key = if let Some(roll) = self.opts.draw {
                     let k = self.step_back.get(&r.id).copied().unwrap_or(1.0);
                     let w = ((bonus / 1000.0).max(0.05) * k).max(1e-12);
@@ -693,25 +749,31 @@ impl<'a, 'b> WidenState<'a, 'b> {
             .collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.id.cmp(&b.2.id)));
         let before = self.chosen.len();
-        let passes = if lift_caps { 0..=0 } else { 0..=usize::from(self.opts.loosen) };
-        for more in passes {
-            self.limits.more = more;
-            for (_, _, r, why) in &ranked {
-                if self.chosen.len() >= self.room {
-                    break;
-                }
-                if self.have.contains(&r.id) {
-                    continue;
-                }
-                let ok = if lift_caps { self.limits.take_song_only(r) } else { self.limits.take(r) };
-                if ok {
-                    self.have.insert(r.id);
-                    self.chosen.push(r);
-                    self.reasons.insert(r.id, why.clone());
-                }
+        self.limits.more = more.unwrap_or(0);
+        for (_, _, r, why) in ranked {
+            if self.chosen.len() >= self.room {
+                break;
+            }
+            let ok = if more.is_none() { self.limits.take_song_only(r) } else { self.limits.take(r) };
+            if ok {
+                self.have.insert(r.id);
+                self.chosen.push(r);
+                self.reasons.insert(r.id, why.clone());
             }
         }
         self.chosen.len() > before
+    }
+}
+
+/// A song that a genre brings: one of the seed's decade comes sooner. The decade alone brings nothing.
+fn of_genre<'a>(start: &Row, r: &'a Row, score: u32, why: Why) -> Candidate<'a> {
+    let mut why = with_marks(r, why);
+    match r.decade() {
+        Some(decade) if start.decade() == Some(decade) => {
+            why.insert(1, Why::SameDecade(decade));
+            (r, score + 150, why)
+        }
+        _ => (r, score, why),
     }
 }
 
@@ -743,8 +805,8 @@ fn widen_bonus(r: &Row) -> f64 {
 }
 
 /// The songs of `order`, best first, that the limits let in: first `first` (as many as there are), then the rest, and when too few
-/// come, the limits are one more.
-fn choose<'a>(start: &Row, opts: &Options, room: usize, first: &[&'a Row], order: &[&'a Row]) -> Vec<&'a Row> {
+/// come, the limits are up to `loosen` more.
+fn choose<'a>(start: &Row, opts: &Options, room: usize, first: &[&'a Row], order: &[&'a Row], loosen: usize) -> Vec<&'a Row> {
     let mut limits = Limits::new(start, opts);
     let mut chosen: Vec<&Row> = Vec::new();
     let mut have: HashSet<i64> = HashSet::new();
@@ -754,7 +816,7 @@ fn choose<'a>(start: &Row, opts: &Options, room: usize, first: &[&'a Row], order
             chosen.push(r);
         }
     }
-    for more in 0..=usize::from(opts.loosen) {
+    for more in 0..=loosen {
         limits.more = more;
         for &r in order {
             if chosen.len() < room && !have.contains(&r.id) && limits.take(r) {
@@ -781,7 +843,7 @@ impl<'a> Limits<'a> {
         Limits {
             opts,
             more: 0,
-            artists: HashMap::from([(seed.artist(), 1)]),
+            artists: seed.counted().map(|n| (n, 1)).collect(),
             albums: HashMap::from([(seed.album, 1)]),
             songs: HashSet::from([seed.song]),
         }
@@ -789,7 +851,7 @@ impl<'a> Limits<'a> {
 
     fn count_existing(&mut self, r: &Row) {
         self.songs.insert(r.song);
-        *self.artists.entry(r.artist()).or_default() += 1;
+        r.counted().for_each(|n| *self.artists.entry(n).or_default() += 1);
         *self.albums.entry(r.album).or_default() += 1;
     }
 
@@ -811,7 +873,7 @@ impl<'a> Limits<'a> {
                     .is_some_and(|&c| c >= cap.saturating_add(self.more))
         };
         if (r.song != 0 && self.songs.contains(&r.song))
-            || full(r.artist(), self.opts.max_per_artist, &self.artists)
+            || r.counted().any(|n| full(n, self.opts.max_per_artist, &self.artists))
             || full(r.album, self.opts.max_per_album, &self.albums)
         {
             return false;
@@ -822,17 +884,17 @@ impl<'a> Limits<'a> {
 }
 
 /// Best first, but no artist twice in a row while another one is left.
-fn spread(seed_artist: u32, chosen: Vec<&Row>) -> Vec<&Row> {
+fn spread<'a>(seed: &'a Row, chosen: Vec<&'a Row>) -> Vec<&'a Row> {
     let mut left: VecDeque<&Row> = chosen.into();
     let mut out: Vec<&Row> = Vec::with_capacity(left.len());
-    let mut last = seed_artist;
+    let mut last = seed;
     while !left.is_empty() {
         let at = left
             .iter()
-            .position(|r| r.artist() == 0 || r.artist() != last)
+            .position(|r| !r.counts_with(last))
             .unwrap_or(0);
         if let Some(next) = left.remove(at) {
-            last = next.artist();
+            last = next;
             out.push(next);
         }
     }

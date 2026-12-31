@@ -38,6 +38,10 @@ pub struct Remote {
     /// Library rows of queue entries by track id, read in one go when the queue changed.
     rows: HashMap<u64, TrackRow>,
     seen: u64,
+    /// The places of the queue whose rows were read for the page last (see `queue_fetch_range`).
+    read: std::ops::Range<usize>,
+    /// How long the songs of the queue last.
+    length: Length,
     /// What the queue page was built from: the queue itself (it is a new one for every change of it), the entry that
     /// plays, whether anything plays and the library revision. A pause, a seek or a volume changes none of them.
     queue_seen: Option<QueueSeen>,
@@ -81,6 +85,27 @@ pub struct Remote {
 
 const MAX_STATION_LOGOS: usize = 16;
 
+/// The length of the player's queue, from the numbers of its tracks. A long queue is read a piece at each tick, so that no
+/// key waits for it; until it is whole the page names the number of songs only.
+#[derive(Default)]
+struct Length {
+    /// Milliseconds by track number, of every track that was asked for (0: the library does not have it).
+    known: HashMap<u64, u64>,
+    /// The library revision they were read at.
+    rev: u64,
+    /// The queue that was added up last, and its sum.
+    sum: Option<(std::sync::Arc<Vec<chilpa_chiltuipa_remote::state::QueueItem>>, u64)>,
+}
+
+impl Length {
+    fn of(&self, queue: &std::sync::Arc<Vec<chilpa_chiltuipa_remote::state::QueueItem>>) -> Option<u64> {
+        self.sum.as_ref().filter(|(summed, _)| std::sync::Arc::ptr_eq(summed, queue)).map(|(_, ms)| *ms)
+    }
+}
+
+/// How many tracks one piece of [`Length`] reads.
+const LENGTH_AT_ONCE: usize = 1_000;
+
 impl Remote {
     /// The record of the entry that plays, when the library has it.
     pub fn current_album(&self) -> i64 {
@@ -94,6 +119,8 @@ impl Remote {
             current: None,
             rows: HashMap::new(),
             seen: u64::MAX,
+            read: 0..0,
+            length: Length::default(),
             queue_seen: None,
             said_lost: false,
             restart: None,
@@ -139,6 +166,8 @@ impl Remote {
         self.said_lost = false;
         self.current = None;
         self.seen = u64::MAX;
+        self.read = 0..0;
+        self.length = Length::default();
         self.queue_seen = None;
         self.output_followed.clear();
         self.station_said.clear();
@@ -175,15 +204,22 @@ fn blank(path: String, title: &str, artist: &str, album: &str, ms: u64) -> Track
 const QUEUE_LOAD_ALL: usize = 1_000;
 const QUEUE_WINDOW: usize = 200;
 
-fn queue_fetch_range(len: usize, center: usize) -> std::ops::Range<usize> {
+/// `room` is how many rows the list shows: a tall terminal reads more.
+fn queue_fetch_range(len: usize, center: usize, room: usize) -> std::ops::Range<usize> {
     if len <= QUEUE_LOAD_ALL {
         return 0..len;
     }
-    let half = QUEUE_WINDOW / 2;
-    let start = center.saturating_sub(half);
-    let end = (start + QUEUE_WINDOW).min(len);
-    let start = end.saturating_sub(QUEUE_WINDOW);
+    let window = QUEUE_WINDOW.max(room.saturating_mul(4));
+    let start = center.saturating_sub(window / 2);
+    let end = (start + window).min(len);
+    let start = end.saturating_sub(window);
     start..end
+}
+
+/// Whether the rows the list can show around `center` are among those that were read.
+fn queue_covers(read: &std::ops::Range<usize>, len: usize, center: usize, room: usize) -> bool {
+    // The cursor counts the page's headings too, three at most.
+    read.start <= center.saturating_sub(room + 3) && read.end >= (center + room).min(len)
 }
 
 impl App {
@@ -325,17 +361,12 @@ impl App {
 
     /// How many songs the player's queue holds and how long they last, as the facade words it.
     pub(super) fn remote_total(&self) -> Option<String> {
-        let super::Playback::Remote(_) = &self.playback else { return None };
-        let rows = self.queue.as_ref().map(|page| &page.rows);
-        let Some(super::Rows::Mixed(items)) = rows else { return Some(String::new()) };
-        let (mut count, mut ms) = (0usize, 0u64);
-        for item in items {
-            if let Item::Track { row, .. } = item {
-                count += 1;
-                ms += row.duration_ms;
-            }
-        }
+        let super::Playback::Remote(r) = &self.playback else { return None };
+        self.queue.as_ref()?;
+        let queue = r.player.model().queue.clone();
+        let count = queue.len();
         let songs = self.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()]);
+        let Some(ms) = r.length.of(&queue) else { return Some(songs) };
         let (hours, minutes) = (ms / 3_600_000, ms / 60_000 % 60);
         let minutes = chilpa_i18n::t_args("{} min", &[&minutes.to_string()]);
         let long = if hours == 0 { minutes } else { format!("{} {minutes}", self.api.tf("{} hr", "{} hrs", hours as i64, &[&hours.to_string()])) };
@@ -617,7 +648,8 @@ impl App {
         // The same three parts as the facade's own page, with the same words.
         let current = model.current.and_then(|id| model.queue.iter().position(|q| q.id == id)).unwrap_or(0);
         let cursor = self.queue.as_ref().map_or(current, |p| p.cursor);
-        let range = queue_fetch_range(model.queue.len(), cursor);
+        let range = queue_fetch_range(model.queue.len(), cursor, self.room);
+        r.read = range.clone();
         let ids: Vec<i64> = model.queue[range.clone()].iter().map(|q| q.track).filter(|t| *t < INTERNED_FROM).map(|t| t as i64).collect();
         if r.seen != model.library_rev || ids.iter().any(|id| !r.rows.contains_key(&(*id as u64))) {
             if r.seen != model.library_rev || r.rows.len() > QUEUE_LOAD_ALL * 2 {
@@ -650,6 +682,91 @@ impl App {
         }
         let playing = model.current.map(|id| id.0.to_string()).unwrap_or_default();
         self.show_queue(items, &playing);
+        self.remote_length_tick();
+    }
+
+    /// Reads the rows of a long queue around the cursor when it has left the part that was read. The page itself stays:
+    /// only the rows that were empty are filled.
+    pub fn remote_queue_follow(&mut self) -> bool {
+        let super::Playback::Remote(r) = &mut self.playback else { return false };
+        let Some(page) = &mut self.queue else { return false };
+        let super::Rows::Mixed(items) = &mut page.rows else { return false };
+        let model = r.player.model();
+        let len = model.queue.len();
+        if len <= QUEUE_LOAD_ALL || queue_covers(&r.read, len, page.cursor, self.room) {
+            return false;
+        }
+        let range = queue_fetch_range(len, page.cursor, self.room);
+        let wanted = &model.queue[range.clone()];
+        let ids: Vec<i64> = wanted.iter().map(|q| q.track).filter(|t| *t < INTERNED_FROM && !r.rows.contains_key(t)).map(|t| t as i64).collect();
+        if r.rows.len() + ids.len() > QUEUE_LOAD_ALL * 2 {
+            // The rows on the page are copies: they stay.
+            r.rows.retain(|track, _| wanted.iter().any(|q| q.track == *track));
+        }
+        for piece in ids.chunks(1_000) {
+            for row in self.api.track_rows(piece).into_iter().flatten() {
+                r.rows.insert(row.id as u64, row);
+            }
+        }
+        // The page may be a moment older than the model: a row is filled by its own key, never by its place.
+        let read: HashMap<String, &TrackRow> = wanted.iter().filter_map(|q| Some((q.id.0.to_string(), r.rows.get(&q.track)?))).collect();
+        for item in items.iter_mut() {
+            if let Item::Track { row, key } = item {
+                if let Some(found) = read.get(key.as_str()).filter(|_| row.id == 0) {
+                    *row = (*found).clone();
+                }
+            }
+        }
+        r.read = range;
+        true
+    }
+
+    /// Reads one more piece of the length of the player's queue. True when the whole length is known now.
+    pub(super) fn remote_length_tick(&mut self) -> bool {
+        if self.queue.is_none() {
+            return false;
+        }
+        let super::Playback::Remote(r) = &mut self.playback else { return false };
+        let model = r.player.model();
+        if r.length.rev != model.library_rev {
+            r.length = Length { rev: model.library_rev, ..Length::default() };
+        }
+        if r.length.of(&model.queue).is_some() {
+            return false;
+        }
+        let library = |q: &&chilpa_chiltuipa_remote::state::QueueItem| q.track < INTERNED_FROM;
+        let ids: Vec<i64> = model.queue.iter().filter(library).filter(|q| !r.length.known.contains_key(&q.track)).take(LENGTH_AT_ONCE).map(|q| q.track as i64).collect();
+        for id in &ids {
+            r.length.known.insert(*id as u64, 0);
+        }
+        for row in self.api.track_rows(&ids).into_iter().flatten() {
+            r.length.known.insert(row.id as u64, row.duration_ms);
+        }
+        if ids.len() == LENGTH_AT_ONCE {
+            return false;
+        }
+        let ms: u64 = model.queue.iter().map(|q| match &q.text {
+            Some(text) if q.track >= INTERNED_FROM => text.duration_ms,
+            _ => r.length.known.get(&q.track).copied().unwrap_or(0),
+        }).sum();
+        r.length.sum = Some((std::sync::Arc::clone(&model.queue), ms));
+        true
+    }
+
+    /// Whether the length of the open queue is still being read.
+    pub(super) fn remote_length_waits(&self) -> bool {
+        let super::Playback::Remote(r) = &self.playback else { return false };
+        self.queue.is_some() && r.length.of(&r.player.model().queue).is_none()
+    }
+
+    /// The library's numbers of the songs in the player's queue, in order, and how many of its songs the library does
+    /// not have. From the player's own list, so that it does not matter which rows the page has read.
+    pub(super) fn remote_queue_ids(&self) -> Option<(Vec<i64>, usize)> {
+        let super::Playback::Remote(r) = &self.playback else { return None };
+        let queue = r.player.model().queue.clone();
+        let ids: Vec<i64> = queue.iter().map(|q| q.track).filter(|t| *t < INTERNED_FROM).map(|t| t as i64).collect();
+        let left_out = queue.len() - ids.len();
+        Some((ids, left_out))
     }
 
     /// The songs of the player's queue as the ban looks at them: the library's rows, or what the player says of a file of its own.
@@ -983,6 +1100,7 @@ mod tests {
                 queue_len: 0,
                 current: None,
                 shuffle: false,
+                stop_after: false,
                 repeat: RepeatMode::Off,
                 sound: Default::default(),
                 server_setup: Default::default(),
@@ -1019,11 +1137,26 @@ mod tests {
 
     #[test]
     fn queue_fetch_range_loads_all_for_small_and_windows_for_large() {
-        assert_eq!(queue_fetch_range(0, 0), 0..0);
-        assert_eq!(queue_fetch_range(500, 250), 0..500);
-        assert_eq!(queue_fetch_range(1_000, 0), 0..1_000);
-        assert_eq!(queue_fetch_range(100_000, 0), 0..200);
-        assert_eq!(queue_fetch_range(100_000, 50_000), 49_900..50_100);
-        assert_eq!(queue_fetch_range(100_000, 99_999), 99_800..100_000);
+        assert_eq!(queue_fetch_range(0, 0, 20), 0..0);
+        assert_eq!(queue_fetch_range(500, 250, 20), 0..500);
+        assert_eq!(queue_fetch_range(1_000, 0, 20), 0..1_000);
+        assert_eq!(queue_fetch_range(100_000, 0, 20), 0..200);
+        assert_eq!(queue_fetch_range(100_000, 50_000, 20), 49_900..50_100);
+        assert_eq!(queue_fetch_range(100_000, 99_999, 20), 99_800..100_000);
+        assert_eq!(queue_fetch_range(100_000, 50_000, 100), 49_800..50_200);
+    }
+
+    #[test]
+    fn a_long_queue_is_read_again_before_an_empty_row_can_be_seen() {
+        for room in [5, 20, 60, 300] {
+            for at in [0, 1, 99, 5_000, 9_998, 9_999] {
+                let read = queue_fetch_range(10_000, at, room);
+                assert!(queue_covers(&read, 10_000, at, room), "just read: {read:?} at {at}, {room} rows");
+            }
+            let read = queue_fetch_range(10_000, 5_000, room);
+            assert!(!queue_covers(&read, 10_000, read.end, room));
+            assert!(!queue_covers(&read, 10_000, read.end - 1, room), "the rows below the cursor count");
+            assert!(!queue_covers(&read, 10_000, read.start, room), "the rows above the cursor count");
+        }
     }
 }

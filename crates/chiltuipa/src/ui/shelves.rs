@@ -232,7 +232,8 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
             app.intro_armed = false;
         }
     }
-    let intro_running = app.intro.is_some();
+    // An animation over the whole page keeps the covers and draws around them; the others show them in steps.
+    let intro_running = app.intro.as_ref().is_some_and(|playing| !playing.animation.full_screen());
     let icons_on = app.icons_on();
     let discover_word = app.api.t("Discover");
     for p in &placed {
@@ -295,10 +296,8 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
     if let (Some(item), Some(p)) = (items.get(cursor), placed.iter().find(|p| p.row == cursor)) {
         let line = Rect::new(body.x + tile.left, note_at, body.width.saturating_sub(tile.left), 1);
         let more = more_of(app, item, tile, room_of(tile, body, p.x));
-        // The cursor stands after the last letter, so no letter is under a block.
-        let end = u16::try_from(Span::raw(more.as_str()).width()).unwrap_or(u16::MAX).min(line.width.saturating_sub(1));
         frame.render_widget(Line::styled(fit(&more, usize::from(line.width)), Modifier::BOLD), line);
-        frame.set_cursor_position((line.x + end, note_at));
+        // The screen reader mode uses the list of lines, not shelves, so the terminal cursor stays hidden here (#301).
     }
 }
 

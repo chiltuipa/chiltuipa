@@ -54,6 +54,10 @@ impl App {
         if self.is_remote() || self.radio.cast_active() {
             return Ok(());
         }
+        if self.radio.reclaim_speaker() {
+            self.api.stop();
+            return Ok(());
+        }
         let Some(dest_name) = self.api.cast_destination() else {
             return Ok(());
         };
@@ -77,12 +81,19 @@ impl App {
         }
     }
 
+    /// Connects Chilpa to the speaker it waited for, once the station has left it.
+    pub(super) fn parked_speaker_tick(&mut self) -> bool {
+        let connected = crate::player::engine::connect_waiting_speaker(&mut self.api, &mut self.radio);
+        self.cast_pending |= connected;
+        connected
+    }
+
     /// Whether playback is currently directed to a network speaker (casting).
     pub fn casting_active(&self) -> bool {
         if self.is_remote() {
             self.remote_sound().is_some_and(|s| s.cast.active)
         } else {
-            self.api.cast_destination().is_some() || self.radio.cast_active()
+            self.api.cast_destination().is_some() || self.radio.cast_active() || self.radio.speaker_waits()
         }
     }
 
@@ -91,7 +102,8 @@ impl App {
         if self.is_remote() {
             let req = self.tell_tracked(vec![chilpa_chiltuipa_remote::Cmd::CastConnect { protocol: protocol.to_string(), id: id.to_string() }])?;
             Ok(Some(req))
-        } else if !id.is_empty() && self.radio.active.is_some() && !self.radio.is_restored_stopped() {
+        } else if !id.is_empty() && self.radio.active.is_some() {
+            // Also for the station of the last run, which has not been joined yet: it starts on this speaker.
             let full_id = chilpa_chiltuipa_outputs::speaker_id(protocol, id);
             let device = crate::station_cast::lookup_device(&full_id)?;
             let had_chilpa = self.api.cast_destination().is_some();
@@ -106,6 +118,7 @@ impl App {
             )?;
             Ok(None)
         } else {
+            self.radio.unpark_speaker();
             self.cast_pending = !id.is_empty();
             self.api.cast_connect(protocol, id);
             Ok(None)
@@ -184,6 +197,8 @@ impl App {
                 ("play", _) => self.tell(vec![Cmd::Play]),
                 ("next", Some(from)) => self.tell(vec![Cmd::Next { from }]),
                 ("previous", Some(from)) => self.tell(vec![Cmd::Previous { from }]),
+                ("next", None) if self.radio_active_url().is_some() => self.tell(vec![Cmd::Next { from: 0 }]),
+                ("previous", None) if self.radio_active_url().is_some() => self.tell(vec![Cmd::Previous { from: 0 }]),
                 ("clear", _) if target.is_empty() => self.tell(vec![Cmd::Clear]),
                 ("saveNamed", _) if !text.trim().is_empty() => self.tell(vec![Cmd::SaveQueue { name: text.trim().to_string() }]),
                 ("next" | "previous", None) => {}
@@ -226,6 +241,12 @@ impl App {
             let _ = self.radio_toggle();
             return;
         }
+        if self.server_watch.is_waiting() {
+            // The music only waits for its server: the pause key ends that, the next press plays.
+            self.server_watch.cancel();
+            self.notice = chilpa_i18n::t("Stopped");
+            return;
+        }
         self.api.set_paused(self.now.playing && !self.now.paused);
     }
 
@@ -239,6 +260,10 @@ impl App {
     }
 
     pub fn seek(&mut self, seconds: f64) {
+        if self.radio_active() || self.now.live {
+            self.notice = chilpa_i18n::t("Cannot seek in live radio.");
+            return;
+        }
         if self.is_remote() {
             if let Some(item) = self.current_item() {
                 self.tell(vec![Cmd::Seek { item, to_ms: (seconds.max(0.0) * 1000.0) as u64 }]);
@@ -252,6 +277,8 @@ impl App {
         if self.is_remote() {
             if let Some(from) = self.current_item().or_else(|| self.remote_station_on().then_some(0)) {
                 self.tell(vec![Cmd::Next { from }]);
+            } else if self.radio_active_url().is_some() {
+                self.tell(vec![Cmd::Next { from: 0 }]);
             }
             return;
         }
@@ -262,6 +289,8 @@ impl App {
         if self.is_remote() {
             if let Some(from) = self.current_item().or_else(|| self.remote_station_on().then_some(0)) {
                 self.tell(vec![Cmd::Previous { from }]);
+            } else if self.radio_active_url().is_some() {
+                self.tell(vec![Cmd::Previous { from: 0 }]);
             }
             return;
         }
@@ -339,6 +368,8 @@ impl App {
         }
         // Or the station would be joined again as a broken one.
         self.pending_tune = None;
+        self.server_watch.cancel();
+        self.last_remote_path.clear();
         self.radio.stop();
         self.api.stop();
     }
@@ -363,7 +394,7 @@ impl App {
 
     /// Before the window ends: a station's relay and speaker session end with it, so its address goes out of the queue that is saved.
     pub fn leave_station(&mut self) {
-        if !self.is_remote() && (self.radio.opened || self.radio.cast_active()) {
+        if !self.is_remote() && (self.radio.opened || self.radio.speakers_to_stop()) {
             self.radio.leave();
             crate::player::engine::forget_relay(&mut self.api);
         }
@@ -652,7 +683,25 @@ impl App {
             return self.remote_read_queue();
         }
         let (rows, keys) = self.api.listen_rows(self.api.listen_selected(), "", true);
-        let items: Vec<Item> = rows.into_iter().zip(keys).map(|(entry, key)| item(entry, key)).collect();
+        let station_name = self.radio.name();
+        let items: Vec<Item> = rows
+            .into_iter()
+            .zip(keys)
+            .map(|(entry, key)| {
+                let mut item = item(entry, key);
+                if let Item::Track { ref mut row, .. } = item {
+                    if crate::radio::is_relay_address(&row.path) {
+                        row.title = if self.radio.on_stream(&row.path) {
+                            station_name.clone().unwrap_or_else(|| chilpa_i18n::t("Radio"))
+                        } else {
+                            chilpa_i18n::t("Radio")
+                        };
+                        row.artist = chilpa_i18n::t("Live radio");
+                    }
+                }
+                item
+            })
+            .collect();
         let playing = self.api.listen_playing_key();
         self.show_queue(items, &playing);
     }

@@ -118,12 +118,11 @@ fn chooses_right_size_at_80x24_129x29_200x60_and_nothing_when_too_small() {
 fn station_with_own_picture_wins_over_big_radio() {
     let _turn = turn();
     let mut app = app(true, true);
-    let tmp = std::env::temp_dir().join(format!("chiltuipa-station-art-{}.png", std::process::id()));
+    let tmp = common::TempFile(std::env::temp_dir().join(format!("chiltuipa-station-art-{}.png", std::process::id())));
     image::RgbImage::from_pixel(200, 200, image::Rgb([30, 140, 220])).save(&tmp).unwrap();
     set_live(&mut app, tmp.to_str().unwrap());
     let screen = settle(&mut app, 129, 29);
     assert!(!has_radio_art(&screen), "station artwork must win over big radio:\n{screen}");
-    let _ = std::fs::remove_file(&tmp);
 }
 
 #[test]
@@ -341,6 +340,14 @@ fn kitty_draws_cached_real_picture_per_size_and_theme() {
     // Different size renders a new picture.
     let _fourth = draw(&mut app, 80, 24);
     assert_eq!(app.radio_art.renders, 3, "size change must render a new picture");
+
+    // Two themes of Chilpa are two sets of colours, though both are the theme `chilpa` here.
+    app.config.theme = Theme::Chilpa;
+    for (n, slug) in ["nord", "dracula"].into_iter().enumerate() {
+        app.config.chilpa_theme = slug.into();
+        let _ = draw(&mut app, 80, 24);
+        assert_eq!(app.radio_art.renders, 4 + n, "the picture has the colours of {slug}");
+    }
 }
 
 #[test]

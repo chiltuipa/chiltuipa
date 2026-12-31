@@ -2,7 +2,7 @@
 mod common;
 
 use common::{white, STEREO};
-use chilpa_chiltuipa_mixer::{Deck, Mixer};
+use chilpa_chiltuipa_mixer::{Deck, Mixer, Sample};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
@@ -36,8 +36,14 @@ static ALLOCATOR: Counting = Counting;
 
 #[test]
 fn playing_allocates_nothing() {
-    let song: Vec<f32> = white(1, 400_000).iter().map(|x| *x as f32).collect();
-    let mut out = vec![0.0f32; 2048];
+    plays_without_allocating::<f32>();
+    plays_without_allocating::<f64>();
+}
+
+/// A song alone, a fade with a gain that moves in it, and the next song alone.
+fn plays_without_allocating<S: Sample>() {
+    let song: Vec<S> = white(1, 400_000).into_iter().map(S::from_f64).collect();
+    let mut out = vec![S::SILENCE; 2048];
     let mut mixer = Mixer::new(STEREO).unwrap();
     let before = CALLS.get();
     let (mut a, mut b) = (0, 0);
@@ -61,7 +67,8 @@ fn playing_allocates_nothing() {
 }
 
 /// Everything the crate is made of. It has no dependency, and names nothing but `core` and itself: `core` has no
-/// lock, and the atomics one could be built from are looked for as well.
+/// lock, and the atomics one could be built from are looked for as well. The sine and the few other functions
+/// that f64 has from the system's maths library only calculate.
 #[test]
 fn there_is_nothing_to_wait_on() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

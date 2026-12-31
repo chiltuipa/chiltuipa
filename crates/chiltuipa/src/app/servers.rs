@@ -84,7 +84,7 @@ impl App {
     pub(super) fn servers_key(&mut self, event: KeyEvent) {
         let Some(input) = chilpa_chiltuipa_tui_serverlist::input(event) else { return };
         let Some(page) = &self.servers_page else { return };
-        let held = if page.typing() { matches!(input, Input::Char(_) | Input::Backspace) } else { matches!(input, Input::Up | Input::Down | Input::Char('j' | 'k')) };
+        let held = if page.typing() { matches!(input, Input::Char(_) | Input::Backspace) } else { matches!(input, Input::Up | Input::Down | Input::PageUp | Input::PageDown | Input::Char('j' | 'k')) };
         if event.kind == KeyEventKind::Repeat && !held || input != Input::Esc && self.typed_ahead(matches!(input, Input::Tab | Input::Down)) {
             return;
         }

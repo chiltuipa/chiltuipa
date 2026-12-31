@@ -17,3 +17,5 @@ bundled-opus = ["chilpa-api/bundled-opus"]
 [dependencies]
 chilpa-api.workspace = true
 chilpa-i18n.workspace = true
+# The facade gives the removed albums as JSON.
+serde_json = "1"

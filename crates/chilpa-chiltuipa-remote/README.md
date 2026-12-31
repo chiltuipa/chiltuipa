@@ -40,7 +40,9 @@ terminal and no Chilpa; the Unix socket transport and the per-client writer thre
 - **Fuzz:** `fuzz/` (own workspace): `remote_frame`, `remote_message`, `remote_cover` (and the ones named below), seeded from the
   fixtures. `cd crates/chilpa-chiltuipa-remote/fuzz && cargo +nightly fuzz run remote_message`.
 
-- **Transport (`unix`, Unix only):** `$XDG_RUNTIME_DIR/chiltuipa/<profile>/player.sock`. Directories
+- **Transport (`unix`, Unix only):** `$XDG_RUNTIME_DIR/chiltuipa/<profile>/player.sock`. On macOS,
+  where that variable is unset, `TMPDIR` when the path still fits in `sockaddr_un`, otherwise
+  `/tmp/chiltuipa-<uid>` (0700, this user). Directories
   0700, socket 0600, the peer's uid checked on every accept (`SO_PEERCRED`, `getpeereid`). A
   directory that is a symlink, not a directory, foreign or open to group or others is refused and
   left as it is. `Listener::bind` takes the held profile lock by value (`HoldsProfileLock`) and keeps it:
@@ -49,6 +51,10 @@ terminal and no Chilpa; the Unix socket transport and the per-client writer thre
   sees no socket, the old dead one or the finished new one; sockets a crash left behind are removed. `connect` and
   `connect_retry` are the window's side. Without `XDG_RUNTIME_DIR` or with a path past the
   `sockaddr_un` limit there is no transport (`TransportError`, no paths in it).
+- **Transport (`pipe`, Windows only):** `\\.\pipe\chiltuipa-<sid>-<profile>`. The security
+  descriptor allows that user only, remote clients are rejected, and the first instance takes
+  the name so a squatter cannot. The peer is checked by process SID and, after the first bytes,
+  by impersonation.
 - **Writers (`writer`):** one thread per client. The command loop only queues (256 frames, never
   waits); the thread encodes, writes with a timeout, and builds snapshots from a function the caller
   gives, called on that thread, in chunks of at most 1000 entries. A full queue is replaced by a
@@ -58,7 +64,8 @@ terminal and no Chilpa; the Unix socket transport and the per-client writer thre
   window that leaves in the middle of a snapshot ends only its own thread. `finish_within(total)` ends
   a writer with one bound over all its writes.
 - **Transport tests:** `tests/unix.rs` (modes, refusals, stale sockets, the peer check, a socket seen
-  only whole, 8 windows at once for 100 rounds; `CHILPA_REMOTE_RACE_ROUNDS` changes the rounds) and
+  only whole, 8 windows at once for 100 rounds; `CHILPA_REMOTE_RACE_ROUNDS` changes the rounds),
+  `tests/pipe.rs` on Windows (the same user talks, a bad profile is refused) and
   `tests/writer.rs`. Fuzz: `remote_stream` and `remote_socket_path`.
 
 ## State model and mirror (`state`, `mirror`, `script`)

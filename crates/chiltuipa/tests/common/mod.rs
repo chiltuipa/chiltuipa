@@ -48,6 +48,28 @@ impl Drop for TempDir {
     }
 }
 
+/// A temporary file that is removed when dropped, even if a test panics.
+pub struct TempFile(pub PathBuf);
+
+impl std::ops::Deref for TempFile {
+    type Target = Path;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempFile {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// The temporary folder as the run started with it: a test sets TMPDIR to its
 /// own folder, and the next one must not nest inside that.
 pub fn base_temp() -> PathBuf {
@@ -158,10 +180,42 @@ pub fn turn_with(more: fn(&Path)) -> MutexGuard<'static, PathBuf> {
     // must be on the disk before the scanned copy goes back, or it lands in this test.
     chilpa_api::settle_preferences(Duration::from_secs(10));
     for folder in FOLDERS {
-        let _ = std::fs::remove_dir_all(root.join(folder));
-        copy(&root.join("scanned").join(folder), &root.join(folder));
+        put_back(&root, folder);
     }
     turn
+}
+
+/// Puts the scanned copy of `folder` back. A thread of the test before may still have the library open. Files put
+/// into its folder under it mix with its own (SQLite's `-wal` and `-shm`), and the next test then reads "disk I/O
+/// error" or no tables. So each turn has a folder of its own, and the known name is a link to it: an open library
+/// keeps the folder it was opened in.
+#[cfg(unix)]
+fn put_back(root: &Path, folder: &str) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static TURN: AtomicUsize = AtomicUsize::new(0);
+    let turns = root.join("turns");
+    let own = turns.join(format!("{}-{folder}", TURN.fetch_add(1, Ordering::Relaxed)));
+    copy(&root.join("scanned").join(folder), &own);
+    let (place, next) = (root.join(folder), turns.join("next"));
+    let before = match std::fs::read_link(&place) {
+        Ok(before) => before,
+        // The folder that was scanned into, or one that a test made itself.
+        Err(_) => {
+            let aside = own.with_extension("before");
+            let _ = std::fs::rename(&place, &aside);
+            aside
+        }
+    };
+    let _ = std::fs::remove_file(&next);
+    std::os::unix::fs::symlink(&own, &next).unwrap();
+    std::fs::rename(&next, &place).unwrap();
+    let _ = std::fs::remove_dir_all(before);
+}
+
+#[cfg(not(unix))]
+fn put_back(root: &Path, folder: &str) {
+    let _ = std::fs::remove_dir_all(root.join(folder));
+    copy(&root.join("scanned").join(folder), &root.join(folder));
 }
 
 const FOLDERS: [&str; 3] = ["config", "data", "cache"];
@@ -371,6 +425,20 @@ pub fn settle(app: &mut App, width: u16, height: u16) -> String {
         std::thread::sleep(Duration::from_millis(10));
     }
     text(screen.backend())
+}
+
+/// Ticks until nothing has changed for a whole second: on a busy machine the last answers of the start land late.
+/// A window that never comes to rest fails here.
+pub fn quiet(app: &mut App) {
+    let until = Instant::now() + Duration::from_secs(30);
+    let mut since = Instant::now();
+    while since.elapsed() < Duration::from_secs(1) {
+        if app.tick() {
+            since = Instant::now();
+        }
+        assert!(Instant::now() < until, "the window never came to rest");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 pub fn text(backend: &TestBackend) -> String {

@@ -69,6 +69,11 @@ fn worn(r: &Record, day: i64) -> bool {
     r.plays >= MANY_PLAYS || r.last_played_day.is_some_and(|d| day - d < FRESH_DAYS)
 }
 
+/// Without a title and an artist ("Unknown album" / "Unknown artist"): left out of Discover (#301).
+fn unnamed(r: &Record) -> bool {
+    r.title.trim().is_empty() && r.artist.trim().is_empty()
+}
+
 /// Up to `limit` records, best first, at most `PER_ARTIST` (two) of one artist.
 /// `taste` are the ids of the records played lately, newest first; they never
 /// come back. Banned records never come, nor do they shape the taste.
@@ -90,7 +95,7 @@ pub fn discover(
     } else {
         let t = Taste::new(&sources);
         for (i, r) in records.iter().enumerate() {
-            if played.contains(&r.id) || worn(r, day) {
+            if played.contains(&r.id) || worn(r, day) || unnamed(r) {
                 continue;
             }
             if let Some((points, reason)) = t.score(r) {
@@ -263,7 +268,7 @@ fn fallback(records: &[Record], played: &HashSet<i64>, day: i64) -> Vec<(u32, u6
     records
         .iter()
         .enumerate()
-        .filter(|(_, r)| r.plays == 0 && r.last_played_day.is_none() && !played.contains(&r.id))
+        .filter(|(_, r)| r.plays == 0 && r.last_played_day.is_none() && !played.contains(&r.id) && !unnamed(r))
         .map(|(i, r)| {
             let common = r.genres.iter().filter_map(|g| count.get(&name(g))).max().copied().unwrap_or(0);
             (common, mixing(day as u64, r.id), i, Reason::NotPlayedYet)
@@ -337,6 +342,31 @@ mod tests {
         let picks = discover(&records, &[1], DAY, 20, &Everything);
         assert_eq!(picks.len(), 20, "{picks:?}");
         assert!(picks.iter().all(|p| p.id != 1 && p.reason == Reason::NotPlayedYet));
+    }
+
+    #[test]
+    fn records_without_title_and_artist_are_left_out() {
+        let mut r = vec![rec(1, "Stripes", &["Garage"], 2003, 3)];
+        let blank = |id: i64, title: &str, artist: &str| Record {
+            id,
+            title: title.into(),
+            artist: artist.into(),
+            genres: vec!["Garage".into()],
+            year: Some(2003),
+            plays: 0,
+            last_played_day: None,
+        };
+        r.push(blank(2, "", ""));
+        r.push(blank(3, "   ", "\t"));
+        r.push(blank(4, "Only Title", ""));
+        r.push(blank(5, "", "Only Artist"));
+        let out = ids(&discover(&r, &[1], DAY, 10, &Everything));
+        assert!(!out.contains(&2) && !out.contains(&3), "unnamed records dropped: {out:?}");
+        assert!(out.contains(&4) && out.contains(&5), "partially named records kept: {out:?}");
+        // Same in fallback when nothing was played yet.
+        let out = ids(&discover(&r[1..], &[], DAY, 10, &Everything));
+        assert!(!out.contains(&2) && !out.contains(&3), "unnamed records dropped in fallback: {out:?}");
+        assert!(out.contains(&4) && out.contains(&5), "partially named records kept in fallback: {out:?}");
     }
 
     #[test]
