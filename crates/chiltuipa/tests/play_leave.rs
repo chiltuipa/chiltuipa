@@ -222,6 +222,21 @@ fn a_song_swarm_gets_the_next_lists_when_the_window_leaves() {
     assert!(said.is_none_or(|s| s.starts_with("chiltuipa is still running in the background, with about ")));
 }
 
+/// The window goes before its library was read for the first list of the Song Swarm (a slow machine, a quick listener).
+#[test]
+fn a_window_that_leaves_before_the_first_list_of_its_song_swarm_queues_a_day_as_well() {
+    let _turn = turn_with(songs);
+    let rig = Rig::start();
+    let watcher = rig.client();
+    let mut app = rig.window();
+    press(&mut app, ":play ember\n");
+    until(&mut app, "the player plays", |app| app.now.playing && watcher.model().queue.len() >= 5);
+    println!("lists before leaving: {}", app.swarm_draws());
+    app.play_leave();
+    until(&mut app, "a day of songs is queued", |_| watcher.model().queue.len() >= 300);
+    assert!(watcher.model().queue.len() <= 500, "{}", watcher.model().queue.len());
+}
+
 #[test]
 fn a_window_with_no_endless_play_leaves_nothing_queued_and_says_nothing_new() {
     let _turn = turn_with(songs);

@@ -480,6 +480,19 @@ impl App {
         self.outputs = Some(page);
     }
 
+    /// The speaker chosen for a station did not take it, and the radio has just let go of it: its error is gone with it.
+    /// `outputs_refresh` sees that error only when it comes between two ticks, not when it comes in the middle of one, so
+    /// the page would say "Switching output" for ever. The sentence is in `notice`.
+    pub(super) fn speaker_gave_up(&mut self) {
+        if self.outputs_asked.take_if(|a| parse_speaker_id(&a.id).is_some()).is_none() {
+            return;
+        }
+        self.output_verdict = Some(Err(self.notice.clone()));
+        if let Some(page) = &mut self.outputs {
+            page.notice = self.notice.clone();
+        }
+    }
+
     /// The lists, the choice and the route again, from the facade; what the engine said about the last choice goes under the list.
     pub fn outputs_refresh(&mut self) {
         let waiting = self.is_remote() && self.remote_waiting() > 0;

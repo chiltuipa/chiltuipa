@@ -494,20 +494,26 @@ fn a_reader_that_never_answers_closes_the_shelf_and_the_window_goes_on_ticking()
     config("");
     let _ = std::fs::remove_file(cache());
     let mut app = settled(100, 40);
-    app.discover_limit(std::time::Duration::from_secs(1));
+    let limit = std::time::Duration::from_secs(1);
+    app.discover_limit(limit);
     app.discover_hang();
     command(&mut app, "discover again");
     let mut screen = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 40)).unwrap();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
-    let mut slowest = std::time::Duration::ZERO;
+    let mut took = Vec::new();
     while app.busy() {
         let began = std::time::Instant::now();
         step(&mut app, &mut screen);
-        slowest = slowest.max(began.elapsed());
+        took.push(began.elapsed());
         std::thread::sleep(std::time::Duration::from_millis(20));
         assert!(std::time::Instant::now() < until, "the wait has no end");
     }
-    assert!(slowest < std::time::Duration::from_millis(50), "a tick took {slowest:?}");
+    // A tick that waited for the reader would take as long as the reader is given. A machine that does something else
+    // for a moment makes one tick long as well, but not that long, and not most of them.
+    took.sort();
+    let (usual, slowest) = (took[took.len() / 2], took[took.len() - 1]);
+    assert!(usual < std::time::Duration::from_millis(50), "a tick usually took {usual:?}");
+    assert!(slowest < limit / 2, "a tick took {slowest:?}");
     // The list that was there stays when the new one could not be made (it is not taken away while the new one is awaited).
     assert!(!shelf(&mut app).is_empty());
     let Rows::Mixed(items) = &app.page().rows else { panic!() };

@@ -472,6 +472,7 @@ impl App {
         } else {
             false
         };
+        let on_speaker = self.radio.cast_active();
         let searched = self.radio_searched();
         let (speaker, loading) = (self.api.cast_destination(), self.api.awaiting_audio());
         let turn = self.radio.tick(Heard {
@@ -481,6 +482,9 @@ impl App {
         self.radio_order(turn.order);
         if let Some(said) = turn.said {
             self.notice = said;
+            if on_speaker && !self.radio.cast_active() {
+                self.speaker_gave_up();
+            }
         }
         let art_changed = self.radio_pictures_tick();
         tuned || searched || turn.changed || art_changed
@@ -1266,6 +1270,38 @@ mod tests {
         app.radio_tick(false);
         assert!(app.notice.contains("after 3 tries"), "{}", app.notice);
         assert!(app.radio.active.as_ref().unwrap().stopped);
+    }
+
+    #[test]
+    fn a_speaker_that_fails_in_the_middle_of_a_tick_is_said_on_the_outputs_page() {
+        use crate::station_cast::{CastPhase, CastTarget};
+        let (_profile, mut app) = test_app();
+        app.radio_play_address("https://quiet.example/live", Some("Quiet FM".into())).unwrap();
+        app.radio.resolving = false;
+        let url = "https://quiet.example/live".to_string();
+        app.radio.active.as_mut().unwrap().last_resolved = Some(Resolved { url, name: "Quiet FM".into(), content_type: "audio/mpeg".into(), private: false });
+        // Nothing listens at the speaker's address.
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let id = "cast:dlna:uuid:gone".to_string();
+        let device = chilpa_cast::Device {
+            id: "uuid:gone".into(), name: "Gone".into(), model: String::new(), kind: chilpa_cast::Kind::Dlna,
+            address: gone, description: format!("http://{gone}/device.xml"),
+        };
+        app.outputs = Some(chilpa_chiltuipa_outputs::Model::new(Vec::new(), String::new(), (String::new(), String::new())));
+        app.outputs_asked = Some(crate::app::outputs::OutputAsked {
+            id: id.clone(), name: "Gone".into(), stale_error: String::new(), stale_cast: String::new(), stale_failed: 0, cast_req: None,
+        });
+        app.radio.switch_to_speaker(CastTarget { output_id: id, device }, false, None).unwrap();
+        let until = Instant::now() + Duration::from_secs(20);
+        while app.radio.cast_snapshot().is_some_and(|s| s.phase != CastPhase::Failed) {
+            assert!(Instant::now() < until, "the speaker never failed");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // The outputs were looked at earlier in this tick, when the speaker was still being asked.
+        app.radio_tick_error(false, "");
+        assert!(!app.notice.is_empty());
+        assert_eq!(app.outputs.as_ref().unwrap().notice, app.notice);
+        assert!(!app.output_pending(), "the choice still waits for an answer");
     }
 
     #[test]
