@@ -12,7 +12,7 @@ mod common;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -738,4 +738,193 @@ fn a_song_taken_back_does_not_play_on() {
         speaker.wait(&mut app, "silence after the mark", |a, h| !a.now.playing && h.word == Word::Stopped);
         assert_eq!(speaker.heard().count("load"), 1);
     }
+}
+
+// --- A song of a music server ---
+
+/// A small OpenSubsonic server with one song, which can keep whoever asks for the song waiting.
+struct MusicServer {
+    base: String,
+    held: Arc<AtomicBool>,
+    asked: Arc<AtomicUsize>,
+    done: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl MusicServer {
+    fn start(song: Vec<u8>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (held, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let asked = Arc::new(AtomicUsize::new(0));
+        let (hold, count, stop) = (held.clone(), asked.clone(), done.clone());
+        let thread = std::thread::spawn(move || {
+            while !stop.load(Ordering::Acquire) {
+                let Ok((stream, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(5));
+                    continue;
+                };
+                stream.set_nonblocking(false).unwrap();
+                let (hold, count, stop, song) = (hold.clone(), count.clone(), stop.clone(), song.clone());
+                std::thread::spawn(move || {
+                    serve(stream, &song, || {
+                        count.fetch_add(1, Ordering::AcqRel);
+                        while hold.load(Ordering::Acquire) && !stop.load(Ordering::Acquire) {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                    })
+                });
+            }
+        });
+        Self { base, held, asked, done, thread: Some(thread) }
+    }
+    fn asked(&self) -> usize {
+        self.asked.load(Ordering::Acquire)
+    }
+    /// Signs in to it in the window; the address of its song for the queue.
+    fn song(&self, app: &mut App) -> String {
+        app.api.start_servers();
+        app.api.setup_server("subsonic");
+        app.api.setup_address(&self.base);
+        until(app, "the address", |a| a.api.server_setup().step == "signin");
+        app.api.setup_sign_in("user", "pass", false);
+        until(app, "the sign-in", |a| a.api.server_setup().step == "libraries");
+        let all: Vec<String> = app.api.server_setup().choices.iter().map(|choice| choice.0.clone()).collect();
+        app.api.setup_label("Shelf");
+        assert!(app.api.setup_finish(&all), "{}", app.api.server_setup().error);
+        let song = |a: &mut App| {
+            let album = a.api.albums(50, 0).into_iter().find(|album| album.title == "Far Record")?;
+            a.api.album_tracks(album.id).first().map(|track| track.path.clone())
+        };
+        until(app, "the song of the server", |a| song(a).is_some());
+        song(app).unwrap()
+    }
+}
+
+impl Drop for MusicServer {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn until(app: &mut App, what: &str, cond: impl Fn(&mut App) -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !cond(app) {
+        app.tick();
+        assert!(Instant::now() < end, "never: {what}; {:?}", app.api.server_setup().error);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// One answer; `wait` is called before the song goes out.
+fn serve(mut stream: TcpStream, song: &[u8], wait: impl Fn()) {
+    let mut lines = BufReader::new(stream.try_clone().unwrap());
+    let (mut first, mut range) = (String::new(), None);
+    let _ = lines.read_line(&mut first);
+    loop {
+        let mut line = String::new();
+        if lines.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+            break;
+        }
+        if let Some((from, to)) = line.to_ascii_lowercase().strip_prefix("range: bytes=").and_then(|r| r.trim().split_once('-')) {
+            let last = song.len() - 1;
+            range = Some((from.parse().unwrap_or(0).min(last), to.parse().unwrap_or(last).min(last)));
+        }
+    }
+    let call = first.split("/rest/").nth(1).unwrap_or_default().split(['.', '?', ' ']).next().unwrap_or_default();
+    let (status, kind, more, body) = if matches!(call, "stream" | "download") {
+        wait();
+        match range {
+            Some((from, to)) => ("206 Partial Content", "audio/wav", format!("Content-Range: bytes {from}-{to}/{}\r\n", song.len()), song[from..=to].to_vec()),
+            None => ("200 OK", "audio/wav", String::new(), song.to_vec()),
+        }
+    } else {
+        let album = json!({"id": "far", "name": "Far Record", "artist": "Band", "songCount": 1, "duration": 45});
+        let mut answer = json!({"status": "ok", "version": "1.16.1", "type": "navidrome", "serverVersion": "0.66.0"});
+        match call {
+            "getOpenSubsonicExtensions" => answer["openSubsonicExtensions"] = json!([]),
+            "getMusicFolders" => answer["musicFolders"] = json!({"musicFolder": [{"id": 1, "name": "Music"}]}),
+            "getScanStatus" => answer["scanStatus"] = json!({"scanning": false, "count": 1}),
+            "getAlbumList2" => answer["albumList2"] = json!({"album": [album]}),
+            "getAlbum" => {
+                answer["album"] = album;
+                answer["album"]["song"] = json!([{"id": "far-song", "title": "Far", "album": "Far Record", "artist": "Band", "albumId": "far", "duration": 45, "track": 1, "suffix": "wav"}]);
+            }
+            "getPlaylists" => answer["playlists"] = json!({"playlist": []}),
+            _ => {}
+        }
+        ("200 OK", "application/json", String::new(), json!({"subsonic-response": answer}).to_string().into_bytes())
+    };
+    let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nAccept-Ranges: bytes\r\n{more}Content-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+    let _ = stream.write_all(&body);
+}
+
+/// While the server of the next song takes its time, the speaker is still paused at once.
+fn a_slow_music_server_holds_up_no_pause(speaker: &Speaker, name: &str) {
+    if !told_ahead() {
+        return;
+    }
+    let songs = Songs::new(name);
+    let server = MusicServer::start(songs.bytes(1));
+    let mut app = speaker.app();
+    let far = server.song(&mut app);
+    app.api.set_shuffle(false);
+    app.api.set_repeat(Repeat::Off);
+    server.held.store(true, Ordering::Release);
+    app.play_from(&[songs.paths[0].clone(), far], 0);
+    speaker.wait(&mut app, "the first song on the speaker", |a, h| a.now.playing && h.last() == "load First");
+    speaker.play_to(&mut app, 20.0);
+    speaker.wait(&mut app, "the server asked for the next song", |_, _| server.asked() > 0);
+
+    let began = Instant::now();
+    app.toggle();
+    speaker.wait(&mut app, "the pause", |_, h| h.word == Word::Paused);
+    // Chilpa gives up on a server after 20 seconds: whoever waits for it waits that long.
+    assert!(began.elapsed() < Duration::from_secs(8), "the pause waited for the server: {:?}", began.elapsed());
+    assert_eq!(speaker.heard().count("next"), 0);
+
+    server.held.store(false, Ordering::Release);
+    app.toggle();
+    speaker.wait(&mut app, "the song of the server told", |_, h| h.word == Word::Playing && h.last() == "next Far");
+    assert!(speaker.heard().following().is_some_and(|i| i.bytes == songs.bytes(1)), "it arrives as the file is");
+    speaker.over(&mut app);
+    speaker.wait(&mut app, "the song of the server", |a, h| a.now.index == 1 && a.now.playing && h.playing().is_some_and(|i| i.title == "Far"));
+    assert_eq!(speaker.heard().count("load"), 1);
+}
+
+#[test]
+fn a_slow_music_server_holds_up_no_pause_of_a_dlna_renderer() {
+    let _turn = common::turn();
+    a_slow_music_server_holds_up_no_pause(&Speaker::dlna(), "dlna-slow-server");
+}
+
+#[test]
+fn a_slow_music_server_holds_up_no_pause_of_a_chromecast() {
+    let _turn = common::turn();
+    a_slow_music_server_holds_up_no_pause(&Speaker::chromecast(), "cast-slow-server");
+}
+
+/// A speaker that takes no next song: its server is not asked for one before it is loaded.
+#[test]
+fn a_song_that_cannot_be_told_is_not_looked_up_ahead() {
+    let _turn = common::turn();
+    let speaker = Speaker::dlna();
+    speaker.heard().nameless = true;
+    let songs = Songs::new("not-looked-up");
+    let server = MusicServer::start(songs.bytes(1));
+    let mut app = speaker.app();
+    let far = server.song(&mut app);
+    app.api.set_shuffle(false);
+    app.api.set_repeat(Repeat::Off);
+    app.play_from(&[songs.paths[0].clone(), far], 0);
+    speaker.wait(&mut app, "the first song on the speaker", |a, h| a.now.playing && h.last() == "load First");
+    speaker.play_to(&mut app, 20.0);
+    speaker.play_to(&mut app, 30.0);
+    assert_eq!(server.asked(), 0, "asked for nothing");
+    speaker.over(&mut app);
+    speaker.wait(&mut app, "the second song loaded", |a, h| a.now.index == 1 && h.last() == "load Far");
 }
