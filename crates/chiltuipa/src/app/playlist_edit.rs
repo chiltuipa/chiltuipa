@@ -1,29 +1,44 @@
-//! Edits of an open playlist: move a song up or down, take it out, rename the
-//! playlist, and undo the last edit of a local playlist.
+//! Edits of an open playlist: move songs up or down, take them out, put copied
+//! songs in, rename the playlist, and undo or redo the edits of a local playlist.
 //!
 //! All changes go through `chilpa-api` (`move_in_playlist`,
-//! `remove_from_playlist`, `rename_playlist`, `add_track_ids_again`), so
-//! Chilpa keeps ownership of storage and server sync.
+//! `move_group_in_playlist`, `remove_from_playlist`,
+//! `remove_tracks_from_playlist`, `rename_playlist`, `add_track_ids_again`), so
+//! Chilpa keeps ownership of storage and server sync. Where songs go is decided
+//! in `chilpa-chiltuipa-playlists` (`block`), which songs are marked in `marking.rs`.
 //!
 //! Invariants:
+//! - An edit is about the marked songs, or the one under the cursor when none
+//!   is marked.
 //! - Row edits are active only when the playlist is writable and shown in its
 //!   own order (`SongOrder::Own`); sorted views refuse with a clear notice.
+//! - Rows are addressed by place, so the playlist is read again before a row
+//!   edit: when it is not what the page shows, the page is read again and
+//!   nothing is changed.
 //! - After an edit the cursor stays on the moved row, or on the row that took
 //!   a removed row's place, so a screen reader reads where the listener is.
 //! - Local playlist edits are pushed onto a bounded undo stack stamped with
-//!   the playlist's id, name, and track ids; undo runs only while the stamp
-//!   still matches. The newest edit is the one undone, on its own playlist
+//!   the playlist's id, name, and track ids; undo and redo run only while the
+//!   stamp still matches. The newest edit is the one undone, on its own playlist
 //!   only: `u` elsewhere, and edits of a server's playlist, leave it alone.
-//! - Server playlists send changes through Chilpa's server writer and never
-//!   push onto the local undo stack, because writes are asynchronous and the
-//!   server may change the playlist meanwhile.
-//! - Plugin playlists (`id < 0`) refuse rename and remove (no facade wrapper
-//!   yet), and never drop tracks silently.
+//! - A song that cannot be put back or pasted is never dropped without a word.
+//! - Server playlists send each edit through Chilpa's server writer as one
+//!   change and never push onto the local undo stack, because writes are
+//!   asynchronous and the server may change the playlist meanwhile.
+//! - Plugin playlists (`id < 0`) refuse rename, remove and paste (no facade
+//!   wrapper yet), and never drop tracks silently.
 
+use super::playlists::{counted, strs};
 use super::{App, Item, Rows};
 use chilpa_api::navigation::Screen;
-use chilpa_chiltuipa_playlists::{plain, plan_move, PlaylistEdit, PopResult, SongOrder, Stamp, MAX_NAME};
+use chilpa_chiltuipa_playlists::block::{gathered, steps, target, with_new, Go};
+use chilpa_chiltuipa_playlists::{plain, Change, Marks, PlaylistEdit, PopResult, Song, SongOrder, Stamp, MAX_NAME};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::collections::{BTreeSet, HashSet};
+
+/// The most rows one edit of a local playlist may write: Chilpa writes the whole playlist for each single change,
+/// and the window waits for them. Measured without optimisation: 3.5 ms a change with 1,000 songs, 44 ms with 10,000.
+const MAX_WRITTEN: usize = 1_000_000;
 
 /// What the keys of the playlist page ask for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,33 +48,46 @@ pub(super) enum Ask {
     Remove,
     Rename,
     Undo,
+    Redo,
 }
 
 /// Keys of the playlist page that the facade's keymaps leave free:
-/// Alt+Up and Alt+Down move, `d` or Delete removes, `e` renames, `u` undoes.
+/// Alt+Up and Alt+Down move, `d` or Delete removes, `e` renames, `u` undoes, `U` redoes.
 pub(super) fn asked(event: &KeyEvent) -> Option<Ask> {
     let alt = event.modifiers == KeyModifiers::ALT;
     let none = event.modifiers.is_empty();
+    let letter = !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
     match event.code {
         KeyCode::Up if alt => Some(Ask::Up),
         KeyCode::Down if alt => Some(Ask::Down),
         KeyCode::Delete | KeyCode::Char('d') if none => Some(Ask::Remove),
         KeyCode::Char('e') if none => Some(Ask::Rename),
         KeyCode::Char('u') if none => Some(Ask::Undo),
+        KeyCode::Char('U') if letter => Some(Ask::Redo),
         _ => None,
     }
 }
 
-/// The song under the cursor in an open playlist that can be edited now.
-struct EditRow {
+/// The songs an edit is about, in an open playlist that can be edited now.
+struct Chosen {
     playlist_id: i64,
-    /// Its place among the songs, headings not counted.
-    at: usize,
-    track_id: i64,
-    path: String,
-    /// How many songs the playlist has.
-    len: usize,
     is_local: bool,
+    /// Every song of the playlist as it is now, in its own order.
+    songs: Vec<Song>,
+    /// The places of those the edit is about, headings not counted; never empty.
+    rows: BTreeSet<usize>,
+    /// They are marked; else it is the one under the cursor.
+    marked: bool,
+    /// The place under the cursor.
+    at: Option<usize>,
+}
+
+/// What the `o` menu of a row offers of the edits.
+pub(super) struct Offers {
+    pub rows: bool,
+    pub remove: bool,
+    pub undo: bool,
+    pub redo: bool,
 }
 
 impl App {
@@ -68,20 +96,18 @@ impl App {
         self.queue.is_none() && self.tabs.current().screen == Screen::Playlist
     }
 
-    /// True when the playlist row menu should offer edit actions.
-    pub(super) fn playlist_editable_here(&mut self) -> (bool, bool, bool) {
-        if !self.on_open_playlist() {
-            return (false, false, false);
-        }
+    /// Which edits the menu of a playlist's row offers.
+    pub(super) fn playlist_editable_here(&mut self) -> Offers {
         let id = self.tabs.current().id;
-        let Some(playlist) = self.api.playlist(id) else {
-            return (false, false, false);
-        };
-        let in_order = self.song_order(id).0 == SongOrder::Own;
-        let row_edit = playlist.writable && in_order;
-        let can_undo = playlist.mixed && self.playlist_edits.can_undo_for(id);
-        let can_remove = row_edit && id >= 0;
-        (row_edit, can_remove, can_undo)
+        let playlist = if self.on_open_playlist() { self.api.playlist(id) } else { None };
+        let Some(playlist) = playlist else { return Offers { rows: false, remove: false, undo: false, redo: false } };
+        let rows = playlist.writable && self.song_order(id).0 == SongOrder::Own;
+        Offers {
+            rows,
+            remove: rows && id >= 0,
+            undo: playlist.mixed && self.playlist_edits.can_undo_for(id),
+            redo: playlist.mixed && self.playlist_edits.can_redo_for(id),
+        }
     }
 
     /// Handles a key of an open playlist (or `e` on the playlist manager) that
@@ -109,6 +135,7 @@ impl App {
             Ask::Remove => self.playlist_remove_row(),
             Ask::Rename => self.start_playlist_rename(),
             Ask::Undo => self.playlist_undo(),
+            Ask::Redo => self.playlist_redo(),
         }
         true
     }
@@ -161,12 +188,7 @@ impl App {
                 return Err(self.api.t("The playlist could not be renamed"));
             }
             let after = self.playlist_stamp(id);
-            self.playlist_edits.push(PlaylistEdit::Rename {
-                playlist_id: id,
-                old_name,
-                new_name: new_name.to_string(),
-                after,
-            });
+            self.playlist_edits.push(PlaylistEdit { change: Change::Rename { from: old_name, to: new_name.to_string() }, after });
             self.notice = chilpa_i18n::t_args("Renamed playlist to {}", &[new_name]);
         } else {
             self.notice = chilpa_i18n::t_args("Sent rename to {} to the server", &[new_name]);
@@ -182,9 +204,9 @@ impl App {
         Stamp { playlist_id: id, name, track_ids }
     }
 
-    /// The row under the cursor when it is a track inside an editable playlist
-    /// shown in its own order; otherwise the notice says why not.
-    fn editable_playlist_row(&mut self) -> Option<EditRow> {
+    /// The open playlist, when its songs can be changed now: its id and whether it is a local one. Otherwise the
+    /// notice says why not.
+    pub(super) fn editable_playlist(&mut self) -> Option<(i64, bool)> {
         let id = self.tabs.current().id;
         let Some(playlist) = self.api.playlist(id) else {
             self.notice = self.api.t("That playlist is gone");
@@ -198,25 +220,51 @@ impl App {
             self.notice = self.api.t("Press O to return to the playlist's own order");
             return None;
         }
-        let cursor = self.page().cursor;
-        let (at, track_id, path, len) = match &self.page().rows {
-            Rows::Mixed(items) => {
-                if !items.iter().any(|i| matches!(i, Item::Track { .. })) {
-                    self.notice = self.api.t("This playlist is empty");
-                    return None;
-                }
-                let Some(Item::Track { row, .. }) = items.get(cursor) else {
-                    self.notice = self.api.t("Select a song to edit the playlist");
-                    return None;
-                };
-                // Count only track rows before the cursor (skipping the heading).
-                let at = items[..cursor].iter().filter(|i| matches!(i, Item::Track { .. })).count();
-                let len = items.iter().filter(|i| matches!(i, Item::Track { .. })).count();
-                (at, row.id, row.path.clone(), len)
-            }
+        Some((id, playlist.mixed))
+    }
+
+    /// The songs of the open playlist as they are now, when the page shows the same ones. Otherwise the page is read
+    /// again and the notice says so: places on an old page would name other songs.
+    fn songs_as_shown(&mut self, id: i64) -> Option<Vec<Song>> {
+        let now: Vec<Song> = self.playlist_rows_of(id).into_iter().map(|row| Song { id: row.id, path: row.path }).collect();
+        let shown = match &self.page().rows {
+            Rows::Mixed(items) => tracks(items).map(|row| row.path.as_str()).eq(now.iter().map(|song| song.path.as_str())),
             _ => return None,
         };
-        Some(EditRow { playlist_id: id, at, track_id, path, len, is_local: playlist.mixed })
+        if shown {
+            return Some(now);
+        }
+        self.marked = Marks::default();
+        self.reload();
+        self.notice = self.api.t("The playlist had changed and was read again; nothing was done");
+        None
+    }
+
+    /// What an edit of songs is about; the notice says why when there is nothing to edit.
+    fn chosen_songs(&mut self) -> Option<Chosen> {
+        let (playlist_id, is_local) = self.editable_playlist()?;
+        let songs = self.songs_as_shown(playlist_id)?;
+        if songs.is_empty() {
+            self.notice = self.api.t("This playlist is empty");
+            return None;
+        }
+        let at = self.place_under_cursor();
+        // The page shows what the playlist holds, so the marks on it are true, or gone.
+        let rows = self.marked_places();
+        let marked = !rows.is_empty();
+        let rows = if marked { rows } else { at.into_iter().collect() };
+        if rows.is_empty() {
+            self.notice = self.api.t("Select a song to edit the playlist");
+            return None;
+        }
+        Some(Chosen { playlist_id, is_local, songs, rows, marked, at })
+    }
+
+    /// The place among the songs of the row under the cursor, headings not counted.
+    pub(super) fn place_under_cursor(&mut self) -> Option<usize> {
+        let page = self.page();
+        let Rows::Mixed(items) = &page.rows else { return None };
+        matches!(items.get(page.cursor), Some(Item::Track { .. })).then(|| tracks(&items[..page.cursor]).count())
     }
 
     /// Reloads the open playlist and puts the cursor on track position `track_pos`
@@ -244,113 +292,307 @@ impl App {
     }
 
     pub(super) fn playlist_step(&mut self, up: bool) {
-        let Some(EditRow { playlist_id: id, at: from, len, is_local, .. }) = self.editable_playlist_row() else { return };
-        let Some(to) = plan_move(len, from, up) else {
-            self.notice = if up { self.api.t("Already the first song") } else { self.api.t("Already the last song") };
-            return;
-        };
-        if self.api.move_in_playlist(id, from, to) {
-            if is_local {
-                let after = self.playlist_stamp(id);
-                self.playlist_edits.push(PlaylistEdit::Move { playlist_id: id, from, to, after });
-                self.notice = if up { self.api.t("Move up") } else { self.api.t("Move down") };
-                self.reload_playlist_at(to);
-            } else {
-                self.notice = if up { self.api.t("Sent move up to the server") } else { self.api.t("Sent move down to the server") };
-                self.reload_playlist_at(from);
-            }
-        } else {
-            self.notice = self.api.t("The playlist could not be changed");
-            self.reload_playlist_at(from);
-        }
+        self.playlist_move(if up { Go::Up } else { Go::Down });
     }
 
+    /// Moves the chosen songs as one block.
+    pub(super) fn playlist_move(&mut self, go: Go) {
+        let Some(chosen) = self.chosen_songs() else { return };
+        let (id, count) = (chosen.playlist_id, chosen.rows.len());
+        let Some(to) = target(chosen.songs.len(), &chosen.rows, go) else {
+            self.notice = match go {
+                Go::Up => self.api.t("Already the first song"),
+                Go::Down => self.api.t("Already the last song"),
+                Go::After(_) => self.api.t("The marked songs are there already"),
+            };
+            return;
+        };
+        if !chosen.is_local {
+            let rows: Vec<usize> = chosen.rows.iter().copied().collect();
+            let sent = self.api.move_group_in_playlist(id, &rows, to);
+            self.notice = match go {
+                _ if !sent => self.api.t("The playlist could not be changed"),
+                Go::Up if !chosen.marked => self.api.t("Sent move up to the server"),
+                Go::Down if !chosen.marked => self.api.t("Sent move down to the server"),
+                _ => self.api.tf("Sent the move of {} song to the server", "Sent the move of {} songs to the server", count as i64, &strs(&counted(count, &[]))),
+            };
+            if sent {
+                self.marked = Marks::default();
+            }
+            self.reload_playlist_at(chosen.at.unwrap_or(0));
+            return;
+        }
+        let order = gathered(chosen.songs.len(), &chosen.rows, to);
+        let now = |old: usize| order.iter().position(|&row| row == old).unwrap_or(0);
+        // One song is one move, and that move is about this song, not about the one it changes places with.
+        let moves = match chosen.rows.first() {
+            Some(&from) if count == 1 => vec![(from, now(from))],
+            _ => steps(&order),
+        };
+        let cursor = chosen.at.map_or(0, now);
+        if self.too_many(moves.len(), chosen.songs.len()) {
+            return;
+        }
+        let Some(done) = self.make_change(id, &Change::Move(moves)) else {
+            self.notice = self.api.t("The playlist could not be changed");
+            self.reload_playlist_at(chosen.at.unwrap_or(0));
+            return;
+        };
+        self.remember_change(id, done);
+        self.notice = match go {
+            Go::Up if !chosen.marked => self.api.t("Move up"),
+            Go::Down if !chosen.marked => self.api.t("Move down"),
+            _ => self.api.tf("Moved {} song", "Moved {} songs", count as i64, &strs(&counted(count, &[]))),
+        };
+        if chosen.marked {
+            self.marked = Marks::on(id, chosen.rows.iter().map(|&old| (now(old), chosen.songs[old].path.clone())));
+        }
+        self.reload_playlist_at(cursor);
+    }
+
+    /// Takes the chosen songs out.
     pub(super) fn playlist_remove_row(&mut self) {
-        let Some(EditRow { playlist_id: id, at: pos, track_id, path, is_local, .. }) = self.editable_playlist_row() else { return };
+        let Some(chosen) = self.chosen_songs() else { return };
+        let (id, count) = (chosen.playlist_id, chosen.rows.len());
+        let first = chosen.rows.first().copied().unwrap_or(0);
         if id < 0 {
             self.notice = self.api.t("That playlist is not changed from here yet");
             return;
         }
-        if self.api.remove_from_playlist(id, pos) {
-            if is_local {
-                let after = self.playlist_stamp(id);
-                self.playlist_edits.push(PlaylistEdit::Remove { playlist_id: id, position: pos, track_id, path, after });
-                self.notice = self.api.t("Remove from playlist");
-                self.reload_playlist_at(pos);
+        let gone: Vec<(usize, Song)> = chosen.rows.iter().map(|&at| (at, chosen.songs[at].clone())).collect();
+        if !chosen.is_local {
+            let sent = if count == 1 {
+                self.api.remove_from_playlist(id, first)
+            } else if let Some(ids) = whole_ids(&chosen.songs, &gone) {
+                self.api.remove_tracks_from_playlist(id, &ids) == count
             } else {
-                self.notice = self.api.t("Sent removal to the server");
-                self.reload_playlist_at(pos);
+                self.notice = self.api.t("A marked song is in this playlist more than once; take such songs out one at a time");
+                return;
+            };
+            self.notice = if !sent {
+                self.api.t("The playlist could not be changed")
+            } else if chosen.marked {
+                self.api.tf("Sent the removal of {} song to the server", "Sent the removal of {} songs to the server", count as i64, &strs(&counted(count, &[])))
+            } else {
+                self.api.t("Sent removal to the server")
+            };
+            if sent {
+                self.marked = Marks::default();
             }
-        } else {
+            self.reload_playlist_at(first);
+            return;
+        }
+        // Putting them back must be possible too, so its steps count as well.
+        let places: Vec<usize> = chosen.rows.iter().copied().collect();
+        let back = steps(&with_new(chosen.songs.len() - count, &places)).len();
+        let out = if whole_ids(&chosen.songs, &gone).is_some() { 1 } else { count };
+        if self.too_many(back.max(out), chosen.songs.len()) {
+            return;
+        }
+        let Some(done) = self.make_change(id, &Change::Remove(gone)) else {
             self.notice = self.api.t("The playlist could not be changed");
-            self.reload_playlist_at(pos);
+            self.reload_playlist_at(first);
+            return;
+        };
+        let taken = if let Change::Remove(songs) = &done { songs.len() } else { 0 };
+        self.remember_change(id, done);
+        self.marked = Marks::default();
+        self.notice = if chosen.marked {
+            self.api.tf("Removed {} song from the playlist", "Removed {} songs from the playlist", taken as i64, &strs(&counted(taken, &[])))
+        } else {
+            self.api.t("Remove from playlist")
+        };
+        self.reload_playlist_at(first);
+    }
+
+    /// Puts copied songs into the open local playlist, right after the row under the cursor. `None`: nothing was
+    /// changed, and the notice says why. Else how many went in.
+    pub(super) fn playlist_insert(&mut self, id: i64, songs: Vec<Song>) -> Option<usize> {
+        let there = self.songs_as_shown(id)?;
+        let len = there.len();
+        // Chilpa does not take a song by its path a second time.
+        if songs.iter().all(|song| song.id <= 0 && there.iter().any(|old| old.path == song.path)) {
+            return Some(0);
+        }
+        let at = self.place_under_cursor().map_or(len, |at| at + 1);
+        let wanted: Vec<(usize, Song)> = songs.into_iter().enumerate().map(|(nth, song)| (at + nth, song)).collect();
+        let places: Vec<usize> = wanted.iter().map(|(place, _)| *place).collect();
+        // A song without an id is added alone, and all may have to be taken out again one by one.
+        if self.too_many(steps(&with_new(len, &places)).len().max(wanted.iter().filter(|(_, song)| song.id <= 0).count()), len + wanted.len()) {
+            return None;
+        }
+        let done = self.make_change(id, &Change::Insert(wanted));
+        let Some(Change::Insert(added)) = &done else {
+            self.notice = self.api.t("The playlist could not be changed");
+            self.reload_playlist_at(at.saturating_sub(1));
+            return None;
+        };
+        let (count, first) = (added.len(), added.first().map_or(at, |(place, _)| *place));
+        if let Some(done) = done {
+            self.remember_change(id, done);
+        }
+        self.marked = Marks::default();
+        self.reload_playlist_at(first);
+        Some(count)
+    }
+
+    /// Says so when an edit would take more single changes than the window may wait for.
+    fn too_many(&mut self, changes: usize, songs: usize) -> bool {
+        let many = changes > 1 && changes.saturating_mul(songs) > MAX_WRITTEN;
+        if many {
+            self.notice = self.api.t("That is too many songs for one step; mark fewer");
+        }
+        many
+    }
+
+    fn remember_change(&mut self, id: i64, change: Change) {
+        let after = self.playlist_stamp(id);
+        self.playlist_edits.push(PlaylistEdit { change, after });
+    }
+
+    /// Makes a change to a local playlist and gives what was really done; `None` when nothing was.
+    fn make_change(&mut self, id: i64, change: &Change) -> Option<Change> {
+        match change {
+            Change::Move(moves) => self.make_moves(id, moves).then(|| change.clone()),
+            Change::Remove(songs) => {
+                let now: Vec<Song> = self.api.playlist_rows(id).into_iter().map(|row| Song { id: row.id, path: row.path }).collect();
+                if let Some(ids) = whole_ids(&now, songs).filter(|_| songs.len() > 1) {
+                    return (self.api.remove_tracks_from_playlist(id, &ids) == songs.len()).then(|| change.clone());
+                }
+                // From the end, so that the places before stay true.
+                let mut done: Vec<(usize, Song)> = songs.iter().rev().take_while(|(place, _)| self.api.remove_from_playlist(id, *place)).cloned().collect();
+                done.reverse();
+                (!done.is_empty()).then_some(Change::Remove(done))
+            }
+            Change::Insert(songs) => {
+                let len = self.api.playlist_rows(id).len();
+                let added = self.append_songs(id, songs);
+                if added.is_empty() {
+                    return None;
+                }
+                let places: Vec<usize> = added.iter().map(|(place, _)| *place).collect();
+                if self.make_moves(id, &steps(&with_new(len, &places))) {
+                    return Some(Change::Insert(added));
+                }
+                // They stay where they were added: at the end.
+                Some(Change::Insert(added.into_iter().enumerate().map(|(nth, (_, song))| (len + nth, song)).collect()))
+            }
+            Change::Rename { to, .. } => {
+                self.api.rename_playlist(id, to);
+                let now = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
+                (now == *to).then(|| change.clone())
+            }
         }
     }
 
+    /// All of the moves, or none: when one fails, those before it are taken back.
+    fn make_moves(&mut self, id: i64, moves: &[(usize, usize)]) -> bool {
+        for (nth, &(from, to)) in moves.iter().enumerate() {
+            if !self.api.move_in_playlist(id, from, to) {
+                for &(from, to) in moves[..nth].iter().rev() {
+                    self.api.move_in_playlist(id, to, from);
+                }
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Adds the songs at the end, in their order. Gives those that went in, each with its place; the places of the
+    /// ones behind a song that did not go in close up.
+    fn append_songs(&mut self, id: i64, songs: &[(usize, Song)]) -> Vec<(usize, Song)> {
+        let mut added: Vec<(usize, Song)> = Vec::with_capacity(songs.len());
+        let mut missed = 0;
+        // Songs of the library go in together, for each call writes the whole playlist.
+        for run in songs.chunk_by(|(_, a), (_, b)| a.id > 0 && b.id > 0) {
+            let ids: Vec<i64> = run.iter().map(|(_, song)| song.id).collect();
+            let all = ids[0] > 0 && self.api.add_track_ids_again(id, &ids).added == ids.len();
+            for (place, song) in run {
+                // A file or a server's song the library does not hold has no id; it goes in by its path.
+                if all || self.api.add_to_playlist(id, std::slice::from_ref(&song.path)) > 0 {
+                    added.push((place - missed, song.clone()));
+                } else {
+                    missed += 1;
+                }
+            }
+        }
+        added
+    }
+
     pub(super) fn playlist_undo(&mut self) {
+        self.playlist_again(true);
+    }
+
+    pub(super) fn playlist_redo(&mut self) {
+        self.playlist_again(false);
+    }
+
+    /// Takes the newest edit back (`undo`), or makes the one that was taken back again.
+    fn playlist_again(&mut self, undo: bool) {
         let id = self.tabs.current().id;
         let Some(playlist) = self.api.playlist(id) else {
             self.notice = self.api.t("That playlist is gone");
             return;
         };
         if !playlist.mixed {
-            self.notice = self.api.t("Undo is available for local playlists only");
+            self.notice = if undo { self.api.t("Undo is available for local playlists only") } else { self.api.t("Redo is available for local playlists only") };
             return;
         }
         let current = self.playlist_stamp(id);
-        let edit = match self.playlist_edits.pop_if_matches(&current) {
+        let popped = if undo { self.playlist_edits.pop_if_matches(&current) } else { self.playlist_edits.pop_undone_if_matches(&current) };
+        let edit = match popped {
             PopResult::Empty => {
-                self.notice = self.api.t("Nothing to undo");
+                self.notice = if undo { self.api.t("Nothing to undo") } else { self.api.t("Nothing to redo") };
                 return;
             }
             PopResult::Changed => {
-                self.notice = self.api.t("The playlist has changed, nothing to undo");
+                self.notice = if undo { self.api.t("The playlist has changed, nothing to undo") } else { self.api.t("The playlist has changed, nothing to redo") };
                 return;
             }
             PopResult::Edit(edit) => edit,
         };
-        match edit {
-            PlaylistEdit::Move { playlist_id, from, to, .. } => {
-                if self.api.move_in_playlist(playlist_id, to, from) {
-                    self.notice = self.api.t("Undo");
-                    self.reload_playlist_at(from);
-                } else {
-                    self.notice = self.api.t("The playlist could not be changed");
-                    self.reload_playlist_at(to);
-                }
+        self.marked = Marks::default();
+        let wanted = if undo { edit.change.turned() } else { edit.change };
+        let done = self.make_change(id, &wanted);
+        let said = match (&wanted, &done) {
+            (Change::Rename { .. }, None) => self.api.t("The playlist could not be renamed"),
+            (_, None) => self.api.t("The playlist could not be changed"),
+            _ if undo => self.api.t("Undo"),
+            _ => self.api.t("Redo"),
+        };
+        let said = match (&wanted, &done) {
+            (Change::Insert(asked), Some(Change::Insert(added))) if added.len() < asked.len() => {
+                let left = asked.len() - added.len();
+                format!("{said}; {}", self.api.tf("{} song could not be put in", "{} songs could not be put in", left as i64, &strs(&counted(left, &[]))))
             }
-            PlaylistEdit::Remove { playlist_id, position, track_id, path, .. } => {
-                // A file or a server's song the library does not hold has no id; it comes back by its path.
-                let added = if track_id > 0 { self.api.add_track_ids_again(playlist_id, &[track_id]).added } else { self.api.add_to_playlist(playlist_id, &[path]) };
-                if added > 0 {
-                    let len = self.api.playlist_rows(playlist_id).len();
-                    let moved = if len > 0 && position < len - 1 {
-                        self.api.move_in_playlist(playlist_id, len - 1, position)
-                    } else {
-                        true
-                    };
-                    if moved {
-                        self.notice = self.api.t("Undo");
-                        self.reload_playlist_at(position);
-                    } else {
-                        self.notice = self.api.t("The playlist could not be changed");
-                        self.reload_playlist_at(len.saturating_sub(1));
-                    }
-                } else {
-                    self.notice = self.api.t("The playlist could not be changed");
-                    self.reload_playlist_at(position);
-                }
-            }
-            PlaylistEdit::Rename { playlist_id, old_name, .. } => {
-                self.api.rename_playlist(playlist_id, &old_name);
-                let now_name = self.api.playlist(playlist_id).map(|p| Self::shown_name(&p)).unwrap_or_default();
-                if now_name == old_name {
-                    self.notice = self.api.t("Undo");
-                } else {
-                    self.notice = self.api.t("The playlist could not be renamed");
-                }
-                self.refresh_playlists(Some(playlist_id));
+            _ => said,
+        };
+        match &wanted {
+            Change::Rename { .. } => self.refresh_playlists(Some(id)),
+            Change::Move(moves) => self.reload_playlist_at(moves.last().map_or(0, |&(from, to)| if done.is_some() { to } else { from })),
+            Change::Remove(songs) | Change::Insert(songs) => self.reload_playlist_at(songs.first().map_or(0, |(place, _)| *place)),
+        }
+        if let Some(done) = done {
+            let after = self.playlist_stamp(id);
+            if undo {
+                self.playlist_edits.push_undone(PlaylistEdit { change: done.turned(), after });
+            } else {
+                self.playlist_edits.push_redone(PlaylistEdit { change: done, after });
             }
         }
+        self.notice = said;
     }
+}
+
+/// The songs of a page, without its headings.
+pub(super) fn tracks(items: &[Item]) -> impl Iterator<Item = &chilpa_api::TrackRow> {
+    items.iter().filter_map(|item| if let Item::Track { row, .. } = item { Some(row) } else { None })
+}
+
+/// The library ids of `gone`, when taking every row with these ids out of `songs` takes exactly those: each has an
+/// id, and none stands in the playlist a second time.
+fn whole_ids(songs: &[Song], gone: &[(usize, Song)]) -> Option<Vec<i64>> {
+    let ids: HashSet<i64> = gone.iter().map(|(_, song)| song.id).collect();
+    let rows = songs.iter().filter(|song| ids.contains(&song.id)).count();
+    (ids.iter().all(|id| *id > 0) && rows == gone.len()).then(|| ids.into_iter().collect())
 }

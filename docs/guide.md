@@ -383,6 +383,7 @@ These actions work on every page (and in the immersive view over a page), using 
 | `R` | [Song Swarm](#song-swarm): 25 songs that fit the one under the cursor, or the one that plays, each with the reason; on its page `X` gives another list and `W` saves it as a playlist |
 | `q`, `z` | show the queue, full-screen view |
 | `Alt+Up` / `Alt+Down`, `d`, `t`, `u`, `W` | in the queue: move the song, remove it, play it next, undo, save as a playlist |
+| `x`, `v`, `C`, `V` | in the queue and in an open playlist: mark songs, copy them, paste them; see [Several songs at once](#several-songs-at-once) |
 | `?` | all keys |
 | `:` | command line |
 | `:q`, `:quit`, `:q!`, `:wq`, `:x`, `ZZ` | close this window and keep the music playing (when nothing plays and no other window is open, everything ends; `quit_stops_music = on` in `~/.config/chiltuipa/config` makes `:q` end everything again; on macOS and Windows `:q` ends everything and says so) |
@@ -465,7 +466,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:playlists WORDS`, `F` on the list of playlists | find a playlist by its name when there are many: the list is narrowed to the names that hold every word you typed, each at the start of a word of the name (hyphens, spaces and capitals do not matter: `lo fi hip hop` finds "Lo-Fi Hip-Hop Beats"). With `F` the list narrows as you type; Enter keeps the words and puts the cursor on the first playlist, Esc shows all again. The heading says how many show, for example "12 of 340 playlists for "hip hop"", and a screen reader hears that number once for each change. `O` still changes the order of what shows. The search (`/`) finds playlists the same way, in a group "Playlists": your own, the smart ones and those of your servers and plugins, each with the sign of its source; the exact name of a playlist is the best result unless a song or a record has the same name, and Enter opens it |
 | `:playlist new NAME` | make an empty playlist (`c` on the list of playlists) |
 | `:playlist rename NAME` | rename the open or selected playlist (`e` opens the line with the current name); local playlists can be undone with `u`, server playlists send the rename to the server |
-| `Alt+↑` / `Alt+↓`, `d` / `Delete`, `u` on an open playlist | move the song under the cursor up or down, take it out, or undo the last edit of a local playlist, on the page of the playlist that was edited last (only in the playlist's own order; press `O` to return to it if sorted). The same actions are in the `o` menu of the row |
+| `Alt+↑` / `Alt+↓`, `d` / `Delete`, `u`, `U` on an open playlist | move the song under the cursor up or down, take it out, undo the last edit of a local playlist, or make it again (`U`), on the page of the playlist that was edited last (only in the playlist's own order; press `O` to return to it if sorted). The same actions are in the `o` menu of the row |
 | `:playlist import FILE` | make a playlist from a playlist file (`.m3u`, `.m3u8`); see [Playlist files](#playlist-files) |
 | `:playlist export FILE` | write the open or selected playlist to a file: `.m3u8` (added when you give no ending) or `.m3u`, and also `.xspf` and `.json`. It writes over no file and into no music folder of the library unless you say `:playlist export! FILE` |
 | `:playlist add` | choose a playlist for the track or record under the cursor (`P`, or "Add to playlist" in the track menu); type to narrow the list, or type a new name to make one |
@@ -495,6 +496,30 @@ The options of the program itself (`chiltuipa --help`) are also in the manual pa
     mkdir -p ~/.local/share/bash-completion/completions ~/.local/share/man/man1
     chiltuipa --completion bash > ~/.local/share/bash-completion/completions/chiltuipa
     chiltuipa --man > ~/.local/share/man/man1/chiltuipa.1
+
+### Several songs at once
+
+On an open playlist, `x` marks the song under the cursor and goes on to the next; `x` on a marked song takes its mark away. `v` marks everything from the last mark to the cursor. A `*` stands before each marked song, and `Esc` takes all marks away before it goes back a page.
+
+| Key | With marked songs |
+|---|---|
+| `Alt+↑` / `Alt+↓` | move them one place up or down as one block; songs that stand apart come together first |
+| `H` | move them right after the song under the cursor |
+| `d` / `Delete` | take them out |
+| `C` | copy them (without marks: the song under the cursor) |
+| `V` | paste what was copied after the song under the cursor, in this playlist or another |
+| `P` | add them to a playlist you choose |
+| `u`, `U` | undo, and make the change again; a new change ends what `U` could bring back |
+
+In the queue `x`, `v` and `C` do the same, and `V` pastes at the end of the queue; moving and removing is for one song at a time there.
+
+What to know:
+
+- Moving and taking out work only in the playlist's own order (`O`).
+- On a playlist of a music server each change is sent as one, shows once the server has taken it, and has no undo here. Pasted songs go to its end, only songs of that server are taken, and songs it already has are left out.
+- When another program changed the playlist since the page was read, the page is read again and nothing is changed.
+- A song that the library does not hold can stand in a playlist once; the line says when one was already there.
+- In very long playlists one change is limited, because Chilpa writes the whole playlist for each song that moves alone (with 10,000 songs, about 100 such songs; a block that moves past a few others counts only those few). The line says so.
 
 ### Playlist files
 

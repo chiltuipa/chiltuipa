@@ -389,3 +389,35 @@ fn enter_on_a_queued_song_with_two_servers_of_one_kind_checks_its_own_server() {
     wait(&mut app, "the answer about the server", |a| !a.notice.starts_with("Checking"));
     assert_eq!(notice(&app), chiltuipa::reach::down_notice("Holiday"));
 }
+
+#[test]
+fn songs_marked_in_the_queue_are_copied_into_it_and_into_a_playlist() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    queue(&mut app);
+    let press = |app: &mut App, c: char| key(app, KeyCode::Char(c), KeyModifiers::NONE);
+    // Gate and Lark; an edit of the queue is refused while they are marked.
+    key(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    press(&mut app, 'x');
+    press(&mut app, 'v');
+    assert_eq!(app.notice, "2 songs marked");
+    press(&mut app, 'd');
+    assert_eq!(app.notice, "Marks in the queue are for copying (C); Esc takes them away");
+    assert_eq!(titles(&mut app), ["Dew", "Gate", "Lark"]);
+    press(&mut app, 'C');
+    press(&mut app, 'V');
+    assert_eq!(app.notice, "Pasted 2 songs at the end of the queue");
+    assert_eq!(titles(&mut app), ["Dew", "Gate", "Lark", "Gate", "Lark"]);
+
+    let pid = app.api.create_playlist("From the queue").expect("create playlist");
+    key(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    for c in ":playlists From the queue".chars() { press(&mut app, c); }
+    key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    settle(&mut app, 100, 30);
+    press(&mut app, 'l');
+    settle(&mut app, 100, 30);
+    press(&mut app, 'V');
+    assert_eq!(app.notice, "Pasted 2 songs");
+    let there: Vec<String> = app.api.playlist_rows(pid).into_iter().map(|row| row.title).collect();
+    assert_eq!(there, ["Gate", "Lark"]);
+}

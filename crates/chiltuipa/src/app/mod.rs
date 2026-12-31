@@ -47,6 +47,7 @@ pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
+mod marking;
 mod playlist_edit;
 pub mod playlist_files;
 pub mod playlists;
@@ -129,6 +130,12 @@ pub struct App {
     pub(super) queue_held: Option<queue_edit::Held>,
     /// The edits of local playlists that can be taken back, newest last.
     pub(super) playlist_edits: chilpa_chiltuipa_playlists::History,
+    /// The marked songs of the playlist that was marked last.
+    pub(super) marked: chilpa_chiltuipa_playlists::Marks,
+    /// The marked rows of the queue page.
+    queue_marked: marking::QueueMarks,
+    /// The songs copied last, to paste into a playlist or the queue.
+    pub(super) copied: Vec<chilpa_api::TrackRow>,
     /// The folders page, while it is open.
     pub folders: Option<Folders>,
     /// The blacklist page, while it is open.
@@ -431,6 +438,9 @@ impl App {
             queue_edits: Vec::new(),
             queue_held: None,
             playlist_edits: chilpa_chiltuipa_playlists::History::new(),
+            marked: chilpa_chiltuipa_playlists::Marks::default(),
+            queue_marked: marking::QueueMarks::default(),
+            copied: Vec::new(),
             folders: None,
             blocklist: None,
             blocked: BlockMarks::default(),

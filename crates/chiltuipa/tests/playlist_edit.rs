@@ -294,3 +294,217 @@ fn the_key_line_of_an_open_playlist_names_the_edits_and_the_way_back_in_80_colum
         assert!(line.contains(words), "{words} is not on the key line: {line}");
     }
 }
+
+/// The titles of the songs of a playlist, one letter each.
+fn order(app: &mut App, pid: i64) -> String {
+    app.api.playlist_rows(pid).into_iter().map(|row| row.path.rsplit('/').next().unwrap_or_default().chars().next().unwrap_or('?')).collect()
+}
+
+/// A playlist of six songs that the library does not hold, a to f, open, with the cursor on the first.
+fn letters(app: &mut App, name: &str) -> i64 {
+    let pid = app.api.create_playlist(name).expect("create playlist");
+    let songs: Vec<String> = "abcdef".chars().map(|c| format!("/nowhere/{c}.flac")).collect();
+    assert_eq!(app.api.add_to_playlist(pid, &songs), 6);
+    open_playlist(app, name);
+    press(app, "gg");
+    pid
+}
+
+fn down(app: &mut App, times: usize) {
+    for _ in 0..times {
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+}
+
+#[test]
+fn marked_songs_move_as_a_block_and_every_step_is_undone_and_redone() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    let pid = letters(&mut app, "Block");
+
+    // `x` marks and goes on, `v` marks up to the cursor.
+    down(&mut app, 1);
+    press(&mut app, "x");
+    assert_eq!(app.notice, "1 song marked");
+    press(&mut app, "v");
+    assert_eq!(app.notice, "2 songs marked");
+    let screen = settle(&mut app, 80, 24);
+    assert!(screen.contains("*b.flac") && screen.contains("*c.flac"), "{screen}");
+    assert_eq!(screen.matches('*').count(), 2, "only the marked rows carry the sign:\n{screen}");
+    assert!(screen.contains("H move here"), "{screen}");
+
+    alt(&mut app, KeyCode::Down);
+    assert_eq!(app.notice, "Moved 2 songs");
+    assert_eq!(order(&mut app, pid), "adbcef");
+    // The marks went with the songs.
+    alt(&mut app, KeyCode::Down);
+    assert_eq!(order(&mut app, pid), "adebcf");
+    alt(&mut app, KeyCode::Down);
+    alt(&mut app, KeyCode::Down);
+    assert_eq!(app.notice, "Already the last song");
+    assert_eq!(order(&mut app, pid), "adefbc");
+
+    // To the cursor: after the first song.
+    settle(&mut app, 80, 24);
+    press(&mut app, "ggH");
+    assert_eq!(order(&mut app, pid), "abcdef");
+    press(&mut app, "H");
+    assert_eq!(app.notice, "The marked songs are there already");
+
+    for wanted in ["adefbc", "adebcf", "adbcef", "abcdef"] {
+        press(&mut app, "u");
+        assert_eq!(app.notice, "Undo");
+        assert_eq!(order(&mut app, pid), wanted);
+    }
+    for wanted in ["adbcef", "adebcf", "adefbc", "abcdef"] {
+        press(&mut app, "U");
+        assert_eq!(app.notice, "Redo");
+        assert_eq!(order(&mut app, pid), wanted);
+    }
+    press(&mut app, "U");
+    assert_eq!(app.notice, "Nothing to redo");
+}
+
+#[test]
+fn marked_songs_that_stand_apart_are_taken_out_together_and_come_back_to_their_places() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    let pid = letters(&mut app, "Apart");
+    press(&mut app, "x");
+    down(&mut app, 1);
+    press(&mut app, "x");
+    down(&mut app, 1);
+    press(&mut app, "xd");
+    assert_eq!(app.notice, "Removed 3 songs from the playlist");
+    assert_eq!(order(&mut app, pid), "bdf");
+    press(&mut app, "u");
+    assert_eq!(app.notice, "Undo");
+    assert_eq!(order(&mut app, pid), "abcdef");
+    press(&mut app, "U");
+    assert_eq!(order(&mut app, pid), "bdf");
+
+    // A new edit ends what could be made again.
+    press(&mut app, "u");
+    press(&mut app, "ggd");
+    assert_eq!(order(&mut app, pid), "bcdef");
+    press(&mut app, "U");
+    assert_eq!(app.notice, "Nothing to redo");
+}
+
+#[test]
+fn a_song_that_stands_twice_in_a_playlist_is_taken_out_only_where_it_is_marked() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    let (pid, ids) = make_playlist_with_three_tracks(&mut app);
+    app.api.add_track_ids_again(pid, &[ids[0], ids[1]]);
+    open_playlist(&mut app, "Mix");
+    press(&mut app, "ggxxd");
+    assert_eq!(track_ids(&mut app, pid), [ids[2], ids[0], ids[1]]);
+    press(&mut app, "u");
+    assert_eq!(track_ids(&mut app, pid), [ids[0], ids[1], ids[2], ids[0], ids[1]]);
+}
+
+#[test]
+fn copied_songs_are_pasted_into_another_playlist_after_the_cursor() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    press(&mut app, ":playlists\n");
+    settle(&mut app, 80, 24);
+    let other = letters(&mut app, "Target");
+    let (_, ids) = make_mix_of_library_songs(&mut app);
+    press(&mut app, "V");
+    assert_eq!(app.notice, "Nothing is copied yet; C copies the marked songs");
+    press(&mut app, "ggxxC");
+    assert_eq!(app.notice, "Copied 2 songs; V pastes them into a playlist or the queue");
+
+    open_playlist(&mut app, "Target");
+    press(&mut app, "gg");
+    down(&mut app, 1);
+    press(&mut app, "V");
+    assert_eq!(app.notice, "Pasted 2 songs");
+    let now = track_ids(&mut app, other);
+    assert_eq!((now.len(), &now[2..4]), (8, &ids[..2]));
+    assert_eq!(cursor_track_id(&mut app), Some(ids[0]), "the cursor is on the first of them");
+    press(&mut app, "u");
+    assert_eq!(order(&mut app, other), "abcdef");
+    press(&mut app, "U");
+    assert_eq!(track_ids(&mut app, other), now);
+
+    // A song without a library entry that is there already is counted, not dropped without a word.
+    press(&mut app, "ggC");
+    press(&mut app, "V");
+    assert_eq!(app.notice, "1 was already there");
+    assert_eq!(track_ids(&mut app, other), now);
+}
+
+/// A playlist "Songs" of two songs of the library, open.
+fn make_mix_of_library_songs(app: &mut App) -> (i64, Vec<i64>) {
+    let ids: Vec<i64> = app.api.track_rows(&(1..200).collect::<Vec<i64>>()).into_iter().flatten().map(|row| row.id).take(2).collect();
+    assert_eq!(ids.len(), 2);
+    let pid = app.api.create_playlist("Songs").expect("create playlist");
+    app.api.add_track_ids_again(pid, &ids);
+    open_playlist(app, "Songs");
+    (pid, ids)
+}
+
+#[test]
+fn an_edit_is_not_made_on_a_playlist_that_changed_since_the_page_was_read() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    let pid = letters(&mut app, "Changed");
+    press(&mut app, "xx");
+    // Another program takes the first song out: the marked places hold other songs now.
+    assert!(app.api.remove_from_playlist(pid, 0));
+    press(&mut app, "d");
+    assert_eq!(app.notice, "The playlist had changed and was read again; nothing was done");
+    assert_eq!(order(&mut app, pid), "bcdef");
+    // The page shows it now and no mark is left: the key is about the song under the cursor.
+    press(&mut app, "ggd");
+    assert_eq!(order(&mut app, pid), "cdef");
+}
+
+#[test]
+fn escape_takes_the_marks_away_before_it_goes_back() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    letters(&mut app, "Escape");
+    press(&mut app, "xx\u{1b}");
+    assert_eq!(app.notice, "No song is marked now");
+    assert_eq!(app.tabs.current().screen, chilpa_api::navigation::Screen::Playlist);
+    let screen = settle(&mut app, 80, 24);
+    assert!(!screen.contains("H move here"), "{screen}");
+    press(&mut app, "\u{1b}");
+    assert_eq!(app.tabs.current().screen, chilpa_api::navigation::Screen::PlaylistManager);
+}
+
+#[test]
+fn a_paste_that_would_hold_the_window_up_is_refused_and_says_so() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    // Each of these goes in with a write of its own, for the library does not hold them.
+    let many = app.api.create_playlist("Many").expect("create playlist");
+    let songs: Vec<String> = (0..1_001).map(|i| format!("/nowhere/{i}.flac")).collect();
+    assert_eq!(app.api.add_to_playlist(many, &songs), songs.len());
+    let empty = app.api.create_playlist("Empty").expect("create playlist");
+    open_playlist(&mut app, "Many");
+    press(&mut app, "ggx");
+    app.key(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+    press(&mut app, "vC");
+    assert_eq!(app.notice, "Copied 1001 songs; V pastes them into a playlist or the queue");
+    open_playlist(&mut app, "Empty");
+    press(&mut app, "V");
+    assert_eq!(app.notice, "That is too many songs for one step; mark fewer");
+    assert!(app.api.playlist_rows(empty).is_empty());
+}
+
+#[test]
+fn a_marked_song_says_so_in_the_screen_reader_mode() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    letters(&mut app, "Said");
+    press(&mut app, "x");
+    app.reader.on = true;
+    let screen = drawn(&mut app);
+    assert!(line_of(&screen, "a.flac").contains("Marked"), "{screen}");
+    assert!(!line_of(&screen, "b.flac").contains("Marked"), "{screen}");
+}

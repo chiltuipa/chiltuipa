@@ -107,6 +107,9 @@ impl App {
         // Escape goes back when nothing else is open; the facade's own
         // meaning (closing what is open) is run first.
         if event.code == KeyCode::Esc && plain {
+            if self.drop_marks() {
+                return;
+            }
             return self.back_or_close();
         }
         if !chord && (self.shelf_key(&event) || self.home_view_key(&event) || self.begin_key(&event) || self.immersive_radio_key(&event)) {
@@ -140,6 +143,7 @@ impl App {
             Pressed::Pass if event.code == KeyCode::Char('c') && event.modifiers == KeyModifiers::CONTROL => {
                 self.ctrl_c_press();
             }
+            Pressed::Pass if self.marking_key(&event) => {}
             Pressed::Pass if self.queue_edit_key(&event) => {}
             Pressed::Pass if self.playlist_edit_key(&event) => {}
             Pressed::Pass => self.extra_key(&event, pending_z),
