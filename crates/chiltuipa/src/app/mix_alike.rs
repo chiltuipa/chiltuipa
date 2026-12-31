@@ -20,7 +20,7 @@ const ASKED: usize = 5;
 const KEPT: usize = 12;
 /// How long a page waits for answers, and how often it looks.
 const PATIENCE: Duration = Duration::from_secs(8);
-const LOOK: Duration = Duration::from_millis(250);
+pub(super) const LOOK: Duration = Duration::from_millis(250);
 
 /// The artists being asked about: since when, and when it was looked last.
 pub(super) type Asked = HashMap<String, (Instant, Instant)>;

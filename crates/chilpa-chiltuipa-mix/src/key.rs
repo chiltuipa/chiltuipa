@@ -76,6 +76,40 @@ pub fn artist_key(s: &str) -> String {
     }
 }
 
+/// Whether two names are one artist, whatever the spelling.
+pub fn same_name(a: &str, b: &str) -> bool {
+    let key = artist_key(clip(a));
+    !key.is_empty() && key == artist_key(clip(b))
+}
+
+/// The ways an artist's name stands in tags, for who has to look for it letter by letter: as given, with "The" before
+/// it, after it and without, and with "&" for "and". Accents stay as they are. Four at most, the likely ones first.
+pub fn spellings(name: &str) -> Vec<String> {
+    let name = clip(name).trim();
+    let strip = |s: &str, at: usize, the: &str| match (s.get(..at), s.get(at..)) {
+        (Some(a), Some(b)) if a.eq_ignore_ascii_case(the) => Some(b.trim().to_string()),
+        (Some(a), Some(b)) if b.eq_ignore_ascii_case(the) => Some(a.trim().to_string()),
+        _ => None,
+    };
+    let without = strip(name, 4, "the ").or_else(|| strip(name, name.len().saturating_sub(5), ", the"));
+    let mut all = vec![name.to_string()];
+    match without {
+        Some(bare) if !bare.is_empty() => all.extend([format!("The {bare}"), format!("{bare}, The"), bare]),
+        _ => {
+            for (from, to) in [(" & ", " and "), (" and ", " & ")] {
+                if name.contains(from) {
+                    all.push(name.replace(from, to));
+                }
+            }
+            all.push(format!("The {name}"));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    all.retain(|s| !s.is_empty() && seen.insert(s.to_lowercase()));
+    all.truncate(4);
+    all
+}
+
 /// Names that say that nobody knows who it is, or that it is many.
 pub fn is_nobody(name: &str) -> bool {
     matches!(
