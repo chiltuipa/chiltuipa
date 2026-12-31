@@ -357,6 +357,7 @@ fn korean_keeps_album_and_song_names_untouched_in_tabs_and_info_sheet() {
     chiltuipa::services::clear_language_override();
 }
 
+#[cfg(unix)]
 #[test]
 fn korean_remote_cast_connecting_waits_for_state_change() {
     use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
@@ -430,7 +431,6 @@ fn korean_remote_cast_connecting_waits_for_state_change() {
     common::no_catalog_is_fetched();
     let _ = State::new(1);
 
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let runtime = common::TempDir::new(common::base_temp().join(format!("chiltuipa-ko-cast-{}", std::process::id())));

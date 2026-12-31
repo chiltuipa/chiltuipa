@@ -116,7 +116,13 @@ impl Model {
                 let has_form = item.enabled && (item.settings || item.has_origin);
                 let has_host = item.folder_write || item.downloads || item.limited_network;
                 if !has_form && !item.integration_available && !has_host {
-                    self.notice = if item.enabled {
+                    self.notice = if item.enabled && self.unread() {
+                        // Whether it has any is in the list of the plugin centre.
+                        chilpa_chiltuipa_lang::t("Loading…")
+                    } else if item.enabled && self.snapshot.early {
+                        // That list does not come, and this is why.
+                        with_package_name(&self.snapshot.error)
+                    } else if item.enabled {
                         chilpa_chiltuipa_lang::t("This plugin has no settings.")
                     } else {
                         chilpa_chiltuipa_lang::t("Turn the plugin on first to open its settings.")
@@ -261,7 +267,7 @@ impl Model {
         }
         let rows = self.update_rows();
         if rows.is_empty() {
-            self.notice = chilpa_chiltuipa_lang::t("No plugin updates available.");
+            self.notice = self.no_update();
             return Request::Nothing;
         }
         let selected = self.updates_cursor.and_then(|at| rows.get(at));

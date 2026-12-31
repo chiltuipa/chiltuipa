@@ -702,6 +702,10 @@ impl Model {
     /// System requirements missing before install, always naming the missing package (`bubblewrap`, `chilpa-web-sign-in`).
     pub fn system_warnings(&self) -> Vec<String> {
         let mut out = Vec::new();
+        // What the system has is told with the plugin centre's list.
+        if self.unread() {
+            return out;
+        }
         if !self.snapshot.process_available && !self.snapshot.process_reason.is_empty() {
             out.push(with_package_name(&self.snapshot.process_reason));
         }
@@ -937,7 +941,7 @@ impl Model {
                 };
                 self.expect = None;
             }
-        } else if keep.is_some() && at.is_none() && self.tab == Tab::Installed {
+        } else if !failed && keep.is_some() && at.is_none() && self.tab == Tab::Installed {
             self.notice = chilpa_chiltuipa_lang::t("The plugin you were on is gone.");
         }
         if keep.is_some()

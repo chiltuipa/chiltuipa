@@ -2570,6 +2570,9 @@ msgstr "이 폴더 다시 읽기"
 msgid "Reading it from {}…"
 msgstr "{}에서 읽는 중…"
 
+msgid "Reading the catalog…"
+msgstr "카탈로그를 읽는 중…"
+
 msgid "Reading the folders of the library again"
 msgstr "라이브러리 폴더를 다시 읽는 중입니다"
 
