@@ -57,8 +57,12 @@ gives "$both_fail" "$a_fails"; expect "one more test fails with them" 1 "that fa
 gives "error[E0063]: missing field" "$good"; expect "it does not build with our patches" 1 "gave no verdict with our patches:%0Aerror[E0063]: missing field" same
 gives "$a_fails" "error: could not compile"; expect "it does not build without them" 1 "did not all finish" same
 gives "$a_fails"$'\nerror: 100% gone' "$good"$'\n'"$good"; expect "a test program ended early" 1 "100%25 gone" same
+torn=$'test a ... [trace] on\nFAILED\ntest b ... ok\n\nfailures:\n\n---- a stdout ----\n    odd\n\nfailures:\n    a\n\ntest result: FAILED. 1 passed; 1 failed'
+gives "$torn" "$good"; expect "a line torn by what the test prints" 1 "that fail only with our patches:%0Aa%0A" same
+mkdir -p "$work/ours/scripts" "$work/clean/scripts"
+printf 'import subprocess, sys\nprint("isolated", flush=True)\nsys.exit(subprocess.run(sys.argv[2:]).returncode)\n' | tee "$work/ours/scripts/run-api-tests-isolated.py" > "$work/clean/scripts/run-api-tests-isolated.py"
 gives "$good" "$good"; same_cast() { env PATH="$work/bin:$PATH" RUNNER_TEMP="$work" "$tool" --same-tests chilpa-api "$work/ours" "$work/clean" --lib --test casting; }
-expect "only the tests named" 0 "" same_cast
+expect "the facade's tests in a profile of their own" 0 "isolated" same_cast
 expect "the options reach cargo" 0 "-p chilpa-api --lib --test casting" cat "$work/ours/asked"
 
 [ "$failures" = 0 ] && echo "drop-in-test: all ok" || { echo "drop-in-test: $failures failed"; exit 1; }

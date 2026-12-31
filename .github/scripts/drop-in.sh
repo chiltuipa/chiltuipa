@@ -73,10 +73,17 @@ say() {
 same_tests() {
     local crate=$1 patched=$2 clean=$3 logs ours theirs new again
     shift 3
-    local which=("$@")
+    local which=("$@") alone=()
+    # The tests of the facade share one profile: they run as Chilpa runs them, one at a time in a profile of their own.
+    [ "$crate" != chilpa-api ] || alone=(python3 scripts/run-api-tests-isolated.py --)
     logs=$(mktemp -d "${RUNNER_TEMP:-/tmp}/same-tests.XXXXXX")
-    own_tests() { (cd "$1" && cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}") 2>&1 | tee "$2"; }
-    failed() { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sort -u; }
+    own_tests() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}") 2>&1 | tee "$2"; }
+    # By their lines, and by the list at the end: what a test prints can stand between its name and FAILED.
+    failed() {
+        { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1"
+          awk '/^failures:$/ { n = 0; on = 1; next } on && /^    [^ ]+$/ { name[n++] = $1 } /^test result: / { for (i = 0; i < n; i++) print name[i]; n = on = 0 }' "$1"
+        } | sort -u
+    }
     finished() { grep -c '^test result: ' "$1" || true; }
     why() { grep -E -A4 '^error|panicked at|^test .* FAILED$' "$1" | head -n 60 | cut -c1-300 || true; }
     if own_tests "$patched" "$logs/ours"; then return 0; fi
