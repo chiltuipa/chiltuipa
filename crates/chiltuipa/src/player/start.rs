@@ -3,6 +3,7 @@
 //! [`stop`] ends it.
 
 use super::client::{RemotePlayer, Why};
+use crate::startup_wait::Meanwhile;
 use chilpa_chiltuipa_remote::local::{connect, Policy, SocketPaths, Stream as UnixStream, TransportError};
 use chilpa_chiltuipa_remote::RefuseReason;
 use std::io::Read;
@@ -54,16 +55,6 @@ pub enum Outcome {
     Left,
     /// Anything else, as a sentence.
     Failed(String),
-}
-
-/// What the window says each time it is asked while the player it started is not ready yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Meanwhile {
-    Go,
-    /// Another program uses the library: the player waits for it, and that time does not count.
-    InUse,
-    /// The listener wants to leave.
-    Leave,
 }
 
 /// What a player of another major version said when it turned this window away.
@@ -173,7 +164,6 @@ pub fn start_while(paths: &SocketPaths, exe: &Path, env: &[(&str, &Path)], build
 }
 
 /// Whether a player that was started says it is ready: it lets go of the output it was given (`quiet_stdio`).
-#[cfg(unix)]
 fn is_ready(player: &Child) -> bool {
     use std::os::fd::AsRawFd;
     let Some(out) = player.stdout.as_ref() else { return true };
@@ -182,21 +172,12 @@ fn is_ready(player: &Child) -> bool {
     unsafe { libc::poll(&mut look, 1, 0) > 0 && look.revents & libc::POLLHUP != 0 }
 }
 
-/// Not known on this system: it is asked over its socket at once.
-#[cfg(not(unix))]
-fn is_ready(_: &Child) -> bool {
-    true
-}
-
 /// The stop a player answers in order. Only for a child that has not been waited for.
-fn tell_to_end(player: &mut Child) {
-    #[cfg(unix)]
+fn tell_to_end(player: &Child) {
     // SAFETY: the number is that of a child of ours that is not reaped, so nobody else has it.
     unsafe {
         libc::kill(player.id() as libc::pid_t, libc::SIGTERM);
     }
-    #[cfg(not(unix))]
-    let _ = player.kill();
 }
 
 fn spawn(exe: &Path, env: &[(&str, &Path)]) -> std::io::Result<Child> {

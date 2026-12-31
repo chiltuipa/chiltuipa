@@ -9,7 +9,6 @@
 //! tries to open it again on every question, five seconds each time. That is why the wait is here and not there.
 
 use crate::library_user::{held, refused_for_now, User};
-use crate::player::start::Meanwhile;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -235,6 +234,16 @@ pub fn facade_with_library_until(library: Option<&Path>, refused: &AtomicBool, l
     refused.store(false, Ordering::Relaxed);
     eprintln!("chiltuipa: Chilpa and its library ready after {} ms", begun.elapsed().as_millis());
     Some((api, over))
+}
+
+/// What the window says each time it is asked while the player it started is not ready yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Meanwhile {
+    Go,
+    /// Another program uses the library: the player waits for it, and that time does not count.
+    InUse,
+    /// The listener wants to leave.
+    Leave,
 }
 
 /// The waiting screen of a start that has no helper thread: a window that waits for its background player makes its
