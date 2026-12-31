@@ -220,3 +220,34 @@ fn f16_and_f32_synthetic_models_agree_and_range_matches_slice() {
     let direct = f16.separate(Sound { samples: &audio[2000..10_000], channels: 2, rate: 44_100 }, &Cancel::new()).unwrap();
     assert_eq!(ranged, direct);
 }
+
+#[test]
+fn multi_chunk_overlap_keeps_exact_sum_and_avoids_seam_drop() {
+    // 14 s at 44.1 kHz spans two overlapping U-Net chunks (~11.89 s chunk, 0.74 s overlap).
+    let sep = Spleeter::unchecked(&synthetic_model(2, 1.5, -1.5)).unwrap().with_threads(2);
+    let audio = synth_stereo(44_100, 14.0, 440.0, 660.0);
+    let out = sep.separate(Sound { samples: &audio, channels: 2, rate: 44_100 }, &Cancel::new()).unwrap();
+    assert_eq!(out.voice.len(), audio.len());
+    assert_eq!(out.music.len(), audio.len());
+    let max_err = out
+        .voice
+        .iter()
+        .zip(&out.music)
+        .zip(&audio)
+        .map(|((v, m), x)| (v + m - x).abs())
+        .fold(0.0f32, f32::max);
+    assert!(max_err < 1e-6, "multi-chunk recon max_err={max_err}");
+
+    // Steady sine should have no amplitude step across the overlap/seam zone (~10.8..12.2 s).
+    let win = 441;
+    let db = |s: &[f32]| 20.0 * rms(s).max(1e-7).log10();
+    let mut worst_jump = 0.0f32;
+    let start = (10.8 * 44_100.0) as usize * 2;
+    let end = (12.2 * 44_100.0) as usize * 2;
+    for p in (start..end).step_by(win * 2) {
+        let a = db(&out.voice[p - win * 2..p]);
+        let b = db(&out.voice[p..p + win * 2]);
+        worst_jump = worst_jump.max((b - a).abs());
+    }
+    assert!(worst_jump < 0.5, "unexpected multi-chunk seam jump: {worst_jump:.2} dB");
+}

@@ -9,6 +9,11 @@ use crate::{Cancel, Error, Result, Separated, Separator, Sound};
 const MASK_EPS: f32 = 1e-10;
 /// Left padding for exact overlap-add edge reconstruction (3 * hop = 3072 samples).
 const PAD_LEFT: usize = 3 * HOP_SIZE;
+/// Overlap between adjacent U-Net chunks in STFT frames (~0.74 s at 44.1 kHz).
+/// Crossfading across this band suppresses zero-padding discontinuities at chunk edges.
+const OVERLAP_FRAMES: usize = 32;
+/// Advance between adjacent U-Net chunks in STFT frames (`512 - 32 = 480`).
+const CHUNK_STRIDE: usize = CHUNK_FRAMES - OVERLAP_FRAMES;
 /// Default worker thread count when separating on the CPU.
 pub const DEFAULT_THREADS: usize = 4;
 
@@ -118,7 +123,6 @@ impl Separator for Spleeter {
         let frames_44k = at_44k.len() / 2;
         // Include left padding frames so the first sample has full 4-frame overlap-add coverage.
         let n_stft = (frames_44k + PAD_LEFT).div_ceil(HOP_SIZE) + 1;
-        let n_chunks = n_stft.div_ceil(CHUNK_FRAMES);
 
         let mut spec_l = vec![Complex::default(); n_stft * FREQ_BINS_FULL];
         let mut spec_r = vec![Complex::default(); n_stft * FREQ_BINS_FULL];
@@ -130,12 +134,19 @@ impl Separator for Spleeter {
         let mut mag = vec![0.0f32; chunk_elems];
         let mut mv = vec![0.0f32; chunk_elems];
         let mut ma = vec![0.0f32; chunk_elems];
+        let mut tail_l = vec![0.0f32; OVERLAP_FRAMES * FREQ_BINS];
+        let mut tail_r = vec![0.0f32; OVERLAP_FRAMES * FREQ_BINS];
+        let mut tail_hi_l = [0.0f32; OVERLAP_FRAMES];
+        let mut tail_hi_r = [0.0f32; OVERLAP_FRAMES];
 
-        for c in 0..n_chunks {
+        let mut f_start = 0usize;
+        let mut chunk_idx = 0usize;
+        loop {
             if cancel.is_cancelled() {
                 return Err(Error::Cancelled);
             }
-            let f_start = c * CHUNK_FRAMES;
+            let has_prev = chunk_idx > 0;
+            let has_next = f_start + CHUNK_FRAMES < n_stft;
             let f_end = (f_start + CHUNK_FRAMES).min(n_stft);
             let valid = f_end - f_start;
             mag.fill(0.0);
@@ -154,21 +165,8 @@ impl Separator for Spleeter {
             run_stem(&self.weights.accomp, &mag, &mut ma, &mut ws, self.threads, cancel)?;
 
             for t in 0..valid {
-                let sf = f_start + t;
-                let row_l = &mut spec_l[sf * FREQ_BINS_FULL..(sf + 1) * FREQ_BINS_FULL];
-                let row_r = &mut spec_r[sf * FREQ_BINS_FULL..(sf + 1) * FREQ_BINS_FULL];
                 let base = t * FREQ_BINS * 2;
-                for b in 0..FREQ_BINS {
-                    let i0 = base + b * 2;
-                    let i1 = i0 + 1;
-                    let rl = ratio_mask(mv[i0], ma[i0], mag[i0]);
-                    let rr = ratio_mask(mv[i1], ma[i1], mag[i1]);
-                    row_l[b].re *= rl;
-                    row_l[b].im *= rl;
-                    row_r[b].re *= rr;
-                    row_r[b].im *= rr;
-                }
-                let (hl, hr) = match self.high_band {
+                let (hl_new, hr_new) = match self.high_band {
                     HighBand::Mute => (0.0, 0.0),
                     HighBand::RepeatTop => {
                         let (mut sl, mut sr) = (0.0f32, 0.0f32);
@@ -181,13 +179,69 @@ impl Separator for Spleeter {
                         (sl / 64.0, sr / 64.0)
                     }
                 };
-                for b in FREQ_BINS..FREQ_BINS_FULL {
-                    row_l[b].re *= hl;
-                    row_l[b].im *= hl;
-                    row_r[b].re *= hr;
-                    row_r[b].im *= hr;
+                if has_next && t >= CHUNK_STRIDE {
+                    let ti = t - CHUNK_STRIDE;
+                    let off = ti * FREQ_BINS;
+                    for b in 0..FREQ_BINS {
+                        let i0 = base + b * 2;
+                        let i1 = i0 + 1;
+                        tail_l[off + b] = ratio_mask(mv[i0], ma[i0], mag[i0]);
+                        tail_r[off + b] = ratio_mask(mv[i1], ma[i1], mag[i1]);
+                    }
+                    tail_hi_l[ti] = hl_new;
+                    tail_hi_r[ti] = hr_new;
+                    continue;
+                }
+                let sf = f_start + t;
+                let row_l = &mut spec_l[sf * FREQ_BINS_FULL..(sf + 1) * FREQ_BINS_FULL];
+                let row_r = &mut spec_r[sf * FREQ_BINS_FULL..(sf + 1) * FREQ_BINS_FULL];
+                if has_prev && t < OVERLAP_FRAMES {
+                    // Raised-cosine fade: zero slope at both chunk edges suppresses boundary steps.
+                    let w = 0.5 - 0.5 * (core::f32::consts::PI * (t as f32 + 0.5) / OVERLAP_FRAMES as f32).cos();
+                    let w_prev = 1.0 - w;
+                    let off = t * FREQ_BINS;
+                    for b in 0..FREQ_BINS {
+                        let i0 = base + b * 2;
+                        let i1 = i0 + 1;
+                        let rl = tail_l[off + b] * w_prev + ratio_mask(mv[i0], ma[i0], mag[i0]) * w;
+                        let rr = tail_r[off + b] * w_prev + ratio_mask(mv[i1], ma[i1], mag[i1]) * w;
+                        row_l[b].re *= rl;
+                        row_l[b].im *= rl;
+                        row_r[b].re *= rr;
+                        row_r[b].im *= rr;
+                    }
+                    let hl = tail_hi_l[t] * w_prev + hl_new * w;
+                    let hr = tail_hi_r[t] * w_prev + hr_new * w;
+                    for b in FREQ_BINS..FREQ_BINS_FULL {
+                        row_l[b].re *= hl;
+                        row_l[b].im *= hl;
+                        row_r[b].re *= hr;
+                        row_r[b].im *= hr;
+                    }
+                } else {
+                    for b in 0..FREQ_BINS {
+                        let i0 = base + b * 2;
+                        let i1 = i0 + 1;
+                        let rl = ratio_mask(mv[i0], ma[i0], mag[i0]);
+                        let rr = ratio_mask(mv[i1], ma[i1], mag[i1]);
+                        row_l[b].re *= rl;
+                        row_l[b].im *= rl;
+                        row_r[b].re *= rr;
+                        row_r[b].im *= rr;
+                    }
+                    for b in FREQ_BINS..FREQ_BINS_FULL {
+                        row_l[b].re *= hl_new;
+                        row_l[b].im *= hl_new;
+                        row_r[b].re *= hr_new;
+                        row_r[b].im *= hr_new;
+                    }
                 }
             }
+            if !has_next {
+                break;
+            }
+            f_start += CHUNK_STRIDE;
+            chunk_idx += 1;
         }
 
         if cancel.is_cancelled() {
