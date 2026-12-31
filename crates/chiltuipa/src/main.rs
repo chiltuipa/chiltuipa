@@ -281,11 +281,20 @@ fn main() {
         let data_dir = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(chiltuipa::platform::data_base);
         let library = chiltuipa::overlay::existing_library();
         let refused = std::sync::Arc::new(AtomicBool::new(false));
+        // The playlists of a music server count for the words of --play, so the servers are started before the window.
+        // A window of a running player leaves servers to the player itself.
+        let servers_first = options.play.is_some() && remote.is_none();
         let mut reasons = chiltuipa::startup_wait::Reasons::new(data_dir.as_deref(), library.clone(), refused.clone());
         let mut waiting_restore: Option<Restore> = None;
         let mut said = None;
         let facade = chiltuipa::startup_wait::wait_for_startup(
-            move || chiltuipa::startup_wait::facade_with_library(library.as_deref(), &refused),
+            move || {
+                let (mut api, over) = chiltuipa::startup_wait::facade_with_library(library.as_deref(), &refused);
+                if servers_first {
+                    chiltuipa::startup_wait::start_servers_when_free(&mut api, library.as_deref());
+                }
+                (api, over)
+            },
             || reasons.now(),
             chiltuipa::startup_wait::FIRST_SCREEN_AFTER,
             &LEAVE,
@@ -337,11 +346,7 @@ fn main() {
     // The words of --play are understood before the window opens, so that nothing that fits leaves the shell an error code.
     let begin = match (&options.play, &options.swarm) {
         (Some(words), _) => {
-            // The playlists of a music server count: it is started and waited for before the words are read.
-            // A window of a running player leaves servers to the player itself.
-            if remote.is_none() {
-                api.start_servers();
-            }
+            // The playlists of a music server count: it was started with the library, and is waited for here.
             chiltuipa::app::play_words::wait_for_servers_on(&mut api, remote.as_ref(), |line| println!("chiltuipa: {line}"));
             Some(chiltuipa::app::play_words::understand(&mut api, words))
         }

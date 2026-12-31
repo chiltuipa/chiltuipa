@@ -191,6 +191,16 @@ pub fn facade_with_library(library: Option<&Path>, refused: &AtomicBool) -> (chi
     made
 }
 
+/// Starts the music servers before the window, for a start that needs their playlists. For the helper thread of the
+/// start: Chilpa writes to the library for each server and waits five seconds for each refused write.
+pub fn start_servers_when_free(api: &mut chilpa_api::Chilpa, library: Option<&Path>) {
+    if let Some(library) = library.filter(|_| !api.servers().is_empty()) {
+        wait_until_free(library, LIBRARY_PATIENCE, &AtomicBool::new(false));
+    }
+    let _keep = crate::services::Keeping::new();
+    api.start_servers();
+}
+
 /// A pause between the opened library and the window, in which a test takes the lock; only in a development run.
 fn stall() -> Option<Duration> {
     std::env::var_os("CHILPA_DEV").filter(|v| v == "1")?;
