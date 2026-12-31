@@ -94,6 +94,8 @@ struct DlnaState {
     stands_still: bool,
     /// How long it lets every question wait.
     slow: Duration,
+    /// The stations and songs it was sent, counted before that wait.
+    sent: usize,
 }
 
 struct PretendDlna {
@@ -189,7 +191,11 @@ fn handle_dlna_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<DlnaStat
         let _ = reader.read_exact(&mut body);
     }
     let body = String::from_utf8_lossy(&body).into_owned();
-    let slow = shared.lock().unwrap().slow;
+    let slow = {
+        let mut st = shared.lock().unwrap();
+        st.sent += usize::from(action == "SetAVTransportURI");
+        st.slow
+    };
     std::thread::sleep(slow);
     let field = |tag: &str| {
         body.split(&format!("<{tag}>"))
@@ -1311,6 +1317,44 @@ fn a_slow_speaker_does_not_hold_the_window_and_the_song_after_the_station_is_not
     let song = st.events.iter().rposition(|e| e.starts_with("LOAD:")).unwrap();
     assert!(!st.events[song..].iter().any(|e| e == "STOP"), "the station's session stopped the song: {:?}", st.events);
     drop(st);
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn every_song_chosen_while_the_station_leaves_the_speaker_waits_for_it() {
+    let _turn = common::turn();
+    let speaker = PretendDlna::new("uuid:busy", "Busy Speaker", "AV Receiver");
+    let srv = MockRadioServer::start("Morning Live Show");
+    let tmp = common::base_temp().join(format!("busy-speaker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let songs = ["01 Song.wav", "02 Song.wav"].map(|name| tmp.join(name).display().to_string());
+    for song in &songs {
+        common::long_wav(std::path::Path::new(song), &[("TPE1", "Band")]);
+    }
+    let mut app = on_a_speaker(&speaker, "Busy Speaker", &srv);
+    app.radio_play_address(&srv.url("/stream.mp3"), None).unwrap();
+    wait_until(&mut app, "it plays on the speaker", |a| a.now.playing && a.now.title == "Morning Live Show" && speaker.state.lock().unwrap().playing);
+    // The next station is on its way to the speaker, which takes its time: the speaker is not free for a song yet.
+    speaker.state.lock().unwrap().slow = Duration::from_millis(1_500);
+    app.run("playback.next", &Value::Null);
+    wait_until(&mut app, "the next station is sent", |_| speaker.state.lock().unwrap().sent == 2);
+    // The second song, and the same one once more, wait as the first does.
+    for song in [&songs[0], &songs[1], &songs[1]] {
+        app.play_from(std::slice::from_ref(song), 0);
+        assert!(!app.api.now_playing().paused, "a song that is started is not paused yet");
+        wait_until(&mut app, "the song waits without a sound", |a| {
+            let now = a.api.now_playing();
+            now.path == *song && now.playing && now.paused
+        });
+        assert_eq!(speaker.state.lock().unwrap().sent, 2, "the speaker was free too early for this test");
+    }
+    speaker.state.lock().unwrap().slow = Duration::ZERO;
+    wait_until(&mut app, "the last song plays on the speaker", |a| {
+        let st = speaker.state.lock().unwrap();
+        a.api.cast_destination().is_some() && a.now.playing && !a.now.paused && st.sent == 3 && st.playing
+    });
+    assert_eq!(app.api.now_playing().path, songs[1]);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
