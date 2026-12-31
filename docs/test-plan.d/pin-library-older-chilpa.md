@@ -1,5 +1,5 @@
 order: 900
 risk: A library of an older Chilpa (before 0.1.6, version 60) is opened, damaged or changed by chiltuipa; the upgrade loses ratings, hearts, plays or playlists; a kill or a full disk in the middle of it
-test: by hand, on copies only: a library made by the real earlier chiltuipa (version 60), plain start refuses without a byte changed, `--upgrade-library` answered no changes nothing, answered yes gives version 72 with the user tables equal before and after; `kill -9` at ten moments of the upgrade of 150,000 songs, then the second run finishes; a full disk (tmpfs too small) leaves the library intact and says what to do; the released 0.2.0 on version 72 refuses and changes no byte (scripts: the library proof of the 0.1.6 move, see the pull request)
-where: by hand, before a release that moves the pin
-state: partial (by hand)
+test: `tests/old_library.rs` (needs `sqlite3`) over a library the released 0.2.0 wrote (`tests/fixtures/library-chilpa-0.1.5.sql`): a plain start and `--upgrade-library` answered no change no byte, a newer library is refused both ways, answered yes gives version 72 with songs, stars, hearts, plays and playlists as before and a copy of version 60 beside it, SIGKILL at six moments of the upgrade of 4000 songs loses nothing and the next run finishes. By hand, on copies only: the same with 150,000 songs; a full disk (tmpfs too small) leaves the library intact and says what to do; the released 0.2.0 on version 72 refuses and changes no byte
+where: `cargo test --locked` (Linux); the rest by hand, before a release that moves the pin
+state: partial: a full disk and a very large library are by hand; settings, plugins and stored passwords of an older desktop profile are not in it

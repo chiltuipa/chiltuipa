@@ -471,6 +471,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
             _ => String::new(),
         }
     }).filter(|q| !q.is_empty()).unwrap_or(asked);
+    // The line typed for a setting: which setting it is for. The text itself is followed by the cursor.
+    let asked = app.settings.as_ref().filter(|_| app.page_over()).and_then(|page| page.typing().map(|(title, _)| format!("{title}:"))).unwrap_or(asked);
     // The plugins page: its text prompts, fields and empty tabs are not rows either.
     let asked = app.plugins.as_ref().filter(|_| app.page_over() && !app.plugins_loading()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
     let asked = told.as_ref().map_or(asked, |(piece, _)| piece.clone());

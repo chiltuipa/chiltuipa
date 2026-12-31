@@ -338,6 +338,8 @@ pub struct Model {
     updates: UpdatesSnapshot,
     tab: Tab,
     cursor: Option<usize>,
+    /// The plugin the page was opened for, until it is in the list or a key is pressed.
+    wanted: Option<String>,
     catalog_cursor: Option<usize>,
     updates_cursor: Option<usize>,
     query: String,
@@ -391,6 +393,7 @@ impl Model {
             updates: UpdatesSnapshot::default(),
             tab: Tab::Installed,
             cursor,
+            wanted: None,
             catalog_cursor: None,
             updates_cursor: None,
             query: String::new(),
@@ -846,6 +849,14 @@ impl Model {
         }
     }
 
+    /// Puts the cursor on this installed plugin, now or as soon as the plugin centre lists it.
+    pub fn select(&mut self, id: &str) {
+        match self.snapshot.items.iter().position(|i| i.id == id) {
+            Some(at) => self.cursor = Some(at),
+            None => self.wanted = Some(id.to_string()),
+        }
+    }
+
     /// The facade answered again: the cursor stays on the same plugin, reviews/proposals/forms open, and steps complete.
     pub fn update(&mut self, snapshot: Snapshot) {
         let keep = self.current().map(|i| i.id.clone());
@@ -854,6 +865,8 @@ impl Model {
         let cat_was = self.catalog_cursor.unwrap_or(0);
         let err = snapshot.error.clone();
         self.snapshot = snapshot;
+        let wanted = self.wanted.take_if(|id| self.snapshot.items.iter().any(|i| i.id == *id));
+        let keep = wanted.or(keep);
         let at = keep
             .as_ref()
             .and_then(|id| self.snapshot.items.iter().position(|i| i.id == *id));

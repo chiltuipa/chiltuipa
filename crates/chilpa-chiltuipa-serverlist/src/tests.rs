@@ -375,3 +375,12 @@ fn page_home_and_end_move_in_the_server_list_and_setup_choices() {
         assert_eq!(m.choice, 0, "{step_name}");
     }
 }
+
+#[test]
+fn the_cursor_goes_to_a_server_that_is_in_the_list_and_stays_for_one_that_is_not() {
+    let mut m = Model::new(&[server(1, "Attic"), server(2, "Cellar")]);
+    m.select(2);
+    assert_eq!(m.current().unwrap().name, "Cellar");
+    m.select(9);
+    assert_eq!(m.current().unwrap().name, "Cellar");
+}

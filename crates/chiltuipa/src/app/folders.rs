@@ -292,15 +292,20 @@ impl App {
 
     /// Reads every folder of the library again, in Chilpa's scanner.
     fn folders_rescan(&mut self) {
+        let said = self.rescan_library();
+        if let Some(page) = &mut self.folders {
+            page.notice = said;
+        }
+    }
+
+    /// Reads every folder of the library again, and what to say about it.
+    pub(super) fn rescan_library(&mut self) -> String {
         // A reading that was cut off (the program was ended) would refuse every other one; this one reads all it had left.
         if self.api.scan_status().can_resume {
             self.api.dismiss_scan_status();
         }
         self.rescanning = self.api.rescan();
-        let said = if self.rescanning { chilpa_i18n::t("Reading the folders of the library again") } else { self.scan_failure() };
-        if let Some(page) = &mut self.folders {
-            page.notice = said;
-        }
+        if self.rescanning { chilpa_i18n::t("Reading the folders of the library again") } else { self.scan_failure() }
     }
 
     /// Cycles the selected library folder's scan schedule and saves it to Chilpa's settings.
