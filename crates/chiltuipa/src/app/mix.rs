@@ -757,25 +757,31 @@ impl App {
         for row in rows.into_iter().flatten() {
             let genres = bulk.genres.get(&row.id).cloned().unwrap_or_default();
             let (year, album_artist) = albums.get(&row.album_id).cloned().unwrap_or_default();
-            let (liked, rating) = match &self.marks {
-                Some(marks) => (marks.favorite("track", &row.id.to_string()), marks.stars("track", row.id).clamp(0, 5) as u8),
-                None => (false, 0),
-            };
-            tracks.push(chilpa_chiltuipa_mix::Track {
-                id: row.id,
-                kind: chilpa_chiltuipa_mix::kind_of(&row.title, &genres, row.duration_ms),
-                composers: row.composer.split(", ").filter(|c| !c.is_empty()).map(str::to_string).collect(),
-                plays: row.plays.min(u32::MAX as usize) as u32,
-                title: row.title,
-                artist: row.artist,
-                album_artist,
-                album: row.album,
-                genres,
-                liked,
-                rating,
-                year: year.filter(|&y| y > 0),
-                ..Default::default()
-            });
+            let track = self.mix_track(row, genres, year, album_artist);
+            tracks.push(track);
+        }
+    }
+
+    /// One song as the mix reads it. The caller has the marks read (`marks_now`).
+    fn mix_track(&self, row: chilpa_api::TrackRow, genres: Vec<String>, year: Option<i32>, album_artist: String) -> chilpa_chiltuipa_mix::Track {
+        let (liked, rating) = match &self.marks {
+            Some(marks) => (marks.favorite("track", &row.id.to_string()), marks.stars("track", row.id).clamp(0, 5) as u8),
+            None => (false, 0),
+        };
+        chilpa_chiltuipa_mix::Track {
+            id: row.id,
+            kind: chilpa_chiltuipa_mix::kind_of(&row.title, &genres, row.duration_ms),
+            composers: row.composer.split(", ").filter(|c| !c.is_empty()).map(str::to_string).collect(),
+            plays: row.plays.min(u32::MAX as usize) as u32,
+            title: row.title,
+            artist: row.artist,
+            album_artist,
+            album: row.album,
+            genres,
+            liked,
+            rating,
+            year: year.filter(|&y| y > 0),
+            ..Default::default()
         }
     }
 
@@ -947,21 +953,13 @@ impl App {
     }
 
     /// One list of songs from this song, drawn with the number of the draw as the seed of the dice and with what the last
-    /// swarms had stepping back: the same key drawn again gives another list. `None` when the song is not in the library.
+    /// swarms had stepping back: the same key drawn again gives another list. `None` when Chilpa does not list the song.
     fn mix_draw(&mut self, (seed, len, variation): Key, context: &Context) -> Option<chilpa_chiltuipa_mix::Mix> {
         let Phase::Ready(library) = &self.mix.phase else { return None };
         let today = now();
         let options = Options { len, draw: Some(variation), recent: self.mix.recents.recent(today, seed), widen: true, ..Options::default() };
-        // A copy that Chilpa keeps behind the preferred one is not read into the library: the copy of the same
-        // recording that is stands in for scoring, and the list starts with the copy the listener chose.
-        let stand = if library.contains(seed) {
-            None
-        } else {
-            self.api.track_rows(&[seed]).into_iter().flatten().next().and_then(|row| {
-                let album_artist = self.api.albums_by_ids(&[row.album_id]).into_iter().next().map(|a| a.artist).unwrap_or_default();
-                library.same_song(&row.title, &row.artist, &album_artist)
-            })
-        };
+        let stand = if library.contains(seed) { None } else { self.mix_stand_in(seed)? };
+        let Phase::Ready(library) = &self.mix.phase else { return None };
         let allow = ApiAllow::new(&mut self.api);
         let found = match stand {
             None => library.mix_allowed(seed, context, &options, &allow).ok()?,
@@ -975,6 +973,35 @@ impl App {
         let ids: Vec<i64> = found.picks.iter().map(|p| p.id).collect();
         self.mix.recents.add(today, seed, &ids);
         Some(found)
+    }
+
+    /// For a song that was not read into the library of the mix: the song that stands in for it, or `Some(None)` when it
+    /// was put in just now. `None` when Chilpa does not list it either: it is gone, or the blacklist hides it.
+    ///
+    /// A copy that Chilpa keeps behind the preferred one is never read in: the copy of the same recording that is stands
+    /// in for scoring, and the list starts with the copy the listener chose. Any other song came after the library was
+    /// read, as while a server is synced, when it is not read again until the end. Its record says the genre, the one
+    /// most of its songs carry.
+    fn mix_stand_in(&mut self, seed: i64) -> Option<Option<i64>> {
+        let row = self.api.track_rows(&[seed]).into_iter().flatten().next()?;
+        let record = if row.album_id > 0 { self.api.album_detail(row.album_id) } else { None };
+        let (album, genre) = record.map(|d| (Some(d.album), d.genre)).unwrap_or_default();
+        let (year, album_artist) = album.map(|a| (a.year, a.artist)).unwrap_or_default();
+        let Phase::Ready(library) = &self.mix.phase else { return None };
+        if let Some(stand) = library.same_song(&row.title, &row.artist, &album_artist) {
+            return Some(Some(stand));
+        }
+        // Chilpa keeps the row of a song that is gone, and lists it no longer.
+        let listed = if row.album_id > 0 { self.api.album_track_rows(row.album_id).iter().any(|r| r.id == seed) } else { row.available };
+        if !listed {
+            return None;
+        }
+        self.marks_now();
+        let genres = if genre.trim().is_empty() { Vec::new() } else { vec![genre.chars().take(GENRE_CHARS).collect()] };
+        let track = self.mix_track(row, genres, year, album_artist);
+        let Phase::Ready(library) = &mut self.mix.phase else { return None };
+        library.add(&track);
+        Some(None)
     }
 
     /// The reasons in the listener's language, from the data and not from the English sentence.

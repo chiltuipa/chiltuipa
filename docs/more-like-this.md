@@ -126,6 +126,10 @@ On a copy of one real library: 93,263 songs of 3,767 artists, 197 genres, 79 % o
 
 So sound helps where a song has no genre, and adds nothing where it has one. In that library 5 % of the songs have no genre even through their artist. Reading and decoding took about 0.8 seconds a song from a network disk, the features 0.03. It is therefore a later step, for those songs only.
 
+## A song that came after the library was read
+
+The library is read once, and while a music server is synced or a folder is scanned it is not read again until that is through. A song that comes in meanwhile is put into what was read when a list starts from it (#451): its artist, title, year and plays, and as its genre the one that most songs of its record carry. How rare a genre is and what the other artists play stays as it was read. The other new songs come into the lists after the next reading.
+
 ## A song of a streaming service
 
 `R` on a song of a service, or while one plays, looks in the library only (a service is never asked): the same song by the same artist (what stands in brackets or after a dash is left out) is the seed. If the library has the artist but not the song, the list starts from a song of that artist and the line over the page says so. If it has neither, one sentence says that. The list itself is made of songs of the library. Not yet: similar artists that Chilpa or a music server know, and the service's own song at the head of the list (#325).
