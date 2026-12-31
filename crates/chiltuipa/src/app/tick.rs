@@ -92,7 +92,7 @@ impl App {
         }
         if crate::server_watch::parse_skipped_unavailable(&shown.error).is_some() {
             let servers = self.servers_rows();
-            shown.error = crate::server_watch::name_skipped_server(&shown.error, &self.last_remote_path, &servers);
+            shown.error = self.server_watch.name_skipped(&mut self.api, &shown.error, &self.last_remote_path, servers);
         }
         let gone = if own {
             if self.casting_active() {

@@ -52,6 +52,9 @@ struct ReceiverState {
     reject_set_uri: bool,
     reject_volume: bool,
     reject_transport: bool,
+    /// How many stops it still refuses, and how many it refused.
+    refuse_stops: usize,
+    stops_refused: usize,
     no_volume_service: bool,
     drop_http: bool,
 }
@@ -206,6 +209,11 @@ fn handle_soap_http(mut stream: std::net::TcpStream, shared: &Arc<Mutex<Receiver
             "Pause" => {
                 st.paused = true;
                 None
+            }
+            "Stop" if st.refuse_stops > 0 => {
+                st.refuse_stops -= 1;
+                st.stops_refused += 1;
+                return write_http_xml(&mut stream, soap_envelope(&soap_action, "<errorCode>501</errorCode>"));
             }
             "Stop" => {
                 st.playing = false;
@@ -683,6 +691,102 @@ fn receiver_gone_while_playing_reports_and_stops() {
     speaker.state.lock().unwrap().reject_transport = true;
     speaker.shutdown();
     wait_until(&mut app, "disconnect reported", |a| !a.now.playing && !a.now.error.is_empty());
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// A window that plays one song on this speaker, and the folder the song is in.
+fn playing_on(speaker: &PretendReceiver, name: &str) -> (App, PathBuf) {
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let mut app = common::app(true, false);
+    app.api.cast_inventory_over(Arc::new(net));
+    let tmp = common::base_temp().join(format!("ct352-{}-{}", name.replace(' ', "-"), std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let song = tmp.join("01 First.wav");
+    common::long_wav(&song, &[("TIT2", "First"), ("TPE1", "Artist")]);
+    run_cmd(&mut app, &format!("output \"{name}\""));
+    wait_until(&mut app, "speaker active", |a| a.casting_active());
+    app.play_from(&[song.display().to_string()], 0);
+    wait_until(&mut app, "playing on the speaker", |a| a.now.playing && !a.now.loading && speaker.state.lock().unwrap().playing);
+    (app, tmp)
+}
+
+#[test]
+fn a_speaker_that_refuses_the_stop_of_the_sleep_timer_is_told_again() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:stubborn", "Stubborn");
+    let (mut app, tmp) = playing_on(&speaker, "Stubborn");
+    // Chilpa asks twice for each stop, so four refusals outlast the facade's stop and the window's first one.
+    speaker.state.lock().unwrap().refuse_stops = 4;
+    app.api.set_sleep_timer(Some(Duration::from_millis(200)));
+    wait_until(&mut app, "the end of the timer is said", |a| a.notice.starts_with("Sleep timer ended"));
+    assert_eq!(app.notice, "Sleep timer ended, \"Stubborn\" was told to stop");
+    wait_until(&mut app, "the speaker stops after all", |_| !speaker.state.lock().unwrap().playing);
+    assert_eq!(speaker.state.lock().unwrap().stops_refused, 4);
+    let until = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < until {
+        app.tick();
+        assert!(!app.now.playing && app.now.error.is_empty(), "{}", app.now.error);
+        assert!(!app.notice.contains("did not confirm"), "{}", app.notice);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn a_speaker_that_never_takes_the_stop_of_the_sleep_timer_is_named() {
+    const SAID: &str = "The speaker \"Deaf Amp\" did not confirm the stop. It may still play.";
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:deaf", "Deaf Amp");
+    let (mut app, tmp) = playing_on(&speaker, "Deaf Amp");
+    speaker.state.lock().unwrap().refuse_stops = usize::MAX;
+    app.api.set_sleep_timer(Some(Duration::from_millis(200)));
+    wait_until(&mut app, "the speaker is named", |a| a.notice == SAID);
+    let screen = wait_until(&mut app, "the sentence is on the screen", |a| a.now.error.is_empty());
+    assert!(screen.contains("The speaker \"Deaf Amp\" did not confirm"), "{screen}");
+    let refused = speaker.state.lock().unwrap().stops_refused;
+    assert!((6..=8).contains(&refused), "asked a few times and not for ever: {refused}");
+    // Music that is started now is left alone.
+    speaker.state.lock().unwrap().refuse_stops = 0;
+    app.play_from(&[tmp.join("01 First.wav").display().to_string()], 0);
+    wait_until(&mut app, "playing again", |a| a.now.playing && !a.now.loading);
+    drop(app);
+
+    // The background player says the same, through its windows.
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let mut api = chiltuipa::services::new_facade();
+    api.use_output("file:capture", false);
+    api.cast_inventory_over(Arc::new(net));
+    let mut engine = FacadeEngine::new(api);
+    let look_until = |engine: &mut FacadeEngine, what: &str, done: &mut dyn FnMut(&mut FacadeEngine) -> bool| {
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            engine.tick();
+            engine.observe();
+            if done(engine) {
+                return;
+            }
+            assert!(Instant::now() < until, "never: {what}; {:?}", engine.api().now_playing().error);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    engine.api().cast_picker(true);
+    look_until(&mut engine, "the speaker is listed", &mut |e| e.api().cast_json().contains("uuid:deaf"));
+    engine.api().cast_connect("upnp", "uuid:deaf");
+    look_until(&mut engine, "the speaker is chosen", &mut |e| e.api().cast_destination().is_some());
+    engine.api().play_from(&[tmp.join("01 First.wav").display().to_string()], 0);
+    look_until(&mut engine, "it plays", &mut |e| e.api().now_playing().playing && !e.api().awaiting_audio() && speaker.state.lock().unwrap().playing);
+    speaker.state.lock().unwrap().refuse_stops = usize::MAX;
+    engine.api().set_sleep_timer(Some(Duration::from_millis(400)));
+    look_until(&mut engine, "the player names the speaker", &mut |e| &*e.observe().sound.station_said == SAID);
+    speaker.state.lock().unwrap().refuse_stops = 0;
+    drop(engine);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
