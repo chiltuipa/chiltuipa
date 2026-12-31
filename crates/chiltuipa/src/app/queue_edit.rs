@@ -121,6 +121,10 @@ impl App {
             return true;
         }
         self.notice.clear();
+        if matches!(ask, Ask::Up | Ask::Down | Ask::Remove | Ask::Next) && self.marked_count() > 0 {
+            self.notice = self.marks_of_queue();
+            return true;
+        }
         self.read_queue();
         // The undo needs the song itself, also far down a long queue.
         self.remote_queue_follow();
