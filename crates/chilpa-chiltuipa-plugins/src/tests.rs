@@ -351,6 +351,27 @@ fn the_cursor_stays_on_its_plugin_and_a_vanished_one_closes_the_question() {
 }
 
 #[test]
+fn an_error_that_comes_with_a_vanished_plugin_stays_on_the_page() {
+    let mut p = page();
+    let failed = r#"{"installed":[],"error":"The plugin repository list is invalid."}"#;
+    for _ in 0..2 {
+        p.update(read(failed).unwrap());
+        assert_eq!(p.notice, "The plugin repository list is invalid.");
+    }
+}
+
+#[test]
+fn a_plugin_shown_in_place_of_a_list_that_failed_is_not_said_to_have_no_settings() {
+    let mut early = read(r#"{"installed":[],"error":"The plugin repository list is invalid."}"#).unwrap();
+    early.items = read(r#"{"installed":[{"id":"a","name":"A","enabled":true}]}"#).unwrap().items;
+    early.early = true;
+    let mut p = Model::new(early);
+    p.notice.clear();
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert_eq!(p.notice, "The plugin repository list is invalid.");
+}
+
+#[test]
 fn a_document_without_a_list_of_plugins_is_not_an_empty_list() {
     assert!(!read(r#"{"busy":true}"#).unwrap().listed);
     assert!(!Snapshot::default().listed);
@@ -374,8 +395,46 @@ fn a_list_that_is_being_read_says_so_and_a_prompt_stands_in_its_place() {
 }
 
 #[test]
+fn nothing_is_called_empty_before_the_centre_gave_its_list_or_an_error() {
+    let notes = |p: &mut Model| {
+        let mut said = Vec::new();
+        for _ in 0..3 {
+            said.extend(p.lines(5).0.into_iter().filter_map(|line| if let Line::Note(text) = line { Some(text) } else { None }));
+            said.extend(p.detail_lines(60, 20).0.into_iter().filter_map(|line| if let DetailLine::Dim(text) = line { Some(text) } else { None }));
+            p.input(Input::Tab);
+        }
+        said.join("|")
+    };
+    let mut p = Model::new(read(r#"{"busy":true}"#).unwrap());
+    let said = notes(&mut p);
+    assert!(said.contains("Loading…") && said.contains("Reading the catalog…"), "{said}");
+    assert!(!said.contains("No plugin") && !said.contains("No sign-in"), "{said}");
+    assert_eq!(p.summary(), "", "nothing was counted yet");
+    for known in [r#"{"installed":[]}"#, r#"{"error":"The plugin repository list is invalid."}"#] {
+        let said = notes(&mut Model::new(read(known).unwrap()));
+        for note in ["No plugin is installed.", "No plugins in catalog.", "No plugin updates available."] {
+            assert!(said.contains(note), "{known}: {said}");
+        }
+        assert!(!said.contains("Loading…") && !said.contains("Reading the catalog…"), "{known}: {said}");
+    }
+}
+
+#[test]
+fn a_plugin_shown_before_the_list_came_is_not_said_to_have_no_settings() {
+    let mut early = read(r#"{"busy":true}"#).unwrap();
+    early.items = read(r#"{"installed":[{"id":"a","name":"A","enabled":true}]}"#).unwrap().items;
+    let mut p = Model::new(early);
+    assert_eq!(p.summary(), "1 installed, 1 on");
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert_eq!(p.notice, "Loading…");
+    p.update(read(r#"{"installed":[{"id":"a","name":"A","enabled":true}]}"#).unwrap());
+    assert_eq!(p.input(Input::Settings), Request::Nothing);
+    assert_eq!(p.notice, "This plugin has no settings.");
+}
+
+#[test]
 fn no_plugins_has_no_cursor_one_note_and_escape_closes() {
-    let mut p = Model::new(Snapshot::default());
+    let mut p = Model::new(read(r#"{"installed":[]}"#).unwrap());
     assert!(p.current().is_none());
     assert_eq!(p.input(Input::Toggle), Request::Nothing);
     let (lines, at) = p.lines(5);
@@ -1217,7 +1276,7 @@ fn a_key_held_from_the_first_yes_on_does_not_answer_the_second_question() {
 
 #[test]
 fn an_empty_catalog_and_a_search_without_a_match_are_said_also_below_a_warning() {
-    let mut p = Model::new(read(r#"{"web_sign_in":false}"#).unwrap());
+    let mut p = Model::new(read(r#"{"installed":[],"web_sign_in":false}"#).unwrap());
     p.input(Input::Tab);
     assert!(!p.system_warnings().is_empty());
     assert_eq!(p.prompt(), "Catalog: No plugins in catalog.");
