@@ -178,9 +178,14 @@ fn prepare_genres(from: &Path, root: &Path) {
     }
     let _ = std::fs::remove_dir_all(root);
     std::fs::create_dir_all(root).unwrap();
-    let copied = std::process::Command::new("cp").arg("-r").arg(from.join("data")).arg(from.join("config")).arg(root).status().unwrap();
-    assert!(copied.success(), "the library was not copied");
-    let db = common::library_file(&root.join("data")).expect("the library file");
+    let copied = std::process::Command::new("cp").arg("-r").arg(from.join("config")).arg(root).status().unwrap();
+    assert!(copied.success(), "the settings were not copied");
+    // SQLite makes the copy: a facade that was just dropped may still be closing the database, and its files come and go.
+    let library = common::library_file(&from.join("data")).expect("the library file");
+    let db = root.join(library.strip_prefix(from).unwrap());
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    let copied = std::process::Command::new("sqlite3").arg("-bail").arg(&library).arg(".timeout 30000").arg(format!(".backup '{}'", db.display())).status().expect("the sqlite3 program is needed for this scene");
+    assert!(copied.success() && db.exists(), "the library was not copied");
     // An artist's name ends with a number, and that says the style. The files last a moment, and what is so short is in no list.
     let mut styles: Vec<(usize, &str)> = (0..12).map(|n| (n, "Rock")).chain((12..18).map(|n| (n, "Pop"))).collect();
     styles.extend((18..38).zip(["Jazz", "Jazz", "Blues", "Blues", "Soul", "Folk", "Folk", "Electronic", "Electronic", "Electronic", "Ambient", "Techno", "Metal", "Metal", "Hard Rock", "Punk", "Reggae", "Classical", "Classical", "Hip-Hop"]));
@@ -445,6 +450,7 @@ fn main() {
     // Prepare fixtures before measuring any scene.
     prepare_profile(&dir_1k, 1_000, 1, 0);
     prepare_profile(&dir_100k, 100_000, 1, 0);
+    prepare_genres(&dir_100k, &dir_genres);
     // Use 10 s tracks so slow runners do not cross a track boundary mid-scene under realtime capture.
     prepare_profile(&dir_play, 120, 7, 10);
     let covers = prepare_covers(&dir_covers, 100);
@@ -638,7 +644,6 @@ fn main() {
     }
 
     // 9. A Song Swarm: not against the kept limits, but against what it took before.
-    prepare_genres(&dir_100k, &dir_genres);
     swarm_scene(&dir_genres);
 
     let limits_path = std::env::var_os("CHILTUIPA_MEMORY_LIMITS")
