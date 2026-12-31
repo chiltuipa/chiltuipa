@@ -43,7 +43,12 @@ fn holds(found: &Found, curve: &Curve) -> Result<(), TestCaseError> {
 
 proptest! {
     #[test]
-    fn any_answers_give_lines_in_order_and_places_beside_them(curve in curve()) { holds(&curve.look(), &curve)?; }
+    fn any_answers_give_lines_in_order_and_places_beside_them(curve in curve()) {
+        let found = curve.look();
+        holds(&found, &curve)?;
+        // Only lyrics part two lines that touch: from the sound alone there is always a pause between them.
+        prop_assert!(found.voices.windows(2).all(|v| v[0].to < v[1].from), "{:?}", found);
+    }
 
     #[test]
     fn any_lyrics_leave_them_so(curve in curve(), lyrics in lyrics()) {

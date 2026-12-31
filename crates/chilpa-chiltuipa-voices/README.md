@@ -13,10 +13,12 @@ found.places;                                                 // time, from, to,
 
 Voices are not taken apart from the music, only found.
 
+Whoever takes lyrics from a server limits their size first: the work grows with the number of lines, and with words times places.
+
 ## How
 
 1. A small open model says for every 40 ms how surely a voice is there. Of the 447 kinds of sound it knows, 25 count: singing, rap, choir, humming, speech, shouts, a talking crowd and the like. Instruments do not.
-2. A pause is where that curve falls and rises again. A line ends and begins on the way between the pause and *its own* voice, not at one level for the whole song, so a quiet beginning is measured against the silence before it.
+2. A pause is where that curve falls and rises again. A line ends and begins on the way between the pause and *its own* voice, not at one level for the whole song, so a quiet beginning is measured against the silence before it. While the model stays sure of a voice, a dip in the curve cuts nothing.
 3. Lyrics with times are laid beside the curve first. If all of them are shifted by the same time (up to 5 s), that is put right. Then they say where one line ends and the next begins without a pause, and which moments lie inside a word. If they do not fit, they are not used.
 
 ## The model

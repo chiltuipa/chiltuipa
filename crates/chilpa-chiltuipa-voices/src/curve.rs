@@ -5,7 +5,8 @@ pub const STEP: f64 = 0.01;
 
 /// Values of the curve beyond this say nothing more: sure is sure.
 const SURE: f32 = 5.0;
-/// How far the curve has to fall and rise again for a pause. In the logarithm of the odds: 1 is a factor of 2.7.
+/// How far the curve has to fall and rise again for a pause, counted from [`FULL`] at the most. In the logarithm of the
+/// odds: 1 is a factor of 2.7.
 const DEPTH: f32 = 1.0;
 /// Something that never gets louder than this in the curve is no voice.
 const VOICE_LEAST: f32 = -1.0;
@@ -13,7 +14,7 @@ const VOICE_LEAST: f32 = -1.0;
 /// with the marks of people, whose lines begin a little later than the first breath the model hears.
 const ENDS_AT: f32 = 0.5;
 const BEGINS_AT: f32 = 0.6;
-/// Above this level a voice counts as fully there when its line is measured.
+/// Above this level a voice counts as fully there: what the curve does up there is neither a pause nor a measure.
 const FULL: f32 = 3.0;
 /// A place that is no better than this is not worth naming.
 const PLACE_LEAST: f64 = 0.3;
@@ -134,7 +135,7 @@ impl Curve {
     }
 
     /// Where the curve is lowest and highest, by turns, each [`DEPTH`] away from the one before. What never gets as
-    /// high as a voice belongs to the pause around it.
+    /// high as a voice belongs to the pause around it, and what stays near [`FULL`] or above it to the voice.
     fn turns(&self) -> Vec<(usize, bool)> {
         let Some(&first) = self.values.first() else { return Vec::new() };
         let mut turns: Vec<(usize, bool)> = Vec::new();
@@ -142,10 +143,10 @@ impl Curve {
         for (n, &v) in self.values.iter().enumerate() {
             if v < low.1 { low = (n, v); }
             if v > high.1 { high = (n, v); }
-            if rising != Some(true) && v >= low.1 + DEPTH {
+            if rising != Some(true) && v.min(FULL) >= low.1.min(FULL) + DEPTH {
                 turns.push((low.0, false));
                 (rising, high) = (Some(true), (n, v));
-            } else if rising != Some(false) && v <= high.1 - DEPTH {
+            } else if rising != Some(false) && v.min(FULL) <= high.1.min(FULL) - DEPTH {
                 turns.push((high.0, true));
                 (rising, low) = (Some(false), (n, v));
             }
@@ -245,6 +246,20 @@ mod tests {
     fn a_dip_in_a_held_note_is_no_pause() {
         let found = curve(&[(-5.0, 50), (3.0, 100), (2.2, 20), (3.0, 100), (-5.0, 50)]).look();
         assert_eq!(found.voices.len(), 1, "{found:?}");
+    }
+
+    #[test]
+    fn a_voice_that_stays_surely_there_is_not_cut() {
+        // From 5.0 a fall of more than DEPTH, but at 3.9 and at 2.1 a voice is still as good as certain.
+        for dip in [3.9, 3.0, 2.9, 2.1] {
+            let answers: Vec<f32> = [(-5.0, 25), (5.0, 50), (dip, 8), (5.0, 50), (-5.0, 25)].iter().flat_map(|(v, n)| std::iter::repeat_n(*v, *n)).collect();
+            let found = Curve::from_answers(&answers, answers.len() * 4).look();
+            assert_eq!(found.voices.len(), 1, "{dip}: {found:?}");
+            assert!((found.voices[0].from - 1.0).abs() < 0.1 && (found.voices[0].to - 5.32).abs() < 0.1, "{dip}: {found:?}");
+            assert_eq!(found.places.len(), 2, "{dip}: {found:?}");
+        }
+        // A pause between two sure voices is still one.
+        assert_eq!(curve(&[(-5.0, 100), (5.0, 200), (0.0, 32), (5.0, 200), (-5.0, 100)]).look().voices.len(), 2);
     }
 
     #[test]
