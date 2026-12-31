@@ -11,7 +11,8 @@
 //! ever `None` when nothing is shown; a change that touches playback, needs
 //! a restart or runs a maintenance button is returned only after the person
 //! pressed `y` to a question that names it; every row can be changed, opens a
-//! page ([`page_of`]) or says in words why it does neither; a typed secret is
+//! page ([`page_of`]), leads to the row that acts on it ([`acts_on`]) or says
+//! in words why it does none of that; a typed secret is
 //! only ever in a [`Field`] and never in a request, a row or a notice; no
 //! terminal code here.
 
@@ -53,10 +54,10 @@ pub enum Kind {
     Secret,
     /// Opens an address in the browser: an account waits there for a yes.
     Web,
-    /// Says something (how large a cache is); there is nothing to change.
+    /// Opens a folder in the file manager.
+    Place,
+    /// Says something (how large a cache is). Enter goes to the row that acts on it ([`acts_on`]), when there is one.
     Info,
-    /// Opens a dialog that only Chilpa's own window has.
-    Desktop,
     /// Shown with its value; it cannot be changed now.
     Fixed,
 }
@@ -69,7 +70,8 @@ pub enum Page {
     /// The plugins page, on this plugin when one is named.
     Plugin(Option<String>),
     Outputs,
-    Folders,
+    /// The folders page, on this folder of the library when one is named.
+    Folders(Option<String>),
     Blacklist,
 }
 
@@ -81,32 +83,58 @@ pub fn page_of(key: &str) -> Option<Page> {
     if let Some(id) = key.strip_prefix("sources.plugin/").or_else(|| key.strip_prefix("sources.token/")) {
         return Some(Page::Plugin(Some(id.to_string())));
     }
+    if let Some(path) = key.strip_prefix(FOLDER) {
+        return Some(Page::Folders(Some(path.to_string())));
+    }
     Some(match key {
         "sources.addServer" => Page::NewServer,
         "plugins.installed" | "library.mood" => Page::Plugin(None),
-        "audio.device" | "audio.outputDetails" => Page::Outputs,
-        "library.folders" => Page::Folders,
+        // The two wizards are dialogs of Chilpa's own window; the outputs, and what each does to the samples, are on this page.
+        "audio.device" | "audio.outputDetails" | "audio.hifiWizard" | "audio.wizard" => Page::Outputs,
+        "library.folders" => Page::Folders(None),
         "blacklist.manage" => Page::Blacklist,
         _ => return None,
     })
 }
 
-/// Settings that open a dialog of Chilpa's own window, or arrange a part of it that a terminal does not have.
-pub const DESKTOP: &[&str] = &["audio.hifiWizard", "audio.wizard", "navigation.sidebar", "library.removedAlbums", "library.analysis.inventory", "updates.changelog"];
+/// What the key of a folder of the library begins with; its path follows.
+const FOLDER: &str = "library.folder/";
+/// What the key of an album that was taken out of the library begins with; its number follows.
+const REMOVED: &str = "library.removedAlbum/";
+/// The setting that shows how many tracks are analyzed.
+const INVENTORY: &str = "library.analysis.inventory";
+/// Settings that arrange a part of Chilpa's own window which a terminal does not have: they are not on the page.
+const NOT_HERE: &[&str] = &["navigation.sidebar"];
+
+/// The album that a row brings back into the library.
+pub fn removed_album(key: &str) -> Option<i64> {
+    key.strip_prefix(REMOVED)?.parse().ok()
+}
+
+/// The setting that acts on what a row only tells.
+pub fn acts_on(key: &str) -> Option<&'static str> {
+    Some(match key {
+        INVENTORY => "library.analysis",
+        "storage.remote" => "storage.clear.remote",
+        "storage.derivatives" => "storage.clear.derivatives",
+        "storage.total" | "storage.embedded" | "storage.other" => "storage.refresh",
+        _ => return None,
+    })
+}
 
 fn kind_of(key: &str, control: &str, choices: bool) -> Kind {
     if page_of(key).is_some() {
         return Kind::Link;
     }
-    if DESKTOP.contains(&key) {
-        return Kind::Desktop;
+    if removed_album(key).is_some() {
+        return Kind::Button;
     }
     match control {
         "toggle" => Kind::Toggle,
         "select" | "segmented" | "device" | "theme" | "swatches" if choices => Kind::Choice,
         "slider" => Kind::Slider,
-        // The folder of the cache: its button opens a file manager, here its place is said.
-        "button" if key == "storage.open" => Kind::Info,
+        "button" if key == "storage.open" => Kind::Place,
+        "button" if key == INVENTORY || key == "library.removedAlbums" => Kind::Info,
         "none" if key.starts_with("storage.") => Kind::Info,
         "button" | "progress" => Kind::Button,
         "secret" => Kind::Secret,
@@ -167,8 +195,8 @@ pub struct Entry {
     pub value: String,
     pub options: Vec<String>,
     pub values: Vec<String>,
-    /// The program itself holds this one off, whatever the settings say; the description says why.
-    pub held: bool,
+    /// Why the program itself holds this one off, whatever the settings say.
+    pub held: Option<String>,
 }
 
 impl Entry {
@@ -177,8 +205,9 @@ impl Entry {
         match self.kind {
             Kind::Toggle => if self.value == "true" { chilpa_i18n::t("On") } else { chilpa_i18n::t("Off") },
             Kind::Slider => format!("{}%", self.value),
-            Kind::Button => String::new(),
-            Kind::Desktop | Kind::Web => String::new(),
+            // An album among the others of the library says by its verb that it is out.
+            Kind::Button if self.key.contains('/') => self.action.clone(),
+            Kind::Button | Kind::Web => String::new(),
             Kind::Fixed | Kind::Secret if secret(&self.key, self.kind) => if self.value.is_empty() { chilpa_i18n::t("not set") } else { chilpa_i18n::t("set") },
             Kind::Fixed if matches!(self.value.as_str(), "true" | "false") => if self.value == "true" { chilpa_i18n::t("On") } else { chilpa_i18n::t("Off") },
             _ => self.values.iter().position(|v| *v == self.value).and_then(|at| self.options.get(at).cloned()).unwrap_or_else(|| self.value.clone()),
@@ -207,8 +236,9 @@ impl Entry {
             Kind::Text => chilpa_i18n::t("Enter opens a line to type in."),
             Kind::Secret => chilpa_i18n::t("Enter opens a line to type in. What you type is not shown."),
             Kind::Web => chilpa_i18n::t("Enter opens it in the browser."),
+            Kind::Place => chilpa_i18n::t("Enter opens the folder in the file manager."),
+            Kind::Info if acts_on(&self.key).is_some() => chilpa_i18n::t("Enter goes to the row that acts on this."),
             Kind::Info => chilpa_i18n::t("This is for information; there is nothing to change."),
-            Kind::Desktop => chilpa_i18n::t("Only the window of the desktop Chilpa has this."),
             Kind::Fixed => chilpa_i18n::t("This one is shown here and cannot be changed on this page."),
         }
     }
@@ -236,16 +266,18 @@ pub fn read_section(api: &mut Chilpa, id: &str) -> Vec<Entry> {
     for row in rows {
         match row.kind {
             0 => group = row.title,
+            1 if NOT_HERE.contains(&row.key.as_str()) => {}
             1 => {
                 let kind = kind_of(&row.key, &row.control, !row.values.is_empty());
                 // The value of a server or a plugin is for a window to draw; how it stands is said in the word on its button.
                 let value = if row.key.contains('/') && kind == Kind::Link { row.action.clone() } else if secret(&row.key, kind) && !row.value.is_empty() { "set".into() } else { row.value.clone() };
+                let of = row.key.clone();
                 entries.push(Entry {
                     section: section.id.into(),
                     place: format!("{} › {}", chilpa_i18n::t(section.label), group),
                     group: group.clone(),
                     // A row that changes nothing by itself has nothing to warn of.
-                    caution: if matches!(kind, Kind::Link | Kind::Info | Kind::Desktop) { Caution::None } else { caution(section.id, &row.key, &row.description) },
+                    caution: if matches!(kind, Kind::Link | Kind::Info | Kind::Place) { Caution::None } else { caution(section.id, &row.key, &row.description) },
                     key: row.key,
                     title: row.title,
                     description: row.description,
@@ -254,13 +286,56 @@ pub fn read_section(api: &mut Chilpa, id: &str) -> Vec<Entry> {
                     value,
                     options: row.options,
                     values: row.values,
-                    held: false,
+                    held: None,
                 });
+                match of.as_str() {
+                    "library.folders" => add_folders(api, &mut entries),
+                    "library.removedAlbums" => add_removed(api, &mut entries),
+                    _ => {}
+                }
             }
             _ => {}
         }
     }
     entries
+}
+
+/// The folders of the library, one row each, after the row for all of them.
+fn add_folders(api: &mut Chilpa, entries: &mut Vec<Entry>) {
+    let Some(all) = entries.last().cloned() else { return };
+    entries.extend(api.library_folders().into_iter().map(|folder| {
+        let name = folder.path.trim_end_matches(std::path::is_separator).rsplit(std::path::is_separator).next().filter(|name| !name.is_empty()).unwrap_or(&folder.path);
+        Entry {
+            key: format!("{FOLDER}{}", folder.path),
+            title: name.to_string(),
+            description: folder.shown,
+            value: if folder.reachable { String::new() } else { chilpa_i18n::t("Not found on disk") },
+            ..all.clone()
+        }
+    }));
+}
+
+/// The albums that were taken out of the library, one row each with the way back, in place of the button that lists
+/// them in Chilpa's own window. That row stays when there are none, and says so.
+fn add_removed(api: &mut Chilpa, entries: &mut Vec<Entry>) {
+    let albums: Vec<serde_json::Value> = serde_json::from_str(&api.removed_albums_json()).unwrap_or_default();
+    let Some(all) = entries.pop() else { return };
+    if albums.is_empty() {
+        entries.push(Entry { value: chilpa_i18n::t("No album has been removed."), ..all });
+        return;
+    }
+    entries.extend(albums.iter().map(|album| {
+        let tracks = album["tracks"].as_i64().unwrap_or(0);
+        let about = [all.title.clone(), album["artist"].as_str().unwrap_or_default().to_string(), chilpa_i18n::tf("{} track", "{} tracks", tracks, &[&tracks.to_string()])];
+        Entry {
+            key: format!("{REMOVED}{}", album["id"].as_i64().unwrap_or(0)),
+            title: album["title"].as_str().unwrap_or_default().to_string(),
+            description: about.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · "),
+            action: chilpa_i18n::t("Bring back"),
+            kind: Kind::Button,
+            ..all.clone()
+        }
+    }));
 }
 
 /// The longest search text kept, in characters.
@@ -295,6 +370,10 @@ pub enum Request {
     Open(Page),
     /// Open this address in the browser.
     Browse { address: String },
+    /// Open this folder, given as an address, in the file manager.
+    Reveal { address: String },
+    /// Say how many tracks are analyzed. The cursor is on the row that analyzes the rest.
+    Inventory,
     /// A line was typed for this setting: [`Model::take_typed`] has it.
     Typed { key: String },
 }
@@ -360,8 +439,9 @@ impl Model {
     }
 
     /// The answer to [`Request::Search`]: the keys that match, in the order to show them. An empty text shows all.
-    /// The schema has one key for all servers and one for all plugins; it stands for each of their rows. A server or
-    /// plugin whose own name has the words comes first: the search over the schema does not know the names.
+    /// The schema has one key for all servers, one for all plugins, one for all folders and one for all removed albums;
+    /// it stands for each of their rows. A row whose own name has the words (for a folder: its path) comes first: the
+    /// search over the schema does not know the names.
     pub fn found(&mut self, keys: &[String]) {
         let key = self.current().map(|e| e.key.clone());
         let query = self.query.to_lowercase();
@@ -369,10 +449,15 @@ impl Model {
         self.shown = if words.is_empty() {
             (0..self.entries.len()).collect()
         } else {
-            let named = |e: &Entry| e.key.contains('/') && words.iter().all(|word| e.title.to_lowercase().contains(word));
+            let named = |e: &Entry| {
+                let name = if e.key.starts_with(FOLDER) { &e.description } else { &e.title };
+                e.key.contains('/') && words.iter().all(|word| name.to_lowercase().contains(word))
+            };
             let stands = |wanted: &str, e: &Entry| match wanted {
                 "sources.servers" => e.key.starts_with("sources.server/") || e.key == "sources.addServer",
                 "plugins.installed" => e.section == "plugins",
+                "library.folders" => e.key == wanted || e.key.starts_with(FOLDER),
+                "library.removedAlbums" => e.key == wanted || e.key.starts_with(REMOVED),
                 _ => e.key == wanted,
             };
             let mut shown: Vec<usize> = (0..self.entries.len()).filter(|&at| named(&self.entries[at])).collect();
@@ -419,7 +504,7 @@ impl Model {
 
     /// The address to show whole, when [`Model::show_address`] asked for it and the row still has one.
     pub fn address(&self) -> Option<&str> {
-        self.current().filter(|e| self.address && e.kind == Kind::Web).map(|e| e.value.as_str())
+        self.current().filter(|e| self.address && matches!(e.kind, Kind::Web | Kind::Place)).map(|e| e.value.as_str())
     }
 
     /// What is being typed and for which setting: its title, and the text, with a dot for each character of a secret.
@@ -523,7 +608,7 @@ impl Model {
         let is = |key: &str, value: &str| find(key).is_some_and(|e| e.kind == Kind::Toggle && e.value == value);
         let network = entry.section == "integrations" || matches!(entry.key.as_str(), "metadata.beets.install" | "updates.check");
         let key = match entry.key.as_str() {
-            _ if entry.held => return None,
+            _ if entry.held.is_some() => return None,
             "audio.forceRate" | "audio.dsdMode" if is("audio.exclusive", "false") => "audio.exclusive",
             "audio.forceRate" | "audio.dsdMode" | "audio.exclusive" | "audio.hwVolume" => "audio.device",
             "library.protect.sidecars" => "library.protect",
@@ -561,30 +646,41 @@ impl Model {
         Request::Nothing
     }
 
+    /// Moves the cursor to this setting, out of a search that does not show it.
+    fn go_to(&mut self, key: &str) {
+        if !self.shown.iter().any(|&at| self.entries[at].key == key) {
+            self.query.clear();
+            self.shown = (0..self.entries.len()).collect();
+        }
+        self.select_key(key);
+    }
+
     /// The change for the row under the cursor, behind a question when it has to be.
     fn change(&mut self, step: isize) -> Request {
         let Some(entry) = self.current().cloned() else { return Request::Nothing };
         let (key, title) = (entry.key.clone(), entry.title.clone());
         let (value, said) = match entry.kind {
             Kind::Fixed => {
-                self.notice = entry.how();
+                self.notice = entry.held.clone().unwrap_or_else(|| entry.how());
                 if let Some(other) = self.waits_for(&entry) {
-                    if !self.shown.iter().any(|&at| self.entries[at].key == other) {
-                        self.query.clear();
-                        self.shown = (0..self.entries.len()).collect();
-                    }
-                    self.select_key(&other);
+                    self.go_to(&other);
                     self.notice = chilpa_i18n::t_args("\"{}\" waits for this setting: change this one first.", &[&title]);
                 }
                 return Request::Nothing;
             }
-            Kind::Info | Kind::Desktop => {
+            Kind::Info if step < 0 => return Request::Nothing,
+            Kind::Info => {
                 self.notice = entry.how();
-                return Request::Nothing;
+                if let Some(other) = acts_on(&key).filter(|other| self.entries.iter().any(|e| e.key == *other)) {
+                    self.go_to(other);
+                    self.notice = chilpa_i18n::t_args("\"{}\" only tells how things stand; this row acts on it.", &[&title]);
+                }
+                return if key == INVENTORY { Request::Inventory } else { Request::Nothing };
             }
-            Kind::Link | Kind::Web | Kind::Text | Kind::Secret if step < 0 => return Request::Nothing,
+            Kind::Link | Kind::Web | Kind::Place | Kind::Text | Kind::Secret if step < 0 => return Request::Nothing,
             Kind::Link => return page_of(&key).map_or(Request::Nothing, Request::Open),
             Kind::Web => return Request::Browse { address: entry.value },
+            Kind::Place => return Request::Reveal { address: entry.value },
             Kind::Text | Kind::Secret => {
                 self.typed.wipe();
                 if entry.kind == Kind::Text {
@@ -650,8 +746,8 @@ impl Model {
                 (_, Kind::Fixed) => chilpa_i18n::t("fixed"),
                 (_, Kind::Link) => chilpa_i18n::t("opens page"),
                 (_, Kind::Web) => chilpa_i18n::t("browser"),
+                (_, Kind::Place) => chilpa_i18n::t("opens folder"),
                 (_, Kind::Info) => chilpa_i18n::t("info"),
-                (_, Kind::Desktop) => chilpa_i18n::t("desktop only"),
                 (Caution::Playback, _) => chilpa_i18n::t("playback"),
                 (Caution::Restart, _) => chilpa_i18n::t("restart"),
                 (_, Kind::Button) => chilpa_i18n::t("button"),

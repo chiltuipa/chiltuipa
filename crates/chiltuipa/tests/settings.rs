@@ -256,6 +256,10 @@ fn every_row_with_a_page_opens_it_on_the_same_thing_and_escape_comes_back() {
     common::wait(&mut app, "both plugins are listed", |a| a.api.plugins().len() == 2);
     open(&mut app);
     let rows: Vec<String> = chilpa_chiltuipa_settings::read(&mut app.api).into_iter().filter(|e| e.kind == Kind::Link).map(|e| e.key).collect();
+    if cfg!(target_os = "linux") {
+        assert!(["audio.hifiWizard", "audio.wizard"].iter().all(|w| rows.iter().any(|r| r == w)), "{rows:?}");
+    }
+    assert_eq!(rows.iter().filter(|r| r.starts_with("library.folder/")).count(), 1);
     for wanted in ["audio.device", "library.folders", "blacklist.manage", "sources.addServer", "sources.plugin/app.example.second"] {
         assert!(rows.iter().any(|r| r == wanted), "{wanted} opens no page: {rows:?}");
     }
@@ -274,7 +278,8 @@ fn every_row_with_a_page_opens_it_on_the_same_thing_and_escape_comes_back() {
             }
             Page::Plugin(None) => app.plugins.is_some(),
             Page::Outputs => app.outputs.as_ref().and_then(|p| p.current()).is_some_and(|o| o.id == "file:capture"),
-            Page::Folders => app.folders.as_ref().is_some_and(|p| !p.lines.is_empty()),
+            Page::Folders(None) => app.folders.as_ref().is_some_and(|p| !p.lines.is_empty()),
+            Page::Folders(Some(path)) => folder_under_the_cursor(&app) == Some(path),
             Page::Blacklist => app.blocklist.is_some(),
         };
         assert!(right, "{row}: the wrong page, or the cursor is on something else");
@@ -287,6 +292,113 @@ fn every_row_with_a_page_opens_it_on_the_same_thing_and_escape_comes_back() {
         assert!(app.settings.is_some(), "{row}: Escape did not come back");
         assert_eq!(key(&app), row);
     }
+}
+
+/// The path of the folder under the cursor of the folders page.
+fn folder_under_the_cursor(app: &App) -> Option<String> {
+    let page = app.folders.as_ref()?;
+    match page.lines.get(page.cursor)? {
+        chiltuipa::app::FolderLine::Root { path, .. } => Some(path.clone()),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_folder_found_by_its_name_opens_on_the_folders_page_and_escape_comes_back_to_it() {
+    let turn = turn();
+    // Sorts after "music", so that the cursor has to move to it.
+    let vinyl = turn.join("vinyl");
+    common::many(&vinyl, 1);
+    let mut app = app(true, false);
+    assert!(app.api.start_scan(&vinyl), "{}", app.api.now_playing().error);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while app.api.scan_status().running {
+        assert!(std::time::Instant::now() < until, "the second folder was never read");
+        app.tick();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    open(&mut app);
+    search(&mut app, "vinyl");
+    let page = app.settings.as_ref().unwrap();
+    assert_eq!((page.count(), page.current().unwrap().title.as_str()), (1, "vinyl"));
+    let row = key(&app);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(folder_under_the_cursor(&app).as_deref(), row.strip_prefix("library.folder/"));
+    assert!(row.ends_with("vinyl"), "{row}");
+    settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Esc);
+    let page = app.settings.as_ref().expect("the settings again");
+    assert_eq!((page.query(), page.current().unwrap().key.as_str()), ("vinyl", row.as_str()));
+    // Taken out of the library there, its row is gone here.
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('d'));
+    settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Char('y'));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.settings.as_ref().expect("the settings again").count(), 0);
+}
+
+#[test]
+fn an_album_taken_out_of_the_library_is_brought_back_on_the_page() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    open(&mut app);
+    go_to(&mut app, "library.removedAlbums");
+    let screen = settle(&mut app, 120, 30);
+    assert!(screen.contains("No album has been removed"), "{screen}");
+    let album = |app: &mut App| app.api.albums_sorted(chilpa_api::AlbumSort::Title, 100, 0).into_iter().find(|a| a.title == "Morning Field").map(|a| a.id);
+    let id = album(&mut app).expect("the album");
+    assert!(app.api.remove_album_from_library(id));
+    assert_eq!(album(&mut app), None);
+    open(&mut app);
+    search(&mut app, "morning");
+    assert_eq!(key(&app), format!("library.removedAlbum/{id}"));
+    let about = app.settings.as_ref().unwrap().current().unwrap().description.clone();
+    assert!(about.contains("Anna Bell") && about.contains("3 tracks"), "{about}");
+    press(&mut app, KeyCode::Enter);
+    assert!(app.settings.as_ref().unwrap().question().is_some_and(|q| q.starts_with("Bring back \"Morning Field\"")));
+    settle(&mut app, 100, 30);
+    press(&mut app, KeyCode::Char('y'));
+    assert_eq!(app.settings.as_ref().unwrap().notice, "The album is back in the library.");
+    assert_eq!(app.api.removed_albums_json(), "[]");
+    assert_eq!(album(&mut app), Some(id));
+}
+
+/// The cache folder and the changelog leave the program; where nothing can open them, the whole address is there to copy.
+#[test]
+fn the_cache_folder_and_the_changelog_are_opened_or_shown_whole() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    for (row, begins, opened) in [("storage.open", "file:///", "Opened in the file manager."), ("updates.changelog", chiltuipa::intro::CHANGES_URL, "Opened in the browser.")] {
+        for works in [true, false] {
+            let hook = asked.clone();
+            app.open_url = Some(Box::new(move |url| {
+                hook.lock().unwrap().push(url.to_string());
+                if works { Ok(()) } else { Err("Copy it.".to_string()) }
+            }));
+            open(&mut app);
+            go_to(&mut app, row);
+            press(&mut app, KeyCode::Enter);
+            let address = asked.lock().unwrap().pop().unwrap_or_else(|| panic!("{row}: nothing was opened"));
+            assert!(address.starts_with(begins), "{address}");
+            let page = app.settings.as_ref().unwrap();
+            assert_eq!(page.notice, if works { opened } else { "Copy it." });
+            assert_eq!(page.address(), if works { None } else { Some(address.as_str()) });
+        }
+    }
+}
+
+#[test]
+fn the_analysis_inventory_says_how_many_tracks_are_done_and_stands_on_the_row_that_does_the_rest() {
+    let _turn = turn();
+    let mut app = app(true, false);
+    open(&mut app);
+    go_to(&mut app, "library.analysis.inventory");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(key(&app), "library.analysis");
+    let notice = &app.settings.as_ref().unwrap().notice;
+    assert!(notice.starts_with("Local tracks: 6 "), "{notice}");
 }
 
 #[test]
@@ -304,20 +416,8 @@ fn another_way_out_of_the_opened_page_does_not_bring_the_settings_back() {
 /// Rows that neither change here nor open a page, each with its reason. A new row of Chilpa's that is a dead end
 /// here fails the test below; whoever adds it to this list has looked.
 const SAID: &[(&str, Kind)] = &[
-    // How much is stored: nothing to change.
-    ("storage.total", Kind::Info),
-    ("storage.remote", Kind::Info),
-    ("storage.embedded", Kind::Info),
-    ("storage.derivatives", Kind::Info),
-    ("storage.other", Kind::Info),
-    ("storage.open", Kind::Info),
-    // Dialogs and parts that only Chilpa's own window has.
-    ("audio.hifiWizard", Kind::Desktop),
-    ("audio.wizard", Kind::Desktop),
-    ("navigation.sidebar", Kind::Desktop),
-    ("library.removedAlbums", Kind::Desktop),
-    ("library.analysis.inventory", Kind::Desktop),
-    ("updates.changelog", Kind::Desktop),
+    // No album was removed in this library, and the row says so. With one, its row brings it back.
+    ("library.removedAlbums", Kind::Info),
     // Held off by this program, and the row says why.
     ("integrations.proxy.enabled", Kind::Fixed),
     ("integrations.lyrics.service", Kind::Fixed),
@@ -336,8 +436,10 @@ fn every_row_is_changed_here_opens_a_page_or_says_why_not() {
         app.run("settings.set", &serde_json::json!({"key": key, "argument": value}));
     }
     app.notice.clear();
+    app.open_url = Some(Box::new(|_| Ok(())));
     open(&mut app);
-    let all: Vec<String> = chilpa_chiltuipa_settings::read(&mut app.api).into_iter().map(|e| e.key).collect();
+    let all: Vec<String> = chiltuipa::services::told(chilpa_chiltuipa_settings::read(&mut app.api)).into_iter().map(|e| e.key).collect();
+    assert!(!all.iter().any(|key| key == "navigation.sidebar"), "a terminal has no sidebar to arrange");
     assert!(all.len() >= 80, "{}", all.len());
     let mut dead = Vec::new();
     for row in all {
@@ -409,14 +511,20 @@ fn every_row_is_changed_here_opens_a_page_or_says_why_not() {
                     dead.push(row.clone());
                 }
             }
-            // It waits for another setting: the cursor goes there.
-            Kind::Fixed => {
+            Kind::Web | Kind::Place => {
+                press(&mut app, KeyCode::Enter);
+                let page = app.settings.as_ref().unwrap();
+                if !page.notice.starts_with("Opened") {
+                    dead.push(format!("{row}: {}", page.notice));
+                }
+            }
+            // It waits for another setting, or only tells what another one acts on: the cursor goes there.
+            Kind::Fixed | Kind::Info => {
                 press(&mut app, KeyCode::Enter);
                 if key(&app) == row {
                     dead.push(format!("{row}: {}", app.settings.as_ref().unwrap().notice));
                 }
             }
-            Kind::Web | Kind::Info | Kind::Desktop => dead.push(format!("{row}: {:?} and not in the list", before.kind)),
         }
     }
     assert!(dead.is_empty(), "dead ends:\n{}", dead.join("\n"));
@@ -477,7 +585,7 @@ fn an_address_that_no_browser_took_is_on_the_screen_whole() {
         value: value.into(),
         options: Vec::new(),
         values: Vec::new(),
-        held: false,
+        held: None,
     };
     // Drawn without a tick: a tick reads the section again, and this row is not one of Chilpa's.
     let look = |app: &mut App, width: u16| {
