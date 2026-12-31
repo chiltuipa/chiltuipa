@@ -60,8 +60,13 @@ impl App {
         if !self.config.intro || self.config.intro_seen == cur.version {
             return;
         }
-        // Empty library / first-start page has priority: never animate over it and do not consume `intro_seen`.
+        // Empty library / first-start page has priority: never animate over it.
         if self.library_empty() || self.home_begin() {
+            // A new profile has no version before this one, so nothing is new to it, also not at the second start (#210).
+            // After an update the version stays unseen until there is music.
+            if self.config.intro_seen.is_empty() {
+                self.mark_intro_seen(&cur.version);
+            }
             return;
         }
         // Started directly into playing or opening something: skip for now, keep unseen for a normal start.

@@ -76,6 +76,9 @@ pub struct ServerWatch {
     waiting: Option<Waiting>,
     /// The song the music was last started again with.
     tried: Option<String>,
+    /// Chilpa's notice, the song and the number of servers it was put into words for, and the words: the library is
+    /// asked once and not at every look.
+    named: Option<(String, String, usize, String)>,
 }
 
 /// The number of tracks in Chilpa's "Skipped N unavailable track(s)" notice, in the language Chilpa says it in.
@@ -100,9 +103,9 @@ pub fn stands_still(api: &Chilpa) -> bool {
 /// after the last one that can, of the first server among them.
 pub fn failed_end(songs: &[(String, bool)]) -> Option<Failed> {
     let from = songs.iter().rposition(|(_, available)| *available).map_or(0, |at| at + 1);
-    let mut of_servers = songs[from..].iter().filter_map(|(path, _)| Some((path, reach::provider_of(path)?.0)));
-    let (path, provider) = of_servers.next()?;
-    Some(Failed { path: path.clone(), count: 1 + of_servers.filter(|(_, other)| *other == provider).count() })
+    let mut of_servers = songs[from..].iter().filter_map(|(path, _)| Some((path, reach::provider_of(path)?)));
+    let (path, server) = of_servers.next()?;
+    Some(Failed { path: path.clone(), count: 1 + of_servers.filter(|(_, other)| *other == server).count() })
 }
 
 /// The songs of the active queue from the place it stands at, with whether this run could play them, and their keys.
@@ -117,10 +120,44 @@ fn queue_from_here(api: &mut Chilpa) -> Vec<((String, bool), String)> {
         .collect()
 }
 
-/// What failed at the end of the active queue, and the servers.
+/// What failed at the end of the active queue, and the servers it can be from.
 pub fn look_at_end(api: &mut Chilpa) -> (Option<Failed>, Vec<ServerRow>) {
     let songs: Vec<(String, bool)> = queue_from_here(api).into_iter().map(|(song, _)| song).collect();
-    (failed_end(&songs), api.servers())
+    let (failed, servers) = (failed_end(&songs), api.servers());
+    let servers = match &failed {
+        Some(failed) => servers_of_song(api, &failed.path, servers),
+        None => servers,
+    };
+    (failed, servers)
+}
+
+/// `servers`, or the song's own alone when several of its kind are enabled and its record in the library names it (#304).
+pub fn servers_of_song(api: &mut Chilpa, path: &str, servers: Vec<ServerRow>) -> Vec<ServerRow> {
+    let Some((provider, _)) = reach::provider_of(path) else { return servers };
+    if servers.iter().filter(|s| s.enabled && s.provider == provider).count() < 2 {
+        return servers;
+    }
+    match own_server(api, path, &servers) {
+        Some(server) => vec![server],
+        None => servers,
+    }
+}
+
+fn own_server(api: &mut Chilpa, path: &str, servers: &[ServerRow]) -> Option<ServerRow> {
+    let id = api.reader()?.catalog_facts(&[path.to_string()])?.into_keys().find(|id| *id != 0)?;
+    let album = api.track_rows(&[id]).into_iter().flatten().next()?.album_id;
+    let source = source_of_song(api, album, path)?;
+    let (provider, _) = reach::provider_of(path)?;
+    let mut named = servers.iter().filter(|s| s.enabled && s.provider == provider && s.name == source.label);
+    named.next().filter(|_| named.next().is_none()).cloned()
+}
+
+/// The source of the record `album` that the song's address names: both carry the same key. A record that several
+/// servers have lists each of them.
+pub fn source_of_song(api: &mut Chilpa, album: i64, path: &str) -> Option<chilpa_api::AlbumSource> {
+    let (provider, instance) = reach::provider_of(path).filter(|_| album > 0)?;
+    let key = format!("{provider}:{instance}");
+    api.album_sources(album).into_iter().find(|s| !s.local && s.key == key)
 }
 
 /// The row of the song `path` that was passed over in the active queue, for the caller to play the queue on from; none
@@ -133,7 +170,7 @@ pub fn passed_over(api: &mut Chilpa, path: &str) -> Option<String> {
 pub fn server_of_path(path: &str, servers: &[ServerRow]) -> Option<ServerRow> {
     let (provider, _) = reach::provider_of(path)?;
     let matching: Vec<&ServerRow> = servers.iter().filter(|s| s.enabled && s.provider == provider).collect();
-    // Two enabled servers of the same provider cannot be told apart from the path alone.
+    // Two enabled servers of the same provider cannot be told apart from the path alone (`servers_of_song` can).
     let [server] = matching.as_slice() else { return None };
     Some((*server).clone())
 }
@@ -211,6 +248,17 @@ impl ServerWatch {
     /// The current waiting notice, if any.
     pub fn notice(&self) -> Option<String> {
         self.waiting.as_ref().filter(|w| !w.quiet).map(|w| waiting_notice(&w.name))
+    }
+
+    /// [`name_skipped_server`] for the song's own server, also where two of a kind are enabled.
+    pub fn name_skipped(&mut self, api: &mut Chilpa, error: &str, path: &str, servers: Vec<ServerRow>) -> String {
+        let count = servers.len();
+        if let Some((.., said)) = self.named.as_ref().filter(|(e, p, n, _)| e == error && p == path && *n == count) {
+            return said.clone();
+        }
+        let said = name_skipped_server(error, path, &servers_of_song(api, path, servers));
+        self.named = Some((error.to_string(), path.to_string(), count, said.clone()));
+        said
     }
 
     /// The listener paused or stopped: nothing starts by itself any more.
@@ -401,6 +449,11 @@ mod tests {
         assert_eq!(
             failed_end(&songs(&[("/music/gone.flac", false), ("remote:jellyfin/x/1", false), ("remote:subsonic/abc/C", false)])),
             Some(Failed { path: "remote:jellyfin/x/1".into(), count: 1 })
+        );
+        // Nor are those of another server of the same kind.
+        assert_eq!(
+            failed_end(&songs(&[("remote:subsonic/abc/B", false), ("remote:subsonic/def/C", false)])),
+            Some(Failed { path: "remote:subsonic/abc/B".into(), count: 1 })
         );
         assert_eq!(failed_end(&[]), None);
     }

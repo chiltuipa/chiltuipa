@@ -32,6 +32,7 @@
 | `info.rs` | the information page of a track and its album as a sheet: asked again while an answer is still being filled in | lane D |
 | `actions.rs` | what each action does, the calls into `chilpa-api` | lane 3 (outputs) for audio and output actions; lane 1 for playback |
 | `playlists.rs` | playlists: the list, one open, play, add to, make, delete (reads and writes through `chilpa-api`; the decisions are in `chilpa-chiltuipa-playlists`) | lane 2 (interface), calls into the facade by lane 3 |
+| `playlist_files.rs` | playlist files: `:playlist import` and `--import-playlist` (the file, the disk and the library are read on a thread; what the file means is decided in `chilpa-chiltuipa-playlists::m3u`), the report, and `:playlist export` with Chilpa's own writer | lane 2 (interface), calls into the facade by lane 3 |
 | `volume_start.rs` | looks at the stored volume once at the start: a value that is no number from 0 to 100 becomes 30 % and is said (#208) | lane 3 (outputs) |
 | `start.rs` | the one place that starts a song or puts one into the queue (Enter, the menu, playlists, results of sources, opened files, the queue page, the media keys, Infinite play on or off); `tests/one_way_in.rs` fails when another file calls a play or queue function of the facade | lane 3 |
 | `mix.rs` | Song Swarm: makes one list at a time on ticks (a time budget each) from the songs that `mix_read.rs` chose, keeps what was seen for "another list", turns the answer into a page and a playlist (`chilpa-chiltuipa-mix` decides) | lane 2 |

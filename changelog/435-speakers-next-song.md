@@ -1,0 +1,2 @@
+type: Added
+On a Google Cast, Sonos or DLNA speaker the next song of an album or playlist is told to the speaker before the one that plays is over, so that the speaker can go on without a gap. A skip, a seek, a changed queue, shuffle and repeat replace the song that was told. A speaker that does not take it plays the next song as before. In the Linux packages; the macOS and Windows programs do not have it yet.

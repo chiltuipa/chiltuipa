@@ -886,6 +886,41 @@ fn run_playlist(args: &[OsString]) -> i32 {
     crate::overlay::leave_window(api, code)
 }
 
+/// `--import-playlist FILE...`: makes a playlist from each file, says how many of its songs were found and names the
+/// others, and ends. 1 when a file gave no playlist.
+pub fn import_playlists(files: &[std::path::PathBuf]) -> ! {
+    if let Err(why) = crate::overlay::check_library(false) {
+        std::process::exit(fail(&why, 1));
+    }
+    if let Err(why) = crate::overlay::enter_window_once() {
+        std::process::exit(fail(&why, 1));
+    }
+    let mut api = crate::services::new_facade();
+    let mut code = 0;
+    for file in files {
+        let read = match api.reader() {
+            Some(reader) => crate::app::playlist_files::read_file(file, &reader),
+            None => Err(chilpa_i18n::t("The library cannot be read")),
+        };
+        match read.and_then(|import| import.keep(&mut api).map(|kept| (import, kept))) {
+            Ok((import, (made, said))) => {
+                let _ = write_line(&clean_line(&said));
+                if let Some(title) = import.lost_title() {
+                    let _ = write_line(&format!("{title}:"));
+                }
+                for (number, shown) in import.lost_lines() {
+                    let _ = write_line(&format!("  {number}  {}", clean_line(&shown)));
+                }
+                if made.is_none() {
+                    code = 1;
+                }
+            }
+            Err(why) => code = fail(&format!("{}: {why}", file.display()), 1),
+        }
+    }
+    crate::overlay::leave_window(api, code)
+}
+
 fn created_sentence(api: &chilpa_api::Chilpa, name: &str, matched: usize) -> String {
     api.tf(
         "Created smart playlist \"{}\" ({} song).",

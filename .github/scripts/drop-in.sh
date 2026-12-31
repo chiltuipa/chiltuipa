@@ -8,6 +8,8 @@
 #                           need the others
 #   drop-in.sh --list                  print the crates (one per line) and stop
 #   drop-in.sh --check-names DIR     fail if any crate name of ours exists in DIR
+#   drop-in.sh --same-tests CRATE DIR CLEAN   run Chilpa's own tests of CRATE in DIR; when some fail, fail
+#                           unless the same ones fail in CLEAN, a checkout without our patches
 #
 # Environment:
 #   CHILPA_URL   where to clone Chilpa from (default https://github.com/vicrodh/chilpa)
@@ -52,8 +54,55 @@ check_names() {
     [ "$bad" = 0 ] || exit 1
 }
 
+# The programs cargo starts here have no way to a real service (Chilpa asks other builds to keep their tests away
+# from its own, #319): this tree does not read our .cargo/config.toml. Cargo's own downloads do not read [env].
+no_services=(--config 'env.HTTPS_PROXY="http://127.0.0.1:9"' --config 'env.NO_PROXY="127.0.0.1,localhost,::1"')
+
+# say LEVEL TEXT: on the terminal, and on GitHub also as an annotation, which can be read without the log.
+say() {
+    printf 'drop-in: %s\n' "$2" >&2
+    [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+    local text=${2//'%'/%25}
+    text=${text//$'\r'/}
+    printf '::%s title=drop-in::%s\n' "$1" "${text//$'\n'/%0A}"
+}
+# Chilpa's own tests of a crate our patches change. A test that fails without our patches too is no fault of
+# theirs, and is named in a warning; every other failure, and a run without a verdict, is an error.
+same_tests() {
+    local crate=$1 patched=$2 clean=$3 logs ours theirs new
+    logs=$(mktemp -d "${RUNNER_TEMP:-/tmp}/same-tests.XXXXXX")
+    own_tests() { (cd "$1" && cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate") 2>&1 | tee "$2"; }
+    failed() { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sort -u; }
+    finished() { grep -c '^test result: ' "$1" || true; }
+    why() { grep -E -A4 '^error|panicked at|^test .* FAILED$' "$1" | head -n 60 | cut -c1-300 || true; }
+    if own_tests "$patched" "$logs/ours"; then return 0; fi
+    ours=$(failed "$logs/ours")
+    if [ -z "$ours" ]; then
+        say error "the tests of $crate gave no verdict with our patches:"$'\n'"$(why "$logs/ours")"
+        return 1
+    fi
+    echo "== the same tests without our patches"
+    own_tests "$clean" "$logs/theirs" || true
+    if [ "$(finished "$logs/ours")" != "$(finished "$logs/theirs")" ]; then
+        say error "the tests of $crate did not all finish, with our patches or without:"$'\n'"$(why "$logs/ours")"$'\n'"without:"$'\n'"$(why "$logs/theirs")"
+        return 1
+    fi
+    theirs=$(failed "$logs/theirs")
+    new=$(comm -23 <(echo "$ours") <(echo "$theirs"))
+    if [ -n "$new" ]; then
+        say error "tests of $crate that fail only with our patches:"$'\n'"$new"$'\n'"$(why "$logs/ours")"
+        return 1
+    fi
+    say warning "tests of $crate that fail in Chilpa without our patches too:"$'\n'"$ours"$'\n'"$(why "$logs/theirs")"
+}
+
 if [ "${1:-}" = "--list" ]; then list_crates; exit 0; fi
 if [ "${1:-}" = "--check-names" ]; then check_names "${2:?usage: $0 --check-names CHILPA_DIR}"; exit 0; fi
+if [ "${1:-}" = "--same-tests" ]; then
+    [ $# = 4 ] || { echo "usage: $0 --same-tests CRATE CHILPA_DIR CLEAN_DIR" >&2; exit 2; }
+    same_tests "$2" "$3" "$4"
+    exit
+fi
 only=${1:-}
 
 work=${WORK:-$(mktemp -d "${RUNNER_TEMP:-/tmp}/drop-in.XXXXXX")}
@@ -134,13 +183,18 @@ done
 [ "$bad" = 0 ]
 
 # 2. Build and test each crate in Chilpa's tree, on Chilpa's lock.
-# The programs cargo starts here have no way to a real service (Chilpa asks other builds to keep their tests away
-# from its own, #319): this tree does not read our .cargo/config.toml. Cargo's own downloads do not read [env].
-no_services=(--config 'env.HTTPS_PROXY="http://127.0.0.1:9"' --config 'env.NO_PROXY="127.0.0.1,localhost,::1"')
 for c in $keep; do
     echo "== cargo test --locked -p $c"
     cargo "${no_services[@]}" test --locked -p "$c"
 done
+# 0004-speakers-next-song.patch changes Chilpa's casting: it breaks none of Chilpa's own tests of it.
+if [ -z "$only" ]; then
+    echo "== cargo test --locked -p chilpa-cast (Chilpa's own tests, with our patch)"
+    rm -rf "$work/clean"; git worktree prune
+    git worktree add --quiet --detach "$work/clean" "$pristine"
+    same_tests chilpa-cast "$chilpa" "$work/clean"
+    rm -rf "$work/clean"; git worktree prune
+fi
 
 # 3. Chilpa's own cheap lints (its dependency graph rules, its catalogs, its licences).
 echo "== tools/lint/fast"
@@ -182,7 +236,9 @@ fi
 
 # 5. Nothing of Chilpa changed beyond what the patches carry.
 echo "== only the allowed files changed"
-allowed_tracked='^(Cargo\.toml|Cargo\.lock|tools/lint/arquitectura|tools/lint/permitidas-idioma\.txt|crates/chilpa-i18n/translations/[A-Za-z_]+/LC_MESSAGES/chilpa\.po)$'
+allowed_tracked='^(Cargo\.toml|Cargo\.lock|tools/lint/arquitectura|tools/lint/permitidas-idioma\.txt|crates/chilpa-i18n/translations/[A-Za-z_]+/LC_MESSAGES/chilpa\.po'
+# The files of 0004-speakers-next-song.patch, by name: another file of Chilpa's is still a fault.
+allowed_tracked+='|crates/chilpa-cast/src/(lib|chromecast|media_server|dlna/mod|dlna/device)\.rs|crates/chilpa-api/src/(queue|casting/mod|casting/worker|casting/direct)\.rs)$'
 unexpected=$(git status --porcelain --untracked-files=all | sed 's/^...//' | while read -r f; do
     case "$f" in
         crates/*)

@@ -20,11 +20,11 @@ Files: `run.sh` (host entry, builds the image, runs everything, writes `report.m
 
     tools/tests/screen_reader/run.sh
 
-It builds chiltuipa in the builder image from `packaging/containers/ci.Containerfile`, or uses `CHILTUIPA_BIN` (a binary built on Fedora 45) with `CHILTUIPA_LIBRARY_BIN` (the `library` example). The report is `target/screen-reader/report.md`; the raw speech is `speech.log` next to it. About 15 minutes. The nightly job is `.github/workflows/screen-reader.yml`.
+It builds chiltuipa in the builder image from `packaging/containers/ci.Containerfile`, or uses `CHILTUIPA_BIN` (a binary built on Fedora 45) with `CHILTUIPA_LIBRARY_BIN` (the `library` example, built the same way). The example writes the test music and runs in the bench's image, so the host needs podman and nothing else; when it fails the run stops with "the test music could not be made". The report is `target/screen-reader/report.md`; the raw speech is `speech.log` next to it. About 15 minutes. The nightly job is `.github/workflows/screen-reader.yml`.
 
 The scenario "Sources in a search" (`sources.sh`, #244) runs only with `BENCH_SOURCES=1` (after the others) or `BENCH_SOURCES=only`: two source plugins answer a search, and with `:source icon`, `word` and `off` each row must name its source exactly once and nothing of a sign may be spoken. Chilpa runs plugins in a sandbox and never as root, so for this scenario the container runs as a plain user and may make namespaces. The image is tagged with the hash of the Containerfile, so a changed Containerfile builds a new image by itself.
 
-A check marked `BUG=#N` in `scenarios.sh` is a known bug that is expected to fail. If it starts to pass the run fails, so the marker is removed with the fix. Any other failure fails the run. Two markers exist: `BUG=#210` ("End of list" said twice after the arrow keys) and `BUG=~#210` (the lyrics page sentence, "observed only": it may pass or fail by timing and never fails the run). Use `~` for a fault that comes and goes.
+A check marked `BUG=#N` in `scenarios.sh` is a known bug that is expected to fail. If it starts to pass the run fails, so the marker is removed with the fix. Any other failure fails the run. One marker exists: `BUG=~#210` (the lyrics page sentence, "observed only": it may pass or fail by timing and never fails the run). Use `~` for a fault that comes and goes.
 
 Two runs show that the checks still see something, and both must fail: `BENCH_READER=off tools/tests/screen_reader/run.sh` (chiltuipa without its screen reader mode) and `BENCH_CMD="sleep 9999" tools/tests/screen_reader/run.sh` (a program that shows nothing).
 
@@ -37,7 +37,7 @@ The home page, the album list, an album page, search, the queue and its editing,
 Read in the source of Orca 51 (`scripts/terminal`, `ax_utilities_event.py`) and seen in its log; the screen reader mode (`crates/chiltuipa/src/reader.rs`) is built on it:
 
 - The terminal reports one span of new text, from the first to the last character that differs. A sentence that shares letters with the one before arrives without them: "laying" where "Paused" becomes "Playing".
-- After Up and Down the line the cursor went to is spoken.
+- After Up and Down the line the cursor went to is spoken. New text that ends exactly at the cursor is taken for the answer to the key: it is spoken, and the line of the cursor is not spoken again. With the cursor in front of the new text both are. So the cursor stands behind "End of list", unless the page above changed as well.
 - After a letter all new text of more than one character is spoken, but only down to the line of the cursor.
 - After Enter and Tab all new text is spoken.
 - After any other key, or without one, new text is spoken only when it ends exactly at the cursor.

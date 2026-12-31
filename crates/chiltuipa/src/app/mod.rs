@@ -49,6 +49,7 @@ pub mod play_words;
 mod plugins;
 mod queue_edit;
 mod playlist_edit;
+pub mod playlist_files;
 pub mod playlists;
 mod playback;
 pub mod radio;
@@ -80,6 +81,7 @@ pub use outputs::explain_cast_load_error;
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
+pub(crate) use playback::{look_at_speaker, speaker_told};
 pub use blacklist::{BlockMarks, Blocks, Entry as BlockedEntry};
 pub use folders::{Folders, Line as FolderLine};
 pub use found::place as found_place;
@@ -345,6 +347,8 @@ pub struct App {
     pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
     plugins_seen: Option<u64>,
+    /// A document of the plugin centre with a list of plugins, or with an error, was read since the page was opened.
+    plugins_known: bool,
     /// The same of its document about updates.
     plugins_updates: Option<u64>,
     /// When the last typed-ahead key arrived while the plugin centre was busy.
@@ -358,6 +362,8 @@ pub struct App {
     reading: Option<std::path::PathBuf>,
     /// What `open.rs` keeps: files and links opened from outside.
     opening: open::Opening,
+    /// A playlist file that is being read (`playlist_files.rs`).
+    importing: Option<playlist_files::Importing>,
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
     /// Active first-start animation (`0.5.0` "sharpen", or `:intro NAME`).
@@ -552,6 +558,7 @@ impl App {
             output_verdict: None,
             plugins: None,
             plugins_seen: None,
+            plugins_known: false,
             plugins_updates: None,
             plugins_ahead: None,
             plugins_wait_poll: None,
@@ -559,6 +566,7 @@ impl App {
             scan_seen: u64::MAX,
             reading: None,
             opening: Default::default(),
+            importing: None,
             play: Default::default(),
             intro: None,
             intro_line: String::new(),
