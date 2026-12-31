@@ -145,6 +145,37 @@ fn the_sentence_of_an_empty_page_over_the_lists_stands_there_once_with_the_curso
     }
 }
 
+/// An empty folder says its sentence as a notice too. Enter reads the page whole; after `l` and Right the sentence is written, once (#210).
+#[test]
+fn the_sentence_of_an_empty_folder_is_not_repeated_after_enter_and_is_said_once_after_other_keys() {
+    let turn = turn();
+    let want = "No music here. Left goes up.";
+    let empty = turn.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    let mut app = reading();
+    command(&mut app, &format!("add {}", empty.display()));
+    wait(&mut app, "the scan", |app| app.notice.starts_with("Finished reading"));
+    command(&mut app, "folders");
+    look(&mut app);
+    for key in [KeyCode::Enter, KeyCode::Char('l'), KeyCode::Right] {
+        let at = app.folders.as_ref().unwrap().lines.iter().position(|line| line.text(&app.api).starts_with("empty")).expect("the empty folder is listed");
+        app.folders.as_mut().unwrap().cursor = at;
+        look(&mut app);
+        press(&mut app, key);
+        let (screen, places, cursor) = look(&mut app);
+        if key == KeyCode::Enter {
+            assert_eq!(screen.matches(want).count(), 1, "{screen}");
+            assert_eq!(said(&places), "", "{screen}");
+            assert!(cursor.starts_with(want), "{cursor:?}\n{screen}");
+        } else {
+            assert_eq!(sentence(&mut app), want, "{key:?}\n{screen}");
+        }
+        press(&mut app, KeyCode::Left);
+        look(&mut app);
+        assert!(app.folders.as_ref().is_some_and(|page| page.dir.is_empty()), "{key:?}: Left goes up");
+    }
+}
+
 #[test]
 fn an_empty_plugins_page_says_so_once_when_the_plugins_were_read() {
     let _turn = turn();
