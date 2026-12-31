@@ -27,7 +27,10 @@ fn music(root: &Path) {
     for n in 1..=25 {
         song("Jazz Quintet", "Blue Room", &format!("Blue {n:02}"), "Jazz");
     }
-    song("Mountain", "Climbing", "Mississippi Queen", "Rock");
+    // Long, so that it still plays when the next list of its Song Swarm comes, also on a slow machine.
+    let climbing = root.join("Mountain").join("Climbing");
+    std::fs::create_dir_all(&climbing).unwrap();
+    common::long_wav(&climbing.join("Mississippi Queen.wav"), &[("TIT2", "Mississippi Queen"), ("TPE1", "Mountain"), ("TPE2", "Mountain"), ("TALB", "Climbing"), ("TRCK", "1"), ("TCON", "Rock")]);
     for n in 1..=15 {
         song("Frost Band", "Frosts", &format!("Frost Fifteen {n:02}"), "Blues");
     }
@@ -388,6 +391,13 @@ fn the_next_song_of_an_endless_swarm_stays_next_when_songs_are_drawn_and_when_th
         if round == 3 {
             assert!(app.api.start_scan(&turn.join("music")), "{}", app.api.now_playing().error);
         }
+        // Without a next song there is nothing to compare.
+        while next_up(&mut app).1.is_none() {
+            assert!(std::time::Instant::now() < end, "no next song: {compared} looks, {} lists", app.swarm_draws());
+            app.tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(std::time::Instant::now() < end, "{compared} looks, {} lists in {round} rounds", app.swarm_draws());
         for _ in 0..40 {
             app.tick();
             let now = next_up(&mut app);
@@ -399,13 +409,6 @@ fn the_next_song_of_an_endless_swarm_stays_next_when_songs_are_drawn_and_when_th
             last = now;
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        // Not on to the next song before there is one, or the queue runs dry and nothing is left to compare.
-        while next_up(&mut app).1.is_none() {
-            assert!(std::time::Instant::now() < end, "no next song: {compared} looks, {} lists", app.swarm_draws());
-            app.tick();
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        assert!(std::time::Instant::now() < end, "{compared} looks, {} lists in {round} rounds", app.swarm_draws());
         app.api.next_track();
         round += 1;
     }
