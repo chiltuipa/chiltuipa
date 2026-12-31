@@ -126,6 +126,25 @@ fn the_message_of_an_empty_page_is_not_repeated_after_enter() {
     assert!(sentence(&mut app).contains("The queue is empty"), "{}", sentence(&mut app));
 }
 
+/// The same for the pages that lie over the lists: the sentence stands on the page alone, and the cursor is on it (#210, #211).
+#[test]
+fn the_sentence_of_an_empty_page_over_the_lists_stands_there_once_with_the_cursor_on_it() {
+    let _turn = turn();
+    let mut app = reading();
+    for (page, want) in [("servers", "No servers yet. Press a to add one."), ("radio", "No saved stations yet."), ("blacklist", "Nothing is blocked here.")] {
+        command(&mut app, page);
+        let (screen, places, cursor) = look(&mut app);
+        assert_eq!(screen.matches(want).count(), 1, "{page}:\n{screen}");
+        assert_eq!(said(&places), "", "{page}:\n{screen}");
+        assert!(cursor.starts_with(want), "{page}: {cursor:?}\n{screen}");
+        // A key that finds nothing further says so, and not the sentence again.
+        press(&mut app, KeyCode::Down);
+        assert_eq!(sentence(&mut app), "End of list", "{page}");
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(sentence(&mut app), FIRST_ROW, "{page}");
+    }
+}
+
 #[test]
 fn an_empty_plugins_page_says_so_once_when_the_plugins_were_read() {
     let _turn = turn();
@@ -414,7 +433,7 @@ fn the_servers_page_says_what_it_waits_for_and_never_what_is_typed_as_a_password
     let _turn = turn();
     let mut app = reading();
     command(&mut app, "servers");
-    assert_eq!(sentence(&mut app), "No servers yet. Press a to add one.");
+    look(&mut app);
     keys(&mut app, "a");
     assert!(sentence(&mut app).starts_with("1 Navidrome or another OpenSubsonic server"), "{}", sentence(&mut app));
     keys(&mut app, "1");
@@ -460,8 +479,7 @@ fn radio_prompts_stay_the_field_label_and_the_playing_station_is_named() {
     let _turn = turn();
     let mut app = reading();
     command(&mut app, "radio");
-    let empty_said = sentence(&mut app);
-    assert!(empty_said.contains("No saved stations yet"), "opening empty :radio must speak empty guidance: {empty_said}");
+    look(&mut app);
 
     // Entering SearchForm announces the Radio Browser host before pressing Enter.
     keys(&mut app, "s");

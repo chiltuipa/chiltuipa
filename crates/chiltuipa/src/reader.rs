@@ -497,6 +497,12 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     let on_page = app.reader.key == Key::Enter && app.plugins.is_some() && asked.split_once(": ").is_some_and(|(_, note)| {
         (0..place).any(|y| row_text(cells, y) == note) && !app.reader.page.iter().any(|line| line == note)
     });
+    // The same for the sentence of an empty page of servers or stations, which may go on in the next line. One that comes
+    // later, without a key, is not read by itself and is said.
+    let on_page = on_page || app.reader.key == Key::Enter && app.reader.pressed && app.reader.message && {
+        let page: Vec<String> = (0..place).map(|y| row_text(cells, y)).collect();
+        page.join(" ").contains(&asked) && !app.reader.page.join(" ").contains(&asked)
+    };
     if told.is_none() && !asked.is_empty() && asked != app.reader.asked && !on_page {
         words.push(asked.clone());
     }
