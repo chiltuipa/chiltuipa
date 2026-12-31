@@ -10,7 +10,7 @@
 //! plugin centre is busy are dropped until hands rest.
 
 use super::App;
-use chilpa_chiltuipa_plugins::read::CatalogOffer;
+use chilpa_chiltuipa_plugins::read::{CatalogOffer, Item};
 use chilpa_chiltuipa_plugins::{file_url_of, Input, Model, Request, Snapshot};
 use crossterm::event::{KeyEvent, KeyEventKind};
 use serde_json::json;
@@ -84,7 +84,7 @@ impl App {
         self.plugins_catalog.ask(String::new());
         let document = self.api.plugin_center_json();
         let mut snapshot = chilpa_chiltuipa_plugins::read(&document).unwrap_or_default();
-        self.overlay_catalog(&mut snapshot);
+        self.overlay(&mut snapshot);
         let mut model = Model::new(snapshot);
         model.set_ssh(is_ssh());
         if let Some((revision, updates_doc)) = self.api.plugin_notifications(u64::MAX) {
@@ -491,7 +491,7 @@ impl App {
     }
 
     /// What the screen reader mode shows and says in place of the list while the plugins are being read. The first list can
-    /// take half a minute on a slow network, because Chilpa asks for its catalogs first (#210).
+    /// take half a minute on a slow network when no plugin is installed, because Chilpa asks for its catalogs first (#210).
     pub(crate) fn plugins_loading_line(&self) -> Option<String> {
         self.plugins.as_ref().filter(|_| self.reader.on && self.plugins_loading()).and_then(Model::loading_line)
     }
@@ -547,7 +547,7 @@ impl App {
             if let Ok(mut snapshot) = chilpa_chiltuipa_plugins::read(&document) {
                 self.plugins_known |= snapshot.listed || !snapshot.error.is_empty();
                 self.advance_catalog_merge(&snapshot);
-                self.overlay_catalog(&mut snapshot);
+                self.overlay(&mut snapshot);
                 if let Some(page) = &mut self.plugins {
                     page.update(snapshot);
                 }
@@ -569,7 +569,7 @@ impl App {
             let document = self.api.plugin_center_json();
             if let Ok(mut snapshot) = chilpa_chiltuipa_plugins::read(&document) {
                 self.advance_catalog_merge(&snapshot);
-                self.overlay_catalog(&mut snapshot);
+                self.overlay(&mut snapshot);
                 if let Some(page) = &mut self.plugins {
                     page.update(snapshot);
                 }
@@ -578,10 +578,24 @@ impl App {
         if self.plugins_catalog.waiting.is_none() && !self.plugins.as_ref().is_some_and(Model::busy) {
             self.flush_held_plugin_requests();
         }
-        waited || snapshot_changed
+        // The centre says nothing new while it waits for the network, and Chilpa may have been busy with its plugins before.
+        let mut found = false;
+        if self.plugins_loading() {
+            let mut snapshot = chilpa_chiltuipa_plugins::read(&self.api.plugin_center_json()).unwrap_or_default();
+            self.overlay(&mut snapshot);
+            found = !snapshot.items.is_empty();
+            if let (true, Some(page)) = (found, &mut self.plugins) {
+                page.update(snapshot);
+            }
+        }
+        waited || snapshot_changed || found
     }
 
-    fn overlay_catalog(&self, snapshot: &mut Snapshot) {
+    /// Fills in what the plugin centre's document does not have, or not yet.
+    fn overlay(&self, snapshot: &mut Snapshot) {
+        if !snapshot.listed && snapshot.items.is_empty() {
+            snapshot.items = installed_here(&self.api.plugins());
+        }
         if self.plugins_catalog.ready {
             snapshot.compatible_catalog = self.plugins_catalog.merged.clone();
         }
@@ -694,6 +708,30 @@ impl App {
             _ => {}
         }
     }
+}
+
+/// The plugins Chilpa has loaded from this computer, for as long as the plugin centre has no list: it asks for its catalogs
+/// first, and without an answer from the network that takes half a minute (#510). They go through the same reader as the
+/// centre's own document. What only the centre knows (settings, integration, who publishes it) comes with its list.
+fn installed_here(plugins: &[chilpa_api::PluginInfo]) -> Vec<Item> {
+    let rows: Vec<_> = plugins
+        .iter()
+        .map(|plugin| {
+            json!({
+                "id": plugin.id,
+                "name": plugin.name,
+                "version": plugin.version,
+                "author": plugin.author,
+                "description": plugin.description,
+                "problem": plugin.problem,
+                "permissions": plugin.asks,
+                // On as the centre means it: approved before, and nothing new asked for since. A manifest that cannot be read
+                // has no version.
+                "enabled": plugin.wants_more && plugin.pending.is_empty() && !plugin.version.is_empty(),
+            })
+        })
+        .collect();
+    chilpa_chiltuipa_plugins::read(&json!({"installed": rows}).to_string()).map(|snapshot| snapshot.items).unwrap_or_default()
 }
 
 /// Actions the listener confirmed before closing the page while the catalog loaded.

@@ -51,6 +51,72 @@ fn the_page_lists_the_plugins_and_strips_control_characters() {
     assert!(screen.contains("[off]"), "{screen}");
 }
 
+/// A catalog that takes the call and never answers, as long as the listener lives.
+fn silent_catalog() -> std::net::TcpListener {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let dir = chilpa_api::Chilpa::plugins_dir().join(".repositories");
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = serde_json::json!({"native_catalog": format!("http://{}/index.json", listener.local_addr().unwrap()), "compatible": []});
+    std::fs::write(dir.join("repositories.json"), list.to_string()).unwrap();
+    listener
+}
+
+/// Some turns of the window's loop, and the screen after them. `settle` would wait for the catalog.
+fn shown_while_busy(app: &mut App) -> String {
+    for _ in 0..20 {
+        app.tick();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+    term.draw(|f| chiltuipa::ui::draw(f, app)).unwrap();
+    assert!(app.plugins.as_ref().unwrap().busy(), "the catalog did not keep the plugin centre waiting");
+    common::text(term.backend())
+}
+
+#[test]
+fn installed_plugins_are_listed_at_once_while_the_catalog_does_not_answer() {
+    let _turn = turn();
+    install();
+    let catalog = silent_catalog();
+    let mut app = app(true, false);
+    app.api.start_plugins();
+    wait(&mut app, "Chilpa has loaded the plugins", |a| a.api.plugins().len() == 2);
+    let asked = std::time::Instant::now();
+    open(&mut app);
+    assert!(asked.elapsed() < std::time::Duration::from_secs(1), "listed after {:?}", asked.elapsed());
+    let screen = shown_while_busy(&mut app);
+    assert!(screen.contains("2 installed, 0 on") && screen.contains("First") && screen.contains("Second"), "{screen}");
+    assert!(screen.contains("[off]") && !screen.contains('\u{202e}'), "{screen}");
+    press(&mut app, KeyCode::Tab);
+    let screen = shown_while_busy(&mut app);
+    assert!(screen.contains("Reading the catalog…") && !screen.contains("No plugins in catalog"), "{screen}");
+    // The answer fails: the centre's own list takes over, and only now the catalog is called empty.
+    drop(catalog);
+    let screen = settle(&mut app, 100, 30);
+    assert!(screen.contains("2 installed, 0 on") && screen.contains("No plugins in catalog"), "{screen}");
+}
+
+#[test]
+fn no_plugin_is_installed_is_said_only_when_it_is_known() {
+    for reader in [false, true] {
+        let _turn = turn();
+        let catalog = silent_catalog();
+        let mut app = app(true, false);
+        if reader {
+            app.reader = Reader::new(Wanted::On);
+            app.gallery.renew(chiltuipa::art::Kind::Off);
+        }
+        app.open_plugins();
+        wait(&mut app, "the plugin centre asks for its catalog", |a| a.plugins.as_ref().is_some_and(|p| p.busy()));
+        let screen = shown_while_busy(&mut app);
+        assert!(screen.contains("Loading…"), "reader {reader}: {screen}");
+        assert!(!screen.contains("No plugin is installed") && !screen.contains("0 installed"), "reader {reader}: {screen}");
+        drop(catalog);
+        let screen = settle(&mut app, 100, 30);
+        assert!(screen.contains("No plugin is installed") && !screen.contains("Loading…"), "reader {reader}: {screen}");
+    }
+}
+
 #[test]
 fn turning_on_shows_what_the_plugin_asks_and_no_leaves_it_off() {
     let _turn = turn();
