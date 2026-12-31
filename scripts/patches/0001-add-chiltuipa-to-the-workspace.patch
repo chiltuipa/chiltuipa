@@ -2,7 +2,7 @@ diff --git a/Cargo.toml b/Cargo.toml
 index cae5d4e0..e3ec9b6f 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,35 @@ members = [
+@@ -57,6 +57,36 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -19,6 +19,7 @@ index cae5d4e0..e3ec9b6f 100644
 +    "crates/chilpa-chiltuipa-mix",
 +    "crates/chilpa-chiltuipa-mixer",
 +    "crates/chilpa-chiltuipa-beats",
++    "crates/chilpa-chiltuipa-voices",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
 +    "crates/chilpa-chiltuipa-ratings",
@@ -38,7 +39,7 @@ index cae5d4e0..e3ec9b6f 100644
      "crates/chilpa-qt-kit",
      "crates/chilpa-qt-sources",
      "crates/chilpa-qt-pages",
-@@ -292,3 +321,11 @@ opt-level = "s"
+@@ -292,3 +322,11 @@ opt-level = "s"
  opt-level = "s"
  [profile.release.package.chilpa-qt-wizard]
  opt-level = "s"
@@ -57251,7 +57252,7 @@ diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac0..f727575a 100755
 --- a/tools/lint/arquitectura
 +++ b/tools/lint/arquitectura
-@@ -51,6 +51,23 @@ ALLOWED = {
+@@ -51,6 +51,25 @@ ALLOWED = {
      "chilpa-output-routing": set(),
      "chilpa-audio": {"chilpa-models"},
      "chilpa-tags": {"chilpa-models"},
@@ -57271,11 +57272,13 @@ index 3fbbfac0..f727575a 100755
 +    "chilpa-chiltuipa-mixer": set(),
 +    # Beats, first beats and phrases of a piece of a song. Plain samples in; depends on nothing.
 +    "chilpa-chiltuipa-beats": set(),
++    # Where somebody sings in a song, and where a line ends. Plain samples in; depends on nothing of Chilpa's.
++    "chilpa-chiltuipa-voices": set(),
 +    "chilpa-chiltuipa-info": {"chilpa-i18n"},
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),
      # Lo que se puede saber de una pista escuchándola. No toca la salida;
-@@ -84,6 +101,20 @@ ALLOWED = {
+@@ -84,6 +103,20 @@ ALLOWED = {
      # It has no network of its own. Whoever calls it hands in the request,
      # so every test runs without one.
      "chilpa-meta": set(),
@@ -57296,7 +57299,7 @@ index 3fbbfac0..f727575a 100755
      # The library by period and by instrument: what a title or a credit says
      # a work is for. It reads the library it is handed and nothing else.
      "chilpa-repertoire": {"chilpa-library"},
-@@ -133,6 +164,19 @@ ALLOWED = {
+@@ -133,6 +166,19 @@ ALLOWED = {
      "chilpa-alsa": {"chilpa-audio"},
      # PipeWire se alcanza por el PCM que él mismo instala, así que escribe
      # por donde chilpa-alsa ya sabe escribir. No hay una segunda
