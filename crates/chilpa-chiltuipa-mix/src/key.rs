@@ -328,7 +328,7 @@ pub fn is_no_genre(key: &str) -> bool {
     )
 }
 
-/// Like [`norm`]: "Rock Music" is "Rock".
+/// Like `norm`: "Rock Music" is "Rock".
 pub fn genre_key(genre: &str) -> String {
     let key = norm(genre);
     match key.strip_suffix("music") {
