@@ -27,8 +27,11 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 /// A song of the open list: its place on the page, its path and its id.
 type Listed = (usize, String, i64);
 
-/// How long after a blacklist change sync reloads stay un-deferred so Chilpa's background DB write cannot be masked by a sync progress step.
+/// How long after a blacklist change every change of the library reads it again, also during a sync: mostly Chilpa has
+/// written down by then what the list hides. After that see `MixState::look_due`.
 const BLOCK_SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
+/// How often a list is drawn again because Chilpa hides songs of it by now.
+const DRAWS: usize = 4;
 /// Songs read from the library in one go, and how long one tick may keep reading.
 const CHUNK: usize = 250;
 const BUDGET: std::time::Duration = std::time::Duration::from_millis(6);
@@ -116,8 +119,13 @@ pub(super) struct MixState {
     sync_checked: Option<std::time::Instant>,
     /// Snapshot of Chilpa's blacklist when the library was read, so blacklist changes always reload.
     block_seen: String,
-    /// Deadline until which library changes are not deferred as sync noise so Chilpa's blacklist DB write always lands.
-    block_until: Option<std::time::Instant>,
+    /// When the blacklist was last seen to change. Chilpa writes down what it hides later, at no known time.
+    block_at: Option<std::time::Instant>,
+    /// When the library that is kept was in.
+    ready_at: Option<std::time::Instant>,
+    /// A sync or scan ran while the library was read: it can have songs that Chilpa hides only a little after they came,
+    /// so Chilpa is asked again about each song that is drawn or shown.
+    unsure: bool,
     /// The blacklist changed: the lists that are shown are looked through on the next tick.
     look_again: bool,
     /// The songs put into the library after it was read. Chilpa writes down what the blacklist hides a little after a
@@ -148,11 +156,9 @@ impl MixState {
         let blocks_changed = summary != self.block_seen;
         if blocks_changed {
             self.look_again |= !self.block_seen.is_empty();
-            self.block_until = Some(now + BLOCK_SETTLE);
-        } else if self.block_until.is_some_and(|until| now >= until) {
-            self.block_until = None;
+            self.block_at = Some(now);
         }
-        let force_block = blocks_changed || self.block_until.is_some();
+        let force_block = self.block_at.is_some_and(|at| now.saturating_duration_since(at) < BLOCK_SETTLE);
         // A scan or server sync says so again and again; keep reading or keep what was read until it is through,
         // unless the blacklist changed (or its background write is still settling, which must take effect at once).
         if sync_change && !force_block && !matches!(self.phase, Phase::Idle) && syncing {
@@ -165,11 +171,20 @@ impl MixState {
         self.block_seen = summary;
         Some(force_block)
     }
+
+    /// Whether a library that changed during a sync is read again before the sync ends, because of the blacklist.
+    /// Chilpa tries for a minute and more to write down what the list hides while the library is busy, and does not say
+    /// which change of the library was that one. So it is read again when what is kept is a quarter as old as the change
+    /// of the list: soon at first, then ever more rarely, which a long sync of a large library can bear.
+    fn look_due(&self, now: std::time::Instant) -> bool {
+        let (Some(block), Some(ready)) = (self.block_at, self.ready_at) else { return false };
+        self.stale && matches!(self.phase, Phase::Ready(_)) && now.saturating_duration_since(ready) * 4 >= now.saturating_duration_since(block)
+    }
 }
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: Lists::default(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None, look_again: false, late: HashSet::new() }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: Lists::default(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_at: None, ready_at: None, unsure: false, look_again: false, late: HashSet::new() }
     }
 }
 
@@ -462,9 +477,17 @@ impl App {
         self.api.scan_status().running || self.servers_rows().iter().any(|s| s.syncing)
     }
 
-    /// The library changed underneath: what was read is out of date.
-    pub(super) fn mix_forget(&mut self) {
+    /// The library changed underneath: what was read is out of date. The pages that wait for a list go on waiting.
+    fn mix_forget(&mut self) {
+        let waiting = std::mem::take(&mut self.mix.waiting);
         self.mix_forget_for(false);
+        if waiting.is_empty() {
+            return;
+        }
+        self.mix.waiting = waiting;
+        if let Err(why) = self.mix_prepare() {
+            self.mix_failed(why);
+        }
     }
 
     /// Drops the cached library unless a scan or server sync is running and the blacklist did not change.
@@ -557,9 +580,10 @@ impl App {
         let summary = self.api.blacklist_summary_json();
         if !self.mix.block_seen.is_empty() && summary != self.mix.block_seen {
             self.mix.look_again = true;
-            self.mix.block_until = Some(std::time::Instant::now() + BLOCK_SETTLE);
+            self.mix.block_at = Some(std::time::Instant::now());
         }
         self.mix.block_seen = summary;
+        self.mix.unsure = self.library_syncing();
         self.mix.phase = Phase::Reading(told);
         Ok(())
     }
@@ -604,10 +628,22 @@ impl App {
         } else if summary != self.mix.block_seen {
             if matches!(self.mix.phase, Phase::Idle) {
                 self.mix.block_seen = summary;
-                self.mix.block_until = Some(std::time::Instant::now() + BLOCK_SETTLE);
+                self.mix.block_at = Some(std::time::Instant::now());
                 self.mix.look_again = true;
             } else {
                 self.mix_forget_for(false);
+            }
+        }
+        if self.mix.stale
+            && matches!(self.mix.phase, Phase::Ready(_))
+            && self.mix.sync_checked.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1))
+        {
+            let now = std::time::Instant::now();
+            self.mix.sync_checked = Some(now);
+            if self.mix.look_due(now) || !self.library_syncing() {
+                self.mix_forget();
+                // Songs may be gone (the sync is through) or hidden now.
+                self.mix.look_again = true;
             }
         }
         if std::mem::take(&mut self.mix.look_again) {
@@ -618,17 +654,6 @@ impl App {
             self.pages.retain(|visit, page| *visit == active || !matches!(&page.rows, Rows::Mixed(items) if items.iter().any(|i| matches!(i, Item::Pick { .. }))));
             self.mix_look_through();
             return true;
-        }
-        if self.mix.stale
-            && matches!(self.mix.phase, Phase::Ready(_))
-            && self.mix.sync_checked.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(1))
-        {
-            self.mix.sync_checked = Some(std::time::Instant::now());
-            if !self.library_syncing() {
-                self.mix_forget();
-                // The sync is through: songs may be gone.
-                self.mix_look_through();
-            }
         }
         match std::mem::replace(&mut self.mix.phase, Phase::Idle) {
             Phase::Reading(told) => match told.try_recv() {
@@ -682,6 +707,8 @@ impl App {
             Phase::Building(told) => match told.try_recv() {
                 Ok(library) => {
                     self.mix.phase = Phase::Ready(Box::new(library));
+                    self.mix.ready_at = Some(std::time::Instant::now());
+                    self.mix.unsure |= self.library_syncing();
                     self.mix.late.clear();
                     self.mix_waiting();
                     true
@@ -848,7 +875,10 @@ impl App {
     /// Which songs of a drawn list are not shown: gone from the library, or blocked. While the library is not in,
     /// it is what was found last (`was`), and what Chilpa says of the artists at once.
     fn mix_left_out(&mut self, songs: &[(i64, Option<chilpa_api::TrackRow>)], was: &HashSet<i64>) -> HashSet<i64> {
-        let hidden = self.mix_late_hidden();
+        let mut hidden = self.mix_late_hidden();
+        if self.mix.unsure && matches!(&self.mix.phase, Phase::Ready(library) if !library.is_empty()) {
+            hidden.extend(self.mix_unlisted(&songs.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
+        }
         let allow = ApiAllow::without(&mut self.api, hidden);
         let mut listed = HashMap::new();
         let mut out = HashSet::new();
@@ -972,7 +1002,11 @@ impl App {
     /// One list of songs from this song, drawn with the number of the draw as the seed of the dice and with what the last
     /// swarms had stepping back: the same key drawn again gives another list. `None` when Chilpa does not list the song.
     fn mix_draw(&mut self, (seed, len, variation): Key, context: &Context) -> Option<chilpa_chiltuipa_mix::Mix> {
-        let hidden = self.mix_late_hidden();
+        let mut hidden = self.mix_late_hidden();
+        let Phase::Ready(library) = &self.mix.phase else { return None };
+        if self.mix.unsure && library.contains(seed) {
+            hidden.extend(self.mix_unlisted(&[seed]));
+        }
         if hidden.contains(&seed) {
             return None;
         }
@@ -980,16 +1014,26 @@ impl App {
         let today = now();
         let options = Options { len, draw: Some(variation), recent: self.mix.recents.recent(today, seed), widen: true, ..Options::default() };
         let stand = if library.contains(seed) { None } else { self.mix_stand_in(seed)? };
-        let Phase::Ready(library) = &self.mix.phase else { return None };
-        let allow = ApiAllow::without(&mut self.api, hidden);
-        let found = match stand {
-            None => library.mix_allowed(seed, context, &options, &allow).ok()?,
-            Some(stand) => {
-                let mut mix = library.mix_allowed(stand, context, &options, &allow).ok()?;
-                mix.picks.iter_mut().filter(|p| p.id == stand).for_each(|p| p.id = seed);
-                mix
+        let start = stand.unwrap_or(seed);
+        let mut tries = DRAWS;
+        let mut found = loop {
+            let Phase::Ready(library) = &self.mix.phase else { return None };
+            let allow = ApiAllow::without(&mut self.api, hidden.clone());
+            let mut mix = library.mix_allowed(start, context, &options, &allow).ok()?;
+            if !self.mix.unsure {
+                break mix;
             }
+            // What Chilpa hid since the library was read makes room for other songs.
+            let picks: Vec<i64> = mix.picks.iter().map(|p| p.id).filter(|&id| id != start).collect();
+            let gone = self.mix_unlisted(&picks);
+            tries -= 1;
+            if gone.is_empty() || tries == 0 {
+                mix.picks.retain(|p| !gone.contains(&p.id));
+                break mix;
+            }
+            hidden.extend(gone);
         };
+        found.picks.iter_mut().filter(|p| p.id == start).for_each(|p| p.id = seed);
         eprintln!("{}", mix_log_line(&found, len));
         let ids: Vec<i64> = found.picks.iter().map(|p| p.id).collect();
         self.mix.recents.add(today, seed, &ids);
@@ -1031,10 +1075,23 @@ impl App {
             return HashSet::new();
         }
         let late: Vec<i64> = self.mix.late.iter().copied().collect();
-        let rows = self.api.track_rows(&late);
+        self.mix_unlisted(&late)
+    }
+
+    /// Those of the songs that Chilpa does not list now: they are gone, or the blacklist hides them.
+    fn mix_unlisted(&mut self, ids: &[i64]) -> HashSet<i64> {
+        let rows = self.api.track_rows(ids);
+        // Their records in one question; only what is not listed there, as a copy behind a preferred one, is asked for by name.
+        let albums: HashSet<i64> = rows.iter().flatten().map(|row| row.album_id).filter(|&id| id > 0).collect();
+        let mut seen: HashSet<i64> = HashSet::new();
+        if !albums.is_empty() {
+            if let Some(reader) = self.api.reader() {
+                seen.extend(reader.snapshot(&Filter { albums: albums.into_iter().collect(), ..Filter::default() }, TrackOrder::Title).ids);
+            }
+        }
         let allow = ApiAllow::new(&mut self.api);
         let mut listed = HashMap::new();
-        late.into_iter().zip(rows).filter(|(_, row)| !row.as_ref().is_some_and(|row| allow.lists(row, &mut listed))).map(|(id, _)| id).collect()
+        ids.iter().copied().zip(rows).filter(|(id, row)| !seen.contains(id) && !row.as_ref().is_some_and(|row| allow.lists(row, &mut listed))).map(|(id, _)| id).collect()
     }
 
     /// The reasons in the listener's language, from the data and not from the English sentence.
@@ -1259,6 +1316,37 @@ mod tests {
         // 4. After the settle window expires, a later sync progress step defers as stale.
         assert_eq!(mix.forget_step(true, "v2".into(), true, t0 + std::time::Duration::from_secs(10)), None);
         assert!(mix.stale);
+    }
+
+    /// The write of Chilpa that lands late, during a sync, is met by a new read; without a change of the list, or before
+    /// something changed, there is none.
+    #[test]
+    fn a_blacklist_written_late_during_a_sync_is_read_ever_more_rarely() {
+        let t0 = std::time::Instant::now();
+        let at = |s: u64| t0 + std::time::Duration::from_secs(s);
+        let ready = || Phase::Ready(Box::new(Library::new(&[])));
+        let mut mix = MixState { phase: ready(), block_seen: "v1".into(), ready_at: Some(t0), stale: true, ..Default::default() };
+        assert!(!mix.look_due(at(600)), "the list did not change");
+        assert_eq!(mix.forget_step(false, "v2".into(), true, t0), Some(true));
+        (mix.phase, mix.ready_at) = (ready(), Some(at(1)));
+        assert!(!mix.look_due(at(8)), "the library did not change since");
+        assert_eq!(mix.forget_step(true, "v2".into(), true, at(8)), None, "after the first seconds a change waits");
+        assert!(mix.look_due(at(8)));
+        mix.phase = Phase::Idle;
+        assert!(!mix.look_due(at(8)), "nothing is kept that could be out of date");
+        // A sync that brings songs all the time, for an hour.
+        let mut reads = 0;
+        for s in 8..3600 {
+            if matches!(mix.phase, Phase::Idle) {
+                (mix.phase, mix.ready_at) = (ready(), Some(at(s)));
+            }
+            assert!(mix.forget_step(true, "v2".into(), true, at(s)).is_none());
+            if mix.look_due(at(s)) {
+                assert_eq!(mix.forget_step(false, "v2".into(), true, at(s)), Some(false));
+                reads += 1;
+            }
+        }
+        assert!((10..40).contains(&reads), "{reads} reads in an hour");
     }
 
     #[test]

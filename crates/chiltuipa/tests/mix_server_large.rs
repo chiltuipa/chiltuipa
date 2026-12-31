@@ -538,7 +538,8 @@ fn a_new_song_that_the_blacklist_hides_is_in_no_song_swarm_during_sync() {
     assert_eq!(app.api.blacklist_toggle_genre("Polka"), Some(true));
     let seed = id_of(&mut app, "Seventies Track 0").expect("the seed");
     swarm_of(&mut app, seed, 25, 1);
-    // For five seconds after a change of the blacklist everything that comes has the library read again; not later.
+    // For five seconds after a change of the blacklist everything that comes has the library read again; later only now and
+    // then, and what is read then can have a song that Chilpa has not hidden yet.
     let until = Instant::now() + Duration::from_secs(6);
     while Instant::now() < until {
         app.tick();
@@ -851,6 +852,102 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     state.hold_sync.store(false, Ordering::SeqCst);
     wait_sync_done(&mut app);
 
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
+/// Another program that is in the middle of writing to the library.
+#[cfg(unix)]
+struct Writer(std::process::Child);
+
+#[cfg(unix)]
+impl Writer {
+    fn on(library: &Path) -> Writer {
+        use std::process::{Command, Stdio};
+        let child = Command::new("sqlite3").arg(library).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("the sqlite3 program is needed for this test");
+        let mut writer = Writer(child);
+        writer.0.stdin.as_mut().unwrap().write_all(b".bail on\n.timeout 10000\nBEGIN IMMEDIATE;\n.shell echo done\n").unwrap();
+        let locked = BufReader::new(writer.0.stdout.as_mut().unwrap()).lines().any(|line| line.unwrap() == "done");
+        assert!(locked, "sqlite3 did not get the lock");
+        writer
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Writer {
+    /// It ends without a commit, and the system takes its lock away.
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Chilpa writes down what the blacklist hides when the library is free, which can be many seconds after the key.
+#[cfg(unix)]
+#[test]
+fn a_record_blocked_while_the_library_is_busy_leaves_the_list_before_the_sync_ends() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "blk-late");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let mut albums = large_server_albums();
+    albums.retain(|a| a.genre != "Electric Skiffle");
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(albums),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+    press(&mut app, ":search Signal Fire\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    settle(&mut app, 100, 24);
+    let all = swarm_titles(&mut app);
+    assert!(all.iter().any(|t| t == "Seventies Track 1"), "{all:?}");
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+
+    state.sync_seen_busy.store(false, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let id = app.api.servers()[0].id;
+    app.api.sync_server(id);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.sync_seen_busy.load(Ordering::SeqCst) || !app.api.servers().iter().any(|s| s.syncing) {
+        app.tick();
+        assert!(Instant::now() < until, "server sync never became busy");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    let writer = Writer::on(&room.dir.join("data/chilpa/library.db"));
+    let lp1 = app.api.albums(500, 0).into_iter().find(|a| a.title == "Seventies LP 1").expect("Seventies LP 1").id;
+    assert_eq!(app.api.blacklist_album_call("blacklist:block", lp1), Some(true));
+    let blocked = Instant::now();
+    press(&mut app, "R");
+    // Longer than the first seconds, in which every change of the library reads it again.
+    while blocked.elapsed() < Duration::from_millis(6500) {
+        settle(&mut app, 100, 24);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(swarm_titles(&mut app).iter().any(|t| t == "Seventies Track 1"), "Chilpa could not write yet, so the song is still there");
+    drop(writer);
+    // Chilpa gives up a request that is held for 20 s, and the sync with it.
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let screen = settle(&mut app, 100, 24);
+        let titles = swarm_titles(&mut app);
+        if titles.len() == all.len() - 1 && !titles.iter().any(|t| t == "Seventies Track 1") {
+            break;
+        }
+        assert!(Instant::now() < until, "blocked record stayed in swarm:\n{screen}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(app.api.servers().iter().any(|s| s.syncing), "the sync should still run");
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
 
