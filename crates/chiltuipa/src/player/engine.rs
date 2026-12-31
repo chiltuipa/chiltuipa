@@ -231,6 +231,8 @@ struct Interned {
 /// The player's engine: Chilpa's facade behind the host's trait.
 pub struct FacadeEngine {
     api: Chilpa,
+    /// An error of the start that is over, which Chilpa keeps until the next song (#469).
+    over: String,
     rows: Vec<Row>,
     /// The id of the active queue buffer; 0 when there is none.
     active: u64,
@@ -298,6 +300,12 @@ fn sync_finished(was: &mut bool, now: bool) -> bool {
 }
 
 impl FacadeEngine {
+    /// The windows are not told `why`, which the library said before it opened.
+    pub fn error_is_over(mut self, why: String) -> FacadeEngine {
+        self.over = why;
+        self
+    }
+
     /// Takes a facade that has had `start_services` and an output chosen.
     pub fn new(mut api: Chilpa) -> FacadeEngine {
         crate::services::keep();
@@ -306,6 +314,7 @@ impl FacadeEngine {
         api.cast_picker(false);
         FacadeEngine {
             api,
+            over: String::new(),
             rows: Vec::new(),
             active: 0,
             items: Vec::new(),
@@ -417,12 +426,15 @@ impl FacadeEngine {
         }
         let (source, error, path, is_load) = {
             let now = self.api.now_playing();
+            if now.error != self.over {
+                self.over.clear();
+            }
             if now.path.starts_with("remote:") {
                 self.last_remote_path = now.path.clone();
             }
             let (source, raw_err, path, is_load) = (
                 now.quality.long(),
-                now.error.clone(),
+                if self.over.is_empty() { now.error.clone() } else { String::new() },
                 now.path.clone(),
                 !now.playing && !now.paused,
             );

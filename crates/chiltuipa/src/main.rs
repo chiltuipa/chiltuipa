@@ -22,6 +22,10 @@ const SOON: Duration = Duration::from_millis(20);
 /// When a picture sent through tmux has arrived.
 const SETTLED: Duration = Duration::from_millis(300);
 
+/// How long after the start the servers wait for a library that another program writes to. A scan lets go of it for
+/// moments only, which may never be seen from here; Chilpa then waits for one itself.
+const SERVERS_PATIENCE: Duration = Duration::from_secs(30);
+
 static LEAVE: AtomicBool = AtomicBool::new(false);
 /// A stop (SIGTSTP) came in: the terminal is given back before the process stops.
 static SUSPEND: AtomicBool = AtomicBool::new(false);
@@ -232,12 +236,18 @@ fn main() {
         end_player_first();
     }
     let mut remote = None;
+    let mut waited = Vec::new();
     let mut lock = None;
     if client {
-        remote = Some(background().unwrap_or_else(|text| {
-            println!("{text}");
-            std::process::exit(1);
-        }));
+        match background(started) {
+            Ok(Some((player, said))) => (remote, waited) = (Some(player), said),
+            // The listener left while the player was starting.
+            Ok(None) => std::process::exit(0),
+            Err(text) => {
+                println!("{text}");
+                std::process::exit(1);
+            }
+        }
     } else {
         lock = Some(chiltuipa::overlay::enter_waiting().unwrap_or_else(|why| {
             println!("{}", safe_err(&why));
@@ -248,6 +258,9 @@ fn main() {
     #[cfg(unix)]
     if let Err(why) = chiltuipa::log::redirect_without_addresses(log_file) {
         log_refused(&log, &why);
+    }
+    for line in waited {
+        eprintln!("chiltuipa: {line}");
     }
     // Asked early and answered on a thread of its own, so the first page is already the right one and nothing waits.
     let asked = std::env::var("CHILTUIPA_SCREEN_READER").ok();
@@ -341,16 +354,22 @@ fn main() {
         std::process::exit(3);
     }
     api.start_plugins();
+    let mut servers_later = None;
     if remote.is_none() {
         api.start_scrobbling();
-        api.start_servers();
+        // Chilpa writes to the library for each server, on this thread. While another program holds it, that comes
+        // after the first screen.
+        servers_later = chiltuipa::overlay::existing_library().filter(|library| chiltuipa::library_user::held(library).is_some());
+        if servers_later.is_none() {
+            api.start_servers();
+        }
     }
     if let Some(output) = &options.output {
         api.use_output(output, false);
         // The choice is written, and with it Chilpa puts its network switches back.
         chiltuipa::services::keep();
     }
-    let ended = window(api, Plays { remote, lock, front }, &options, reader, started, begin, past_error);
+    let ended = window(api, Plays { remote, lock, front, servers_later }, &options, reader, started, begin, past_error);
     settle_settings();
     if let Err(why) = ended {
         let _ = writeln!(stdout(), "chiltuipa: {why}");
@@ -365,6 +384,8 @@ struct Plays {
     /// This process: the lock on the profile, and the process that waits in front of the window.
     lock: Option<chiltuipa::overlay::ProfileLock>,
     front: Option<Front>,
+    /// The servers are not started yet, because another program was writing to this library.
+    servers_later: Option<PathBuf>,
 }
 
 fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started: Instant, begin: Option<chiltuipa::app::play_words::Outcome>, past_error: String) -> std::io::Result<()> {
@@ -393,6 +414,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     let mut out = chiltuipa::whole::terminal()?;
     let mut screen = ratatui::Terminal::new(ratatui::backend::CrosstermBackend::new(whole.clone()))?;
     let client = plays.remote.is_some();
+    let mut servers_later = plays.servers_later;
     CLIENT.store(client, Ordering::Relaxed);
     let playback = plays.remote.map_or(chiltuipa::app::Playback::Own, chiltuipa::app::Playback::remote);
     let mut app = App::with_playback(api, terminal, every_key, playback);
@@ -456,6 +478,12 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
                 term::refresh_tmux();
             }
             draw = false;
+            if servers_later.as_ref().is_some_and(|library| started.elapsed() >= SERVERS_PATIENCE || chiltuipa::library_user::held(library).is_none()) {
+                servers_later = None;
+                let _keep = chiltuipa::services::Keeping::new();
+                app.api.start_servers();
+                draw = true;
+            }
             if picture_again.due(Instant::now()) {
                 draw = true;
             }
@@ -547,6 +575,11 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     if first && looped.is_ok() {
         // Ended from outside before the window was shown.
         chiltuipa::startup_wait::ended_by_the_listener();
+    }
+    if alone.is_some() && servers_later.is_some() {
+        // The music goes on without the window, and so do the servers.
+        let _keep = chiltuipa::services::Keeping::new();
+        app.api.start_servers();
     }
     if client {
         return leave_client(app, restore, looped);
@@ -727,15 +760,29 @@ fn given(words: &[String]) -> Result<Option<chilpa_chiltuipa_open::Target>, Stri
 #[cfg(unix)]
 /// The window of a player: the library gate first (before this window's own facade opens the
 /// library), then the player is found or started, then the window's own profile is made.
-fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
-    use chiltuipa::player::start::{paths, sentence, start, Limits, Outcome};
+fn background(started: Instant) -> Result<Option<(chiltuipa::player::RemotePlayer, Vec<String>)>, String> {
+    use chiltuipa::player::start::{paths, sentence, start_while, Limits, Outcome};
     chiltuipa::overlay::check_library(false)?;
     let exe = std::env::current_exe().map_err(|why| chilpa_i18n::t_args("chiltuipa: {}", &[&why.to_string()]))?;
     let ours = chiltuipa::player::identity();
     // The window's own profile is made inside the start, after the player's welcome and before the first thread.
     let own = chiltuipa::player::library_version().unwrap_or(chiltuipa::overlay::SCHEMA_WE_NEED);
     let limits = Limits { before_threads: chiltuipa::overlay::enter_window_once, library: Some(own), ..Limits::DEFAULT };
-    let outcome = match start(&paths()?, &exe, &[], &ours.0, limits) {
+    let mut waits = chiltuipa::startup_wait::Waits::new(started, chiltuipa::overlay::existing_library());
+    let mut shown: Option<Restore> = None;
+    let begun = start_while(&paths()?, &exe, &[], &ours.0, limits, Some(&mut || {
+        let show = || {
+            on_signals();
+            if enable_raw_mode().is_ok() {
+                shown = Some(Restore);
+                let _ = execute!(stdout(), EnterAlternateScreen, crossterm::cursor::Hide);
+            }
+        };
+        waits.look(&LEAVE, show, &mut stdout(), chiltuipa::startup_wait::poll_event)
+    }));
+    // What follows is said and asked on the plain terminal.
+    drop(shown);
+    let outcome = match begun {
         // A player of another major version: say which, ask, and leave the music alone unless the answer is yes.
         Outcome::Refused(refusal) if refusal.reason == chilpa_chiltuipa_remote::RefuseReason::Protocol => {
             print!("{}", chiltuipa::player::start::refusal_words(&refusal, &ours));
@@ -759,7 +806,8 @@ fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
         other => other,
     };
     match outcome {
-        Outcome::Player(player) => Ok(player),
+        Outcome::Player(player) => Ok(Some((player, waits.said))),
+        Outcome::Left => Ok(None),
         other => Err(chiltuipa::overlay::window_error().unwrap_or_else(|| sentence(other))),
     }
 }
@@ -938,7 +986,7 @@ fn output_with_background() -> String {
 }
 
 #[cfg(not(unix))]
-fn background() -> Result<chiltuipa::player::RemotePlayer, String> {
+fn background(_: Instant) -> Result<Option<(chiltuipa::player::RemotePlayer, Vec<String>)>, String> {
     Err(chiltuipa::player::unavailable())
 }
 

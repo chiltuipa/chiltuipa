@@ -3,6 +3,7 @@
 //! [`stop`] ends it.
 
 use super::client::{RemotePlayer, Why};
+use crate::startup_wait::Meanwhile;
 use chilpa_chiltuipa_remote::local::{connect, Policy, SocketPaths, Stream as UnixStream, TransportError};
 use chilpa_chiltuipa_remote::RefuseReason;
 use std::io::Read;
@@ -50,6 +51,8 @@ pub enum Outcome {
     /// A player that was there before this window took the connection and said nothing for 5 seconds: stopped, or its command
     /// loop is stuck. The window asks whether to end it (`silent_words`).
     Silent,
+    /// The listener left while the player was starting; it was told to end.
+    Left,
     /// Anything else, as a sentence.
     Failed(String),
 }
@@ -76,16 +79,45 @@ pub struct OtherLibrary {
 const TEXT_MAX: u64 = 4096;
 /// One attempt to connect: short, so that a child that ended is noticed.
 const ATTEMPT: Duration = Duration::from_millis(300);
+/// How often a player that has not said it is ready is asked all the same. It keeps the unanswered connections of its
+/// start and counts them as windows, of which it takes sixteen.
+const ASK_AGAIN: Duration = Duration::from_secs(3);
 
 /// Connects to the player of `paths`; nobody there: starts `exe player` and connects to it.
 pub fn start(paths: &SocketPaths, exe: &Path, env: &[(&str, &Path)], build: &str, limits: Limits) -> Outcome {
-    let begun = Instant::now();
+    start_while(paths, exe, env, build, limits, None)
+}
+
+/// [`start`], with something to do while the player this start made is not ready: `meanwhile` is called again and
+/// again, takes a moment each time, and says how to go on.
+pub fn start_while(paths: &SocketPaths, exe: &Path, env: &[(&str, &Path)], build: &str, limits: Limits, mut meanwhile: Option<&mut dyn FnMut() -> Meanwhile>) -> Outcome {
+    let mut begun = Instant::now();
+    let mut asked = begun;
+    // Nobody there: the first try is short, because what comes next is to start a player.
+    let mut patience = if player_runs(paths) { Duration::from_secs(2) } else { ATTEMPT };
     let mut child: Option<Child> = None;
     let mut held_since: Option<Instant> = None;
     // Every attempt so far was a connection without a Welcome (the kernel takes the connection for a stopped player).
     let mut only_silence = true;
     loop {
-        match RemotePlayer::connect_checked(paths, build, ATTEMPT.max(Duration::from_secs(2)), limits.before_threads, limits.library) {
+        let mut left = false;
+        if let (Some(look), Some(player)) = (meanwhile.as_mut(), child.as_mut()) {
+            while !left && asked.elapsed() < ASK_AGAIN && !is_ready(player) && matches!(player.try_wait(), Ok(None)) {
+                match look() {
+                    Meanwhile::Go => {}
+                    Meanwhile::InUse => (begun, asked) = (Instant::now(), Instant::now()),
+                    Meanwhile::Leave => {
+                        tell_to_end(player);
+                        left = true;
+                    }
+                }
+            }
+        }
+        if left {
+            return finish(child, Outcome::Left);
+        }
+        asked = Instant::now();
+        match RemotePlayer::connect_checked(paths, build, std::mem::replace(&mut patience, Duration::from_secs(2)), limits.before_threads, limits.library) {
             Ok(player) => {
                 reap(child);
                 return Outcome::Player(player);
@@ -101,7 +133,9 @@ pub fn start(paths: &SocketPaths, exe: &Path, env: &[(&str, &Path)], build: &str
             Err(other) => return finish(child, Outcome::Failed(other.text())),
         }
         if begun.elapsed() >= limits.total {
-            return finish(child, Outcome::Failed("The player did not start in time".into()));
+            // A start that nobody watches does not wait for the library, but says why.
+            let user = crate::overlay::existing_library().and_then(|library| crate::library_user::held(&library));
+            return finish(child, Outcome::Failed(user.map_or_else(|| "The player did not start in time".into(), |held| held.user().words())));
         }
         match child.as_mut().map(Child::try_wait) {
             None => match spawn(exe, env) {
@@ -126,6 +160,23 @@ pub fn start(paths: &SocketPaths, exe: &Path, env: &[(&str, &Path)], build: &str
             }
             Some(Err(why)) => return finish(child, Outcome::Failed(why.to_string())),
         }
+    }
+}
+
+/// Whether a player that was started says it is ready: it lets go of the output it was given (`quiet_stdio`).
+fn is_ready(player: &Child) -> bool {
+    use std::os::fd::AsRawFd;
+    let Some(out) = player.stdout.as_ref() else { return true };
+    let mut look = libc::pollfd { fd: out.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one valid pollfd, and no waiting.
+    unsafe { libc::poll(&mut look, 1, 0) > 0 && look.revents & libc::POLLHUP != 0 }
+}
+
+/// The stop a player answers in order. Only for a child that has not been waited for.
+fn tell_to_end(player: &Child) {
+    // SAFETY: the number is that of a child of ours that is not reaped, so nobody else has it.
+    unsafe {
+        libc::kill(player.id() as libc::pid_t, libc::SIGTERM);
     }
 }
 
@@ -429,7 +480,7 @@ pub fn restart() -> Result<RemotePlayer, String> {
 /// The text of an outcome that is not a player.
 pub fn sentence(outcome: Outcome) -> String {
     match outcome {
-        Outcome::Player(_) => String::new(),
+        Outcome::Player(_) | Outcome::Left => String::new(),
         Outcome::Held => crate::overlay::already_running(),
         Outcome::Text(text) => text,
         // Full is no fault of a version: the player is fine and says so.
