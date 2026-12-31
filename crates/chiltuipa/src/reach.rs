@@ -165,7 +165,7 @@ impl App {
             if album_id <= 0 && row.id > 0 {
                 album_id = self.api.track_rows(&[row.id]).into_iter().flatten().next().map_or(0, |t| t.album_id);
             }
-            let (key, label, _) = self.server_of_album(album_id, provider)?;
+            let (key, label, _) = self.server_of_album(album_id, &row.path)?;
             match &chosen {
                 None => chosen = Some((key, label)),
                 Some((prev_key, _)) if *prev_key != key => return None,
