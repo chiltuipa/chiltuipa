@@ -74,7 +74,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] Covers arrive by themselves and are the same everywhere, also from a folder such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300)) · large
 - [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301)) · medium
 - [ ] Mouse: menu at the pointer, copying, the queue and the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302)) · large
-- [ ] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) · small
+- [x] The player bar tells two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) (since 0.5.2) · small
 - [ ] Checked in as many real terminals as possible ([#305](https://github.com/chiltuipa/chiltuipa/issues/305)) · medium
 - [ ] First start of a new version: `:intro matrix` animation ([#306](https://github.com/chiltuipa/chiltuipa/issues/306)) · medium
 - [ ] Song Swarm: never ending, and by how a song sounds ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
@@ -103,7 +103,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] Reuse upstream Chilpa crates and drop duplicate code ([#437](https://github.com/chiltuipa/chiltuipa/issues/437)) · medium
 - [ ] Song Swarm as a DJ: crossfade, bass swap and beat matching, here and on speakers ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)) · large
 - [ ] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) · large
-- [ ] Outputs page: say in plain words whether the sound arrives unchanged ([#463](https://github.com/chiltuipa/chiltuipa/issues/463)) · small
+- [x] Outputs page: say in plain words whether the sound arrives unchanged ([#463](https://github.com/chiltuipa/chiltuipa/issues/463)) (since 0.5.2) · small
 - [ ] Song Swarm and music servers use the database instead of reading the whole library again ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)) · large
 
 ## 0.5.3, several computers
