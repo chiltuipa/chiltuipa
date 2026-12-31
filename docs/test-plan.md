@@ -162,7 +162,7 @@ written or not running).
 - Music servers and plugins (the streaming services Chilpa can use). The tests use a synthetic
   local library; no server is contacted.
 - Libraries of 100,000 tracks and more, except the grouping of albums in `chilpa-chiltuipa-copies`; scan, home page, albums page and search were measured once by hand on 100,000 synthetic files (see [known limits](known-limits.md)); scroll and queue are not tested, and no job repeats the measurement.
-- The mouse beyond rows, double click, wheel, tabs and the progress line: right click, the cover grid, the lyrics, the volume and the buttons of the player ([#1](https://github.com/chiltuipa/chiltuipa/issues/1)). Not tested in kitty, Ptyxis and xterm yet, only in tmux.
+- The mouse beyond rows, double click, wheel, tabs, the progress line, the menu at the pointer and a click or the wheel on the shelves of the home page: a right click on a cover, the lyrics, the volume and the buttons of the player ([#1](https://github.com/chiltuipa/chiltuipa/issues/1)). Not tested in kitty, Ptyxis and xterm yet, only in tmux.
 - A panic with the mouse on: the panic hook calls the same function as every other way out, but no test panics the program in a terminal.
 - Braille displays, and screen readers other than Orca (see the screen reader rows above).
 - Chilpa itself. Its faults are Chilpa's; this plan covers the frontend and the packages.

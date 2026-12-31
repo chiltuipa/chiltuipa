@@ -31,6 +31,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [x] Song Swarm: seed from the highlighted playlist, album, artist, or song ([#434](https://github.com/chiltuipa/chiltuipa/issues/434)) (since 0.5.1) · small
 - [ ] The first song of a streaming service after `:detach` is not skipped ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
 - [ ] Song Swarm from a playing song that the library does not have, or has under another copy ([#451](https://github.com/chiltuipa/chiltuipa/issues/451)) · small
+- [ ] Song Swarm: no songs that come in only through a namesake or the decade; better a short list that fits than a long one ([#476](https://github.com/chiltuipa/chiltuipa/issues/476)) · medium
 - [x] The first song after `:detach` waits up to four seconds for the services to be ready (part of [#299](https://github.com/chiltuipa/chiltuipa/issues/299)) (since 0.5.1)
 - [x] An album in several editions plays each one by disc and track number (part of [#5](https://github.com/chiltuipa/chiltuipa/issues/5)) (since 0.5.1)
 - [x] Playlists: move songs and take them out, undo, rename (part of [#12](https://github.com/chiltuipa/chiltuipa/issues/12)) (since 0.5.1)
@@ -101,6 +102,11 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] Chromecast: gapless playback between songs ([#435](https://github.com/chiltuipa/chiltuipa/issues/435)) · medium
 - [ ] Reuse upstream Chilpa crates and drop duplicate code ([#437](https://github.com/chiltuipa/chiltuipa/issues/437)) · medium
 - [ ] Song Swarm as a DJ: crossfade, bass swap and beat matching, here and on speakers ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)) · large
+- [ ] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) · large
+- [ ] Outputs page: say in plain words whether the sound arrives unchanged ([#463](https://github.com/chiltuipa/chiltuipa/issues/463)) · small
+- [ ] Song Swarm and music servers use the database instead of reading the whole library again ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)) · large
+- [ ] Settings: every row can be changed there or opens the page where it is, and Esc comes back to it ([#468](https://github.com/chiltuipa/chiltuipa/issues/468)) · medium
+- [ ] The first screen within about a second, also after plugin updates, and a waiting screen that names what it waits for ([#469](https://github.com/chiltuipa/chiltuipa/issues/469)) · medium
 
 ## 0.5.3, several computers
 
