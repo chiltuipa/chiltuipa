@@ -42,7 +42,8 @@ fn refused(change: impl FnOnce(&mut MixSheet)) -> String {
 
 #[test]
 fn the_texts_in_the_readme_are_read() {
-    let readme = include_str!("../README.md");
+    // Git on Windows may check the file out with CR LF.
+    let readme = include_str!("../README.md").replace("\r\n", "\n");
     let texts: Vec<&str> = readme.split("```json\n").skip(2).map(|t| t.split("```").next().unwrap()).collect();
     assert_eq!(texts.len(), 2);
     let sheets: Vec<MixSheet> = texts.iter().map(|t| MixSheet::from_json(t).unwrap()).collect();

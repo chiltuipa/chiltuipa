@@ -33,7 +33,8 @@ fn refused(change: impl FnOnce(&mut SongNotes)) -> String {
 
 #[test]
 fn the_text_in_the_readme_is_read() {
-    let readme = include_str!("../README.md");
+    // Git on Windows may check the file out with CR LF.
+    let readme = include_str!("../README.md").replace("\r\n", "\n");
     let text = readme.split("```json\n").nth(1).unwrap().split("```").next().unwrap();
     let notes = SongNotes::from_json(text).unwrap();
     assert_eq!(notes.duration, Some(200.0));

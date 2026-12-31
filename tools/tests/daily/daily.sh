@@ -131,7 +131,7 @@ part_a() {
     not_seen "A9 the queue is empty after clear (added songs gone)" "Rain" 5
     not_seen "A9 and the song that was up next is gone" "Moss" 3
     record "after :queue clear"
-    screen | grep -q "No music yet"; known "A9 an empty queue does not tell the user to add music to the library" "#205" $((1 - $? )) "the queue page says 'No music yet. Type :add ~/Music'"
+    screen | grep -q "No music yet"; check "A9 an empty queue does not tell the user to add music to the library" $((1 - $?)) "the queue page says 'No music yet. Type :add ~/Music'"
     key Escape; sleep 0.4
     # --- stars ---
     key "/"; typeline "Lantern"; sleep 1
@@ -155,6 +155,7 @@ part_a() {
     # --- come back to the same place ---
     start_app "$A"
     seen "A12 comes back with the same song, paused" "‖ Lantern" 20
+    ! screen | grep -q "New in "; check "A12 the second start of the same version does not say what is new in it" $? "$(screen | grep "New in " | tr -s ' ')"
     p=$(prog); [ -n "$p" ] && [ "$p" -ge $((pos_before - 2)) ] && [ "$p" -le $((pos_before + 3)) ]; check "A12 at the same place (was ${pos_before}s)" $? "clock '$p'"
     seen "A12 the stars are still there" "4 stars" 5
     mp_wait_status Paused 5; check "A12 MPRIS says Paused at the same song" $? "status '$(mp_status)'"
@@ -229,12 +230,12 @@ part_b() {
     snap B3-after-stop
     [ "$stalled" = yes ] && screen | grep -q 'Nothing playing'; check "B3 the song ends cleanly when the server is gone (no hang: 'Nothing playing' within 2 minutes)" $? "stalled=$stalled; last: $(tail -1 "$OUT/b3-samples.txt" | cut -c1-300)"
     screen | grep -qiE 'Daily Navidrome'
-    known "B3 when the song stops because the server went away, the screen names the server" "#206" $? "it says: $(screen | grep -E 'Skipped|unavailable' | head -1 | tr -s ' ')"
+    check "B3 when the song stops because the server went away, the screen names the server" $? "it says: $(screen | grep -E 'Skipped|unavailable' | head -1 | tr -s ' ')"
     key "?"; seen "B3 the program is not stuck: keys still answer" "Keyboard Shortcuts" 5; key Escape; sleep 0.3
     # The user tries another song from the server.
     key Escape; sleep 0.3; key Escape; sleep 0.3
     key "/"; typeline "Long 2"; sleep 1; key Down Down Enter
-    wait_for "Daily Navidrome does not accept a connection" 15; known "B3 trying a server song after the cut-off says which server does not accept a connection" "#207" $? "no notice; the line says: $(screen | grep -E 'Skipped|Checking' | head -1 | tr -s ' ')"
+    wait_for "Daily Navidrome does not accept a connection" 15; check "B3 trying a server song after the cut-off says which server does not accept a connection" $? "no notice; the line says: $(screen | grep -E 'Skipped|Checking' | head -1 | tr -s ' ')"
     snap B3-notice
     # --- go on with local music ---
     key Escape; sleep 0.3; key Escape; sleep 0.3
