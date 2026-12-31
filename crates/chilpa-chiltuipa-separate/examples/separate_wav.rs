@@ -41,6 +41,7 @@ struct Args {
     input: Option<PathBuf>,
     raw_in: Option<PathBuf>,
     raw_out: Option<PathBuf>,
+    raw_out_all: Option<PathBuf>,
     verify_ref: Option<PathBuf>,
     out_dir: Option<PathBuf>,
     start_s: f64,
@@ -52,6 +53,7 @@ struct Args {
     no_border_pad: bool,
     hann_fade: bool,
     prepack: bool,
+    diag: bool,
     threads: usize,
     rate: u32,
 }
@@ -64,6 +66,7 @@ fn parse_args() -> Result<Args, String> {
     let mut input = None;
     let mut raw_in = None;
     let mut raw_out = None;
+    let mut raw_out_all = None;
     let mut verify_ref = None;
     let mut out_dir = None;
     let mut start_s = 0.0f64;
@@ -75,6 +78,7 @@ fn parse_args() -> Result<Args, String> {
     let mut no_border_pad = false;
     let mut hann_fade = false;
     let mut prepack = false;
+    let mut diag = false;
     let mut threads = 4usize;
     let mut rate = 44_100u32;
 
@@ -92,6 +96,7 @@ fn parse_args() -> Result<Args, String> {
             "--input" => input = Some(PathBuf::from(next(&mut i, "--input")?)),
             "--raw-in" => raw_in = Some(PathBuf::from(next(&mut i, "--raw-in")?)),
             "--raw-out" => raw_out = Some(PathBuf::from(next(&mut i, "--raw-out")?)),
+            "--raw-out-all" => raw_out_all = Some(PathBuf::from(next(&mut i, "--raw-out-all")?)),
             "--verify-ref" => verify_ref = Some(PathBuf::from(next(&mut i, "--verify-ref")?)),
             "--out-dir" => out_dir = Some(PathBuf::from(next(&mut i, "--out-dir")?)),
             "--start" => start_s = next(&mut i, "--start")?.parse().map_err(|_| "bad --start")?,
@@ -103,6 +108,7 @@ fn parse_args() -> Result<Args, String> {
             "--no-border-pad" => no_border_pad = true,
             "--hann-fade" => hann_fade = true,
             "--prepack" => prepack = true,
+            "--diag" => diag = true,
             "--threads" => threads = next(&mut i, "--threads")?.parse().map_err(|_| "bad --threads")?,
             "--rate" => rate = next(&mut i, "--rate")?.parse().map_err(|_| "bad --rate")?,
             other => return Err(format!("unknown flag: {other}")),
@@ -117,6 +123,7 @@ fn parse_args() -> Result<Args, String> {
         input,
         raw_in,
         raw_out,
+        raw_out_all,
         verify_ref,
         out_dir,
         start_s,
@@ -128,6 +135,7 @@ fn parse_args() -> Result<Args, String> {
         no_border_pad,
         hann_fade,
         prepack,
+        diag,
         threads,
         rate,
     })
@@ -157,6 +165,21 @@ fn run() -> Result<(), String> {
     match args.runner.as_str() {
         #[cfg(feature = "scformer-rten")]
         "rten" => {
+            if args.diag {
+                let frames = chilpa_chiltuipa_separate::scformer_frame_count(args.chunk_samples);
+                let mut opts = rten::ModelOptions::with_all_ops();
+                opts.prepack_weights(args.prepack);
+                let model = opts.load_file(&args.model).map_err(|e| format!("rten load error: {e}"))?;
+                let in_id = model.node_id("spec").map_err(|e| format!("rten node spec: {e}"))?;
+                let out_id = model.node_id("masks").map_err(|e| format!("rten node masks: {e}"))?;
+                let dummy = vec![0.0f32; 4 * 2048 * frames];
+                let input = rten::ValueView::from_shape([1, 4, 2048, frames], &dummy).map_err(|e| format!("input: {e}"))?;
+                let pool = std::sync::Arc::new(rten::ThreadPool::with_num_threads(args.threads.clamp(1, 16)));
+                let ropts = rten::RunOptions::default().with_thread_pool(Some(pool));
+                let _ = model.run_n(vec![(in_id, input.into())], [out_id], Some(ropts)).map_err(|e| format!("rten run error: {e}"))?;
+                println!("diag ok");
+                return Ok(());
+            }
             let t_load = Instant::now();
             let r = chilpa_chiltuipa_separate::RtenRunner::load_file_opts(&args.model, args.threads, args.prepack)
                 .map_err(|e| format!("load rten model: {e}"))?;
@@ -237,6 +260,13 @@ fn execute_with_runner<R: ScFormerRunner>(sep: ScFormer<R>, args: &Args, load_s:
     }
     if let Some(path) = &args.raw_out {
         write_f32_file(path, &four.vocals)?;
+    }
+    if let Some(dir) = &args.raw_out_all {
+        fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+        write_f32_file(&dir.join("vocals.f32"), &four.vocals)?;
+        write_f32_file(&dir.join("bass.f32"), &four.bass)?;
+        write_f32_file(&dir.join("drums.f32"), &four.drums)?;
+        write_f32_file(&dir.join("other.f32"), &four.other)?;
     }
     Ok(())
 }

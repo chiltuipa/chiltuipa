@@ -128,6 +128,23 @@ cargo run --release -p chilpa-chiltuipa-separate --features scformer-rten \
 
 Writes `vocals.wav`, `bass.wav`, `drums.wav` and `other.wav` (stereo IEEE float32 WAV).
 
+### Optimization findings (`rten` 0.24.0, 4 CPU threads)
+
+Single 8 s chunk baseline profile (`scformer-4stem-8s.onnx`, `RTEN_TIMING=1`, 4 threads): 4108 ops in 1417 ms, max live activations 298 MB, `Conv` 33.3%, `FusedMatMul`+`MatMul` 19.0%, `Transpose` 9.0%, `Slice` 7.0%, `Mul` 6.9%, `TransformInputs` 6.3%, `Gather` 4.2%, `Add` 4.2%, `Concat`+`Split`+`Pad` 4.9%.
+
+| Config (30 s music, 4 threads) | Model size | Voice SDR (6-mix mean) | Load | Median run (load noted) | Peak RSS |
+| --- | --- | --- | --- | --- | --- |
+| Baseline 8 s (border pad, overlap 2, fp32) | 82.55 MB | 16.87 dB | 0.052 s | 16.72 s (load ~2.0); 23.61 s (load ~12) | 864 MiB |
+| Baseline 4 s (border pad, overlap 2, fp32) | 81.70 MB | 16.48 dB | 0.052 s | 13.24 s (load ~2.0) | 491 MiB |
+| 8 s `sep_rope` + `Loop(7)` time + int8 `MatMul` (no border, step 323400, Hann fade 11025) | 49.07 MB | **17.05 dB** | 0.035 s | **5.42 s** (load 6.6); **6.62 s** (load 12.0) | 651 MiB |
+| 8 s `sep_rope` + `Loop(7)` time + int8 `MatMul` (no border, step 264600, ov 1.33) | 49.07 MB | 18.79 dB (`mix_0`) | 0.038 s | 8.20 s (load 12.0) | 656 MiB |
+| 4 s `sep_rope` + `Loop(7)` time + int8 `MatMul` (no border, step 163800, Hann fade 11025) | 48.56 MB | 16.43 dB | 0.050 s | **5.22 s** (load 7.6); **6.47 s** (load 12.0) | **400 MiB** |
+
+Notes:
+- **What helped:** dropping redundant border padding (10→7 chunks), overlap 1.09 with 0.25 s Hann cross-fade (7→4 chunks on 8 s), separating RoPE into even/odd linear projections (removes `Slice`/`Gather` pair-swaps; 132 dB SNR vs baseline), wrapping `dp_modules.{0..5}/time_layer` in an ONNX `Loop` over 7 frequency slices (stops `rten`'s `sort_plan` from keeping all 326 MB of attention scores live; drops peak activations 425→234 MB and RSS 921→641 MiB), int8 dynamic quantization on static-weight `MatMul` (`MatMulIntegerToFloat`, 82→49 MB; same-chunking vs fp32: vocals 42.68 dB, bass 36.78 dB, drums 38.70 dB), stage-contiguous FFT twiddles (-108 ms per 8 s chunk), skipping `resample_stereo` and `sound.cleaned()` copies when finite 44.1 kHz, direct unit-sum cross-fades without a `counter` buffer, and skipping silent chunks (`peak < 1e-6`). Running 4 chunks × 1 thread in parallel was 1.65× faster than 4× (1 chunk × 4 threads) at higher RSS; vocals-only output cuts 1-chunk runtime by ~21% (1.59 s → 1.26 s).
+- **What did not help:** wrapping `decoder.2.0` conv+GLU in a frequency-sliced `Loop` (activations 234→200 MB but RSS 608→843 MiB and slower); `rten` weight prepacking on 4 s (`prepack=true` added 12–15 MiB and was slower); `MALLOC_ARENA_MAX=1` (saved ~10 MiB on 4 s to 390 MiB but slowed 5.2→8.3 s under lock contention); `ConvInteger` in `rten` 0.24.0 (2.27× faster than fp32 `Conv`, but produced ~134× scaled output / -42 dB SNR vs +13.4 dB in ONNX Runtime).
+- **Open gap:** On 8 s chunks (`17.05 dB` voice SDR, 3.1–3.6× faster), peak RSS is 651 MiB rather than under 400 MiB because `rten`'s `BufferPool` retains ~234 MB peak activations plus allocator slack. On 4 s chunks, peak RSS reaches 400 MiB (390 MiB with `MALLOC_ARENA_MAX=1`) at 3.2–3.6× speed, with voice SDR 16.43 dB (-0.44 dB vs baseline 16.87 dB).
+
 ## Licence
 
 See [LICENSE-SPLEETER.md](LICENSE-SPLEETER.md) for Deezer's MIT text, credit, and both published statements about the pre-trained weights, and [LICENSE-SCFORMER.md](LICENSE-SCFORMER.md) for Roman Solovyev's (ZFTurbo) MIT text and the author's training-data notes for SC-Former Small.

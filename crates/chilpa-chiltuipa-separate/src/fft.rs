@@ -23,7 +23,10 @@ impl Complex {
 
 pub(crate) struct Fft {
     bit_rev: Vec<u16>,
-    twiddles: Vec<Complex>,
+    /// Stage-contiguous forward twiddles (`sum_{s=3..=log2(N)} 2^(s-1) = N - 4` entries).
+    twiddles_fwd: Vec<Complex>,
+    /// Stage-contiguous inverse twiddles.
+    twiddles_inv: Vec<Complex>,
     window: Vec<f32>,
 }
 
@@ -32,15 +35,23 @@ impl Fft {
         let n = FFT_SIZE;
         let bits = n.trailing_zeros();
         let bit_rev = (0..n).map(|i| (i.reverse_bits() >> (usize::BITS - bits)) as u16).collect();
-        let twiddles = (0..n / 2)
-            .map(|k| {
-                let angle = -2.0 * PI * k as f64 / n as f64;
-                Complex { re: angle.cos() as f32, im: angle.sin() as f32 }
-            })
-            .collect();
+        let mut twiddles_fwd = Vec::with_capacity(n);
+        let mut twiddles_inv = Vec::with_capacity(n);
+        let mut len = 8usize;
+        while len <= n {
+            let half = len / 2;
+            for k in 0..half {
+                let angle = -2.0 * PI * k as f64 / len as f64;
+                let re = angle.cos() as f32;
+                let im = angle.sin() as f32;
+                twiddles_fwd.push(Complex { re, im });
+                twiddles_inv.push(Complex { re, im: -im });
+            }
+            len <<= 1;
+        }
         // Periodic Hann window matching `tf.signal.hann_window(4096, periodic=True)`.
         let window = (0..n).map(|i| (0.5 - 0.5 * (2.0 * PI * i as f64 / n as f64).cos()) as f32).collect();
-        Self { bit_rev, twiddles, window }
+        Self { bit_rev, twiddles_fwd, twiddles_inv, window }
     }
 
     pub(crate) fn transform(&self, buf: &mut [Complex], inverse: bool) {
@@ -51,22 +62,53 @@ impl Fft {
                 buf.swap(i, j);
             }
         }
-        let mut len = 2;
+        // Stage len=2: twiddle is always 1.
+        for chunk in buf.as_chunks_mut::<2>().0 {
+            let a = chunk[0];
+            let b = chunk[1];
+            chunk[0] = Complex { re: a.re + b.re, im: a.im + b.im };
+            chunk[1] = Complex { re: a.re - b.re, im: a.im - b.im };
+        }
+        // Stage len=4: twiddles are (1, 0) and (0, -1/+1).
+        if inverse {
+            for chunk in buf.as_chunks_mut::<4>().0 {
+                let a0 = chunk[0]; let b0 = chunk[2];
+                let a1 = chunk[1]; let b1 = chunk[3];
+                let t1r = -b1.im; let t1i = b1.re;
+                chunk[0] = Complex { re: a0.re + b0.re, im: a0.im + b0.im };
+                chunk[2] = Complex { re: a0.re - b0.re, im: a0.im - b0.im };
+                chunk[1] = Complex { re: a1.re + t1r, im: a1.im + t1i };
+                chunk[3] = Complex { re: a1.re - t1r, im: a1.im - t1i };
+            }
+        } else {
+            for chunk in buf.as_chunks_mut::<4>().0 {
+                let a0 = chunk[0]; let b0 = chunk[2];
+                let a1 = chunk[1]; let b1 = chunk[3];
+                let t1r = b1.im; let t1i = -b1.re;
+                chunk[0] = Complex { re: a0.re + b0.re, im: a0.im + b0.im };
+                chunk[2] = Complex { re: a0.re - b0.re, im: a0.im - b0.im };
+                chunk[1] = Complex { re: a1.re + t1r, im: a1.im + t1i };
+                chunk[3] = Complex { re: a1.re - t1r, im: a1.im - t1i };
+            }
+        }
+        let twiddles = if inverse { &self.twiddles_inv } else { &self.twiddles_fwd };
+        let mut tw_off = 0usize;
+        let mut len = 8usize;
         while len <= n {
             let half = len / 2;
-            let step = n / len;
-            for start in (0..n).step_by(len) {
-                for k in 0..half {
-                    let tw = self.twiddles[k * step];
-                    let (wr, wi) = if inverse { (tw.re, -tw.im) } else { (tw.re, tw.im) };
-                    let a = buf[start + k];
-                    let b = buf[start + k + half];
-                    let tr = wr * b.re - wi * b.im;
-                    let ti = wr * b.im + wi * b.re;
-                    buf[start + k] = Complex { re: a.re + tr, im: a.im + ti };
-                    buf[start + k + half] = Complex { re: a.re - tr, im: a.im - ti };
+            let stage_tw = &twiddles[tw_off..tw_off + half];
+            for chunk in buf.chunks_exact_mut(len) {
+                let (lo, hi) = chunk.split_at_mut(half);
+                for ((a, b), &tw) in lo.iter_mut().zip(hi.iter_mut()).zip(stage_tw.iter()) {
+                    let tr = tw.re * b.re - tw.im * b.im;
+                    let ti = tw.re * b.im + tw.im * b.re;
+                    let ar = a.re;
+                    let ai = a.im;
+                    *a = Complex { re: ar + tr, im: ai + ti };
+                    *b = Complex { re: ar - tr, im: ai - ti };
                 }
             }
+            tw_off += half;
             len <<= 1;
         }
         if inverse {

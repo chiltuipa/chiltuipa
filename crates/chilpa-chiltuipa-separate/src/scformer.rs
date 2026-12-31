@@ -136,10 +136,26 @@ impl<R: ScFormerRunner> ScFormer<R> {
             });
         }
 
-        let cleaned = sound.cleaned();
-        let at_44k = resample_stereo(&cleaned, sound.rate, MODEL_RATE, None);
-        let stems_44k = self.demix_44k(&at_44k, cancel)?;
+        let cleaned_owned;
+        let cleaned: &[f32] = if sound.samples.iter().all(|s| s.is_finite()) {
+            sound.samples
+        } else {
+            cleaned_owned = sound.cleaned();
+            &cleaned_owned
+        };
+        let resampled;
+        let at_44k: &[f32] = if sound.rate == MODEL_RATE {
+            cleaned
+        } else {
+            resampled = resample_stereo(cleaned, sound.rate, MODEL_RATE, None);
+            &resampled
+        };
+        let stems_44k = self.demix_44k(at_44k, cancel)?;
 
+        if sound.rate == MODEL_RATE {
+            let [vocals, bass, drums, other] = stems_44k;
+            return Ok(FourStems { vocals, bass, drums, other, channels: 2, rate: sound.rate });
+        }
         let resample_one = |s: &[f32]| resample_stereo(s, MODEL_RATE, sound.rate, Some(in_frames));
         Ok(FourStems {
             vocals: resample_one(&stems_44k[0]),
@@ -164,17 +180,21 @@ impl<R: ScFormerRunner> ScFormer<R> {
         let use_border = self.border_pad && length_init > 2 * border && border > 0;
         let pad_off = if use_border { border } else { 0 };
         let total = length_init + 2 * pad_off;
-        let base_win = make_window_curve(chunk_size, fade_size, self.hann_fade);
+        let base_win = if use_border { make_window_curve(chunk_size, fade_size, self.hann_fade) } else { Vec::new() };
         let frames = scformer_frame_count(chunk_size);
         let envelope = build_envelope(&self.window, frames);
+        let inv_env: Vec<f32> = envelope.iter().map(|&e| if e > 0.0 { 1.0 / e } else { 0.0 }).collect();
         let istft_total = (frames - 1) * HOP_SIZE + FFT_SIZE;
 
         // Accumulate directly into output-sized buffers (saves padded + second output copy).
+        // When border padding is off, chunks blend directly with unit-sum crossfades so no
+        // per-sample normalization counter buffer is allocated.
         let mut acc: [Vec<f32>; SCFORMER_STEMS] = core::array::from_fn(|_| vec![0.0f32; length_init * 2]);
-        let mut counter = vec![0.0f32; length_init];
+        let mut counter = if use_border { Some(vec![0.0f32; length_init]) } else { None };
         let mut spec = vec![0.0f32; 4 * SCFORMER_FREQ_BINS * frames];
         let mut chunk_buf = vec![0.0f32; chunk_size * 2];
         let mut istft_acc = vec![0.0f32; istft_total];
+        let mut covered_end = 0usize;
 
         let mut pos = 0usize;
         loop {
@@ -187,6 +207,46 @@ impl<R: ScFormerRunner> ScFormer<R> {
             let seg_len = (total - pos).min(chunk_size);
             fill_chunk_reflected(input, length_init, pos, pad_off, seg_len, chunk_size, &mut chunk_buf);
 
+            let first = pos == 0;
+            let last = if use_border { pos + step >= total } else { pos + chunk_size >= total };
+            let i_start = pad_off.saturating_sub(pos);
+            let i_end = seg_len.min((pad_off + length_init).saturating_sub(pos));
+
+            // Skip silent chunks (peak <= -120 dBFS) without invoking the neural graph.
+            let is_silent = chunk_buf.iter().all(|&s| s.abs() < 1e-6);
+            if is_silent {
+                if i_start < i_end {
+                    let out_base = pos + i_start - pad_off;
+                    if let Some(cnt) = counter.as_mut() {
+                        for (k, i) in (i_start..i_end).enumerate() {
+                            cnt[out_base + k] += chunk_weight(&base_win, i, fade_size, first, last);
+                        }
+                    } else {
+                        let out_end = out_base + (i_end - i_start);
+                        if !first && out_base < covered_end {
+                            let ov_len = covered_end - out_base;
+                            let f_len = fade_size.min(ov_len);
+                            let f_off = (ov_len - f_len) / 2;
+                            for k in 0..ov_len {
+                                let t = fade_ramp(k, f_off, f_len, self.hann_fade);
+                                let old_w = 1.0 - t;
+                                for stem_acc in &mut acc {
+                                    let idx = (out_base + k) * 2;
+                                    stem_acc[idx] *= old_w;
+                                    stem_acc[idx + 1] *= old_w;
+                                }
+                            }
+                        }
+                        covered_end = covered_end.max(out_end);
+                    }
+                }
+                if last || pos + step >= total {
+                    break;
+                }
+                pos += step;
+                continue;
+            }
+
             self.stft_chunk(&chunk_buf, frames, &mut spec);
             let masks = self.runner.run_spec(&spec, frames)?;
             let expected_masks = SCFORMER_STEMS * 4 * SCFORMER_FREQ_BINS * frames;
@@ -194,11 +254,18 @@ impl<R: ScFormerRunner> ScFormer<R> {
                 return Err(Error::BrokenModel);
             }
 
-            let first = pos == 0;
-            let last = if use_border { pos + step >= total } else { pos + chunk_size >= total };
-            let i_start = pad_off.saturating_sub(pos);
-            let i_end = seg_len.min((pad_off + length_init).saturating_sub(pos));
             if i_start < i_end {
+                let out_base = pos + i_start - pad_off;
+                let out_end = out_base + (i_end - i_start);
+                let direct_ov = if counter.is_none() && !first && out_base < covered_end {
+                    let ov_len = covered_end - out_base;
+                    let f_len = fade_size.min(ov_len);
+                    Some((ov_len, (ov_len - f_len) / 2, f_len))
+                } else if counter.is_none() {
+                    Some((0, 0, 0))
+                } else {
+                    None
+                };
                 let stem_stride = 4 * SCFORMER_FREQ_BINS * frames;
                 for stem in 0..SCFORMER_STEMS {
                     let stem_mask = &masks[stem * stem_stride..(stem + 1) * stem_stride];
@@ -206,21 +273,26 @@ impl<R: ScFormerRunner> ScFormer<R> {
                         &spec,
                         stem_mask,
                         frames,
-                        &envelope,
+                        &inv_env,
                         &base_win,
                         fade_size,
                         first,
                         last,
                         i_start,
                         i_end,
-                        pos + i_start - pad_off,
+                        out_base,
+                        direct_ov,
+                        self.hann_fade,
                         &mut istft_acc,
                         &mut acc[stem],
                     );
                 }
-                let out_base = pos + i_start - pad_off;
-                for (k, i) in (i_start..i_end).enumerate() {
-                    counter[out_base + k] += chunk_weight(&base_win, i, fade_size, first, last);
+                if let Some(cnt) = counter.as_mut() {
+                    for (k, i) in (i_start..i_end).enumerate() {
+                        cnt[out_base + k] += chunk_weight(&base_win, i, fade_size, first, last);
+                    }
+                } else {
+                    covered_end = covered_end.max(out_end);
                 }
             }
             if last || pos + step >= total {
@@ -229,14 +301,23 @@ impl<R: ScFormerRunner> ScFormer<R> {
             pos += step;
         }
 
-        for i in 0..length_init {
-            let c = counter[i];
-            let inv = if c > 0.0 { 1.0 / c } else { 0.0 };
-            for stem in 0..SCFORMER_STEMS {
-                let l = acc[stem][i * 2] * inv;
-                let r = acc[stem][i * 2 + 1] * inv;
-                acc[stem][i * 2] = if l.is_finite() { l } else { 0.0 };
-                acc[stem][i * 2 + 1] = if r.is_finite() { r } else { 0.0 };
+        if let Some(cnt) = counter {
+            for (i, &c) in cnt.iter().enumerate() {
+                let inv = if c > 0.0 { 1.0 / c } else { 0.0 };
+                for stem_acc in &mut acc {
+                    let l = stem_acc[i * 2] * inv;
+                    let r = stem_acc[i * 2 + 1] * inv;
+                    stem_acc[i * 2] = if l.is_finite() { l } else { 0.0 };
+                    stem_acc[i * 2 + 1] = if r.is_finite() { r } else { 0.0 };
+                }
+            }
+        } else {
+            for stem in &mut acc {
+                for v in stem.iter_mut() {
+                    if !v.is_finite() {
+                        *v = 0.0;
+                    }
+                }
             }
         }
         Ok(acc)
@@ -282,10 +363,10 @@ impl<R: ScFormerRunner> ScFormer<R> {
                         out_spec[im_off + idx + 1] = 0.5 * (b.re - a.re);
                     }
                 } else {
-                    for f in 1..SCFORMER_FREQ_BINS {
+                    for (f, c) in buf.iter().enumerate().take(SCFORMER_FREQ_BINS).skip(1) {
                         let idx = f * frames + t;
-                        out_spec[re_off + idx] = buf[f].re;
-                        out_spec[im_off + idx] = buf[f].im;
+                        out_spec[re_off + idx] = c.re;
+                        out_spec[im_off + idx] = c.im;
                     }
                 }
                 t += 2;
@@ -299,7 +380,7 @@ impl<R: ScFormerRunner> ScFormer<R> {
         spec: &[f32],
         mask: &[f32],
         frames: usize,
-        envelope: &[f32],
+        inv_env: &[f32],
         base_win: &[f32],
         fade_size: usize,
         first: bool,
@@ -307,6 +388,8 @@ impl<R: ScFormerRunner> ScFormer<R> {
         i_start: usize,
         i_end: usize,
         out_base: usize,
+        direct_ov: Option<(usize, usize, usize)>,
+        hann_fade: bool,
         acc: &mut [f32],
         dst: &mut [f32],
     ) {
@@ -361,11 +444,24 @@ impl<R: ScFormerRunner> ScFormer<R> {
                 }
                 t += 2;
             }
-            for (k, i) in (i_start..i_end).enumerate() {
-                let env = envelope[PAD_LEFT + i];
-                if env > 0.0 {
-                    let w = chunk_weight(base_win, i, fade_size, first, last);
-                    dst[(out_base + k) * 2 + ch] += (acc[PAD_LEFT + i] / env) * w;
+            if let Some((ov_len, f_off, f_len)) = direct_ov {
+                for (k, i) in (i_start..i_end).enumerate() {
+                    let s = acc[PAD_LEFT + i] * inv_env[PAD_LEFT + i];
+                    let idx = (out_base + k) * 2 + ch;
+                    if k < ov_len {
+                        let t = fade_ramp(k, f_off, f_len, hann_fade);
+                        dst[idx] = dst[idx] * (1.0 - t) + s * t;
+                    } else {
+                        dst[idx] = s;
+                    }
+                }
+            } else {
+                for (k, i) in (i_start..i_end).enumerate() {
+                    let ie = inv_env[PAD_LEFT + i];
+                    if ie > 0.0 {
+                        let w = chunk_weight(base_win, i, fade_size, first, last);
+                        dst[(out_base + k) * 2 + ch] += acc[PAD_LEFT + i] * ie * w;
+                    }
                 }
             }
         }
@@ -435,6 +531,19 @@ fn make_window_curve(size: usize, fade: usize, hann_fade: bool) -> Vec<f32> {
         w[size - 1 - i] = v;
     }
     w
+}
+
+#[inline]
+fn fade_ramp(k: usize, f_off: usize, f_len: usize, hann_fade: bool) -> f32 {
+    if k < f_off {
+        return 0.0;
+    }
+    let j = k - f_off;
+    if j >= f_len {
+        return 1.0;
+    }
+    let t = j as f64 / f_len.saturating_sub(1).max(1) as f64;
+    if hann_fade { (0.5 * (1.0 - (PI * t).cos())) as f32 } else { t as f32 }
 }
 
 #[inline]
@@ -620,5 +729,52 @@ mod tests {
         cancel.cancel();
         let res = sep.separate_four(Sound { samples: &[0.0, 0.0], channels: 2, rate: 44_100 }, &cancel);
         assert_eq!(res, Err(Error::Cancelled));
+    }
+
+    #[test]
+    fn no_border_pad_direct_crossfade_round_trip() {
+        let len = 180_000;
+        let samples: Vec<f32> = (0..len * 2)
+            .map(|i| {
+                let t = (i / 2) as f32 / 44_100.0;
+                let f = if i % 2 == 0 { 440.0 } else { 660.0 };
+                0.25 * (2.0 * core::f32::consts::PI * f * t).sin()
+            })
+            .collect();
+        for hann in [false, true] {
+            let sep = ScFormer::from_runner(IdentityRunner, 88_200)
+                .with_step_samples(70_000)
+                .with_fade_samples(8_192)
+                .with_border_pad(false)
+                .with_hann_fade(hann);
+            let four = sep
+                .separate_four(Sound { samples: &samples, channels: 2, rate: 44_100 }, &Cancel::new())
+                .expect("separate_four");
+            assert_eq!(four.vocals.len(), samples.len());
+            let max_err = four
+                .vocals
+                .iter()
+                .zip(&samples)
+                .map(|(&a, &b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(max_err < 1e-4, "hann={hann} max_err={max_err}");
+        }
+    }
+
+    #[test]
+    fn silent_chunk_skips_runner() {
+        struct PanicRunner;
+        impl ScFormerRunner for PanicRunner {
+            fn name(&self) -> &str { "panic-runner" }
+            fn run_spec(&self, _spec: &[f32], _frames: usize) -> Result<Vec<f32>> {
+                Err(Error::BrokenModel)
+            }
+        }
+        let samples = vec![0.0f32; 88_200 * 2];
+        let sep = ScFormer::from_runner(PanicRunner, 88_200).with_border_pad(false);
+        let four = sep
+            .separate_four(Sound { samples: &samples, channels: 2, rate: 44_100 }, &Cancel::new())
+            .expect("silent chunk should skip runner");
+        assert!(four.vocals.iter().all(|&v| v == 0.0));
     }
 }
