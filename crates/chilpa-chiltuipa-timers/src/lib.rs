@@ -73,9 +73,11 @@ impl Sleep {
     }
 }
 
-/// How long a stop may go unanswered before silence counts as consent: a speaker has ten seconds for its answer, and
-/// Chilpa asks a second time by itself.
-pub const ANSWER_WITHIN: Duration = Duration::from_secs(25);
+/// How long a stop may go unanswered before silence counts as consent. A speaker has ten seconds for its answer and
+/// Chilpa asks a second time by itself, so a stop fails after 20 seconds. At the end of the timer a window sends a stop
+/// after Chilpa's own; the two are worked off one after the other, and only the error of the second is heard, after 40
+/// seconds. The rest is room: a question about the speaker's state that is under way takes up to ten seconds.
+pub const ANSWER_WITHIN: Duration = Duration::from_secs(50);
 
 /// How often a speaker that refused is told again.
 const TOLD_AGAIN: u8 = 2;
@@ -253,6 +255,25 @@ mod tests {
         assert_eq!(stop.look(start + secs(41), refused), Told::Again);
         assert_eq!(stop.look(start + secs(42), refused), Told::Refused("Kitchen".into()));
         assert_eq!(stop.look(start + secs(43), refused), Told::Rest, "said once");
+    }
+
+    #[test]
+    fn a_speaker_that_does_not_answer_at_all_is_told_again_and_then_named() {
+        let (start, secs) = (Instant::now(), Duration::from_secs);
+        let (silent, failed) = (Seen::default(), Seen { failed: true, ..Seen::default() });
+        let mut stop = SpeakerStop::default();
+        stop.tell("Kitchen".into(), start);
+        // Two stops, each asked twice with ten seconds for the answer: the error that counts comes after 40 seconds.
+        for s in 1..=40 {
+            assert_eq!(stop.look(start + secs(s), silent), Told::Rest);
+            assert!(stop.is_waiting(), "given up after {s} s");
+        }
+        assert_eq!(stop.look(start + secs(41), failed), Told::Again);
+        // From here on one stop at a time, perhaps behind a question about the speaker's state: 30 seconds.
+        assert_eq!(stop.look(start + secs(70), silent), Told::Rest);
+        assert_eq!(stop.look(start + secs(71), failed), Told::Again);
+        assert_eq!(stop.look(start + secs(100), silent), Told::Rest);
+        assert_eq!(stop.look(start + secs(101), failed), Told::Refused("Kitchen".into()));
     }
 
     #[test]

@@ -62,7 +62,8 @@ impl App {
                 // A station has a session of its own with the speaker, which ends with it.
                 let (played, station) = (self.timers.played || self.now.playing, self.radio.cast_active());
                 self.stop_playing();
-                let speaker = if station { None } else { speaker_told(&mut self.api, &mut self.timers.speaker, Instant::now()) };
+                // A speaker that played nothing may refuse a stop; nothing is said of it.
+                let speaker = if station || !played { None } else { speaker_told(&mut self.api, &mut self.timers.speaker, Instant::now()) };
                 self.timers.ended = Some(match speaker {
                     Some(name) => self.api.t_args("Sleep timer ended, \"{}\" was told to stop", &[&name]),
                     None if played => self.api.t("Sleep timer ended, playback stopped"),

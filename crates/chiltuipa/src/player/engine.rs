@@ -765,8 +765,8 @@ impl FacadeEngine {
     }
 
     /// The sleep timer, after the facade was polled. While a station is the source the listener's time holds through
-    /// its breaks; at that time the station ends for good and is not joined again.
-    fn sleep_look(&mut self, now: Instant) {
+    /// its breaks; at that time the station ends for good and is not joined again. `played`: something played before the poll.
+    fn sleep_look(&mut self, now: Instant, played: bool) {
         let on_station = self.station.url().is_some();
         match self.sleep.look(now, self.api.sleep_timer_remaining()) {
             Act::Rest => {}
@@ -778,8 +778,9 @@ impl FacadeEngine {
                     self.station.stop();
                     self.api.stop();
                     self.station_said.clear();
-                } else if !matches!(act, Act::Again(left) if left > POLL_EVERY) {
+                } else if played && !matches!(act, Act::Again(left) if left > POLL_EVERY) {
                     // The facade stopped in its poll. With time left the queue ended or was stopped, and nothing is due.
+                    // A speaker that played nothing may refuse a stop; nothing is said of it.
                     crate::app::speaker_told(&mut self.api, &mut self.speaker_stop, now);
                 }
             }
@@ -1404,8 +1405,9 @@ impl Engine for FacadeEngine {
         }
         self.last_poll = Some(now);
         let last = crate::station::is_last(&self.api);
+        let played = self.api.now_playing().playing;
         self.api.poll();
-        self.sleep_look(Instant::now());
+        self.sleep_look(Instant::now(), played);
         if self.api.library_changed() {
             self.library_rev += 1;
             self.dirty = true;

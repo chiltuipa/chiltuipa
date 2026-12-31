@@ -791,6 +791,34 @@ fn a_speaker_that_never_takes_the_stop_of_the_sleep_timer_is_named() {
 }
 
 #[test]
+fn a_speaker_that_played_nothing_is_not_named_at_the_end_of_the_sleep_timer() {
+    let _turn = common::turn();
+    let speaker = PretendReceiver::new("uuid:idle", "Idle Amp");
+    let net = TestNetwork(Arc::new(Mutex::new(NetworkPlan {
+        search_urls: vec![speaker.description_url.clone()],
+        ..Default::default()
+    })));
+    let mut app = common::app(true, false);
+    app.api.cast_inventory_over(Arc::new(net));
+    run_cmd(&mut app, "output \"Idle Amp\"");
+    wait_until(&mut app, "speaker active", |a| a.casting_active());
+    speaker.state.lock().unwrap().refuse_stops = usize::MAX;
+    app.api.set_sleep_timer(Some(Duration::from_millis(200)));
+    wait_until(&mut app, "the end of the timer is said", |a| a.notice.starts_with("Sleep timer ended"));
+    assert_eq!(app.notice, "Sleep timer ended");
+    wait_until(&mut app, "the speaker refused", |_| speaker.state.lock().unwrap().stops_refused >= 2);
+    let until = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < until {
+        app.tick();
+        assert!(!app.notice.contains("Idle Amp"), "{}", app.notice);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let refused = speaker.state.lock().unwrap().stops_refused;
+    // One when it was connected, and two for each of the two stops; to be told again would be two more.
+    assert!(refused <= 5, "not told again: {refused}");
+}
+
+#[test]
 fn output_by_name_explains_unknown_and_doubled_names() {
     let _turn = common::turn();
     let hall_a = PretendReceiver::new("uuid:hall-a", "Hall");
