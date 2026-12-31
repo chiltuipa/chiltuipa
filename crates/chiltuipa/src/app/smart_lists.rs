@@ -300,6 +300,7 @@ impl App {
         if gone {
             self.tabs.forget(&Route { screen: Screen::SmartPlaylist, id, key: String::new() });
         }
+        self.mix_note_places();
         self.pages.clear();
         self.load();
         self.notice = if gone {

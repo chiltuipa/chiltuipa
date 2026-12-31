@@ -174,6 +174,7 @@ impl App {
         self.marks = None;
         self.mix_forget_for(keep);
         let active = self.tabs.visit();
+        self.mix_note_places();
         self.pages.retain(|visit, _| *visit == active);
         super::found::forget_closed(&mut self.searched, |visit| visit == active);
         // Only the pages whose read always ends in `fill` keep their row, or the count would wait for an answer that never comes.

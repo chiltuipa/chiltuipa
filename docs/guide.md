@@ -508,7 +508,7 @@ A song comes in because its artist sounds like that of your song, because an exa
 
 Who sounds alike is read from what Chilpa keeps of its artist pages. Many libraries have little of that at first: `:swarm similar on` lets Chilpa ask. Then the names of the song's artist and of up to five artists like it go to your music server and MusicBrainz; it is off until you switch it on. The first list may take up to 8 seconds then. More in [the written rules](more-like-this.md).
 
-What the blacklist of Chilpa hides is in no Song Swarm.
+What the blacklist of Chilpa hides is in no Song Swarm. A list stays as it is, also while a music server syncs, until you ask for another one; only songs that are gone from the library or that you block are taken out of it.
 
 What it cannot do yet: songs you heard in the last hours are not left out, because Chilpa does not tell chiltuipa when a song was played. What you played together is not used. It takes songs from your library only, servers included, not from streaming services. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests).
 
