@@ -91,7 +91,17 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 
 `chilpa-chiltuipa-mix` has no dependency; it uses `proptest` as a dev-dependency only, as `chilpa-chiltuipa-copies` does, so it adds nothing to the patch but its own lock entry.
 
+`chilpa-chiltuipa-beats` is the same: no dependency, and `proptest` for its tests only. Its Fourier transform is 50 lines of its own.
+
+`chilpa-chiltuipa-dj-plan` too: no dependency, and `proptest` for its tests only.
+
 `chilpa-chiltuipa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-chiltuipa-copies`. Its fuzz targets (`crates/chilpa-chiltuipa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
+
+## `sha2`, and the model of `chilpa-chiltuipa-voices`
+
+`chilpa-chiltuipa-voices` checks the model file it is handed with `sha2` 0.10 (RustCrypto, MIT OR Apache-2.0), which is in Chilpa's `Cargo.lock` through Chilpa's own crates, so the patch adds only the crate's own entry. `proptest` is for its tests only. The Fourier transform, the change of the sample rate and the network are a few hundred lines of its own; a library that runs any model would bring many crates for this one.
+
+The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/PretrainedSED) (15.5 MB, code and weights MIT), is **not** in this repository or in a package, and nothing here fetches it. It was taught with AudioSet: labels CC BY 4.0, the sound from public videos, much of it under copyright. Whoever builds the download asks the listener first.
 
 ## `chilpa-i18n`, for the settings page
 

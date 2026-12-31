@@ -235,7 +235,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
     // An animation over the whole page keeps the covers and draws around them; the others show them in steps.
     let intro_running = app.intro.as_ref().is_some_and(|playing| !playing.animation.full_screen());
     let icons_on = app.icons_on();
-    let discover_word = app.api.t("Discover");
+    let discover_word = crate::lang::t("Discover");
     for p in &placed {
         let Some(item) = items.get(p.row) else { continue };
         let (x, y) = (body.x + p.x, body.y + p.y);
@@ -245,7 +245,7 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, body: Rect, ti
                 let area = Rect::new(body.x + tile.left, y, body.width.saturating_sub(2 * tile.left), 1);
                 let room = usize::from(area.width).saturating_sub(Span::raw(place.as_str()).width() + usize::from(!place.is_empty()));
                 let shown = crate::lang::translate(name);
-                let heading = if *name == discover_word {
+                let heading = if shown == discover_word {
                     crate::page_icons::prefix_if_fits(crate::page_icons::PageIcon::Discover, icons_on, &shown, room)
                 } else {
                     shown

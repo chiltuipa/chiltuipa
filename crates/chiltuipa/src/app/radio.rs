@@ -780,7 +780,7 @@ impl App {
             let station_logo = self.remote_station_logo(&station_url, saved.as_ref());
             let stream_title = if shown.title.is_empty()
                 || shown.title == station_name
-                || shown.artist == crate::lang::t("Live radio")
+                || shown.artist == chilpa_i18n::t("Live radio")
             {
                 String::new()
             } else {

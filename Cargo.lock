@@ -754,7 +754,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-beats"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-copies"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-dj-plan"
 version = "0.1.0"
 dependencies = [
  "proptest",
@@ -772,7 +786,6 @@ name = "chilpa-chiltuipa-info"
 version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
- "chilpa-i18n",
  "serde_json",
 ]
 
@@ -788,7 +801,6 @@ name = "chilpa-chiltuipa-lyricview"
 version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
- "chilpa-i18n",
  "serde_json",
 ]
 
@@ -835,7 +847,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-api",
  "chilpa-chiltuipa-lang",
- "chilpa-i18n",
  "serde_json",
 ]
 
@@ -851,7 +862,6 @@ name = "chilpa-chiltuipa-plugins"
 version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
- "chilpa-i18n",
  "serde_json",
  "unicode-segmentation",
  "unicode-width",
@@ -864,7 +874,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-open",
- "chilpa-i18n",
  "chilpa-stream",
  "mp4-atom",
  "mpeg2ts-reader",
@@ -908,7 +917,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-api",
  "chilpa-chiltuipa-lang",
- "chilpa-i18n",
  "serde_json",
 ]
 
@@ -918,7 +926,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-api",
  "chilpa-chiltuipa-lang",
- "chilpa-i18n",
  "serde_json",
 ]
 
@@ -939,7 +946,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-outputs",
- "chilpa-i18n",
  "crossterm",
  "ratatui",
  "unicode-width",
@@ -958,7 +964,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-plugins",
- "chilpa-i18n",
  "crossterm",
  "ratatui",
 ]
@@ -969,7 +974,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-radio",
- "chilpa-i18n",
  "ratatui",
  "unicode-width",
 ]
@@ -980,7 +984,6 @@ version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-lang",
  "chilpa-chiltuipa-serverlist",
- "chilpa-i18n",
  "crossterm",
  "ratatui",
  "unicode-width",
@@ -994,6 +997,14 @@ dependencies = [
  "crossterm",
  "ratatui",
  "unicode-width",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-voices"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "sha2",
 ]
 
 [[package]]

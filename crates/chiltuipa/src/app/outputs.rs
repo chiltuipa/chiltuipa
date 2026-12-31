@@ -511,7 +511,7 @@ impl App {
             page.update(groups, chosen.clone(), route);
         }
         let cast_connecting = if self.is_remote() {
-            cast.active && cast.state == crate::lang::t("Connecting…")
+            cast.active && cast.state == chilpa_i18n::t("Connecting…")
         } else {
             self.radio.cast_connecting()
         };

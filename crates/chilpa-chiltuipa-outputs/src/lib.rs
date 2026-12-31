@@ -1,8 +1,8 @@
 //! The outputs page as data: Chilpa's audio stacks, the outputs of each, the
 //! one chosen, and the words the engine gives for each of them.
 //!
-//! Nothing is judged here. The fidelity word of an output is
-//! `Chilpa::fidelity_of` as it answers, the route line is
+//! Nothing is judged here. Whether the music arrives unchanged is what Chilpa
+//! says of the stack, in plain words ([`fidelity_words`]), the route line is
 //! `Chilpa::output_route` as it answers, and a stack that is not here shows
 //! the reason Chilpa gives. A choice is returned as a [`Request`] for the
 //! program to carry out through the facade, which owns every format.
@@ -32,7 +32,7 @@ pub struct Item {
     pub id: String,
     pub label: String,
     pub detail: String,
-    /// "exact", "depends" or "never", as `fidelity_of` answered.
+    /// "exact", "depends" or "never", as Chilpa says of its stack; empty when nothing is known.
     pub fidelity: String,
 }
 
@@ -337,7 +337,19 @@ fn translate_detail(detail: &str) -> String {
         .join(" · ")
 }
 
-/// Reads every stack and its outputs from the facade.
+/// What the engine's word means to a listener: whether this way to the sound card hands the music over bit for bit.
+/// Empty for a word nobody knows, and for none: then nothing is promised and nothing is denied.
+pub fn fidelity_words(word: &str) -> String {
+    match word {
+        "exact" => chilpa_chiltuipa_lang::t("unchanged (bit-perfect)"),
+        "depends" => chilpa_chiltuipa_lang::t("unchanged when exclusive"),
+        "never" => chilpa_chiltuipa_lang::t("may be converted"),
+        _ => String::new(),
+    }
+}
+
+/// Reads every stack and its outputs from the facade. An output has the word of its stack as listed here:
+/// `Chilpa::fidelity_of` says "never" too of a stack that nobody has listed yet.
 pub fn read(api: &Chilpa) -> Vec<Group> {
     api.stacks()
         .into_iter()
@@ -346,7 +358,7 @@ pub fn read(api: &Chilpa) -> Vec<Group> {
                 .stack_outputs(&stack.key)
                 .into_iter()
                 .map(|o| Item {
-                    fidelity: chilpa_chiltuipa_lang::translate(api.fidelity_of(&o.id)),
+                    fidelity: stack.fidelity.clone(),
                     label: if o.id == "system:default" { chilpa_chiltuipa_lang::translate(&o.label) } else { o.label },
                     id: o.id,
                     detail: translate_detail(&o.detail),
@@ -356,7 +368,7 @@ pub fn read(api: &Chilpa) -> Vec<Group> {
                 label: chilpa_chiltuipa_lang::translate(&stack.label),
                 present: stack.present,
                 missing: chilpa_chiltuipa_lang::translate(&stack.missing),
-                fidelity: chilpa_chiltuipa_lang::translate(&stack.fidelity),
+                fidelity: stack.fidelity,
                 caveat: chilpa_chiltuipa_lang::translate(&stack.caveat),
                 outputs,
             }
@@ -452,12 +464,13 @@ impl Model {
         let mut seen = 0;
         let mut at = None;
         for g in &self.groups {
+            let promise = fidelity_words(&g.fidelity);
             let heading = if !g.present {
                 format!("{} ({})", g.label, chilpa_chiltuipa_lang::t_args("not here: {}", &[&g.missing]))
-            } else if g.fidelity.is_empty() {
+            } else if promise.is_empty() {
                 g.label.clone()
             } else {
-                format!("{} ({})", g.label, chilpa_chiltuipa_lang::t_args("{}: {}", &[&chilpa_chiltuipa_lang::t("Reported"), &g.fidelity]))
+                format!("{}: {promise}", g.label)
             };
             all.push(Line::Heading(heading));
             if !g.caveat.is_empty() {
@@ -472,9 +485,9 @@ impl Model {
                     at = Some(all.len());
                 }
                 let marks = if item.id == self.chosen { chilpa_chiltuipa_lang::t("in use") } else { String::new() };
-                let text = if item.detail.is_empty() { item.label.clone() } else { format!("{} · {}", item.label, item.detail) };
-                let full_text = if item.fidelity.is_empty() { text } else { format!("{text} [{}]", item.fidelity) };
-                all.push(Line::Row { selected, text: full_text, marks });
+                // The row says it as well: a screen reader reads the row under the cursor, not the heading above it.
+                let text = [item.label.clone(), item.detail.clone(), fidelity_words(&item.fidelity)].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
+                all.push(Line::Row { selected, text, marks });
                 seen += 1;
             }
         }

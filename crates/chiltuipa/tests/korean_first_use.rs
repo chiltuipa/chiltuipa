@@ -75,37 +75,102 @@ fn press(app: &mut App, keys: &str) {
     }
 }
 
+/// Removes all occurrences of `needle` from `text`, allowing terminal line-wrap
+/// padding (`[ ]*\n[ ]*`) between any two characters of `needle`.
+fn strip_wrapped_path(text: &str, needle: &str) -> String {
+    if needle.is_empty() {
+        return text.to_string();
+    }
+    let want: Vec<char> = needle.chars().collect();
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let mut t = i;
+        let mut w = 0;
+        let mut matched = false;
+        while t < chars.len() && w < want.len() {
+            if chars[t].1 == want[w] {
+                t += 1;
+                w += 1;
+                if w == want.len() {
+                    matched = true;
+                    break;
+                }
+                continue;
+            }
+            if w > 0 {
+                // Skip terminal wrap padding: optional spaces, newline, optional spaces.
+                let mut skip = t;
+                while skip < chars.len() && chars[skip].1 == ' ' {
+                    skip += 1;
+                }
+                if skip < chars.len() && chars[skip].1 == '\n' {
+                    skip += 1;
+                    while skip < chars.len() && chars[skip].1 == ' ' {
+                        skip += 1;
+                    }
+                    if skip < chars.len() && chars[skip].1 == want[w] {
+                        t = skip;
+                        continue;
+                    }
+                }
+            }
+            break;
+        }
+        if matched {
+            out.push(' ');
+            i = t;
+        } else {
+            out.push(chars[i].1);
+            i += 1;
+        }
+    }
+    out
+}
+
 /// Checks that no stray English UI prose remains on screen.
 /// Product names, key labels, and commands (`Chiltuipa`, `Enter`, `Esc`, `Ctrl`, `Alt`, `Tab`, `Space`,
 /// `hjkl`, `q`, `a`, `s`, `p`, `r`, `y`, `v`, `o`, etc.) are allowed; sound output names, hardware
-/// device names, and temp test paths may stay.
-fn assert_no_english_ui(screen: &str, stage: &str) {
+/// device names, and the test's own known temp/data paths are stripped before checking.
+fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
     let allowed = [
         "chiltuipa", "chilpa", "enter", "esc", "ctrl", "alt", "tab", "space", "shift",
         "hjkl", "delete", "pageup", "pagedown", "home", "end", "bp", "api", "url", "zip",
         "flac", "dsd", "pcm", "dop", "hifi", "usb", "hdmi", "khz", "http", "https",
         "navidrome", "jellyfin", "plex", "opensubsonic", "radio", "browser", "song", "swarm",
-        "alsa", "pipewire", "pulseaudio", "jack", "chromecast", "dlna", "upnp", "bluos",
+        "alsa", "pipewire", "pulseaudio", "jack", "coreaudio", "chromecast", "dlna", "upnp", "bluos",
         "default", "hw", "plughw", "dummy", "null", "oss",
     ];
-    let capture_dir = format!("{}/tmp/chilpa-capture.raw", common::base_temp().display());
     let mut stripped = screen
         .replace("file:capture", " ")
         .replace("Write to a file", " ")
         .replace("USB Audio Device", " ")
         .replace("HD-Audio Generic", " ")
+        .replace("Apple Virtual Sound Device", " ")
         .replace("chilpa-web-sign-in", " ")
         .replace("pipewire-pulse", " ")
         .replace("pipewire-jack", " ")
         .replace("PipeWire", " ")
-        .replace("Pipe…", " ")
-        .replace(&capture_dir, " ");
-    // Strip `/tmp/chiltuipa-test-<pid>-ko-empty/tmp/chilpa-capture.raw` path if TMPDIR nested it.
-    while let (Some(start), Some(end)) = (stripped.find("/tmp/"), stripped.find("chilpa-capture.raw")) {
-        if start < end {
-            stripped.replace_range(start..end + "chilpa-capture.raw".len(), " ");
-        } else {
-            break;
+        .replace("Pipe…", " ");
+    let mut bases = vec![root.to_path_buf(), common::base_temp()];
+    if let Ok(canon) = std::fs::canonicalize(root) {
+        if !bases.contains(&canon) {
+            bases.push(canon);
+        }
+    }
+    if let Ok(canon) = std::fs::canonicalize(common::base_temp()) {
+        if !bases.contains(&canon) {
+            bases.push(canon);
+        }
+    }
+    for base in &bases {
+        let capture = base.join("tmp/chilpa-capture.raw");
+        let worker = base.join("data/chilpa/plugins/.runtime/adapter/worker.pl");
+        let data = base.join("data");
+        for known in [capture, worker, data] {
+            let s = known.to_string_lossy();
+            stripped = strip_wrapped_path(&stripped, &s);
         }
     }
     let mut bad = Vec::new();
@@ -138,7 +203,7 @@ fn reader_said(app: &App, screen: &str) -> String {
 #[test]
 fn first_use_in_korean_from_empty_library() {
     let _dir = turn();
-    let (_root, mut app) = empty_app();
+    let (root, mut app) = empty_app();
 
     // 1. First start on empty library shows Korean tabs, heading, four ways, player bar, and hints.
     let home = draw(&mut app, 80, 24);
@@ -149,7 +214,7 @@ fn first_use_in_korean_from_empty_library() {
     assert!(home.contains("라디오 재생"), "missing radio option:\n{home}");
     assert!(home.contains("재생 중 아님"), "missing Korean idle player bar:\n{home}");
     assert!(home.contains("음량"), "missing Korean volume label:\n{home}");
-    assert_no_english_ui(&home, "first start home");
+    assert_no_english_ui(&home, "first start home", &root);
 
     // 2. Choose each way to begin on the Korean home page: folders (`a`), servers (`s`), plugins (`p`), radio (`r`).
     press(&mut app, "a");
@@ -157,28 +222,28 @@ fn first_use_in_korean_from_empty_library() {
     let folders = draw(&mut app, 80, 24);
     assert!(folders.contains("라이브러리 폴더"), "missing Korean folders title:\n{folders}");
     assert!(folders.contains("아직 폴더가 없습니다. a를 눌러 추가하세요."), "missing Korean empty folders line:\n{folders}");
-    assert_no_english_ui(&folders, "folders page");
+    assert_no_english_ui(&folders, "folders page", &root);
     press(&mut app, "\u{1b}");
     assert!(app.folders.is_none());
 
     press(&mut app, "s");
     assert!(app.servers_page.is_some(), "pressing s on empty home opens servers");
     let servers = draw(&mut app, 80, 24);
-    assert_no_english_ui(&servers, "servers page");
+    assert_no_english_ui(&servers, "servers page", &root);
     press(&mut app, "\u{1b}");
     assert!(app.servers_page.is_none());
 
     press(&mut app, "p");
     assert!(app.plugins.is_some(), "pressing p on empty home opens plugins");
     let plugins = draw(&mut app, 80, 24);
-    assert_no_english_ui(&plugins, "plugins page");
+    assert_no_english_ui(&plugins, "plugins page", &root);
     press(&mut app, "\u{1b}");
     assert!(app.plugins.is_none());
 
     press(&mut app, "r");
     assert!(app.radio_page.is_some(), "pressing r on empty home opens radio");
     let radio = draw(&mut app, 80, 24);
-    assert_no_english_ui(&radio, "radio page");
+    assert_no_english_ui(&radio, "radio page", &root);
     press(&mut app, "\u{1b}");
     assert!(app.radio_page.is_none());
 
@@ -186,14 +251,14 @@ fn first_use_in_korean_from_empty_library() {
     press(&mut app, ":go settings\n");
     assert!(app.settings.is_some(), ":go settings opens settings");
     let settings = draw(&mut app, 100, 30);
-    assert_no_english_ui(&settings, "settings page");
+    assert_no_english_ui(&settings, "settings page", &root);
     press(&mut app, "\u{1b}");
     assert!(app.settings.is_none());
 
     press(&mut app, ":go outputs\n");
     assert!(app.outputs.is_some(), ":go outputs opens outputs");
     let outputs = draw(&mut app, 100, 30);
-    assert_no_english_ui(&outputs, "outputs page");
+    assert_no_english_ui(&outputs, "outputs page", &root);
     press(&mut app, "\u{1b}");
     assert!(app.outputs.is_none());
 
@@ -207,7 +272,7 @@ fn first_use_in_korean_from_empty_library() {
 #[test]
 fn korean_screen_reader_speaks_first_start_and_notice() {
     let _dir = turn();
-    let (_root, mut app) = empty_app();
+    let (root, mut app) = empty_app();
     app.reader = Reader::new(Wanted::On);
 
     let first_screen = draw(&mut app, 100, 30);
@@ -220,7 +285,7 @@ fn korean_screen_reader_speaks_first_start_and_notice() {
         spoken.contains("음악 폴더 추가"),
         "screen reader should include Korean start options, got {spoken:?}"
     );
-    assert_no_english_ui(&spoken, "screen reader first start");
+    assert_no_english_ui(&spoken, "screen reader first start", &root);
 
     // Trigger a notice (`:info` with nothing selected/playing) and verify it is spoken in Korean.
     press(&mut app, ":info\n");
@@ -230,7 +295,7 @@ fn korean_screen_reader_speaks_first_start_and_notice() {
         spoken_notice.contains("표시할 정보가 없습니다"),
         "screen reader should speak Korean notice, got {spoken_notice:?}\n{notice_screen}"
     );
-    assert_no_english_ui(&spoken_notice, "screen reader notice");
+    assert_no_english_ui(&spoken_notice, "screen reader notice", &root);
 
     chiltuipa::services::clear_language_override();
 }
@@ -288,6 +353,235 @@ fn korean_keeps_album_and_song_names_untouched_in_tabs_and_info_sheet() {
     assert!(info_screen.contains("Radio"), "info sheet song value 'Radio' must stay untouched:\n{info_screen}");
     assert!(info_screen.contains("Home"), "info sheet album value 'Home' must stay untouched:\n{info_screen}");
     assert!(!info_screen.contains("라디오"), "song title 'Radio' must not become 라디오:\n{info_screen}");
+
+    chiltuipa::services::clear_language_override();
+}
+
+#[test]
+fn korean_remote_cast_connecting_waits_for_state_change() {
+    use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
+    use chilpa_chiltuipa_remote::state::{CastGroup, CastSpeaker, CastState, Mode, Repeat, Sound, State};
+    use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Engine, EngineError, Host, PlayerCmd, QueueCmd};
+    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+
+    struct CastEngine {
+        connecting: Arc<AtomicBool>,
+    }
+    impl Engine for CastEngine {
+        fn observe(&mut self) -> Observed {
+            let is_connecting = self.connecting.load(Ordering::SeqCst);
+            let state = if is_connecting {
+                chilpa_i18n::t("Connecting…")
+            } else {
+                "Playing".to_string()
+            };
+            Observed {
+                queue: Vec::new(),
+                current: None,
+                mode: if is_connecting { Mode::Stopped } else { Mode::Playing },
+                position_ms: 0,
+                rate_milli: 1000,
+                volume: 100,
+                shuffle: false,
+                stop_after: false,
+                repeat: Repeat::Off,
+                now_playing: Some(ObservedText { title: String::new(), artist: String::new(), album: String::new(), duration_ms: 0 }),
+                texts: std::collections::HashMap::new(),
+                sound: Sound {
+                    cast: Box::new(CastState {
+                        active: true,
+                        name: "Living Room".into(),
+                        protocol: "chromecast".into(),
+                        state,
+                        chosen_id: "cast:chromecast:lr".into(),
+                        groups: vec![CastGroup {
+                            label: "Chromecast".into(),
+                            caveat: String::new(),
+                            speakers: vec![CastSpeaker {
+                                protocol: "chromecast".into(),
+                                id: "lr".into(),
+                                name: "Living Room".into(),
+                                detail: String::new(),
+                            }],
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                server_setup: Default::default(),
+                servers: Default::default(),
+            }
+        }
+        fn player(&mut self, _cmd: PlayerCmd) -> Result<(), EngineError> { Ok(()) }
+        fn queue(&mut self, _cmd: QueueCmd) -> Result<(), EngineError> { Ok(()) }
+        fn found(&mut self, _act: &str, _rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> { Ok(()) }
+        fn save(&mut self) -> Result<(), EngineError> { Ok(()) }
+        fn library_rev(&mut self) -> u64 { 1 }
+        fn intern(&mut self, _path: &str) -> Option<u64> { None }
+        fn text(&mut self, _track: u64) -> Option<ObservedText> { None }
+        fn tick(&mut self) {}
+    }
+    struct TestLock;
+    impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
+
+    let _dir = turn();
+    chiltuipa::services::set_language_override("ko");
+    common::no_catalog_is_fetched();
+    let _ = State::new(1);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let runtime = common::TempDir::new(common::base_temp().join(format!("chiltuipa-ko-cast-{}", std::process::id())));
+        std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let paths = SocketPaths::new(Some(&runtime), "ko-cast").unwrap();
+        let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
+        let connecting = Arc::new(AtomicBool::new(true));
+        let eng_flag = connecting.clone();
+        let mut cfg = Config::new("test", 1);
+        cfg.quiet = Duration::from_secs(60);
+        let host = Host::start(listener, move || CastEngine { connecting: eng_flag.clone() }, cfg).unwrap();
+
+        let player = chiltuipa::player::RemotePlayer::connect(&paths, "test", Duration::from_secs(5)).unwrap();
+        let mut api = chiltuipa::services::new_facade();
+        common::no_network(&mut api);
+        let mut app = App::with_playback(api, common::terminal(false, false), false, chiltuipa::app::Playback::remote(player));
+
+        app.open_outputs();
+        let wait_until = Instant::now() + Duration::from_secs(5);
+        loop {
+            app.tick();
+            app.outputs_refresh();
+            if app.output_name_command("Living Room").is_ok() {
+                break;
+            }
+            assert!(Instant::now() < wait_until, "timed out waiting for remote cast state");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Drive several refreshes while the player still reports English "Connecting…".
+        for _ in 0..5 {
+            app.tick();
+            app.outputs_refresh();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let page_notice = app.outputs.as_ref().map(|p| p.notice.clone()).unwrap_or_default();
+        assert!(app.output_pending(), "pending choice must stay open while remote cast says Connecting…");
+        assert!(
+            !page_notice.contains("Now using") && !page_notice.contains("사용합니다"),
+            "must not report Now using while still connecting, got {page_notice:?}"
+        );
+        assert!(
+            !app.notice.contains("Now using") && !app.notice.contains("사용합니다"),
+            "app.notice must not report Now using while still connecting, got {:?}",
+            app.notice
+        );
+
+        // Once the player moves out of Connecting…, the pending choice resolves.
+        connecting.store(false, Ordering::SeqCst);
+        let resolve_until = Instant::now() + Duration::from_secs(5);
+        while app.output_pending() {
+            app.tick();
+            app.outputs_refresh();
+            assert!(Instant::now() < resolve_until, "timed out waiting for cast choice to resolve");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let final_notice = app.outputs.as_ref().map(|p| p.notice.clone()).unwrap_or_default();
+        assert!(
+            final_notice.contains("Living Room") && final_notice.contains("사용합니다"),
+            "expected Korean Now using notice once state changed, got {final_notice:?}"
+        );
+
+        host.handle().shutdown(false);
+        let _ = host.wait();
+    }
+
+    chiltuipa::services::clear_language_override();
+}
+
+#[test]
+fn korean_playlist_screens_headings_and_two_disc_album() {
+    use chilpa_chiltuipa_playlists::{Confirm, Picker, Target, Why};
+
+    let room = common::room("ko-playlists", "screens");
+    let music = room.dir.join("music");
+    std::fs::create_dir_all(&music).unwrap();
+    let p1 = music.join("d1-t1.wav");
+    let p2 = music.join("d1-t2.wav");
+    let p3 = music.join("d2-t1.wav");
+    common::playable_wav(&p1, &[("TIT2", "First"), ("TPE1", "Anna Bell"), ("TPE2", "Anna Bell"), ("TALB", "Double Set"), ("TPOS", "1/2"), ("TRCK", "1")]);
+    common::playable_wav(&p2, &[("TIT2", "Second"), ("TPE1", "Anna Bell"), ("TPE2", "Anna Bell"), ("TALB", "Double Set"), ("TPOS", "1/2"), ("TRCK", "2")]);
+    common::playable_wav(&p3, &[("TIT2", "Third"), ("TPE1", "Anna Bell"), ("TPE2", "Anna Bell"), ("TALB", "Double Set"), ("TPOS", "2/2"), ("TRCK", "1")]);
+
+    chiltuipa::services::set_language_override("ko");
+    common::no_catalog_is_fetched();
+    let mut api = chiltuipa::services::new_facade();
+    common::no_network(&mut api);
+    assert!(api.start_scan(&music), "{}", api.now_playing().error);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while api.scan_status().running {
+        assert!(Instant::now() < deadline, "scan timed out");
+        api.poll();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let pid = api.create_playlist("Road trip").expect("create playlist");
+    assert_eq!(api.add_to_playlist(pid, &[p1.to_string_lossy().into(), p2.to_string_lossy().into()]), 2);
+    api.use_output("file:capture", false);
+
+    let mut app = App::new(api, common::terminal(false, false), true);
+    app.discover_pace(Duration::ZERO, Duration::ZERO);
+    let _ = draw(&mut app, 100, 30);
+
+    // 1. Delete confirmation in Korean (name untouched, question and y/n prompt in Korean).
+    app.confirm = Some(Confirm { id: pid, name: "Road trip".into(), smart: false });
+    let confirm_screen = draw(&mut app, 100, 30);
+    assert!(confirm_screen.contains("Road trip"), "playlist name must stay untouched:\n{confirm_screen}");
+    assert!(confirm_screen.contains("y 삭제, n 유지"), "Korean delete prompt expected:\n{confirm_screen}");
+    assert!(!confirm_screen.contains("y deletes, n keeps it"), "English delete prompt leaked:\n{confirm_screen}");
+    app.confirm = None;
+
+    // 2. Add-to-playlist picker window in Korean.
+    let picker = Picker::new(
+        vec![
+            Target { id: pid, origin: String::new(), name: "Road trip".into(), present: 1, accepts: true, why: None },
+            Target { id: 99, origin: "Server".into(), name: "Archive".into(), present: 0, accepts: false, why: Some(Why::ReadOnly) },
+        ],
+        "",
+    );
+    app.picker = Some((picker, vec![1, 2]));
+    let picker_screen = draw(&mut app, 100, 30);
+    assert!(picker_screen.contains("재생목록에 2곡 추가"), "Korean picker title expected:\n{picker_screen}");
+    assert!(picker_screen.contains("이름:"), "Korean Name label expected:\n{picker_screen}");
+    assert!(picker_screen.contains("Road trip"), "playlist name must stay untouched:\n{picker_screen}");
+    assert!(picker_screen.contains("1곡 이미 포함됨"), "Korean present count expected:\n{picker_screen}");
+    assert!(picker_screen.contains("Archive"), "server playlist name must stay untouched:\n{picker_screen}");
+    assert!(picker_screen.contains("읽기 전용"), "Korean read-only label expected:\n{picker_screen}");
+    assert!(!picker_screen.contains("Add 2 tracks"), "English picker title leaked:\n{picker_screen}");
+    assert!(!picker_screen.contains("read only"), "English read-only leaked:\n{picker_screen}");
+    app.picker = None;
+
+    // 3. Playlist list row and opened playlist heading in Korean.
+    press(&mut app, ":playlists\n");
+    let list_screen = draw(&mut app, 100, 30);
+    assert!(list_screen.contains("Road trip"), "playlist row name expected:\n{list_screen}");
+    assert!(list_screen.contains("2트랙"), "Korean playlist row count expected:\n{list_screen}");
+    assert!(!list_screen.contains("2 tracks"), "English playlist row count leaked:\n{list_screen}");
+
+    press(&mut app, "\n");
+    let playlist_screen = draw(&mut app, 100, 30);
+    assert!(playlist_screen.contains("Road trip · 2트랙"), "Korean playlist heading expected:\n{playlist_screen}");
+    assert!(!playlist_screen.contains("2 tracks"), "English playlist heading leaked:\n{playlist_screen}");
+
+    // 4. Two-disc album heading in Korean (no half-translated "디스크 1 · 2 songs").
+    press(&mut app, "gt");
+    let albums_screen = draw(&mut app, 100, 30);
+    assert!(albums_screen.contains("Double Set"), "album name expected:\n{albums_screen}");
+    press(&mut app, "\n");
+    let album_screen = draw(&mut app, 100, 30);
+    assert!(album_screen.contains("디스크 1 · 2곡"), "Korean disc 1 heading expected:\n{album_screen}");
+    assert!(album_screen.contains("디스크 2 · 1곡"), "Korean disc 2 heading expected:\n{album_screen}");
+    assert!(!album_screen.contains("Disc 1"), "English Disc 1 leaked:\n{album_screen}");
+    assert!(!album_screen.contains("songs"), "English songs leaked:\n{album_screen}");
 
     chiltuipa::services::clear_language_override();
 }

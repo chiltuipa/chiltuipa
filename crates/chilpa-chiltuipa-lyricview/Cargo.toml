@@ -12,5 +12,4 @@ publish = false
 # Chilpa's lyrics answer is JSON; same version as Chilpa's lock.
 serde_json = "1"
 # Every text the user reads goes through t().
-chilpa-i18n.workspace = true
 chilpa-chiltuipa-lang = { path = "../chilpa-chiltuipa-lang", version = "0.1.0" }

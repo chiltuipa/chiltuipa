@@ -8,11 +8,13 @@
 
 use super::state::{Item, Page, Rows};
 use super::App;
-use chilpa_api::{Leads, Repeat, TrackEntry};
+use chilpa_api::{Chilpa, Leads, Repeat, TrackEntry};
 use super::remote::Remote;
 use crate::player::client::RemotePlayer;
 use chilpa_chiltuipa_remote::Cmd;
+use chilpa_chiltuipa_timers::{Seen, SpeakerStop, Told};
 use serde_json::Value;
+use std::time::Instant;
 
 /// Who makes the sound.
 pub enum Playback {
@@ -27,6 +29,52 @@ impl Playback {
         Playback::Remote(Box::new(Remote::new(player)))
     }
 }
+
+/// The facade's own stop went to this speaker, or none is chosen. From here on its answer is watched for; an error of
+/// before does not count.
+pub(crate) fn speaker_told(api: &mut Chilpa, stop: &mut SpeakerStop, now: Instant) -> Option<String> {
+    let name = chilpa_chiltuipa_open::plain(&api.cast_destination()?, MAX_SPEAKER_NAME);
+    stop.tell(name.clone(), now);
+    forget_cast_error(api);
+    Some(name)
+}
+
+/// A stopped speaker has no place to jump to: nothing is sent, and the facade lets its last error go.
+fn forget_cast_error(api: &mut Chilpa) {
+    if api.cast_destination().is_some() && !api.now_playing().playing {
+        api.seek(0.0);
+    }
+}
+
+/// Looks whether the speaker took the stop at the end of the timer, and tells it again when it refused. The sentence
+/// for the listener when it never took it.
+pub(crate) fn look_at_speaker(api: &mut Chilpa, stop: &mut SpeakerStop, now: Instant) -> Option<String> {
+    if !stop.is_waiting() {
+        return None;
+    }
+    let (playing, failed) = { let now = api.now_playing(); (now.playing, !now.error.is_empty()) };
+    // Chilpa forgets what a Chromecast plays with the first stop, whatever it answered: a second one is not sent.
+    let deaf = failed && (api.cast_destination().is_none() || cast_is_chromecast(api));
+    match stop.look(now, Seen { playing, failed, deaf }) {
+        Told::Rest => None,
+        Told::Again => {
+            api.stop();
+            forget_cast_error(api);
+            None
+        }
+        Told::Refused(name) => {
+            forget_cast_error(api);
+            Some(chilpa_i18n::t_args("The speaker \"{}\" did not confirm the stop. It may still play.", &[&name]))
+        }
+    }
+}
+
+fn cast_is_chromecast(api: &Chilpa) -> bool {
+    serde_json::from_str::<serde_json::Value>(&api.cast_json()).is_ok_and(|cast| cast["icon"] == "cast")
+}
+
+/// The longest name of a speaker in a notice.
+const MAX_SPEAKER_NAME: usize = 80;
 
 impl App {
     /// Plays a station's loopback relay with this window's own facade. A window of a player never
@@ -720,7 +768,11 @@ impl App {
 
 pub(super) fn item(entry: TrackEntry, key: String) -> Item {
     match entry {
-        TrackEntry::Header(header) => Item::Heading([header.label, header.meta].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")),
+        TrackEntry::Header(header) => {
+            let label = if header.work || header.record { header.label } else { crate::lang::translate(&header.label) };
+            let meta = crate::lang::translate_parts(&header.meta);
+            Item::Heading([label, meta].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · "))
+        }
         TrackEntry::Track(row) => Item::Track { row, key },
     }
 }

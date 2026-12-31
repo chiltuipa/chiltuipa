@@ -385,6 +385,8 @@ pub struct UpdatesSnapshot {
 /// What the plugin centre said, as far as the page uses it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
+    /// The document has a list of installed plugins, though it may be an empty one. The first documents have none yet.
+    pub listed: bool,
     pub items: Vec<Item>,
     pub native_catalog: Vec<CatalogOffer>,
     pub compatible_catalog: Vec<CatalogOffer>,
@@ -419,6 +421,7 @@ pub struct Snapshot {
 impl Default for Snapshot {
     fn default() -> Self {
         Self {
+            listed: false,
             items: Vec::new(),
             native_catalog: Vec::new(),
             compatible_catalog: Vec::new(),
@@ -919,6 +922,7 @@ pub fn read(json: &str) -> Result<Snapshot, Error> {
         })
     });
     Ok(Snapshot {
+        listed: doc["installed"].is_array(),
         items,
         native_catalog,
         compatible_catalog,

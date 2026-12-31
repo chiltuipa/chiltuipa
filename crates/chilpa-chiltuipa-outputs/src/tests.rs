@@ -49,17 +49,29 @@ fn the_page_repeats_what_the_engine_said_and_marks_in_words() {
     assert_eq!(
         lines,
         vec![
-            Line::Heading("ALSA (Reported: exact)".into()),
-            row(false, "A · usb [exact]", ""),
-            row(true, "B · usb [exact]", "in use"),
+            Line::Heading("ALSA: unchanged (bit-perfect)".into()),
+            row(false, "A · usb · unchanged (bit-perfect)", ""),
+            row(true, "B · usb · unchanged (bit-perfect)", "in use"),
             Line::Heading("JACK (not here: jackd is not running)".into()),
-            Line::Heading("PipeWire (Reported: depends)".into()),
+            Line::Heading("PipeWire: unchanged when exclusive".into()),
             Line::Note("shared with other programs".into()),
-            row(false, "C · usb [depends]", ""),
+            row(false, "C · usb · unchanged when exclusive", ""),
         ]
     );
     assert_eq!(at, Some(2));
     assert_eq!(p.summary(), "In use: B · ALSA · direct");
+}
+
+#[test]
+fn each_word_of_the_engine_has_plain_words_and_an_unknown_one_says_nothing() {
+    assert_eq!(fidelity_words("never"), "may be converted");
+    assert_eq!((fidelity_words(""), fidelity_words("perhaps")), (String::new(), String::new()));
+    let stack = |fidelity: &str| Group { label: "Pulse".into(), present: true, missing: String::new(), fidelity: fidelity.into(), caveat: String::new(), outputs: vec![item("d", fidelity)] };
+    let shown = |fidelity: &str| Model::new(vec![stack(fidelity)], String::new(), Default::default()).lines(5).0;
+    let row = |text: &str| Line::Row { selected: true, text: text.into(), marks: String::new() };
+    assert_eq!(shown("never"), [Line::Heading("Pulse: may be converted".into()), row("D · usb · may be converted")]);
+    // Not listed yet: the stack and its output stand there without a promise and without a denial.
+    assert_eq!(shown(""), [Line::Heading("Pulse".into()), row("D · usb")]);
 }
 
 #[test]

@@ -263,9 +263,15 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else if let Some(settings) = &mut app.settings {
         let looks = chilpa_chiltuipa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
         chilpa_chiltuipa_tui_settings::draw(frame, body, settings, &looks, fit)
-    } else if app.reader.on && app.plugins_loading() {
-        // Wait for the first snapshot before speaking "Plugins 0 installed, 0 on ... No plugin is installed".
-        body
+    } else if let Some(line) = app.plugins_loading_line() {
+        // Not "0 installed" and "No plugin is installed" before the plugins were read, and not an empty page either.
+        app.reader.message = true;
+        let row = Rect { height: body.height.min(1), ..body };
+        frame.render_widget(Line::styled(format!(" {}", fit(&line, usize::from(row.width).saturating_sub(1)).trim_end()), look.dim), row);
+        if row.width > 0 && row.height > 0 {
+            focus(frame, row);
+        }
+        Rect::default()
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
@@ -508,6 +514,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         _ => None,
     };
     if let Some(said) = said {
+        app.reader.message = true;
         // The sentence says what to do next, so it goes on in the next line and is not cut.
         let place = Rect { x: area.x + 1, width: area.width.saturating_sub(1), height: area.height.min(4), ..area };
         frame.render_widget(Paragraph::new(said).style(look.dim).wrap(ratatui::widgets::Wrap { trim: true }), place);
@@ -577,7 +584,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             Item::Found { album, why } => {
                 // Told as one sentence in the screen reader mode: "Discover. Title, Artist. Why."
                 if reads {
-                    let artist = if album.artist.trim().is_empty() { app.api.t("Unknown artist") } else { album.artist };
+                    let artist = if album.artist.trim().is_empty() { crate::lang::t("Unknown artist") } else { album.artist };
                     left = format!("{}. {}, {artist}. {}.", discover_word, album.title, why);
                 } else {
                     (left, under) = (album.title, if album.artist.is_empty() { why } else { format!("{} · {why}", album.artist) });

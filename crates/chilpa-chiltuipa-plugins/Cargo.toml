@@ -9,7 +9,6 @@ description = "The plugins page as data: the installed plugins as Chilpa's plugi
 publish = false
 
 [dependencies]
-chilpa-i18n.workspace = true
 chilpa-chiltuipa-lang = { path = "../chilpa-chiltuipa-lang", version = "0.1.0" }
 serde_json = "1"
 # Same grapheme segmentation as the terminal UI so wrapping and fit use one measure; already in Chilpa's lock.

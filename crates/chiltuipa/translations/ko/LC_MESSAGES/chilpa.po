@@ -5392,3 +5392,146 @@ msgstr "Enter 사용"
 
 msgid "Esc close"
 msgstr "Esc 닫기"
+
+msgid "Chilpa sets the device to each track's rate. With exclusive mode on, the device is also Chilpa's alone while a track plays, so nothing else on the Mac can use it meanwhile. Turn exclusive mode off to share it; the Mac mixes in whatever else plays."
+msgstr "Chilpa는 각 트랙의 샘플레이트에 맞게 장치를 설정합니다. 단독 모드가 켜져 있으면 트랙을 재생하는 동안 Chilpa가 장치를 독점하므로 그동안 Mac의 다른 앱은 장치를 사용할 수 없습니다. 공유하려면 단독 모드를 끄세요. 그러면 Mac이 다른 소리와 함께 섞어서 재생합니다."
+
+msgid "With exclusive mode on, the device is Chilpa's alone while a track plays and nothing else on the machine can use it. With it off, Windows mixes Chilpa with everything else and converts it to the rate its mixer runs at."
+msgstr "단독 모드가 켜져 있으면 트랙을 재생하는 동안 Chilpa가 장치를 독점하므로 컴퓨터의 다른 앱은 장치를 사용할 수 없습니다. 끄면 Windows가 Chilpa를 다른 소리와 섞어 믹서의 샘플레이트로 변환합니다."
+
+msgid "Windows reports no playback device"
+msgstr "Windows에 보고된 재생 장치가 없습니다"
+
+msgid "Windows audio would not answer ({})"
+msgstr "Windows 오디오가 응답하지 않습니다 ({})"
+
+msgid "now at {}"
+msgstr "현재 {}"
+
+msgid "aggregate"
+msgstr "통합"
+
+msgid "virtual"
+msgstr "가상"
+
+msgid "CoreAudio reports no device that can play"
+msgstr "CoreAudio에 재생 가능한 장치가 없습니다"
+
+msgid "Process plugins do not run while Chilpa runs as administrator."
+msgstr "Chilpa가 관리자 권한으로 실행 중일 때는 프로세스 플러그인이 작동하지 않습니다."
+
+msgid "unchanged (bit-perfect)"
+msgstr "원본 그대로 (비트 퍼펙트)"
+
+msgid "unchanged when exclusive"
+msgstr "단독 모드 시 원본 그대로"
+
+msgid "may be converted"
+msgstr "변환될 수 있음"
+
+msgid "Name a playlist file, for example :playlist import ~/mix.m3u8"
+msgstr "재생목록 파일 이름을 지정하세요 (예: :playlist import ~/mix.m3u8)"
+
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new 이름, rename 이름, add, play, queue, freeze, delete, import 파일, export 파일, 또는 playlists(목록)"
+
+msgid "Imported {}: {} of {} song found"
+msgid_plural "Imported {}: {} of {} songs found"
+msgstr[0] "{1} 가져옴: {3}곡 중 {2}곡 찾음"
+
+msgid "Exported {} song to {}"
+msgid_plural "Exported {} songs to {}"
+msgstr[0] "{2}에 {1}곡을 내보냈습니다"
+
+msgid "Playlist"
+msgstr "재생목록"
+
+msgid "The playlist file could not be read: {}"
+msgstr "재생목록 파일을 읽을 수 없습니다: {}"
+
+msgid "That playlist file names no songs"
+msgstr "해당 재생목록 파일에 곡이 없습니다"
+
+msgid "That is not a playlist file"
+msgstr "재생목록 파일이 아닙니다"
+
+msgid "That playlist file is too large"
+msgstr "재생목록 파일이 너무 큽니다"
+
+msgid "That playlist file has more than 10,000 songs"
+msgstr "재생목록 파일에 곡이 10,000곡을 초과합니다"
+
+msgid "{} song was not found"
+msgid_plural "{} songs were not found"
+msgstr[0] "{}곡을 찾지 못했습니다"
+
+msgid "an address, not opened"
+msgstr "주소이므로 열지 않았습니다"
+
+msgid "Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there"
+msgstr "열려 있거나 커서가 놓인 재생목록을 파일(.m3u8 또는 .m3u)로 저장합니다. export!는 기존 파일을 덮어씁니다"
+
+msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
+msgstr "재생목록 파일(.m3u, .m3u8)에서 재생목록을 만들고 찾지 못한 곡을 알려줍니다"
+
+msgid "--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"
+msgstr "--import-playlist는 재생목록을 만들고 종료합니다. --add, --play, --swarm, --radio와 함께 쓸 수 없습니다"
+
+msgid "Only files on this computer can be imported or exported, not an address"
+msgstr "주소가 아니라 이 컴퓨터의 파일만 가져오거나 내보낼 수 있습니다"
+
+msgid "Only .m3u and .m3u8 files can be imported"
+msgstr ".m3u 및 .m3u8 파일만 가져올 수 있습니다"
+
+msgid "Open a playlist, or put the cursor on one, to export it"
+msgstr "내보내려면 재생목록을 열거나 커서를 올리세요"
+
+msgid "Still reading the last playlist file"
+msgstr "이전 재생목록 파일을 아직 읽고 있습니다"
+
+msgid "That file is there already; :playlist export! FILE writes over it"
+msgstr "해당 파일이 이미 있습니다. :playlist export! 파일로 덮어쓸 수 있습니다"
+
+msgid "That is a music folder of the library; :playlist export! FILE writes there"
+msgstr "라이브러리의 음악 폴더입니다. :playlist export! 파일로 그 위치에 쓸 수 있습니다"
+
+msgid "The songs of that playlist are not files, so it cannot be exported"
+msgstr "해당 재생목록의 곡은 파일이 아니므로 내보낼 수 없습니다"
+
+msgid "None of the songs of {} was found, so no playlist was made"
+msgstr "{}의 곡을 하나도 찾지 못해 재생목록을 만들지 않았습니다"
+
+msgid "{} repeat was left out"
+msgid_plural "{} repeats were left out"
+msgstr[0] "중복 {}곡을 제외했습니다"
+
+msgid "{} song is no file on this computer and was left out"
+msgid_plural "{} songs are no files on this computer and were left out"
+msgstr[0] "이 컴퓨터의 파일이 아닌 {}곡을 제외했습니다"
+
+msgid "Reading the playlist file"
+msgstr "재생목록 파일을 읽는 중"
+
+msgid "The speaker \"{}\" did not confirm the stop. It may still play."
+msgstr "스피커 \"{}\"이(가) 중지를 확인하지 않았습니다. 계속 재생 중일 수 있습니다."
+
+msgid "Open the offline folder"
+msgstr "오프라인 폴더 열기"
+
+msgid "Open the page"
+msgstr "페이지 열기"
+
+msgid "Sep"
+msgstr "9월"
+
+msgid "Separate by disc"
+msgstr "디스크별 구분"
+
+msgid "Separate input limits do not establish every combination of rate, word width and channels."
+msgstr "개별 입력 제한만으로는 샘플레이트, 비트 깊이, 채널 수의 모든 조합을 보장하지 않습니다."
+
+msgid "Sleep timer ended, \"{}\" was told to stop"
+msgstr "수면 타이머가 종료되어 \"{}\"에 중지를 요청했습니다"
+
+msgid "The player holds more files than Chilpa lists at once."
+msgstr "플레이어에 Chilpa가 한 번에 표시하는 수보다 많은 파일이 있습니다."
