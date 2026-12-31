@@ -90,11 +90,19 @@ impl Run {
         std::fs::read_to_string(self.root.join("data/chilpa/startup_probe")).unwrap_or_default()
     }
 
-    /// When the first screen of either kind was there, in ms after the start.
+    /// When the first screen of either kind was there, in ms after the start. The program writes that line after it
+    /// has drawn the screen, so a test that has seen the screen can be here before the line.
     fn first_screen(&self) -> u64 {
-        let log = self.log();
-        let after = |words: &str| log.lines().filter_map(|line| line.split_once(words)?.1.split(' ').next()?.parse().ok()).next();
-        [after("waiting screen after "), after("first frame after ")].into_iter().flatten().min().unwrap_or_else(|| panic!("no screen:\n{log}"))
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            let log = self.log();
+            let after = |words: &str| log.lines().filter_map(|line| line.split_once(words)?.1.split_once(' ')?.0.parse().ok()).next();
+            if let Some(ms) = [after("waiting screen after "), after("first frame after ")].into_iter().flatten().min() {
+                return ms;
+            }
+            assert!(Instant::now() < until, "no screen:\n{log}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 
