@@ -30,6 +30,8 @@ type Listed = (usize, String, i64);
 /// How long after a blacklist change every change of the library reads it again, also during a sync: mostly Chilpa has
 /// written down by then what the list hides. After that see `MixState::look_due`.
 const BLOCK_SETTLE: std::time::Duration = std::time::Duration::from_secs(5);
+/// How often a list is drawn again because Chilpa hides songs of it by now.
+const DRAWS: usize = 4;
 /// Songs read from the library in one go, and how long one tick may keep reading.
 const CHUNK: usize = 250;
 const BUDGET: std::time::Duration = std::time::Duration::from_millis(6);
@@ -121,6 +123,9 @@ pub(super) struct MixState {
     block_at: Option<std::time::Instant>,
     /// When the library that is kept was in.
     ready_at: Option<std::time::Instant>,
+    /// A sync or scan ran while the library was read: it can have songs that Chilpa hides only a little after they came,
+    /// so Chilpa is asked again about each song that is drawn or shown.
+    unsure: bool,
     /// The blacklist changed: the lists that are shown are looked through on the next tick.
     look_again: bool,
     /// The songs put into the library after it was read. Chilpa writes down what the blacklist hides a little after a
@@ -179,7 +184,7 @@ impl MixState {
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: Lists::default(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_at: None, ready_at: None, look_again: false, late: HashSet::new() }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: Lists::default(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_at: None, ready_at: None, unsure: false, look_again: false, late: HashSet::new() }
     }
 }
 
@@ -578,6 +583,7 @@ impl App {
             self.mix.block_at = Some(std::time::Instant::now());
         }
         self.mix.block_seen = summary;
+        self.mix.unsure = self.library_syncing();
         self.mix.phase = Phase::Reading(told);
         Ok(())
     }
@@ -702,6 +708,7 @@ impl App {
                 Ok(library) => {
                     self.mix.phase = Phase::Ready(Box::new(library));
                     self.mix.ready_at = Some(std::time::Instant::now());
+                    self.mix.unsure |= self.library_syncing();
                     self.mix.late.clear();
                     self.mix_waiting();
                     true
@@ -868,7 +875,10 @@ impl App {
     /// Which songs of a drawn list are not shown: gone from the library, or blocked. While the library is not in,
     /// it is what was found last (`was`), and what Chilpa says of the artists at once.
     fn mix_left_out(&mut self, songs: &[(i64, Option<chilpa_api::TrackRow>)], was: &HashSet<i64>) -> HashSet<i64> {
-        let hidden = self.mix_late_hidden();
+        let mut hidden = self.mix_late_hidden();
+        if self.mix.unsure && matches!(&self.mix.phase, Phase::Ready(library) if !library.is_empty()) {
+            hidden.extend(self.mix_unlisted(&songs.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
+        }
         let allow = ApiAllow::without(&mut self.api, hidden);
         let mut listed = HashMap::new();
         let mut out = HashSet::new();
@@ -992,7 +1002,11 @@ impl App {
     /// One list of songs from this song, drawn with the number of the draw as the seed of the dice and with what the last
     /// swarms had stepping back: the same key drawn again gives another list. `None` when Chilpa does not list the song.
     fn mix_draw(&mut self, (seed, len, variation): Key, context: &Context) -> Option<chilpa_chiltuipa_mix::Mix> {
-        let hidden = self.mix_late_hidden();
+        let mut hidden = self.mix_late_hidden();
+        let Phase::Ready(library) = &self.mix.phase else { return None };
+        if self.mix.unsure && library.contains(seed) {
+            hidden.extend(self.mix_unlisted(&[seed]));
+        }
         if hidden.contains(&seed) {
             return None;
         }
@@ -1000,16 +1014,26 @@ impl App {
         let today = now();
         let options = Options { len, draw: Some(variation), recent: self.mix.recents.recent(today, seed), widen: true, ..Options::default() };
         let stand = if library.contains(seed) { None } else { self.mix_stand_in(seed)? };
-        let Phase::Ready(library) = &self.mix.phase else { return None };
-        let allow = ApiAllow::without(&mut self.api, hidden);
-        let found = match stand {
-            None => library.mix_allowed(seed, context, &options, &allow).ok()?,
-            Some(stand) => {
-                let mut mix = library.mix_allowed(stand, context, &options, &allow).ok()?;
-                mix.picks.iter_mut().filter(|p| p.id == stand).for_each(|p| p.id = seed);
-                mix
+        let start = stand.unwrap_or(seed);
+        let mut tries = DRAWS;
+        let mut found = loop {
+            let Phase::Ready(library) = &self.mix.phase else { return None };
+            let allow = ApiAllow::without(&mut self.api, hidden.clone());
+            let mut mix = library.mix_allowed(start, context, &options, &allow).ok()?;
+            if !self.mix.unsure {
+                break mix;
             }
+            // What Chilpa hid since the library was read makes room for other songs.
+            let picks: Vec<i64> = mix.picks.iter().map(|p| p.id).filter(|&id| id != start).collect();
+            let gone = self.mix_unlisted(&picks);
+            tries -= 1;
+            if gone.is_empty() || tries == 0 {
+                mix.picks.retain(|p| !gone.contains(&p.id));
+                break mix;
+            }
+            hidden.extend(gone);
         };
+        found.picks.iter_mut().filter(|p| p.id == start).for_each(|p| p.id = seed);
         eprintln!("{}", mix_log_line(&found, len));
         let ids: Vec<i64> = found.picks.iter().map(|p| p.id).collect();
         self.mix.recents.add(today, seed, &ids);
@@ -1051,10 +1075,23 @@ impl App {
             return HashSet::new();
         }
         let late: Vec<i64> = self.mix.late.iter().copied().collect();
-        let rows = self.api.track_rows(&late);
+        self.mix_unlisted(&late)
+    }
+
+    /// Those of the songs that Chilpa does not list now: they are gone, or the blacklist hides them.
+    fn mix_unlisted(&mut self, ids: &[i64]) -> HashSet<i64> {
+        let rows = self.api.track_rows(ids);
+        // Their records in one question; only what is not listed there, as a copy behind a preferred one, is asked for by name.
+        let albums: HashSet<i64> = rows.iter().flatten().map(|row| row.album_id).filter(|&id| id > 0).collect();
+        let mut seen: HashSet<i64> = HashSet::new();
+        if !albums.is_empty() {
+            if let Some(reader) = self.api.reader() {
+                seen.extend(reader.snapshot(&Filter { albums: albums.into_iter().collect(), ..Filter::default() }, TrackOrder::Title).ids);
+            }
+        }
         let allow = ApiAllow::new(&mut self.api);
         let mut listed = HashMap::new();
-        late.into_iter().zip(rows).filter(|(_, row)| !row.as_ref().is_some_and(|row| allow.lists(row, &mut listed))).map(|(id, _)| id).collect()
+        ids.iter().copied().zip(rows).filter(|(id, row)| !seen.contains(id) && !row.as_ref().is_some_and(|row| allow.lists(row, &mut listed))).map(|(id, _)| id).collect()
     }
 
     /// The reasons in the listener's language, from the data and not from the English sentence.
