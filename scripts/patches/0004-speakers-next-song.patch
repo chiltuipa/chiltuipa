@@ -1,0 +1,927 @@
+diff --git a/crates/chilpa-api/src/casting/direct.rs b/crates/chilpa-api/src/casting/direct.rs
+index d99a4877c..6b5e62bd8 100644
+--- a/crates/chilpa-api/src/casting/direct.rs
++++ b/crates/chilpa-api/src/casting/direct.rs
+@@ -57,7 +57,7 @@ pub(super) fn hand_over(transport: &mut dyn RemoteTransport, direct: Direct) ->
+ }
+ 
+ /// The type a `protocolInfo` names: its third field.
+-fn mime_of(protocol_info: &str) -> String {
++pub(super) fn mime_of(protocol_info: &str) -> String {
+     protocol_info.split(':').nth(2).unwrap_or_default().trim().to_string()
+ }
+ 
+diff --git a/crates/chilpa-api/src/casting/mod.rs b/crates/chilpa-api/src/casting/mod.rs
+index e1aef2822..92e0209ac 100644
+--- a/crates/chilpa-api/src/casting/mod.rs
++++ b/crates/chilpa-api/src/casting/mod.rs
+@@ -36,6 +36,9 @@ pub(crate) struct Casting {
+     /// reporting the previous track's for a while after a load, so its own
+     /// counts only when this is unknown.
+     own_duration: f64,
++    /// The track the receiver was told follows the one in front, by the
++    /// number it was told under. None until that was looked at.
++    pub(crate) told: Option<(u64, Option<String>)>, tellings: u64,
+     /// The listen of the track on the receiver, from its load until it ends
+     /// or is left, one carried to it with its track, and one left on it.
+     listen: heard::CastListen,
+@@ -116,12 +119,17 @@ impl Chilpa {
+         let Some(path) = self.queue.get(index).cloned() else { return };
+         self.restored_at = None;
+         self.close_cast_listen(false);
+-        self.casting.advance(); self.casting.error.clear(); self.casting.loaded = false;
+-        self.casting.loading = true;
+-        if self.casting.order.len() != self.queue.len() { self.cast_order(); }
+-        self.now = NowPlaying { path: path.clone(), index, queue_len: self.queue.len(), seconds: position.max(0.0), playing: true, paused, ..Default::default() }; self.casting.held = paused.then(Instant::now);
++        self.casting.advance();
++        self.cast_in_front(index, path.clone(), position, paused);
+         self.casting.send(Order::Load(path, position.max(0.0), paused));
+     }
++    /// The track is the one in front; the receiver has still to say it took it.
++    fn cast_in_front(&mut self, index: usize, path: String, position: f64, paused: bool) {
++        self.casting.error.clear(); self.casting.loaded = false;
++        self.casting.loading = true; self.casting.told = None;
++        if self.casting.order.len() != self.queue.len() { self.cast_order(); }
++        self.now = NowPlaying { path, index, queue_len: self.queue.len(), seconds: position.max(0.0), playing: true, paused, ..Default::default() }; self.casting.held = paused.then(Instant::now);
++    }
+     pub(crate) fn cast_pause(&mut self, paused: bool) {
+         self.casting.error.clear(); self.now.error.clear();
+         if !paused && !self.casting.loaded && !self.casting.loading {
+@@ -154,10 +162,6 @@ impl Chilpa {
+             self.shuffle_ahead(&walk)
+         } else { (0..len).collect() };
+     }
+-    pub(crate) fn cast_upcoming(&self) -> Vec<usize> {
+-        let at = self.casting.order.iter().position(|i| *i == self.now.index).unwrap_or(0);
+-        self.casting.order.iter().skip(at).copied().filter(|i| !self.removed.get(*i).copied().unwrap_or(false)).collect()
+-    }
+     pub(crate) fn cast_next(&mut self, natural: bool) {
+         // Next leaves a track heard, not skipped, as it does on this computer.
+         self.close_cast_listen(true);
+@@ -165,15 +169,57 @@ impl Chilpa {
+         // (`finish_queue`).
+         if natural && self.stop_after == Some(self.now.index) { self.cast_stop(); self.finish_queue(); return; }
+         if natural && self.repeat == Repeat::One { self.cast_load(self.now.index, 0.0, self.casting.held.is_some()); return; }
+-        if self.casting.order.len() != self.queue.len() { self.cast_order(); }
+-        let upcoming = self.cast_upcoming();
+-        let next = upcoming.iter().copied().find(|i| *i != self.now.index).or_else(|| if self.repeat == Repeat::All { self.casting.order.iter().copied().find(|i| !self.removed.get(*i).copied().unwrap_or(false)) } else { None });
+-        match next {
++        match self.cast_after() {
+             Some(index) => self.cast_load(index, 0.0, natural && self.casting.held.is_some()),
+             // The end of the queue, as on this computer (`finish_queue`).
+             None => { self.cast_stop(); self.finish_queue(); }
+         }
+     }
++    /// The row that comes after the one in front, in the order the receiver
++    /// walks the queue in.
++    fn cast_after(&mut self) -> Option<usize> {
++        if self.casting.order.len() != self.queue.len() { self.cast_order(); }
++        let (order, front) = (&self.casting.order, self.now.index);
++        let left = |i: &usize| !self.removed.get(*i).copied().unwrap_or(false);
++        let at = order.iter().position(|i| *i == front).unwrap_or(0);
++        order.iter().skip(at).copied().filter(left).find(|i| *i != front)
++            .or_else(|| if self.repeat == Repeat::All { order.iter().copied().find(left) } else { None })
++    }
++    /// The row that plays once the track in front is over by itself, as
++    /// `cast_next` goes on then.
++    fn cast_follower(&mut self) -> Option<usize> {
++        if self.stop_after == Some(self.now.index) { return None; }
++        if self.repeat == Repeat::One { return Some(self.now.index); }
++        self.cast_after()
++    }
++    /// Tells the receiver which track follows, and again whenever that is
++    /// another one: the queue, its order, repeat or a mark changed.
++    fn cast_tell_next(&mut self) {
++        if !self.casting.loaded { return; }
++        let follower = self.cast_follower();
++        let path = follower.and_then(|i| self.queue.get(i));
++        if self.casting.told.as_ref().is_some_and(|(_, told)| told.as_ref() == path) { return; }
++        let path = path.cloned();
++        self.casting.tellings += 1;
++        let serial = self.casting.tellings;
++        // Turned off, each track is loaded once the one before it is over.
++        let named = path.clone().filter(|_| self.gapless()).map(|path| (serial, path));
++        self.casting.told = Some((serial, path));
++        self.casting.send(Order::Next(named));
++    }
++    /// The receiver went on by itself to the track it was told of under `serial`.
++    fn cast_went_on(&mut self, serial: u64) {
++        let row = self.cast_follower().and_then(|i| self.queue.get(i).cloned().map(|path| (i, path)));
++        let told = self.casting.told.take().filter(|(number, _)| *number == serial).and_then(|(_, path)| path);
++        match row {
++            Some((index, path)) if told.as_ref() == Some(&path) => {
++                self.close_cast_listen(true);
++                self.cast_in_front(index, path, 0.0, self.casting.held.is_some());
++            }
++            // Another track follows since: that one is loaded.
++            _ => self.cast_next(true),
++        }
++    }
+     pub(crate) fn cast_previous(&mut self) {
+         let at = self.casting.order.iter().position(|i| *i == self.now.index).unwrap_or(0);
+         let previous = self.casting.order[..at].iter().rev().copied().find(|i| !self.removed.get(*i).copied().unwrap_or(false));
+@@ -211,6 +257,7 @@ impl Chilpa {
+             if generation != self.casting.generation { continue; }
+             self.cast_event(event);
+         }
++        self.cast_tell_next();
+         // A play here that went on with a track left on a receiver took
+         // its listen above; one nothing went on with in time is written.
+         self.settle_left_cast_listen(Instant::now());
+@@ -246,6 +293,7 @@ impl Chilpa {
+                 if let Some(device) = &self.casting.selected { self.casting.inventory.session_alive(&EndpointKey::of(device), Instant::now()); }
+                 self.cast_heard(heard_ms, self.casting.status.duration);
+             }
++            Event::WentOn(serial) => self.cast_went_on(serial),
+             Event::Ended => { self.close_cast_listen(true); self.cast_next(true); }
+             Event::Failed(error) => { self.leave_cast_listens(); self.casting.error = error.clone(); self.now.error = error; self.now.playing = false; self.now.paused = false; self.casting.loaded = false; self.casting.loading = false; }
+             Event::ControlFailed(error) => { self.casting.error = error.clone(); self.now.error = error; },
+diff --git a/crates/chilpa-api/src/casting/worker.rs b/crates/chilpa-api/src/casting/worker.rs
+index 10212aead..cae3c3103 100644
+--- a/crates/chilpa-api/src/casting/worker.rs
++++ b/crates/chilpa-api/src/casting/worker.rs
+@@ -1,17 +1,28 @@
+ use super::{asset, direct::{self, Originals}};
+-use chilpa_cast::{end::End, Device, Kind, Metadata, RemoteTransport, Status, media_server::MediaServer};
++use chilpa_cast::{end::End, Ahead, Device, Kind, Metadata, RemoteTransport, State, Status, media_server::MediaServer};
+ use std::{collections::VecDeque, sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc::{self, Receiver, Sender}}, thread::JoinHandle, time::{Duration, Instant}};
+ 
+ pub(super) enum Action { Pause(bool), Seek(f64), Volume(f64), Mute(bool), Stop }
+ pub(super) enum Order {
+     Connect(Device, Option<chilpa_core::player::Player>), Load(String, f64, bool), Action(Action), Disconnect,
++    /// The track that follows by itself and the number it goes by, or none:
++    /// it takes the place of the one said before.
++    Next(Option<(u64, String)>),
+ }
++/// How long before the end the receiver is told what follows: late, so the
++/// queue can still change in peace, and early enough to open the track.
++const TOLD_BEFORE_SECS: f64 = 30.0;
++/// The track the receiver was told of.
++struct Told { serial: u64, path: String, metadata: Metadata, mime: String, presentation: asset::Presentation, published: Option<u64> }
+ pub(super) enum Event {
+     Connected, Loaded(Metadata, String, asset::Presentation),
+     /// A snapshot of the receiver, and how many milliseconds of the loaded
+     /// track it has played so far. A total, not a step: a stale snapshot is
+     /// dropped without losing any of it.
+     Status(Status, u64),
++    /// The receiver went on by itself to the track with this number;
++    /// `Loaded` follows.
++    WentOn(u64),
+     Ended, Failed(String), ControlFailed(String), Disconnected,
+ }
+ struct Request { generation: u64, sequence: u64, connection: u64, order: Order }
+@@ -72,6 +83,12 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+     let mut failures = 0;
+     // The server's request count when the track playing was published.
+     let mut published: Option<u64> = None;
++    // The track that follows: not told yet, and told. `length` is that of the
++    // one that plays, and `waited` a poll that found it over.
++    let mut follows: Option<(u64, String)> = None;
++    let mut told: Option<Told> = None;
++    let mut length = 0.0;
++    let mut waited = false;
+     let mut pending = VecDeque::<Request>::new();
+     loop {
+         if chilpa_core::network::current().offline { break; }
+@@ -84,7 +101,7 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+                 pending.extend(orders.try_iter());
+                 let stale_connection = connection != session.load(Ordering::Acquire);
+                 let stale_media = stamp != latest.load(Ordering::Acquire);
+-                if stale_connection || (stale_media && matches!(&order, Order::Action(_) | Order::Load(..))) {
++                if stale_connection || (stale_media && matches!(&order, Order::Action(_) | Order::Load(..) | Order::Next(_))) {
+                     // Even an abandoned connect must release the previous local DAC.
+                     if let Order::Connect(_, Some(mut player)) = order { player.shutdown(); }
+                     continue;
+@@ -94,10 +111,10 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+                 generation = stamp;
+                 sequence = serial;
+                 let connecting = matches!(&order, Order::Connect(..));
+-                let disruptive = !matches!(&order, Order::Action(_)) || matches!(&order, Order::Action(Action::Stop));
+-                if disruptive { listening.take(); }
++                let disruptive = !matches!(&order, Order::Action(_) | Order::Next(_)) || matches!(&order, Order::Action(Action::Stop));
++                if disruptive { listening.take(); told = None; follows = None; waited = false; }
+                 let command = match &order {
+-                    Order::Connect(..) => "connect", Order::Load(..) => "load", Order::Disconnect => "disconnect",
++                    Order::Connect(..) => "connect", Order::Load(..) => "load", Order::Disconnect => "disconnect", Order::Next(_) => "next",
+                     Order::Action(action) => match action {
+                         Action::Pause(true) => "pause", Action::Pause(false) => "play", Action::Seek(_) => "seek",
+                         Action::Volume(_) => "volume", Action::Mute(_) => "mute", Action::Stop => "stop",
+@@ -173,6 +190,7 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+                             // Every load is measured: the facade logs it, observed or not.
+                             listening = Some(super::reporting::Listening::new(presentation.playback.take()).on(kind.word()));
+                             end = Some(End::new(metadata.duration));
++                            length = metadata.duration;
+                             let _ = events.send((connection, stamp, serial, Event::Loaded(metadata, mime, presentation)));
+                             // Like the reference player, I let the renderer open the
+                             // media before seeking. Failure is a control error: the
+@@ -192,6 +210,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+                                 }
+                                 Action::Seek(position) => {
+                                     resume = None;
++                                    waited = false;
++                                    // Some renderers drop what follows on a seek: it is told again.
++                                    if let Some(next) = told.take() {
++                                        transport.withdraw();
++                                        if let Some(server) = &server { server.withdraw_next(); }
++                                        follows = Some((next.serial, next.path));
++                                    }
+                                     transport.seek(position)?;
+                                     if let Some(report) = &mut listening { report.seek(); }
+                                     if let Some(end) = &mut end { end.seek(); }
+@@ -206,6 +231,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+                                 }
+                             }
+                         }
++                        Order::Next(next) => {
++                            if told.take().is_some() {
++                                if let Some(transport) = &mut remote { transport.withdraw(); }
++                                if let Some(server) = &server { server.withdraw_next(); }
++                            }
++                            follows = next;
++                        }
+                         Order::Disconnect => {
+                             end = None;
+                             resume = None;
+@@ -256,21 +288,49 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+             // reference player sleeps between reads; Cast keeps its cadence.
+             let status = transport.status();
+             if kind == Kind::Dlna { last = Instant::now(); }
++            let mut over = false;
+             match status {
+                 Ok(status) => {
+                     failures = 0;
++                    let ahead = transport.ahead();
++                    if let Some(next) = told.take_if(|_| ahead == Ahead::Playing) {
++                        chilpa_core::trace_playback("cast", "went_on", format_args!("generation={generation} mime={}", next.mime));
++                        if let Some(mut report) = listening.take() { report.finish("finished"); }
++                        if let Some(server) = &server { server.advance(); }
++                        let mut presentation = next.presentation;
++                        listening = Some(super::reporting::Listening::new(presentation.playback.take()).on(kind.word()));
++                        end = Some(End::new(next.metadata.duration));
++                        (length, published, waited, resume) = (next.metadata.duration, next.published, false, None);
++                        let _ = events.send((active_connection, generation, sequence, Event::WentOn(next.serial)));
++                        let _ = events.send((active_connection, generation, sequence, Event::Loaded(next.metadata, next.mime, presentation)));
++                    }
+                     if let Some(report) = &mut listening { report.tick(&status, Instant::now()); }
+                     let heard = listening.as_ref().map_or(0, |report| report.heard_ms());
+-                    let finished = end.as_mut().is_some_and(|end| end.tick(&status));
++                    let finished = end.as_mut().is_some_and(|end| end.tick(&status)) || waited;
++                    // It may be silent for a moment on its way to the next track.
++                    if finished && told.is_some() && !waited { waited = true; continue; }
++                    let due = status.state == State::Playing && !finished && resume.is_none() && {
++                        let length = if length > 0.0 { length } else { status.duration.unwrap_or(0.0) };
++                        length <= 0.0 || status.position.is_none_or(|at| at >= length - TOLD_BEFORE_SECS)
++                    };
+                     let _ = events.send((active_connection, generation, sequence, Event::Status(status, heard)));
+-                    if finished {
+-                        if let Some(mut report) = listening.take() { report.finish("finished"); }
+-                        end = None;
+-                        resume = None;
+-                        if let Some(server) = &server { server.revoke(); }
+-                        let _ = events.send((active_connection, generation, sequence, Event::Ended));
++                    // A track that was taken back is not the one to hear now:
++                    // the right one is loaded as after any other.
++                    over = finished || ahead == Ahead::Astray;
++                    if ahead == Ahead::Astray { let _ = transport.stop(); }
++                    if let (Some((serial, path)), Some(server)) = (follows.take_if(|_| due && !over), &server) {
++                        match announce(kind, originals.as_deref(), server, &mut **transport, serial, path) {
++                            Ok(next) => told = Some(next),
++                            Err(error) => {
++                                chilpa_core::trace_playback("cast", "announce_refused", format_args!("generation={generation} cause={error:?}"));
++                                server.withdraw_next();
++                            }
++                        }
+                     }
+                 }
++                // It could not open the track it was told of: that one is
++                // loaded as after any other, and says what is wrong with it.
++                Err(chilpa_cast::Error::Unsupported) if told.is_some() => over = true,
+                 Err(error) => {
+                     failures += 1;
+                     let error = match (&server, published) { (Some(server), Some(before)) => not_reached(error, kind, server, before), _ => error };
+@@ -285,6 +345,14 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+                     }
+                 }
+             }
++            if over {
++                if let Some(mut report) = listening.take() { report.finish("finished"); }
++                end = None;
++                resume = None;
++                (told, follows, waited) = (None, None, false);
++                if let Some(server) = &server { server.revoke(); }
++                let _ = events.send((active_connection, generation, sequence, Event::Ended));
++            }
+         }
+     }
+     server.take();
+@@ -293,6 +361,28 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+     }
+ }
+ 
++/// Tells the receiver which track follows: from its server where a load would
++/// take it from there, otherwise through the relay. An error leaves the track
++/// to be loaded once the one before it is over.
++fn announce(kind: Kind, originals: Option<&dyn Originals>, server: &MediaServer, transport: &mut dyn RemoteTransport, serial: u64, path: String) -> Result<Told, chilpa_cast::Error> {
++    let pictured = |cover: &asset::Presentation| cover.artwork.as_deref().and_then(|file| server.publish_next_cover(file)).unwrap_or_default();
++    if let Some(direct::Direct { res, mut metadata, presentation }) = direct::find(kind, originals, &path) {
++        metadata.artwork = pictured(&presentation);
++        let mime = direct::mime_of(&res.protocol_info);
++        if transport.announce(&res.url, &mime, Some(&res.protocol_info), &metadata).is_ok() {
++            return Ok(Told { serial, path, metadata, mime, presentation, published: None });
++        }
++    }
++    let (asset, mut metadata, presentation) = asset::resolve(&path)?;
++    metadata.artwork = pictured(&presentation);
++    let mime = asset.mime.clone();
++    let before = server.requests();
++    let url = server.publish_next(asset)?;
++    transport.announce(&url, &mime, None, &metadata)?;
++    chilpa_core::trace_playback("cast", "announced", format_args!("mime={mime}"));
++    Ok(Told { serial, path, metadata, mime, presentation, published: Some(before) })
++}
++
+ /// A Cast receiver or a BluOS player that fails a track without ever asking this computer for
+ /// it did not reach the server: a firewall or another network, not the
+ /// format. A DLNA renderer fails for its own reasons before it fetches.
+diff --git a/crates/chilpa-api/src/queue.rs b/crates/chilpa-api/src/queue.rs
+index e76b88da3..a3291821b 100644
+--- a/crates/chilpa-api/src/queue.rs
++++ b/crates/chilpa-api/src/queue.rs
+@@ -887,6 +887,7 @@ impl Chilpa {
+ 
+     pub fn set_gapless(&mut self, on: bool) {
+         self.remember_preference(GAPLESS, &on.to_string());
++        self.casting.told = None;
+         if let Some(p) = &self.player {
+             p.set_gapless(on);
+         }
+diff --git a/crates/chilpa-cast/src/chromecast.rs b/crates/chilpa-cast/src/chromecast.rs
+index a0f2c67df..e97e0339c 100644
+--- a/crates/chilpa-cast/src/chromecast.rs
++++ b/crates/chilpa-cast/src/chromecast.rs
+@@ -1,4 +1,4 @@
+-use crate::{Error, Metadata, RemoteTransport, Result, State, Status};
++use crate::{Ahead, Error, Metadata, RemoteTransport, Result, State, Status};
+ use serde_json::{json, Value};
+ use std::{net::{SocketAddr, TcpStream}, time::{Duration, Instant}};
+ #[path = "cast_wire.rs"]
+@@ -8,10 +8,25 @@ const MEDIA: &str = "urn:x-cast:com.google.cast.media";
+ const CONNECTION: &str = "urn:x-cast:com.google.cast.tp.connection";
+ const HEARTBEAT: &str = "urn:x-cast:com.google.cast.tp.heartbeat";
+ const PAUSE_ATTEMPTS: u32 = 5;
++/// How many seconds before the end the receiver opens the track that follows.
++const PRELOAD_SECS: u32 = 20;
+ 
+ pub struct Chromecast {
+     stream: native_tls::TlsStream<TcpStream>, request: u64,
+     transport: String, session: String, media_session: Option<i64>,
++    queue: Queue,
++}
++/// The receiver's own queue: the track it plays and the one named ahead.
++#[derive(Default)]
++struct Queue {
++    /// The item it plays, and the one before it, to be cleared away.
++    item: Option<i64>, played: Option<i64>,
++    /// The address and the item named ahead; those taken back.
++    next: Option<(String, Option<i64>)>, withdrawn: Vec<String>,
++    ahead: Ahead,
++}
++fn described(url: &str, mime: &str, m: &Metadata) -> Value {
++    json!({"contentId":url,"contentType":mime,"streamType":"BUFFERED","metadata":{"metadataType":3,"title":m.title,"artist":m.artist,"albumName":m.album}})
+ }
+ /// What a Cast receiver takes; anything else is refused without asking it.
+ pub fn plays(mime: &str) -> bool {
+@@ -29,7 +44,7 @@ impl Chromecast {
+         // credential crosses this unauthenticated LAN connection.
+         let tls = native_tls::TlsConnector::builder().danger_accept_invalid_certs(true).danger_accept_invalid_hostnames(true).build().map_err(|_| Error::Network)?;
+         let stream = tls.connect(&address.ip().to_string(), socket).map_err(|_| Error::Network)?;
+-        let mut cast = Self { stream, request: 0, transport: String::new(), session: String::new(), media_session: None };
++        let mut cast = Self { stream, request: 0, transport: String::new(), session: String::new(), media_session: None, queue: Queue::default() };
+         cast.send("receiver-0", CONNECTION, &json!({"type":"CONNECT"}))?;
+         Ok(cast)
+     }
+@@ -57,6 +72,22 @@ impl Chromecast {
+         if target.is_empty() { return Err(Error::Protocol); }
+         self.ask(&target, MEDIA, payload)
+     }
++    /// The status of what plays now. With a queue it is asked for without the
++    /// session, which may be another one after the receiver went on.
++    fn playing(&mut self) -> Result<Value> {
++        if self.queue.next.is_none() && self.queue.withdrawn.is_empty() { return self.media(json!({"type":"GET_STATUS"})); }
++        let target = self.transport.clone();
++        let reply = self.ask(&target, MEDIA, json!({"type":"GET_STATUS"}))?;
++        if let Some(id) = reply["status"][0]["mediaSessionId"].as_i64() { self.media_session = Some(id); }
++        Ok(reply)
++    }
++    /// The item the receiver made of the track just put at the end of its queue.
++    fn item_of(&mut self, reply: &Value, url: &str) -> Option<i64> {
++        let listed = reply["status"][0]["items"].as_array().and_then(|items| items.iter().rev().find(|i| i["media"]["contentId"] == url)).and_then(|i| i["itemId"].as_i64());
++        if listed.is_some() { return listed; }
++        let ids = self.media(json!({"type":"QUEUE_GET_ITEM_IDS"})).ok()?;
++        ids["itemIds"].as_array().filter(|ids| ids.len() > 1)?.last()?.as_i64()
++    }
+ }
+ impl RemoteTransport for Chromecast {
+     fn load(&mut self, url: &str, mime: &str, m: &Metadata) -> Result<()> {
+@@ -69,12 +100,35 @@ impl RemoteTransport for Chromecast {
+             self.send(&self.transport.clone(), CONNECTION, &json!({"type":"CONNECT"}))?;
+         }
+         self.media_session = None;
+-        let reply = self.media(json!({"type":"LOAD","sessionId":self.session,"autoplay":true,"currentTime":0,"media":{"contentId":url,"contentType":mime,"streamType":"BUFFERED","metadata":{"metadataType":3,"title":m.title,"artist":m.artist,"albumName":m.album}}}))?;
++        self.queue = Queue::default();
++        let reply = self.media(json!({"type":"LOAD","sessionId":self.session,"autoplay":true,"currentTime":0,"media":described(url, mime, m)}))?;
+         self.media_session = reply["status"][0]["mediaSessionId"].as_i64();
+         if self.media_session.is_none() { return Err(Error::Protocol); }
+         if reply["status"][0]["idleReason"] == "ERROR" { return Err(Error::Unsupported); }
+         Ok(())
+     }
++    fn announce(&mut self, url: &str, mime: &str, _: Option<&str>, m: &Metadata) -> Result<()> {
++        if !plays(mime) || self.media_session.is_none() { return Err(Error::Unsupported); }
++        self.withdraw();
++        // Without this a long evening leaves every track played in the queue.
++        if let Some(played) = self.queue.played.take() { let _ = self.media(json!({"type":"QUEUE_REMOVE","itemIds":[played]})); }
++        let item = json!({"autoplay":true,"startTime":0,"preloadTime":PRELOAD_SECS,"media":described(url, mime, m)});
++        let answer = self.media(json!({"type":"QUEUE_INSERT","sessionId":self.session,"items":[item]}));
++        let reply = match answer {
++            Ok(reply) if reply["type"] == "MEDIA_STATUS" => reply,
++            // It may have taken the track all the same.
++            answer => { self.queue.withdrawn.push(url.into()); return Err(answer.err().unwrap_or(Error::Unsupported)); }
++        };
++        let item = self.item_of(&reply, url);
++        self.queue.next = Some((url.into(), item));
++        Ok(())
++    }
++    fn withdraw(&mut self) {
++        let Some((url, item)) = self.queue.next.take() else { return };
++        if let Some(item) = item { let _ = self.media(json!({"type":"QUEUE_REMOVE","itemIds":[item]})); }
++        self.queue.withdrawn.push(url);
++    }
++    fn ahead(&mut self) -> Ahead { std::mem::take(&mut self.queue.ahead) }
+     fn play(&mut self) -> Result<()> { self.media(json!({"type":"PLAY"})).map(|_| ()) }
+     /// A receiver still opening the track has nothing to pause yet, and says
+     /// so in an answer that is no failure: it is asked again, briefly. One
+@@ -89,7 +143,7 @@ impl RemoteTransport for Chromecast {
+     }
+     fn stop(&mut self) -> Result<()> {
+         if self.media_session.is_none() { return Ok(()); }
+-        let result = self.media(json!({"type":"STOP"})).map(|_| ()); self.media_session = None; result
++        let result = self.media(json!({"type":"STOP"})).map(|_| ()); self.media_session = None; self.queue = Queue::default(); result
+     }
+     fn seek(&mut self, seconds: f64) -> Result<()> { self.media(json!({"type":"SEEK","currentTime":seconds.max(0.0)})).map(|_| ()) }
+     fn volume(&mut self, level: f64) -> Result<()> { self.ask("receiver-0", RECEIVER, json!({"type":"SET_VOLUME","volume":{"level":level.clamp(0.0,1.0)}})).map(|_| ()) }
+@@ -97,17 +151,27 @@ impl RemoteTransport for Chromecast {
+     fn status(&mut self) -> Result<Status> {
+         self.send("receiver-0", HEARTBEAT, &json!({"type":"PING"}))?;
+         let receiver = self.ask("receiver-0", RECEIVER, json!({"type":"GET_STATUS"}))?;
+-        let reply = if self.media_session.is_some() { self.media(json!({"type":"GET_STATUS"}))? } else { json!({}) };
++        let reply = if self.media_session.is_some() { self.playing()? } else { json!({}) };
+         let entry = &reply["status"][0];
+         if entry["idleReason"] == "ERROR" { return Err(Error::Unsupported); }
+-        let state = match entry["playerState"].as_str() {
++        let (url, item) = (entry["media"]["contentId"].as_str(), entry["currentItemId"].as_i64());
++        let on_next = self.queue.next.as_ref().is_some_and(|(next, id)| url == Some(next.as_str()) || item.is_some() && item == *id);
++        let mut state = match entry["playerState"].as_str() {
+             Some("PLAYING") => State::Playing, Some("PAUSED") => State::Paused,
+             Some("BUFFERING" | "LOADING") => State::Buffering,
+             Some("IDLE") if entry["idleReason"] == "FINISHED" => State::Finished,
+             // The track it is about to play says so apart.
+             Some("IDLE") if entry["extendedStatus"]["playerState"] == "LOADING" => State::Buffering, _ => State::Stopped,
+         };
+-        Ok(Status { state, position: entry["currentTime"].as_f64(), duration: entry["media"]["duration"].as_f64(), volume: receiver["status"]["volume"]["level"].as_f64(), muted: receiver["status"]["volume"]["muted"].as_bool(), transport: None, judged: false })
++        let mut position = entry["currentTime"].as_f64();
++        if on_next && matches!(state, State::Playing | State::Paused) {
++            (self.queue.next, self.queue.played, self.queue.ahead) = (None, self.queue.item.filter(|played| Some(*played) != item), Ahead::Playing);
++        } else if self.queue.next.is_some() && (on_next || entry["loadingItemId"].is_i64()) && matches!(state, State::Finished | State::Buffering) {
++            // Between the two: the position is no longer this track's.
++            (state, position) = (State::Buffering, None);
++        } else if url.is_some_and(|url| self.queue.withdrawn.iter().any(|gone| gone == url)) { self.queue.ahead = Ahead::Astray; }
++        if !on_next || self.queue.next.is_none() { self.queue.item = item.or(self.queue.item); }
++        Ok(Status { state, position, duration: entry["media"]["duration"].as_f64(), volume: receiver["status"]["volume"]["level"].as_f64(), muted: receiver["status"]["volume"]["muted"].as_bool(), transport: None, judged: false })
+     }
+     fn disconnect(&mut self) -> Result<()> {
+         if !self.session.is_empty() { self.ask("receiver-0", RECEIVER, json!({"type":"STOP","sessionId":self.session}))?; }
+diff --git a/crates/chilpa-cast/src/dlna/device.rs b/crates/chilpa-cast/src/dlna/device.rs
+index a34b942dc..c08552dea 100644
+--- a/crates/chilpa-cast/src/dlna/device.rs
++++ b/crates/chilpa-cast/src/dlna/device.rs
+@@ -65,6 +65,8 @@ pub struct DlnaConnection {
+     // CurrentURI when a track ends, which would otherwise make a bare Play
+     // (the play button, or a late auto-advance) fail permanently.
+     last_set_uri_payload: Option<String>,
++    // The address and SetAVTransportURI payload of the track named ahead.
++    next: Option<(String, String)>,
+     // Last 0-100 volume actually sent, so a drag that quantizes to the same
+     // step does not repeat the SOAP call.
+     last_volume_sent: Option<u32>,
+@@ -99,7 +101,7 @@ impl DlnaConnection {
+         }
+         Ok(Self {
+             name: name.to_string(), connected: true, linkplay, device_url, transport_service, rendering_control_service,
+-            current_uri: None, last_set_uri_payload: None, last_volume_sent: None, uri_freshly_set: false,
++            current_uri: None, last_set_uri_payload: None, next: None, last_volume_sent: None, uri_freshly_set: false,
+             is_playing: false, transport_query_failures: AtomicU32::new(0),
+         })
+     }
+@@ -155,6 +157,29 @@ impl DlnaConnection {
+         Ok(())
+     }
+ 
++    /// Names the track that follows, with its DIDL-Lite.
++    pub async fn announce(&mut self, uri: &str, metadata: &DlnaMetadata, protocol_info: &str) -> Result<(), DlnaError> {
++        let transport = self.transport()?;
++        let (address, didl) = (xml_escape(uri), xml_escape(&build_didl(uri, metadata, protocol_info)));
++        event("cast.dlna", "announce", format_args!("uri={} protocol_info={protocol_info}", redact(uri)));
++        let payload = format!("<InstanceID>0</InstanceID><NextURI>{address}</NextURI><NextURIMetaData>{didl}</NextURIMetaData>");
++        Self::run_action(transport, &self.device_url, "SetNextAVTransportURI", &payload, 5).await?;
++        self.next = Some((uri.to_string(), format!("<InstanceID>0</InstanceID><CurrentURI>{address}</CurrentURI><CurrentURIMetaData>{didl}</CurrentURIMetaData>")));
++        Ok(())
++    }
++    /// Nothing follows any more.
++    pub async fn withdraw(&mut self) -> Result<(), DlnaError> {
++        self.next = None;
++        let transport = self.transport()?;
++        Self::run_action(transport, &self.device_url, "SetNextAVTransportURI", "<InstanceID>0</InstanceID><NextURI></NextURI><NextURIMetaData></NextURIMetaData>", 5).await?;
++        Ok(())
++    }
++    /// The renderer plays the track named ahead: that is the one `play`
++    /// asserts again from now on.
++    pub fn went_on(&mut self) {
++        if let Some((uri, payload)) = self.next.take() { (self.current_uri, self.last_set_uri_payload) = (Some(uri), Some(payload)); }
++    }
++
+     /// A SOAP action with a timeout: a hung renderer gives `Timeout` instead
+     /// of blocking the caller forever.
+     async fn run_action(service: &Service, device_url: &Uri, name: &str, payload: &str, timeout_secs: u64) -> Result<HashMap<String, String>, DlnaError> {
+diff --git a/crates/chilpa-cast/src/dlna/mod.rs b/crates/chilpa-cast/src/dlna/mod.rs
+index d4b32e887..a28b093f9 100644
+--- a/crates/chilpa-cast/src/dlna/mod.rs
++++ b/crates/chilpa-cast/src/dlna/mod.rs
+@@ -5,7 +5,7 @@
+ pub mod device;
+ mod linkplay;
+ 
+-use crate::{trace::event, Device, Error, Kind, Metadata, RemoteTransport, Result, State, Status};
++use crate::{trace::event, Ahead, Device, Error, Kind, Metadata, RemoteTransport, Result, State, Status};
+ use device::{DlnaConnection, DlnaError, DlnaMetadata};
+ use linkplay::{Guard, Look};
+ use std::{future::Future, time::{Duration, Instant}};
+@@ -19,6 +19,15 @@ const TEARDOWN_BUDGET: Duration = Duration::from_millis(1500);
+ /// and only within what is left of `CONNECT_BUDGET`.
+ const LEVEL_BUDGET: Duration = Duration::from_secs(2);
+ 
++/// The track named ahead, as it was handed over.
++struct Next { url: String, protocol_info: String, metadata: Metadata }
++
++fn didl_fields(m: &Metadata) -> DlnaMetadata {
++    DlnaMetadata {
++        title: m.title.clone(), artist: m.artist.clone(), album: m.album.clone(), artwork_url: (!m.artwork.is_empty()).then(|| m.artwork.clone()),
++        duration_secs: (m.duration.is_finite() && m.duration > 0.0).then_some(m.duration as u64),
++    }
++}
+ fn runtime() -> Result<tokio::runtime::Runtime> {
+     tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|_| Error::Network)
+ }
+@@ -94,6 +103,13 @@ pub struct Dlna {
+     taken: bool,
+     /// A track handed over a second time was refused: said until the next one.
+     refused: Option<Error>,
++    /// The renderer said it plays the address it was given. One that does not
++    /// is told nothing ahead: nobody could tell when it goes on.
++    named: bool,
++    next: Option<Next>,
++    /// The addresses named ahead and taken back since the last load.
++    withdrawn: Vec<String>,
++    ahead: Ahead,
+ }
+ impl Dlna {
+     pub fn connect(device: &Device) -> Result<Self> {
+@@ -109,7 +125,7 @@ impl Dlna {
+         let (volume, muted) = if connection.has_rendering_control() && !left.is_zero() {
+             runtime.block_on(async { tokio::time::timeout(left, async { (connection.get_volume().await.ok(), connection.get_mute().await.ok()) }).await.unwrap_or((None, None)) })
+         } else { (None, None) };
+-        Ok(Self { runtime, connection, loaded: false, volume: volume.map(|v| f64::from(v.min(100)) / 100.0), muted, traced: None, failing: false, guard: None, handed: None, level_due: false, taken: false, refused: None })
++        Ok(Self { runtime, connection, loaded: false, volume: volume.map(|v| f64::from(v.min(100)) / 100.0), muted, traced: None, failing: false, guard: None, handed: None, level_due: false, taken: false, refused: None, named: false, next: None, withdrawn: Vec::new(), ahead: Ahead::Waiting })
+     }
+     /// `SetAVTransportURI` and `Play`, with the DIDL-Lite typed by
+     /// `protocol_info`.
+@@ -117,10 +133,8 @@ impl Dlna {
+         // A loaded renderer is stopped first: some ignore SetAVTransportURI
+         // while paused.
+         if self.loaded { let _ = self.stop(); }
+-        let metadata = DlnaMetadata {
+-            title: m.title.clone(), artist: m.artist.clone(), album: m.album.clone(), artwork_url: (!m.artwork.is_empty()).then(|| m.artwork.clone()),
+-            duration_secs: (m.duration.is_finite() && m.duration > 0.0).then_some(m.duration as u64),
+-        };
++        self.forget_next();
++        let metadata = didl_fields(m);
+         let given = (url.to_string(), protocol_info.to_string());
+         let (url, protocol_info) = given.clone();
+         self.traced = None; self.refused = None;
+@@ -143,6 +157,23 @@ impl Dlna {
+             }
+         }
+     }
++    /// Nothing named ahead counts any more; whether something was.
++    fn forget_next(&mut self) -> bool {
++        (self.named, self.ahead) = (false, Ahead::Waiting);
++        self.withdrawn.clear();
++        self.next.take().is_some()
++    }
++    /// The renderer went on to the track named ahead.
++    fn went_on(&mut self, next: Next) {
++        event("cast.dlna", "went_on", format_args!(""));
++        self.connection.went_on();
++        self.withdrawn.retain(|gone| *gone != next.url);
++        (self.traced, self.ahead) = (None, Ahead::Playing);
++        if self.connection.linkplay() {
++            self.guard = Some(Guard::new(&next.url, next.metadata.duration, Instant::now()));
++            self.handed = Some((next.url, next.protocol_info, next.metadata));
++        }
++    }
+     fn run<T>(&mut self, call: impl FnOnce(&mut DlnaConnection) -> std::pin::Pin<Box<dyn Future<Output = std::result::Result<T, DlnaError>> + '_>>) -> Result<T> {
+         let Self { runtime, connection, .. } = self;
+         runtime.block_on(call(connection)).map_err(error)
+@@ -155,10 +186,37 @@ impl RemoteTransport for Dlna {
+     fn load_from(&mut self, url: &str, protocol_info: &str, m: &Metadata) -> Result<()> {
+         self.hand_over(url, protocol_info, m)
+     }
++    fn announce(&mut self, url: &str, mime: &str, protocol_info: Option<&str>, m: &Metadata) -> Result<()> {
++        // The same address twice in a row could not be told apart either.
++        if !self.named || self.connection.current_uri() == Some(url) { return Err(Error::Unsupported); }
++        if let Some(before) = self.next.take() { self.withdrawn.push(before.url); }
++        let next = Next { url: url.into(), protocol_info: protocol_info.map_or_else(|| format!("http-get:*:{mime}:{}", crate::CONTENT_FEATURES), str::to_string), metadata: m.clone() };
++        let (address, fields, typed) = (next.url.clone(), didl_fields(m), next.protocol_info.clone());
++        if let Err(error) = self.run(|c| Box::pin(async move { c.announce(&address, &fields, &typed).await })) {
++            // It may have taken the track all the same.
++            self.withdrawn.push(next.url);
++            return Err(error);
++        }
++        self.withdrawn.retain(|gone| *gone != next.url);
++        self.next = Some(next);
++        Ok(())
++    }
++    fn withdraw(&mut self) {
++        let Some(next) = self.next.take() else { return };
++        self.withdrawn.push(next.url);
++        let _ = self.run(|c| Box::pin(c.withdraw()));
++    }
++    fn ahead(&mut self) -> Ahead { std::mem::take(&mut self.ahead) }
+     fn loaded(&self) -> bool { self.loaded }
+     fn play(&mut self) -> Result<()> { self.run(|c| Box::pin(c.play())) }
+     fn pause(&mut self) -> Result<()> { self.run(|c| Box::pin(c.pause())) }
+-    fn stop(&mut self) -> Result<()> { self.loaded = false; self.guard = None; self.handed = None; self.refused = None; self.run(|c| Box::pin(c.stop())) }
++    fn stop(&mut self) -> Result<()> {
++        self.loaded = false; self.guard = None; self.handed = None; self.refused = None;
++        let next = self.forget_next();
++        let stopped = self.run(|c| Box::pin(c.stop()));
++        if next { let _ = self.run(|c| Box::pin(c.withdraw())); }
++        stopped
++    }
+     fn seek(&mut self, seconds: f64) -> Result<()> {
+         let position = seconds.max(0.0) as u64;
+         self.run(|c| Box::pin(c.seek(position)))?;
+@@ -192,7 +250,15 @@ impl RemoteTransport for Dlna {
+         };
+         if std::mem::replace(&mut self.failing, false) { event("cast.dlna", "position_answered", format_args!("")); }
+         let (mut transport, mut position) = (info.transport_state.trim().to_ascii_uppercase(), info.position_secs as f64);
+-        match self.guard.as_mut().map(|guard| guard.look(info.track_uri.as_deref(), position, Instant::now())) {
++        let uri = info.track_uri.as_deref();
++        let moving = matches!(transport.as_str(), "PLAYING" | "PAUSED_PLAYBACK");
++        if let Some(next) = self.next.take_if(|next| moving && uri == Some(next.url.as_str())) { self.went_on(next); }
++        self.named |= uri.is_some() && uri == self.connection.current_uri();
++        let on_next = self.next.as_ref().is_some_and(|next| uri == Some(next.url.as_str()));
++        let astray = uri.is_some_and(|uri| self.withdrawn.iter().any(|gone| gone == uri));
++        if astray { self.ahead = Ahead::Astray; }
++        // The guard knows only the track in front.
++        match self.guard.as_mut().filter(|_| !on_next && !astray).map(|guard| guard.look(info.track_uri.as_deref(), position, Instant::now())) {
+             None | Some(Look::Good) => {}
+             Some(Look::Stale(about)) => { position = about; if transport == "PLAYING" { transport = "TRANSITIONING".into(); } }
+             Some(Look::Over) => transport = "STOPPED".into(),
+@@ -219,16 +285,22 @@ impl RemoteTransport for Dlna {
+             _ => State::Paused,
+         };
+         Ok(Status {
+-            state, position: Some(position),
++            // On its way to the next track, the position is no longer this one's.
++            state, position: (!on_next).then_some(position),
+             duration: (info.duration_secs > 0).then_some(info.duration_secs as f64),
+             volume: self.volume, muted: self.muted, transport: Some(transport), judged: false,
+         })
+     }
+     fn disconnect(&mut self) -> Result<()> {
+         self.loaded = false;
++        let next = self.forget_next();
+         let Self { runtime, connection, .. } = self;
+         if self.taken { connection.disconnect(); return Ok(()); }
+-        let stopped = runtime.block_on(async { tokio::time::timeout(TEARDOWN_BUDGET, connection.stop()).await });
++        let stopped = runtime.block_on(async { tokio::time::timeout(TEARDOWN_BUDGET, async {
++            let stopped = connection.stop().await;
++            if next { let _ = connection.withdraw().await; }
++            stopped
++        }).await });
+         connection.disconnect();
+         if !matches!(stopped, Ok(Ok(()))) { event("cast.dlna", "teardown_unconfirmed", format_args!("stop={stopped:?}")); }
+         match stopped { Ok(result) => result.map_err(error), Err(_) => Err(Error::Network) }
+diff --git a/crates/chilpa-cast/src/lib.rs b/crates/chilpa-cast/src/lib.rs
+index b0424ef9d..fdac4fa61 100644
+--- a/crates/chilpa-cast/src/lib.rs
++++ b/crates/chilpa-cast/src/lib.rs
+@@ -105,6 +105,15 @@ pub struct Status {
+     /// no stop and no position is to be read as one.
+     pub judged: bool,
+ }
++/// What became of the track named ahead with `announce`.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub enum Ahead {
++    #[default] Waiting,
++    /// The renderer went on to it by itself.
++    Playing,
++    /// The renderer plays one that was taken back.
++    Astray,
++}
+ /// I exchange only a public URL with the renderer, never origin credentials.
+ pub trait RemoteTransport {
+     fn load(&mut self, url: &str, mime: &str, metadata: &Metadata) -> Result<()>;
+@@ -115,6 +124,20 @@ pub trait RemoteTransport {
+         let _ = (url, protocol_info, metadata);
+         Err(Error::Unsupported)
+     }
++    /// Names the track that follows, so the renderer opens it in time and goes
++    /// on to it by itself. It takes the place of one named before. It is typed
++    /// by `protocol_info` when it is fetched from the server that holds it. A
++    /// transport that cannot says `Unsupported`: the track is then loaded once
++    /// this one is over.
++    fn announce(&mut self, url: &str, mime: &str, protocol_info: Option<&str>, metadata: &Metadata) -> Result<()> {
++        let _ = (url, mime, protocol_info, metadata);
++        Err(Error::Unsupported)
++    }
++    /// Takes back the track named ahead. A renderer may not listen: `ahead`
++    /// says so when it plays it all the same.
++    fn withdraw(&mut self) {}
++    /// What the last `status` showed of the track named ahead, said once.
++    fn ahead(&mut self) -> Ahead { Ahead::Waiting }
+     fn play(&mut self) -> Result<()>;
+     fn pause(&mut self) -> Result<()>;
+     fn stop(&mut self) -> Result<()>;
+diff --git a/crates/chilpa-cast/src/media_server.rs b/crates/chilpa-cast/src/media_server.rs
+index 81e9850cc..b388a01ea 100644
+--- a/crates/chilpa-cast/src/media_server.rs
++++ b/crates/chilpa-cast/src/media_server.rs
+@@ -22,19 +22,21 @@ struct Cancellation {
+     epoch: Arc<AtomicU64>,
+     stamp: u64,
+     generation: Option<(Arc<AtomicU64>, u64)>,
++    /// Only this publication was taken back.
++    withdrawn: Arc<AtomicBool>,
+ }
+ impl Cancellation {
+     fn active(&self) -> bool {
+-        self.epoch.load(Ordering::Acquire) == self.stamp
++        !self.withdrawn.load(Ordering::Acquire) && self.epoch.load(Ordering::Acquire) == self.stamp
+             && self.generation.as_ref().is_none_or(|(g, stamp)| g.load(Ordering::Acquire) == *stamp)
+     }
+ }
+ #[derive(Clone)]
+-struct Current { id: u64, asset: ExternalAsset, extension: Option<&'static str>, cancellation: Cancellation }
++struct Current { next: bool, id: u64, asset: ExternalAsset, extension: Option<&'static str>, cancellation: Cancellation }
+ /// The cover of the track, whole in memory: it is small, and a renderer
+ /// takes it in one piece.
+ #[derive(Clone)]
+-struct Cover { id: u64, mime: &'static str, extension: &'static str, bytes: Arc<Vec<u8>> }
++struct Cover { next: bool, id: u64, mime: &'static str, extension: &'static str, bytes: Arc<Vec<u8>> }
+ /// A cover larger than this is not worth a renderer's memory.
+ const COVER_LIMIT: u64 = 8 * 1024 * 1024;
+ 
+@@ -43,8 +45,9 @@ pub struct MediaServer {
+     token: String,
+     next_id: AtomicU64,
+     generation: Option<Arc<AtomicU64>>,
+-    current: Arc<Mutex<Option<Current>>>,
+-    cover: Arc<Mutex<Option<Cover>>>,
++    // The track that plays and, once it is named, the one that follows.
++    current: Arc<Mutex<Vec<Current>>>,
++    cover: Arc<Mutex<Vec<Cover>>>,
+     // One shared epoch cancels current and evicted bodies without retaining a
+     // list of past publications. Each request releases its reader on completion.
+     epoch: Arc<AtomicU64>,
+@@ -74,8 +77,8 @@ impl MediaServer {
+             Server::http(fallback)
+         }).map_err(|_| Error::Network)?;
+         address.set_port(server.server_addr().to_ip().ok_or(Error::Network)?.port());
+-        let current = Arc::new(Mutex::new(None));
+-        let cover = Arc::new(Mutex::new(None));
++        let current = Arc::new(Mutex::new(Vec::new()));
++        let cover = Arc::new(Mutex::new(Vec::new()));
+         let stopped = Arc::new(AtomicBool::new(false));
+         let requests = Arc::new(AtomicU64::new(0));
+         let pictured = cover.clone();
+@@ -111,39 +114,67 @@ impl MediaServer {
+         });
+         Ok(Self { address, token, next_id: AtomicU64::new(1), generation, current, cover, epoch: Arc::new(AtomicU64::new(0)), stopped, worker: Some(worker), requests })
+     }
+-    pub fn publish(&self, asset: ExternalAsset) -> Result<String> {
++    pub fn publish(&self, asset: ExternalAsset) -> Result<String> { self.serve(asset, false) }
++    /// The track that follows, served beside the one that plays.
++    pub fn publish_next(&self, asset: ExternalAsset) -> Result<String> { self.serve(asset, true) }
++    fn serve(&self, asset: ExternalAsset, next: bool) -> Result<String> {
+         if asset.length == 0 || asset.mime.contains(['\r', '\n']) { return Err(Error::Asset); }
+         let mut current = self.current.lock().unwrap_or_else(|e| e.into_inner());
+         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+         let cancellation = Cancellation {
+             epoch: self.epoch.clone(), stamp: self.epoch.load(Ordering::Acquire),
+             generation: self.generation.as_ref().map(|g| (g.clone(), g.load(Ordering::Acquire))),
++            withdrawn: Arc::default(),
+         };
+         // The address ends in the extension of the bytes served, for renderers
+         // that tell a format by it; a type without a known one gets none.
+         let extension = extension(&asset.mime);
+-        // Only the latest id is addressable. Existing bodies keep their source
++        // Only the latest id of its kind is addressable. Existing bodies keep their source
+         // until completion, revoke, a generation change, or server shutdown.
+-        *current = Some(Current { id, asset, extension, cancellation });
++        current.retain(|entry| next && !entry.next);
++        current.push(Current { next, id, asset, extension, cancellation });
+         Ok(format!("http://{}/audio/{}/{id}{}", self.address, self.token, extension.map(|e| format!(".{e}")).unwrap_or_default()))
+     }
+     /// The address a renderer fetches this picture at, until the next one or
+     /// a revoke. None for a file that is no JPEG or PNG, the two every
+     /// renderer draws, or that is too large.
+-    pub fn publish_cover(&self, file: &std::path::Path) -> Option<String> {
++    pub fn publish_cover(&self, file: &std::path::Path) -> Option<String> { self.picture(file, false) }
++    /// The cover of the track that follows, beside that of the one that plays.
++    pub fn publish_next_cover(&self, file: &std::path::Path) -> Option<String> { self.picture(file, true) }
++    fn picture(&self, file: &std::path::Path, next: bool) -> Option<String> {
+         let mut bytes = Vec::new();
+         std::fs::File::open(file).ok()?.take(COVER_LIMIT + 1).read_to_end(&mut bytes).ok()?;
+         if bytes.len() as u64 > COVER_LIMIT { return None; }
+         let (mime, extension) = if bytes.starts_with(&[0xff, 0xd8, 0xff]) { ("image/jpeg", "jpg") } else if bytes.starts_with(b"\x89PNG\r\n") { ("image/png", "png") } else { return None };
+         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+-        *self.cover.lock().unwrap_or_else(|e| e.into_inner()) = Some(Cover { id, mime, extension, bytes: Arc::new(bytes) });
++        let mut covers = self.cover.lock().unwrap_or_else(|e| e.into_inner());
++        covers.retain(|cover| next && !cover.next);
++        covers.push(Cover { next, id, mime, extension, bytes: Arc::new(bytes) });
+         Some(format!("http://{}/audio/{}/{id}/cover.{extension}", self.address, self.token))
+     }
++    /// The renderer went on: what followed is what plays, and the track
++    /// before it is no longer served to anybody who asks anew.
++    pub fn advance(&self) {
++        let mut covers = self.cover.lock().unwrap_or_else(|e| e.into_inner());
++        covers.retain(|cover| cover.next);
++        for cover in covers.iter_mut() { cover.next = false; }
++        let mut current = self.current.lock().unwrap_or_else(|e| e.into_inner());
++        current.retain(|entry| entry.next);
++        for entry in current.iter_mut() { entry.next = false; }
++    }
++    /// The track that follows is another one: only it is revoked.
++    pub fn withdraw_next(&self) {
++        self.cover.lock().unwrap_or_else(|e| e.into_inner()).retain(|cover| !cover.next);
++        self.current.lock().unwrap_or_else(|e| e.into_inner()).retain(|entry| {
++            if entry.next { entry.cancellation.withdrawn.store(true, Ordering::Release); }
++            !entry.next
++        });
++    }
+     pub fn revoke(&self) {
+-        self.cover.lock().unwrap_or_else(|e| e.into_inner()).take();
++        self.cover.lock().unwrap_or_else(|e| e.into_inner()).clear();
+         let mut current = self.current.lock().unwrap_or_else(|e| e.into_inner());
+         self.epoch.fetch_add(1, Ordering::AcqRel);
+-        current.take();
++        current.clear();
+     }
+     pub fn address(&self) -> SocketAddr { self.address }
+     /// How many requests have reached the server since it started. A
+@@ -217,19 +248,19 @@ impl Read for CancelledReader {
+     }
+ }
+ /// The answer to a request for a cover; None for any other address.
+-fn cover_request(request: &Request, cover: &Mutex<Option<Cover>>, expected_token: &str) -> Option<Response<Box<dyn Read>>> {
++fn cover_request(request: &Request, cover: &Mutex<Vec<Cover>>, expected_token: &str) -> Option<Response<Box<dyn Read>>> {
+     let path = request.url().split('?').next().unwrap_or_default();
+     let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
+     let ["audio", token, id, name] = parts[..] else { return None };
+-    let found = cover.lock().unwrap_or_else(|e| e.into_inner()).clone()
+-        .filter(|cover| token == expected_token && id == cover.id.to_string() && name == format!("cover.{}", cover.extension));
++    let found = cover.lock().unwrap_or_else(|e| e.into_inner()).iter()
++        .find(|cover| token == expected_token && id == cover.id.to_string() && name == format!("cover.{}", cover.extension)).cloned();
+     let Some(cover) = found else { return Some(failure(404, request, format_args!("no such cover"))) };
+     if !matches!(request.method(), Method::Get | Method::Head) { return Some(failure(405, request, format_args!("unsupported method {}", request.method()))); }
+     let length = cover.bytes.len();
+     let bytes = if request.method() == &Method::Head { Vec::new() } else { cover.bytes.to_vec() };
+     Some(Response::new(StatusCode(200), vec![header("Content-Type", cover.mime)], Box::new(io::Cursor::new(bytes)) as Box<dyn Read>, Some(length), None).with_chunked_threshold(usize::MAX))
+ }
+-fn handle_request(request: &Request, current: &Mutex<Option<Current>>, expected_token: &str) -> (Response<Box<dyn Read>>, Option<Tally>) {
++fn handle_request(request: &Request, current: &Mutex<Vec<Current>>, expected_token: &str) -> (Response<Box<dyn Read>>, Option<Tally>) {
+     crate::trace::event("cast.http", "request", format_args!("method={} peer={:?} path={}", request.method(), request.remote_addr(), crate::trace::redact(request.url())));
+     let is_head = request.method() == &Method::Head;
+     if request.method() != &Method::Get && !is_head {
+@@ -239,8 +270,8 @@ fn handle_request(request: &Request, current: &Mutex<Option<Current>>, expected_
+         return (failure(404, request, format_args!("invalid audio path")), None);
+     };
+     if token != expected_token { return (failure(403, request, format_args!("token mismatch")), None); }
+-    let entry = current.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+-        .filter(|entry| entry.id == id && entry.cancellation.active()).cloned();
++    let entry = current.lock().unwrap_or_else(|e| e.into_inner()).iter()
++        .find(|entry| entry.id == id && entry.cancellation.active()).cloned();
+     let Some(entry) = entry else { return (failure(404, request, format_args!("missing or cancelled id={id}")), None); };
+     // The address published, or the bare id; never another format's name.
+     if asked.is_some() && asked != entry.extension {
