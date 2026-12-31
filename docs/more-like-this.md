@@ -128,7 +128,7 @@ So sound helps where a song has no genre, and adds nothing where it has one. In 
 
 ## A song that came after the library was read
 
-The library is read once, and while a music server is synced or a folder is scanned it is not read again until that is through. A song that comes in meanwhile is put into what was read when a list starts from it (#451): its artist, title, year and plays, and as its genre the one that most songs of its record carry. How rare a genre is and what the other artists play stays as it was read. The other new songs come into the lists after the next reading.
+The library is read once, and while a music server is synced or a folder is scanned it is not read again until that is through. A song that comes in meanwhile is put into what was read when a list starts from it (#451): its artist, title, year and plays, and as its genre the one that most songs of its record carry. How rare a genre is and what the other artists play stays as it was read. The other new songs come into the lists after the next reading. A song that the blacklist hides is not put in, and one that Chilpa hides only after it was put in is in no list from then on.
 
 ## A song of a streaming service
 

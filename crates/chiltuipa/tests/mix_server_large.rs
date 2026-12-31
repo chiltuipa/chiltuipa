@@ -495,6 +495,101 @@ fn a_new_album_that_arrives_during_sync_starts_a_song_swarm() {
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
 
+/// Opens the Song Swarm of the song with this id, as `R` on its row does, and gives the screen.
+fn swarm_of(app: &mut App, id: i64, len: usize, draw: u64) -> String {
+    app.tabs.go(chilpa_api::navigation::Route { screen: chilpa_api::navigation::Screen::Source, id: 0, key: format!("mix:{id}:{len}:{draw}") });
+    // The window reads a page when it comes to its tab.
+    app.run("nav.nextTab", &serde_json::Value::Null);
+    app.run("nav.previousTab", &serde_json::Value::Null);
+    settle(app, 100, 24)
+}
+
+/// The ids and titles that Chilpa lists now: what the blacklist hides is not among them.
+fn listed(app: &mut App) -> Vec<(i64, String)> {
+    let ids = app.api.reader().unwrap().snapshot(&chilpa_api::Filter::default(), chilpa_api::TrackOrder::Title).ids;
+    app.api.track_rows(&ids).into_iter().flatten().map(|row| (row.id, row.title)).collect()
+}
+
+/// #451: two albums arrive while a sync is held. One is of a blocked genre, which Chilpa hides a moment after it came:
+/// from then on its song starts no list and is in none, also when a list was started from it before. The song of the
+/// other names no artist, and starts one.
+#[test]
+fn a_new_song_that_the_blacklist_hides_is_in_no_song_swarm_during_sync() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "late-hidden");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(large_server_albums()),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state.clone());
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+    assert_eq!(app.api.blacklist_toggle_genre("Polka"), Some(true));
+    let seed = listed(&mut app).into_iter().find(|(_, title)| title == "Signal Fire").expect("the seed").0;
+    swarm_of(&mut app, seed, 25, 1);
+    // For five seconds after a change of the blacklist everything that comes has the library read again; not later.
+    let until = Instant::now() + Duration::from_secs(6);
+    while Instant::now() < until {
+        app.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    swarm_of(&mut app, seed, 25, 2);
+    assert_eq!(swarm_titles(&mut app).len(), 25);
+
+    let album = |id: &str, name: &str, artist: &str, genre: &str, song: &str| ServerAlbum {
+        id: id.into(),
+        name: name.into(),
+        artist: artist.into(),
+        genre: genre.into(),
+        year: 1975,
+        songs: vec![(format!("tr_{id}"), song.into())],
+    };
+    state.albums.lock().unwrap().insert(0, album("al_nobody", "Blank Reel", "", "Synth", "Blank Label"));
+    state.albums.lock().unwrap().insert(0, album("al_polka", "Barn Dance", "Hay Wagon", "Polka", "Barn Stomp"));
+    state.page_calls.store(0, Ordering::SeqCst);
+    state.hold_sync.store(true, Ordering::SeqCst);
+    let server = app.api.servers()[0].id;
+    app.api.sync_server(server);
+    // Without a tick Chilpa does not look again at what the blacklist hides: both are listed at first.
+    let until = Instant::now() + Duration::from_secs(20);
+    let (polka, nobody) = loop {
+        let now = listed(&mut app);
+        let id = |song: &str| now.iter().find(|(_, title)| title == song).map(|(id, _)| *id);
+        if let (Some(polka), Some(nobody)) = (id("Barn Stomp"), id("Blank Label")) {
+            break (polka, nobody);
+        }
+        assert!(Instant::now() < until, "the new songs never arrived");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    // Whatever this shows does not count later. Then Chilpa is told that songs came, as it is every ten seconds of a sync.
+    swarm_of(&mut app, polka, 25, 3);
+    app.api.mark_library_changed();
+    let until = Instant::now() + Duration::from_secs(20);
+    while listed(&mut app).iter().any(|(id, _)| *id == polka) {
+        app.tick();
+        assert!(Instant::now() < until, "Chilpa never hid the song");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    let screen = swarm_of(&mut app, polka, 25, 4);
+    assert!(screen.contains("That song is not in the library any more"), "{screen}");
+    let screen = swarm_of(&mut app, nobody, 100, 5);
+    let list = swarm_titles(&mut app);
+    assert!(list.len() > 25 && list[0] == "Blank Label", "{list:?}\n{screen}");
+    assert!(!list.iter().any(|t| t == "Barn Stomp"), "{list:?}");
+    assert!(app.api.servers().iter().any(|s| s.syncing), "the sync still runs");
+
+    state.hold_sync.store(false, Ordering::SeqCst);
+    wait_sync_done(&mut app);
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
 fn swarm_artists(app: &mut App) -> Vec<String> {
     match &app.page().rows {
         Rows::Mixed(items) => items.iter().filter_map(|i| if let Item::Pick { row, .. } = i { Some(row.artist.clone()) } else { None }).collect(),
