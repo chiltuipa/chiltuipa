@@ -1,5 +1,5 @@
 //! Shell control (`headless`, `--headless`, `headless --stop`, `toggle`, `next`, `previous`, `seek`,
-//! `volume`, `queue add`, `swarm`, `status`, `playlist new`) and decades / `:playlist new` smart rules.
+//! `volume`, `queue add`, `swarm`, `status`, `playlist new`), `--import-playlist` and decades / `:playlist new` smart rules.
 #![cfg(target_os = "linux")]
 
 mod common;
@@ -560,4 +560,27 @@ fn playlist_new_play_skips_missing_first_track_and_keeps_playing() {
     let status: serde_json::Value = serde_json::from_slice(&home.run(&["status", "--json"]).stdout).unwrap();
     assert_eq!(status["state"], "playing", "{status}");
     assert_eq!(status["title"], "Here Second", "{status}");
+}
+
+#[test]
+fn import_playlist_makes_a_playlist_names_what_is_missing_and_leaves() {
+    let home = home();
+    let file = home.dir.join("road trip.m3u8");
+    std::fs::write(&file, "#EXTM3U\n#EXTINF:45,Velvet Static - Copper Wire\n/elsewhere/a.flac\n#EXTINF:45,Nobody - Nothing\n/elsewhere/b.flac\n").unwrap();
+    let empty = home.dir.join("empty.m3u8");
+    std::fs::write(&empty, "#EXTM3U\n").unwrap();
+    let out = home.run(&["--import-playlist", file.to_str().unwrap()]);
+    let (said, err) = (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned());
+    assert_eq!(out.status.code(), Some(0), "{said}{err}");
+    assert_eq!(said, "Imported road trip: 1 of 2 songs found\n1 song was not found:\n  2  Nobody - Nothing\n", "{err}");
+
+    // More files, as a shell makes them of *.m3u8: each is done, and one that gives nothing is an error.
+    let out = home.run(&["--import-playlist", empty.to_str().unwrap(), file.to_str().unwrap()]);
+    let (said, err) = (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned());
+    assert_eq!(out.status.code(), Some(1), "{said}{err}");
+    assert!(said.starts_with("Imported road trip (2): 1 of 2 songs found\n"), "the first one is still there: {said}");
+    assert!(err.contains("empty.m3u8: That playlist file names no songs"), "{err}");
+
+    let out = home.run(&["--import-playlist", file.to_str().unwrap(), "--play", "jazz"]);
+    assert_eq!(out.status.code(), Some(2));
 }

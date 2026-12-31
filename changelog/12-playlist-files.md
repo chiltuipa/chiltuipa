@@ -1,0 +1,2 @@
+type: Added
+`:playlist import FILE` (or `chiltuipa --import-playlist FILE`) makes a playlist from an `.m3u` or `.m3u8` file. Songs are found by their path, also relative to the file, and else by artist, title and length, so a list from another computer works too. The line says how many were found, and those that were not are listed by name. `:playlist export FILE` writes a playlist to such a file; it writes over nothing unless you type `export!`.

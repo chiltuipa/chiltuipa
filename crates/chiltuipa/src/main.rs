@@ -50,6 +50,8 @@ struct Options {
     swarm: Option<String>,
     /// The address of `--radio`.
     radio: Option<String>,
+    /// The files of `--import-playlist`.
+    import: Vec<PathBuf>,
     #[cfg_attr(not(unix), allow(dead_code))]
     log: Option<PathBuf>,
 }
@@ -76,6 +78,7 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
             Some("--play") => found.play = Some(value()?.to_string_lossy().into_owned()),
             Some("--swarm") => found.swarm = Some(value()?.to_string_lossy().into_owned()),
             Some("--radio") => found.radio = Some(value()?.to_string_lossy().into_owned()),
+            Some("--import-playlist") => found.import.push(value()?.into()),
             Some("--language") => {
                 let _ = value()?;
             }
@@ -114,6 +117,14 @@ fn options(args: &[std::ffi::OsString]) -> Result<Options, String> {
             Some("--version") => { println!("chiltuipa {} ({})", env!("CHILTUIPA_VERSION"), env!("CHILTUIPA_COMMIT")); std::process::exit(0) }
             _ => return Err(format!("unknown option {}\n\n{}", chilpa_chiltuipa_open::plain(&arg.to_string_lossy().escape_debug().to_string(), 100), chiltuipa::cli::help())),
         }
+    }
+    if !found.import.is_empty() {
+        if found.play.is_some() || found.swarm.is_some() || found.radio.is_some() || !found.add.is_empty() {
+            return Err(chilpa_i18n::t("--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"));
+        }
+        // What a shell made of *.m3u8 are more files.
+        found.import.extend(words.drain(..).map(PathBuf::from));
+        return Ok(found);
     }
     if found.play.is_some() && !words.is_empty() {
         return Err("--play takes words, not files: give the words in one piece, for example --play \"hip hop christmas\"".into());
@@ -178,6 +189,9 @@ fn main() {
         let _ = disable_raw_mode();
         println!("{} every_key={every_key}", terminal.said());
         return;
+    }
+    if !options.import.is_empty() {
+        chiltuipa::shell::import_playlists(&options.import);
     }
     if !options.outputs && !(stdin().is_terminal() && stdout().is_terminal()) {
         eprintln!("{}", chilpa_i18n::t("chiltuipa needs a terminal"));

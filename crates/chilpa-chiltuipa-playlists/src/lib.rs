@@ -3,8 +3,9 @@
 //! The terminal part reads the playlists through `chilpa-api` and draws; the
 //! decisions are here, as plain data: what a playlist may be called
 //! ([`name`]), what the playlist words of the command line mean
-//! ([`command`]), the picker that chooses where tracks go ([`picker`]) and the
-//! one question before a delete ([`confirm`]).
+//! ([`command`]), the picker that chooses where tracks go ([`picker`]), the
+//! one question before a delete ([`confirm`]) and what a playlist file names
+//! ([`m3u`]).
 //!
 //! No terminal code, no I/O, no Chilpa crate. Nothing here reads or writes a
 //! playlist, a library or a file: the caller does, with the facade's own calls,
@@ -15,6 +16,7 @@ pub mod command;
 pub mod confirm;
 pub mod deck;
 pub mod edit;
+pub mod m3u;
 pub mod name;
 pub mod order;
 pub mod origin;

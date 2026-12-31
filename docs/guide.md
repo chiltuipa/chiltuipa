@@ -464,6 +464,8 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:playlist new NAME` | make an empty playlist (`c` on the list of playlists) |
 | `:playlist rename NAME` | rename the open or selected playlist (`e` opens the line with the current name); local playlists can be undone with `u`, server playlists send the rename to the server |
 | `Alt+↑` / `Alt+↓`, `d` / `Delete`, `u` on an open playlist | move the song under the cursor up or down, take it out, or undo the last edit of a local playlist, on the page of the playlist that was edited last (only in the playlist's own order; press `O` to return to it if sorted). The same actions are in the `o` menu of the row |
+| `:playlist import FILE` | make a playlist from a playlist file (`.m3u`, `.m3u8`); see [Playlist files](#playlist-files) |
+| `:playlist export FILE` | write the open or selected playlist to a file: `.m3u8` (added when you give no ending) or `.m3u`, and also `.xspf` and `.json`. It writes over no file and into no music folder of the library unless you say `:playlist export! FILE` |
 | `:playlist add` | choose a playlist for the track or record under the cursor (`P`, or "Add to playlist" in the track menu); type to narrow the list, or type a new name to make one |
 | `O` on the list of playlists, or on an open playlist | go to the next order: for the list name, last changed (newest first, a playlist without a date at the end and says so), most songs, most played, where it comes from; for the songs of one playlist its own order, newest added first, title, artist, album, length. The order is written on the page and kept: the list's in Chilpa's settings, a playlist's by Chilpa itself, so the desktop shows the same. The playlist is never changed by it, and playing follows the order shown. One limit: when a list is sorted, its songs go to the player as the songs shown, and Chilpa does not count that as a play of the playlist |
 | Smart playlists | A smart playlist is a snapshot while it is open: what is added or changed in the library or in Chilpa's window shows after the page is opened again. Chilpa's smart playlists stand in the list under "Smart playlists", marked "smart playlist". Enter opens one with its rules in words (they are edited in Chilpa's window, not here). On its page or its row: `A` or `:playlist queue` adds it to the queue, `:playlist play` plays it, `W` or `:playlist freeze` keeps the songs as they are now as a playlist of their own, `D` deletes it after one question |
@@ -491,6 +493,20 @@ The options of the program itself (`chiltuipa --help`) are also in the manual pa
     mkdir -p ~/.local/share/bash-completion/completions ~/.local/share/man/man1
     chiltuipa --completion bash > ~/.local/share/bash-completion/completions/chiltuipa
     chiltuipa --man > ~/.local/share/man/man1/chiltuipa.1
+
+### Playlist files
+
+`:playlist import ~/lists/evening.m3u8` makes a playlist from a playlist file (`.m3u` or `.m3u8`). Its name is the one the file gives itself, else the name of the file. From the shell the same is
+
+    chiltuipa --import-playlist ~/lists/*.m3u8
+
+which prints the result of each file and leaves (exit code 1 when a file gave no playlist).
+
+Each song is looked for in three ways: by its path, also relative to the playlist file; then by the artist and title the file gives, when the length is not more than ten seconds apart; then by its title (the one the file gives, or the name of the song's file) and the folder it is in, when that folder is the artist or the album. A song that has gone from its path is looked for in the other two ways, so one you moved is found at its new place. When two songs fit and nothing says which is meant ("1. Allegro" and "3. Allegro" for a file "Allegro"), none is taken and the song is listed as not found. So a list from another computer, or one for songs that are now on your music server, works too. A song file that is on your disk but not in the library is taken as well.
+
+The line at the bottom says how many were found, for example "Imported evening: 92 of 100 songs found", and a page lists the others with their place in the file. An address in the file (a web radio, a share of another computer) is listed and never opened. Files over 8 MB or with more than 10,000 songs are refused. A second import of the same file makes a second playlist, "evening (2)", and changes nothing in the first.
+
+`:playlist export ~/lists/evening.m3u8` writes the open playlist, or the one under the cursor. The songs are written relative to the file when they lie in its folder or below it, else with their full path. Songs that are no files on this computer, such as those of a music server, cannot stand in such a file; the line says how many were left out. A file that ends in `.xspf` or `.json` keeps them by artist and title. Nothing is written over a file that is there, or into a music folder of the library, unless you say `:playlist export! FILE`.
 
 ## Song Swarm
 

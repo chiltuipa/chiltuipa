@@ -754,6 +754,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-beats"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-copies"
 version = "0.1.0"
 dependencies = [

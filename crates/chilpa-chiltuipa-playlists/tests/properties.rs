@@ -1,5 +1,6 @@
 //! The parsers on any text.
 
+use chilpa_chiltuipa_playlists::m3u::{asks, best, read, Place, Song, MAX_PATH, MAX_SHOWN};
 use chilpa_chiltuipa_playlists::{clean, marked, parse, plain, Choice, Command, PickError, Picker, Target, Why, MAX_NAME, MAX_ORIGIN};
 use proptest::prelude::*;
 
@@ -21,6 +22,39 @@ proptest! {
             Ok(Some(Command::New(name))) => prop_assert_eq!(clean(&name), Ok(name.clone())),
             Ok(Some(Command::Add(typed))) => prop_assert!(!typed.chars().any(char::is_control)),
             _ => {}
+        }
+    }
+
+    #[test]
+    fn a_playlist_file_of_any_bytes_is_read_or_refused_and_its_texts_are_plain(bytes in prop::collection::vec(any::<u8>(), 0..400)) {
+        if let Ok(list) = read(&bytes) {
+            prop_assert!(!list.entries.is_empty());
+            for entry in &list.entries {
+                prop_assert!(entry.shown.chars().count() <= MAX_SHOWN && !entry.shown.chars().any(char::is_control));
+                prop_assert!(!entry.said.chars().any(char::is_control));
+                if let Place::Files(ways) = &entry.place {
+                    prop_assert!(ways.iter().all(|w| !w.is_empty() && w.len() <= MAX_PATH && !w.chars().any(char::is_control)));
+                }
+                for ask in asks(entry) {
+                    prop_assert_eq!(best(&ask, entry.seconds, &[Song::default()]), None, "a song without a name is never the one");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_line_that_names_something_is_an_entry_and_no_way_leaves_this_computer(lines in prop::collection::vec("[a-z%25CF/\\\\.: ]{1,20}", 1..12)) {
+        let named = lines.iter().filter(|l| !l.trim().is_empty()).count();
+        match read(lines.join("\n").as_bytes()) {
+            Ok(list) => {
+                prop_assert_eq!(list.entries.len(), named);
+                for entry in list.entries {
+                    if let Place::Files(ways) = entry.place {
+                        prop_assert!(ways.iter().all(|w| !w.chars().take(2).all(|c| c == '/' || c == '\\') || w.chars().count() < 2), "{:?}", ways);
+                    }
+                }
+            }
+            Err(_) => prop_assert_eq!(named, 0),
         }
     }
 
