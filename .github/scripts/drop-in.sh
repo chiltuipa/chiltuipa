@@ -215,8 +215,9 @@ if [ -z "$only" ]; then
     rm -rf "$work/clean"; git worktree prune
     git worktree add --quiet --detach "$work/clean" "$pristine"
     same_tests chilpa-cast "$chilpa" "$work/clean"
-    # Every file of its tests that casts, by name, so that one added upstream is taken too.
-    casts=(--lib --test queue)
+    # Every file of its tests that casts, by name, so that one added upstream is taken too. Not its unit tests:
+    # building them needs more memory than a runner may have.
+    casts=(--test queue)
     for f in crates/chilpa-api/tests/cast*.rs; do f=${f##*/}; casts+=(--test "${f%.rs}"); done
     same_tests chilpa-api "$chilpa" "$work/clean" "${casts[@]}"
     rm -rf "$work/clean"; git worktree prune
