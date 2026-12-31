@@ -287,6 +287,7 @@ impl App {
             }
         };
         self.api.choose_language(code);
+        self.mix_note_places();
         self.pages.clear();
         self.searched.clear();
         self.load();
@@ -383,6 +384,7 @@ impl App {
             Ok(query) => {
                 self.filter.query = query;
                 self.filter_text = text.trim().to_string();
+                self.mix_note_places();
                 self.pages.clear();
                 self.searched.clear();
                 self.go(Route::of(Screen::Albums));

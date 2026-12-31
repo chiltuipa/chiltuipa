@@ -19,3 +19,11 @@ test program decides what the library holds).
     three spellings.
   - Names (`untidy_names`), each as song, artist and record: Japanese, Hebrew, Arabic, joined emoji, broken letters,
     control characters, a mark that turns the text round, and two (`long_names`) longer than a window is wide.
+
+Two more that go with it (#286):
+
+- `late_server.rs` has a pretend OpenSubsonic server that can hold back any answer (`Server::hold`, `release`) and count
+  how often each thing was asked for.
+- `fixtures/library-chilpa-0.1.5.sql` is a library as Chilpa 0.1.5 left it, written by the released chiltuipa 0.2.0 over
+  nine generated songs and dumped as SQL. `old_library.rs` makes a database of it with `sqlite3`. It is never edited; the
+  library of another old version is another file.

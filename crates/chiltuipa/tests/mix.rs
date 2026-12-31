@@ -143,9 +143,12 @@ fn nothing_redraws_while_the_mix_is_idle() {
     let _turn = turn_with(common::styles);
     let mut app = app(true, false);
     start(&mut app, 25);
+    // What the start of the window moved may be drawn a moment later (`pictures_every`), on a busy machine only now.
+    common::quiet(&mut app);
     for _ in 0..5 {
         assert!(!app.tick(), "a tick says something changed with nothing going on");
         assert!(!app.busy());
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 
@@ -329,6 +332,47 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_later()
     let list = artists(&mut app);
     assert!(list.len() > 3 && !list.iter().any(|a| a == blocked), "{list:?}");
     app.api.blacklist_toggle_artist(blocked, "");
+}
+
+#[test]
+fn blocking_an_artist_takes_only_their_songs_out_of_the_open_list_and_keeps_the_cursor() {
+    let _turn = turn_with(common::styles);
+    let mut app = app(true, false);
+    start(&mut app, 25);
+    let blocked = "Velvet Moth";
+    let (songs, by) = (titles(&mut app), artists(&mut app));
+    let left: Vec<String> = songs.iter().zip(&by).filter(|(_, a)| *a != blocked).map(|(t, _)| t.clone()).collect();
+    assert!(left.len() < songs.len(), "{by:?}");
+    // The cursor on the last song that stays, so that all of the blocked ones above it move it up.
+    let at = by.iter().rposition(|a| a != blocked).unwrap();
+    press(&mut app, &"j".repeat(at));
+    let under = |app: &mut App| {
+        let page = app.page();
+        match &page.rows {
+            Rows::Mixed(items) => items.get(page.cursor).and_then(|i| if let Item::Pick { row, .. } = i { Some(row.title.clone()) } else { None }),
+            _ => None,
+        }
+    };
+    assert_eq!(under(&mut app).as_ref(), Some(&songs[at]));
+    assert_eq!(app.api.blacklist_toggle_artist(blocked, ""), Some(true));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while titles(&mut app) != left {
+        settle(&mut app, 100, 24);
+        assert!(std::time::Instant::now() < end, "{:?} is not {left:?}", titles(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(under(&mut app).as_ref(), Some(&songs[at]));
+    let screen = settle(&mut app, 100, 24);
+    shows(&screen, &[&songs[at]]);
+    // Unblocked, the songs are back where they were.
+    assert_eq!(app.api.blacklist_toggle_artist(blocked, ""), Some(false));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while titles(&mut app) != songs {
+        settle(&mut app, 100, 24);
+        assert!(std::time::Instant::now() < end, "{:?} is not {songs:?}", titles(&mut app));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(under(&mut app).as_ref(), Some(&songs[at]));
 }
 
 #[test]

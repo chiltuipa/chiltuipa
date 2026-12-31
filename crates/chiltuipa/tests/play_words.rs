@@ -363,6 +363,49 @@ fn few_songs_play_once_and_a_song_swarm_goes_on_without_end() {
     assert!(heard[5..].iter().all(|p| !first.contains(p)), "a song of the few came again: {heard:?}");
 }
 
+/// The song that plays, and the one that is next.
+fn next_up(app: &mut App) -> (Option<String>, Option<String>) {
+    let mut rows = app.api.queue_rows().into_iter().map(|row| row.path);
+    (rows.next(), rows.next())
+}
+
+#[test]
+fn the_next_song_of_an_endless_swarm_stays_next_when_songs_are_drawn_and_when_the_library_changes() {
+    let turn = turn_with(music);
+    let mut app = app(true, false);
+    press(&mut app, ":swarm mountain\n");
+    wait(&mut app, "it plays", |app| app.now.playing);
+    let new = turn.join("music").join("Late Band").join("Late");
+    std::fs::create_dir_all(&new).unwrap();
+    common::long_wav(&new.join("Late Song.wav"), &[("TIT2", "Late Song"), ("TPE1", "Late Band"), ("TPE2", "Late Band"), ("TALB", "Late"), ("TRCK", "1"), ("TCON", "Rock")]);
+    let (mut compared, mut last) = (0, (None, None));
+    for round in 0..8 {
+        let draws = app.swarm_draws();
+        if round == 3 {
+            assert!(app.api.start_scan(&turn.join("music")), "{}", app.api.now_playing().error);
+        }
+        for _ in 0..40 {
+            app.tick();
+            let now = next_up(&mut app);
+            // The same song still plays: what was next is next.
+            if now.0.is_some() && now.0 == last.0 && last.1.is_some() {
+                assert_eq!(now.1, last.1, "round {round}, {} lists drawn", app.swarm_draws() - draws);
+                compared += 1;
+            }
+            last = now;
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        app.api.next_track();
+    }
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while app.api.scan_status().running {
+        app.tick();
+        assert!(std::time::Instant::now() < end, "the scan never ended");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(compared > 100 && app.swarm_draws() > 2, "{compared} looks, {} lists", app.swarm_draws());
+}
+
 #[test]
 fn a_genre_and_words_with_no_song_in_both_play_the_words_alone_and_say_so_in_one_line() {
     let _turn = turn_with(music);
