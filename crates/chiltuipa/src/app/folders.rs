@@ -100,6 +100,13 @@ impl Folders {
         self.cursor = (self.cursor as isize + direction * by as isize).clamp(0, last) as usize;
     }
 
+    /// Puts the cursor on this folder or song, when the page shows it.
+    pub(super) fn select(&mut self, path: &str) {
+        if let Some(at) = self.lines.iter().position(|line| line.path() == path) {
+            self.cursor = at;
+        }
+    }
+
     pub fn asking(&self) -> bool {
         self.leaving.is_some()
     }
