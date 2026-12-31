@@ -10,6 +10,8 @@ type Done<T> = Result<T, Box<dyn std::error::Error>>;
 
 fn stretch(song: &[f32], rate: u32, channels: usize, speed: f64) -> Done<Vec<f32>> {
     let mut stretch = Stretch::new(rate, channels, Speeds::steady(speed)?)?;
+    // Half a frame at the end is left out.
+    let song = &song[..song.len() - song.len() % channels];
     let (mut out, mut block) = (Vec::new(), vec![0.0; 1024 * channels]);
     let mut pieces = song.chunks(1024 * channels);
     loop {

@@ -86,6 +86,17 @@ fn two_drummers_who_move_stay_within_15_ms() {
 }
 
 #[test]
+fn a_damaged_sample_is_silence_and_nothing_else_changes() {
+    let mut song = add(&drums(4.0, &[0.2, 0.7, 1.2, 1.9, 2.4, 3.1]), &chord(4.0));
+    song[40_000] = 0.0;
+    let whole = play(&song, steady(1.06));
+    for odd in [f32::NAN, 1e19, f32::MIN] {
+        song[40_000] = odd;
+        assert!(play(&song, steady(1.06)) == whole, "{odd}");
+    }
+}
+
+#[test]
 fn climbing_to_the_next_tempo_and_back_to_its_own() {
     let struck: Vec<f64> = (0..40).map(|i| 0.3 + f64::from(i) * 0.5).collect();
     let song = add(&drums(20.4, &struck), &chord(20.4));

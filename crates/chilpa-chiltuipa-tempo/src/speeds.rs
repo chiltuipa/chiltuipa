@@ -56,11 +56,13 @@ impl Speeds {
             points.push(Point { at: at - half, value: old });
             points.push(Point { at: at + half, value: new });
         }
+        // The last beat is a point too: the way back begins there and not before it.
+        points.push(Point { at: heard[heard.len() - 1] - heard[0], value: steps[steps.len() - 1].1 });
         Speeds::new(&points)
     }
 
-    /// From the last point on, `over` seconds later, another speed: back to 1 after a change, or on to the next tempo.
-    /// `hold` seconds pass before it begins to move.
+    /// From the last point on (after [`Speeds::beats`] that is the last beat), `over` seconds later, another speed: back
+    /// to 1 after a change, or on to the next tempo. `hold` seconds pass before it begins to move.
     pub fn and_then(&self, hold: f64, over: f64, speed: f64) -> Result<Speeds> {
         let last = self.points.last().copied().unwrap_or(Point { at: 0.0, value: 1.0 });
         let mut points = self.points.clone();
@@ -126,8 +128,14 @@ mod tests {
         let song = [7.0, 7.47, 7.95, 8.44, 8.9, 9.4];
         let speeds = Speeds::beats(&heard, &song).unwrap();
         for (h, s) in heard.iter().zip(song) { near(speeds.song_at(h - 20.0), s - 7.0, 1e-4); }
-        let back = speeds.and_then(0.5, 2.0, 1.0).unwrap();
-        assert_eq!((back.speed(1.0), back.speed(60.0)), (speeds.speed(1.0), 1.0));
+        // The way back moves none of them, the last one neither, however short it is.
+        for (hold, over) in [(0.0, 0.5), (0.0, 2.0), (0.5, 2.0)] {
+            let back = speeds.and_then(hold, over, 1.0).unwrap();
+            for (h, s) in heard.iter().zip(song) { near(back.song_at(h - 20.0), s - 7.0, 1e-4); }
+            assert_eq!((back.speed(1.0), back.speed(60.0)), (speeds.speed(1.0), 1.0));
+        }
+        let two = Speeds::beats(&[0.0, 1.0], &[0.0, 1.06]).unwrap().and_then(0.0, 0.5, 1.0).unwrap();
+        near(two.song_at(1.0), 1.06, 1e-9);
     }
 
     #[test]

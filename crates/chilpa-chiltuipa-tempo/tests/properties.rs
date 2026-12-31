@@ -4,9 +4,9 @@ use chilpa_chiltuipa_tempo::{shift, Point, Speeds};
 use common::play_in;
 use proptest::prelude::*;
 
-/// Bursts at any distance, now and then a sample that is no number.
+/// Bursts at any distance, now and then a sample that is no number or absurdly large.
 fn song() -> impl Strategy<Value = Vec<f32>> {
-    let burst = (1usize..5000, -1.0f32..1.0, 1u32..400, prop_oneof![8 => Just(None), 1 => Just(Some(f32::NAN)), 1 => Just(Some(f32::INFINITY))]);
+    let burst = (1usize..5000, -1.0f32..1.0, 1u32..400, prop_oneof![8 => Just(None), 1 => Just(Some(f32::NAN)), 1 => Just(Some(f32::INFINITY)), 1 => Just(Some(1e19)), 1 => Just(Some(f32::MIN))]);
     proptest::collection::vec(burst, 0..30).prop_map(|bursts| {
         let mut samples = Vec::new();
         for (length, level, wave, odd) in bursts {
@@ -32,7 +32,7 @@ proptest! {
     #[test]
     fn any_song_at_any_speed(song in song(), speeds in speeds(), channels in 1usize..=2, give in 1usize..6000, take in 1usize..3000) {
         let heard = play_in(&song, channels, speeds.clone(), give, take);
-        let loudest = song.iter().filter(|s| s.is_finite()).fold(0.0f32, |a, b| a.max(b.abs()));
+        let loudest = song.iter().filter(|s| s.abs() <= 1e10).fold(0.0f32, |a, b| a.max(b.abs()));
         prop_assert!(heard.iter().all(|s| s.abs() <= loudest * 1.42));
         prop_assert!(heard == play_in(&song, channels, speeds.clone(), 1 << 20, 1 << 20));
         let (rate, frames) = (f64::from(common::RATE), |s: &[f32]| (s.len() / channels) as f64);

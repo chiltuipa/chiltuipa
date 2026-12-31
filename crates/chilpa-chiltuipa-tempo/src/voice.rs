@@ -3,7 +3,7 @@
 //! A sung or spoken vowel is the same small wave again and again. Set closer together or further apart, the waves
 //! themselves unchanged, they give another pitch while throat and mouth stay the size they are. What has no pitch
 //! (consonants, breath) stays as it is.
-use crate::splice::unlike;
+use crate::splice::{sound, unlike};
 use crate::{Error, Result, RATES, SEMITONES_MOST};
 
 /// The lowest and the highest voice, in Hz.
@@ -21,12 +21,13 @@ const SHORTER: f32 = 0.06;
 const UNPITCHED: f64 = 0.005;
 
 /// Moves a voice up (above 0) or down by semitones; the length stays. It is meant for one voice alone, not for music:
-/// one or two channels whose samples take turns. A sample that is no number counts as silence.
+/// one or two channels whose samples take turns.
+/// A sample that is no number, or above 1e10, counts as silence.
 pub fn shift(samples: &[f32], rate: u32, channels: usize, semitones: f64) -> Result<Vec<f32>> {
     if !RATES.contains(&rate) { return Err(Error::Rate(rate)); }
     if !(1..=2).contains(&channels) { return Err(Error::Channels(channels)); }
     if !(-SEMITONES_MOST..=SEMITONES_MOST).contains(&semitones) { return Err(Error::Semitones(semitones)); }
-    let song: Vec<f32> = samples.chunks_exact(channels).flatten().map(|s| if s.is_finite() { *s } else { 0.0 }).collect();
+    let song: Vec<f32> = samples.chunks_exact(channels).flatten().map(|s| sound(*s)).collect();
     if semitones == 0.0 { return Ok(song); }
     let mono: Vec<f32> = song.chunks_exact(channels).map(|f| f.iter().sum::<f32>() / channels as f32).collect();
     let waves = waves(&mono, f64::from(rate));

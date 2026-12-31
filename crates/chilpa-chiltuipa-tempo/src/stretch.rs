@@ -3,7 +3,7 @@
 //! The song is played as it is. When it has run away from where it should be, it goes on a little further ahead or
 //! back, at a place that sounds the same, with a short crossing. So a drum hit is the recorded one, sample by sample.
 use crate::hits::Hits;
-use crate::splice::{gains, unlike};
+use crate::splice::{gains, sound, unlike};
 use crate::{Error, Result, Speeds, RATES};
 
 /// How far ahead or back the song may go on, in seconds: one period of the lowest bass note of 40 Hz.
@@ -95,12 +95,12 @@ impl Stretch {
         Ok(Stretch { channels, rate, speeds, hits, kept: Vec::new(), first: 0, small: Vec::new(), rough, ended: false, at: 0, heard: 0, crossing: None, lengths })
     }
 
-    /// More of the song. A sample that is no number counts as silence.
+    /// More of the song. A sample that is no number, or above 1e10, counts as silence.
     pub fn push(&mut self, samples: &[f32]) {
         debug_assert_eq!(samples.len() % self.channels, 0, "half a frame");
         let samples = &samples[..samples.len() - samples.len() % self.channels];
         let begin = self.kept.len();
-        self.kept.extend(samples.iter().map(|s| if s.is_finite() { *s } else { 0.0 }));
+        self.kept.extend(samples.iter().map(|s| sound(*s)));
         self.hits.push(&self.kept[begin..]);
         let piece = self.rough * self.channels;
         let from = (self.small.len() * piece).min(self.kept.len());
