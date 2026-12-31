@@ -1,8 +1,7 @@
 //! Where the judge hears a voice in a song with drums, bass and chords, against where one is.
 mod common;
 
-use chilpa_chiltuipa_dj_judge::words;
-use common::{Song, Voice};
+use common::{words, Song, Voice};
 
 /// Of the seconds with a voice how many were found, of the found ones how many are right, and of the found
 /// stretches how many are called spoken.

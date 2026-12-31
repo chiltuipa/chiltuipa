@@ -4,16 +4,22 @@
 //! change has to beat. The second is the crossfade of `chilpa-chiltuipa-mixer`, whose bass changes over once. Their
 //! figures are printed (`cargo test -p chilpa-chiltuipa-dj-judge --test pairs -- --nocapture`), and what is known
 //! to be true about the pairs is compared with what the judge measured.
+//!
+//! Under `cargo llvm-cov` only the last pair of each kind is judged: that is many times slower, and one of a kind
+//! is enough to see which lines are reached.
 mod common;
 
-use chilpa_chiltuipa_dj_judge::{judge, Check, Take, Verdict};
+use chilpa_chiltuipa_dj_judge::{Check, Take, Verdict};
 use chilpa_chiltuipa_mixer::{Format, Mixer};
-use common::{take, Ending, Song, Voice, RATE};
+use common::{judge, take, Ending, Song, Voice, RATE};
 use std::f64::consts::PI;
 
 /// The seconds of the crossfade, and what is heard before and after it.
 const FADE: f64 = 10.0;
 const AROUND: f64 = 8.0;
+
+/// The pairs of a kind that are judged.
+const PAIRS: std::ops::Range<usize> = if cfg!(coverage) { 4..5 } else { 0..5 };
 
 struct Pair {
     old: Song,
@@ -47,10 +53,10 @@ fn mixer(old: &[f32], new: &[f32]) -> Take {
     Take::new(RATE, 1, out).unwrap()
 }
 
-/// Judges both candidates for the five pairs of a kind and prints a row for each.
+/// Judges both candidates for the pairs of a kind and prints a row for each.
 fn kind(name: &str, pair: impl Fn(usize) -> Pair) -> Vec<(Pair, [Verdict; 2])> {
     let mut table = String::new();
-    let judged = (0..5).map(|n| {
+    let judged = PAIRS.map(|n| {
         let pair = pair(n);
         // Each record is made once: to calculate its sound takes longer than to mix it.
         let (old, new) = (pair.old.record(), pair.new.record());
@@ -106,7 +112,7 @@ fn same_tempo() {
         let leaves = beat(&old, (28.0 / old.beat()).round()) + off[n];
         Pair { new: song(tempo(n), n + 10), old, leaves }
     });
-    for ((_, verdicts), off) in judged.iter().zip(off) {
+    for ((_, verdicts), off) in judged.iter().zip(&off[PAIRS]) {
         for verdict in verdicts {
             let ms = figure(verdict, Check::Drums).unwrap();
             assert!((ms - off * 1000.0).abs() < 5.0, "{ms} ms and not {}\n{verdict}", off * 1000.0);
@@ -173,7 +179,7 @@ fn a_song_that_fades() {
         let old = Song { ending: Ending::Fade(from), seconds: 40.0, ..song(tempo(n), n + 100) };
         Pair { new: song(tempo(n), n + 110), leaves: beat(&old, (28.0 / old.beat()).round()), old }
     });
-    for (_, verdicts) in &judged[2..] {
+    for (_, (_, verdicts)) in PAIRS.zip(&judged).filter(|(n, _)| *n >= 2) {
         for verdict in verdicts { assert!(!verdict.line(Check::Fading).unwrap().passed(), "{verdict}"); }
     }
 }

@@ -3,10 +3,29 @@
 //! A song is a list of sounds with times. It is played at any speed by moving the times, so its pitch stays as it
 //! is and nothing is lost: what the judge measures can be compared with what is true.
 #![allow(dead_code)]
-use chilpa_chiltuipa_dj_judge::Take;
+use chilpa_chiltuipa_dj_judge::{Hint, Result, Stretch, Take, Verdict};
 use std::f64::consts::TAU;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub const RATE: u32 = 22_050;
+
+/// Under `cargo llvm-cov` one test calculates at a time: all threads count in the same place there, and four of them
+/// take longer than one. Otherwise nobody waits.
+fn turn() -> Option<MutexGuard<'static, ()>> {
+    static TURN: Mutex<()> = Mutex::new(());
+    // A test that failed has nothing to do with the next one.
+    cfg!(coverage).then(|| TURN.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+pub fn judge(change: &Take, old: &Take, new: &Take, hint: Option<Hint>) -> Result<Verdict> {
+    let _turn = turn();
+    chilpa_chiltuipa_dj_judge::judge(change, old, new, hint)
+}
+
+pub fn words(record: &Take) -> Vec<Stretch> {
+    let _turn = turn();
+    chilpa_chiltuipa_dj_judge::words(record)
+}
 
 /// White noise between -1 and 1; the same place in the same row is the same value.
 pub fn noise(row: u64, at: u64) -> f64 {
@@ -216,6 +235,7 @@ impl Song {
 
     /// Adds the song to `out` as the map and the gains say.
     pub fn play(&self, out: &mut [f64], map: &Map, gain: &dyn Fn(f64, Class) -> f64) {
+        let _turn = turn();
         let rate = f64::from(RATE);
         for (n, event) in self.events().into_iter().enumerate() {
             let begins = map.time(event.at);

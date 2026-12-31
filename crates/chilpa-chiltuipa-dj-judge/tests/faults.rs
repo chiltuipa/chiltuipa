@@ -2,10 +2,13 @@
 //!
 //! All of them begin with the same good change, and one thing is made worse. A change with a fault must fail in that
 //! check and in no other, so that every line of the verdict means something by itself.
+//!
+//! Every judged change goes through every check. Under `cargo llvm-cov`, where that is many times slower, a few of
+//! them are enough to see which lines are reached; the others are ignored there and run in `cargo test`.
 mod common;
 
-use chilpa_chiltuipa_dj_judge::{judge, Check, Error, Hint, Take, Verdict};
-use common::{ramp, take, Class, Ending, Gain, Map, Mix, Song, Voice, RATE};
+use chilpa_chiltuipa_dj_judge::{Check, Error, Hint, Take, Verdict};
+use common::{judge, ramp, take, Class, Ending, Gain, Map, Mix, Song, Voice, RATE};
 use std::f64::consts::PI;
 
 const TEMPO: f64 = 110.0;
@@ -88,6 +91,7 @@ fn quieter(mix: &Mix, gain: f64, from: f64, to: f64) -> Vec<f64> {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn a_hole_is_found() {
     let mix = good();
     let bad = verdict(&mix, quieter(&mix, 0.0, 13.0, 13.35));
@@ -110,6 +114,7 @@ fn a_hole_between_two_songs_is_no_silence_of_the_records() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn silence_on_the_record_is_the_song() {
     // The old record stops for half a second, long before the blend.
     let mix = good();
@@ -122,6 +127,7 @@ fn silence_on_the_record_is_the_song() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn a_sudden_drop_is_found() {
     let mix = good();
     fails_only(&verdict(&mix, quieter(&mix, 0.16, 12.0, 12.6)), Check::Drop);
@@ -129,6 +135,7 @@ fn a_sudden_drop_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn a_jump_in_loudness_is_found() {
     let louder = |decibels: f64| {
         let mut mix = good();
@@ -146,6 +153,7 @@ fn a_jump_in_loudness_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn clipping_is_found() {
     let mix = good();
     let change = mix.render();
@@ -156,6 +164,7 @@ fn clipping_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn clipping_on_the_record_is_the_song() {
     let mix = good();
     let loud = |t: &Take| take(t.samples().iter().map(|s| (f64::from(*s) * 2.6).clamp(-1.0, 1.0)).collect());
@@ -187,6 +196,7 @@ fn a_click_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn drums_that_are_apart_are_found() {
     let late = |by: f64| {
         let mut mix = good();
@@ -204,6 +214,7 @@ fn drums_that_are_apart_are_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn drums_that_run_apart_after_a_good_start_are_found() {
     let mut mix = good();
     // Together at the beginning of the blend and 1.2 % faster: 120 ms apart at its end.
@@ -225,6 +236,7 @@ fn two_voices_at_once_are_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn a_cut_inside_a_word_is_found() {
     let cut_at = |place: fn((f64, f64)) -> f64| {
         let mut mix = good();
@@ -249,6 +261,7 @@ fn a_song_that_comes_in_inside_a_word_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn two_basses_are_found() {
     let handover = |seconds: f64| {
         let mut mix = good();
@@ -260,6 +273,7 @@ fn two_basses_are_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn notes_that_rub_are_found() {
     let key = |half_tones: i32| {
         let mut mix = good();
@@ -272,6 +286,7 @@ fn notes_that_rub_are_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn an_old_song_that_gets_quiet_by_itself_is_found() {
     let sinks = |decibels: f64| {
         let mut mix = good();
@@ -288,6 +303,7 @@ fn an_old_song_that_gets_quiet_by_itself_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn a_song_that_is_played_too_fast_is_found() {
     let fast = |speed: f64| {
         let mut mix = good();
@@ -305,6 +321,7 @@ fn a_song_that_is_played_too_fast_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn a_song_with_a_voice_is_not_taken_for_a_voice_alone() {
     let fast = |voice: Voice, speed: f64| {
         let mut mix = good();
@@ -324,6 +341,7 @@ fn a_song_with_a_voice_is_not_taken_for_a_voice_alone() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
 fn drums_alone_may_be_bent_twice_as_far() {
     // Two songs of drums only, and 2 s in which they cross. Only the line for the speed is asked.
     let fast = |speed: f64, later: f64| {
