@@ -12,6 +12,9 @@
 //! - A song is looked for by its path in the library first, which asks no
 //!   disk; then on the disk, as a regular file that Chilpa can play; then by
 //!   what the file says of it. An address in the file is never contacted.
+//! - The library keeps the row of a song that is gone from its place. Such a
+//!   row, or one of a source that is off or away, is never an answer by path;
+//!   by words, a song that plays now goes before one that is only away.
 //! - Every song of the file that is not found is named in the report, and so
 //!   is the number of repeats that Chilpa did not take.
 //! - An import makes a new playlist and changes none that is there. An export
@@ -19,7 +22,7 @@
 //!   `export!`, and only to a name that ends like a playlist file.
 
 use super::{App, Sheet};
-use chilpa_api::{Chilpa, Reader};
+use chilpa_api::{Chilpa, CollectionQueueAction, Reader};
 use chilpa_chiltuipa_open::{check_path_text, looks_like_link, plain, unquote, MAX_NOTICE};
 use chilpa_chiltuipa_playlists::m3u::{self, ListError, Place};
 use std::collections::HashMap;
@@ -76,10 +79,12 @@ fn bytes_of(path: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// The songs of the library with these paths.
+/// The songs of the library with these paths that are there and can be played.
 fn known(reader: &Reader, paths: &[String]) -> HashMap<String, i64> {
+    // Chilpa reads only playable songs for a queue; of the action nothing but "all, in order" counts here.
+    let all = CollectionQueueAction::new(String::new(), false, 0, String::new());
     let ids = reader.catalog_facts(paths).unwrap_or_default().into_keys().filter(|id| *id > 0);
-    ids.filter_map(|id| reader.paths(&[id]).pop().map(|path| (path, id))).collect()
+    ids.filter_map(|id| reader.collection_track_paths(&[id], &all).pop().map(|path| (path, id))).collect()
 }
 
 /// Looks on the disk for a path the library does not know as it is written: the library may have it under its real
@@ -99,13 +104,15 @@ fn on_disk(reader: &Reader, path: &Path) -> Option<Found> {
 /// Asks the library for a song by what the file says of it.
 fn by_words(reader: &Reader, entry: &m3u::Entry) -> Option<Found> {
     m3u::asks(entry).iter().find_map(|ask| {
-        let mut rows = reader.find(&ask.words(), ANSWERS).tracks;
-        let songs: Vec<m3u::Song> = rows
-            .iter()
-            .map(|row| m3u::Song { title: row.title.clone(), artist: row.artist.clone(), album: row.album.clone(), seconds: (row.duration_ms + 500) / 1000 })
-            .collect();
-        let row = rows.swap_remove(m3u::best(ask, entry.seconds, &songs)?);
-        Some(Found { id: row.id, path: row.path })
+        let (here, away): (Vec<_>, Vec<_>) = reader.find(&ask.words(), ANSWERS).tracks.into_iter().partition(|row| row.available);
+        [here, away].into_iter().find_map(|mut rows| {
+            let songs: Vec<m3u::Song> = rows
+                .iter()
+                .map(|row| m3u::Song { title: row.title.clone(), artist: row.artist.clone(), album: row.album.clone(), seconds: (row.duration_ms + 500) / 1000 })
+                .collect();
+            let row = rows.swap_remove(m3u::best(ask, entry.seconds, &songs)?);
+            Some(Found { id: row.id, path: row.path })
+        })
     })
 }
 

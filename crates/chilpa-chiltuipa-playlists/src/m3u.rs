@@ -8,10 +8,12 @@
 //!
 //! Invariants: [`read`] never panics and leaves nothing out without a word: a
 //! line that names something is an [`Entry`], in the order of the file, and a
-//! file with more than can be kept is refused as a whole. [`best`] takes a song
-//! only when artist and title (or title and folder) are the same letters and
-//! digits, and the length fits when both sides say one: a song that is not
-//! found is better than a wrong one.
+//! file with more than can be kept is refused as a whole. Only a line that begins
+//! with `#` is a comment, as the format has it. [`best`] takes a song only when
+//! artist and title (or title and folder) are the same letters and digits, and
+//! the length fits when both sides say one; a title alone is never enough, and a
+//! number in a title is left out only when no other song fits then. A song that
+//! is not found is better than a wrong one.
 
 use crate::name::{clean, is_invisible, MAX_NAME};
 use crate::words::key;
@@ -271,10 +273,11 @@ pub fn from_folder(base: &Path, path: &str) -> PathBuf {
 /// What the library is asked when the path of a line leads to no song.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// "Artist - Title", or a title alone.
+    /// "Artist - Title".
     Said(String),
-    /// A title from the name of the file, and one of the folders over it: the artist or the record.
-    Named { title: String, folder: String },
+    /// A title, and one of the folders over the file: the artist or the record. `numbers` are those the name of the
+    /// file has before this title ("03", "3" in "03 3. Allegro"): one of them may belong to it.
+    Named { title: String, folder: String, numbers: Vec<String> },
 }
 
 impl Ask {
@@ -282,7 +285,7 @@ impl Ask {
     pub fn words(&self) -> String {
         match self {
             Ask::Said(said) => said.clone(),
-            Ask::Named { title, folder } => format!("{folder} {title}"),
+            Ask::Named { title, folder, .. } => format!("{folder} {title}"),
         }
     }
 }
@@ -298,27 +301,32 @@ pub fn asks(entry: &Entry) -> Vec<Ask> {
     let names = ways.last().map(|way| names(way)).unwrap_or_default();
     let Some((file, folders)) = names.split_last() else { return asks };
     let stem = file.rsplit_once('.').map_or(*file, |(stem, _)| stem).replace('_', " ");
-    let title = without_number(&stem);
-    if key(title).is_empty() {
-        return asks;
-    }
-    if title.contains(" - ") {
+    let (before, title) = numbered(&stem);
+    if title.contains(" - ") && !key(title).is_empty() {
         asks.push(Ask::Said(title.to_string()));
     }
-    for folder in folders.iter().rev().take(2).rev() {
-        if !key(folder).is_empty() {
-            asks.push(Ask::Named { title: title.to_string(), folder: folder.replace('_', " ") });
+    // A line that says only a title names no artist: the folders have to.
+    let alone = Some(entry.said.as_str()).filter(|said| !said.contains(" - ") && key(said) != key(title));
+    for said in alone.into_iter().chain([title]).filter(|title| !key(title).is_empty()) {
+        for folder in folders.iter().rev().take(2).rev().filter(|folder| !key(folder).is_empty()) {
+            let numbers = if key(said) == key(title) { numbers_of(before) } else { Vec::new() };
+            asks.push(Ask::Named { title: said.to_string(), folder: folder.replace('_', " "), numbers });
         }
     }
     asks
 }
 
-/// "01 Dew", "1-03. Dew" and "02 - Dew" are "Dew"; "1979" stays.
-fn without_number(stem: &str) -> &str {
+/// The number before a name, and the name: "01 Dew", "1-03. Dew" and "02 - Dew" are "Dew"; "1979" stays.
+fn numbered(stem: &str) -> (&str, &str) {
+    let stem = stem.trim();
     let rest = stem.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, ' ' | '.' | '-'));
+    let before = &stem[..stem.len() - rest.len()];
     // "99problems" is a name.
-    let parted = rest.len() < stem.len() && !stem[..stem.len() - rest.len()].ends_with(|c: char| c.is_ascii_digit());
-    if parted && !rest.is_empty() { rest } else { stem.trim() }
+    if rest.is_empty() || before.ends_with(|c: char| c.is_ascii_digit()) { ("", stem) } else { (before, rest) }
+}
+
+fn numbers_of(before: &str) -> Vec<String> {
+    before.split(|c: char| !c.is_ascii_digit()).filter(|number| !number.is_empty()).map(str::to_string).collect()
 }
 
 /// A song of the library that may be the one asked for.
@@ -331,37 +339,69 @@ pub struct Song {
     pub seconds: u64,
 }
 
-/// Which of `songs` (in the order the library ranks them) the question means: the nearest in length.
+/// Which of `songs` (in the order the library ranks them) the question means: the surest title, and of those the nearest
+/// in length.
 pub fn best(ask: &Ask, seconds: Option<u64>, songs: &[Song]) -> Option<usize> {
-    let (wanted, folder) = match ask {
-        Ask::Said(said) => (key(said), String::new()),
-        Ask::Named { title, folder } => (key(title), key(folder)),
-    };
-    if wanted.is_empty() {
-        return None;
-    }
-    let mut found: Option<(u64, usize)> = None;
+    let mut found: Option<((Fit, u64), usize)> = None;
+    // The titles that fit only without a number the file does not have.
+    let mut guesses: Vec<String> = Vec::new();
     for (at, song) in songs.iter().enumerate() {
         let apart = seconds.filter(|_| song.seconds > 0).map(|s| s.abs_diff(song.seconds));
         if apart.is_some_and(|apart| apart > LENGTH_SLACK) {
             continue;
         }
-        let title = key(&song.title);
-        let fits = match ask {
-            // A title alone is too little when the length does not speak for it.
-            Ask::Said(_) => (!title.is_empty() && key(&format!("{} - {}", song.artist, song.title)) == wanted) || (title == wanted && apart.is_some()),
-            // The search was given the title without a number that may belong to it ("99 Luftballons").
-            Ask::Named { .. } => {
-                let same = title == wanted || key(without_number(&song.title)) == wanted;
-                same && !folder.is_empty() && (key(&song.artist) == folder || key(&song.album) == folder)
-            }
-        };
-        let apart = apart.unwrap_or(LENGTH_SLACK + 1);
-        if fits && found.is_none_or(|(nearest, _)| apart < nearest) {
-            found = Some((apart, at));
+        let Some(fit) = fit(ask, song) else { continue };
+        if fit == Fit::Guess && !guesses.contains(&key(&song.title)) {
+            guesses.push(key(&song.title));
+        }
+        let rank = (fit, apart.unwrap_or(LENGTH_SLACK + 1));
+        if found.is_none_or(|(nearest, _)| rank < nearest) {
+            found = Some((rank, at));
         }
     }
-    found.map(|(_, at)| at)
+    // "1. Allegro" or "3. Allegro" for an "Allegro": nothing says which.
+    found.filter(|((fit, _), _)| *fit != Fit::Guess || guesses.len() == 1).map(|(_, at)| at)
+}
+
+/// How a song fits a question, the surest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Fit {
+    /// The file has a number of its own before the whole title: "03 3. Allegro" for "3. Allegro".
+    Whole,
+    Exact,
+    /// The number of the title is the only one the file has: "99 Luftballons".
+    Number,
+    /// The title fits without its number, and the file does not have that number.
+    Guess,
+}
+
+fn fit(ask: &Ask, song: &Song) -> Option<Fit> {
+    match ask {
+        Ask::Said(said) => {
+            // A title alone is too little, also for a song without an artist.
+            let whole = !key(&song.title).is_empty() && (!key(&song.artist).is_empty() || said.contains(" - "));
+            (whole && key(&format!("{} - {}", song.artist, song.title)) == key(said)).then_some(Fit::Exact)
+        }
+        Ask::Named { title, folder, numbers } => {
+            let (wanted, folder) = (key(title), key(folder));
+            if wanted.is_empty() || folder.is_empty() || (key(&song.artist) != folder && key(&song.album) != folder) {
+                return None;
+            }
+            if key(&song.title) == wanted {
+                return Some(Fit::Exact);
+            }
+            let (before, rest) = numbered(&song.title);
+            let own = numbers_of(before);
+            if own.is_empty() || key(rest) != wanted {
+                None
+            } else if numbers.ends_with(&own) {
+                Some(if numbers.len() > own.len() { Fit::Whole } else { Fit::Number })
+            } else {
+                // With two numbers in the file, one of them is most likely the title's, and it is another one.
+                (numbers.len() < 2).then_some(Fit::Guess)
+            }
+        }
+    }
 }
 
 /// The name of the new playlist: the one the file gives itself, else the name of the file.
@@ -408,6 +448,10 @@ mod tests {
 
     fn song(artist: &str, title: &str, album: &str, seconds: u64) -> Song {
         Song { title: title.into(), artist: artist.into(), album: album.into(), seconds }
+    }
+
+    fn named(title: &str, folder: &str, numbers: &[&str]) -> Ask {
+        Ask::Named { title: title.into(), folder: folder.into(), numbers: numbers.iter().map(|n| n.to_string()).collect() }
     }
 
     #[test]
@@ -479,7 +523,8 @@ mod tests {
         assert_eq!(best(&said, Some(200), &songs), None, "another version is not the song");
         let title = Ask::Said("Dew".into());
         assert_eq!(best(&title, None, &songs), None, "a title alone is too little");
-        assert_eq!(best(&title, Some(62), &songs), Some(1));
+        assert_eq!(best(&title, Some(62), &songs), None, "also when the length fits");
+        assert_eq!(best(&title, Some(62), &[song("", "Dew", "", 62)]), None, "also for a song without an artist");
         assert_eq!(best(&Ask::Said("???".into()), None, &[song("", "!!!", "", 0)]), None);
     }
 
@@ -487,16 +532,59 @@ mod tests {
     fn a_file_name_and_its_folder_name_a_song() {
         let entry = read(b"E:\\Music\\Anna Bell\\Morning Field\\01 Dew.mp3").unwrap().entries.remove(0);
         let asks = asks(&entry);
-        assert_eq!(asks, [Ask::Named { title: "Dew".into(), folder: "Anna Bell".into() }, Ask::Named { title: "Dew".into(), folder: "Morning Field".into() }]);
+        assert_eq!(asks, [named("Dew", "Anna Bell", &["01"]), named("Dew", "Morning Field", &["01"])]);
         let songs = [song("Someone", "Dew", "Else", 60), song("Anna Bell", "Dew", "Morning Field", 60)];
         assert_eq!(best(&asks[0], None, &songs), Some(1));
         assert_eq!(best(&asks[1], None, &songs), Some(1));
         assert_eq!(best(&asks[1], None, &songs[..1]), None);
-        for (stem, title) in [("01 Dew", "Dew"), ("1-03. Dew", "Dew"), ("02 - Dew", "Dew"), ("1979", "1979"), ("99problems", "99problems"), ("50-50", "50-50")] {
-            assert_eq!(without_number(stem), title);
+        for (stem, title) in [("01 Dew", "Dew"), ("1-03. Dew", "Dew"), ("02 - Dew", "Dew"), ("1979", "1979"), ("1979 ", "1979"), ("99problems", "99problems"), ("50-50", "50-50")] {
+            assert_eq!(numbered(stem).1, title);
         }
-        let numbered = Ask::Named { title: "Luftballons".into(), folder: "Nena".into() };
-        assert_eq!(best(&numbered, None, &[song("Nena", "99 Luftballons", "", 0)]), Some(0));
+    }
+
+    /// The song of `songs` that the first question with an answer finds, as the import asks them.
+    fn found<'a>(list: &str, songs: &'a [Song]) -> Option<&'a Song> {
+        let entry = read(list.as_bytes()).unwrap().entries.remove(0);
+        asks(&entry).iter().find_map(|ask| best(ask, entry.seconds, songs)).map(|at| &songs[at])
+    }
+
+    #[test]
+    fn a_title_without_an_artist_needs_the_folder_to_name_the_artist_or_the_record() {
+        let list = "#EXTINF:60,Intro\nAnna Bell/Morning Field/01 Intro.mp3";
+        let (other, right) = (song("Someone", "Intro", "Else", 58), song("Anna Bell", "Intro", "Morning Field", 63));
+        for songs in [[other.clone(), right.clone()], [right.clone(), other.clone()]] {
+            assert_eq!(found(list, &songs), Some(&right));
+        }
+        assert_eq!(found(list, &[other]), None, "another artist's song is not the one");
+        // The name of the file says nothing: the title of the line and the folder do.
+        assert_eq!(found("#EXTINF:60,Intro\nAnna Bell/Morning Field/track07.mp3", std::slice::from_ref(&right)), Some(&right));
+        assert_eq!(found("#EXTINF:60,Intro\ntrack07.mp3", &[right]), None);
+    }
+
+    #[test]
+    fn a_number_that_tells_two_songs_apart_is_not_left_out() {
+        let of = |title: &str| song("Anna Bell", title, "Sonata", 0);
+        let (first, second, third) = (of("1. Allegro"), of("2. Adagio"), of("3. Allegro"));
+        for songs in [[first.clone(), second.clone(), third.clone()], [third.clone(), second.clone(), first.clone()]] {
+            assert_eq!(found("Anna Bell/Sonata/03 3. Allegro.flac", &songs), Some(&third));
+            assert_eq!(found("Anna Bell/Sonata/01 1. Allegro.flac", &songs), Some(&first));
+            assert_eq!(found("Anna Bell/Sonata/3. Allegro.flac", &songs), Some(&third));
+            assert_eq!(found("Anna Bell/Sonata/Allegro.flac", &songs), None, "either may be meant");
+            assert_eq!(found("Anna Bell/Sonata/05 Allegro.flac", &songs), None);
+            assert_eq!(found("Anna Bell/Sonata/02 Adagio.flac", &songs), Some(&second), "the only one that fits");
+        }
+        assert_eq!(found("Anna Bell/Sonata/03 3. Allegro.flac", &[first]), None, "the file names another number");
+        assert_eq!(found("Anna Bell/Sonata/03 3. Allegro.flac", &[of("33. Allegro")]), None);
+        let (plain, ninth) = (of("Symphony"), of("9 Symphony"));
+        for songs in [[plain.clone(), ninth.clone()], [ninth.clone(), plain.clone()]] {
+            assert_eq!(found("Anna Bell/Sonata/01 Symphony.flac", &songs), Some(&plain));
+            assert_eq!(found("Anna Bell/Sonata/9 Symphony.flac", &songs), Some(&plain), "the exact title first");
+            assert_eq!(found("Anna Bell/Sonata/04 9 Symphony.flac", &songs), Some(&ninth));
+        }
+        let balloons = song("Nena", "99 Luftballons", "", 0);
+        for file in ["Nena/99 Luftballons.mp3", "Nena/05 99 Luftballons.mp3", "Nena/Luftballons.mp3"] {
+            assert_eq!(found(file, std::slice::from_ref(&balloons)), Some(&balloons), "{file}");
+        }
     }
 
     #[test]

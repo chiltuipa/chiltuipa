@@ -4,9 +4,10 @@
 mod common;
 
 use chiltuipa::app::{App, Item, Rows};
-use common::{app, playable_wav, settle, turn, wait};
+use common::{app, playable_wav, settle, turn, wait, TempDir};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 fn press(app: &mut App, keys: &str) {
     for c in keys.chars() {
@@ -88,6 +89,66 @@ fn a_file_beside_the_library_is_kept_by_its_path_and_a_repeat_of_it_is_counted()
     assert_eq!(paths.len(), 2);
     assert!(paths[0].ends_with("Loose.wav") && paths[1].ends_with("1 Dew.wav"), "{paths:?}");
     assert_eq!(app.sheet.as_ref().unwrap().lines, [("4".to_string(), "notes.txt".to_string())]);
+}
+
+/// Reads the music folder again, as after a start.
+fn scan_again(app: &mut App) {
+    scanned(app);
+    assert!(app.api.rescan(), "{}", app.api.now_playing().error);
+    scanned(app);
+    settle(app, 100, 24);
+}
+
+fn scanned(app: &mut App) {
+    let until = Instant::now() + Duration::from_secs(60);
+    while app.api.scan_status().running {
+        assert!(Instant::now() < until, "the reading never ended");
+        app.tick();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The songs the library's search has for `words`, as number and path.
+fn search(app: &mut App, words: &str) -> Vec<(i64, String)> {
+    app.api.reader().expect("the library").find(words, 50).tracks.into_iter().map(|row| (row.id, row.path)).collect()
+}
+
+#[test]
+fn a_song_that_is_gone_from_its_place_is_looked_for_by_words_and_else_reported() {
+    let root = turn();
+    let lists = lists(&root);
+    // The music folder is not put back between tests: this artist's folder goes again at the end.
+    let artist = TempDir::new(root.join("music").join("Zoe Hart"));
+    let (old, new) = (artist.join("Tides"), artist.join("Tides moved"));
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::create_dir_all(&new).unwrap();
+    for title in ["Ebb", "Flood"] {
+        playable_wav(&old.join(format!("{title}.wav")), &[("TIT2", title), ("TPE1", "Zoe Hart"), ("TPE2", "Zoe Hart"), ("TALB", "Tides")]);
+    }
+    let mut app = app(true, false);
+    scan_again(&mut app);
+    let (before, flood) = (search(&mut app, "Zoe Hart Ebb"), search(&mut app, "Zoe Hart Flood"));
+    assert_eq!((before.len(), flood.len()), (1, 1), "{before:?} {flood:?}");
+
+    // A copy is another file, as after a move to another disk, so the row of the old place stays. "Flood" is deleted.
+    std::fs::copy(old.join("Ebb.wav"), new.join("Ebb.wav")).unwrap();
+    scan_again(&mut app);
+    std::fs::remove_dir_all(&old).unwrap();
+    scan_again(&mut app);
+    let after = search(&mut app, "Zoe Hart Ebb");
+    assert_eq!(after.len(), 1, "{after:?}");
+    assert_ne!(before[0].0, after[0].0);
+    let facts = app.api.reader().expect("the library").catalog_facts(&[before[0].1.clone(), flood[0].1.clone()]).unwrap();
+    assert!(facts.contains_key(&before[0].0) && facts.contains_key(&flood[0].0), "the library keeps the rows of the old places");
+
+    let file = lists.join("tides.m3u8");
+    std::fs::write(&file, format!("#EXTINF:1,Zoe Hart - Ebb\n{}\n#EXTINF:1,Zoe Hart - Flood\n{}\n", before[0].1, flood[0].1)).unwrap();
+    import(&mut app, &file);
+    assert_eq!(app.notice, "Imported tides: 1 of 2 songs found");
+    let id = app.api.local_playlists().into_iter().find(|p| p.name == "tides").unwrap().id;
+    let ids: Vec<i64> = app.api.playlist_rows(id).into_iter().map(|row| row.id).collect();
+    assert_eq!(ids, [after[0].0], "the song at its new place");
+    assert_eq!(app.sheet.as_ref().expect("the report").lines, [("2".to_string(), "Zoe Hart - Flood".to_string())]);
 }
 
 #[test]
