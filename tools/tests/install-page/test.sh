@@ -21,9 +21,10 @@ for n in $(jq -r '.assets[] | select(.name != "SHA256SUMS" and (.name | endswith
 done
 grep -q "15.4 MB" "$page" && ok "sizes shown" || bad "sizes"
 [ ! -e "$tmp/full/MISSING" ] && ok "no MISSING file" || bad "MISSING exists"
-# nothing is piped into a shell, nothing comes from elsewhere
+# nothing is piped into a shell, nothing comes from elsewhere (the page's own canonical address is a name, nothing is loaded from it)
+loads() { grep -E '<(script|link|img|iframe)' "$1" | grep -vE '^<link rel="canonical" href="https://chiltuipa\.com/[a-z/]*">$'; }
 grep -Eq '\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|da)?sh\b' "$page" && bad "a pipe into a shell" || ok "no pipe into a shell"
-grep -Eq '(src|href)="https?://[^"]*"' <(grep -E '<(script|link|img|iframe)' "$page") && bad "a script, style, font or image from elsewhere" || ok "nothing loaded from elsewhere"
+grep -Eq '(src|href)="https?://[^"]*"' <(loads "$page") && bad "a script, style, font or image from elsewhere" || ok "nothing loaded from elsewhere"
 grep -q '<script src' "$page" && bad "external script" || ok "the only script is inline"
 grep -qi 'cookie\|analytics' <(grep -v 'No cookies' "$page") && bad "cookie or analytics" || ok "no cookies, no analytics"
 grep -q 'lang="en"' "$page" && grep -q 'prefers-color-scheme: dark' "$page" && ok "language and dark mode" || bad "language or dark mode"
@@ -78,8 +79,10 @@ front=$tmp/site/index.html
 lost=""; for f in $(grep -o ' src="[^"]*"' "$front" | cut -d'"' -f2) preview.jpg install/icon.png; do [ -s "$tmp/site/$f" ] || lost="$lost $f"; done
 [ -z "$lost" ] && ok "front page: every picture is in the site" || bad "front page: missing$lost"
 grep '<img' "$front" | grep -vq ' alt="' && bad "front page: a picture without alt" || ok "front page: every picture has alt"
-grep -q '<script' "$front" && bad "front page: a script" || ok "front page: no script"
-grep -Eq '(src|href)="https?://[^"]*"' <(grep -E '<(script|link|img|iframe)' "$front") && bad "front page: something loads from elsewhere" || ok "front page: nothing loaded from elsewhere"
+scripts() { grep -i '<script' "$1" | grep -vx '<script type="application/ld+json">'; }
+[ -n "$(scripts "$front")" ] && bad "front page: a script" || ok "front page: no script but the data for search engines, which no browser runs"
+grep -qF "script-src 'none';" "$front" && ok "front page: its policy allows no script" || bad "front page: its policy allows scripts"
+grep -Eq '(src|href)="https?://[^"]*"' <(loads "$front") && bad "front page: something loads from elsewhere" || ok "front page: nothing loaded from elsewhere"
 grep -q 'href="install/">Install</a>' "$front" && grep -q "What is new in ${tag#v}<" "$front" && grep -q "Released $date" "$front" && ok "front page: install link, version and date" || bad "front page: install link, version or date"
 lines() { sed -n '/<ul class="news">/,/<\/ul>/p' "$1" | grep -c '<li>'; }
 n=$(lines "$front"); [ "$n" -ge 3 ] && [ "$n" -le 5 ] && ok "front page: $n lines of what is new" || bad "front page: $n lines of what is new, wanted 3 to 5"
@@ -90,10 +93,33 @@ site "$tmp/h1.json" "$tmp/site3"; rc=$?
 # the text of the release: markup is escaped, a link keeps its words only, what stands after the part on news is left out
 jq '.body = "Intro\r\n\r\n## What changed\r\n\r\n**A <b>** ([#1](https://x.example/1))\r\n\r\n- One <script>alert(1)</script> `a<b` and [words](https://evil.example/). Second sentence.\r\n- Two.\r\n- Three\r\n\r\n## Install\r\n\r\n- not news"' "$here/release-full.json" > "$tmp/body.json"
 site "$tmp/body.json" "$tmp/site4"; rc=$?; f4=$tmp/site4/index.html
-[ $rc = 0 ] && grep -qF '<li><strong>A &lt;b&gt;:</strong> One &lt;script&gt;alert(1)&lt;/script&gt; <code>a&lt;b</code> and words.</li>' "$f4" && [ "$(lines "$f4")" = 3 ] && ! grep -q 'evil.example\|<script\|not news\|Second sentence' "$f4" && ok "news: escaped, no address, only its own part" || bad "news: status $rc, or the text of the release is not cleaned"
+[ $rc = 0 ] && grep -qF '<li><strong>A &lt;b&gt;:</strong> One &lt;script&gt;alert(1)&lt;/script&gt; <code>a&lt;b</code> and words.</li>' "$f4" && [ "$(lines "$f4")" = 3 ] && [ -z "$(scripts "$f4")" ] && ! grep -q 'evil.example\|not news\|Second sentence' "$f4" && ok "news: escaped, no address, only its own part" || bad "news: status $rc, or the text of the release is not cleaned"
 jq '.body = null' "$here/release-full.json" > "$tmp/nobody.json"
 site "$tmp/nobody.json" "$tmp/site5"; rc=$?
 [ $rc = 0 ] && [ "$(lines "$tmp/site5/index.html")" = 0 ] && grep -q 'All of it in the release notes' "$tmp/site5/index.html" && ok "a release without a text: the link to its notes stays" || bad "a release without a text: status $rc"
+
+# 6b. for search engines: robots.txt, site map, canonical addresses, title, favicon, and data that says what the page shows
+made=$tmp/site
+printf 'User-agent: *\nAllow: /\n\nSitemap: https://chiltuipa.com/sitemap.xml\n' | cmp -s - "$made/robots.txt" && ok "robots.txt allows everything and names the site map" || bad "robots.txt"
+urls=$(grep -o '<loc>[^<]*</loc><lastmod>[^<]*</lastmod>' "$made/sitemap.xml")
+[ "$urls" = "$(printf '<loc>https://chiltuipa.com%s</loc><lastmod>'"$date"'</lastmod>\n' / /install/)" ] && ok "site map: both pages with the date of the release" || bad "site map: $urls"
+canon() { grep -o '<link rel="canonical" href="[^"]*">' "$1"; }
+[ "$(canon "$front")" = '<link rel="canonical" href="https://chiltuipa.com/">' ] && [ "$(canon "$page")" = '<link rel="canonical" href="https://chiltuipa.com/install/">' ] && ok "each page names its own address, once" || bad "canonical address"
+grep -qF '<title>chiltuipa: terminal music player with album covers for Linux, macOS and Windows</title>' "$front" && ok "front page: title" || bad "front page: title"
+[ "$(od -An -tx1 -N6 "$made/favicon.ico" | tr -d ' \n')" = 000001000300 ] && ok "favicon.ico: an icon file with three sizes" || bad "favicon.ico"
+data() { sed -n '/<script type="application\/ld+json">/,/<\/script>/p' "$1" | sed '1d;$d'; }
+data "$front" | jq -e --arg v "${tag#v}" --arg d "$date" --arg t "$tag" '."@type" == "SoftwareApplication" and .name == "chiltuipa" and .softwareVersion == $v and .datePublished == $d
+    and .operatingSystem == "Linux, macOS, Windows" and .offers.price == "0" and .license == "https://github.com/chiltuipa/chiltuipa/blob/\($t)/LICENSE" and .downloadUrl == "https://chiltuipa.com/install/"
+    and .sameAs == "https://github.com/chiltuipa/chiltuipa" and (has("aggregateRating") or has("review") | not)' >/dev/null && ok "data for search engines: name, systems, version, date, licence, price, download and source; no ratings" || bad "data for search engines"
+lost=""; for f in $(data "$front" | jq -r '.image, .screenshot'); do [ -s "$made/${f#https://chiltuipa.com/}" ] || lost="$lost $f"; done
+[ -z "$lost" ] && ok "data for search engines: its pictures are in the site" || bad "data for search engines: missing$lost"
+[ "$(data "$front" | jq -r .description)" = "$(sed -n 's/^<meta name="description" content="\(.*\)">$/\1/p' "$front")" ] && ok "the description is the same in both places" || bad "two descriptions"
+[ "$(data "$tmp/site2/index.html" | jq -r .operatingSystem)" = "Linux, Windows" ] && ok "a release without the macOS file: the data does not name macOS" || bad "a release without the macOS file: the data names it"
+( . "$repo/packaging/site/install/config.env"; . "$repo/packaging/site/parts.sh"; out=$tmp; tag=v1.2.3; version='</script><b>"'; date=x; app_data 'a</script>b' x.webp ) > "$tmp/data.html"
+[ "$(grep -c '</script>' "$tmp/data.html")" = 1 ] && [ "$(data "$tmp/data.html" | jq -r .softwareVersion)" = '</script><b>"' ] && ok "data for search engines: a value cannot end the element" || bad "data for search engines: not escaped"
+part=$(sed -n '/<h2 id="plays">/,/<h2 id="get">/p' "$front"); lost=""
+for w in FLAC WAV DSD Navidrome Jellyfin; do grep -q "$w" <<< "$part" && grep -q "$w" "$repo/docs/guide.md" || lost="$lost $w"; done
+[ -z "$lost" ] && ok "what it plays: named on the front page and in the guide" || bad "what it plays: not on the front page or not in the guide:$lost"
 
 # 7. WCAG 2.1 AA on both pages, light and dark (on GitHub's machines, which have a browser)
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
