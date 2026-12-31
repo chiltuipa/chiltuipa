@@ -243,9 +243,10 @@ pub fn place_line_with(
     if let Some(reason) = gate.reason {
         let no_fit_reason = match reason {
             VoiceGateReason::SilentVoice => NoFitReason::NoVoice,
-            VoiceGateReason::TooQuietAgainstMusic
+            VoiceGateReason::TooWideStereo
             | VoiceGateReason::SubBassBleed
-            | VoiceGateReason::MusicCorrelated => NoFitReason::WeakVoice,
+            | VoiceGateReason::MusicCorrelated
+            | VoiceGateReason::TooWeakOverall => NoFitReason::WeakVoice,
         };
         return Ok(no_fit(no_fit_reason, MatchDiagnostics::default()));
     }

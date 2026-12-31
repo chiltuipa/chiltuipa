@@ -32,9 +32,13 @@ improvements can be shared back upstream.
   slices using piecewise-linear interpolation across real beat times (handling live drummers),
   and falls back to fixed 2-second stretches with lower confidence when beats are missing or
   doubtful (`certainty < 0.25`).
-- **20 ms silence edges and word times (`src/lines.rs`)**: every returned line begins and ends
-  on a silent 20 ms step (with ClubCraft's 9 dB reverb-dip rule) and never cuts strictly inside
-  any supplied `WordTime`.
+- **20 ms silence edges, breath rule and word times (`src/lines.rs`)**: without word times, a
+  line starts and ends only in a breath of at least `0.20 s` (`BREATH_MIN_S`, chosen from the
+  dip-duration valley across 40 openly licensed CC-BY voices) or a clear pause of at least
+  `0.12 s` at a confident bar boundary (`BAR_PAUSE_MIN_S`), keeping quiet initial and final
+  consonants until the voice falls `20 dB` (`WORD_FALL_DB`); stretches with no such pause are left
+  out. With word times, no line cuts strictly inside any supplied `WordTime`, and voice outside a
+  word edge is kept until it falls `20 dB` (at most `0.40 s`, `WORD_TAIL_MAX_S`).
 - **Relative hook alignment (`src/vocals.rs`)**: `hook_between` searches offsets spaced by
   multiples of a bar (or beat) relative to the candidate line's start with ±1 step jitter so
   pickup lines starting between bar lines still match their repeats.
@@ -42,12 +46,21 @@ improvements can be shared back upstream.
   power-chroma Shannon entropy (`>= 0.65`) gated on high non-leaked vocal certainty (`>= 0.55`)
   avoids rejecting rap for harmonic clashes while still running harmony and key-shift checks on
   multi-note sung melodies and keeping bleed filtered out.
-- **Shared loudness-invariant voice gate (`src/gate.rs`)**: replaces the fixed `-8 dB` floor in
-  both `find_lines` and `place_line` with one shared rule (`check_voice_gate`): active full-band
-  voice-to-music ratio `>= -1.0 dB`, sub-bass power below 120 Hz `<= 0.10`, and normalized
-  time-domain correlation with the music stem `<= 0.15` (with a `-75 dBFS` silence floor).
-  Tuned strictly on openly licensed music and checked on held-out test sets for both Spleeter
-  2-stems and SC-Former 4-stem separation.
+- **Shared loudness-invariant voice gate (`src/gate.rs`)**: replaces the single-level `-1.0 dB`
+  threshold in both `find_lines` and `place_line` with one shared multi-feature rule
+  (`check_voice_gate` and `check_voice_gate_stereo`): combined score
+  `0.6 * active_vm_db + 0.4 * vband_vm_db - 120.0 * |corr(vocal, music)| >= -10.5`
+  (where `vband_vm_db` is the 180–3400 Hz ratio over the passage), stereo vocal width
+  `side_mid_db <= -6.0 dB` when stereo vocal audio is supplied (`TwoStems::with_vocal_side` or
+  `check_voice_gate_stereo`), sub-bass power below 120 Hz `<= 0.10`, and normalized time-domain
+  correlation with the music stem `<= 0.15` (with a `-75 dBFS` silence floor). Tuned strictly on
+  openly licensed music (plus doubled/widened open-voice width controls) and checked once on
+  held-out Spleeter 2-stems and SC-Former 4-stem test sets. On the held-out set (`SDR >= 6 dB`),
+  SC-Former keeps 63.2% of good passages (68.2% on real aligned pairs, up from 0.0%) with 0/20
+  pure instrumentals and 12.8% bad let through (75.5% kept without the `-6.0 dB` width cap);
+  Spleeter keeps 69.4% with 2/33 instrumentals and 7.6% bad let through. Because moderate studio
+  doubles (~18 ms, ±8 cents, pan ±0.6) reach `-5.9 dB` side-to-mid while hard-panned doubles
+  reach `-2.1` to `0.0 dB`, `max_side_mid_db` is configurable in `VoiceGateOptions`.
 - **Placement rules from #445 and #518 (`src/place.rs`)**: restricts key shifts to `-1`, `0`,
   or `+1` semitone; allows tempo changes freely up to `±5 %`, with cost up to `±10 %`, and
   refuses above `±10 %`; requires both songs to have certain beats (`NoFitReason::UncertainBeat`

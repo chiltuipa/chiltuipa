@@ -175,20 +175,20 @@ fn quiet_singer_over_loud_music_respects_weak_voice_floor() {
     add_chord(&mut music, SR, 0.0, dur, &[110.0, 164.81, 220.0, 277.18], 0.70);
     let beats = steady_beats(dur, 100.0, 0.7);
 
-    // Quiet voice well below the -1 dB active gate (~ -4 dB below music): refused so leaked
+    // Very weak voice well below the Round 3 gate score (-10.5): refused so leaked
     // separator leftovers are not lifted.
     let mut buried = vec![0.0_f32; n];
-    add_melody(&mut buried, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.42);
+    add_melody(&mut buried, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.16);
     assert!(
         find_lines(&TwoStems::new(&buried, &music, SR), &beats, &[]).unwrap().lines.is_empty(),
-        "voice -4 dB below music should be refused by the voice gate"
+        "voice far below music should be refused by the voice gate"
     );
 
-    // Clear foreground voice (~ +1 dB over music): detected.
+    // Clean quiet voice (~ -5 dB below music with low correlation): accepted under Round 3.
     let mut clear = vec![0.0_f32; n];
-    add_melody(&mut clear, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.78);
+    add_melody(&mut clear, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.48);
     let found = find_lines(&TwoStems::new(&clear, &music, SR), &beats, &[]).unwrap();
-    assert!(!found.lines.is_empty(), "clear foreground singer should be detected: {found:?}");
+    assert!(!found.lines.is_empty(), "clean quiet singer should be detected: {found:?}");
     assert!(found.lines[0].from >= 1.2 && found.lines[0].to <= 3.9, "{:?}", found.lines[0]);
 }
 

@@ -55,12 +55,16 @@ pub(crate) fn clean_words(words: &[WordTime], duration: f64) -> Vec<WordTime> {
 
 /// Two separated parts of a stretch of a song: the voice stem and the music stem.
 ///
-/// Both slices are one mono channel (callers with stereo audio can use [`TwoStems::from_stereo`]).
+/// Both slices are one mono channel (callers with stereo audio can use [`TwoStems::from_stereo`]
+/// or attach the vocal side channel `0.5 * (L - R)` via [`TwoStems::with_vocal_side`] so the
+/// voice gate can reject overly wide stereo vocals).
 /// If one slice is shorter than the other, the common length is used so indexing never panics.
 #[derive(Debug, Clone, Copy)]
 pub struct TwoStems<'a> {
-    /// Separated voice channel.
+    /// Separated voice channel (mid when stereo is downmixed).
     pub vocal: &'a [f32],
+    /// Optional separated vocal side channel (`0.5 * (L - R)`) for stereo-width checks.
+    pub vocal_side: Option<&'a [f32]>,
     /// Separated music channel (drums, bass and instruments together).
     pub music: &'a [f32],
     /// Sample rate in Hz.
@@ -72,13 +76,46 @@ pub struct TwoStems<'a> {
 impl<'a> TwoStems<'a> {
     /// Constructs a [`TwoStems`] from mono slices starting at `0.0` s.
     pub fn new(vocal: &'a [f32], music: &'a [f32], rate: u32) -> Self {
-        Self { vocal, music, rate, begins_at: 0.0 }
+        Self { vocal, vocal_side: None, music, rate, begins_at: 0.0 }
     }
 
     /// Sets the start offset in seconds within the song.
     pub fn with_begins_at(mut self, begins_at: f64) -> Self {
         self.begins_at = begins_at;
         self
+    }
+
+    /// Attaches the vocal stereo side channel (`0.5 * (L - R)`) for width gating.
+    pub fn with_vocal_side(mut self, side: &'a [f32]) -> Self {
+        self.vocal_side = Some(side);
+        self
+    }
+
+    /// Downmixes stereo vocal and music channels into owned mono buffers plus the vocal side
+    /// channel (`0.5 * (L - R)`), treating non-finite samples as silence.
+    pub fn from_stereo_with_side(
+        vocal_l: &[f32],
+        vocal_r: &[f32],
+        music_l: &[f32],
+        music_r: &[f32],
+    ) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+        let vn = vocal_l.len().min(vocal_r.len());
+        let mut vocal_mid = Vec::with_capacity(vn);
+        let mut vocal_side = Vec::with_capacity(vn);
+        for i in 0..vn {
+            let a = finite_or_zero(vocal_l[i]);
+            let b = finite_or_zero(vocal_r[i]);
+            vocal_mid.push(0.5 * (a + b));
+            vocal_side.push(0.5 * (a - b));
+        }
+        let mn = music_l.len().min(music_r.len());
+        let mut music_mid = Vec::with_capacity(mn);
+        for i in 0..mn {
+            let a = finite_or_zero(music_l[i]);
+            let b = finite_or_zero(music_r[i]);
+            music_mid.push(0.5 * (a + b));
+        }
+        (vocal_mid, vocal_side, music_mid)
     }
 
     /// Downmixes stereo vocal and music channels into owned mono buffers, treating non-finite
@@ -127,21 +164,26 @@ impl<'a> TwoStems<'a> {
         let n = self.frames();
         let duration = n as f64 / f64::from(self.rate);
         let factor = decimation_factor(self.rate);
-        let (vocal, music, rate) = if factor <= 1 {
+        let (vocal, vocal_side, music, rate) = if factor <= 1 {
             (
                 self.vocal.iter().take(n).copied().map(finite_or_zero).collect(),
+                self.vocal_side.map(|s| {
+                    s.iter().take(n).copied().map(finite_or_zero).collect()
+                }),
                 self.music.iter().take(n).copied().map(finite_or_zero).collect(),
                 f64::from(self.rate),
             )
         } else {
             (
                 decimate(self.vocal, n, factor),
+                self.vocal_side.map(|s| decimate(s, n.min(s.len()), factor)),
                 decimate(self.music, n, factor),
                 f64::from(self.rate) / factor as f64,
             )
         };
         Ok(PreparedStems {
             vocal,
+            vocal_side,
             music,
             rate,
             duration,
@@ -150,10 +192,12 @@ impl<'a> TwoStems<'a> {
     }
 }
 
-/// Sanitised, possibly decimated mono buffers ready for STFT analysis.
+/// Sanitised, possibly decimated mono buffers (plus optional vocal side channel) ready for STFT
+/// analysis.
 #[derive(Debug, Clone)]
 pub(crate) struct PreparedStems {
     pub vocal: Vec<f32>,
+    pub vocal_side: Option<Vec<f32>>,
     pub music: Vec<f32>,
     pub rate: f64,
     pub duration: f64,

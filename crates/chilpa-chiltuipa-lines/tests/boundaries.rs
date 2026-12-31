@@ -4,9 +4,10 @@ mod common;
 
 use chilpa_chiltuipa_beats::Beat;
 use chilpa_chiltuipa_lines::{
-    check_voice_gate, find_lines, find_lines_with, place_line_with, tempo_ratio, LiftedLine,
-    LineOptions, MatchOptions, NoFitReason, PhraseScore, PlacementResult, TwoStems,
-    VoiceGateOptions, VoiceGateReason, WordTime, GRID_CERTAINTY_MIN, TEMPO_FREE, TEMPO_TOLERANCE,
+    check_voice_gate, check_voice_gate_stereo, find_lines, find_lines_with, place_line_with,
+    tempo_ratio, LiftedLine, LineOptions, MatchOptions, NoFitReason, PhraseScore,
+    PlacementResult, TwoStems, VoiceGateOptions, VoiceGateReason, WordTime, GRID_CERTAINTY_MIN,
+    TEMPO_FREE, TEMPO_TOLERANCE,
 };
 use common::*;
 
@@ -674,9 +675,9 @@ fn weak_voice_against_source_music_is_refused() {
     let mut sm_loud = vec![0.0_f32; sn];
     add_chord(&mut sm_loud, SR, 0.0, dur, &[110.0, 164.81, 220.0, 277.18], 0.70);
     let mut sv_weak = vec![0.0_f32; sn];
-    add_sung(&mut sv_weak, SR, 1.0, 3.0, 440.0, 0.45);
+    add_sung(&mut sv_weak, SR, 1.0, 3.0, 440.0, 0.14);
     let mut sv_strong = vec![0.0_f32; sn];
-    add_sung(&mut sv_strong, SR, 1.0, 3.0, 440.0, 0.85);
+    add_sung(&mut sv_strong, SR, 1.0, 3.0, 440.0, 0.50);
 
     let beats = steady_beats(dur, 120.0, 0.75);
     assert!(find_lines(&TwoStems::new(&sv_weak, &sm_loud, SR), &beats, &[]).unwrap().lines.is_empty());
@@ -716,44 +717,60 @@ fn weak_voice_against_source_music_is_refused() {
 }
 
 #[test]
-fn voice_gate_boundary_just_inside_and_outside_all_three_limits() {
+fn voice_gate_boundary_just_inside_and_outside_all_limits() {
     let dur = 4.0;
     let sn = (dur * f64::from(SR)) as usize;
     let opts = VoiceGateOptions::default();
 
-    // 1. Active voice-to-music ratio (-1.0 dB): just above (-0.5 dB) passes, just below (-1.3 dB) fails.
+    // 1. Combined score (-10.5): clean voice just above passes, just below fails.
     let mut music = vec![0.0_f32; sn];
-    add_chord(&mut music, SR, 0.0, dur, &[220.0, 330.0], 0.40);
+    add_chord(&mut music, SR, 0.0, dur, &[220.0, 330.0], 0.50);
     let mut v_above = vec![0.0_f32; sn];
-    add_sung(&mut v_above, SR, 0.5, 3.5, 440.0, 0.48);
+    add_sung(&mut v_above, SR, 0.5, 3.5, 440.0, 0.20);
     let mut v_below = vec![0.0_f32; sn];
-    add_sung(&mut v_below, SR, 0.5, 3.5, 440.0, 0.44);
+    add_sung(&mut v_below, SR, 0.5, 3.5, 440.0, 0.14);
     let r_above = check_voice_gate(&TwoStems::new(&v_above, &music, SR), 0.5, 3.5, &opts).unwrap();
     let r_below = check_voice_gate(&TwoStems::new(&v_below, &music, SR), 0.5, 3.5, &opts).unwrap();
-    assert!(r_above.passed(), "expected above -1 dB to pass: {r_above:?}");
-    assert!(r_above.active_voice_to_music_db > -1.0 && r_above.active_voice_to_music_db < 0.0, "{r_above:?}");
-    assert_eq!(r_below.reason, Some(VoiceGateReason::TooQuietAgainstMusic), "{r_below:?}");
-    assert!(r_below.active_voice_to_music_db < -1.0 && r_below.active_voice_to_music_db > -2.0, "{r_below:?}");
+    assert!(r_above.passed(), "expected score >= -10.5 to pass: {r_above:?}");
+    assert!(r_above.score > -10.5, "{r_above:?}");
+    assert_eq!(r_below.reason, Some(VoiceGateReason::TooWeakOverall), "{r_below:?}");
+    assert!(r_below.score < -10.5, "{r_below:?}");
 
     // 2. Loudness invariance across -20 dB gain shift.
     let quiet_v: Vec<f32> = v_above.iter().map(|&x| x * 0.1).collect();
     let quiet_m: Vec<f32> = music.iter().map(|&x| x * 0.1).collect();
     let r_scaled = check_voice_gate(&TwoStems::new(&quiet_v, &quiet_m, SR), 0.5, 3.5, &opts).unwrap();
     assert!(r_scaled.passed(), "{r_scaled:?}");
-    assert!((r_above.active_voice_to_music_db - r_scaled.active_voice_to_music_db).abs() < 0.02);
+    assert!((r_above.score - r_scaled.score).abs() < 0.02);
 
-    // 3. Sub-bass bleed share (0.10): 70 Hz tone just under vs just over 10 % of vocal energy.
-    let mut v_sub_ok = v_above.clone();
-    let mut v_sub_bad = v_above.clone();
-    add_chord(&mut v_sub_ok, SR, 0.5, 3.5, &[70.0], 0.06);
-    add_chord(&mut v_sub_bad, SR, 0.5, 3.5, &[70.0], 0.18);
+    // 3. Stereo width (-6.0 dB): narrow (-10 dB) passes, wide (-1.6 dB) fails even at -5 dB level.
+    let mut v_mid = vec![0.0_f32; sn];
+    add_sung(&mut v_mid, SR, 0.5, 3.5, 440.0, 0.28);
+    let mut v_side_ok = vec![0.0_f32; sn];
+    add_sung(&mut v_side_ok, SR, 0.5, 3.5, 554.37, 0.088);
+    let mut v_side_bad = vec![0.0_f32; sn];
+    add_sung(&mut v_side_bad, SR, 0.5, 3.5, 554.37, 0.233);
+    let ok_l: Vec<f32> = v_mid.iter().zip(&v_side_ok).map(|(&m, &s)| m + s).collect();
+    let ok_r: Vec<f32> = v_mid.iter().zip(&v_side_ok).map(|(&m, &s)| m - s).collect();
+    let bad_l: Vec<f32> = v_mid.iter().zip(&v_side_bad).map(|(&m, &s)| m + s).collect();
+    let bad_r: Vec<f32> = v_mid.iter().zip(&v_side_bad).map(|(&m, &s)| m - s).collect();
+    let r_sm_ok = check_voice_gate_stereo(&ok_l, &ok_r, &music, &music, SR, 0.5, 3.5, &opts).unwrap();
+    let r_sm_bad = check_voice_gate_stereo(&bad_l, &bad_r, &music, &music, SR, 0.5, 3.5, &opts).unwrap();
+    assert!(r_sm_ok.passed(), "expected narrow stereo (-10 dB) to pass: {r_sm_ok:?}");
+    assert_eq!(r_sm_bad.reason, Some(VoiceGateReason::TooWideStereo), "{r_sm_bad:?}");
+
+    // 4. Sub-bass bleed share (0.10): 70 Hz tone just under vs just over 10 % of vocal energy.
+    let mut v_sub_ok = v_mid.clone();
+    let mut v_sub_bad = v_mid.clone();
+    add_chord(&mut v_sub_ok, SR, 0.5, 3.5, &[70.0], 0.04);
+    add_chord(&mut v_sub_bad, SR, 0.5, 3.5, &[70.0], 0.14);
     let r_sub_ok = check_voice_gate(&TwoStems::new(&v_sub_ok, &music, SR), 0.5, 3.5, &opts).unwrap();
     let r_sub_bad = check_voice_gate(&TwoStems::new(&v_sub_bad, &music, SR), 0.5, 3.5, &opts).unwrap();
     assert!(r_sub_ok.passed(), "expected low sub-bass to pass: {r_sub_ok:?}");
     assert_eq!(r_sub_bad.reason, Some(VoiceGateReason::SubBassBleed), "{r_sub_bad:?}");
 
-    // 4. Time-domain correlation (0.15): uncorrelated passes, 25 % leak copy fails.
-    let mut v_corr_bad = v_above.clone();
+    // 5. Time-domain correlation (0.15): uncorrelated passes, 25 % leak copy fails.
+    let mut v_corr_bad = v_mid.clone();
     for (dst, &m) in v_corr_bad.iter_mut().zip(&music) {
         *dst += 0.25 * m;
     }
@@ -810,4 +827,252 @@ fn whole_line_of_4_to_12_seconds_ranks_above_fragment_and_long_span() {
         "expected 4..=12 s line to rank first, got {:?}",
         found.lines.iter().map(|l| (l.duration(), l.confidence, l.score.lyrical, l.score.hook)).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn long_span_without_words_skips_syllable_dips_and_ends_at_breath() {
+    // 22 s continuous varied melody (1.0..23.0 s) exceeding max_seconds (16.0 s), no word times:
+    // - syllable dips of 40-80 ms (18 dB down, amp ratio ~0.126) near the middle (10.5, 11.5, 12.5 s)
+    // - one real breath of 220 ms (150-250 ms) further away at 15.00..15.22 s.
+    let dur = 24.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    // Wide non-repeating intervals so both split phrases remain lyrical above min_quality.
+    let notes = [
+        196.00, 880.00, 261.63, 739.99, 329.63, 987.77, 233.08, 659.25,
+        392.00, 220.00, 783.99, 293.66, 932.33, 246.94, 622.25, 349.23,
+        830.61, 277.18, 698.46, 311.13, 587.33, 440.00,
+    ];
+    for (k, &f0) in notes.iter().enumerate() {
+        let t0 = 1.0 + k as f64;
+        add_sung(&mut vocal, SR, t0, t0 + 1.02, f0, 0.5);
+    }
+
+    let sr = f64::from(SR);
+    let dip_atten = 10.0_f32.powf(-18.0 / 20.0);
+    for &(dip_start, dip_len) in &[(10.5, 0.06), (11.5, 0.08), (12.5, 0.04)] {
+        let a = (dip_start * sr) as usize;
+        let b = ((dip_start + dip_len) * sr) as usize;
+        for s in &mut vocal[a..b] {
+            *s *= dip_atten;
+        }
+    }
+    // One real breath of 220 ms at 15.00..15.22 s.
+    let ba = (15.00 * sr) as usize;
+    let bb = (15.22 * sr) as usize;
+    vocal[ba..bb].fill(0.0);
+
+    let src = TwoStems::new(&vocal, &music, SR);
+    let found = find_lines(&src, &[], &[]).unwrap();
+    assert!(!found.lines.is_empty(), "expected line ending at the 220 ms breath: {found:?}");
+    let first = found.lines.iter().min_by(|a, b| a.from.total_cmp(&b.from)).unwrap();
+    assert!(
+        (first.to - 15.0).abs() <= 0.12,
+        "line must end at the real breath (~15.0 s), not a syllable dip: {first:?}"
+    );
+    for l in &found.lines {
+        assert!(
+            !((l.to > 10.3 && l.to < 10.8) || (l.to > 11.3 && l.to < 11.8) || (l.to > 12.3 && l.to < 12.8)),
+            "line ended inside a 40-80 ms syllable dip: {l:?}"
+        );
+    }
+}
+
+#[test]
+fn long_span_with_only_syllable_dips_is_omitted_without_words() {
+    // 22 s continuous varied melody with only 40-80 ms (18 dB) syllable dips and no breath or
+    // bar-end pause: better to leave the stretch out than to cut a word.
+    let dur = 24.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    let notes = [
+        261.63, 392.00, 311.13, 466.16, 293.66, 440.00, 349.23, 523.25,
+        246.94, 415.30, 329.63, 493.88, 277.18, 466.16, 369.99, 554.37,
+        220.00, 392.00, 311.13, 523.25, 293.66, 493.88,
+    ];
+    for (k, &f0) in notes.iter().enumerate() {
+        let t0 = 1.0 + k as f64;
+        add_sung(&mut vocal, SR, t0, t0 + 1.02, f0, 0.5);
+    }
+    let sr = f64::from(SR);
+    let dip_atten = 10.0_f32.powf(-18.0 / 20.0);
+    for &(dip_start, dip_len) in &[(6.0, 0.05), (9.5, 0.06), (11.5, 0.08), (13.0, 0.04), (16.0, 0.06)] {
+        let a = (dip_start * sr) as usize;
+        let b = ((dip_start + dip_len) * sr) as usize;
+        for s in &mut vocal[a..b] {
+            *s *= dip_atten;
+        }
+    }
+
+    let found = find_lines(&TwoStems::new(&vocal, &music, SR), &[], &[]).unwrap();
+    assert!(
+        found.lines.is_empty(),
+        "stretch with only syllable dips and no breath should be left out: {:?}",
+        found.lines.iter().map(|l| (l.from, l.to)).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn line_without_words_splits_at_bar_end_clear_pause() {
+    // 22 s continuous varied melody at 120 BPM (bar = 2.0 s).
+    // - 60 ms mid-bar syllable dips near the middle (11.0, 12.6 s)
+    // - a 160 ms clear pause right at the bar end 14.0 s (13.92..14.08 s).
+    let dur = 24.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    let notes = [
+        196.00, 880.00, 261.63, 739.99, 329.63, 987.77, 233.08, 659.25,
+        392.00, 220.00, 783.99, 293.66, 932.33, 246.94, 622.25, 349.23,
+        830.61, 277.18, 698.46, 311.13, 587.33, 440.00,
+    ];
+    for (k, &f0) in notes.iter().enumerate() {
+        let t0 = 1.0 + k as f64;
+        add_sung(&mut vocal, SR, t0, t0 + 1.02, f0, 0.5);
+    }
+    let sr = f64::from(SR);
+    let dip_atten = 10.0_f32.powf(-18.0 / 20.0);
+    for &(dip_start, dip_len) in &[(11.0, 0.06), (12.6, 0.06)] {
+        let a = (dip_start * sr) as usize;
+        let b = ((dip_start + dip_len) * sr) as usize;
+        for s in &mut vocal[a..b] {
+            *s *= dip_atten;
+        }
+    }
+    let pa = (13.92 * sr) as usize;
+    let pb = (14.08 * sr) as usize;
+    vocal[pa..pb].fill(0.0);
+
+    let beats = steady_beats(dur, 120.0, 0.80);
+    let found = find_lines(&TwoStems::new(&vocal, &music, SR), &beats, &[]).unwrap();
+    assert!(!found.lines.is_empty(), "expected split at bar-end clear pause: {found:?}");
+    let first = found.lines.iter().min_by(|a, b| a.from.total_cmp(&b.from)).unwrap();
+    assert!(
+        (first.to - 13.92).abs() <= 0.12,
+        "line should end at bar-end clear pause (~13.92 s): {first:?}"
+    );
+}
+
+#[test]
+fn early_word_end_keeps_voice_until_20db_fall_or_04s() {
+    // 1. Word ends early at 3.00 s, followed by a 50 ms (-18 dB) closure and remaining syllable
+    //    to 3.22 s, then silence: voice is kept until it falls 20 dB (~3.22 s).
+    let dur = 8.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let sr = f64::from(SR);
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    add_sung(&mut vocal, SR, 1.00, 3.22, 440.0, 0.5);
+    let dip_atten = 10.0_f32.powf(-18.0 / 20.0);
+    for s in &mut vocal[(3.01 * sr) as usize..(3.06 * sr) as usize] {
+        *s *= dip_atten;
+    }
+    let words = [WordTime { from: 1.00, to: 3.00 }];
+    let opts_dip = LineOptions { max_inner_silence: 0.02, ..Default::default() };
+    let found = find_lines_with(&TwoStems::new(&vocal, &music, SR), &[], &words, &opts_dip).unwrap();
+    assert!(!found.lines.is_empty(), "expected line with early word end: {found:?}");
+    let l = &found.lines[0];
+    assert!(
+        l.to >= 3.20 && l.to <= 3.40,
+        "voice after early word end should survive 18 dB dip until 20 dB fall (~3.22 s): {l:?}"
+    );
+
+    // 2. Line snaps out to word end 3.00 s (because of an internal dip at 2.85..2.91 s), while
+    //    loud voice continues to 4.50 s: walking forward past word.to must cap at 0.4 s (<= 3.42 s).
+    let mut long_tail = vec![0.0_f32; n];
+    add_sung(&mut long_tail, SR, 1.00, 4.50, 440.0, 0.5);
+    for s in &mut long_tail[(2.85 * sr) as usize..(2.91 * sr) as usize] {
+        *s *= dip_atten;
+    }
+    let opts_cap = LineOptions { max_inner_silence: 0.02, max_seconds: 2.50, ..Default::default() };
+    let found_cap = find_lines_with(&TwoStems::new(&long_tail, &music, SR), &[], &words, &opts_cap).unwrap();
+    let l2 = found_cap
+        .lines
+        .first()
+        .expect("expected capped line ending within 0.4 s of early word end");
+    assert!(
+        l2.to >= 3.36 && l2.to <= 3.42,
+        "voice kept after word end must be capped at 0.4 s: {l2:?}"
+    );
+}
+
+#[test]
+fn start_of_line_keeps_quiet_first_consonant_with_and_without_words() {
+    // Real breath 0.0..1.0 s, quiet initial consonant (-16 dB) at 1.00..1.09 s,
+    // loud vowel at 1.09..4.00 s, real breath 4.00..6.00 s.
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    let cons_amp = 0.5 * 10.0_f32.powf(-16.0 / 20.0);
+    add_sung(&mut vocal, SR, 1.00, 1.09, 1200.0, cons_amp);
+    add_sung(&mut vocal, SR, 1.09, 4.00, 440.0, 0.5);
+
+    // Without word times: must start at or before 1.02 s (not drop the first consonant to 1.09 s).
+    let found_no_words = find_lines(&TwoStems::new(&vocal, &music, SR), &[], &[]).unwrap();
+    assert!(!found_no_words.lines.is_empty(), "expected line without words: {found_no_words:?}");
+    assert!(
+        found_no_words.lines[0].from <= 1.02,
+        "start without words dropped the first consonant: {:?}",
+        found_no_words.lines[0]
+    );
+
+    // With word time starting late at 1.12 s: must walk back and keep the first consonant.
+    let words = [WordTime { from: 1.12, to: 4.00 }];
+    let found_words = find_lines(&TwoStems::new(&vocal, &music, SR), &[], &words).unwrap();
+    assert!(!found_words.lines.is_empty(), "expected line with late word start: {found_words:?}");
+    assert!(
+        found_words.lines[0].from <= 1.02,
+        "start with late word time dropped the first consonant: {:?}",
+        found_words.lines[0]
+    );
+}
+
+#[test]
+fn start_and_end_without_words_do_not_cut_at_short_consonant_dip() {
+    // Initial consonant 1.00..1.06 s, 50 ms (-18 dB) closure dip 1.06..1.11 s, vowel 1.11..3.50 s,
+    // 50 ms (-18 dB) closure dip 3.50..3.55 s, final consonant 3.55..3.63 s.
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    add_sung(&mut vocal, SR, 1.00, 3.63, 440.0, 0.5);
+    let sr = f64::from(SR);
+    let dip_atten = 10.0_f32.powf(-18.0 / 20.0);
+    for &(dip_start, dip_len) in &[(1.06, 0.05), (3.50, 0.05)] {
+        let a = (dip_start * sr) as usize;
+        let b = ((dip_start + dip_len) * sr) as usize;
+        for s in &mut vocal[a..b] {
+            *s *= dip_atten;
+        }
+    }
+    // Use a small max_inner_silence so collect_active_spans splits at the 50 ms dips too.
+    let opts = LineOptions { max_inner_silence: 0.02, ..Default::default() };
+    let found = find_lines_with(&TwoStems::new(&vocal, &music, SR), &[], &[], &opts).unwrap();
+    assert_eq!(found.lines.len(), 1, "expected 1 whole line keeping both consonants: {:?}", found.lines);
+    let l = &found.lines[0];
+    assert!(l.from <= 1.02, "first consonant was cut: {l:?}");
+    assert!(l.to >= 3.61, "final consonant was cut: {l:?}");
+}
+
+#[test]
+fn short_dip_with_no_breath_is_rejected_even_when_max_inner_silence_is_small() {
+    // Voice starts at t=0 and ends at t=dur with only a 60 ms dip at 2.0 s (no breath anywhere).
+    let dur = 4.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    add_sung(&mut vocal, SR, 0.0, 4.0, 440.0, 0.5);
+    let sr = f64::from(SR);
+    let a = (2.00 * sr) as usize;
+    let b = (2.06 * sr) as usize;
+    let dip_atten = 10.0_f32.powf(-18.0 / 20.0);
+    for s in &mut vocal[a..b] {
+        *s *= dip_atten;
+    }
+    let opts = LineOptions { max_inner_silence: 0.02, ..Default::default() };
+    let found = find_lines_with(&TwoStems::new(&vocal, &music, SR), &[], &[], &opts).unwrap();
+    assert!(found.lines.is_empty(), "short dip without real breaths should be rejected: {:?}", found.lines);
 }

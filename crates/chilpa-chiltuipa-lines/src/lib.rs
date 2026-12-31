@@ -27,13 +27,15 @@ pub mod vocals;
 
 pub use error::{Error, Result};
 pub use gate::{
-    check_voice_gate, VoiceGateOptions, VoiceGateReason, VoiceGateReport,
-    DEFAULT_MAX_SUB_BLEED_SHARE, DEFAULT_MAX_TIME_CORR, DEFAULT_MIN_ACTIVE_VOICE_TO_MUSIC_DB,
+    check_voice_gate, check_voice_gate_stereo, VoiceGateOptions, VoiceGateReason, VoiceGateReport,
+    DEFAULT_MAX_SIDE_MID_DB, DEFAULT_MAX_SUB_BLEED_SHARE, DEFAULT_MAX_TIME_CORR,
+    DEFAULT_MIN_GATE_SCORE, GATE_WEIGHT_ACTIVE_DB, GATE_WEIGHT_TIME_CORR, GATE_WEIGHT_VBAND_DB,
 };
 pub use grid::{BeatGrid, BeatTrack, BEAT_CERTAINTY_MIN, FALLBACK_BPM, GRID_CERTAINTY_MIN, STEADY_CV_MAX};
 pub use lines::{
     find_lines, find_lines_with, FoundLines, LiftedLine, LineOptions, LineReason,
-    PREFERRED_MAX_S, PREFERRED_MIN_S, SILENCE_STEP_S,
+    BAR_PAUSE_MIN_S, BREATH_MIN_S, PREFERRED_MAX_S, PREFERRED_MIN_S, SILENCE_STEP_S,
+    WORD_FALL_DB, WORD_TAIL_MAX_S,
 };
 pub use mashup::{
     bar_consonance, tempo_ratio, BarFeatures, MashupFeatures, CONSONANCE, FEATURE_VERSION,
