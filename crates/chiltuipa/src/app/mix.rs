@@ -907,11 +907,13 @@ impl App {
             Widened::Together => self.api.t("widened to your playlists and plays"),
             Widened::Artist => self.api.t("widened to more by the same artist"),
         });
-        // The library has more, and it does not fit.
+        // The library has more: some of it does not fit, some fits and is over the limits for artists and albums.
         let unfit = little && mix.shortage.unfit > 0;
         let shortage = little.then(|| {
             if unfit && mix.shortage.untagged {
                 self.api.t("the song has no genre tag, and a tag would bring in more")
+            } else if mix.shortage.held > 0 {
+                self.api.t("the limit for each artist and album left out more songs that fit")
             } else if unfit {
                 self.api.t("the library has no more fitting music")
             } else if mix.shortage.blocked > 0 && mix.shortage.recordings + mix.shortage.blocked >= len.saturating_sub(1) {
@@ -1123,7 +1125,7 @@ fn mix_log_line(mix: &chilpa_chiltuipa_mix::Mix, asked: usize) -> String {
         Some(Widened::Artist) => "artist",
     };
     format!(
-        "chiltuipa: song-swarm: {}/{} songs (considered {}, widened: {}, shortage: recordings={}, copies={}, blocked={}, other={}, unfit={}{})",
+        "chiltuipa: song-swarm: {}/{} songs (considered {}, widened: {}, shortage: recordings={}, copies={}, blocked={}, other={}, held={}, unfit={}{})",
         mix.picks.len(),
         asked,
         mix.considered,
@@ -1132,6 +1134,7 @@ fn mix_log_line(mix: &chilpa_chiltuipa_mix::Mix, asked: usize) -> String {
         mix.shortage.copies,
         mix.shortage.blocked,
         mix.shortage.other,
+        mix.shortage.held,
         mix.shortage.unfit,
         if mix.shortage.untagged { ", no genre" } else { "" },
     )
@@ -1156,12 +1159,12 @@ mod tests {
             picks: Vec::new(),
             considered: 1200,
             widened: Some(Widened::Together),
-            shortage: Shortage { recordings: 5, copies: 3, blocked: 2, other: 1, unfit: 4, untagged: true },
+            shortage: Shortage { recordings: 5, copies: 3, blocked: 2, other: 1, held: 6, unfit: 4, untagged: true },
         };
         let line = mix_log_line(&m, 25);
         assert_eq!(
             line,
-            "chiltuipa: song-swarm: 0/25 songs (considered 1200, widened: together, shortage: recordings=5, copies=3, blocked=2, other=1, unfit=4, no genre)"
+            "chiltuipa: song-swarm: 0/25 songs (considered 1200, widened: together, shortage: recordings=5, copies=3, blocked=2, other=1, held=6, unfit=4, no genre)"
         );
     }
 

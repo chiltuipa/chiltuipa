@@ -456,12 +456,17 @@ fn read_artists(rows: &[Row], groups: &[(u32, Vec<u32>)], n: usize, who: impl Fn
 }
 
 /// Whether artists other than `but` tie two genres together: two at least carry both, and a fifth of those who carry the
-/// rarer one. `held` is who carries each genre, in order.
-fn tied(held: &[Vec<u32>], x: u32, y: u32, but: u32) -> bool {
+/// rarer one. `held` is who carries each genre, in order. `counted` keeps how many carry both of a pair that many
+/// carry, so that a large library counts it once and not again for each name.
+fn tied(held: &[Vec<u32>], counted: &mut HashMap<(u32, u32), usize>, x: u32, y: u32, but: u32) -> bool {
+    const MANY: usize = 16;
+    let pair = (x.min(y), x.max(y));
     let (x, y) = (&held[x as usize], &held[y as usize]);
     let (few, many) = if x.len() <= y.len() { (x, y) } else { (y, x) };
-    let both = few.iter().filter(|&&a| a != but && many.binary_search(&a).is_ok()).count();
-    enough(both, few.iter().filter(|&&a| a != but).count())
+    let count = || few.iter().filter(|a| many.binary_search(a).is_ok()).count();
+    let both = if few.len() < MANY { count() } else { *counted.entry(pair).or_insert_with(count) };
+    let has = |of: &[u32]| of.binary_search(&but).is_ok();
+    enough(both - usize::from(has(few) && has(many)), few.len() - usize::from(has(few)))
 }
 
 fn enough(both: usize, of: usize) -> bool {
@@ -488,6 +493,7 @@ fn split_names(rows: &mut [Row], groups: &[(u32, Vec<u32>)], artists: &[Artist],
         let (short, long) = if keys[x].len() <= keys[y].len() { (&keys[x], &keys[y]) } else { (&keys[y], &keys[x]) };
         short.chars().count() >= 3 && long.ends_with(short.as_str()) || words[x].iter().any(|w| words[y].contains(w))
     };
+    let mut counted = HashMap::new();
     let mut next = artists.len() as u32;
     let mut split = HashMap::new();
     for (name, songs) in songs.iter().enumerate().skip(1) {
@@ -523,7 +529,7 @@ fn split_names(rows: &mut [Row], groups: &[(u32, Vec<u32>)], artists: &[Artist],
         let mut parts: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
         part.iter().for_each(|(&g, &p)| parts.entry(p).or_default().push(g));
         let parts: Vec<Vec<u32>> = parts.into_values().collect();
-        let most = |of: &[u32], with: &[u32]| of.iter().filter(|&&x| with.iter().any(|&y| tied(&held, x, y, name as u32))).count() * 2 > of.len();
+        let mut most = |of: &[u32], with: &[u32]| of.iter().filter(|&&x| with.iter().any(|&y| tied(&held, &mut counted, x, y, name as u32))).count() * 2 > of.len();
         for (i, one) in parts.iter().enumerate() {
             for other in &parts[i + 1..] {
                 if most(one, other) && most(other, one) {

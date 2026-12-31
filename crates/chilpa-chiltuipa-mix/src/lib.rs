@@ -199,8 +199,11 @@ pub struct Shortage {
     pub blocked: usize,
     /// Tracks left out as spoken, silent, fragments, unknown artist or another season.
     pub other: usize,
-    /// Of `recordings`, those that nothing ties to the seed: more than 0 says that the list is short because the rest
-    /// does not fit, not because the library is small.
+    /// Of `recordings`, those that fit and that only the limits on artists and albums kept out.
+    pub held: usize,
+    /// Of `recordings`, those that nothing ties to the seed (and those that [`Options::skip`] or the hours since they
+    /// were played left out): more than 0 says that the list is short because the rest does not fit, not because the
+    /// library is small.
     pub unfit: usize,
     /// No genre is known of the seed, not even through its artist or similar ones. A tag would bring in more.
     pub untagged: bool,
@@ -388,12 +391,21 @@ impl Library {
             })
             .collect();
         let mut widened = None;
+        let mut matched: Vec<&Row> = Vec::new();
         if opts.widen && chosen.len() < room {
             // All that fits by the strict rules, in the order of the draw, then what is below its bar.
             let in_order: HashSet<i64> = order.iter().map(|r| r.id).collect();
             order.extend(scored.iter().map(|s| s.2).filter(|r| !in_order.contains(&r.id)));
-            widened = self.widen(start, opts, &scoring, &fits, &allowed, &expanded_recent, shuffle, room, &order, &mut chosen, &mut reasons);
+            (widened, matched) = self.widen(start, opts, &scoring, &fits, &allowed, &expanded_recent, shuffle, room, &order, &mut chosen, &mut reasons);
         }
+        // What fits and is not in a short list: only the limits kept it out. Each recording once.
+        let held = if chosen.len() < room {
+            let mut ids: HashSet<i64> = chosen.iter().map(|r| r.id).collect();
+            let mut songs: HashSet<u32> = chosen.iter().map(|r| r.song).chain([start.song]).collect();
+            scored.iter().map(|s| s.2).chain(matched).filter(|r| ids.insert(r.id) && (r.song == 0 || songs.insert(r.song))).count()
+        } else {
+            0
+        };
         let mut picks = Vec::with_capacity(chosen.len() + with_seed);
         if with_seed == 1 {
             picks.push(pick(seed, u32::MAX, vec![Why::Seed]));
@@ -411,7 +423,8 @@ impl Library {
         let shortage = if picks.len() < len {
             let shortage = self.shortage(start, allow);
             Shortage {
-                unfit: shortage.recordings.saturating_sub(picks.len() - with_seed),
+                held,
+                unfit: shortage.recordings.saturating_sub(picks.len() - with_seed + held),
                 untagged: self.groups[start.group as usize].base.is_empty() && scoring.learned().is_empty(),
                 ..shortage
             }
@@ -499,7 +512,8 @@ impl Library {
     /// Widens the rules step by step: genre, neighbouring genres, what the listener put together, artist. No step takes a
     /// song for its decade or for being there: the list ends short when nothing more fits.
     /// The limits on artists and albums hold in the first three, and only when these have nobody else left is one
-    /// more song of each let in. `strict` is what fits without widening.
+    /// more song of each let in. `strict` is what fits without widening. Returns the furthest step that brought a song,
+    /// and all songs that the steps with limits matched, also those that the limits kept out.
     #[allow(clippy::too_many_arguments)]
     fn widen<'a>(
         &'a self,
@@ -514,7 +528,7 @@ impl Library {
         strict: &[&'a Row],
         chosen: &mut Vec<&'a Row>,
         reasons: &mut HashMap<i64, Vec<Why>>,
-    ) -> Option<Widened> {
+    ) -> (Option<Widened>, Vec<&'a Row>) {
         let mut limits = Limits::new(start, opts);
         let mut have: HashSet<i64> = HashSet::from([start.id]);
         for r in chosen.iter() {
@@ -614,7 +628,8 @@ impl Library {
             }
         }
 
-        furthest
+        let matched = stages.iter().flat_map(|(_, candidates)| candidates.iter().map(|c| c.0)).collect();
+        (furthest, matched)
     }
 
     fn genres_of_row(&self, r: &Row) -> HashSet<u32> {

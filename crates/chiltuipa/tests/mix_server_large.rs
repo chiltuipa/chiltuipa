@@ -762,6 +762,51 @@ fn a_song_without_a_genre_gives_a_short_list_that_says_why_and_what_helps() {
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
 
+#[test]
+fn a_short_list_says_when_only_the_limits_kept_fitting_songs_out() {
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+    let room = common::room("swarm-srv", "limits");
+    let wav = std::fs::read(playable_song(&room.dir)).unwrap();
+    // Four jazz records of ten songs, each by another artist, and one song that does not fit.
+    let mut albums: Vec<ServerAlbum> = ["Amber", "Cobalt", "Crimson", "Olive"]
+        .iter()
+        .map(|name| ServerAlbum {
+            id: format!("al_{name}"),
+            name: format!("{name} Sessions"),
+            artist: format!("{name} Quartet"),
+            genre: "Jazz".into(),
+            year: 1961,
+            songs: (0..10).map(|n| (format!("tr_{name}_{n}"), if (*name, n) == ("Amber", 0) { "Lantern Walk".into() } else { format!("{name} Tune {n}") })).collect(),
+        })
+        .collect();
+    albums.push(ServerAlbum { id: "al_polka".into(), name: "Polka Night".into(), artist: "Village Band".into(), genre: "Polka".into(), year: 1961, songs: vec![("tr_polka".into(), "Village Polka".into())] });
+    let state = Arc::new(SubsonicState {
+        albums: Mutex::new(albums),
+        wav,
+        sync_delay_ms: 0,
+        hold_sync: AtomicBool::new(false),
+        page_calls: AtomicUsize::new(0),
+        sync_seen_busy: AtomicBool::new(false),
+    });
+    let address = spawn_subsonic(state);
+    let mut app = new_app_with_servers(&room.dir);
+    setup_server(&mut app, &address);
+    wait_sync_done(&mut app);
+
+    press(&mut app, ":search Lantern Walk\n");
+    settle(&mut app, 100, 24);
+    press(&mut app, "R");
+    let screen = settle(&mut app, 100, 24);
+    // The ten of the starting song's artist and two of each other record; 24 more would fit.
+    let list = swarm_titles(&mut app);
+    assert_eq!(list.len(), 16, "{list:?}\n{screen}");
+    assert!(!list.iter().any(|t| t == "Village Polka"), "{list:?}");
+    assert!(app.notice.contains("16 songs fit; the limit for each artist and album left out more songs that fit"), "{}", app.notice);
+    assert!(!app.notice.contains("no more fitting music"), "{}", app.notice);
+
+    chilpa_api::settle_preferences(Duration::from_secs(10));
+}
+
 #[cfg(unix)]
 #[test]
 fn server_sync_running_in_player_does_not_drop_waiting_song_swarm() {

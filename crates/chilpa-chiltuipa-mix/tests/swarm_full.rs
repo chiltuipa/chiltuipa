@@ -53,7 +53,7 @@ fn odd_genre_with_copies_gives_every_song_that_fits_and_no_other() {
     // The seed and the six songs of its artist: nobody else has the genre, and the decade alone is no reason.
     let ids: HashSet<i64> = full.picks.iter().map(|p| p.id).collect();
     assert_eq!(ids, HashSet::from([1, 10, 11, 12, 13, 14, 15]));
-    assert_eq!((full.shortage.unfit, full.shortage.untagged), (978, false));
+    assert_eq!((full.shortage.unfit, full.shortage.held, full.shortage.untagged), (978, 0, false));
     for copy_id in [2, 3, 4] {
         assert!(!full.picks.iter().any(|p| p.id == copy_id), "copy {copy_id} should not appear");
     }
@@ -189,7 +189,7 @@ fn real_shortage_counts_copies_blocked_and_non_music() {
     let ready = Library::new(&lib);
     let m = ready.mix_allowed(1, &Context::default(), &Options { widen: true, ..Options::default() }, &NoBlocked).unwrap();
     assert_eq!(m.picks.len(), 6, "seed + 5 distinct non-blocked recordings");
-    assert_eq!((m.shortage.recordings, m.shortage.unfit), (5, 0));
+    assert_eq!((m.shortage.recordings, m.shortage.held, m.shortage.unfit), (5, 0, 0));
     assert_eq!(m.shortage.copies, 10);
     assert_eq!(m.shortage.blocked, 1);
     assert_eq!(m.shortage.other, 1);
@@ -230,5 +230,26 @@ fn artist_widening_only_adds_seed_artist_not_other_artists_in_list() {
     let m = mix(1, &lib, &Context::default(), &Options { len: 25, widen: true, ..Options::default() }).unwrap();
     assert_eq!(m.picks.len(), 4, "the seed and three of Guest Band; Widened::Artist must not add more, nor the Jazz");
     assert!(m.picks[1..].iter().all(|p| (2..=6).contains(&p.id)));
-    assert_eq!((m.shortage.unfit, m.shortage.untagged), (33, false));
+    // The Jazz does not fit; the last two of Guest Band do, and only the limit keeps them out.
+    assert_eq!((m.shortage.unfit, m.shortage.held, m.shortage.untagged), (31, 2, false));
+}
+
+#[test]
+fn songs_that_fit_and_are_over_the_limits_are_not_counted_as_unfit() {
+    // Four jazz records of ten songs, each by another artist, and nothing else.
+    let mut lib: Vec<Track> = (0..40i64).map(|i| track(1 + i, &format!("Player {}", i / 10), &format!("Record {}", i / 10), &format!("Tune {i}"), "Jazz", Some(1960))).collect();
+    for others in [0, 5usize] {
+        // Then five songs that do not fit.
+        lib.extend((0..others as i64).map(|i| track(100 + i, &format!("Other {i}"), &format!("O{i}"), &format!("Other Tune {i}"), "Polka", Some(1960))));
+        for draw in [None, Some(1), Some(42)] {
+            let m = mix(1, &lib, &Context::default(), &Options { widen: true, draw, ..Options::default() }).unwrap();
+            // The seed's record, and two songs of each of the other three.
+            assert_eq!(m.picks.len(), 16, "{draw:?}: {:?}", m.picks);
+            assert!(m.picks.iter().all(|p| p.id <= 40), "{draw:?}: {:?}", m.picks);
+            assert_eq!((m.shortage.held, m.shortage.unfit), (24, others), "{draw:?}: {:?}", m.shortage);
+        }
+    }
+    // A full list explains nothing.
+    let full = mix(1, &lib, &Context::default(), &Options { len: 10, widen: true, ..Options::default() }).unwrap();
+    assert_eq!((full.picks.len(), full.shortage), (10, Default::default()));
 }
