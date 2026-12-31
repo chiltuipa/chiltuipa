@@ -103,6 +103,10 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 
 The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/PretrainedSED) (15.5 MB, code and weights MIT), is **not** in this repository or in a package, and nothing here fetches it. It was taught with AudioSet: labels CC BY 4.0, the sound from public videos, much of it under copyright. Whoever builds the download asks the listener first.
 
+## `matrixmultiply` and `sha2`, for `chilpa-chiltuipa-separate`
+
+`chilpa-chiltuipa-separate` runs Spleeter 2-stems' two 12-layer 2D U-Nets using `matrixmultiply` 0.3.11 (MIT OR Apache-2.0, pure Rust BLIS-style GEMM, MSRV 1.75.0, single transitive dependency `rawpointer` 0.2.1, active upstream with no open crash or data-loss issues) and verifies the converted fp16 model file with `sha2` 0.10 (already in Chilpa's lock). `proptest` is for its tests only. `gemm` 0.19.0 was rejected due to open runtime panic issues on CPUs without matching AVX2/F16C features and heavier transitive dependencies (`paste`, `raw-cpuid`, `dyn-stack`, `num-complex`). ONNX Runtime (`ort`) was rejected because it adds 15-25 MB of C++ runtime libraries per platform and complicates offline builds. The converted fp16 weight file (37.5 MiB) is not committed to git; see [crates/chilpa-chiltuipa-separate/README.md](../crates/chilpa-chiltuipa-separate/README.md) and [LICENSE-SPLEETER.md](../crates/chilpa-chiltuipa-separate/LICENSE-SPLEETER.md).
+
 ## `chilpa-i18n`, for the settings page
 
 `chilpa-chiltuipa-settings` and `chiltuipa` call `chilpa_i18n::t()` and `t_args()` for their texts, as Chilpa's own crates do. It is a git dependency on the same Chilpa commit as `chilpa-api` (the pin check counts it), it is in Chilpa's `Cargo.lock`, and its licence is MIT, the same as Chilpa's.
