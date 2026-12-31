@@ -167,21 +167,27 @@ fn slow_ballad_with_reverb_and_no_beats_falls_back_gracefully() {
 }
 
 #[test]
-fn quiet_singer_over_loud_music_is_still_detected() {
+fn quiet_singer_over_loud_music_respects_weak_voice_floor() {
     let dur = 8.0;
     let n = (dur * f64::from(SR)) as usize;
-    let mut vocal = vec![0.0_f32; n];
     let mut music = vec![0.0_f32; n];
-
-    // Loud broadband backing music.
+    // Loud broadband backing music (~ -12 dBFS).
     add_chord(&mut music, SR, 0.0, dur, &[110.0, 164.81, 220.0, 277.18], 0.70);
-    // Quiet singer (-24 dB below music) with distinct higher harmonics.
-    add_melody(&mut vocal, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.045);
-
     let beats = steady_beats(dur, 100.0, 0.7);
-    let src = TwoStems::new(&vocal, &music, SR);
-    let found = find_lines(&src, &beats, &[]).unwrap();
-    assert!(!found.lines.is_empty(), "quiet singer should not be discarded: {found:?}");
+
+    // Buried voice (~ -23 dB below music): refused so separator leftovers are not lifted.
+    let mut buried = vec![0.0_f32; n];
+    add_melody(&mut buried, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.045);
+    assert!(
+        find_lines(&TwoStems::new(&buried, &music, SR), &beats, &[]).unwrap().lines.is_empty(),
+        "voice -23 dB below music should be refused"
+    );
+
+    // Quiet but clearly audible voice (~ -4 dB below music): still detected.
+    let mut clear = vec![0.0_f32; n];
+    add_melody(&mut clear, SR, 1.5, &[(0.0, 1.0, 523.25), (1.0, 1.0, 659.25)], 0.42);
+    let found = find_lines(&TwoStems::new(&clear, &music, SR), &beats, &[]).unwrap();
+    assert!(!found.lines.is_empty(), "audible quiet singer should be detected: {found:?}");
     assert!(found.lines[0].from >= 1.2 && found.lines[0].to <= 3.9, "{:?}", found.lines[0]);
 }
 

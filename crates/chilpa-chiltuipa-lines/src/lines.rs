@@ -7,12 +7,25 @@
 
 use crate::error::Result;
 use crate::grid::BeatTrack;
+use crate::mashup::slice_db;
 use crate::sound::{clean_words, PreparedStems, TwoStems, WordTime};
 use crate::vocals::{self, compute_from_prepared, smoothstep, FrameActivity, PhraseScore, VocalMap, SILENT_STEM_DB};
 use chilpa_chiltuipa_beats::Beat;
 
 /// Step size for silence-boundary detection, in seconds (20 ms, per `#518`).
 pub const SILENCE_STEP_S: f64 = 0.020;
+
+/// Default minimum voice RMS over source music RMS, in dB (refuses weak/leaked voices).
+pub const MIN_VOICE_OVER_MUSIC_DB: f32 = -8.0;
+
+/// Below this source-music RMS (dBFS), the backing counts as silent for the weak-voice check.
+pub(crate) const SILENT_MUSIC_DB: f32 = -75.0;
+
+/// Preferred shortest duration of a whole line or hook, in seconds.
+pub const PREFERRED_MIN_S: f64 = 4.0;
+
+/// Preferred longest duration of a whole line or hook, in seconds.
+pub const PREFERRED_MAX_S: f64 = 12.0;
 
 /// Options controlling which lines are kept.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,6 +46,9 @@ pub struct LineOptions {
     pub max_lines: usize,
     /// Require a clean silent boundary at both start and end.
     pub require_silent_edges: bool,
+    /// Minimum voice RMS minus source music RMS (dB) required to keep a line (ignored when
+    /// source music is below `-75` dBFS).
+    pub min_voice_over_music_db: f32,
 }
 
 impl Default for LineOptions {
@@ -46,6 +62,7 @@ impl Default for LineOptions {
             min_quality: 0.15,
             max_lines: 12,
             require_silent_edges: true,
+            min_voice_over_music_db: MIN_VOICE_OVER_MUSIC_DB,
         }
     }
 }
@@ -244,7 +261,7 @@ pub fn find_lines_with(
         if len_s < options.min_seconds || len_s > options.max_seconds {
             continue;
         }
-        if let Some(line) = score_line(&fine, &vocal_map, &bt, from, to, start_silent, end_silent, !local_words.is_empty(), prep.begins_at, options) {
+        if let Some(line) = score_line(&prep, &fine, &vocal_map, &bt, from, to, start_silent, end_silent, !local_words.is_empty(), options) {
             lines.push(line);
         }
     }
@@ -254,7 +271,7 @@ pub fn find_lines_with(
     lines.truncate(options.max_lines);
 
     let final_note = if lines.is_empty() {
-        Some("No clean vocal line met the silence and clarity rules.".to_string())
+        Some("No clean vocal line met the silence, clarity and loudness rules.".to_string())
     } else {
         note
     };
@@ -535,8 +552,23 @@ fn snap_to_safe_bounds(
     Some((from, to, start_silent, end_silent))
 }
 
+/// Returns a `0..1` preference weight favouring whole lines and hooks of 4 to 12 seconds over
+/// shorter fragments and longer rambling spans.
+fn duration_weight(len_s: f32) -> f32 {
+    let min_p = PREFERRED_MIN_S as f32;
+    let max_p = PREFERRED_MAX_S as f32;
+    if len_s < min_p {
+        0.35 + 0.65 * smoothstep((len_s - 0.4) / (min_p - 0.4))
+    } else if len_s <= max_p {
+        1.0
+    } else {
+        1.0 - 0.35 * smoothstep((len_s - max_p) / 4.0)
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn score_line(
+    prep: &PreparedStems,
     fine: &FineGrid,
     vm: &VocalMap,
     bt: &BeatTrack,
@@ -545,9 +577,21 @@ fn score_line(
     start_silent: bool,
     end_silent: bool,
     had_words: bool,
-    begins_at: f64,
     options: &LineOptions,
 ) -> Option<LiftedLine> {
+    let begins_at = prep.begins_at;
+    let sa = ((from * prep.rate).floor() as usize).min(prep.vocal.len());
+    let sb = ((to * prep.rate).ceil() as usize).clamp(sa, prep.vocal.len());
+    let voice_db = slice_db(&prep.vocal[sa..sb]);
+    let mb = sb.min(prep.music.len());
+    let ma = sa.min(mb);
+    let music_db = slice_db(&prep.music[ma..mb]);
+    if voice_db < SILENT_MUSIC_DB
+        || (music_db > SILENT_MUSIC_DB && voice_db - music_db < options.min_voice_over_music_db)
+    {
+        return None;
+    }
+
     let i0 = ((from / fine.step_s).floor() as usize).min(fine.sung.len());
     let i1 = ((to / fine.step_s).ceil() as usize).clamp(i0, fine.sung.len());
     if i1 <= i0 {
@@ -576,10 +620,9 @@ fn score_line(
     let lyrical = vm.lyrical_span(step_s, step_len);
     let start_score = if start_silent { 1.0 } else { 0.0 };
     let end_score = if end_silent { 1.0 } else { 0.0 };
-    // Gently favour full sung/rapped lines (>= 2 s) over sub-second grunts/ad-libs so
-    // repeated fragments do not tie at 1.0 and displace chorus hooks.
+    // Strongly favour whole lines and hooks of 4 to 12 seconds over shorter fragments.
     let len_s = (to - from) as f32;
-    let dur_factor = 0.65 + 0.35 * smoothstep((len_s - 0.4) / 1.6);
+    let dur_factor = duration_weight(len_s);
     let quality = smoothstep(cover / 0.5)
         * (0.25 + 0.75 * lyrical)
         * (0.2 + 0.8 * start_score)

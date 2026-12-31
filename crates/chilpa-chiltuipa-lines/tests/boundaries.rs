@@ -533,3 +533,235 @@ fn non_finite_line_bounds_return_no_voice() {
     .unwrap();
     assert!(matches!(res, PlacementResult::NoFit { reason: NoFitReason::NoVoice, .. }), "got {res:?}");
 }
+
+#[test]
+fn sung_harmony_requires_clear_fit_and_good_weakest_bar() {
+    // 1. Default min_harmony (0.65) rejects a line scoring in the old 0.42..=0.58 band
+    //    and accepts a clearly consonant line without calling it "acceptable".
+    let dur = 10.0;
+    let sn = (dur * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; sn];
+    let sm = vec![0.0_f32; sn];
+    add_sung(&mut sv, SR, 0.0, 8.0, 440.0, 0.5);
+    let line = dummy_line(0.0, 8.0);
+    let src_beats = steady_beats(dur, 120.0, 0.75);
+    let next_beats = steady_beats(dur, 120.0, 0.75);
+    let nv = vec![0.0_f32; sn];
+
+    // Good backing: pure A minor unison/triad across all 4 bars.
+    let mut nm_good = vec![0.0_f32; sn];
+    add_chord(&mut nm_good, SR, 0.0, dur, &[110.0, 220.0, 329.63], 0.25);
+    let good = place_line_with(
+        &line,
+        &TwoStems::new(&sv, &sm, SR),
+        &src_beats,
+        &TwoStems::new(&nv, &nm_good, SR),
+        &next_beats,
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    match good {
+        PlacementResult::Fit(p) => {
+            assert!(p.harmony >= 0.65, "expected clear harmony >= 0.65: {p:?}");
+            assert!(p.harmony_min >= 0.50, "expected bar harmony >= 0.50: {p:?}");
+            assert!(!p.reason.to_ascii_lowercase().contains("acceptable"), "reason={}", p.reason);
+        }
+        other => panic!("expected Fit on consonant backing, got {other:?}"),
+    }
+
+    // 3 consonant bars (A) + 1 clashing bar (Bb + Eb tritone against A) -> mean harmony >= 0.65
+    // while bar 4 clashes below 0.50.
+    let mut nm_bad_bar = vec![0.0_f32; sn];
+    add_chord(&mut nm_bad_bar, SR, 0.0, 6.0, &[110.0, 220.0, 329.63], 0.25);
+    add_chord(&mut nm_bad_bar, SR, 6.0, 8.0, &[116.54, 233.08, 311.13], 0.25);
+    add_chord(&mut nm_bad_bar, SR, 8.0, dur, &[110.0, 220.0, 329.63], 0.25);
+    let strict_bar = MatchOptions { key_range: 0, ..Default::default() };
+    let bad_bar_res = place_line_with(
+        &line,
+        &TwoStems::new(&sv, &sm, SR),
+        &src_beats,
+        &TwoStems::new(&nv, &nm_bad_bar, SR),
+        &next_beats,
+        &[],
+        &strict_bar,
+    )
+    .unwrap();
+    assert!(
+        matches!(bad_bar_res, PlacementResult::NoFit { reason: NoFitReason::HarmonyClash, .. }),
+        "expected HarmonyClash when one bar clashes badly, got {bad_bar_res:?}"
+    );
+    // Lowering min_harmony_bar only confirms the mean harmony itself was >= 0.65.
+    let avg_only = MatchOptions { key_range: 0, min_harmony_bar: 0.0, ..Default::default() };
+    assert!(
+        matches!(
+            place_line_with(
+                &line,
+                &TwoStems::new(&sv, &sm, SR),
+                &src_beats,
+                &TwoStems::new(&nv, &nm_bad_bar, SR),
+                &next_beats,
+                &[],
+                &avg_only,
+            )
+            .unwrap(),
+            PlacementResult::Fit(_)
+        ),
+        "average harmony should pass when min_harmony_bar is disabled"
+    );
+
+    // A line scoring in the old 0.42..=0.58 band is refused by default min_harmony (0.65).
+    let mut nm_borderline = vec![0.0_f32; sn];
+    add_chord(&mut nm_borderline, SR, 0.0, 4.0, &[110.0, 220.0, 329.63], 0.25);
+    add_chord(&mut nm_borderline, SR, 4.0, 8.0, &[116.54, 233.08, 311.13], 0.25);
+    add_chord(&mut nm_borderline, SR, 8.0, dur, &[116.54, 233.08, 311.13], 0.25);
+    let borderline_res = place_line_with(
+        &line,
+        &TwoStems::new(&sv, &sm, SR),
+        &src_beats,
+        &TwoStems::new(&nv, &nm_borderline, SR),
+        &next_beats,
+        &[],
+        &MatchOptions { key_range: 0, ..Default::default() },
+    )
+    .unwrap();
+    match borderline_res {
+        PlacementResult::NoFit { reason: NoFitReason::HarmonyClash, diagnostics, .. } => {
+            let h = diagnostics.best_harmony.expect("best_harmony reported");
+            assert!((0.40..0.65).contains(&h), "expected borderline harmony in 0.40..0.65, got {h}");
+        }
+        other => panic!("expected HarmonyClash on borderline harmony, got {other:?}"),
+    }
+}
+
+#[test]
+fn uncertain_beat_in_either_song_returns_uncertain_beat() {
+    let (sv, sm, nv, nm) = simple_pair(4.0, 6.0, Some(5.0), &[110.0, 220.0, 329.63]);
+    let line = dummy_line(1.0, 2.5);
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let sure_src = steady_beats(4.0, 120.0, 0.75);
+    let sure_next = steady_beats(6.0, 120.0, 0.75);
+    let weak_src = steady_beats(4.0, 120.0, GRID_CERTAINTY_MIN - 0.05);
+    let weak_next = steady_beats(6.0, 120.0, GRID_CERTAINTY_MIN - 0.05);
+
+    // Source certain, next uncertain -> UncertainBeat.
+    assert!(matches!(
+        place_line_with(&line, &src, &sure_src, &next, &weak_next, &[], &MatchOptions::default()).unwrap(),
+        PlacementResult::NoFit { reason: NoFitReason::UncertainBeat, .. }
+    ));
+    // Source uncertain, next certain -> UncertainBeat.
+    assert!(matches!(
+        place_line_with(&line, &src, &weak_src, &next, &sure_next, &[], &MatchOptions::default()).unwrap(),
+        PlacementResult::NoFit { reason: NoFitReason::UncertainBeat, .. }
+    ));
+    // Both missing -> UncertainBeat.
+    assert!(matches!(
+        place_line_with(&line, &src, &[], &next, &[], &[], &MatchOptions::default()).unwrap(),
+        PlacementResult::NoFit { reason: NoFitReason::UncertainBeat, .. }
+    ));
+    // Both certain -> Fit with tempo_known == true.
+    match place_line_with(&line, &src, &sure_src, &next, &sure_next, &[], &MatchOptions::default()).unwrap() {
+        PlacementResult::Fit(p) => assert!(p.tempo_known),
+        other => panic!("expected Fit when both beats are certain, got {other:?}"),
+    }
+}
+
+#[test]
+fn weak_voice_against_source_music_is_refused() {
+    let dur = 6.0;
+    let sn = (dur * f64::from(SR)) as usize;
+    let mut sm_loud = vec![0.0_f32; sn];
+    add_chord(&mut sm_loud, SR, 0.0, dur, &[110.0, 164.81, 220.0, 277.18], 0.70);
+    let mut sv_weak = vec![0.0_f32; sn];
+    add_sung(&mut sv_weak, SR, 1.0, 3.0, 440.0, 0.08);
+    let mut sv_strong = vec![0.0_f32; sn];
+    add_sung(&mut sv_strong, SR, 1.0, 3.0, 440.0, 0.45);
+
+    let beats = steady_beats(dur, 120.0, 0.75);
+    assert!(find_lines(&TwoStems::new(&sv_weak, &sm_loud, SR), &beats, &[]).unwrap().lines.is_empty());
+    assert!(!find_lines(&TwoStems::new(&sv_strong, &sm_loud, SR), &beats, &[]).unwrap().lines.is_empty());
+
+    let nv = vec![0.0_f32; sn];
+    let mut nm = vec![0.0_f32; sn];
+    add_chord(&mut nm, SR, 0.0, dur, &[110.0, 220.0, 329.63], 0.25);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let line = dummy_line(1.0, 3.0);
+
+    let weak_res = place_line_with(
+        &line,
+        &TwoStems::new(&sv_weak, &sm_loud, SR),
+        &beats,
+        &next,
+        &beats,
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        matches!(weak_res, PlacementResult::NoFit { reason: NoFitReason::WeakVoice, .. }),
+        "expected WeakVoice, got {weak_res:?}"
+    );
+    let strong_res = place_line_with(
+        &line,
+        &TwoStems::new(&sv_strong, &sm_loud, SR),
+        &beats,
+        &next,
+        &beats,
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    assert!(matches!(strong_res, PlacementResult::Fit(_)), "expected Fit for strong voice, got {strong_res:?}");
+}
+
+#[test]
+fn whole_line_of_4_to_12_seconds_ranks_above_fragment_and_long_span() {
+    let dur = 32.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    // Distinct non-repeating melodies across wide pitch jumps so lyrical score stays high
+    // and duration weighting decides the order:
+    // 2.5 s fragment at 1.0..3.5 s.
+    add_melody(&mut vocal, SR, 1.0, &[(0.0, 1.25, 220.0), (1.25, 1.25, 880.0)], 0.55);
+    // 6.0 s whole line at 5.0..11.0 s.
+    add_melody(
+        &mut vocal,
+        SR,
+        5.0,
+        &[
+            (0.0, 1.0, 261.63), (1.0, 1.0, 659.25), (2.0, 1.0, 349.23),
+            (3.0, 1.0, 932.33), (4.0, 1.0, 440.00), (5.0, 1.0, 783.99),
+        ],
+        0.55,
+    );
+    // 15.0 s long span at 13.0..28.0 s.
+    add_melody(
+        &mut vocal,
+        SR,
+        13.0,
+        &[
+            (0.0, 1.0, 196.00), (1.0, 1.0, 587.33), (2.0, 1.0, 293.66), (3.0, 1.0, 739.99),
+            (4.0, 1.0, 392.00), (5.0, 1.0, 622.25), (6.0, 1.0, 246.94), (7.0, 1.0, 830.61),
+            (8.0, 1.0, 329.63), (9.0, 1.0, 554.37), (10.0, 1.0, 233.08), (11.0, 1.0, 698.46),
+            (12.0, 1.0, 311.13), (13.0, 1.0, 987.77), (14.0, 1.0, 277.18),
+        ],
+        0.55,
+    );
+
+    let beats = steady_beats(dur, 120.0, 0.75);
+    let found = find_lines(&TwoStems::new(&vocal, &music, SR), &beats, &[]).unwrap();
+    assert!(
+        found.lines.len() >= 3,
+        "expected 3 lines, got {:?} (note={:?})",
+        found.lines.iter().map(|l| (l.from, l.to, l.duration(), l.confidence)).collect::<Vec<_>>(),
+        found.note
+    );
+    let top_dur = found.lines[0].duration();
+    assert!(
+        (4.0..=12.0).contains(&top_dur),
+        "expected 4..=12 s line to rank first, got {:?}",
+        found.lines.iter().map(|l| (l.duration(), l.confidence, l.score.lyrical, l.score.hook)).collect::<Vec<_>>()
+    );
+}

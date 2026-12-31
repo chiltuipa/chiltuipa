@@ -11,7 +11,7 @@
 
 use crate::error::Result;
 use crate::grid::BeatTrack;
-use crate::lines::{FineGrid, LiftedLine};
+use crate::lines::{FineGrid, LiftedLine, MIN_VOICE_OVER_MUSIC_DB, SILENT_MUSIC_DB};
 use crate::mashup::{
     consonance_kernel, dot12, frame_chroma_flatness_median, harmony01, instrumental_chroma, rotate,
     slice_chroma_raw_and_norm, slice_db, tempo_cost, tempo_ratio, MashupFeatures, KEY_RANGE_MAX,
@@ -24,6 +24,13 @@ use chilpa_chiltuipa_beats::Beat;
 pub const GAP_MIN_S: f64 = 0.4;
 /// Maximum silence gap before the next song's singer starts, in seconds (`#518`).
 pub const GAP_MAX_S: f64 = 1.0;
+/// Default minimum weighted harmony score (`0..1`) for a pitched sung line ("notes fit well").
+/// Chosen in the measured gap between out-of-tune/borderline lines (`0.42..=0.58`) and well-fitting
+/// lines (`0.68..=0.77+`).
+pub const MIN_HARMONY_DEFAULT: f32 = 0.65;
+/// Default minimum weakest-bar harmony score (`0..1`) so one clashing bar cannot hide behind a
+/// strong average.
+pub const MIN_HARMONY_BAR_DEFAULT: f32 = 0.50;
 
 /// Options controlling how a lifted line is matched onto the next song.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -38,6 +45,12 @@ pub struct MatchOptions {
     pub bass_weight: f32,
     /// Minimum overall harmony score (`0..1`) required for pitched singing over harmonic music.
     pub min_harmony: f32,
+    /// Minimum weakest-bar harmony score (`0..1`) required for pitched singing (clamped to
+    /// `<= min_harmony`).
+    pub min_harmony_bar: f32,
+    /// Minimum voice RMS minus source music RMS (dB) required to place a line (ignored when
+    /// source music is below `-75` dBFS).
+    pub min_voice_over_music_db: f32,
     /// Maximum vocal-band masking (`0..1`) tolerated before reporting `TooMasked`.
     pub max_masking: f32,
     /// Loudness adjustment (dB) applied to the vocal song (0.0 when already normalised).
@@ -55,7 +68,9 @@ impl Default for MatchOptions {
             tempo_free: TEMPO_FREE,
             tempo_tolerance: TEMPO_TOLERANCE,
             bass_weight: TWO_STEM_BASS_WEIGHT,
-            min_harmony: 0.42,
+            min_harmony: MIN_HARMONY_DEFAULT,
+            min_harmony_bar: MIN_HARMONY_BAR_DEFAULT,
+            min_voice_over_music_db: MIN_VOICE_OVER_MUSIC_DB,
             max_masking: 0.85,
             vocal_gain_db: 0.0,
             next_gain_db: 0.0,
@@ -82,6 +97,10 @@ pub struct BarMatch {
 pub enum NoFitReason {
     /// The line contains no clear voice energy.
     NoVoice,
+    /// The separated voice is too weak against the source music to lift cleanly.
+    WeakVoice,
+    /// One or both songs lack certain beats, so the line cannot be laid over a beat.
+    UncertainBeat,
     /// The next song stretch is shorter than the line.
     TooShort,
     /// Tempos differ by more than the allowed tolerance (even half/double time).
@@ -99,10 +118,12 @@ impl NoFitReason {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NoVoice => "no clear voice found in the lifted line",
+            Self::WeakVoice => "voice is too weak against the source music to lift cleanly",
+            Self::UncertainBeat => "beats are not certain enough to place the line on the beat",
             Self::TooShort => "next song stretch is shorter than the line",
             Self::NoTempoMatch => "tempo difference exceeds the 10% limit",
             Self::NoRoomBeforeSinger => "no room to end 0.4 to 1 s before the next singer starts",
-            Self::HarmonyClash => "notes clash even one semitone up or down",
+            Self::HarmonyClash => "notes do not fit cleanly even one semitone up or down",
             Self::TooMasked => "next song's music covers the vocal band too heavily",
         }
     }
@@ -215,8 +236,16 @@ pub fn place_line_with(
     let b = ((local_to * src_prep.rate).ceil() as usize).clamp(a, src_prep.vocal.len());
     let vocal_slice = &src_prep.vocal[a..b];
     let vocal_db = slice_db(vocal_slice);
-    if vocal_slice.is_empty() || vocal_db < -75.0 || line.vocal_surety < 0.2 {
+    if vocal_slice.is_empty() || vocal_db < SILENT_MUSIC_DB || line.vocal_surety < 0.2 {
         return Ok(no_fit(NoFitReason::NoVoice, MatchDiagnostics::default()));
+    }
+    let mb = b.min(src_prep.music.len());
+    let ma = a.min(mb);
+    let src_music_db = slice_db(&src_prep.music[ma..mb]);
+    if src_music_db > SILENT_MUSIC_DB
+        && vocal_db - src_music_db < options.min_voice_over_music_db
+    {
+        return Ok(no_fit(NoFitReason::WeakVoice, MatchDiagnostics::default()));
     }
 
     let tempo_tol = if options.tempo_tolerance.is_finite() {
@@ -224,18 +253,25 @@ pub fn place_line_with(
     } else {
         0.0
     };
-    let (ratio, tempo_known) = match (src_bt.bpm(), next_bt.bpm()) {
-        (Some(vb), Some(ib)) => match tempo_ratio(vb, ib, tempo_tol) {
-            Some(r) => (r, true),
-            None => {
-                return Ok(no_fit(
-                    NoFitReason::NoTempoMatch,
-                    MatchDiagnostics::default(),
-                ));
-            }
-        },
-        _ => (1.0, false),
+    let (vb, ib) = match (src_bt.bpm(), next_bt.bpm()) {
+        (Some(vb), Some(ib)) => (vb, ib),
+        _ => {
+            return Ok(no_fit(
+                NoFitReason::UncertainBeat,
+                MatchDiagnostics::default(),
+            ));
+        }
     };
+    let ratio = match tempo_ratio(vb, ib, tempo_tol) {
+        Some(r) => r,
+        None => {
+            return Ok(no_fit(
+                NoFitReason::NoTempoMatch,
+                MatchDiagnostics::default(),
+            ));
+        }
+    };
+    let tempo_known = true;
 
     let line_len = (local_to - local_from).max(0.0);
     let placed_len = line_len / ratio.max(0.1);
@@ -311,6 +347,7 @@ pub fn place_line_with(
     let mut harmony_refusals = 0usize;
     let mut mask_refusals = 0usize;
 
+    let min_harmony_bar = options.min_harmony_bar.min(options.min_harmony);
     for &(start, align_tier) in &starts {
         let gap = next_singer_at.map(|ts| ts - (start + placed_len));
         // Double-check the hard 0.4..=1.0 s window against floating-point edge drift.
@@ -342,7 +379,9 @@ pub fn place_line_with(
             best_raw_harmony = Some(best_raw_harmony.map_or(eval.harmony, |h| h.max(eval.harmony)));
             best_raw_masking = Some(best_raw_masking.map_or(eval.masking, |m| m.min(eval.masking)));
 
-            if !unpitched_rap && eval.harmony < options.min_harmony {
+            if !unpitched_rap
+                && (eval.harmony < options.min_harmony || eval.harmony_min < min_harmony_bar)
+            {
                 continue;
             }
             slot_harmonized = true;
@@ -628,10 +667,10 @@ fn describe_placement(
     let mut parts = Vec::new();
     if unpitched_rap {
         parts.push("unpitched rap line over the music".to_string());
-    } else if harmony >= 0.7 {
+    } else if harmony >= MIN_HARMONY_DEFAULT {
         parts.push("notes fit well".to_string());
     } else {
-        parts.push("notes fit acceptably".to_string());
+        parts.push("notes meet requested harmony limit".to_string());
     }
     match key_shift {
         1 => parts.push("shifted one semitone up".to_string()),

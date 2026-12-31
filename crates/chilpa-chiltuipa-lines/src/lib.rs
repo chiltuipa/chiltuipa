@@ -26,14 +26,17 @@ pub mod vocals;
 
 pub use error::{Error, Result};
 pub use grid::{BeatGrid, BeatTrack, BEAT_CERTAINTY_MIN, FALLBACK_BPM, GRID_CERTAINTY_MIN, STEADY_CV_MAX};
-pub use lines::{find_lines, find_lines_with, FoundLines, LiftedLine, LineOptions, LineReason, SILENCE_STEP_S};
+pub use lines::{
+    find_lines, find_lines_with, FoundLines, LiftedLine, LineOptions, LineReason,
+    MIN_VOICE_OVER_MUSIC_DB, PREFERRED_MAX_S, PREFERRED_MIN_S, SILENCE_STEP_S,
+};
 pub use mashup::{
     bar_consonance, tempo_ratio, BarFeatures, MashupFeatures, CONSONANCE, FEATURE_VERSION,
     KEY_RANGE_MAX, TEMPO_FREE, TEMPO_TOLERANCE, TWO_STEM_BASS_WEIGHT,
 };
 pub use place::{
     place_line, place_line_with, BarMatch, MatchDiagnostics, MatchOptions, NoFitReason, Placement,
-    PlacementResult, GAP_MAX_S, GAP_MIN_S,
+    PlacementResult, GAP_MAX_S, GAP_MIN_S, MIN_HARMONY_BAR_DEFAULT, MIN_HARMONY_DEFAULT,
 };
 pub use sound::{TwoStems, WordTime, ANALYSIS_RATE_MAX, RATES};
 pub use vocals::{compute as compute_vocal_map, PhraseScore, VocalMap, STEPS_PER_BEAT, TIMBRE_BANDS};

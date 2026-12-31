@@ -44,9 +44,13 @@ improvements can be shared back upstream.
   multi-note sung melodies and keeping bleed filtered out.
 - **Placement rules from #445 and #518 (`src/place.rs`)**: restricts key shifts to `-1`, `0`,
   or `+1` semitone; allows tempo changes freely up to `±5 %`, with cost up to `±10 %`, and
-  refuses above `±10 %` when both tempos are known; requires the lifted line to end `0.4` to
-  `1.0` s before the next singer starts; reports `PlacementResult::NoFit` with a plain-word
-  reason when nothing fits.
+  refuses above `±10 %`; requires both songs to have certain beats (`NoFitReason::UncertainBeat`
+  otherwise); requires sung lines to fit well (`min_harmony = 0.65`, `min_harmony_bar = 0.50`);
+  refuses faint lines weaker than `-8 dB` against the source music (`NoFitReason::WeakVoice`
+  and dropped by `find_lines`); requires the lifted line to end `0.4` to `1.0` s before the next
+  singer starts; reports `PlacementResult::NoFit` with a plain-word reason when nothing fits.
+- **Duration preference (`src/lines.rs`)**: favours whole lines and hooks of `4` to `12` seconds
+  over shorter fragments (`< 4` s) and longer spans (`> 12` s).
 - **Removed cache serialisation and structure-model labels**: this crate holds no files, cache,
   or extra models.
 
