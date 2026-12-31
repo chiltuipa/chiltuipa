@@ -120,6 +120,9 @@ pub(super) struct MixState {
     block_until: Option<std::time::Instant>,
     /// The blacklist changed: the lists that are shown are looked through on the next tick.
     look_again: bool,
+    /// The songs put into the library after it was read. Chilpa writes down what the blacklist hides a little after a
+    /// song came, so these are asked for again each time.
+    late: HashSet<i64>,
 }
 
 impl MixState {
@@ -166,7 +169,7 @@ impl MixState {
 
 impl Default for MixState {
     fn default() -> Self {
-        MixState { phase: Phase::Idle, waiting: Vec::new(), made: Lists::default(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None, look_again: false }
+        MixState { phase: Phase::Idle, waiting: Vec::new(), made: Lists::default(), recents: Recents::default(), again: Default::default(), origins: HashMap::new(), origin_order: std::collections::VecDeque::new(), playlists: Vec::new(), lists_left: Vec::new(), stale: false, sync_checked: None, block_seen: String::new(), block_until: None, look_again: false, late: HashSet::new() }
     }
 }
 
@@ -679,6 +682,7 @@ impl App {
             Phase::Building(told) => match told.try_recv() {
                 Ok(library) => {
                     self.mix.phase = Phase::Ready(Box::new(library));
+                    self.mix.late.clear();
                     self.mix_waiting();
                     true
                 }
@@ -757,25 +761,31 @@ impl App {
         for row in rows.into_iter().flatten() {
             let genres = bulk.genres.get(&row.id).cloned().unwrap_or_default();
             let (year, album_artist) = albums.get(&row.album_id).cloned().unwrap_or_default();
-            let (liked, rating) = match &self.marks {
-                Some(marks) => (marks.favorite("track", &row.id.to_string()), marks.stars("track", row.id).clamp(0, 5) as u8),
-                None => (false, 0),
-            };
-            tracks.push(chilpa_chiltuipa_mix::Track {
-                id: row.id,
-                kind: chilpa_chiltuipa_mix::kind_of(&row.title, &genres, row.duration_ms),
-                composers: row.composer.split(", ").filter(|c| !c.is_empty()).map(str::to_string).collect(),
-                plays: row.plays.min(u32::MAX as usize) as u32,
-                title: row.title,
-                artist: row.artist,
-                album_artist,
-                album: row.album,
-                genres,
-                liked,
-                rating,
-                year: year.filter(|&y| y > 0),
-                ..Default::default()
-            });
+            let track = self.mix_track(row, genres, year, album_artist);
+            tracks.push(track);
+        }
+    }
+
+    /// One song as the mix reads it. The caller has the marks read (`marks_now`).
+    fn mix_track(&self, row: chilpa_api::TrackRow, genres: Vec<String>, year: Option<i32>, album_artist: String) -> chilpa_chiltuipa_mix::Track {
+        let (liked, rating) = match &self.marks {
+            Some(marks) => (marks.favorite("track", &row.id.to_string()), marks.stars("track", row.id).clamp(0, 5) as u8),
+            None => (false, 0),
+        };
+        chilpa_chiltuipa_mix::Track {
+            id: row.id,
+            kind: chilpa_chiltuipa_mix::kind_of(&row.title, &genres, row.duration_ms),
+            composers: row.composer.split(", ").filter(|c| !c.is_empty()).map(str::to_string).collect(),
+            plays: row.plays.min(u32::MAX as usize) as u32,
+            title: row.title,
+            artist: row.artist,
+            album_artist,
+            album: row.album,
+            genres,
+            liked,
+            rating,
+            year: year.filter(|&y| y > 0),
+            ..Default::default()
         }
     }
 
@@ -838,7 +848,8 @@ impl App {
     /// Which songs of a drawn list are not shown: gone from the library, or blocked. While the library is not in,
     /// it is what was found last (`was`), and what Chilpa says of the artists at once.
     fn mix_left_out(&mut self, songs: &[(i64, Option<chilpa_api::TrackRow>)], was: &HashSet<i64>) -> HashSet<i64> {
-        let allow = ApiAllow::new(&mut self.api);
+        let hidden = self.mix_late_hidden();
+        let allow = ApiAllow::without(&mut self.api, hidden);
         let mut listed = HashMap::new();
         let mut out = HashSet::new();
         for (id, row) in songs {
@@ -959,22 +970,18 @@ impl App {
     }
 
     /// One list of songs from this song, drawn with the number of the draw as the seed of the dice and with what the last
-    /// swarms had stepping back: the same key drawn again gives another list. `None` when the song is not in the library.
+    /// swarms had stepping back: the same key drawn again gives another list. `None` when Chilpa does not list the song.
     fn mix_draw(&mut self, (seed, len, variation): Key, context: &Context) -> Option<chilpa_chiltuipa_mix::Mix> {
+        let hidden = self.mix_late_hidden();
+        if hidden.contains(&seed) {
+            return None;
+        }
         let Phase::Ready(library) = &self.mix.phase else { return None };
         let today = now();
         let options = Options { len, draw: Some(variation), recent: self.mix.recents.recent(today, seed), widen: true, ..Options::default() };
-        // A copy that Chilpa keeps behind the preferred one is not read into the library: the copy of the same
-        // recording that is stands in for scoring, and the list starts with the copy the listener chose.
-        let stand = if library.contains(seed) {
-            None
-        } else {
-            self.api.track_rows(&[seed]).into_iter().flatten().next().and_then(|row| {
-                let album_artist = self.api.albums_by_ids(&[row.album_id]).into_iter().next().map(|a| a.artist).unwrap_or_default();
-                library.same_song(&row.title, &row.artist, &album_artist)
-            })
-        };
-        let allow = ApiAllow::new(&mut self.api);
+        let stand = if library.contains(seed) { None } else { self.mix_stand_in(seed)? };
+        let Phase::Ready(library) = &self.mix.phase else { return None };
+        let allow = ApiAllow::without(&mut self.api, hidden);
         let found = match stand {
             None => library.mix_allowed(seed, context, &options, &allow).ok()?,
             Some(stand) => {
@@ -987,6 +994,47 @@ impl App {
         let ids: Vec<i64> = found.picks.iter().map(|p| p.id).collect();
         self.mix.recents.add(today, seed, &ids);
         Some(found)
+    }
+
+    /// For a song that was not read into the library of the mix: the song that stands in for it, or `Some(None)` when it
+    /// was put in just now. `None` when Chilpa does not list it either: it is gone, or the blacklist hides it.
+    ///
+    /// A copy that Chilpa keeps behind the preferred one is never read in: the copy of the same recording that is stands
+    /// in for scoring, and the list starts with the copy the listener chose. Any other song came after the library was
+    /// read, as while a server is synced, when it is not read again until the end. Its record says the genre, the one
+    /// most of its songs carry.
+    fn mix_stand_in(&mut self, seed: i64) -> Option<Option<i64>> {
+        let row = self.api.track_rows(&[seed]).into_iter().flatten().next()?;
+        let record = if row.album_id > 0 { self.api.album_detail(row.album_id) } else { None };
+        let (album, genre) = record.map(|d| (Some(d.album), d.genre)).unwrap_or_default();
+        let (year, album_artist) = album.map(|a| (a.year, a.artist)).unwrap_or_default();
+        let Phase::Ready(library) = &self.mix.phase else { return None };
+        if let Some(stand) = library.same_song(&row.title, &row.artist, &album_artist) {
+            return Some(Some(stand));
+        }
+        // Chilpa keeps the row of a song that is gone, and the page of a record shows also what the blacklist hides.
+        if !ApiAllow::new(&mut self.api).lists(&row, &mut HashMap::new()) {
+            return None;
+        }
+        self.marks_now();
+        let genres = if genre.trim().is_empty() { Vec::new() } else { vec![genre.chars().take(GENRE_CHARS).collect()] };
+        let track = self.mix_track(row, genres, year, album_artist);
+        let Phase::Ready(library) = &mut self.mix.phase else { return None };
+        library.add(&track);
+        self.mix.late.insert(seed);
+        Some(None)
+    }
+
+    /// The songs put in after the library was read that Chilpa does not list any more: they are in no list.
+    fn mix_late_hidden(&mut self) -> HashSet<i64> {
+        if self.mix.late.is_empty() {
+            return HashSet::new();
+        }
+        let late: Vec<i64> = self.mix.late.iter().copied().collect();
+        let rows = self.api.track_rows(&late);
+        let allow = ApiAllow::new(&mut self.api);
+        let mut listed = HashMap::new();
+        late.into_iter().zip(rows).filter(|(_, row)| !row.as_ref().is_some_and(|row| allow.lists(row, &mut listed))).map(|(id, _)| id).collect()
     }
 
     /// The reasons in the listener's language, from the data and not from the English sentence.
@@ -1079,13 +1127,33 @@ fn blacklist_enabled(api: &mut chilpa_api::Chilpa) -> bool {
 
 struct ApiAllow<'a> {
     enabled: bool,
+    /// Songs that are let into no list, whoever plays them.
+    hidden: HashSet<i64>,
     api: std::cell::RefCell<&'a mut chilpa_api::Chilpa>,
 }
 
 impl<'a> ApiAllow<'a> {
     fn new(api: &'a mut chilpa_api::Chilpa) -> Self {
+        Self::without(api, HashSet::new())
+    }
+
+    fn without(api: &'a mut chilpa_api::Chilpa, hidden: HashSet<i64>) -> Self {
         let enabled = blacklist_enabled(api);
-        Self { enabled, api: std::cell::RefCell::new(api) }
+        Self { enabled, hidden, api: std::cell::RefCell::new(api) }
+    }
+
+    /// Whether Chilpa lists this song, as `still_listed` says it. A song that names nobody is looked for among those of
+    /// its record, or among those without one. The record is asked for as a choice of the filter (`albums`): opened by
+    /// itself (`album`) it hides nothing.
+    fn lists(&self, row: &chilpa_api::TrackRow, listed: &mut HashMap<String, HashSet<i64>>) -> bool {
+        let owner = if chilpa_chiltuipa_mix::main_artist(&row.artist).is_empty() { self.album_artist(row.album_id) } else { String::new() };
+        let mut names = chilpa_chiltuipa_mix::credited(&row.artist, &owner);
+        names.push(row.artist.clone());
+        if self.still_listed(row.id, &names, listed) {
+            return true;
+        }
+        let filter = if row.album_id > 0 { Filter { albums: vec![row.album_id], ..Filter::default() } } else { Filter { albumless: true, ..Filter::default() } };
+        self.api.borrow().reader().is_some_and(|reader| reader.snapshot(&filter, TrackOrder::Title).ids.contains(&row.id))
     }
 
     /// Whether Chilpa still lists the song under one of these `names`. What the blacklist hides is not listed, whatever
@@ -1107,7 +1175,10 @@ impl<'a> ApiAllow<'a> {
 }
 
 impl Allow for ApiAllow<'_> {
-    fn may_be_chosen(&self, _: i64, artists: &[&str]) -> bool {
+    fn may_be_chosen(&self, id: i64, artists: &[&str]) -> bool {
+        if self.hidden.contains(&id) {
+            return false;
+        }
         if !self.enabled {
             return true;
         }
