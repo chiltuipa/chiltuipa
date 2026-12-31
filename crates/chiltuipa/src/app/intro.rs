@@ -137,19 +137,19 @@ impl App {
         }
         if anim.full_screen() {
             if !self.config.intro {
-                return Err("Start animations are turned off (intro = off)".into());
+                return Err(chilpa_i18n::t("Start animations are turned off (intro = off)"));
             }
             if self.terminal.colors.is_none()
                 || self.config.theme.shown(self.terminal.colors) == crate::ui::theme::Theme::None
                 || std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
             {
-                return Err("Start animations are turned off without color".into());
+                return Err(chilpa_i18n::t("Start animations are turned off without color"));
             }
             if reduced_motion() {
-                return Err("Start animations are turned off with reduced motion".into());
+                return Err(chilpa_i18n::t("Start animations are turned off with reduced motion"));
             }
             if slow_line() {
-                return Err("Start animations are turned off on a slow line".into());
+                return Err(chilpa_i18n::t("Start animations are turned off on a slow line"));
             }
         }
         if matches!(self.gallery.kind(), Kind::Off) {

@@ -55,6 +55,25 @@ impl Names {
     pub fn find(&self, key: &str) -> Option<u32> {
         self.map.get(key).copied().filter(|&n| n != 0)
     }
+
+    /// Takes in the names of another list. What comes back says, for each number there, the number here.
+    /// `also` gives the other keys a shown name may stand under here.
+    fn take_in(&mut self, other: &Names, also: fn(&str) -> Vec<String>) -> Vec<u32> {
+        let mut keys: Vec<Vec<&String>> = vec![Vec::new(); other.shown.len()];
+        for (key, &n) in &other.map {
+            keys[n as usize].push(key);
+        }
+        let mut here = vec![0; other.shown.len()];
+        for (n, (keys, shown)) in keys.iter_mut().zip(&other.shown).enumerate().skip(1) {
+            keys.sort_unstable();
+            let known = keys.iter().find_map(|k| self.find(k)).or_else(|| also(shown).iter().find_map(|k| self.find(k)));
+            here[n] = known.unwrap_or_else(|| self.add(keys[0].clone(), shown));
+            for key in keys {
+                self.also(key.clone(), here[n]);
+            }
+        }
+        here
+    }
 }
 
 pub struct Row {
@@ -619,5 +638,76 @@ impl Library {
             }
         }
         near
+    }
+}
+
+impl Library {
+    /// Puts one more song in, for one that came after the library was read: a list can start from it at once.
+    /// What the songs say together (how rare a genre is, what an artist plays) stays as it was read, except for
+    /// an artist or a genre that was not there. A song with an id that is there changes nothing.
+    pub fn add(&mut self, track: &Track) {
+        if self.contains(track.id) {
+            return;
+        }
+        // Read as a library of its own, so that every rule for a song is in one place; then its numbers become ours.
+        let mut one = Library::new(std::slice::from_ref(track));
+        let Some(mut row) = one.rows.pop() else { return };
+        // Every field by name: a new one does not build until it is said here what its numbers become.
+        let Row { id: _, artists: _, owner: _, album: _, song: _, group: _, composers: _, label: _, kind: _, seasonal: _, edition: _, plays: _, liked: _, rating: _, hours_since_played: _, year: _ } = &row;
+        let artists = self.artist_names.take_in(&one.artist_names, leaders);
+        let none = |_: &str| Vec::new();
+        let genres = self.genre_names.take_in(&one.genre_names, none);
+        let composers = self.composer_names.take_in(&one.composer_names, none);
+        let labels = self.label_names.take_in(&one.label_names, none);
+        let albums = self.album_names.take_in(&one.album_names, none);
+        self.artists.resize_with(self.artist_names.shown.len(), Artist::default);
+        self.composer_songs.resize(self.composer_names.shown.len(), 0);
+        self.album_artists.resize(self.album_names.shown.len(), Vec::new());
+
+        let mut own: Vec<u32> = one.groups[row.group as usize].genres.iter().map(|&g| genres[g as usize]).collect();
+        own.sort_unstable();
+        own.dedup();
+        // A genre that nobody had: as one that a single artist plays.
+        let known = self.artists.iter().filter(|a| !a.genres.is_empty()).count() as f32;
+        for name in &self.genre_names.shown[self.genre_words.len()..] {
+            self.says.push(1.0);
+            self.rarity.push(log2(1.0 + (known + 1.0) / 2.0));
+            self.weight.push(1.0);
+            self.genre_words.push(genre_words(name));
+        }
+
+        for a in &mut row.artists {
+            *a = artists[*a as usize];
+        }
+        let mut seen = HashSet::new();
+        row.artists.retain(|a| seen.insert(*a));
+        row.owner = artists[row.owner as usize];
+        row.album = albums[row.album as usize];
+        row.label = labels[row.label as usize];
+        for c in &mut row.composers {
+            *c = composers[*c as usize];
+            self.composer_songs[*c as usize] += 1;
+        }
+        let artist = row.artist();
+        let title = song_key(clip(&track.title));
+        if !title.is_empty() {
+            row.song = self.song_names.add(format!("{artist}/{title}"), "");
+        }
+        if artist != 0 {
+            let of = &mut self.artists[artist as usize];
+            if of.genres.is_empty() {
+                of.genres = own.iter().map(|&g| (g, 1.0)).collect();
+            }
+            if row.album != 0 {
+                of.albums.insert(row.album);
+            }
+        }
+        // As in `new`: without a genre of its own or of its artist, what the artist of its album plays.
+        let bare = own.is_empty() && self.artists[artist as usize].genres.is_empty();
+        let whose = if bare { row.owner } else { artist };
+        row.group = self.groups.len() as u32;
+        self.groups.push(group(whose, own, &self.artists, &self.rarity));
+        self.by_id.insert(row.id, self.rows.len());
+        self.rows.push(row);
     }
 }

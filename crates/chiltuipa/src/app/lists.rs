@@ -99,6 +99,8 @@ impl App {
             "menu" => self.open_menu(),
             _ => {}
         }
+        // The next key may come before the next tick, and it needs the song under the cursor.
+        self.remote_queue_follow();
     }
 
     pub(super) fn step_result(&mut self, by: isize) {

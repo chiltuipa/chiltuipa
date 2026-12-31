@@ -12,7 +12,7 @@
 //!   and drawing nothing when the room is smaller than the smallest size.
 //! - Screen reader mode skips the drawing completely.
 
-use super::theme::{self, Theme};
+use super::theme::{self, Palette, Theme};
 use super::Look;
 use crate::app::App;
 use crate::art::Kind;
@@ -389,7 +389,7 @@ pub fn render_plain(size: RadioSize) -> String {
 }
 
 /// Colours used by the pixel renderer, derived from the active theme.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RadioColours {
     pub back: [u8; 3],
     pub cabinet: [u8; 3],
@@ -400,9 +400,15 @@ pub struct RadioColours {
 }
 
 impl RadioColours {
+    /// The colours of a theme that needs nothing but its name.
     pub fn for_theme(theme: Theme, depth: Option<Depth>, terminal_dark: bool) -> RadioColours {
-        let shown = theme.shown(depth);
-        let p = theme::palette_for(shown, depth).or_else(|| {
+        RadioColours::of(theme::palette_for(theme.shown(depth), depth), terminal_dark)
+    }
+
+    /// The colours of the palette the window has now (a theme of Chilpa or of a file too); without one, where the
+    /// colours are the terminal's own, those that go with a dark or a light terminal.
+    pub fn of(palette: Option<Palette>, terminal_dark: bool) -> RadioColours {
+        let p = palette.or_else(|| {
             let fallback = if terminal_dark { Theme::Dark } else { Theme::Light };
             theme::palette(fallback)
         });
@@ -692,9 +698,7 @@ pub fn render_rgba(width: u32, height: u32, colours: RadioColours) -> RgbaImage 
 struct Key {
     width_px: u32,
     height_px: u32,
-    theme: Theme,
-    depth: Option<Depth>,
-    dark: bool,
+    colours: RadioColours,
     cell: (u16, u16),
 }
 
@@ -705,7 +709,7 @@ struct Made {
 
 const MAX_CACHED: usize = 8;
 
-/// Cache of rendered kitty radio pictures, keyed by pixel size and theme.
+/// Cache of rendered kitty radio pictures, keyed by pixel size and colours.
 #[derive(Default)]
 pub struct Cache {
     made: HashMap<Key, Option<Made>>,
@@ -755,9 +759,7 @@ impl Cache {
     fn draw_kitty(
         &mut self,
         kind: &Kind,
-        theme: Theme,
-        depth: Option<Depth>,
-        dark: bool,
+        colours: RadioColours,
         area: Rect,
         buffer: &mut Buffer,
     ) -> Option<Rect> {
@@ -775,7 +777,7 @@ impl Cache {
         let cols = (side / cw).max(1).min(u32::from(area.width)) as u16;
         let rows = (side / ch).max(1).min(u32::from(area.height)) as u16;
         let (width_px, height_px) = (u32::from(cols) * cw, u32::from(rows) * ch);
-        let key = Key { width_px, height_px, theme, depth, dark, cell };
+        let key = Key { width_px, height_px, colours, cell };
         if !self.made.contains_key(&key) {
             while self.order.len() >= MAX_CACHED {
                 if let Some(old) = self.order.pop_front() {
@@ -783,7 +785,6 @@ impl Cache {
                     self.sent.remove(&old);
                 }
             }
-            let colours = RadioColours::for_theme(theme, depth, dark);
             let img = render_rgba(width_px, height_px, colours);
             let protocol = picker.new_protocol(DynamicImage::ImageRgba8(img), Size::new(cols, rows), Resize::Fit(None)).ok();
             let made = protocol.map(|protocol| {
@@ -843,11 +844,10 @@ pub(super) fn draw(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) ->
         return None;
     }
     if can_kitty(app.gallery.kind(), app.config.theme, app.terminal.colors) {
+        let colours = RadioColours::of(app.theme_palette(app.terminal.colors), app.terminal.dark);
         if let Some(at) = app.radio_art.draw_kitty(
             app.gallery.kind(),
-            app.config.theme,
-            app.terminal.colors,
-            app.terminal.dark,
+            colours,
             area,
             frame.buffer_mut(),
         ) {
@@ -910,6 +910,16 @@ mod tests {
             assert!(plain.chars().any(|c| matches!(c, '▀' | '┃' | '▁')), "{size:?}");
             assert!(plain.chars().any(|c| ('\u{2800}'..='\u{28FF}').contains(&c)), "{size:?}");
         }
+    }
+
+    #[test]
+    fn the_colours_are_those_of_the_palette_of_the_window() {
+        let light = chilpa_api::theme::choice::entries().iter().map(|entry| theme::from_chilpa(&chilpa_api::theme::choice::resolve(&entry.slug, false, None), Some(Depth::True))).find(|p| theme::luminance(p.back) > 0.5);
+        let light = light.expect("Chilpa has a light theme");
+        let (back, accent) = (light.back, light.accent);
+        let colours = RadioColours::of(Some(light), true);
+        assert_eq!((colours.back, colours.accent, colours.dark), (back, accent, false), "not those of the terminal, which is dark");
+        assert!(RadioColours::of(None, true).dark && !RadioColours::of(None, false).dark);
     }
 
     #[test]

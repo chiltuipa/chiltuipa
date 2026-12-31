@@ -32,6 +32,27 @@ use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_chiltuipa_remote::state::{CastGroup, CastSpeaker, CastState, Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
 use chilpa_chiltuipa_remote::RepeatMode;
 
+/// Connects Chilpa to the speaker it waits for, once the station has left it; true when it did. Music that was started
+/// meanwhile is meant for that speaker: it waits without a sound and begins there, not on this computer.
+pub fn connect_waiting_speaker(api: &mut Chilpa, station: &mut crate::station::RadioState) -> bool {
+    let free = station.speaker_free();
+    let now = api.now_playing();
+    let (sounds, paused) = (now.playing && !now.paused, now.playing && now.paused);
+    if free.is_none() && station.speaker_waits() {
+        if sounds && !station.music_waits {
+            api.set_paused(true);
+            station.music_waits = true;
+        }
+        return false;
+    }
+    if std::mem::take(&mut station.music_waits) && paused {
+        api.set_paused(false);
+    }
+    let Some(target) = free else { return false };
+    api.cast_connect_device(target.device);
+    true
+}
+
 /// Switches back to a local computer output, disconnecting any active cast session (or withdrawing a pending speaker choice) and resuming playback if casting was active.
 pub fn use_local_output(api: &mut Chilpa, id: &str, cast_pending: bool) {
     let was_casting = api.cast_destination().is_some();
@@ -750,7 +771,9 @@ impl FacadeEngine {
     fn play_station(&mut self, url: &str, name: &str) -> Result<(), EngineError> {
         let url = crate::radio::check_station_url(url).map_err(|_| EngineError::Failed)?;
         if !self.station.cast_active() {
-            if let Some(dest_name) = self.api.cast_destination() {
+            if self.station.reclaim_speaker() {
+                self.api.stop();
+            } else if let Some(dest_name) = self.api.cast_destination() {
                 let status = read_cast_state(&self.api).0;
                 let target = match crate::station_cast::lookup_target(&status.chosen_id, &dest_name, &status.protocol) {
                     Ok(t) => t,
@@ -824,6 +847,7 @@ impl FacadeEngine {
             QueueCmd::Move { from, after } => self.move_row(from, after),
             QueueCmd::Clear => {
                 self.let_station_go();
+                self.station.stop_handed();
                 self.api.clear_queue();
                 Ok(())
             }
@@ -1202,7 +1226,8 @@ impl Engine for FacadeEngine {
                 }
             }
             PlayerCmd::CastConnect { protocol, id } => {
-                if !id.is_empty() && self.station.active.is_some() && !self.station.is_restored_stopped() {
+                if !id.is_empty() && self.station.active.is_some() {
+                    // Also for the station of the last run, which has not been joined yet: it starts on this speaker.
                     let full_id = chilpa_chiltuipa_outputs::speaker_id(&protocol, &id);
                     let device = match crate::station_cast::lookup_device(&full_id) {
                         Ok(d) => d,
@@ -1225,6 +1250,7 @@ impl Engine for FacadeEngine {
                         return Err(EngineError::Failed);
                     }
                 } else {
+                    self.station.unpark_speaker();
                     self.cast_pending = !id.is_empty();
                     self.api.cast_connect(&protocol, &id);
                 }
@@ -1367,7 +1393,9 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
         let had = self.station.url().is_some();
-        let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
+        self.cast_pending |= connect_waiting_speaker(&mut self.api, &mut self.station);
+        let (speaker, loading) = (self.api.cast_destination(), self.api.awaiting_audio());
+        let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last, speaker: speaker.as_deref(), loading });
         self.order(turn.order);
         if let Some(said) = turn.said {
             self.say(said);
@@ -1396,7 +1424,7 @@ impl Engine for FacadeEngine {
 impl Drop for FacadeEngine {
     /// The relay ends with the player: its address goes out of the queue before the facade saves that.
     fn drop(&mut self) {
-        if self.station.opened || self.station.cast_active() {
+        if self.station.opened || self.station.speakers_to_stop() {
             self.station.leave();
             forget_relay(&mut self.api);
         }
