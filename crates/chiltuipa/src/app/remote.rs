@@ -223,7 +223,7 @@ fn queue_covers(read: &std::ops::Range<usize>, len: usize, center: usize, room: 
 }
 
 impl App {
-    pub(super) fn is_remote(&self) -> bool {
+    pub(crate) fn is_remote(&self) -> bool {
         matches!(self.playback, super::Playback::Remote(_))
     }
 

@@ -827,6 +827,11 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         }
     }
     let (device, route) = app.device.clone();
+    let device = if !app.is_remote() && !app.casting_active() {
+        chilpa_chiltuipa_outputs::output_label(&app.api.chosen_output().0, &device)
+    } else {
+        device
+    };
     let mut path = Vec::new();
     if app.now.playing {
         // Most important first: what is cut off on a narrow line is the route.

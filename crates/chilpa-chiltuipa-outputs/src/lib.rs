@@ -219,6 +219,16 @@ pub fn cast_route(cast: &CastStatus) -> (String, String) {
     (cast.name.clone(), route)
 }
 
+/// Translates the label of Chilpa's built-in virtual outputs (`system:default`, `file:capture`),
+/// leaving real hardware device and speaker names untouched.
+pub fn output_label(id: &str, label: &str) -> String {
+    if matches!(id, "system:default" | "file:capture") {
+        chilpa_chiltuipa_lang::translate(label)
+    } else {
+        label.to_string()
+    }
+}
+
 /// Combines local computer stacks and discovered speaker groups, placing speakers below the computer outputs.
 pub fn combine_groups(mut local: Vec<Group>, cast: &CastStatus) -> Vec<Group> {
     local.extend(cast.groups.iter().cloned());
@@ -241,7 +251,8 @@ pub fn resolve_all(local: Vec<Group>, cast: &CastStatus, chosen_local: String, l
         };
         (id, cast_route(cast))
     } else {
-        (chosen_local, local_route)
+        let device = output_label(&chosen_local, &local_route.0);
+        (chosen_local, (device, local_route.1))
     };
     (groups, chosen, route)
 }
@@ -359,7 +370,7 @@ pub fn read(api: &Chilpa) -> Vec<Group> {
                 .into_iter()
                 .map(|o| Item {
                     fidelity: stack.fidelity.clone(),
-                    label: if o.id == "system:default" { chilpa_chiltuipa_lang::translate(&o.label) } else { o.label },
+                    label: output_label(&o.id, &o.label),
                     id: o.id,
                     detail: translate_detail(&o.detail),
                 })

@@ -274,8 +274,20 @@ pub fn read_section(api: &mut Chilpa, id: &str) -> Vec<Entry> {
                 let value = if row.key.contains('/') && kind == Kind::Link { action.clone() } else if secret(&row.key, kind) && !row.value.is_empty() { "set".into() } else { row.value.clone() };
                 let of = row.key.clone();
                 let description = chilpa_chiltuipa_lang::translate(&row.description);
-                let options = if matches!(of.as_str(), "appearance.language" | "audio.device") {
+                let options = if of == "appearance.language" {
                     row.options
+                } else if of == "audio.device" {
+                    row.options
+                        .into_iter()
+                        .zip(row.values.iter().map(String::as_str).chain(std::iter::repeat("")))
+                        .map(|(o, id)| {
+                            if matches!(id, "system:default" | "file:capture") {
+                                chilpa_chiltuipa_lang::translate(&o)
+                            } else {
+                                o
+                            }
+                        })
+                        .collect()
                 } else {
                     row.options.into_iter().map(|o| chilpa_chiltuipa_lang::translate(&o)).collect()
                 };

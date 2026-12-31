@@ -144,7 +144,6 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
     ];
     let mut stripped = screen
         .replace("file:capture", " ")
-        .replace("Write to a file", " ")
         .replace("USB Audio Device", " ")
         .replace("HD-Audio Generic", " ")
         .replace("Apple Virtual Sound Device", " ")
@@ -153,6 +152,9 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
         .replace("pipewire-jack", " ")
         .replace("PipeWire", " ")
         .replace("Pipe…", " ");
+    for sys_path in ["/proc/asound", "/dev/snd"] {
+        stripped = strip_wrapped_path(&stripped, sys_path);
+    }
     let mut bases = vec![root.to_path_buf(), common::base_temp()];
     if let Ok(canon) = std::fs::canonicalize(root) {
         if !bases.contains(&canon) {
@@ -165,8 +167,8 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
         }
     }
     for base in &bases {
-        let capture = base.join("tmp/chilpa-capture.raw");
-        let worker = base.join("data/chilpa/plugins/.runtime/adapter/worker.pl");
+        let capture = base.join("tmp").join("chilpa-capture.raw");
+        let worker = base.join("data").join("chilpa").join("plugins").join(".runtime").join("adapter").join("worker.pl");
         let data = base.join("data");
         for known in [capture, worker, data] {
             let s = known.to_string_lossy();
@@ -258,6 +260,8 @@ fn first_use_in_korean_from_empty_library() {
     press(&mut app, ":go outputs\n");
     assert!(app.outputs.is_some(), ":go outputs opens outputs");
     let outputs = draw(&mut app, 100, 30);
+    assert!(outputs.contains("파일로 쓰기"), "file output label should be Korean:\n{outputs}");
+    assert!(!outputs.contains("Write to a file"), "English file output label leaked:\n{outputs}");
     assert_no_english_ui(&outputs, "outputs page", &root);
     press(&mut app, "\u{1b}");
     assert!(app.outputs.is_none());
@@ -582,6 +586,134 @@ fn korean_playlist_screens_headings_and_two_disc_album() {
     assert!(album_screen.contains("디스크 2 · 1곡"), "Korean disc 2 heading expected:\n{album_screen}");
     assert!(!album_screen.contains("Disc 1"), "English Disc 1 leaked:\n{album_screen}");
     assert!(!album_screen.contains("songs"), "English songs leaked:\n{album_screen}");
+
+    chiltuipa::services::clear_language_override();
+}
+
+#[test]
+fn korean_output_missing_reasons_and_file_label_are_translated() {
+    use chilpa_chiltuipa_outputs::{output_label, resolve_all, CastStatus, Group, Line, Model};
+
+    let _dir = turn();
+    chiltuipa::services::set_language_override("ko");
+    chiltuipa::lang::register();
+
+    // Every BackendInfo::missing reason from Chilpa across Linux, macOS, and Windows.
+    let cases = [
+        ("ALSA", "no sound card is listed in /proc/asound", &[][..]),
+        (
+            "ALSA",
+            "the sound cards are listed in /proc/asound, but their devices in /dev/snd cannot be opened from here; inside a Flatpak, allow them with: flatpak override --user --device=all app.chilpa.Chilpa",
+            &[][..],
+        ),
+        ("PipeWire", "no sound server answered; install pipewire and pipewire-pulse", &[][..]),
+        ("PipeWire", "the server answering is PulseAudio, not PipeWire", &["PulseAudio"][..]),
+        (
+            "PipeWire",
+            "PipeWire's own socket, which Chilpa plays through, cannot be reached from here; inside a Flatpak, allow it with: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa",
+            &[][..],
+        ),
+        ("PulseAudio", "no server is answering the PulseAudio protocol", &[][..]),
+        (
+            "JACK",
+            "no JACK graph is running; start one, or install pipewire-jack to have PipeWire answer for it",
+            &[][..],
+        ),
+        (
+            "JACK",
+            "no JACK graph answered, and PipeWire's own socket, through which PipeWire answers for JACK, cannot be reached from here; start a JACK graph, or inside a Flatpak allow the socket with: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa",
+            &[][..],
+        ),
+        ("JACK", "the JACK graph did not answer in time", &[][..]),
+        ("CoreAudio", "CoreAudio reports no device that can play", &[][..]),
+        ("WASAPI", "Windows reports no playback device", &[][..]),
+        ("WASAPI", "Windows audio would not answer (0x80070005)", &["0x80070005"][..]),
+        (
+            "ASIO",
+            "No ASIO driver is installed. A DAC's maker publishes its own; with it, one-bit audio can reach the DAC natively.",
+            &[][..],
+        ),
+    ];
+
+    let technical = [
+        "flatpak override --user --device=all app.chilpa.Chilpa",
+        "flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa",
+        "/proc/asound",
+        "/dev/snd",
+        "pipewire-pulse",
+        "pipewire-jack",
+        "PipeWire",
+        "pipewire",
+        "PulseAudio",
+        "CoreAudio",
+        "WASAPI",
+        "Windows",
+        "ASIO",
+        "DAC",
+        "Flatpak",
+        "JACK",
+        "ALSA",
+        "Chilpa",
+        "0x80070005",
+    ];
+
+    let mut groups = Vec::new();
+    for (stack, english, preserved) in cases {
+        let translated = chilpa_chiltuipa_lang::translate(english);
+        assert_ne!(translated, english, "{stack}: missing reason stayed English: {english:?}");
+        assert!(
+            translated.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
+            "{stack}: translated reason has no Hangul: {translated:?}"
+        );
+        for keep in preserved {
+            assert!(translated.contains(keep), "{stack}: lost parameter {keep:?} in {translated:?}");
+        }
+        let mut stripped = translated.clone();
+        for tok in technical {
+            stripped = stripped.replace(tok, " ");
+        }
+        let leftover: Vec<&str> = stripped
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .filter(|t| t.len() >= 2)
+            .collect();
+        assert!(
+            leftover.is_empty(),
+            "{stack}: English words left in translated reason: {leftover:?}\noriginal: {english}\ntranslated: {translated}"
+        );
+        groups.push(Group {
+            label: stack.into(),
+            present: false,
+            missing: translated,
+            fidelity: String::new(),
+            caveat: String::new(),
+            outputs: Vec::new(),
+        });
+    }
+
+    let mut model = Model::new(groups, String::new(), Default::default());
+    let (lines, _) = model.lines(50);
+    assert!(
+        lines.contains(&Line::Heading("ALSA (여기 없음: /proc/asound에 나열된 사운드 카드가 없습니다)".into())),
+        "expected Korean ALSA heading, got {lines:?}"
+    );
+    assert!(
+        lines.iter().all(|line| !format!("{line:?}").contains("no sound card")),
+        "English ALSA reason leaked into lines: {lines:?}"
+    );
+
+    // Built-in virtual output labels translate; real hardware labels stay untouched.
+    assert_eq!(output_label("file:capture", "Write to a file"), "파일로 쓰기");
+    assert_eq!(output_label("system:default", "Wherever the system is sending sound"), "시스템이 소리를 보내는 곳");
+    assert_eq!(output_label("alsa:hw:1,0", "Home"), "Home");
+
+    let (_, _, route) = resolve_all(
+        Vec::new(),
+        &CastStatus::default(),
+        "file:capture".into(),
+        ("Write to a file".into(), "File · direct".into()),
+    );
+    let summary = Model::new(Vec::new(), "file:capture".into(), route).summary();
+    assert_eq!(summary, "사용 중: 파일로 쓰기 · 파일 · 직접");
 
     chiltuipa::services::clear_language_override();
 }

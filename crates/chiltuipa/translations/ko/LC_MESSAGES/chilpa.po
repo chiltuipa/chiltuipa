@@ -5378,6 +5378,18 @@ msgstr "장치를 찾을 수 없습니다"
 msgid "no sound server answered; install pipewire and pipewire-pulse"
 msgstr "사운드 서버가 응답하지 않습니다. pipewire와 pipewire-pulse를 설치하세요"
 
+msgid "the server answering is {}, not PipeWire"
+msgstr "응답하는 서버는 PipeWire가 아니라 {}입니다"
+
+msgid "PipeWire's own socket, which Chilpa plays through, cannot be reached from here; inside a Flatpak, allow it with: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa"
+msgstr "Chilpa가 재생에 사용하는 PipeWire 자체 소켓에 여기에서 연결할 수 없습니다. Flatpak 내부라면 다음 명령으로 허용하세요: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa"
+
+msgid "no sound card is listed in /proc/asound"
+msgstr "/proc/asound에 나열된 사운드 카드가 없습니다"
+
+msgid "the sound cards are listed in /proc/asound, but their devices in /dev/snd cannot be opened from here; inside a Flatpak, allow them with: flatpak override --user --device=all app.chilpa.Chilpa"
+msgstr "사운드 카드가 /proc/asound에 나열되어 있지만 /dev/snd의 장치를 여기에서 열 수 없습니다. Flatpak 내부라면 다음 명령으로 허용하세요: flatpak override --user --device=all app.chilpa.Chilpa"
+
 msgid "no server is answering the PulseAudio protocol"
 msgstr "PulseAudio 프로토콜에 응답하는 서버가 없습니다"
 
@@ -5389,6 +5401,12 @@ msgstr "실행 중인 JACK 그래프가 없습니다. 그래프를 시작하거�
 
 msgid "no JACK graph answered, and PipeWire's own socket, through which PipeWire answers for JACK, cannot be reached from here; start a JACK graph, or inside a Flatpak allow the socket with: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa"
 msgstr "JACK 그래프가 응답하지 않으며 PipeWire가 JACK 요청을 처리하는 소켓에도 연결할 수 없습니다. JACK 그래프를 시작하거나 Flatpak 내부라면 다음 명령으로 소켓 접근을 허용하세요: flatpak override --user --filesystem=xdg-run/pipewire-0 app.chilpa.Chilpa"
+
+msgid "the JACK graph did not answer in time"
+msgstr "JACK 그래프가 제때 응답하지 않았습니다"
+
+msgid "No ASIO driver is installed. A DAC's maker publishes its own; with it, one-bit audio can reach the DAC natively."
+msgstr "설치된 ASIO 드라이버가 없습니다. DAC 제조사가 직접 제공하며, 이를 사용하면 1비트 오디오를 DAC로 네이티브 전송할 수 있습니다."
 
 msgid "Enter use"
 msgstr "Enter 사용"
