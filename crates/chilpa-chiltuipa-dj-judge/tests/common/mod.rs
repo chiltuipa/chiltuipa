@@ -82,6 +82,7 @@ pub struct Song {
     pub seed: u64,
     pub drums: bool,
     pub bass: bool,
+    pub chords: bool,
     /// Half tones above C.
     pub key: i32,
     /// How far a drummer is early or late, in seconds.
@@ -95,7 +96,7 @@ pub struct Song {
 impl Song {
     pub fn new(tempo: f64, seed: u64) -> Song {
         Song {
-            seconds: 48.0, tempo: Some(tempo), seed, drums: true, bass: true, key: 0, wobble: 0.0, voice: None,
+            seconds: 48.0, tempo: Some(tempo), seed, drums: true, bass: true, chords: true, key: 0, wobble: 0.0, voice: None,
             ending: Ending::Stop, level: 0.5,
         }
     }
@@ -179,7 +180,7 @@ impl Song {
                 }
             }
             if self.bass { out.push(bass(at, (0.92 * self.beat()).min(left), i / 4)); }
-            if i % 4 == 0 { out.push(chord(at, (4.0 * self.beat()).min(left), i / 4)); }
+            if self.chords && i % 4 == 0 { out.push(chord(at, (4.0 * self.beat()).min(left), i / 4)); }
         }
         if self.tempo.is_none() {
             let (mut at, mut n) = (0.0, 0);

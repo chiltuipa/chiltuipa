@@ -126,6 +126,37 @@ fn a_file_that_is_no_result_is_not_written_over() {
 }
 
 #[test]
+fn what_lies_beside_the_result_is_not_touched() {
+    let folder = Folder::new("beside");
+    let pairs = folder.pairs(1);
+    let beside = folder.0.join("blind.txt.new");
+    let result = || Listener::read(&std::fs::read_to_string(folder.0.join("blind.txt")).unwrap()).unwrap();
+    let count = || std::fs::read_dir(&folder.0).unwrap().count();
+    std::fs::write(&beside, "somebody's\n").unwrap();
+    let before = count();
+    folder.run(&pairs, "n\ng\nn\ng\nn\ne\n", &mut Silent::default()).0.unwrap();
+    assert_eq!(result().answers.len(), 1);
+    assert_eq!(std::fs::read_to_string(&beside).unwrap(), "somebody's\n");
+    // The result is new, and nothing else is left behind.
+    assert_eq!(count(), before + 1);
+
+    #[cfg(unix)]
+    {
+        let other = Folder::new("outside");
+        let outside = other.0.join("letter.txt");
+        std::fs::write(&outside, "a letter\n").unwrap();
+        std::fs::remove_file(&beside).unwrap();
+        std::fs::remove_file(folder.0.join("blind.txt")).unwrap();
+        std::os::unix::fs::symlink(&outside, &beside).unwrap();
+        folder.run(&pairs, "n\ng\nn\ng\nn\ne\n", &mut Silent::default()).0.unwrap();
+        assert_eq!(result().answers.len(), 1);
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "a letter\n");
+        assert_eq!(std::fs::read_link(&beside).unwrap(), outside);
+        assert!(!std::fs::symlink_metadata(folder.0.join("blind.txt")).unwrap().file_type().is_symlink());
+    }
+}
+
+#[test]
 fn a_clip_without_its_partner_is_named() {
     let folder = Folder::new("alone");
     folder.pairs(1);

@@ -57,6 +57,9 @@ fn a_change_is_judged_from_files() {
 
     let out = run(&[&good, "--old", &old], "");
     assert_eq!(out.status.code(), Some(2));
+    let out = run(&[&good, "--old", &old, "--new", &new, "--change", "0"], "");
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8(out.stderr).unwrap().contains("--change needs --sheet"));
     let out = run(&[&sheet, "--old", &old, "--new", &new], "");
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8(out.stderr).unwrap().contains("not a WAV file"));

@@ -305,6 +305,47 @@ fn a_song_that_is_played_too_fast_is_found() {
 }
 
 #[test]
+fn a_song_with_a_voice_is_not_taken_for_a_voice_alone() {
+    let fast = |voice: Voice, speed: f64| {
+        let mut mix = good();
+        mix.new.tempo = Some(TEMPO / speed);
+        // Over chords, bass and drums, from the beginning to the end.
+        mix.new.voice = Some((voice, 0.0, 48.0, 0.12));
+        mix.new_map = Map::new(new_from() * speed, SECONDS, move |_| speed);
+        ask(&mix)
+    };
+    for voice in [Voice::Rap, Voice::Sung] {
+        let bad = fast(voice, 1.08);
+        assert!(bad.failed().contains(&Check::Speed), "{bad}");
+        assert!((figure(&bad, Check::Speed) - 8.0).abs() < 0.5, "{bad}");
+        let inside = fast(voice, 1.045);
+        assert!(!inside.failed().contains(&Check::Speed), "{inside}");
+    }
+}
+
+#[test]
+fn drums_alone_may_be_bent_twice_as_far() {
+    // Two songs of drums only, and 2 s in which they cross. Only the line for the speed is asked.
+    let fast = |speed: f64, later: f64| {
+        let mut mix = good();
+        for song in [&mut mix.old, &mut mix.new] { (song.bass, song.chords) = (false, false); }
+        mix.new.tempo = Some(TEMPO / speed);
+        mix.new_map = Map::new(new_from() * speed, SECONDS, move |t| speed + (later - speed) * ramp(t, 14.0, 18.0));
+        let way = |t: f64| ramp(t, 8.0, 10.0) * PI / 2.0;
+        mix.old_gain = Box::new(move |t, _| way(t).cos());
+        mix.new_gain = Box::new(move |t, _| way(t).sin());
+        ask(&mix)
+    };
+    let inside = fast(1.08, 1.08);
+    assert!(!inside.failed().contains(&Check::Speed), "{inside}");
+    assert!((figure(&inside, Check::Speed) - 4.0).abs() < 0.3, "{inside}");
+    // At its end it is slower again: a song that is 12 % too fast there is not found at all.
+    let bad = fast(1.12, 1.08);
+    assert!(bad.failed().contains(&Check::Speed), "{bad}");
+    assert!((figure(&bad, Check::Speed) - 6.0).abs() < 0.4, "{bad}");
+}
+
+#[test]
 fn a_sudden_change_of_speed_under_a_voice_is_found() {
     let bend = |from: f64, to: f64| {
         let mut mix = good();

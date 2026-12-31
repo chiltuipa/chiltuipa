@@ -25,7 +25,7 @@ The change has to begin with the old song alone and to end with the new one alon
 | bass | the bass of both songs at once | 1 s |
 | notes | share of the notes that lie a half tone beside one of the other song, in the worst 2 s | 0.2 |
 | fading | how far the old record has gone down by itself while the new song does not carry yet | 6 dB |
-| speed | how far a song is from its own speed; with only drums or a voice half of it counts | 5.3 % |
+| speed | how far a song is from its own speed; with only drums half of it counts | 5.3 % |
 | speed under voice | change of speed within about a second while the voice of that song is heard | 2 % |
 
 A `-` means that there was nothing to measure, for example no drums.
@@ -35,6 +35,8 @@ A `-` means that there was nothing to measure, for example no drums.
 - **The limits come from the plan of DJ mode and from made-up music, not from judged examples.** That holds most for `notes`: 0.2 lies between related chords (0.11) and equal chords a half tone apart (0.33). The blind test is there to correct them.
 - **Voices are found by arithmetic**, as a row of overtones over one tone that moves. In the made-up songs 67 to 95 % of the seconds with a voice are found, and hardly anything else is taken for one. On real songs this has not been measured. A melody of one instrument counts as a voice, and a note that is held for more than about a second does not.
 - Whether a voice can be understood over the other song is not checked. A speech recogniser would tell; it is not part of this.
+- **`speed` is stricter than the plan with a voice.** The plan allows 10 % when only drums or a voice are carried over. Chords under a loud voice are not told apart well enough, so a voice always gets the 5 % limit, also when it is alone. What else is there is asked of the record: drums taken out of a full song are judged like the full song. A deep bass with drums and nothing else can count as only drums.
+- `notes` reads the notes from the records. A change that shifts the pitch together with the speed can rub without being told.
 - In calm music without drums there are stretches in which the speed cannot be measured; there it is not checked.
 - A song that was changed much (another pitch, strong effects) may not be found. Then there is no verdict.
 
@@ -51,7 +53,7 @@ There is no recording among them: drums, bass, chords and voices are calculated 
 
     cargo run --release -p chilpa-chiltuipa-dj-judge -- blind FOLDER
 
-The folder holds pairs `NAME.ours.wav` and `NAME.plain.wav`: a change made by DJ mode and a plain crossfade of the same songs. They are played in mixed order at the same loudness by a program that is on the computer already (`pw-play`, `paplay`, `aplay`, `afplay`, `ffplay`, or `--player COMMAND`), and the page does not say which is which. For each clip it asks whether the change is good or bad and whether anything hurt, for each pair which was better. `1` and `2` play a clip again, `q` stops, and the same command goes on later. It is plain lines and letters with Enter, so a screen reader reads it as it is.
+The folder holds pairs `NAME.ours.wav` and `NAME.plain.wav`: a change made by DJ mode and a plain crossfade of the same songs. They are played in mixed order at the same loudness by a program that is on the computer already (`pw-play`, `paplay`, `aplay`, `afplay`, `ffplay`, or `--player COMMAND`), and the page does not say which is which. For each clip it asks whether the change is good or bad and whether anything hurt, for each pair which was better. `1` and `2` play a clip again, `q` stops, and the same command goes on later (Ctrl-C does too, but leaves two clips in the temporary folder). It is plain lines and letters with Enter, so a screen reader reads it as it is.
 
 The answers are kept in `blind.txt` in the folder, or in the file after `--result`: one for each listener. `report FILE...` counts them, listeners with experience as a DJ apart from the others. A listener's test is passed with 16 of 20 changes good, none that hurts, and 15 of 20 no worse than the plain crossfade.
 

@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// The pairs that are needed for a judgement.
 pub const PAIRS: usize = 20;
@@ -325,10 +326,28 @@ fn load(file: &Path) -> io::Result<Take> {
 
 /// Writes beside the file and puts it in its place, so that a full disk or a power cut loses no answer.
 fn keep(file: &Path, text: &str) -> io::Result<()> {
-    let mut beside = file.as_os_str().to_owned();
-    beside.push(".new");
-    std::fs::write(&beside, text)?;
-    std::fs::rename(&beside, file)
+    let (beside, mut out) = new_beside(file)?;
+    let written = out.write_all(text.as_bytes()).and_then(|()| out.sync_all());
+    // Closed first: Windows does not move an open file.
+    drop(out);
+    let end = written.and_then(|()| std::fs::rename(&beside, file));
+    if end.is_err() { let _ = std::fs::remove_file(&beside); }
+    end
+}
+
+/// A new file beside another one. The folder may come from somebody else, so what is there already, a link too, is
+/// left alone and the next name is tried.
+fn new_beside(file: &Path) -> io::Result<(PathBuf, std::fs::File)> {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let mut beside = file.as_os_str().to_owned();
+        beside.push(format!(".{}.{}.new", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&beside) {
+            Ok(out) => return Ok((beside.into(), out)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 /// The counts of some listeners, who may have heard different pairs.

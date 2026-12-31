@@ -67,6 +67,7 @@ fn listen(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
     let (free, [old, new, sheet, change]) = options(words, ["--old", "--new", "--sheet", "--change"])?;
     let ([file], Some(old), Some(new)) = (&free[..], old, new) else { return Err("one change, --old and --new are needed; see --help".into()) };
     let number = change.map(|n| n.parse::<usize>()).transpose().map_err(|_| "--change needs a number")?;
+    if number.is_some() && sheet.is_none() { return Err("--change needs --sheet".into()); }
     let hint = match sheet {
         Some(sheet) => Some(Hint::from_sheet(&std::fs::read_to_string(&sheet).map_err(|e| format!("{sheet}: {e}"))?, number)?),
         None => None,
