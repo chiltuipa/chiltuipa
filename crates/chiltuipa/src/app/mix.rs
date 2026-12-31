@@ -163,7 +163,7 @@ pub(super) struct MixState {
     made: Lists,
     /// What the last swarms had (kept in a file for some days), for the draw to step back from.
     recents: Recents,
-    /// Draws that came from "again": the page does not announce them again.
+    /// Draws that came from "again": the page says only that, when their list is there.
     again: std::collections::HashSet<u64>,
     /// What each draw was started from (playlist, album, artist, or song), keyed by variation.
     origins: HashMap<u64, SeedFrom>,
@@ -461,7 +461,6 @@ impl App {
         let again = fresh_seed();
         self.mix.again.insert(again);
         self.go(route(Screen::Source, 0, &format!("{KEY}{seed}:{len}:{again}")));
-        self.notice = self.api.t("Another list from the same song");
         Ok(())
     }
 
@@ -971,7 +970,9 @@ impl App {
         // Why it was short when it was drawn; a song that left it later is no shortage.
         let drawn = mix.picks.len();
         let little = drawn < len;
-        let announce = say && !self.mix.again.remove(&variation);
+        // "Again" is said with its list, so that a screen reader says it with the first song and not before it.
+        let again = say && self.mix.again.remove(&variation);
+        let announce = say && !again;
         let widened = mix.widened.map(|w| match w {
             Widened::Genre => self.api.t("widened to the same genre"),
             Widened::NearGenre => self.api.t("widened to neighbouring genres"),
@@ -1024,6 +1025,9 @@ impl App {
             } else {
                 format!("{label} · {}", self.api.tf("{} song that fits {}", "{} songs that fit {}", items.len() as i64, &[&items.len().to_string(), &title]))
             };
+        }
+        if again {
+            self.notice = self.api.t("Another list from the same song");
         }
         items.insert(0, Item::Heading(heading));
         Rows::Mixed(items)
