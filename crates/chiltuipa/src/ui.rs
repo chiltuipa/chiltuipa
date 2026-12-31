@@ -827,8 +827,8 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         }
     }
     let (device, route) = app.device.clone();
-    let device = if !app.is_remote() && !app.casting_active() {
-        chilpa_chiltuipa_outputs::output_label(&app.api.chosen_output().0, &device)
+    let device = if !app.casting_active() {
+        chilpa_chiltuipa_outputs::output_label(&app.active_output_id(), &device)
     } else {
         device
     };

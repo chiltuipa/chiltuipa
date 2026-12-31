@@ -290,7 +290,7 @@ pub fn read(text: &str) -> Option<(i64, Vec<(i64, Reason)>)> {
 /// The reason in the listener's words. Literals, so that the extractor sees every text.
 pub fn say(reason: &Reason) -> String {
     match reason {
-        Reason::LikeRecord { title } => crate::lang::t_args("Like {}", &[title]),
+        Reason::LikeRecord { title } => crate::lang::tf("Like {}", "Like {}", 1, &[title]),
         Reason::SameGenre { genre } => crate::lang::t_args("Same genre: {}", &[genre]),
         Reason::SameDecade { decade } => crate::lang::t_args("Same decade: the {}s", &[&decade.to_string()]),
         Reason::SameArtistNew { artist } => crate::lang::t_args("More by {}", &[artist]),

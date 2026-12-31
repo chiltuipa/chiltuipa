@@ -1568,7 +1568,7 @@ msgstr "커서 트랙 좋아요"
 
 msgid "Like {}"
 msgid_plural "Like {}"
-msgstr[0] "{} 좋아요"
+msgstr[0] "비슷함: {}"
 
 msgid "Limits and cleanup"
 msgstr "제한 및 정리"
@@ -5556,3 +5556,12 @@ msgstr "수면 타이머가 종료되어 \"{}\"에 중지를 요청했습니다"
 
 msgid "The player holds more files than Chilpa lists at once."
 msgstr "플레이어에 Chilpa가 한 번에 표시하는 수보다 많은 파일이 있습니다."
+
+msgid "The DAC maker's own driver, holding the device for Chilpa alone. With exclusive mode on and DSD set to native, one-bit audio reaches the DAC as it is."
+msgstr "DAC 제조사의 전용 드라이버로, Chilpa가 장치를 독점해 사용합니다. 단독 모드가 켜져 있고 DSD가 네이티브로 설정되어 있으면 1비트 오디오가 변환 없이 DAC로 전달됩니다."
+
+msgid "ASIO driver, 32-bit"
+msgstr "ASIO 드라이버, 32비트"
+
+msgid "ASIO driver"
+msgstr "ASIO 드라이버"

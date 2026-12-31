@@ -145,6 +145,15 @@ impl App {
         }
     }
 
+    /// The id of the active local output (from the background player when remote, else this window's facade).
+    pub(crate) fn active_output_id(&self) -> String {
+        if self.is_remote() {
+            self.remote_sound().map(|s| s.output_id).unwrap_or_default()
+        } else {
+            self.api.chosen_output().0
+        }
+    }
+
     /// Connects to a network speaker `(protocol, id)`, returning the remote request id when sent to a background player.
     pub(super) fn connect_speaker(&mut self, protocol: &str, id: &str) -> Result<Option<u64>, String> {
         if self.is_remote() {

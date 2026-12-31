@@ -77,7 +77,9 @@ fn press(app: &mut App, keys: &str) {
 
 /// Removes all occurrences of `needle` from `text`, allowing terminal line-wrap
 /// padding (`[ ]*\n[ ]*`) between any two characters of `needle`.
-fn strip_wrapped_path(text: &str, needle: &str) -> String {
+/// When `min_truncated_prefix` is given, also removes a prefix of at least that
+/// many characters immediately followed by an ellipsis (`…`).
+fn strip_wrapped_or_truncated_path(text: &str, needle: &str, min_truncated_prefix: Option<usize>) -> String {
     if needle.is_empty() {
         return text.to_string();
     }
@@ -118,6 +120,14 @@ fn strip_wrapped_path(text: &str, needle: &str) -> String {
             }
             break;
         }
+        if !matched {
+            if let Some(min_len) = min_truncated_prefix {
+                if w >= min_len && t < chars.len() && chars[t].1 == '…' {
+                    t += 1;
+                    matched = true;
+                }
+            }
+        }
         if matched {
             out.push(' ');
             i = t;
@@ -127,6 +137,10 @@ fn strip_wrapped_path(text: &str, needle: &str) -> String {
         }
     }
     out
+}
+
+fn strip_wrapped_path(text: &str, needle: &str) -> String {
+    strip_wrapped_or_truncated_path(text, needle, None)
 }
 
 /// Checks that no stray English UI prose remains on screen.
@@ -139,7 +153,8 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
         "hjkl", "delete", "pageup", "pagedown", "home", "end", "bp", "api", "url", "zip",
         "flac", "dsd", "pcm", "dop", "hifi", "usb", "hdmi", "khz", "http", "https",
         "navidrome", "jellyfin", "plex", "opensubsonic", "radio", "browser", "song", "swarm",
-        "alsa", "pipewire", "pulseaudio", "jack", "coreaudio", "chromecast", "dlna", "upnp", "bluos",
+        "alsa", "pipewire", "pulseaudio", "jack", "coreaudio", "wasapi", "asio", "windows", "dac",
+        "chromecast", "dlna", "upnp", "bluos",
         "default", "hw", "plughw", "dummy", "null", "oss",
     ];
     let mut stripped = screen
@@ -156,23 +171,31 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
         stripped = strip_wrapped_path(&stripped, sys_path);
     }
     let mut bases = vec![root.to_path_buf(), common::base_temp()];
-    if let Ok(canon) = std::fs::canonicalize(root) {
-        if !bases.contains(&canon) {
-            bases.push(canon);
-        }
-    }
-    if let Ok(canon) = std::fs::canonicalize(common::base_temp()) {
-        if !bases.contains(&canon) {
-            bases.push(canon);
+    for seed in [root.to_path_buf(), common::base_temp()] {
+        if let Ok(canon) = std::fs::canonicalize(&seed) {
+            let text = canon.to_string_lossy().to_string();
+            if let Some(plain) = text.strip_prefix(r"\\?\") {
+                let p = std::path::PathBuf::from(plain);
+                if !bases.contains(&p) {
+                    bases.push(p);
+                }
+            }
+            if !bases.contains(&canon) {
+                bases.push(canon);
+            }
         }
     }
     for base in &bases {
+        let min_prefix = base
+            .parent()
+            .map(|p| p.to_string_lossy().chars().count().saturating_add(1))
+            .unwrap_or_else(|| base.to_string_lossy().chars().count().saturating_add(1));
         let capture = base.join("tmp").join("chilpa-capture.raw");
         let worker = base.join("data").join("chilpa").join("plugins").join(".runtime").join("adapter").join("worker.pl");
         let data = base.join("data");
         for known in [capture, worker, data] {
             let s = known.to_string_lossy();
-            stripped = strip_wrapped_path(&stripped, &s);
+            stripped = strip_wrapped_or_truncated_path(&stripped, &s, Some(min_prefix));
         }
     }
     let mut bad = Vec::new();
@@ -714,6 +737,155 @@ fn korean_output_missing_reasons_and_file_label_are_translated() {
     );
     let summary = Model::new(Vec::new(), "file:capture".into(), route).summary();
     assert_eq!(summary, "사용 중: 파일로 쓰기 · 파일 · 직접");
+
+    // ASIO driver notes and details translate cleanly too.
+    for (english, kept) in [
+        (
+            "The DAC maker's own driver, holding the device for Chilpa alone. With exclusive mode on and DSD set to native, one-bit audio reaches the DAC as it is.",
+            &["DAC", "Chilpa", "DSD"][..],
+        ),
+        ("ASIO driver, 32-bit", &["ASIO"][..]),
+        ("ASIO driver", &["ASIO"][..]),
+    ] {
+        let translated = chilpa_chiltuipa_lang::translate(english);
+        assert_ne!(translated, english, "ASIO text stayed English: {english:?}");
+        assert!(translated.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)), "ASIO text has no Hangul: {translated:?}");
+        for tok in kept {
+            assert!(translated.contains(tok), "ASIO text lost {tok:?}: {translated:?}");
+        }
+        let mut s = translated.clone();
+        for tok in ["DAC", "Chilpa", "DSD", "ASIO"] {
+            s = s.replace(tok, " ");
+        }
+        let leftover: Vec<&str> = s.split(|c: char| !c.is_ascii_alphabetic()).filter(|t| t.len() >= 2).collect();
+        assert!(leftover.is_empty(), "ASIO text left English words {leftover:?}: {translated:?}");
+    }
+
+    // Discover's "Like {}" means "similar to {}", not a favourite mark ("좋아요").
+    let like = chilpa_chiltuipa_lang::tf("Like {}", "Like {}", 1, &["Home"]);
+    assert_eq!(like, "비슷함: Home");
+    assert!(!like.contains("좋아요"));
+
+    chiltuipa::services::clear_language_override();
+}
+
+#[test]
+fn truncated_windows_capture_path_is_stripped() {
+    let line = "> 파일로 쓰기 · C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\chiltuipa-test-4340-ko-empty\\tmp\\chi…  사용 중";
+    let needle = r"C:\Users\RUNNER~1\AppData\Local\Temp\chiltuipa-test-4340-ko-empty\tmp\chilpa-capture.raw";
+    let min_prefix = r"C:\Users\RUNNER~1\AppData\Local\Temp\".chars().count();
+    let stripped = strip_wrapped_or_truncated_path(line, needle, Some(min_prefix));
+    assert!(!stripped.contains("RUNNER"), "short temp path leaked: {stripped:?}");
+    assert!(!stripped.contains("AppData"), "AppData leaked: {stripped:?}");
+    assert!(!stripped.contains("chi…"), "truncated filename leaked: {stripped:?}");
+    assert!(stripped.contains("파일로 쓰기"), "Korean label must stay: {stripped:?}");
+    assert!(stripped.contains("사용 중"), "Korean status must stay: {stripped:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn korean_remote_player_bar_translates_file_output_only() {
+    use chilpa_chiltuipa_remote::observe::{Observed, ObservedText};
+    use chilpa_chiltuipa_remote::state::{Mode, Repeat, Sound, State};
+    use chilpa_chiltuipa_remote::unix::{Listener, Policy, SocketPaths};
+    use chilpa_chiltuipa_tui_player::{Config, Engine, EngineError, Host, PlayerCmd, QueueCmd};
+    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+
+    struct FileOrDeviceEngine {
+        use_real_device: Arc<AtomicBool>,
+    }
+    impl Engine for FileOrDeviceEngine {
+        fn observe(&mut self) -> Observed {
+            let (output_id, output, route) = if self.use_real_device.load(Ordering::SeqCst) {
+                ("alsa:hw:1,0".into(), "Write to a file".into(), "ALSA".into())
+            } else {
+                ("file:capture".into(), "Write to a file".into(), "File · direct".into())
+            };
+            Observed {
+                queue: Vec::new(),
+                current: None,
+                mode: Mode::Stopped,
+                position_ms: 0,
+                rate_milli: 1000,
+                volume: 100,
+                shuffle: false,
+                stop_after: false,
+                repeat: Repeat::Off,
+                now_playing: Some(ObservedText { title: String::new(), artist: String::new(), album: String::new(), duration_ms: 0 }),
+                texts: std::collections::HashMap::new(),
+                sound: Sound {
+                    output_id,
+                    output,
+                    route,
+                    ..Default::default()
+                },
+                server_setup: Default::default(),
+                servers: Default::default(),
+            }
+        }
+        fn player(&mut self, _cmd: PlayerCmd) -> Result<(), EngineError> { Ok(()) }
+        fn queue(&mut self, _cmd: QueueCmd) -> Result<(), EngineError> { Ok(()) }
+        fn found(&mut self, _act: &str, _rows: Vec<chilpa_chiltuipa_remote::FoundCard>) -> Result<(), EngineError> { Ok(()) }
+        fn save(&mut self) -> Result<(), EngineError> { Ok(()) }
+        fn library_rev(&mut self) -> u64 { 1 }
+        fn intern(&mut self, _path: &str) -> Option<u64> { None }
+        fn text(&mut self, _track: u64) -> Option<ObservedText> { None }
+        fn tick(&mut self) {}
+    }
+    struct TestLock;
+    impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
+
+    let _dir = turn();
+    chiltuipa::services::set_language_override("ko");
+    common::no_catalog_is_fetched();
+    let _ = State::new(1);
+
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let runtime = common::TempDir::new(common::base_temp().join(format!("chiltuipa-ko-remote-bar-{}", std::process::id())));
+        std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let paths = SocketPaths::new(Some(&runtime), "ko-bar").unwrap();
+        let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
+        let real = Arc::new(AtomicBool::new(false));
+        let eng_flag = real.clone();
+        let mut cfg = Config::new("test", 1);
+        cfg.quiet = Duration::from_secs(60);
+        let host = Host::start(listener, move || FileOrDeviceEngine { use_real_device: eng_flag.clone() }, cfg).unwrap();
+
+        let player = chiltuipa::player::RemotePlayer::connect(&paths, "test", Duration::from_secs(5)).unwrap();
+        let mut api = chiltuipa::services::new_facade();
+        common::no_network(&mut api);
+        let mut app = App::with_playback(api, common::terminal(false, false), false, chiltuipa::app::Playback::remote(player));
+
+        let wait_until = Instant::now() + Duration::from_secs(5);
+        loop {
+            app.tick();
+            if app.device.1 == "File · direct" {
+                break;
+            }
+            assert!(Instant::now() < wait_until, "timed out waiting for remote file:capture state");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let bar = draw(&mut app, 100, 30);
+        assert!(bar.contains("파일로 쓰기"), "remote player bar should translate file:capture:\n{bar}");
+        assert!(!bar.contains("Write to a file"), "remote player bar leaked English label:\n{bar}");
+
+        real.store(true, Ordering::SeqCst);
+        let real_until = Instant::now() + Duration::from_secs(5);
+        loop {
+            app.tick();
+            if app.device.1 == "ALSA" {
+                break;
+            }
+            assert!(Instant::now() < real_until, "timed out waiting for remote hardware output");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let bar_real = draw(&mut app, 100, 30);
+        assert!(bar_real.contains("Write to a file"), "real hardware output named 'Write to a file' must stay untouched:\n{bar_real}");
+
+        host.handle().shutdown(false);
+        let _ = host.wait();
+    }
 
     chiltuipa::services::clear_language_override();
 }
