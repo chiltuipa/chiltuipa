@@ -793,7 +793,7 @@ impl MusicServer {
         let all: Vec<String> = app.api.server_setup().choices.iter().map(|choice| choice.0.clone()).collect();
         app.api.setup_label("Shelf");
         assert!(app.api.setup_finish(&all), "{}", app.api.server_setup().error);
-        let song = |a: &App| {
+        let song = |a: &mut App| {
             let album = a.api.albums(50, 0).into_iter().find(|album| album.title == "Far Record")?;
             a.api.album_tracks(album.id).first().map(|track| track.path.clone())
         };
@@ -811,7 +811,7 @@ impl Drop for MusicServer {
     }
 }
 
-fn until(app: &mut App, what: &str, cond: impl Fn(&App) -> bool) {
+fn until(app: &mut App, what: &str, cond: impl Fn(&mut App) -> bool) {
     let end = Instant::now() + Duration::from_secs(20);
     while !cond(app) {
         app.tick();
