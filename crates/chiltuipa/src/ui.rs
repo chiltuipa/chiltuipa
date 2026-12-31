@@ -89,7 +89,7 @@ pub fn fit(text: &str, width: usize) -> String {
 /// What a list says of a song that cannot be played now. Only a path of this computer can be a file that is gone; for a
 /// song of a music server or a plugin the same mark says that its source is off or does not offer it.
 fn not_playable(path: &str) -> String {
-    if path.starts_with("remote:") { chilpa_i18n::t("unavailable") } else { chilpa_i18n::t("File not found") }
+    crate::lang::translate(&if path.starts_with("remote:") { chilpa_i18n::t("unavailable") } else { chilpa_i18n::t("File not found") })
 }
 
 /// Kitty's placeholder for a picture: only our own picture code may put it in a cell, so text from outside never holds it
@@ -167,7 +167,7 @@ pub(crate) fn paint(frame: &mut Frame, app: &mut App) {
     let area = frame.area();
     app.columns = usize::from(area.width);
     if area.width < 20 || area.height < 8 {
-        frame.render_widget(Paragraph::new("chiltuipa needs 20x8"), area);
+        frame.render_widget(Paragraph::new(crate::lang::translate("chiltuipa needs 20x8")), area);
         return;
     }
     let input = u16::from(app.command.is_some());
@@ -302,7 +302,7 @@ fn tabs(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         let shown = at == active && app.queue.is_none();
         (name, icon, shown)
     }).collect();
-    let selected_word = app.reader.on.then(|| app.api.t("selected"));
+    let selected_word = app.reader.on.then(|| crate::lang::translate(&app.api.t("selected")));
     let format_tabs = |use_icons: bool| -> Vec<(String, bool)> {
         raw_names.iter().map(|(raw, icon, shown)| {
             // The sign drops before a word is cut to the 24-column cap.
@@ -323,7 +323,8 @@ fn tabs(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             (name, *shown)
         }).collect()
     };
-    let queue = app.queue.is_some().then(|| if app.reader.on { format!(" {} {} ", app.api.t("Queue"), app.api.t("selected")) } else { "[Queue]".to_string() });
+    let queue_word = crate::lang::translate("Queue");
+    let queue = app.queue.is_some().then(|| if app.reader.on { format!(" {queue_word} {} ", crate::lang::translate(&app.api.t("selected"))) } else { format!("[{queue_word}]") });
     // A row too narrow for every tab is cut where a tab ends, never in one, and the chosen tab keeps its place; a
     // mark at either end says that more tabs are on that side (#149). The name of the program gives way only when
     // the chosen tab does not fit beside it. On a narrow window, page signs drop before any tab or word is cut (#333).
@@ -377,7 +378,7 @@ fn tabs(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         }
     }
     if !app.filter_text.is_empty() {
-        spans.push(Span::styled(format!("  filter {}", app.filter_text), look.accent));
+        spans.push(Span::styled(format!("  {}", crate::lang::translate(&format!("filter {}", app.filter_text))), look.accent));
     }
     frame.render_widget(Line::from(spans), area);
 }
@@ -435,7 +436,7 @@ fn cover(frame: &mut Frame, app: &mut App, look: &Look, area: Rect, rows: u16) {
         None => {
             // A file that turned out to be no picture says so too: the place is not kept for something on its way.
             let none = path.is_empty() || !station && app.gallery.missing(&path, room.width, room.height);
-            let word = if none && !title.is_empty() { "no cover" } else { "" };
+            let word = if none && !title.is_empty() { crate::lang::translate("no cover") } else { String::new() };
             frame.render_widget(Line::styled(word, look.dim).centered(), Rect { y: room.y + room.height / 2, height: 1, ..room });
             room.bottom()
         }
@@ -480,15 +481,15 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let numbered = app.queue.is_none() && app.tabs.current().screen == Screen::Album;
     let playing = app.now.path.clone();
     let (scanning, screen) = (app.scan.clone(), app.tabs.current().screen);
-    let no_playlists = app.api.t("No playlists yet. Press c, or type :playlist new and a name, to make one.");
+    let no_playlists = crate::lang::translate(&app.api.t("No playlists yet. Press c, or type :playlist new and a name, to make one."));
     // The queue lies over the page of the tab: that page's own sentence is not about it.
-    let no_queue = app.queue.is_some().then(|| app.api.t("The queue is empty. Press a on a song or a record to add it."));
+    let no_queue = app.queue.is_some().then(|| crate::lang::translate(&app.api.t("The queue is empty. Press a on a song or a record to add it.")));
     let still = app.pointer.still;
     let reads = app.reader.on;
     let icons_on = app.icons_on();
-    let playing_word = app.api.t("Playing");
-    let discover_word = app.api.t("Discover");
-    let favorite_word = app.api.t("Favorite");
+    let playing_word = crate::lang::translate(&app.api.t("Playing"));
+    let discover_word = crate::lang::translate(&app.api.t("Discover"));
+    let favorite_word = crate::lang::translate(&app.api.t("Favorite"));
     // On an artist's page their name is said once, by the tab, and not on every row (#307).
     let artist = if screen == Screen::Artist && app.queue.is_none() { app.tabs.current().key.clone() } else { String::new() };
     let page = app.page();
@@ -496,14 +497,14 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     // A record whose songs have several artists names the artist on each row (#204).
     let several = numbered && several_artists(&page.rows);
     let said = match &page.rows {
-        Rows::Loading => Some("Reading the library…".to_string()),
-        Rows::Failed(why) => Some(why.clone()),
+        Rows::Loading => Some(crate::lang::translate("Reading the library…")),
+        Rows::Failed(why) => Some(crate::lang::translate(why)),
         rows if rows.is_empty() && no_queue.is_some() => no_queue,
-        rows if rows.is_empty() && !scanning.is_empty() => Some(format!("Reading your music: {scanning}")),
+        rows if rows.is_empty() && !scanning.is_empty() => Some(crate::lang::translate(&format!("Reading your music: {scanning}"))),
         rows if rows.is_empty() && matches!(screen, Screen::Albums | Screen::Artists | Screen::Tracks | Screen::Library) =>
-            Some(chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio).")),
+            Some(crate::lang::translate(&chilpa_i18n::t("No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio)."))),
         rows if rows.is_empty() && screen == Screen::PlaylistManager => Some(no_playlists.clone()),
-        rows if rows.is_empty() => Some("Nothing here".to_string()),
+        rows if rows.is_empty() => Some(crate::lang::translate("Nothing here")),
         _ => None,
     };
     if let Some(said) = said {
@@ -548,6 +549,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         let mut style = Style::new();
         match item {
             Item::Heading(name) => {
+                let name = crate::lang::translate(&name);
                 let heading = if screen == Screen::Home && name == discover_word {
                     page_icons::prefix_if_fits(PageIcon::Discover, icons_on, &name, width.saturating_sub(1))
                 } else {
@@ -557,7 +559,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 continue;
             }
             Item::Album(album) => {
-                let word = app.block_word(&album.artist, Some(&album.title));
+                let word = crate::lang::translate(&app.block_word(&album.artist, Some(&album.title)));
                 let year = album.year.map(|y| y.to_string()).unwrap_or_default();
                 if artist.is_empty() {
                     (left, under) = (album.title, album.artist);
@@ -566,7 +568,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                     // The number of songs stands where the other lists have their numbers; it is what the library
                     // has read with the record, so no row reads more for it.
                     let count = album.track_count;
-                    let songs = if count > 0 { app.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()]) } else { String::new() };
+                    let songs = if count > 0 { crate::lang::translate(&app.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()])) } else { String::new() };
                     (left, under) = (album.title, other_artist(&album.artist, &artist));
                     right = [songs, year].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
                 }
@@ -585,8 +587,8 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             }
             Item::Artist(artist) => {
                 left = artist.name;
-                right = app.api.tf("{} album", "{} albums", artist.album_count as i64, &[&artist.album_count.to_string()]);
-                let word = app.block_word(&left, None);
+                right = crate::lang::translate(&app.api.tf("{} album", "{} albums", artist.album_count as i64, &[&artist.album_count.to_string()]));
+                let word = crate::lang::translate(&app.block_word(&left, None));
                 if !word.is_empty() { right = format!("{word}  {right}"); }
             }
             Item::Track { .. } | Item::Pick { .. } => {
@@ -626,11 +628,11 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 right = clock(rows.iter().map(|row| row.duration_ms).sum());
             }
             Item::Waiting(text) => {
-                left = text;
+                left = crate::lang::translate(&text);
                 style = look.dim;
             }
             Item::More { label, .. } => {
-                left = format!("  {label}");
+                left = format!("  {}", crate::lang::translate(&label));
                 style = look.accent.add_modifier(Modifier::BOLD);
             }
             Item::Edition { label, detail, .. } => {
@@ -638,7 +640,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 right = detail;
             }
             Item::Begin { key, label } => {
-                left = format!("{key}  {label}");
+                left = format!("{key}  {}", crate::lang::translate(&label));
             }
             Item::Source { title, detail, playable, .. } => {
                 sourced = true;
@@ -690,7 +692,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
 fn lyrics(frame: &mut Frame, app: &App, look: &Look, area: Rect) {
     let height = usize::from(area.height);
     if app.lyric_lines.is_empty() {
-        frame.render_widget(Line::styled("No lyrics", look.dim).centered(), Rect { y: area.y + area.height / 2, height: 1, ..area });
+        frame.render_widget(Line::styled(crate::lang::translate("No lyrics"), look.dim).centered(), Rect { y: area.y + area.height / 2, height: 1, ..area });
         return;
     }
     let at = app.lyric_at.max(0) as usize;
@@ -708,7 +710,7 @@ fn bar_columns(app: &App, width: usize) -> (usize, usize) {
 
 fn progress(app: &App, look: &Look, width: usize) -> Line<'static> {
     if app.now.live {
-        return Line::styled(chilpa_i18n::t("Live"), look.accent);
+        return Line::styled(crate::lang::translate(&chilpa_i18n::t("Live")), look.accent);
     }
     if app.reader.on {
         return Line::raw(format!("{} / {}", clock((app.reader.seconds * 1000.0) as u64), clock((app.now.total * 1000.0) as u64)));
@@ -735,21 +737,21 @@ fn verdict(app: &App, look: &Look) -> Span<'static> {
 }
 
 fn transport(app: &App) -> String {
-    let volume = if app.volume.locked { "volume fixed".into() } else if app.volume.muted { "muted".into() } else { format!("volume {}%", app.volume.percent) };
+    let volume = if app.volume.locked { crate::lang::translate("volume fixed") } else if app.volume.muted { crate::lang::translate("muted") } else { crate::lang::translate(&format!("volume {}%", app.volume.percent)) };
     // The timers come before the switches: on a narrow line the end is cut off.
     let mut parts = vec![volume];
-    if app.now.loading { parts.push(chilpa_i18n::t("Loading…")); }
-    parts.extend(app.timers_text());
-    if app.shuffle { parts.push("shuffle".into()); }
-    if app.infinite_on() { parts.push("infinite".into()); }
+    if app.now.loading { parts.push(crate::lang::translate(&chilpa_i18n::t("Loading…"))); }
+    parts.extend(app.timers_text().into_iter().map(|s| crate::lang::translate(&s)));
+    if app.shuffle { parts.push(crate::lang::translate("shuffle")); }
+    if app.infinite_on() { parts.push(crate::lang::translate("infinite")); }
     match app.repeat {
         Repeat::Off => {}
-        Repeat::All => parts.push("repeat all".into()),
-        Repeat::One => parts.push("repeat one".into()),
+        Repeat::All => parts.push(crate::lang::translate("repeat all")),
+        Repeat::One => parts.push(crate::lang::translate("repeat one")),
     }
     let (place, songs) = app.queue_place();
     if app.now.count > 0 && songs > 0 { parts.push(format!("{place}/{songs}")); }
-    if app.is_client() { parts.push(app.api.t("in the background")); }
+    if app.is_client() { parts.push(crate::lang::translate(&app.api.t("in the background"))); }
     parts.join(" · ")
 }
 
@@ -782,13 +784,13 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let mut lines = vec![];
     let mut played = None;
     if app.now.path.is_empty() {
-        lines.push(Line::styled("Nothing playing", look.dim));
+        lines.push(Line::styled(crate::lang::translate("Nothing playing"), look.dim));
         lines.push(Line::raw(""));
     } else {
         let radio_is = app.radio_active() || app.now.live;
         let radio_mark = if radio_is {
             if app.reader.on {
-                chilpa_i18n::t("Radio, ")
+                crate::lang::translate(&chilpa_i18n::t("Radio, "))
             } else if app.icons_on() {
                 format!("{} ", page_icons::sign(PageIcon::Radio))
             } else {
@@ -832,12 +834,12 @@ fn player(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let state = [transport(app), app.playing_marks()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
     let rest = width.saturating_sub(state.width() + 2);
     let has_trouble = trouble.is_some();
-    let (last, style) = trouble.unwrap_or_else(|| (format!("{device} · {route}"), look.dim));
+    let (last, style) = trouble.map(|(w, s)| (crate::lang::translate_parts(&w), s)).unwrap_or_else(|| (format!("{} · {}", crate::lang::translate_parts(&device), crate::lang::translate_parts(&route)), look.dim));
     if app.question_waits() && !app.reader.on {
         // A question that waits comes first and alone: the rest of the line gives way, so it fits in 40 columns.
-        lines.push(Line::styled(fit(&app.notice, width), look.accent.add_modifier(Modifier::BOLD)));
+        lines.push(Line::styled(fit(&crate::lang::translate_parts(&app.notice), width), look.accent.add_modifier(Modifier::BOLD)));
     } else if !app.reader.on && !app.intro_line.is_empty() && !has_trouble {
-        lines.push(Line::styled(fit(&app.intro_line, width), look.accent));
+        lines.push(Line::styled(fit(&crate::lang::translate_parts(&app.intro_line), width), look.accent));
     } else {
         lines.push(Line::from(vec![Span::raw(state), Span::styled(format!("  {}", fit(&last, rest)), style)]));
     }
@@ -931,17 +933,20 @@ fn sheet(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let title = if is_lyrics {
         page_icons::prefix_if_fits(PageIcon::Lyrics, app.icons_on(), &sheet.title, usize::from(area.width).saturating_sub(2))
     } else {
-        sheet.title.clone()
+        crate::lang::translate(&sheet.title)
     };
     let block = Block::new().borders(Borders::TOP).border_style(look.dim).title(format!(" {title} "));
     let inside = block.inner(area);
     frame.render_widget(block, area);
     let wide = sheet.lines.iter().map(|(key, _)| key.width()).max().unwrap_or(0).min(usize::from(area.width) / 2);
     let lines: Vec<Line> = sheet.lines.iter().skip(sheet.top).take(inside.height.into())
-        .map(|(key, said)| if key.is_empty() && sheet.lines.iter().any(|(k, _)| k.is_empty()) && !said.contains("  ") && !said.contains(':') {
-            Line::styled(format!(" {said}"), look.accent.add_modifier(Modifier::BOLD))
-        } else {
-            Line::from(vec![Span::styled(format!("   {}", fit(key, wide)), look.accent), Span::raw(format!("  {said}"))])
+        .map(|(key, said)| {
+            let said = if is_lyrics { said.clone() } else { crate::lang::translate(said) };
+            if key.is_empty() && sheet.lines.iter().any(|(k, _)| k.is_empty()) && !said.contains("  ") && !said.contains(':') {
+                Line::styled(format!(" {said}"), look.accent.add_modifier(Modifier::BOLD))
+            } else {
+                Line::from(vec![Span::styled(format!("   {}", fit(key, wide)), look.accent), Span::raw(format!("  {said}"))])
+            }
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), inside);
@@ -962,10 +967,11 @@ fn menu(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let gap = if key_width > 0 { 2 } else { 0 };
     let icons_on = app.icons_on();
     let label = |act: &str, text: &str| {
+        let text = crate::lang::translate(text);
         if act == "swarm" && icons_on {
             format!("{} {text}", page_icons::sign(PageIcon::SongSwarm))
         } else {
-            text.to_string()
+            text
         }
     };
     let width = (menu.entries.iter().map(|(act, text)| label(act, text).width()).max().unwrap_or(0) as u16 + 4 + (key_width + gap) as u16).min(area.width);
@@ -997,7 +1003,7 @@ fn menu(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
             let shown_text = if act == "swarm" && icons_on && label(act, text).width() < room.saturating_sub(1).max(1) {
                 label(act, text)
             } else {
-                text.clone()
+                crate::lang::translate(text)
             };
             let line = if key.is_empty() {
                 format!(" {shown_text}")
@@ -1015,9 +1021,9 @@ fn command(frame: &mut Frame, app: &App, look: &Look, area: Rect, over: Rect) {
     let before = app.focus().command_column.unwrap_or(0);
     let mut spans = vec![Span::styled(":", look.accent), Span::raw(line.text.clone())];
     if !line.error.is_empty() {
-        spans.push(Span::styled(format!("  {}", line.error), look.bad));
+        spans.push(Span::styled(format!("  {}", crate::lang::translate(&line.error)), look.bad));
     } else if !line.hint.is_empty() {
-        spans.push(Span::styled(format!("  {}", line.hint), look.dim));
+        spans.push(Span::styled(format!("  {}", crate::lang::translate(&line.hint)), look.dim));
     }
     frame.render_widget(Line::from(spans), area);
     frame.set_cursor_position((area.x + 1 + before.min(area.width.saturating_sub(2)), area.y));
@@ -1026,7 +1032,7 @@ fn command(frame: &mut Frame, app: &App, look: &Look, area: Rect, over: Rect) {
     if hint {
         let at = Rect { y: area.y - 1, height: 1, ..area };
         frame.render_widget(Clear, at);
-        frame.render_widget(Line::styled(fit(&app.api.t("Narrow it: artist:  song:  album:  genre:  year:  or a source's name, then the words. Tab completes"), at.width.into()), look.dim), at);
+        frame.render_widget(Line::styled(fit(&crate::lang::translate(&app.api.t("Narrow it: artist:  song:  album:  genre:  year:  or a source's name, then the words. Tab completes")), at.width.into()), look.dim), at);
     }
     // Six, as the desktop shows, over the list and never over a cover.
     let first = line.choice.map_or(0, |at| at.saturating_sub(5));

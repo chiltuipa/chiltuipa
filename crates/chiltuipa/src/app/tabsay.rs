@@ -18,9 +18,9 @@ impl App {
             return format!("/ {}", route.key.split_once(' ').map_or(route.key.as_str(), |(_, text)| text));
         }
         if self.is_mix_route(route) {
-            return super::mix::NAME.to_string();
+            return crate::lang::translate(super::mix::NAME);
         }
-        self.api.tab_label(route).0
+        crate::lang::translate(&self.api.tab_label(route).0)
     }
 
     /// Says which tab is active now, in the screen reader mode: "Tab Artists, 3 of 4".
@@ -32,6 +32,6 @@ impl App {
         let at = self.tabs.active();
         let Some(route) = routes.get(at).cloned() else { return };
         let name = self.tab_name(&route);
-        self.notice = chilpa_i18n::t_args("Tab {}, {} of {}", &[&name, &(at + 1).to_string(), &routes.len().to_string()]);
+        self.notice = crate::lang::translate(&chilpa_i18n::t_args("Tab {}, {} of {}", &[&name, &(at + 1).to_string(), &routes.len().to_string()]));
     }
 }

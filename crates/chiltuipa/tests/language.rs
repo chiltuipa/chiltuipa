@@ -26,6 +26,7 @@ fn unknown_language_flag_lists_codes_with_exit_2() {
     for code in chilpa_i18n::languages() {
         assert!(err.contains(code), "missing {code} in {err:?}");
     }
+    assert!(err.contains("ko"), "missing ko in {err:?}");
     assert_eq!(err.trim().lines().count(), 1, "one plain sentence: {err:?}");
 }
 
@@ -115,4 +116,98 @@ fn settings_and_language_menu_show_self_names_and_save() {
     // `:language en` sets English back cleanly.
     press(&mut app, ":language en\n");
     assert_eq!(app.api.language(), "en");
+    chiltuipa::services::clear_language_override();
+}
+
+#[test]
+fn korean_flag_and_menu_and_settings_persist_without_breaking_saved_lang() {
+    let room = common::room("lang-flag", "korean");
+    let conf_dir = room.dir.join("config").join("chilpa");
+    std::fs::create_dir_all(&conf_dir).unwrap();
+    let conf = conf_dir.join("settings.conf");
+    std::fs::write(&conf, "language = fr\n").unwrap();
+
+    // `--language ko` must exit cleanly without overwriting settings.conf.
+    let out = Command::new(env!("CARGO_BIN_EXE_chiltuipa"))
+        .args(["--language", "ko", "--probe"])
+        .env("HOME", &room.dir)
+        .env("XDG_CONFIG_HOME", room.dir.join("config"))
+        .env("XDG_DATA_HOME", room.dir.join("data"))
+        .env("XDG_CACHE_HOME", room.dir.join("cache"))
+        .env("LANG", "en_US.UTF-8")
+        .stdin(Stdio::null())
+        .output()
+        .expect("run --language ko");
+    assert!(out.status.success(), "expected --language ko --probe to succeed: {:?}", String::from_utf8_lossy(&out.stderr));
+    let after_bin = std::fs::read_to_string(&conf).unwrap_or_default();
+    assert!(after_bin.contains("language = fr"), "settings.conf must stay untouched by --language ko: {after_bin}");
+    drop(room);
+
+    let _dir = turn();
+    chiltuipa::services::clear_language_override();
+    let mut app = app(true, false);
+
+    // Settings and `:go language` both offer 한국어.
+    let entries = chiltuipa::services::told(chilpa_chiltuipa_settings::read(&mut app.api));
+    let lang = entries.iter().find(|e| e.key == "appearance.language").expect("appearance.language");
+    assert!(lang.values.iter().any(|v| v == "ko"), "ko missing in {:?}", lang.values);
+    assert!(lang.options.iter().any(|o| o == "한국어"), "한국어 missing in {:?}", lang.options);
+
+    press(&mut app, ":go language\n");
+    let menu = app.menu.as_ref().expect(":go language opens the menu");
+    let ko_idx = menu.entries.iter().position(|(act, label)| act == "language:ko" && label == "한국어").expect("language:ko / 한국어 in menu");
+    app.menu.as_mut().unwrap().cursor = ko_idx;
+    press(&mut app, "\n");
+    assert!(chiltuipa::lang::is_korean(), "selecting 한국어 activates Korean");
+    assert_eq!(chiltuipa::services::current_language(&app.api), "ko");
+    assert_eq!(app.api.language(), "en", "chilpa_i18n stays on en while ko is active");
+
+    // A fresh facade with empty override reads saved `language = ko`.
+    let fresh = chiltuipa::services::new_facade();
+    assert_eq!(chiltuipa::services::current_language(&fresh), "ko");
+    drop(fresh);
+
+    // Switching back to English clears Korean mode.
+    press(&mut app, ":language en\n");
+    assert!(!chiltuipa::lang::is_korean());
+    assert_eq!(chiltuipa::services::current_language(&app.api), "en");
+    chiltuipa::services::clear_language_override();
+}
+
+#[test]
+fn korean_system_locale_selects_korean_when_no_language_saved() {
+    let room = common::room("lang-locale", "korean");
+    chiltuipa::services::clear_language_override();
+    let saved_all = std::env::var_os("LC_ALL");
+    let saved_msg = std::env::var_os("LC_MESSAGES");
+    let saved_lang = std::env::var_os("LANG");
+    let _ = &room;
+
+    std::env::set_var("LC_ALL", "ko_KR.UTF-8");
+    let api = chiltuipa::services::new_facade();
+    assert!(chiltuipa::lang::is_korean(), "LC_ALL=ko_KR.UTF-8 must activate Korean");
+    assert_eq!(chiltuipa::services::current_language(&api), "ko");
+    drop(api);
+
+    std::env::remove_var("LC_ALL");
+    std::env::set_var("LC_MESSAGES", "ko-KR");
+    let api = chiltuipa::services::new_facade();
+    assert!(chiltuipa::lang::is_korean(), "LC_MESSAGES=ko-KR must activate Korean");
+    drop(api);
+
+    std::env::remove_var("LC_MESSAGES");
+    std::env::set_var("LANG", "ko_KR.UTF-8");
+    let api = chiltuipa::services::new_facade();
+    assert!(chiltuipa::lang::is_korean(), "LANG=ko_KR.UTF-8 must activate Korean");
+    drop(api);
+
+    std::env::set_var("LANG", "en_US.UTF-8");
+    let api = chiltuipa::services::new_facade();
+    assert!(!chiltuipa::lang::is_korean(), "LANG=en_US.UTF-8 must not activate Korean");
+    drop(api);
+
+    match saved_all { Some(v) => std::env::set_var("LC_ALL", v), None => std::env::remove_var("LC_ALL") }
+    match saved_msg { Some(v) => std::env::set_var("LC_MESSAGES", v), None => std::env::remove_var("LC_MESSAGES") }
+    match saved_lang { Some(v) => std::env::set_var("LANG", v), None => std::env::remove_var("LANG") }
+    chiltuipa::services::clear_language_override();
 }

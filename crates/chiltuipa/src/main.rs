@@ -180,7 +180,7 @@ fn main() {
         return;
     }
     if !options.outputs && !(stdin().is_terminal() && stdout().is_terminal()) {
-        eprintln!("{}", chilpa_i18n::t("chiltuipa needs a terminal"));
+        eprintln!("{}", chiltuipa::lang::t("chiltuipa needs a terminal"));
         std::process::exit(2);
     }
     let config = chiltuipa::config::Config::load();

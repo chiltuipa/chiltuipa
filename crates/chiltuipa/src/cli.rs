@@ -32,7 +32,7 @@ pub struct Opt {
 pub const ART: &[&str] = &["auto", "kitty", "iterm", "sixel", "cells", "off"];
 pub const READER: &[&str] = &["auto", "on", "off"];
 pub const SHELLS: &[&str] = &["bash", "zsh", "fish"];
-pub const LANGUAGES: &[&str] = &["de", "en", "es", "fr", "ja", "nl", "pt", "ru", "zh_TW"];
+pub const LANGUAGES: &[&str] = &["de", "en", "es", "fr", "ja", "ko", "nl", "pt", "ru", "zh_TW"];
 
 const fn keep_playing_help(linux: bool) -> &'static str {
     if linux {
