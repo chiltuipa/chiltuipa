@@ -112,18 +112,23 @@ impl App {
         let mut deck_added = 0;
         if missing > 0 {
             if self.play.theme.as_ref()?.swarm.is_some() {
-                let started = Instant::now();
-                let mut turns = 0;
-                while started.elapsed() < BUDGET && turns < 40 {
-                    turns += 1;
+                let (started, drawn) = (Instant::now(), self.play.draws);
+                while started.elapsed() < BUDGET && self.play.draws - drawn < 40 {
                     if self.play.theme.is_none() {
                         break;
                     }
                     if self.play.sent - before >= missing {
                         break;
                     }
+                    let draws = self.play.draws;
                     self.swarm_refill();
+                    if self.play.draws == draws {
+                        // The library is still being read for the first list: the window's tick does not come any more.
+                        self.mix_tick();
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
                 }
+                self.swarm_round(missing.saturating_sub(self.play.sent - before));
             } else {
                 let theme = self.play.theme.as_mut()?;
                 let more = theme.deck.take(missing);
@@ -154,6 +159,20 @@ impl App {
             hours as i64,
             &[&hours.to_string()],
         ))
+    }
+
+    /// Queues `short` songs that the time for leaving did not give new ones for: those of the Song Swarm go round, and
+    /// before its first list those of the words. The music never ends after a few songs because the window went early.
+    fn swarm_round(&mut self, short: usize) {
+        let Some(theme) = self.play.theme.as_mut().filter(|_| short > 0) else { return };
+        let recent = theme.swarm.as_ref().map(|s| &s.recent).filter(|r| !r.is_empty());
+        let more: Vec<String> = match recent {
+            Some(recent) => recent.iter().cycle().take(short).cloned().collect(),
+            None => theme.deck.take(short),
+        };
+        theme.given.extend(more.iter().cloned());
+        self.play.sent += more.len();
+        self.queue_paths(&more);
     }
 
     /// An endless play runs in this window.
