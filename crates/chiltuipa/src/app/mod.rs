@@ -573,5 +573,13 @@ impl App {
         app
     }
 
+    /// Chilpa keeps the text of an error until the next song starts. This one was about the start and is over (#469).
+    pub fn error_is_over(&mut self, why: String) {
+        if !why.is_empty() && self.now.error == why {
+            self.now.error.clear();
+        }
+        self.chilpa_said = why;
+    }
+
 
 }

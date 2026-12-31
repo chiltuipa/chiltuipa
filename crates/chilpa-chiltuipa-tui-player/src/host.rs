@@ -343,6 +343,10 @@ const ACCEPT_JOIN: Duration = Duration::from_secs(2);
 /// How long the end takes at most to say goodbye to all windows, and the least each one gets.
 const FAREWELL: Duration = Duration::from_secs(1);
 const FAREWELL_LEAST: Duration = Duration::from_millis(50);
+/// A stop does not come over a window's socket, so it can overtake what a window has just sent. The end takes
+/// commands until none has come for this long, and for this long at most.
+const LAST_QUIET: Duration = Duration::from_millis(100);
+const LAST_MOST: Duration = Duration::from_millis(500);
 
 /// Accepts until woken. No error ends it or the host: a stranger or an interrupted call is
 /// ignored, anything else (no free descriptors, no memory, a broken socket) is logged once,
@@ -449,9 +453,20 @@ impl<E: Engine> Core<E> {
     /// goes, with [`EndReason::LoopFailed`].
     fn run(mut self, accept: JoinHandle<()>, stopping: &std::sync::atomic::AtomicBool, wake: &(dyn Fn() + Send + Sync)) -> HostEnd {
         use std::panic::{catch_unwind, AssertUnwindSafe};
-        let (reason, save) = catch_unwind(AssertUnwindSafe(|| self.main_loop())).unwrap_or((EndReason::LoopFailed, true));
+        let (mut reason, save) = catch_unwind(AssertUnwindSafe(|| self.main_loop())).unwrap_or((EndReason::LoopFailed, true));
         // Save first: nothing below may keep the player from writing the queue down.
-        let saved = catch_unwind(AssertUnwindSafe(|| !save || self.engine.save().is_ok())).unwrap_or(false);
+        let mut saved = catch_unwind(AssertUnwindSafe(|| !save || self.engine.save().is_ok())).unwrap_or(false);
+        // Only then what the windows had sent before the end, and saved again if there was something.
+        if save && reason == EndReason::Requested {
+            let mut any = false;
+            if catch_unwind(AssertUnwindSafe(|| self.take_last(&mut any))).is_err() {
+                // As in the loop itself: a command the engine fails in is not a clean end.
+                reason = EndReason::LoopFailed;
+            }
+            if any {
+                saved = catch_unwind(AssertUnwindSafe(|| self.engine.save().is_ok())).unwrap_or(false);
+            }
+        }
         let clients = self.clients.drain();
         // The engine is dropped on this thread: a panic in its drop must not stop the end either.
         let end = HostEnd { reason, save_failed: !saved };
@@ -498,6 +513,28 @@ impl<E: Engine> Core<E> {
             }
         };
         (reason, save)
+    }
+
+    /// Does the commands that were on their way when the end was asked for. `any` is set before the first one,
+    /// so that it holds also when the engine fails in a command.
+    fn take_last(&mut self, any: &mut bool) {
+        let until = Instant::now() + LAST_MOST;
+        while !self.clients.is_empty() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            match self.rx.recv_timeout(left.min(LAST_QUIET)) {
+                // No new window from here.
+                Ok(Event::Accepted(_)) => {}
+                Ok(ev) => {
+                    *any |= matches!(&ev, Event::Frame(_, msg, _) if matches!(**msg, Message::Command { .. }));
+                    // Already ending: another wish to end changes nothing.
+                    let _ = self.handle(ev);
+                }
+                Err(_) => break,
+            }
+        }
     }
 
     /// Puts the text of the queue's entries that are not library tracks into `observed`: the engine is

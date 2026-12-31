@@ -29,6 +29,8 @@ pub struct Fake {
     pub next_key: u64,
     pub nexts: u32,
     pub saved: u32,
+    /// The volume at the last save.
+    pub vol_saved: Option<u8>,
     pub observes: u32,
     pub advance_every: Option<u32>,
     /// After `Play`, `observe` says stopped this many times before it says playing.
@@ -81,6 +83,7 @@ impl FakeEngine {
             next_key: tracks + 1,
             nexts: 0,
             saved: 0,
+            vol_saved: None,
             observes: 0,
             advance_every: None,
             play_lag: 0,
@@ -316,7 +319,9 @@ impl Engine for FakeEngine {
         if self.0.lock().unwrap().save_panics {
             panic!("the fake engine fails in save");
         }
-        self.0.lock().unwrap().saved += 1;
+        let mut f = self.0.lock().unwrap();
+        f.saved += 1;
+        f.vol_saved = Some(f.vol);
         Ok(())
     }
 

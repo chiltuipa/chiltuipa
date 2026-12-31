@@ -737,7 +737,7 @@ pub fn before_upgrade(library: &std::path::Path) -> std::path::PathBuf {
 /// process). One in another sandbox is not seen.
 pub fn chilpa_running() -> bool {
     // Unknown counts as running: this is asked before the library is upgraded.
-    platform::programs().is_none_or(|names| names.iter().any(|name| matches!(name.to_lowercase().as_str(), "chilpa-qt" | "chilpa")))
+    platform::programs().is_none_or(|names| names.iter().any(|name| crate::library_user::is_chilpa(name)))
 }
 
 #[cfg(test)]

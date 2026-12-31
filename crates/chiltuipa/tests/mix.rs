@@ -144,9 +144,12 @@ fn nothing_redraws_while_the_mix_is_idle() {
     let _turn = turn_with(common::styles);
     let mut app = app(true, false);
     start(&mut app, 25);
+    // What the start of the window moved may be drawn a moment later (`pictures_every`), on a busy machine only now.
+    common::quiet(&mut app);
     for _ in 0..5 {
         assert!(!app.tick(), "a tick says something changed with nothing going on");
         assert!(!app.busy());
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 

@@ -345,6 +345,16 @@ fn flv_implicit_he_aac_stereo_to_mono_ps_preserves_stereo_separation_and_icy() {
     assert!(energy(tail_r, 1320.0) > energy(tail_l, 1320.0) * 2.0);
 }
 
+/// The fuzz target `radio_flv` starts from these files. One that the demuxer refuses would leave the fuzzer at the header.
+#[test]
+fn every_start_file_of_the_fuzz_target_gives_sound() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/corpus/radio_flv");
+    for (name, start) in [("mp3-with-video-and-script", &b"\xFF\xFB"[..]), ("aac-lc", b"\xFF\xF1"), ("he-aac", b"fLaC")] {
+        let out = fuzz_relay_flv_stream(&std::fs::read(folder.join(name)).unwrap());
+        assert!(out.starts_with(start), "{name}: {} bytes, {:02x?}", out.len(), &out[..out.len().min(4)]);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

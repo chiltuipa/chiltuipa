@@ -260,34 +260,48 @@ fn main() {
         std::process::exit(1);
     });
     chilpa_api::startup_chain::arm();
+    let mut past_error = String::new();
     let mut api = if options.outputs {
         chiltuipa::services::new_facade()
     } else {
         on_signals();
         let data_dir = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(chiltuipa::platform::data_base);
-        let target = chiltuipa::startup_wait::waiting_target(data_dir.as_deref());
+        let library = chiltuipa::overlay::existing_library();
+        let refused = std::sync::Arc::new(AtomicBool::new(false));
+        let mut reasons = chiltuipa::startup_wait::Reasons::new(data_dir.as_deref(), library.clone(), refused.clone());
         let mut waiting_restore: Option<Restore> = None;
+        let mut said = None;
         let facade = chiltuipa::startup_wait::wait_for_startup(
-            chiltuipa::services::new_facade,
-            target,
+            move || chiltuipa::startup_wait::facade_with_library(library.as_deref(), &refused),
+            || reasons.now(),
             chiltuipa::startup_wait::FIRST_SCREEN_AFTER,
             &LEAVE,
             |msg| {
-                eprintln!("chiltuipa: {msg}");
+                eprintln!("chiltuipa: waiting screen after {} ms: {msg}", started.elapsed().as_millis());
                 if enable_raw_mode().is_ok() {
                     waiting_restore = Some(Restore);
                     let _ = execute!(stdout(), EnterAlternateScreen, crossterm::cursor::Hide);
                 }
             },
-            |target, cmd| {
-                let _ = chiltuipa::startup_wait::draw_waiting(&mut stdout(), target, cmd);
+            |waiting, cmd| {
+                // The first one is in the line above.
+                if said.replace(waiting.clone()).is_some_and(|before| before != *waiting) {
+                    eprintln!("chiltuipa: {}", chiltuipa::startup_wait::waiting_message(waiting));
+                }
+                let _ = chiltuipa::startup_wait::draw_waiting(&mut stdout(), waiting, cmd);
             },
             chiltuipa::startup_wait::poll_event,
         );
         drop(waiting_restore);
         match facade {
-            Some(api) => api,
-            None => std::process::exit(0),
+            Some((api, over)) => {
+                past_error = over;
+                api
+            }
+            None => {
+                chiltuipa::startup_wait::ended_by_the_listener();
+                std::process::exit(0)
+            }
         }
     };
     if options.outputs {
@@ -304,10 +318,7 @@ fn main() {
     if upgrading {
         upgrade_and_leave(api);
     }
-    // The library is opened here, on this thread, before any thread of Chilpa starts; a new profile has its library made now.
-    // Otherwise the plugin thread and this thread both open a library that does not exist yet; the one that looks between two
-    // steps of its creation is refused ("this library has to be updated first") and the notice stays on the bottom line.
-    let _ = api.stats();
+    // The library is open here (`facade_with_library`), before any thread of Chilpa starts.
     // Not start_services: it also starts Chilpa's own media controls, which call themselves Chilpa.
     // The library is current here (the gate above); each of these returns at once while the facade says the library is upgrading.
     // The words of --play are understood before the window opens, so that nothing that fits leaves the shell an error code.
@@ -339,7 +350,7 @@ fn main() {
         // The choice is written, and with it Chilpa puts its network switches back.
         chiltuipa::services::keep();
     }
-    let ended = window(api, Plays { remote, lock, front }, &options, reader, started, begin);
+    let ended = window(api, Plays { remote, lock, front }, &options, reader, started, begin, past_error);
     settle_settings();
     if let Err(why) = ended {
         let _ = writeln!(stdout(), "chiltuipa: {why}");
@@ -356,7 +367,7 @@ struct Plays {
     front: Option<Front>,
 }
 
-fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started: Instant, begin: Option<chiltuipa::app::play_words::Outcome>) -> std::io::Result<()> {
+fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started: Instant, begin: Option<chiltuipa::app::play_words::Outcome>, past_error: String) -> std::io::Result<()> {
     on_signals();
     enable_raw_mode()?;
     let restore = Restore;
@@ -385,6 +396,7 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
     CLIENT.store(client, Ordering::Relaxed);
     let playback = plays.remote.map_or(chiltuipa::app::Playback::Own, chiltuipa::app::Playback::remote);
     let mut app = App::with_playback(api, terminal, every_key, playback);
+    app.error_is_over(past_error);
     app.reader = reader;
     app.keep_player = options.keep_playing;
     if client && app.notice.is_empty() {
@@ -532,6 +544,10 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
         }
         Ok(())
     })();
+    if first && looped.is_ok() {
+        // Ended from outside before the window was shown.
+        chiltuipa::startup_wait::ended_by_the_listener();
+    }
     if client {
         return leave_client(app, restore, looped);
     }

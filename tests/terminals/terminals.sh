@@ -60,9 +60,11 @@ wheel() {
 # resizing: X11 windows without a window manager can be resized directly; sway changes the size of its output
 window_id() { xdotool search --onlyvisible --class "$WINCLASS" | head -1; }
 can_resize() { return 0; }
+# To whole cells: a strip narrower than a cell at the edge belongs to no cell, the terminal may leave old colours in it.
 resize_window() {
-  if [ "$DISPLAY_KIND" = x11 ]; then xdotool windowsize "$(window_id)" 1100 640
-  else swaymsg output HEADLESS-1 resolution 1100x640 >/dev/null; fi
+  local w=$((1100 / CW * CW)) h=$((640 / CH * CH))
+  if [ "$DISPLAY_KIND" = x11 ]; then xdotool windowsize "$(window_id)" "$w" "$h"
+  else swaymsg output HEADLESS-1 resolution "${w}x$h" >/dev/null; fi
 }
 window_cells() { # "COLS ROWS" after a resize
   local w h

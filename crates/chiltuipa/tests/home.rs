@@ -158,16 +158,7 @@ fn an_idle_page_is_not_redrawn() {
     // The first answers of the sections may still be on their way; once they are in, it is quiet.
     // Every answer of a section comes from one read that was asked for when the page opened,
     // and a read that is slow on a busy machine still lands within a second of the last one.
-    // Quiet for a whole second first: on a busy machine an answer may land late.
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    let mut quiet = std::time::Instant::now();
-    while quiet.elapsed() < std::time::Duration::from_secs(1) {
-        if app.tick() {
-            quiet = std::time::Instant::now();
-        }
-        assert!(std::time::Instant::now() < until, "the page never settled");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    common::quiet(&mut app);
     for _ in 0..5 {
         assert!(!app.tick(), "the page changed with nothing happening");
         std::thread::sleep(std::time::Duration::from_millis(20));
