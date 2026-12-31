@@ -206,7 +206,7 @@ fn servers_and_plugins(root: &std::path::Path) {
     for (instance, label) in [("3f9c2a7be41d8056", "Attic"), ("9d01c44be7a25f13", "Cellar")] {
         sql += &format!("INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', '{instance}', '{label}', 'server'); INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0);");
     }
-    let out = std::process::Command::new("sqlite3").arg(library(&root.join("data")).expect("library.db")).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    let out = std::process::Command::new("sqlite3").args(["-cmd", ".timeout 10000"]).arg(library(&root.join("data")).expect("library.db")).arg(sql).output().expect("the sqlite3 program is needed for this test");
     assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
     common::no_catalog_is_fetched();
     for id in ["app.example.first", "app.example.second"] {

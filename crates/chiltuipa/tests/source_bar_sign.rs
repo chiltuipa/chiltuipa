@@ -121,7 +121,7 @@ fn two_enabled_servers_of_one_kind_are_told_apart_by_the_songs_record() {
                UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address = 'http://127.0.0.1:8'), external_id = external_id || '#srv' \
                WHERE album_id = (SELECT album_id FROM tracks WHERE title = 'Dew'); \
                UPDATE tracks SET external_id = 'tr77' WHERE title = 'Dew';";
-    let out = std::process::Command::new("sqlite3").arg(&db).arg(sql).output().expect("sqlite3");
+    let out = std::process::Command::new("sqlite3").args(["-cmd", ".timeout 10000"]).arg(&db).arg(sql).output().expect("sqlite3");
     assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
     // Verify the player bar itself draws Holiday's own sign (H), not Alpha's (A), not Subsonic (S), and not neutral.
     #[cfg(unix)]
