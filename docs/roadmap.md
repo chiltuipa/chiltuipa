@@ -67,6 +67,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] The music goes on when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)) · medium
 - [ ] Player in the background: what is still missing ([#38](https://github.com/chiltuipa/chiltuipa/issues/38)) · medium
 - [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)) · small
+- [x] Screen reader: the end of a list and the sentence of an empty page are written once (part of [#210](https://github.com/chiltuipa/chiltuipa/issues/210)) (since 0.5.2)
 - [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223)) · medium
 - [ ] A seek near the end never stops the player ([#231](https://github.com/chiltuipa/chiltuipa/issues/231)) · medium
 - [ ] Songs without an artist: take the name from the album or folder, look up compilations on request ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)) · medium
@@ -146,7 +147,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 
 - [ ] Every feature drops into Chilpa as it is, in crates of its own. If one does not, that is a [bug](https://github.com/chiltuipa/chiltuipa/labels/drop-in).
 - [ ] What Chilpa has, we use through its own interface; our own code is only for what is missing.
-- [ ] Usable without seeing colours, with the keyboard alone and with a screen reader, tested with Orca; WCAG 2.1 AA is the measure where it fits a terminal. Arrow keys, `j` and `k` speak the row; "End of list" is still said twice after an arrow key ([#26](https://github.com/chiltuipa/chiltuipa/issues/26), [#210](https://github.com/chiltuipa/chiltuipa/issues/210))
+- [ ] Usable without seeing colours, with the keyboard alone and with a screen reader, tested with Orca; WCAG 2.1 AA is the measure where it fits a terminal. Arrow keys, `j` and `k` speak the row; a page can still be read twice at times ([#26](https://github.com/chiltuipa/chiltuipa/issues/26), [#210](https://github.com/chiltuipa/chiltuipa/issues/210))
 - [ ] Each new Chilpa version is tested against, and we move to it as fast as the tests allow ([#214](https://github.com/chiltuipa/chiltuipa/issues/214))
 - [ ] More tests with every feature: sound bit for bit, the library never damaged, libraries of 100,000 tracks ([#28](https://github.com/chiltuipa/chiltuipa/issues/28), [#214](https://github.com/chiltuipa/chiltuipa/issues/214))
 - [ ] More of the calculated sound measured with audioproof in CI, against stored limits: sample-rate changes, equaliser, ReplayGain, surround ([#113](https://github.com/chiltuipa/chiltuipa/issues/113))

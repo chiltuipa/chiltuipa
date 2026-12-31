@@ -68,7 +68,7 @@ for round in 1 2 3; do
 done
 press Down; press Down; record "Down at the end of the list"
 spoken "Down at the end of the list speaks the end of the list" 'End of list'
-said_once "Down at the end of the list says it once" 'End of list' BUG=#210
+said_once "Down at the end of the list says it once" 'End of list'
 press Down; spoken "a second Down at the end says it again" 'End of list'
 press j; record "j at the end of the list"
 spoken "j at the end of the list says that it is the end" 'End of list'
@@ -170,7 +170,9 @@ albums; cursor_on "after the settings page the cursor is on an album" 'Morning F
 
 section "Plugins page"
 command_line "plugins"; record ":plugins"
-said_once "the plugins page title is spoken exactly once" 'Plugins'
+# The heading with its count, because a sentence about plugins (as root: that they do not run) holds the word as well.
+said_once "the plugins page title is spoken exactly once" 'Plugins [0-9]+ installed'
+not_spoken "nothing is said of an empty page before the plugins are read" '(^|[^0-9])0 installed|No plugin is installed'
 no_garbage "no drawing characters on the plugins page"
 rows_speak "plugins" 4
 press Home; press Return; record "Enter on a plugin"
@@ -406,7 +408,7 @@ press Escape
 command_line "add /styles"; press Escape
 for _ in $(seq 20); do command_line "search Jazz song 1"; settle 1 5; caret_line_text | grep -q 'Jazz song 1' && break; press Escape; sleep 1; done
 press R; wait_said 'songs that fit' 60; collect; record "R on a song"
-said_once "the name of the page and what it holds are one sentence (eight songs, fewer than the 25 asked for: it says so)" 'Song Swarm: [0-9]+ songs fit; there is little like it in this library'
+said_once "the name of the page and what it holds are one sentence (eight songs, fewer than the 25 asked for: it says so)" '[0-9]+ songs fit; the library has no more fitting music'
 spoken "and the row it stands on, the song it started from" 'Jazz song 1, [A-Z][a-z]+ .*The song you started from'
 for key in j Down; do
   press "$key"; record "$key on a Song Swarm"
@@ -439,7 +441,7 @@ ARTISTS='(Blue Harbor Trio|Quiet Lantern Quartet|Velvet Moth|Harbor Light Ensemb
 command_line "add /styles"; settle 3 30; press Escape; albums
 for _ in $(seq 20); do command_line "search Jazz song 1"; settle 1 5; caret_line_text | grep -q 'Jazz song 1' && break; press Escape; sleep 1; done
 press R; settle 3 30; collect; record "R on a song: a list shorter than asked for"
-said_once "a short list says how many songs fit and that there is little like it" 'Song Swarm: [0-9]+ songs fit; there is little like it in this library'
+said_once "a short list says how many songs fit and that the library has no more" '[0-9]+ songs fit; the library has no more fitting music'
 for key in j Down k Up; do
   press "$key"; record "$key on a list of songs that fit"
   said_once "$key speaks the title once" 'Jazz song [1-8]'
@@ -449,8 +451,8 @@ done
 no_garbage "no drawing characters on the list of songs that fit"
 press Escape
 command_line "swarm 5"; settle 3 30; collect; record ":swarm 5 (a list as long as asked for)"
-said_once "a list as long as asked for gives the plain sentence, without the remark about little" 'Song Swarm: 5 songs that fit Jazz song 1'
-not_spoken "and says nothing of little" 'little like it'
+said_once "a list as long as asked for gives the plain sentence, without the remark about a short list" '5 songs that fit Jazz song 1'
+not_spoken "and says nothing of a library without more" 'no more fitting music'
 press Escape
 command_line "swarm similar on"; record ":swarm similar on"
 said_once "the switch says what it does, once" "Similar artists are (asked for: the names of the song.s artist and of up to five like it go to your music server and MusicBrainz|switched on, but Chilpa.s settings let nobody be asked)"

@@ -351,6 +351,13 @@ fn the_cursor_stays_on_its_plugin_and_a_vanished_one_closes_the_question() {
 }
 
 #[test]
+fn a_document_without_a_list_of_plugins_is_not_an_empty_list() {
+    assert!(!read(r#"{"busy":true}"#).unwrap().listed);
+    assert!(!Snapshot::default().listed);
+    assert!(read(r#"{"installed":[]}"#).unwrap().listed);
+}
+
+#[test]
 fn no_plugins_has_no_cursor_one_note_and_escape_closes() {
     let mut p = Model::new(Snapshot::default());
     assert!(p.current().is_none());

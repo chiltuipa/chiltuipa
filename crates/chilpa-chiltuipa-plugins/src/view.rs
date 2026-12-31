@@ -538,7 +538,8 @@ impl Model {
                             true,
                         );
                     }
-                } else {
+                } else if !self.reader() {
+                    // A screen reader has it from the list above, and would say it twice.
                     push_wrapped(&mut out, &chilpa_i18n::t("No plugin is installed."), true);
                 }
             }

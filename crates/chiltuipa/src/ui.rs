@@ -507,6 +507,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         _ => None,
     };
     if let Some(said) = said {
+        app.reader.message = true;
         // The sentence says what to do next, so it goes on in the next line and is not cut.
         let place = Rect { x: area.x + 1, width: area.width.saturating_sub(1), height: area.height.min(4), ..area };
         frame.render_widget(Paragraph::new(said).style(look.dim).wrap(ratatui::widgets::Wrap { trim: true }), place);

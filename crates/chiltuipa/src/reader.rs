@@ -10,7 +10,8 @@
 //! - what happened is written as one sentence in the last lines of the window, moved by a cell where
 //!   that is needed for all of it to count as new (#99, #103);
 //! - the cursor of the terminal stands on the selected row where the sentence is spoken all the same,
-//!   and on the sentence, which names the row, where it is not (#102).
+//!   and on the sentence, which names the row, where it is not (#102);
+//! - what stands on a page that Enter opened is not written a second time as a sentence (#210).
 //!
 //! It works on the drawn page and not on the state, so every page has it without code of its own: a
 //! page only puts the cursor on its row.
@@ -76,8 +77,10 @@ enum Key {
     Arrow,
     /// A letter or a sign.
     Letter,
-    /// Enter and Tab: all new text is spoken.
+    /// Enter: all new text is spoken.
     Enter,
+    /// Tab: the same, but what changed may be a part of the page only.
+    Tab,
     /// Any other key, the mouse, or nothing yet.
     #[default]
     Other,
@@ -133,6 +136,8 @@ pub struct Reader {
     cover: bool,
     /// The boss spreadsheet screen was drawn in the last frame.
     boss: bool,
+    /// The list holds no rows but a sentence that says why; the page sets it as it is drawn.
+    pub(crate) message: bool,
     notice: String,
     /// The player's error said at the first look of a window that joined it (#38): not said again when the greeting goes.
     error_said: String,
@@ -182,7 +187,8 @@ impl Reader {
         self.key = match event.code {
             KeyCode::Up | KeyCode::Down if event.modifiers.is_empty() => Key::Arrow,
             KeyCode::Char(_) if !event.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => Key::Letter,
-            KeyCode::Enter | KeyCode::Tab => Key::Enter,
+            KeyCode::Enter => Key::Enter,
+            KeyCode::Tab => Key::Tab,
             _ => Key::Other,
         };
         self.step = match event.code {
@@ -340,7 +346,7 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     }
     let Ok(mut page) = Terminal::new(TestBackend::new(area.width, area.height));
     let cover = crate::ui::cover_view(app);
-    (app.reader.place, app.reader.under) = (Rect::default(), 0);
+    (app.reader.place, app.reader.under, app.reader.message) = (Rect::default(), 0, false);
     if app.reader.pressed {
         app.reader.seconds = app.now.seconds;
     }
@@ -364,8 +370,12 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         let above = row.as_ref().map(|(y, _)| usize::from(*y));
         let still = above.is_some_and(|y| reader.page.len() == lines.len() && reader.page[..y] == lines[..y]);
         reader.stand = match reader.key {
+            // Orca takes text that ends at the cursor for the answer to the arrow key, says it, and does not say the line
+            // of the cursor again. In front of the sentence it said both: "End of list" twice (#210). When the page above
+            // changed as well, the text it is told is longer than that line, and it says the line alone, once.
+            Key::Arrow if reader.page == lines => Stand::End,
             Key::Arrow => Stand::Start,
-            Key::Enter if row.is_some() => Stand::Row,
+            Key::Enter | Key::Tab if row.is_some() => Stand::Row,
             Key::Letter if still && app.notice.is_empty() => Stand::Row,
             _ => Stand::End,
         };
@@ -434,7 +444,11 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     let notice = [from_page, app.notice.as_str(), app.now.error.as_str(), app.outputs_trouble.as_str()].into_iter().find(|s| !s.is_empty()).unwrap_or_default().to_string();
     // The same text again counts as new only when the key wrote it, not when it still stands.
     if !notice.is_empty() && notice != app.reader.error_said && (notice != app.reader.notice || (app.reader.pressed && notice == app.notice)) {
-        words.push(notice.clone());
+        // The player's sentence about its output gets longer and shorter by itself: only what is new of it is said (#210).
+        let fresh = if !app.reader.pressed && notice == app.now.error { unsaid(&app.reader.notice, &notice) } else { notice.as_str() };
+        if !fresh.is_empty() {
+            words.push(fresh.to_string());
+        }
     }
     app.reader.notice = notice;
     player(app, &mut words);
@@ -476,7 +490,12 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     // The plugins page: its text prompts, fields and empty tabs are not rows either.
     let asked = app.plugins.as_ref().filter(|_| app.page_over() && !app.plugins_loading()).map(|page| page.prompt()).filter(|q| !q.is_empty()).unwrap_or(asked);
     let asked = told.as_ref().map_or(asked, |(piece, _)| piece.clone());
-    if told.is_none() && !asked.is_empty() && asked != app.reader.asked {
+    // After Enter the reader says a new page whole, and with it the note of an empty list of plugins ("Installed: ...").
+    let place = app.reader.place.y;
+    let on_page = app.reader.key == Key::Enter && app.plugins.is_some() && asked.split_once(": ").is_some_and(|(_, note)| {
+        (0..place).any(|y| row_text(cells, y) == note) && !app.reader.page.iter().any(|line| line == note)
+    });
+    if told.is_none() && !asked.is_empty() && asked != app.reader.asked && !on_page {
         words.push(asked.clone());
     }
     if !asked.is_empty() {
@@ -521,8 +540,10 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
         let before = reader.row.as_ref();
         let moved = before.is_none_or(|(line, _)| line != y);
         let changed = moved || closed || before.is_none_or(|(_, said)| said != text) || !same;
+        // A page that Enter opened and that holds a sentence and no rows is spoken whole, so the sentence is not repeated.
+        let read = reader.key == Key::Enter && reader.message && !reader.page.contains(text);
         // The reader speaks the line an arrow key moved the cursor to.
-        if changed && !text.is_empty() && !(reader.key == Key::Arrow && moved && !closed && words.is_empty()) {
+        if changed && !text.is_empty() && !read && !(reader.key == Key::Arrow && moved && !closed && words.is_empty()) {
             words.push(text.clone());
             // What the setting is and does, which the page leaves out for this; the arrow keys say the row alone.
             if let (Key::Letter | Key::Other, Some(page)) = (reader.key, &app.settings) {
@@ -566,11 +587,13 @@ fn player(app: &mut App, words: &mut Vec<String>) {
     let failed = std::mem::take(&mut app.reader.starting) && !now.playing;
     if let Some(before) = &app.reader.player {
         if failed || (now.playing, now.paused) != (before.playing, before.paused) || (now.playing && now.title != before.title) {
+            let error = app.now.error.clone();
+            // The notice said it already, or the part of it that is new.
+            let told = words.iter().any(|said| !said.is_empty() && error.ends_with(said.as_str()));
             let state = state(app);
             words.push(if now.title.is_empty() { state } else { format!("{state}: {}", now.title) });
             // The same error as the time before is news again when it stopped another try.
-            let error = app.now.error.clone();
-            if !now.playing && !error.is_empty() && !words.contains(&error) {
+            if !now.playing && !error.is_empty() && !told {
                 words.push(error);
             }
         }
@@ -613,6 +636,18 @@ fn player(app: &mut App, words: &mut Vec<String>) {
 /// The player's error at the first look of a window: said when the music is not playing and the sentence was not said already.
 fn first_look_error(said: &[String], sounding: bool, error: &str) -> Option<String> {
     (!sounding && !error.is_empty() && !said.iter().any(|w| w == error)).then(|| error.to_string())
+}
+
+/// What of a sentence was not said yet, when it is the one before with something put to its end or taken from it.
+fn unsaid<'a>(before: &str, now: &'a str) -> &'a str {
+    let longer = |long: &str, short: &str| !short.is_empty() && long.strip_prefix(short).is_some_and(|rest| rest.starts_with(' '));
+    if longer(now, before) {
+        now[before.len()..].trim_start()
+    } else if longer(before, now) {
+        ""
+    } else {
+        now
+    }
 }
 
 /// What the player does, as a word instead of a sign.
@@ -726,6 +761,17 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_sentence_that_gets_longer_or_shorter_is_not_said_again() {
+        let (gone, both) = ("The output Bench is gone.", "The output Bench is gone. No device.");
+        assert_eq!(unsaid(gone, both), "No device.");
+        assert_eq!(unsaid(both, gone), "");
+        // Another sentence, the first one, and a word that only begins alike are said whole.
+        assert_eq!(unsaid(gone, "No device."), "No device.");
+        assert_eq!(unsaid("", gone), gone);
+        assert_eq!(unsaid("The out", gone), gone);
+    }
 
     #[test]
     fn spoken_text_from_outside_has_no_picture_cell() {

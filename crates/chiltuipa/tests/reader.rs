@@ -90,6 +90,54 @@ fn the_end_of_a_list_is_said_every_time_and_the_cursor_goes_to_the_sentence() {
     assert_eq!(said(&look(&mut app).1), "Start of list");
 }
 
+/// Text that ends at the cursor is the answer to an arrow key for Orca, and it does not say the line again (#210).
+#[test]
+fn the_cursor_stands_behind_the_end_of_a_list_after_an_arrow_key() {
+    let _turn = turn();
+    let mut app = reading();
+    press(&mut app, KeyCode::End);
+    look(&mut app);
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Down);
+        settle(&mut app, 100, 30);
+        let mut screen = ratatui::Terminal::new(TestBackend::new(100, 30)).unwrap();
+        screen.draw(|frame| chiltuipa::ui::draw(frame, &mut app)).unwrap();
+        let (at, text) = (screen.backend().cursor_position(), common::text(screen.backend()));
+        let line = text.lines().nth(usize::from(at.y)).unwrap();
+        let before: String = line.chars().take(usize::from(at.x)).collect();
+        assert_eq!(before.trim(), "End of list", "all of the sentence is before the cursor: {at:?} in {line:?}");
+    }
+}
+
+/// Orca reads a page that Enter opened from its first to its last line, so its sentence is not written a second time (#210).
+#[test]
+fn the_message_of_an_empty_page_is_not_repeated_after_enter() {
+    let _turn = turn();
+    let mut app = reading();
+    command(&mut app, "playlists");
+    let (screen, places, cursor) = look(&mut app);
+    assert_eq!(said(&places), "", "{screen}");
+    assert_eq!(screen.matches("No playlists yet").count(), 1, "{screen}");
+    assert!(cursor.starts_with("No playlists yet"), "{cursor}");
+    press(&mut app, KeyCode::Esc);
+    look(&mut app);
+    // After a letter only what the sentence says is certain to be heard, so it is there.
+    press(&mut app, KeyCode::Char('q'));
+    assert!(sentence(&mut app).contains("The queue is empty"), "{}", sentence(&mut app));
+}
+
+#[test]
+fn an_empty_plugins_page_says_so_once_when_the_plugins_were_read() {
+    let _turn = turn();
+    let mut app = reading();
+    command(&mut app, "plugins");
+    wait(&mut app, "the plugins were read", |app| !app.plugins_loading());
+    let (screen, places, cursor) = look(&mut app);
+    assert_eq!(screen.matches("No plugin is installed").count(), 1, "{screen}");
+    assert!(!said(&places).contains("No plugin is installed"), "{places:?}");
+    assert!(cursor.starts_with("No plugin is installed"), "{cursor}\n{screen}");
+}
+
 #[test]
 fn no_page_shows_a_drawing_character() {
     let _turn = turn();

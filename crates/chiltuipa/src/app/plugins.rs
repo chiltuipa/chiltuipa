@@ -76,6 +76,7 @@ impl App {
     pub fn open_plugins(&mut self) {
         self.close_pages();
         self.plugins_seen = None;
+        self.plugins_known = false;
         self.plugins_updates = None;
         self.plugins_ahead = None;
         self.plugins_wait_poll = None;
@@ -483,9 +484,10 @@ impl App {
             })
     }
 
-    /// True after opening the plugins page until the first snapshot arrives when the initial list was empty.
+    /// True after opening the plugins page until a document with a list of plugins, or with an error, was read. The first
+    /// document may come before Chilpa has looked at the plugins at all: it has no list, which is not an empty one (#210).
     pub fn plugins_loading(&self) -> bool {
-        self.plugins_seen.is_none() && self.plugins.as_ref().is_some_and(|p| p.count() == 0)
+        !self.plugins_known && self.plugins.as_ref().is_some_and(|p| p.count() == 0)
     }
 
     /// The facade's document again, when it changed; true when the page now shows something else.
@@ -537,6 +539,7 @@ impl App {
         {
             self.plugins_seen = Some(revision);
             if let Ok(mut snapshot) = chilpa_chiltuipa_plugins::read(&document) {
+                self.plugins_known |= snapshot.listed || !snapshot.error.is_empty();
                 self.advance_catalog_merge(&snapshot);
                 self.overlay_catalog(&mut snapshot);
                 if let Some(page) = &mut self.plugins {
