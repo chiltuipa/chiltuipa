@@ -83,10 +83,9 @@ impl App {
 
     /// Connects Chilpa to the speaker it waited for, once the station has left it.
     pub(super) fn parked_speaker_tick(&mut self) -> bool {
-        let Some(target) = self.radio.speaker_free() else { return false };
-        self.cast_pending = true;
-        self.api.cast_connect_device(target.device);
-        true
+        let connected = crate::player::engine::connect_waiting_speaker(&mut self.api, &mut self.radio);
+        self.cast_pending |= connected;
+        connected
     }
 
     /// Whether playback is currently directed to a network speaker (casting).

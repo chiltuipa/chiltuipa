@@ -137,6 +137,8 @@ pub struct RadioState {
     cast_handed: Option<(SpeakerRadio, Instant)>,
     /// A speaker that is for Chilpa as soon as the last session on it has ended.
     cast_parked: Option<CastTarget>,
+    /// The music that was started for that speaker is paused until it is there.
+    pub music_waits: bool,
 }
 
 
@@ -169,6 +171,7 @@ impl Default for RadioState {
             cast_leaving: Vec::new(),
             cast_handed: None,
             cast_parked: None,
+            music_waits: false,
         }
     }
 }
@@ -473,7 +476,7 @@ impl RadioState {
     /// Gives the station's speaker to Chilpa, which is about to play other music there; the caller connects it. The
     /// speaker is not stopped here, because that stop could come after the other music has begun: the session is held
     /// until the speaker has taken the music, and stops the station when it does not (see [`RadioState::tick`]). When the speaker is still busy with the station, `None`: it is
-    /// Chilpa's once that has ended ([`RadioState::speaker_free`]), and until then this computer plays.
+    /// Chilpa's once that has ended ([`RadioState::speaker_free`]), and until then the music waits.
     pub fn take_speaker_for_chilpa(&mut self) -> Option<CastTarget> {
         self.cast_connect_delay = Duration::ZERO;
         self.cast_initial_volume = None;

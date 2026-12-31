@@ -32,6 +32,27 @@ use chilpa_chiltuipa_remote::observe::{Observed, ObservedItem, ObservedText};
 use chilpa_chiltuipa_remote::state::{CastGroup, CastSpeaker, CastState, Mode, Repeat, Sound, INTERNED_FROM, MAX_TEXT};
 use chilpa_chiltuipa_remote::RepeatMode;
 
+/// Connects Chilpa to the speaker it waits for, once the station has left it; true when it did. Music that was started
+/// meanwhile is meant for that speaker: it waits without a sound and begins there, not on this computer.
+pub fn connect_waiting_speaker(api: &mut Chilpa, station: &mut crate::station::RadioState) -> bool {
+    let free = station.speaker_free();
+    let now = api.now_playing();
+    let (sounds, paused) = (now.playing && !now.paused, now.playing && now.paused);
+    if free.is_none() && station.speaker_waits() {
+        if sounds && !station.music_waits {
+            api.set_paused(true);
+            station.music_waits = true;
+        }
+        return false;
+    }
+    if std::mem::take(&mut station.music_waits) && paused {
+        api.set_paused(false);
+    }
+    let Some(target) = free else { return false };
+    api.cast_connect_device(target.device);
+    true
+}
+
 /// Switches back to a local computer output, disconnecting any active cast session (or withdrawing a pending speaker choice) and resuming playback if casting was active.
 pub fn use_local_output(api: &mut Chilpa, id: &str, cast_pending: bool) {
     let was_casting = api.cast_destination().is_some();
@@ -1372,10 +1393,7 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let (playing, seconds, error, path) = (now.playing, now.seconds, now.error.clone(), now.path.clone());
         let had = self.station.url().is_some();
-        if let Some(target) = self.station.speaker_free() {
-            self.cast_pending = true;
-            self.api.cast_connect_device(target.device);
-        }
+        self.cast_pending |= connect_waiting_speaker(&mut self.api, &mut self.station);
         let (speaker, loading) = (self.api.cast_destination(), self.api.awaiting_audio());
         let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last, speaker: speaker.as_deref(), loading });
         self.order(turn.order);
