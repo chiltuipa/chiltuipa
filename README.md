@@ -37,7 +37,7 @@ The pictures use `:theme red`.
 
 ## Install
 
-**One page for every system, always the newest release: <https://chiltuipa.com>.**
+**One page for every system, always the newest release: <https://chiltuipa.com/install/>.**
 
 Fedora 44 and 45 (x86_64) use the COPR repository, so `sudo dnf update` keeps chiltuipa current:
 

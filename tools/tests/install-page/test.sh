@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test of packaging/site/install/build.sh against stored answers of GitHub's release API.
+# Test of packaging/site/build.sh (front page) and packaging/site/install/build.sh against stored answers of GitHub's release API.
 #   tools/tests/install-page/test.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../../.." && pwd)
@@ -28,7 +28,7 @@ grep -q '<script src' "$page" && bad "external script" || ok "the only script is
 grep -qi 'cookie\|analytics' <(grep -v 'No cookies' "$page") && bad "cookie or analytics" || ok "no cookies, no analytics"
 grep -q 'lang="en"' "$page" && grep -q 'prefers-color-scheme: dark' "$page" && ok "language and dark mode" || bad "language or dark mode"
 # no version stands in the source
-if grep -rEn '[0-9]+\.[0-9]+\.[0-9]+' "$repo/packaging/site/install/build.sh" "$repo/packaging/site/install/config.env" "$repo/packaging/site/install/style.css" | grep -v 'WCAG\|v1\.2\.3\|1\.1\|0\.3\.50\|glibc' | grep -q .; then bad "a version number stands in the source"; else ok "no version number in the source"; fi
+if grep -rEn '[0-9]+\.[0-9]+\.[0-9]+' "$repo/packaging/site/install/build.sh" "$repo/packaging/site/install/config.env" "$repo"/packaging/site/{build.sh,parts.sh,news.jq,style.css,preview.html} | grep -v 'WCAG\|v1\.2\.3\|1\.1\|0\.3\.50\|glibc' | grep -q .; then bad "a version number stands in the source"; else ok "no version number in the source"; fi
 
 # 2. a release without the AppImage: the line goes, the page is written, the status is 3
 "$repo/packaging/site/install/build.sh" "$here/release-missing-appimage.json" "$tmp/miss" >/dev/null 2>&1; rc=$?
@@ -66,4 +66,37 @@ jq '(.assets[] | select(.name | endswith(".AppImage")) | .name) = "chiltuipa-1;r
 jq '(.assets[] | select(.name | endswith(".deb")) | .browser_download_url) = "https://evil.example/x.deb"' "$here/release-full.json" > "$tmp/h4.json"
 "$repo/packaging/site/install/build.sh" "$tmp/h4.json" "$tmp/h4" >/dev/null 2>&1; rc=$?
 [ $rc = 3 ] && ! grep -q 'evil.example' "$tmp/h4/index.html" && ok "foreign address: refused, not in the page" || bad "foreign address: status $rc"
+
+# 5. the checksums are folded away, and what opens them is a <summary> (keyboard and screen reader)
+[ "$(grep -c '<details class="sum"><summary>Checksum of ' "$page")" = "$(grep -c 'SHA-256 <code>' "$page")" ] && grep -q '<details class="sum">' "$page" && ok "every checksum is folded under a summary" || bad "a checksum is not folded"
+
+# 6. the front page: made with the install page, everything it shows is there, nothing from elsewhere, no script
+site() { "$repo/packaging/site/build.sh" "$1" "$2" >/dev/null 2>&1; }
+site "$here/release-full.json" "$tmp/site"; rc=$?
+front=$tmp/site/index.html
+[ $rc = 0 ] && [ -s "$front" ] && cmp -s "$tmp/site/install/index.html" "$page" && ok "site: status 0, front page and the same install page" || bad "site: status $rc"
+lost=""; for f in $(grep -o ' src="[^"]*"' "$front" | cut -d'"' -f2) preview.jpg install/icon.png; do [ -s "$tmp/site/$f" ] || lost="$lost $f"; done
+[ -z "$lost" ] && ok "front page: every picture is in the site" || bad "front page: missing$lost"
+grep '<img' "$front" | grep -vq ' alt="' && bad "front page: a picture without alt" || ok "front page: every picture has alt"
+grep -q '<script' "$front" && bad "front page: a script" || ok "front page: no script"
+grep -Eq '(src|href)="https?://[^"]*"' <(grep -E '<(script|link|img|iframe)' "$front") && bad "front page: something loads from elsewhere" || ok "front page: nothing loaded from elsewhere"
+grep -q 'href="install/">Install</a>' "$front" && grep -q "What is new in ${tag#v}<" "$front" && grep -q "Released $date" "$front" && ok "front page: install link, version and date" || bad "front page: install link, version or date"
+lines() { sed -n '/<ul class="news">/,/<\/ul>/p' "$1" | grep -c '<li>'; }
+n=$(lines "$front"); [ "$n" -ge 3 ] && [ "$n" -le 5 ] && ok "front page: $n lines of what is new" || bad "front page: $n lines of what is new, wanted 3 to 5"
+site "$tmp/nomac.json" "$tmp/site2"; rc=$?
+[ $rc = 3 ] && [ -s "$tmp/site2/MISSING" ] && [ ! -e "$tmp/site2/install/MISSING" ] && [ -s "$tmp/site2/index.html" ] && ! grep -q 'brew install' "$tmp/site2/index.html" && ok "front page without the macOS file: status 3, written, no Homebrew line" || bad "front page without the macOS file: status $rc"
+site "$tmp/h1.json" "$tmp/site3"; rc=$?
+[ $rc = 2 ] && [ ! -e "$tmp/site3/index.html" ] && ok "front page, hostile tag: refused" || bad "front page, hostile tag: status $rc"
+# the text of the release: markup is escaped, a link keeps its words only, what stands after the part on news is left out
+jq '.body = "Intro\r\n\r\n## What changed\r\n\r\n**A <b>** ([#1](https://x.example/1))\r\n\r\n- One <script>alert(1)</script> `a<b` and [words](https://evil.example/). Second sentence.\r\n- Two.\r\n- Three\r\n\r\n## Install\r\n\r\n- not news"' "$here/release-full.json" > "$tmp/body.json"
+site "$tmp/body.json" "$tmp/site4"; rc=$?; f4=$tmp/site4/index.html
+[ $rc = 0 ] && grep -qF '<li><strong>A &lt;b&gt;:</strong> One &lt;script&gt;alert(1)&lt;/script&gt; <code>a&lt;b</code> and words.</li>' "$f4" && [ "$(lines "$f4")" = 3 ] && ! grep -q 'evil.example\|<script\|not news\|Second sentence' "$f4" && ok "news: escaped, no address, only its own part" || bad "news: status $rc, or the text of the release is not cleaned"
+jq '.body = null' "$here/release-full.json" > "$tmp/nobody.json"
+site "$tmp/nobody.json" "$tmp/site5"; rc=$?
+[ $rc = 0 ] && [ "$(lines "$tmp/site5/index.html")" = 0 ] && grep -q 'All of it in the release notes' "$tmp/site5/index.html" && ok "a release without a text: the link to its notes stays" || bad "a release without a text: status $rc"
+
+# 7. WCAG 2.1 AA on both pages, light and dark (on GitHub's machines, which have a browser)
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    "$here/axe.sh" "$front" "$tmp/site/install/index.html" && ok "axe: both pages, light and dark" || bad "axe"
+else echo "NOT RUN: axe (tools/tests/install-page/axe.sh PAGE..., needs npx and Chrome)"; fi
 echo; [ $fail = 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"; exit $fail
