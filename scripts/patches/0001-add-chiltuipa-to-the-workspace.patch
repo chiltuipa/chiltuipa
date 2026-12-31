@@ -1,8 +1,8 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index cae5d4e0..e3ec9b6f 100644
+index cae5d4e03..4e1528d77 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,34 @@ members = [
+@@ -57,6 +57,35 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -18,6 +18,7 @@ index cae5d4e0..e3ec9b6f 100644
 +    "crates/chilpa-chiltuipa-open",
 +    "crates/chilpa-chiltuipa-lang",
 +    "crates/chilpa-chiltuipa-mix",
++    "crates/chilpa-chiltuipa-mixer",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
 +    "crates/chilpa-chiltuipa-ratings",
@@ -37,7 +38,7 @@ index cae5d4e0..e3ec9b6f 100644
      "crates/chilpa-qt-kit",
      "crates/chilpa-qt-sources",
      "crates/chilpa-qt-pages",
-@@ -292,3 +319,11 @@ opt-level = "s"
+@@ -292,3 +321,11 @@ opt-level = "s"
  opt-level = "s"
  [profile.release.package.chilpa-qt-wizard]
  opt-level = "s"
@@ -50,7 +51,7 @@ index cae5d4e0..e3ec9b6f 100644
 +[profile.release.package.crossterm]
 +overflow-checks = false
 diff --git a/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
-index aaa40fd6..2e740770 100644
+index aaa40fd67..2e7407709 100644
 --- a/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -6282,7 +6283,7 @@ index aaa40fd6..2e740770 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ scrollen · y ja · n oder Esc nein"
 diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
-index a4c439c4..417895be 100644
+index a4c439c47..417895bef 100644
 --- a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -12554,7 +12555,7 @@ index a4c439c4..417895be 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr ""
 diff --git a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
-index c0a0ccc3..d58d8c78 100644
+index c0a0ccc36..d58d8c783 100644
 --- a/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/es/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -18784,7 +18785,7 @@ index c0a0ccc3..d58d8c78 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ desplazar · y sí · n o Esc no"
 diff --git a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
-index 12d2b470..cdd9a93f 100644
+index 12d2b4707..cdd9a93f8 100644
 --- a/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/fr/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -25016,7 +25017,7 @@ index 12d2b470..cdd9a93f 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ défiler · y oui · n ou Esc non"
 diff --git a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
-index f2e1169b..95778922 100644
+index f2e1169bf..957789224 100644
 --- a/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/ja/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -31143,7 +31144,7 @@ index f2e1169b..95778922 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ 送り · y はい · n/Esc いいえ"
 diff --git a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
-index fb298781..fcc045bc 100644
+index fb298781c..fcc045bcc 100644
 --- a/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/nl/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -37374,7 +37375,7 @@ index fb298781..fcc045bc 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ scrollen · y ja · n of Esc nee"
 diff --git a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
-index 2a72526a..bfa80ebf 100644
+index 2a72526af..bfa80ebfa 100644
 --- a/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/pt/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -43602,7 +43603,7 @@ index 2a72526a..bfa80ebf 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ rolar · y sim · n ou Esc não"
 diff --git a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
-index a100af0d..0acf0390 100644
+index a100af0dc..0acf0390d 100644
 --- a/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/ru/LC_MESSAGES/chilpa.po
 @@ -4,9 +4,27 @@ msgstr ""
@@ -49934,7 +49935,7 @@ index a100af0d..0acf0390 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ прокрутка · y да · n или Esc нет"
 diff --git a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
-index b7bf1833..ea5e1f15 100644
+index b7bf18337..ea5e1f150 100644
 --- a/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 +++ b/crates/chilpa-i18n/translations/zh_TW/LC_MESSAGES/chilpa.po
 @@ -12,9 +12,27 @@ msgstr ""
@@ -56057,10 +56058,10 @@ index b7bf1833..ea5e1f15 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ 捲動 · y 是 · n 或 Esc 否"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
-index 3fbbfac0..f727575a 100755
+index 3fbbfac03..0c872387e 100755
 --- a/tools/lint/arquitectura
 +++ b/tools/lint/arquitectura
-@@ -51,6 +51,20 @@ ALLOWED = {
+@@ -51,6 +51,22 @@ ALLOWED = {
      "chilpa-output-routing": set(),
      "chilpa-audio": {"chilpa-models"},
      "chilpa-tags": {"chilpa-models"},
@@ -56077,11 +56078,13 @@ index 3fbbfac0..f727575a 100755
 +    "chilpa-chiltuipa-open": set(),
 +    "chilpa-chiltuipa-lang": {"chilpa-i18n"},
 +    "chilpa-chiltuipa-mix": set(),
++    # Two songs in, one stream out: the crossfade. Plain samples; depends on nothing.
++    "chilpa-chiltuipa-mixer": set(),
 +    "chilpa-chiltuipa-info": {"chilpa-i18n", "chilpa-chiltuipa-lang"},
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),
      # Lo que se puede saber de una pista escuchándola. No toca la salida;
-@@ -84,6 +97,20 @@ ALLOWED = {
+@@ -84,6 +100,20 @@ ALLOWED = {
      # It has no network of its own. Whoever calls it hands in the request,
      # so every test runs without one.
      "chilpa-meta": set(),
@@ -56102,7 +56105,7 @@ index 3fbbfac0..f727575a 100755
      # The library by period and by instrument: what a title or a credit says
      # a work is for. It reads the library it is handed and nothing else.
      "chilpa-repertoire": {"chilpa-library"},
-@@ -133,6 +160,19 @@ ALLOWED = {
+@@ -133,6 +163,19 @@ ALLOWED = {
      "chilpa-alsa": {"chilpa-audio"},
      # PipeWire se alcanza por el PCM que él mismo instala, así que escribe
      # por donde chilpa-alsa ya sabe escribir. No hay una segunda

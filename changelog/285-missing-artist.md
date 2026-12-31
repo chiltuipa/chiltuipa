@@ -1,2 +1,0 @@
-type: Added
-On an album page, a song tagged with a placeholder artist (such as "Unknown Artist") now uses the album's artist when the album names one person or band (never "Various Artists"), without changing the file. When the other songs already share that artist, the repeated artist name is no longer shown on each row; when another artist is also on the album, the row shows the album's artist instead of the placeholder ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)).
