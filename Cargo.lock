@@ -768,6 +768,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj-plan"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-home"
 version = "0.1.0"
 dependencies = [

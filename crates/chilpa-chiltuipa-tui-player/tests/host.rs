@@ -957,20 +957,15 @@ fn end_if_idle_and_quiet_wait_when_engine_is_busy_even_while_stopped() {
 
 #[test]
 fn end_if_idle_is_rate_limited() {
-    let rig = Rig::start(FakeEngine::new(2, Mode::Stopped), |_| {});
+    // A client may send nothing at all here, so the answer does not depend on how fast the machine is: a burst that is
+    // used up fills again while a busy machine is slow to send. The burst has a test with a clock of its own in `clients.rs`.
+    let rig = Rig::start(FakeEngine::new(2, Mode::Stopped), |c| c.commands_per_second = 0);
     let mut s = rig.raw();
     write_frame(&mut s, &hello(CURRENT)).unwrap();
     assert!(matches!(recv(&mut s, Duration::from_secs(5)), Some(Message::Welcome { .. })));
-    // Burn the per-client burst (200 commands) with a harmless command, then send EndIfIdle.
-    for req in 0..200 {
-        write_frame(&mut s, &Message::Command { req, cmd: Cmd::Stop }).unwrap();
-    }
-    for _ in 0..200 {
-        assert!(matches!(recv(&mut s, Duration::from_secs(5)), Some(Message::Done { .. })));
-    }
-    write_frame(&mut s, &Message::Command { req: 200, cmd: Cmd::EndIfIdle }).unwrap();
+    write_frame(&mut s, &Message::Command { req: 1, cmd: Cmd::EndIfIdle }).unwrap();
     match recv(&mut s, Duration::from_secs(5)).expect("an answer") {
-        Message::Done { req: 200, result } => {
+        Message::Done { req: 1, result } => {
             assert_eq!(result, CmdResult::Err { code: Code::RateLimited, args: vec![] });
         }
         other => panic!("{other:?}"),
