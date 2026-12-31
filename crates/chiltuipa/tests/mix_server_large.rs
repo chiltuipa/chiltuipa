@@ -538,7 +538,8 @@ fn a_new_song_that_the_blacklist_hides_is_in_no_song_swarm_during_sync() {
     assert_eq!(app.api.blacklist_toggle_genre("Polka"), Some(true));
     let seed = id_of(&mut app, "Seventies Track 0").expect("the seed");
     swarm_of(&mut app, seed, 25, 1);
-    // For five seconds after a change of the blacklist everything that comes has the library read again; not later.
+    // For five seconds after a change of the blacklist everything that comes has the library read again; later only now and
+    // then, and what is read then can have a song that Chilpa has not hidden yet.
     let until = Instant::now() + Duration::from_secs(6);
     while Instant::now() < until {
         app.tick();
