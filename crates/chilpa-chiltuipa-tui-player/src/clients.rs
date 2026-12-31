@@ -207,6 +207,10 @@ impl Clients {
         self.map.iter().filter(|(&id, c)| id != except && c.is_window()).count()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
     pub fn get_mut(&mut self, id: u64) -> Option<&mut Client> {
         self.map.get_mut(&id)
     }
