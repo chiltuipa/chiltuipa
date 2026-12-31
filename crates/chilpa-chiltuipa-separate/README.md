@@ -84,6 +84,50 @@ On a 30 s stereo 44.1 kHz made-up signal with fp16 weights (release build, x86-6
 
 `music` is computed as `cleaned_input - voice`, guaranteeing `voice + music == input` within float32 rounding (`max_err <= 6e-8`).
 
+## SC-Former Small (four parts)
+
+Optional Cargo features `scformer-rten` (pure Rust `rten` 0.24.0, zero C/C++ libs) and `scformer-ort` (`ort` 2.0.0-rc.15 dynamic loader) run the four-part SC-Former Small checkpoint (`vocals`, `bass`, `drums`, `other`; model key `scnet_roformer`, MSST release `v1.0.24`, MIT licence) behind the same `Separator` interface and `ScFormer::separate_four`.
+
+Export script (development-time only, no Python in the product): `scripts/convert-scformer.py`. It keeps the symmetric-Hann STFT/ISTFT outside the graph and replaces `FeatureConversion`'s `rfft`/`irfft` with exact constant orthogonal DFT matrix multiplications for a fixed chunk size (`8 s` -> `T=348`, `4 s` -> `T=176`, `2 s` -> `T=90`), using only core opset-17 ops.
+
+All ops run natively in `rten` 0.24.0 with no missing operators. `rten` 0.24.0 does not yet load `FLOAT16` ONNX initializers, so it loads the float32 ONNX (~81.5–82.6 MB); `ort` loads the float16-weight ONNX (~41.5–42.6 MB, DFT and RoPE kept in float32).
+
+### Exported ONNX files (not committed to git)
+
+| File | Chunk | Frames `T` | Size | SHA-256 | PyTorch mask SNR |
+| --- | --- | --- | --- | --- | --- |
+| `scformer-4stem-8s.onnx` | 8 s | 348 | 82.55 MB | `990f728587ae2dea0e446c1458ba6e49b26a3ce3d04d196a3115f17fcccefcbb` | 75.50 dB |
+| `scformer-4stem-4s.onnx` | 4 s | 176 | 81.70 MB | `0aaf714c36b0c2aef429031588125a09b420425b92c5233f26e69e565a5adb4a` | 81.83 dB |
+| `scformer-4stem-2s.onnx` | 2 s | 90 | 81.45 MB | `92955bb1590f9af4b7f484092c0b197123d05745c7da6317b7921d9d20b967db` | 81.44 dB |
+| `scformer-4stem-8s-f16.onnx` | 8 s | 348 | 42.63 MB | `bcfbfc3403425b30a8a5b7c6941d3bf7d689c34bb7f19904ad79136f2723ad5f` | 75.50 dB |
+| `scformer-4stem-4s-f16.onnx` | 4 s | 176 | 41.77 MB | `fba46fa7a57a74a2cef77ad94d48c7992b0db57649fdc9196834321e6a231d9b` | 81.83 dB |
+| `scformer-4stem-2s-f16.onnx` | 2 s | 90 | 41.52 MB | `c6c5cd7be7124fe153dd678a56cd2c8ce259aa306200efb06f762a2a410dfbe9` | 81.44 dB |
+
+### Measured on 6 real 30 s mixtures (4 CPU threads, x86-64, overlap 2)
+
+| Runner | Chunk | Voice SDR mean (min–max) | Cost vs 8 s | 30 s run (clean 1st mix) | Load | Peak RSS | Shipped executable / lib |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Spleeter 2-stems (`matrixmultiply`) | — | 11.78 dB (8.55–15.22) | — | 0.95–1.07 s | — | 241.4 MiB | < 0.1 MB added |
+| `rten` 0.24.0 (fp32 ONNX) | 8 s | **16.87 dB** (13.96–20.55) | baseline | 19.75 s | 0.065 s | 862.4 MiB | **4.36 MB** stripped (5.99 MB raw) |
+| `rten` 0.24.0 (fp32 ONNX) | 4 s | **16.48 dB** (13.27–20.19) | -0.39 dB | **15.44 s** (6-mix min 14.88 s) | 0.076 s | **490.6 MiB** (max 597.7) | **4.36 MB** stripped |
+| `rten` 0.24.0 (fp32 ONNX) | 2 s | **15.35 dB** (12.14–19.39) | -1.52 dB | **14.33 s** (6-mix mean 15.02 s) | 0.062 s | **362.0 MiB** (max 364.3) | **4.36 MB** stripped |
+| `ort` 2.0.0-rc.15 (fp16 ONNX) | 8 s | 17.89 dB (`mix_0`, matches `rten` 17.89 dB) | — | 15.93 s | 0.617 s | 4308.8 MiB (arena off: 2090.9 MiB) | 0.60 MB + 34.82 MB `.so` = 35.43 MB |
+| `ort` 2.0.0-rc.15 (fp16 ONNX) | 4 s | — | — | 12.03 s | 0.560 s | 2223.2 MiB | 35.43 MB |
+| `ort` 2.0.0-rc.15 (fp16 ONNX) | 2 s | — | — | 11.10 s | 0.512 s | 1263.5 MiB | 35.43 MB |
+
+Rust 2 s core-mask parity vs PyTorch reference: `rten` **109.69 dB SNR** (`max_err 2.25e-5`, 0.461 s), `ort` **81.44 dB SNR** (`max_err 4.39e-4`, 0.372 s fp32 / 0.380 s fp16). End-to-end 2 s waveform parity of the fp16 ONNX vs PyTorch `SCFormer(wav)` is 97.72 dB SNR.
+
+### Command-line WAV example
+
+```sh
+cargo run --release -p chilpa-chiltuipa-separate --features scformer-rten \
+  --example separate_wav -- --runner rten --model scformer-4stem-4s.onnx \
+  --input excerpt.wav --start 10 --duration 30 --out-dir out/ \
+  --chunk-samples 176400 --threads 4
+```
+
+Writes `vocals.wav`, `bass.wav`, `drums.wav` and `other.wav` (stereo IEEE float32 WAV).
+
 ## Licence
 
-See [LICENSE-SPLEETER.md](LICENSE-SPLEETER.md) for Deezer's MIT text, credit, and both published statements about the pre-trained weights.
+See [LICENSE-SPLEETER.md](LICENSE-SPLEETER.md) for Deezer's MIT text, credit, and both published statements about the pre-trained weights, and [LICENSE-SCFORMER.md](LICENSE-SCFORMER.md) for Roman Solovyev's (ZFTurbo) MIT text and the author's training-data notes for SC-Former Small.

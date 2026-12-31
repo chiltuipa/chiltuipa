@@ -32,6 +32,28 @@ pub struct Separated {
     pub rate: u32,
 }
 
+/// Output of separating a [`Sound`] into four stems: vocals, bass, drums and other.
+///
+/// All four vectors hold interleaved stereo samples at `rate` with the same length as the input.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FourStems {
+    pub vocals: Vec<f32>,
+    pub bass: Vec<f32>,
+    pub drums: Vec<f32>,
+    pub other: Vec<f32>,
+    pub channels: usize,
+    pub rate: u32,
+}
+
+impl FourStems {
+    /// Converts four stems into the two-stem [`Separated`] view with exact reconstruction
+    /// against `cleaned_input` (`music = cleaned_input - vocals`).
+    pub fn into_separated(self, cleaned_input: &[f32]) -> Separated {
+        let music: Vec<f32> = cleaned_input.iter().zip(&self.vocals).map(|(&x, &v)| x - v).collect();
+        Separated { voice: self.vocals, music, channels: self.channels, rate: self.rate }
+    }
+}
+
 impl Sound<'_> {
     /// Checks channel count, sample alignment, rate and maximum duration.
     pub(crate) fn validate(&self) -> Result<usize> {

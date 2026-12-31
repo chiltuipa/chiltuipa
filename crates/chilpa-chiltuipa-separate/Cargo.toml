@@ -8,11 +8,22 @@ description = "Voice and music separator behind an exchangeable interface, with 
 # Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
 publish = false
 
+[features]
+default = []
+# Optional pure-Rust ONNX runner for SC-Former Small (MIT OR Apache-2.0, MSRV 1.89).
+scformer-rten = ["dep:rten"]
+# Optional ONNX Runtime dynamic-loader runner for SC-Former Small (MIT OR Apache-2.0, MSRV 1.88).
+scformer-ort = ["dep:ort"]
+
 [dependencies]
 # Matrix multiplication for the U-Net convolutions; pure Rust, MIT/Apache-2.0, MSRV 1.75.0, only transitive dep rawpointer.
 matrixmultiply = "0.3.11"
 # The checksum of the model file: only the one file this crate knows is read. Already in the lock through chilpa-api.
 sha2 = "0.10"
+# Optional pure-Rust ONNX runner for SC-Former Small; MIT OR Apache-2.0.
+rten = { version = "0.24.0", default-features = false, features = ["onnx_format"], optional = true }
+# Optional ONNX Runtime binding (load-dynamic only, no bundled C++ download); MIT OR Apache-2.0.
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-17"], optional = true }
 
 [dev-dependencies]
 # Property tests (any samples, rates, cancellations and malformed models). Already in the lock through chilpa-chiltuipa-copies.

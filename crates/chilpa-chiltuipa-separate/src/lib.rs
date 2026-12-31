@@ -14,13 +14,22 @@ mod format;
 mod gemm;
 #[cfg(test)]
 mod properties;
+mod scformer;
 mod sound;
 mod spleeter;
 mod unet;
 
 pub use error::{Error, Result};
 pub use format::{MODEL_FP16_BYTES, MODEL_FP16_SHA256, SOURCE_ARCHIVE_SHA256};
-pub use sound::{Separated, Sound, MAX_SECONDS, RATE_LEAST, RATE_MOST};
+pub use scformer::{
+    scformer_frame_count, ScFormer, ScFormerRunner, SCFORMER_DEFAULT_CHUNK,
+    SCFORMER_DEFAULT_OVERLAP, SCFORMER_FREQ_BINS, SCFORMER_STEMS,
+};
+#[cfg(feature = "scformer-ort")]
+pub use scformer::OrtRunner;
+#[cfg(feature = "scformer-rten")]
+pub use scformer::RtenRunner;
+pub use sound::{FourStems, Separated, Sound, MAX_SECONDS, RATE_LEAST, RATE_MOST};
 pub use spleeter::{HighBand, Spleeter, DEFAULT_THREADS};
 
 use core::sync::atomic::{AtomicBool, Ordering};

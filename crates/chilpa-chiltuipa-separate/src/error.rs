@@ -19,6 +19,8 @@ pub enum Error {
     TooLong { seconds: f64, limit: usize },
     /// Caller cancelled separation before it finished.
     Cancelled,
+    /// Optional ONNX runner failed to load or execute the model.
+    Runner,
 }
 
 impl fmt::Display for Error {
@@ -31,6 +33,7 @@ impl fmt::Display for Error {
             Error::Range { start, count, frames } => write!(f, "range {start}..+{count} lies outside {frames} frames"),
             Error::TooLong { seconds, limit } => write!(f, "{seconds:.1} s exceeds the {limit} s limit for one separation call"),
             Error::Cancelled => f.write_str("separation was cancelled"),
+            Error::Runner => f.write_str("the separator runtime failed to load or run the model"),
         }
     }
 }
