@@ -21,7 +21,7 @@ enum Job {
 /// Seconds of a station's sound after which the next break is a new one with all its tries.
 const STEADY: f64 = 10.0;
 
-/// How long a speaker that was given to other music goes on with the station when none comes.
+/// How long a speaker that was given to other music goes on with the station when none is on its way.
 const HANDED_FOR: Duration = Duration::from_secs(1);
 
 /// How long the end of the program waits for the speakers to be stopped.
@@ -37,6 +37,10 @@ pub struct Heard<'a> {
     pub path: &'a str,
     /// "Stop after this track" was set on what played (as it was before the facade was polled, which takes it away).
     pub last: bool,
+    /// The speaker Chilpa plays on, by its name.
+    pub speaker: Option<&'a str>,
+    /// That speaker has not taken the song yet: the facade says "playing" from the moment it was asked for.
+    pub loading: bool,
 }
 
 /// Whether what plays is marked as the last one.
@@ -467,7 +471,7 @@ impl RadioState {
 
     /// Gives the station's speaker to Chilpa, which is about to play other music there; the caller connects it. The
     /// speaker is not stopped here, because that stop could come after the other music has begun: the session is held
-    /// until the music plays (see [`RadioState::tick`]). When the speaker is still busy with the station, `None`: it is
+    /// until the speaker has taken the music, and stops the station when it does not (see [`RadioState::tick`]). When the speaker is still busy with the station, `None`: it is
     /// Chilpa's once that has ended ([`RadioState::speaker_free`]), and until then this computer plays.
     pub fn take_speaker_for_chilpa(&mut self) -> Option<CastTarget> {
         self.cast_connect_delay = Duration::ZERO;
@@ -522,15 +526,20 @@ impl RadioState {
         }
     }
 
-    fn look_after_handed(&mut self, playing: bool) {
-        match &self.cast_handed {
-            Some(_) if playing => {
-                if let Some((session, _)) = self.cast_handed.take() {
-                    session.release();
-                }
+    /// A song that was only asked for does not end the station: Chilpa may refuse its format or fail to read it, and
+    /// says nothing to a Chromecast or a BluOS player then.
+    fn look_after_handed(&mut self, playing: bool, speaker: Option<&str>, loading: bool) {
+        let Some((session, since)) = &self.cast_handed else { return };
+        let there = speaker.is_some_and(|name| name == session.target().device.name);
+        if there && loading {
+            return;
+        }
+        if there && playing {
+            if let Some((session, _)) = self.cast_handed.take() {
+                session.release();
             }
-            Some((_, since)) if since.elapsed() >= HANDED_FOR => self.stop_handed(),
-            _ => {}
+        } else if since.elapsed() >= HANDED_FOR {
+            self.stop_handed();
         }
     }
 
@@ -859,9 +868,9 @@ impl RadioState {
     /// Takes up what was resolved, lets go of a station something else replaced, and joins a broken one
     /// again. A stop that was asked for is no break: the caller says those with [`RadioState::stop`].
     pub fn tick(&mut self, heard: Heard) -> Turn {
-        let Heard { playing, seconds, error, path, last } = heard;
+        let Heard { playing, seconds, error, path, last, speaker, loading } = heard;
         let mut turn = Turn::default();
-        self.look_after_handed(playing);
+        self.look_after_handed(playing, speaker, loading);
         if self.poll_cast(&mut turn) {
             return turn;
         }

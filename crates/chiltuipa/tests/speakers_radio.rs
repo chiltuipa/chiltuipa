@@ -1177,7 +1177,11 @@ fn song_and_radio_handoff_and_detached_second_window() {
 /// A window with one pretend DLNA speaker that is chosen, and two saved stations: "One FM" with a song title and
 /// "Two FM" without one.
 fn on_a_speaker(speaker: &PretendDlna, name: &str, srv: &MockRadioServer) -> App {
-    let net = MockNet(Arc::new(Mutex::new(NetPlan { search_urls: vec![speaker.description_url.clone()], ..Default::default() })));
+    on_the_network(NetPlan { search_urls: vec![speaker.description_url.clone()], ..Default::default() }, name, srv)
+}
+
+fn on_the_network(plan: NetPlan, name: &str, srv: &MockRadioServer) -> App {
+    let net = MockNet(Arc::new(Mutex::new(plan)));
     let mut app = common::app(true, false);
     app.api.cast_inventory_over(Arc::new(net));
     chiltuipa::radio::change_stations(&mut app.stations, |s| {
@@ -1329,4 +1333,63 @@ fn offline_mode_stops_the_station_on_the_speaker() {
     chilpa_stream::network::configure(before);
     assert!(!sounds, "the speaker plays on in offline mode");
     assert!(!shown && !app.casting_active(), "{}", app.notice);
+}
+
+/// A song the speaker cannot play ends the station there, and one it can play is not stopped with it. `sounds` is the
+/// address the speaker plays.
+fn songs_after_a_station(app: &mut App, srv: &MockRadioServer, tag: &str, sounds: &dyn Fn() -> Option<String>) {
+    let tmp = common::base_temp().join(format!("songs-after-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let (dsf, wav) = (tmp.join("01 Song.dsf"), tmp.join("02 Song.wav"));
+    std::fs::write(&dsf, b"DSD of a kind").unwrap();
+    common::playable_wav(&wav, &[("TIT2", "Song Two"), ("TPE1", "Band")]);
+    let station = srv.url("/stream.mp3");
+
+    app.radio_play_address(&station, None).unwrap();
+    wait_until(app, "the station on the speaker", |a| a.now.playing && sounds().as_ref() == Some(&station));
+    app.play_from(&[dsf.display().to_string()], 0);
+    wait_until(app, "the song refused and the station stopped", |a| !a.now.playing && !a.now.error.is_empty() && sounds().is_none());
+
+    app.radio_play_address(&station, None).unwrap();
+    wait_until(app, "the station once more", |a| a.now.playing && a.now.live && sounds().as_ref() == Some(&station));
+    app.play_from(&[wav.display().to_string()], 0);
+    wait_until(app, "the song on the speaker", |a| a.now.playing && !a.now.live && sounds().is_some_and(|url| url != station));
+    // Longer than the station's session waits for a song that is not on its way.
+    let end = Instant::now() + Duration::from_millis(1_800);
+    while Instant::now() < end {
+        app.tick();
+        assert!(sounds().is_some_and(|url| url != station), "the station's session stopped the song");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn a_song_a_chromecast_cannot_play_ends_the_station_on_it() {
+    let _turn = common::turn();
+    let cast = PretendChromecast::new();
+    let srv = MockRadioServer::start("Morning Live Show");
+    let plan = NetPlan { sightings: vec![cast.sighting("cast-refuses", "Refusing Cast")], ..Default::default() };
+    let mut app = on_the_network(plan, "Refusing Cast", &srv);
+    songs_after_a_station(&mut app, &srv, "cast", &|| {
+        let st = cast.state.lock().unwrap();
+        if st.player_state != "PLAYING" {
+            return None;
+        }
+        st.loads.last()?["media"]["contentId"].as_str().map(str::to_string)
+    });
+}
+
+#[test]
+fn a_song_a_bluos_player_cannot_play_ends_the_station_on_it() {
+    let _turn = common::turn();
+    let bluos = PretendBluos::new("00:11:22:33:44:66", "Refusing Bluesound");
+    let srv = MockRadioServer::start("Morning Live Show");
+    let plan = NetPlan { player_urls: vec![bluos.sync_url()], ..Default::default() };
+    let mut app = on_the_network(plan, "Refusing Bluesound", &srv);
+    songs_after_a_station(&mut app, &srv, "bluos", &|| {
+        let st = bluos.state.lock().unwrap();
+        (st.word == "stream").then(|| st.current_url.clone())
+    });
 }

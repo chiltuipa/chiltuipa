@@ -1376,7 +1376,8 @@ impl Engine for FacadeEngine {
             self.cast_pending = true;
             self.api.cast_connect_device(target.device);
         }
-        let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last });
+        let (speaker, loading) = (self.api.cast_destination(), self.api.awaiting_audio());
+        let turn = self.station.tick(Heard { playing, seconds, error: &error, path: &path, last, speaker: speaker.as_deref(), loading });
         self.order(turn.order);
         if let Some(said) = turn.said {
             self.say(said);

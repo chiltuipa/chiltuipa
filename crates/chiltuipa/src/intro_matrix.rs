@@ -538,7 +538,8 @@ mod tests {
         let sixel = |x: u16, _: u16, cell: &mut Cell| {
             cell.set_diff_option(if x == 10 { CellDiffOption::ForcedWidth(std::num::NonZeroU16::new(60).unwrap()) } else { CellDiffOption::Skip });
         };
-        let kinds: [&dyn Fn(u16, u16, &mut Cell); 2] = [&kitty, &sixel];
+        type Paint<'a> = &'a dyn Fn(u16, u16, &mut Cell);
+        let kinds: [Paint; 2] = [&kitty, &sixel];
         for picture in kinds {
             // Over the middle, where the banner would be.
             let mut target = sample_target(80, 24);

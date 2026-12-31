@@ -679,15 +679,19 @@ fn is_refusal_error(err: &CastError) -> bool {
     )
 }
 
-/// The last thing a session says: the event for the window, and its sentence on the screen.
-fn finish(shared: &Mutex<SharedState>, phase: CastPhase, event: CastEvent) {
+/// The last thing a session says: the event for the window, and its sentence on the screen. Nothing is said, and the
+/// answer is false, when another station than `judged` was asked for meanwhile: its load is the next command.
+fn finish(shared: &Mutex<SharedState>, judged: u64, phase: CastPhase, event: CastEvent) -> bool {
     let (CastEvent::Refused(msg) | CastEvent::ConnectFailed(msg) | CastEvent::Gone(msg) | CastEvent::VolumeError(msg)) = &event;
-    if let Ok(mut guard) = shared.lock() {
-        guard.snapshot.phase = phase;
-        guard.snapshot.said = msg.clone();
-        guard.snapshot.error = msg.clone();
-        guard.event = Some(event);
+    let Ok(mut guard) = shared.lock() else { return true };
+    if guard.asked != judged {
+        return false;
     }
+    guard.snapshot.phase = phase;
+    guard.snapshot.said = msg.clone();
+    guard.snapshot.error = msg.clone();
+    guard.event = Some(event);
+    true
 }
 
 fn volume_failed(shared: &Mutex<SharedState>, err: &CastError) {
@@ -750,6 +754,8 @@ fn worker_loop(
     let mut probe_stop = Arc::new(AtomicBool::new(false));
     // The station the speaker plays, as far as the listener asked for it; none while paused or before the first load.
     let mut watch: Option<Watch> = None;
+    // The number of that load.
+    let mut judged = 0;
     let mut held_there = false;
     let mut holding = false;
     let mut released = false;
@@ -760,7 +766,8 @@ fn worker_loop(
     'outer: loop {
         // The offline switch is for the speaker too: the station comes from the internet, whoever fetches it.
         if !holding && chilpa_stream::network::current().offline {
-            finish(&shared, CastPhase::Stopped, CastEvent::Gone(crate::radio::RadioError::Offline.to_string()));
+            let latest = shared.lock().map_or(judged, |guard| guard.asked);
+            finish(&shared, latest, CastPhase::Stopped, CastEvent::Gone(crate::radio::RadioError::Offline.to_string()));
             break 'outer;
         }
         match rx.recv_timeout(STATUS_POLL_EVERY) {
@@ -835,6 +842,7 @@ fn worker_loop(
                 if stopping.load(Ordering::Acquire) {
                     break 'outer;
                 }
+                judged = number;
                 if transport.is_none() {
                     match chilpa_cast::connect(&target.device) {
                         Ok(t) => {
@@ -848,8 +856,10 @@ fn worker_loop(
                         }
                         Err(err) => {
                             let msg = err.to_string();
-                            finish(&shared, CastPhase::Failed, if spec.is_switch { CastEvent::ConnectFailed(msg) } else { CastEvent::Gone(msg) });
-                            break 'outer;
+                            if finish(&shared, judged, CastPhase::Failed, if spec.is_switch { CastEvent::ConnectFailed(msg) } else { CastEvent::Gone(msg) }) {
+                                break 'outer;
+                            }
+                            continue 'outer;
                         }
                     }
                 }
@@ -862,8 +872,13 @@ fn worker_loop(
                     } else {
                         CastEvent::Gone(err.to_string())
                     };
-                    finish(&shared, CastPhase::Failed, event);
-                    break 'outer;
+                    if finish(&shared, judged, CastPhase::Failed, event) {
+                        break 'outer;
+                    }
+                    if err.ends_session() {
+                        transport = None;
+                    }
+                    continue 'outer;
                 }
                 watch = Some(Watch::new(Instant::now()));
                 if let Some(Err(err)) = pending_volume.map(|level| t.volume(level)) {
@@ -907,6 +922,10 @@ fn worker_loop(
 
         // Poll speaker status (volume, mute, external stop/takeover).
         if holding {
+            // A Chromecast closes a connection that says nothing for some seconds, and then nobody could stop the station.
+            if let Some(t) = transport.as_mut().filter(|_| target.device.kind == Kind::Chromecast) {
+                let _ = t.status();
+            }
             continue;
         }
         let Some(t) = transport.as_mut() else { continue };
@@ -926,12 +945,17 @@ fn worker_loop(
                     }
                     Some(Word::Held) => held_there |= move_phase(&shared, CastPhase::Playing, CastPhase::Paused),
                     Some(Word::CannotPlay) => {
-                        finish(&shared, CastPhase::Failed, CastEvent::Refused(refusal_sentence()));
-                        break 'outer;
+                        if finish(&shared, judged, CastPhase::Failed, CastEvent::Refused(refusal_sentence())) {
+                            break 'outer;
+                        }
+                        watch = None;
                     }
                     Some(Word::Ended) => {
                         let msg = chilpa_i18n::t("The station stopped on the speaker. Start it again to hear it on this computer.");
-                        finish(&shared, CastPhase::Stopped, CastEvent::Gone(msg));
+                        if !finish(&shared, judged, CastPhase::Stopped, CastEvent::Gone(msg)) {
+                            watch = None;
+                            continue;
+                        }
                         // Nothing of ours plays there now, and what plays next is somebody else's: no stop is sent.
                         // A Chromecast closes our app only.
                         if let Some(mut t) = transport.take().filter(|_| target.device.kind == Kind::Chromecast) {
@@ -943,17 +967,22 @@ fn worker_loop(
             }
             // A Chromecast says only now that it cannot play what it took.
             Err(CastError::Unsupported | CastError::Silent) if watch.is_some() => {
-                finish(&shared, CastPhase::Failed, CastEvent::Refused(refusal_sentence()));
-                break 'outer;
+                if finish(&shared, judged, CastPhase::Failed, CastEvent::Refused(refusal_sentence())) {
+                    break 'outer;
+                }
+                watch = None;
             }
             Err(err) => {
                 net_errors = net_errors.saturating_add(1);
                 if err.ends_session() || net_errors >= NETWORK_GRACE_POLLS {
-                    finish(&shared, CastPhase::Failed, CastEvent::Gone(err.to_string()));
+                    let over = finish(&shared, judged, CastPhase::Failed, CastEvent::Gone(err.to_string()));
                     if err.ends_session() {
                         transport = None;
                     }
-                    break 'outer;
+                    if over {
+                        break 'outer;
+                    }
+                    (watch, net_errors) = (None, 0);
                 }
             }
         }
@@ -963,7 +992,10 @@ fn worker_loop(
     probe_cancel.cancel();
     if let Some(mut t) = transport.filter(|_| !released) {
         let _ = t.stop();
-        let _ = t.disconnect();
+        // After a hold Chilpa is connected to the same speaker, and closing the app of a Chromecast would end its session too.
+        if !holding {
+            let _ = t.disconnect();
+        }
     }
 }
 
@@ -1337,6 +1369,29 @@ mod tests {
         assert_eq!(watch.look(&CastPlayState::Playing, at(1)), Word::Playing);
         assert_eq!(watch.look(&CastPlayState::Finished, at(2)), Word::Waiting);
         assert_eq!(watch.look(&CastPlayState::Finished, at(3)), Word::CannotPlay);
+    }
+
+    #[test]
+    fn what_is_judged_about_the_station_before_is_not_said_about_the_next_one() {
+        let snapshot = CastSnapshot {
+            target: CastTarget { output_id: "cast:dlna:test".into(), device: dev(Kind::Dlna, "test", "Speaker") },
+            phase: CastPhase::Connecting,
+            mime: String::new(),
+            stream_title: String::new(),
+            said: String::new(),
+            error: String::new(),
+            volume: 50,
+            muted: false,
+            volume_known: false,
+            speaker_volume_rev: 0,
+        };
+        // The second station was asked for while the speaker was still asked about the first.
+        let shared = Mutex::new(SharedState { snapshot, event: None, asked: 2, done: 1 });
+        assert!(!finish(&shared, 1, CastPhase::Failed, CastEvent::Refused("no".into())));
+        assert!(shared.lock().unwrap().event.is_none());
+        assert_eq!(shared.lock().unwrap().snapshot.phase, CastPhase::Connecting);
+        assert!(finish(&shared, 2, CastPhase::Failed, CastEvent::Refused("no".into())));
+        assert_eq!(shared.lock().unwrap().event, Some(CastEvent::Refused("no".into())));
     }
 
     #[test]
