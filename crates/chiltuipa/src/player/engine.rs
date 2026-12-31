@@ -33,19 +33,20 @@ use chilpa_chiltuipa_remote::state::{CastGroup, CastSpeaker, CastState, Mode, Re
 use chilpa_chiltuipa_remote::RepeatMode;
 
 /// Connects Chilpa to the speaker it waits for, once the station has left it; true when it did. Music that was started
-/// meanwhile is meant for that speaker: it waits without a sound and begins there, not on this computer.
+/// meanwhile is meant for that speaker: it waits without a sound and begins there, not on this computer. Each song that
+/// is started is paused once, so the listener's own "play" on the song that waits still counts.
 pub fn connect_waiting_speaker(api: &mut Chilpa, station: &mut crate::station::RadioState) -> bool {
     let free = station.speaker_free();
     let now = api.now_playing();
     let (sounds, paused) = (now.playing && !now.paused, now.playing && now.paused);
     if free.is_none() && station.speaker_waits() {
-        if sounds && !station.music_waits {
+        if sounds && station.music_waits.as_deref() != Some(now.path.as_str()) {
+            station.music_waits = Some(now.path.clone());
             api.set_paused(true);
-            station.music_waits = true;
         }
         return false;
     }
-    if std::mem::take(&mut station.music_waits) && paused {
+    if station.music_waits.take().is_some() && paused {
         api.set_paused(false);
     }
     let Some(target) = free else { return false };

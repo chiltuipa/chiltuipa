@@ -137,8 +137,9 @@ pub struct RadioState {
     cast_handed: Option<(SpeakerRadio, Instant)>,
     /// A speaker that is for Chilpa as soon as the last session on it has ended.
     cast_parked: Option<CastTarget>,
-    /// The music that was started for that speaker is paused until it is there.
-    pub music_waits: bool,
+    /// The path of the music that was started for that speaker and is paused until it is there; empty when other music
+    /// was asked for since.
+    pub music_waits: Option<String>,
 }
 
 
@@ -171,7 +172,7 @@ impl Default for RadioState {
             cast_leaving: Vec::new(),
             cast_handed: None,
             cast_parked: None,
-            music_waits: false,
+            music_waits: None,
         }
     }
 }
@@ -484,6 +485,10 @@ impl RadioState {
         self.cast_last_title.clear();
         self.cast_last_vol_rev = 0;
         self.cast_switching = false;
+        // Also the same song again waits again. What waits now still goes on when nothing else starts.
+        if let Some(song) = &mut self.music_waits {
+            song.clear();
+        }
         let target = self.cast_target.take()?;
         match self.cast_session.take() {
             Some(session) if session.is_calm() => {
