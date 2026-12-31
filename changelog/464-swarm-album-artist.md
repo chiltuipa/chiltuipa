@@ -1,2 +1,0 @@
-type: Fixed
-Song Swarm no longer fills a list with one artist when the song tags name the musicians: a song now also counts for the artist of its album, so two songs of an artist and one of an album hold there too ("Various Artists" still counts by the artist of the song). Duets that a music server writes as "A • B" count for A. A third song of an artist comes only when nobody else fits, and a song without a genre takes the genres of its album artist ([#464](https://github.com/chiltuipa/chiltuipa/issues/464)).

@@ -1,2 +1,0 @@
-type: Added
-An open playlist can now be edited directly: `Alt+Up` and `Alt+Down` move the song under the cursor, `d` or `Delete` takes it out, `e` (or `:playlist rename NAME`) renames the playlist, and `u` undoes the last edit of a local playlist (up to 50 steps); the keys sheet and the key line name them. The same actions appear in the `o` row menu. Edits are active only in the playlist's own order; server playlists send changes to the server and do not offer blind local undo.
