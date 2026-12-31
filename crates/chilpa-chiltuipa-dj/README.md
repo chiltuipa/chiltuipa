@@ -100,11 +100,12 @@ A blend of 16 s in which the bass changes over in the middle and the old song go
 - `begin`, `end` and `from` are places in a song. Every other time (`after`, `at`, `every`, `bass`) is on the clock of the change, in seconds of what is heard; 0 is the moment the old song reaches `begin`.
 - `gain` of a song is a factor for all of it: what brings the songs to one loudness. The points of a change are multiplied by it.
 - Between points gain and speed move in straight lines; after the last one they stay, also until the next change. The old song starts from what it had, so a first point at 0 can only repeat that. The new song comes in with its first point, or with 1.
+- `music` is a gain like that for everything in the song but the voice, from 0 to 1. At 0 the voice is alone: the old one finishes its line over the next song, or the new one comes in before its beat. A mixer that cannot take voice and music apart refuses a sheet in which a value of `music` is not 1.
 - `speed` changes the tempo and not the pitch; 1 is as recorded.
 - `bass`: until then only the old song has the bass, from then on only the new one. Without it both keep theirs.
-- `repeats` are pieces of the old song that are heard again, each time `fade` times as loud as the time before.
+- `repeats` are pieces of the old song that are heard again, each time `fade` times as loud as the time before. They may stand in any order.
 - `kind` is a name for the listener; the mixer goes by the numbers.
-- A sheet is refused when a change begins before the last one is over, or when nothing would be heard between two songs. Whether it sounds good is not checked here.
+- A sheet is refused when a change begins before the last one is over, or when nothing would be heard between two songs: from 0 until the new song comes in, the old one or a repeat has to play. Only between two times of one repeat a pause of up to 0.1 s is allowed, because a piece played faster than recorded is over before its next time. What plays at gain 0 counts as heard; whether it sounds good is not checked here.
 - `duration` may be left out in a sheet written by hand. Who opens the files fills it in and checks again.
 
 A field or a kind more is a change of the format: a program that does not know it refuses the text. The version goes up when something that was there means something else or is gone.

@@ -1,5 +1,5 @@
 //! The sheet of the mixer: the texts in the README are sheets, and what cannot be played is refused with its place.
-use chilpa_chiltuipa_dj::{Change, Enter, Error, Kind, Leave, MixSheet, Point, Repeat, Song, SHEET_VERSION};
+use chilpa_chiltuipa_dj::{Change, Enter, Error, Kind, Leave, MixSheet, Point, Repeat, Song, PAUSE_MOST, SHEET_VERSION};
 
 fn at(at: f64, value: f64) -> Point { Point { at, value } }
 
@@ -10,8 +10,8 @@ fn blend() -> Change {
     Change {
         kind: Kind::LongBlend,
         reason: "The notes fit.".into(),
-        leave: Leave { begin: 80.0, end: 88.0, gain: vec![at(8.0, 0.0)], speed: vec![] },
-        enter: Enter { after: 0.0, from: 10.0, gain: vec![at(0.0, 0.0), at(8.0, 1.0)], speed: vec![] },
+        leave: Leave { begin: 80.0, end: 88.0, gain: vec![at(8.0, 0.0)], music: vec![], speed: vec![] },
+        enter: Enter { after: 0.0, from: 10.0, gain: vec![at(0.0, 0.0), at(8.0, 1.0)], music: vec![], speed: vec![] },
         bass: Some(4.0),
         repeats: vec![],
     }
@@ -22,8 +22,8 @@ fn echo() -> Change {
     Change {
         kind: Kind::EchoAndDrop,
         reason: "A line ends.".into(),
-        leave: Leave { begin: 80.0, end: 80.0, gain: vec![], speed: vec![] },
-        enter: Enter { after: 2.0, from: 0.0, gain: vec![], speed: vec![] },
+        leave: Leave { begin: 80.0, end: 80.0, gain: vec![], music: vec![], speed: vec![] },
+        enter: Enter { after: 2.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
         bass: None,
         repeats: vec![Repeat { from: 79.5, to: 80.0, at: 0.0, every: 0.5, times: 4, fade: 0.62, without_bass: true }],
     }
@@ -97,7 +97,7 @@ fn a_change_does_not_begin_before_the_last_one_is_over() {
     // The first change is over after 8 s, at 18 s of the second song.
     let moved = |to: f64| {
         let mut sheet = sheet();
-        sheet.changes[1].leave = Leave { begin: to, end: to, gain: vec![], speed: vec![] };
+        sheet.changes[1].leave = Leave { begin: to, end: to, gain: vec![], music: vec![], speed: vec![] };
         sheet.check()
     };
     assert_eq!(moved(18.0), Ok(()));
@@ -138,9 +138,75 @@ fn a_faster_song_is_gone_sooner() {
 #[test]
 fn a_gap_is_refused() {
     let gap = refused(|s| s.changes[1].repeats.clear());
-    assert_eq!(gap, "changes[1].enter.after: nothing is heard for 2 s before the next song");
-    let late = refused(|s| s.changes[0].enter = Enter { after: 9.0, from: 0.0, gain: vec![], speed: vec![] });
-    assert_eq!(late, "changes[0].enter.after: nothing is heard for 1 s before the next song");
+    assert_eq!(gap, "changes[1].enter.after: nothing is heard from 0 s to 2 s, before the next song");
+    let late = refused(|s| s.changes[0].enter = Enter { after: 9.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] });
+    assert_eq!(late, "changes[0].enter.after: nothing is heard from 8 s to 9 s, before the next song");
+}
+
+/// The sheet with these repeats in its second change, where the old song is cut at 0, and the next song after `after`.
+fn repeated(repeats: Vec<Repeat>, after: f64) -> Result<(), Error> {
+    let mut sheet = sheet();
+    sheet.changes[1].repeats = repeats;
+    sheet.changes[1].enter.after = after;
+    sheet.check()
+}
+
+fn gap(from: f64, to: f64) -> Result<(), Error> { Err(Error::Gap { place: "changes[1].enter.after".into(), from, to }) }
+
+#[test]
+fn a_gap_before_or_within_the_repeats_is_refused() {
+    let half = Repeat { from: 79.5, to: 80.0, at: 0.0, every: 0.5, times: 4, fade: 0.62, without_bass: false };
+    // The first time is late.
+    assert_eq!(repeated(vec![Repeat { at: 5.0, ..half }], 6.0), gap(0.0, 5.0));
+    // Nothing between the two times.
+    assert_eq!(repeated(vec![Repeat { every: 10.0, times: 2, ..half }], 10.5), gap(0.5, 10.0));
+    // What starts after the new song does not count, and a pause after it is none.
+    assert_eq!(repeated(vec![Repeat { at: 5.0, ..half }], 2.0), gap(0.0, 2.0));
+    assert_eq!(repeated(vec![Repeat { every: 10.0, times: 2, ..half }], 0.5), Ok(()));
+}
+
+#[test]
+fn repeats_fill_the_time_together_in_any_order() {
+    let half = Repeat { from: 79.5, to: 80.0, at: 0.0, every: 0.5, times: 2, fade: 0.62, without_bass: false };
+    let next = Repeat { at: 1.0, ..half };
+    assert_eq!(repeated(vec![next, half], 2.0), Ok(()));
+    assert_eq!(repeated(vec![half, next], 2.0), Ok(()));
+    assert_eq!(repeated(vec![Repeat { at: 1.25, ..half }, half], 2.0), gap(1.0, 1.25));
+    // One fills the pauses of the other.
+    let apart = Repeat { every: 1.0, ..half };
+    assert_eq!(repeated(vec![Repeat { at: 0.5, ..apart }, apart], 2.0), Ok(()));
+}
+
+#[test]
+fn only_a_short_pause_between_the_times_of_a_repeat_is_taken() {
+    let half = Repeat { from: 79.5, to: 80.0, at: 0.0, every: 0.5 + PAUSE_MOST, times: 2, fade: 0.62, without_bass: false };
+    assert_eq!(repeated(vec![half], 1.1), Ok(()));
+    assert!(matches!(repeated(vec![Repeat { every: 0.75, ..half }], 1.25), Err(Error::Gap { .. })));
+    // Not before the first time, and not after the last one.
+    assert_eq!(repeated(vec![Repeat { at: 0.0625, every: 0.5, ..half }], 1.0), gap(0.0, 0.0625));
+    assert_eq!(repeated(vec![Repeat { every: 0.5, ..half }], 1.0625), gap(1.0, 1.0625));
+}
+
+#[test]
+fn a_voice_can_be_without_its_music() {
+    // The old voice finishes its line over the next song, whose own voice comes in before its beat.
+    let mut voices = sheet();
+    voices.changes[0].leave.music = vec![at(0.0, 1.0), at(1.2, 0.0)];
+    voices.changes[0].enter.music = vec![at(0.0, 0.0), at(8.0, 0.5)];
+    voices.changes[1].leave.music = vec![at(0.0, 0.5)];
+    assert_eq!(MixSheet::from_json(&voices.to_json().unwrap()), Ok(voices.clone()));
+    // The second song kept what the first change gave it.
+    voices.changes[1].leave.music = vec![at(0.0, 1.0)];
+    assert_eq!(voices.check().unwrap_err().to_string(), "changes[1].leave.music[0]: jumps from 0.5 to 1 where the change begins");
+    assert!(refused(|s| s.changes[0].leave.music = vec![at(1.0, 1.1)]).starts_with("changes[0].leave.music[0].value: 1.1 is not between 0 and 1"));
+    assert!(refused(|s| s.changes[0].leave.music = vec![at(9.0, 0.0)]).starts_with("changes[0].leave.music[0].at: 9 s is behind the end at 8 s"));
+    assert!(refused(|s| s.changes[1].enter.music = vec![at(1.0, 0.0)]).starts_with("changes[1].enter.music[0].at: 1 s is out of order"));
+    // The change is over when the music has come to rest.
+    let early = refused(|s| {
+        s.changes[0].enter.music = vec![at(9.0, 1.0)];
+        s.changes[1].leave = Leave { begin: 18.0, end: 18.0, gain: vec![], music: vec![], speed: vec![] };
+    });
+    assert!(early.starts_with("changes[1].leave.begin: 18 s is out of order"), "{early}");
 }
 
 #[test]

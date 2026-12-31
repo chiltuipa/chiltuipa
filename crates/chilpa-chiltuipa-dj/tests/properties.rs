@@ -2,6 +2,7 @@
 use proptest::prelude::*;
 use chilpa_chiltuipa_dj::{
     Beat, Change, Chroma, Ending, EndingKind, Enter, Error, Kind, Leave, Mark, Marks, MixSheet, Point, Repeat, Song, SongNotes, Voice,
+    PAUSE_MOST,
 };
 use serde_json::{json, Value};
 
@@ -75,21 +76,24 @@ fn points(from: f64, to: f64, least: f64, most: f64) -> impl Strategy<Value = Ve
     })
 }
 
+fn repeat() -> impl Strategy<Value = Repeat> {
+    (0.0f64..1.0, 0.1f64..1.0, 0.0f64..5.0, 0.1f64..1.0, 1u32..8, 0.0f64..=1.0, any::<bool>()).prop_map(
+        |(from, length, at, every, times, fade, without_bass)| Repeat { from, to: from + length, at, every, times, fade, without_bass },
+    )
+}
+
 /// A change that begins between 100 and 150 s of the old song and is over within 40 s of the new one.
 fn change() -> impl Strategy<Value = Change> {
     let kinds = vec![
         Kind::Joined, Kind::LastHit, Kind::CleanCut, Kind::EchoAndDrop, Kind::Fade, Kind::CallAndAnswer, Kind::BassHandover,
         Kind::LongBlend, Kind::HalfOrDouble, Kind::SpeedingUp,
     ];
-    let repeat = (0.0f64..1.0, 0.1f64..1.0, 0.0f64..5.0, 0.1f64..1.0, 1u32..8, 0.0f64..=1.0, any::<bool>()).prop_map(
-        |(from, length, at, every, times, fade, without_bass)| Repeat { from, to: from + length, at, every, times, fade, without_bass },
-    );
     // The old song is heard for 10 s of its own, so for at least 9 s at any speed up to 1.1.
-    let leave = (100.0f64..150.0, points(0.0, 9.0, 0.0, 4.0), points(0.0, 9.0, 0.9, 1.1))
-        .prop_map(|(begin, gain, speed)| Leave { begin, end: begin + 10.0, gain, speed });
-    let enter = (0.0f64..5.0, 0.0f64..10.0, points(5.0, 9.0, 0.0, 4.0), points(5.0, 9.0, 0.9, 1.1))
-        .prop_map(|(after, from, gain, speed)| Enter { after, from, gain, speed });
-    (prop::sample::select(kinds), any::<String>(), leave, enter, prop::option::of(5.0f64..9.0), prop::collection::vec(repeat, 0..3))
+    let leave = (100.0f64..150.0, points(0.0, 9.0, 0.0, 4.0), points(0.0, 9.0, 0.0, 1.0), points(0.0, 9.0, 0.9, 1.1))
+        .prop_map(|(begin, gain, music, speed)| Leave { begin, end: begin + 10.0, gain, music, speed });
+    let enter = (0.0f64..5.0, 0.0f64..10.0, points(5.0, 9.0, 0.0, 4.0), points(5.0, 9.0, 0.0, 1.0), points(5.0, 9.0, 0.9, 1.1))
+        .prop_map(|(after, from, gain, music, speed)| Enter { after, from, gain, music, speed });
+    (prop::sample::select(kinds), any::<String>(), leave, enter, prop::option::of(5.0f64..9.0), prop::collection::vec(repeat(), 0..3))
         .prop_map(|(kind, reason, leave, enter, bass, repeats)| Change { kind, reason, leave, enter, bass, repeats })
 }
 
@@ -191,10 +195,43 @@ proptest! {
     fn any_numbers_are_taken_or_refused(mut sheet in sheet(), n in prop::collection::vec(number(), 12), times in any::<u32>()) {
         prop_assume!(!sheet.changes.is_empty());
         let change = &mut sheet.changes[0];
-        change.leave = Leave { begin: n[0], end: n[1], gain: vec![], speed: vec![Point { at: n[2], value: n[3] }] };
-        change.enter = Enter { after: n[4], from: n[5], gain: vec![], speed: vec![Point { at: n[6], value: n[7] }] };
+        change.leave = Leave { begin: n[0], end: n[1], gain: vec![], music: vec![], speed: vec![Point { at: n[2], value: n[3] }] };
+        change.enter = Enter { after: n[4], from: n[5], gain: vec![], music: vec![], speed: vec![Point { at: n[6], value: n[7] }] };
         change.repeats = vec![Repeat { from: n[8], to: n[9], at: n[10], every: n[11], times, fade: 0.5, without_bass: false }];
         if let Ok(text) = sheet.to_json() { prop_assert_eq!(MixSheet::from_json(&text), Ok(sheet)); }
+    }
+
+    /// After a cut only the repeats are heard. A sheet that is taken has no silence longer than the pause that is
+    /// allowed, and where a gap is named nothing is heard.
+    #[test]
+    fn no_silence_in_a_sheet_that_is_taken(repeats in prop::collection::vec(repeat(), 0..8), first in 0.0f64..0.5, after in 0.0f64..6.0) {
+        let mut repeats = repeats;
+        // Often one that starts with the cut, so that both answers come up.
+        if let (true, Some(last)) = (first < 0.4, repeats.last_mut()) { last.at = 0.0; }
+        let change = Change {
+            kind: Kind::EchoAndDrop,
+            reason: String::new(),
+            leave: Leave { begin: 100.0, end: 100.0, gain: vec![], music: vec![], speed: vec![] },
+            enter: Enter { after, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: None,
+            repeats: repeats.clone(),
+        };
+        let heard = |at: f64, slack: f64| repeats.iter().any(|r| (0..r.times).any(|n| {
+            let from = r.at + r.every * f64::from(n);
+            (from..=from + r.to - r.from + slack).contains(&at)
+        }));
+        match MixSheet::new(vec![Song::new("a"), Song::new("b")], vec![change]).check() {
+            Ok(()) => {
+                for n in 0..600 {
+                    let at = f64::from(n) / 100.0;
+                    prop_assert!(at >= after || heard(at, PAUSE_MOST + 1e-5), "silent at {}", at);
+                }
+            }
+            Err(Error::Gap { from, to, .. }) => {
+                prop_assert!(from < to && to <= after && !heard((from + to) / 2.0, 0.0), "heard between {} and {}", from, to);
+            }
+            Err(error) => return Err(TestCaseError::fail(error.to_string())),
+        }
     }
 
     #[test]

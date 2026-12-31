@@ -78,6 +78,8 @@ fn unknown_fields_and_kinds_are_refused_by_name() {
 fn a_message_does_not_carry_control_characters_of_the_text() {
     let message = SongNotes::from_json(r#"{ "version": 1, "\u001b[2J": 1 }"#).unwrap_err().to_string();
     assert!(message.contains("?[2J") && !message.chars().any(char::is_control), "{message:?}");
+    let turned = SongNotes::from_json(r#"{ "version": 1, "a\u202eb\u2066c": 1 }"#).unwrap_err().to_string();
+    assert!(turned.contains("a?b?c"), "{turned:?}");
 }
 
 #[test]

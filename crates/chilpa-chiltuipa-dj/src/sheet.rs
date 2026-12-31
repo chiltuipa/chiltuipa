@@ -14,6 +14,9 @@ pub const SPEED_LEAST: f64 = 0.5;
 pub const SPEED_MOST: f64 = 2.0;
 /// The most times one piece is repeated.
 pub const REPEATS_MOST: u32 = 64;
+/// The longest pause between two times of one repeat, in seconds: a piece played faster than recorded is over a
+/// little before its next time. Any other moment without a song is a gap.
+pub const PAUSE_MOST: f64 = 0.1;
 
 /// The songs in their order and the changes between them. The first song plays from the start of its file, the last
 /// one to the end of its file.
@@ -105,6 +108,10 @@ pub struct Leave {
     /// Straight lines from point to point, from the gain the song had. After the last point it stays.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gain: Vec<Point>,
+    /// The same for everything in the song but the voice, from 0 to 1 and on top of the gain: at 0 the voice is
+    /// alone. A mixer that cannot take voice and music apart refuses the sheet when a value here is not 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub music: Vec<Point>,
     /// The same for the speed: 1 is as recorded, and the pitch does not change with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub speed: Vec<Point>,
@@ -121,6 +128,9 @@ pub struct Enter {
     /// It comes in with the gain of the first point and keeps that of the last; without points it is 1.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gain: Vec<Point>,
+    /// The same for everything in the song but the voice; see [`Leave::music`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub music: Vec<Point>,
     /// The same for the speed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub speed: Vec<Point>,
@@ -134,8 +144,8 @@ pub struct Point {
     pub value: f64,
 }
 
-/// A piece of the old song that is heard again, once or more. It has the gain and the speed the old song had where
-/// the change begins.
+/// A piece of the old song that is heard again, once or more. It has the gain, the music and the speed the old song
+/// had where the change begins.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Repeat {
@@ -162,6 +172,7 @@ struct Held {
     /// The first place where the next change can begin: until there the last one is not over.
     free: f64,
     gain: f64,
+    music: f64,
     speed: f64,
 }
 
@@ -187,9 +198,9 @@ impl MixSheet {
         serde_json::to_string_pretty(self).map_err(|e| Error::json(&e))
     }
 
-    /// Whether the sheet can be played: every number in its range, every time in order and inside its song, no gain
-    /// or speed that jumps where a change begins, no change that begins before the last one is over, and no moment
-    /// without a song. Whether it sounds good is not checked.
+    /// Whether the sheet can be played: every number in its range, every time in order and inside its song, no gain,
+    /// music or speed that jumps where a change begins, no change that begins before the last one is over, and no moment
+    /// without a song. A song counts as heard while it plays, also at gain 0: whether it sounds good is not checked.
     pub fn check(&self) -> Result<()> {
         if self.version != SHEET_VERSION {
             return Err(Error::Version { found: self.version.into(), known: SHEET_VERSION });
@@ -201,7 +212,7 @@ impl MixSheet {
             if let Some(duration) = song.duration { within(format_args!("songs[{n}].duration"), duration, 0.0, LONGEST)?; }
             within(format_args!("songs[{n}].gain"), song.gain, 0.0, GAIN_MOST)?;
         }
-        let mut held = Held { free: 0.0, gain: 1.0, speed: 1.0 };
+        let mut held = Held { free: 0.0, gain: 1.0, music: 1.0, speed: 1.0 };
         let pairs = self.songs.iter().zip(self.songs.iter().skip(1));
         for (n, (change, (old, new))) in self.changes.iter().zip(pairs).enumerate() {
             held = change.check(&format!("changes[{n}]"), held, old.duration, new.duration)?;
@@ -220,29 +231,43 @@ impl Change {
         time(format_args!("{place}.enter.after"), enter.after, None)?;
         time(format_args!("{place}.enter.from"), enter.from, new)?;
         points(&format!("{place}.leave.gain"), &leave.gain, 0.0, GAIN_MOST)?;
+        points(&format!("{place}.leave.music"), &leave.music, 0.0, 1.0)?;
         points(&format!("{place}.leave.speed"), &leave.speed, SPEED_LEAST, SPEED_MOST)?;
         points(&format!("{place}.enter.gain"), &enter.gain, 0.0, GAIN_MOST)?;
+        points(&format!("{place}.enter.music"), &enter.music, 0.0, 1.0)?;
         points(&format!("{place}.enter.speed"), &enter.speed, SPEED_LEAST, SPEED_MOST)?;
         no_jump(format!("{place}.leave.gain[0]"), held.gain, &leave.gain)?;
+        no_jump(format!("{place}.leave.music[0]"), held.music, &leave.music)?;
         no_jump(format!("{place}.leave.speed[0]"), held.speed, &leave.speed)?;
 
         // The old song: nothing moves in it any more once it is gone.
         let gone = Line::leaving(held.speed, &leave.speed).when(leave.end - leave.begin);
-        for (name, line) in [("gain", &leave.gain), ("speed", &leave.speed)] {
+        for (name, line) in [("gain", &leave.gain), ("music", &leave.music), ("speed", &leave.speed)] {
             let Some(last) = line.last() else { continue };
             not_behind(format_args!("{place}.leave.{name}[{}].at", line.len() - 1), last.at, gone, ROUNDING)?;
         }
         // The new song: nothing moves in it before it is there.
-        for (name, line) in [("gain", &enter.gain), ("speed", &enter.speed)] {
+        for (name, line) in [("gain", &enter.gain), ("music", &enter.music), ("speed", &enter.speed)] {
             let Some(first) = line.first() else { continue };
             not_before(format_args!("{place}.enter.{name}[0].at"), first.at, enter.after, ROUNDING)?;
         }
-        let mut silent = gone;
+        let mut heard: Vec<(f64, f64)> = Vec::new();
         for (n, repeat) in self.repeats.iter().enumerate() {
-            silent = silent.max(repeat.check(&format!("{place}.repeats[{n}]"), held.speed, old)?);
+            repeat.check(&format!("{place}.repeats[{n}]"), old)?;
+            heard.extend(repeat.heard(held.speed));
         }
-        if enter.after > silent + ROUNDING {
-            return Err(Error::Gap { place: format!("{place}.enter.after"), seconds: enter.after - silent });
+        // When the last of the old song is over.
+        let silent = heard.iter().fold(gone, |silent, &(_, to)| silent.max(to));
+        // Until the new song is there something of the old one is heard. The repeats stand in any order.
+        heard.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut covered = gone;
+        for (from, to) in heard.into_iter().chain([(enter.after, enter.after)]) {
+            // What starts later does not fill the time before the new song.
+            let next = from.min(enter.after);
+            if next > covered + ROUNDING {
+                return Err(Error::Gap { place: format!("{place}.enter.after"), from: covered, to: next });
+            }
+            covered = covered.max(to);
         }
         if let Some(bass) = self.bass {
             time(format_args!("{place}.bass"), bass, None)?;
@@ -252,26 +277,36 @@ impl Change {
         }
 
         // The change is over when the old song and its repeats are gone and the new one has come to rest.
-        let last_points = [enter.gain.last(), enter.speed.last()];
+        let last_points = [enter.gain.last(), enter.music.last(), enter.speed.last()];
         let over = last_points.into_iter().flatten().fold(silent.max(enter.after), |over, p| over.max(p.at));
         let speed = Line::entering(&enter.speed);
         let free = enter.from + speed.passed(enter.after, over);
         if let Some(end) = new { not_behind(format_args!("{place}.enter, when the change is over"), free, end, ROUNDING)?; }
-        Ok(Held { free, gain: Line::entering(&enter.gain).last(), speed: speed.last() })
+        let (gain, music) = (Line::entering(&enter.gain).last(), Line::entering(&enter.music).last());
+        Ok(Held { free, gain, music, speed: speed.last() })
     }
 }
 
 impl Repeat {
-    /// The time on the clock of the change when it was heard for the last time.
-    fn check(&self, place: &str, speed: f64, old: Option<f64>) -> Result<f64> {
+    fn check(&self, place: &str, old: Option<f64>) -> Result<()> {
         time(format_args!("{place}.from"), self.from, old)?;
         time(format_args!("{place}.to"), self.to, old)?;
         later(format_args!("{place}.to"), self.to, self.from)?;
         time(format_args!("{place}.at"), self.at, None)?;
         time(format_args!("{place}.every"), self.every, None)?;
         within(format_args!("{place}.times"), self.times.into(), 1.0, REPEATS_MOST.into())?;
-        within(format_args!("{place}.fade"), self.fade, 0.0, 1.0)?;
-        Ok(self.at + self.every * f64::from(self.times - 1) + (self.to - self.from) / speed)
+        within(format_args!("{place}.fade"), self.fade, 0.0, 1.0)
+    }
+
+    /// From when to when each time is heard, on the clock of the change. A pause that is short enough belongs to the
+    /// time before it.
+    fn heard(self, speed: f64) -> impl Iterator<Item = (f64, f64)> {
+        let length = (self.to - self.from) / speed;
+        let step = if self.every - length <= PAUSE_MOST + ROUNDING { length.max(self.every) } else { length };
+        (1..=self.times).map(move |n| {
+            let from = self.at + self.every * f64::from(n - 1);
+            (from, from + if n < self.times { step } else { length })
+        })
     }
 }
 
