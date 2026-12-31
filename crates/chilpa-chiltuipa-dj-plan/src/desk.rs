@@ -3,6 +3,7 @@ use crate::format::{Kind, SongNotes};
 use crate::kinds::{Bounds, Pair};
 use crate::looks::{Look, Pace, What, BUDGET};
 use crate::plan::{asked, choose, gain, Fault, Plan, Refused};
+use crate::reason::Reason;
 use crate::song::{Known, Song};
 use std::collections::{BTreeSet, VecDeque};
 
@@ -28,6 +29,8 @@ pub struct Desk {
     queue: VecDeque<Song>,
     history: Vec<Kind>,
     ready: Option<Plan>,
+    /// The gain the next song has in the ready change. What is found out once the change is prepared does not move it.
+    next_gain: Option<f64>,
     refused: Vec<Refused>,
     /// The songs between which the refused changes were.
     refused_for: Option<(u64, u64)>,
@@ -49,6 +52,7 @@ impl Desk {
             queue: queue.into_iter().collect(),
             history: Vec::new(),
             ready: None,
+            next_gain: None,
             refused: Vec::new(),
             refused_for: None,
             pace: Pace::default(),
@@ -65,9 +69,7 @@ impl Desk {
     pub fn playing(&self) -> &Song { &self.playing }
 
     /// The gain of the song that plays, and the one the next song will have.
-    pub fn gains(&self) -> (f64, Option<f64>) {
-        (self.gain, self.queue.front().map(|next| gain(next, Some((&self.playing, self.gain)))))
-    }
+    pub fn gains(&self) -> (f64, Option<f64>) { (self.gain, self.next_gain) }
 
     /// The kinds of the changes so far, the newest last.
     pub fn history(&self) -> &[Kind] { &self.history }
@@ -81,8 +83,9 @@ impl Desk {
     pub fn jumped(&mut self, position: f64) {
         if !position.is_finite() { return; }
         self.position = position.max(0.0);
-        // Going back undoes nothing: the song is known from here on.
+        // Going back undoes nothing: the song is known from here on. What was left of the change into it is over.
         self.entered = self.entered.min(self.position);
+        self.free = self.free.min(self.position);
         self.plan();
     }
 
@@ -98,7 +101,11 @@ impl Desk {
         let same = queue.front() == self.queue.front();
         self.queue = queue;
         self.forget();
-        if !(same || self.changing()) { self.plan(); }
+        if !(same || self.changing()) {
+            let again = self.asked() && self.queue.front().map(|s| s.id) == self.ready.as_ref().map(|p| p.new);
+            self.plan();
+            if again { self.skip(); }
+        }
         true
     }
 
@@ -111,28 +118,35 @@ impl Desk {
     }
 
     /// A rehearsal of the ready change found a fault: another place or another kind, and after [`TRIES`] the plain
-    /// change. Returns false when the change stays: it is too late, or it is the plain one already.
+    /// change. Returns false when the change stays: it is too late, or it is the plain one already. That one has nothing
+    /// simpler behind it, so refusing it does not count as a try.
     pub fn refuse(&mut self, fault: Fault) -> bool {
         if self.fixed() { return false; }
         let Some(plan) = self.ready.clone() else { return false };
         self.refused.push((fault, plan.change.clone(), plan.why));
         self.plan();
-        self.ready.as_ref().is_some_and(|p| p.change != plan.change)
+        if self.ready.as_ref().is_some_and(|p| p.change != plan.change) { return true; }
+        self.refused.pop();
+        self.ready = Some(plan);
+        false
     }
 
-    /// The listener wants the next song now. False when there is none, or it is already coming in.
+    /// The listener wants the next song now. False when there is none, or it is already coming in. Asking twice does not
+    /// move the change.
     pub fn skip(&mut self) -> bool {
         if self.changing() { return false; }
+        if self.asked() { return true; }
         let plan = self.pair_plan(true);
         let there = plan.is_some();
-        if there { self.ready = plan; }
+        if there { self.take(plan); }
         there
     }
 
     /// The change is over; the next song plays, and is at `position`.
     pub fn changed(&mut self, position: f64) {
         let (Some(plan), Some(next)) = (self.ready.take(), self.queue.pop_front()) else { return };
-        self.gain = gain(&next, Some((&self.playing, self.gain)));
+        // The one it came in with.
+        self.gain = self.next_gain.take().unwrap_or_else(|| gain(&next, Some((&self.playing, self.gain))));
         self.playing = next;
         self.entered = plan.change.enter.from;
         self.free = plan.free;
@@ -154,7 +168,8 @@ impl Desk {
     pub fn look(&mut self) -> Option<Look> {
         if self.out.is_some() { return None; }
         let left = self.playing.length * BUDGET - self.pace.spent;
-        let before_change = self.ready.as_ref().map_or(0.0, |p| p.change.leave.begin - PREPARE - self.position);
+        // Without a next song there may still come one, until this song is over.
+        let before_change = self.ready.as_ref().map_or(self.playing.length, |p| p.change.leave.begin) - PREPARE - self.position;
         let near = [Some(&self.playing), self.queue.front()];
         let kinds = [What::Loudness, What::Beats, What::Voices];
         // First what the next change needs, the simplest first; then the songs behind it.
@@ -185,8 +200,11 @@ impl Desk {
     /// The change has begun.
     fn changing(&self) -> bool { self.ready.as_ref().is_some_and(|p| self.position >= p.change.leave.begin) }
 
-    /// The change is about to begin, or has.
-    fn fixed(&self) -> bool { self.ready.as_ref().is_some_and(|p| self.position >= p.change.leave.begin - PREPARE) }
+    /// The listener asked for the ready change.
+    fn asked(&self) -> bool { self.ready.as_ref().is_some_and(|p| p.why == Reason::Asked) }
+
+    /// The change is about to begin, or has, or the listener asked for it: nothing better takes its place.
+    fn fixed(&self) -> bool { self.asked() || self.ready.as_ref().is_some_and(|p| self.position >= p.change.leave.begin - PREPARE) }
 
     fn plan(&mut self) {
         let pair = self.queue.front().map(|next| (self.playing.id, next.id));
@@ -194,14 +212,20 @@ impl Desk {
             self.refused.clear();
             self.refused_for = pair;
         }
-        self.ready = self.pair_plan(false);
+        let plan = self.pair_plan(false);
+        self.take(plan);
+    }
+
+    fn take(&mut self, plan: Option<Plan>) {
+        self.ready = plan;
+        self.next_gain = self.queue.front().map(|next| gain(next, Some((&self.playing, self.gain))));
     }
 
     fn pair_plan(&self, now: bool) -> Option<Plan> {
         let next = self.queue.front()?;
         let (old, new) = (Known::new(&self.playing), Known::new(next));
-        // Before the song has begun nothing has to be soon.
-        let soon = if self.position > 0.0 { self.position + SOONEST } else { 0.0 };
+        // Before the song has begun nothing has to be soon, unless somebody asks.
+        let soon = if now || self.position > 0.0 { self.position + SOONEST } else { 0.0 };
         let bounds = Bounds { entered: self.entered, free: self.free.min(old.length), prepared: self.position + PREPARE, soon };
         let pair = Pair { old: &old, new: &new, bounds };
         Some(if now { asked(&pair) } else { choose(&pair, &self.history, &self.refused, self.refused.len() < TRIES) })

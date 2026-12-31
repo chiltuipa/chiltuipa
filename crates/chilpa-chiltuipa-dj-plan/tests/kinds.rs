@@ -109,6 +109,13 @@ fn a_short_breath_when_the_notes_clash() {
     let plan = between(&made.song(), &clash, &[]);
     assert_eq!(plan.why, Reason::Breath);
     assert!((plan.change.leave.begin - made.last() - BREATH).abs() < 1e-9 && plan.change.enter.after == 0.0);
+    // The file is over too soon for a breath: what there is of a pause, and no word of a breath.
+    for rest in [0.0, 0.2] {
+        let mut short = made.song();
+        short.length = made.last() + rest;
+        let plan = between(&short, &clash, &[]);
+        assert_eq!((plan.why, plan.change.leave.begin), (Reason::PlayedOut, short.length));
+    }
     // Unknown notes do not clash.
     clash.notes.notes = None;
     assert_eq!(between(&made.song(), &clash, &[]).why, Reason::LastHit);

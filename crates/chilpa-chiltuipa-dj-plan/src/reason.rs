@@ -15,7 +15,8 @@ pub enum Reason {
     LastChord,
     /// The notes clash, so there is a short breath after the ending.
     Breath,
-    /// The next song starts softly, or a voice is still there: the ending is played out first.
+    /// The next song starts softly, a voice is still there, or the notes clash and the file is over too soon for a
+    /// breath: the ending is played out first.
     PlayedOut,
     /// The bare beginning of the next song lies under the end of this one, for so many seconds.
     BareBeginning { seconds: f64 },

@@ -28,7 +28,7 @@ The next song always comes in at its first sound. Nothing of a beginning is cut 
 | Kind | Only when |
 | --- | --- |
 | joined | the songs follow each other on the album; or one of them is music to be left alone (classical music, spoken word, live albums), which plays to its end |
-| last hit | the ending is a hit or a long chord. The next song starts on the hit or under the chord; behind the ending when it starts softly or a voice is still there; after a breath of 0.3 s when the notes clash |
+| last hit | the ending is a hit or a long chord. The next song starts on the hit or under the chord; behind the ending when it starts softly or a voice is still there; after a breath of 0.3 s when the notes clash. The breath is the silence at the end of the file; when that is shorter, the next song starts where the file ends |
 | long blend, bass handover | tempos within 5 %, every beat within 20 ms of one of the other song, notes that fit, no old voice in the second half and no new one in the first, and an old song that is not fading. Eight or four bars |
 | half or double | the same, and one song has twice the tempo |
 | long blend over a bare beginning | the next song has 3 to 30 s before its drums and its voice, and the notes fit. They lie under the end of the old song, which is gone when the drums or the voice come in |
@@ -43,8 +43,9 @@ The limits come from the clips judged so far in [#445](https://github.com/chiltu
 ## While music plays
 
 - `ready` is there from the start: with nothing known, the next song right behind this one; with the loudness, an ending or a fade; with beats, voices and notes, the rest.
-- Within 10 s of a change nothing better takes its place, because the mixer prepares it. When the listener changes the queue or jumps then, a plain change is there at once, half a second away at the earliest.
-- A rehearsal names a fault, and the planner takes another place or kind, three times at most; then the fade or the ending.
+- Within 10 s of a change nothing better takes its place, because the mixer prepares it. When the listener changes the queue or jumps then, a plain change is there at once, half a second away at the earliest. A next song that was asked for stays asked for, whatever is found out meanwhile, and a jump ends what was left of the change before.
+- A rehearsal names a fault, and the planner takes another place or kind, three times at most; then the fade or the ending. A fault in one of these does not count: there is nothing simpler.
+- The next song keeps the gain it had when its change was prepared, so its volume makes no step.
 - `look` gives out one piece of work at a time: loudness, then beats, then voices, first for the songs of the next change. It learns how fast the computer is. What would not be ready in time is not begun, and all looking stays within a quarter of the playing time of the song. The first piece can take longer than guessed.
 
 Planning anew takes 0.08 ms on one x86-64 core, thirty songs at once 3.3 ms: `cargo run --release -p chilpa-chiltuipa-dj-plan --example cost`. Finding the beats and the voices is what costs time.

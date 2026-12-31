@@ -186,6 +186,81 @@ fn the_listener_interferes() {
     assert_eq!(desk.ready().unwrap().new, 2);
 }
 
+/// The song that came in with a blend plays on faster or slower for a while. That does not hold up a listener who went back.
+#[test]
+fn the_next_song_comes_at_once_after_a_jump_back() {
+    let (old, new) = two();
+    let other = Made { id: 3, bpm: 90.0, key: 6, ..Made::default() }.song();
+    let mut desk = Desk::new(old, [new, other]);
+    let blend = desk.ready().unwrap().clone();
+    assert!(matches!(blend.why, Reason::TogetherFor { .. }) && blend.free > 16.0, "{blend:?}");
+    desk.at(blend.change.leave.begin);
+    desk.changed(blend.free);
+    desk.jumped(0.0);
+    assert!(desk.skip());
+    let now = desk.ready().unwrap();
+    assert_eq!((now.why, now.new), (Reason::Asked, 3));
+    assert!((SOONEST..2.0).contains(&now.change.leave.begin), "{now:?}");
+}
+
+#[test]
+fn what_was_asked_for_stays() {
+    let (old, new) = two();
+    let other = Made { id: 3, bpm: 90.0, key: 6, ..Made::default() }.song();
+    let mut desk = Desk::new(old.clone(), [new, bare(other.clone())]);
+    let blend = desk.ready().unwrap().clone();
+    desk.at(blend.change.leave.begin);
+    // The change into this song is not over yet, so the next one has to wait for it.
+    desk.changed(blend.change.enter.from);
+    assert!(desk.skip());
+    let asked = desk.ready().unwrap().clone();
+    assert!(asked.why == Reason::Asked && asked.change.leave.begin >= blend.free);
+    assert!(asked.change.leave.begin > blend.change.enter.from + PREPARE);
+    desk.notes(3, other.notes);
+    assert!(!desk.refuse(Fault::NotesClash));
+    // Asking again does not move it.
+    desk.at(blend.free - 0.1);
+    assert!(desk.skip());
+    assert_eq!(desk.ready(), Some(&asked));
+    // Another queue that begins with the same song does not call it off.
+    assert!(desk.queue([Made { id: 3, bpm: 90.0, ..Made::default() }.song(), old]));
+    assert_eq!((desk.ready().unwrap().why, desk.ready().unwrap().new), (Reason::Asked, 3));
+}
+
+#[test]
+fn the_gain_makes_no_step() {
+    let (old, _) = two();
+    let new = Made { id: 2, loudness: -14.0, ..Made::default() }.song();
+    // Its loudness comes in time.
+    let mut desk = Desk::new(old.clone(), [bare(new.clone())]);
+    let unknown = desk.gains().1;
+    desk.notes(2, new.notes.clone());
+    assert!(desk.gains().1 > unknown);
+    // Or when the song is heard already.
+    let mut desk = Desk::new(old, [bare(new.clone())]);
+    desk.at(desk.ready().unwrap().change.leave.begin);
+    desk.notes(2, new.notes);
+    assert_eq!(desk.gains().1, unknown);
+    desk.changed(1.0);
+    assert_eq!(desk.gains(), (unknown.unwrap(), None));
+}
+
+/// There is nothing simpler than the plain change, so a fault in it takes nothing away from the better ones.
+#[test]
+fn refusing_the_plain_change_is_no_try() {
+    let (old, new) = two();
+    let mut desk = Desk::new(bare(old.clone()), [bare(new.clone())]);
+    assert!(!desk.refuse(Fault::VoiceCut));
+    for song in [&old, &new] {
+        desk.notes(song.id, found(song, &SongNotes::default(), What::Loudness));
+        let plain = desk.ready().unwrap().clone();
+        assert!(!desk.refuse(Fault::VoiceCut));
+        assert_eq!(desk.ready(), Some(&plain));
+    }
+    for song in [&old, &new] { desk.notes(song.id, song.notes.clone()); }
+    assert_eq!(desk.ready(), Some(&plan(&[old, new], &[]).plans[0]));
+}
+
 #[test]
 fn a_fault_is_repaired_three_times() {
     let (old, new) = two();
@@ -219,4 +294,15 @@ fn work_is_given_out_one_at_a_time_and_only_once() {
     }
     use What::*;
     assert_eq!(looks, [(Loudness, 1), (Loudness, 2), (Beats, 1), (Beats, 2), (Voices, 1), (Voices, 2)]);
+}
+
+#[test]
+fn the_last_song_of_the_queue_is_looked_at_too() {
+    let (old, _) = two();
+    let mut desk = Desk::new(bare(old.clone()), []);
+    assert_eq!(desk.look().map(|l| (l.what, l.song)), Some((What::Loudness, 1)));
+    desk.looked(1.0);
+    // Not when it is nearly over.
+    desk.at(old.length - PREPARE);
+    assert_eq!(desk.look(), None);
 }

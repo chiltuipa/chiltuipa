@@ -185,7 +185,9 @@ impl Pair<'_> {
         let clash = likeness(old, ((stroke - 4.0).max(0.0), last), new, (from, from + 8.0)).is_some_and(|l| l < NOTES_CLASH);
         let still_sung = old.voices.is_some() && old.sung(stroke + VOICE_MARGIN, last);
         let (at, why) = if clash {
-            (last + BREATH, Reason::Breath)
+            // The change begins inside the old song, so the breath is only there when the file goes on that long.
+            let breath = last + BREATH;
+            if breath <= old.length { (breath, Reason::Breath) } else { (old.length, Reason::PlayedOut) }
         } else if new.starts_soft() || still_sung || stroke >= last {
             (last, Reason::PlayedOut)
         } else if old.ending == EndingKind::Hit {
