@@ -475,8 +475,9 @@ impl RadioState {
 
     /// Gives the station's speaker to Chilpa, which is about to play other music there; the caller connects it. The
     /// speaker is not stopped here, because that stop could come after the other music has begun: the session is held
-    /// until the speaker has taken the music, and stops the station when it does not (see [`RadioState::tick`]). When the speaker is still busy with the station, `None`: it is
-    /// Chilpa's once that has ended ([`RadioState::speaker_free`]), and until then the music waits.
+    /// until the speaker has taken the music, and stops the station when it does not (see [`RadioState::tick`]). When
+    /// the speaker is still busy with the station, `None`: it is Chilpa's once that has ended
+    /// ([`RadioState::speaker_free`]), and until then the music waits.
     pub fn take_speaker_for_chilpa(&mut self) -> Option<CastTarget> {
         self.cast_connect_delay = Duration::ZERO;
         self.cast_initial_volume = None;
