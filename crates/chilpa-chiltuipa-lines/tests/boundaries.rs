@@ -363,3 +363,173 @@ fn brief_bleed_blip_does_not_block_next_song_intro() {
         other => panic!("expected Fit ignoring 80 ms blip, got {other:?}"),
     }
 }
+
+#[test]
+fn next_singer_with_short_syllables_and_gaps_is_detected() {
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(8.0, 120.0, 0.75);
+    let (sv, sm, mut nv, nm) = simple_pair(4.0, 8.0, Some(4.0), &[110.0, 261.63, 329.63]);
+    // 100 ms syllables with 60 ms gaps starting at 2.8 s (never 8 consecutive active 20 ms steps).
+    let mut t = 2.8_f64;
+    while t + 0.10 < 3.95 {
+        add_sung(&mut nv, SR, t, t + 0.10, 440.0, 0.5);
+        t += 0.16;
+    }
+
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => {
+            assert!(p.ends_at <= 2.45, "line must end before 100 ms syllables at 2.8 s: {p:?}");
+            let gap = p.gap_before_next_singer.expect("syllables should be detected as next singer");
+            assert!((0.4..=1.0).contains(&gap), "gap={gap}");
+        }
+        other => panic!("expected Fit before short syllables at 2.8 s, got {other:?}"),
+    }
+}
+
+#[test]
+fn next_singer_single_short_word_before_pause_is_detected() {
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(8.0, 120.0, 0.75);
+    let (sv, sm, mut nv, nm) = simple_pair(4.0, 8.0, None, &[110.0, 261.63, 329.63]);
+    // One short 120 ms opening word at 3.2 s followed by silence.
+    add_sung(&mut nv, SR, 3.20, 3.32, 440.0, 0.5);
+
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => {
+            assert!(p.ends_at <= 2.85, "line must end before short word at 3.2 s: {p:?}");
+            let gap = p.gap_before_next_singer.expect("short word should be detected as next singer");
+            assert!((0.4..=1.0).contains(&gap), "gap={gap}");
+        }
+        other => panic!("expected Fit before short word at 3.2 s, got {other:?}"),
+    }
+}
+
+#[test]
+fn pickup_line_keeps_beat_phase_over_even_chord() {
+    // Source at 120 BPM (0.5 s beat); line starts at 1.25 s (half a beat early / phase 0.5).
+    let src_dur = 5.0;
+    let next_dur = 8.0;
+    let sn = (src_dur * f64::from(SR)) as usize;
+    let nn = (next_dur * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; sn];
+    let sm = vec![0.0_f32; sn];
+    add_sung(&mut sv, SR, 1.25, 2.75, 440.0, 0.5);
+    let nv = vec![0.0_f32; nn];
+    let mut nm = vec![0.0_f32; nn];
+    add_chord(&mut nm, SR, 0.0, next_dur, &[110.0, 261.63, 329.63], 0.25);
+
+    let line = dummy_line(1.25, 2.75);
+    let src_beats = steady_beats(src_dur, 120.0, 0.8);
+    let next_beats = steady_beats(next_dur, 120.0, 0.8);
+    let src = TwoStems::new(&sv, &sm, SR);
+    let next = TwoStems::new(&nv, &nm, SR);
+    let res = place_line_with(&line, &src, &src_beats, &next, &next_beats, &[], &MatchOptions::default()).unwrap();
+    match res {
+        PlacementResult::Fit(p) => {
+            let phase = (p.at / 0.5).rem_euclid(1.0);
+            assert!((phase - 0.5).abs() < 0.02, "pickup should preserve 0.5 beat phase, got at={} (phase={phase})", p.at);
+        }
+        other => panic!("expected Fit over even chord, got {other:?}"),
+    }
+}
+
+#[test]
+fn shared_word_does_not_emit_duplicate_lines() {
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    add_sung(&mut vocal, SR, 1.0, 2.0, 440.0, 0.5);
+    add_sung(&mut vocal, SR, 2.4, 3.4, 523.25, 0.5);
+    // Single word spanning the gap pushes both raw spans to the same merged region.
+    let words = [WordTime { from: 1.9, to: 2.5 }];
+    let src = TwoStems::new(&vocal, &music, SR);
+    let found = find_lines(&src, &[], &words).unwrap();
+    assert_eq!(found.lines.len(), 1, "expected 1 deduplicated line, got {:?}", found.lines);
+}
+
+#[test]
+fn touching_words_over_long_verse_stay_separate() {
+    let dur = 24.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut vocal = vec![0.0_f32; n];
+    let music = vec![0.0_f32; n];
+    // Continuous 20 s verse with touching word boundaries (w[i].to == w[i+1].from) and silent
+    // breath dips at shared word edges (e.g. 9.0..9.2 s and 13.0..13.2 s).
+    let mut words = Vec::new();
+    let mut t = 1.0_f64;
+    while t < 21.0 {
+        let end = t + 2.0;
+        words.push(WordTime { from: t, to: end });
+        let is_gap_edge = (t - 9.0).abs() < 1e-6 || (t - 13.0).abs() < 1e-6;
+        let start_tone = if is_gap_edge { t + 0.16 } else { t };
+        add_sung(&mut vocal, SR, start_tone, end, 440.0, 0.5);
+        t = end;
+    }
+    let src = TwoStems::new(&vocal, &music, SR);
+    let found = find_lines(&src, &[], &words).unwrap();
+    assert!(!found.lines.is_empty(), "touching words must not collapse whole >16 s verse into one word");
+    for l in &found.lines {
+        assert!(l.duration() <= 16.0);
+        for w in &words {
+            assert!(!(l.from > w.from && l.from < w.to), "cut start inside {w:?}: {l:?}");
+            assert!(!(l.to > w.from && l.to < w.to), "cut end inside {w:?}: {l:?}");
+        }
+    }
+}
+
+#[test]
+fn mixed_harmony_and_masking_refusals_do_not_report_no_room() {
+    // No next singer at all: first half is quiet and clashing (Eb over A), second half is loud
+    // and harmonizing (A). Every position fails for either harmony or masking, never room.
+    let dur = 8.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; (4.0 * f64::from(SR)) as usize];
+    let sm = vec![0.0_f32; sv.len()];
+    add_sung(&mut sv, SR, 1.0, 2.5, 440.0, 0.10);
+
+    let nv = vec![0.0_f32; n];
+    let mut nm = vec![0.0_f32; n];
+    add_chord(&mut nm, SR, 0.0, 4.0, &[155.56, 311.13], 0.05);
+    add_chord(&mut nm, SR, 4.0, 8.0, &[440.0, 880.0], 0.90);
+
+    let line = dummy_line(1.0, 2.5);
+    let src_beats = steady_beats(4.0, 120.0, 0.75);
+    let next_beats = steady_beats(8.0, 120.0, 0.75);
+    let opts = MatchOptions { key_range: 0, min_harmony: 0.45, max_masking: 0.30, ..Default::default() };
+    let res = place_line_with(&line, &TwoStems::new(&sv, &sm, SR), &src_beats, &TwoStems::new(&nv, &nm, SR), &next_beats, &[], &opts).unwrap();
+    match res {
+        PlacementResult::NoFit { reason, .. } => {
+            assert!(
+                matches!(reason, NoFitReason::HarmonyClash | NoFitReason::TooMasked),
+                "expected HarmonyClash or TooMasked with no next singer, got {reason:?}"
+            );
+        }
+        other => panic!("expected NoFit, got {other:?}"),
+    }
+}
+
+#[test]
+fn non_finite_line_bounds_return_no_voice() {
+    let (sv, sm, nv, nm) = simple_pair(4.0, 6.0, None, &[110.0, 261.63, 329.63]);
+    let line = dummy_line(f64::NAN, 2.5);
+    let res = place_line_with(
+        &line,
+        &TwoStems::new(&sv, &sm, SR),
+        &[],
+        &TwoStems::new(&nv, &nm, SR),
+        &[],
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    assert!(matches!(res, PlacementResult::NoFit { reason: NoFitReason::NoVoice, .. }), "got {res:?}");
+}

@@ -250,6 +250,7 @@ pub fn find_lines_with(
     }
 
     lines.sort_by(|a, b| b.confidence.total_cmp(&a.confidence).then_with(|| a.from.total_cmp(&b.from)));
+    dedup_overlapping_lines(&mut lines);
     lines.truncate(options.max_lines);
 
     let final_note = if lines.is_empty() {
@@ -266,6 +267,22 @@ pub fn find_lines_with(
         steady_beat: bt.steady,
         note: final_note,
     })
+}
+
+fn dedup_overlapping_lines(lines: &mut Vec<LiftedLine>) {
+    let mut kept: Vec<LiftedLine> = Vec::with_capacity(lines.len());
+    for cand in lines.drain(..) {
+        let c_dur = cand.duration();
+        let heavy_overlap = kept.iter().any(|k| {
+            let ov = (cand.to.min(k.to) - cand.from.max(k.from)).max(0.0);
+            let shorter = c_dur.min(k.duration());
+            shorter <= 1e-6 || ov >= 0.5 * shorter
+        });
+        if !heavy_overlap {
+            kept.push(cand);
+        }
+    }
+    *lines = kept;
 }
 
 fn localise_words(words: &[WordTime], begins_at: f64, duration: f64) -> Vec<WordTime> {
@@ -344,11 +361,22 @@ fn split_long_span(
             i += 1;
         }
         let re = i;
-        let split_at = rs + (re - rs) / 2;
-        let t = fine.step_time(split_at);
-        if words.iter().any(|w| t > w.from && t < w.to) {
+        // Pick a step inside the silent run that does not lie strictly inside any word
+        // (preferring the midpoint of the run, falling back to any safe step such as a shared
+        // boundary between touching words).
+        let mid_run = rs + (re - rs) / 2;
+        let is_safe = |idx: usize| {
+            let t = fine.step_time(idx);
+            !words.iter().any(|w| t > w.from && t < w.to)
+        };
+        let split_at = if is_safe(mid_run) {
+            Some(mid_run)
+        } else {
+            (rs..re).filter(|&idx| is_safe(idx)).min_by_key(|&idx| idx.abs_diff(mid_run))
+        };
+        let Some(split_at) = split_at else {
             continue;
-        }
+        };
         let run_len = (re - rs) as f64;
         let dist = (split_at as f64 - mid as f64).abs() / span_len;
         let score = run_len - dist * 4.0;
@@ -446,30 +474,41 @@ fn snap_to_safe_bounds(
         let mut moved = false;
         if let Some(w) = words.iter().find(|w| from > w.from && from < w.to) {
             from = w.from.clamp(0.0, fine.duration);
-            // Snap slightly further back to a silent step if one sits right before the word.
-            let mut k = (from / fine.step_s).floor() as usize;
-            while k > 0 && !fine.silent[k.min(n - 1)] {
-                k -= 1;
-            }
-            if fine.silent[k.min(n - 1)] {
-                from = fine.step_time(k);
+            let k_edge = ((from / fine.step_s).floor() as usize).min(n - 1);
+            if fine.silent[k_edge] {
+                // Rest right on the shared word boundary when it is silent there.
                 start_silent = true;
             } else {
-                start_silent = false;
+                let mut k = k_edge;
+                while k > 0 && !fine.silent[k] {
+                    k -= 1;
+                }
+                if fine.silent[k] {
+                    from = fine.step_time(k);
+                    start_silent = true;
+                } else {
+                    start_silent = false;
+                }
             }
             moved = true;
         }
         if let Some(w) = words.iter().find(|w| to > w.from && to < w.to) {
             to = w.to.clamp(0.0, fine.duration);
-            let mut k = (to / fine.step_s).ceil() as usize;
-            while k < n && !fine.silent[k] {
-                k += 1;
-            }
-            if k < n && fine.silent[k] {
-                to = fine.step_time(k);
+            let k_edge = ((to / fine.step_s).floor() as usize).min(n - 1);
+            if fine.silent[k_edge] {
+                // Rest right on the shared word boundary when it is silent there.
                 end_silent = true;
             } else {
-                end_silent = false;
+                let mut k = ((to / fine.step_s).ceil() as usize).min(n);
+                while k < n && !fine.silent[k] {
+                    k += 1;
+                }
+                if k < n && fine.silent[k] {
+                    to = fine.step_time(k);
+                    end_silent = true;
+                } else {
+                    end_silent = false;
+                }
             }
             moved = true;
         }

@@ -203,6 +203,9 @@ pub fn place_line_with(
 ) -> Result<PlacementResult> {
     let src_prep = source.prepare()?;
     let next_prep = next.prepare()?;
+    if !line.from.is_finite() || !line.to.is_finite() || !line.vocal_surety.is_finite() {
+        return Ok(no_fit(NoFitReason::NoVoice, MatchDiagnostics::default()));
+    }
     let src_bt = BeatTrack::from_beats(source_beats, src_prep.begins_at, src_prep.duration);
     let next_bt = BeatTrack::from_beats(next_beats, next_prep.begins_at, next_prep.duration);
 
@@ -216,8 +219,13 @@ pub fn place_line_with(
         return Ok(no_fit(NoFitReason::NoVoice, MatchDiagnostics::default()));
     }
 
+    let tempo_tol = if options.tempo_tolerance.is_finite() {
+        options.tempo_tolerance.clamp(0.0, TEMPO_TOLERANCE)
+    } else {
+        0.0
+    };
     let (ratio, tempo_known) = match (src_bt.bpm(), next_bt.bpm()) {
-        (Some(vb), Some(ib)) => match tempo_ratio(vb, ib, options.tempo_tolerance) {
+        (Some(vb), Some(ib)) => match tempo_ratio(vb, ib, tempo_tol) {
             Some(r) => (r, true),
             None => {
                 return Ok(no_fit(
@@ -273,19 +281,37 @@ pub fn place_line_with(
 
     let inst_features = MashupFeatures::compute(&next_prep, &next_bt, options.next_gain_db);
     let max_key = options.key_range.clamp(0, KEY_RANGE_MAX);
-    let starts = candidate_starts(win_lo, win_hi, &next_bt, next_singer_at);
+    let (beat_phase, bar_phase) = if src_bt.has_beats && next_bt.has_beats {
+        let pos = src_bt.beat_at(local_from);
+        let bp = pos.rem_euclid(1.0);
+        let barp = if src_bt.downbeat_certainty >= 0.25
+            && next_bt.downbeat_certainty >= 0.25
+            && src_bt.grid.beats_per_bar == next_bt.grid.beats_per_bar
+        {
+            Some(pos.rem_euclid(f64::from(src_bt.grid.beats_per_bar.max(1))))
+        } else {
+            None
+        };
+        (Some(bp), barp)
+    } else {
+        (None, None)
+    };
+    let starts = candidate_starts(win_lo, win_hi, &next_bt, next_singer_at, beat_phase, bar_phase);
+    let mid_gap = 0.5 * (GAP_MIN_S + GAP_MAX_S);
 
     let t_cost = if tempo_known {
-        tempo_cost(ratio, options.tempo_free, options.tempo_tolerance)
+        tempo_cost(ratio, options.tempo_free, tempo_tol)
     } else {
         0.04
     };
 
-    let mut best_fit: Option<Placement> = None;
+    let mut best_fit: Option<(f32, f64, Placement)> = None;
     let mut best_raw_harmony: Option<f32> = None;
     let mut best_raw_masking: Option<f32> = None;
+    let mut harmony_refusals = 0usize;
+    let mut mask_refusals = 0usize;
 
-    for &start in &starts {
+    for &(start, align_tier) in &starts {
         let gap = next_singer_at.map(|ts| ts - (start + placed_len));
         // Double-check the hard 0.4..=1.0 s window against floating-point edge drift.
         if let Some(g) = gap {
@@ -293,6 +319,14 @@ pub fn place_line_with(
                 continue;
             }
         }
+        let align_bonus = match align_tier {
+            2 => 0.08_f32,
+            1 => 0.04_f32,
+            _ => 0.0_f32,
+        };
+        let gap_dist = gap.map_or(0.0, |g| (g - mid_gap).abs());
+        let mut slot_harmonized = false;
+        let mut slot_masked = false;
         for key_shift in -max_key..=max_key {
             let eval = evaluate_slot(
                 &inst_features,
@@ -311,7 +345,9 @@ pub fn place_line_with(
             if !unpitched_rap && eval.harmony < options.min_harmony {
                 continue;
             }
+            slot_harmonized = true;
             if eval.masking > options.max_masking {
+                slot_masked = true;
                 continue;
             }
 
@@ -319,6 +355,7 @@ pub fn place_line_with(
             let cost = t_cost + k_cost;
             let fit = (0.7 * eval.harmony + 0.3 * eval.harmony_min - 0.18 * eval.masking).clamp(0.0, 1.0);
             let score = (fit - cost).clamp(0.0, 1.0);
+            let rank = score + align_bonus;
             let candidate = Placement {
                 at: next_prep.begins_at + start,
                 ends_at: next_prep.begins_at + start + placed_len,
@@ -336,13 +373,26 @@ pub fn place_line_with(
                 unpitched_rap,
                 reason: describe_placement(key_shift, ratio, tempo_known, gap, eval.harmony, eval.masking, unpitched_rap),
             };
-            if best_fit.as_ref().is_none_or(|cur| candidate.score > cur.score) {
-                best_fit = Some(candidate);
+            let better = match best_fit.as_ref() {
+                None => true,
+                Some(&(br, bg, _)) => {
+                    rank > br + 1e-6 || ((rank - br).abs() <= 1e-6 && gap_dist + 1e-6 < bg)
+                }
+            };
+            if better {
+                best_fit = Some((rank, gap_dist, candidate));
             }
+        }
+        // Count refusal reason per position so two clashing side shifts (±1) do not outvote a
+        // harmonizing shift (0) that was rejected for masking.
+        if !slot_harmonized {
+            harmony_refusals += 1;
+        } else if slot_masked {
+            mask_refusals += 1;
         }
     }
 
-    if let Some(p) = best_fit {
+    if let Some((_, _, p)) = best_fit {
         return Ok(PlacementResult::Fit(p));
     }
 
@@ -352,12 +402,12 @@ pub fn place_line_with(
         tempo_ratio: Some(ratio),
         next_singer_at: next_singer_at.map(|t| next_prep.begins_at + t),
     };
-    let reason = if !unpitched_rap && best_raw_harmony.is_some_and(|h| h < options.min_harmony) {
-        NoFitReason::HarmonyClash
-    } else if best_raw_masking.is_some_and(|m| m > options.max_masking) {
-        NoFitReason::TooMasked
-    } else {
+    let reason = if harmony_refusals == 0 && mask_refusals == 0 {
         NoFitReason::NoRoomBeforeSinger
+    } else if harmony_refusals >= mask_refusals {
+        NoFitReason::HarmonyClash
+    } else {
+        NoFitReason::TooMasked
     };
     Ok(no_fit(reason, diag))
 }
@@ -440,22 +490,54 @@ fn evaluate_slot(
     }
 }
 
-/// Finds when the next song's singer starts (8 consecutive active 20 ms steps = 160 ms, or
-/// earliest word) so brief percussion/bleed ticks do not block an instrumental intro.
+/// Finds when the next song's singer starts (either >= 160 ms of active voice inside a 0.50 s
+/// window so short syllables with short gaps are caught, or >= 100 ms in a row so a single short
+/// opening word before a pause is caught, or the earliest word time). Isolated blips <= 80 ms
+/// are ignored so brief bleed ticks do not block an intro.
 fn find_next_singer_start(fine: &FineGrid, words: &[WordTime]) -> Option<f64> {
-    let mut audio_start: Option<f64> = None;
+    const WIN_STEPS: usize = 25; // 0.50 s at 20 ms/step
+    const WIN_ACTIVE_MIN: usize = 8; // 160 ms inside 0.50 s
+    const RUN_MIN: usize = 5; // 100 ms contiguous short word
+
+    let n = fine.silent.len();
+    let mut win_active = 0usize;
+    let mut win_start: Option<f64> = None;
+    for i in 0..n {
+        if !fine.silent[i] {
+            win_active += 1;
+        }
+        if i >= WIN_STEPS && !fine.silent[i - WIN_STEPS] {
+            win_active -= 1;
+        }
+        if win_active >= WIN_ACTIVE_MIN {
+            let lo = (i + 1).saturating_sub(WIN_STEPS);
+            if let Some(first) = (lo..=i).find(|&k| !fine.silent[k]) {
+                win_start = Some(fine.step_time(first));
+                break;
+            }
+        }
+    }
+
     let mut run = 0usize;
+    let mut run_start: Option<f64> = None;
     for (i, &s) in fine.silent.iter().enumerate() {
         if !s {
             run += 1;
-            if run >= 8 {
-                audio_start = Some(fine.step_time(i + 1 - run));
+            if run >= RUN_MIN {
+                run_start = Some(fine.step_time(i + 1 - run));
                 break;
             }
         } else {
             run = 0;
         }
     }
+
+    let audio_start = match (win_start, run_start) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    };
     let word_start = words.first().map(|w| w.from);
     match (audio_start, word_start) {
         (Some(a), Some(w)) => Some(a.min(w)),
@@ -465,35 +547,73 @@ fn find_next_singer_start(fine: &FineGrid, words: &[WordTime]) -> Option<f64> {
     }
 }
 
-/// Picks candidate start times inside `[lo, hi]`, including beat/bar snaps when available.
-fn candidate_starts(lo: f64, hi: f64, bt: &BeatTrack, next_singer_at: Option<f64>) -> Vec<f64> {
-    let mut out = Vec::new();
-    if let Some(bar_t) = bt.snap_in_range(lo, hi, f64::from(bt.grid.beats_per_bar.max(1))) {
-        out.push(bar_t);
+/// Picks candidate `(start_time, align_tier)` pairs inside `[lo, hi]`.
+///
+/// `align_tier` is `2` for matching the source bar+beat phase, `1` for matching the source beat
+/// phase, and `0` for free positions.
+fn candidate_starts(
+    lo: f64,
+    hi: f64,
+    bt: &BeatTrack,
+    next_singer_at: Option<f64>,
+    beat_phase: Option<f64>,
+    bar_phase: Option<f64>,
+) -> Vec<(f64, u8)> {
+    let mut out: Vec<(f64, u8)> = Vec::new();
+    let push_phase = |out: &mut Vec<(f64, u8)>, step: f64, phase: f64, tier: u8| {
+        if !bt.has_beats || !lo.is_finite() || !hi.is_finite() || hi < lo || step <= 0.0 {
+            return;
+        }
+        let b0 = ((bt.beat_at(lo) - phase) / step).floor();
+        let b1 = ((bt.beat_at(hi) - phase) / step).ceil();
+        let mut k = b0;
+        let mut guard = 0usize;
+        while k <= b1 && guard < 128 {
+            let t = bt.time_of_beat(k * step + phase);
+            if t >= lo - 1e-6 && t <= hi + 1e-6 {
+                out.push((t.clamp(lo, hi), tier));
+            }
+            k += 1.0;
+            guard += 1;
+        }
+    };
+    if let Some(bp) = bar_phase {
+        push_phase(&mut out, f64::from(bt.grid.beats_per_bar.max(1)), bp, 2);
     }
-    if let Some(beat_t) = bt.snap_in_range(lo, hi, 1.0) {
-        out.push(beat_t);
+    if let Some(bp) = beat_phase {
+        push_phase(&mut out, 1.0, bp, 1);
     }
     if next_singer_at.is_some() {
-        // Sample the 0.6 s window (preferring ~0.7 s gap in the middle).
+        // Sample the 0.6 s window evenly; tie-breaks favour the midpoint (~0.7 s gap).
         let mid = 0.5 * (lo + hi);
-        out.push(mid);
+        out.push((mid, 0));
         let span = (hi - lo).max(0.0);
         if span > 1e-4 {
             for k in 0..=4 {
-                out.push(lo + span * f64::from(k) / 4.0);
+                out.push((lo + span * f64::from(k) / 4.0, 0));
             }
         }
     } else {
         let span = (hi - lo).max(0.0);
         let steps = (span / 1.0).ceil().clamp(1.0, 24.0) as usize;
         for k in 0..=steps {
-            out.push(lo + span * k as f64 / steps as f64);
+            out.push((lo + span * k as f64 / steps as f64, 0));
         }
     }
-    out.sort_by(|a, b| a.total_cmp(b));
-    out.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
-    out
+    out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+    let mut deduped: Vec<(f64, u8)> = Vec::with_capacity(out.len());
+    for cand in out {
+        if let Some(last) = deduped.last_mut() {
+            if (cand.0 - last.0).abs() < 1e-3 {
+                if cand.1 > last.1 {
+                    *last = cand;
+                }
+                continue;
+            }
+        }
+        deduped.push(cand);
+    }
+    deduped
 }
 
 fn describe_placement(

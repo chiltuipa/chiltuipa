@@ -34,14 +34,16 @@ impl WordTime {
     }
 }
 
-/// Cleans, clamps and sorts word spans; overlapping or unsorted input is merged safely.
+/// Cleans, clamps and sorts word spans; strictly overlapping or unsorted input is merged safely.
+/// Touching spans (`w.from == last.to`) stay separate so a whole verse of aligned words does not
+/// collapse into a single word.
 pub(crate) fn clean_words(words: &[WordTime], duration: f64) -> Vec<WordTime> {
     let mut out: Vec<WordTime> = words.iter().filter_map(|w| w.clean(duration)).collect();
     out.sort_by(|a, b| a.from.total_cmp(&b.from).then_with(|| a.to.total_cmp(&b.to)));
     let mut merged: Vec<WordTime> = Vec::with_capacity(out.len());
     for w in out {
         if let Some(last) = merged.last_mut() {
-            if w.from <= last.to {
+            if w.from < last.to {
                 last.to = last.to.max(w.to);
                 continue;
             }
@@ -222,5 +224,15 @@ mod tests {
             WordTime { from: 2.0, to: 4.0 },
             WordTime { from: 9.0, to: 10.0 },
         ]);
+    }
+
+    #[test]
+    fn clean_words_keeps_touching_words_separate() {
+        let words = [
+            WordTime { from: 1.0, to: 2.0 },
+            WordTime { from: 2.0, to: 3.0 },
+            WordTime { from: 3.0, to: 4.0 },
+        ];
+        assert_eq!(clean_words(&words, 10.0), words);
     }
 }

@@ -38,9 +38,10 @@ improvements can be shared back upstream.
 - **Relative hook alignment (`src/vocals.rs`)**: `hook_between` searches offsets spaced by
   multiples of a bar (or beat) relative to the candidate line's start with ±1 step jitter so
   pickup lines starting between bar lines still match their repeats.
-- **Unpitched rap handling (`src/mashup.rs`, `src/place.rs`)**: flat raw chroma gated on high
-  non-leaked vocal certainty (`>= 0.55`) avoids rejecting rap for harmonic clashes while keeping
-  bleed filtered out.
+- **Unpitched rap handling (`src/mashup.rs`, `src/place.rs`)**: median per-frame (~93 ms)
+  power-chroma Shannon entropy (`>= 0.65`) gated on high non-leaked vocal certainty (`>= 0.55`)
+  avoids rejecting rap for harmonic clashes while still running harmony and key-shift checks on
+  multi-note sung melodies and keeping bleed filtered out.
 - **Placement rules from #445 and #518 (`src/place.rs`)**: restricts key shifts to `-1`, `0`,
   or `+1` semitone; allows tempo changes freely up to `±5 %`, with cost up to `±10 %`, and
   refuses above `±10 %` when both tempos are known; requires the lifted line to end `0.4` to
