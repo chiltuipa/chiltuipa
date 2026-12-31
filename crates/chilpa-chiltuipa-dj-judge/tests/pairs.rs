@@ -22,32 +22,28 @@ struct Pair {
     leaves: f64,
 }
 
-/// The second at which the change begins, and the samples of both songs from there on.
-fn sides(pair: &Pair) -> (Vec<f32>, Vec<f32>) {
-    let begin = ((pair.leaves - AROUND) * f64::from(RATE)) as usize;
-    (pair.old.record().samples()[begin..].to_vec(), pair.new.record().samples().to_vec())
-}
+/// The samples of the old record from where the change begins.
+fn left<'a>(pair: &Pair, old: &'a Take) -> &'a [f32] { &old.samples()[frames(pair.leaves - AROUND)..] }
 
 fn frames(seconds: f64) -> usize { (seconds * f64::from(RATE)) as usize }
 
-fn plain(pair: &Pair) -> Take {
-    let (old, new) = sides(pair);
+/// `old` from where the change begins, `new` from its first sample.
+fn plain(old: &[f32], new: &[f32]) -> Take {
     let count = frames(2.0 * AROUND + FADE);
     let sample = |song: &[f32], i: Option<usize>| i.and_then(|i| song.get(i)).map_or(0.0, |s| f64::from(*s));
     take((0..count).map(|i| {
         let way = ((i as f64 / f64::from(RATE) - AROUND) / FADE).clamp(0.0, 1.0) * PI / 2.0;
-        way.cos() * sample(&old, Some(i)) + way.sin() * sample(&new, i.checked_sub(frames(AROUND)))
+        way.cos() * sample(old, Some(i)) + way.sin() * sample(new, i.checked_sub(frames(AROUND)))
     }).collect())
 }
 
-fn mixer(pair: &Pair) -> Take {
-    let (old, new) = sides(pair);
+fn mixer(old: &[f32], new: &[f32]) -> Take {
     let format = Format { rate: RATE, channels: 1 };
     let mut mixer = Mixer::new(format).unwrap();
     mixer.cue(format, 1.0).unwrap();
     mixer.crossfade(frames(AROUND) as u64, frames(FADE) as u64).unwrap();
     let mut out = vec![0.0f32; frames(2.0 * AROUND + FADE)];
-    mixer.process(&old, &new, &mut out);
+    mixer.process(old, new, &mut out);
     Take::new(RATE, 1, out).unwrap()
 }
 
@@ -56,8 +52,10 @@ fn kind(name: &str, pair: impl Fn(usize) -> Pair) -> Vec<(Pair, [Verdict; 2])> {
     let mut table = String::new();
     let judged = (0..5).map(|n| {
         let pair = pair(n);
+        // Each record is made once: to calculate its sound takes longer than to mix it.
         let (old, new) = (pair.old.record(), pair.new.record());
-        let verdicts = [("plain", plain(&pair)), ("mixer", mixer(&pair))].map(|(candidate, change)| {
+        let from = left(&pair, &old);
+        let verdicts = [("plain", plain(from, new.samples())), ("mixer", mixer(from, new.samples()))].map(|(candidate, change)| {
             let verdict = judge(&change, &old, &new, None).unwrap_or_else(|e| panic!("{name} {n}, {candidate}: {e}"));
             table += &format!("{:<16} {candidate}", format!("{name} {}", n + 1));
             for line in &verdict.lines {

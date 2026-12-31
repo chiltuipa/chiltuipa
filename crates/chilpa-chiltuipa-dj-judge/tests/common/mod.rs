@@ -18,10 +18,10 @@ pub fn noise(row: u64, at: u64) -> f64 {
 }
 
 /// A row of numbers between 0 and 1.
-struct Dice(u64, u64);
+struct Rng(u64, u64);
 
-impl Dice {
-    fn roll(&mut self) -> f64 {
+impl Rng {
+    fn draw(&mut self) -> f64 {
         self.1 += 1;
         (noise(self.0, self.1) + 1.0) / 2.0
     }
@@ -121,20 +121,20 @@ impl Song {
 
     fn syllables(&self) -> Vec<Event> {
         let Some((voice, from, to, level)) = self.voice else { return Vec::new() };
-        let mut dice = Dice(self.seed ^ 0x55, 0);
+        let mut rng = Rng(self.seed ^ 0x55, 0);
         let mut out = Vec::new();
         let mut at = from;
         loop {
             // A line of about 2 s, then breath.
-            let line_ends = at + 1.6 + dice.roll() * 0.8;
+            let line_ends = at + 1.6 + rng.draw() * 0.8;
             while at < line_ends {
-                let formants = [380.0 + 420.0 * dice.roll(), 1_100.0 + 1_200.0 * dice.roll()];
-                let (count, seconds, gap) = if voice == Voice::Rap { (1 + (dice.roll() * 3.0) as usize, 0.18, 0.1) } else { (1, 0.45, 0.1) };
+                let formants = [380.0 + 420.0 * rng.draw(), 1_100.0 + 1_200.0 * rng.draw()];
+                let (count, seconds, gap) = if voice == Voice::Rap { (1 + (rng.draw() * 3.0) as usize, 0.18, 0.1) } else { (1, 0.45, 0.1) };
                 for _ in 0..count {
                     if at + seconds > to { return out; }
                     let sound = match voice {
-                        Voice::Rap => Sound::Syllable(120.0 + 60.0 * dice.roll(), 5.0, 0.0, formants),
-                        Voice::Sung => Sound::Syllable(self.note([0, 4, 7][(dice.roll() * 3.0) as usize % 3] - 12) * 2.0, 0.0, 0.25, formants),
+                        Voice::Rap => Sound::Syllable(120.0 + 60.0 * rng.draw(), 5.0, 0.0, formants),
+                        Voice::Sung => Sound::Syllable(self.note([0, 4, 7][(rng.draw() * 3.0) as usize % 3] - 12) * 2.0, 0.0, 0.25, formants),
                     };
                     out.push(Event { at, seconds, level, class: Class::Voice, sound });
                     at += seconds;
@@ -146,9 +146,9 @@ impl Song {
     }
 
     fn beats(&self) -> Vec<f64> {
-        let mut dice = Dice(self.seed ^ 0xAA, 0);
+        let mut rng = Rng(self.seed ^ 0xAA, 0);
         let count = if self.tempo.is_some() { (self.music_ends() / self.beat()) as usize } else { 0 };
-        (0..count).map(|i| (i as f64 * self.beat() + self.wobble * (2.0 * dice.roll() - 1.0)).max(0.0)).collect()
+        (0..count).map(|i| (i as f64 * self.beat() + self.wobble * (2.0 * rng.draw() - 1.0)).max(0.0)).collect()
     }
 
     /// The seconds of the bass drum and the snare.
@@ -156,7 +156,7 @@ impl Song {
 
     fn events(&self) -> Vec<Event> {
         const LOOP: [[i32; 3]; 4] = [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]];
-        let mut dice = Dice(self.seed, 0);
+        let mut rng = Rng(self.seed, 0);
         let mut out = self.syllables();
         let ends = self.music_ends();
         let chord = |at: f64, seconds: f64, n: usize| Event {
@@ -169,13 +169,13 @@ impl Song {
         for (i, at) in beats.iter().copied().enumerate() {
             let left = ends - at;
             if self.drums {
-                let level = 0.8 + 0.2 * dice.roll();
+                let level = 0.8 + 0.2 * rng.draw();
                 let (class, sound) = if i % 2 == 0 { (Class::Low, Sound::Kick) } else { (Class::Drums, Sound::Snare) };
                 out.push(Event { at, seconds: 0.18, level, class, sound });
                 // Not every hat is played, so that no bar is like another.
                 for half in 0..2 {
-                    if dice.roll() < 0.7 {
-                        out.push(Event { at: at + f64::from(half) * self.beat() / 2.0, seconds: 0.05, level: 0.15 + 0.1 * dice.roll(), class: Class::Drums, sound: Sound::Hat });
+                    if rng.draw() < 0.7 {
+                        out.push(Event { at: at + f64::from(half) * self.beat() / 2.0, seconds: 0.05, level: 0.15 + 0.1 * rng.draw(), class: Class::Drums, sound: Sound::Hat });
                     }
                 }
             }
@@ -185,11 +185,11 @@ impl Song {
         if self.tempo.is_none() {
             let (mut at, mut n) = (0.0, 0);
             while at < ends {
-                let seconds = (0.9 + 1.8 * dice.roll()).min(ends - at);
+                let seconds = (0.9 + 1.8 * rng.draw()).min(ends - at);
                 out.push(chord(at, seconds, n));
                 if self.bass { out.push(bass(at, seconds, n)); }
                 at += seconds;
-                n += 1 + (dice.roll() * 2.0) as usize;
+                n += 1 + (rng.draw() * 2.0) as usize;
             }
         }
         if let Ending::LongChord(at) = self.ending { out.push(chord(at, self.seconds - at, 0)); }
