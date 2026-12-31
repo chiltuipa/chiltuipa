@@ -12,7 +12,7 @@ const NEW: f64 = 0.15;
 
 /// The beats on which phrases begin, the length in bars, and how sure it is if the bars are right.
 pub fn find(beats: &[Found], bars: &Bars, sound: &Sound) -> Vec<(usize, u8, f64)> {
-    let starts: Vec<usize> = (bars.first..beats.len()).step_by(bars.length).collect();
+    let starts: Vec<usize> = (0..beats.len()).filter(|i| bars.places[*i] == 1).collect();
     let (notes, colour): (Vec<_>, Vec<_>) = starts.windows(2).map(|w| {
         let (from, to) = (beats[w[0]].time, beats[w[1]].time);
         (sound.notes(from, to), sound.colour(from, to))
