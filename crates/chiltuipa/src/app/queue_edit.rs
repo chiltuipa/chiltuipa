@@ -122,6 +122,8 @@ impl App {
         }
         self.notice.clear();
         self.read_queue();
+        // The undo needs the song itself, also far down a long queue.
+        self.remote_queue_follow();
         match ask {
             Ask::Up => self.queue_step(true),
             Ask::Down => self.queue_step(false),
@@ -370,17 +372,14 @@ impl App {
 
     /// Opens the playlist picker with the library tracks of the open queue, in order.
     fn queue_save(&mut self) {
-        let mut any = false;
-        let mut ids = Vec::new();
-        for item in self.queue_items() {
-            if let Item::Track { row, .. } = item {
-                any = true;
-                if row.id > 0 {
-                    ids.push(row.id);
-                }
-            }
-        }
-        if !any {
+        let (ids, left_out) = self.remote_queue_ids().unwrap_or_else(|| {
+            let mut all: Vec<i64> = self.queue_items().iter().filter_map(|item| match item { Item::Track { row, .. } => Some(row.id), _ => None }).collect();
+            let songs = all.len();
+            all.retain(|id| *id > 0);
+            let left_out = songs - all.len();
+            (all, left_out)
+        });
+        if ids.is_empty() && left_out == 0 {
             self.notice = self.api.t("The queue is empty");
             return;
         }
@@ -389,6 +388,9 @@ impl App {
             return;
         }
         self.pick_playlist_for(ids, "");
+        if left_out > 0 {
+            self.notice = self.api.tf("{} song is not in the library and is left out", "{} songs are not in the library and are left out", left_out as i64, &[&left_out.to_string()]);
+        }
     }
 
     /// Puts the row back between the keys it stood between; gives its key.

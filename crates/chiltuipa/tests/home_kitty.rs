@@ -110,23 +110,28 @@ impl Kitty {
         let until = Instant::now() + Duration::from_secs(30);
         loop {
             app.tick();
-            self.screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
-            let mut bytes = Vec::new();
-            self.whole.send(&mut bytes).unwrap();
-            self.glass.take(&bytes);
-            let pieces = self.glass.pieces();
-            for (y, x) in &pieces {
-                assert!(app.drawn.iter().any(|(_, at)| at.contains((*x, *y).into())), "a piece of a picture was left at {x},{y}");
-            }
-            let drawn: usize = app.drawn.iter().map(|(_, at)| usize::from(at.width) * usize::from(at.height)).sum();
-            assert_eq!(pieces.len(), drawn, "every cell of every picture of the page is on the screen");
-            for line in self.glass.lines() {
-                let data = line.split(|c: char| !(c.is_ascii_alphanumeric() || "+/=".contains(c))).map(str::len).max().unwrap_or(0);
-                assert!(data < 40, "picture data as text: {line}");
-            }
+            self.frame(app);
             if !app.busy() { return; }
             assert!(Instant::now() < until, "still busy");
             std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// One frame, held against the page.
+    fn frame(&mut self, app: &mut App) {
+        self.screen.draw(|frame| chiltuipa::ui::draw(frame, app)).unwrap();
+        let mut bytes = Vec::new();
+        self.whole.send(&mut bytes).unwrap();
+        self.glass.take(&bytes);
+        let pieces = self.glass.pieces();
+        for (y, x) in &pieces {
+            assert!(app.drawn.iter().any(|(_, at)| at.contains((*x, *y).into())), "a piece of a picture was left at {x},{y}");
+        }
+        let drawn: usize = app.drawn.iter().map(|(_, at)| usize::from(at.width) * usize::from(at.height)).sum();
+        assert_eq!(pieces.len(), drawn, "every cell of every picture of the page is on the screen");
+        for line in self.glass.lines() {
+            let data = line.split(|c: char| !(c.is_ascii_alphanumeric() || "+/=".contains(c))).map(str::len).max().unwrap_or(0);
+            assert!(data < 40, "picture data as text: {line}");
         }
     }
 }
@@ -193,4 +198,39 @@ fn the_pictures_of_the_home_page_are_whole_sent_once_and_leave_nothing_behind() 
     app.run("nav.go", &serde_json::json!(null));
     kitty.settle(&mut app);
     assert!(app.drawn.len() <= 1, "{:?}", app.drawn);
+}
+
+#[test]
+fn the_matrix_intro_leaves_the_covers_of_the_home_page_where_they_are() {
+    let _turn = turn_with(covered);
+    for name in ["CHILTUIPA_REDUCED_MOTION", "SSH_CONNECTION", "NO_COLOR"] {
+        std::env::remove_var(name);
+    }
+    std::fs::write(chiltuipa::config::Config::path().expect("a config folder"), "ui.home.discover = off\n").unwrap();
+    let mut app = app(true, true);
+    let mut picker = Picker::halfblocks();
+    picker.set_protocol_type(ProtocolType::Kitty);
+    app.gallery.renew(Kind::Pictures(Box::new(picker)));
+    let mut kitty = Kitty::new(120, 29);
+    kitty.settle(&mut app);
+    let before = kitty.glass.pieces();
+    let sent = kitty.glass.sent().len();
+    assert!(before.len() > 50, "covers on the page: {}", before.len());
+    press(&mut app, KeyCode::Char(':'));
+    for c in "intro matrix".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    press(&mut app, KeyCode::Enter);
+    assert!(app.intro.is_some(), "the animation runs");
+    for ms in [0, 150, 400, 700, 1_000, 1_300, 1_800] {
+        app.intro_at(Duration::from_millis(ms));
+        kitty.frame(&mut app);
+        assert_eq!(kitty.glass.pieces(), before, "the covers at {ms} ms");
+        assert_eq!(kitty.glass.lines().iter().any(|line| line.contains("Welcome to Chiltuipa")), ms == 1_300, "the banner at {ms} ms");
+    }
+    app.intro_at(Duration::from_millis(2_000));
+    assert!(app.intro.is_none());
+    kitty.settle(&mut app);
+    assert_eq!(kitty.glass.pieces(), before);
+    assert_eq!(kitty.glass.sent().len(), sent, "no cover is sent again");
 }

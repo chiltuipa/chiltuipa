@@ -379,6 +379,11 @@ fn library_item(id: u64) -> QueueItem {
 /// A player with the library's first five songs queued, the first one playing; it answers after `delay`, or
 /// refuses every edit when `refuse` is set.
 fn slow_player(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>) -> (Script, App, Arc<Wire>) {
+    slow_player_with(delay, refuse, (1..=5).map(library_item).collect())
+}
+
+/// The same with a queue of its own; the first entry plays, and the entries are numbered from 1.
+fn slow_player_with(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>, items: Vec<QueueItem>) -> (Script, App, Arc<Wire>) {
     let runtime = Runtime::new();
     let paths = SocketPaths::new(Some(&runtime.0), "test").unwrap();
     let listener = Listener::bind(&paths, Policy::current(), Lock).unwrap();
@@ -389,16 +394,17 @@ fn slow_player(delay: Duration, refuse: Arc<std::sync::atomic::AtomicBool>) -> (
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Hello { .. })));
     write_frame(&mut s, &Message::Welcome { protocol: CURRENT, build: "t".into(), player_run: 1, library: None }).unwrap();
     assert!(matches!(read_frame(&mut s).unwrap(), Some(Message::Subscribe { .. })));
-    let items: Vec<QueueItem> = (1..=5).map(library_item).collect();
     let transport = Transport { playing: true, paused: false, position_ms: 1_000, rate_milli: 1000 };
-    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: 5, current: Some(1), shuffle: false, stop_after: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
-    write_frame(&mut s, &Message::QueueChunk { items: items.clone() }).unwrap();
+    write_frame(&mut s, &Message::SnapshotBegin { seq: 0, now_playing: Some(items[0].clone()), transport, volume: 50, outputs: vec![], library_rev: 1, queue_len: items.len() as u64, current: Some(1), shuffle: false, stop_after: false, repeat: RepeatMode::Off, sound: Default::default(), server_setup: Default::default(), servers: Default::default() }).unwrap();
+    for piece in items.chunks(message::QUEUE_CHUNK) {
+        write_frame(&mut s, &Message::QueueChunk { items: piece.to_vec() }).unwrap();
+    }
     write_frame(&mut s, &Message::SnapshotEnd).unwrap();
     let wire = Arc::new(Wire { out: Mutex::new((s.try_clone().unwrap(), 0)) });
     let serve = wire.clone();
     std::thread::spawn(move || {
-        let mut ids: Vec<u64> = (1..=5).collect();
-        let mut next = 100;
+        let mut ids: Vec<u64> = items.iter().map(|item| item.id).collect();
+        let mut next = 100_000;
         while let Ok(Some(msg)) = read_frame(&mut s) {
             let Message::Command { req, cmd } = msg else { continue };
             std::thread::sleep(delay);
@@ -492,6 +498,80 @@ fn a_queue_edit_does_not_hold_the_window_and_is_taken_up_when_the_answer_comes()
     settle_queue(&mut app, "the song is back, and it is said", |app| titles(app).len() == 5 && app.notice == "Undo queue edit");
     assert_eq!(titles(&app), all);
     silent(&app, "slow queue edits");
+}
+
+/// 1,500 entries: the first song of the library 1,200 times, a file of the player's own that no library has, then the
+/// next four songs in turn. So nothing near the start has read the songs near the end.
+fn long_queue() -> Vec<QueueItem> {
+    (1..=1_500u64).map(|id| match id {
+        1..=1_200 => QueueItem { track: "1".into(), ..library_item(id) },
+        1_201 => QueueItem { track: ((1u64 << 63) + 7).to_string(), title: "Loose file".into(), ..library_item(id) },
+        _ => QueueItem { track: (2 + id % 4).to_string(), ..library_item(id) },
+    }).collect()
+}
+
+#[test]
+fn a_long_queue_shows_every_song_and_its_whole_length() {
+    let _turn = common::turn();
+    let (_script, mut app, _wire) = slow_player_with(Duration::from_millis(10), Arc::default(), long_queue());
+    app.run("ui.queue", &Value::Null);
+    common::settle(&mut app, 80, 24);
+    settle_queue(&mut app, "the whole length", |app| app.queue_total().contains("12") && app.queue_total().contains("30 min"));
+    assert!(app.queue_total().contains("1500"), "{}", app.queue_total());
+    // With no tick and no picture between the keys, as when they come fast.
+    app.run("list.last", &Value::Null);
+    assert!(!app.queue_cursor_title().is_empty(), "the song under the cursor is not known");
+    let screen = common::settle(&mut app, 80, 24);
+    let rows = app.page().rows.len();
+    for at in rows - 40..rows {
+        assert!(app.item_of_queue(at).is_some_and(|title| !title.is_empty()), "row {at} is empty:\n{screen}");
+    }
+    // Up through all of it by pages: no row that is on the screen is empty.
+    while app.page().cursor > 2 {
+        app.run("list.pageUp", &Value::Null);
+        let cursor = app.page().cursor;
+        for at in cursor.saturating_sub(app.room)..(cursor + app.room).min(rows) {
+            assert!(app.item_of_queue(at).is_none_or(|title| !title.is_empty()), "row {at} is empty with the cursor at {cursor}");
+        }
+    }
+    silent(&app, "a long queue");
+}
+
+#[test]
+fn a_long_queue_is_saved_whole_and_says_what_is_left_out() {
+    let _turn = common::turn();
+    let items = long_queue();
+    let library: Vec<i64> = items.iter().filter_map(|item| item.track.parse().ok()).filter(|id| *id < 1i64 << 62).collect();
+    let (_script, mut app, _wire) = slow_player_with(Duration::from_millis(10), Arc::default(), items);
+    app.run("ui.queue", &Value::Null);
+    common::settle(&mut app, 80, 24);
+    app.key(KeyEvent::new(KeyCode::Char('W'), KeyModifiers::SHIFT));
+    let (_, ids) = app.picker.as_ref().expect("the choice of a playlist is open");
+    assert_eq!(ids.len(), 1_499);
+    assert_eq!(*ids, library, "every song of the library, in the order of the queue");
+    assert_eq!(app.notice, "1 song is not in the library and is left out");
+    let screen = common::settle(&mut app, 100, 24);
+    assert!(screen.contains("is left out"), "{screen}");
+}
+
+#[test]
+fn an_edit_far_down_a_long_queue_can_be_taken_back() {
+    let _turn = common::turn();
+    let (_script, mut app, _wire) = slow_player_with(Duration::from_millis(10), Arc::default(), long_queue());
+    app.run("ui.queue", &Value::Null);
+    common::settle(&mut app, 80, 24);
+    app.run("list.last", &Value::Null);
+    app.run("list.up", &Value::Null);
+    let (at, title) = (app.page().cursor, app.queue_cursor_title());
+    assert!(!title.is_empty());
+    let after = app.item_of_queue(at + 1);
+    press(&mut app, KeyCode::Char('d'));
+    settle_queue(&mut app, "the song is gone", |app| app.notice == "Remove from queue");
+    assert_eq!(app.item_of_queue(at), after);
+    press(&mut app, KeyCode::Char('u'));
+    settle_queue(&mut app, "the song is back", |app| app.notice == "Undo queue edit");
+    assert_eq!(app.item_of_queue(at), Some(title));
+    assert_eq!(app.item_of_queue(at + 1), after);
 }
 
 #[test]
