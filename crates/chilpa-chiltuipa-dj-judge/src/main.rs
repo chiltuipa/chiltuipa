@@ -1,0 +1,158 @@
+//! `chiltuipa-dj-judge`: the judge and the blind test as a console program.
+#![forbid(unsafe_code)]
+
+use chilpa_chiltuipa_dj_judge::blind::{self, Listener, Player, Test};
+use chilpa_chiltuipa_dj_judge::{judge, wav, Hint, Take};
+use std::error::Error;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitCode, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const HELP: &str = "\
+chiltuipa-dj-judge CHANGE.wav --old OLD.wav --new NEW.wav [--sheet SHEET.json [--change N]]
+    Listens to a change from one song to the next and prints a line for each check.
+    The change begins with the old song alone and ends with the new one alone, 4 s or more each.
+    --sheet   a mix sheet that says where in the songs to look; --change N takes its change N, from 0
+    Exit: 0 every check passed, 1 one failed, 2 there is no verdict.
+
+chiltuipa-dj-judge blind FOLDER [--result FILE] [--player COMMAND]
+    Plays the pairs NAME.ours.wav and NAME.plain.wav of a folder without telling which is which, and asks.
+    --result  where the answers are kept (default: blind.txt in the folder); one file for each listener
+    --player  a program that plays the file it is given (default: the first of pw-play, paplay, aplay, afplay, ffplay)
+
+chiltuipa-dj-judge report FILE...
+    Counts the answers of one or more listeners.
+
+WAV files are 16, 24 or 32 bit, or 32 bit float. Nothing is sent anywhere.";
+
+fn main() -> ExitCode {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let end = match words.first().map(String::as_str) {
+        None | Some("-h" | "--help") => {
+            println!("{HELP}");
+            Ok(ExitCode::SUCCESS)
+        }
+        Some("blind") => blind_test(&words[1..]),
+        Some("report") => report(&words[1..]),
+        Some(_) => listen(&words),
+    };
+    end.unwrap_or_else(|e| {
+        // A name of a file is in some of these; it cannot move the cursor.
+        eprintln!("chiltuipa-dj-judge: {}", e.to_string().replace(|c: char| c.is_control(), "?"));
+        ExitCode::from(2)
+    })
+}
+
+/// The words without a name, and the values of the options that were asked for.
+fn options<const N: usize>(words: &[String], names: [&str; N]) -> Result<(Vec<String>, [Option<String>; N]), String> {
+    let (mut free, mut values) = (Vec::new(), [const { None }; N]);
+    let mut words = words.iter();
+    while let Some(word) = words.next() {
+        match names.iter().position(|n| n == word) {
+            Some(i) => values[i] = Some(words.next().ok_or(format!("{word} needs a value"))?.clone()),
+            None if word.starts_with("--") => return Err(format!("there is no option {word}; --help tells which there are")),
+            None => free.push(word.clone()),
+        }
+    }
+    Ok((free, values))
+}
+
+fn load(file: &str) -> Result<Take, String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+    wav::read(&bytes).map_err(|e| format!("{file}: {e}"))
+}
+
+fn listen(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
+    let (free, [old, new, sheet, change]) = options(words, ["--old", "--new", "--sheet", "--change"])?;
+    let ([file], Some(old), Some(new)) = (&free[..], old, new) else { return Err("one change, --old and --new are needed; see --help".into()) };
+    let number = change.map(|n| n.parse::<usize>()).transpose().map_err(|_| "--change needs a number")?;
+    let hint = match sheet {
+        Some(sheet) => Some(Hint::from_sheet(&std::fs::read_to_string(&sheet).map_err(|e| format!("{sheet}: {e}"))?, number)?),
+        None => None,
+    };
+    let verdict = judge(&load(file)?, &load(&old)?, &load(&new)?, hint)?;
+    println!("{verdict}");
+    Ok(if verdict.passed() { ExitCode::SUCCESS } else { ExitCode::from(1) })
+}
+
+fn report(files: &[String]) -> Result<ExitCode, Box<dyn Error>> {
+    if files.is_empty() { return Err("report needs the result files".into()); }
+    let read = |file: &String| -> Result<(String, Listener), String> {
+        let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+        Ok((file.clone(), Listener::read(&text).ok_or(format!("{file} is not a result of the blind test"))?))
+    };
+    print!("{}", blind::report(&files.iter().map(read).collect::<Result<Vec<_>, _>>()?));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn blind_test(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
+    let (free, [result, player]) = options(words, ["--result", "--player"])?;
+    let [folder] = &free[..] else { return Err("blind needs one folder; see --help".into()) };
+    let folder = Path::new(folder);
+    let (pairs, alone) = blind::pairs(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    for name in alone { println!("{name} has only one of its two clips and is left out."); }
+    if pairs.is_empty() { return Err("the folder has no pair NAME.ours.wav and NAME.plain.wav".into()); }
+    let command = match player {
+        Some(player) => vec![player],
+        None => find_player().ok_or("no program that plays sound was found; name one with --player")?,
+    };
+    let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+    let work = Work::new(seed)?;
+    let result = result.map_or_else(|| folder.join("blind.txt"), PathBuf::from);
+    let test = Test { pairs: &pairs, result: &result, work: &work.0, seed };
+    blind::run(&test, io::stdin().lock(), io::stdout(), &mut Program { command, playing: None })?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// A new folder that is gone at the end.
+struct Work(PathBuf);
+
+impl Work {
+    fn new(seed: u64) -> io::Result<Work> {
+        let folder = std::env::temp_dir().join(format!("chiltuipa-dj-judge-{}-{seed:x}", std::process::id()));
+        // Not `create_dir_all`: a folder that is there already is somebody else's.
+        std::fs::create_dir(&folder)?;
+        Ok(Work(folder))
+    }
+}
+
+impl Drop for Work {
+    fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+}
+
+/// The first program for sound on this computer.
+fn find_player() -> Option<Vec<String>> {
+    let known: [&[&str]; 5] = [&["pw-play"], &["paplay"], &["aplay", "-q"], &["afplay"], &["ffplay", "-nodisp", "-autoexit", "-loglevel", "error"]];
+    let folders: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH")?).collect();
+    let there = |name: &str| folders.iter().any(|f| f.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)).is_file());
+    known.into_iter().find(|c| there(c[0])).map(|c| c.iter().map(|w| w.to_string()).collect())
+}
+
+/// Another program that plays, one file at a time.
+struct Program {
+    command: Vec<String>,
+    playing: Option<Child>,
+}
+
+impl Player for Program {
+    fn play(&mut self, file: &Path) -> io::Result<()> {
+        self.stop();
+        let [program, words @ ..] = &self.command[..] else { return Ok(()) };
+        let child = Command::new(program).args(words).arg(file).stdin(Stdio::null()).stdout(Stdio::null()).spawn();
+        self.playing = Some(child.map_err(|e| io::Error::new(e.kind(), format!("{program}: {e}")))?);
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        if let Some(mut child) = self.playing.take() {
+            // It may have ended by itself.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) { self.stop(); }
+}
