@@ -3,7 +3,7 @@
 What is in this repository:
 
 - `crates/`: the crates, laid out as in Chilpa's workspace (`crates/chiltuipa`, `crates/chilpa-*`).
-- `scripts/patches/`: the whole change to Chilpa: one line in the workspace's member list, and the lock file (the lock part is generated: `.github/scripts/drop-in-lock.sh --write`).
+- `scripts/patches/`: the whole change to Chilpa: the workspace's member list, texts and word lists, the lock file (generated: `.github/scripts/drop-in-lock.sh --write`), and one change to its code, `0004-speakers-next-song.patch`: a network speaker is told the next song before the one that plays is over. A build in this repository's own workspace does not have that change.
 - `packaging/`: the recipes for the .deb, .rpm and Flatpak, and the script that builds them.
 
 ## Built the way Chilpa is built
