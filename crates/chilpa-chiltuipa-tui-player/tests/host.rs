@@ -316,11 +316,26 @@ fn a_command_sent_just_before_a_stop_from_outside_is_still_done() {
         write_frame(&mut w.stream, &Message::Command { req: 99, cmd: Cmd::SetVolume { volume: volume * 10 } }).unwrap();
         handle.shutdown(true);
         assert_eq!(rig.host.take().unwrap().wait().reason, EndReason::Requested);
-        if rig.engine.with(|f| u16::from(f.vol)) != volume {
+        // Done, and saved after it was done.
+        if rig.engine.with(|f| f.vol_saved.map(u16::from)) != Some(volume) {
             lost.push(round);
         }
     }
     assert!(lost.is_empty(), "{} of 20 volumes were lost: rounds {lost:?}", lost.len());
+}
+
+#[test]
+fn an_engine_that_fails_in_a_command_sent_just_before_a_stop_is_not_a_clean_end() {
+    let mut rig = Rig::start(FakeEngine::new(1, Mode::Paused), |_| {});
+    let mut w = rig.window();
+    rig.engine.with(|f| f.panic_in = Some("player"));
+    let handle = rig.handle();
+    write_frame(&mut w.stream, &Message::Command { req: 99, cmd: Cmd::SetVolume { volume: 70 } }).unwrap();
+    handle.shutdown(true);
+    let end = rig.host.take().unwrap().wait();
+    assert_eq!(end.reason, EndReason::LoopFailed);
+    assert!(!end.save_failed);
+    assert!(rig.engine.with(|f| f.saved) >= 1, "the queue was not saved");
 }
 
 #[test]
