@@ -316,8 +316,8 @@ msgstr "Выбрать страницу, с которой открываетс�
 msgid "Close the tab (Ctrl+W)"
 msgstr "Закрыть вкладку (Ctrl+W)"
 
-msgid "Close this window and keep the music playing (ends everything when nothing plays and no other window is open)"
-msgstr "Закрыть это окно и продолжить воспроизведение (завершает всё, если ничего не играет и нет других открытых окон)"
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "Закрыть это окно и продолжить воспроизведение (завершает всё, если ничего не играет, музыкальный сервер не читается и нет других открытых окон)"
 
 msgid "Close this window and leave the player waiting"
 msgstr "Закрыть это окно и оставить плеер ждать"
@@ -1870,6 +1870,9 @@ msgstr "Плеер не запущен"
 msgid "The player is still changing the queue"
 msgstr "Плеер ещё меняет очередь"
 
+msgid "The player reads it to the end, then ends"
+msgstr "Плеер дочитает его до конца и завершится"
+
 msgid "The player sent something this window does not understand"
 msgstr "Плеер прислал то, что это окно не понимает"
 
@@ -2160,6 +2163,9 @@ msgid_plural "You rated it {} of 5"
 msgstr[0] "Ваша оценка: {} из 5"
 msgstr[1] "Ваша оценка: {} из 5"
 msgstr[2] "Ваша оценка: {} из 5"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "Не удалось продолжить чтение музыкального сервера в фоне. В следующий раз чтение начнётся сначала."
 
 msgid "album"
 msgstr "альбом"

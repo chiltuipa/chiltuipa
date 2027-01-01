@@ -305,8 +305,8 @@ msgstr "De pagina kiezen waarmee het programma opent"
 msgid "Close the tab (Ctrl+W)"
 msgstr "Het tabblad sluiten (Ctrl+W)"
 
-msgid "Close this window and keep the music playing (ends everything when nothing plays and no other window is open)"
-msgstr "Dit venster sluiten en de muziek laten doorspelen (beëindigt alles als niets speelt en geen ander venster open is)"
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "Dit venster sluiten en de muziek laten doorspelen (beëindigt alles als niets speelt, geen muziekserver wordt gelezen en geen ander venster open is)"
 
 msgid "Close this window and leave the player waiting"
 msgstr "Dit venster sluiten en de speler laten wachten"
@@ -1799,6 +1799,9 @@ msgstr "De speler draait niet"
 msgid "The player is still changing the queue"
 msgstr "De speler is de wachtrij nog aan het wijzigen"
 
+msgid "The player reads it to the end, then ends"
+msgstr "De speler leest hem uit en stopt daarna"
+
 msgid "The player sent something this window does not understand"
 msgstr "De speler stuurde iets wat dit venster niet begrijpt"
 
@@ -2085,6 +2088,9 @@ msgid "You rated it {} of 5"
 msgid_plural "You rated it {} of 5"
 msgstr[0] "Door jou gewaardeerd met {} van 5"
 msgstr[1] "Door jou gewaardeerd met {} van 5"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "Je muziekserver kon niet op de achtergrond verder worden gelezen. Het lezen begint de volgende keer opnieuw."
 
 msgid "album"
 msgstr "album"

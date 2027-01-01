@@ -294,8 +294,8 @@ msgstr "起動時に開くページを選ぶ"
 msgid "Close the tab (Ctrl+W)"
 msgstr "タブを閉じる (Ctrl+W)"
 
-msgid "Close this window and keep the music playing (ends everything when nothing plays and no other window is open)"
-msgstr "このウィンドウを閉じて音楽を再生し続けます（何も再生しておらず他のウィンドウも開いていなければすべて終了）"
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "このウィンドウを閉じて音楽を再生し続けます（何も再生しておらず、音楽サーバーの読み込み中でもなく、他のウィンドウも開いていなければすべて終了）"
 
 msgid "Close this window and leave the player waiting"
 msgstr "このウィンドウを閉じてプレーヤーを待機させます"
@@ -1728,6 +1728,9 @@ msgstr "プレーヤーは動作していません"
 msgid "The player is still changing the queue"
 msgstr "プレーヤーはまだキューを変更中です"
 
+msgid "The player reads it to the end, then ends"
+msgstr "プレーヤーが最後まで読み込んでから終了"
+
 msgid "The player sent something this window does not understand"
 msgstr "プレーヤーからこのウィンドウが理解できないものが届きました"
 
@@ -2010,6 +2013,9 @@ msgstr "お気に入りにした曲"
 msgid "You rated it {} of 5"
 msgid_plural "You rated it {} of 5"
 msgstr[0] "あなたの評価 5 点中 {}"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "音楽サーバーの読み込みをバックグラウンドで続けられませんでした。次回は最初から読み込みます。"
 
 msgid "album"
 msgstr "アルバム"

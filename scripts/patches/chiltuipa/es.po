@@ -305,8 +305,8 @@ msgstr "Elegir la página en la que se abre el programa"
 msgid "Close the tab (Ctrl+W)"
 msgstr "Cerrar la pestaña (Ctrl+W)"
 
-msgid "Close this window and keep the music playing (ends everything when nothing plays and no other window is open)"
-msgstr "Cerrar esta ventana y dejar la música sonando (termina todo si no suena nada y no hay otra ventana abierta)"
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "Cerrar esta ventana y dejar la música sonando (termina todo si no suena nada, no se está leyendo ningún servidor de música y no hay otra ventana abierta)"
 
 msgid "Close this window and leave the player waiting"
 msgstr "Cerrar esta ventana y dejar el reproductor esperando"
@@ -1799,6 +1799,9 @@ msgstr "El reproductor no está en ejecución"
 msgid "The player is still changing the queue"
 msgstr "El reproductor todavía está cambiando la cola"
 
+msgid "The player reads it to the end, then ends"
+msgstr "El reproductor lo lee hasta el final y termina"
+
 msgid "The player sent something this window does not understand"
 msgstr "El reproductor envió algo que esta ventana no entiende"
 
@@ -2085,6 +2088,9 @@ msgid "You rated it {} of 5"
 msgid_plural "You rated it {} of 5"
 msgstr[0] "Le diste {} de 5"
 msgstr[1] "Le diste {} de 5"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "No se pudo seguir leyendo tu servidor de música en segundo plano. La próxima vez la lectura empieza de nuevo."
 
 msgid "album"
 msgstr "álbum"

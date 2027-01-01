@@ -302,8 +302,8 @@ msgstr "選擇程式啟動時開啟的頁面"
 msgid "Close the tab (Ctrl+W)"
 msgstr "關閉分頁（Ctrl+W）"
 
-msgid "Close this window and keep the music playing (ends everything when nothing plays and no other window is open)"
-msgstr "關閉此視窗並讓音樂繼續播放（若未播放且沒有其他開啟的視窗則全部結束）"
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "關閉此視窗並讓音樂繼續播放（若未播放、沒有正在讀取的音樂伺服器且沒有其他開啟的視窗則全部結束）"
 
 msgid "Close this window and leave the player waiting"
 msgstr "關閉此視窗並讓播放器維持等待"
@@ -1736,6 +1736,9 @@ msgstr "播放器未執行"
 msgid "The player is still changing the queue"
 msgstr "播放器仍在變更佇列"
 
+msgid "The player reads it to the end, then ends"
+msgstr "播放器會讀取完畢，然後結束"
+
 msgid "The player sent something this window does not understand"
 msgstr "播放器傳來此視窗無法理解的內容"
 
@@ -2018,6 +2021,9 @@ msgstr "你喜愛過"
 msgid "You rated it {} of 5"
 msgid_plural "You rated it {} of 5"
 msgstr[0] "你評了 {} 分（滿分 5）"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "無法在背景繼續讀取您的音樂伺服器。下次會從頭開始讀取。"
 
 msgid "album"
 msgstr "專輯"

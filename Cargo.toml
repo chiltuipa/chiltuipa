@@ -50,6 +50,6 @@ overflow-checks = false
 overflow-checks = false
 
 # The judge of DJ mode calculates for minutes of sound in its tests; without this its 40 pairs take many times as long.
-# The patch carries the same lines into Chilpa's Cargo.toml.
+# scripts/patches/chilpa-chiltuipa-dj-judge/cargo.toml carries the same lines into Chilpa's Cargo.toml.
 [profile.dev.package.chilpa-chiltuipa-dj-judge]
 opt-level = 3
