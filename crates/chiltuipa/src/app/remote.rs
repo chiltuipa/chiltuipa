@@ -368,7 +368,7 @@ impl App {
         let songs = self.api.tf("{} song", "{} songs", count as i64, &[&count.to_string()]);
         let Some(ms) = r.length.of(&queue) else { return Some(songs) };
         let (hours, minutes) = (ms / 3_600_000, ms / 60_000 % 60);
-        let minutes = chilpa_i18n::t_args("{} min", &[&minutes.to_string()]);
+        let minutes = crate::lang::t_args("{} min", &[&minutes.to_string()]);
         let long = if hours == 0 { minutes } else { format!("{} {minutes}", self.api.tf("{} hr", "{} hrs", hours as i64, &[&hours.to_string()])) };
         Some(format!("{songs} {long}"))
     }

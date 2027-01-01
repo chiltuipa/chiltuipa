@@ -82,7 +82,7 @@ pub fn parse_language_code(raw: &str) -> Result<&'static str, String> {
     let mut list = codes.to_vec();
     list.push(crate::lang::CODE);
     list.sort_unstable();
-    Err(chilpa_i18n::t_args("Unknown language \"{}\"; choose one of: {}.", &[&chilpa_chiltuipa_open::plain(raw, 40), &list.join(", ")]))
+    Err(crate::lang::t_args("Unknown language \"{}\"; choose one of: {}.", &[&chilpa_chiltuipa_open::plain(raw, 40), &list.join(", ")]))
 }
 
 /// Remembers `--language CODE` for this run and applies it now (nothing saved).

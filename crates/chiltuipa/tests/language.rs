@@ -291,3 +291,24 @@ fn choosing_fr_then_ko_at_once_keeps_both_and_offline_guard() {
     assert_eq!(fresh.preference("integrations.offline").as_deref(), Some("true"));
     chiltuipa::services::clear_language_override();
 }
+
+/// What is written on the plain terminal, before and after the window, is in Korean too.
+#[cfg(unix)]
+#[test]
+fn korean_reaches_the_plain_terminal() {
+    let out = run_with_timeout(
+        Command::new(env!("CARGO_BIN_EXE_chiltuipa"))
+            .args(["--language", "ko", "seek"])
+            .stdin(Stdio::null()),
+        Duration::from_secs(15),
+    );
+    assert_eq!(out.status.code(), Some(2));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("seek에는 시간 오프셋이나 위치 하나가 필요합니다"), "{err:?}");
+
+    let _dir = turn();
+    chiltuipa::services::set_language_override("ko");
+    let said = chiltuipa::player::start::reads_on();
+    chiltuipa::services::clear_language_override();
+    assert!(said.starts_with("chiltuipa가 백그라운드에서 음악 서버를 계속 읽는 중입니다."), "{said:?}");
+}

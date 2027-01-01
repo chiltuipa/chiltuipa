@@ -189,7 +189,7 @@ impl Import {
             .iter()
             .map(|lost| {
                 let shown = plain(&lost.shown, MAX_NOTICE);
-                (lost.number.to_string(), if lost.address { format!("{shown} · {}", chilpa_i18n::t("an address, not opened")) } else { shown })
+                (lost.number.to_string(), if lost.address { format!("{shown} · {}", crate::lang::t("an address, not opened")) } else { shown })
             })
             .collect()
     }
