@@ -107,7 +107,7 @@ fn split(said: &str) -> Vec<String> {
 }
 
 /// The largest part of some words one after the other that was lost in the change, and the second of the first lost one.
-pub fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Option<(f64, f64)>> {
+pub(crate) fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Option<(f64, f64)>> {
     // From when to when each song speaks over the other one: for most changes the recogniser has nothing to do.
     let over = [0, 1].map(|song| case.shares.iter().enumerate().filter(|(k, s)| {
         let at = case.songs[song].track.at((*k as f64 + 0.5) * STEP);
@@ -202,7 +202,7 @@ mod tests {
         let sound = for_speech(&vec![0.1; 40_000]).unwrap();
         assert_eq!((sound.rate(), sound.seconds()), (16_000, 2.0));
         // The file is the last word, which a shell calls $0.
-        let mut ask = |script: &str| Program::new(["sh", "-c", script].map(String::from).to_vec(), work.clone()).write_down(&sound);
+        let ask = |script: &str| Program::new(["sh", "-c", script].map(String::from).to_vec(), work.clone()).write_down(&sound);
         assert_eq!(ask("test -s \"$0\" && echo '[00:01.000 --> 00:02.000] Hello'"), Ok(vec![Word { at: 1.5, text: "hello".into() }]));
         assert_eq!(ask("true"), Ok(Vec::new()));
         for (script, why) in [("echo no model >&2; exit 3", "no model"), ("echo hello", "prints no lines")] {

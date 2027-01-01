@@ -423,10 +423,10 @@ fn a_voice_that_the_other_song_covers_is_found() {
         assert!(knows.asked.len() == 2 && (knows.asked[0] - SECONDS).abs() < 0.01, "{:?}", knows.asked);
         verdict
     };
-    // From the 10th second on the new song is so loud that two seconds of words are gone.
-    let bad = ask(&|time| !(10.0..12.5).contains(&time));
+    // Both are heard from about 10.5 s on. Then the new song is so loud that three seconds of words are gone.
+    let bad = ask(&|time| !(11.0..14.0).contains(&time));
     fails_only(&bad, Check::Understood);
-    assert!((bad.line(Check::Understood).unwrap().at.unwrap() - 10.0).abs() < 1.0, "{bad}");
+    assert!((bad.line(Check::Understood).unwrap().at.unwrap() - 11.0).abs() < 1.0, "{bad}");
     // Every third word is missed, and what is lost when the old song has nearly gone is no fault.
     let third = |time: f64| time < 16.5 && words.iter().position(|(at, _)| (mix.old_map.time(*at) - time).abs() < 1e-6).is_none_or(|n| n % 3 != 0);
     let inside = ask(&third);
