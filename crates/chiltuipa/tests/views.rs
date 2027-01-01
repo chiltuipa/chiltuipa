@@ -300,6 +300,7 @@ fn closing_help_rows_fit_at_80_columns() {
         for expected in [
             "Close this window; music keeps playing",
             "End everything when no other window is open",
+            "The player reads it to the end, then ends",
             "End everything: music, player and all windows",
             "Leave the player waiting (even when paused)",
         ] {

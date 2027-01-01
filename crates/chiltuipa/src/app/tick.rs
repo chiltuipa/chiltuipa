@@ -359,7 +359,7 @@ impl App {
         self.servers_sync_at = Some(std::time::Instant::now());
         let servers = self.servers_rows();
         // Where `:q` leaves the reading to the player, nothing starts over.
-        let goes_on = self.is_remote() || crate::player::AVAILABLE && !self.config.quit_stops_music;
+        let goes_on = crate::player::AVAILABLE && !self.config.quit_stops_music;
         let line = crate::server_watch::sync_progress_line(&servers, goes_on);
         let changed = line != self.servers_sync_line;
         if changed {

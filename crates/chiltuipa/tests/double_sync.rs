@@ -789,6 +789,57 @@ fn q_ends_everything_when_asked_to_also_while_a_server_is_read() {
 }
 
 #[test]
+fn a_window_of_the_player_that_ends_it_with_q_says_that_the_reading_starts_over() {
+    let home = Home::new();
+    let (base, state) = start_server();
+    seed_server_due_for_sync(&home, &base);
+    state.reset_counts();
+    state.set_hold(true);
+
+    let mut win = Window::open(&home);
+    win.wait_for("Reading the library of");
+    win.send(b":q\r");
+    win.wait_for("chiltuipa is still reading your music server in the background");
+    until("the shell is free", Duration::from_secs(10), || win.child.try_wait().unwrap().is_some());
+
+    let config = home.0.join("config/chiltuipa/config");
+    let kept = std::fs::read_to_string(&config).unwrap_or_default();
+    std::fs::write(&config, format!("{kept}\nquit_stops_music = on\n")).unwrap();
+    let mut second = Window::open(&home);
+    second.wait_for("Connected to the player");
+    second.wait_for("(starts over");
+    second.send(b":q\r");
+    until("the window is closed", Duration::from_secs(20), || {
+        second.drain();
+        second.child.try_wait().unwrap().is_some()
+    });
+    assert!(!player_runs(&home.paths()), "quit_stops_music = on ends the player");
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn q_says_so_when_the_reading_cannot_go_on_in_the_background() {
+    let home = Home::new();
+    let (base, state) = start_server();
+    seed_server_due_for_sync(&home, &base);
+    state.reset_counts();
+    state.set_hold(true);
+
+    let mut win = Window::open(&home);
+    win.wait_for("Reading the library of");
+    // A folder where the player's socket belongs: the player cannot be prepared.
+    std::fs::create_dir_all(home.paths().socket()).unwrap();
+    win.clear_seen();
+    win.send(b":q\r");
+    win.wait_for("could not be read on in the background");
+    until("the window is closed", Duration::from_secs(15), || {
+        win.drain();
+        win.child.try_wait().unwrap().is_some()
+    });
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
 fn window_on_a_running_player_adds_syncs_and_rates_server_via_player() {
     let home = Home::new();
     let (base, state) = start_server();
