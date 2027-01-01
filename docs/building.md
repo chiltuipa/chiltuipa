@@ -20,7 +20,7 @@ The rules are in [CONVENTIONS.md](CONVENTIONS.md). The places where the code dif
 - **Packages:** each is installed, used and removed on a fresh Fedora, Debian and Ubuntu before it is published.
 - **Interface:** tested in a real pseudo-terminal, with a real screen reader (Orca) in a container (run by hand so far), and every crate of ours is built and tested again inside Chilpa's own workspace.
 - **Every change** goes through a pull request and merges only when the required checks are green and two independent review agents have approved that exact commit.
-- What each check proves and what it does not is in [docs/testing.md](testing.md); the full list per risk is in [docs/test-plan.md](test-plan.md).
+- What each check proves and what it does not is in [docs/testing.md](testing.md); the full list per risk is in [docs/test-plan.d/](test-plan.d/), explained in [docs/test-plan.md](test-plan.md).
 
 ## What still needs testing
 
