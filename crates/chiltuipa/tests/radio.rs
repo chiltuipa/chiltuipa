@@ -378,7 +378,7 @@ fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
     api.use_output("file:capture", false);
     let mut engine = chiltuipa::player::FacadeEngine::new(api);
 
-    engine.player(PlayerCmd::Station { url: one.clone(), name: String::new() }).unwrap();
+    engine.player(PlayerCmd::Station { url: one.clone(), name: String::new(), public: false }).unwrap();
     assert!(engine.busy(), "busy while connecting");
     assert_eq!(engine.observe().sound.station_name.as_ref(), "One", "the name of the saved list");
     until(&mut engine, "joined again after the stream ended", |seen| {
@@ -403,8 +403,25 @@ fn a_player_with_no_window_steps_saved_stations_and_joins_a_broken_one_again() {
     assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), after, "a stop ends the joining again");
     assert!(engine.observe().sound.live, "the station stays the source");
 
+    // A station a window found in the public directory is held to its rule here too, also after a stop and a save.
+    let (three, asked) = station_server(1);
+    let refused = radio::RadioError::Refused.to_string();
+    let none = |asked: &std::sync::atomic::AtomicUsize| assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0, "no request is made");
+    engine.player(PlayerCmd::Station { url: three.clone(), name: "Found".into(), public: true }).unwrap();
+    assert!(engine.observe().sound.station_public);
+    until(&mut engine, "the station is refused", |seen| *seen.sound.station_said == *refused);
+    none(&asked);
+    saved.add(Station { public: true, ..Station::new("Found", &three, "", "").unwrap() }).unwrap();
+    radio::save_stations(&saved).unwrap();
+    engine.player(PlayerCmd::Station { url: two.clone(), name: String::new(), public: false }).unwrap();
+    assert!(!engine.observe().sound.station_public);
+    engine.player(PlayerCmd::Next).unwrap();
+    assert_eq!(*engine.observe().sound.station, *three);
+    until(&mut engine, "the saved station is refused", |seen| *seen.sound.station_said == *refused);
+    none(&asked);
+
     // Chilpa's own services are never a station.
-    let bad = PlayerCmd::Station { url: "https://api.chilpa.app/stream.mp3".into(), name: String::new() };
+    let bad = PlayerCmd::Station { url: "https://api.chilpa.app/stream.mp3".into(), name: String::new(), public: false };
     assert_eq!(engine.player(bad), Err(EngineError::Failed));
 }
 
@@ -434,7 +451,7 @@ fn a_window_that_attaches_shows_the_players_station_and_next_save_and_mark_work(
         let mut api = chiltuipa::services::new_facade();
         api.use_output("file:capture", false);
         let mut engine = chiltuipa::player::FacadeEngine::new(api);
-        engine.player(PlayerCmd::Station { url, name: "One".into() }).unwrap();
+        engine.player(PlayerCmd::Station { url, name: "One".into(), public: false }).unwrap();
         engine
     }, cfg).unwrap();
 
@@ -974,7 +991,7 @@ fn the_sleep_timer_ends_a_station_in_the_player_also_when_it_broke_before() {
     for (seconds, timer) in [(60, 1500), (1, 2500)] {
         let (url, asked) = station_server(seconds);
         let mut engine = player();
-        engine.player(PlayerCmd::Station { url, name: "Night FM".into() }).unwrap();
+        engine.player(PlayerCmd::Station { url, name: "Night FM".into(), public: false }).unwrap();
         until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
         engine.api().set_sleep_timer(Some(std::time::Duration::from_millis(timer)));
         go_on(timer as f32 / 1000.0 + 0.5, || engine.tick());
@@ -1018,7 +1035,7 @@ fn a_station_that_fails_leaves_the_station_that_plays_alone_and_next_gets_past_i
     }
     radio::save_stations(&saved).unwrap();
     let mut engine = player();
-    engine.player(PlayerCmd::Station { url: one.clone(), name: String::new() }).unwrap();
+    engine.player(PlayerCmd::Station { url: one.clone(), name: String::new(), public: false }).unwrap();
     until(&mut engine, "One plays", |seen| seen.sound.station_said.contains("Playing radio"));
     engine.player(PlayerCmd::Next).unwrap();
     assert_eq!(*engine.observe().sound.station, *dead);
@@ -1042,7 +1059,7 @@ fn a_station_that_always_ends_after_a_second_is_given_up_after_three_tries() {
     let _turn = turn();
     let (url, asked) = station_server(1);
     let mut engine = player();
-    engine.player(PlayerCmd::Station { url: url.clone(), name: "Short FM".into() }).unwrap();
+    engine.player(PlayerCmd::Station { url: url.clone(), name: "Short FM".into(), public: false }).unwrap();
     let (mut said, end) = (Vec::<String>::new(), std::time::Instant::now() + std::time::Duration::from_secs(60));
     while !said.last().is_some_and(|line| line.contains("after 3 tries")) {
         engine.tick();
@@ -1095,7 +1112,7 @@ fn no_relay_address_stays_in_the_saved_queue_after_quitting_or_a_crash() {
 
     // The player.
     let mut engine = player();
-    engine.player(PlayerCmd::Station { url, name: "Left FM".into() }).unwrap();
+    engine.player(PlayerCmd::Station { url, name: "Left FM".into(), public: false }).unwrap();
     until(&mut engine, "the station plays", |seen| seen.position_ms >= 1000);
     assert!(saved_queue().contains("http://127.0.0.1:"), "{}", saved_queue());
     engine.save().unwrap();
@@ -1109,7 +1126,7 @@ fn the_line_of_a_station_goes_with_the_station() {
     let _turn = turn();
     let (url, _) = station_server(60);
     let mut engine = player();
-    engine.player(PlayerCmd::Station { url, name: "Old FM".into() }).unwrap();
+    engine.player(PlayerCmd::Station { url, name: "Old FM".into(), public: false }).unwrap();
     until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
     engine.queue(QueueCmd::Clear).unwrap();
     assert_eq!(engine.observe().sound.station_said.as_ref(), "");
@@ -1195,7 +1212,7 @@ fn fmp4_box_disguised_as_ts_segment_reports_fmp4_error_without_retrying() {
 
     let url = format!("http://127.0.0.1:{port}/live.m3u8");
     let mut engine = player();
-    engine.player(PlayerCmd::Station { url, name: "Box FM".into() }).unwrap();
+    engine.player(PlayerCmd::Station { url, name: "Box FM".into(), public: false }).unwrap();
     until(&mut engine, "fMP4 error reported", |seen| {
         seen.sound.station_said.contains("format chiltuipa cannot play")
     });
@@ -1223,7 +1240,7 @@ fn seek_on_station_in_background_player_says_not_possible() {
     let _turn = turn();
     let (url, _) = station_server(60);
     let mut engine = player();
-    engine.player(PlayerCmd::Station { url, name: "Live FM".into() }).unwrap();
+    engine.player(PlayerCmd::Station { url, name: "Live FM".into(), public: false }).unwrap();
     until(&mut engine, "the station plays", |seen| seen.position_ms >= 500);
     engine.player(PlayerCmd::Seek { to_ms: 5000 }).unwrap();
     assert_eq!(engine.observe().sound.station_said.as_ref(), "Cannot seek in live radio.");
@@ -1248,7 +1265,7 @@ fn the_queue_page_names_the_station_and_not_its_relay_address() {
 
     // The same for the rows a player without a window sends.
     let mut engine = player();
-    engine.player(PlayerCmd::Station { url, name: "Night FM".into() }).unwrap();
+    engine.player(PlayerCmd::Station { url, name: "Night FM".into(), public: false }).unwrap();
     until(&mut engine, "the station plays", |seen| seen.position_ms >= 500 && !seen.queue.is_empty());
     let row = engine.observe().queue[0].track;
     assert_eq!(engine.text(row).unwrap().title, "Night FM");
@@ -1281,7 +1298,7 @@ fn music_that_cannot_start_leaves_the_station_on() {
     }
 
     let (url, _) = station_server(60);
-    engine.player(PlayerCmd::Station { url: url.clone(), name: "Night FM".into() }).unwrap();
+    engine.player(PlayerCmd::Station { url: url.clone(), name: "Night FM".into(), public: false }).unwrap();
     until(&mut engine, "the station plays", |seen| seen.sound.station_said.contains("Playing radio"));
     let relay = engine.api().now_playing().path.clone();
     engine.queue(QueueCmd::PlayTracks { tracks: vec![blocked[0].0], start: 0 }).unwrap();

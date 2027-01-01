@@ -45,7 +45,8 @@ pub enum PlayerCmd {
     /// Connect to the network speaker `(protocol, id)`.
     CastConnect { protocol: String, id: String },
     /// Make this built-in radio station the source; the engine resolves it and looks after it.
-    Station { url: String, name: String },
+    /// `public`: it came from a public directory and never leads to a private address.
+    Station { url: String, name: String, public: bool },
     /// Ask the player's server syncer to sync this server id.
     SyncServer(i64),
     /// Enable or disable a music server on the player.

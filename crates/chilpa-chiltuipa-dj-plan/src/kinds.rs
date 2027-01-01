@@ -131,7 +131,11 @@ impl Pair<'_> {
 
     /// A fade that begins at `at`; the new song comes in `after` its beginning.
     fn faded(&self, at: f64, length: f64, after: f64, why: Reason) -> Candidate {
-        let mut change = change(Kind::Fade, at, at + length, after, self.new.first_sound);
+        // `at + (last - at)` can round one ULP past `old.length` (seen at 3.2623323823563752).
+        let end = (at + length).min(self.old.length);
+        let length = (end - at).max(0.0);
+        let after = after.clamp(0.0, length);
+        let mut change = change(Kind::Fade, at, end, after, self.new.first_sound);
         if length > 0.0 {
             change.leave.gain.push(Point { at: length, value: 0.0 });
             change.bass = Some(after);
