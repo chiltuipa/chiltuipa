@@ -1,0 +1,778 @@
+//! Streaming renderer turning a `MixSheet` (or a live sequence of `AudioSource`s) into one
+//! continuous stream with bounded memory.
+//!
+//! Between changes, the active song passes through `chilpa-chiltuipa-mixer::Mixer` untouched
+//! (bit-identical when gain is `1.0`). Blends of at least `SHORTEST_SECONDS` (1 s) with no
+//! repeats use `Mixer::crossfade` directly. `joined`, `last_hit`, `clean_cut`, `echo_and_drop`,
+//! and short fades (`< 1 s`) are rendered frame-accurately on the change clock with
+//! micro-windowed repeats, a continuous LR4 wet-bus high-pass filter, and a peak guard.
+use crate::convert::validate_supported;
+use crate::echo::{EchoBus, Lr4Highpass, Lr4Lowpass, PeakGuard, RepeatCapture};
+use crate::error::{Error, Result};
+use crate::resample::Resampler;
+use crate::source::{normalize_channels, AudioFormat, AudioSource, FileSource, ReadState};
+use crate::wav::StreamSink;
+use chilpa_chiltuipa_dj::{Change, Kind, MixSheet, Point};
+use chilpa_chiltuipa_mixer::{Deck, Format as MixerFormat, Mixer, BASS_HZ, SHORTEST_SECONDS};
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+/// Chunk size pulled/emitted per iteration (frames).
+const BLOCK_FRAMES: usize = 2048;
+/// Target decoded lookahead retained per deck so unexpected EOF/failure can fade out cleanly.
+const LOOKAHEAD_SECONDS: f64 = 1.2;
+/// Maximum consecutive `Waiting` polls before treating a slow source as stalled.
+const MAX_WAITING_POLLS: usize = 32;
+/// Smooth anti-click fade length when a source ends early with less than `SHORTEST_SECONDS` left.
+const FAILOVER_FADE_MS: f64 = 25.0;
+
+/// Options for rendering a sheet or stream.
+#[derive(Debug, Clone)]
+pub struct RenderOptions {
+    /// Output sample rate. `None` uses the first song's rate.
+    pub rate: Option<u32>,
+    /// Output channel count. `None` uses stereo (2) for multi-song mixes, or native for `pass`.
+    pub channels: Option<usize>,
+    /// Base directory for relative paths inside a `MixSheet`.
+    pub base_dir: Option<PathBuf>,
+}
+
+impl Default for RenderOptions {
+    fn default() -> Self {
+        Self { rate: None, channels: Some(2), base_dir: None }
+    }
+}
+
+/// Summary of one rendered transition.
+#[derive(Debug, Clone)]
+pub struct ChangeReport {
+    pub index: usize,
+    pub kind: Kind,
+    pub reason: String,
+    pub leave_begin: f64,
+    pub leave_end: f64,
+    pub enter_after: f64,
+    pub enter_from: f64,
+    /// True if the source ended or stalled before the planned change point.
+    pub fallback_early: bool,
+    /// True if the change ran through `chilpa-chiltuipa-mixer::Mixer::crossfade`.
+    pub used_mixer_crossfade: bool,
+}
+
+/// Result summary returned after rendering completes.
+#[derive(Debug, Clone)]
+pub struct RenderReport {
+    pub rate: u32,
+    pub channels: usize,
+    pub total_frames: u64,
+    pub peak: f64,
+    pub changes: Vec<ChangeReport>,
+}
+
+/// Buffered, channel-normalized, resampled streaming deck wrapping one [`AudioSource`].
+pub struct DeckReader {
+    source: Box<dyn AudioSource>,
+    in_ch: usize,
+    out_ch: usize,
+    out_rate: u32,
+    resampler: Resampler,
+    /// Interleaved samples at `(out_rate, out_ch)` waiting to be consumed.
+    buf: VecDeque<f64>,
+    raw_scratch: Vec<f64>,
+    norm_scratch: Vec<f64>,
+    rs_scratch: Vec<f64>,
+    /// Position of the next frame to be popped from `buf`, in output-rate frames from file start.
+    pos_frames: u64,
+    /// True once the underlying source reached EOF, failed, or stalled out.
+    exhausted: bool,
+    /// True if the source ended cleanly vs failed/stalled.
+    failed: Option<String>,
+    /// Desired lookahead buffer size in frames.
+    lookahead_frames: usize,
+}
+
+impl DeckReader {
+    /// Wraps any [`AudioSource`] with channel normalization and exact-rational resampling.
+    pub fn new(source: Box<dyn AudioSource>, out_rate: u32, out_ch: usize) -> Self {
+        let fmt = source.format();
+        let resampler = Resampler::new(fmt.rate, out_rate, out_ch);
+        let lookahead_frames = (f64::from(out_rate) * LOOKAHEAD_SECONDS).round() as usize;
+        Self {
+            source,
+            in_ch: fmt.channels,
+            out_ch,
+            out_rate,
+            resampler,
+            buf: VecDeque::new(),
+            raw_scratch: vec![0.0_f64; BLOCK_FRAMES * fmt.channels],
+            norm_scratch: Vec::new(),
+            rs_scratch: Vec::new(),
+            pos_frames: 0,
+            exhausted: false,
+            failed: None,
+            lookahead_frames,
+        }
+    }
+
+    pub fn out_rate(&self) -> u32 { self.out_rate }
+    pub fn out_channels(&self) -> usize { self.out_ch }
+    pub fn pos_frames(&self) -> u64 { self.pos_frames }
+    pub fn buffered_frames(&self) -> usize { self.buf.len() / self.out_ch }
+    pub fn is_exhausted(&self) -> bool { self.exhausted }
+    pub fn is_done(&self) -> bool { self.exhausted && self.buf.is_empty() }
+    pub fn failed(&self) -> Option<&str> { self.failed.as_deref() }
+
+    /// Advances the deck to `target_frame` (in output-rate frames), seeking when possible.
+    pub fn skip_to(&mut self, target_frame: u64) {
+        if target_frame <= self.pos_frames {
+            return;
+        }
+        let in_rate = self.source.format().rate;
+        let in_target = (u128::from(target_frame) * u128::from(in_rate) / u128::from(self.out_rate)) as u64;
+        // Try seeking when jumping more than 2 seconds ahead.
+        if target_frame - self.pos_frames > u64::from(self.out_rate) * 2
+            && self.source.seek_frame(in_target).unwrap_or(false)
+        {
+            self.resampler.reset();
+            self.buf.clear();
+            self.pos_frames = target_frame;
+            self.exhausted = false;
+            return;
+        }
+        // Otherwise discard frames through the streaming pipeline (guarantees sample-exactness).
+        let mut drop_buf = vec![0.0_f64; BLOCK_FRAMES * self.out_ch];
+        while self.pos_frames < target_frame && !self.is_done() {
+            let need = (target_frame - self.pos_frames).min(BLOCK_FRAMES as u64) as usize;
+            let got = self.pull_frames(&mut drop_buf[..need * self.out_ch]);
+            if got == 0 {
+                break;
+            }
+        }
+    }
+
+    /// Fills the lookahead buffer up to at least `want_frames` (or until source ends/stalls).
+    pub fn fill_to(&mut self, want_frames: usize) {
+        let mut waiting = 0usize;
+        while self.buffered_frames() < want_frames && !self.exhausted {
+            match self.source.read_frames(&mut self.raw_scratch) {
+                ReadState::Frames(0) => {
+                    self.flush_resampler();
+                    self.exhausted = true;
+                    break;
+                }
+                ReadState::Frames(n) => {
+                    waiting = 0;
+                    self.norm_scratch.clear();
+                    normalize_channels(&self.raw_scratch[..n * self.in_ch], self.in_ch, self.out_ch, &mut self.norm_scratch);
+                    self.rs_scratch.clear();
+                    self.resampler.process(&self.norm_scratch, &mut self.rs_scratch);
+                    self.buf.extend(self.rs_scratch.iter().copied());
+                }
+                ReadState::Waiting => {
+                    waiting += 1;
+                    if waiting >= MAX_WAITING_POLLS {
+                        // Treat sustained wait as stalled so callers transition cleanly without a gap.
+                        self.flush_resampler();
+                        self.exhausted = true;
+                        self.failed = Some("source timed out waiting for audio".to_string());
+                        break;
+                    }
+                    std::thread::yield_now();
+                }
+                ReadState::Ended => {
+                    self.flush_resampler();
+                    self.exhausted = true;
+                    break;
+                }
+                ReadState::Failed(msg) => {
+                    self.flush_resampler();
+                    self.exhausted = true;
+                    self.failed = Some(msg);
+                    break;
+                }
+            }
+        }
+    }
+
+    fn flush_resampler(&mut self) {
+        self.rs_scratch.clear();
+        self.resampler.flush(&mut self.rs_scratch);
+        self.buf.extend(self.rs_scratch.iter().copied());
+    }
+
+    /// Pulls up to `out.len() / out_ch` frames from the lookahead buffer, refilling first.
+    pub fn pull_frames(&mut self, out: &mut [f64]) -> usize {
+        let want_frames = out.len() / self.out_ch;
+        if want_frames == 0 {
+            return 0;
+        }
+        let target = want_frames.max(self.lookahead_frames);
+        self.fill_to(target);
+        let avail_frames = self.buffered_frames();
+        let take_frames = want_frames.min(avail_frames);
+        let take_samples = take_frames * self.out_ch;
+        for slot in out.iter_mut().take(take_samples) {
+            *slot = self.buf.pop_front().unwrap_or(0.0);
+        }
+        self.pos_frames += take_frames as u64;
+        take_frames
+    }
+
+    /// Reads exactly one frame if available (after refilling).
+    pub fn pull_one_frame(&mut self, out: &mut [f64]) -> bool {
+        if self.buffered_frames() == 0 && !self.exhausted {
+            self.fill_to(self.lookahead_frames);
+        }
+        if self.buffered_frames() == 0 {
+            return false;
+        }
+        for slot in out.iter_mut().take(self.out_ch) {
+            *slot = self.buf.pop_front().unwrap_or(0.0);
+        }
+        self.pos_frames += 1;
+        true
+    }
+}
+
+/// Evaluates a piecewise-linear control curve (`Point` list) at `t` seconds.
+///
+/// Matches `chilpa-chiltuipa-dj`'s specification: starts at `start_value`, moves in straight
+/// lines between points, and holds the last point's value afterwards.
+fn eval_curve(points: &[Point], t: f64, start_value: f64) -> f64 {
+    let Some(first) = points.first() else { return start_value };
+    if t <= 0.0 {
+        return start_value;
+    }
+    if t <= first.at {
+        if first.at <= 0.0 {
+            return first.value;
+        }
+        let frac = (t / first.at).clamp(0.0, 1.0);
+        return start_value + (first.value - start_value) * frac;
+    }
+    let mut prev = first;
+    for pt in &points[1..] {
+        if t <= pt.at {
+            let span = pt.at - prev.at;
+            if span <= 0.0 {
+                return pt.value;
+            }
+            let frac = ((t - prev.at) / span).clamp(0.0, 1.0);
+            return prev.value + (pt.value - prev.value) * frac;
+        }
+        prev = pt;
+    }
+    prev.value
+}
+
+fn eval_enter_curve(points: &[Point], t: f64, enter_after: f64) -> f64 {
+    let Some(first) = points.first() else { return 1.0 };
+    if t <= first.at {
+        let _ = enter_after;
+        return first.value;
+    }
+    eval_curve(points, t, first.value)
+}
+
+/// Resolves a song path relative to `base_dir` if it is not absolute.
+pub fn resolve_song_path(file: &str, base_dir: Option<&Path>) -> PathBuf {
+    let p = Path::new(file);
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else if let Some(dir) = base_dir {
+        dir.join(p)
+    } else {
+        p.to_path_buf()
+    }
+}
+
+/// Renders a validated `MixSheet` backed by local files into any [`StreamSink`].
+pub fn render_sheet_files(sheet: &MixSheet, opts: &RenderOptions, sink: Box<dyn StreamSink + '_>) -> Result<RenderReport> {
+    let mut checked = sheet.clone();
+    // Fill in missing durations for hand-written sheets by opening each file header once.
+    for song in &mut checked.songs {
+        if song.duration.is_none() {
+            let path = resolve_song_path(&song.file, opts.base_dir.as_deref());
+            let src = FileSource::open(&path)?;
+            if let Some(frames) = src.total_frames() {
+                song.duration = Some(frames as f64 / f64::from(src.format().rate));
+            }
+        }
+    }
+    checked.check().map_err(|e| Error::BadSheet(e.to_string()))?;
+    validate_supported(&checked)?;
+
+    let base_dir = opts.base_dir.clone();
+    let mut opener = move |song_idx: usize, file: &str| -> Result<Box<dyn AudioSource>> {
+        let _ = song_idx;
+        let path = resolve_song_path(file, base_dir.as_deref());
+        Ok(Box::new(FileSource::open(&path)?))
+    };
+    render_sheet_with_sources(&checked, opts, sink, &mut opener)
+}
+
+/// Renders a `MixSheet` using an arbitrary [`AudioSource`] factory (for tests, servers, or plugins).
+///
+/// Only two sources are kept open at a time so memory stays strictly constant across lists
+/// of any length.
+pub fn render_sheet_with_sources<F>(
+    sheet: &MixSheet,
+    opts: &RenderOptions,
+    mut sink: Box<dyn StreamSink + '_>,
+    open_source: &mut F,
+) -> Result<RenderReport>
+where
+    F: FnMut(usize, &str) -> Result<Box<dyn AudioSource>>,
+{
+    sheet.check().map_err(|e| Error::BadSheet(e.to_string()))?;
+    validate_supported(sheet)?;
+    if sheet.songs.is_empty() {
+        return Err(Error::NoSongs);
+    }
+
+    let first_src = open_source(0, &sheet.songs[0].file)?;
+    let first_fmt = first_src.format();
+    let out_rate = opts.rate.unwrap_or(first_fmt.rate);
+    let out_ch = opts.channels.unwrap_or(2);
+    if !(8_000..=768_000).contains(&out_rate) {
+        return Err(Error::BadRate(out_rate));
+    }
+    if !(1..=8).contains(&out_ch) {
+        return Err(Error::BadChannels(out_ch));
+    }
+
+    let mut mixer = Mixer::new(MixerFormat { rate: out_rate, channels: out_ch })
+        .map_err(|e| Error::Mixer(e.to_string()))?;
+    let mut cur_gain = sheet.songs[0].gain;
+    mixer.set_gain(Deck::A, cur_gain).map_err(|e| Error::Mixer(e.to_string()))?;
+    // Snap initial gain immediately before any audio plays so frame 0 starts at cur_gain.
+    let mut cur = DeckReader::new(first_src, out_rate, out_ch);
+    let mut total_frames = 0u64;
+    let mut peak = 0.0_f64;
+    let mut reports = Vec::with_capacity(sheet.changes.len());
+
+    let mut a_buf = vec![0.0_f64; BLOCK_FRAMES * out_ch];
+    let mut b_buf = vec![0.0_f64; BLOCK_FRAMES * out_ch];
+    let mut out_buf = vec![0.0_f64; BLOCK_FRAMES * out_ch];
+    let rate_f = f64::from(out_rate);
+
+    for (idx, change) in sheet.changes.iter().enumerate() {
+        let next_song = &sheet.songs[idx + 1];
+        let next_gain = next_song.gain;
+        let begin_frame = (change.leave.begin * rate_f).round().max(0.0) as u64;
+        let end_frame = (change.leave.end * rate_f).round().max(begin_frame as f64) as u64;
+        let enter_from_frame = (change.enter.from * rate_f).round().max(0.0) as u64;
+        let mut capture = RepeatCapture::new(&change.repeats, out_rate, out_ch);
+
+        // 1. Stream current song cleanly up to `leave.begin` (bit-identical when gain == 1.0).
+        let mut early = false;
+        while cur.pos_frames() < begin_frame {
+            let need = (begin_frame - cur.pos_frames()).min(BLOCK_FRAMES as u64) as usize;
+            let got = cur.pull_frames(&mut a_buf[..need * out_ch]);
+            if got == 0 {
+                early = true;
+                break;
+            }
+            if !capture.is_empty() {
+                capture.push(&a_buf[..got * out_ch], cur.pos_frames());
+            }
+            // Solo playback: exact bit-identical copy through Mixer at gain 1.0,
+            // or exact song gain factor (already chosen for constant loudness, no 50 ms overshoot at frame 0).
+            if cur_gain == 1.0 {
+                let slice = &a_buf[..got * out_ch];
+                mixer.process(slice, &[], &mut out_buf[..got * out_ch]);
+                let out_slice = &out_buf[..got * out_ch];
+                for &s in out_slice {
+                    peak = peak.max(s.abs());
+                }
+                sink.write_samples(out_slice)?;
+            } else {
+                let out_slice = &mut out_buf[..got * out_ch];
+                for (o, &s) in out_slice.iter_mut().zip(&a_buf[..got * out_ch]) {
+                    let v = s * cur_gain;
+                    peak = peak.max(v.abs());
+                    *o = v;
+                }
+                sink.write_samples(out_slice)?;
+            }
+            total_frames += got as u64;
+            if cur.is_done() && cur.pos_frames() < begin_frame {
+                early = true;
+                break;
+            }
+        }
+
+        // Open the next song right before its change runs, then drop the old deck afterwards.
+        let next_src = open_source(idx + 1, &next_song.file)?;
+        let mut next = DeckReader::new(next_src, out_rate, out_ch);
+        next.skip_to(enter_from_frame);
+
+        // 2. Render the change.
+        let used_mixer = can_use_mixer_crossfade(change, out_rate, early);
+        let leave_gain_before = cur_gain;
+
+        if early {
+            // Source ended or stalled early: hand straight over (with micro-fade if anything remained).
+            let wrote = render_failover(&mut cur, &mut next, cur_gain, next_gain, out_rate, out_ch, &mut *sink, &mut peak)?;
+            total_frames += wrote;
+        } else if used_mixer {
+            let length_frames = end_frame - begin_frame;
+            mixer.cue(MixerFormat { rate: out_rate, channels: out_ch }, next_gain)
+                .map_err(|e| Error::Mixer(e.to_string()))?;
+            mixer.crossfade(0, length_frames).map_err(|e| Error::Mixer(e.to_string()))?;
+            let mut remaining = length_frames;
+            while remaining > 0 {
+                let block = remaining.min(BLOCK_FRAMES as u64) as usize;
+                let need = mixer.needed(block);
+                let (need_old, need_new) = match mixer.live() {
+                    Deck::A => (need.a, need.b),
+                    Deck::B => (need.b, need.a),
+                };
+                let got_old = cur.pull_frames(&mut a_buf[..need_old * out_ch]);
+                let got_new = next.pull_frames(&mut b_buf[..need_new * out_ch]);
+                if got_old < need_old {
+                    a_buf[got_old * out_ch..need_old * out_ch].fill(0.0);
+                }
+                if got_new < need_new {
+                    b_buf[got_new * out_ch..need_new * out_ch].fill(0.0);
+                }
+                let out_slice = &mut out_buf[..block * out_ch];
+                match mixer.live() {
+                    Deck::A => {
+                        mixer.process(&a_buf[..need_old * out_ch], &b_buf[..need_new * out_ch], out_slice);
+                    }
+                    Deck::B => {
+                        mixer.process(&b_buf[..need_new * out_ch], &a_buf[..need_old * out_ch], out_slice);
+                    }
+                }
+                for &s in out_slice.iter() {
+                    peak = peak.max(s.abs());
+                }
+                sink.write_samples(out_slice)?;
+                total_frames += block as u64;
+                remaining -= block as u64;
+            }
+        } else {
+            let wrote = render_change_clock(
+                change,
+                &mut cur,
+                &mut next,
+                &mut capture,
+                leave_gain_before,
+                next_gain,
+                out_rate,
+                out_ch,
+                &mut *sink,
+                &mut peak,
+            )?;
+            total_frames += wrote;
+        }
+
+        reports.push(ChangeReport {
+            index: idx,
+            kind: change.kind,
+            reason: change.reason.clone(),
+            leave_begin: change.leave.begin,
+            leave_end: change.leave.end,
+            enter_after: change.enter.after,
+            enter_from: change.enter.from,
+            fallback_early: early,
+            used_mixer_crossfade: used_mixer,
+        });
+
+        // Compute the steady gain that the new song carries until the next change.
+        cur_gain = if change.enter.gain.is_empty() {
+            next_gain
+        } else {
+            let last = change.enter.gain[change.enter.gain.len() - 1].value;
+            (last * next_gain).clamp(0.0, 4.0)
+        };
+        mixer = Mixer::new(MixerFormat { rate: out_rate, channels: out_ch })
+            .map_err(|e| Error::Mixer(e.to_string()))?;
+        mixer.set_gain(Deck::A, cur_gain).map_err(|e| Error::Mixer(e.to_string()))?;
+        // Release the old song immediately before moving on.
+        cur = next;
+    }
+
+    // 3. Stream the remainder of the last song through to its end.
+    loop {
+        let got = cur.pull_frames(&mut a_buf);
+        if got == 0 {
+            break;
+        }
+        if cur_gain == 1.0 {
+            let slice = &a_buf[..got * out_ch];
+            mixer.process(slice, &[], &mut out_buf[..got * out_ch]);
+            let out_slice = &out_buf[..got * out_ch];
+            for &s in out_slice {
+                peak = peak.max(s.abs());
+            }
+            sink.write_samples(out_slice)?;
+        } else {
+            let out_slice = &mut out_buf[..got * out_ch];
+            for (o, &s) in out_slice.iter_mut().zip(&a_buf[..got * out_ch]) {
+                let v = s * cur_gain;
+                peak = peak.max(v.abs());
+                *o = v;
+            }
+            sink.write_samples(out_slice)?;
+        }
+        total_frames += got as u64;
+    }
+
+    sink.finish()?;
+    Ok(RenderReport { rate: out_rate, channels: out_ch, total_frames, peak, changes: reports })
+}
+
+/// True when a change can go straight through `chilpa-chiltuipa-mixer::Mixer::crossfade`.
+fn can_use_mixer_crossfade(change: &Change, rate: u32, early: bool) -> bool {
+    if early || !change.repeats.is_empty() || change.enter.after > 0.0 {
+        return false;
+    }
+    let length = change.leave.end - change.leave.begin;
+    if length < f64::from(SHORTEST_SECONDS) {
+        return false;
+    }
+    // Use Mixer::crossfade directly when bass swaps near the middle (within 20% of length/2)
+    // and no custom multi-segment gain curve overrides constant-power fading.
+    let simple_leave = change.leave.gain.is_empty()
+        || (change.leave.gain.len() == 1 && change.leave.gain[0].value == 0.0 && (change.leave.gain[0].at - length).abs() < 0.05);
+    let simple_enter = change.enter.gain.is_empty();
+    let mid_bass = change.bass.is_none_or(|b| (b - length * 0.5).abs() <= length * 0.2);
+    let _ = rate;
+    simple_leave && simple_enter && mid_bass
+}
+
+/// Renders one frame-exact transition on the change clock (supports `joined`, `last_hit`,
+/// `clean_cut`, `echo_and_drop`, arbitrary `gain` curves, `bass` handover, and short fades).
+#[allow(clippy::too_many_arguments)]
+fn render_change_clock(
+    change: &Change,
+    old: &mut DeckReader,
+    new: &mut DeckReader,
+    capture: &mut RepeatCapture,
+    old_base_gain: f64,
+    new_base_gain: f64,
+    rate: u32,
+    ch: usize,
+    sink: &mut dyn StreamSink,
+    peak: &mut f64,
+) -> Result<u64> {
+    let rate_f = f64::from(rate);
+    let old_frames = ((change.leave.end - change.leave.begin).max(0.0) * rate_f).round() as u64;
+    let enter_at = (change.enter.after.max(0.0) * rate_f).round() as u64;
+    let repeats = capture.finalize(old_base_gain);
+    let mut echo = EchoBus::new(repeats, rate, ch);
+    let silent_at = old_frames.max(echo.end_frame());
+
+    // Nothing to overlap or echo (e.g. `joined` or exact `clean_cut` with enter.after == 0):
+    // return immediately so the next song starts bit-for-bit on the very next sample.
+    if old_frames == 0 && enter_at == 0 && echo.is_empty() {
+        return Ok(0);
+    }
+
+    let bass_at = change.bass.map(|b| (b.max(0.0) * rate_f).round() as u64);
+    let swap_half = (rate_f * 0.05).round() as u64; // 100 ms total swap window matching mixer
+    let mut old_lp = Lr4Lowpass::new(BASS_HZ, rate, ch);
+    let mut old_hp = Lr4Highpass::new(BASS_HZ, rate, ch);
+    let mut new_lp = Lr4Lowpass::new(BASS_HZ, rate, ch);
+    let mut new_hp = Lr4Highpass::new(BASS_HZ, rate, ch);
+    let mut guard = PeakGuard::new(rate);
+
+    let end_clock = silent_at.max(enter_at);
+    let mut old_frame = vec![0.0_f64; ch];
+    let mut new_frame = vec![0.0_f64; ch];
+    let mut old_lo = vec![0.0_f64; ch];
+    let mut new_lo = vec![0.0_f64; ch];
+    let mut mix_frame = vec![0.0_f64; ch];
+    let mut out_chunk = Vec::with_capacity(BLOCK_FRAMES * ch);
+    let mut written = 0u64;
+
+    for t in 0..end_clock {
+        let sec = t as f64 / rate_f;
+        mix_frame.fill(0.0);
+
+        let old_active = t < old_frames;
+        let new_active = t >= enter_at;
+
+        if old_active {
+            if old.pull_one_frame(&mut old_frame) {
+                let g = eval_curve(&change.leave.gain, sec, 1.0) * old_base_gain;
+                for s in &mut old_frame {
+                    *s *= g;
+                }
+            } else {
+                old_frame.fill(0.0);
+            }
+        }
+        if new_active {
+            if new.pull_one_frame(&mut new_frame) {
+                let g = eval_enter_curve(&change.enter.gain, sec, change.enter.after) * new_base_gain;
+                for s in &mut new_frame {
+                    *s *= g;
+                }
+            } else {
+                new_frame.fill(0.0);
+            }
+        }
+
+        if let Some(b_at) = bass_at {
+            let (old_bass_g, new_bass_g) = if t + swap_half <= b_at {
+                (1.0, 0.0)
+            } else if t >= b_at + swap_half {
+                (0.0, 1.0)
+            } else {
+                let frac = (t + swap_half - b_at) as f64 / (2 * swap_half).max(1) as f64;
+                let (s, c) = (core::f64::consts::FRAC_PI_2 * frac.clamp(0.0, 1.0)).sin_cos();
+                (c, s)
+            };
+            if old_active {
+                old_lo.copy_from_slice(&old_frame);
+                old_lp.process_frame(&mut old_lo);
+                old_hp.process_frame(&mut old_frame);
+                for c in 0..ch {
+                    mix_frame[c] += old_frame[c] + old_lo[c] * old_bass_g;
+                }
+            }
+            if new_active {
+                new_lo.copy_from_slice(&new_frame);
+                new_lp.process_frame(&mut new_lo);
+                new_hp.process_frame(&mut new_frame);
+                for c in 0..ch {
+                    mix_frame[c] += new_frame[c] + new_lo[c] * new_bass_g;
+                }
+            }
+        } else {
+            if old_active {
+                for c in 0..ch {
+                    mix_frame[c] += old_frame[c];
+                }
+            }
+            if new_active {
+                for c in 0..ch {
+                    mix_frame[c] += new_frame[c];
+                }
+            }
+        }
+
+        if !echo.is_empty() && t < echo.end_frame() {
+            echo.mix_frame(t, &mut mix_frame);
+        }
+
+        // Guard against clipping whenever two signals can sum (overlap or echo).
+        let overlap = (old_active && new_active) || !echo.is_empty();
+        if overlap {
+            guard.apply(&mut mix_frame);
+        }
+        for &s in &mix_frame {
+            *peak = (*peak).max(s.abs());
+        }
+        out_chunk.extend_from_slice(&mix_frame);
+        written += 1;
+        if out_chunk.len() >= BLOCK_FRAMES * ch {
+            sink.write_samples(&out_chunk)?;
+            out_chunk.clear();
+        }
+    }
+
+    if !out_chunk.is_empty() {
+        sink.write_samples(&out_chunk)?;
+    }
+    Ok(written)
+}
+
+/// Emergency failover when a source ends or stalls before its scheduled transition.
+/// Drains whatever remains in the lookahead buffer while fading smoothly into `next` — no gap.
+#[allow(clippy::too_many_arguments)]
+fn render_failover(
+    old: &mut DeckReader,
+    new: &mut DeckReader,
+    old_gain: f64,
+    new_gain: f64,
+    rate: u32,
+    ch: usize,
+    sink: &mut dyn StreamSink,
+    peak: &mut f64,
+) -> Result<u64> {
+    let avail = old.buffered_frames();
+    if avail == 0 {
+        return Ok(0);
+    }
+    let fade_len = avail.min(((f64::from(rate) * FAILOVER_FADE_MS / 1000.0).round() as usize).max(2));
+    let mut old_f = vec![0.0_f64; ch];
+    let mut new_f = vec![0.0_f64; ch];
+    let mut mix = vec![0.0_f64; ch];
+    let mut guard = PeakGuard::new(rate);
+    let mut out = Vec::with_capacity(fade_len * ch);
+    for i in 0..fade_len {
+        let frac = i as f64 / fade_len as f64;
+        let (s, c) = (core::f64::consts::FRAC_PI_2 * frac).sin_cos();
+        let has_old = old.pull_one_frame(&mut old_f);
+        let has_new = new.pull_one_frame(&mut new_f);
+        for c_idx in 0..ch {
+            let a = if has_old { old_f[c_idx] * old_gain * c } else { 0.0 };
+            let b = if has_new { new_f[c_idx] * new_gain * s } else { 0.0 };
+            mix[c_idx] = a + b;
+        }
+        guard.apply(&mut mix);
+        for &v in &mix {
+            *peak = (*peak).max(v.abs());
+        }
+        out.extend_from_slice(&mix);
+    }
+    sink.write_samples(&out)?;
+    Ok(fade_len as u64)
+}
+
+/// Renders one song straight through (for `audioproof` `program {input} {output}`).
+///
+/// When `gain == 1.0` and `rate` matches the input (or is `None`), samples pass through
+/// untouched (bit-for-bit identical). Preserves input channel count unless overridden.
+pub fn render_pass(
+    source: Box<dyn AudioSource>,
+    rate: Option<u32>,
+    gain: f64,
+    mut sink: Box<dyn StreamSink + '_>,
+) -> Result<RenderReport> {
+    if !gain.is_finite() || !(0.0..=4.0).contains(&gain) {
+        return Err(Error::BadGain(gain));
+    }
+    let fmt: AudioFormat = source.format();
+    let out_rate = rate.unwrap_or(fmt.rate);
+    if !(8_000..=768_000).contains(&out_rate) {
+        return Err(Error::BadRate(out_rate));
+    }
+    let out_ch = fmt.channels;
+    let mut reader = DeckReader::new(source, out_rate, out_ch);
+    let mut buf = vec![0.0_f64; BLOCK_FRAMES * out_ch];
+    let mut out_buf = vec![0.0_f64; BLOCK_FRAMES * out_ch];
+    let mut mixer = Mixer::new(MixerFormat { rate: out_rate, channels: out_ch })
+        .map_err(|e| Error::Mixer(e.to_string()))?;
+    mixer.set_gain(Deck::A, gain).map_err(|e| Error::Mixer(e.to_string()))?;
+
+    let mut total_frames = 0u64;
+    let mut peak = 0.0_f64;
+    loop {
+        let got = reader.pull_frames(&mut buf);
+        if got == 0 {
+            break;
+        }
+        let slice = if gain == 1.0 {
+            mixer.process(&buf[..got * out_ch], &[], &mut out_buf[..got * out_ch]);
+            &out_buf[..got * out_ch]
+        } else {
+            let out_slice = &mut out_buf[..got * out_ch];
+            for (o, &s) in out_slice.iter_mut().zip(&buf[..got * out_ch]) {
+                *o = s * gain;
+            }
+            &out_buf[..got * out_ch]
+        };
+        for &s in slice {
+            peak = peak.max(s.abs());
+        }
+        sink.write_samples(slice)?;
+        total_frames += got as u64;
+    }
+    sink.finish()?;
+    Ok(RenderReport { rate: out_rate, channels: out_ch, total_frames, peak, changes: Vec::new() })
+}

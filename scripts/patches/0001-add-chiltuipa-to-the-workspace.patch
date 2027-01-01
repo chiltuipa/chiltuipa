@@ -2,7 +2,7 @@ diff --git a/Cargo.toml b/Cargo.toml
 index cae5d4e0..87fa0292 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,38 @@ members = [
+@@ -57,6 +57,39 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -22,6 +22,7 @@ index cae5d4e0..87fa0292 100644
 +    "crates/chilpa-chiltuipa-beats",
 +    "crates/chilpa-chiltuipa-voices",
 +    "crates/chilpa-chiltuipa-dj-plan",
++    "crates/chilpa-chiltuipa-dj-stream",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
 +    "crates/chilpa-chiltuipa-ratings",
@@ -58937,7 +58938,7 @@ diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
 index 3fbbfac0..18e0d9bd 100755
 --- a/tools/lint/arquitectura
 +++ b/tools/lint/arquitectura
-@@ -51,6 +51,29 @@ ALLOWED = {
+@@ -51,6 +51,31 @@ ALLOWED = {
      "chilpa-output-routing": set(),
      "chilpa-audio": {"chilpa-models"},
      "chilpa-tags": {"chilpa-models"},
@@ -58963,6 +58964,8 @@ index 3fbbfac0..18e0d9bd 100755
 +    "chilpa-chiltuipa-voices": set(),
 +    # Where DJ mode leaves a song and how the next one comes in. Plain data in and out; depends on nothing.
 +    "chilpa-chiltuipa-dj-plan": set(),
++    # Streaming DJ program linking format, mixer, planner, beats and voices (no Chilpa crates).
++    "chilpa-chiltuipa-dj-stream": {"chilpa-chiltuipa-dj", "chilpa-chiltuipa-dj-plan", "chilpa-chiltuipa-mixer", "chilpa-chiltuipa-beats", "chilpa-chiltuipa-voices"},
 +    "chilpa-chiltuipa-info": {"chilpa-i18n"},
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),
