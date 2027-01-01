@@ -112,6 +112,9 @@ def join_texts(chilpa, crates):
 
 def write_texts(chilpa, crates):
     """The catalogs of our crates, from their sources and the translations that are there."""
+    # After scripts/setup.sh our texts are among Chilpa's, and all of them would be dropped here.
+    if any((chilpa / "crates" / name).exists() for name in crates):
+        sys.exit("join: --texts needs a clone of Chilpa without our crates: scripts/setup.sh was run in this one")
     extract = chilpas_extract(chilpa)
     wanted, plurals = {}, {}
     for name in crates:

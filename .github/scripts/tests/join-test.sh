@@ -118,6 +118,8 @@ expect "cargo takes the joined lock as it is" 0 "is complete" .github/scripts/dr
 
 assemble() { rm -rf "$work/tree"; cp -r "$work/chilpa" "$work/tree"; sh scripts/setup.sh "$work/tree"; }
 expect "both go into Chilpa's tree" 0 "ready" assemble
+expect "the texts are not written from a tree that has them" 1 "needs a clone of Chilpa without our crates" python3 -B scripts/patches/join.py --texts "$work/tree"
+expect "and no catalog of a crate is lost" 0 "" git diff --quiet
 expect "Chilpa's lint of the layers knows both" 0 "" "$work/tree/tools/lint/arquitectura"
 expect "Chilpa's catalogs have both texts" 0 "every catalog lists them all" env -C "$work/tree" tools/i18n/extract --check
 expect "no text of Chilpa's is lost" 0 "" .github/scripts/lost-texts.sh "$work/tree"

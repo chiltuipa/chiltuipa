@@ -937,6 +937,13 @@ name = "chilpa-chiltuipa-silent"
 version = "0.1.0"
 
 [[package]]
+name = "chilpa-chiltuipa-tempo"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-timers"
 version = "0.1.0"
 dependencies = [
