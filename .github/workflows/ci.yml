@@ -237,6 +237,8 @@ jobs:
       - run: zizmor --pedantic --no-progress .github/workflows
       # The script that makes the version of every build (docs/releasing.md).
       - run: packaging/proof/version-test.sh
+      # Offline tests for the DJ model manifest, fetcher and asset builder.
+      - run: bash packaging/models/test.sh
       # The script that decides which crates a pull request can affect (CI speed).
       - run: .github/scripts/tests/affected-test.sh
       # The script that gates the nightly beta pre-release (#359).

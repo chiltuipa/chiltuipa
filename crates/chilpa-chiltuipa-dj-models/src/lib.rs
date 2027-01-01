@@ -5,7 +5,8 @@
 //! 2. The package data folder (`share/chiltuipa/models` relative to the program prefix and
 //!    `/usr/share/chiltuipa/models` on Linux, `share/chiltuipa/models` relative to the program
 //!    prefix on macOS, `%ProgramData%\chiltuipa\models` on Windows).
-//! 3. Beside the program (`<exe_dir>/models`).
+//! 3. Beside the program (`<exe_dir>/share/chiltuipa/models` for the unpacked Linux archive,
+//!    then `<exe_dir>/models`).
 //!
 //! This crate makes no network requests and carries no weights.
 #![forbid(unsafe_code)]
@@ -92,7 +93,7 @@ impl Model {
         match self {
             Self::Beats => 8_451_101,
             Self::Voices => 15_537_114,
-            Self::Separator => 49_070_000,
+            Self::Separator => 49_535_987,
             Self::SeparatorSmall => 39_305_036,
         }
     }
@@ -101,8 +102,8 @@ impl Model {
         match self {
             Self::Beats => Some("6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b"),
             Self::Voices => Some("4a0fe320d5369987b772394c51881fb20a602967e6842f72f3e5c8181065ece7"),
-            // Pinned once the int8 sep_rope + Loop(7) conversion script is committed.
-            Self::Separator => None,
+            // Repeatable int8 sep_rope + Loop(7) graph produced by scripts/convert-scformer.py.
+            Self::Separator => Some("d4b5e9ee3d59fa6cc438e7384174de4a8d77df413047b083a1d1bbafd2034af0"),
             Self::SeparatorSmall => Some("6def0e6d81b9ac60dee3987112edad06cd5d7b39c338216478ffeee72b57c1f8"),
         }
     }
@@ -229,9 +230,12 @@ pub fn search_dirs_for_os(
         }
     }
 
-    // 3. Beside the program.
+    // 3. Beside the program (including the unpacked Linux archive layout share/chiltuipa/models).
     if let Some(dir) = exe_dir {
         if !dir.as_os_str().is_empty() {
+            if os == Os::Linux {
+                push_unique(&mut dirs, dir.join("share").join("chiltuipa").join("models"));
+            }
             push_unique(&mut dirs, dir.join("models"));
         }
     }
@@ -272,6 +276,9 @@ fn missing_error(spec: Spec) -> Error {
 }
 
 /// Finds the first accessible path matching `spec` inside `dirs`.
+///
+/// The returned path is not size- or checksum-verified; callers that open a model
+/// should use [`load_spec`] instead.
 pub fn find_spec(spec: Spec, dirs: &[PathBuf]) -> Result<PathBuf> {
     if !is_safe_file_name(spec.file_name) {
         return Err(Error::UnsafeName { file_name: spec.file_name });
@@ -305,6 +312,9 @@ pub fn find_spec(spec: Spec, dirs: &[PathBuf]) -> Result<PathBuf> {
 }
 
 /// Locates `model` using [`default_search_dirs`].
+///
+/// The returned path is not size- or checksum-verified; callers that open a model
+/// should use [`load`] instead.
 pub fn find(model: Model, listener_dir: Option<&Path>) -> Result<PathBuf> {
     find_spec(model.spec(), &default_search_dirs(listener_dir))
 }

@@ -66,11 +66,10 @@ jobs:
           test -s out/licenses/THIRD-PARTY-LICENSES.txt
           cp target/release/chiltuipa LICENSE out/ && cp packaging/test-build/START-macos.txt out/START.txt
           cp LICENSE out/licenses/LICENSE
-          models_flag=--allow-missing
-          if [ "${GITHUB_REF_TYPE:-branch}" = tag ]; then models_flag=--release; fi
+          # Keep --allow-missing on tags too until a published model release asset exists and a step fetches and verifies it.
           bash packaging/models/fetch-models.sh --manifest packaging/models.toml --profile default \
             --from-asset "${DJ_MODELS_ASSET:-dj-models-asset}" \
-            --out out/models --copy-licences out/licenses/models "$models_flag"
+            --out out/models --copy-licences out/licenses/models --allow-missing
           printf '%s\n' "$PKG_VERSION" > out/VERSION
           cp packaging/macos/entitlements.plist out/
           tools/tests/macos-pkg/test.sh

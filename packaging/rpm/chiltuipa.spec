@@ -69,13 +69,13 @@ Source0:        %{name}-%{commit}.tar.gz
 %if 0%{?suse_version}
 BuildRequires:  rust cargo gcc gcc-c++ clang clang-devel cmake nasm pkgconf-pkg-config
 BuildRequires:  alsa-devel libjack-devel libpulse-devel pipewire-devel
-BuildRequires:  dbus-1-devel libopenssl-devel sqlite3-devel make perl git-core jq binutils
+BuildRequires:  dbus-1-devel libopenssl-devel sqlite3-devel make perl git-core jq binutils curl
 BuildRequires:  desktop-file-utils hicolor-icon-theme
 Requires:       hicolor-icon-theme
 %else
 BuildRequires:  rust cargo gcc gcc-c++ clang clang-devel cmake nasm pkgconf-pkg-config
 BuildRequires:  alsa-lib-devel pipewire-jack-audio-connection-kit-devel pulseaudio-libs-devel pipewire-devel
-BuildRequires:  dbus-devel openssl-devel sqlite-devel make perl-core git-core jq binutils
+BuildRequires:  dbus-devel openssl-devel sqlite-devel make perl-core git-core jq binutils curl
 BuildRequires:  desktop-file-utils
 %endif
 %endif
@@ -121,6 +121,20 @@ if [ "$(cat expression.txt)" != "%{crate_licenses_default}" ]; then
 fi
 # The licence of Chilpa, from the checkout cargo made at the pinned commit.
 cp "$(find "$CARGO_HOME/git/checkouts" -maxdepth 3 -name LICENSE -path '*/chilpa-*' | sort | head -n 1)" LICENSE.chilpa
+%if %{with dj_models}
+mkdir -p %{_builddir}/dj-models/models %{_builddir}/dj-models/licenses
+if [ -d %{_sourcedir}/dj-models/models ]; then
+  cp -a %{_sourcedir}/dj-models/models/. %{_builddir}/dj-models/models/
+  [ -d %{_sourcedir}/dj-models/licenses ] && cp -a %{_sourcedir}/dj-models/licenses/. %{_builddir}/dj-models/licenses/
+elif [ -f %{_sourcedir}/chiltuipa-dj-models-v1.tar.gz ]; then
+  bash packaging/models/fetch-models.sh --manifest packaging/models.toml --profile default \
+    --from-asset %{_sourcedir}/chiltuipa-dj-models-v1.tar.gz \
+    --out %{_builddir}/dj-models/models --copy-licences %{_builddir}/dj-models/licenses --release
+else
+  bash packaging/models/fetch-models.sh --manifest packaging/models.toml --profile default \
+    --from-upstream --out %{_builddir}/dj-models/models --copy-licences %{_builddir}/dj-models/licenses --allow-missing
+fi
+%endif
 %endif
 
 %check
@@ -191,11 +205,21 @@ EOF
 %if %{with dj_models}
 install -d %{buildroot}%{_datadir}/chiltuipa/models
 install -d %{buildroot}%{_licensedir}/chiltuipa-dj-models
-for f in %{_sourcedir}/dj-models/models/*; do
-    [ -f "$f" ] && install -m644 "$f" %{buildroot}%{_datadir}/chiltuipa/models/
+if [ -d %{_sourcedir}/dj-models/models ]; then
+  dj_src=%{_sourcedir}/dj-models
+else
+  dj_src=%{_builddir}/dj-models
+fi
+: > %{_builddir}/dj-models.files
+for f in "$dj_src"/models/*; do
+    [ -f "$f" ] || continue
+    install -m644 "$f" %{buildroot}%{_datadir}/chiltuipa/models/
+    printf '%s\n' "%{_datadir}/chiltuipa/models/$(basename "$f")" >> %{_builddir}/dj-models.files
 done
-for f in %{_sourcedir}/dj-models/licenses/*; do
-    [ -f "$f" ] && install -m644 "$f" %{buildroot}%{_licensedir}/chiltuipa-dj-models/
+for f in "$dj_src"/licenses/*; do
+    [ -f "$f" ] || continue
+    install -m644 "$f" %{buildroot}%{_licensedir}/chiltuipa-dj-models/
+    printf '%%license %s\n' "%{_licensedir}/chiltuipa-dj-models/$(basename "$f")" >> %{_builddir}/dj-models.files
 done
 %endif
 
@@ -223,12 +247,10 @@ done
 %license %{_licensedir}/%{name}/THIRD-PARTY-LICENSES.txt
 
 %if %{with dj_models}
-%files dj-models
+%files dj-models -f %{_builddir}/dj-models.files
 %dir %{_datadir}/chiltuipa
 %dir %{_datadir}/chiltuipa/models
-%{_datadir}/chiltuipa/models/*
 %dir %{_licensedir}/chiltuipa-dj-models
-%license %{_licensedir}/chiltuipa-dj-models/*
 %endif
 
 %changelog

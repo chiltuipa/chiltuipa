@@ -176,7 +176,7 @@ printf 'deadbeef  test-dj-models.tar.gz\n' > "$asset_out/test-dj-models.tar.gz.s
 assert_fails "tampered asset archive checksum fails" \
     bash "$fetch" --manifest "$manifest" --from-asset "$asset_out/test-dj-models.tar.gz" --out "$tmp/bad-staged" --release
 
-# 10. Real repository manifest parses and pending-conversion fails in --release but notices in --allow-missing.
+# 10. Real repository manifest parses cleanly and all default models are pinned.
 assert_succeeds "real packaging/models.toml --list works (default)" \
     bash "$fetch" --manifest "$repo/packaging/models.toml" --profile default --list
 assert_succeeds "real packaging/models.toml --list works (small)" \
@@ -186,10 +186,15 @@ assert_fails "missing verify-dir fails in --release" \
 out=$(bash "$fetch" --manifest "$manifest" --verify-dir "$tmp/no-such-dir" --allow-missing 2>&1)
 if echo "$out" | grep -q "NOTICE:"; then ok "missing verify-dir prints NOTICE with --allow-missing"; else bad "missing verify-dir notice: $out"; fi
 mkdir -p "$tmp/empty"
-assert_fails "real default profile fails in --release when separator is pending-conversion" \
+assert_fails "real default profile fails in --release on empty dir" \
     bash "$fetch" --manifest "$repo/packaging/models.toml" --profile default --verify-dir "$tmp/empty" --release
 out=$(bash "$fetch" --manifest "$repo/packaging/models.toml" --profile default --verify-dir "$tmp/empty" --allow-missing 2>&1)
 if echo "$out" | grep -q "NOTICE:"; then ok "real default profile notices with --allow-missing"; else bad "real default notice: $out"; fi
+if bash "$fetch" --manifest "$repo/packaging/models.toml" --profile default --list | awk -F'\t' '$4 !~ /^[0-9a-f]{64}$/ || $5 != "ready" { bad=1 } END { exit bad }'; then
+    ok "real default profile models are all ready with 64-hex sha256"
+else
+    bad "real default profile has unpinned or non-ready model"
+fi
 # Also confirm an explicit empty asset dir with a pending-conversion model fails in --release and skips with notice in --allow-missing.
 pending_manifest="$tmp/pending-models.toml"
 cat > "$pending_manifest" <<EOF

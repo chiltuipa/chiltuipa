@@ -39,6 +39,7 @@ commit=$PKG_COMMIT
 top=$(mktemp -d)
 mkdir -p "$top/SOURCES" "$top/SPECS" "$outdir"
 git archive --format=tar.gz --prefix="chiltuipa-$commit/" -o "$top/SOURCES/chiltuipa-$commit.tar.gz" HEAD
-{ printf '%%global pkg_version %s\n%%global pkg_release %s\n%%global commit %s\n' "$version" "$RELEASE" "$commit"; cat "$spec"; } > "$top/SPECS/chiltuipa.spec"
+# Build the chiltuipa-dj-models noarch subpackage in COPR so dnf installs it through Recommends.
+{ printf '%%global pkg_version %s\n%%global pkg_release %s\n%%global commit %s\n%%global _with_dj_models 1\n' "$version" "$RELEASE" "$commit"; cat "$spec"; } > "$top/SPECS/chiltuipa.spec"
 rpmbuild -bs --define "_topdir $top" --define "_srcrpmdir $outdir" "$top/SPECS/chiltuipa.spec"
 rm -rf "$top"

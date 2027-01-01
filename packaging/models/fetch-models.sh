@@ -440,13 +440,21 @@ while IFS='|' read -r id file_name size_bytes sha256 licence licence_file conver
                 ;;
             scformer-int8)
                 conv="$converter_dir/convert-scformer.py"
-                [ -f "$conv" ] || { echo "fetch-models.sh: missing converter script: $conv (on branch agent/agy-helium-831d0e/518-scformer)" >&2; exit 1; }
-                [ -n "$msst_dir" ] || { echo "fetch-models.sh: --msst DIR is required for scformer-int8 conversion" >&2; exit 1; }
-                command -v python3 >/dev/null 2>&1 || { echo "fetch-models.sh: python3 is required to run $conv" >&2; exit 1; }
+                if [ ! -f "$conv" ] || [ -z "$msst_dir" ] || ! command -v python3 >/dev/null 2>&1; then
+                    if [ "$allow_missing" -eq 1 ]; then
+                        echo "NOTICE: skipping '$id' ($file_name): convert-scformer.py, python3, or --msst DIR is missing (--allow-missing)." >&2
+                        skipped=$((skipped + 1))
+                        continue
+                    fi
+                    [ -f "$conv" ] || { echo "fetch-models.sh: missing converter script: $conv" >&2; exit 1; }
+                    [ -n "$msst_dir" ] || { echo "fetch-models.sh: --msst DIR is required for scformer-int8 conversion" >&2; exit 1; }
+                    echo "fetch-models.sh: python3 is required to run $conv" >&2
+                    exit 1
+                fi
                 download_checked "$source_url" "$dl/model.ckpt" "$source_sha256" "$id"
                 download_checked "$config_url" "$dl/model.yaml" "$config_sha256" "${id}-config"
                 staged=$(mktemp "$out_dir/.${file_name}.XXXXXX")
-                python3 "$conv" --ckpt "$dl/model.ckpt" --yaml "$dl/model.yaml" --msst "$msst_dir" --out "$staged" --chunk-size 352800
+                python3 "$conv" --ckpt "$dl/model.ckpt" --yaml "$dl/model.yaml" --msst "$msst_dir" --out "$staged" --chunk-size 352800 --optimize int8-loop7
                 chmod 0644 "$staged"
                 if ! verify_file "$id" "$staged" "$size_bytes" "$sha256" "$status"; then
                     rm -f "$staged"

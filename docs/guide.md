@@ -821,13 +821,11 @@ Only Orca in one terminal (VTE) was tested; braille displays and other screen re
 
 ## DJ models
 
-Chiltuipa's packages carry the DJ models so that DJ mode needs no download after installation:
+This repository prepares chiltuipa's packages to carry the DJ models so that DJ mode can play without a download after installation once `:dj` is connected to the lookup crate (`chilpa-chiltuipa-dj-models`):
 
-- On rpm and deb systems they are in the separate `chiltuipa-dj-models` package. `chiltuipa` recommends it, so it is installed by default and can be removed or skipped if you want a smaller install.
-- On Arch, AppImage, Flatpak, Homebrew, macOS and Windows they sit inside or beside the program.
+- On rpm and deb systems the models are placed in the separate `chiltuipa-dj-models` package. `chiltuipa` recommends it so it installs by default from COPR; when installing a downloaded `.deb` or `.rpm` file directly, pass the `chiltuipa-dj-models` file on the same install command (see [install](install.md)).
+- On Arch, AppImage, Flatpak, Homebrew, macOS and Windows the packages are wired to carry the models inside or beside the program (including `share/chiltuipa/models/` beside the unpacked plain Linux archive).
 
-The default set holds the beat model (`small0.ckpt`, ~8.1 MiB), the voice model (`frame_mn10_strong_1.pt`, ~14.8 MiB) and the four-part voice separator (`scformer-4stem-8s-int8.onnx`, ~47 MiB). For computers with little memory, the Spleeter two-part separator (`spleeter-2stems-f16.bin`, ~37.5 MiB) replaces SC-Former.
+The default set holds the beat model (`small0.ckpt`, ~8.1 MiB), the voice model (`frame_mn10_strong_1.pt`, ~14.8 MiB) and the four-part voice separator (`scformer-4stem-8s-int8.onnx`, ~47.2 MiB, built repeatably by `scripts/convert-scformer.py`). For computers with little memory, the Spleeter two-part separator (`spleeter-2stems-f16.bin`, ~37.5 MiB) replaces SC-Former.
 
-To load the models from a folder of your own, set `CHILTUIPA_MODELS_DIR` to that folder. Otherwise chiltuipa looks in the package's data folder (`/usr/share/chiltuipa/models` on Linux, `<prefix>/share/chiltuipa/models` on macOS and in Flatpak or AppImage, `%ProgramData%\chiltuipa\models` on Windows), and then in `models/` beside the program.
-
-If a model is missing, chiltuipa prints one plain sentence telling you to install `chiltuipa-dj-models`, and DJ mode keeps playing with what it can do without that model.
+The lookup crate checks `CHILTUIPA_MODELS_DIR` first, then the package data folder (`/usr/share/chiltuipa/models` on Linux, `<prefix>/share/chiltuipa/models` on macOS and in Flatpak or AppImage, `%ProgramData%\chiltuipa\models` on Windows), then `<exe_dir>/share/chiltuipa/models` (for the unpacked plain Linux archive), and finally `models/` beside the program. Its missing-model message returns one plain sentence naming `chiltuipa-dj-models`. `:dj` is not yet wired to this crate in the player program, and no published release asset holds the models yet.

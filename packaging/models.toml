@@ -48,8 +48,8 @@ notes = "PretrainedSED frame_mn10 checkpoint. Code and weights are MIT; trained 
 id = "separator"
 role = "separator"
 file_name = "scformer-4stem-8s-int8.onnx"
-size_bytes = 49070000
-sha256 = ""
+size_bytes = 49535987
+sha256 = "d4b5e9ee3d59fa6cc438e7384174de4a8d77df413047b083a1d1bbafd2034af0"
 licence = "MIT"
 licence_file = "LICENSE-SCFORMER.md"
 upstream_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training"
@@ -59,8 +59,8 @@ config_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releas
 config_sha256 = "b266174fc1333a3335f9808293d896df8878e7a73c0435b8bd1ea85e8f77de17"
 converter = "scformer-int8"
 default_bundle = true
-status = "pending-conversion"
-notes = "SC-Former Small 4-stem int8 ONNX (~49.07 MB / ~47 MiB). Export script scripts/convert-scformer.py is on branch agent/agy-helium-831d0e/518-scformer (currently exports fp32/fp16 ONNX; exact int8 sep_rope + Loop(7) SHA-256 and byte size are pinned here once that step lands)."
+status = "ready"
+notes = "SC-Former Small 4-stem int8 ONNX (~49.54 MB / ~47.2 MiB), built repeatably by scripts/convert-scformer.py (--optimize int8-loop7; pinned Python 3.12, torch 2.16.0+cpu, onnx 1.24.0, numpy 2.6.0, einops 0.8.2, PyYAML 6.0.5, MSST commit 0a69c8c0). Matches the 31 Dec hand-built sc8_sr_qlin_loop7_all.onnx (49,073,892 bytes, 97b629c0...) to 0.000e+00 across all 4 stems while fixing Loop SSA shadowing for ONNX Runtime."
 
 [[model]]
 id = "separator-small"

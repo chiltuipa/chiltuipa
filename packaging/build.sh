@@ -69,6 +69,8 @@ need() { # name needed-step: refuses to run when the needed step failed
 }
 
 do_models() {
+    # Always start empty so an earlier run or profile never leaks unchecked files into this build.
+    rm -rf "$work/out/dj-models"
     mode_flag=--allow-missing
     [ "${CHILTUIPA_RELEASE:-0}" = 1 ] && mode_flag=--release
     asset_src="${DJ_MODELS_ASSET:-$work/dj-models-asset}"

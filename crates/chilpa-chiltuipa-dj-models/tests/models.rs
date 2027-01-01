@@ -41,6 +41,7 @@ fn search_order_per_os() {
             PathBuf::from("/custom/models"),
             PathBuf::from("/app/share/chiltuipa/models"),
             PathBuf::from("/usr/share/chiltuipa/models"),
+            PathBuf::from("/app/bin/share/chiltuipa/models"),
             PathBuf::from("/app/bin/models"),
         ]
     );
@@ -48,7 +49,23 @@ fn search_order_per_os() {
     let linux_usr = search_dirs_for_os(Os::Linux, None, Some(Path::new("/usr/bin/chiltuipa")), None);
     assert_eq!(
         linux_usr,
-        vec![PathBuf::from("/usr/share/chiltuipa/models"), PathBuf::from("/usr/bin/models")]
+        vec![
+            PathBuf::from("/usr/share/chiltuipa/models"),
+            PathBuf::from("/usr/bin/share/chiltuipa/models"),
+            PathBuf::from("/usr/bin/models"),
+        ]
+    );
+
+    // Unpacked plain Linux archive: ./chiltuipa and ./share/chiltuipa/models side by side.
+    let linux_archive = search_dirs_for_os(Os::Linux, None, Some(Path::new("/opt/chiltuipa-0.5.1/chiltuipa")), None);
+    assert_eq!(
+        linux_archive,
+        vec![
+            PathBuf::from("/opt/share/chiltuipa/models"),
+            PathBuf::from("/usr/share/chiltuipa/models"),
+            PathBuf::from("/opt/chiltuipa-0.5.1/share/chiltuipa/models"),
+            PathBuf::from("/opt/chiltuipa-0.5.1/models"),
+        ]
     );
 
     let mac = search_dirs_for_os(Os::Macos, Some(listener), Some(Path::new("/opt/homebrew/bin/chiltuipa")), None);
@@ -149,11 +166,29 @@ fn truncated_and_oversized_files_are_rejected() {
 }
 
 #[test]
-fn unpinned_separator_is_refused() {
+fn unpinned_spec_is_refused() {
     let root = temp_dir("unpinned");
-    fs::write(root.join(Model::Separator.file_name()), b"bytes").unwrap();
-    let err = load_spec(Model::Separator.spec(), std::slice::from_ref(&root)).unwrap_err();
+    let spec = Spec { id: "pending", file_name: "pending.bin", size_bytes: 5, sha256: None, licence: "MIT" };
+    fs::write(root.join(spec.file_name), b"bytes").unwrap();
+    let err = load_spec(spec, std::slice::from_ref(&root)).unwrap_err();
     assert!(matches!(err, Error::Unpinned { .. }), "got {err:?}");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn plain_archive_layout_finds_and_verifies_model() {
+    let root = temp_dir("archive");
+    let archive_models = root.join("share").join("chiltuipa").join("models");
+    fs::create_dir_all(&archive_models).unwrap();
+    let payload = b"archive-model-bytes";
+    let sha: &'static str = Box::leak(sha_hex(payload).into_boxed_str());
+    fs::write(archive_models.join("sample.bin"), payload).unwrap();
+
+    let exe = root.join("chiltuipa");
+    let dirs = search_dirs_for_os(Os::Linux, None, Some(&exe), None);
+    let loaded = load_spec(sample_spec(payload, sha), &dirs).unwrap();
+    assert_eq!(loaded.path, archive_models.join("sample.bin"));
+    assert_eq!(loaded.bytes, payload);
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -166,7 +201,8 @@ fn unsafe_file_name_is_rejected() {
 #[test]
 fn manifest_matches_model_constants() {
     let manifest_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/models.toml");
-    let text = fs::read_to_string(&manifest_path).unwrap();
+    // In Chilpa's own tree only crates/ is copied, so packaging/models.toml is absent.
+    let Ok(text) = fs::read_to_string(&manifest_path) else { return };
     let mut blocks: Vec<std::collections::BTreeMap<String, String>> = Vec::new();
     let mut cur: Option<std::collections::BTreeMap<String, String>> = None;
     for raw in text.lines() {
