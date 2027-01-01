@@ -738,8 +738,8 @@ msgstr "탭 닫기"
 msgid "Close the tab (Ctrl+W)"
 msgstr "탭 닫기 (Ctrl+W)"
 
-msgid "Close this window and keep the music playing (ends everything when nothing plays and no other window is open)"
-msgstr "이 창을 닫고 음악은 계속 재생합니다(재생 중인 곡이 없고 다른 창도 없으면 모두 종료합니다)"
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "이 창을 닫고 음악은 계속 재생합니다(재생 중인 곡, 읽는 중인 음악 서버, 다른 창이 모두 없으면 전부 종료합니다)"
 
 msgid "Close this window and leave the player waiting"
 msgstr "이 창을 닫고 플레이어를 대기 상태로 둡니다"
@@ -839,6 +839,9 @@ msgstr "PCM으로 변환"
 
 msgid "Copied: {}"
 msgstr "복사됨: {}"
+
+msgid "Copy"
+msgstr "복사"
 
 msgid "Copy: {}"
 msgstr "복사: {}"
@@ -3635,6 +3638,9 @@ msgstr "플레이어가 실행 중이 아닙니다"
 msgid "The player is still changing the queue"
 msgstr "플레이어가 아직 대기열을 변경하는 중입니다"
 
+msgid "The player reads it to the end, then ends"
+msgstr "플레이어가 끝까지 읽은 뒤 종료합니다"
+
 msgid "The player sent something this window does not understand"
 msgstr "플레이어가 이 창에서 이해할 수 없는 응답을 보냈습니다"
 
@@ -4272,6 +4278,9 @@ msgid "You rated it {} of 5"
 msgid_plural "You rated it {} of 5"
 msgstr[0] "별점 {} / 5"
 
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "백그라운드에서 음악 서버를 계속 읽을 수 없습니다. 다음에는 처음부터 다시 읽습니다."
+
 msgid "ZIP file"
 msgstr "ZIP 파일"
 
@@ -4331,6 +4340,12 @@ msgstr "취소"
 
 msgid "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior."
 msgstr "chiltuipa는 다른 플랫폼용 플러그인 일부를 실행할 수 있습니다. 호환성은 보장되지 않으며 chiltuipa는 해당 동작을 책임지지 않습니다."
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa가 백그라운드에서 음악 서버를 계속 읽는 중입니다. 다 읽고 30분이 지나거나 로그아웃하면 저절로 종료됩니다. 다시 열려면 chiltuipa를, 멈추려면 :qa 또는 chiltuipa player --stop을 입력하세요."
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa가 백그라운드에서 음악 서버를 계속 읽는 중입니다. 다 읽고 30분이 지나면 저절로 종료됩니다. 다시 열려면 chiltuipa를, 멈추려면 :qa 또는 chiltuipa player --stop을 입력하세요."
 
 msgid "chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
 msgstr "chiltuipa가 백그라운드에서 계속 실행 중이며 로그아웃하면 종료됩니다. 재생 중인 곡이 없습니다. 다시 열려면 chiltuipa를, 멈추려면 :qa 또는 chiltuipa player --stop을 입력하세요."

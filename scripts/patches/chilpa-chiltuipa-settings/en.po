@@ -1,0 +1,116 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" cannot be changed in the terminal; use the desktop window."
+msgstr ""
+
+msgid "\"{}\" only tells how things stand; this row acts on it."
+msgstr ""
+
+msgid "\"{}\" waits for this setting: change this one first."
+msgstr ""
+
+msgid "/ searches, Enter changes, Esc closes"
+msgstr ""
+
+msgid "Cancelled. Nothing was changed."
+msgstr ""
+
+msgid "Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}"
+msgstr ""
+
+msgid "Changed \"{}\"."
+msgstr ""
+
+msgid "Enter asks first, then runs it."
+msgstr ""
+
+msgid "Enter goes to the row that acts on this."
+msgstr ""
+
+msgid "Enter opens a line to type in."
+msgstr ""
+
+msgid "Enter opens a line to type in. What you type is not shown."
+msgstr ""
+
+msgid "Enter opens it in the browser."
+msgstr ""
+
+msgid "Enter opens the folder in the file manager."
+msgstr ""
+
+msgid "Enter opens the page."
+msgstr ""
+
+msgid "Enter or Right switches it on or off. Left does nothing."
+msgstr ""
+
+msgid "Enter or Right: next choice. Left: previous choice."
+msgstr ""
+
+msgid "Left and Right change it by 5."
+msgstr ""
+
+msgid "No setting matches."
+msgstr ""
+
+msgid "Not saved: \"{}\" is still \"{}\"."
+msgstr ""
+
+msgid "Not saved: \"{}\"."
+msgstr ""
+
+msgid "Run"
+msgstr ""
+
+msgid "This changes how playback or the output works and can change what you hear."
+msgstr ""
+
+msgid "This changes what the whole program shows or reaches."
+msgstr ""
+
+msgid "This is for information; there is nothing to change."
+msgstr ""
+
+msgid "This one is shown here and cannot be changed on this page."
+msgstr ""
+
+msgid "This takes effect the next time the program starts."
+msgstr ""
+
+msgid "browser"
+msgstr ""
+
+msgid "button"
+msgstr ""
+
+msgid "fixed"
+msgstr ""
+
+msgid "info"
+msgstr ""
+
+msgid "not set"
+msgstr ""
+
+msgid "opens folder"
+msgstr ""
+
+msgid "opens page"
+msgstr ""
+
+msgid "playback"
+msgstr ""
+
+msgid "restart"
+msgstr ""
+
+msgid "set"
+msgstr ""
+
+msgid "{} \"{}\"? Press y to run it, any other key to cancel. {}"
+msgstr ""

@@ -1,0 +1,4 @@
+risk: A song that is played faster or slower changes its pitch, loses or doubles a drum hit, drifts away from the beat of the other song, or does not come back to its own samples; a voice that is moved by a semitone sounds like another singer
+test: `chilpa-chiltuipa-tempo`: `tests/song.rs` (bit-identical at its own speed and after the way back, the same samples in any blocks, notes and level kept, every hit heard once and within 10 ms up to 6 % faster or slower and 15 ms at 10 %, two drummers who both move within 15 ms), `tests/voice.rs` (pitch, colour against a voice that sings the other note, consonants untouched), `tests/properties.rs` (any samples, speeds and blocks), unit tests
+where: `cargo test -p chilpa-chiltuipa-tempo --locked`
+state: partial: made-up sounds; measured once on 27 songs, 16 drum recordings and 16 voices, and nobody has listened to it

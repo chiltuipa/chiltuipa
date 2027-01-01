@@ -12,6 +12,10 @@ const FITS: f64 = 0.9;
 const AROUND: usize = 40;
 /// A line of the lyrics and a beginning the sound shows are the same when they are this near, in steps.
 const NEAR: f64 = 35.0;
+/// A word whose end is not known lasts until the next one begins, but at most this many seconds. In marks made by people
+/// seven tenths of all that is sung lie this near behind the beginning of a word, but the middle of only 10 in 1796
+/// pauses of 0.4 s and more.
+const WORD_MOST: f64 = 0.5;
 
 /// One line of the lyrics, in seconds of what was listened to.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -26,6 +30,7 @@ pub struct Line {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Word {
     pub from: f64,
+    /// Where the lyrics say so. Without it the word counts until the next one of its line begins, or for half a second.
     pub to: Option<f64>,
 }
 
@@ -36,6 +41,17 @@ pub struct Shift {
     pub seconds: f64,
     /// From 0 to 1. Low when they fit nowhere, or in several places.
     pub certainty: f64,
+}
+
+impl Line {
+    /// From when to when each word is said.
+    fn said(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        self.words.iter().enumerate().map(|(n, word)| {
+            let next = self.words.get(n + 1).map_or(f64::INFINITY, |next| next.from);
+            // `max` and `min` leave out what is not a number.
+            (word.from, word.to.unwrap_or_else(|| (word.from + WORD_MOST).min(next).max(word.from)))
+        })
+    }
 }
 
 impl Curve {
@@ -62,7 +78,7 @@ impl Curve {
             found.places.push(self.place(cut, cut));
         }
         // A place inside a word is none, whatever the sound says.
-        let words: Vec<(f64, f64)> = lines.iter().flat_map(|l| &l.words).filter_map(|w| Some((w.from - fits.seconds, w.to? - fits.seconds))).collect();
+        let words: Vec<(f64, f64)> = lines.iter().flat_map(Line::said).map(|(from, to)| (from - fits.seconds, to - fits.seconds)).collect();
         for place in &mut found.places {
             if words.iter().any(|w| w.0 + 0.05 < place.time && place.time < w.1 - 0.05) { place.certainty *= 1.0 - fits.certainty; }
         }
@@ -157,5 +173,21 @@ mod tests {
         said[0].words = vec![Word { from: free.time - 0.3, to: Some(free.time + 0.3) }, Word { from: 0.0, to: None }];
         let (found, _) = curve.with_lyrics(&said);
         assert!(found.places.iter().all(|p| p.time != free.time), "{found:?}");
+    }
+
+    #[test]
+    fn a_word_without_an_end_counts_until_the_next_but_not_for_long() {
+        let (curve, starts) = song();
+        let free = curve.look().places[0];
+        // How far before the place the words begin, and whether the place is still one.
+        for (words, stays) in [(vec![0.3], false), (vec![0.3, 0.2], false), (vec![0.3, -0.1], false), (vec![0.7], true), (vec![-0.1], true)] {
+            let mut said = lines(&starts, 1.0);
+            said[0].words = words.iter().map(|before| Word { from: free.time - before + 1.0, to: None }).collect();
+            let (found, _) = curve.with_lyrics(&said);
+            assert_eq!(found.places.iter().any(|p| p.time == free.time), stays, "{words:?}: {found:?}");
+        }
+        let line = Line { words: [1.0, 1.2, 3.0, f64::NAN].map(|from| Word { from, to: None }).to_vec(), ..Line::default() };
+        let said: Vec<(f64, f64)> = line.said().collect();
+        assert_eq!(said[..3], [(1.0, 1.2), (1.2, 1.7), (3.0, 3.5)]);
     }
 }

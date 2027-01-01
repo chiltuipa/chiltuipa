@@ -203,7 +203,7 @@ impl App {
             .iter()
             .find(|s| s.url == url)
             .cloned()
-            .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url, country: String::new(), genre: String::new(), logo: String::new() });
+            .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url, country: String::new(), genre: String::new(), logo: String::new(), public: false });
         self.radio_play_station(station)
     }
 
@@ -232,7 +232,7 @@ impl App {
                 }
             }
             self.radio_pictures.clear();
-            self.tell(vec![Cmd::Station { url: station.url, name: station.name }]);
+            self.tell(vec![Cmd::Station { url: station.url, name: station.name, public: station.public }]);
             return Ok(());
         }
         let previous_path = self.now.path.clone();
@@ -389,6 +389,7 @@ impl App {
                         country: String::new(),
                         genre: String::new(),
                         logo,
+                        public: self.remote_sound().is_some_and(|s| s.station_public),
                     },
                 }
             }
@@ -486,6 +487,16 @@ impl App {
                 self.speaker_gave_up();
             }
         }
+        // A speaker session that ended mid-tick (after `radio_overlay` read it)
+        // must not leave `self.now` claiming the station is still playing.
+        let speaker_ended = on_speaker && !self.radio.cast_active();
+        if let Some(active) = self.radio.active.as_ref().filter(|a| speaker_ended && a.stopped) {
+            self.now.playing = false;
+            self.now.paused = false;
+            if !active.last_error.is_empty() {
+                self.now.error = active.last_error.clone();
+            }
+        }
         let art_changed = self.radio_pictures_tick();
         tuned || searched || turn.changed || art_changed
     }
@@ -531,6 +542,7 @@ impl App {
         logo_url: &str,
         stream_title: &str,
         restored: bool,
+        public: bool,
     ) {
         let online = super::radio_cover::online_pictures_allowed();
         let work = self.radio_pictures.observe(
@@ -581,7 +593,7 @@ impl App {
             self.radio_pictures.spawn_portrait(key, gen, song);
         }
         if let Some((origin_url, logo_url)) = work.logo {
-            self.radio_pictures.spawn_logo(origin_url, logo_url);
+            self.radio_pictures.spawn_logo(origin_url, logo_url, public);
         }
     }
 
@@ -777,6 +789,7 @@ impl App {
                         sound.station_name.to_string()
                     }
                 });
+            let public = sound.station_public || saved.as_ref().is_some_and(|s| s.public);
             let station_logo = self.remote_station_logo(&station_url, saved.as_ref());
             let stream_title = if shown.title.is_empty()
                 || shown.title == station_name
@@ -787,7 +800,7 @@ impl App {
                 shown.title.clone()
             };
             let restored = !shown.playing && !shown.paused && stream_title.is_empty();
-            self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored);
+            self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored, public);
             let art = self.radio_pictures.shown();
             shown.artwork = art.path;
             shown.album = art.album;
@@ -804,6 +817,7 @@ impl App {
         let station_url = active.station.url.clone();
         let station_name = active.station.display_name();
         let station_logo = active.station.logo.clone();
+        let public = active.station.public;
         let (title, subtitle) = radio::format_now_playing(&station_name, &stream_title, &active.playing_url);
         shown.title = title;
         shown.artist = subtitle;
@@ -828,7 +842,7 @@ impl App {
         }
         let active_last_err = active.last_error.clone();
         let was_playing = active.was_playing;
-        self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored);
+        self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored, public);
         let art = self.radio_pictures.shown();
         shown.artwork = art.path;
         shown.album = art.album;
@@ -1305,6 +1319,38 @@ mod tests {
     }
 
     #[test]
+    fn a_speaker_that_stops_in_the_middle_of_a_tick_stops_now_playing() {
+        use crate::station_cast::{CastPhase, CastTarget};
+        let (_profile, mut app) = test_app();
+        app.radio_play_address("https://quiet.example/live", Some("Quiet FM".into())).unwrap();
+        app.radio.resolving = false;
+        let url = "https://quiet.example/live".to_string();
+        app.radio.active.as_mut().unwrap().last_resolved = Some(Resolved { url, name: "Quiet FM".into(), content_type: "audio/mpeg".into(), private: false });
+        // Nothing listens at the speaker's address.
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let device = chilpa_cast::Device {
+            id: "uuid:gone-now".into(), name: "Gone".into(), model: String::new(), kind: chilpa_cast::Kind::Dlna,
+            address: gone, description: format!("http://{gone}/device.xml"),
+        };
+        app.radio.switch_to_speaker(CastTarget { output_id: "cast:dlna:uuid:gone-now".into(), device }, false, None).unwrap();
+        let until = Instant::now() + Duration::from_secs(20);
+        while app.radio.cast_snapshot().is_some_and(|s| s.phase != CastPhase::Failed) {
+            assert!(Instant::now() < until, "the speaker never failed");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Simulate `radio_overlay` having run earlier in the same tick, before the speaker ended.
+        app.now.playing = true;
+        app.now.paused = false;
+        app.now.error.clear();
+        app.radio_tick_error(false, "");
+        assert!(!app.radio.cast_active(), "the speaker session should be gone");
+        assert!(!app.now.playing, "now.playing must clear in the same tick the speaker ends");
+        assert!(!app.now.paused, "now.paused must clear in the same tick the speaker ends");
+        assert!(!app.notice.is_empty());
+        assert_eq!(app.now.error, app.notice);
+    }
+
+    #[test]
     fn a_permanent_error_is_known_by_the_players_words_and_not_by_the_translated_ones() {
         for (raw, retried) in [("HTTP 404 Not Found", false), ("connection reset", true)] {
             let (_profile, mut app) = test_app();
@@ -1462,7 +1508,7 @@ mod tests {
         let prev = chilpa_stream::network::current();
         chilpa_stream::network::configure(chilpa_stream::network::Policy { offline: true, ..prev });
         let url = "https://jazz.example/live";
-        app.radio_pictures_observe(url, "Jazz FM", "", "Miles Davis - So What", false);
+        app.radio_pictures_observe(url, "Jazz FM", "", "Miles Davis - So What", false, false);
         let deadline = Instant::now() + Duration::from_secs(5);
         while app.radio_pictures.library_waiting() && Instant::now() < deadline {
             app.radio_tick(false);

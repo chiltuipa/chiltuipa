@@ -230,7 +230,7 @@ impl App {
                 .filter(|(usage, _)| !matches!(usage.trim_start_matches(':').trim(), "q" | "qa")).collect();
             lines.extend([
                 (":q :quit :q! :wq :x, ZZ".to_string(), if crate::player::AVAILABLE && !self.config.quit_stops_music {
-                    crate::lang::t("Close this window and keep the music playing (ends everything when nothing plays and no other window is open)")
+                    crate::lang::t("Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)")
                 } else {
                     crate::lang::t("Quit")
                 }),

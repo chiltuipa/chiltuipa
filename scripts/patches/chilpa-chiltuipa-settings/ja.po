@@ -1,0 +1,116 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "\"{}\" cannot be changed in the terminal; use the desktop window."
+msgstr "「{}」は端末では変更できません。デスクトップ画面を使ってください。"
+
+msgid "\"{}\" only tells how things stand; this row acts on it."
+msgstr "「{}」は状態を表示するだけです。操作はこの行で行います。"
+
+msgid "\"{}\" waits for this setting: change this one first."
+msgstr "「{}」はこの設定を待っています。先にこちらを変更してください。"
+
+msgid "/ searches, Enter changes, Esc closes"
+msgstr "/ 検索、Enter 変更、Esc 閉じる"
+
+msgid "Cancelled. Nothing was changed."
+msgstr "取り消しました。何も変更していません。"
+
+msgid "Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}"
+msgstr "「{}」を「{}」に変更しますか？ y で変更、他のキーでそのまま。{}"
+
+msgid "Changed \"{}\"."
+msgstr "「{}」を変更しました。"
+
+msgid "Enter asks first, then runs it."
+msgstr "Enter で確認してから実行します。"
+
+msgid "Enter goes to the row that acts on this."
+msgstr "Enter で、これを操作する行に移動します。"
+
+msgid "Enter opens a line to type in."
+msgstr "Enter で入力行を開きます。"
+
+msgid "Enter opens a line to type in. What you type is not shown."
+msgstr "Enter で入力行を開きます。入力した内容は表示されません。"
+
+msgid "Enter opens it in the browser."
+msgstr "Enter でブラウザーに開きます。"
+
+msgid "Enter opens the folder in the file manager."
+msgstr "Enter でフォルダーをファイルマネージャーに開きます。"
+
+msgid "Enter opens the page."
+msgstr "Enter でページを開きます。"
+
+msgid "Enter or Right switches it on or off. Left does nothing."
+msgstr "Enter か右でオン／オフ。左は何もしません。"
+
+msgid "Enter or Right: next choice. Left: previous choice."
+msgstr "Enter か右: 次の選択肢。左: 前の選択肢。"
+
+msgid "Left and Right change it by 5."
+msgstr "左右キーで 5 ずつ変更します。"
+
+msgid "No setting matches."
+msgstr "一致する設定はありません。"
+
+msgid "Not saved: \"{}\" is still \"{}\"."
+msgstr "未保存: 「{}」は「{}」のままです。"
+
+msgid "Not saved: \"{}\"."
+msgstr "未保存: 「{}」。"
+
+msgid "Run"
+msgstr "実行"
+
+msgid "This changes how playback or the output works and can change what you hear."
+msgstr "再生や出力の動作が変わり、聞こえ方が変わる場合があります。"
+
+msgid "This changes what the whole program shows or reaches."
+msgstr "プログラム全体の表示やアクセス範囲が変わります。"
+
+msgid "This is for information; there is nothing to change."
+msgstr "これは情報の表示です。変更する項目はありません。"
+
+msgid "This one is shown here and cannot be changed on this page."
+msgstr "これは表示のみで、このページでは変更できません。"
+
+msgid "This takes effect the next time the program starts."
+msgstr "次回の起動から有効になります。"
+
+msgid "browser"
+msgstr "ブラウザー"
+
+msgid "button"
+msgstr "ボタン"
+
+msgid "fixed"
+msgstr "固定"
+
+msgid "info"
+msgstr "情報"
+
+msgid "not set"
+msgstr "未設定"
+
+msgid "opens folder"
+msgstr "フォルダーを開く"
+
+msgid "opens page"
+msgstr "ページを開く"
+
+msgid "playback"
+msgstr "再生"
+
+msgid "restart"
+msgstr "再起動"
+
+msgid "set"
+msgstr "設定済み"
+
+msgid "{} \"{}\"? Press y to run it, any other key to cancel. {}"
+msgstr "{} 「{}」？ y で実行、他のキーで取消。{}"

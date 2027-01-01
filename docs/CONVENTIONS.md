@@ -46,19 +46,27 @@ Where today's code does not yet follow a rule, [conventions-deviations.md](conve
 Chilpa keeps its own changelog; this repository's is assembled from fragments so parallel changes do not conflict. A change that a user can notice adds `changelog/<number>-<slug>.md` (first line `type: Added|Changed|Fixed|Removed|Security`, then the entry) and never edits `CHANGELOG.md`; a change with nothing to notice says "no changelog" in its title or body. The release step assembles and deletes the fragments ([releasing](releasing.md#changelog-fragments)).
 
 Test plan rows are files too: a row of [test-plan.md](test-plan.md) is `docs/test-plan.d/<area>-<slug>.md` (lines `risk:`, `test:`, `where:`, `state:` and an optional number `order:`; state starts with exists, partial or planned).
-A change adds or edits its row file and runs `.github/scripts/test-plan.sh assemble`; it never edits the table between the markers by hand (CI runs `test-plan.sh check`).
+A change adds or edits only its row file. The table is not committed: `.github/scripts/test-plan.sh assemble` prints it, and CI runs `test-plan.sh check` and shows the table in the job summary.
 
 ## What runs
 
 This repository's `ci.yml` already runs clippy, rustdoc, the tests on x86-64, the minimum Rust version, `cargo deny`, the workflow linters and the `pin agrees` check. The drop-in job below is a required check: it reports on every pull request.
 
 1. **Chilpa's own lint, unmodified** (a step of the drop-in job). CI checks out Chilpa at the pinned commit and runs its [`tools/lint/fast`](https://github.com/vicrodh/chilpa/blob/13cd9b4be0fd343bddad79946e54d919532e84f4/tools/lint/fast) there. It needs `python3` and `git`; hunspell is optional.
-2. **The drop-in job** (`.github/workflows/drop-in.yml`; a required check, reporting on every pull request). CI copies this repository's crates into a clean Chilpa checkout at the pin, applies the workspace patch ([`scripts/patches/`](../scripts/patches), which `scripts/setup.sh` uses), adds the crates to the workspace, then in that checkout runs `tools/lint/fast`, `cargo build --locked` and `cargo test --locked` for the crates, on Rust 1.96. A change passes only if it does in Chilpa's tree. Anything that needs an edit to a Chilpa file (the graph in `tools/lint/arquitectura`, the `.po` catalogs) is carried as a patch in `scripts/patches/`, so the size of what Chilpa would take stays visible.
+2. **The drop-in job** (`.github/workflows/drop-in.yml`; a required check, reporting on every pull request). CI copies this repository's crates into a clean Chilpa checkout at the pin, applies the patches and what each crate adds ([`scripts/patches/`](../scripts/patches), which `scripts/setup.sh` uses), then in that checkout runs `tools/lint/fast`, `cargo build --locked` and `cargo test --locked` for the crates, on Rust 1.96. A change passes only if it does in Chilpa's tree. Anything that needs an edit to a Chilpa file (the graph in `tools/lint/arquitectura`, the `.po` catalogs) is carried in `scripts/patches/`, so the size of what Chilpa would take stays visible.
 3. **This repository's own tests and checks**, as in `ci.yml` today.
 
 Item 2 exists; item 1 is its `tools/lint/fast` step. They run on `pull_request` (never `pull_request_target`), check out with `persist-credentials: false`, hold no secrets and have `contents: read` only, so that code from a pull request cannot reach credentials.
 
-The lock hunks of the patches are generated, not written: `scripts/patches/0002-lock.patch` is Chilpa's `Cargo.lock` at the pin plus the packages our crates add. After a change to any `Cargo.toml` of ours run `.github/scripts/drop-in-lock.sh --write` and commit the result; the drop-in workflow runs `--check` and fails with that instruction when the file is stale.
+### What a crate adds to Chilpa's files
+
+Each crate has a folder `scripts/patches/<crate>/`, and `scripts/patches/join.py` (called by `scripts/setup.sh`) puts all of them into Chilpa's tree. Nothing that every crate would have to edit is committed, so changes that each add a crate do not conflict:
+
+- `arquitectura`: its entry in the list of `tools/lint/arquitectura`, with its comment. Every crate has one.
+- `<language>.po`: its texts that Chilpa's catalogs lack, in each of Chilpa's languages. After adding, changing or removing a text run `scripts/patches/join.py --texts CHILPA` with a clone of Chilpa at the pin: it reads the texts out of the code with Chilpa's own tool, keeps the translations and names the texts that still need one. A text that two crates use is in both, with the same words.
+- `cargo.toml` and `words.txt`, when it needs them: a part for the end of Chilpa's `Cargo.toml` (a profile), and words for Chilpa's spelling list.
+
+The members of both workspaces are patterns. Chilpa's `Cargo.lock` is joined from Chilpa's at the pin and our own, which decides the versions of what we add ([dependencies](dependencies.md#the-lock-of-chilpas-tree)). Our own `Cargo.lock` is committed and sorted by name: two new crates whose names stand side by side in it still conflict there.
 
 ## How a reviewer checks
 

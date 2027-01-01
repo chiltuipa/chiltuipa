@@ -87,6 +87,8 @@ pub struct CastStatus {
     pub name: String,
     pub protocol: String,
     pub state: String,
+    /// True while a speaker connection is still in flight, read from the same snapshot as `state` and `error`.
+    pub connecting: bool,
     pub error: String,
     pub searching: bool,
     pub groups: Vec<Group>,
@@ -111,6 +113,7 @@ pub fn read_cast_json(json: &str, offline: bool) -> CastStatus {
         name: text("name"),
         protocol: text("protocol"),
         state: text("state"),
+        connecting: false,
         error: text("error"),
         searching: !offline && v["searching"].as_bool().unwrap_or(false),
         groups: Vec::new(),

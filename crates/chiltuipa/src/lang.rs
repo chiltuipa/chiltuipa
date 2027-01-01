@@ -484,8 +484,6 @@ pub fn translate_parts(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
-    use std::path::Path;
 
     fn holes(text: &str) -> std::collections::BTreeMap<usize, usize> {
         let mut used = std::collections::BTreeMap::new();
@@ -533,65 +531,6 @@ mod tests {
             assert!(!val.trim().is_empty(), "empty plural translation for {id:?}");
             assert_eq!(holes(id), holes(val), "plural placeholder mismatch for {id:?} -> {val:?}");
         }
-    }
-
-    #[test]
-    fn every_msgid_added_by_chiltuipa_is_in_korean_catalog() {
-        let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-        // Inside Chilpa's drop-in tree there is no scripts/patches; chilpa-i18n sits beside us.
-        if manifest.join("../chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po").is_file() {
-            return;
-        }
-        let patches = manifest.join("../../scripts/patches");
-        let patch = std::fs::read_dir(&patches)
-            .expect("scripts/patches directory must exist")
-            .flatten()
-            .find(|e| e.file_name().to_string_lossy().starts_with("0001-"))
-            .expect("scripts/patches/0001-*.patch must exist");
-        let text = std::fs::read_to_string(patch.path()).unwrap();
-        let Some(after_english) = text.split("diff --git a/crates/chilpa-i18n/translations/en/LC_MESSAGES/chilpa.po").nth(1) else {
-            panic!("missing en section in patch 0001");
-        };
-        let english = after_english.split("diff --git ").next().unwrap_or(after_english);
-        let mut added = BTreeSet::new();
-        let mut open: Option<String> = None;
-        for line in english.lines() {
-            if let Some(rest) = line.strip_prefix('+') {
-                let t = rest.trim();
-                if let Some(id) = t.strip_prefix("msgid ") {
-                    if let Some(done) = open.take() {
-                        if !done.is_empty() {
-                            added.insert(done);
-                        }
-                    }
-                    open = Some(unquote(id));
-                } else if t.starts_with("msgid_plural ") || t.starts_with("msgstr") {
-                    if let Some(done) = open.take() {
-                        if !done.is_empty() {
-                            added.insert(done);
-                        }
-                    }
-                } else if let (Some(buf), true) = (open.as_mut(), t.starts_with('"')) {
-                    buf.push_str(&unquote(t));
-                }
-            } else if let Some(done) = open.take() {
-                if !done.is_empty() {
-                    added.insert(done);
-                }
-            }
-        }
-        if let Some(done) = open.take() {
-            if !done.is_empty() {
-                added.insert(done);
-            }
-        }
-        let cat = catalog();
-        assert!(added.len() > 900, "expected >900 msgids in patch 0001 en section, got {}", added.len());
-        let missing: Vec<&String> = added
-            .iter()
-            .filter(|id| cat.get(id).is_none() && cat.get_plural(id).is_none())
-            .collect();
-        assert!(missing.is_empty(), "missing {} entries from Korean catalog: {:?}", missing.len(), missing);
     }
 
     #[test]

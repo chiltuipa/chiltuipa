@@ -1,0 +1,26 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid " Search asks Radio Browser ({}) only when you press Enter."
+msgstr " Поиск обращается к Radio Browser ({}), только когда вы нажимаете Enter."
+
+msgid "Add station address (http or https):"
+msgstr "Добавить станцию, адрес (http или https):"
+
+msgid "Kind / tag"
+msgstr "Жанр / тег"
+
+msgid "No saved stations yet. Press A to add an address, a to save the playing station, or s to search."
+msgstr "Сохранённых станций пока нет. A — добавить адрес, a — сохранить играющую, s — поиск."
+
+msgid "No stations found. Press s to search again or Esc to go back."
+msgstr "Станции не найдены. s — искать снова, Esc — назад."
+
+msgid "Rename station:"
+msgstr "Переименовать станцию:"
+
+msgid "Tab next field · Enter search · Esc back"
+msgstr "Tab следующее поле · Enter поиск · Esc назад"

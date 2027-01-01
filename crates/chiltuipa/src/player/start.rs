@@ -517,6 +517,13 @@ pub fn stays() -> String {
     }
     chilpa_i18n::t("chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
+/// The same when nothing plays and the player stays to read a music server to its end.
+pub fn reads_on() -> String {
+    if chilpa_chiltuipa_media::ends_with_login() {
+        return chilpa_i18n::t("chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
+    }
+    chilpa_i18n::t("chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
+}
 /// The question for a player that does not answer, in the window and on the plain terminal.
 pub fn silent() -> String {
     chilpa_i18n::t("The player does not answer. End it and start it again? The queue and the place come back from the last save, and nothing plays by itself. [y/N]")

@@ -98,6 +98,8 @@ fn last_resort(pair: &Pair, candidate: Candidate) -> (Candidate, f64) {
     let Candidate { mut change, why, score } = candidate;
     // The ending stays, only what overlaps goes.
     if why != Reason::Asked { change.leave.begin = change.leave.end.max(pair.bounds.free); }
+    let floor = pair.bounds.free.min(pair.old.length);
+    change.leave.begin = change.leave.begin.clamp(floor, pair.old.length);
     change.leave.end = change.leave.begin;
     change.leave.gain.clear();
     change.enter.after = 0.0;
@@ -152,4 +154,36 @@ pub fn plan(songs: &[Song], history: &[Kind]) -> Set {
         set.plans.push(plan);
     }
     set
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::{Change, Enter, Leave};
+
+    #[test]
+    fn last_resort_clamps_leave_into_song() {
+        let old = Song { id: 1, length: 3.2623323823563752, ..Song::default() };
+        let new = Song { id: 2, length: 10.0, ..Song::default() };
+        let (old, new) = (Known::new(&old), Known::new(&new));
+        let pair = Pair { old: &old, new: &new, bounds: Bounds::default() };
+        let past = old.length.to_bits() + 1;
+        let bad = Candidate {
+            change: Change {
+                kind: Kind::Fade,
+                reason: String::new(),
+                leave: Leave { begin: 0.25, end: f64::from_bits(past), gain: Vec::new() },
+                enter: Enter { after: 0.0, from: 0.0, gain: Vec::new(), speed: Vec::new() },
+                bass: None,
+                repeats: Vec::new(),
+            },
+            why: Reason::FadesByItself,
+            score: 0.0,
+        };
+        let (fixed, free) = last_resort(&pair, bad);
+        assert_eq!(fixed.change.leave.begin, old.length);
+        assert_eq!(fixed.change.leave.end, old.length);
+        assert_eq!(fixed.why, Reason::AtTheEnd);
+        assert_eq!(free, 0.0);
+    }
 }

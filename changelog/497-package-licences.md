@@ -1,0 +1,2 @@
+type: Fixed
+Package metadata for rpm, deb, Arch, AppImage, Flatpak and Homebrew now lists all licences of the Rust crates linked into chiltuipa instead of only MIT, and the Ubuntu 22.04 deb copyright file separates the private SQLite library (`blessing`) from PipeWire (`MIT`). Package builds also verify that `THIRD-PARTY-LICENSES.txt` includes the full MPL-2.0 text and the Chilpa source locations for the patched `symphonia-format-isomp4` and `symphonia-format-ogg` crates.

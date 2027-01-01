@@ -181,6 +181,8 @@ pub struct Station {
     pub genre: String,
     /// Optional validated station logo URL (from Radio Browser `favicon`).
     pub logo: String,
+    /// It came from a public directory, not from the listener: it never leads to a private address.
+    pub public: bool,
 }
 
 impl Station {
@@ -192,6 +194,7 @@ impl Station {
             country: plain(country.trim(), MAX_TEXT),
             genre: plain(genre.trim(), MAX_TEXT),
             logo: String::new(),
+            public: false,
         })
     }
 
@@ -292,8 +295,9 @@ impl Stations {
             let country = entry.get("country").and_then(serde_json::Value::as_str).unwrap_or_default();
             let genre = entry.get("genre").and_then(serde_json::Value::as_str).unwrap_or_default();
             let logo = entry.get("logo").and_then(serde_json::Value::as_str).unwrap_or_default();
+            let public = entry.get("public").and_then(serde_json::Value::as_bool).unwrap_or_default();
             if let Ok(station) = Station::with_logo(name, raw_url, country, genre, raw_url, logo) {
-                items.push(station);
+                items.push(Station { public, ..station });
             }
         }
         Some(Stations { items })
@@ -312,6 +316,9 @@ impl Stations {
                 });
                 if !s.logo.is_empty() {
                     obj["logo"] = serde_json::Value::String(s.logo.clone());
+                }
+                if s.public {
+                    obj["public"] = serde_json::Value::Bool(true);
                 }
                 obj
             })
@@ -346,6 +353,7 @@ impl Stations {
     }
 
     /// Adds a station, or updates its metadata if the exact address is already saved.
+    /// An address the listener gave stays theirs when the directory has it too, and becomes theirs when they add it.
     /// Returns `Ok(true)` if newly added, `Ok(false)` if updated.
     pub fn add(&mut self, station: Station) -> Result<bool> {
         if let Some(existing) = self.items.iter_mut().find(|s| s.url == station.url) {
@@ -361,6 +369,7 @@ impl Stations {
             if !station.logo.is_empty() {
                 existing.logo = station.logo;
             }
+            existing.public &= station.public;
             return Ok(false);
         }
         if self.items.len() >= MAX_STATIONS {
@@ -795,11 +804,13 @@ fn ipv6_blocked(v6: Ipv6Addr) -> bool {
     if segs[0] == 0x2002 {
         return ipv4_blocked(Ipv4Addr::new(octets[2], octets[3], octets[4], octets[5]));
     }
+    // IPv4-compatible (::/96, RFC 4291, deprecated) carries an IPv4 address too; `::` and `::1` are in this range.
+    if segs[..6] == [0; 6] {
+        return v6.is_unspecified() || v6.is_loopback() || ipv4_blocked(Ipv4Addr::new(octets[12], octets[13], octets[14], octets[15]));
+    }
     let first = segs[0];
-    // Loopback, unspecified, link-local (fe80::/10), deprecated site-local (fec0::/10), and ULA (fc00::/7).
-    v6.is_loopback()
-        || v6.is_unspecified()
-        || (first & 0xffc0) == 0xfe80
+    // Link-local (fe80::/10), deprecated site-local (fec0::/10), and ULA (fc00::/7).
+    (first & 0xffc0) == 0xfe80
         || (first & 0xffc0) == 0xfec0
         || (first & 0xfe00) == 0xfc00
 }
@@ -1216,7 +1227,8 @@ pub fn parse_directory_results(body: &[u8]) -> Result<Vec<Station>> {
 }
 
 /// Parses a Radio Browser JSON response from `endpoint`, dropping loopback/private/link-local
-/// stations when `endpoint` is public, plus FLV and unplayable codecs.
+/// stations when `endpoint` is public, plus FLV and unplayable codecs. The stations of a public `endpoint` are
+/// marked [`Station::public`], so the same rule holds each time one is played.
 pub fn parse_directory_results_for(endpoint: &str, body: &[u8]) -> Result<Vec<Station>> {
     Ok(parse_directory_results_with_skipped(endpoint, body)?.stations)
 }
@@ -1268,7 +1280,7 @@ where
             continue;
         }
         if stations.len() < MAX_SEARCH_RESULTS {
-            stations.push(station);
+            stations.push(Station { public: endpoint_private == Some(false), ..station });
         }
     }
     Ok(SearchResults { stations, skipped })
@@ -1796,5 +1808,36 @@ mod tests {
         // Deprecated site-local (fec0::/10)
         assert!(ip_blocked("fec0::1".parse().unwrap()));
         assert!(ip_blocked("feff::1".parse().unwrap()));
+        // IPv4-compatible (::/96), with the unspecified and the loopback address in it
+        for (high, low) in [(0x7f00, 1), (0xc0a8, 0x0105), (0x0a00, 1), (0, 1), (0, 0)] {
+            let inside = Ipv6Addr::new(0, 0, 0, 0, 0, 0, high, low);
+            assert!(ip_blocked(inside.into()), "{inside}");
+        }
+        assert!(!ip_blocked("::8.8.8.8".parse().unwrap()));
+        assert!(!ip_blocked("2606:4700::7f00:1".parse().unwrap()));
+    }
+
+    #[test]
+    fn a_station_from_the_search_keeps_its_mark_in_the_saved_list_until_the_listener_adds_it() {
+        let outside = |_: &str, port: u16| Ok(vec![std::net::SocketAddr::from(([93, 184, 216, 34], port))]);
+        let body = br#"[{"name":"One","url":"https://one.example/live","codec":"MP3"}]"#;
+        let found = parse_directory_results_with_lookup(DIRECTORY_URL, body, outside).unwrap().stations.remove(0);
+        assert!(found.public, "from the public directory");
+        let own = parse_directory_results_with_lookup("http://127.0.0.1:9000/search", body, outside).unwrap().stations.remove(0);
+        assert!(!own.public, "from a directory of the listener's own");
+
+        let typed = Station::new("One", "https://one.example/live", "", "").unwrap();
+        let mut list = Stations::default();
+        assert_eq!(list.add(found.clone()), Ok(true));
+        assert!(Stations::parse(&list.to_json()).items[0].public, "kept in the file");
+        assert_eq!(list.add(found.clone()), Ok(false));
+        assert!(list.items[0].public);
+        assert_eq!(list.add(typed), Ok(false));
+        assert!(!list.items[0].public, "the listener's own now");
+        assert_eq!(list.add(found), Ok(false));
+        assert!(!list.items[0].public, "a later search does not put it back");
+        assert!(!list.to_json().contains("public"), "nothing new in the file of the listener's own stations");
+        let old = r#"{"version":1,"stations":[{"name":"Old","url":"https://old.example/live"}]}"#;
+        assert!(!Stations::parse(old).items[0].public, "a file from before");
     }
 }

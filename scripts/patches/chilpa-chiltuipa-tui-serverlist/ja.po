@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Address of the server:"
+msgstr "サーバーのアドレス:"
+
+msgid "Code:"
+msgstr "コード:"
+
+msgid "Enter it at:"
+msgstr "入力先:"
+
+msgid "No servers yet. Press a to add one."
+msgstr "サーバーはまだありません。a で追加します。"
+
+msgid "Password:"
+msgstr "パスワード:"
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "パスワードは API キーです（Space でオン）:"
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "このサーバーはパスワードそのものしか読みません。このネットワーク内のみで送信しますか？"
+
+msgid "User:"
+msgstr "ユーザー:"
+
+msgid "Working…"
+msgstr "処理中…"
+
+msgid "no"
+msgstr "いいえ"
+
+msgid "yes"
+msgstr "はい"

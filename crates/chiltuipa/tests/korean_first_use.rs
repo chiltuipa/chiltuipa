@@ -327,6 +327,50 @@ fn korean_screen_reader_speaks_first_start_and_notice() {
     chiltuipa::services::clear_language_override();
 }
 
+/// The sentence of an empty page is said once in Korean too: the page shows it in Korean, and the reader has to find it there.
+#[test]
+fn korean_sentence_of_an_empty_page_is_not_repeated_after_enter() {
+    let _dir = turn();
+    let (root, mut app) = empty_app();
+    app.reader = Reader::new(Wanted::On);
+    draw(&mut app, 100, 30);
+
+    let want = "아직 서버가 없습니다. a를 눌러 추가하세요.";
+    press(&mut app, ":servers\n");
+    let screen = draw(&mut app, 100, 30);
+    assert_eq!(screen.matches(want).count(), 1, "{screen}");
+    assert_eq!(reader_said(&app, &screen), "", "{screen}");
+    press(&mut app, "\u{1b}");
+
+    let empty = root.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    press(&mut app, &format!(":add {}\n", empty.display()));
+    let until = Instant::now() + Duration::from_secs(60);
+    while !app.notice.starts_with("Finished reading") {
+        assert!(Instant::now() < until, "the folder was not read: {:?}", app.notice);
+        draw(&mut app, 100, 30);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    press(&mut app, ":folders\n");
+    let want = "여기에 음악이 없습니다. 왼쪽 화살표로 상위로 이동합니다.";
+    for key in ["\n", "l"] {
+        draw(&mut app, 100, 30);
+        let at = app.folders.as_ref().unwrap().lines.iter().position(|line| line.text(&app.api).starts_with("empty")).expect("the empty folder is listed");
+        app.folders.as_mut().unwrap().cursor = at;
+        draw(&mut app, 100, 30);
+        press(&mut app, key);
+        let screen = draw(&mut app, 100, 30);
+        if key == "\n" {
+            assert_eq!(screen.matches(want).count(), 1, "{screen}");
+            assert_eq!(reader_said(&app, &screen), "", "{screen}");
+        } else {
+            assert_eq!(reader_said(&app, &screen), want, "{screen}");
+        }
+        app.key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE));
+    }
+    chiltuipa::services::clear_language_override();
+}
+
 #[test]
 fn korean_keeps_album_and_song_names_untouched_in_tabs_and_info_sheet() {
     let room = common::room("ko-tags", "names");
