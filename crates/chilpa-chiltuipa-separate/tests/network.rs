@@ -93,7 +93,7 @@ fn f32_to_f16(x: f32) -> u16 {
         return h;
     }
     let shift = -14 - exp;
-    if shift > 24 {
+    if shift > 11 {
         return sign;
     }
     let full = mant | 0x80_0000;
@@ -173,6 +173,15 @@ fn check_points(label: &str, got: &[f32], want: &[f32; 16], tol: f32) {
         let g = got[(t * FREQ_BINS + f) * 2 + c];
         assert!((g - w).abs() < tol, "{label}[{n}] at ({t},{f},{c}): got {g:.6}, want {w:.6}");
     }
+}
+
+#[test]
+fn f32_to_f16_handles_tiny_and_subnormal_values() {
+    assert_eq!(f32_to_f16(1.4e-10), 0x0000);
+    assert_eq!(f32_to_f16(-1.4e-10), 0x8000);
+    assert_eq!(f32_to_f16(f32::from_bits(0x3380_0000)), 0x0001); // 2^-24, smallest positive subnormal
+    assert_eq!(f32_to_f16(f32::from_bits(0x3300_0000)), 0x0000); // 2^-25, ties to even (0)
+    assert_eq!(f32_to_f16(f32::from_bits(0x3300_0001)), 0x0001); // just above 2^-25, rounds up to 2^-24
 }
 
 #[test]
