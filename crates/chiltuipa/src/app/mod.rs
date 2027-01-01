@@ -35,6 +35,7 @@ mod lyricpage;
 mod mix;
 mod mix_alike;
 mod mix_kept;
+mod mix_read;
 mod mix_service;
 mod mix_recent;
 mod mouse;
@@ -319,7 +320,7 @@ pub struct App {
     marks: Option<Marks>,
     /// What `rating.rs` keeps between keys.
     rating: rating::RatingState,
-    /// What `mix.rs` keeps: the library as the mix reads it, and the lists seen.
+    /// What `mix.rs` keeps: the list that is being made, and the lists seen.
     mix: mix::MixState,
     mix_asked: mix_alike::Asked,
     /// What `timers.rs` last put into words.

@@ -4,7 +4,7 @@ A change is merged only when the 18 required checks of `main` and `pre-launch` a
 
 The two review statuses come from two independent review agents, one for security and one for everything else. They see only the code, not the author's opinion, and each approves one exact commit.
 
-This page says what each check proves, in plain words, and what it does not. The exact list per risk is [docs/test-plan.md](test-plan.md). The code was written by AI agents; see [docs/models.md](models.md).
+This page says what each check proves, in plain words, and what it does not. The exact list per risk is in [docs/test-plan.d/](test-plan.d/), explained in [docs/test-plan.md](test-plan.md). The code was written by AI agents; see [docs/models.md](models.md).
 
 ## Every workflow
 
@@ -15,7 +15,7 @@ This page says what each check proves, in plain words, and what it does not. The
 | [ci](https://github.com/chiltuipa/chiltuipa/actions/workflows/ci.yml) | The program builds without warnings; the whole test suite passes (keys, pages, a real terminal, playing to a file); it builds with the oldest Rust it claims (1.96); no dependency has a known advisory or a refused licence; the workflows pass `actionlint` and `zizmor`; the Chilpa version is named the same everywhere; the program builds and its unit tests pass the way the packages build it, in Chilpa's tree at the pin inside the AlmaLinux 9 image of the packages, which lacks the Opus development files, so a lost `bundled-opus` default fails here and not in a release (`package build (chiltuipa)`, not required) | pull request, push to `main` and `pre-launch`, daily | required (6 checks) | yes: the COPR build refuses a tag whose commit has no green `ci` |
 | [sound](https://github.com/chiltuipa/chiltuipa/actions/workflows/sound.yml) | Sound that must not change comes out bit for bit; music files and the library survive a scan, a play session and a kill | pull request (x86-64), push (also ARM64) | required (2 checks, x86-64) | no |
 | [audioproof](https://github.com/dsd-toolbox/audioproof) in [audioproof.yml](https://github.com/chiltuipa/chiltuipa/actions/workflows/audioproof.yml) | Where the sound is calculated (DSD to PCM, volume below 100 %), the figures are not worse than the stored limits | pull request that touches the sound path, push, nightly, release tags | no | its figures go into the release notes |
-| `memory` (`.github/workflows/memory.yml`, `actions/workflows/memory.yml`) | Counting allocator peak heap and heap left at the end across seven scenes (1,000 and 100,000 tracks, album scroll, search, 100,000-track queue, 100 covers, an hour of playback ticks) against `crates/chiltuipa/tests/memory_limits.toml` | pull request, push to `main` and `pre-launch`, by hand | no | no |
+| `memory` (`.github/workflows/memory.yml`, `actions/workflows/memory.yml`) | Counting allocator peak heap and heap left at the end across seven scenes (1,000 and 100,000 tracks, album scroll, search, 100,000-track queue, 100 covers, an hour of playback ticks) against `crates/chiltuipa/tests/memory_limits.toml`; a Song Swarm on 100,000 songs with genres against reading the whole library | pull request, push to `main` and `pre-launch`, by hand | no | no |
 | `small-machine` (`.github/workflows/small-machine.yml`, `actions/workflows/small-machine.yml`) | Real release binary in capped containers (`scripts/small-machine.sh`: 0.25 CPU / 512 MiB and 1 CPU / 1 GiB, no swap) on a 100,000-track library and pretend server | nightly, by hand | no | no |
 | [deep](https://github.com/chiltuipa/chiltuipa/actions/workflows/deep.yml) | Odd input (any text, key, terminal answer, config, cover, command line) never panics | pull request | no | no |
 | [terminals](https://github.com/chiltuipa/chiltuipa/actions/workflows/terminals.yml) | Runs chiltuipa in real terminals (kitty, foot, xterm, VTE, alacritty, konsole, and tmux) with generated plain-colour covers and checks pictures, clears and clean exit | pull request (drawing paths), daily, by hand | no | no |
@@ -87,4 +87,4 @@ This prints the measured `peak_bytes` and `end_bytes` and suggested `measured + 
 
 For `scripts/small-machine.sh`, pass `-t SECONDS` to shorten the run duration (default `300`), `-d DIR` to keep the generated 100,000-track fixture across runs, or `--generous` for a 2-CPU / 4 GB manual smoke run.
 
-The full list per risk, with the state of each test, is [docs/test-plan.md](test-plan.md).
+The full list per risk, with the state of each test, is in [docs/test-plan.d/](test-plan.d/), explained in [docs/test-plan.md](test-plan.md).

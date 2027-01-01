@@ -44,7 +44,8 @@ fn parse_station(entry: &serde_json::Value) -> Option<Station> {
     let country = entry.get("country").and_then(serde_json::Value::as_str).unwrap_or_default();
     let genre = entry.get("genre").and_then(serde_json::Value::as_str).unwrap_or_default();
     let logo = entry.get("logo").and_then(serde_json::Value::as_str).unwrap_or_default();
-    Station::with_logo(name, raw_url, country, genre, raw_url, logo).ok()
+    let public = entry.get("public").and_then(serde_json::Value::as_bool).unwrap_or_default();
+    Station::with_logo(name, raw_url, country, genre, raw_url, logo).ok().map(|s| Station { public, ..s })
 }
 
 fn station_json(s: &Station) -> serde_json::Value {
@@ -56,6 +57,9 @@ fn station_json(s: &Station) -> serde_json::Value {
     });
     if !s.logo.is_empty() {
         obj["logo"] = serde_json::Value::String(s.logo.clone());
+    }
+    if s.public {
+        obj["public"] = serde_json::Value::Bool(true);
     }
     obj
 }
@@ -73,6 +77,8 @@ fn merge_station(target: &mut Station, incoming: &Station) {
     if !incoming.logo.is_empty() {
         target.logo = incoming.logo.clone();
     }
+    // Where the address came from the last time it was played.
+    target.public = incoming.public;
 }
 
 impl LastRadio {
@@ -152,6 +158,7 @@ impl LastRadio {
             country: plain(station.country.trim(), MAX_TEXT),
             genre: plain(station.genre.trim(), MAX_TEXT),
             logo: crate::check_logo_url(&url, &station.logo).unwrap_or_default(),
+            public: station.public,
         };
         if let Some(pos) = self.recent.iter().position(|s| s.url == url) {
             let mut prev = self.recent.remove(pos);
@@ -200,6 +207,7 @@ pub fn station_for(url: &str, saved: &Stations, last: &LastRadio) -> Station {
             country: String::new(),
             genre: String::new(),
             logo: String::new(),
+            public: false,
         },
     }
 }
@@ -229,6 +237,26 @@ mod tests {
         // Saved station wins over remembered.
         saved.add(Station::new("My Kpop", url, "KR", "pop").unwrap()).unwrap();
         assert_eq!(station_for(url, &saved, &last).display_name(), "My Kpop");
+    }
+
+    #[test]
+    fn a_station_from_the_search_keeps_its_mark_across_a_restart() {
+        let url = "https://one.example/live";
+        let typed = Station::new("One", url, "", "").unwrap();
+        let found = Station { public: true, ..typed.clone() };
+        let mut last = LastRadio::default();
+        last.remember_station(&found);
+        last.on = Some(url.into());
+        assert!(station_for(url, &Stations::default(), &LastRadio::parse(&last.to_json())).public);
+        // The saved list goes first: there the listener may have made the address their own.
+        let mut saved = Stations::default();
+        saved.add(typed.clone()).unwrap();
+        assert!(!station_for(url, &saved, &last).public);
+        // Not saved: it is as it was played last.
+        last.remember_station(&typed);
+        assert!(!last.find(url).unwrap().public);
+        last.remember_station(&found);
+        assert!(last.find(url).unwrap().public);
     }
 
     #[test]
@@ -271,7 +299,7 @@ mod tests {
         for i in 0..MAX_RECENT {
             let text = "\u{1D11E}".repeat(MAX_TEXT);
             let url = format!("https://s{i}.example/{}", "a".repeat(8000));
-            last.remember_station(&Station { name: text.clone(), url, country: text.clone(), genre: text, logo: String::new() });
+            last.remember_station(&Station { name: text.clone(), url, country: text.clone(), genre: text, logo: String::new(), public: false });
         }
         last.save_to(&path).unwrap();
         assert!(std::fs::metadata(&path).unwrap().len() <= MAX_LAST_BYTES);
