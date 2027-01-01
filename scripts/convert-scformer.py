@@ -56,6 +56,8 @@ import onnx
 from onnx import TensorProto, helper, numpy_helper
 
 PINNED_MSST_COMMIT = "0a69c8c0b3e63ddd5f6889e020e90d26a222ed36"
+PINNED_CKPT_SHA256 = "34e1d65708d77491012aeeda3c0a84a6e8da67bc967c75bc2fabcb7ed541f3cb"
+PINNED_YAML_SHA256 = "b266174fc1333a3335f9808293d896df8878e7a73c0435b8bd1ea85e8f77de17"
 PINNED_VERSIONS = {
     "onnx": "1.24.0",
     "numpy": "2.6.0",
@@ -73,6 +75,19 @@ def sha256_file(path: str) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def check_input_checksums(ckpt_path: str, yaml_path: str) -> None:
+    ckpt_sha = sha256_file(ckpt_path)
+    if ckpt_sha != PINNED_CKPT_SHA256:
+        raise SystemExit(
+            f"checkpoint sha256 {ckpt_sha} != pinned {PINNED_CKPT_SHA256}: {ckpt_path}"
+        )
+    yaml_sha = sha256_file(yaml_path)
+    if yaml_sha != PINNED_YAML_SHA256:
+        raise SystemExit(
+            f"config sha256 {yaml_sha} != pinned {PINNED_YAML_SHA256}: {yaml_path}"
+        )
 
 
 def check_versions(need_export: bool, msst_dir: str | None) -> None:
@@ -892,6 +907,7 @@ def main() -> None:
     ap.add_argument("--optimize", choices=["int8-loop7", "none"], default="int8-loop7", help="Optimization pipeline")
     ap.add_argument("--loop-groups", type=int, default=7, help="Frequency groups for time_layer Loop")
     ap.add_argument("--ignore-versions", action="store_true", help="Skip pinned tool-version check")
+    ap.add_argument("--ignore-checksums", action="store_true", help="Skip pinned checkpoint and config SHA-256 check")
     args = ap.parse_args()
 
     need_export = args.ckpt is not None
@@ -900,6 +916,8 @@ def main() -> None:
 
     if not args.ignore_versions:
         check_versions(need_export, args.msst)
+    if need_export and not args.ignore_checksums:
+        check_input_checksums(args.ckpt, args.yaml)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     if need_export:

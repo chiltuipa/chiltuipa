@@ -241,12 +241,17 @@ check_readable_dir() {
 
 download_checked() {
     local url=$1 dest=$2 expected_sha=$3 label=$4
+    [[ "$url" == https://* ]] || { echo "fetch-models.sh: refusing non-HTTPS source URL for '$label': $url" >&2; return 1; }
     is_hex64 "$expected_sha" || { echo "fetch-models.sh: missing pinned source sha256 for '$label'" >&2; return 1; }
     command -v curl >/dev/null 2>&1 || { echo "fetch-models.sh: curl is required for --from-upstream" >&2; return 1; }
     local part="${dest}.part"
     rm -f "$part"
     echo "fetching $label from $url"
-    curl -fSL --retry 3 --retry-delay 2 --proto '=https' -o "$part" "$url"
+    if ! curl -fSL --retry 3 --retry-delay 2 --proto '=https' -o "$part" "$url"; then
+        rm -f "$part"
+        echo "fetch-models.sh: failed to download '$label' from $url" >&2
+        return 12
+    fi
     local got_sha
     got_sha=$(sha256_of "$part")
     if [ "$got_sha" != "$expected_sha" ]; then
@@ -414,7 +419,18 @@ while IFS='|' read -r id file_name size_bytes sha256 licence licence_file conver
         case "$converter" in
             none)
                 staged=$(mktemp "$out_dir/.${file_name}.XXXXXX")
-                download_checked "$source_url" "$staged" "$source_sha256" "$id"
+                if download_checked "$source_url" "$staged" "$source_sha256" "$id"; then
+                    :
+                else
+                    rc=$?
+                    rm -f "$staged"
+                    if [ "$allow_missing" -eq 1 ] && [ "$rc" -eq 12 ]; then
+                        echo "NOTICE: skipping '$id' ($file_name): download failed (--allow-missing)." >&2
+                        skipped=$((skipped + 1))
+                        continue
+                    fi
+                    exit 1
+                fi
                 chmod 0644 "$staged"
                 if ! verify_file "$id" "$staged" "$size_bytes" "$sha256" "$status"; then
                     rm -f "$staged"
@@ -425,9 +441,27 @@ while IFS='|' read -r id file_name size_bytes sha256 licence licence_file conver
                 ;;
             spleeter-f16)
                 conv="$converter_dir/convert-spleeter.py"
-                [ -f "$conv" ] || { echo "fetch-models.sh: missing converter script: $conv" >&2; exit 1; }
-                command -v python3 >/dev/null 2>&1 || { echo "fetch-models.sh: python3 is required to run $conv" >&2; exit 1; }
-                download_checked "$source_url" "$dl/2stems.tar.gz" "$source_sha256" "$id"
+                if [ ! -f "$conv" ] || ! command -v python3 >/dev/null 2>&1; then
+                    if [ "$allow_missing" -eq 1 ]; then
+                        echo "NOTICE: skipping '$id' ($file_name): convert-spleeter.py or python3 is missing (--allow-missing)." >&2
+                        skipped=$((skipped + 1))
+                        continue
+                    fi
+                    [ -f "$conv" ] || { echo "fetch-models.sh: missing converter script: $conv" >&2; exit 1; }
+                    echo "fetch-models.sh: python3 is required to run $conv" >&2
+                    exit 1
+                fi
+                if download_checked "$source_url" "$dl/2stems.tar.gz" "$source_sha256" "$id"; then
+                    :
+                else
+                    rc=$?
+                    if [ "$allow_missing" -eq 1 ] && [ "$rc" -eq 12 ]; then
+                        echo "NOTICE: skipping '$id' ($file_name): download failed (--allow-missing)." >&2
+                        skipped=$((skipped + 1))
+                        continue
+                    fi
+                    exit 1
+                fi
                 staged=$(mktemp "$out_dir/.${file_name}.XXXXXX")
                 python3 "$conv" "$dl/2stems.tar.gz" "$staged" --dtype f16
                 chmod 0644 "$staged"
@@ -451,8 +485,28 @@ while IFS='|' read -r id file_name size_bytes sha256 licence licence_file conver
                     echo "fetch-models.sh: python3 is required to run $conv" >&2
                     exit 1
                 fi
-                download_checked "$source_url" "$dl/model.ckpt" "$source_sha256" "$id"
-                download_checked "$config_url" "$dl/model.yaml" "$config_sha256" "${id}-config"
+                if download_checked "$source_url" "$dl/model.ckpt" "$source_sha256" "$id"; then
+                    :
+                else
+                    rc=$?
+                    if [ "$allow_missing" -eq 1 ] && [ "$rc" -eq 12 ]; then
+                        echo "NOTICE: skipping '$id' ($file_name): download failed (--allow-missing)." >&2
+                        skipped=$((skipped + 1))
+                        continue
+                    fi
+                    exit 1
+                fi
+                if download_checked "$config_url" "$dl/model.yaml" "$config_sha256" "${id}-config"; then
+                    :
+                else
+                    rc=$?
+                    if [ "$allow_missing" -eq 1 ] && [ "$rc" -eq 12 ]; then
+                        echo "NOTICE: skipping '$id' ($file_name): config download failed (--allow-missing)." >&2
+                        skipped=$((skipped + 1))
+                        continue
+                    fi
+                    exit 1
+                fi
                 staged=$(mktemp "$out_dir/.${file_name}.XXXXXX")
                 python3 "$conv" --ckpt "$dl/model.ckpt" --yaml "$dl/model.yaml" --msst "$msst_dir" --out "$staged" --chunk-size 352800 --optimize int8-loop7
                 chmod 0644 "$staged"

@@ -10,13 +10,13 @@ Memory: about 200 MB in use; 1 GB is recommended as the minimum.
 
 | System | What to run | Tested |
 | --- | --- | --- |
-| Fedora 44, Fedora 45 | `sudo dnf copr enable aclater/chiltuipa` and `sudo dnf install chiltuipa` (the COPR follows every release and also carries `chiltuipa-dj-models`, installed through `Recommends`) | yes, Fedora 44 and 45 containers (the COPR rpm has its own proof) |
-| Debian 12, Debian 13, Ubuntu 24.04 | `curl -fLO https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa_0.5.1-1_amd64.deb` and `chiltuipa-dj-models_0.5.1-1_all.deb` (once published with DJ models), then `sudo apt install ./chiltuipa_0.5.1-1_amd64.deb ./chiltuipa-dj-models_0.5.1-1_all.deb` | yes, containers |
+| Fedora 44, Fedora 45 | `sudo dnf copr enable aclater/chiltuipa` and `sudo dnf install chiltuipa` (the COPR follows every release) | yes, Fedora 44 and 45 containers (the COPR rpm has its own proof) |
+| Debian 12, Debian 13, Ubuntu 24.04 | `curl -fLO https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa_0.5.1-1_amd64.deb` then `sudo apt install ./chiltuipa_0.5.1-1_amd64.deb` | yes, containers |
 | Linux Mint 22 | the same deb (Mint 22 is Ubuntu 24.04 underneath) | yes, the Mint 22 container image |
-| Ubuntu 22.04, Linux Mint 21 | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa_0.5.1-1_ubuntu22.04_amd64.deb` and `chiltuipa-dj-models_0.5.1-1_all.deb`, then `sudo apt install ./FILE ./chiltuipa-dj-models_0.5.1-1_all.deb`. The plain deb is refused there (PipeWire 0.3.48, SQLite 3.37; the program needs 0.3.50 and 3.38); this one brings its own two libraries in /usr/lib/chiltuipa | Ubuntu 22.04 and Mint 21 container images |
-| RHEL 10, AlmaLinux 10, Rocky Linux 10 | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-1.generic.x86_64.rpm` and `chiltuipa-dj-models-0.5.1-1.noarch.rpm`, then `sudo dnf install ./FILE ./chiltuipa-dj-models-0.5.1-1.noarch.rpm` | AlmaLinux 10 and Rocky 10 containers |
-| RHEL 9, AlmaLinux 9, Rocky Linux 9 | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-1.rhel9.x86_64.rpm` and `chiltuipa-dj-models-0.5.1-1.noarch.rpm`, then `sudo dnf install ./FILE ./chiltuipa-dj-models-0.5.1-1.noarch.rpm`. Their SQLite is 3.34; this one brings its own in /usr/lib/chiltuipa | AlmaLinux 9 and Rocky 9 containers |
-| openSUSE Leap 15.6, Tumbleweed | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-1.generic.x86_64.rpm` and `chiltuipa-dj-models-0.5.1-1.noarch.rpm`, then `sudo zypper install --allow-unsigned-rpm ./FILE ./chiltuipa-dj-models-0.5.1-1.noarch.rpm` | containers |
+| Ubuntu 22.04, Linux Mint 21 | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa_0.5.1-1_ubuntu22.04_amd64.deb`, then `sudo apt install ./FILE`. The plain deb is refused there (PipeWire 0.3.48, SQLite 3.37; the program needs 0.3.50 and 3.38); this one brings its own two libraries in /usr/lib/chiltuipa | Ubuntu 22.04 and Mint 21 container images |
+| RHEL 10, AlmaLinux 10, Rocky Linux 10 | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-1.generic.x86_64.rpm`, then `sudo dnf install ./FILE` | AlmaLinux 10 and Rocky 10 containers |
+| RHEL 9, AlmaLinux 9, Rocky Linux 9 | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-1.rhel9.x86_64.rpm`, then `sudo dnf install ./FILE`. Their SQLite is 3.34; this one brings its own in /usr/lib/chiltuipa | AlmaLinux 9 and Rocky 9 containers |
+| openSUSE Leap 15.6, Tumbleweed | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-1.generic.x86_64.rpm`, then `sudo zypper install --allow-unsigned-rpm ./FILE` | containers |
 | Arch Linux, Manjaro | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-bin-0.5.1-1-x86_64.pkg.tar.zst`, then `sudo pacman -U ./FILE`. The AUR package `chiltuipa-bin` follows once it is published, see [packaging/aur](../packaging/aur/README.md) | Arch and Manjaro container images (pacman -U) |
 | **If nothing above fits** | | |
 | Any x86_64 Linux: AppImage | `https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-x86_64.AppImage`, `chmod +x`, run it. Without FUSE: add `--appimage-extract-and-run`. About 28 MB | every system above in extract-and-run mode; through FUSE on Ubuntu 22.04, Debian 12, Leap 15.6, Arch and Fedora 45 only |
@@ -27,6 +27,8 @@ Memory: about 200 MB in use; 1 GB is recommended as the minimum.
 | Windows 11, x86_64 | `curl.exe -fLO https://github.com/chiltuipa/chiltuipa/releases/download/v0.5.1/chiltuipa-0.5.1-windows-x86_64.zip`, `tar -xf chiltuipa-0.5.1-windows-x86_64.zip`, run `.\chiltuipa\chiltuipa.exe` in Windows Terminal | GitHub's Windows machines |
 
 The libraries inside the AppImage (SQLite, OpenSSL 3 as a fallback, a PipeWire client library as a fallback) get security fixes only with our releases, not with your system's updates.
+
+Release 0.5.1 does not carry DJ models yet. In a future release that publishes them, rpm and deb systems will get a separate `chiltuipa-dj-models` package (recommended by `chiltuipa`, carried by COPR once the release asset exists, and passed alongside the downloaded `.deb` or `.rpm` file when installing from release files).
 
 Updating the plain archive over an older one is harmless: the folder inside carries the version, so the old folder is not touched; delete it when you no longer need it. Updating the deb from 0.3.0 to a newer version is proved in packaging/proof/upgrade.sh (see the pull request); the newer deb needs SQLite 3.38 and PipeWire 0.3.50, which Debian 12 and newer have.
 

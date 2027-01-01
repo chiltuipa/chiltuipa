@@ -233,6 +233,156 @@ EOF
 assert_fails "path traversal file_name is rejected" \
     bash "$fetch" --manifest "$bad_manifest" --profile default --list
 
+# 12. Unreachable source skips with NOTICE under --allow-missing (and fails in --release);
+#     wrong checksum on download still fails even with --allow-missing;
+#     non-HTTPS URL always fails; missing convert-spleeter.py skips under --allow-missing.
+fake_bin="$tmp/fake-bin"
+mkdir -p "$fake_bin"
+cat > "$fake_bin/curl" <<'EOF'
+#!/bin/sh
+out=""
+url=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o) out=$2; shift 2 ;;
+        -*) shift ;;
+        *) url=$1; shift ;;
+    esac
+done
+case "${FAKE_CURL_MODE:-fail}" in
+    fail)
+        exit 7
+        ;;
+    badsum)
+        printf 'tampered-bytes' > "$out"
+        exit 0
+        ;;
+    config-fail)
+        case "$url" in
+            *.yaml) exit 7 ;;
+            *) printf 'fake-ckpt-bytes' > "$out"; exit 0 ;;
+        esac
+        ;;
+    *)
+        exit 1
+        ;;
+esac
+EOF
+chmod 755 "$fake_bin/curl"
+
+up_out="$tmp/up-out"
+mkdir -p "$up_out"
+assert_fails "unreachable source fails in --release" \
+    env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=fail \
+    bash "$fetch" --manifest "$manifest" --profile default --from-upstream --out "$up_out" --release
+out=$(env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=fail \
+    bash "$fetch" --manifest "$manifest" --profile default --from-upstream --out "$up_out" --allow-missing 2>&1)
+if echo "$out" | grep -q "NOTICE:"; then
+    ok "unreachable source skips with NOTICE under --allow-missing"
+else
+    bad "unreachable source notice: $out"
+fi
+if [ -z "$(ls -A "$up_out" 2>/dev/null)" ]; then
+    ok "unreachable source leaves no partial or staged files"
+else
+    bad "unreachable source left files in $up_out: $(ls -A "$up_out")"
+fi
+
+out=$(env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=badsum \
+    bash "$fetch" --manifest "$manifest" --profile default --from-upstream --out "$up_out" --allow-missing 2>&1 || true)
+if echo "$out" | grep -q "wrong checksum"; then
+    ok "wrong checksum on download reports clear error"
+else
+    bad "wrong checksum on download message: $out"
+fi
+assert_fails "wrong checksum on download fails even with --allow-missing" \
+    env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=badsum \
+    bash "$fetch" --manifest "$manifest" --profile default --from-upstream --out "$up_out" --allow-missing
+
+http_manifest="$tmp/http-models.toml"
+cat > "$http_manifest" <<EOF
+[[model]]
+id = "beats"
+role = "beats"
+file_name = "alpha.bin"
+size_bytes = $alpha_size
+sha256 = "$alpha_sha"
+licence = "MIT"
+licence_file = "LICENSE-BEAT-THIS.md"
+source_url = "http://example.invalid/alpha.bin"
+source_sha256 = "$alpha_sha"
+converter = "none"
+default_bundle = true
+status = "ready"
+EOF
+assert_fails "non-HTTPS source URL fails even with --allow-missing" \
+    env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=fail \
+    bash "$fetch" --manifest "$http_manifest" --profile default --from-upstream --out "$up_out" --allow-missing
+
+sc_manifest="$tmp/sc-models.toml"
+fake_ckpt_sha=$(printf 'fake-ckpt-bytes' | sha_of /dev/stdin 2>/dev/null || true)
+if [ -z "$fake_ckpt_sha" ]; then
+    printf 'fake-ckpt-bytes' > "$tmp/fake.ckpt"
+    fake_ckpt_sha=$(sha_of "$tmp/fake.ckpt")
+fi
+cat > "$sc_manifest" <<EOF
+[[model]]
+id = "separator"
+role = "separator"
+file_name = "sep.onnx"
+size_bytes = 100
+sha256 = "$alpha_sha"
+licence = "MIT"
+licence_file = "LICENSE-SCFORMER.md"
+source_url = "https://example.invalid/model.ckpt"
+source_sha256 = "$fake_ckpt_sha"
+config_url = "https://example.invalid/model.yaml"
+config_sha256 = "$beta_sha"
+converter = "scformer-int8"
+default_bundle = true
+status = "ready"
+EOF
+fake_conv="$tmp/fake-conv"
+mkdir -p "$fake_conv" "$tmp/fake-msst"
+printf '# placeholder\n' > "$fake_conv/convert-scformer.py"
+out=$(env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=config-fail \
+    bash "$fetch" --manifest "$sc_manifest" --profile default --from-upstream \
+    --converter-dir "$fake_conv" --msst "$tmp/fake-msst" --out "$up_out" --allow-missing 2>&1)
+if echo "$out" | grep -q "config download failed"; then
+    ok "scformer config download failure skips with NOTICE under --allow-missing"
+else
+    bad "scformer config download failure notice: $out"
+fi
+
+sp_manifest="$tmp/sp-models.toml"
+cat > "$sp_manifest" <<EOF
+[[model]]
+id = "separator-small"
+role = "separator-small"
+file_name = "spleeter.bin"
+size_bytes = 100
+sha256 = "$alpha_sha"
+licence = "MIT"
+licence_file = "LICENSE-SPLEETER.md"
+source_url = "https://example.invalid/2stems.tar.gz"
+source_sha256 = "$alpha_sha"
+converter = "spleeter-f16"
+default_bundle = false
+status = "ready"
+EOF
+assert_fails "missing convert-spleeter.py fails in --release" \
+    env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=fail \
+    bash "$fetch" --manifest "$sp_manifest" --profile small --from-upstream \
+    --converter-dir "$fake_conv" --out "$up_out" --release
+out=$(env PATH="$fake_bin:$PATH" FAKE_CURL_MODE=fail \
+    bash "$fetch" --manifest "$sp_manifest" --profile small --from-upstream \
+    --converter-dir "$fake_conv" --out "$up_out" --allow-missing 2>&1)
+if echo "$out" | grep -q "convert-spleeter.py"; then
+    ok "missing convert-spleeter.py skips with NOTICE under --allow-missing"
+else
+    bad "missing convert-spleeter.py notice: $out"
+fi
+
 echo
 echo "RESULT: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

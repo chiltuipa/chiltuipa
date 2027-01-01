@@ -3,7 +3,7 @@
 Source: `https://github.com/deezer/spleeter` (release `v1.4.0`, `2stems.tar.gz`, SHA-256 `f3a90b39dd2874269e8b05a48a86745df897b848c61f3958efc80a39152bd692`)
 Converted file: `spleeter-2stems-f16.bin` (39,305,036 bytes, SHA-256 `6def0e6d81b9ac60dee3987112edad06cd5d7b39c338216478ffeee72b57c1f8`)
 
-This model is for computers with little memory (pull request #526), converted reproducibly by `scripts/convert-spleeter.py`.
+This model is for computers with little memory (pull request #526), converted reproducibly by `scripts/convert-spleeter.py` (in pull request #526, not yet on `main`).
 
 ## Licence status notes
 

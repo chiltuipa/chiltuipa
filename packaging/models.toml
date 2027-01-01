@@ -60,7 +60,7 @@ config_sha256 = "b266174fc1333a3335f9808293d896df8878e7a73c0435b8bd1ea85e8f77de1
 converter = "scformer-int8"
 default_bundle = true
 status = "ready"
-notes = "SC-Former Small 4-stem int8 ONNX (~49.54 MB / ~47.2 MiB), built repeatably by scripts/convert-scformer.py (--optimize int8-loop7; pinned Python 3.12, torch 2.16.0+cpu, onnx 1.24.0, numpy 2.6.0, einops 0.8.2, PyYAML 6.0.5, MSST commit 0a69c8c0). Matches the 31 Dec hand-built sc8_sr_qlin_loop7_all.onnx (49,073,892 bytes, 97b629c0...) to 0.000e+00 across all 4 stems while fixing Loop SSA shadowing for ONNX Runtime."
+notes = "SC-Former Small 4-stem int8 ONNX (~49.54 MB / ~47.2 MiB), optimized by scripts/convert-scformer.py (--optimize int8-loop7; pinned Python 3.12, torch 2.16.0+cpu, onnx 1.24.0, numpy 2.6.0, einops 0.8.2, PyYAML 6.0.5, MSST commit 0a69c8c0). Repeatability verified from an already-exported fp32 scformer-4stem-8s.onnx (--in-onnx); end-to-end export from checkpoint checks this same pinned SHA-256 and fails on any mismatch. Matches the 31 Dec hand-built sc8_sr_qlin_loop7_all.onnx (49,073,892 bytes, 97b629c0...) to 0.000e+00 across all 4 stems while fixing Loop SSA shadowing for ONNX Runtime."
 
 [[model]]
 id = "separator-small"
@@ -76,4 +76,4 @@ source_sha256 = "f3a90b39dd2874269e8b05a48a86745df897b848c61f3958efc80a39152bd69
 converter = "spleeter-f16"
 default_bundle = false
 status = "ready"
-notes = "Spleeter 2-stems fp16 CSPL for computers with little memory (PR #526). Converted by scripts/convert-spleeter.py (stdlib only). Both published statements about the weights licence are in LICENSE-SPLEETER.md."
+notes = "Spleeter 2-stems fp16 CSPL for computers with little memory (PR #526). Converted by scripts/convert-spleeter.py (in PR #526, not yet on main; stdlib only). Both published statements about the weights licence are in LICENSE-SPLEETER.md."

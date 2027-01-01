@@ -77,6 +77,7 @@ The tag must be an ancestor of main: tags on a squash-merged release branch are 
    [Changelog fragments](#changelog-fragments)).
 2. **Build.** Packages are built from exactly the commit that will be tagged, with
    `packaging/build.sh` (rpm, deb with the plain archive, AppImage, Flatpak), and proved on fresh systems.
+   For DJ models, set `DJ_MODELS_ASSET` to the verified `chiltuipa-dj-models-v1.tar.gz` (or stage the files in `build/out/dj-models/models`) and set `CHILTUIPA_RELEASE=1` so the build fails if any model is missing or does not match `packaging/models.toml`. Without `CHILTUIPA_RELEASE=1` and `DJ_MODELS_ASSET`, the package scripts print a `NOTICE` and build without the DJ models (which is expected until a model release asset is published).
    (planned: a tag workflow does this; a release candidate `-rc.N` tag and the rule that the final
    tag is the same commit as its candidate belong to it.)
 3. **Tag.** The commit moves to `main`, then the annotated tag (`v0.2.0-rcN`, then `v0.2.0`) on that same commit; a candidate is a GitHub pre-release, the final release is marked Latest.
