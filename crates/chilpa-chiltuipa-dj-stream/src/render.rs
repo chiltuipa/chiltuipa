@@ -715,7 +715,11 @@ fn render_change_clock(
     peak: &mut f64,
 ) -> Result<(u64, PeakGuard)> {
     let rate_f = f64::from(rate);
-    let mut actual_enter_at = (change.enter.after.max(0.0) * rate_f).round() as u64;
+    // `old_frames` is the distance of two rounded places. When the new song comes in just as the old one ends, take that
+    // place: rounded by itself it can be one frame off, which is a frame of silence or of both songs.
+    let meets_end = (change.enter.after - (change.leave.end - change.leave.begin)).abs() * rate_f < 0.5;
+    let mut actual_enter_at =
+        if meets_end { old_frames } else { (change.enter.after.max(0.0) * rate_f).round() as u64 };
     let enter_rest = change
         .enter
         .gain

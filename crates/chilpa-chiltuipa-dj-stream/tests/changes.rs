@@ -573,3 +573,38 @@ fn peak_guard_releases_smoothly_after_loud_overlap_ends() {
     let settled = out[(cut + rate as usize / 4) * 2];
     assert!((settled - 0.8).abs() < 1e-6, "expected guard to finish releasing to 0.8, got {settled}");
 }
+
+#[test]
+fn hard_cut_has_no_frame_of_silence_or_of_both_songs() {
+    let rate = 44_100u32;
+    let frame = |seconds: f64| (seconds * f64::from(rate)).round() as i64;
+    let a = vec![0.5_f64; rate as usize * 3 * 2];
+    let b = vec![-0.25_f64; rate as usize * 3 * 2];
+    // The places of the old song round to one frame less, then to one frame more than `enter.after` does.
+    for (begin, end, after, off) in [(1.006, 2.012, 1.006, -1), (1.0, 2.005, 1.005, 1)] {
+        assert_eq!(frame(end) - frame(begin) - frame(after), off, "these times prove nothing");
+        let sheet = MixSheet::new(
+            vec![
+                Song { file: "a".to_string(), duration: Some(3.0), gain: 1.0 },
+                Song { file: "b".to_string(), duration: Some(3.0), gain: 1.0 },
+            ],
+            vec![Change {
+                kind: Kind::CleanCut,
+                reason: "hard cut after a while".to_string(),
+                leave: Leave { begin, end, gain: vec![], music: vec![], speed: vec![] },
+                enter: Enter { after, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+                bass: None,
+                repeats: vec![],
+            }],
+        );
+        let mut out = Vec::new();
+        let mut op = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+            Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+        };
+        render_sheet_with_sources(&sheet, &RenderOptions::default(), Box::new(CaptureSink(&mut out)), &mut op).unwrap();
+        let cut = frame(end) as usize * 2;
+        assert_eq!(out.len(), cut + b.len(), "cut at {end} s");
+        assert_eq!(out[..cut].iter().position(|s| *s != 0.5), None, "only song A before {end} s");
+        assert_eq!(out[cut..].iter().position(|s| *s != -0.25), None, "only song B from {end} s");
+    }
+}
