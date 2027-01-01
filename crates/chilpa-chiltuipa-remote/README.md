@@ -65,6 +65,8 @@ terminal and no Chilpa; the Unix socket transport and the per-client writer thre
   a writer with one bound over all its writes.
 - **Transport tests:** `tests/unix.rs` (modes, refusals, stale sockets, the peer check, a socket seen
   only whole, 8 windows at once for 100 rounds; `CHILPA_REMOTE_RACE_ROUNDS` changes the rounds),
+  `tests/unix_peer.rs` (the cross-user refusal test, in its own binary so `sudo` subprocesses do not
+  race with stale-socket probing across fork/exec),
   `tests/pipe.rs` on Windows (the same user talks, a bad profile is refused) and
   `tests/writer.rs`. Fuzz: `remote_stream` and `remote_socket_path`.
 
@@ -181,7 +183,7 @@ Where Chilpa's own interface (`chilpa-api`) has a call, our command means the sa
 | Coming back to the same page, the settings kept on every way out | none (ours) | stays, in the window |
 | Plain-terminal questions on a player of another build or library version | none (ours) | stays while two builds can meet |
 
-`Cmd::Station { url, name }` plays a built-in radio station: the player owns it (saved list, next and previous, joining again), and `Sound` says which (`station`, `station_name`, `station_said`).
+`Cmd::Station { url, name, public }` plays a built-in radio station: the player owns it (saved list, next and previous, joining again), and `Sound` says which (`station`, `station_name`, `station_public`, `station_said`). `public` says that the address came from a public directory; the player then opens no private address for it.
 
 `Cmd::Found { act, rows }` (a window sends hits of a service: `act` is `play`, `queue`, `next` or `later`, at most `MAX_FOUND` = 100 rows, each a `FoundCard`) is part of 1.0: the protocol has not been in a release. A player that does not know the command answers `unsupported` (the tag decodes to `Cmd::Unknown`), and the window says so once and does not send it again.
 

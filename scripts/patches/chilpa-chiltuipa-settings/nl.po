@@ -1,0 +1,116 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" cannot be changed in the terminal; use the desktop window."
+msgstr "“{}” kun je niet in de terminal wijzigen; gebruik het bureaubladvenster."
+
+msgid "\"{}\" only tells how things stand; this row acts on it."
+msgstr "\"{}\" toont alleen de stand; met deze regel doe je er iets aan."
+
+msgid "\"{}\" waits for this setting: change this one first."
+msgstr "\"{}\" wacht op deze instelling: wijzig deze eerst."
+
+msgid "/ searches, Enter changes, Esc closes"
+msgstr "/ zoekt, Enter wijzigt, Esc sluit"
+
+msgid "Cancelled. Nothing was changed."
+msgstr "Geannuleerd. Er is niets gewijzigd."
+
+msgid "Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}"
+msgstr "“{}” wijzigen in “{}”? y wijzigt, elke andere toets laat het zo. {}"
+
+msgid "Changed \"{}\"."
+msgstr "“{}” gewijzigd."
+
+msgid "Enter asks first, then runs it."
+msgstr "Enter vraagt eerst en voert het dan uit."
+
+msgid "Enter goes to the row that acts on this."
+msgstr "Enter gaat naar de regel waarmee je hier iets aan doet."
+
+msgid "Enter opens a line to type in."
+msgstr "Enter opent een regel om in te typen."
+
+msgid "Enter opens a line to type in. What you type is not shown."
+msgstr "Enter opent een regel om in te typen. Wat je typt wordt niet getoond."
+
+msgid "Enter opens it in the browser."
+msgstr "Enter opent het in de browser."
+
+msgid "Enter opens the folder in the file manager."
+msgstr "Enter opent de map in de bestandsbeheerder."
+
+msgid "Enter opens the page."
+msgstr "Enter opent de pagina."
+
+msgid "Enter or Right switches it on or off. Left does nothing."
+msgstr "Enter of Rechts zet het aan of uit. Links doet niets."
+
+msgid "Enter or Right: next choice. Left: previous choice."
+msgstr "Enter of Rechts: volgende keuze. Links: vorige keuze."
+
+msgid "Left and Right change it by 5."
+msgstr "Links en Rechts wijzigen het met 5."
+
+msgid "No setting matches."
+msgstr "Geen instelling komt overeen."
+
+msgid "Not saved: \"{}\" is still \"{}\"."
+msgstr "Niet opgeslagen: “{}” is nog steeds “{}”."
+
+msgid "Not saved: \"{}\"."
+msgstr "Niet opgeslagen: “{}”."
+
+msgid "Run"
+msgstr "Uitvoeren"
+
+msgid "This changes how playback or the output works and can change what you hear."
+msgstr "Dit verandert hoe het afspelen of de uitvoer werkt en kan veranderen wat je hoort."
+
+msgid "This changes what the whole program shows or reaches."
+msgstr "Dit verandert wat het hele programma toont of bereikt."
+
+msgid "This is for information; there is nothing to change."
+msgstr "Dit is ter informatie; er valt niets te wijzigen."
+
+msgid "This one is shown here and cannot be changed on this page."
+msgstr "Dit wordt hier getoond en kun je op deze pagina niet wijzigen."
+
+msgid "This takes effect the next time the program starts."
+msgstr "Dit gaat in de volgende keer dat het programma start."
+
+msgid "browser"
+msgstr "browser"
+
+msgid "button"
+msgstr "knop"
+
+msgid "fixed"
+msgstr "vast"
+
+msgid "info"
+msgstr "info"
+
+msgid "not set"
+msgstr "niet ingesteld"
+
+msgid "opens folder"
+msgstr "opent map"
+
+msgid "opens page"
+msgstr "opent pagina"
+
+msgid "playback"
+msgstr "afspelen"
+
+msgid "restart"
+msgstr "herstarten"
+
+msgid "set"
+msgstr "ingesteld"
+
+msgid "{} \"{}\"? Press y to run it, any other key to cancel. {}"
+msgstr "{} “{}”? y voert uit, elke andere toets annuleert. {}"

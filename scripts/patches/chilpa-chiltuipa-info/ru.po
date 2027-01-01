@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "About the album"
+msgstr "Об альбоме"
+
+msgid "Album credits"
+msgstr "Участники записи альбома"
+
+msgid "Fetching more about it from the internet…"
+msgstr "Получаем подробности из интернета…"
+
+msgid "Link"
+msgstr "Ссылка"
+
+msgid "More about it could not be fetched; this is what is on disk"
+msgstr "Подробности получить не удалось; показано то, что есть на диске"
+
+msgid "Nothing is known about it"
+msgstr "Об этом ничего не известно"
+
+msgid "Signal path"
+msgstr "Путь сигнала"
+
+msgid "Source of the text"
+msgstr "Источник текста"
+
+msgid "Summary"
+msgstr "Сводка"
+
+msgid "The answer about the track could not be read"
+msgstr "Не удалось прочитать ответ о треке"
+
+msgid "Verdict"
+msgstr "Вердикт"
+
+msgid "Where it comes from"
+msgstr "Откуда это"

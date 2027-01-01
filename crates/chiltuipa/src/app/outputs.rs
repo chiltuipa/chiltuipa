@@ -183,6 +183,8 @@ fn remote_cast_status(sound: &chilpa_chiltuipa_remote::state::Sound, offline: bo
         name: c.name.clone(),
         protocol: c.protocol.clone(),
         state: c.state.clone(),
+        // `CastState` is a wire type without a typed phase field, so infer it once at this boundary.
+        connecting: c.active && c.state == chilpa_i18n::t("Connecting…"),
         error: c.error.clone(),
         searching: !offline && !c.offline && c.searching,
         groups,
@@ -510,11 +512,9 @@ impl App {
         if let Some(page) = &mut self.outputs {
             page.update(groups, chosen.clone(), route);
         }
-        let cast_connecting = if self.is_remote() {
-            cast.active && cast.state == chilpa_i18n::t("Connecting…")
-        } else {
-            self.radio.cast_connecting()
-        };
+        // Read from the same `cast` snapshot as `chosen` and `cast.error` so a speaker that fails
+        // between two locks cannot be announced as "Now using" before `speaker_gave_up` runs.
+        let cast_connecting = cast.active && cast.connecting;
         let resolved = {
             let Some(asked) = self.outputs_asked.as_mut() else { return };
             if failed_now > asked.stale_failed {
@@ -648,5 +648,33 @@ mod tests {
         assert!(is_opus_track("", "/music/track.OPUS?foo=bar"));
         assert!(!is_opus_track("FLAC · 44.1 kHz / 16-bit", "/music/track.flac"));
         assert!(!is_opus_track("FLAC", "/music/opus.dir/track.flac"));
+    }
+
+    #[test]
+    fn outputs_refresh_waits_while_the_radio_cast_snapshot_says_connecting() {
+        use crate::station_cast::CastTarget;
+        let (api, _profile) = crate::services::capture_facade();
+        let term = crate::term::Terminal {
+            name: "test".into(), tmux: false, colors: None, text: None, dark: true, art: crate::art::Kind::Off,
+        };
+        let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let mut app = super::App::new(api, term, false);
+        app.radio_play_address(&format!("http://{addr}/live"), Some("Quiet FM".into())).unwrap();
+        app.radio.resolving = true;
+        let id = "speaker:upnp:uuid:pending".to_string();
+        let device = chilpa_cast::Device {
+            id: "uuid:pending".into(), name: "Pending".into(), model: String::new(), kind: chilpa_cast::Kind::Dlna,
+            address: addr, description: format!("http://{addr}/device.xml"),
+        };
+        app.radio.cast_target = Some(CastTarget { output_id: id.clone(), device });
+        let mut page = chilpa_chiltuipa_outputs::Model::new(Vec::new(), String::new(), (String::new(), String::new()));
+        page.notice = "Switching output to \"Pending\".".into();
+        app.outputs = Some(page);
+        app.outputs_asked = Some(super::OutputAsked {
+            id, name: "Pending".into(), stale_error: String::new(), stale_cast: String::new(), stale_failed: 0, cast_req: None,
+        });
+        app.outputs_refresh();
+        assert!(app.output_pending(), "a Connecting cast snapshot must not be resolved as Now using");
+        assert_eq!(app.outputs.as_ref().unwrap().notice, "Switching output to \"Pending\".");
     }
 }

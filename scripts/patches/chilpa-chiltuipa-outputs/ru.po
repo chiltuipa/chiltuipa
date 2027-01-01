@@ -1,0 +1,50 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "\"{}\" matches more than one output. Outputs there are: {}."
+msgstr "«{}» подходит более чем к одному выходу. Доступные выходы: {}."
+
+msgid "In use: {} · {}"
+msgstr "Используется: {} · {}"
+
+msgid "No output named \"{}\". No outputs are available."
+msgstr "Выход с названием «{}» не найден. Доступных выходов нет."
+
+msgid "No output named \"{}\". Outputs there are: {}."
+msgstr "Выход с названием «{}» не найден. Доступные выходы: {}."
+
+msgid "Speakers on the network"
+msgstr "Динамики в сети"
+
+msgid "The output you were on is gone."
+msgstr "Выход, на котором вы были, пропал."
+
+msgid "The output you were on is gone; the cursor is now on \"{}\"."
+msgstr "Выход, на котором вы были, пропал; курсор теперь на «{}»."
+
+msgid "There is no output to use."
+msgstr "Нет доступного выхода."
+
+msgid "in use"
+msgstr "используется"
+
+msgid "may be converted"
+msgstr "может быть преобразовано"
+
+msgid "not here: {}"
+msgstr "здесь нет: {}"
+
+msgid "nothing is plugged into this stack"
+msgstr "в этот аудиостек ничего не подключено"
+
+msgid "offline mode"
+msgstr "автономный режим"
+
+msgid "unchanged (bit-perfect)"
+msgstr "без изменений (bit-perfect)"
+
+msgid "unchanged when exclusive"
+msgstr "без изменений в эксклюзивном режиме"

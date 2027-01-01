@@ -214,3 +214,137 @@ fn songs_come_to_one_loudness() {
     // The whole file, its silence at the start left out.
     assert_eq!(plan(&songs, &[]).sheet.changes[0].enter.from, FIRST);
 }
+
+#[test]
+fn fade_and_last_hit_do_not_wait_in_near_silence() {
+    let mut soft = Made { bare_bars: 2, ..new() }.song();
+    for level in soft.notes.level.iter_mut().flatten().take(40) { *level -= 8.0; }
+    let tail_drop = 216.0;
+    for ending in [EndingKind::Fade, EndingKind::Hit] {
+        let mut song = Made { ending, after_voice: 0, ..old() }.song();
+        if ending == EndingKind::Fade {
+            // Avoid a line ending after the audible sound so only the -55 LUFS tail remains.
+            song.notes.voices = Some(vec![Voice { from: 10.0, to: 180.0, certainty: 0.9 }]);
+        }
+        for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+            let at = i as f64 * LEVEL_SECONDS;
+            if (tail_drop..=219.5).contains(&at) { *level = -55.0; }
+        }
+        let plan = between(&song, &soft, &[]);
+        if ending == EndingKind::Fade {
+            assert_eq!(plan.change.kind, Kind::Fade);
+            assert!(plan.change.leave.end <= tail_drop + 0.2, "fade waited in near silence: {plan:?}");
+            assert!((plan.change.enter.after - (plan.change.leave.end - plan.change.leave.begin)).abs() < 1e-9);
+        } else {
+            assert_eq!((plan.change.kind, plan.why), (Kind::LastHit, Reason::PlayedOut));
+            assert!(plan.change.leave.begin <= tail_drop + 0.2, "last hit waited in near silence: {plan:?}");
+            assert_eq!(plan.change.leave.end, song.notes.marks.last_sound.unwrap().time);
+        }
+    }
+}
+
+#[test]
+fn quiet_songs_keep_their_soft_coda() {
+    let mut soft = Made { bare_bars: 2, ..new() }.song();
+    for level in soft.notes.level.iter_mut().flatten().take(40) { *level -= 8.0; }
+    let mut song = Made { ending: EndingKind::Hit, loudness: -24.0, ..old() }.song();
+    // -54 LUFS is only 30 dB below a quiet -24 LUFS song, so it stays audible and is not skipped.
+    for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+        let at = i as f64 * LEVEL_SECONDS;
+        if (216.0..=219.5).contains(&at) { *level = -54.0; }
+    }
+    let plan = between(&song, &soft, &[]);
+    assert_eq!((plan.change.kind, plan.why), (Kind::LastHit, Reason::PlayedOut));
+    assert_eq!(plan.change.leave.begin, song.notes.marks.last_sound.unwrap().time);
+}
+
+#[test]
+fn fade_keeps_last_sound_when_quiet_stretch_is_long() {
+    let mut song = Made { ending: EndingKind::Cut, ..old() }.song();
+    let last = song.notes.marks.last_sound.unwrap().time;
+    song.notes.voices = None;
+    for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+        let at = i as f64 * LEVEL_SECONDS;
+        if (140.0..=last).contains(&at) { *level = -55.0; }
+    }
+    let plan = between(&song, &new().song(), &[]);
+    assert_eq!(plan.change.kind, Kind::Fade);
+    // `audible_end` keeps `last_sound` rather than cutting back to 140 s; `fades_from` then starts 20 s earlier and fades 4 s, as on `main`.
+    assert!(plan.change.leave.end >= last - 20.0, "fade cut far past the quiet tail limit: {plan:?}");
+}
+
+#[test]
+fn fade_keeps_last_sound_when_level_list_is_short() {
+    let mut song = Made { ending: EndingKind::Cut, ..old() }.song();
+    song.notes.voices = None;
+    if let Some(level) = song.notes.level.as_mut() { level.truncate(1000); }
+    let plan = between(&song, &new().song(), &[]);
+    assert_eq!(plan.change.kind, Kind::Fade);
+    assert_eq!(plan.change.leave.end, song.notes.marks.last_sound.unwrap().time);
+}
+
+#[test]
+fn fade_waits_for_voice_ending_past_last_sound() {
+    let mut soft = Made { bare_bars: 2, ..new() }.song();
+    for level in soft.notes.level.iter_mut().flatten().take(40) { *level -= 8.0; }
+    for ending in [EndingKind::Cut, EndingKind::Fade] {
+        let mut song = Made { ending, ..old() }.song();
+        let last = song.notes.marks.last_sound.unwrap().time;
+        song.notes.voices = Some(vec![Voice { from: 210.0, to: last + 0.1, certainty: 0.9 }]);
+        for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+            let at = i as f64 * LEVEL_SECONDS;
+            if (216.0..=last).contains(&at) { *level = -55.0; }
+        }
+        let plan = between(&song, &soft, &[]);
+        assert_eq!(plan.change.kind, Kind::Fade);
+        assert_eq!(plan.change.leave.end, last, "{ending:?}: {plan:?}");
+    }
+}
+
+#[test]
+fn last_hit_with_voice_after_stroke_stops_at_near_silence() {
+    let mut song = Made { ending: EndingKind::Hit, seconds: 217.0, ..old() }.song();
+    let last = 216.0;
+    song.notes.marks.last_sound = Some(Mark { time: last, certainty: 0.9 });
+    // Put a clear last stroke at 210 s, voice ending at 211 s, audible tail ending at 212 s, near silence to 216 s.
+    let stroke = 210.0;
+    song.notes.beats = Some(vec![Beat { time: stroke, place: 1, certainty: 0.9 }]);
+    song.notes.voices = Some(vec![Voice { from: 209.0, to: 211.0, certainty: 0.9 }]);
+    for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+        let at = i as f64 * LEVEL_SECONDS;
+        if at >= 209.5 && at < stroke { *level = -24.0; }
+        else if at >= stroke && at < 212.0 { *level = -9.0; }
+        else if at >= 212.0 && at <= last { *level = -55.0; }
+    }
+    let plan = between(&song, &new().song(), &[]);
+    assert_eq!((plan.change.kind, plan.why), (Kind::LastHit, Reason::PlayedOut));
+    assert!((plan.change.leave.begin - 212.0).abs() < 0.2, "expected entry at audible end: {plan:?}");
+    assert_eq!(plan.change.leave.end, last);
+
+    // If the voice continues past near silence, wait for the voice rather than cutting it.
+    song.notes.voices = Some(vec![Voice { from: 209.0, to: 213.5, certainty: 0.9 }]);
+    let plan = between(&song, &new().song(), &[]);
+    assert_eq!((plan.change.kind, plan.why), (Kind::LastHit, Reason::PlayedOut));
+    assert!((plan.change.leave.begin - 213.5).abs() < 1e-9, "expected entry after voice end: {plan:?}");
+    assert_eq!(plan.change.leave.end, last);
+}
+
+#[test]
+fn last_chord_does_not_wait_in_near_silence() {
+    let mut song = Made { ending: EndingKind::LongChord, seconds: 215.0, ..old() }.song();
+    let last = 214.0;
+    let stroke = 200.0;
+    song.notes.marks.last_sound = Some(Mark { time: last, certainty: 0.9 });
+    song.notes.beats = Some(vec![Beat { time: stroke, place: 1, certainty: 0.9 }]);
+    song.notes.voices = Some(vec![Voice { from: 10.0, to: 180.0, certainty: 0.9 }]);
+    for (i, level) in song.notes.level.iter_mut().flatten().enumerate() {
+        let at = i as f64 * LEVEL_SECONDS;
+        if at >= 199.5 && at < stroke { *level = -24.0; }
+        else if at >= stroke && at < 204.0 { *level = -9.0; }
+        else if at >= 204.0 && at <= last { *level = -55.0; }
+    }
+    let plan = between(&song, &new().song(), &[]);
+    assert_eq!((plan.change.kind, plan.why), (Kind::LastHit, Reason::LastChord));
+    assert!((plan.change.leave.begin - 202.0).abs() < 0.2, "expected middle of stroke and audible end: {plan:?}");
+    assert_eq!(plan.change.leave.end, last);
+}

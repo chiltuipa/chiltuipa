@@ -305,28 +305,8 @@ fn the_peer_uid_is_the_uid_of_the_connecting_process() {
     assert_eq!(peer_uid(&b).unwrap(), me);
 }
 
-/// A second user must not open the socket. `getpeereid` is the check off Linux; `SO_PEERCRED` on
-/// Linux. Skipped when this machine cannot run a command as `nobody`.
-#[test]
-fn a_second_user_cannot_open_the_socket() {
-    let can = std::process::Command::new("sudo")
-        .args(["-n", "-u", "nobody", "true"])
-        .stderr(std::process::Stdio::null())
-        .status();
-    if !matches!(can, Ok(s) if s.success()) {
-        return;
-    }
-    let rt = Runtime::new();
-    let paths = rt.paths("default");
-    let listener = Listener::bind(&paths, Policy::current(), Held).unwrap();
-    let path = paths.socket().to_string_lossy().into_owned();
-    let script = format!("import socket; s=socket.socket(socket.AF_UNIX); s.connect({path:?})");
-    let out = std::process::Command::new("sudo").args(["-n", "-u", "nobody", "python3", "-c", &script]).output().unwrap();
-    assert!(!out.status.success(), "nobody opened the socket");
-    // The owner still can, and the listener takes that connection.
-    let _ours = UnixStream::connect(paths.socket()).unwrap();
-    assert!(listener.accept().is_ok());
-}
+// `a_second_user_cannot_open_the_socket` lives in `tests/unix_peer.rs` so its `Command::new("sudo")`
+// calls cannot share a listening descriptor across fork/exec with the stale-socket probe test above.
 
 #[test]
 fn many_windows_at_once_end_with_one_player_and_every_window_attached() {

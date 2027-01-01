@@ -121,29 +121,29 @@ fn directory_logo_fetches_once_caches_rejects_svg_and_blocks_offline() {
     // Offline mode refuses to fetch anything from the server.
     let prev = chilpa_stream::network::current();
     chilpa_stream::network::configure(chilpa_stream::network::Policy { offline: true, ..prev });
-    let offline_result = radio::fetch_logo(&origin, &logo_url);
+    let offline_result = radio::fetch_logo(&origin, &logo_url, false);
     assert_eq!(offline_result.err(), Some(radio::RadioError::Offline));
     assert_eq!(logo_hits.load(Ordering::SeqCst), 0);
     chilpa_stream::network::configure(chilpa_stream::network::Policy { offline: false, ..prev });
 
     // Valid PNG logo is downloaded and cached on disk.
-    let first = fetch_and_cache_logo(&cache_dir, &origin, &logo_url).expect("logo cached");
+    let first = fetch_and_cache_logo(&cache_dir, &origin, &logo_url, false).expect("logo cached");
     assert!(Path::new(&first).is_file());
     assert_eq!(logo_hits.load(Ordering::SeqCst), 1);
 
     // Second lookup reads the cached file without contacting the server again.
-    let second = fetch_and_cache_logo(&cache_dir, &origin, &logo_url).expect("logo reused");
+    let second = fetch_and_cache_logo(&cache_dir, &origin, &logo_url, false).expect("logo reused");
     assert_eq!(second, first);
     assert_eq!(logo_hits.load(Ordering::SeqCst), 1);
 
     // SVG is rejected cleanly.
     let svg_url = logo_url.replace("/logo.png", "/bad.svg");
-    assert!(fetch_and_cache_logo(&cache_dir, &origin, &svg_url).is_none());
+    assert!(fetch_and_cache_logo(&cache_dir, &origin, &svg_url, false).is_none());
 
     // Public station cannot fetch a loopback logo.
-    assert_eq!(radio::fetch_logo("https://public.example/live.mp3", &logo_url).err(), Some(radio::RadioError::Refused));
+    assert_eq!(radio::fetch_logo("https://public.example/live.mp3", &logo_url, false).err(), Some(radio::RadioError::Refused));
     // Chilpa's own services are always refused.
-    assert_eq!(radio::fetch_logo(&origin, "https://api.chilpa.app/logo.png").err(), Some(radio::RadioError::Refused));
+    assert_eq!(radio::fetch_logo(&origin, "https://api.chilpa.app/logo.png", false).err(), Some(radio::RadioError::Refused));
 
     let _ = handle.join();
 }
