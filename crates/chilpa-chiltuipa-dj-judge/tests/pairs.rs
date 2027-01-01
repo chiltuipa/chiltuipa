@@ -87,13 +87,13 @@ fn together(name: &str, pair: impl Fn(usize) -> Pair) -> Vec<usize> {
             Err(e) => { println!("{name} {}: {e}", n + 1); return true; }
         };
         let verdict = judge(&change, &old, &new, None).unwrap_or_else(|e| panic!("{name} {n}: {e}"));
-        println!("{name} {}, beat on beat, {:?}, {:.1} ms apart on paper, speed {:.3}\n{verdict}", n + 1, meeting.steps, meeting.apart * 1000.0, meeting.speeds.speed(0.0));
         for check in checks {
             // The plan allows 6 %, the judge 5.3 %, and it measures a tenth or two more than there is.
             if check == Check::Speed && (meeting.speeds.speed(0.0) - 1.0).abs() > 0.05 { continue; }
             assert!(verdict.line(check).unwrap().passed(), "{name} {n}: {}\n{verdict}", check.name());
         }
         let drums = figure(&verdict, Check::Drums).expect("both songs have drums");
+        println!("{name} {}: beats {:?}, speed {:.3}, {:.1} ms apart on paper and {drums:.1} ms heard", n + 1, meeting.steps, meeting.speeds.speed(0.0), meeting.apart * 1000.0);
         assert!(drums <= 15.0, "{name} {n}: the drums are {drums} ms apart\n{verdict}");
         false
     }).collect()
@@ -161,12 +161,12 @@ fn same(n: usize) -> Pair {
 fn five_percent(n: usize) -> Pair {
     let old = song(tempo(n), n + 20);
     let leaves = beat(&old, (28.0 / old.beat()).round());
-    Pair { new: song(tempo(n) * if n % 2 == 0 { 1.05 } else { 0.95 }, n + 30), old, leaves }
+    Pair { new: song(tempo(n) * if n.is_multiple_of(2) { 1.05 } else { 0.95 }, n + 30), old, leaves }
 }
 
 fn half_or_double(n: usize) -> Pair {
     let slow = [70.0, 76.0, 80.0, 84.0, 88.0][n];
-    let (from, to) = if n % 2 == 0 { (slow, 2.0 * slow) } else { (2.0 * slow, slow) };
+    let (from, to) = if n.is_multiple_of(2) { (slow, 2.0 * slow) } else { (2.0 * slow, slow) };
     let old = song(from, n + 40);
     let leaves = beat(&old, (14.0 / old.beat()).round() * 2.0);
     Pair { new: song(to, n + 50), old, leaves }

@@ -1,7 +1,7 @@
 //! The speed of a song without its pitch, and a voice a semitone higher or lower with its own colour.
 //!
 //! DJ mode plays two songs together only when their beats fall together. [`Speeds`] says how fast a song is played at
-//! each moment, also beat by beat after a drummer who moves; [`meet`] finds the calmest speeds that keep the beats of two
+//! each moment, also beat by beat after a drummer who moves; [`meet()`] finds the calmest speeds that keep the beats of two
 //! songs together; [`Stretch`] plays it like that; [`shift`] moves the pitch of a short voice.
 //!
 //! The same samples and the same speeds give the same samples, whatever the size of the blocks they come in. A song at
