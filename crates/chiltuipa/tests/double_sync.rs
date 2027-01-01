@@ -1,13 +1,14 @@
 //! Opening a window on a running background player must not start a second
 //! sync of the music servers: the player owns `start_servers`, and a window
-//! attached to it must leave servers alone.
+//! attached to it must leave servers alone. Closing the last window with `:q` while
+//! a server is being read leaves the reading to the player (#466).
 #![cfg(target_os = "linux")]
 
 mod common;
 
 use chilpa_chiltuipa_remote::unix::SocketPaths;
 use chiltuipa::player::process::PROFILE;
-use chiltuipa::player::start::{peer_pid, start, stop, Limits, Outcome, Stopped};
+use chiltuipa::player::start::{peer_pid, player_runs, start, stop, Limits, Outcome, Stopped};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -535,6 +536,10 @@ struct Window {
 
 impl Window {
     fn open(home: &Home) -> Window {
+        Window::open_with(home, &[])
+    }
+
+    fn open_with(home: &Home, more: &[(&str, &str)]) -> Window {
         let (master, slave) = open_pty();
         let slave_in = slave.try_clone().unwrap();
         let slave_out = slave.try_clone().unwrap();
@@ -555,6 +560,7 @@ impl Window {
         for (k, v) in home.env() {
             cmd.env(k, v);
         }
+        cmd.envs(more.iter().copied());
         // SAFETY: setsid and TIOCSCTTY run in the child before exec; fd 0 is the slave.
         unsafe {
             cmd.pre_exec(|| {
@@ -701,6 +707,84 @@ fn opening_a_window_on_a_running_player_does_not_sync_servers_again() {
     assert_eq!(state.al1_gets.load(Ordering::SeqCst), 1);
     assert_eq!(state.al2_gets.load(Ordering::SeqCst), 1);
     assert_eq!(state.offers.load(Ordering::SeqCst), 1);
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn q_while_a_server_is_read_leaves_the_reading_to_the_player_which_ends_after_it() {
+    let home = Home::new();
+    let (base, state) = start_server();
+    seed_server_due_for_sync(&home, &base);
+    state.reset_counts();
+    state.set_hold(true);
+
+    // A window of its own, nothing plays: the server is read by this process.
+    let mut win = Window::open_with(&home, &[("CHILTUIPA_PLAYER_QUIET_MS", "1500")]);
+    win.wait_for("Albums");
+    until("the window reads the server", Duration::from_secs(20), || {
+        win.drain();
+        state.al2_waiting.load(Ordering::SeqCst)
+    });
+    win.wait_for("Reading the library of");
+    assert!(!win.screen.history.iter().any(|frame| frame.contains("starts over")), "nothing starts over after :q:\n{}", win.screen.text());
+    win.clear_seen();
+    win.send(b":q\r");
+    win.wait_for("chiltuipa is still reading your music server in the background");
+    until("the shell is free", Duration::from_secs(10), || win.child.try_wait().unwrap().is_some());
+
+    // Twice the quiet period: only the reading keeps the player.
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(player_runs(&home.paths()), "the player ended in the middle of the reading");
+
+    // A window of that player closes the same way and does not end it either.
+    let mut second = Window::open(&home);
+    second.wait_for("Connected to the player");
+    // The state of the servers comes with the player's first answers.
+    std::thread::sleep(Duration::from_secs(1));
+    second.clear_seen();
+    second.send(b":q\r");
+    second.wait_for("chiltuipa is still reading your music server in the background");
+    until("the second window is closed", Duration::from_secs(10), || second.child.try_wait().unwrap().is_some());
+    assert!(player_runs(&home.paths()), ":q in a window of the player ended the reading");
+
+    // The server answers: the reading gets to its end, and then the player ends by itself.
+    state.set_hold(false);
+    until("the player ends after the reading", Duration::from_secs(30), || !player_runs(&home.paths()));
+    assert_eq!(state.al1_gets.load(Ordering::SeqCst), 1, "the server was read once, from the first page to the last");
+    assert_eq!(state.al2_gets.load(Ordering::SeqCst), 1);
+    let read = Command::new("sqlite3")
+        .arg(home.0.join("data/chilpa/library.db"))
+        .arg("PRAGMA busy_timeout = 10000; SELECT count(*) FROM servers WHERE synced_at IS NOT NULL;")
+        .output()
+        .expect("sqlite3 is needed");
+    assert_eq!(String::from_utf8_lossy(&read.stdout).lines().last(), Some("1"), "the library knows that the server was read: {}", String::from_utf8_lossy(&read.stderr));
+    state.stop.store(true, Ordering::SeqCst);
+}
+
+#[test]
+fn q_ends_everything_when_asked_to_also_while_a_server_is_read() {
+    let home = Home::new();
+    let (base, state) = start_server();
+    seed_server_due_for_sync(&home, &base);
+    let config = home.0.join("config/chiltuipa/config");
+    let kept = std::fs::read_to_string(&config).unwrap_or_default();
+    std::fs::write(&config, format!("{kept}\nquit_stops_music = on\n")).unwrap();
+    state.reset_counts();
+    state.set_hold(true);
+
+    let mut win = Window::open(&home);
+    win.wait_for("Albums");
+    until("the window reads the server", Duration::from_secs(20), || {
+        win.drain();
+        state.al2_waiting.load(Ordering::SeqCst)
+    });
+    win.wait_for("(starts over");
+    win.send(b":q\r");
+    until("the window is closed", Duration::from_secs(15), || {
+        win.drain();
+        win.child.try_wait().unwrap().is_some()
+    });
+    assert!(!player_runs(&home.paths()), "quit_stops_music = on leaves nothing behind");
     state.stop.store(true, Ordering::SeqCst);
 }
 
