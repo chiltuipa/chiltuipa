@@ -758,6 +758,11 @@ name = "chilpa-chiltuipa-beats"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "rayon",
+ "rten-gemm",
+ "rten-simd",
+ "rten-tensor",
+ "rten-vecmath",
  "sha2",
 ]
 

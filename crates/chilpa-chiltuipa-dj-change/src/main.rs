@@ -1,7 +1,7 @@
 //! End-to-end cost measurement for one DJ mode change across all DJ crates, all in Rust.
 //!
 //! Usage:
-//!   dj_change A.flac B.flac --models DIR --threads N --out mix.wav --json cost.json [options]
+//!   dj_change A.flac B.flac --models DIR --threads N --out mix.wav --json cost.json \[options\]
 //!
 //! No window, no audio device, no network.
 
@@ -251,11 +251,12 @@ fn run_helper_child(step: &str, args: &Args) -> Result<(), String> {
             )
             .ok_or("beat model not found")?;
             let mono = read_f32_raw(in_path)?;
-            let found = run_beats_model(&mono, args.helper_rate, args.helper_begins_at, &model_path)?;
+            let found = run_beats_model(&mono, args.helper_rate, args.helper_begins_at, &model_path, args.threads)?;
             let mut cost = timer.finish(format!(
-                "helper model={} beats={}",
+                "helper model={} beats={} threads={}",
                 model_path.file_name().and_then(|n| n.to_str()).unwrap_or("ckpt"),
-                found.beats.len()
+                found.beats.len(),
+                args.threads
             ));
             cost.helper = true;
             let payload = HelperBeatsOut {
@@ -294,13 +295,58 @@ fn run_helper_child(step: &str, args: &Args) -> Result<(), String> {
     }
 }
 
-fn run_beats_model(mono: &[f32], rate: u32, begins_at: f64, model_path: &Path) -> Result<BeatsFound, String> {
+fn run_beats_model(mono: &[f32], rate: u32, begins_at: f64, model_path: &Path, threads: usize) -> Result<BeatsFound, String> {
     let bytes = fs::read(model_path).map_err(|e| format!("read {}: {e}", model_path.display()))?;
     let model = BeatModel::read(&bytes).map_err(|e| format!("beat model: {e}"))?;
     drop(bytes);
-    let found = model.look(mono, rate, begins_at).map_err(|e| format!("beat look: {e}"))?;
+    let found = model.look_with_threads(mono, rate, begins_at, threads).map_err(|e| format!("beat look: {e}"))?;
     drop(model);
     Ok(found)
+}
+
+/// Chooses the `[start_frame, end_frame)` window for song A's beat detection so it does not
+/// land inside a fade-out tail or sparse outro. Finds the last 5 s stretch whose mean 100 ms
+/// level is still within 6 dB of the song's integrated loudness (ignoring brief tail swells
+/// like on 64450.flac), falling back to the last single bucket within 6 dB or the song end.
+fn select_beats_window_a(
+    rate: u32,
+    total_frames: usize,
+    level: &[f64],
+    integrated_lufs: f64,
+    window_s: f64,
+) -> (usize, usize) {
+    if window_s <= 0.0 || total_frames == 0 {
+        return (0, total_frames);
+    }
+    let win_frames = ((window_s * f64::from(rate)).round() as usize).min(total_frames);
+    if win_frames >= total_frames {
+        return (0, total_frames);
+    }
+    let thresh = integrated_lufs - 6.0;
+    let sustained = 50usize; // 5 s at 100 ms per bucket
+    let last_bucket = if level.len() >= sustained {
+        (0..=level.len() - sustained)
+            .rev()
+            .find(|&start| {
+                let sum: f64 = level[start..start + sustained].iter().sum();
+                sum / sustained as f64 >= thresh
+            })
+            .map(|start| start + sustained)
+            .or_else(|| level.iter().rposition(|&l| l >= thresh).map(|i| i + 1))
+    } else {
+        level.iter().rposition(|&l| l >= thresh).map(|i| i + 1)
+    };
+    let end_frame = last_bucket
+        .map(|end_idx| {
+            let end_s = end_idx as f64 * loudness::LEVEL_SECONDS;
+            ((end_s * f64::from(rate)).round() as usize).min(total_frames)
+        })
+        .unwrap_or(total_frames);
+    if end_frame <= win_frames {
+        (0, win_frames)
+    } else {
+        (end_frame - win_frames, end_frame)
+    }
 }
 
 fn run_scformer(stereo: &[f32], rate: u32, model_path: &Path, args: &Args) -> Result<(Vec<f32>, Vec<f32>, String), String> {
@@ -651,18 +697,18 @@ fn run_pipeline(args: &Args) -> Result<(), String> {
         }
     };
 
-    let beats_win_frames = |rate: u32, total: usize| -> (usize, usize) {
-        if args.beats_window_s > 0.0 {
-            let w = ((args.beats_window_s * f64::from(rate)).round() as usize).min(total);
-            (w, total)
-        } else {
-            (total, total)
-        }
+    let (start_a_beats, end_a_beats) = select_beats_window_a(
+        rate_a,
+        frames_a,
+        &loud_a.level,
+        loud_a.integrated_lufs,
+        args.beats_window_s,
+    );
+    let win_b = if args.beats_window_s > 0.0 {
+        ((args.beats_window_s * f64::from(rate_b)).round() as usize).min(frames_b)
+    } else {
+        frames_b
     };
-
-    let (win_a, _) = beats_win_frames(rate_a, frames_a);
-    let (win_b, _) = beats_win_frames(rate_b, frames_b);
-    let start_a_beats = frames_a.saturating_sub(win_a);
     let begins_a_beats = start_a_beats as f64 / f64::from(rate_a.max(1));
 
     // Optionally share the downsampled mono buffer between beats and voices steps.
@@ -670,7 +716,7 @@ fn run_pipeline(args: &Args) -> Result<(), String> {
     let mut shared_mono_b: Option<Vec<f32>> = None;
     if args.share_spec {
         if args.analyze_a {
-            shared_mono_a = Some(load_mono_window(&audio_a, &args.song_a, rate_a, start_a_beats, frames_a)?);
+            shared_mono_a = Some(load_mono_window(&audio_a, &args.song_a, rate_a, start_a_beats, end_a_beats)?);
         }
         shared_mono_b = Some(load_mono_window(&audio_b, &args.song_b, rate_b, 0, win_b)?);
     }
@@ -682,17 +728,19 @@ fn run_pipeline(args: &Args) -> Result<(), String> {
         }
         let timer = StepTimer::start(label);
         if let Some(mp) = &beat_model_path {
-            let found = run_beats_model(mono, rate, begins_at, mp)?;
+            let found = run_beats_model(mono, rate, begins_at, mp, args.threads)?;
             let note = format!(
-                "model={} dur={:.1}s beats={} (single-threaded)",
+                "model={} at={begins_at:.1}..{:.1}s dur={:.1}s beats={} threads={}",
                 mp.file_name().and_then(|n| n.to_str()).unwrap_or("ckpt"),
+                begins_at + mono.len() as f64 / f64::from(rate.max(1)),
                 mono.len() as f64 / f64::from(rate.max(1)),
-                found.beats.len()
+                found.beats.len(),
+                args.threads
             );
             Ok((found, timer.finish(note)))
         } else {
-            let found = beats::look(mono, rate, begins_at).map_err(|e| format!("beats::look: {e}"))?;
-            let note = format!("no model (math fallback) beats={}", found.beats.len());
+            let found = beats::look_with_threads(mono, rate, begins_at, args.threads).map_err(|e| format!("beats::look: {e}"))?;
+            let note = format!("no model (math fallback) beats={} threads={}", found.beats.len(), args.threads);
             Ok((found, timer.finish(note)))
         }
     };
@@ -715,7 +763,7 @@ fn run_pipeline(args: &Args) -> Result<(), String> {
         let mono_a: &[f32] = if let Some(ref m) = shared_mono_a {
             m
         } else {
-            mono_a_owned = load_mono_window(&audio_a, &args.song_a, rate_a, start_a_beats, frames_a)?;
+            mono_a_owned = load_mono_window(&audio_a, &args.song_a, rate_a, start_a_beats, end_a_beats)?;
             &mono_a_owned
         };
         let (fa, cost) = run_one_beats("beats_a", mono_a, rate_a, begins_a_beats)?;
@@ -742,7 +790,7 @@ fn run_pipeline(args: &Args) -> Result<(), String> {
         let mono_a: &[f32] = if let Some(ref m) = shared_mono_a {
             m
         } else {
-            mono_a_owned = load_mono_window(&audio_a, &args.song_a, rate_a, start_a_beats, frames_a)?;
+            mono_a_owned = load_mono_window(&audio_a, &args.song_a, rate_a, start_a_beats, end_a_beats)?;
             &mono_a_owned
         };
         let mono_b_owned;
@@ -1117,4 +1165,43 @@ fn print_table(r: &CostReport) {
         r.plan_kind,
         r.gate_verdict
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::select_beats_window_a;
+
+    #[test]
+    fn beats_window_a_skips_fade_out_tail() {
+        let rate = 10_000u32;
+        let total = 200 * rate as usize;
+        // 140 s loud (-14 LUFS), then 60 s fade-out with a brief 1.5 s swell in the middle.
+        let mut level = vec![-14.0; 1400];
+        level.extend((0..600).map(|i| -24.0 - i as f64 * 0.04));
+        for b in &mut level[1800..1815] {
+            *b = -16.0;
+        }
+        let (s, e) = select_beats_window_a(rate, total, &level, -14.0, 45.0);
+        // Rolling 5 s mean drops below -20 dB shortly after 140 s, ignoring the 1.5 s swell at 180 s.
+        assert!(e >= 140 * rate as usize && e <= 145 * rate as usize, "end_s={}", e as f64 / f64::from(rate));
+        assert_eq!(e - s, 45 * rate as usize);
+    }
+
+    #[test]
+    fn beats_window_a_normal_and_edge_cases() {
+        let rate = 10_000u32;
+        let total = 100 * rate as usize;
+        let loud = vec![-14.0; 1000];
+        assert_eq!(select_beats_window_a(rate, total, &loud, -14.0, 45.0), (55 * rate as usize, total));
+        assert_eq!(select_beats_window_a(rate, total, &loud, -14.0, 0.0), (0, total));
+        assert_eq!(select_beats_window_a(rate, total, &loud, -14.0, 120.0), (0, total));
+        // Silent song and song entirely below threshold fall back to the trailing window.
+        let silent = vec![-120.0; 1000];
+        assert_eq!(select_beats_window_a(rate, total, &silent, -120.0, 45.0), (55 * rate as usize, total));
+        assert_eq!(select_beats_window_a(rate, total, &silent, -14.0, 45.0), (55 * rate as usize, total));
+        // Fade-out leaving fewer than `window_s` loud seconds clamps to [0, window_s].
+        let mut early = vec![-14.0; 200];
+        early.extend(vec![-40.0; 800]);
+        assert_eq!(select_beats_window_a(rate, total, &early, -14.0, 45.0), (0, 45 * rate as usize));
+    }
 }

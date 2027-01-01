@@ -117,7 +117,16 @@ Silence, noise, and three made-up pieces each of speech, knocks at any distance 
 
 ## What it costs
 
-45 s of music on one core of a Ryzen 9 5950X that had other work: 5.3 to 6.5 s and 69 MB at the most with the model, 0.2 to 0.3 s and 37 MB without it, the music in it. No graphics card is used. 64-bit ARM was not measured; the example prints it.
+Audio is processed in 30 s pieces so long songs never allocate full-song `f64` copies. The network runs on `rten-gemm` (runtime-dispatched AVX-512 / AVX2+FMA on x86-64, NEON on 64-bit ARM, portable fallback elsewhere) and `rten-vecmath` (SIMD softmax and GELU), inside a scoped `rayon::ThreadPool` created for the call and dropped before it returns (no global thread pool, no lingering threads). `Model::look_with_threads` accepts a thread count (`1..=16`) and gives bit-for-bit identical output for every thread count.
+
+On 130.5 s of 48 kHz music (Ryzen AI MAX+ 395, release build, `small0.ckpt`):
+
+| | 1 thread | 2 threads | 3 threads | 4 threads |
+| --- | ---: | ---: | ---: | ---: |
+| before (scalar Rust, full `f64` song) | 10.79 s (119 MiB delta) | — | — | — |
+| after (`rten-gemm` + `rten-vecmath`) | 2.66 s (38 MiB delta) | 1.80 s (51 MiB delta) | 1.27 s (59 MiB delta) | 0.98 s (68 MiB delta) |
+
+No graphics card is used. On `open-music` and `ccmixter` (80 songs, 4,460 beats, 1,023 first beats), output matches the previous implementation 100.0 % within 20 ms (`max_diff_ms = 0.000`). 64-bit ARM was not timed here; `rten-gemm` and `rten-vecmath` select NEON automatically on `aarch64`.
 
 ## Measuring
 
