@@ -1,10 +1,10 @@
 //! Shared synthetic signals and fake `AudioSource` implementations for tests.
 #![allow(dead_code)]
-use chilpa_chiltuipa_dj_stream::{AudioFormat, AudioSource, ReadState, Result};
+use chilpa_chiltuipa_dj_stream::{AudioFormat, AudioSource, ReadState, Result, StreamSink};
 use core::f64::consts::PI;
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Simple in-memory interleaved `f64` source.
 pub struct MemSource {
@@ -214,4 +214,71 @@ pub fn rms(samples: &[f64]) -> f64 {
     }
     let sum: f64 = samples.iter().map(|s| s * s).sum();
     (sum / samples.len() as f64).sqrt()
+}
+
+/// A folder of its own for one test.
+pub fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("chiltuipa-dj-test-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Keeps what is written.
+pub struct CaptureSink<'a>(pub &'a mut Vec<f64>);
+
+impl StreamSink for CaptureSink<'_> {
+    fn write_samples(&mut self, samples: &[f64]) -> Result<()> {
+        self.0.extend_from_slice(samples);
+        Ok(())
+    }
+    fn finish(self: Box<Self>) -> Result<()> { Ok(()) }
+}
+
+/// Whether no stretch of silence is longer than `max_silent_frames`.
+pub fn has_no_long_silence(samples: &[f64], ch: usize, max_silent_frames: usize) -> bool {
+    let mut run = 0usize;
+    for frame in samples.chunks_exact(ch) {
+        if frame.iter().all(|s| s.abs() < 1e-4) {
+            run += 1;
+            if run > max_silent_frames {
+                return false;
+            }
+        } else {
+            run = 0;
+        }
+    }
+    true
+}
+
+/// The power of two tones in the first channel.
+pub fn goertzel_pair(samples: &[f64], ch: usize, rate: f64, f1: f64, f2: f64) -> (f64, f64) {
+    let g = |freq: f64| -> f64 {
+        let w = 2.0 * PI * freq / rate;
+        let coeff = 2.0 * w.cos();
+        let (mut q1, mut q2) = (0.0, 0.0);
+        for frame in samples.chunks_exact(ch) {
+            let x = frame[0];
+            let q0 = coeff * q1 - q2 + x;
+            q2 = q1;
+            q1 = q0;
+        }
+        q1 * q1 + q2 * q2 - q1 * q2 * coeff
+    };
+    (g(f1), g(f2))
+}
+
+/// The largest step from one frame to the next between two places.
+pub fn max_step(samples: &[f64], ch: usize, start_frame: usize, end_frame: usize) -> f64 {
+    let lo = start_frame.max(1);
+    let hi = end_frame.min(samples.len() / ch);
+    let mut best = 0.0_f64;
+    for f in lo..hi {
+        for c in 0..ch {
+            let d = (samples[f * ch + c] - samples[(f - 1) * ch + c]).abs();
+            if d > best {
+                best = d;
+            }
+        }
+    }
+    best
 }
