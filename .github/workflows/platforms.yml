@@ -360,9 +360,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.build_matrix) }}
     env:
-      # GitHub's Mac has little free disk. With debug data macOS keeps every object file beside the test
-      # programs, and the disk was full before clippy had ended. A panic names its file and line without it.
-      CARGO_PROFILE_DEV_DEBUG: ${{ startsWith(matrix.os, 'macos') && '0' || 'line-tables-only' }}
+      # GitHub's Mac and Windows runners have little free disk. With debug data the object and PDB files
+      # beside the test programs filled the disk before the suite ended. A panic names its file and line without it.
+      CARGO_PROFILE_DEV_DEBUG: '0'
     defaults:
       run:
         shell: bash
@@ -390,6 +390,17 @@ jobs:
         with:
           shared-key: platforms-${{ matrix.name }}
           cache-on-failure: true
+      # The runner keeps its own files on C:, and so do the tests without this: when C: is full the job ends without
+      # a log. The temporary files go beside the work tree on D:, and two large kits that no step uses make room on C:.
+      - name: room on the system drive
+        if: runner.os == 'Windows'
+        run: |
+          df -h /c /d | tee "$RUNNER_TEMP/disk-start.log" || true
+          mkdir -p "$RUNNER_TEMP/ct"
+          t=$(cygpath -w "$RUNNER_TEMP/ct")
+          printf 'TEMP=%s\nTMP=%s\n' "$t" "$t" >> "$GITHUB_ENV"
+          timeout 240 rm -rf /c/Android /c/hostedtoolcache/windows/CodeQL || true
+          echo "::notice title=disk before the build::$(df -h /c /d | tail -n +2 | tr -s ' ' | tr '\n' ';')"
       - name: build, all errors
         run: |
           mkdir -p logs
@@ -427,18 +438,27 @@ jobs:
           if [ -n "${without:-}" ]; then
             extra=(-E "$without")
           fi
-          if [ "$RUNNER_OS" = macOS ]; then
+          if [ "$RUNNER_OS" = macOS ] || [ "$RUNNER_OS" = Windows ]; then
             # Run workspace tests in batches and delete finished test executables over 20 MB in between so
-            # GitHub's Mac disk does not fill while linking and running ~180 test programs.
+            # the runner disk does not fill while linking and running ~180 test programs.
             status=0
+            # Says how much room is left, and throws away what the finished tests left behind.
+            room() {
+              [ "$RUNNER_OS" = Windows ] || return 0
+              echo "::notice title=disk after $1::$(df -h /c /d | tail -n +2 | tr -s ' ' | tr '\n' ';') temporary files $(du -sh "$RUNNER_TEMP/ct" 2>/dev/null | cut -f1)"
+              find "$RUNNER_TEMP/ct" -mindepth 1 -delete 2>/dev/null || true
+            }
+            room "the unit tests"
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               --workspace --exclude chiltuipa "${extra[@]}" 2>&1 | tee logs/test.log || status=$?
             find target/debug/build/chilpa-chiltuipa-* \
-              -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' -delete
+              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+            room "the crates"
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               -p chiltuipa --lib --bins "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
             find target/debug/build/chiltuipa \
-              -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' -delete
+              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+            room "the program"
             files=(crates/chiltuipa/tests/*.rs)
             n=${#files[@]}
             step=$(( (n + 2) / 3 ))
@@ -451,7 +471,8 @@ jobs:
               cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
                 -p chiltuipa "${args[@]}" "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
               find target/debug/build/chiltuipa \
-                -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' ! -name 'sound_path-*' -delete
+                -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' ! -name 'sound_path-*' -delete
+              room "test files from $start"
             done
             exit "$status"
           else
@@ -500,12 +521,12 @@ jobs:
           expect -f "$RUNNER_TEMP/keep-playing.exp" > logs/keep-playing.log
       # The test programs have done their work; clippy needs none of them.
       - name: room on the disk
-        if: "!cancelled() && runner.os == 'macOS'"
+        if: "!cancelled() && (runner.os == 'macOS' || runner.os == 'Windows')"
         run: |
           df -h . | tee logs/disk.log
           # Since Rust 1.100 cargo keeps them in build/PACKAGE/HASH/out. Only those of our own packages, over 20 MB.
           find target/debug/build/chiltuipa target/debug/build/chilpa-chiltuipa-* \
-            -type f -path '*/out/*' -perm -u+x -size +20480k ! -name '*.dylib' -print -delete | wc -l
+            -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -print -delete | wc -l
           df -h . | tee -a logs/disk.log
       - name: clippy
         if: "!cancelled()"
