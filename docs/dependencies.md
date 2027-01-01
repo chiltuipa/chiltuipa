@@ -90,3 +90,32 @@ Why a crate of ours needs what it depends on is in its own file in [`docs/crates
 In a Chilpa clone `scripts/setup.sh` adds to Chilpa's `Cargo.lock` the packages our crates need and it lacks, in the versions
 of our own `Cargo.lock`; what Chilpa locks stays at Chilpa's version. The result is not committed. The drop-in workflow
 makes it and fails when cargo would change a line of it (`.github/scripts/drop-in-lock.sh --check`).
+
+## Package licence fields and MPL-2.0 source files
+
+The root workspace manifest (`Cargo.toml`) sets `license = "MIT"` for this repository's own source files. Shipped packages link crates under additional licences, so every package licence field carries the SPDX expression computed from `Cargo.lock` across the shipped targets (normal dependencies only; dev-dependencies, build-dependencies and proc-macros are excluded):
+
+- `.github/scripts/package-licences.sh expr` prints the expression; `platforms` prints each target triple separately; `mpl` lists every linked `MPL-2.0` crate with its source or repository URL; `check` fails in CI (`pin agrees`) if any packaging field or MPL-2.0 source entry is missing or differs.
+- Checked fields: `packaging/rpm/chiltuipa.spec` (`crate_licenses_default`), `packaging/aur/PKGBUILD` (`license`), `packaging/aur/.SRCINFO` (`license`), `packaging/flatpak/io.github.chiltuipa.Chiltuipa.metainfo.xml` (`project_license`, shared with the AppImage and plain Linux archive), `packaging/homebrew/chiltuipa.rb` (`license all_of:`), and `packaging/inside/deb.sh` (the `Files: *` DEP-5 `License:` line, using lowercase `and`).
+- Windows and macOS plain archives have no manifest licence field. `packaging/inside/licenses.sh`, `packaging/rpm/chiltuipa.spec`, and `.github/workflows/mac-sign.yml` verify that `THIRD-PARTY-LICENSES.txt` contains the full MPL-2.0 text, and `packaging/licenses/about.hbs` prints `crate.source` alongside `crate.repository` so patched git dependencies show their exact source URL; `licenses.sh` and `chiltuipa.spec` also append the Chilpa `vendor/` URLs for `symphonia-format-isomp4` and `symphonia-format-ogg`.
+- Private libraries bundled only in legacy Linux packages are recorded separately in `packaging/inside/deb.sh` (`usr/lib/chiltuipa/sqlite/*` under `blessing`, `usr/lib/chiltuipa/pipewire/*` under `MIT`).
+
+### Standalone MPL-2.0 files from `mixless`
+
+From 0.5.2 onward, source files from the MPL-2.0 project `mixless` may be placed in this tree as files of their own:
+
+1. **Separate files.** Keep each copied file as its own file; do not paste code from an MPL-2.0 file into an MIT-licensed file.
+2. **File header.** Begin each file with a header naming the SPDX identifier, upstream project, upstream path, repository URL, exact commit or tag, and modification status. For Rust files:
+
+       // SPDX-License-Identifier: MPL-2.0
+       // Origin: mixless (<upstream repository URL>, commit <sha>), <upstream path>
+       // Changes: unmodified copy | <short list of changes made here>
+
+3. **Standing table.** Add one row per file to the table below:
+
+   | Local path | Project | Upstream path | Commit | Licence | Modified |
+   | --- | --- | --- | --- | --- | --- |
+   | *(none yet)* | | | | | |
+
+4. **Package licence text and fields.** Keep `MPL-2.0` in the package licence expression (already present via Symphonia, `avif-parse`, and `mpris-server` on Linux) and ensure `THIRD-PARTY-LICENSES.txt` carries the full MPL-2.0 text and lists both the upstream repository URL/commit and this repository's URL for modified files.
+5. **Workspace manifest.** Keep `license = "MIT"` on this repository's own crates in `Cargo.toml`; the per-file SPDX header marks the MPL-2.0 files.
