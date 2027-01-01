@@ -53,7 +53,8 @@ improvements can be shared back upstream.
   single semitones, and a bass note holds its level while the tail of a kick falls. Bars with only
   silence or drums, and a band that has only drums, are left out of the harmony. When no bar below
   the line has notes, the line keeps its key and the reason says that there is only rhythm or
-  silence below it.
+  silence below it. A bar that the start or end of the stretch cuts is measured over the part
+  inside, and no bar takes over what was heard in its neighbour.
 - **Placement rules from #445 and #518 (`src/place.rs`)**: restricts key shifts to `-1`, `0`,
   or `+1` semitone; clamps `tempo_tolerance` to `0..=6 %` (#445 section 1 rule 17), allows tempo
   changes freely up to `±5 %`, with cost up to `±6 %`, and refuses above `±6 %`; requires both songs to have certain

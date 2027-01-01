@@ -89,7 +89,8 @@ pub struct BarMatch {
     pub from: f64,
     /// End time (s) within the next song.
     pub to: f64,
-    /// Harmony score (`0..1`), or `0.5` when the backing bar has only silence/drums.
+    /// Harmony score (`0..1`), or `0.5` when the backing bar has only silence/drums. A bar that could
+    /// not be measured counts as notes that do not fit (`0.0`).
     pub harmony: f32,
     /// False when the backing bar has only silence/drums, so its harmony counts for nothing.
     pub has_notes: bool,
@@ -512,12 +513,9 @@ fn evaluate_slot(
         if ov <= 1e-4 {
             continue;
         }
-        let bar_idx = if inst.bars.len() == 1 {
-            inst.first_bar
-        } else {
-            b.clamp(inst.first_bar, inst.last_bar().saturating_sub(1))
-        };
-        let (notes, m) = match inst.bar(bar_idx) {
+        // A bar that was not measured may hold any notes, so it counts as notes that do not fit.
+        // It never takes over what was measured in another bar.
+        let (notes, m) = match inst.bar(b).filter(|bf| bf.measured) {
             Some(bf) => {
                 let notes = instrumental_chroma(bf, options.bass_weight)
                     .map(|u| harmony01(dot12(&kern, &u)));
@@ -527,7 +525,7 @@ fn evaluate_slot(
                     / 12.0;
                 (notes, m.clamp(0.0, 1.0))
             }
-            None => (None, 0.0),
+            None => (Some(0.0), 0.0),
         };
         let h = if unpitched_rap { 0.6 } else { notes.unwrap_or(0.5) };
         per_bar.push(BarMatch { from: bt0, to: bt1, harmony: h, has_notes: notes.is_some(), masking: m });
@@ -722,6 +720,7 @@ fn describe_placement(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mashup::BarFeatures;
 
     #[test]
     fn candidate_starts_reaches_past_128_beats() {
@@ -740,5 +739,30 @@ mod tests {
             "expected candidates beyond 128 beats (64 s), got last={:?}",
             cands.last()
         );
+    }
+
+    #[test]
+    fn bar_without_measurement_is_neither_rhythm_nor_its_neighbour() {
+        let beats: Vec<Beat> = (0..8)
+            .map(|i| Beat {
+                time: i as f64 * 0.5,
+                place: (i % 4 + 1) as u8,
+                certainty: 0.8,
+                place_certainty: 0.7,
+            })
+            .collect();
+        let bt = BeatTrack::from_beats(&beats, 0.0, 4.0);
+        let drums = BarFeatures { measured: true, other_vband_db: -90.0, ..Default::default() };
+        let options = MatchOptions::default();
+        let eval = |second: Option<BarFeatures>| {
+            let inst = MashupFeatures { bars: [Some(drums), second].into_iter().flatten().collect(), ..Default::default() };
+            evaluate_slot(&inst, &bt, &[1.0 / 12.0; 12], -20.0, 0.0, 4.0, 0, false, &options)
+        };
+        assert!(!eval(Some(drums)).has_notes);
+        for second in [None, Some(BarFeatures::default())] {
+            let e = eval(second);
+            assert!(e.has_notes && e.harmony_min < options.min_harmony_bar, "{second:?}: {:?}", e.per_bar);
+            assert!(!e.per_bar[0].has_notes && e.per_bar[1].has_notes, "{second:?}: {:?}", e.per_bar);
+        }
     }
 }

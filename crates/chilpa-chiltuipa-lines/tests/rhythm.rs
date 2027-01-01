@@ -9,6 +9,10 @@ use chilpa_chiltuipa_lines::{
 use common::*;
 
 const BPM: f64 = 120.0;
+/// D and G sharp: bad against A, and against A flat and B flat too.
+const CLASHING: [f64; 4] = [146.83, 207.65, 293.66, 415.30];
+/// A and E.
+const FITTING: [f64; 3] = [110.0, 220.0, 329.63];
 
 fn samples(seconds: f64) -> usize {
     (seconds * f64::from(SR)) as usize
@@ -30,6 +34,11 @@ fn whole_line(seconds: f64) -> LiftedLine {
 
 /// Places `voice`, a line from its first to its last sample, over `music` without a next singer.
 fn place(voice: &[f32], music: &[f32], options: Option<&MatchOptions>) -> PlacementResult {
+    place_from(voice, music, 0.0, options)
+}
+
+/// The same with the first downbeat of `music` at `downbeat` seconds.
+fn place_from(voice: &[f32], music: &[f32], downbeat: f64, options: Option<&MatchOptions>) -> PlacementResult {
     let seconds = voice.len() as f64 / f64::from(SR);
     let no_music = vec![0.0_f32; voice.len()];
     let no_voice = vec![0.0_f32; music.len()];
@@ -37,7 +46,10 @@ fn place(voice: &[f32], music: &[f32], options: Option<&MatchOptions>) -> Placem
     let source = TwoStems::new(voice, &no_music, SR);
     let next = TwoStems::new(&no_voice, music, SR);
     let source_beats = steady_beats(seconds, BPM, 0.8);
-    let next_beats = steady_beats(next.duration(), BPM, 0.8);
+    let mut next_beats = steady_beats(next.duration(), BPM, 0.8);
+    for b in &mut next_beats {
+        b.time += downbeat;
+    }
     let result = match options {
         Some(o) => place_line_with(&line, &source, &source_beats, &next, &next_beats, &[], o),
         None => place_line(&line, &source, &source_beats, &next, &next_beats, &[]),
@@ -146,9 +158,8 @@ fn drums_before_a_chord_neither_hide_a_clash_nor_spoil_a_fit() {
     let mut clash = vec![0.0_f32; samples(8.0)];
     add_drums(&mut clash, 0.0, 4.0);
     let mut fitting = clash.clone();
-    // D and G sharp: bad against A, and against A flat and B flat too.
-    add_chord(&mut clash, SR, 4.0, 8.0, &[146.83, 207.65, 293.66, 415.30], 0.25);
-    add_chord(&mut fitting, SR, 4.0, 8.0, &[110.0, 220.0, 329.63], 0.25);
+    add_chord(&mut clash, SR, 4.0, 8.0, &CLASHING, 0.25);
+    add_chord(&mut fitting, SR, 4.0, 8.0, &FITTING, 0.25);
 
     let refused = place(&voice, &clash, None);
     assert!(
@@ -161,6 +172,55 @@ fn drums_before_a_chord_neither_hide_a_clash_nor_spoil_a_fit() {
     assert!(p.harmony > 0.9 && p.harmony_min > 0.9, "drum bars must not count: {p:?}");
     assert!(p.per_bar.iter().any(|b| b.has_notes), "{p:?}");
     assert!(p.reason.contains("otes fit well"), "{}", p.reason);
+}
+
+#[test]
+fn bar_cut_by_the_end_of_the_stretch_is_heard_itself() {
+    // Two bars of drums, then a chord in a third bar that the stretch does not hold whole.
+    for (stretch, line) in [(5.999, 5.5), (5.9, 5.5), (5.6, 5.5), (5.0, 4.95), (4.5, 4.45), (4.25, 4.2)] {
+        let voice = held_a(line);
+        let mut clash = vec![0.0_f32; samples(stretch)];
+        add_drums(&mut clash, 0.0, 4.0);
+        let mut fitting = clash.clone();
+        add_chord(&mut clash, SR, 4.0, stretch, &CLASHING, 0.25);
+        add_chord(&mut fitting, SR, 4.0, stretch, &FITTING, 0.25);
+
+        let refused = place(&voice, &clash, None);
+        assert!(
+            matches!(refused, PlacementResult::NoFit { reason: NoFitReason::HarmonyClash, .. }),
+            "stretch of {stretch} s: got {refused:?}"
+        );
+        let p = expect_fit(&format!("stretch of {stretch} s"), place(&voice, &fitting, None));
+        assert_eq!(p.key_shift, 0, "stretch of {stretch} s: {p:?}");
+        assert!(p.per_bar.last().is_some_and(|b| b.has_notes), "stretch of {stretch} s: {p:?}");
+        assert!(p.reason.contains("otes fit well"), "stretch of {stretch} s: {}", p.reason);
+    }
+}
+
+#[test]
+fn bar_cut_by_the_start_of_the_stretch_is_heard_itself() {
+    // A chord up to the first whole bar line, then two bars of drums. Every start the line can take
+    // lies in the chord.
+    for (downbeat, chord, line) in
+        [(-0.000_01, 2.0, 5.0), (-0.01, 2.0, 5.0), (1.0, 1.0, 4.95), (0.5, 0.5, 4.45)]
+    {
+        let voice = held_a(line);
+        let mut clash = vec![0.0_f32; samples(chord + 4.0)];
+        add_drums(&mut clash, chord, chord + 4.0);
+        let mut fitting = clash.clone();
+        add_chord(&mut clash, SR, 0.0, chord, &CLASHING, 0.25);
+        add_chord(&mut fitting, SR, 0.0, chord, &FITTING, 0.25);
+
+        let refused = place_from(&voice, &clash, downbeat, None);
+        assert!(
+            matches!(refused, PlacementResult::NoFit { reason: NoFitReason::HarmonyClash, .. }),
+            "downbeat at {downbeat} s: got {refused:?}"
+        );
+        let p = expect_fit(&format!("downbeat at {downbeat} s"), place_from(&voice, &fitting, downbeat, None));
+        assert_eq!(p.key_shift, 0, "downbeat at {downbeat} s: {p:?}");
+        assert!(p.per_bar.first().is_some_and(|b| b.has_notes), "downbeat at {downbeat} s: {p:?}");
+        assert!(p.reason.contains("otes fit well"), "downbeat at {downbeat} s: {}", p.reason);
+    }
 }
 
 #[test]

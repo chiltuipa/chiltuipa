@@ -25,7 +25,7 @@ use crate::vocals::{smoothstep, VocalMap};
 use core::ops::Range;
 
 /// Bumped when the features change.
-pub const FEATURE_VERSION: u32 = 2;
+pub const FEATURE_VERSION: u32 = 3;
 /// Default bass chroma weight against the rest of the music stem (lowered from ClubCraft's 0.45
 /// because kick drums share the 30–260 Hz band in two-stem separation).
 pub const TWO_STEM_BASS_WEIGHT: f32 = 0.30;
@@ -59,6 +59,8 @@ const NOTE_FRAME_SHARE: f32 = 0.20;
 const BASS_HELD_SHARE: f32 = 0.10;
 /// Largest level change (dB) within 80 ms that still counts as held.
 const BASS_HELD_DB: f32 = 4.5;
+/// Level steps of 20 ms that span those 80 ms.
+const HELD_STEPS: usize = 5;
 
 /// Features of one bar (ClubCraft `BarFeatures`).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -79,6 +81,8 @@ pub struct BarFeatures {
     pub bass_notes: bool,
     /// True when the band above the bass holds notes, not only drums or silence.
     pub other_notes: bool,
+    /// False when no sample of the bar lies inside the stretch; the other fields then say nothing.
+    pub measured: bool,
 }
 
 /// Per-bar features of a stretch (ClubCraft `MashupFeatures`, trimmed to 2-stem data).
@@ -109,27 +113,24 @@ impl MashupFeatures {
 
     /// Computes per-bar chroma and level features from two separated stems and a [`BeatTrack`].
     pub(crate) fn compute(prep: &PreparedStems, beats: &BeatTrack, gain_db: f32) -> Self {
-        let first_bar = beats.bar_at(0.0).ceil() as i32;
-        let last_bar = beats.bar_at(prep.duration).floor() as i32;
+        // Bars cut by either end of the stretch count too, each measured over the part inside it.
+        let first_bar = beats.bar_at(0.0).floor() as i32;
+        let last_bar = beats.bar_at(prep.duration).ceil() as i32;
         let n_bars = last_bar.saturating_sub(first_bar).clamp(0, 10_000) as usize;
-        // Include a single whole-stretch bar when the clip is shorter than one bar.
-        let (first_bar, n_bars) = if n_bars == 0 && prep.duration > 0.0 {
-            (0, 1)
-        } else {
-            (first_bar, n_bars)
-        };
         let n_fft = dsp::fft_size_for(prep.rate, 371.5, 16_384);
         let hop = (n_fft / 4).max(1);
-        let bar_of_time = |t: f64| -> Option<usize> {
-            let b = beats.bar_at(t).floor() as i32 - first_bar;
-            if b >= 0 && (b as usize) < n_bars {
-                Some(b as usize)
-            } else if n_bars == 1 && first_bar == 0 {
-                Some(0)
-            } else {
-                None
-            }
-        };
+        // The STFT frames centred in each bar. The last bar can be cut so short that none is: it
+        // takes the last frame, whose window reaches into it.
+        let frame_bars: Vec<i32> = (0..dsp::n_frames(prep.music.len(), hop))
+            .map(|i| beats.bar_at((i * hop) as f64 / prep.rate).floor() as i32)
+            .collect();
+        let bar_frames: Vec<Range<usize>> = (0..n_bars as i32)
+            .map(|j| {
+                let a = frame_bars.partition_point(|&b| b < first_bar + j);
+                let b = frame_bars.partition_point(|&b| b <= first_bar + j);
+                if a < b { a..b } else { a.min(frame_bars.len().saturating_sub(1))..frame_bars.len().min(a + 1) }
+            })
+            .collect();
 
         let vocal_cf = chroma_frames(&prep.vocal, prep.rate, n_fft, hop, 100.0, 2000.0, None);
         let bass_cf = chroma_frames(&prep.music, prep.rate, n_fft, hop, 30.0, 260.0, None);
@@ -143,49 +144,39 @@ impl MashupFeatures {
             Some((300.0, 3400.0)),
         );
 
-        let vocal = aggregate_chroma(&vocal_cf, n_bars, hop, prep.rate, bar_of_time, None);
+        let vocal = aggregate_chroma(&vocal_cf, &bar_frames, None);
         // Down-weight bass frames whose energy jumps sharply (transient kick hits).
         let bass_energy: Vec<f32> = bass_cf.iter().map(|(c, _)| c.iter().map(|x| x * x).sum()).collect();
         let bass_weights = kick_suppress_weights(&bass_energy);
-        let bass = aggregate_chroma(&bass_cf, n_bars, hop, prep.rate, bar_of_time, Some(&bass_weights));
-        let other = aggregate_chroma(&other_cf, n_bars, hop, prep.rate, bar_of_time, None);
+        let bass = aggregate_chroma(&bass_cf, &bar_frames, Some(&bass_weights));
+        let other = aggregate_chroma(&other_cf, &bar_frames, None);
 
-        let mut vband_acc = vec![(0.0_f64, 0.0_f64); n_bars];
-        for (i, &(_, (eb, et))) in other_cf.iter().enumerate() {
-            if let Some(b) = bar_of_time((i * hop) as f64 / prep.rate) {
-                vband_acc[b].0 += f64::from(eb);
-                vband_acc[b].1 += f64::from(et);
-            }
-        }
-        let vband_share: Vec<f64> = vband_acc
+        let vband_share: Vec<f64> = bar_frames
             .iter()
-            .map(|(eb, et)| if *et > 0.0 { eb / et } else { 0.0 })
+            .map(|r| {
+                let (eb, et) = other_cf[r.clone()]
+                    .iter()
+                    .fold((0.0_f64, 0.0_f64), |acc, &(_, (eb, et))| (acc.0 + f64::from(eb), acc.1 + f64::from(et)));
+                if et > 0.0 { eb / et } else { 0.0 }
+            })
             .collect();
 
         let bass_sig = dsp::lr4(&prep.music, 260.0, prep.rate, false);
         let other_sig = dsp::lr4(&prep.music, 260.0, prep.rate, true);
         let bar_span = |j: usize| -> (f64, f64) {
-            if n_bars == 1 && first_bar == 0 && prep.duration < beats.grid.bar_len() {
-                (0.0, prep.duration)
-            } else {
-                (
-                    beats.time_of_bar((first_bar + j as i32) as f64).max(0.0),
-                    beats.time_of_bar((first_bar + j as i32 + 1) as f64).min(prep.duration),
-                )
-            }
+            (
+                beats.time_of_bar((first_bar + j as i32) as f64).max(0.0),
+                beats.time_of_bar((first_bar + j as i32 + 1) as f64).min(prep.duration),
+            )
+        };
+        let bar_samples = |j: usize| -> Range<usize> {
+            let (t0, t1) = bar_span(j);
+            let b = ((t1 * prep.rate) as usize).min(prep.music.len());
+            ((t0 * prep.rate) as usize).min(b)..b
         };
         let bar_rms = |sig: &[f32]| -> Vec<f32> {
             (0..n_bars)
-                .map(|j| {
-                    let (t0, t1) = bar_span(j);
-                    let a = ((t0 * prep.rate) as usize).min(sig.len());
-                    let b = ((t1 * prep.rate) as usize).min(sig.len());
-                    if b <= a {
-                        return SILENT_DB;
-                    }
-                    let s: f64 = sig[a..b].iter().map(|&x| f64::from(x) * f64::from(x)).sum();
-                    db(s / (b - a) as f64)
-                })
+                .map(|j| sig.get(bar_samples(j)).map_or(SILENT_DB, slice_db))
                 .collect()
         };
 
@@ -194,22 +185,20 @@ impl MashupFeatures {
         let odb = bar_rms(&other_sig);
         let mdb = bar_rms(&prep.music);
 
-        // Frames per bar: all, with bass notes, with higher notes.
-        let mut note_acc = vec![(0_u32, 0_u32, 0_u32); n_bars];
-        for (i, (low, high)) in note_frames(&prep.music, prep.rate, n_fft, hop).into_iter().enumerate() {
-            if let Some(b) = bar_of_time((i * hop) as f64 / prep.rate) {
-                note_acc[b].0 += 1;
-                note_acc[b].1 += u32::from(low);
-                note_acc[b].2 += u32::from(high);
-            }
-        }
-        let enough = |hits: u32, all: u32| all > 0 && hits as f32 >= NOTE_FRAME_SHARE * all as f32;
+        let frames_with_notes = note_frames(&prep.music, prep.rate, n_fft, hop);
+        let enough = |j: usize, has: fn(&(bool, bool)) -> bool| -> bool {
+            let frames = &frames_with_notes[bar_frames[j].clone()];
+            let hits = frames.iter().filter(|f| has(f)).count();
+            hits > 0 && hits as f32 >= NOTE_FRAME_SHARE * frames.len() as f32
+        };
         let level_step = ((0.02 * prep.rate).round() as usize).max(1);
         let bass_levels: Vec<f32> = bass_sig.chunks_exact(level_step).map(slice_db).collect();
         let bass_held = |j: usize| -> bool {
             let (t0, t1) = bar_span(j);
             let at = |t: f64| ((t * prep.rate) as usize / level_step).min(bass_levels.len());
-            let (a, b) = (at(t0), at(t1));
+            // A cut bar can be too short to tell a held level from a falling one: look a little past it.
+            let a = at(t0).min(bass_levels.len().saturating_sub(HELD_STEPS));
+            let b = at(t1).max(a + HELD_STEPS).min(bass_levels.len());
             b > a && held_share(&bass_levels[a..b]) >= BASS_HELD_SHARE
         };
 
@@ -227,8 +216,9 @@ impl MashupFeatures {
                 } else {
                     SILENT_DB
                 },
-                bass_notes: enough(note_acc[j].1, note_acc[j].0) && bass_held(j),
-                other_notes: enough(note_acc[j].2, note_acc[j].0),
+                bass_notes: enough(j, |f| f.0) && bass_held(j),
+                other_notes: enough(j, |f| f.1),
+                measured: !bar_samples(j).is_empty(),
             })
             .collect();
 
@@ -357,10 +347,10 @@ fn held_share(levels: &[f32]) -> f32 {
     let top = levels.iter().copied().fold(SILENT_DB, f32::max);
     let floor = (top - 30.0).max(NO_NOTES_DB);
     let held = levels
-        .windows(5)
+        .windows(HELD_STEPS)
         .filter(|w| w[0] > floor && w[1..].iter().all(|l| (l - w[0]).abs() <= BASS_HELD_DB))
         .count();
-    held as f32 / levels.len().saturating_sub(4).max(1) as f32
+    held as f32 / (levels.len() + 1).saturating_sub(HELD_STEPS).max(1) as f32
 }
 
 /// Chroma per STFT frame within `fmin..fmax` (A440 tuning), plus optional band power share.
@@ -411,22 +401,22 @@ fn chroma_frames(
 
 fn aggregate_chroma(
     frames: &[([f32; 12], (f32, f32))],
-    n_bars: usize,
-    hop: usize,
-    sr: f64,
-    bar_of_time: impl Fn(f64) -> Option<usize>,
+    bar_frames: &[Range<usize>],
     weights: Option<&[f32]>,
 ) -> Vec<[f32; 12]> {
-    let mut acc = vec![[0_f32; 12]; n_bars];
-    for (i, (c, _)) in frames.iter().enumerate() {
-        if let Some(b) = bar_of_time((i * hop) as f64 / sr) {
-            let w = weights.and_then(|ws| ws.get(i).copied()).unwrap_or(1.0);
-            for k in 0..12 {
-                acc[b][k] += c[k] * w;
+    bar_frames
+        .iter()
+        .map(|r| {
+            let mut acc = [0_f32; 12];
+            for i in r.clone() {
+                let w = weights.and_then(|ws| ws.get(i).copied()).unwrap_or(1.0);
+                for (a, c) in acc.iter_mut().zip(&frames[i].0) {
+                    *a += c * w;
+                }
             }
-        }
-    }
-    acc.iter().map(normalize_chroma).collect()
+            normalize_chroma(&acc)
+        })
+        .collect()
 }
 
 pub(crate) fn normalize_chroma(c: &[f32; 12]) -> [f32; 12] {
@@ -674,6 +664,7 @@ mod tests {
             other_vband_db: -40.0,
             bass_notes: true,
             other_notes: true,
+            measured: true,
         }
     }
 
