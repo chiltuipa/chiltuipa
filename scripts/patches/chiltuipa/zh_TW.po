@@ -1,0 +1,2611 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid " Radio Browser ({})"
+msgstr " Radio Browser ({})"
+
+msgid " Radio Browser ({}) · {}"
+msgstr " Radio Browser ({}) · {}"
+
+msgid " Search asks Radio Browser ({}) only when you press Enter."
+msgstr " 只有按下 Enter 時，搜尋才會詢問 Radio Browser ({})。"
+
+msgid "\"{}\" could not be removed now; another removal may be under way."
+msgstr "目前無法移除「{}」，可能有另一項移除正在進行。"
+
+msgid "\"{}\" could not be turned on or off."
+msgstr "無法開啟或關閉「{}」。"
+
+msgid "--format needs a value."
+msgstr "--format 需要一個值。"
+
+msgid "--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"
+msgstr "--import-playlist 會建立播放清單後結束：請勿同時使用 --add、--play、--swarm 或 --radio"
+
+msgid "--json and --format do not go together."
+msgstr "--json 與 --format 不能同時使用。"
+
+msgid "--language needs a value"
+msgstr "--language 需要一個值"
+
+msgid "--language takes a text code"
+msgstr "--language 需要文字代碼"
+
+msgid "--log FILE      where the messages go (default: player.log beside the window's)"
+msgstr "--log FILE      訊息寫入位置（預設：視窗端旁的 player.log）"
+
+msgid "--log needs a value"
+msgstr "--log 需要一個值"
+
+msgid "--output needs a name."
+msgstr "--output 需要一個名稱。"
+
+msgid "--output on playlist new needs --play."
+msgstr "playlist new 使用 --output 時需要加上 --play。"
+
+msgid "--play and --swarm do not go together: --play chooses what fits the words, --swarm always starts a Song Swarm"
+msgstr "--play 與 --swarm 不能同時使用：--play 會依詞語選曲，--swarm 一律啟動 Song Swarm"
+
+msgid "--play takes words, not files: give the words in one piece, for example --play \"hip hop christmas\""
+msgstr "--play 接受詞語而非檔案：請將詞語寫成一個參數，例如 --play \"hip hop christmas\""
+
+msgid "--radio does not go together with --play or --swarm"
+msgstr "--radio 不能與 --play 或 --swarm 同時使用"
+
+msgid "--radio takes a station address, not files"
+msgstr "--radio 需要電台網址，而非檔案"
+
+msgid "--rules needs rules."
+msgstr "--rules 需要規則。"
+
+msgid "--stop does not go together with playback or output options."
+msgstr "--stop 不能與播放或輸出選項同時使用。"
+
+msgid "--swarm needs words to start from, for example --swarm \"ball and biscuit\""
+msgstr "--swarm 需要作為起點的詞語，例如 --swarm \"ball and biscuit\""
+
+msgid "--swarm takes words, not files: give the words in one piece, for example --swarm \"ball and biscuit\""
+msgstr "--swarm 接受詞語而非檔案：請將詞語寫成一個參數，例如 --swarm \"ball and biscuit\""
+
+msgid "0 to 5 stars, Esc cancels"
+msgstr "0 到 5 顆星，Esc 取消"
+
+msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
+msgstr ":q 會關閉視窗，chiltuipa 會在背景繼續執行。:qa 會結束它。"
+
+msgid ":swarm similar on asks who sounds alike"
+msgstr ":swarm similar on 會查詢哪些音樂人聽起來相近"
+
+msgid "A Song Swarm has 1 to {} songs"
+msgid_plural "A Song Swarm has 1 to {} songs"
+msgstr[0] "Song Swarm 可有 1 到 {} 首歌曲"
+
+msgid "A banned artist is never played, not as a guest either"
+msgstr "封鎖的演出者絕不播放，客串也不例外"
+
+msgid "A banned artist is never played, not as a guest either (on); off leaves it to the blacklist alone"
+msgstr "封鎖的藝人絕不會播放，客串也不例外（on）；off 則僅由黑名單決定"
+
+msgid "A loop needs a playing track whose length is known"
+msgstr "循環需要一首正在播放且長度已知的曲目"
+
+msgid "A marked song is in this playlist more than once; take such songs out one at a time"
+msgstr "有標記的歌曲在此播放清單中出現不只一次；請逐首移除這類歌曲"
+
+msgid "A name that is not text cannot be opened."
+msgstr "無法開啟非文字的名稱。"
+
+msgid "A player is running in the background and has the library open. The library is not upgraded beside it.\nEnding the player saves its queue and its place; the music stops.\nEnd it and go on? [y/N] "
+msgstr "背景中有播放器正開啟音樂庫。音樂庫不會在它旁邊升級。\n結束播放器會儲存佇列和播放位置，音樂會停止。\n要結束它並繼續嗎？[y/N] "
+
+msgid "A player of another version of chiltuipa is running. chiltuipa player --stop ends it."
+msgstr "另一版本 chiltuipa 的播放器正在執行。chiltuipa player --stop 可結束它。"
+
+msgid "A player of build {} is running; it {}. This program works with version {}. Two programs of different library versions must not use one library, so the library is left alone while that player runs.\nEnding the player saves its queue and its place; the music stops, and the new player has them when you start it.\nEnd it and go on? [y/N] "
+msgstr "版號 {} 的播放器正在執行；它{}。本程式使用版本 {}。音樂庫版本不同的兩個程式不可共用同一音樂庫，因此該播放器執行時不會動到音樂庫。\n結束播放器會儲存佇列和播放位置，音樂會停止；啟動新播放器時會接續它們。\n要結束它並繼續嗎？[y/N] "
+
+msgid "A player that works with another version of the library is running. chiltuipa player --stop ends it."
+msgstr "有使用其他版本媒體庫的播放器正在執行。chiltuipa player --stop 可結束它。"
+
+msgid "A playlist name cannot hold control characters"
+msgstr "播放清單名稱不可包含控制字元"
+
+msgid "A playlist needs a name"
+msgstr "播放清單需要名稱"
+
+msgid "Add a folder of music"
+msgstr "新增音樂資料夾"
+
+msgid "Add a folder of music to the library and read it"
+msgstr "將音樂資料夾加入音樂庫並讀取"
+
+msgid "Add a music server"
+msgstr "新增音樂伺服器"
+
+msgid "Add a service or another plugin"
+msgstr "新增服務或其他外掛"
+
+msgid "Add music first to play the start animation"
+msgstr "請先加入音樂再播放啟動動畫"
+
+msgid "Add the songs of another playlist to the open one, without those it has"
+msgstr "將另一個播放清單的歌曲加入開啟的播放清單，略過已有的歌曲"
+
+msgid "Add {} track to a playlist"
+msgid_plural "Add {} tracks to a playlist"
+msgstr[0] "將 {} 首曲目加入播放清單"
+
+msgid "Add, sync and remove music servers"
+msgstr "新增、同步和移除音樂伺服器"
+
+msgid "Added {} song from {}"
+msgid_plural "Added {} songs from {}"
+msgstr[0] "已加入 {} 首歌曲，來自 {}"
+
+msgid "Added {} track to the queue from {}"
+msgid_plural "Added {} tracks to the queue from {}"
+msgstr[0] "已從 {2} 將 {1} 首曲目加入佇列"
+
+msgid "Added {} track to {}"
+msgid_plural "Added {} tracks to {}"
+msgstr[0] "已將 {} 首曲目加入 {}"
+
+msgid "Album cover."
+msgstr "專輯封面。"
+
+msgid "Album: {}"
+msgstr "專輯：{}"
+
+msgid "All albums ({})"
+msgid_plural "All albums ({})"
+msgstr[0] "所有專輯 ({})"
+
+msgid "All artists ({})"
+msgid_plural "All artists ({})"
+msgstr[0] "所有演出者 ({})"
+
+msgid "All playlists ({})"
+msgid_plural "All playlists ({})"
+msgstr[0] "所有播放清單 ({})"
+
+msgid "All songs ({})"
+msgid_plural "All songs ({})"
+msgstr[0] "所有歌曲 ({})"
+
+msgid "Already the first song"
+msgstr "已經是第一首歌曲"
+
+msgid "Already the last song"
+msgstr "已是最後一首"
+
+msgid "Already the next song"
+msgstr "已是下一首"
+
+msgid "Alt+↑↓ move · d remove · e rename · u undo"
+msgstr "Alt+↑↓ 移動 · d 移除 · e 重新命名 · u 復原"
+
+msgid "Alt+↑↓ move · d remove · t next · u undo"
+msgstr "Alt+↑↓ 移動 · d 移除 · t 下一首播 · u 復原"
+
+msgid "Another chiltuipa is running and may be busy with the library."
+msgstr "另一個 chiltuipa 正在執行，可能正在使用音樂庫。"
+
+msgid "Another list from the same song"
+msgstr "以同一首歌另建清單"
+
+msgid "Answer a question with no"
+msgstr "以「否」回答問題"
+
+msgid "Answer a question with yes"
+msgstr "以「是」回答問題"
+
+msgid "Artist photo."
+msgstr "藝人照片。"
+
+msgid "Artist plays {}"
+msgid_plural "Artist plays {}"
+msgstr[0] "演出者演奏 {}"
+
+msgid "Artist: {}"
+msgstr "演出者：{}"
+
+msgid "Artists share an album ({})"
+msgid_plural "Artists share an album ({})"
+msgstr[0] "演出者同在一張專輯（{}）"
+
+msgid "Asked to sync \"{}\"."
+msgstr "已要求同步「{}」。"
+
+msgid "Asking who sounds alike…"
+msgstr "正在查詢相近的音樂人…"
+
+msgid "Asking {} for stations."
+msgstr "正在向 {} 查詢電台。"
+
+msgid "At start"
+msgstr "啟動時"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Block a genre, or :unblock genre NAME to show it again"
+msgstr "封鎖類型，:unblock genre NAME 可再顯示"
+
+msgid "Block a genre; :unblock genre NAME shows it again"
+msgstr "封鎖類型；:unblock genre NAME 可再顯示"
+
+msgid "Block the artist or record under the cursor, or unblock it"
+msgstr "封鎖或解除封鎖游標所在的演出者或專輯"
+
+msgid "Block the artist or record whose page is open, or unblock it"
+msgstr "封鎖或解除封鎖目前頁面的演出者或專輯"
+
+msgid "Boss mode. Classic spreadsheet view. Press Escape or q to return."
+msgstr "老闆模式。經典試算表畫面。按 Esc 或 q 返回。"
+
+msgid "Both artists are on your playlist {}"
+msgid_plural "Both artists are on your playlist {}"
+msgstr[0] "兩位音樂人都在你的播放清單 {} 中"
+
+msgid "Building Discover from your library"
+msgstr "正在從您的音樂庫建立「探索」"
+
+msgid "By hand"
+msgstr "手動"
+
+msgid "Cannot close the last tab."
+msgstr "無法關閉最後一個分頁。"
+
+msgid "Cannot seek in live radio."
+msgstr "直播電台無法快轉或倒轉。"
+
+msgid "Change how often the folder is read again"
+msgstr "變更重新讀取資料夾的頻率"
+
+msgid "Check for updates, or copy a link or code"
+msgstr "檢查更新，或複製連結或代碼"
+
+msgid "Chilpa is running and may be busy with the library."
+msgstr "Chilpa 正在執行，可能正在使用音樂庫。"
+
+msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
+msgstr "Chiltuipa 已在另一個終端機中執行（處理程序 {}）。請在那裡輸入 :qa 關閉。若無回應，請使用以下指令結束：{}"
+
+msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
+msgstr "Chiltuipa 已在另一個終端機中執行。請在那裡輸入 :qa 關閉它。"
+
+msgid "Choose a local folder."
+msgstr "請選擇本機資料夾。"
+
+msgid "Choose a playlist for the track or record under the cursor (P)"
+msgstr "為游標所在的曲目或專輯選擇播放清單（P）"
+
+msgid "Choose an order with O first; this keeps it"
+msgstr "請先用 O 選擇順序；此指令會保留該順序"
+
+msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
+msgstr "選擇搜尋結果如何顯示來源：標題前的小圖示、右側的文字，或不顯示"
+
+msgid "Choose the audio output"
+msgstr "選擇音訊輸出"
+
+msgid "Choose the colors of the window"
+msgstr "選擇視窗配色"
+
+msgid "Choose the language"
+msgstr "選擇語言"
+
+msgid "Choose the page the program opens on"
+msgstr "選擇程式啟動時開啟的頁面"
+
+msgid "Close the tab (Ctrl+W)"
+msgstr "關閉分頁（Ctrl+W）"
+
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "關閉此視窗並讓音樂繼續播放（若未播放、沒有正在讀取的音樂伺服器且沒有其他開啟的視窗則全部結束）"
+
+msgid "Close this window and leave the player waiting"
+msgstr "關閉此視窗並讓播放器維持等待"
+
+msgid "Close this window; music keeps playing"
+msgstr "關閉此視窗；音樂會繼續播放"
+
+msgid "Closing"
+msgstr "關閉與結束"
+
+msgid "Connect a music server"
+msgstr "連接音樂伺服器"
+
+msgid "Connected to the player in the background; :q closes this window, :qa ends it"
+msgstr "已連線至背景播放器；:q 關閉此視窗，:qa 結束播放器"
+
+msgid "Connecting to radio station."
+msgstr "正在連線到電台。"
+
+msgid "Connecting to {}."
+msgstr "正在連線到 {}。"
+
+msgid "Connection lost; trying again ({} of {})."
+msgstr "連線中斷，重試中（{}/{}）。"
+
+msgid "Copied {} song; V pastes it into a playlist or the queue"
+msgid_plural "Copied {} songs; V pastes them into a playlist or the queue"
+msgstr[0] "已複製 {} 首歌曲；按 V 貼到播放清單或佇列"
+
+msgid "Copy the marked songs, or the one under the cursor"
+msgstr "複製有標記的歌曲，或游標所在的歌曲"
+
+msgid "Copy: {}"
+msgstr "複製：{}"
+
+msgid "Could not launch your web browser. Copy the address shown on the page."
+msgstr "無法啟動瀏覽器。請複製頁面上顯示的位址。"
+
+msgid "Could not reconnect to {} after {} tries."
+msgstr "嘗試 {2} 次後仍無法重新連線到 {1}。"
+
+msgid "Country:"
+msgstr "國家："
+
+msgid "Cover art is turned off"
+msgstr "封面圖片已關閉"
+
+msgid "Cover view"
+msgstr "封面檢視"
+
+msgid "Created smart playlist \"{}\" ({} song)."
+msgid_plural "Created smart playlist \"{}\" ({} songs)."
+msgstr[0] "已建立智慧播放清單「{}」（{} 首歌曲）。"
+
+msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
+msgstr "刪除開啟中或游標所在的播放清單，僅詢問一次（D）"
+
+msgid "Delete the playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the playlist {}? y deletes, n keeps it"
+msgstr[0] "刪除播放清單 {}？y 刪除，n 保留"
+
+msgid "Delete the playlist, after a question"
+msgstr "確認後刪除播放清單"
+
+msgid "Delete the smart playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
+msgstr[0] "刪除智慧播放清單 {}？y 刪除，n 保留"
+
+msgid "Delete {}? y/n"
+msgid_plural "Delete {}? y/n"
+msgstr[0] "刪除 {}？y/n"
+
+msgid "Deleted the playlist {}"
+msgid_plural "Deleted the playlist {}"
+msgstr[0] "已刪除播放清單 {}"
+
+msgid "Deleted the smart playlist {}"
+msgid_plural "Deleted the smart playlist {}"
+msgstr[0] "已刪除智慧播放清單 {}"
+
+msgid "Directory search"
+msgstr "目錄搜尋"
+
+msgid "Discover is off; type :discover on first"
+msgstr "「探索」已關閉；請先輸入 :discover on"
+
+msgid "Down"
+msgstr "下"
+
+msgid "End"
+msgstr "結束"
+
+msgid "End everything"
+msgstr "全部結束"
+
+msgid "End everything when no other window is open"
+msgstr "若沒有其他開啟的視窗則全部結束"
+
+msgid "End everything: music, player and all windows"
+msgstr "全部結束：音樂、播放器與所有視窗"
+
+msgid "End of list"
+msgstr "清單結尾"
+
+msgid "Enter open"
+msgstr "Enter 開啟"
+
+msgid "Enter opens a playlist or a record; Right opens it too"
+msgstr "Enter 開啟播放清單或專輯；右鍵亦可"
+
+msgid "Enter play · → open"
+msgstr "Enter 播放 · → 開啟"
+
+msgid "Enter plays a playlist or a record from its first song, or opens it (the default)"
+msgstr "Enter 從第一首播放清單或專輯，或開啟它（預設）"
+
+msgid "Enter plays a playlist or a record from its first song; Right opens it"
+msgstr "Enter 從第一首播放清單或專輯；右鍵開啟"
+
+msgid "Esc back"
+msgstr "Esc 返回"
+
+msgid "Exported {} song to {}"
+msgid_plural "Exported {} songs to {}"
+msgstr[0] "已將 {} 首歌曲匯出至 {}"
+
+msgid "File not found"
+msgstr "找不到檔案"
+
+msgid "File not found. r reads this folder again"
+msgstr "找不到檔案。按 r 重新讀取此資料夾"
+
+msgid "Find a playlist: type words of its name to narrow the list"
+msgstr "尋找播放清單：輸入名稱中的字詞以縮小清單"
+
+msgid "Following paused; press f or :lyrics follow"
+msgstr "已暫停跟隨；按 f 或 :lyrics follow"
+
+msgid "Following paused; run :lyrics follow"
+msgstr "已暫停跟隨；執行 :lyrics follow"
+
+msgid "Follows the music"
+msgstr "跟隨音樂"
+
+msgid "Found {} stations ({} left out)."
+msgstr "找到 {} 個電台（已排除 {} 個）。"
+
+msgid "Found {} stations."
+msgstr "找到 {} 個電台。"
+
+msgid "From the {}s"
+msgid_plural "From the {}s"
+msgstr[0] "{} 年代"
+
+msgid "Home is set to lines; switch to shelves with v to play the start animation"
+msgstr "首頁目前為文字行模式；請按 v 切換成書架模式以播放啟動動畫"
+
+msgid "Home: lines"
+msgstr "首頁：列"
+
+msgid "Home: shelves"
+msgstr "首頁：架"
+
+msgid "Icons"
+msgstr "圖示"
+
+msgid "Imported {}: {} of {} song found"
+msgid_plural "Imported {}: {} of {} songs found"
+msgstr[0] "已匯入 {}：找到 {} / {} 首歌曲"
+
+msgid "In cover view: next or previous station (connects after half a second)"
+msgstr "封面檢視中：上一個或下一個電台（半秒後連線）"
+
+msgid "Infinite play is off"
+msgstr "無限播放已關閉"
+
+msgid "Infinite play is on, but adds nothing while repeat is on"
+msgstr "無限播放已開啟，但重複播放時不會加入歌曲"
+
+msgid "Infinite play is on: chiltuipa adds songs like the last one when the queue runs out"
+msgstr "無限播放已開啟：當播放佇列即將播完時，chiltuipa 會加入與最後一首相似的歌曲"
+
+msgid "Infinite play on or off; without a word it switches"
+msgstr "開關無限播放；不加字詞則切換"
+
+msgid "Install a plugin from a local ZIP file"
+msgstr "從本機 ZIP 檔案安裝外掛"
+
+msgid "Install available plugin updates"
+msgstr "安裝可用的外掛更新"
+
+msgid "Install the selected catalog plugin"
+msgstr "安裝選取的目錄外掛"
+
+msgid "It could not be taken off"
+msgstr "無法解除"
+
+msgid "It ends on SIGTERM or SIGINT, after saving the queue."
+msgstr "收到 SIGTERM 或 SIGINT 時，儲存佇列後結束。"
+
+msgid "Keep as playlist"
+msgstr "另存為播放清單"
+
+msgid "Keep the order that is shown (O) as the open playlist's own"
+msgstr "將顯示的順序 (O) 保留為開啟的播放清單本身的順序"
+
+msgid "Kept"
+msgstr "已保留"
+
+msgid "Kept {}"
+msgid_plural "Kept {}"
+msgstr[0] "已保留 {}"
+
+msgid "Kept {} as a playlist of {} track"
+msgid_plural "Kept {} as a playlist of {} tracks"
+msgstr[0] "已將 {} 保留為含 {} 首曲目的播放清單"
+
+msgid "Kept: nothing was taken off"
+msgstr "保持原狀：未解除任何項目"
+
+msgid "Kind:"
+msgstr "類別："
+
+msgid "Language: {}"
+msgstr "語言：{}"
+
+msgid "Languages could not be read"
+msgstr "無法讀取語言清單"
+
+msgid "Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent."
+msgstr "Last.fm 需要 Chilpa 的線上服務，而此程式不使用該服務。未傳送任何資料。"
+
+msgid "Leave runs of silent filler tracks out of playback (off by default)"
+msgstr "播放時略過連續的無聲填充曲目（預設關閉）"
+
+msgid "Leave the music playing in the background and give the terminal back"
+msgstr "讓音樂在背景繼續播放，交還終端機"
+
+msgid "Leave the player waiting (even when paused)"
+msgstr "讓播放器維持等待（即使已暫停）"
+
+msgid "Like {}"
+msgid_plural "Like {}"
+msgstr[0] "類似 {}"
+
+msgid "List the songs of the open playlist whose files are gone, and mark them"
+msgstr "列出並標記開啟的播放清單中檔案已不存在的歌曲"
+
+msgid "Live radio"
+msgstr "直播電台"
+
+msgid "Loading {}"
+msgid_plural "Loading {}"
+msgstr[0] "正在載入 {}"
+
+msgid "Looking for other lyrics"
+msgstr "正在尋找其他歌詞"
+
+msgid "Looking for output \"{}\"…"
+msgstr "正在尋找輸出裝置「{}」…"
+
+msgid "Loop off"
+msgstr "循環關閉"
+
+msgid "Made the playlist {}"
+msgid_plural "Made the playlist {}"
+msgstr[0] "已建立播放清單 {}"
+
+msgid "Made the smart playlist \"{}\" with {} song."
+msgid_plural "Made the smart playlist \"{}\" with {} songs."
+msgstr[0] "已建立智慧播放清單「{}」，共 {} 首歌曲。"
+
+msgid "Make a playlist"
+msgstr "建立播放清單"
+
+msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
+msgstr "從播放清單檔案（.m3u、.m3u8）建立播放清單，並列出找不到的歌曲"
+
+msgid "Make a playlist named {}"
+msgid_plural "Make a playlist named {}"
+msgstr[0] "建立名為 {} 的播放清單"
+
+msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
+msgstr "依規則建立智慧播放清單（例如 :playlist new \"90s\" year:1990..1999）"
+
+msgid "Make an empty playlist (c on the list of playlists)"
+msgstr "建立空白播放清單（在播放清單列表按 c）"
+
+msgid "Make the change again that was undone"
+msgstr "重做剛才復原的變更"
+
+msgid "Making another list for Discover"
+msgstr "正在為「探索」另建清單"
+
+msgid "Manage plugin repositories"
+msgstr "管理外掛套件庫"
+
+msgid "Manage the plugins"
+msgstr "管理外掛"
+
+msgid "Mark or unmark"
+msgstr "標記或取消標記"
+
+msgid "Mark the song and go on to the next, or mark all from the last mark to here"
+msgstr "標記歌曲並移到下一首，或標記從上一個標記到這裡的所有歌曲"
+
+msgid "Mark the songs first, with x"
+msgstr "請先用 x 標記歌曲"
+
+msgid "Mark the songs that go (x), or put the cursor on the first song of the second part"
+msgstr "請標記要移走的歌曲 (x)，或將游標移至第二部分的第一首歌曲"
+
+msgid "Mark the songs that stand in the open playlist more than once; d takes them out"
+msgstr "標記在開啟的播放清單中重複出現的歌曲；按 d 移除"
+
+msgid "Marked"
+msgstr "已標記"
+
+msgid "Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark"
+msgstr "已標記：Alt+↑↓ 移動 · H 移到這裡 · d 移除 · C 複製 · Esc 取消標記"
+
+msgid "Marked: C copy · x mark · v mark to here · Esc unmark"
+msgstr "已標記：C 複製 · x 標記 · v 標記到這裡 · Esc 取消標記"
+
+msgid "Marks in the queue are for copying (C); Esc takes them away"
+msgstr "佇列中的標記用於複製 (C)；按 Esc 取消"
+
+msgid "Menu of a row"
+msgstr "列的選單"
+
+msgid "More by {}"
+msgstr "{} 的更多作品"
+
+msgid "More than one match for \"{}\": {}."
+msgstr "「{}」有多個符合項目：{}。"
+
+msgid "More than one playlist is named {}; rename one first"
+msgstr "有多個播放清單名為 {}；請先重新命名其中一個"
+
+msgid "Move the marked songs here"
+msgstr "將有標記的歌曲移到這裡"
+
+msgid "Move the marked songs to the one under the cursor, after it"
+msgstr "將有標記的歌曲移到游標所在歌曲之後"
+
+msgid "Move the marked songs, or all from the cursor on, into a new playlist"
+msgstr "將已標記的歌曲，或從游標開始的所有歌曲移至新的播放清單"
+
+msgid "Moved {} song"
+msgid_plural "Moved {} songs"
+msgstr[0] "已移動 {} 首歌曲"
+
+msgid "Moved {} song into the new playlist {}"
+msgid_plural "Moved {} songs into the new playlist {}"
+msgstr[0] "已將 {} 首歌曲移至新的播放清單 {}"
+
+msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
+msgstr "此系統尚未支援無視窗播放：關閉此視窗時音樂會停止。"
+
+msgid "Name a playlist file, for example :playlist import ~/mix.m3u8"
+msgstr "請指定播放清單檔案，例如 :playlist import ~/mix.m3u8"
+
+msgid "Name:"
+msgstr "名稱："
+
+msgid "Narrow it: artist:  song:  album:  genre:  year:  or a source's name, then the words. Tab completes"
+msgstr "縮小範圍：artist:  song:  album:  genre:  year:  或來源名稱，再接關鍵字。按 Tab 補全"
+
+msgid "Nearest genres:"
+msgstr "相近類型："
+
+msgid "New in {}: {}"
+msgstr "{} 新功能：{}"
+
+msgid "No file of this playlist is gone"
+msgstr "此播放清單沒有遺失的檔案"
+
+msgid "No folders yet. Press a to add one."
+msgstr "尚無資料夾。按 a 新增。"
+
+msgid "No local browser available. Copy the address shown on the page."
+msgstr "沒有可用的本機瀏覽器。請複製頁面上顯示的位址。"
+
+msgid "No music here. Left goes up."
+msgstr "這裡沒有音樂。按左鍵回上層。"
+
+msgid "No music yet. Choose a way to begin."
+msgstr "還沒有音樂。請選擇一種開始方式。"
+
+msgid "No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio)."
+msgstr "尚無音樂。四種開始方式：新增資料夾（:add ~/Music）、新增伺服器（:servers）、新增外掛（:plugins）或播放電台（:radio）。"
+
+msgid "No new songs fit: the songs come round again"
+msgstr "沒有符合的新歌曲：歌曲將重新循環播放"
+
+msgid "No other picture for this station."
+msgstr "此電台沒有其他圖片。"
+
+msgid "No playable audio files were found."
+msgstr "找不到可播放的音訊檔案。"
+
+msgid "No playlist matches; type a name to make one"
+msgstr "沒有符合的播放清單；輸入名稱即可建立"
+
+msgid "No playlist yet; type a name to make one"
+msgstr "尚無播放清單；輸入名稱即可建立"
+
+msgid "No playlists yet. Press c, or type :playlist new and a name, to make one."
+msgstr "尚無播放清單。按 c，或輸入 :playlist new 加名稱來建立。"
+
+msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
+msgstr "沒有播放中的電台。使用 :radio ADDRESS 或按 A 新增。"
+
+msgid "No saved stations to switch to."
+msgstr "沒有可切換的已存電台。"
+
+msgid "No saved stations yet. Press A to add an address, a to save the playing station, or s to search."
+msgstr "尚無已存電台。按 A 新增網址、a 儲存播放中電台，或按 s 搜尋。"
+
+msgid "No song is marked now"
+msgstr "目前沒有標記任何歌曲"
+
+msgid "No song stands in this playlist twice"
+msgstr "此播放清單沒有重複的歌曲"
+
+msgid "No stations found. Press s to search again or Esc to go back."
+msgstr "找不到電台。按 s 重新搜尋，或按 Esc 返回。"
+
+msgid "No stations matched that search ({} left out)."
+msgstr "沒有符合該搜尋的電台（已排除 {} 個）。"
+
+msgid "No stations matched that search."
+msgstr "沒有符合搜尋的電台。"
+
+msgid "No stations to switch to."
+msgstr "沒有可切換的電台。"
+
+msgid "None of the songs of {} was found, so no playlist was made"
+msgstr "找不到 {} 的任何歌曲，因此未建立播放清單"
+
+msgid "Not a favorite"
+msgstr "非喜愛項目"
+
+msgid "Not opened: that is more than {} tracks; open a smaller folder"
+msgstr "未開啟：超過 {} 首曲目；請開啟較小的資料夾"
+
+msgid "Not played yet"
+msgstr "尚未播放"
+
+msgid "Not yet while the music plays in the background"
+msgstr "音樂在背景播放時尚無法執行"
+
+msgid "Nothing can start from {}"
+msgid_plural "Nothing can start from {}"
+msgstr[0] "無法從 {} 開始"
+
+msgid "Nothing could be queued."
+msgstr "沒有項目可以加入佇列。"
+
+msgid "Nothing could be taken off"
+msgstr "沒有可解除的項目"
+
+msgid "Nothing fits \"{}\""
+msgid_plural "Nothing fits \"{}\""
+msgstr[0] "沒有符合「{}」的項目"
+
+msgid "Nothing fits {}: no song can play"
+msgid_plural "Nothing fits {}: no song can play"
+msgstr[0] "沒有符合 {} 的項目：沒有可播放的歌曲"
+
+msgid "Nothing fits {}: no song has all of it"
+msgid_plural "Nothing fits {}: no song has all of it"
+msgstr[0] "沒有符合 {} 的項目：沒有歌曲全部符合"
+
+msgid "Nothing for Discover yet; it comes by itself"
+msgstr "「探索」尚無內容；會自行出現"
+
+msgid "Nothing for {}"
+msgid_plural "Nothing for {}"
+msgstr[0] "找不到 {}"
+
+msgid "Nothing for {}. Showing {}"
+msgid_plural "Nothing for {}. Showing {}"
+msgstr[0] "找不到 {}。顯示 {}"
+
+msgid "Nothing found. Esc clears the search"
+msgstr "找不到。Esc 清除搜尋"
+
+msgid "Nothing in the library fits this song"
+msgstr "音樂庫中沒有適合這首歌的項目"
+
+msgid "Nothing is blocked here, so there is nothing to take off"
+msgstr "這裡沒有封鎖任何項目，無需解除"
+
+msgid "Nothing is blocked here. B on an artist or a record blocks it"
+msgstr "這裡沒有封鎖任何項目。在演出者或專輯上按 B 即可封鎖"
+
+msgid "Nothing is both {} and {}. Playing it: {} song, then a Song Swarm"
+msgid_plural "Nothing is both {} and {}. Playing it: {} songs, then a Song Swarm"
+msgstr[0] "沒有同時符合 {} 和 {} 的項目。改播：{} 首歌曲，接著 Song Swarm"
+
+msgid "Nothing is both {} and {}. Playing {}: {} song"
+msgid_plural "Nothing is both {} and {}. Playing {}: {} songs"
+msgstr[0] "沒有同時符合 {} 和 {} 的項目。播放 {}：{} 首歌曲"
+
+msgid "Nothing is copied yet; C copies the marked songs"
+msgstr "尚未複製任何歌曲；按 C 複製有標記的歌曲"
+
+msgid "Nothing is playing"
+msgstr "沒有播放中的項目"
+
+msgid "Nothing is playing in the background."
+msgstr "背景中沒有播放任何音樂。"
+
+msgid "Nothing plays in the background, so there is nothing to restart"
+msgstr "背景中沒有播放，無需重新啟動"
+
+msgid "Nothing to redo"
+msgstr "沒有可重做的動作"
+
+msgid "Nothing to show information about"
+msgstr "沒有可顯示資訊的項目"
+
+msgid "Nothing to undo"
+msgstr "沒有可復原的動作"
+
+msgid "Nothing was added to {}: it has tracks like these"
+msgid_plural "Nothing was added to {}: it has tracks like these"
+msgstr[0] "未加入任何項目到 {}：已有類似曲目"
+
+msgid "Nothing was started"
+msgstr "未啟動任何項目"
+
+msgid "Notice"
+msgstr "通知"
+
+msgid "Now using \"{}\"."
+msgstr "現在使用「{}」。"
+
+msgid "OFF: nothing is hidden"
+msgstr "關閉：未隱藏任何項目"
+
+msgid "Off in this program: Chilpa's online services are meant for Chilpa's own builds. The setting in the file is not changed."
+msgstr "在此程式中已關閉：Chilpa 的線上服務僅供 Chilpa 官方版本使用。檔案中的設定不會變更。"
+
+msgid "Offline mode is on, so network speakers were not searched."
+msgstr "目前為離線模式，因此未搜尋網路喇叭。"
+
+msgid "On a smart playlist: add its songs to the queue"
+msgstr "智慧播放清單上：將歌曲加入佇列"
+
+msgid "On a smart playlist: delete it, after a question"
+msgstr "智慧播放清單上：確認後刪除"
+
+msgid "On a smart playlist: keep its songs as a playlist of its own"
+msgstr "智慧播放清單上：將歌曲保留為獨立播放清單"
+
+msgid "On its page: Infinite play on or off"
+msgstr "在其頁面：開關無限播放"
+
+msgid "On its page: another list from the same song"
+msgstr "在其頁面：以同一首歌另建清單"
+
+msgid "On its page: save it as a playlist"
+msgstr "在其頁面：儲存為播放清單"
+
+msgid "Only .m3u and .m3u8 files can be imported"
+msgstr "只能匯入 .m3u 和 .m3u8 檔案"
+
+msgid "Only a song of the library can start a Song Swarm"
+msgstr "只有音樂庫中的歌曲能開始 Song Swarm"
+
+msgid "Only a whole folder of the library can be taken out; go up with the Left key"
+msgstr "只能移出音樂庫中的整個資料夾；按左鍵回上層"
+
+msgid "Only a whole folder of the library can change its schedule; go up with the Left key"
+msgstr "只有整個媒體庫資料夾才能變更排程；請按左鍵返回上層"
+
+msgid "Only files on this computer can be imported or exported, not an address"
+msgstr "只能匯入或匯出這台電腦上的檔案，不能使用網址"
+
+msgid "Only one picture is available for this station."
+msgstr "此電台只有一張圖片。"
+
+msgid "Only tracks in the library can be added to a playlist"
+msgstr "只有音樂庫中的曲目能加入播放清單"
+
+msgid "Only tracks in the library can be marked"
+msgstr "只有音樂庫中的曲目能標記"
+
+msgid "Only tracks in the library can be rated"
+msgstr "只有音樂庫中的曲目能評分"
+
+msgid "Open a Song Swarm first: R on a song"
+msgstr "請先開啟 Song Swarm：在歌曲上按 R"
+
+msgid "Open a page by name: {}"
+msgstr "依名稱開啟頁面：{}"
+
+msgid "Open a playlist first"
+msgstr "請先開啟播放清單"
+
+msgid "Open a playlist, or put the cursor on one, to delete it"
+msgstr "開啟播放清單或將游標移到其上，才能刪除"
+
+msgid "Open a playlist, or put the cursor on one, to export it"
+msgstr "請開啟播放清單或將游標移至清單上以匯出"
+
+msgid "Open a playlist, or put the cursor on one, to play it"
+msgstr "開啟播放清單或將游標移到其上，才能播放"
+
+msgid "Open a playlist, or put the cursor on one, to rename it"
+msgstr "請開啟播放清單或將游標移至清單上以重新命名"
+
+msgid "Open a smart playlist, or put the cursor on one, to do that"
+msgstr "開啟智慧播放清單或將游標移到其上，才能執行"
+
+msgid "Open saved radio stations"
+msgstr "開啟已存電台"
+
+msgid "Open the blacklist page"
+msgstr "開啟黑名單頁面"
+
+msgid "Open the blacklist: what is never shown or played (B blocks an artist or a record, b the open one)"
+msgstr "開啟黑名單：永不顯示或播放的項目（B 封鎖藝人或專輯，b 封鎖目前開啟的項目）"
+
+msgid "Open the folders of the library"
+msgstr "開啟音樂庫的資料夾"
+
+msgid "Open the folders of the library: look through them, add, read again, take out (T)"
+msgstr "開啟音樂庫的資料夾：瀏覽、新增、重新讀取、移出（T）"
+
+msgid "Open the list of playlists, or only those with these words in the name"
+msgstr "開啟播放清單列表，或只列出名稱含這些字詞的清單"
+
+msgid "Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service"
+msgstr "開啟游標所在列的選單：歌曲、專輯、演出者、播放清單或服務的結果"
+
+msgid "Open the selected plugin's settings"
+msgstr "開啟選取外掛的設定"
+
+msgid "Open the settings page"
+msgstr "開啟設定頁面"
+
+msgid "Opened in the browser."
+msgstr "已在瀏覽器中開啟。"
+
+msgid "Opened in the browser. This page follows by itself."
+msgstr "已在瀏覽器中開啟。此頁面會自動更新。"
+
+msgid "Opened in the file manager."
+msgstr "已在檔案管理員中開啟。"
+
+msgid "Opened sign-in address in browser. Complete sign-in there."
+msgstr "已在瀏覽器開啟登入網址。請在該處完成登入。"
+
+msgid "Order the list of playlists, or the songs of the open playlist"
+msgstr "排序播放清單列表，或開啟中清單的歌曲"
+
+msgid "Out of the library, its files are where they were: {}"
+msgstr "已移出音樂庫，檔案仍在原處：{}"
+
+msgid "Paste"
+msgstr "貼上"
+
+msgid "Paste the copied songs after the one under the cursor"
+msgstr "將複製的歌曲貼到游標所在歌曲之後"
+
+msgid "Paste the copied songs at the end"
+msgstr "將複製的歌曲貼到最後"
+
+msgid "Pasted {} song"
+msgid_plural "Pasted {} songs"
+msgstr[0] "已貼上 {} 首歌曲"
+
+msgid "Pasted {} song at the end of the queue"
+msgid_plural "Pasted {} songs at the end of the queue"
+msgstr[0] "已將 {} 首歌曲貼到佇列最後"
+
+msgid "Paused; press f or :lyrics follow"
+msgstr "已暫停；按 f 或 :lyrics follow"
+
+msgid "Paused; run :lyrics follow"
+msgstr "已暫停；執行 :lyrics follow"
+
+msgid "Play a radio"
+msgstr "播放電台"
+
+msgid "Play a radio station (http, https, .m3u, .pls)"
+msgstr "播放電台（http、https、.m3u、.pls）"
+
+msgid "Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser"
+msgstr "播放電台（http、https、.m3u、.pls）、開啟已存電台或搜尋 Radio Browser"
+
+msgid "Play a song to edit what comes next"
+msgstr "播放歌曲後才能編輯接下來的曲目"
+
+msgid "Play files or a folder without adding them to the library, or open a music link"
+msgstr "播放檔案或資料夾但不加入音樂庫，或開啟音樂連結"
+
+msgid "Play the first-start animation again, or a named older one"
+msgstr "再次播放首次啟動動畫，或指定名稱的舊版"
+
+msgid "Play the open playlist, or the one under the cursor"
+msgstr "播放開啟中或游標所在的播放清單"
+
+msgid "Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas"
+msgstr "不間斷播放這類音樂：類型、演出者、專輯或歌曲，例如 :play hip hop christmas"
+
+msgid "Play to an output or network speaker by its name"
+msgstr "依名稱播放至輸出裝置或網路喇叭"
+
+msgid "Played together once"
+msgstr "一起播放過一次"
+
+msgid "Played together {} times"
+msgid_plural "Played together {} times"
+msgstr[0] "一起播放過 {} 次"
+
+msgid "Player of another build ({}); :restart starts it again"
+msgid_plural "Player of another build ({}); :restart starts it again"
+msgstr[0] "其他版號的播放器（{}）；:restart 重新啟動"
+
+msgid "Playing radio: {}."
+msgstr "正在播放電台：{}。"
+
+msgid "Playing {}"
+msgid_plural "Playing {}"
+msgstr[0] "正在播放 {}"
+
+msgid "Playlist \"{}\""
+msgid_plural "Playlist \"{}\""
+msgstr[0] "播放清單「{}」"
+
+msgid "Playlist arguments must be text."
+msgstr "playlist 參數必須是文字。"
+
+msgid "Playlists by {}"
+msgid_plural "Playlists by {}"
+msgstr[0] "播放清單（排序：{}）"
+
+msgid "Playlists by {}; O changes the order"
+msgid_plural "Playlists by {}; O changes the order"
+msgstr[0] "播放清單（排序：{}）；O 變更順序"
+
+msgid "Plugins are not in this build yet."
+msgstr "此外掛尚未包含在這個版本中。"
+
+msgid "Position: {}"
+msgstr "位置：{}"
+
+msgid "Position: {} / {}"
+msgstr "位置：{} / {}"
+
+msgid "Press Ctrl+Q or type :q and Enter to quit."
+msgstr "按 Ctrl+Q 或輸入 :q 並按 Enter 即可結束。"
+
+msgid "Press O to return to the playlist's own order"
+msgstr "按 O 返回播放清單本身的順序"
+
+msgid "Put the cursor on a song to copy it"
+msgstr "請將游標移到歌曲上以複製"
+
+msgid "Put the cursor on a song to mark it"
+msgstr "請將游標移到歌曲上以標記"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
+msgstr "將游標移到歌曲、專輯、演出者或播放清單上，以開始 Song Swarm"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist, or play a song, to start a Song Swarm from it"
+msgstr "將游標移到歌曲、專輯、演出者或播放清單上，或播放歌曲，以開始 Song Swarm"
+
+msgid "Put the cursor on a track or a record to add it to a playlist"
+msgstr "將游標移到曲目或專輯上，才能加入播放清單"
+
+msgid "Put the cursor on an artist or a record to block it (B), or open one and press b"
+msgstr "將游標移到演出者或專輯上按 B 封鎖，或開啟後按 b"
+
+msgid "Queue: {}"
+msgstr "佇列：{}"
+
+msgid "Radio is not in this build yet."
+msgstr "電台尚未包含在這個版本中。"
+
+msgid "Radio, "
+msgstr "電台, "
+
+msgid "Radio."
+msgstr "電台。"
+
+msgid "Ratings are turned off in the settings"
+msgstr "設定中已關閉評分"
+
+msgid "Read again: {}"
+msgstr "重新讀取：{}"
+
+msgid "Read again: {} (settings not saved: {})"
+msgstr "已重新讀取：{}（設定未儲存：{}）"
+
+msgid "Read every folder again"
+msgstr "重新讀取所有資料夾"
+
+msgid "Read the mouse, or leave it to the terminal (to select text)"
+msgstr "讀取滑鼠，或交給終端機（以便選取文字）"
+
+msgid "Read this folder again"
+msgstr "重新讀取此資料夾"
+
+msgid "Reading the folders of the library again"
+msgstr "正在重新讀取音樂庫資料夾"
+
+msgid "Reading the library of {}"
+msgstr "正在讀取 {} 的音樂庫"
+
+msgid "Reading the library of {} (starts over if closed)"
+msgstr "正在讀取 {} 的音樂庫（關閉後會重新開始）"
+
+msgid "Reading the library of {}: {}"
+msgstr "正在讀取 {} 的音樂庫：{}"
+
+msgid "Reading the library of {}: {} (starts over if closed)"
+msgstr "正在讀取 {} 的音樂庫：{}（關閉後會重新開始）"
+
+msgid "Reading the library stopped: {}"
+msgstr "讀取音樂庫已停止：{}"
+
+msgid "Reading the playlist file"
+msgstr "正在讀取播放清單檔案"
+
+msgid "Reading this folder again"
+msgstr "正在重新讀取此資料夾"
+
+msgid "Recently added"
+msgstr "最近加入"
+
+msgid "Reconnecting to {}."
+msgstr "正在重新連線到 {}。"
+
+msgid "Redo"
+msgstr "重做"
+
+msgid "Redo is available for local playlists only"
+msgstr "重做功能僅適用於本機播放清單"
+
+msgid "Refused to open an invalid web address."
+msgstr "拒絕開啟無效的網址。"
+
+msgid "Related genre ({})"
+msgid_plural "Related genre ({})"
+msgstr[0] "相關類型（{}）"
+
+msgid "Remove the plugin or repository"
+msgstr "移除外掛或套件庫"
+
+msgid "Remove the selected station, after a question"
+msgstr "確認後移除選取的電台"
+
+msgid "Remove the server, after a question"
+msgstr "確認後移除伺服器"
+
+msgid "Remove this saved station? Press y to remove, n or Esc to keep."
+msgstr "移除此已存電台？按 y 移除，n 或 Esc 保留。"
+
+msgid "Removed station {}."
+msgstr "已移除電台 {}。"
+
+msgid "Removed {} song from the playlist"
+msgid_plural "Removed {} songs from the playlist"
+msgstr[0] "已從播放清單移除 {} 首歌曲"
+
+msgid "Removing \"{}\"."
+msgstr "正在移除「{}」。"
+
+msgid "Rename the open or selected playlist (e)"
+msgstr "重新命名開啟或選取的播放清單 (e)"
+
+msgid "Rename the playlist"
+msgstr "重新命名播放清單"
+
+msgid "Rename the selected station"
+msgstr "重新命名選取的電台"
+
+msgid "Renamed playlist to {}"
+msgstr "已將播放清單重新命名為 {}"
+
+msgid "Reorder saved stations"
+msgstr "重新排序已存電台"
+
+msgid "Repeat all"
+msgstr "全部重複"
+
+msgid "Repeat off"
+msgstr "重複關閉"
+
+msgid "Repeat one"
+msgstr "單曲重複"
+
+msgid "Runs of silent tracks are left out of playback"
+msgstr "播放時略過連續的無聲曲目"
+
+msgid "SSH session: copy the address shown on the page to open it in your browser."
+msgstr "SSH 工作階段：複製頁面上的位址，在你的瀏覽器中開啟。"
+
+msgid "Same artist"
+msgstr "同一演出者"
+
+msgid "Same composer ({})"
+msgid_plural "Same composer ({})"
+msgstr[0] "同一作曲者（{}）"
+
+msgid "Same decade: the {}s"
+msgstr "同一年代：{} 年代"
+
+msgid "Same genre ({})"
+msgid_plural "Same genre ({})"
+msgstr[0] "同一類型（{}）"
+
+msgid "Same genre: {}"
+msgstr "同一類型：{}"
+
+msgid "Same label ({})"
+msgid_plural "Same label ({})"
+msgstr[0] "同一廠牌（{}）"
+
+msgid "Save the playing station (a) or add an address (A)"
+msgstr "儲存播放中的電台（a）或新增網址（A）"
+
+msgid "Saved station {}."
+msgstr "已儲存電台 {}。"
+
+msgid "Saved stations"
+msgstr "已存電台"
+
+msgid "Say what to play, for example :play hip hop christmas"
+msgstr "請說明要播放什麼，例如 :play hip hop christmas"
+
+msgid "Say what to start from, for example :swarm ball and biscuit"
+msgstr "請說明從何開始，例如 :swarm ball and biscuit"
+
+msgid "Screen reader mode is on"
+msgstr "螢幕閱讀器模式已開啟"
+
+msgid "Search stations in Radio Browser"
+msgstr "在 Radio Browser 搜尋電台"
+
+msgid "Search the catalog"
+msgstr "搜尋目錄"
+
+msgid "Seek takes seconds or minutes:seconds, for example 1:30 or +30."
+msgstr "seek 需要秒數或 分:秒，例如 1:30 或 +30。"
+
+msgid "Select a song to edit the playlist"
+msgstr "請選取一首歌曲以編輯播放清單"
+
+msgid "Select a song to edit the queue"
+msgstr "選取歌曲以編輯佇列"
+
+msgid "Select a track to rate it"
+msgstr "選取要評分的曲目"
+
+msgid "Sent for \"{}\". The row says what came of it."
+msgstr "已為「{}」送出。結果會顯示在該列。"
+
+msgid "Sent move down to the server"
+msgstr "已將下移要求傳送至伺服器"
+
+msgid "Sent move up to the server"
+msgstr "已將上移要求傳送至伺服器"
+
+msgid "Sent removal to the server"
+msgstr "已將移除要求傳送至伺服器"
+
+msgid "Sent rename to {} to the server"
+msgstr "已將重新命名為 {} 的要求傳送至伺服器"
+
+msgid "Sent the move of {} song to the server"
+msgid_plural "Sent the move of {} songs to the server"
+msgstr[0] "已將移動 {} 首歌曲的要求傳送至伺服器"
+
+msgid "Sent the removal of {} song to the server"
+msgid_plural "Sent the removal of {} songs to the server"
+msgstr[0] "已將移除 {} 首歌曲的要求傳送至伺服器"
+
+msgid "Sent {} track to {} on {}; it shows once the server has taken it"
+msgid_plural "Sent {} tracks to {} on {}; they show once the server has taken them"
+msgstr[0] "已將 {} 首曲目傳送到 {}（{}）；伺服器接收後就會顯示"
+
+msgid "Set the rating; the same number again clears it"
+msgstr "設定評分；再按同一數字清除"
+
+msgid "Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)"
+msgstr "音樂繼續播放時顯示經典試算表畫面（Alt+B 切換；Esc、q 或 :boss 返回）"
+
+msgid "Show everything about the track and its album; may ask MusicBrainz over the network"
+msgstr "顯示曲目及專輯的所有資訊；可能透過網路詢問 MusicBrainz"
+
+msgid "Show or hide Discover on the home page, or make another list"
+msgstr "顯示或隱藏首頁的「探索」，或另建清單"
+
+msgid "Show or hide signs in tabs, page headings and search results: :icons on or :icons off"
+msgstr "顯示或隱藏分頁、頁面標題與搜尋結果中的圖示：:icons on 或 :icons off"
+
+msgid "Show or hide the line with the keys at the bottom"
+msgstr "顯示或隱藏底部的按鍵列"
+
+msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
+msgstr "顯示歌詞；重新跟隨唱到的行，或尋找其他歌詞"
+
+msgid "Shuffle off"
+msgstr "隨機播放關閉"
+
+msgid "Shuffle on"
+msgstr "隨機播放開啟"
+
+msgid "Sign before a title"
+msgstr "標題前的標誌"
+
+msgid "Silent tracks are played like all others"
+msgstr "無聲曲目照常播放"
+
+msgid "Similar artists are asked for: the names of the song's artist and of up to five like it go to your music server and MusicBrainz"
+msgstr "會查詢相近的音樂人：歌曲音樂人與最多五位相近音樂人的名稱會傳送給你的音樂伺服器和 MusicBrainz"
+
+msgid "Similar artists are not asked for; what Chilpa keeps from its artist pages is used"
+msgstr "不會查詢相近的音樂人；使用 Chilpa 從音樂人頁面保存的內容"
+
+msgid "Similar artists are switched on, but Chilpa's settings let nobody be asked"
+msgstr "已開啟相近音樂人，但 Chilpa 的設定不允許查詢任何人"
+
+msgid "Similar artists play {} too"
+msgid_plural "Similar artists play {} too"
+msgstr[0] "相近的音樂人也演奏{}"
+
+msgid "Similar to {} ({})"
+msgid_plural "Similar to {} ({})"
+msgstr[0] "與 {} 相近 ({})"
+
+msgid "Similar to {}, who is similar to {} ({})"
+msgid_plural "Similar to {}, who is similar to {} ({})"
+msgstr[0] "與 {} 相近，而其又與 {} 相近 ({})"
+
+msgid "Sleep timer ended"
+msgstr "睡眠定時器結束"
+
+msgid "Sleep timer ended, \"{}\" was told to stop"
+msgstr "睡眠定時器結束，已要求「{}」停止"
+
+msgid "Sleep timer ended, playback stopped"
+msgstr "睡眠定時器結束，已停止播放"
+
+msgid "Sleep timer off"
+msgstr "睡眠定時器關閉"
+
+msgid "Song Swarm"
+msgstr "Song Swarm"
+
+msgid "Song Swarm from album: {}"
+msgid_plural "Song Swarm from album: {}"
+msgstr[0] "以專輯開始的 Song Swarm：{}"
+
+msgid "Song Swarm from artist: {}"
+msgid_plural "Song Swarm from artist: {}"
+msgstr[0] "以演出者開始的 Song Swarm：{}"
+
+msgid "Song Swarm from playlist: {}"
+msgid_plural "Song Swarm from playlist: {}"
+msgstr[0] "以播放清單開始的 Song Swarm：{}"
+
+msgid "Song Swarm from song: {}"
+msgid_plural "Song Swarm from song: {}"
+msgstr[0] "以歌曲開始的 Song Swarm：{}"
+
+msgid "Song Swarm from the album \"{}\""
+msgid_plural "Song Swarm from the album \"{}\""
+msgstr[0] "以專輯「{}」開始的 Song Swarm"
+
+msgid "Song Swarm from the artist {}"
+msgid_plural "Song Swarm from the artist {}"
+msgstr[0] "以演出者 {} 開始的 Song Swarm"
+
+msgid "Song Swarm from the song \"{}\""
+msgid_plural "Song Swarm from the song \"{}\""
+msgstr[0] "以歌曲「{}」開始的 Song Swarm"
+
+msgid "Song Swarm from the song \"{}\" by {}"
+msgid_plural "Song Swarm from the song \"{}\" by {}"
+msgstr[0] "以 {2} 的歌曲「{1}」開始的 Song Swarm"
+
+msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
+msgstr "Song Swarm：帶字詞時，從所指的歌曲、專輯或演出者不間斷播放；否則列出適合游標所在或播放中歌曲的 25 首（或指定數量），各附理由（R）；可另建清單、開關無限播放或存為播放清單（:mix 相同）"
+
+msgid "Songs and records of {} at {}, found by a search"
+msgid_plural "Songs and records of {} at {}, found by a search"
+msgstr[0] "{} 的歌曲與專輯，來自 {}，由搜尋找到"
+
+msgid "Songs by {}"
+msgid_plural "Songs by {}"
+msgstr[0] "{} 的歌曲"
+
+msgid "Songs that fit the one under the cursor, or the one that plays"
+msgstr "適合游標所在或播放中歌曲的歌曲"
+
+msgid "Songs that fit {}"
+msgid_plural "Songs that fit {}"
+msgstr[0] "適合 {} 的歌曲"
+
+msgid "Sounds like it"
+msgstr "聽起來相近"
+
+msgid "Source of a result"
+msgstr "結果的來源"
+
+msgid "Space play/pause · ? keys"
+msgstr "Space 播放/暫停 · ? 按鍵"
+
+msgid "Speakers on the network"
+msgstr "網路上的喇叭"
+
+msgid "Start animations are off in screen reader mode"
+msgstr "螢幕閱讀器模式下已停用啟動動畫"
+
+msgid "Start animations are turned off (intro = off)"
+msgstr "啟動動畫已關閉（intro = off）"
+
+msgid "Start animations are turned off on a slow line"
+msgstr "慢速連線下啟動動畫會關閉"
+
+msgid "Start animations are turned off with reduced motion"
+msgstr "減少動態效果時啟動動畫會關閉"
+
+msgid "Start animations are turned off without color"
+msgstr "沒有色彩時啟動動畫會關閉"
+
+msgid "Start of list"
+msgstr "清單開頭"
+
+msgid "Start the player in the background again with this program, at the same place"
+msgstr "以本程式在背景重新啟動播放器，從相同位置繼續"
+
+msgid "Started \"{}\"."
+msgstr "已啟動「{}」。"
+
+msgid "Starting the player"
+msgstr "正在啟動播放器"
+
+msgid "State: {}"
+msgstr "狀態：{}"
+
+msgid "Station added."
+msgstr "已新增電台。"
+
+msgid "Station address:"
+msgstr "電台網址："
+
+msgid "Station kept."
+msgstr "已保留電台。"
+
+msgid "Station logo."
+msgstr "電台標誌。"
+
+msgid "Station moved."
+msgstr "已移動電台。"
+
+msgid "Station name saved."
+msgstr "已儲存電台名稱。"
+
+msgid "Station name:"
+msgstr "電台名稱："
+
+msgid "Station: {}"
+msgstr "電台：{}"
+
+msgid "Status options must be text."
+msgstr "status 選項必須是文字。"
+
+msgid "Still reading the last playlist file"
+msgstr "仍在讀取上一個播放清單檔案"
+
+msgid "Stop after track"
+msgstr "播完此曲後停止"
+
+msgid "Stop after track off"
+msgstr "播完此曲後停止：關閉"
+
+msgid "Stop after track on"
+msgstr "播完此曲後停止：開啟"
+
+msgid "Stop or restart the active radio station"
+msgstr "停止或重新啟動目前電台"
+
+msgid "Stop playback after the current track finishes (same as :stopafter on)"
+msgstr "目前曲目結束後停止播放(與 :stopafter on 相同)"
+
+msgid "Stop playback after the current track finishes, keeping the queue intact"
+msgstr "目前曲目結束後停止播放,並保留佇列"
+
+msgid "Stopped after track"
+msgstr "已於此曲後停止"
+
+msgid "Stopped connecting to radio station."
+msgstr "已停止連線到電台。"
+
+msgid "Stopped {}."
+msgstr "已停止 {}。"
+
+msgid "Switch between Installed, Catalog and Updates"
+msgstr "切換已安裝、目錄和更新"
+
+msgid "Switching output to \"{}\"."
+msgstr "正在切換輸出至「{}」。"
+
+msgid "Sync the server"
+msgstr "同步伺服器"
+
+msgid "Tab field · Enter search · Esc back"
+msgstr "Tab 欄位 · Enter 搜尋 · Esc 返回"
+
+msgid "Tab {}, {} of {}"
+msgstr "分頁 {}，{}/{}"
+
+msgid "Take all marks away"
+msgstr "取消所有標記"
+
+msgid "Take all {} off the blacklist? y yes, n no. They are shown and played again"
+msgstr "將全部 {} 項移出黑名單？y 是，n 否。它們會再次顯示和播放"
+
+msgid "Take the folder out of the library, after a question"
+msgstr "確認後將資料夾移出音樂庫"
+
+msgid "Take this folder out of the library? y yes, n no. Its files stay where they are: {}"
+msgstr "將此資料夾移出音樂庫？y 是，n 否。檔案仍留在原處：{}"
+
+msgid "Taken off: {} entry. B on it blocks it again"
+msgid_plural "Taken off: {} entries. B on one blocks it again"
+msgstr[0] "已解除：{} 項。在其上按 B 可再封鎖"
+
+msgid "Taken off: {}. B on it blocks it again"
+msgstr "已解除：{}。在其上按 B 可再封鎖"
+
+msgid "That file is there already; :playlist export! FILE writes over it"
+msgstr "該檔案已存在；:playlist export! 檔案 會覆寫它"
+
+msgid "That is a music folder of the library; :playlist export! FILE writes there"
+msgstr "那是音樂庫的音樂資料夾；:playlist export! 檔案 仍會寫入該處"
+
+msgid "That is not a Song Swarm"
+msgstr "那不是 Song Swarm"
+
+msgid "That is not a genre"
+msgstr "那不是類型"
+
+msgid "That is not a playlist file"
+msgstr "那不是播放清單檔案"
+
+msgid "That is too many songs for one step; mark fewer"
+msgstr "一次處理的歌曲太多；請減少標記"
+
+msgid "That playlist file has more than 10,000 songs"
+msgstr "該播放清單檔案的歌曲超過 10,000 首"
+
+msgid "That playlist file is too large"
+msgstr "該播放清單檔案太大"
+
+msgid "That playlist file names no songs"
+msgstr "該播放清單檔案沒有任何歌曲"
+
+msgid "That playlist is gone"
+msgstr "該播放清單已不存在"
+
+msgid "That playlist is not changed from here yet"
+msgstr "該播放清單尚無法在此變更"
+
+msgid "That playlist is read only"
+msgstr "該播放清單是唯讀的"
+
+msgid "That playlist name is too long"
+msgstr "播放清單名稱太長"
+
+msgid "That playlist takes only tracks of its own source"
+msgstr "該播放清單只接受同一來源的曲目"
+
+msgid "That playlist word takes no argument"
+msgstr "該 playlist 字詞不接受引數"
+
+msgid "That playlist's server cannot take changes now"
+msgstr "該播放清單的伺服器目前無法接受變更"
+
+msgid "That seek position is too large."
+msgstr "跳轉位置過大。"
+
+msgid "That setting cannot be changed in a window of the player yet: the change would be lost. End the player with :qa, change it and start chiltuipa again"
+msgstr "該設定尚無法在播放器的視窗中變更：變更會遺失。用 :qa 結束播放器，變更後重新啟動 chiltuipa"
+
+msgid "That smart playlist is gone"
+msgstr "該智慧播放清單已不存在"
+
+msgid "That song is not in the library any more"
+msgstr "該歌曲已不在音樂庫中"
+
+msgid "That source does not deliver audio"
+msgstr "該來源不提供音訊"
+
+msgid "That speaker could not be found."
+msgstr "找不到該喇叭。"
+
+msgid "That works only on a playlist of your own"
+msgstr "這只適用於您自己的播放清單"
+
+msgid "The Song Swarm has no more songs that fit"
+msgstr "Song Swarm 沒有更多符合的歌曲"
+
+msgid "The album is back in the library."
+msgstr "專輯已回到音樂庫。"
+
+msgid "The background player stops the music when the time is up; its time left is not shown here yet"
+msgstr "時間到時背景播放器會停止音樂；剩餘時間尚無法在此顯示"
+
+msgid "The blacklist alone decides: a banned artist may still play as a guest"
+msgstr "僅由黑名單決定：封鎖的藝人仍可能以客串身分播放"
+
+msgid "The blacklist could not be changed"
+msgstr "無法變更黑名單"
+
+msgid "The blacklist could not be switched"
+msgstr "無法切換黑名單"
+
+msgid "The blacklist is off: nothing is hidden, the list is kept. s turns it on again"
+msgstr "黑名單已關閉：不隱藏任何項目，清單保留。s 重新開啟"
+
+msgid "The blacklist is on: what it lists is hidden. s turns it off again, the list stays"
+msgstr "黑名單已開啟：清單上的項目會隱藏。s 再次關閉，清單保留"
+
+msgid "The choice of the first page could not be saved"
+msgstr "無法儲存首頁面的選擇"
+
+msgid "The connection to the player was lost"
+msgstr "與播放器的連線已中斷"
+
+msgid "The favorite could not be saved"
+msgstr "無法儲存喜愛項目"
+
+msgid "The file of the theme {} is gone; the colors stay as they are"
+msgstr "主題 {} 的檔案已不存在；配色維持原狀"
+
+msgid "The file of {} song is gone"
+msgid_plural "The files of {} songs are gone"
+msgstr[0] "{} 首歌曲的檔案已不存在"
+
+msgid "The folders inside it that are still in the library are read again"
+msgstr "其中仍在音樂庫的資料夾會重新讀取"
+
+msgid "The last reading of the library was cut off. Open the folders with T and press r to read them all, then add this one."
+msgstr "上次讀取音樂庫中斷了。按 T 開啟資料夾並按 r 全部讀取，再新增此資料夾。"
+
+msgid "The library cannot be read"
+msgstr "無法讀取音樂庫"
+
+msgid "The library could not be changed"
+msgstr "無法變更音樂庫"
+
+msgid "The library does not have this song; the list starts from songs of {}"
+msgid_plural "The library does not have this song; the list starts from songs of {}"
+msgstr[0] "音樂庫中沒有這首歌；清單從 {} 的歌曲開始"
+
+msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
+msgstr "音樂庫中沒有這首歌，也沒有其演出者，因此 Song Swarm 沒有起點"
+
+msgid "The library has no other playlist named {}"
+msgstr "音樂庫中沒有其他名為 {} 的播放清單"
+
+msgid "The library is in use by another program."
+msgstr "音樂庫正由另一個程式使用。"
+
+msgid "The library was read again: {} file read, {} unchanged"
+msgid_plural "The library was read again: {} files read, {} unchanged"
+msgstr[0] "已重新讀取音樂庫：讀取 {} 個檔案，{} 個未變更"
+
+msgid "The link could not be opened: {}"
+msgstr "無法開啟連結：{}"
+
+msgid "The list is not there yet"
+msgstr "清單尚未出現"
+
+msgid "The loop is not in the background player yet"
+msgstr "背景播放器尚不支援循環"
+
+msgid "The marked songs are there already"
+msgstr "有標記的歌曲已在該處"
+
+msgid "The mouse is off"
+msgstr "滑鼠已關閉"
+
+msgid "The mouse is on"
+msgstr "滑鼠已開啟"
+
+msgid "The music cannot be left playing: {}"
+msgstr "無法讓音樂繼續播放：{}"
+
+msgid "The music folder is not answering yet."
+msgstr "音樂資料夾尚未回應。"
+
+msgid "The music has stopped (the player did not answer and was ended)."
+msgstr "音樂已停止（播放器沒有回應，已結束它）。"
+
+msgid "The music has stopped."
+msgstr "音樂已停止。"
+
+msgid "The music was left alone; the library was not changed."
+msgstr "音樂維持原狀；未變更音樂庫。"
+
+msgid "The music was left alone; the library was not opened."
+msgstr "音樂維持原狀；未開啟音樂庫。"
+
+msgid "The output did not answer in time."
+msgstr "輸出裝置未能在時限內回應。"
+
+msgid "The output {} is back. Still paused at {}."
+msgstr "輸出 {} 已恢復。仍暫停於 {}。"
+
+msgid "The output {} is gone. Paused at {}."
+msgstr "輸出 {} 已消失。暫停於 {}。"
+
+msgid "The player answered with something this version does not know"
+msgstr "播放器回覆了本版本無法辨識的內容"
+
+msgid "The player cannot do that yet"
+msgstr "播放器尚無法執行此動作"
+
+msgid "The player cannot take that"
+msgstr "播放器無法接收"
+
+msgid "The player could not do that"
+msgstr "播放器無法執行"
+
+msgid "The player did not accept that"
+msgstr "播放器未接受"
+
+msgid "The player does not accept this window"
+msgstr "播放器不接受此視窗"
+
+msgid "The player does not answer"
+msgstr "播放器沒有回應"
+
+msgid "The player does not answer. End it and start it again? The queue and the place come back from the last save, and nothing plays by itself. [y/N]"
+msgstr "播放器沒有回應。結束並重新啟動？佇列和位置會從上次儲存處恢復，不會自動播放。[y/N]"
+
+msgid "The player does not answer. End it and start it again? [y/N]"
+msgstr "播放器沒有回應。結束並重新啟動？[y/N]"
+
+msgid "The player does not have that"
+msgstr "播放器沒有該項目"
+
+msgid "The player has no place for another window now; close one or try again in a moment"
+msgstr "播放器目前無法容納更多視窗；請關閉一個或稍後再試"
+
+msgid "The player has not answered yet"
+msgstr "播放器尚未回應"
+
+msgid "The player has stopped"
+msgstr "播放器已停止"
+
+msgid "The player has stopped. Start it again to go on"
+msgstr "播放器已停止。重新啟動後繼續"
+
+msgid "The player is busy, try again"
+msgstr "播放器忙碌中，請再試一次"
+
+msgid "The player is not running"
+msgstr "播放器未執行"
+
+msgid "The player is still changing the queue"
+msgstr "播放器仍在變更佇列"
+
+msgid "The player reads it to the end, then ends"
+msgstr "播放器會讀取完畢，然後結束"
+
+msgid "The player sent something this window does not understand"
+msgstr "播放器傳來此視窗無法理解的內容"
+
+msgid "The player works with another version of the library"
+msgstr "播放器使用另一版本的音樂庫"
+
+msgid "The player's socket cannot be used"
+msgstr "無法使用播放器的通訊端"
+
+msgid "The playing song and history stay where they are"
+msgstr "播放中的歌曲和歷史維持原狀"
+
+msgid "The playlist could not be changed"
+msgstr "無法變更播放清單"
+
+msgid "The playlist could not be renamed"
+msgstr "無法重新命名播放清單"
+
+msgid "The playlist file could not be read: {}"
+msgstr "無法讀取播放清單檔案：{}"
+
+msgid "The playlist had changed and was read again; nothing was done"
+msgstr "播放清單已變更並重新讀取；未執行任何動作"
+
+msgid "The playlist has changed, nothing to redo"
+msgstr "播放清單已變更，沒有可重做的操作"
+
+msgid "The playlist has changed, nothing to undo"
+msgstr "播放清單已變更，沒有可復原的操作"
+
+msgid "The playlist was not made"
+msgstr "未建立播放清單"
+
+msgid "The playlist {} is empty"
+msgstr "播放清單 {} 是空的"
+
+msgid "The program opens on the albums page next time"
+msgstr "下次啟動時開啟專輯頁面"
+
+msgid "The program opens on the home page next time"
+msgstr "下次啟動時開啟首頁"
+
+msgid "The queue could not be changed"
+msgstr "無法變更佇列"
+
+msgid "The queue has changed, nothing to undo"
+msgstr "佇列已變更，沒有可復原的動作"
+
+msgid "The queue is empty"
+msgstr "佇列是空的"
+
+msgid "The queue is empty. Press a on a song or a record to add it."
+msgstr "佇列為空。在歌曲或專輯上按 a 即可加入。"
+
+msgid "The queue is saved."
+msgstr "已儲存佇列。"
+
+msgid "The rating could not be saved"
+msgstr "無法儲存評分"
+
+msgid "The server {} does not answer. Waiting…"
+msgstr "伺服器 {} 無回應。正在等待…"
+
+msgid "The server {} is back. Playing again."
+msgstr "伺服器 {} 已恢復連線。繼續播放。"
+
+msgid "The settings could not be saved ({}): {}"
+msgstr "無法儲存設定（{}）：{}"
+
+msgid "The settings could not be saved: no config folder"
+msgstr "無法儲存設定：找不到設定資料夾"
+
+msgid "The sign says where the result comes from; the line of the row under the cursor names it; :source word shows the words"
+msgstr "標誌表示結果的來源；游標所在列的那一行會用文字說出來源；:source word 會顯示文字"
+
+msgid "The song you started from"
+msgstr "你起始的歌曲"
+
+msgid "The songs of that playlist are not files, so it cannot be exported"
+msgstr "該播放清單的歌曲不是檔案，因此無法匯出"
+
+msgid "The speaker \"{}\" did not confirm the stop. It may still play."
+msgstr "喇叭「{}」未確認停止，可能仍在播放。"
+
+msgid "The speaker refused this station, so it plays on this computer."
+msgstr "喇叭拒絕了這個電台，因此改在這台電腦上播放。"
+
+msgid "The station stopped on the speaker. Start it again to hear it on this computer."
+msgstr "電台在喇叭上已停止。重新啟動即可在此電腦收聽。"
+
+msgid "The window opens as soon as the library is free."
+msgstr "音樂庫一空出來，視窗就會開啟。"
+
+msgid "The words could not be kept as a smart playlist: {}"
+msgid_plural "The words could not be kept as a smart playlist: {}"
+msgstr[0] "無法將字詞保留為智慧播放清單：{}"
+
+msgid "The words of a song that plays in the background are not shown yet"
+msgstr "尚無法顯示背景播放歌曲的歌詞"
+
+msgid "There are no other lyrics to look for"
+msgstr "沒有其他歌詞可找"
+
+msgid "There is no Song Swarm to save"
+msgstr "沒有可儲存的 Song Swarm"
+
+msgid "This is the playlist's own order now"
+msgstr "這現在是播放清單本身的順序"
+
+msgid "This playlist is empty"
+msgstr "此播放清單是空的"
+
+msgid "This playlist is too long for that; mark all its songs, copy them (C) and paste them (V) into a new one"
+msgstr "此播放清單太長，無法這樣做；請標記所有歌曲，複製 (C) 後貼到新的播放清單 (V)"
+
+msgid "This playlist keeps its own order"
+msgstr "此播放清單保持自己的順序"
+
+msgid "This program does not ask Chilpa's lyrics service"
+msgstr "此程式不會查詢 Chilpa 的歌詞服務"
+
+msgid "This row has no menu"
+msgstr "此列沒有選單"
+
+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
+msgstr "這個喇叭不支援直接播放 Opus。請選擇 FLAC、其他格式或其他輸出裝置。"
+
+msgid "This speaker does not let chiltuipa change its volume."
+msgstr "此喇叭不允許 chiltuipa 調整音量。"
+
+msgid "Timing"
+msgstr "時間點"
+
+msgid "Title: {}"
+msgstr "標題：{}"
+
+msgid "Too many commands are waiting for the player"
+msgstr "等待播放器的命令太多"
+
+msgid "Too many commands at once, try again"
+msgstr "同時命令太多，請再試一次"
+
+msgid "Track and album information"
+msgstr "曲目和專輯資訊"
+
+msgid "Tuning to {}…"
+msgstr "正在調到 {}…"
+
+msgid "Turn automatic updates on or off"
+msgstr "開啟或關閉自動更新"
+
+msgid "Turn the plugin on or off, or activate a form item"
+msgstr "開關外掛，或啟用表單項目"
+
+msgid "Turn the server on or off"
+msgstr "開啟或關閉伺服器"
+
+msgid "Turned \"{}\" off."
+msgstr "已關閉「{}」。"
+
+msgid "Turned \"{}\" on."
+msgstr "已開啟「{}」。"
+
+msgid "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgid_plural "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgstr[0] "輸入關鍵字以縮小清單 · Enter 保留 · Esc 顯示全部 · {}"
+
+msgid "Typed too early: that was not used. Type it again."
+msgstr "輸入太早，未被採用。請重新輸入。"
+
+msgid "Undo is available for local playlists only"
+msgstr "復原功能僅適用於本機播放清單"
+
+msgid "Undo the last change of the playlist"
+msgstr "復原播放清單的上次變更"
+
+msgid "Undo the last change of the queue"
+msgstr "復原佇列的上次變更"
+
+msgid "Unknown headless option {}."
+msgstr "未知的 headless 選項 {}。"
+
+msgid "Unknown intro `{}`. Available: {}"
+msgstr "未知的啟動動畫「{}」。可用項目：{}"
+
+msgid "Unknown language \"{}\"; choose one of: {}."
+msgstr "未知的語言「{}」；請從以下擇一：{}。"
+
+msgid "Unknown option {}."
+msgstr "未知的選項 {}。"
+
+msgid "Unknown status option {}."
+msgstr "未知的 status 選項 {}。"
+
+msgid "Unknown theme {}; the themes are {}"
+msgid_plural "Unknown theme {}; the themes are {}"
+msgstr[0] "未知主題 {}；可用主題：{}"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Up or Down"
+msgstr "上或下"
+
+msgid "Updated saved station {}."
+msgstr "已更新已存電台 {}。"
+
+msgid "Use :block genre NAME or :unblock genre NAME; B blocks an artist or a record"
+msgstr "使用 :block genre NAME 或 :unblock genre NAME；B 封鎖演出者或專輯"
+
+msgid "Use :discover on, :discover off or :discover again"
+msgstr "使用 :discover on、:discover off 或 :discover again"
+
+msgid "Use :enter play or :enter open"
+msgstr "使用 :enter play 或 :enter open"
+
+msgid "Use :infinite, :infinite on or :infinite off"
+msgstr "使用 :infinite、:infinite on 或 :infinite off"
+
+msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
+msgstr "使用 :lyrics、:lyrics follow、:lyrics reject 或 :lyrics source"
+
+msgid "Use :output NAME"
+msgstr "請使用 :output 名稱"
+
+msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
+msgstr ":sleep 30 於 30 分鐘後停止播放，:sleep off 取消"
+
+msgid "Use :stopafter, :stopafter on or :stopafter off"
+msgstr "請使用 :stopafter、:stopafter on 或 :stopafter off"
+
+msgid "Use :strictban on or :strictban off"
+msgstr "使用 :strictban on 或 :strictban off"
+
+msgid "Use :swarm similar on or :swarm similar off"
+msgstr "請使用 :swarm similar on 或 :swarm similar off"
+
+msgid "Use chiltuipa playlist new NAME --rules '...'."
+msgstr "請使用 chiltuipa playlist new NAME --rules '...'。"
+
+msgid "Use chiltuipa queue add FILE..."
+msgstr "請使用 chiltuipa queue add FILE..."
+
+msgid "Using {}."
+msgstr "正在使用 {}。"
+
+msgid "Volume fixed"
+msgstr "音量固定"
+
+msgid "Volume must be between 0 and 100."
+msgstr "音量必須介於 0 到 100 之間。"
+
+msgid "Volume takes a number from 0 to 100, or +N or -N."
+msgstr "音量需要 0 到 100 的數字，或是 +N、-N。"
+
+msgid "Volume {} %"
+msgstr "音量 {} %"
+
+msgid "Volume: Muted"
+msgstr "音量：已靜音"
+
+msgid "Volume: {}%"
+msgstr "音量：{}%"
+
+msgid "Waiting for the music server's playlists…"
+msgstr "正在等待音樂伺服器的播放清單…"
+
+msgid "Waiting for {} to answer..."
+msgstr "正在等待 {} 回應..."
+
+msgid "Weekly"
+msgstr "每週"
+
+msgid "Which one?"
+msgstr "哪一個？"
+
+msgid "Words before a search"
+msgstr "搜尋前的關鍵字"
+
+msgid "Write rules for the smart playlist"
+msgstr "請輸入智慧播放清單的規則"
+
+msgid "Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there"
+msgstr "將開啟的播放清單或游標所在的播放清單寫入檔案（.m3u8 或 .m3u）；export! 會覆寫現有檔案"
+
+msgid "You liked it"
+msgstr "你喜愛過"
+
+msgid "You rated it {} of 5"
+msgid_plural "You rated it {} of 5"
+msgstr[0] "你評了 {} 分（滿分 5）"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "無法在背景繼續讀取您的音樂伺服器。下次會從頭開始讀取。"
+
+msgid "album"
+msgstr "專輯"
+
+msgid "album {}"
+msgid_plural "album {}"
+msgstr[0] "專輯 {}"
+
+msgid "an address, not opened"
+msgstr "網址，未開啟"
+
+msgid "artist"
+msgstr "演出者"
+
+msgid "artist {}"
+msgid_plural "artist {}"
+msgstr[0] "演出者 {}"
+
+msgid "artists"
+msgstr "演出者"
+
+msgid "blocked"
+msgstr "已封鎖"
+
+msgid "blocked artists left out the rest"
+msgstr "已封鎖的藝人排除了其餘曲目"
+
+msgid "blocked, list off"
+msgstr "已封鎖，清單關閉"
+
+msgid "by {}"
+msgid_plural "by {}"
+msgstr[0] "由 {}"
+
+msgid "cancels"
+msgstr "取消"
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景讀取你的音樂伺服器，讀取完成半小時後或登出時會自行結束。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景讀取你的音樂伺服器，讀取完成半小時後會自行結束。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景執行，登出時會結束。目前沒有播放任何音樂。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景執行，登出時會結束。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景執行（已暫停），登出時會結束。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景執行（已暫停）。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still running in the background, with about {} hour of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgid_plural "chiltuipa is still running in the background, with about {} hours of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr[0] "chiltuipa 仍在背景執行，剩餘音樂約 {} 小時。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景執行。目前沒有播放任何音樂。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa 仍在背景執行。要重新開啟，請輸入 chiltuipa；要停止，請在其中輸入 :qa 或 chiltuipa player --stop。"
+
+msgid "chiltuipa is still starting..."
+msgstr "chiltuipa 仍在啟動中..."
+
+msgid "chiltuipa needs a terminal"
+msgstr "chiltuipa 需要終端機"
+
+msgid "chiltuipa player: did not end in time, leaving"
+msgstr "chiltuipa player: 未及時結束，直接離開"
+
+msgid "chiltuipa player: ended with a fault: {}"
+msgstr "chiltuipa player: 發生錯誤而結束：{}"
+
+msgid "chiltuipa player: no private folder for the log; name one with --log FILE"
+msgstr "chiltuipa player: 沒有存放記錄檔的私人資料夾；請用 --log FILE 指定"
+
+msgid "chiltuipa player: no socket: {}"
+msgstr "chiltuipa player: 沒有通訊端：{}"
+
+msgid "chiltuipa player: the engine could not be started (see player.log)"
+msgstr "chiltuipa player: 無法啟動引擎（見 player.log）"
+
+msgid "chiltuipa player: the login is over, the queue is saved, ending"
+msgstr "chiltuipa player: 登入工作階段已結束，佇列已儲存，即將結束"
+
+msgid "chiltuipa player: the music without a window (experimental)."
+msgstr "chiltuipa player: 無視窗的音樂（實驗性）。"
+
+msgid "chiltuipa player: the socket cannot be made: {}"
+msgstr "chiltuipa player: 無法建立通訊端：{}"
+
+msgid "chiltuipa player: trouble with the sound: {}"
+msgstr "chiltuipa player: 音訊發生問題：{}"
+
+msgid "chiltuipa player: {}"
+msgstr "chiltuipa player: {}"
+
+msgid "chiltuipa player: {} cannot be written: {}"
+msgstr "chiltuipa player: 無法寫入 {}：{}"
+
+msgid "chiltuipa: --output cannot be used with music that plays in the background: the player has its own output."
+msgstr "chiltuipa: --output 不能用於背景播放的音樂：播放器有自己的輸出。"
+
+msgid "chiltuipa: its lock cannot be opened: {}"
+msgstr "chiltuipa: 無法開啟其鎖定檔：{}"
+
+msgid "chiltuipa: its own settings could not be made: {}"
+msgstr "chiltuipa: 無法建立其專屬設定：{}"
+
+msgid "chiltuipa: no socket: {}"
+msgstr "chiltuipa: 沒有通訊端：{}"
+
+msgid "chiltuipa: the player did not end within 5 seconds."
+msgstr "chiltuipa: 播放器未在 5 秒內結束。"
+
+msgid "chiltuipa: the player did not end within 8 seconds; the library was not changed."
+msgstr "chiltuipa: 播放器未在 8 秒內結束；未變更音樂庫。"
+
+msgid "chiltuipa: the window's settings could not be made: {}"
+msgstr "chiltuipa: 無法建立視窗的設定：{}"
+
+msgid "chiltuipa: {}"
+msgstr "chiltuipa: {}"
+
+msgid "chiltuipa: {} cannot be made: {}"
+msgstr "chiltuipa: 無法建立 {}：{}"
+
+msgid "does not say which library version it works with"
+msgstr "未說明相容的媒體庫版本"
+
+msgid "genres"
+msgstr "類型"
+
+msgid "headless cannot open links; give a file, folder, --play, --swarm or --radio."
+msgstr "headless 無法開啟連結；請指定檔案、資料夾、--play、--swarm 或 --radio。"
+
+msgid "icons on or icons off"
+msgstr "icons on 或 icons off"
+
+msgid "in the background"
+msgstr "背景中"
+
+msgid "its rules cannot be read"
+msgstr "無法讀取其規則"
+
+msgid "its server cannot take changes now"
+msgstr "其伺服器目前無法變更"
+
+msgid "last changed, newest first"
+msgstr "最後變更，新到舊"
+
+msgid "length"
+msgstr "長度"
+
+msgid "loop from {}, waiting for its end"
+msgid_plural "loop from {}, waiting for its end"
+msgstr[0] "從 {} 循環，等待結束點"
+
+msgid "loop {} to {}"
+msgid_plural "loop {} to {}"
+msgstr[0] "循環 {} 到 {}"
+
+msgid "most played first"
+msgstr "最常播放優先"
+
+msgid "most songs first"
+msgstr "歌曲最多優先"
+
+msgid "name"
+msgstr "名稱"
+
+msgid "newest added first"
+msgstr "最新加入優先"
+
+msgid "no date"
+msgstr "無日期"
+
+msgid "not changed from here yet"
+msgstr "尚無法在此變更"
+
+msgid "offline mode"
+msgstr "離線模式"
+
+msgid "on"
+msgstr "開"
+
+msgid "playlist new needs --rules '...'."
+msgstr "playlist new 需要 --rules '...'。"
+
+msgid "playlist new needs a name and --rules '...'."
+msgstr "playlist new 需要名稱與 --rules '...'。"
+
+msgid "playlist new takes one playlist name and --rules '...'."
+msgstr "playlist new 只接受一個播放清單名稱與 --rules '...'。"
+
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new 名稱, rename 名稱, add, play, queue, freeze, delete, doubles, gone, sort, merge 名稱, split 名稱, import 檔案, export 檔案，或用 playlists 列出"
+
+msgid "queue add needs one or more audio files or folders."
+msgstr "queue add 需要一個或多個音訊檔案或資料夾。"
+
+msgid "quit"
+msgstr "結束"
+
+msgid "quit {} or :q"
+msgstr "結束 {} 或 :q"
+
+msgid "quit {} · :q"
+msgstr "結束 {} · :q"
+
+msgid "read only"
+msgstr "唯讀"
+
+msgid "reversed"
+msgstr "反向"
+
+msgid "seek takes a text time, for example +30."
+msgstr "seek 需要文字格式的時間，例如 +30。"
+
+msgid "seek takes one time offset or position, for example seek +30 or seek 1:30."
+msgstr "seek 需要一個時間位移或位置，例如 seek +30 或 seek 1:30。"
+
+msgid "selected"
+msgstr "已選取"
+
+msgid "sleep ending"
+msgstr "即將睡眠"
+
+msgid "sleep {} h {} min left"
+msgid_plural "sleep {} h {} min left"
+msgstr[0] "睡眠剩 {} 小時 {} 分"
+
+msgid "sleep {} min left"
+msgid_plural "sleep {} min left"
+msgstr[0] "睡眠剩 {} 分"
+
+msgid "smart playlist"
+msgstr "智慧播放清單"
+
+msgid "song {}"
+msgid_plural "song {}"
+msgstr[0] "歌曲 {}"
+
+msgid "source icon, source word or source off"
+msgstr "source icon、source word 或 source off"
+
+msgid "start chiltuipa with --keep-playing for that"
+msgstr "需以 --keep-playing 啟動 chiltuipa"
+
+msgid "start home or start albums"
+msgstr "start home 或 start albums"
+
+msgid "swarm words must be text."
+msgstr "swarm 的詞語必須是文字。"
+
+msgid "takes only tracks of its own source"
+msgstr "只接受同一來源的曲目"
+
+msgid "the library has no more fitting music"
+msgstr "音樂庫中沒有更多適合的音樂"
+
+msgid "the library has only {} distinct song"
+msgid_plural "the library has only {} distinct songs"
+msgstr[0] "音樂庫中只有 {} 首不重複的歌曲"
+
+msgid "the library has only {} song"
+msgid_plural "the library has only {} songs"
+msgstr[0] "音樂庫中只有 {} 首歌曲"
+
+msgid "the limit for each artist and album left out more songs that fit"
+msgstr "受每位藝人與專輯的數量上限限制，其他適合的歌曲未列入"
+
+msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
+msgstr "播放器絕不升級音樂庫；請執行 `chiltuipa --upgrade-library`"
+
+msgid "the playlist's own order"
+msgstr "播放清單自身順序"
+
+msgid "the song has no genre tag, and a tag would bring in more"
+msgstr "這首歌沒有曲風標籤，加上標籤就能找到更多歌曲"
+
+msgid "there is no private folder for its log"
+msgstr "沒有存放其記錄檔的私人資料夾"
+
+msgid "title"
+msgstr "標題"
+
+msgid "type to search · Enter done · Esc clear"
+msgstr "輸入以搜尋 · Enter 完成 · Esc 清除"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "輸入 · Enter 儲存 · Esc 取消"
+
+msgid "unknown option {}"
+msgstr "未知選項 {}"
+
+msgid "volume takes a number from 0 to 100, or +N or -N."
+msgstr "volume 需要 0 到 100 的數字，或是 +N、-N。"
+
+msgid "volume takes a number from 0 to 100."
+msgstr "volume 需要 0 到 100 的數字。"
+
+msgid "where it comes from"
+msgstr "來源出處"
+
+msgid "widened to more by the same artist"
+msgstr "擴大至同一藝人的更多歌曲"
+
+msgid "widened to neighbouring genres"
+msgstr "擴大至相近曲風"
+
+msgid "widened to the same genre"
+msgstr "擴大至同一曲風"
+
+msgid "widened to your playlists and plays"
+msgstr "擴大至你的播放清單與播放紀錄"
+
+msgid "works with library version {}"
+msgstr "相容於媒體庫版本 {}"
+
+msgid "y remove · n or Esc keep"
+msgstr "y 移除 · n 或 Esc 保留"
+
+msgid "y yes · n or Esc no"
+msgstr "y 是 · n 或 Esc 否"
+
+msgid "your music server"
+msgstr "你的音樂伺服器"
+
+msgid "{} + {} playlist"
+msgid_plural "{} + {} playlists"
+msgstr[0] "{} + {} 個播放清單"
+
+msgid "{} already in it"
+msgid_plural "{} already in it"
+msgstr[0] "{} 已在其中"
+
+msgid "{} belongs to its source and cannot be deleted here"
+msgid_plural "{} belongs to its source and cannot be deleted here"
+msgstr[0] "{} 屬於其來源，無法在此刪除"
+
+msgid "{} by {}"
+msgstr "{2} 的 {1}"
+
+msgid "{} cannot take these tracks"
+msgid_plural "{} cannot take these tracks"
+msgstr[0] "{} 無法接受這些曲目"
+
+msgid "{} cover"
+msgstr "{} 封面"
+
+msgid "{} does not accept a connection (skipped 1 unavailable track)"
+msgstr "{} 不接受連線（已略過 1 首無法播放的曲目）"
+
+msgid "{} does not accept a connection (skipped {} unavailable tracks)"
+msgstr "{} 不接受連線（已略過 {} 首無法播放的曲目）"
+
+msgid "{} double is marked; d takes it out"
+msgid_plural "{} doubles are marked; d takes them out"
+msgstr[0] "已標記 {} 首重複的歌曲；按 d 移除"
+
+msgid "{} h {} min"
+msgid_plural "{} h {} min"
+msgstr[0] "{} 小時 {} 分鐘"
+
+msgid "{} has nothing to keep"
+msgid_plural "{} has nothing to keep"
+msgstr[0] "{} 沒有可保留的項目"
+
+msgid "{} has nothing to play"
+msgid_plural "{} has nothing to play"
+msgstr[0] "{} 沒有可播放的項目"
+
+msgid "{} is a playlist of {}; it is not deleted from here"
+msgid_plural "{} is a playlist of {}; it is not deleted from here"
+msgstr[0] "{} 是 {} 的播放清單；無法從此處刪除"
+
+msgid "{} is blocked: Undo: press the same key again"
+msgstr "{} 已封鎖：復原請再按同一鍵"
+
+msgid "{} is not blocked now. Block it again: the same key"
+msgstr "{} 已解除封鎖。再封鎖：同一鍵"
+
+msgid "{} menu"
+msgid_plural "{} menu"
+msgstr[0] "{} 選單"
+
+msgid "{} min"
+msgid_plural "{} min"
+msgstr[0] "{} 分鐘"
+
+msgid "{} needs a value."
+msgstr "{} 需要一個值。"
+
+msgid "{} of {} playlist"
+msgid_plural "{} of {} playlists"
+msgstr[0] "{} / {} 個播放清單"
+
+msgid "{} of {} playlist for \"{}\"; Esc shows all"
+msgid_plural "{} of {} playlists for \"{}\"; Esc shows all"
+msgstr[0] "{} / {} 個播放清單，關鍵字 \"{}\"；按 Esc 顯示全部"
+
+msgid "{} or Esc back"
+msgstr "{} 或 Esc 返回"
+
+msgid "{} repeat was left out"
+msgid_plural "{} repeats were left out"
+msgstr[0] "已略過 {} 首重複的歌曲"
+
+msgid "{} silent track"
+msgid_plural "{} silent tracks"
+msgstr[0] "{} 首無聲曲目"
+
+msgid "{} song by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgid_plural "{} songs by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgstr[0] "略過封鎖演出者的 {} 首歌（在演出者上按 B 或 :strictban off 解除）"
+
+msgid "{} song cannot be played now and is left out"
+msgid_plural "{} songs cannot be played now and are left out"
+msgstr[0] "{} 首歌曲目前無法播放，已略過"
+
+msgid "{} song could not be put in"
+msgid_plural "{} songs could not be put in"
+msgstr[0] "{} 首歌曲無法放入"
+
+msgid "{} song fits; {}"
+msgid_plural "{} songs fit; {}"
+msgstr[0] "有 {} 首符合的歌曲；{}"
+
+msgid "{} song is no file on this computer and was left out"
+msgid_plural "{} songs are no files on this computer and were left out"
+msgstr[0] "{} 首歌曲不是這台電腦上的檔案，已略過"
+
+msgid "{} song is not in the library and is left out"
+msgid_plural "{} songs are not in the library and are left out"
+msgstr[0] "{} 首歌曲不在音樂庫中，已略過"
+
+msgid "{} song marked"
+msgid_plural "{} songs marked"
+msgstr[0] "已標記 {} 首歌曲"
+
+msgid "{} song that fits {}"
+msgid_plural "{} songs that fit {}"
+msgstr[0] "{1} 首適合 {2} 的歌曲"
+
+msgid "{} song was not found"
+msgid_plural "{} songs were not found"
+msgstr[0] "找不到 {} 首歌曲"
+
+msgid "{} takes no arguments."
+msgstr "{} 不接受任何參數。"
+
+msgid "{} track is already in {}"
+msgid_plural "{} tracks are already in {}"
+msgstr[0] "{} 首曲目已在 {} 中"
+
+msgid "{} tracks could not be sent to the player"
+msgstr "{} 首曲目無法傳送到播放器"
+
+msgid "{} was already so"
+msgstr "{} 原本就是如此"
+
+msgid "{} was already there"
+msgid_plural "{} were already there"
+msgstr[0] "{} 原本就在"
+
+msgid "{} was not deleted: {}"
+msgid_plural "{} was not deleted: {}"
+msgstr[0] "未刪除 {}：{}"
+
+msgid "{} was not deleted; it is still there"
+msgid_plural "{} was not deleted; it is still there"
+msgstr[0] "未刪除 {}；仍然存在"
+
+msgid "{} {} of {}"
+msgid_plural "{} {} of {}"
+msgstr[0] "{} 第 {} 項，共 {} 項"
+
+msgid "{}-{} of {}"
+msgstr "{}-{} / {}"
+
+msgid "{}: {} song"
+msgid_plural "{}: {} songs"
+msgstr[0] "{}：{} 首歌曲"
+
+msgid "{}: {} song, then a Song Swarm from \"{}\""
+msgid_plural "{}: {} songs, then a Song Swarm from \"{}\""
+msgstr[0] "{}：{} 首歌曲，接著從「{}」開始 Song Swarm"
+
+msgid "{}: {} song, without end"
+msgid_plural "{}: {} songs, without end"
+msgstr[0] "{}：{} 首歌曲，不間斷"
+
+msgid "{}: {} song, {}, without end"
+msgid_plural "{}: {} songs, {}, without end"
+msgstr[0] "{}：{} 首歌曲，{}，不間斷"
+
+msgid "{}: {} song. They repeat soon"
+msgid_plural "{}: {} songs. They repeat soon"
+msgstr[0] "{}：{} 首歌曲。很快會重複"
+
+msgid "↑↓ move · Enter change · / search · Esc close"
+msgstr "↑↓ 移動 · Enter 變更 · / 搜尋 · Esc 關閉"
+
+msgid "↑↓ move · Enter open or play · ← up · a add · r read folder · R read all · s schedule · d take out · Esc close"
+msgstr "↑↓ 移動 · Enter 開啟或播放 · ← 上層 · a 新增 · r 重讀資料夾 · R 全部重讀 · s 排程 · d 移除 · Esc 關閉"
+
+msgid "↑↓ move · Enter open the page · / search · Esc close"
+msgstr "↑↓ 移動 · Enter 開啟頁面 · / 搜尋 · Esc 關閉"
+
+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
+msgstr "↑↓ 移動 · Enter 播放 · Space 停止/開始 · a 儲存 · A 新增 · e 改名 · Alt+↑↓ 排序 · d 移除 · s 搜尋 · Esc 關閉"
+
+msgid "↑↓ move · Enter play · a save · s search again · Esc back"
+msgstr "↑↓ 移動 · Enter 播放 · a 儲存 · s 重新搜尋 · Esc 返回"
+
+msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
+msgstr "↑↓ 移動 · ←→ 清單 · u 解除 · C 清除 · s 開關 · Esc 關閉"
+
+msgid "↑↓ station · Space play/pause · ? keys"
+msgstr "↑↓ 電台 · Space 播放/暫停 · ? 按鍵"

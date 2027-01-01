@@ -898,7 +898,7 @@ impl<E: Engine> Core<E> {
             Cmd::SaveQueue { name } if name.is_empty() => bad(),
             Cmd::SaveQueue { name } => answer(self.engine.queue(QueueCmd::SaveAs(name))),
             Cmd::Station { url, .. } if url.is_empty() || url.len() > MAX_PATH => bad(),
-            Cmd::Station { url, name } => player(&mut self.engine, PlayerCmd::Station { url, name }),
+            Cmd::Station { url, name, public } => player(&mut self.engine, PlayerCmd::Station { url, name, public }),
             Cmd::SyncServer { id } => player(&mut self.engine, PlayerCmd::SyncServer(id)),
             Cmd::SetServerEnabled { id, on } => player(&mut self.engine, PlayerCmd::SetServerEnabled(id, on)),
             Cmd::RemoveServer { id } => player(&mut self.engine, PlayerCmd::RemoveServer(id)),

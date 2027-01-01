@@ -1,0 +1,50 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" matches more than one output. Outputs there are: {}."
+msgstr ""
+
+msgid "In use: {} · {}"
+msgstr ""
+
+msgid "No output named \"{}\". No outputs are available."
+msgstr ""
+
+msgid "No output named \"{}\". Outputs there are: {}."
+msgstr ""
+
+msgid "Speakers on the network"
+msgstr ""
+
+msgid "The output you were on is gone."
+msgstr ""
+
+msgid "The output you were on is gone; the cursor is now on \"{}\"."
+msgstr ""
+
+msgid "There is no output to use."
+msgstr ""
+
+msgid "in use"
+msgstr ""
+
+msgid "may be converted"
+msgstr ""
+
+msgid "not here: {}"
+msgstr ""
+
+msgid "nothing is plugged into this stack"
+msgstr ""
+
+msgid "offline mode"
+msgstr ""
+
+msgid "unchanged (bit-perfect)"
+msgstr ""
+
+msgid "unchanged when exclusive"
+msgstr ""

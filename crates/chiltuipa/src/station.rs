@@ -76,7 +76,8 @@ pub(crate) struct ActiveRadio {
     pub(crate) resolved: bool,
     /// The stream may be on the listener's own network, as it was resolved last.
     pub(crate) private: bool,
-    /// The station was public once: it stays so until the listener starts it again.
+    /// The station was public once: it stays so until the listener starts it again. One from a public directory
+    /// ([`Station::public`]) is public from the start and always.
     pub(crate) public: bool,
     /// Path of whatever played before this station started, until playback leaves it.
     pub(crate) previous_path: String,
@@ -214,6 +215,7 @@ impl RadioState {
         let station = radio::station_for(&url, &saved(), &last);
         let mut reconnect = Reconnect::default();
         reconnect.on_user_stop();
+        let public = station.public;
         self.active = Some(ActiveRadio {
             playing_url: station.url.clone(),
             station,
@@ -223,7 +225,7 @@ impl RadioState {
             last_error: String::new(),
             resolved: false,
             private: false,
-            public: false,
+            public,
             previous_path: String::new(),
             wire_url: String::new(),
             connect_started: None,
@@ -237,6 +239,7 @@ impl RadioState {
     pub fn play(&mut self, station: Station, previous_path: String) {
         let url = station.url.clone();
         let name = station.name.clone();
+        let public = station.public;
         if self.persist {
             let remembered = station.clone();
             let _ = radio::update_last(|last| last.remember_station(&remembered));
@@ -257,14 +260,14 @@ impl RadioState {
             last_error: String::new(),
             resolved: false,
             private: false,
-            public: false,
+            public,
             previous_path,
             wire_url: String::new(),
             connect_started: None,
             hls_cursor: std::sync::Arc::new(std::sync::Mutex::new(radio::HlsCursor::default())),
             last_resolved: None,
         });
-        self.spawn_resolve(url, name, false);
+        self.spawn_resolve(url, name, public);
     }
 
     fn spawn_resolve(&mut self, url: String, hint: String, mut public: bool) {
@@ -418,6 +421,7 @@ impl RadioState {
             name: target.device.name.clone(),
             protocol: target.device.kind.title(),
             state: if self.resolving || self.cast_parked.is_some() { chilpa_i18n::t("Connecting…") } else { chilpa_i18n::t("Paused") },
+            connecting: self.resolving || self.cast_parked.is_some(),
             ..Default::default()
         })
     }
@@ -782,11 +786,12 @@ impl RadioState {
         active.last_error.clear();
         active.reconnect.reset();
         active.resolved = false;
-        active.public = false;
+        let public = active.station.public;
+        active.public = public;
         active.hls_cursor = std::sync::Arc::new(std::sync::Mutex::new(radio::HlsCursor::default()));
         self.before = None;
         self.failed = None;
-        self.spawn_resolve(url, name, false);
+        self.spawn_resolve(url, name, public);
     }
 
     /// Stop or start, with the line that says which.
@@ -1120,8 +1125,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_station_that_was_public_is_not_joined_again_at_a_private_address_until_it_is_started_again() {
+    /// A stream on this machine, and how often it was asked.
+    fn home_server() -> (String, Arc<AtomicUsize>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}/live", listener.local_addr().unwrap().port());
         let asked = Arc::new(AtomicUsize::new(0));
@@ -1133,6 +1138,39 @@ mod tests {
                 let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             }
         });
+        (url, asked)
+    }
+
+    #[test]
+    fn a_station_from_the_search_is_held_to_the_same_address_rule_each_time_it_is_played() {
+        let (url, asked) = home_server();
+        let found = Station { public: true, ..Station::new("Found", &url, "", "").unwrap() };
+        let mut radio = RadioState::default();
+        radio.play(found.clone(), String::new());
+        assert_eq!(settled(&mut radio).said, Some(RadioError::Refused.to_string()));
+        radio.start();
+        assert_eq!(settled(&mut radio).said, Some(RadioError::Refused.to_string()), "after a stop");
+        // Next and previous, and the station of the last run.
+        let mut saved = Stations::default();
+        saved.add(found.clone()).unwrap();
+        let next = radio.neighbour(&Stations::parse(&saved.to_json()), 1).unwrap();
+        radio.play(next, String::new());
+        assert_eq!(settled(&mut radio).said, Some(RadioError::Refused.to_string()), "next");
+        let mut last = radio::LastRadio::default();
+        last.remember_station(&found);
+        let back = radio::station_for(&url, &Stations::default(), &radio::LastRadio::parse(&last.to_json()));
+        radio.play(back, String::new());
+        assert_eq!(settled(&mut radio).said, Some(RadioError::Refused.to_string()), "the last run");
+        assert_eq!(asked.load(Ordering::SeqCst), 0, "no request is made");
+        // The same address from the listener is their own.
+        radio.play(Station::new("Mine", &url, "", "").unwrap(), String::new());
+        assert!(matches!(settled(&mut radio).order, Some(Order::Open(_))));
+        assert!(asked.load(Ordering::SeqCst) > 0);
+    }
+
+    #[test]
+    fn a_station_that_was_public_is_not_joined_again_at_a_private_address_until_it_is_started_again() {
+        let (url, asked) = home_server();
         let mut radio = RadioState::default();
         radio.play(Station::new("Moved", &url, "", "").unwrap(), String::new());
         // The first answer said: public (its own lookup, at that time, gave an address outside).

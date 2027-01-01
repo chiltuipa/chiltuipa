@@ -63,7 +63,7 @@ const fn screen_reader_intro(linux: bool) -> &'static str {
 const fn man_screen_reader(linux: bool) -> &'static str {
     if linux {
         ".PP\nThe screen reader mode turns itself on when the desktop reports a screen reader. Over ssh or on a text console start it with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n\
-         .PP\n\\fB:q\\fR, \\fB:wq\\fR, \\fB:x\\fR and \\fBZZ\\fR close this window and leave chiltuipa running in the background with the music (when nothing plays and no other window is open, everything ends; \\fBquit_stops_music = on\\fR in \\fI$XDG_CONFIG_HOME/chiltuipa/config\\fR makes \\fB:q\\fR end everything again). \\fB:qa\\fR, \\fBCtrl+Q\\fR and \\fBCtrl+C\\fR twice end everything: music, player and all windows. \\fB:detach\\fR (\\fB:headless\\fR) closes this window and leaves a playing or paused player waiting. \\fBchiltuipa player \\-\\-status\\fR says whether a player runs and what it plays; \\fBchiltuipa player \\-\\-stop\\fR ends it.\n"
+         .PP\n\\fB:q\\fR, \\fB:wq\\fR, \\fB:x\\fR and \\fBZZ\\fR close this window and leave chiltuipa running in the background with the music (when nothing plays, no music server is being read and no other window is open, everything ends; \\fBquit_stops_music = on\\fR in \\fI$XDG_CONFIG_HOME/chiltuipa/config\\fR makes \\fB:q\\fR end everything again). \\fB:qa\\fR, \\fBCtrl+Q\\fR and \\fBCtrl+C\\fR twice end everything: music, player and all windows. \\fB:detach\\fR (\\fB:headless\\fR) closes this window and leaves a playing or paused player waiting. \\fBchiltuipa player \\-\\-status\\fR says whether a player runs and what it plays; \\fBchiltuipa player \\-\\-stop\\fR ends it.\n"
     } else {
         ".PP\nAutomatic screen reader detection is not available on this system yet. Start chiltuipa with \\fB\\-\\-screen\\-reader on\\fR or set CHILTUIPA_SCREEN_READER=on.\n\
          .PP\nMusic without a window (\\fB\\-\\-keep\\-playing\\fR, \\fB:detach\\fR, \\fBchiltuipa player\\fR) is not available on this system yet: these and \\fB:q\\fR while playing say so and the music stops when the window closes.\n"
@@ -158,7 +158,7 @@ pub fn help_for(linux: bool) -> String {
              \x20 player          play without a window\n\
              \x20 player --status say whether a player runs and what it plays\n\
              \x20 player --stop   end the music that plays in the background\n\n\
-             :q, :wq, :x and ZZ close this window and leave chiltuipa running in the background with the music (when nothing plays and no other window is open, everything ends; quit_stops_music = on makes :q end everything again).\n\
+             :q, :wq, :x and ZZ close this window and leave chiltuipa running in the background with the music (when nothing plays, no music server is being read and no other window is open, everything ends; quit_stops_music = on makes :q end everything again).\n\
              :qa, Ctrl+Q and Ctrl+C twice end everything (music, player, all windows). :detach leaves even paused music waiting.\n\
              While music plays in the background, chiltuipa opens a window on it.\n\
              In the window, ? shows the keys and : opens the command line.\n\

@@ -1,0 +1,29 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Delete clears the stored value"
+msgstr "Delete キーで保存済みの値を消去"
+
+msgid "Integration"
+msgstr "連携"
+
+msgid "More below: Down scrolls."
+msgstr "下にもあります: 下キーでスクロールします。"
+
+msgid "More below: PageDown scrolls."
+msgstr "下にもあります: PageDown でスクロールします。"
+
+msgid "clear"
+msgstr "消去"
+
+msgid "copy"
+msgstr "コピー"
+
+msgid "off"
+msgstr "オフ"
+
+msgid "on"
+msgstr "オン"

@@ -1,0 +1,35 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Does not follow the music"
+msgstr "Volgt de muziek niet"
+
+msgid "Follows the music"
+msgstr "Volgt de muziek"
+
+msgid "Nothing is playing"
+msgstr "Er speelt niets"
+
+msgid "Notice"
+msgstr "Melding"
+
+msgid "Searching"
+msgstr "Zoeken"
+
+msgid "The lyrics answer could not be read"
+msgstr "Het antwoord met de songtekst kon niet worden gelezen"
+
+msgid "The lyrics answer is too large"
+msgstr "Het antwoord met de songtekst is te groot"
+
+msgid "The search failed"
+msgstr "Het zoeken is mislukt"
+
+msgid "These lyrics have no words"
+msgstr "Deze songtekst heeft geen woorden"
+
+msgid "Timing"
+msgstr "Timing"

@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Address of the server:"
+msgstr "Adresse du serveur :"
+
+msgid "Code:"
+msgstr "Code :"
+
+msgid "Enter it at:"
+msgstr "Saisissez-le sur :"
+
+msgid "No servers yet. Press a to add one."
+msgstr "Aucun serveur pour le moment. a pour en ajouter un."
+
+msgid "Password:"
+msgstr "Mot de passe :"
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "Le mot de passe est une clé API (Space l'active) :"
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "Ce serveur ne lit que le mot de passe lui-même. L'envoyer, sur ce réseau uniquement ?"
+
+msgid "User:"
+msgstr "Utilisateur :"
+
+msgid "Working…"
+msgstr "Traitement…"
+
+msgid "no"
+msgstr "non"
+
+msgid "yes"
+msgstr "oui"

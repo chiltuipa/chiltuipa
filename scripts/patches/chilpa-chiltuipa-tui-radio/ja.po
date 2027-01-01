@@ -1,0 +1,26 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid " Search asks Radio Browser ({}) only when you press Enter."
+msgstr " 検索は Enter を押したときだけ Radio Browser ({}) に問い合わせます。"
+
+msgid "Add station address (http or https):"
+msgstr "ステーションのアドレスを追加 (http か https):"
+
+msgid "Kind / tag"
+msgstr "種類 / タグ"
+
+msgid "No saved stations yet. Press A to add an address, a to save the playing station, or s to search."
+msgstr "保存済みステーションはまだありません。A でアドレス追加、a で再生中を保存、s で検索。"
+
+msgid "No stations found. Press s to search again or Esc to go back."
+msgstr "ステーションが見つかりません。s で再検索、Esc で戻ります。"
+
+msgid "Rename station:"
+msgstr "ステーションの名前を変更:"
+
+msgid "Tab next field · Enter search · Esc back"
+msgstr "Tab 次の欄 · Enter 検索 · Esc 戻る"
