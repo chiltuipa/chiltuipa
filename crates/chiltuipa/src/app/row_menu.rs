@@ -138,7 +138,12 @@ impl App {
                 "pl:up" => "Alt+Up".into(),
                 "pl:down" => "Alt+Down".into(),
                 "pl:remove" => "d".into(),
+                "pl:mark" => "x".into(),
+                "pl:here" => "H".into(),
+                "pl:copy" => "C".into(),
+                "pl:paste" => "V".into(),
                 "pl:undo" => "u".into(),
+                "pl:redo" => "U".into(),
                 _ => String::new(),
             })
             .collect()
