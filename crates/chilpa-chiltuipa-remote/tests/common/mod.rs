@@ -105,12 +105,15 @@ fn sound_s() -> impl Strategy<Value = Sound> {
     (any::<bool>(), text(), text(), text(), text(), text()).prop_map(|(muted, locked, source, output, route, trouble)| Sound { muted, station_public: muted, locked, source, output_id: output.clone(), output, route, trouble, ..Sound::default() })
 }
 
-fn text() -> impl Strategy<Value = String> {
+/// On the heap, as the groups below: unboxed, every strategy holds all those inside it by value, and a debug build
+/// runs out of stack on the whole message.
+fn text() -> BoxedStrategy<String> {
     prop_oneof![
         "[a-zA-Z0-9 ]{0,24}",
         // Any characters, including controls and quotes, kept well under the limit.
         proptest::collection::vec(any::<char>(), 0..40).prop_map(|c| c.into_iter().collect::<String>()),
     ]
+    .boxed()
 }
 
 pub fn version() -> impl Strategy<Value = Version> {
@@ -171,7 +174,7 @@ fn what() -> impl Strategy<Value = What> {
 }
 
 fn cmd() -> impl Strategy<Value = Cmd> {
-    let simple = prop_oneof![Just(Cmd::Play), Just(Cmd::Pause), Just(Cmd::Toggle), Just(Cmd::Stop), Just(Cmd::Clear), Just(Cmd::EndIfIdle)];
+    let simple = prop_oneof![Just(Cmd::Play), Just(Cmd::Pause), Just(Cmd::Toggle), Just(Cmd::Stop), Just(Cmd::Clear), Just(Cmd::EndIfIdle)].boxed();
     let transport = prop_oneof![
         any::<u64>().prop_map(|from| Cmd::Next { from }),
         any::<u64>().prop_map(|from| Cmd::Previous { from }),
@@ -181,14 +184,16 @@ fn cmd() -> impl Strategy<Value = Cmd> {
         text().prop_map(|id| Cmd::SetOutput { id }),
         any::<bool>().prop_map(|on| Cmd::Shuffle { on }),
         prop_oneof![Just(RepeatMode::Off), Just(RepeatMode::All), Just(RepeatMode::One)].prop_map(|mode| Cmd::Repeat { mode }),
-    ];
+    ]
+    .boxed();
     let queue = prop_oneof![
         (proptest::collection::vec(text(), 0..6), at()).prop_map(|(tracks, at)| Cmd::Enqueue { tracks, at }),
         (proptest::collection::vec(text(), 0..6), any::<u64>()).prop_map(|(tracks, start)| Cmd::PlayTracks { tracks, start }),
         any::<u64>().prop_map(|id| Cmd::PlayFrom { id }),
         ids().prop_map(|ids| Cmd::Remove { ids }),
         (any::<u64>(), proptest::option::of(any::<u64>())).prop_map(|(id, after)| Cmd::Move { id, after }),
-    ];
+    ]
+    .boxed();
     let library = prop_oneof![
         (what(), prop_oneof![Just(Order::Name), Just(Order::Added)], any::<u64>(), 1u32..=500)
             .prop_map(|(what, order, offset, limit)| Cmd::Query { what, order, offset, limit }),
@@ -200,7 +205,8 @@ fn cmd() -> impl Strategy<Value = Cmd> {
         (text(), text()).prop_map(|(key, value)| Cmd::Set { key, value }),
         text().prop_map(|name| Cmd::SaveQueue { name }),
         (text(), text(), any::<bool>()).prop_map(|(url, name, public)| Cmd::Station { url, name, public }),
-    ];
+    ]
+    .boxed();
     prop_oneof![simple, transport, queue, library]
 }
 
@@ -230,7 +236,8 @@ pub fn message() -> impl Strategy<Value = Message> {
         any::<bool>().prop_map(|save| Message::Shutdown { save }),
         any::<u64>().prop_map(|n| Message::Ping { n }),
         any::<u64>().prop_map(|n| Message::Pong { n }),
-    ];
+    ]
+    .boxed();
     let state = prop_oneof![
         proptest::collection::vec(prop_oneof![Just(Topic::Playback), Just(Topic::Queue), Just(Topic::Library), Just(Topic::Notices)], 0..5)
             .prop_map(|topics| Message::Subscribe { topics }),
@@ -266,7 +273,8 @@ pub fn message() -> impl Strategy<Value = Message> {
         items(8).prop_map(|items| Message::QueueChunk { items }),
         Just(Message::SnapshotEnd),
         (any::<u64>(), change()).prop_map(|(seq, change)| Message::Change { seq, change }),
-    ];
+    ]
+    .boxed();
     let talk = prop_oneof![
         (any::<u64>(), cmd()).prop_map(|(req, cmd)| Message::Command { req, cmd }),
         (any::<u64>(), result()).prop_map(|(req, result)| Message::Done { req, result }),
@@ -275,6 +283,7 @@ pub fn message() -> impl Strategy<Value = Message> {
         (any::<u64>(), 1u32..=32, text(), "([A-Za-z0-9+/]{4}){0,16}").prop_flat_map(|(req, of, mime, data_b64)| {
             (0..of).prop_map(move |part| Message::CoverChunk { req, part, of, mime: mime.clone(), data_b64: data_b64.clone() })
         }),
-    ];
+    ]
+    .boxed();
     prop_oneof![envelope, state, talk]
 }
