@@ -10,9 +10,11 @@
 //! - Suppresses bass-band weight on percussive kick-drum frames (sudden low-band energy jumps) and
 //!   lowers default bass chroma weight from 0.45 to 0.30 so kicks in 2-stem `music` do not swamp
 //!   the bass root notes.
-//! - Follows `#445` rule 6 and `#518`: key shift is restricted to `-1`, `0`, or `+1` semitone; tempo
-//!   change is free up to 5 %, allowed with cost up to 10 %, and rejected above 10 % when both
-//!   tempos are known with certainty.
+//! - Decides for each bar and band whether the music has notes at all, so that silence and drums
+//!   do not count as harmony (kick, snare and hats share the bands of bass and melody here).
+//! - Follows `#445` section 1 rule 17 and `#518`: key shift is restricted to `-1`, `0`, or `+1`
+//!   semitone; tempo change is free up to 5 %, allowed with cost up to 6 %, and rejected above 6 %
+//!   when both tempos are known with certainty.
 //! - Handles missing or doubtful beats (falls back to 2-second stretches, never crashes).
 //! - Removes `to_bytes`/`from_bytes` and structure-model `BarLabels` (no files or extra models).
 
@@ -20,21 +22,43 @@ use crate::dsp;
 use crate::grid::BeatTrack;
 use crate::sound::PreparedStems;
 use crate::vocals::{smoothstep, VocalMap};
+use core::ops::Range;
 
 /// Bumped when the features change.
-pub const FEATURE_VERSION: u32 = 1;
+pub const FEATURE_VERSION: u32 = 2;
 /// Default bass chroma weight against the rest of the music stem (lowered from ClubCraft's 0.45
 /// because kick drums share the 30–260 Hz band in two-stem separation).
 pub const TWO_STEM_BASS_WEIGHT: f32 = 0.30;
 
-/// Free tempo change limit (`±5 %`, `#445` rule 6).
+/// Tempo change without cost (`±5 %`), within the limit below.
 pub const TEMPO_FREE: f64 = 0.05;
-/// Maximum tempo change limit when carrying a voice over (`±10 %`, `#445` rule 6).
-pub const TEMPO_TOLERANCE: f64 = 0.10;
+/// Maximum tempo change limit when carrying a voice over (`±6 %`, `#445` section 1 rule 17).
+pub const TEMPO_TOLERANCE: f64 = 0.06;
 /// Maximum key shift in semitones (`±1`, `#518`).
 pub const KEY_RANGE_MAX: i32 = 1;
 
 const SILENT_DB: f32 = -90.0;
+/// Below this level (dBFS) a band counts as silent and has no notes.
+const NO_NOTES_DB: f32 = -50.0;
+/// The same level as a mean square.
+const NO_NOTES_POWER: f32 = 1.0e-5;
+/// A spectral bin belongs to a note when its power is this many times what two thirds of the bins
+/// around it stay below.
+const NOTE_PEAK: f32 = 8.0;
+/// A semitone stands out when its power is this many times the median of the 13 around it.
+const NOTE_SEMITONE: f32 = 1.5;
+/// Share of a frame's power that such bins must hold. In made-up signals melodies and plain chords
+/// measure 0.8 to 1.0, very dense chords 0.65 to 0.8, noise and drum hits up to 0.3, and one sampled
+/// hi-hat repeated 16 times a second up to 0.5.
+const NOTE_POWER_SHARE: f32 = 0.65;
+/// Share of a bar's frames that must hold notes.
+const NOTE_FRAME_SHARE: f32 = 0.20;
+/// Share of a bar in which the bass must hold its level. The tail of a kick can be as narrow as a
+/// bass note, but it falls (0 to 0.03 against 0.12 and more for short bass notes). A kick that booms
+/// for a second counts as a bass note.
+const BASS_HELD_SHARE: f32 = 0.10;
+/// Largest level change (dB) within 80 ms that still counts as held.
+const BASS_HELD_DB: f32 = 4.5;
 
 /// Features of one bar (ClubCraft `BarFeatures`).
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -51,6 +75,10 @@ pub struct BarFeatures {
     pub drums_db: f32,
     /// Level of the music stem in the vocal band (300–3400 Hz).
     pub other_vband_db: f32,
+    /// True when the bass band holds notes, not only kicks or silence.
+    pub bass_notes: bool,
+    /// True when the band above the bass holds notes, not only drums or silence.
+    pub other_notes: bool,
 }
 
 /// Per-bar features of a stretch (ClubCraft `MashupFeatures`, trimmed to 2-stem data).
@@ -136,17 +164,20 @@ impl MashupFeatures {
 
         let bass_sig = dsp::lr4(&prep.music, 260.0, prep.rate, false);
         let other_sig = dsp::lr4(&prep.music, 260.0, prep.rate, true);
+        let bar_span = |j: usize| -> (f64, f64) {
+            if n_bars == 1 && first_bar == 0 && prep.duration < beats.grid.bar_len() {
+                (0.0, prep.duration)
+            } else {
+                (
+                    beats.time_of_bar((first_bar + j as i32) as f64).max(0.0),
+                    beats.time_of_bar((first_bar + j as i32 + 1) as f64).min(prep.duration),
+                )
+            }
+        };
         let bar_rms = |sig: &[f32]| -> Vec<f32> {
             (0..n_bars)
                 .map(|j| {
-                    let (t0, t1) = if n_bars == 1 && first_bar == 0 && prep.duration < beats.grid.bar_len() {
-                        (0.0, prep.duration)
-                    } else {
-                        (
-                            beats.time_of_bar((first_bar + j as i32) as f64).max(0.0),
-                            beats.time_of_bar((first_bar + j as i32 + 1) as f64).min(prep.duration),
-                        )
-                    };
+                    let (t0, t1) = bar_span(j);
                     let a = ((t0 * prep.rate) as usize).min(sig.len());
                     let b = ((t1 * prep.rate) as usize).min(sig.len());
                     if b <= a {
@@ -163,6 +194,25 @@ impl MashupFeatures {
         let odb = bar_rms(&other_sig);
         let mdb = bar_rms(&prep.music);
 
+        // Frames per bar: all, with bass notes, with higher notes.
+        let mut note_acc = vec![(0_u32, 0_u32, 0_u32); n_bars];
+        for (i, (low, high)) in note_frames(&prep.music, prep.rate, n_fft, hop).into_iter().enumerate() {
+            if let Some(b) = bar_of_time((i * hop) as f64 / prep.rate) {
+                note_acc[b].0 += 1;
+                note_acc[b].1 += u32::from(low);
+                note_acc[b].2 += u32::from(high);
+            }
+        }
+        let enough = |hits: u32, all: u32| all > 0 && hits as f32 >= NOTE_FRAME_SHARE * all as f32;
+        let level_step = ((0.02 * prep.rate).round() as usize).max(1);
+        let bass_levels: Vec<f32> = bass_sig.chunks_exact(level_step).map(slice_db).collect();
+        let bass_held = |j: usize| -> bool {
+            let (t0, t1) = bar_span(j);
+            let at = |t: f64| ((t * prep.rate) as usize / level_step).min(bass_levels.len());
+            let (a, b) = (at(t0), at(t1));
+            b > a && held_share(&bass_levels[a..b]) >= BASS_HELD_SHARE
+        };
+
         let bars = (0..n_bars)
             .map(|j| BarFeatures {
                 vocal: vocal[j],
@@ -177,6 +227,8 @@ impl MashupFeatures {
                 } else {
                     SILENT_DB
                 },
+                bass_notes: enough(note_acc[j].1, note_acc[j].0) && bass_held(j),
+                other_notes: enough(note_acc[j].2, note_acc[j].0),
             })
             .collect();
 
@@ -216,6 +268,99 @@ fn kick_suppress_weights(energy: &[f32]) -> Vec<f32> {
         out.push(w);
     }
     out
+}
+
+/// Bins of one semitone, and the wider range of bins it is compared with.
+type NoteBand = (Range<usize>, Range<usize>);
+
+fn note_bands(sr: f64, n_fft: usize, fmin: f64, fmax: f64) -> Vec<NoteBand> {
+    let bin_hz = sr / n_fft as f64;
+    let last = n_fft / 2;
+    let bins = |lo: f64, hi: f64| -> Range<usize> {
+        let a = ((lo / bin_hz).ceil().max(1.0) as usize).min(last);
+        let b = ((hi / bin_hz).ceil().max(1.0) as usize).min(last);
+        a..b.max(a)
+    };
+    let semitone = 2.0_f64.powf(1.0 / 12.0);
+    let mut out = Vec::new();
+    let mut lo = fmin;
+    while lo < fmax {
+        let mid = lo * semitone.sqrt();
+        // Two semitones to each side, and wide enough at the bottom that a kick is no narrow peak.
+        let reach = (mid * (semitone * semitone - 1.0)).max(30.0);
+        let inner = bins(lo, (lo * semitone).min(fmax));
+        if !inner.is_empty() {
+            out.push((inner, bins(mid - reach, mid + reach)));
+        }
+        lo *= semitone;
+    }
+    out
+}
+
+/// True when most of the power in `bands` stands in narrow peaks, as notes do and drums do not.
+///
+/// A sampled drum repeated exactly is a comb of narrow peaks too, but one that fills all semitones
+/// alike. `uneven` counts only semitones that stand out from the ones around them (for the band
+/// above the bass; the bass has too few bins for it).
+fn frame_has_notes(spec: &[dsp::Complex], bands: &[NoteBand], uneven: bool, buf: &mut Vec<f32>) -> bool {
+    // Power in peaks and all power, per semitone.
+    let mut sums: Vec<(f32, f32)> = Vec::with_capacity(bands.len());
+    for (inner, around) in bands {
+        let (Some(inner), Some(around)) = (spec.get(inner.clone()), spec.get(around.clone())) else {
+            continue;
+        };
+        buf.clear();
+        buf.extend(around.iter().map(|v| v.norm_sqr()));
+        if buf.is_empty() {
+            continue;
+        }
+        let at = buf.len() * 2 / 3;
+        let limit = NOTE_PEAK * *buf.select_nth_unstable_by(at, |a, b| a.total_cmp(b)).1;
+        let mut sum = (0.0_f32, 0.0_f32);
+        for p in inner.iter().map(|v| v.norm_sqr()) {
+            sum.1 += p;
+            if p > limit {
+                sum.0 += p;
+            }
+        }
+        sums.push(sum);
+    }
+    let total: f32 = sums.iter().map(|s| s.1).sum();
+    let mut peaks = 0.0_f32;
+    for (i, &(peak, all)) in sums.iter().enumerate() {
+        if uneven {
+            buf.clear();
+            buf.extend(sums[i.saturating_sub(6)..(i + 7).min(sums.len())].iter().map(|s| s.1));
+            if all <= NOTE_SEMITONE * dsp::median_inplace(buf) {
+                continue;
+            }
+        }
+        peaks += peak;
+    }
+    // The Hann window spreads a sine so that its bins add up to 3/4 of its mean square.
+    peaks / 0.75 > NO_NOTES_POWER && peaks >= NOTE_POWER_SHARE * total
+}
+
+/// For each STFT frame: notes in the bass band, and notes above it.
+fn note_frames(x: &[f32], sr: f64, n_fft: usize, hop: usize) -> Vec<(bool, bool)> {
+    let low = note_bands(sr, n_fft, 30.0, 260.0);
+    let high = note_bands(sr, n_fft, 260.0, 4000.0);
+    let mut buf = Vec::new();
+    dsp::stft_map(x, n_fft, hop, |_, spec| {
+        (frame_has_notes(spec, &low, false, &mut buf), frame_has_notes(spec, &high, true, &mut buf))
+    })
+}
+
+/// Share of 20 ms steps after which the level stays the same for 80 ms; steps more than 30 dB below
+/// the loudest one do not count as held.
+fn held_share(levels: &[f32]) -> f32 {
+    let top = levels.iter().copied().fold(SILENT_DB, f32::max);
+    let floor = (top - 30.0).max(NO_NOTES_DB);
+    let held = levels
+        .windows(5)
+        .filter(|w| w[0] > floor && w[1..].iter().all(|l| (l - w[0]).abs() <= BASS_HELD_DB))
+        .count();
+    held as f32 / levels.len().saturating_sub(4).max(1) as f32
 }
 
 /// Chroma per STFT frame within `fmin..fmax` (A440 tuning), plus optional band power share.
@@ -428,12 +573,19 @@ pub(crate) fn dot12(a: &[f32; 12], b: &[f32; 12]) -> f32 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
+/// Weights of the bass and the melody band; a band without notes weighs nothing.
+fn band_weights(f: &BarFeatures, bass_w: f32) -> (f32, f32) {
+    let bass = f.bass_notes && f.bass_db > NO_NOTES_DB && f.bass.iter().sum::<f32>() > 0.0;
+    let other = f.other_notes && f.other_db > NO_NOTES_DB && f.other.iter().sum::<f32>() > 0.0;
+    (if bass { bass_w } else { 0.0 }, if other { 1.0 - bass_w } else { 0.0 })
+}
+
 /// Harmonic content of an instrumental bar: bass (roots) and upper music, each normalised.
+/// `None` when the bar has no notes (silence or drums only).
 pub(crate) fn instrumental_chroma(f: &BarFeatures, bass_w: f32) -> Option<[f32; 12]> {
     let sb: f32 = f.bass.iter().sum();
     let so: f32 = f.other.iter().sum();
-    let wb = if sb > 0.0 && f.bass_db > -50.0 { bass_w } else { 0.0 };
-    let wo = if so > 0.0 && f.other_db > -50.0 { 1.0 - bass_w } else { 0.0 };
+    let (wb, wo) = band_weights(f, bass_w);
     if wb + wo <= 0.0 {
         return None;
     }
@@ -449,8 +601,7 @@ pub(crate) fn instrumental_chroma(f: &BarFeatures, bass_w: f32) -> Option<[f32; 
 pub fn bar_consonance(v: &[f32; 12], inst: &BarFeatures, table: &[f32; 12], bass_w: f32) -> Option<f32> {
     let sb: f32 = inst.bass.iter().sum();
     let so: f32 = inst.other.iter().sum();
-    let wb = if sb > 0.0 && inst.bass_db > -50.0 { bass_w } else { 0.0 };
-    let wo = if so > 0.0 && inst.other_db > -50.0 { 1.0 - bass_w } else { 0.0 };
+    let (wb, wo) = band_weights(inst, bass_w);
     if wb + wo <= 0.0 || v.iter().sum::<f32>() <= 0.0 {
         return None;
     }
@@ -488,8 +639,8 @@ pub fn tempo_ratio(vocal_bpm: f64, inst_bpm: f64, tol: f64) -> Option<f64> {
     tempo_ratio_and_fold(vocal_bpm, inst_bpm, tol).map(|(r, _)| r)
 }
 
-/// Tempo cost following `#445` rule 6: free up to `tempo_free` (5 %), gentle cost up to
-/// `tempo_tolerance` (10 %).
+/// Tempo cost within the limit of `#445` section 1 rule 17: free up to `tempo_free` (5 %), gentle
+/// cost up to `tempo_tolerance` (6 %).
 pub(crate) fn tempo_cost(ratio: f64, tempo_free: f64, tempo_tolerance: f64) -> f32 {
     let diff = (ratio - 1.0).abs();
     if diff <= tempo_free + 1e-9 {
@@ -521,6 +672,8 @@ mod tests {
             other_db: -24.0,
             drums_db: -18.0,
             other_vband_db: -40.0,
+            bass_notes: true,
+            other_notes: true,
         }
     }
 
@@ -546,9 +699,9 @@ mod tests {
     fn tempo_folding_and_free_band() {
         assert!((tempo_ratio(120.0, 126.0, TEMPO_TOLERANCE).unwrap() - 1.05).abs() < 1e-9);
         assert_eq!(tempo_cost(1.05, TEMPO_FREE, TEMPO_TOLERANCE), 0.0);
-        assert!(tempo_cost(1.09, TEMPO_FREE, TEMPO_TOLERANCE) > 0.0);
-        assert!(tempo_ratio(120.0, 131.9, TEMPO_TOLERANCE).is_some());
-        assert!(tempo_ratio(120.0, 132.1, TEMPO_TOLERANCE).is_none());
+        assert!(tempo_cost(1.059, TEMPO_FREE, TEMPO_TOLERANCE) > 0.0);
+        assert!(tempo_ratio(120.0, 127.1, TEMPO_TOLERANCE).is_some());
+        assert!(tempo_ratio(120.0, 127.3, TEMPO_TOLERANCE).is_none());
         assert!(tempo_ratio(64.0, 126.0, TEMPO_TOLERANCE).is_some());
     }
 }

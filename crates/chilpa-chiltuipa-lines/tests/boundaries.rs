@@ -81,10 +81,16 @@ fn gap_before_next_singer_inside_and_outside_04_to_10() {
 }
 
 #[test]
-fn tempo_tolerance_just_inside_and_outside_5_and_10_percent() {
+fn tempo_tolerance_just_inside_and_outside_5_and_6_percent() {
     assert!(tempo_ratio(100.0, 105.0, TEMPO_TOLERANCE).is_some());
-    assert!(tempo_ratio(100.0, 109.9, TEMPO_TOLERANCE).is_some());
-    assert!(tempo_ratio(100.0, 110.1, TEMPO_TOLERANCE).is_none());
+    assert!((TEMPO_TOLERANCE - 0.06).abs() < 1e-12);
+    // Same speed, double time and half time, faster and slower.
+    for fold in [1.0, 2.0, 0.5] {
+        assert!(tempo_ratio(100.0, 105.9 * fold, TEMPO_TOLERANCE).is_some());
+        assert!(tempo_ratio(100.0, 106.1 * fold, TEMPO_TOLERANCE).is_none());
+        assert!(tempo_ratio(100.0, 94.1 * fold, TEMPO_TOLERANCE).is_some());
+        assert!(tempo_ratio(100.0, 93.9 * fold, TEMPO_TOLERANCE).is_none());
+    }
 
     let line = dummy_line(1.0, 2.5);
     let (sv, sm, nv, nm) = simple_pair(4.0, 8.0, Some(5.0), &[110.0, 261.63, 329.63]);
@@ -100,18 +106,28 @@ fn tempo_tolerance_just_inside_and_outside_5_and_10_percent() {
         other => panic!("expected Fit at 104.9 BPM, got {other:?}"),
     }
 
-    // 109.8 BPM (just inside 10 % limit): allowed, cost > 0.
-    let beats_ok = steady_beats(8.0, 109.8, 0.75);
-    let fit_ok = place_line_with(&line, &src, &src_beats, &next, &beats_ok, &[], &MatchOptions::default()).unwrap();
-    match fit_ok {
-        PlacementResult::Fit(p) => assert!(p.cost > 0.0, "between 5% and 10% should cost > 0: {p:?}"),
-        other => panic!("expected Fit at 109.8 BPM, got {other:?}"),
+    // Asking for more than 6 % does not widen the limit.
+    let wide = MatchOptions { tempo_tolerance: 0.10, ..Default::default() };
+    for fold in [1.0, 2.0, 0.5] {
+        for (inside, outside) in [(105.9, 106.1), (94.1, 93.9)] {
+            // Just inside the 6 % limit: allowed, cost > 0.
+            let beats_ok = steady_beats(8.0, inside * fold, 0.75);
+            match place_line_with(&line, &src, &src_beats, &next, &beats_ok, &[], &MatchOptions::default()).unwrap() {
+                PlacementResult::Fit(p) => assert!(p.cost > 0.0, "between 5% and 6% should cost > 0: {p:?}"),
+                other => panic!("expected Fit at {} BPM, got {other:?}", inside * fold),
+            }
+            // Just outside: refused, and the reason names the limit.
+            let beats_bad = steady_beats(8.0, outside * fold, 0.75);
+            for opts in [MatchOptions::default(), wide] {
+                match place_line_with(&line, &src, &src_beats, &next, &beats_bad, &[], &opts).unwrap() {
+                    PlacementResult::NoFit { reason: NoFitReason::NoTempoMatch, message, .. } => {
+                        assert!(message.contains("6%"), "got {message}");
+                    }
+                    other => panic!("expected NoTempoMatch at {} BPM, got {other:?}", outside * fold),
+                }
+            }
+        }
     }
-
-    // 110.2 BPM (just outside 10 % limit): refused.
-    let beats_bad = steady_beats(8.0, 110.2, 0.75);
-    let rejected = place_line_with(&line, &src, &src_beats, &next, &beats_bad, &[], &MatchOptions::default()).unwrap();
-    assert!(matches!(rejected, PlacementResult::NoFit { reason: NoFitReason::NoTempoMatch, .. }), "got {rejected:?}");
     assert!((TEMPO_FREE - 0.05).abs() < 1e-12);
 }
 
@@ -1109,11 +1125,9 @@ fn pickup_line_keeps_beat_phase_half_and_double_time() {
         other => panic!("expected Fit for 140->70 pickup, got {other:?}"),
     }
 
-    // 3. Window holding only the second half-beat (phase 0.75 at 70 BPM = 0.643 s):
-    //    with line_len = 1.50 s and next_singer at 2.65 s, [win_lo, win_hi] = [0.15, 0.75],
-    //    which contains 0.75*bl70 (0.643 s) and excludes 0.25*bl70 (0.214 s? wait, shift by 1 beat).
-    //    At next_singer = 2.95 s, [win_lo, win_hi] = [0.45, 1.05]: excludes 0.25 (0.214) and 1.25 (1.071),
-    //    includes only 0.75 (0.643)!
+    // 3. Window holding only the second half-beat: the line is 1.50 s long and the next singer
+    //    starts at 2.95 s, so it may start at 0.45..1.05 s. At 70 BPM phase 0.75 lies at 0.643 s
+    //    (inside), phase 0.25 at 0.214 s and 1.071 s (both outside).
     let mut nv_win = vec![0.0_f32; nv.len()];
     add_sung(&mut nv_win, SR, 2.95, 4.5, 440.0, 0.5);
     let res_half = place_line_with(
@@ -1213,11 +1227,8 @@ fn slow_tempo_with_no_matching_beat_in_window_refuses() {
 
 #[test]
 fn slow_tempo_with_no_matching_beat_without_singer_refuses_as_no_beat_in_window() {
-    // 60 BPM (1.0 s beat), next stretch 2.40 s with beats at 0.0, 1.0, 2.0 s.
-    // Line 1.50 s starting at phase 0.5 -> available window is [0.0, 0.90] s.
-    // The matching phase-0.5 beat at 0.50 s fits, wait: anchor next beats at 0.80, 1.80, 2.80 s
-    // so phase-0.5 beats fall at 0.30 + 1.0*k; instead use phase 0.0 and anchor next beats at
-    // 0.95, 1.95 s (duration 2.40 s, line 1.50 s -> window [0.0, 0.90] s holds no beat).
+    // 60 BPM (1.0 s beat). The line is 1.50 s long and starts on a beat; the next stretch is 2.40 s
+    // long, so the line may start at 0.0..0.90 s. Its beats lie at 0.95 and 1.95 s: none fits.
     let src_dur = 4.0;
     let next_dur = 2.40;
     let mut sv = vec![0.0_f32; (src_dur * f64::from(SR)) as usize];

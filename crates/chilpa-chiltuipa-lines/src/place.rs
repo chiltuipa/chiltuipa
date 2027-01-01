@@ -2,8 +2,10 @@
 //!
 //! Enforces the rules from `#445` section 1 and `#518`:
 //! - Pitch shifts of `-1`, `0`, or `+1` semitone only (never `±2` or more).
-//! - Tempo change free up to `±5 %`, allowed with cost up to `±10 %`, rejected above `±10 %`
-//!   when both songs have confident beats.
+//! - Tempo change free up to `±5 %`, allowed with cost up to `±6 %`, rejected above `±6 %`
+//!   (rule 17) when both songs have confident beats.
+//! - Bars of the next song without notes (silence, drums only) say nothing about harmony and are left
+//!   out of it; over such bars alone the line fits in its own key.
 //! - When the next song has a singer, the lifted line ends `0.4` to `1.0` seconds before the new
 //!   singer starts; never two singers at once.
 //! - If nothing fits (tempo gap, no room before the new singer, harmony clash, heavy masking,
@@ -39,11 +41,12 @@ pub struct MatchOptions {
     pub key_range: i32,
     /// Tempo change allowed without cost (default `0.05` = `±5 %`).
     pub tempo_free: f64,
-    /// Maximum tempo change allowed when carrying a voice over (default `0.10` = `±10 %`).
+    /// Maximum tempo change allowed when carrying a voice over (default and at most `0.06` = `±6 %`).
     pub tempo_tolerance: f64,
     /// Weight of the bass band (`30–260 Hz`) versus upper music (`260–4000 Hz`).
     pub bass_weight: f32,
     /// Minimum overall harmony score (`0..1`) required for pitched singing over harmonic music.
+    /// Bars without notes do not count, here and in `min_harmony_bar`.
     pub min_harmony: f32,
     /// Minimum weakest-bar harmony score (`0..1`) required for pitched singing (clamped to
     /// `<= min_harmony`).
@@ -88,6 +91,8 @@ pub struct BarMatch {
     pub to: f64,
     /// Harmony score (`0..1`), or `0.5` when the backing bar has only silence/drums.
     pub harmony: f32,
+    /// False when the backing bar has only silence/drums, so its harmony counts for nothing.
+    pub has_notes: bool,
     /// Masking in the vocal band (`0..1`).
     pub masking: f32,
 }
@@ -123,7 +128,7 @@ impl NoFitReason {
             Self::WeakVoice => "voice is too weak against the source music to lift cleanly",
             Self::UncertainBeat => "beats are not certain enough to place the line on the beat",
             Self::TooShort => "next song stretch is shorter than the line",
-            Self::NoTempoMatch => "tempo difference exceeds the 10% limit",
+            Self::NoTempoMatch => "tempo difference exceeds the 6% limit",
             Self::NoRoomBeforeSinger => "no room to end 0.4 to 1 s before the next singer starts",
             Self::NoBeatInWindow => "no matching beat fits in the available window",
             Self::HarmonyClash => "notes do not fit cleanly even one semitone up or down",
@@ -160,9 +165,9 @@ pub struct Placement {
     pub score: f32,
     /// Fit score (`0..1`) combining harmony, weakest bar and masking.
     pub fit: f32,
-    /// Weighted mean harmony across the placement (`0..1`).
+    /// Weighted mean harmony over the bars with notes (`0..1`), or `0.5` when none has any.
     pub harmony: f32,
-    /// Weakest bar harmony (`0..1`).
+    /// Weakest harmony of a bar with notes (`0..1`), or `0.5` when none has any.
     pub harmony_min: f32,
     /// Mean masking by the next song's vocal-band music (`0..1`).
     pub masking: f32,
@@ -387,10 +392,17 @@ pub fn place_line_with(
                 unpitched_rap,
                 options,
             );
-            best_raw_harmony = Some(best_raw_harmony.map_or(eval.harmony, |h| h.max(eval.harmony)));
+            // Without notes below there is nothing to shift the key towards.
+            if !eval.has_notes && key_shift != 0 {
+                continue;
+            }
+            if eval.has_notes {
+                best_raw_harmony = Some(best_raw_harmony.map_or(eval.harmony, |h| h.max(eval.harmony)));
+            }
             best_raw_masking = Some(best_raw_masking.map_or(eval.masking, |m| m.min(eval.masking)));
 
-            if !unpitched_rap
+            if eval.has_notes
+                && !unpitched_rap
                 && (eval.harmony < options.min_harmony || eval.harmony_min < min_harmony_bar)
             {
                 continue;
@@ -419,9 +431,9 @@ pub fn place_line_with(
                 harmony_min: eval.harmony_min,
                 masking: eval.masking,
                 cost,
-                per_bar: eval.per_bar,
                 unpitched_rap,
-                reason: describe_placement(key_shift, ratio, gap, eval.harmony, eval.masking, unpitched_rap),
+                reason: describe_placement(&eval, key_shift, ratio, gap, unpitched_rap),
+                per_bar: eval.per_bar,
             };
             let better = match best_fit.as_ref() {
                 None => true,
@@ -463,6 +475,8 @@ pub fn place_line_with(
 }
 
 struct SlotEval {
+    /// False when only silence or drums lie below the line.
+    has_notes: bool,
     harmony: f32,
     harmony_min: f32,
     masking: f32,
@@ -487,13 +501,9 @@ fn evaluate_slot(
     let b0 = bt.bar_at(start).floor() as i32;
     let b1 = (bt.bar_at(end).ceil() as i32).max(b0 + 1);
     let mut per_bar = Vec::new();
-    let mut hs = 0.0_f32;
     let mut ms = 0.0_f32;
     let mut ws = 0.0_f32;
     let min_bar_ov = (0.25 * bt.grid.beat_len()).max(1e-3) as f32;
-    let mut hmin_sig = 1.0_f32;
-    let mut has_sig = false;
-    let mut hmin_all = 1.0_f32;
 
     for b in b0..b1 {
         let bt0 = bt.time_of_bar(f64::from(b)).max(start);
@@ -507,46 +517,52 @@ fn evaluate_slot(
         } else {
             b.clamp(inst.first_bar, inst.last_bar().saturating_sub(1))
         };
-        let (h, m) = match inst.bar(bar_idx) {
+        let (notes, m) = match inst.bar(bar_idx) {
             Some(bf) => {
-                let h = if unpitched_rap {
-                    0.6
-                } else {
-                    match instrumental_chroma(bf, options.bass_weight) {
-                        Some(u) => harmony01(dot12(&kern, &u)),
-                        None => 0.5,
-                    }
-                };
+                let notes = instrumental_chroma(bf, options.bass_weight)
+                    .map(|u| harmony01(dot12(&kern, &u)));
                 let m = ((bf.other_vband_db + options.next_gain_db)
                     - (vocal_db + options.vocal_gain_db)
                     + 3.0)
                     / 12.0;
-                (h, m.clamp(0.0, 1.0))
+                (notes, m.clamp(0.0, 1.0))
             }
-            None => (0.5, 0.0),
+            None => (None, 0.0),
         };
-        per_bar.push(BarMatch { from: bt0, to: bt1, harmony: h, masking: m });
-        hs += ov * h;
+        let h = if unpitched_rap { 0.6 } else { notes.unwrap_or(0.5) };
+        per_bar.push(BarMatch { from: bt0, to: bt1, harmony: h, has_notes: notes.is_some(), masking: m });
         ms += ov * m;
         ws += ov;
-        hmin_all = hmin_all.min(h);
-        // Leave bars touched only by a silent lead-in or < 1/4 beat out of harmony_min
-        // unless no other bar has a significant overlap.
-        if ov >= min_bar_ov {
-            hmin_sig = hmin_sig.min(h);
-            has_sig = true;
-        }
     }
 
     if ws <= 0.0 {
-        return SlotEval { harmony: 0.5, harmony_min: 0.5, masking: 0.0, per_bar };
+        // A line without length fits nowhere: keep the harmony limits on.
+        return SlotEval { has_notes: true, harmony: 0.5, harmony_min: 0.5, masking: 0.0, per_bar };
     }
-    SlotEval {
-        harmony: hs / ws,
-        harmony_min: if has_sig { hmin_sig } else { hmin_all },
-        masking: ms / ws,
-        per_bar,
+    // Leave bars without notes out of the harmony, and bars touched only by a silent lead-in or
+    // < 1/4 beat unless no other bar has a significant overlap.
+    let overlap = |b: &BarMatch| (b.to - b.from) as f32;
+    let any_long = per_bar.iter().any(|b| overlap(b) >= min_bar_ov);
+    let mut hs = 0.0_f32;
+    let mut hw = 0.0_f32;
+    let mut hmin = 1.0_f32;
+    for b in &per_bar {
+        let ov = overlap(b);
+        if b.has_notes && (ov >= min_bar_ov || !any_long) {
+            hs += ov * b.harmony;
+            hw += ov;
+            hmin = hmin.min(b.harmony);
+        }
     }
+    let has_notes = hw > 0.0;
+    let (harmony, harmony_min) = if has_notes {
+        (hs / hw, hmin)
+    } else if unpitched_rap {
+        (0.6, 0.6)
+    } else {
+        (0.5, 0.5)
+    };
+    SlotEval { has_notes, harmony, harmony_min, masking: ms / ws, per_bar }
 }
 
 /// Finds when the next song's singer starts (either >= 160 ms of active voice inside a 0.50 s
@@ -660,17 +676,20 @@ fn candidate_starts(
 }
 
 fn describe_placement(
+    eval: &SlotEval,
     key_shift: i32,
     ratio: f64,
     gap: Option<f64>,
-    harmony: f32,
-    masking: f32,
     unpitched_rap: bool,
 ) -> String {
     let mut parts = Vec::new();
-    if unpitched_rap {
+    if !eval.has_notes && unpitched_rap {
+        parts.push("unpitched rap line over only rhythm or silence".to_string());
+    } else if !eval.has_notes {
+        parts.push("only rhythm or silence below the line".to_string());
+    } else if unpitched_rap {
         parts.push("unpitched rap line over the music".to_string());
-    } else if harmony >= MIN_HARMONY_DEFAULT {
+    } else if eval.harmony >= MIN_HARMONY_DEFAULT {
         parts.push("notes fit well".to_string());
     } else {
         parts.push("notes meet requested harmony limit".to_string());
@@ -690,7 +709,7 @@ fn describe_placement(
     } else {
         parts.push("no next singer in this stretch".to_string());
     }
-    if masking >= 0.5 {
+    if eval.masking >= 0.5 {
         parts.push("music is somewhat busy under the voice".to_string());
     }
     let mut s = parts.join(", ");

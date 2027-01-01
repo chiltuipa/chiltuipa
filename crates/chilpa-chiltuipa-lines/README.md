@@ -48,9 +48,15 @@ improvements can be shared back upstream.
   power-chroma Shannon entropy (`>= 0.65`) gated on high non-leaked vocal certainty (`>= 0.55`)
   avoids rejecting rap for harmonic clashes while still running harmony and key-shift checks on
   multi-note sung melodies and keeping bleed filtered out.
+- **Bars without notes (`src/mashup.rs`, `src/place.rs`)**: the music part holds drums too, so each
+  bar is first checked for notes, apart in the bass and above it. Notes stand in narrow peaks over
+  single semitones, and a bass note holds its level while the tail of a kick falls. Bars with only
+  silence or drums, and a band that has only drums, are left out of the harmony. When no bar below
+  the line has notes, the line keeps its key and the reason says that there is only rhythm or
+  silence below it.
 - **Placement rules from #445 and #518 (`src/place.rs`)**: restricts key shifts to `-1`, `0`,
-  or `+1` semitone; clamps `tempo_tolerance` to `0..=10 %`, allows tempo changes freely up to
-  `±5 %`, with cost up to `±10 %`, and refuses above `±10 %`; requires both songs to have certain
+  or `+1` semitone; clamps `tempo_tolerance` to `0..=6 %` (#445 section 1 rule 17), allows tempo
+  changes freely up to `±5 %`, with cost up to `±6 %`, and refuses above `±6 %`; requires both songs to have certain
   beats (`NoFitReason::UncertainBeat` otherwise); keeps the source line's beat phase (scaled by
   the half/double-time folding factor when tempos fold, offering both halves from fast to slow,
   and keeping bar phase only when bars correspond 1:1); never picks an off-beat position, checks up
@@ -73,7 +79,9 @@ improvements can be shared back upstream.
   times, a slow ballad with reverb and no beats, a quiet singer over loud music, and leaked
   music copies.
 - `tests/boundaries.rs`: one example just inside and one just outside each limit (gap before the
-  next singer, 5 % and 10 % tempo limits, ±1 key shift clamped from ±2, masking, harmony clash
+  next singer, 5 % and 6 % tempo limits also in half and double time, ±1 key shift clamped from ±2, masking, harmony clash
   with kicks, beat certainty, duration bounds, word boundaries, high-band bleed).
+- `tests/rhythm.rs`: lines over silence, kicks, snares, hi-hats and a full drum kit, drums before a
+  clashing and a fitting chord, and bass, melody and quiet chords that must still be heard as notes.
 - `tests/properties.rs`: property tests (`proptest`) over arbitrary samples (including `NaN` and
   infinities), rates, lengths, beats, and word spans.
