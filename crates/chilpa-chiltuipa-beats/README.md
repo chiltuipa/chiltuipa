@@ -1,6 +1,6 @@
 # chilpa-chiltuipa-beats
 
-For a piece of a song: the times of its beats, which beat is the first of the bar, where phrases begin and which notes sound, each with a certainty. For DJ mode; nothing uses it yet. Plain samples in, plain data out: no files, no network, no thread, no terminal, nothing of Chilpa's.
+For a piece of a song: the times of its beats, which beat is the first of the bar, where phrases begin and which notes sound, each with a certainty. For DJ mode; nothing uses it yet. Plain samples in, plain data out: no files, no network, no lingering threads (a scoped pool is dropped before returning), no terminal, nothing of Chilpa's.
 
 ```rust
 let model = Model::read(&file)?;                          // the bytes of the file at MODEL_URL
@@ -117,7 +117,16 @@ Silence, noise, and three made-up pieces each of speech, knocks at any distance 
 
 ## What it costs
 
-45 s of music on one core of a Ryzen 9 5950X that had other work: 5.3 to 6.5 s and 69 MB at the most with the model, 0.2 to 0.3 s and 37 MB without it, the music in it. No graphics card is used. 64-bit ARM was not measured; the example prints it.
+Audio is processed in 30 s pieces so long songs never allocate full-song `f64` copies. The network runs on the low-level kernel crates `rten-gemm` (runtime-dispatched AVX-512 / AVX2+FMA on x86-64, NEON on 64-bit ARM, portable fallback elsewhere) and `rten-vecmath` (SIMD softmax and GELU) — not the full `rten` graph runner compared in the table above — inside a scoped `rayon::ThreadPool` created for the call and dropped before it returns (no global thread pool, no lingering threads). `Model::look_with_threads` accepts a thread count (`1..=16`) and gives bit-for-bit identical output for every thread count.
+
+On 130.5 s of 48 kHz music (x86-64 desktop under other load, release build, `small0` model):
+
+| | 1 thread | 2 threads | 3 threads | 4 threads |
+| --- | ---: | ---: | ---: | ---: |
+| before (scalar Rust, full `f64` song) | 12.04 s (132.5 MiB peak, 83.8 MiB delta) | — | — | — |
+| after (`rten-gemm` + `rten-vecmath`) | 2.96 s (71.1 MiB peak, 23.6 MiB delta) | 1.74 s (83.5 MiB peak, 34.5 MiB delta) | 1.55 s (92.1 MiB peak, 43.6 MiB delta) | 1.25 s (101.4 MiB peak, 52.5 MiB delta) |
+
+On 45 s of made-up drums (`measure` example, 1 thread): 1.26 s and 67.7 MiB peak with the model, 0.17 s and 22.3 MiB peak without it. Across two free-music test sets (80 songs, 8,355.8 s of audio, 4,405 beats, 1,005 first beats), output matches the previous implementation 100.0 % within 20 ms (`max_diff_ms = 0.000`, 100.0 % first-beat agreement), and 1, 2, 3 and 4 threads produce identical output. Total time for the 80 songs dropped from 785.36 s (`main`, 1 thread) to 197.61 s (1t), 120.70 s (2t), 97.59 s (3t) and 77.44 s (4t). No graphics card is used. 64-bit ARM was not timed here; `rten-gemm` and `rten-vecmath` select NEON automatically on `aarch64`.
 
 ## Measuring
 

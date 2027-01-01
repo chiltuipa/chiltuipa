@@ -5,31 +5,97 @@ use crate::fft::Fft;
 pub(crate) const BANDS: usize = 128;
 pub(crate) const RATE: f64 = 22_050.0;
 /// Samples from one spectrum to the next.
-const HOP: usize = 441;
-const SIZE: usize = 1024;
+pub(crate) const HOP: usize = 441;
+pub(crate) const SIZE: usize = 1024;
 const LOWEST: f64 = 30.0;
 const HIGHEST: f64 = 11_000.0;
 
+/// Precomputed Slaney mel filterbank and FFT scratch, reused across chunks.
+pub(crate) struct MelFilter {
+    bands: Vec<(usize, Vec<f64>)>,
+}
+
+impl MelFilter {
+    pub(crate) fn new() -> Self {
+        Self { bands: bands() }
+    }
+
+    /// Computes mel spectrum for moments `[m_start, m_end)` given the full resampled length `total_len`
+    /// and a loader `load(start, end) -> Vec<f64>` returning samples clamped to `[0, total_len)`.
+    /// Mirrors audio backwards at song boundaries identically to the full `spectrum` helper in tests.
+    pub(crate) fn spectrum_chunk(
+        &self,
+        total_len: usize,
+        m_start: usize,
+        m_end: usize,
+        mut load: impl FnMut(usize, usize) -> Vec<f64>,
+    ) -> Vec<f32> {
+        if total_len <= SIZE / 2 || m_end <= m_start {
+            return Vec::new();
+        }
+        let edge = SIZE / 2;
+        let v_start = m_start as isize * HOP as isize - edge as isize;
+        let v_end = (m_end - 1) as isize * HOP as isize + edge as isize + 1;
+        // Compute the underlying sample indices needed, accounting for boundary reflection.
+        let need_lo = if v_start < 0 {
+            0usize
+        } else {
+            (v_start as usize).min(total_len.saturating_sub(1))
+        };
+        let mut need_hi = if v_end > total_len as isize {
+            total_len
+        } else {
+            (v_end.max(0) as usize).min(total_len)
+        };
+        if v_start < 0 {
+            let max_mirror = (-v_start) as usize;
+            need_hi = need_hi.max((max_mirror + 1).min(total_len));
+        }
+        let mut real_lo = need_lo;
+        if v_end > total_len as isize {
+            let last_idx = v_end - 1;
+            let min_mirror = 2 * (total_len as isize - 1) - last_idx;
+            if min_mirror >= 0 {
+                real_lo = real_lo.min(min_mirror as usize);
+            }
+        }
+        let real = load(real_lo, need_hi);
+        let at = |idx: isize| -> f64 {
+            let mapped = if idx < 0 {
+                (-idx) as usize
+            } else if idx >= total_len as isize {
+                (2 * (total_len as isize - 1) - idx) as usize
+            } else {
+                idx as usize
+            };
+            real[mapped - real_lo]
+        };
+        let buf_len = (v_end - v_start) as usize;
+        let sound: Vec<f64> = (0..buf_len).map(|i| at(v_start + i as isize)).collect();
+        let mut fft = Fft::new(SIZE as f64);
+        let mut power = Vec::new();
+        let scale = 1000.0 / (SIZE as f64).sqrt();
+        let count = m_end - m_start;
+        let mut out = Vec::with_capacity(count * BANDS);
+        for m in 0..count {
+            let middle = m * HOP + edge;
+            fft.power_f64(&sound, middle, &mut power);
+            for (first, weights) in &self.bands {
+                let sum: f64 = weights.iter().zip(&power[*first..]).map(|(w, p)| w * p.sqrt()).sum();
+                out.push((scale * sum).ln_1p() as f32);
+            }
+        }
+        out
+    }
+}
+
 /// The bands of each moment, lowest first, one moment after the other.
+#[cfg(test)]
 pub(crate) fn spectrum(samples: &[f64]) -> Vec<f32> {
     if samples.len() <= SIZE / 2 { return Vec::new(); }
-    // Before the beginning and behind the end the sound runs backwards.
-    let edge = SIZE / 2;
-    let mut sound: Vec<f64> = samples[1..=edge].iter().rev().copied().collect();
-    sound.extend_from_slice(samples);
-    sound.extend(samples[samples.len() - 1 - edge..samples.len() - 1].iter().rev());
-    let bands = bands();
-    let mut fft = Fft::new(SIZE as f64);
-    let mut power = Vec::new();
-    let mut out = Vec::with_capacity((samples.len() / HOP + 1) * BANDS);
-    for middle in (0..=samples.len()).step_by(HOP) {
-        fft.power(&sound, middle + edge, &mut power);
-        out.extend(bands.iter().map(|(first, weights)| {
-            let sum: f64 = weights.iter().zip(&power[*first..]).map(|(w, p)| w * p.sqrt()).sum();
-            (1000.0 * sum / (SIZE as f64).sqrt()).ln_1p() as f32
-        }));
-    }
-    out
+    let filter = MelFilter::new();
+    let count = samples.len() / HOP + 1;
+    filter.spectrum_chunk(samples.len(), 0, count, |lo, hi| samples[lo..hi].to_vec())
 }
 
 /// For each band the first frequency and the weights from there on: triangles, even to the ear.

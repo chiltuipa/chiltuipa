@@ -125,3 +125,17 @@ fn whatever_the_network_says_the_answer_is_well_formed() {
     }
     assert_eq!(model.look(&[0.0], 7_999, 0.0), Err(Error::Rate(7_999)));
 }
+
+#[test]
+fn thread_count_gives_bit_for_bit_identical_answer() {
+    let model = Model::unchecked(&file()).unwrap();
+    let (song, _) = Song { seconds: 12.0, ..Song::default() }.play();
+    let one = model.look_with_threads(&song, RATE, 0.0, 1).unwrap();
+    let one_alone = chilpa_chiltuipa_beats::look_with_threads(&song, RATE, 0.0, 1).unwrap();
+    assert_eq!(one_alone, chilpa_chiltuipa_beats::look(&song, RATE, 0.0).unwrap());
+    assert_eq!(one, model.look(&song, RATE, 0.0).unwrap());
+    for threads in [2, 3, 4] {
+        assert_eq!(model.look_with_threads(&song, RATE, 0.0, threads).unwrap(), one, "model threads={threads}");
+        assert_eq!(chilpa_chiltuipa_beats::look_with_threads(&song, RATE, 0.0, threads).unwrap(), one_alone, "alone threads={threads}");
+    }
+}

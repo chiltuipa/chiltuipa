@@ -6,7 +6,7 @@
 //! tempo that repeats them, and the best chain of beats through both. Where nothing repeats both return no beat.
 //! Where the tempo may be the half or the double, or the signs of the first beat disagree, the certainty is low.
 //!
-//! The same samples give the same answer: nothing is random, and one thread does all the work.
+//! The same samples give the same answer: nothing is random, and the answer is bit-for-bit identical for every thread count.
 #![forbid(unsafe_code)]
 
 mod archive;
@@ -14,6 +14,7 @@ mod bar;
 mod beat;
 mod error;
 mod fft;
+mod gemm;
 mod maths;
 mod mel;
 mod model;
@@ -85,20 +86,32 @@ pub struct Found {
 /// that begins at 0 has silence before it, so a hit on its very first sample is one; any other piece was cut out
 /// of the middle, and its edge is no hit. 30 to 45 seconds are a good length. Samples that are not numbers count
 /// as silence.
-pub fn look(samples: &[f32], rate: u32, begins_at: f64) -> Result<Found> { search(samples, rate, begins_at, None) }
+pub fn look(samples: &[f32], rate: u32, begins_at: f64) -> Result<Found> { search(samples, rate, begins_at, None, 1) }
 
-fn search(samples: &[f32], rate: u32, begins_at: f64, model: Option<&Model>) -> Result<Found> {
+/// Same as [`look`], using up to `threads` OS threads (clamped to `1..=16`).
+pub fn look_with_threads(samples: &[f32], rate: u32, begins_at: f64, threads: usize) -> Result<Found> {
+    search(samples, rate, begins_at, None, threads.clamp(1, 16))
+}
+
+fn search(samples: &[f32], rate: u32, begins_at: f64, model: Option<&Model>, threads: usize) -> Result<Found> {
     if !RATES.contains(&rate) { return Err(Error::Rate(rate)); }
     if !begins_at.is_finite() || begins_at < 0.0 { return Err(Error::Begin(begins_at)); }
-    let samples = samples.iter().map(|s| if s.is_finite() { f64::from(*s) } else { 0.0 }).collect();
-    let piece = Piece { samples, rate: f64::from(rate), from_start: begins_at == 0.0 };
-    let sound = spectrum::sound(&piece);
+    // Avoid allocating a copy when all samples are already finite.
+    let cleaned_owned: Vec<f32>;
+    let clean_samples: &[f32] = if samples.iter().all(|s| s.is_finite()) {
+        samples
+    } else {
+        cleaned_owned = samples.iter().map(|&s| if s.is_finite() { s } else { 0.0 }).collect();
+        &cleaned_owned
+    };
+    let piece = Piece { samples: clean_samples, rate: f64::from(rate), from_start: begins_at == 0.0 };
+    let sound = spectrum::sound(&piece, threads);
     let mut found = Found::default();
 
-    let onsets = spectrum::onsets(&piece);
+    let onsets = spectrum::onsets(&piece, threads);
     let alone = beat::find(&piece, &onsets.hits, &tempo::follow(&onsets.hits));
     // Too short a piece has no answer.
-    let answers = model.map(|m| m.listen(&piece.samples, piece.rate)).filter(|a| !a.is_empty());
+    let answers = model.map(|m| m.listen(piece.samples, piece.rate, threads)).filter(|a| !a.is_empty());
     let beats = match &answers {
         Some(answers) => beat::follow(&piece, &onsets.hits, answers, &alone),
         None => alone,
@@ -154,13 +167,13 @@ fn notes(sound: &spectrum::Sound, beats: &[Beat], seconds: f64, begins_at: f64) 
 }
 
 /// The samples of the piece.
-struct Piece {
-    samples: Vec<f64>,
+struct Piece<'a> {
+    samples: &'a [f32],
     rate: f64,
     /// It begins where the song does, so what is before it is silence and not unknown.
     from_start: bool,
 }
 
-impl Piece {
+impl Piece<'_> {
     fn seconds(&self) -> f64 { self.samples.len() as f64 / self.rate }
 }
