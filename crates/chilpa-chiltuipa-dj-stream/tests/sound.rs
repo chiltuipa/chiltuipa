@@ -2,8 +2,8 @@
 mod common;
 
 use chilpa_chiltuipa_dj::EndingKind;
-use chilpa_chiltuipa_dj_stream::{look_source, normalize_channels, LookOptions, Resampler, SampleOut};
-use common::{rms, stereo_sine, MemSource};
+use chilpa_chiltuipa_dj_stream::{look_source, normalize_channels, LookOptions, Resampler, SampleOut, StreamSink, WavSink};
+use common::{rms, stereo_sine, temp_dir, MemSource};
 use core::f64::consts::PI;
 
 #[test]
@@ -200,4 +200,20 @@ fn pass_format_choice_for_alac_and_lossless_without_depth() {
     assert_eq!(choose_pass_sample_out(Some(16), false, true, false), (SampleOut::I16, None));
     // Lossy without stated depth stays I16 without warning.
     assert_eq!(choose_pass_sample_out(None, false, false, false), (SampleOut::I16, None));
+}
+
+#[test]
+fn wav_samples_of_odd_length_are_padded() {
+    let path = temp_dir("wav-pad").join("mono24.wav");
+    for (frames, padding) in [(3usize, 1usize), (4, 0)] {
+        let mut sink = Box::new(WavSink::create(&path, 48_000, 1, SampleOut::I24).unwrap());
+        sink.write_samples(&vec![0.5; frames]).unwrap();
+        sink.finish().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let size = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        assert_eq!(bytes.len(), 44 + frames * 3 + padding, "{frames} frames");
+        assert_eq!(size(4), bytes.len() - 8, "the RIFF size counts the padding byte");
+        assert_eq!(size(40), frames * 3, "the size of the samples does not");
+        assert!(bytes[44 + frames * 3..].iter().all(|b| *b == 0));
+    }
 }

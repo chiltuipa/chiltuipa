@@ -116,7 +116,8 @@ fn write_wav_header<W: Write>(w: &mut W, rate: u32, channels: usize, format: Sam
     let byte_rate = rate.checked_mul(u32::from(block_align)).ok_or(Error::BadRate(rate))?;
     let err = |e: std::io::Error| Error::Io(e.to_string());
     w.write_all(b"RIFF").map_err(err)?;
-    w.write_all(&(36u32.saturating_add(data_bytes)).to_le_bytes()).map_err(err)?;
+    // The file also holds the padding byte behind samples of an odd length; the size of the chunk itself leaves it out.
+    w.write_all(&(36u32.saturating_add(data_bytes).saturating_add(data_bytes % 2)).to_le_bytes()).map_err(err)?;
     w.write_all(b"WAVEfmt ").map_err(err)?;
     w.write_all(&16u32.to_le_bytes()).map_err(err)?;
     w.write_all(&tag.to_le_bytes()).map_err(err)?;
@@ -158,6 +159,10 @@ impl StreamSink for WavSink {
 
     fn finish(mut self: Box<Self>) -> Result<()> {
         let clamped = u32::try_from(self.data_bytes).unwrap_or(u32::MAX - 36);
+        // RIFF: a chunk of odd length is followed by one zero byte (24-bit mono with an odd number of frames).
+        if self.data_bytes % 2 == 1 {
+            self.out.write_all(&[0]).map_err(|e| Error::Io(e.to_string()))?;
+        }
         self.out.flush().map_err(|e| Error::Io(e.to_string()))?;
         self.out.seek(SeekFrom::Start(0)).map_err(|e| Error::Io(e.to_string()))?;
         write_wav_header(&mut self.out, self.rate, self.channels, self.format, clamped)?;
