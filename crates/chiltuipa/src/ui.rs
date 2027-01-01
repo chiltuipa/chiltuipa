@@ -544,7 +544,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let mut labels = shown.into_iter();
     let by_name: Vec<(String, String)> = names.iter().cloned().zip(labels.by_ref()).collect();
     let marked = app.marked_rows();
-    let marked_word = app.api.t("Marked");
+    let marked_word = crate::lang::translate(&app.api.t("Marked"));
     for line in 0..height.min(count - top) {
         let at = top + line;
         let Some(item) = app.item(at) else { continue };
@@ -667,7 +667,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         if reads && screen == Screen::Search {
             if let Rows::Mixed(items) = &app.page().rows {
                 if let Some((group, place, of)) = crate::app::found_place(items, at) {
-                    right = format!("{}  {right}", app.api.tf("{} {} of {}", "{} {} of {}", 1, &[&group, &place.to_string(), &of.to_string()]));
+                    right = format!("{}  {right}", crate::lang::tf("{} {} of {}", "{} {} of {}", 1, &[&group, &place.to_string(), &of.to_string()]));
                 }
             }
         }

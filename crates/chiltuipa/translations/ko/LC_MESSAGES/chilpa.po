@@ -5565,3 +5565,160 @@ msgstr "ASIO 드라이버, 32비트"
 
 msgid "ASIO driver"
 msgstr "ASIO 드라이버"
+
+msgid "A marked song is in this playlist more than once; take such songs out one at a time"
+msgstr "표시한 곡이 이 재생목록에 두 번 이상 들어 있습니다. 이런 곡은 한 곡씩 빼세요"
+
+msgid "Copied {} song; V pastes it into a playlist or the queue"
+msgid_plural "Copied {} songs; V pastes them into a playlist or the queue"
+msgstr[0] "{}곡을 복사했습니다. V를 누르면 재생목록이나 대기열에 붙여넣습니다"
+
+msgid "Copy the marked songs, or the one under the cursor"
+msgstr "표시한 곡 또는 커서 아래 곡을 복사합니다"
+
+msgid "Load more"
+msgstr "더 불러오기"
+
+msgid "Make the change again that was undone"
+msgstr "실행 취소한 변경을 다시 적용합니다"
+
+msgid "Mark or unmark"
+msgstr "표시 또는 표시 해제"
+
+msgid "Mark the song and go on to the next, or mark all from the last mark to here"
+msgstr "곡을 표시하고 다음으로 이동하거나, 마지막 표시부터 여기까지 모두 표시합니다"
+
+msgid "Mark the songs first, with x"
+msgstr "먼저 x로 곡을 표시하세요"
+
+msgid "Marked"
+msgstr "표시됨"
+
+msgid "Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark"
+msgstr "표시됨: Alt+↑↓ 이동 · H 여기로 이동 · d 제거 · C 복사 · Esc 표시 해제"
+
+msgid "Marked: C copy · x mark · v mark to here · Esc unmark"
+msgstr "표시됨: C 복사 · x 표시 · v 여기까지 표시 · Esc 표시 해제"
+
+msgid "Marks in the queue are for copying (C); Esc takes them away"
+msgstr "대기열의 표시는 복사(C)용입니다. Esc로 표시를 해제합니다"
+
+msgid "Move the marked songs here"
+msgstr "표시한 곡을 여기로 이동"
+
+msgid "Move the marked songs to the one under the cursor, after it"
+msgstr "표시한 곡을 커서 아래 곡 뒤로 이동합니다"
+
+msgid "Moved {} song"
+msgid_plural "Moved {} songs"
+msgstr[0] "{}곡을 이동했습니다"
+
+msgid "No song is marked now"
+msgstr "현재 표시된 곡이 없습니다"
+
+msgid "Nothing is copied yet; C copies the marked songs"
+msgstr "아직 복사한 곡이 없습니다. C로 표시한 곡을 복사합니다"
+
+msgid "Nothing to redo"
+msgstr "다시 실행할 작업이 없습니다"
+
+msgid "Only personal presets can be changed."
+msgstr "개인 프리셋만 변경할 수 있습니다."
+
+msgid "Only personal presets can be deleted."
+msgstr "개인 프리셋만 삭제할 수 있습니다."
+
+msgid "Only songs already in your library"
+msgstr "라이브러리에 이미 있는 곡만 가능합니다"
+
+msgid "Only the whole value"
+msgstr "전체 값만 가능합니다"
+
+msgid "Only tracks from this server go in its playlists"
+msgstr "이 서버의 곡만 해당 재생목록에 넣을 수 있습니다"
+
+msgid "Only tracks from this source go in its playlists"
+msgstr "이 소스의 곡만 해당 재생목록에 넣을 수 있습니다"
+
+msgid "Paste"
+msgstr "붙여넣기"
+
+msgid "Paste the copied songs after the one under the cursor"
+msgstr "복사한 곡을 커서 아래 곡 뒤에 붙여넣습니다"
+
+msgid "Paste the copied songs at the end"
+msgstr "복사한 곡을 끝에 붙여넣습니다"
+
+msgid "Pasted {} song"
+msgid_plural "Pasted {} songs"
+msgstr[0] "{}곡을 붙여넣었습니다"
+
+msgid "Pasted {} song at the end of the queue"
+msgid_plural "Pasted {} songs at the end of the queue"
+msgstr[0] "대기열 끝에 {}곡을 붙여넣었습니다"
+
+msgid "Put the cursor on a song to copy it"
+msgstr "복사하려면 곡 위에 커서를 두세요"
+
+msgid "Put the cursor on a song to mark it"
+msgstr "표시하려면 곡 위에 커서를 두세요"
+
+msgid "Redo"
+msgstr "다시 실행"
+
+msgid "Redo is available for local playlists only"
+msgstr "다시 실행은 로컬 재생목록에서만 사용할 수 있습니다"
+
+msgid "Removed {} song from the playlist"
+msgid_plural "Removed {} songs from the playlist"
+msgstr[0] "재생목록에서 {}곡을 제거했습니다"
+
+msgid "Renderer switched automatically — the previous renderer failed to start"
+msgstr "이전 렌더러를 시작하지 못해 자동으로 전환했습니다"
+
+msgid "Renumber resulting discs"
+msgstr "결과 디스크 번호 다시 매기기"
+
+msgid "Sent the move of {} song to the server"
+msgid_plural "Sent the move of {} songs to the server"
+msgstr[0] "{}곡 이동 요청을 서버에 전송했습니다"
+
+msgid "Sent the removal of {} song to the server"
+msgid_plural "Sent the removal of {} songs to the server"
+msgstr[0] "{}곡 제거 요청을 서버에 전송했습니다"
+
+msgid "Stopping after the current file…"
+msgstr "현재 파일 재생 후 중지하는 중…"
+
+msgid "Take all marks away"
+msgstr "모든 표시 해제"
+
+msgid "That is too many songs for one step; mark fewer"
+msgstr "한 번에 처리하기에는 곡이 너무 많습니다. 더 적게 표시하세요"
+
+msgid "The marked songs are there already"
+msgstr "표시한 곡이 이미 그 자리에 있습니다"
+
+msgid "The playlist had changed and was read again; nothing was done"
+msgstr "재생목록이 변경되어 다시 불러왔습니다. 변경한 내용은 없습니다"
+
+msgid "The playlist has changed, nothing to redo"
+msgstr "재생목록이 변경되어 다시 실행할 수 없습니다"
+
+msgid "What kind of server is it?"
+msgstr "어떤 종류의 서버인가요?"
+
+msgid "the library could not be written"
+msgstr "라이브러리에 쓸 수 없습니다"
+
+msgid "{} song cannot be played now and is left out"
+msgid_plural "{} songs cannot be played now and are left out"
+msgstr[0] "지금 재생할 수 없는 {}곡을 제외했습니다"
+
+msgid "{} song could not be put in"
+msgid_plural "{} songs could not be put in"
+msgstr[0] "{}곡을 넣지 못했습니다"
+
+msgid "{} song marked"
+msgid_plural "{} songs marked"
+msgstr[0] "{}곡 표시됨"

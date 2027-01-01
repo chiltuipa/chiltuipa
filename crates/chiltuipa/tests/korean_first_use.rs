@@ -889,3 +889,159 @@ fn korean_remote_player_bar_translates_file_output_only() {
 
     chiltuipa::services::clear_language_override();
 }
+
+#[test]
+fn korean_marking_hints_reader_and_mixed_paste_notices() {
+    let room = common::room("ko-marking", "hints");
+    let music = room.dir.join("music");
+    std::fs::create_dir_all(&music).unwrap();
+    let p1 = music.join("t1.wav");
+    let p2 = music.join("t2.wav");
+    let p3 = music.join("t3.wav");
+    common::playable_wav(&p1, &[("TIT2", "First"), ("TPE1", "Anna Bell"), ("TPE2", "Anna Bell"), ("TALB", "Triplet"), ("TRCK", "1")]);
+    common::playable_wav(&p2, &[("TIT2", "Second"), ("TPE1", "Anna Bell"), ("TPE2", "Anna Bell"), ("TALB", "Triplet"), ("TRCK", "2")]);
+    common::playable_wav(&p3, &[("TIT2", "Third"), ("TPE1", "Anna Bell"), ("TPE2", "Anna Bell"), ("TALB", "Triplet"), ("TRCK", "3")]);
+
+    chiltuipa::services::set_language_override("ko");
+    common::no_catalog_is_fetched();
+    let mut api = chiltuipa::services::new_facade();
+    common::no_network(&mut api);
+    assert!(api.start_scan(&music), "{}", api.now_playing().error);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while api.scan_status().running {
+        assert!(Instant::now() < deadline, "scan timed out");
+        api.poll();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let src_pid = api.create_playlist("Source").expect("create source playlist");
+    let dst_pid = api.create_playlist("Target").expect("create target playlist");
+    assert_eq!(api.add_to_playlist(src_pid, &[p1.to_string_lossy().into(), p2.to_string_lossy().into(), p3.to_string_lossy().into()]), 3);
+    assert_eq!(api.add_to_playlist(dst_pid, &[p1.to_string_lossy().into()]), 1);
+    let ext_src = api.create_playlist("ExtFrom").expect("create ext source playlist");
+    let ext_dst = api.create_playlist("ExtInto").expect("create ext target playlist");
+    let ext_a = "/nowhere/ext-a.flac".to_string();
+    let ext_b = "/nowhere/ext-b.flac".to_string();
+    assert_eq!(api.add_to_playlist(ext_src, &[ext_a.clone(), ext_b]), 2);
+    assert_eq!(api.add_to_playlist(ext_dst, &[ext_a]), 1);
+    api.use_output("file:capture", false);
+
+    let mut app = App::new(api, common::terminal(false, false), true);
+    app.discover_pace(Duration::ZERO, Duration::ZERO);
+    let _ = draw(&mut app, 100, 30);
+
+    // Open Source playlist and check hints without marks.
+    press(&mut app, ":playlists\n");
+    let _ = draw(&mut app, 100, 30);
+    if !app.tabs.current().key.contains("Source") {
+        // Select Source row by name.
+        for _ in 0..10 {
+            let at = app.page().cursor;
+            if matches!(app.item(at), Some(chiltuipa::app::Item::Playlist { name, .. }) if name == "Source") {
+                break;
+            }
+            app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+        }
+    }
+    press(&mut app, "\n");
+    let _ = draw(&mut app, 100, 30);
+    let pl_hints = app.hints();
+    assert!(pl_hints.contains("Alt+↑↓ 이동 · d 제거 · e 이름 변경 · u 실행 취소"), "playlist hints should be Korean: {pl_hints}");
+    assert!(!pl_hints.contains("Alt+↑↓ move"), "playlist hints leaked English: {pl_hints}");
+    assert!(!pl_hints.contains("d remove"), "playlist hints leaked English: {pl_hints}");
+
+    // First song is under the cursor when the playlist opens (heading is skipped).
+    press(&mut app, "x");
+    assert_eq!(app.notice, "1곡 표시됨");
+    let pl_marked_hints = app.hints();
+    assert!(pl_marked_hints.contains("표시됨: Alt+↑↓ 이동 · H 여기로 이동 · d 제거 · C 복사 · Esc 표시 해제"), "marked playlist hints should be Korean: {pl_marked_hints}");
+    assert!(!pl_marked_hints.contains("Marked:"), "marked playlist hints leaked English: {pl_marked_hints}");
+    assert!(!pl_marked_hints.contains("H move here"), "marked playlist hints leaked English: {pl_marked_hints}");
+
+    app.reader.on = true;
+    let reader_screen = draw(&mut app, 100, 30);
+    let first_line = reader_screen.lines().find(|l| l.contains("First")).expect("First track line");
+    let second_line = reader_screen.lines().find(|l| l.contains("Second")).expect("Second track line");
+    assert!(first_line.contains("표시됨"), "screen reader must speak Korean marked word on marked row:\n{reader_screen}");
+    assert!(!first_line.contains("Marked"), "screen reader leaked English Marked:\n{first_line}");
+    assert!(!second_line.contains("표시됨"), "unmarked row must not say 표시됨:\n{second_line}");
+    app.reader.on = false;
+
+    // Mark second song, copy both, and paste into ExtInto (path-only songs: Chilpa skips duplicates by path).
+    press(&mut app, ":playlists\n");
+    let _ = draw(&mut app, 100, 30);
+    for _ in 0..10 {
+        let at = app.page().cursor;
+        if matches!(app.item(at), Some(chiltuipa::app::Item::Playlist { name, .. }) if name == "ExtFrom") {
+            break;
+        }
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+    press(&mut app, "\n");
+    let _ = draw(&mut app, 100, 30);
+    press(&mut app, "xxC");
+    assert_eq!(app.notice, "2곡을 복사했습니다. V를 누르면 재생목록이나 대기열에 붙여넣습니다");
+
+    press(&mut app, ":playlists\n");
+    let _ = draw(&mut app, 100, 30);
+    for _ in 0..10 {
+        let at = app.page().cursor;
+        if matches!(app.item(at), Some(chiltuipa::app::Item::Playlist { name, .. }) if name == "ExtInto") {
+            break;
+        }
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+    press(&mut app, "\n");
+    let _ = draw(&mut app, 100, 30);
+    press(&mut app, "V");
+    assert!(app.notice.contains("1곡을 붙여넣었습니다"), "paste notice missing Korean pasted count: {}", app.notice);
+    assert!(app.notice.contains("1은(는) 이미 있습니다"), "paste notice missing Korean already-there count: {}", app.notice);
+    assert!(!app.notice.contains("Pasted"), "paste notice leaked English: {}", app.notice);
+    assert!(!app.notice.contains("was already there"), "paste notice leaked English: {}", app.notice);
+
+    // Also test adding marked library songs to Target via picker (`playlists.rs`), where one is already there.
+    press(&mut app, ":playlists\n");
+    let _ = draw(&mut app, 100, 30);
+    for _ in 0..10 {
+        let at = app.page().cursor;
+        if matches!(app.item(at), Some(chiltuipa::app::Item::Playlist { name, .. }) if name == "Source") {
+            break;
+        }
+        app.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    }
+    press(&mut app, "\n");
+    let _ = draw(&mut app, 100, 30);
+    press(&mut app, "xxP");
+    press(&mut app, "Target\n");
+    assert!(app.notice.contains("Target에 1곡을 추가했습니다"), "picker add notice missing Korean added count: {}", app.notice);
+    assert!(app.notice.contains("1은(는) 이미 있습니다"), "picker add notice missing Korean already-there count: {}", app.notice);
+    assert!(!app.notice.contains("Added "), "picker add notice leaked English: {}", app.notice);
+    assert!(!app.notice.contains("was already there"), "picker add notice leaked English: {}", app.notice);
+
+    // Queue hints without and with a mark.
+    press(&mut app, "q");
+    let _ = draw(&mut app, 100, 30);
+    let q_hints = app.hints();
+    assert!(q_hints.contains("Alt+↑↓ 이동 · d 제거 · t 다음 재생 · u 실행 취소"), "queue hints should be Korean: {q_hints}");
+    assert!(!q_hints.contains("Alt+↑↓ move"), "queue hints leaked English: {q_hints}");
+    assert!(!q_hints.contains("t next"), "queue hints leaked English: {q_hints}");
+
+    // Play the playlist so the queue has rows, then mark the first song.
+    press(&mut app, "q");
+    let _ = draw(&mut app, 100, 30);
+    press(&mut app, "\n");
+    let wait_until = Instant::now() + Duration::from_secs(10);
+    while app.api.queue_paths().is_empty() {
+        assert!(Instant::now() < wait_until, "queue stayed empty");
+        app.api.poll();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    press(&mut app, "q");
+    let _ = draw(&mut app, 100, 30);
+    press(&mut app, "x");
+    let q_marked_hints = app.hints();
+    assert!(q_marked_hints.contains("표시됨: C 복사 · x 표시 · v 여기까지 표시 · Esc 표시 해제"), "marked queue hints should be Korean: {q_marked_hints}");
+    assert!(!q_marked_hints.contains("Marked:"), "marked queue hints leaked English: {q_marked_hints}");
+    assert!(!q_marked_hints.contains("C copy"), "marked queue hints leaked English: {q_marked_hints}");
+
+    chiltuipa::services::clear_language_override();
+}

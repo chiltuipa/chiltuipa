@@ -498,10 +498,10 @@ impl App {
             // The server answers later: nothing is there yet, so nothing is claimed.
             self.api.tf("Sent {} track to {} on {}; it shows once the server has taken it", "Sent {} tracks to {} on {}; they show once the server has taken them", result.added as i64, &strs(&counted(result.added, &[&name, &origin])))
         } else {
-            let said = self.api.tf("Added {} track to {}", "Added {} tracks to {}", result.added as i64, &strs(&counted(result.added, &[&name])));
+            let said = crate::lang::tf("Added {} track to {}", "Added {} tracks to {}", result.added as i64, &strs(&counted(result.added, &[&name])));
             match ids.len() - result.added.min(ids.len()) {
                 0 => said,
-                left => format!("{said}; {}", self.api.tf("{} was already there", "{} were already there", left as i64, &strs(&counted(left, &[])))),
+                left => format!("{said}; {}", crate::lang::tf("{} was already there", "{} were already there", left as i64, &strs(&counted(left, &[])))),
             }
         };
         self.refresh_playlists(None);
