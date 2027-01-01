@@ -1,0 +1,2771 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid " Radio Browser ({})"
+msgstr " Radio Browser ({})"
+
+msgid " Radio Browser ({}) · {}"
+msgstr " Radio Browser ({}) · {}"
+
+msgid " Search asks Radio Browser ({}) only when you press Enter."
+msgstr " Поиск обращается к Radio Browser ({}), только когда вы нажимаете Enter."
+
+msgid "\"{}\" could not be removed now; another removal may be under way."
+msgstr "Сейчас не удалось удалить «{}»; возможно, идёт другое удаление."
+
+msgid "\"{}\" could not be turned on or off."
+msgstr "Не удалось включить или выключить «{}»."
+
+msgid "--format needs a value."
+msgstr "--format требует значение."
+
+msgid "--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"
+msgstr "--import-playlist создаёт плейлисты и завершает работу: не указывайте вместе с ним --add, --play, --swarm или --radio"
+
+msgid "--json and --format do not go together."
+msgstr "--json и --format нельзя использовать вместе."
+
+msgid "--language needs a value"
+msgstr "--language требует значение"
+
+msgid "--language takes a text code"
+msgstr "--language ожидает текстовый код"
+
+msgid "--log FILE      where the messages go (default: player.log beside the window's)"
+msgstr "--log FILE      куда писать сообщения (по умолчанию: player.log рядом с журналом окна)"
+
+msgid "--log needs a value"
+msgstr "--log требует значение"
+
+msgid "--output needs a name."
+msgstr "--output требует имя."
+
+msgid "--output on playlist new needs --play."
+msgstr "--output в playlist new требует --play."
+
+msgid "--play and --swarm do not go together: --play chooses what fits the words, --swarm always starts a Song Swarm"
+msgstr "--play и --swarm не сочетаются: --play подбирает подходящее к словам, --swarm всегда запускает Рой песен"
+
+msgid "--play takes words, not files: give the words in one piece, for example --play \"hip hop christmas\""
+msgstr "--play принимает слова, а не файлы: передайте слова одной строкой, например --play \"hip hop christmas\""
+
+msgid "--radio does not go together with --play or --swarm"
+msgstr "--radio не сочетается с --play или --swarm"
+
+msgid "--radio takes a station address, not files"
+msgstr "--radio принимает адрес станции, а не файлы"
+
+msgid "--rules needs rules."
+msgstr "--rules требует правила."
+
+msgid "--stop does not go together with playback or output options."
+msgstr "--stop не сочетается с параметрами воспроизведения или вывода."
+
+msgid "--swarm needs words to start from, for example --swarm \"ball and biscuit\""
+msgstr "--swarm требует слова для начала, например --swarm \"ball and biscuit\""
+
+msgid "--swarm takes words, not files: give the words in one piece, for example --swarm \"ball and biscuit\""
+msgstr "--swarm принимает слова, а не файлы: передайте слова одной строкой, например --swarm \"ball and biscuit\""
+
+msgid "0 to 5 stars, Esc cancels"
+msgstr "От 0 до 5 звёзд, Esc — отмена"
+
+msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
+msgstr ":q закрывает окно, chiltuipa продолжает работать в фоне. :qa завершает его."
+
+msgid ":swarm similar on asks who sounds alike"
+msgstr ":swarm similar on спрашивает, кто звучит похоже"
+
+msgid "A Song Swarm has 1 to {} songs"
+msgid_plural "A Song Swarm has 1 to {} songs"
+msgstr[0] "В Song Swarm от 1 до {} песни"
+msgstr[1] "В Song Swarm от 1 до {} песен"
+msgstr[2] "В Song Swarm от 1 до {} песен"
+
+msgid "A banned artist is never played, not as a guest either"
+msgstr "Заблокированный исполнитель не играет никогда, даже как гость"
+
+msgid "A banned artist is never played, not as a guest either (on); off leaves it to the blacklist alone"
+msgstr "Запрещённый исполнитель никогда не воспроизводится, даже как гость (on); off оставляет решение только чёрному списку"
+
+msgid "A loop needs a playing track whose length is known"
+msgstr "Для повтора A-B нужен играющий трек с известной длительностью"
+
+msgid "A marked song is in this playlist more than once; take such songs out one at a time"
+msgstr "Отмеченная песня встречается в этом плейлисте несколько раз; убирайте такие песни по одной"
+
+msgid "A name that is not text cannot be opened."
+msgstr "Имя, не являющееся текстом, нельзя открыть."
+
+msgid "A player is running in the background and has the library open. The library is not upgraded beside it.\nEnding the player saves its queue and its place; the music stops.\nEnd it and go on? [y/N] "
+msgstr "Плеер работает в фоне, и библиотека у него открыта. Рядом с ним библиотека не обновляется.\nПри завершении плеера сохраняются очередь и позиция; музыка остановится.\nЗавершить и продолжить? [y/N] "
+
+msgid "A player of another version of chiltuipa is running. chiltuipa player --stop ends it."
+msgstr "Запущен плеер другой версии chiltuipa. Команда chiltuipa player --stop завершит его."
+
+msgid "A player of build {} is running; it {}. This program works with version {}. Two programs of different library versions must not use one library, so the library is left alone while that player runs.\nEnding the player saves its queue and its place; the music stops, and the new player has them when you start it.\nEnd it and go on? [y/N] "
+msgstr "Запущен плеер сборки {}; он {}. Эта программа работает с версией {}. Две программы с разными версиями библиотеки не должны работать с одной библиотекой, поэтому, пока тот плеер запущен, она не изменяется.\nПри завершении плеера сохраняются очередь и позиция; музыка остановится, а новый плеер восстановит их при запуске.\nЗавершить и продолжить? [y/N] "
+
+msgid "A player that works with another version of the library is running. chiltuipa player --stop ends it."
+msgstr "Запущен плеер, работающий с другой версией библиотеки. chiltuipa player --stop завершает его."
+
+msgid "A playlist name cannot hold control characters"
+msgstr "В названии плейлиста не может быть управляющих символов"
+
+msgid "A playlist needs a name"
+msgstr "Плейлисту нужно название"
+
+msgid "Add a folder of music"
+msgstr "Добавить папку с музыкой"
+
+msgid "Add a folder of music to the library and read it"
+msgstr "Добавить папку с музыкой в библиотеку и прочитать её"
+
+msgid "Add a music server"
+msgstr "Добавить музыкальный сервер"
+
+msgid "Add a service or another plugin"
+msgstr "Добавить сервис или другой плагин"
+
+msgid "Add music first to play the start animation"
+msgstr "Сначала добавьте музыку, чтобы воспроизвести стартовую анимацию"
+
+msgid "Add {} track to a playlist"
+msgid_plural "Add {} tracks to a playlist"
+msgstr[0] "Добавить {} трек в плейлист"
+msgstr[1] "Добавить {} трека в плейлист"
+msgstr[2] "Добавить {} треков в плейлист"
+
+msgid "Add, sync and remove music servers"
+msgstr "Добавить, синхронизировать и удалить музыкальные серверы"
+
+msgid "Added {} track to the queue from {}"
+msgid_plural "Added {} tracks to the queue from {}"
+msgstr[0] "В очередь добавлен {} трек из {}"
+msgstr[1] "В очередь добавлено {} трека из {}"
+msgstr[2] "В очередь добавлено {} треков из {}"
+
+msgid "Added {} track to {}"
+msgid_plural "Added {} tracks to {}"
+msgstr[0] "Добавлен {} трек в {}"
+msgstr[1] "Добавлено {} трека в {}"
+msgstr[2] "Добавлено {} треков в {}"
+
+msgid "Album cover."
+msgstr "Обложка альбома."
+
+msgid "Album: {}"
+msgstr "Альбом: {}"
+
+msgid "All albums ({})"
+msgid_plural "All albums ({})"
+msgstr[0] "Все альбомы ({})"
+msgstr[1] "Все альбомы ({})"
+msgstr[2] "Все альбомы ({})"
+
+msgid "All artists ({})"
+msgid_plural "All artists ({})"
+msgstr[0] "Все исполнители ({})"
+msgstr[1] "Все исполнители ({})"
+msgstr[2] "Все исполнители ({})"
+
+msgid "All playlists ({})"
+msgid_plural "All playlists ({})"
+msgstr[0] "Все плейлисты ({})"
+msgstr[1] "Все плейлисты ({})"
+msgstr[2] "Все плейлисты ({})"
+
+msgid "All songs ({})"
+msgid_plural "All songs ({})"
+msgstr[0] "Все песни ({})"
+msgstr[1] "Все песни ({})"
+msgstr[2] "Все песни ({})"
+
+msgid "Already the first song"
+msgstr "Это уже первая песня"
+
+msgid "Already the last song"
+msgstr "Это уже последняя песня"
+
+msgid "Already the next song"
+msgstr "Эта песня уже следующая"
+
+msgid "Alt+↑↓ move · d remove · e rename · u undo"
+msgstr "Alt+↑↓ переместить · d убрать · e переименовать · u отменить"
+
+msgid "Alt+↑↓ move · d remove · t next · u undo"
+msgstr "Alt+↑↓ перенести · d убрать · t следующей · u отменить"
+
+msgid "Another chiltuipa is running and may be busy with the library."
+msgstr "Запущен другой chiltuipa и, возможно, занят библиотекой."
+
+msgid "Another list from the same song"
+msgstr "Другой список от той же песни"
+
+msgid "Answer a question with no"
+msgstr "Ответить на вопрос «нет»"
+
+msgid "Answer a question with yes"
+msgstr "Ответить на вопрос «да»"
+
+msgid "Artist photo."
+msgstr "Фото исполнителя."
+
+msgid "Artist plays {}"
+msgid_plural "Artist plays {}"
+msgstr[0] "Исполнитель играет {}"
+msgstr[1] "Исполнитель играет {}"
+msgstr[2] "Исполнитель играет {}"
+
+msgid "Artist: {}"
+msgstr "Исполнитель: {}"
+
+msgid "Artists share an album ({})"
+msgid_plural "Artists share an album ({})"
+msgstr[0] "Исполнители на одном альбоме ({})"
+msgstr[1] "Исполнители на одном альбоме ({})"
+msgstr[2] "Исполнители на одном альбоме ({})"
+
+msgid "Asked to sync \"{}\"."
+msgstr "Запрошена синхронизация «{}»."
+
+msgid "Asking who sounds alike…"
+msgstr "Спрашиваю, кто звучит похоже…"
+
+msgid "Asking {} for stations."
+msgstr "Запрашиваем станции у {}."
+
+msgid "At start"
+msgstr "При запуске"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Block a genre, or :unblock genre NAME to show it again"
+msgstr "Блокировать жанр; :unblock genre NAME вернёт его показ"
+
+msgid "Block a genre; :unblock genre NAME shows it again"
+msgstr "Блокирует жанр; :unblock genre NAME вернёт его показ"
+
+msgid "Block the artist or record under the cursor, or unblock it"
+msgstr "Заблокировать или разблокировать исполнителя или альбом под курсором"
+
+msgid "Block the artist or record whose page is open, or unblock it"
+msgstr "Заблокировать или разблокировать исполнителя или альбом открытой страницы"
+
+msgid "Boss mode. Classic spreadsheet view. Press Escape or q to return."
+msgstr "Режим «начальник». Классическая таблица. Нажмите Escape или q для возврата."
+
+msgid "Both artists are on your playlist {}"
+msgid_plural "Both artists are on your playlist {}"
+msgstr[0] "Оба исполнителя есть в вашем плейлисте {}"
+msgstr[1] "Оба исполнителя есть в вашем плейлисте {}"
+msgstr[2] "Оба исполнителя есть в вашем плейлисте {}"
+
+msgid "Building Discover from your library"
+msgstr "Создаём «Обзор» из вашей библиотеки"
+
+msgid "By hand"
+msgstr "Вручную"
+
+msgid "Cannot close the last tab."
+msgstr "Нельзя закрыть последнюю вкладку."
+
+msgid "Cannot seek in live radio."
+msgstr "В прямом эфире радио перемотка невозможна."
+
+msgid "Change how often the folder is read again"
+msgstr "Изменить, как часто папка перечитывается"
+
+msgid "Check for updates, or copy a link or code"
+msgstr "Проверить обновления или скопировать ссылку или код"
+
+msgid "Chilpa is running and may be busy with the library."
+msgstr "Chilpa запущена и, возможно, занята библиотекой."
+
+msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
+msgstr "Chiltuipa уже запущен в другом терминале (процесс {}). Закройте его там командой :qa. Если он не отвечает, завершите его командой: {}"
+
+msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
+msgstr "Chiltuipa уже запущен в другом терминале. Закройте его там с помощью :qa."
+
+msgid "Choose a local folder."
+msgstr "Выберите локальную папку."
+
+msgid "Choose a playlist for the track or record under the cursor (P)"
+msgstr "Выбрать плейлист для трека или альбома под курсором (P)"
+
+msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
+msgstr "Выберите, как результат поиска показывает, откуда он: маленький значок перед названием, слово справа или ничего"
+
+msgid "Choose the audio output"
+msgstr "Выбрать аудиовыход"
+
+msgid "Choose the colors of the window"
+msgstr "Выбрать цвета окна"
+
+msgid "Choose the language"
+msgstr "Выбрать язык"
+
+msgid "Choose the page the program opens on"
+msgstr "Выбрать страницу, с которой открывается программа"
+
+msgid "Close the tab (Ctrl+W)"
+msgstr "Закрыть вкладку (Ctrl+W)"
+
+msgid "Close this window and keep the music playing (ends everything when nothing plays and no other window is open)"
+msgstr "Закрыть это окно и продолжить воспроизведение (завершает всё, если ничего не играет и нет других открытых окон)"
+
+msgid "Close this window and leave the player waiting"
+msgstr "Закрыть это окно и оставить плеер ждать"
+
+msgid "Close this window; music keeps playing"
+msgstr "Закрыть это окно; музыка продолжает играть"
+
+msgid "Closing"
+msgstr "Закрытие и выход"
+
+msgid "Connect a music server"
+msgstr "Подключить музыкальный сервер"
+
+msgid "Connected to the player in the background; :q closes this window, :qa ends it"
+msgstr "Подключено к плееру в фоне; :q закрывает это окно, :qa завершает его"
+
+msgid "Connecting to radio station."
+msgstr "Подключение к радиостанции."
+
+msgid "Connecting to {}."
+msgstr "Подключение к {}."
+
+msgid "Connection lost; trying again ({} of {})."
+msgstr "Связь потеряна; повторяем ({} из {})."
+
+msgid "Copied {} song; V pastes it into a playlist or the queue"
+msgid_plural "Copied {} songs; V pastes them into a playlist or the queue"
+msgstr[0] "Скопирована {} песня; V вставит её в плейлист или очередь"
+msgstr[1] "Скопировано {} песни; V вставит их в плейлист или очередь"
+msgstr[2] "Скопировано {} песен; V вставит их в плейлист или очередь"
+
+msgid "Copy the marked songs, or the one under the cursor"
+msgstr "Скопировать отмеченные песни или песню под курсором"
+
+msgid "Copy: {}"
+msgstr "Копировать: {}"
+
+msgid "Could not launch your web browser. Copy the address shown on the page."
+msgstr "Не удалось запустить браузер. Скопируйте адрес, показанный на странице."
+
+msgid "Could not reconnect to {} after {} tries."
+msgstr "Не удалось переподключиться к {} (попыток: {})."
+
+msgid "Country:"
+msgstr "Страна:"
+
+msgid "Cover art is turned off"
+msgstr "Обложки отключены"
+
+msgid "Cover view"
+msgstr "Вид обложки"
+
+msgid "Created smart playlist \"{}\" ({} song)."
+msgid_plural "Created smart playlist \"{}\" ({} songs)."
+msgstr[0] "Умный плейлист «{}» создан ({} трек)."
+msgstr[1] "Умный плейлист «{}» создан ({} трека)."
+msgstr[2] "Умный плейлист «{}» создан ({} треков)."
+
+msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
+msgstr "Удалить открытый плейлист или тот, что под курсором, после вопроса (D)"
+
+msgid "Delete the playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the playlist {}? y deletes, n keeps it"
+msgstr[0] "Удалить плейлист {}? y — удалить, n — оставить"
+msgstr[1] "Удалить плейлист {}? y — удалить, n — оставить"
+msgstr[2] "Удалить плейлист {}? y — удалить, n — оставить"
+
+msgid "Delete the playlist, after a question"
+msgstr "Удалить плейлист (с вопросом)"
+
+msgid "Delete the smart playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
+msgstr[0] "Удалить умный плейлист {}? y — удалить, n — оставить"
+msgstr[1] "Удалить умный плейлист {}? y — удалить, n — оставить"
+msgstr[2] "Удалить умный плейлист {}? y — удалить, n — оставить"
+
+msgid "Delete {}? y/n"
+msgid_plural "Delete {}? y/n"
+msgstr[0] "Удалить {}? y/n"
+msgstr[1] "Удалить {}? y/n"
+msgstr[2] "Удалить {}? y/n"
+
+msgid "Deleted the playlist {}"
+msgid_plural "Deleted the playlist {}"
+msgstr[0] "Удалён плейлист {}"
+msgstr[1] "Удалён плейлист {}"
+msgstr[2] "Удалён плейлист {}"
+
+msgid "Deleted the smart playlist {}"
+msgid_plural "Deleted the smart playlist {}"
+msgstr[0] "Удалён умный плейлист {}"
+msgstr[1] "Удалён умный плейлист {}"
+msgstr[2] "Удалён умный плейлист {}"
+
+msgid "Directory search"
+msgstr "Поиск по каталогу"
+
+msgid "Discover is off; type :discover on first"
+msgstr "Обзор выключен; сначала введите :discover on"
+
+msgid "Down"
+msgstr "Вниз"
+
+msgid "End"
+msgstr "Конец"
+
+msgid "End everything"
+msgstr "Завершить всё"
+
+msgid "End everything when no other window is open"
+msgstr "Завершить всё, если нет других открытых окон"
+
+msgid "End everything: music, player and all windows"
+msgstr "Завершить всё: музыку, плеер и все окна"
+
+msgid "End of list"
+msgstr "Конец списка"
+
+msgid "Enter open"
+msgstr "Enter открыть"
+
+msgid "Enter opens a playlist or a record; Right opens it too"
+msgstr "Enter открывает плейлист или альбом; стрелка вправо тоже"
+
+msgid "Enter play · → open"
+msgstr "Enter играть · → открыть"
+
+msgid "Enter plays a playlist or a record from its first song, or opens it (the default)"
+msgstr "Enter играет плейлист или альбом с первой песни или открывает его (по умолчанию)"
+
+msgid "Enter plays a playlist or a record from its first song; Right opens it"
+msgstr "Enter играет плейлист или альбом с первой песни; вправо открывает"
+
+msgid "Esc back"
+msgstr "Esc назад"
+
+msgid "Exported {} song to {}"
+msgid_plural "Exported {} songs to {}"
+msgstr[0] "{} песня экспортирована в {}"
+msgstr[1] "{} песни экспортированы в {}"
+msgstr[2] "{} песен экспортировано в {}"
+
+msgid "File not found"
+msgstr "Файл не найден"
+
+msgid "File not found. r reads this folder again"
+msgstr "Файл не найден. r перечитывает эту папку"
+
+msgid "Find a playlist: type words of its name to narrow the list"
+msgstr "Найти плейлист: вводите слова из названия, чтобы сузить список"
+
+msgid "Following paused; press f or :lyrics follow"
+msgstr "Следование на паузе; нажмите f или :lyrics follow"
+
+msgid "Following paused; run :lyrics follow"
+msgstr "Следование на паузе; выполните :lyrics follow"
+
+msgid "Follows the music"
+msgstr "Следует за музыкой"
+
+msgid "Found {} stations ({} left out)."
+msgstr "Найдено станций: {} (пропущено: {})."
+
+msgid "Found {} stations."
+msgstr "Найдено станций: {}."
+
+msgid "From the {}s"
+msgid_plural "From the {}s"
+msgstr[0] "Из {}-х"
+msgstr[1] "Из {}-х"
+msgstr[2] "Из {}-х"
+
+msgid "Home is set to lines; switch to shelves with v to play the start animation"
+msgstr "Главная открыта списком строк; переключитесь на полки клавишей v, чтобы воспроизвести стартовую анимацию"
+
+msgid "Home: lines"
+msgstr "Главная: строки"
+
+msgid "Home: shelves"
+msgstr "Главная: полки"
+
+msgid "Icons"
+msgstr "Значки"
+
+msgid "Imported {}: {} of {} song found"
+msgid_plural "Imported {}: {} of {} songs found"
+msgstr[0] "{} импортирован: найдено {} из {} песни"
+msgstr[1] "{} импортирован: найдено {} из {} песен"
+msgstr[2] "{} импортирован: найдено {} из {} песен"
+
+msgid "In cover view: next or previous station (connects after half a second)"
+msgstr "В виде обложки: следующая или предыдущая станция (подключение через полсекунды)"
+
+msgid "Infinite play is off"
+msgstr "Бесконечное воспроизведение выключено"
+
+msgid "Infinite play is on, but adds nothing while repeat is on"
+msgstr "Бесконечное воспроизведение включено, но при повторе ничего не добавляет"
+
+msgid "Infinite play is on: chiltuipa adds songs like the last one when the queue runs out"
+msgstr "Бесконечное воспроизведение включено: chiltuipa добавляет похожие песни, когда очередь заканчивается"
+
+msgid "Infinite play on or off; without a word it switches"
+msgstr "Бесконечное воспроизведение вкл. или выкл.; без слова переключает"
+
+msgid "Install a plugin from a local ZIP file"
+msgstr "Установить плагин из локального ZIP-файла"
+
+msgid "Install available plugin updates"
+msgstr "Установить доступные обновления плагинов"
+
+msgid "Install the selected catalog plugin"
+msgstr "Установить выбранный плагин из каталога"
+
+msgid "It could not be taken off"
+msgstr "Не удалось убрать из списка"
+
+msgid "It ends on SIGTERM or SIGINT, after saving the queue."
+msgstr "Завершается по SIGTERM или SIGINT, сохранив очередь."
+
+msgid "Keep as playlist"
+msgstr "Сохранить как плейлист"
+
+msgid "Kept"
+msgstr "Оставлено"
+
+msgid "Kept {}"
+msgid_plural "Kept {}"
+msgstr[0] "Оставлено: {}"
+msgstr[1] "Оставлено: {}"
+msgstr[2] "Оставлено: {}"
+
+msgid "Kept {} as a playlist of {} track"
+msgid_plural "Kept {} as a playlist of {} tracks"
+msgstr[0] "{}: сохранено как плейлист из {} трека"
+msgstr[1] "{}: сохранено как плейлист из {} треков"
+msgstr[2] "{}: сохранено как плейлист из {} треков"
+
+msgid "Kept: nothing was taken off"
+msgstr "Оставлено: ничего не убрано"
+
+msgid "Kind:"
+msgstr "Жанр:"
+
+msgid "Language: {}"
+msgstr "Язык: {}"
+
+msgid "Languages could not be read"
+msgstr "Не удалось прочитать список языков"
+
+msgid "Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent."
+msgstr "Для Last.fm нужна онлайн-служба Chilpa, которую эта программа не использует. Ничего не отправлено."
+
+msgid "Leave runs of silent filler tracks out of playback (off by default)"
+msgstr "Пропускать серии тихих треков-заполнителей (по умолчанию выключено)"
+
+msgid "Leave the music playing in the background and give the terminal back"
+msgstr "Оставить музыку играть в фоне и освободить терминал"
+
+msgid "Leave the player waiting (even when paused)"
+msgstr "Оставить плеер ждать (даже на паузе)"
+
+msgid "Like {}"
+msgid_plural "Like {}"
+msgstr[0] "Как {}"
+msgstr[1] "Как {}"
+msgstr[2] "Как {}"
+
+msgid "Live radio"
+msgstr "Прямой эфир"
+
+msgid "Loading {}"
+msgid_plural "Loading {}"
+msgstr[0] "Загрузка {}"
+msgstr[1] "Загрузка {}"
+msgstr[2] "Загрузка {}"
+
+msgid "Looking for other lyrics"
+msgstr "Ищем другой текст песни"
+
+msgid "Looking for output \"{}\"…"
+msgstr "Поиск выхода «{}»…"
+
+msgid "Loop off"
+msgstr "Повтор A-B выключен"
+
+msgid "Made the playlist {}"
+msgid_plural "Made the playlist {}"
+msgstr[0] "Создан плейлист {}"
+msgstr[1] "Создан плейлист {}"
+msgstr[2] "Создан плейлист {}"
+
+msgid "Made the smart playlist \"{}\" with {} song."
+msgid_plural "Made the smart playlist \"{}\" with {} songs."
+msgstr[0] "Создан умный плейлист «{}» с {} треком."
+msgstr[1] "Создан умный плейлист «{}» с {} треками."
+msgstr[2] "Создан умный плейлист «{}» с {} треками."
+
+msgid "Make a playlist"
+msgstr "Создать плейлист"
+
+msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
+msgstr "Создать плейлист из файла плейлиста (.m3u, .m3u8) и сообщить, какие песни не найдены"
+
+msgid "Make a playlist named {}"
+msgid_plural "Make a playlist named {}"
+msgstr[0] "Создать плейлист с названием {}"
+msgstr[1] "Создать плейлист с названием {}"
+msgstr[2] "Создать плейлист с названием {}"
+
+msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
+msgstr "Создать умный плейлист по правилам (например: :playlist new \"90s\" year:1990..1999)"
+
+msgid "Make an empty playlist (c on the list of playlists)"
+msgstr "Создать пустой плейлист (c в списке плейлистов)"
+
+msgid "Make the change again that was undone"
+msgstr "Повторить отменённое изменение"
+
+msgid "Making another list for Discover"
+msgstr "Составляем другой список для Обзора"
+
+msgid "Manage plugin repositories"
+msgstr "Управление репозиториями плагинов"
+
+msgid "Manage the plugins"
+msgstr "Управление плагинами"
+
+msgid "Mark or unmark"
+msgstr "Отметить или снять отметку"
+
+msgid "Mark the song and go on to the next, or mark all from the last mark to here"
+msgstr "Отметить песню и перейти к следующей или отметить все от последней отметки до этого места"
+
+msgid "Mark the songs first, with x"
+msgstr "Сначала отметьте песни клавишей x"
+
+msgid "Marked"
+msgstr "Отмечено"
+
+msgid "Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark"
+msgstr "Отмечено: Alt+↑↓ перенести · H сюда · d убрать · C копировать · Esc снять"
+
+msgid "Marked: C copy · x mark · v mark to here · Esc unmark"
+msgstr "Отмечено: C копировать · x отметить · v отметить досюда · Esc снять"
+
+msgid "Marks in the queue are for copying (C); Esc takes them away"
+msgstr "Отметки в очереди служат для копирования (C); Esc снимает их"
+
+msgid "Menu of a row"
+msgstr "Меню строки"
+
+msgid "More by {}"
+msgstr "Ещё от {}"
+
+msgid "More than one match for \"{}\": {}."
+msgstr "Несколько совпадений для «{}»: {}."
+
+msgid "Move the marked songs here"
+msgstr "Перенести отмеченные песни сюда"
+
+msgid "Move the marked songs to the one under the cursor, after it"
+msgstr "Перенести отмеченные песни после песни под курсором"
+
+msgid "Moved {} song"
+msgid_plural "Moved {} songs"
+msgstr[0] "Перенесена {} песня"
+msgstr[1] "Перенесено {} песни"
+msgstr[2] "Перенесено {} песен"
+
+msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
+msgstr "Воспроизведение без окна пока недоступно в этой системе: оно останавливается при закрытии этого окна."
+
+msgid "Name a playlist file, for example :playlist import ~/mix.m3u8"
+msgstr "Укажите файл плейлиста, например :playlist import ~/mix.m3u8"
+
+msgid "Name:"
+msgstr "Имя:"
+
+msgid "Narrow it: artist:  song:  album:  genre:  year:  or a source's name, then the words. Tab completes"
+msgstr "Сузить: artist:  song:  album:  genre:  year:  или имя источника, затем слова. Tab дополняет"
+
+msgid "Nearest genres:"
+msgstr "Ближайшие жанры:"
+
+msgid "New in {}: {}"
+msgstr "Новое в {}: {}"
+
+msgid "No folders yet. Press a to add one."
+msgstr "Папок пока нет. Нажмите a, чтобы добавить."
+
+msgid "No local browser available. Copy the address shown on the page."
+msgstr "Локальный браузер недоступен. Скопируйте адрес, показанный на странице."
+
+msgid "No music here. Left goes up."
+msgstr "Здесь нет музыки. Влево — выше."
+
+msgid "No music yet. Choose a way to begin."
+msgstr "Музыки пока нет. Выберите, с чего начать."
+
+msgid "No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio)."
+msgstr "Музыки пока нет. С чего начать: добавить папку (:add ~/Music), сервер (:servers), плагин (:plugins) или включить радио (:radio)."
+
+msgid "No new songs fit: the songs come round again"
+msgstr "Новых подходящих песен нет: песни пойдут по кругу"
+
+msgid "No other picture for this station."
+msgstr "Другой картинки для этой станции нет."
+
+msgid "No playable audio files were found."
+msgstr "Подходящие аудиофайлы не найдены."
+
+msgid "No playlist matches; type a name to make one"
+msgstr "Подходящих плейлистов нет; введите название, чтобы создать"
+
+msgid "No playlist yet; type a name to make one"
+msgstr "Плейлистов пока нет; введите название, чтобы создать"
+
+msgid "No playlists yet. Press c, or type :playlist new and a name, to make one."
+msgstr "Плейлистов пока нет. Нажмите c или введите :playlist new и название."
+
+msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
+msgstr "Радиостанция не играет. Введите :radio ADDRESS или нажмите A, чтобы добавить."
+
+msgid "No saved stations to switch to."
+msgstr "Нет сохранённых станций для переключения."
+
+msgid "No saved stations yet. Press A to add an address, a to save the playing station, or s to search."
+msgstr "Сохранённых станций пока нет. A — добавить адрес, a — сохранить играющую, s — поиск."
+
+msgid "No song is marked now"
+msgstr "Теперь ни одна песня не отмечена"
+
+msgid "No stations found. Press s to search again or Esc to go back."
+msgstr "Станции не найдены. s — искать снова, Esc — назад."
+
+msgid "No stations matched that search ({} left out)."
+msgstr "По этому запросу станций не найдено (пропущено: {})."
+
+msgid "No stations matched that search."
+msgstr "По этому запросу станций не найдено."
+
+msgid "No stations to switch to."
+msgstr "Нет станций для переключения."
+
+msgid "None of the songs of {} was found, so no playlist was made"
+msgstr "Ни одна из песен {} не найдена, поэтому плейлист не создан"
+
+msgid "Not a favorite"
+msgstr "Не в избранном"
+
+msgid "Not opened: that is more than {} tracks; open a smaller folder"
+msgstr "Не открыто: это больше {} треков; откройте папку поменьше"
+
+msgid "Not played yet"
+msgstr "Ещё не прослушано"
+
+msgid "Not yet while the music plays in the background"
+msgstr "Пока недоступно, когда музыка играет в фоне"
+
+msgid "Nothing can start from {}"
+msgid_plural "Nothing can start from {}"
+msgstr[0] "Не с чего начать: {}"
+msgstr[1] "Не с чего начать: {}"
+msgstr[2] "Не с чего начать: {}"
+
+msgid "Nothing could be queued."
+msgstr "Ничего не удалось добавить в очередь."
+
+msgid "Nothing could be taken off"
+msgstr "Ничего убрать не удалось"
+
+msgid "Nothing fits \"{}\""
+msgid_plural "Nothing fits \"{}\""
+msgstr[0] "Ничего не подходит под «{}»"
+msgstr[1] "Ничего не подходит под «{}»"
+msgstr[2] "Ничего не подходит под «{}»"
+
+msgid "Nothing fits {}: no song can play"
+msgid_plural "Nothing fits {}: no song can play"
+msgstr[0] "Под {} ничего не подходит: ни одну песню нельзя сыграть"
+msgstr[1] "Под {} ничего не подходит: ни одну песню нельзя сыграть"
+msgstr[2] "Под {} ничего не подходит: ни одну песню нельзя сыграть"
+
+msgid "Nothing fits {}: no song has all of it"
+msgid_plural "Nothing fits {}: no song has all of it"
+msgstr[0] "Под {} ничего не подходит: ни в одной песне нет всего этого"
+msgstr[1] "Под {} ничего не подходит: ни в одной песне нет всего этого"
+msgstr[2] "Под {} ничего не подходит: ни в одной песне нет всего этого"
+
+msgid "Nothing for Discover yet; it comes by itself"
+msgstr "Для Обзора пока ничего нет; появится само"
+
+msgid "Nothing for {}"
+msgid_plural "Nothing for {}"
+msgstr[0] "Ничего для {}"
+msgstr[1] "Ничего для {}"
+msgstr[2] "Ничего для {}"
+
+msgid "Nothing for {}. Showing {}"
+msgid_plural "Nothing for {}. Showing {}"
+msgstr[0] "Ничего для {}. Показано: {}"
+msgstr[1] "Ничего для {}. Показано: {}"
+msgstr[2] "Ничего для {}. Показано: {}"
+
+msgid "Nothing found. Esc clears the search"
+msgstr "Ничего не найдено. Esc очищает поиск"
+
+msgid "Nothing in the library fits this song"
+msgstr "В библиотеке ничего не подходит к этой песне"
+
+msgid "Nothing is blocked here, so there is nothing to take off"
+msgstr "Здесь ничего не заблокировано, убирать нечего"
+
+msgid "Nothing is blocked here. B on an artist or a record blocks it"
+msgstr "Здесь ничего не заблокировано. B на исполнителе или альбоме блокирует его"
+
+msgid "Nothing is both {} and {}. Playing it: {} song, then a Song Swarm"
+msgid_plural "Nothing is both {} and {}. Playing it: {} songs, then a Song Swarm"
+msgstr[0] "Нет ничего, что было бы и {}, и {}. Играет: {} песня, затем Song Swarm"
+msgstr[1] "Нет ничего, что было бы и {}, и {}. Играет: {} песни, затем Song Swarm"
+msgstr[2] "Нет ничего, что было бы и {}, и {}. Играет: {} песен, затем Song Swarm"
+
+msgid "Nothing is both {} and {}. Playing {}: {} song"
+msgid_plural "Nothing is both {} and {}. Playing {}: {} songs"
+msgstr[0] "Нет ничего, что было бы и {}, и {}. Играет {}: {} песня"
+msgstr[1] "Нет ничего, что было бы и {}, и {}. Играет {}: {} песни"
+msgstr[2] "Нет ничего, что было бы и {}, и {}. Играет {}: {} песен"
+
+msgid "Nothing is copied yet; C copies the marked songs"
+msgstr "Пока ничего не скопировано; C копирует отмеченные песни"
+
+msgid "Nothing is playing"
+msgstr "Ничего не играет"
+
+msgid "Nothing is playing in the background."
+msgstr "В фоне ничего не играет."
+
+msgid "Nothing plays in the background, so there is nothing to restart"
+msgstr "В фоне ничего не играет, перезапускать нечего"
+
+msgid "Nothing to redo"
+msgstr "Повторять нечего"
+
+msgid "Nothing to show information about"
+msgstr "Нет сведений для показа"
+
+msgid "Nothing to undo"
+msgstr "Отменять нечего"
+
+msgid "Nothing was added to {}: it has tracks like these"
+msgid_plural "Nothing was added to {}: it has tracks like these"
+msgstr[0] "В {} ничего не добавлено: такие треки там уже есть"
+msgstr[1] "В {} ничего не добавлено: такие треки там уже есть"
+msgstr[2] "В {} ничего не добавлено: такие треки там уже есть"
+
+msgid "Nothing was started"
+msgstr "Ничего не запущено"
+
+msgid "Notice"
+msgstr "Уведомление"
+
+msgid "Now using \"{}\"."
+msgstr "Теперь используется «{}»."
+
+msgid "OFF: nothing is hidden"
+msgstr "OFF: ничего не скрыто"
+
+msgid "Off in this program: Chilpa's online services are meant for Chilpa's own builds. The setting in the file is not changed."
+msgstr "В этой программе выключено: онлайн-службы Chilpa предназначены для собственных сборок Chilpa. Настройка в файле не меняется."
+
+msgid "Offline mode is on, so network speakers were not searched."
+msgstr "Включён автономный режим, поэтому сетевые динамики не искались."
+
+msgid "On a smart playlist: add its songs to the queue"
+msgstr "В умном плейлисте: добавить его песни в очередь"
+
+msgid "On a smart playlist: delete it, after a question"
+msgstr "В умном плейлисте: удалить его (с вопросом)"
+
+msgid "On a smart playlist: keep its songs as a playlist of its own"
+msgstr "В умном плейлисте: сохранить песни в отдельный плейлист"
+
+msgid "On its page: Infinite play on or off"
+msgstr "На его странице: бесконечное воспроизведение вкл. или выкл."
+
+msgid "On its page: another list from the same song"
+msgstr "На его странице: другой список от той же песни"
+
+msgid "On its page: save it as a playlist"
+msgstr "На его странице: сохранить как плейлист"
+
+msgid "Only .m3u and .m3u8 files can be imported"
+msgstr "Импортировать можно только файлы .m3u и .m3u8"
+
+msgid "Only a song of the library can start a Song Swarm"
+msgstr "Song Swarm можно начать только с песни из библиотеки"
+
+msgid "Only a whole folder of the library can be taken out; go up with the Left key"
+msgstr "Убрать можно только целую папку библиотеки; поднимитесь стрелкой влево"
+
+msgid "Only a whole folder of the library can change its schedule; go up with the Left key"
+msgstr "Расписание можно изменить только для целой папки библиотеки; поднимитесь стрелкой влево"
+
+msgid "Only files on this computer can be imported or exported, not an address"
+msgstr "Импортировать и экспортировать можно только файлы на этом компьютере, а не адрес"
+
+msgid "Only one picture is available for this station."
+msgstr "Для этой станции есть только одна картинка."
+
+msgid "Only tracks in the library can be added to a playlist"
+msgstr "В плейлист можно добавить только треки из библиотеки"
+
+msgid "Only tracks in the library can be marked"
+msgstr "Отмечать можно только треки из библиотеки"
+
+msgid "Only tracks in the library can be rated"
+msgstr "Оценивать можно только треки из библиотеки"
+
+msgid "Open a Song Swarm first: R on a song"
+msgstr "Сначала откройте Song Swarm: R на песне"
+
+msgid "Open a page by name: {}"
+msgstr "Открыть страницу по названию: {}"
+
+msgid "Open a playlist, or put the cursor on one, to delete it"
+msgstr "Откройте плейлист или наведите на него курсор, чтобы удалить"
+
+msgid "Open a playlist, or put the cursor on one, to export it"
+msgstr "Откройте плейлист или наведите на него курсор, чтобы экспортировать"
+
+msgid "Open a playlist, or put the cursor on one, to play it"
+msgstr "Откройте плейлист или наведите на него курсор, чтобы играть"
+
+msgid "Open a playlist, or put the cursor on one, to rename it"
+msgstr "Откройте плейлист или наведите на него курсор, чтобы переименовать"
+
+msgid "Open a smart playlist, or put the cursor on one, to do that"
+msgstr "Для этого откройте умный плейлист или наведите на него курсор"
+
+msgid "Open saved radio stations"
+msgstr "Открыть сохранённые радиостанции"
+
+msgid "Open the blacklist page"
+msgstr "Открыть страницу чёрного списка"
+
+msgid "Open the blacklist: what is never shown or played (B blocks an artist or a record, b the open one)"
+msgstr "Открыть чёрный список: что никогда не показывается и не играет (B блокирует исполнителя или альбом, b открытый)"
+
+msgid "Open the folders of the library"
+msgstr "Открыть папки библиотеки"
+
+msgid "Open the folders of the library: look through them, add, read again, take out (T)"
+msgstr "Открыть папки библиотеки: просмотреть, добавить, перечитать, убрать (T)"
+
+msgid "Open the list of playlists, or only those with these words in the name"
+msgstr "Открыть список плейлистов или только те, в названии которых есть эти слова"
+
+msgid "Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service"
+msgstr "Открыть меню строки под курсором: песни, альбома, исполнителя, плейлиста или результата сервиса"
+
+msgid "Open the selected plugin's settings"
+msgstr "Открыть настройки выбранного плагина"
+
+msgid "Open the settings page"
+msgstr "Открыть страницу настроек"
+
+msgid "Opened in the browser."
+msgstr "Открыто в браузере."
+
+msgid "Opened in the browser. This page follows by itself."
+msgstr "Открыто в браузере. Эта страница обновится сама."
+
+msgid "Opened in the file manager."
+msgstr "Открыто в файловом менеджере."
+
+msgid "Opened sign-in address in browser. Complete sign-in there."
+msgstr "Адрес входа открыт в браузере. Завершите вход там."
+
+msgid "Order the list of playlists, or the songs of the open playlist"
+msgstr "Упорядочить список плейлистов или песни открытого плейлиста"
+
+msgid "Out of the library, its files are where they were: {}"
+msgstr "Убрано из библиотеки, файлы остались на месте: {}"
+
+msgid "Paste"
+msgstr "Вставить"
+
+msgid "Paste the copied songs after the one under the cursor"
+msgstr "Вставить скопированные песни после песни под курсором"
+
+msgid "Paste the copied songs at the end"
+msgstr "Вставить скопированные песни в конец"
+
+msgid "Pasted {} song"
+msgid_plural "Pasted {} songs"
+msgstr[0] "Вставлена {} песня"
+msgstr[1] "Вставлено {} песни"
+msgstr[2] "Вставлено {} песен"
+
+msgid "Pasted {} song at the end of the queue"
+msgid_plural "Pasted {} songs at the end of the queue"
+msgstr[0] "Вставлена {} песня в конец очереди"
+msgstr[1] "Вставлено {} песни в конец очереди"
+msgstr[2] "Вставлено {} песен в конец очереди"
+
+msgid "Paused; press f or :lyrics follow"
+msgstr "Пауза; нажмите f или :lyrics follow"
+
+msgid "Paused; run :lyrics follow"
+msgstr "Пауза; выполните :lyrics follow"
+
+msgid "Play a radio"
+msgstr "Включить радио"
+
+msgid "Play a radio station (http, https, .m3u, .pls)"
+msgstr "Включить радиостанцию (http, https, .m3u, .pls)"
+
+msgid "Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser"
+msgstr "Включить радиостанцию (http, https, .m3u, .pls), открыть сохранённые или искать в Radio Browser"
+
+msgid "Play a song to edit what comes next"
+msgstr "Включите песню, чтобы изменить, что будет дальше"
+
+msgid "Play files or a folder without adding them to the library, or open a music link"
+msgstr "Играть файлы или папку, не добавляя в библиотеку, или открыть ссылку на музыку"
+
+msgid "Play the first-start animation again, or a named older one"
+msgstr "Повторить анимацию первого запуска или более старую по названию"
+
+msgid "Play the open playlist, or the one under the cursor"
+msgstr "Играть открытый плейлист или тот, что под курсором"
+
+msgid "Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas"
+msgstr "Играть такую музыку без конца: жанр, исполнителя, альбом или песню, например :play hip hop christmas"
+
+msgid "Play to an output or network speaker by its name"
+msgstr "Воспроизводить на выход или сетевой динамик по его названию"
+
+msgid "Played together once"
+msgstr "Звучали вместе один раз"
+
+msgid "Played together {} times"
+msgid_plural "Played together {} times"
+msgstr[0] "Звучали вместе раз: {}"
+msgstr[1] "Звучали вместе раз: {}"
+msgstr[2] "Звучали вместе раз: {}"
+
+msgid "Player of another build ({}); :restart starts it again"
+msgid_plural "Player of another build ({}); :restart starts it again"
+msgstr[0] "Плеер другой сборки ({}); :restart запустит его заново"
+msgstr[1] "Плеер другой сборки ({}); :restart запустит его заново"
+msgstr[2] "Плеер другой сборки ({}); :restart запустит его заново"
+
+msgid "Playing radio: {}."
+msgstr "Играет радио: {}."
+
+msgid "Playing {}"
+msgid_plural "Playing {}"
+msgstr[0] "Играет {}"
+msgstr[1] "Играет {}"
+msgstr[2] "Играет {}"
+
+msgid "Playlist \"{}\""
+msgid_plural "Playlist \"{}\""
+msgstr[0] "Плейлист «{}»"
+msgstr[1] "Плейлист «{}»"
+msgstr[2] "Плейлист «{}»"
+
+msgid "Playlist arguments must be text."
+msgstr "Аргументы playlist должны быть текстом."
+
+msgid "Playlists by {}"
+msgid_plural "Playlists by {}"
+msgstr[0] "Плейлисты, порядок: {}"
+msgstr[1] "Плейлисты, порядок: {}"
+msgstr[2] "Плейлисты, порядок: {}"
+
+msgid "Playlists by {}; O changes the order"
+msgid_plural "Playlists by {}; O changes the order"
+msgstr[0] "Плейлисты, порядок: {}; O меняет порядок"
+msgstr[1] "Плейлисты, порядок: {}; O меняет порядок"
+msgstr[2] "Плейлисты, порядок: {}; O меняет порядок"
+
+msgid "Plugins are not in this build yet."
+msgstr "Плагинов в этой сборке пока нет."
+
+msgid "Position: {}"
+msgstr "Позиция: {}"
+
+msgid "Position: {} / {}"
+msgstr "Позиция: {} / {}"
+
+msgid "Press Ctrl+Q or type :q and Enter to quit."
+msgstr "Нажмите Ctrl+Q или введите :q и Enter для выхода."
+
+msgid "Press O to return to the playlist's own order"
+msgstr "Нажмите O, чтобы вернуться к исходному порядку плейлиста"
+
+msgid "Put the cursor on a song to copy it"
+msgstr "Поставьте курсор на песню, чтобы скопировать её"
+
+msgid "Put the cursor on a song to mark it"
+msgstr "Поставьте курсор на песню, чтобы отметить её"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
+msgstr "Наведите курсор на песню, альбом, исполнителя или плейлист, чтобы начать с него Song Swarm"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist, or play a song, to start a Song Swarm from it"
+msgstr "Наведите курсор на песню, альбом, исполнителя или плейлист или включите песню, чтобы начать с него Song Swarm"
+
+msgid "Put the cursor on a track or a record to add it to a playlist"
+msgstr "Наведите курсор на трек или альбом, чтобы добавить в плейлист"
+
+msgid "Put the cursor on an artist or a record to block it (B), or open one and press b"
+msgstr "Наведите курсор на исполнителя или альбом, чтобы заблокировать (B), или откройте и нажмите b"
+
+msgid "Queue: {}"
+msgstr "Очередь: {}"
+
+msgid "Radio is not in this build yet."
+msgstr "Радио в этой сборке пока нет."
+
+msgid "Radio, "
+msgstr "Радио, "
+
+msgid "Radio."
+msgstr "Радио."
+
+msgid "Ratings are turned off in the settings"
+msgstr "Оценки отключены в настройках"
+
+msgid "Read again: {}"
+msgstr "Перечитывать: {}"
+
+msgid "Read again: {} (settings not saved: {})"
+msgstr "Перечитано: {} (настройки не сохранены: {})"
+
+msgid "Read every folder again"
+msgstr "Перечитать все папки"
+
+msgid "Read the mouse, or leave it to the terminal (to select text)"
+msgstr "Читать мышь или оставить её терминалу (чтобы выделять текст)"
+
+msgid "Read this folder again"
+msgstr "Перечитать эту папку"
+
+msgid "Reading the folders of the library again"
+msgstr "Перечитываем папки библиотеки"
+
+msgid "Reading the library of {}"
+msgstr "Чтение библиотеки {}"
+
+msgid "Reading the library of {} (starts over if closed)"
+msgstr "Чтение библиотеки {} (при закрытии начнётся заново)"
+
+msgid "Reading the library of {}: {}"
+msgstr "Чтение библиотеки {}: {}"
+
+msgid "Reading the library of {}: {} (starts over if closed)"
+msgstr "Чтение библиотеки {}: {} (при закрытии начнётся заново)"
+
+msgid "Reading the library stopped: {}"
+msgstr "Чтение библиотеки прервано: {}"
+
+msgid "Reading the playlist file"
+msgstr "Чтение файла плейлиста"
+
+msgid "Reading this folder again"
+msgstr "Эта папка перечитывается"
+
+msgid "Recently added"
+msgstr "Недавно добавленные"
+
+msgid "Reconnecting to {}."
+msgstr "Переподключение к {}."
+
+msgid "Redo"
+msgstr "Повторить"
+
+msgid "Redo is available for local playlists only"
+msgstr "Повтор доступен только для локальных плейлистов"
+
+msgid "Refused to open an invalid web address."
+msgstr "Неверный веб-адрес не открыт."
+
+msgid "Related genre ({})"
+msgid_plural "Related genre ({})"
+msgstr[0] "Близкий жанр ({})"
+msgstr[1] "Близкий жанр ({})"
+msgstr[2] "Близкий жанр ({})"
+
+msgid "Remove the plugin or repository"
+msgstr "Удалить плагин или репозиторий"
+
+msgid "Remove the selected station, after a question"
+msgstr "Удалить выбранную станцию (с вопросом)"
+
+msgid "Remove the server, after a question"
+msgstr "Удалить сервер (с вопросом)"
+
+msgid "Remove this saved station? Press y to remove, n or Esc to keep."
+msgstr "Удалить эту станцию? y — удалить, n или Esc — оставить."
+
+msgid "Removed station {}."
+msgstr "Станция {} удалена."
+
+msgid "Removed {} song from the playlist"
+msgid_plural "Removed {} songs from the playlist"
+msgstr[0] "Из плейлиста убрана {} песня"
+msgstr[1] "Из плейлиста убрано {} песни"
+msgstr[2] "Из плейлиста убрано {} песен"
+
+msgid "Removing \"{}\"."
+msgstr "Удаление «{}»."
+
+msgid "Rename the open or selected playlist (e)"
+msgstr "Переименовать открытый или выбранный плейлист (e)"
+
+msgid "Rename the playlist"
+msgstr "Переименовать плейлист"
+
+msgid "Rename the selected station"
+msgstr "Переименовать выбранную станцию"
+
+msgid "Renamed playlist to {}"
+msgstr "Плейлист переименован в {}"
+
+msgid "Reorder saved stations"
+msgstr "Изменить порядок сохранённых станций"
+
+msgid "Repeat all"
+msgstr "Повтор всех"
+
+msgid "Repeat off"
+msgstr "Повтор выключен"
+
+msgid "Repeat one"
+msgstr "Повтор одной"
+
+msgid "Runs of silent tracks are left out of playback"
+msgstr "Серии тихих треков пропускаются"
+
+msgid "SSH session: copy the address shown on the page to open it in your browser."
+msgstr "Сеанс SSH: скопируйте адрес со страницы, чтобы открыть его в браузере."
+
+msgid "Same artist"
+msgstr "Тот же исполнитель"
+
+msgid "Same composer ({})"
+msgid_plural "Same composer ({})"
+msgstr[0] "Тот же композитор ({})"
+msgstr[1] "Тот же композитор ({})"
+msgstr[2] "Тот же композитор ({})"
+
+msgid "Same decade: the {}s"
+msgstr "То же десятилетие: {}-е"
+
+msgid "Same genre ({})"
+msgid_plural "Same genre ({})"
+msgstr[0] "Тот же жанр ({})"
+msgstr[1] "Тот же жанр ({})"
+msgstr[2] "Тот же жанр ({})"
+
+msgid "Same genre: {}"
+msgstr "Тот же жанр: {}"
+
+msgid "Same label ({})"
+msgid_plural "Same label ({})"
+msgstr[0] "Тот же лейбл ({})"
+msgstr[1] "Тот же лейбл ({})"
+msgstr[2] "Тот же лейбл ({})"
+
+msgid "Save the playing station (a) or add an address (A)"
+msgstr "Сохраните играющую станцию (a) или добавьте адрес (A)"
+
+msgid "Saved station {}."
+msgstr "Станция {} сохранена."
+
+msgid "Saved stations"
+msgstr "Сохранённые станции"
+
+msgid "Say what to play, for example :play hip hop christmas"
+msgstr "Укажите, что играть, например :play hip hop christmas"
+
+msgid "Say what to start from, for example :swarm ball and biscuit"
+msgstr "Укажите, с чего начать, например :swarm ball and biscuit"
+
+msgid "Screen reader mode is on"
+msgstr "Режим экранного диктора включён"
+
+msgid "Search stations in Radio Browser"
+msgstr "Искать станции в Radio Browser"
+
+msgid "Search the catalog"
+msgstr "Искать в каталоге"
+
+msgid "Seek takes seconds or minutes:seconds, for example 1:30 or +30."
+msgstr "seek принимает секунды или минуты:секунды, например 1:30 или +30."
+
+msgid "Select a song to edit the playlist"
+msgstr "Выберите песню, чтобы изменить плейлист"
+
+msgid "Select a song to edit the queue"
+msgstr "Выберите песню, чтобы изменить очередь"
+
+msgid "Select a track to rate it"
+msgstr "Выберите трек, чтобы оценить"
+
+msgid "Sent for \"{}\". The row says what came of it."
+msgstr "Отправлено для «{}». Результат показан в строке."
+
+msgid "Sent move down to the server"
+msgstr "Перемещение вниз отправлено на сервер"
+
+msgid "Sent move up to the server"
+msgstr "Перемещение вверх отправлено на сервер"
+
+msgid "Sent removal to the server"
+msgstr "Удаление отправлено на сервер"
+
+msgid "Sent rename to {} to the server"
+msgstr "Переименование в {} отправлено на сервер"
+
+msgid "Sent the move of {} song to the server"
+msgid_plural "Sent the move of {} songs to the server"
+msgstr[0] "Перенос {} песни отправлен на сервер"
+msgstr[1] "Перенос {} песен отправлен на сервер"
+msgstr[2] "Перенос {} песен отправлен на сервер"
+
+msgid "Sent the removal of {} song to the server"
+msgid_plural "Sent the removal of {} songs to the server"
+msgstr[0] "Удаление {} песни отправлено на сервер"
+msgstr[1] "Удаление {} песен отправлено на сервер"
+msgstr[2] "Удаление {} песен отправлено на сервер"
+
+msgid "Sent {} track to {} on {}; it shows once the server has taken it"
+msgid_plural "Sent {} tracks to {} on {}; they show once the server has taken them"
+msgstr[0] "Отправлен {} трек в {} на {}; он появится, когда сервер его примет"
+msgstr[1] "Отправлено {} трека в {} на {}; они появятся, когда сервер их примет"
+msgstr[2] "Отправлено {} треков в {} на {}; они появятся, когда сервер их примет"
+
+msgid "Set the rating; the same number again clears it"
+msgstr "Поставить оценку; та же цифра ещё раз снимает её"
+
+msgid "Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)"
+msgstr "Показать обычную таблицу, пока музыка играет (Alt+B переключает; Esc, q или :boss возвращает)"
+
+msgid "Show everything about the track and its album; may ask MusicBrainz over the network"
+msgstr "Показать всё о треке и альбоме; может обращаться к MusicBrainz по сети"
+
+msgid "Show or hide Discover on the home page, or make another list"
+msgstr "Показать или скрыть Обзор на главной или составить другой список"
+
+msgid "Show or hide signs in tabs, page headings and search results: :icons on or :icons off"
+msgstr "Показывать или скрывать значки во вкладках, заголовках страниц и результатах поиска: :icons on или :icons off"
+
+msgid "Show or hide the line with the keys at the bottom"
+msgstr "Показать или скрыть строку с клавишами внизу"
+
+msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
+msgstr "Показать текст песни; снова следовать за строкой или искать другой текст"
+
+msgid "Shuffle off"
+msgstr "Перемешивание выключено"
+
+msgid "Shuffle on"
+msgstr "Перемешивание включено"
+
+msgid "Sign before a title"
+msgstr "Знак перед названием"
+
+msgid "Silent tracks are played like all others"
+msgstr "Тихие треки играют, как все остальные"
+
+msgid "Similar artists are asked for: the names of the song's artist and of up to five like it go to your music server and MusicBrainz"
+msgstr "Похожие исполнители запрашиваются: имя исполнителя песни и до пяти похожих отправляются на ваш музыкальный сервер и в MusicBrainz"
+
+msgid "Similar artists are not asked for; what Chilpa keeps from its artist pages is used"
+msgstr "Похожие исполнители не запрашиваются; используется то, что Chilpa хранит со страниц исполнителей"
+
+msgid "Similar artists are switched on, but Chilpa's settings let nobody be asked"
+msgstr "Похожие исполнители включены, но настройки Chilpa не позволяют никого запрашивать"
+
+msgid "Similar artists play {} too"
+msgid_plural "Similar artists play {} too"
+msgstr[0] "Похожие исполнители тоже играют {}"
+msgstr[1] "Похожие исполнители тоже играют {}"
+msgstr[2] "Похожие исполнители тоже играют {}"
+
+msgid "Similar to {} ({})"
+msgid_plural "Similar to {} ({})"
+msgstr[0] "Похоже на {} ({})"
+msgstr[1] "Похоже на {} ({})"
+msgstr[2] "Похоже на {} ({})"
+
+msgid "Similar to {}, who is similar to {} ({})"
+msgid_plural "Similar to {}, who is similar to {} ({})"
+msgstr[0] "Похоже на {}, а тот похож на {} ({})"
+msgstr[1] "Похоже на {}, а тот похож на {} ({})"
+msgstr[2] "Похоже на {}, а тот похож на {} ({})"
+
+msgid "Sleep timer ended"
+msgstr "Таймер сна сработал"
+
+msgid "Sleep timer ended, \"{}\" was told to stop"
+msgstr "Таймер сна сработал, устройству \"{}\" отправлена команда остановки"
+
+msgid "Sleep timer ended, playback stopped"
+msgstr "Таймер сна сработал, воспроизведение остановлено"
+
+msgid "Sleep timer off"
+msgstr "Таймер сна выключен"
+
+msgid "Song Swarm"
+msgstr "Song Swarm"
+
+msgid "Song Swarm from album: {}"
+msgid_plural "Song Swarm from album: {}"
+msgstr[0] "Song Swarm от альбома: {}"
+msgstr[1] "Song Swarm от альбома: {}"
+msgstr[2] "Song Swarm от альбома: {}"
+
+msgid "Song Swarm from artist: {}"
+msgid_plural "Song Swarm from artist: {}"
+msgstr[0] "Song Swarm от исполнителя: {}"
+msgstr[1] "Song Swarm от исполнителя: {}"
+msgstr[2] "Song Swarm от исполнителя: {}"
+
+msgid "Song Swarm from playlist: {}"
+msgid_plural "Song Swarm from playlist: {}"
+msgstr[0] "Song Swarm от плейлиста: {}"
+msgstr[1] "Song Swarm от плейлиста: {}"
+msgstr[2] "Song Swarm от плейлиста: {}"
+
+msgid "Song Swarm from song: {}"
+msgid_plural "Song Swarm from song: {}"
+msgstr[0] "Song Swarm от песни: {}"
+msgstr[1] "Song Swarm от песни: {}"
+msgstr[2] "Song Swarm от песни: {}"
+
+msgid "Song Swarm from the album \"{}\""
+msgid_plural "Song Swarm from the album \"{}\""
+msgstr[0] "Song Swarm от альбома «{}»"
+msgstr[1] "Song Swarm от альбома «{}»"
+msgstr[2] "Song Swarm от альбома «{}»"
+
+msgid "Song Swarm from the artist {}"
+msgid_plural "Song Swarm from the artist {}"
+msgstr[0] "Song Swarm от исполнителя {}"
+msgstr[1] "Song Swarm от исполнителя {}"
+msgstr[2] "Song Swarm от исполнителя {}"
+
+msgid "Song Swarm from the song \"{}\""
+msgid_plural "Song Swarm from the song \"{}\""
+msgstr[0] "Song Swarm от песни «{}»"
+msgstr[1] "Song Swarm от песни «{}»"
+msgstr[2] "Song Swarm от песни «{}»"
+
+msgid "Song Swarm from the song \"{}\" by {}"
+msgid_plural "Song Swarm from the song \"{}\" by {}"
+msgstr[0] "Song Swarm от песни «{}», исполнитель {}"
+msgstr[1] "Song Swarm от песни «{}», исполнитель {}"
+msgstr[2] "Song Swarm от песни «{}», исполнитель {}"
+
+msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
+msgstr "Song Swarm: со словами — бесконечный список от названной песни, альбома или исполнителя; иначе песни, подходящие к той, что под курсором или играет, 25 или указанное число, с причиной у каждой (R); другой список, бесконечное воспроизведение или сохранение в плейлист (:mix — то же самое)"
+
+msgid "Songs and records of {} at {}, found by a search"
+msgid_plural "Songs and records of {} at {}, found by a search"
+msgstr[0] "Песни и альбомы {} в {}, найденные поиском"
+msgstr[1] "Песни и альбомы {} в {}, найденные поиском"
+msgstr[2] "Песни и альбомы {} в {}, найденные поиском"
+
+msgid "Songs by {}"
+msgid_plural "Songs by {}"
+msgstr[0] "Песни: {}"
+msgstr[1] "Песни: {}"
+msgstr[2] "Песни: {}"
+
+msgid "Songs that fit the one under the cursor, or the one that plays"
+msgstr "Песни, подходящие к той, что под курсором или играет"
+
+msgid "Songs that fit {}"
+msgid_plural "Songs that fit {}"
+msgstr[0] "Песни, подходящие к {}"
+msgstr[1] "Песни, подходящие к {}"
+msgstr[2] "Песни, подходящие к {}"
+
+msgid "Sounds like it"
+msgstr "Звучит похоже"
+
+msgid "Source of a result"
+msgstr "Источник результата"
+
+msgid "Space play/pause · ? keys"
+msgstr "Space играть/пауза · ? клавиши"
+
+msgid "Speakers on the network"
+msgstr "Динамики в сети"
+
+msgid "Start animations are off in screen reader mode"
+msgstr "Стартовые анимации отключены в режиме экранного диктора"
+
+msgid "Start animations are turned off (intro = off)"
+msgstr "Стартовые анимации выключены (intro = off)"
+
+msgid "Start animations are turned off on a slow line"
+msgstr "Стартовые анимации выключены на медленной связи"
+
+msgid "Start animations are turned off with reduced motion"
+msgstr "Стартовые анимации выключены при уменьшенном движении"
+
+msgid "Start animations are turned off without color"
+msgstr "Стартовые анимации выключены без цвета"
+
+msgid "Start of list"
+msgstr "Начало списка"
+
+msgid "Start the player in the background again with this program, at the same place"
+msgstr "Перезапустить фоновый плеер этой программой с того же места"
+
+msgid "Started \"{}\"."
+msgstr "Запущено: «{}»."
+
+msgid "Starting the player"
+msgstr "Запуск плеера"
+
+msgid "State: {}"
+msgstr "Состояние: {}"
+
+msgid "Station added."
+msgstr "Станция добавлена."
+
+msgid "Station address:"
+msgstr "Адрес станции:"
+
+msgid "Station kept."
+msgstr "Станция оставлена."
+
+msgid "Station logo."
+msgstr "Логотип станции."
+
+msgid "Station moved."
+msgstr "Станция перемещена."
+
+msgid "Station name saved."
+msgstr "Название станции сохранено."
+
+msgid "Station name:"
+msgstr "Название станции:"
+
+msgid "Station: {}"
+msgstr "Станция: {}"
+
+msgid "Status options must be text."
+msgstr "Параметры status должны быть текстом."
+
+msgid "Still reading the last playlist file"
+msgstr "Предыдущий файл плейлиста ещё читается"
+
+msgid "Stop after track"
+msgstr "Остановить после трека"
+
+msgid "Stop after track off"
+msgstr "Остановка после трека выкл."
+
+msgid "Stop after track on"
+msgstr "Остановка после трека вкл."
+
+msgid "Stop or restart the active radio station"
+msgstr "Остановить или перезапустить текущую радиостанцию"
+
+msgid "Stop playback after the current track finishes (same as :stopafter on)"
+msgstr "Остановить воспроизведение после текущего трека (то же, что :stopafter on)"
+
+msgid "Stop playback after the current track finishes, keeping the queue intact"
+msgstr "Остановить воспроизведение после текущего трека, не меняя очередь"
+
+msgid "Stopped after track"
+msgstr "Остановлено после трека"
+
+msgid "Stopped connecting to radio station."
+msgstr "Подключение к радиостанции прервано."
+
+msgid "Stopped {}."
+msgstr "Остановлено: {}."
+
+msgid "Switch between Installed, Catalog and Updates"
+msgstr "Переключать «Установлено», «Каталог» и «Обновления»"
+
+msgid "Switching output to \"{}\"."
+msgstr "Переключение вывода на \"{}\"."
+
+msgid "Sync the server"
+msgstr "Синхронизировать сервер"
+
+msgid "Tab field · Enter search · Esc back"
+msgstr "Tab поле · Enter поиск · Esc назад"
+
+msgid "Tab {}, {} of {}"
+msgstr "Вкладка {}, {} из {}"
+
+msgid "Take all marks away"
+msgstr "Снять все отметки"
+
+msgid "Take all {} off the blacklist? y yes, n no. They are shown and played again"
+msgstr "Убрать из чёрного списка всё ({})? y да, n нет. Всё снова будет видно и будет играть"
+
+msgid "Take the folder out of the library, after a question"
+msgstr "Убрать папку из библиотеки (с вопросом)"
+
+msgid "Take this folder out of the library? y yes, n no. Its files stay where they are: {}"
+msgstr "Убрать эту папку из библиотеки? y да, n нет. Файлы останутся на месте: {}"
+
+msgid "Taken off: {} entry. B on it blocks it again"
+msgid_plural "Taken off: {} entries. B on one blocks it again"
+msgstr[0] "Убрана {} запись. B на ней заблокирует снова"
+msgstr[1] "Убрано {} записи. B на любой заблокирует снова"
+msgstr[2] "Убрано {} записей. B на любой заблокирует снова"
+
+msgid "Taken off: {}. B on it blocks it again"
+msgstr "Убрано из списка: {}. B заблокирует снова"
+
+msgid "That file is there already; :playlist export! FILE writes over it"
+msgstr "Этот файл уже есть; :playlist export! ФАЙЛ перезапишет его"
+
+msgid "That is a music folder of the library; :playlist export! FILE writes there"
+msgstr "Это папка с музыкой из библиотеки; :playlist export! ФАЙЛ всё равно запишет туда"
+
+msgid "That is not a Song Swarm"
+msgstr "Это не Song Swarm"
+
+msgid "That is not a genre"
+msgstr "Это не жанр"
+
+msgid "That is not a playlist file"
+msgstr "Это не файл плейлиста"
+
+msgid "That is too many songs for one step; mark fewer"
+msgstr "Слишком много песен для одного шага; отметьте меньше"
+
+msgid "That playlist file has more than 10,000 songs"
+msgstr "В этом файле плейлиста больше 10 000 песен"
+
+msgid "That playlist file is too large"
+msgstr "Этот файл плейлиста слишком большой"
+
+msgid "That playlist file names no songs"
+msgstr "В этом файле плейлиста нет песен"
+
+msgid "That playlist is gone"
+msgstr "Этого плейлиста больше нет"
+
+msgid "That playlist is not changed from here yet"
+msgstr "Этот плейлист пока нельзя изменить отсюда"
+
+msgid "That playlist is read only"
+msgstr "Этот плейлист только для чтения"
+
+msgid "That playlist name is too long"
+msgstr "Название плейлиста слишком длинное"
+
+msgid "That playlist takes only tracks of its own source"
+msgstr "Этот плейлист принимает только треки из своего источника"
+
+msgid "That playlist word takes no argument"
+msgstr "Это слово плейлиста не принимает аргумент"
+
+msgid "That playlist's server cannot take changes now"
+msgstr "Сервер этого плейлиста сейчас не принимает изменения"
+
+msgid "That seek position is too large."
+msgstr "Указанная позиция перемотки слишком велика."
+
+msgid "That setting cannot be changed in a window of the player yet: the change would be lost. End the player with :qa, change it and start chiltuipa again"
+msgstr "Эту настройку пока нельзя изменить в окне плеера: изменение потерялось бы. Завершите плеер командой :qa, измените её и запустите chiltuipa снова"
+
+msgid "That smart playlist is gone"
+msgstr "Этого умного плейлиста больше нет"
+
+msgid "That song is not in the library any more"
+msgstr "Этой песни больше нет в библиотеке"
+
+msgid "That source does not deliver audio"
+msgstr "Этот источник не отдаёт звук"
+
+msgid "That speaker could not be found."
+msgstr "Эта колонка не найдена."
+
+msgid "The Song Swarm has no more songs that fit"
+msgstr "В Song Swarm больше нет подходящих песен"
+
+msgid "The album is back in the library."
+msgstr "Альбом снова в библиотеке."
+
+msgid "The background player stops the music when the time is up; its time left is not shown here yet"
+msgstr "Фоновый плеер остановит музыку по истечении времени; остаток здесь пока не показывается"
+
+msgid "The blacklist alone decides: a banned artist may still play as a guest"
+msgstr "Решает только чёрный список: запрещённый исполнитель всё ещё может играть как гость"
+
+msgid "The blacklist could not be changed"
+msgstr "Не удалось изменить чёрный список"
+
+msgid "The blacklist could not be switched"
+msgstr "Не удалось переключить чёрный список"
+
+msgid "The blacklist is off: nothing is hidden, the list is kept. s turns it on again"
+msgstr "Чёрный список выключен: ничего не скрыто, список сохранён. s включит снова"
+
+msgid "The blacklist is on: what it lists is hidden. s turns it off again, the list stays"
+msgstr "Чёрный список включён: всё из него скрыто. s выключит, список останется"
+
+msgid "The choice of the first page could not be saved"
+msgstr "Не удалось сохранить выбор первой страницы"
+
+msgid "The connection to the player was lost"
+msgstr "Связь с плеером потеряна"
+
+msgid "The favorite could not be saved"
+msgstr "Не удалось сохранить избранное"
+
+msgid "The file of the theme {} is gone; the colors stay as they are"
+msgstr "Файл темы {} пропал; цвета остаются прежними"
+
+msgid "The folders inside it that are still in the library are read again"
+msgstr "Вложенные папки, оставшиеся в библиотеке, перечитываются"
+
+msgid "The last reading of the library was cut off. Open the folders with T and press r to read them all, then add this one."
+msgstr "Прошлое чтение библиотеки прервалось. Откройте папки клавишей T, нажмите r, чтобы перечитать все, затем добавьте эту."
+
+msgid "The library cannot be read"
+msgstr "Не удаётся прочитать библиотеку"
+
+msgid "The library could not be changed"
+msgstr "Не удалось изменить библиотеку"
+
+msgid "The library does not have this song; the list starts from songs of {}"
+msgid_plural "The library does not have this song; the list starts from songs of {}"
+msgstr[0] "В библиотеке нет этой песни; список начинается с песен исполнителя {}"
+msgstr[1] "В библиотеке нет этой песни; список начинается с песен исполнителя {}"
+msgstr[2] "В библиотеке нет этой песни; список начинается с песен исполнителя {}"
+
+msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
+msgstr "В библиотеке нет ни этой песни, ни её исполнителя, поэтому Song Swarm не с чего начинать"
+
+msgid "The library is in use by another program."
+msgstr "Библиотека используется другой программой."
+
+msgid "The library was read again: {} file read, {} unchanged"
+msgid_plural "The library was read again: {} files read, {} unchanged"
+msgstr[0] "Библиотека перечитана: прочитан {} файл, без изменений: {}"
+msgstr[1] "Библиотека перечитана: прочитано {} файла, без изменений: {}"
+msgstr[2] "Библиотека перечитана: прочитано {} файлов, без изменений: {}"
+
+msgid "The link could not be opened: {}"
+msgstr "Не удалось открыть ссылку: {}"
+
+msgid "The list is not there yet"
+msgstr "Списка ещё нет"
+
+msgid "The loop is not in the background player yet"
+msgstr "Повтора A-B в фоновом плеере пока нет"
+
+msgid "The marked songs are there already"
+msgstr "Отмеченные песни уже стоят там"
+
+msgid "The mouse is off"
+msgstr "Мышь выключена"
+
+msgid "The mouse is on"
+msgstr "Мышь включена"
+
+msgid "The music cannot be left playing: {}"
+msgstr "Нельзя оставить музыку играть: {}"
+
+msgid "The music folder is not answering yet."
+msgstr "Папка с музыкой пока не отвечает."
+
+msgid "The music has stopped (the player did not answer and was ended)."
+msgstr "Музыка остановлена (плеер не отвечал и был завершён)."
+
+msgid "The music has stopped."
+msgstr "Музыка остановлена."
+
+msgid "The music was left alone; the library was not changed."
+msgstr "Музыку не трогали; библиотека не изменена."
+
+msgid "The music was left alone; the library was not opened."
+msgstr "Музыку не трогали; библиотека не открыта."
+
+msgid "The output did not answer in time."
+msgstr "Устройство вывода не ответило вовремя."
+
+msgid "The output {} is back. Still paused at {}."
+msgstr "Выход {} вернулся. Пауза на {}."
+
+msgid "The output {} is gone. Paused at {}."
+msgstr "Выход {} пропал. Пауза на {}."
+
+msgid "The player answered with something this version does not know"
+msgstr "Эта версия не понимает ответ плеера"
+
+msgid "The player cannot do that yet"
+msgstr "Плеер пока этого не умеет"
+
+msgid "The player cannot take that"
+msgstr "Плеер не может это принять"
+
+msgid "The player could not do that"
+msgstr "Плеер не смог это сделать"
+
+msgid "The player did not accept that"
+msgstr "Плеер это не принял"
+
+msgid "The player does not accept this window"
+msgstr "Плеер не принимает это окно"
+
+msgid "The player does not answer"
+msgstr "Плеер не отвечает"
+
+msgid "The player does not answer. End it and start it again? The queue and the place come back from the last save, and nothing plays by itself. [y/N]"
+msgstr "Плеер не отвечает. Завершить и запустить снова? Очередь и позиция восстановятся из последнего сохранения, само ничего не заиграет. [y/N]"
+
+msgid "The player does not answer. End it and start it again? [y/N]"
+msgstr "Плеер не отвечает. Завершить и запустить снова? [y/N]"
+
+msgid "The player does not have that"
+msgstr "У плеера этого нет"
+
+msgid "The player has no place for another window now; close one or try again in a moment"
+msgstr "Плеер сейчас не может принять ещё одно окно; закройте одно или повторите чуть позже"
+
+msgid "The player has not answered yet"
+msgstr "Плеер ещё не ответил"
+
+msgid "The player has stopped"
+msgstr "Плеер остановился"
+
+msgid "The player has stopped. Start it again to go on"
+msgstr "Плеер остановился. Запустите его снова, чтобы продолжить"
+
+msgid "The player is busy, try again"
+msgstr "Плеер занят, повторите"
+
+msgid "The player is not running"
+msgstr "Плеер не запущен"
+
+msgid "The player is still changing the queue"
+msgstr "Плеер ещё меняет очередь"
+
+msgid "The player sent something this window does not understand"
+msgstr "Плеер прислал то, что это окно не понимает"
+
+msgid "The player works with another version of the library"
+msgstr "Плеер работает с другой версией библиотеки"
+
+msgid "The player's socket cannot be used"
+msgstr "Сокет плеера использовать нельзя"
+
+msgid "The playing song and history stay where they are"
+msgstr "Текущая песня и история остаются на месте"
+
+msgid "The playlist could not be changed"
+msgstr "Не удалось изменить плейлист"
+
+msgid "The playlist could not be renamed"
+msgstr "Не удалось переименовать плейлист"
+
+msgid "The playlist file could not be read: {}"
+msgstr "Не удалось прочитать файл плейлиста: {}"
+
+msgid "The playlist had changed and was read again; nothing was done"
+msgstr "Плейлист изменился и был прочитан заново; ничего не сделано"
+
+msgid "The playlist has changed, nothing to redo"
+msgstr "Плейлист изменился, нечего повторять"
+
+msgid "The playlist has changed, nothing to undo"
+msgstr "Плейлист изменился, нечего отменять"
+
+msgid "The playlist was not made"
+msgstr "Плейлист не создан"
+
+msgid "The program opens on the albums page next time"
+msgstr "В следующий раз программа откроется на странице альбомов"
+
+msgid "The program opens on the home page next time"
+msgstr "В следующий раз программа откроется на главной"
+
+msgid "The queue could not be changed"
+msgstr "Не удалось изменить очередь"
+
+msgid "The queue has changed, nothing to undo"
+msgstr "Очередь изменилась, отменять нечего"
+
+msgid "The queue is empty"
+msgstr "Очередь пуста"
+
+msgid "The queue is empty. Press a on a song or a record to add it."
+msgstr "Очередь пуста. Нажмите a на песне или альбоме, чтобы добавить."
+
+msgid "The queue is saved."
+msgstr "Очередь сохранена."
+
+msgid "The rating could not be saved"
+msgstr "Не удалось сохранить оценку"
+
+msgid "The server {} does not answer. Waiting…"
+msgstr "Сервер {} не отвечает. Ожидание…"
+
+msgid "The server {} is back. Playing again."
+msgstr "Сервер {} снова доступен. Воспроизведение возобновлено."
+
+msgid "The settings could not be saved ({}): {}"
+msgstr "Не удалось сохранить настройки ({}): {}"
+
+msgid "The settings could not be saved: no config folder"
+msgstr "Не удалось сохранить настройки: нет папки конфигурации"
+
+msgid "The sign says where the result comes from; the line of the row under the cursor names it; :source word shows the words"
+msgstr "Знак показывает, откуда результат; строка под курсором называет источник словами; :source word показывает слова"
+
+msgid "The song you started from"
+msgstr "Песня, с которой вы начали"
+
+msgid "The songs of that playlist are not files, so it cannot be exported"
+msgstr "Песни этого плейлиста не являются файлами, поэтому его нельзя экспортировать"
+
+msgid "The speaker \"{}\" did not confirm the stop. It may still play."
+msgstr "Колонка \"{}\" не подтвердила остановку. Возможно, она ещё играет."
+
+msgid "The speaker refused this station, so it plays on this computer."
+msgstr "Колонка отклонила эту станцию, поэтому она играет на этом компьютере."
+
+msgid "The station stopped on the speaker. Start it again to hear it on this computer."
+msgstr "Станция остановилась на колонке. Запустите снова, чтобы слушать на этом компьютере."
+
+msgid "The window opens as soon as the library is free."
+msgstr "Окно откроется, как только библиотека освободится."
+
+msgid "The words could not be kept as a smart playlist: {}"
+msgid_plural "The words could not be kept as a smart playlist: {}"
+msgstr[0] "Не удалось сохранить эти слова как умный плейлист: {}"
+msgstr[1] "Не удалось сохранить эти слова как умный плейлист: {}"
+msgstr[2] "Не удалось сохранить эти слова как умный плейлист: {}"
+
+msgid "The words of a song that plays in the background are not shown yet"
+msgstr "Текст песни, играющей в фоне, пока не показывается"
+
+msgid "There are no other lyrics to look for"
+msgstr "Других текстов для поиска нет"
+
+msgid "There is no Song Swarm to save"
+msgstr "Нет Song Swarm для сохранения"
+
+msgid "This playlist is empty"
+msgstr "Этот плейлист пуст"
+
+msgid "This playlist keeps its own order"
+msgstr "У этого плейлиста свой порядок"
+
+msgid "This program does not ask Chilpa's lyrics service"
+msgstr "Эта программа не обращается к службе текстов Chilpa"
+
+msgid "This row has no menu"
+msgstr "У этой строки нет меню"
+
+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
+msgstr "Эта колонка не поддерживает Opus напрямую. Выберите FLAC, другой формат или другой вывод."
+
+msgid "This speaker does not let chiltuipa change its volume."
+msgstr "Эта колонка не позволяет chiltuipa менять её громкость."
+
+msgid "Timing"
+msgstr "Синхронизация"
+
+msgid "Title: {}"
+msgstr "Название: {}"
+
+msgid "Too many commands are waiting for the player"
+msgstr "Слишком много команд ждут плеер"
+
+msgid "Too many commands at once, try again"
+msgstr "Слишком много команд сразу, повторите"
+
+msgid "Track and album information"
+msgstr "Сведения о треке и альбоме"
+
+msgid "Tuning to {}…"
+msgstr "Настройка на {}…"
+
+msgid "Turn automatic updates on or off"
+msgstr "Включить или выключить автообновление"
+
+msgid "Turn the plugin on or off, or activate a form item"
+msgstr "Включить или выключить плагин или активировать элемент формы"
+
+msgid "Turn the server on or off"
+msgstr "Включить или выключить сервер"
+
+msgid "Turned \"{}\" off."
+msgstr "Выключено: «{}»."
+
+msgid "Turned \"{}\" on."
+msgstr "Включено: «{}»."
+
+msgid "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgid_plural "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgstr[0] "Вводите слова, чтобы сузить список · Enter оставляет их · Esc показывает все · {}"
+msgstr[1] "Вводите слова, чтобы сузить список · Enter оставляет их · Esc показывает все · {}"
+msgstr[2] "Вводите слова, чтобы сузить список · Enter оставляет их · Esc показывает все · {}"
+
+msgid "Typed too early: that was not used. Type it again."
+msgstr "Набрано слишком рано и не учтено. Введите ещё раз."
+
+msgid "Undo is available for local playlists only"
+msgstr "Отмена доступна только для локальных плейлистов"
+
+msgid "Undo the last change of the playlist"
+msgstr "Отменить последнее изменение плейлиста"
+
+msgid "Undo the last change of the queue"
+msgstr "Отменить последнее изменение очереди"
+
+msgid "Unknown headless option {}."
+msgstr "Неизвестный параметр headless {}."
+
+msgid "Unknown intro `{}`. Available: {}"
+msgstr "Неизвестное интро «{}». Доступны: {}"
+
+msgid "Unknown language \"{}\"; choose one of: {}."
+msgstr "Неизвестный язык «{}»; выберите один из: {}."
+
+msgid "Unknown option {}."
+msgstr "Неизвестный параметр {}."
+
+msgid "Unknown status option {}."
+msgstr "Неизвестный параметр status {}."
+
+msgid "Unknown theme {}; the themes are {}"
+msgid_plural "Unknown theme {}; the themes are {}"
+msgstr[0] "Неизвестная тема {}; есть темы: {}"
+msgstr[1] "Неизвестная тема {}; есть темы: {}"
+msgstr[2] "Неизвестная тема {}; есть темы: {}"
+
+msgid "Up"
+msgstr "Вверх"
+
+msgid "Up or Down"
+msgstr "Вверх или вниз"
+
+msgid "Updated saved station {}."
+msgstr "Сохранённая станция {} обновлена."
+
+msgid "Use :block genre NAME or :unblock genre NAME; B blocks an artist or a record"
+msgstr "Команды :block genre NAME или :unblock genre NAME; B блокирует исполнителя или альбом"
+
+msgid "Use :discover on, :discover off or :discover again"
+msgstr "Команды :discover on, :discover off или :discover again"
+
+msgid "Use :enter play or :enter open"
+msgstr "Команды :enter play или :enter open"
+
+msgid "Use :infinite, :infinite on or :infinite off"
+msgstr "Команды :infinite, :infinite on или :infinite off"
+
+msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
+msgstr "Команды :lyrics, :lyrics follow, :lyrics reject или :lyrics source"
+
+msgid "Use :output NAME"
+msgstr "Используйте :output НАЗВАНИЕ"
+
+msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
+msgstr ":sleep 30 остановит воспроизведение через 30 минут, :sleep off отменит"
+
+msgid "Use :stopafter, :stopafter on or :stopafter off"
+msgstr "Используйте :stopafter, :stopafter on или :stopafter off"
+
+msgid "Use :strictban on or :strictban off"
+msgstr "Команды :strictban on или :strictban off"
+
+msgid "Use :swarm similar on or :swarm similar off"
+msgstr "Используйте :swarm similar on или :swarm similar off"
+
+msgid "Use chiltuipa playlist new NAME --rules '...'."
+msgstr "Используйте chiltuipa playlist new NAME --rules '...'."
+
+msgid "Use chiltuipa queue add FILE..."
+msgstr "Используйте chiltuipa queue add FILE..."
+
+msgid "Using {}."
+msgstr "Используется {}."
+
+msgid "Volume fixed"
+msgstr "Громкость фиксирована"
+
+msgid "Volume must be between 0 and 100."
+msgstr "Громкость должна быть от 0 до 100."
+
+msgid "Volume takes a number from 0 to 100, or +N or -N."
+msgstr "Громкость принимает число от 0 до 100, либо +N или -N."
+
+msgid "Volume {} %"
+msgstr "Громкость {} %"
+
+msgid "Volume: Muted"
+msgstr "Громкость: Выкл."
+
+msgid "Volume: {}%"
+msgstr "Громкость: {}%"
+
+msgid "Waiting for the music server's playlists…"
+msgstr "Ждём плейлисты музыкального сервера…"
+
+msgid "Waiting for {} to answer..."
+msgstr "Ожидание ответа от {}..."
+
+msgid "Weekly"
+msgstr "Раз в неделю"
+
+msgid "Which one?"
+msgstr "Что именно?"
+
+msgid "Words before a search"
+msgstr "Слова перед поиском"
+
+msgid "Write rules for the smart playlist"
+msgstr "Введите правила для умного плейлиста"
+
+msgid "Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there"
+msgstr "Записать открытый плейлист или плейлист под курсором в файл (.m3u8 или .m3u); export! перезаписывает существующий файл"
+
+msgid "You liked it"
+msgstr "Вам это понравилось"
+
+msgid "You rated it {} of 5"
+msgid_plural "You rated it {} of 5"
+msgstr[0] "Ваша оценка: {} из 5"
+msgstr[1] "Ваша оценка: {} из 5"
+msgstr[2] "Ваша оценка: {} из 5"
+
+msgid "album"
+msgstr "альбом"
+
+msgid "album {}"
+msgid_plural "album {}"
+msgstr[0] "альбом {}"
+msgstr[1] "альбом {}"
+msgstr[2] "альбом {}"
+
+msgid "an address, not opened"
+msgstr "адрес, не открыт"
+
+msgid "artist"
+msgstr "исполнитель"
+
+msgid "artist {}"
+msgid_plural "artist {}"
+msgstr[0] "исполнитель {}"
+msgstr[1] "исполнитель {}"
+msgstr[2] "исполнитель {}"
+
+msgid "artists"
+msgstr "исполнители"
+
+msgid "blocked"
+msgstr "заблокировано"
+
+msgid "blocked artists left out the rest"
+msgstr "заблокированные исполнители исключили остальное"
+
+msgid "blocked, list off"
+msgstr "заблокировано, список выключен"
+
+msgid "by {}"
+msgid_plural "by {}"
+msgstr[0] "Исполнитель: {}"
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "cancels"
+msgstr "отменяет"
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает читать ваш музыкальный сервер в фоне и завершится сам через полчаса после этого, или при выходе из системы. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает читать ваш музыкальный сервер в фоне и завершится сам через полчаса после этого. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает работать в фоне и завершится при выходе из системы. Сейчас ничего не играет. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает работать в фоне и завершится при выходе из системы. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает работать в фоне, на паузе, и завершится при выходе из системы. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает работать в фоне, на паузе. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still running in the background, with about {} hour of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgid_plural "chiltuipa is still running in the background, with about {} hours of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr[0] "chiltuipa продолжает работать в фоне, музыки примерно на {} час. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+msgstr[1] "chiltuipa продолжает работать в фоне, музыки примерно на {} часа. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+msgstr[2] "chiltuipa продолжает работать в фоне, музыки примерно на {} часов. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает работать в фоне. Сейчас ничего не играет. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa продолжает работать в фоне. Чтобы снова открыть окно, введите chiltuipa. Чтобы остановить, введите :qa в нём или chiltuipa player --stop."
+
+msgid "chiltuipa is still starting..."
+msgstr "chiltuipa ещё запускается..."
+
+msgid "chiltuipa needs a terminal"
+msgstr "Для работы chiltuipa требуется терминал"
+
+msgid "chiltuipa player: did not end in time, leaving"
+msgstr "chiltuipa player: не завершился вовремя, выходим"
+
+msgid "chiltuipa player: ended with a fault: {}"
+msgstr "chiltuipa player: завершился с ошибкой: {}"
+
+msgid "chiltuipa player: no private folder for the log; name one with --log FILE"
+msgstr "chiltuipa player: нет личной папки для журнала; укажите файл: --log FILE"
+
+msgid "chiltuipa player: no socket: {}"
+msgstr "chiltuipa player: нет сокета: {}"
+
+msgid "chiltuipa player: the engine could not be started (see player.log)"
+msgstr "chiltuipa player: не удалось запустить движок (см. player.log)"
+
+msgid "chiltuipa player: the login is over, the queue is saved, ending"
+msgstr "chiltuipa player: сеанс входа окончен, очередь сохранена, завершаемся"
+
+msgid "chiltuipa player: the music without a window (experimental)."
+msgstr "chiltuipa player: музыка без окна (экспериментально)."
+
+msgid "chiltuipa player: the socket cannot be made: {}"
+msgstr "chiltuipa player: не удаётся создать сокет: {}"
+
+msgid "chiltuipa player: trouble with the sound: {}"
+msgstr "chiltuipa player: проблема со звуком: {}"
+
+msgid "chiltuipa player: {}"
+msgstr "chiltuipa player: {}"
+
+msgid "chiltuipa player: {} cannot be written: {}"
+msgstr "chiltuipa player: не удаётся записать {}: {}"
+
+msgid "chiltuipa: --output cannot be used with music that plays in the background: the player has its own output."
+msgstr "chiltuipa: --output нельзя использовать с музыкой в фоне: у плеера свой выход."
+
+msgid "chiltuipa: its lock cannot be opened: {}"
+msgstr "chiltuipa: не удаётся открыть файл блокировки: {}"
+
+msgid "chiltuipa: its own settings could not be made: {}"
+msgstr "chiltuipa: не удалось создать свои настройки: {}"
+
+msgid "chiltuipa: no socket: {}"
+msgstr "chiltuipa: нет сокета: {}"
+
+msgid "chiltuipa: the player did not end within 5 seconds."
+msgstr "chiltuipa: плеер не завершился за 5 секунд."
+
+msgid "chiltuipa: the player did not end within 8 seconds; the library was not changed."
+msgstr "chiltuipa: плеер не завершился за 8 секунд; библиотека не изменена."
+
+msgid "chiltuipa: the window's settings could not be made: {}"
+msgstr "chiltuipa: не удалось создать настройки окна: {}"
+
+msgid "chiltuipa: {}"
+msgstr "chiltuipa: {}"
+
+msgid "chiltuipa: {} cannot be made: {}"
+msgstr "chiltuipa: не удаётся создать {}: {}"
+
+msgid "does not say which library version it works with"
+msgstr "не сообщает, с какой версией библиотеки работает"
+
+msgid "genres"
+msgstr "жанры"
+
+msgid "headless cannot open links; give a file, folder, --play, --swarm or --radio."
+msgstr "headless не открывает ссылки; укажите файл, папку, --play, --swarm или --radio."
+
+msgid "icons on or icons off"
+msgstr "icons on или icons off"
+
+msgid "in the background"
+msgstr "в фоне"
+
+msgid "its rules cannot be read"
+msgstr "правила не читаются"
+
+msgid "its server cannot take changes now"
+msgstr "его сервер сейчас не принимает изменения"
+
+msgid "last changed, newest first"
+msgstr "по изменению, сначала новые"
+
+msgid "length"
+msgstr "длительность"
+
+msgid "loop from {}, waiting for its end"
+msgid_plural "loop from {}, waiting for its end"
+msgstr[0] "повтор с {}, ждём конца"
+msgstr[1] "повтор с {}, ждём конца"
+msgstr[2] "повтор с {}, ждём конца"
+
+msgid "loop {} to {}"
+msgid_plural "loop {} to {}"
+msgstr[0] "повтор от {} до {}"
+msgstr[1] "повтор от {} до {}"
+msgstr[2] "повтор от {} до {}"
+
+msgid "most played first"
+msgstr "сначала самые слушаемые"
+
+msgid "most songs first"
+msgstr "сначала с большим числом песен"
+
+msgid "name"
+msgstr "название"
+
+msgid "newest added first"
+msgstr "сначала недавно добавленные"
+
+msgid "no date"
+msgstr "без даты"
+
+msgid "not changed from here yet"
+msgstr "пока не изменить отсюда"
+
+msgid "offline mode"
+msgstr "автономный режим"
+
+msgid "on"
+msgstr "вкл."
+
+msgid "playlist new needs --rules '...'."
+msgstr "playlist new требует --rules '...'."
+
+msgid "playlist new needs a name and --rules '...'."
+msgstr "playlist new требует имя и --rules '...'."
+
+msgid "playlist new takes one playlist name and --rules '...'."
+msgstr "playlist new принимает одно имя плейлиста и --rules '...'."
+
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new ИМЯ, rename ИМЯ, add, play, queue, freeze, delete, import ФАЙЛ, export ФАЙЛ, или playlists для списка"
+
+msgid "queue add needs one or more audio files or folders."
+msgstr "queue add требует один или несколько аудиофайлов или папок."
+
+msgid "quit"
+msgstr "выход"
+
+msgid "quit {} or :q"
+msgstr "выход {} или :q"
+
+msgid "quit {} · :q"
+msgstr "выход {} · :q"
+
+msgid "read only"
+msgstr "только чтение"
+
+msgid "reversed"
+msgstr "в обратном порядке"
+
+msgid "seek takes a text time, for example +30."
+msgstr "seek принимает время в виде текста, например +30."
+
+msgid "seek takes one time offset or position, for example seek +30 or seek 1:30."
+msgstr "seek принимает одно смещение или позицию времени, например seek +30 или seek 1:30."
+
+msgid "selected"
+msgstr "выбрано"
+
+msgid "sleep ending"
+msgstr "скоро сон"
+
+msgid "sleep {} h {} min left"
+msgid_plural "sleep {} h {} min left"
+msgstr[0] "сон через {} ч {} мин"
+msgstr[1] "сон через {} ч {} мин"
+msgstr[2] "сон через {} ч {} мин"
+
+msgid "sleep {} min left"
+msgid_plural "sleep {} min left"
+msgstr[0] "сон через {} мин"
+msgstr[1] "сон через {} мин"
+msgstr[2] "сон через {} мин"
+
+msgid "smart playlist"
+msgstr "умный плейлист"
+
+msgid "song {}"
+msgid_plural "song {}"
+msgstr[0] "песня {}"
+msgstr[1] "песня {}"
+msgstr[2] "песня {}"
+
+msgid "source icon, source word or source off"
+msgstr "source icon, source word или source off"
+
+msgid "start chiltuipa with --keep-playing for that"
+msgstr "для этого запустите chiltuipa с --keep-playing"
+
+msgid "start home or start albums"
+msgstr "start home или start albums"
+
+msgid "swarm words must be text."
+msgstr "Слова для swarm должны быть текстом."
+
+msgid "takes only tracks of its own source"
+msgstr "принимает только треки своего источника"
+
+msgid "the library has no more fitting music"
+msgstr "в библиотеке больше нет подходящей музыки"
+
+msgid "the library has only {} distinct song"
+msgid_plural "the library has only {} distinct songs"
+msgstr[0] "в библиотеке только {} уникальная композиция"
+msgstr[1] "в библиотеке только {} уникальные композиции"
+msgstr[2] "в библиотеке только {} уникальных композиций"
+
+msgid "the library has only {} song"
+msgid_plural "the library has only {} songs"
+msgstr[0] "в библиотеке только {} композиция"
+msgstr[1] "в библиотеке только {} композиции"
+msgstr[2] "в библиотеке только {} композиций"
+
+msgid "the limit for each artist and album left out more songs that fit"
+msgstr "из-за ограничения на исполнителя и альбом другие подходящие треки не вошли"
+
+msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
+msgstr "плеер не обновляет библиотеку; выполните `chiltuipa --upgrade-library`"
+
+msgid "the playlist's own order"
+msgstr "собственный порядок плейлиста"
+
+msgid "the song has no genre tag, and a tag would bring in more"
+msgstr "у трека нет тега жанра, а с тегом подошло бы больше"
+
+msgid "there is no private folder for its log"
+msgstr "для его журнала нет личной папки"
+
+msgid "title"
+msgstr "название"
+
+msgid "type to search · Enter done · Esc clear"
+msgstr "введите запрос · Enter готово · Esc очистить"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "введите · Enter сохранить · Esc отмена"
+
+msgid "unknown option {}"
+msgstr "неизвестный параметр {}"
+
+msgid "volume takes a number from 0 to 100, or +N or -N."
+msgstr "volume принимает число от 0 до 100, либо +N или -N."
+
+msgid "volume takes a number from 0 to 100."
+msgstr "volume принимает число от 0 до 100."
+
+msgid "where it comes from"
+msgstr "откуда это"
+
+msgid "widened to more by the same artist"
+msgstr "расширено до других песен того же исполнителя"
+
+msgid "widened to neighbouring genres"
+msgstr "расширено до смежных жанров"
+
+msgid "widened to the same genre"
+msgstr "расширено до того же жанра"
+
+msgid "widened to your playlists and plays"
+msgstr "расширено до ваших плейлистов и прослушанного"
+
+msgid "works with library version {}"
+msgstr "работает с версией библиотеки {}"
+
+msgid "y remove · n or Esc keep"
+msgstr "y удалить · n или Esc оставить"
+
+msgid "y yes · n or Esc no"
+msgstr "y да · n или Esc нет"
+
+msgid "your music server"
+msgstr "вашего музыкального сервера"
+
+msgid "{} + {} playlist"
+msgid_plural "{} + {} playlists"
+msgstr[0] "{} + {} плейлист"
+msgstr[1] "{} + {} плейлиста"
+msgstr[2] "{} + {} плейлистов"
+
+msgid "{} already in it"
+msgid_plural "{} already in it"
+msgstr[0] "{} уже там"
+msgstr[1] "{} уже там"
+msgstr[2] "{} уже там"
+
+msgid "{} belongs to its source and cannot be deleted here"
+msgid_plural "{} belongs to its source and cannot be deleted here"
+msgstr[0] "{}: принадлежит своему источнику, здесь удалить нельзя"
+msgstr[1] "{}: принадлежит своему источнику, здесь удалить нельзя"
+msgstr[2] "{}: принадлежит своему источнику, здесь удалить нельзя"
+
+msgid "{} by {}"
+msgstr "{} — {}"
+
+msgid "{} cannot take these tracks"
+msgid_plural "{} cannot take these tracks"
+msgstr[0] "{} не может принять эти треки"
+msgstr[1] "{} не может принять эти треки"
+msgstr[2] "{} не может принять эти треки"
+
+msgid "{} cover"
+msgstr "{} обложка"
+
+msgid "{} does not accept a connection (skipped 1 unavailable track)"
+msgstr "{} не принимает соединение (пропущен 1 недоступный трек)"
+
+msgid "{} does not accept a connection (skipped {} unavailable tracks)"
+msgstr "{} не принимает соединение (пропущено недоступных треков: {})"
+
+msgid "{} h {} min"
+msgid_plural "{} h {} min"
+msgstr[0] "{} ч {} мин"
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "{} has nothing to keep"
+msgid_plural "{} has nothing to keep"
+msgstr[0] "{}: сохранять нечего"
+msgstr[1] "{}: сохранять нечего"
+msgstr[2] "{}: сохранять нечего"
+
+msgid "{} has nothing to play"
+msgid_plural "{} has nothing to play"
+msgstr[0] "{}: играть нечего"
+msgstr[1] "{}: играть нечего"
+msgstr[2] "{}: играть нечего"
+
+msgid "{} is a playlist of {}; it is not deleted from here"
+msgid_plural "{} is a playlist of {}; it is not deleted from here"
+msgstr[0] "{} — плейлист из {}; отсюда он не удаляется"
+msgstr[1] "{} — плейлист из {}; отсюда он не удаляется"
+msgstr[2] "{} — плейлист из {}; отсюда он не удаляется"
+
+msgid "{} is blocked: Undo: press the same key again"
+msgstr "{}: заблокировано. Отменить: та же клавиша ещё раз"
+
+msgid "{} is not blocked now. Block it again: the same key"
+msgstr "{}: больше не заблокировано. Снова заблокировать: та же клавиша"
+
+msgid "{} menu"
+msgid_plural "{} menu"
+msgstr[0] "меню: {}"
+msgstr[1] "меню: {}"
+msgstr[2] "меню: {}"
+
+msgid "{} min"
+msgid_plural "{} min"
+msgstr[0] "{} мин"
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "{} needs a value."
+msgstr "{} требует значение."
+
+msgid "{} of {} playlist"
+msgid_plural "{} of {} playlists"
+msgstr[0] "{} из {} плейлистов"
+msgstr[1] "{} из {} плейлистов"
+msgstr[2] "{} из {} плейлистов"
+
+msgid "{} of {} playlist for \"{}\"; Esc shows all"
+msgid_plural "{} of {} playlists for \"{}\"; Esc shows all"
+msgstr[0] "{} из {} плейлистов по запросу \"{}\"; Esc показывает все"
+msgstr[1] "{} из {} плейлистов по запросу \"{}\"; Esc показывает все"
+msgstr[2] "{} из {} плейлистов по запросу \"{}\"; Esc показывает все"
+
+msgid "{} or Esc back"
+msgstr "{} или Esc назад"
+
+msgid "{} repeat was left out"
+msgid_plural "{} repeats were left out"
+msgstr[0] "{} повтор пропущен"
+msgstr[1] "{} повтора пропущено"
+msgstr[2] "{} повторов пропущено"
+
+msgid "{} silent track"
+msgid_plural "{} silent tracks"
+msgstr[0] "{} тихий трек"
+msgstr[1] "{} тихих трека"
+msgstr[2] "{} тихих треков"
+
+msgid "{} song by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgid_plural "{} songs by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgstr[0] "{} песня заблокированного исполнителя пропущена (B на исполнителе или :strictban off снимает блокировку)"
+msgstr[1] "{} песни заблокированного исполнителя пропущены (B на исполнителе или :strictban off снимает блокировку)"
+msgstr[2] "{} песен заблокированного исполнителя пропущено (B на исполнителе или :strictban off снимает блокировку)"
+
+msgid "{} song cannot be played now and is left out"
+msgid_plural "{} songs cannot be played now and are left out"
+msgstr[0] "{} песню сейчас нельзя воспроизвести, она пропущена"
+msgstr[1] "{} песни сейчас нельзя воспроизвести, они пропущены"
+msgstr[2] "{} песен сейчас нельзя воспроизвести, они пропущены"
+
+msgid "{} song could not be put in"
+msgid_plural "{} songs could not be put in"
+msgstr[0] "{} песню не удалось вставить"
+msgstr[1] "{} песни не удалось вставить"
+msgstr[2] "{} песен не удалось вставить"
+
+msgid "{} song fits; {}"
+msgid_plural "{} songs fit; {}"
+msgstr[0] "{} композиция подходит; {}"
+msgstr[1] "{} композиции подходят; {}"
+msgstr[2] "{} композиций подходят; {}"
+
+msgid "{} song is no file on this computer and was left out"
+msgid_plural "{} songs are no files on this computer and were left out"
+msgstr[0] "{} песня не является файлом на этом компьютере и пропущена"
+msgstr[1] "{} песни не являются файлами на этом компьютере и пропущены"
+msgstr[2] "{} песен не являются файлами на этом компьютере и пропущены"
+
+msgid "{} song is not in the library and is left out"
+msgid_plural "{} songs are not in the library and are left out"
+msgstr[0] "{} песня не из библиотеки и пропущена"
+msgstr[1] "{} песни не из библиотеки и пропущены"
+msgstr[2] "{} песен не из библиотеки и пропущено"
+
+msgid "{} song marked"
+msgid_plural "{} songs marked"
+msgstr[0] "Отмечена {} песня"
+msgstr[1] "Отмечено {} песни"
+msgstr[2] "Отмечено {} песен"
+
+msgid "{} song that fits {}"
+msgid_plural "{} songs that fit {}"
+msgstr[0] "{} песня, подходящая к {}"
+msgstr[1] "{} песни, подходящие к {}"
+msgstr[2] "{} песен, подходящих к {}"
+
+msgid "{} song was not found"
+msgid_plural "{} songs were not found"
+msgstr[0] "{} песня не найдена"
+msgstr[1] "{} песни не найдены"
+msgstr[2] "{} песен не найдено"
+
+msgid "{} takes no arguments."
+msgstr "{} не принимает аргументов."
+
+msgid "{} track is already in {}"
+msgid_plural "{} tracks are already in {}"
+msgstr[0] "{} трек уже есть в {}"
+msgstr[1] "{} трека уже есть в {}"
+msgstr[2] "{} треков уже есть в {}"
+
+msgid "{} tracks could not be sent to the player"
+msgstr "Не удалось передать плееру треков: {}"
+
+msgid "{} was already so"
+msgstr "{}: так уже и было"
+
+msgid "{} was already there"
+msgid_plural "{} were already there"
+msgstr[0] "{} уже был там"
+msgstr[1] "{} уже были там"
+msgstr[2] "{} уже были там"
+
+msgid "{} was not deleted: {}"
+msgid_plural "{} was not deleted: {}"
+msgstr[0] "{}: не удалено: {}"
+msgstr[1] "{}: не удалено: {}"
+msgstr[2] "{}: не удалено: {}"
+
+msgid "{} was not deleted; it is still there"
+msgid_plural "{} was not deleted; it is still there"
+msgstr[0] "{}: не удалено, всё ещё на месте"
+msgstr[1] "{}: не удалено, всё ещё на месте"
+msgstr[2] "{}: не удалено, всё ещё на месте"
+
+msgid "{} {} of {}"
+msgid_plural "{} {} of {}"
+msgstr[0] "{} {} из {}"
+msgstr[1] "{} {} из {}"
+msgstr[2] "{} {} из {}"
+
+msgid "{}-{} of {}"
+msgstr "{}-{} из {}"
+
+msgid "{}: {} song"
+msgid_plural "{}: {} songs"
+msgstr[0] "{}: {} песня"
+msgstr[1] "{}: {} песни"
+msgstr[2] "{}: {} песен"
+
+msgid "{}: {} song, then a Song Swarm from \"{}\""
+msgid_plural "{}: {} songs, then a Song Swarm from \"{}\""
+msgstr[0] "{}: {} песня, затем Song Swarm от «{}»"
+msgstr[1] "{}: {} песни, затем Song Swarm от «{}»"
+msgstr[2] "{}: {} песен, затем Song Swarm от «{}»"
+
+msgid "{}: {} song, without end"
+msgid_plural "{}: {} songs, without end"
+msgstr[0] "{}: {} песня, без конца"
+msgstr[1] "{}: {} песни, без конца"
+msgstr[2] "{}: {} песен, без конца"
+
+msgid "{}: {} song, {}, without end"
+msgid_plural "{}: {} songs, {}, without end"
+msgstr[0] "{}: {} песня, {}, без конца"
+msgstr[1] "{}: {} песни, {}, без конца"
+msgstr[2] "{}: {} песен, {}, без конца"
+
+msgid "{}: {} song. They repeat soon"
+msgid_plural "{}: {} songs. They repeat soon"
+msgstr[0] "{}: {} песня. Скоро начнутся повторы"
+msgstr[1] "{}: {} песни. Скоро начнутся повторы"
+msgstr[2] "{}: {} песен. Скоро начнутся повторы"
+
+msgid "↑↓ move · Enter change · / search · Esc close"
+msgstr "↑↓ выбор · Enter изменить · / поиск · Esc закрыть"
+
+msgid "↑↓ move · Enter open or play · ← up · a add · r read folder · R read all · s schedule · d take out · Esc close"
+msgstr "↑↓ выбор · Enter открыть/играть · ← вверх · a добавить · r папка · R все · s расписание · d убрать · Esc закрыть"
+
+msgid "↑↓ move · Enter open the page · / search · Esc close"
+msgstr "↑↓ перемещение · Enter открыть страницу · / поиск · Esc закрыть"
+
+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
+msgstr "↑↓ выбор · Enter играть · Space стоп/пуск · a сохранить · A добавить · e имя · Alt+↑↓ порядок · d удалить · s поиск · Esc закрыть"
+
+msgid "↑↓ move · Enter play · a save · s search again · Esc back"
+msgstr "↑↓ выбор · Enter играть · a сохранить · s искать снова · Esc назад"
+
+msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
+msgstr "↑↓ выбор · ←→ список · u убрать · C очистить · s вкл./выкл. · Esc закрыть"
+
+msgid "↑↓ station · Space play/pause · ? keys"
+msgstr "↑↓ станция · Space играть/пауза · ? клавиши"

@@ -1,0 +1,50 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" matches more than one output. Outputs there are: {}."
+msgstr "\"{}\" komt overeen met meer dan één uitvoer. Beschikbare uitvoeren: {}."
+
+msgid "In use: {} · {}"
+msgstr "In gebruik: {} · {}"
+
+msgid "No output named \"{}\". No outputs are available."
+msgstr "Geen uitvoer met de naam \"{}\". Er zijn geen uitvoeren beschikbaar."
+
+msgid "No output named \"{}\". Outputs there are: {}."
+msgstr "Geen uitvoer met de naam \"{}\". Beschikbare uitvoeren: {}."
+
+msgid "Speakers on the network"
+msgstr "Luidsprekers op het netwerk"
+
+msgid "The output you were on is gone."
+msgstr "De uitvoer die je gebruikte is weg."
+
+msgid "The output you were on is gone; the cursor is now on \"{}\"."
+msgstr "De uitvoer die je gebruikte is weg; de cursor staat nu op “{}”."
+
+msgid "There is no output to use."
+msgstr "Er is geen bruikbare uitvoer."
+
+msgid "in use"
+msgstr "in gebruik"
+
+msgid "may be converted"
+msgstr "kan worden omgezet"
+
+msgid "not here: {}"
+msgstr "niet hier: {}"
+
+msgid "nothing is plugged into this stack"
+msgstr "er is niets op deze stack aangesloten"
+
+msgid "offline mode"
+msgstr "offlinemodus"
+
+msgid "unchanged (bit-perfect)"
+msgstr "ongewijzigd (bit-perfect)"
+
+msgid "unchanged when exclusive"
+msgstr "ongewijzigd in exclusieve modus"

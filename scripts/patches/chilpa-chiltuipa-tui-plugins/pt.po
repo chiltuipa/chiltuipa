@@ -1,0 +1,29 @@
+msgid ""
+msgstr ""
+"Language: pt\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete clears the stored value"
+msgstr "Delete apaga o valor guardado"
+
+msgid "Integration"
+msgstr "Integração"
+
+msgid "More below: Down scrolls."
+msgstr "Mais abaixo: Seta para baixo rola."
+
+msgid "More below: PageDown scrolls."
+msgstr "Mais abaixo: PageDown rola."
+
+msgid "clear"
+msgstr "limpar"
+
+msgid "copy"
+msgstr "copiar"
+
+msgid "off"
+msgstr "desligado"
+
+msgid "on"
+msgstr "ligado"

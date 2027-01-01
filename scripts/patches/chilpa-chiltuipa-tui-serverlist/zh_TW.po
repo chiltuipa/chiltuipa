@@ -1,0 +1,46 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "Address of the server:"
+msgstr "伺服器位址："
+
+msgid "Code:"
+msgstr "代碼："
+
+msgid "Enter it at:"
+msgstr "請至此輸入："
+
+msgid "No servers yet. Press a to add one."
+msgstr "尚無伺服器。按 a 新增。"
+
+msgid "Password:"
+msgstr "密碼："
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "密碼是 API 金鑰（Space 開啟）："
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "此伺服器只讀取密碼本身。僅在此網路上傳送嗎？"
+
+msgid "User:"
+msgstr "使用者："
+
+msgid "Working…"
+msgstr "處理中…"
+
+msgid "no"
+msgstr "否"
+
+msgid "yes"
+msgstr "是"

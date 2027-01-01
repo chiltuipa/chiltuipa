@@ -1,0 +1,50 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "\"{}\" matches more than one output. Outputs there are: {}."
+msgstr "「{}」は複数の出力に一致します。利用可能な出力: {}。"
+
+msgid "In use: {} · {}"
+msgstr "使用中: {} · {}"
+
+msgid "No output named \"{}\". No outputs are available."
+msgstr "「{}」という出力はありません。利用できる出力はありません。"
+
+msgid "No output named \"{}\". Outputs there are: {}."
+msgstr "「{}」という出力はありません。利用可能な出力: {}。"
+
+msgid "Speakers on the network"
+msgstr "ネットワーク上のスピーカー"
+
+msgid "The output you were on is gone."
+msgstr "使用中の出力がなくなりました。"
+
+msgid "The output you were on is gone; the cursor is now on \"{}\"."
+msgstr "使用中の出力がなくなりました。カーソルは「{}」にあります。"
+
+msgid "There is no output to use."
+msgstr "使える出力がありません。"
+
+msgid "in use"
+msgstr "使用中"
+
+msgid "may be converted"
+msgstr "変換されることがあります"
+
+msgid "not here: {}"
+msgstr "ここにはありません: {}"
+
+msgid "nothing is plugged into this stack"
+msgstr "この端子には何も接続されていません"
+
+msgid "offline mode"
+msgstr "オフラインモード"
+
+msgid "unchanged (bit-perfect)"
+msgstr "変更なし（ビットパーフェクト）"
+
+msgid "unchanged when exclusive"
+msgstr "排他モードなら変更なし"
