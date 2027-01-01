@@ -22,6 +22,7 @@ index cae5d4e0..53085c2d 100644
 +    "crates/chilpa-chiltuipa-voices",
 +    "crates/chilpa-chiltuipa-dj-plan",
 +    "crates/chilpa-chiltuipa-lines",
++    "crates/chilpa-chiltuipa-separate",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
 +    "crates/chilpa-chiltuipa-ratings",
@@ -41,7 +42,7 @@ index cae5d4e0..53085c2d 100644
      "crates/chilpa-qt-kit",
      "crates/chilpa-qt-sources",
      "crates/chilpa-qt-pages",
-@@ -292,3 +323,11 @@ opt-level = "s"
+@@ -292,3 +324,11 @@ opt-level = "s"
  opt-level = "s"
  [profile.release.package.chilpa-qt-wizard]
  opt-level = "s"
@@ -57342,6 +57343,8 @@ index 3fbbfac0..6316a4d9 100755
 +    "chilpa-chiltuipa-dj-plan": set(),
 +    # Which sung or rapped line to lift and where it fits over the next song (uses beats).
 +    "chilpa-chiltuipa-lines": {"chilpa-chiltuipa-beats"},
++    # Voice and music separator behind an exchangeable interface. Plain stereo samples in; depends on nothing of Chilpa's.
++    "chilpa-chiltuipa-separate": set(),
 +    "chilpa-chiltuipa-info": {"chilpa-i18n"},
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),
