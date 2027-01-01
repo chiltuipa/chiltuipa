@@ -794,6 +794,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj-stream"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-beats",
+ "chilpa-chiltuipa-dj",
+ "chilpa-chiltuipa-dj-plan",
+ "chilpa-chiltuipa-mixer",
+ "chilpa-chiltuipa-voices",
+ "proptest",
+ "same-file",
+ "symphonia",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-home"
 version = "0.1.0"
 dependencies = [
