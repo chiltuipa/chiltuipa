@@ -14,7 +14,8 @@ printf "pcm.!default { type null }\nctl.!default { type null }\n" > "$HOME/.asou
 export GSETTINGS_BACKEND=keyfile
 export GTK_MODULES='' NO_AT_BRIDGE=0 GTK_A11Y=atspi LANG=C.UTF-8
 Xvfb :99 -screen 0 1280x800x24 >/run/bench/xvfb.log 2>&1 &
-sleep 2   # Xvfb is ready well before this
+# A busy machine can take longer than any fixed time: the terminal would find no display and the bench no terminal.
+for _ in $(seq 300); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.1; done
 /usr/libexec/at-spi-bus-launcher --launch-immediately >/run/bench/atspi.log 2>&1 &
 sleep 1
 gsettings set org.gnome.desktop.interface toolkit-accessibility true 2>/dev/null
