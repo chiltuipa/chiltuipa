@@ -46,4 +46,15 @@ impl fmt::Display for Error {
     }
 }
 
+/// Replaces control characters and invisible Unicode direction characters with `?`
+/// so untrusted file names and sheet text cannot steer a terminal.
+pub fn sanitize_terminal_text(s: &str) -> String {
+    s.chars().map(|c| if is_terminal_control(c) { '?' } else { c }).collect()
+}
+
+fn is_terminal_control(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 impl std::error::Error for Error {}

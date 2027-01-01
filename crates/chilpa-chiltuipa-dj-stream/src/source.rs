@@ -6,7 +6,10 @@ use crate::error::{Error, Result};
 use std::fs::File;
 use std::path::Path;
 use symphonia::core::audio::{AudioBufferRef, Signal};
-use symphonia::core::codecs::{Decoder, DecoderOptions, CODEC_TYPE_NULL};
+use symphonia::core::codecs::{
+    Decoder, DecoderOptions, CODEC_TYPE_NULL, CODEC_TYPE_PCM_F32BE, CODEC_TYPE_PCM_F32LE, CODEC_TYPE_PCM_F64BE,
+    CODEC_TYPE_PCM_F64LE,
+};
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
@@ -59,10 +62,12 @@ pub trait AudioSource {
     fn name(&self) -> &str { "<stream>" }
 }
 
-/// Local audio file decoded frame-by-frame with Symphonia (same decoder crate Chilpa uses).
+    /// Local audio file decoded frame-by-frame with Symphonia (same decoder crate Chilpa uses).
 pub struct FileSource {
     name: String,
     format: AudioFormat,
+    bits_per_sample: Option<u32>,
+    is_float: bool,
     total_frames: Option<u64>,
     reader: Box<dyn FormatReader>,
     decoder: Box<dyn Decoder>,
@@ -85,8 +90,9 @@ impl FileSource {
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
             hint.with_extension(ext);
         }
+        let fmt_opts = FormatOptions { enable_gapless: true, ..Default::default() };
         let probed = symphonia::default::get_probe()
-            .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+            .format(&hint, mss, &fmt_opts, &MetadataOptions::default())
             .map_err(|e| Error::Decode(format!("{display}: {e}")))?;
         let reader = probed.format;
         let track = reader
@@ -104,6 +110,15 @@ impl FileSource {
         if !(1..=8).contains(&channels) {
             return Err(Error::BadChannels(channels));
         }
+        let is_float = matches!(
+            params.codec,
+            CODEC_TYPE_PCM_F32LE | CODEC_TYPE_PCM_F32BE | CODEC_TYPE_PCM_F64LE | CODEC_TYPE_PCM_F64BE
+        );
+        let bits_per_sample = params.bits_per_sample.or(match params.codec {
+            CODEC_TYPE_PCM_F32LE | CODEC_TYPE_PCM_F32BE => Some(32),
+            CODEC_TYPE_PCM_F64LE | CODEC_TYPE_PCM_F64BE => Some(64),
+            _ => None,
+        });
         let total_frames = params.n_frames;
         let decoder = symphonia::default::get_codecs()
             .make(&params, &DecoderOptions::default())
@@ -111,6 +126,8 @@ impl FileSource {
         Ok(Self {
             name: display,
             format: AudioFormat { rate, channels },
+            bits_per_sample,
+            is_float,
             total_frames,
             reader,
             decoder,
@@ -121,6 +138,12 @@ impl FileSource {
             skip_frames: 0,
         })
     }
+
+    /// Source sample bit depth if reported by the container/codec.
+    pub fn bits_per_sample(&self) -> Option<u32> { self.bits_per_sample }
+
+    /// True if the source codec is IEEE floating-point PCM.
+    pub fn is_float(&self) -> bool { self.is_float }
 
     fn fill_pending(&mut self) -> ReadState {
         if self.ended {
@@ -347,6 +370,9 @@ fn copy_interleaved_f64(buf: &AudioBufferRef<'_>, channels: usize, out: &mut Vec
 /// Exact copy when `in_ch == out_ch`. Mono expands identically to all output channels;
 /// multichannel folds into stereo using balanced ITU-R coefficients normalized against clipping.
 pub fn normalize_channels(input: &[f64], in_ch: usize, out_ch: usize, out: &mut Vec<f64>) {
+    if in_ch == 0 || out_ch == 0 {
+        return;
+    }
     if in_ch == out_ch {
         out.extend_from_slice(input);
         return;

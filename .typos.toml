@@ -11,3 +11,5 @@ ratatui = "ratatui"
 # Musicians in the texts of the pictures.
 Sade = "Sade"
 Pharoah = "Pharoah"
+# Core Audio Format (audio container / Symphonia feature name).
+caf = "caf"

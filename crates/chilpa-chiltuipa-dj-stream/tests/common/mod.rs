@@ -180,6 +180,33 @@ pub fn write_wav_i16(path: &Path, rate: u32, channels: usize, samples: &[f64]) {
     w.flush().unwrap();
 }
 
+/// Writes an interleaved stereo `f64` buffer as a 24-bit PCM WAV file for bit-identity tests.
+pub fn write_wav_i24(path: &Path, rate: u32, channels: usize, samples_i24: &[i32]) {
+    let data_bytes = (samples_i24.len() * 3) as u32;
+    let file = File::create(path).unwrap();
+    let mut w = BufWriter::new(file);
+    let ch = channels as u16;
+    let block_align = ch * 3;
+    w.write_all(b"RIFF").unwrap();
+    w.write_all(&(36 + data_bytes).to_le_bytes()).unwrap();
+    w.write_all(b"WAVEfmt ").unwrap();
+    w.write_all(&16u32.to_le_bytes()).unwrap();
+    w.write_all(&1u16.to_le_bytes()).unwrap();
+    w.write_all(&ch.to_le_bytes()).unwrap();
+    w.write_all(&rate.to_le_bytes()).unwrap();
+    w.write_all(&(rate * u32::from(block_align)).to_le_bytes()).unwrap();
+    w.write_all(&block_align.to_le_bytes()).unwrap();
+    w.write_all(&24u16.to_le_bytes()).unwrap();
+    w.write_all(b"data").unwrap();
+    w.write_all(&data_bytes.to_le_bytes()).unwrap();
+    for &s in samples_i24 {
+        let clamped = s.clamp(-8_388_608, 8_388_607);
+        let b = clamped.to_le_bytes();
+        w.write_all(&[b[0], b[1], b[2]]).unwrap();
+    }
+    w.flush().unwrap();
+}
+
 /// Computes RMS power of an interleaved slice.
 pub fn rms(samples: &[f64]) -> f64 {
     if samples.is_empty() {

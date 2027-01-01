@@ -16,6 +16,8 @@ use std::path::Path;
 const READ_FRAMES: usize = 4096;
 /// Length of the head/tail analysis window in seconds for optional beats/voices lookup.
 const WINDOW_SECONDS: f64 = 45.0;
+/// Maximum wall-clock wait when a source repeatedly reports `Waiting`.
+const LOOK_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Options controlling which analyzers run in [`look_source`] and [`look_file`].
 #[derive(Default)]
@@ -50,11 +52,13 @@ pub fn look_source(source: &mut dyn AudioSource, opts: &LookOptions<'_>) -> Resu
     let mut head_mono: Vec<f32> = if need_windows { Vec::with_capacity(win_max.min(rate as usize * 10)) } else { Vec::new() };
     let mut tail_mono: std::collections::VecDeque<f32> = std::collections::VecDeque::new();
     let mut total_frames = 0u64;
+    let mut wait_start: Option<std::time::Instant> = None;
 
     loop {
         match source.read_frames(&mut buf) {
             ReadState::Frames(0) => break,
             ReadState::Frames(n) => {
+                wait_start = None;
                 let slice = &buf[..n * ch];
                 meter.push_interleaved(slice);
                 if need_windows {
@@ -73,11 +77,14 @@ pub fn look_source(source: &mut dyn AudioSource, opts: &LookOptions<'_>) -> Resu
                 total_frames += n as u64;
             }
             ReadState::Waiting => {
-                // Retry lightly for slow sources; never emit silence into loudness metrics.
-                std::thread::yield_now();
+                let start = *wait_start.get_or_insert_with(std::time::Instant::now);
+                if start.elapsed() >= LOOK_STALL_TIMEOUT {
+                    return Err(Error::Decode("source timed out waiting for audio".to_string()));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
             }
             ReadState::Ended => break,
-            ReadState::Failed(_) => break,
+            ReadState::Failed(msg) => return Err(Error::Decode(msg)),
         }
     }
 

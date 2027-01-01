@@ -1,5 +1,6 @@
 //! Conversion between the shared format (`chilpa-chiltuipa-dj`) and the planner's types
 //! (`chilpa-chiltuipa-dj-plan`), plus validation for features deferred to #516 and #518.
+use crate::echo::validate_repeats;
 use crate::error::{Error, Result};
 use chilpa_chiltuipa_dj as fmt;
 use chilpa_chiltuipa_dj_plan as plan;
@@ -42,6 +43,7 @@ pub fn validate_supported(sheet: &fmt::MixSheet) -> Result<()> {
                 detail: "speed/tempo changes arrive with #516".to_string(),
             });
         }
+        validate_repeats(i, &ch.repeats)?;
     }
     Ok(())
 }

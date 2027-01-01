@@ -1,19 +1,23 @@
 //! Sample-rate conversion with exact rational integer phase and a Kaiser-windowed sinc FIR.
 //!
 //! When `in_rate == out_rate`, samples pass through untouched (bit-for-bit identical).
-//! For different rates (44.1 kHz <-> 48 kHz, 96 kHz <-> 44.1 kHz, etc.), the integer
-//! ratio `L / M = out_rate / in_rate` keeps phase drift strictly zero over arbitrarily
-//! long streams, and the initial group delay (`HALF_TAPS`) is trimmed so cue timestamps
-//! stay aligned with the input.
+//! For different rates (44.1 kHz <-> 48 kHz, 96 kHz <-> 44.1 kHz, 192 kHz -> 44.1 kHz, etc.),
+//! the integer ratio `L / M = out_rate / in_rate` keeps phase drift strictly zero over
+//! arbitrarily long streams, the filter length scales with the downsampling ratio so transition
+//! width stays sharp in Hz, and the initial group delay (`half_taps`) is trimmed so cue
+//! timestamps stay aligned with the input.
 use core::f64::consts::PI;
 
-/// Number of input samples spanned by one filter application (even, symmetric FIR).
-const TAPS: usize = 64;
-const HALF_TAPS: usize = TAPS / 2;
+/// Base number of input samples spanned by one filter application (even, symmetric FIR).
+const BASE_TAPS: usize = 80;
+/// Upper bound on scaled filter taps for extreme ratios (keeps memory and CPU bounded).
+const MAX_TAPS: usize = 1024;
 /// Kaiser window shape parameter (~90 dB stopband rejection).
 const BETA: f64 = 9.0;
 /// Maximum precomputed phase table entries; larger ratios compute the sinc phase directly.
 const MAX_TABLE_PHASES: usize = 512;
+/// Maximum total precomputed coefficients stored in the phase table (~512 KiB of `f64`).
+const MAX_TABLE_COEFFS: usize = 65_536;
 
 fn gcd(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
@@ -40,11 +44,13 @@ fn bessel_i0(x: f64) -> f64 {
 }
 
 /// Evaluates the normalized Kaiser-windowed sinc kernel for fractional offset `frac` in `[0, 1)`.
-fn compute_kernel(frac: f64, cutoff: f64, i0_beta: f64, out: &mut [f64; TAPS]) {
+fn compute_kernel(frac: f64, cutoff: f64, i0_beta: f64, out: &mut [f64]) {
+    let taps = out.len();
+    let half_taps = taps / 2;
     let mut sum = 0.0_f64;
     for (i, slot) in out.iter_mut().enumerate() {
-        let t = i as f64 - (HALF_TAPS as f64 - 1.0) - frac;
-        let win_arg = (i as f64 + 0.5 - frac) / (TAPS as f64) * 2.0 - 1.0;
+        let t = i as f64 - (half_taps as f64 - 1.0) - frac;
+        let win_arg = (i as f64 + 0.5 - frac) / (taps as f64) * 2.0 - 1.0;
         let w = if win_arg.abs() < 1.0 {
             bessel_i0(BETA * (1.0 - win_arg * win_arg).sqrt()) / i0_beta
         } else {
@@ -74,6 +80,8 @@ pub struct Resampler {
     in_rate: u32,
     out_rate: u32,
     channels: usize,
+    taps: usize,
+    half_taps: usize,
     /// Exact rational step: each output frame advances input position by `step_num / step_den`.
     step_num: u64,
     step_den: u64,
@@ -81,9 +89,11 @@ pub struct Resampler {
     phase_num: u64,
     cutoff: f64,
     i0_beta: f64,
-    /// Precomputed phase kernels when `step_den <= MAX_TABLE_PHASES`.
-    table: Option<Vec<[f64; TAPS]>>,
-    /// Sliding interleaved history of input frames, holding at least `TAPS` frames once primed.
+    /// Precomputed phase kernels when within table size and coefficient limits.
+    table: Option<Vec<Vec<f64>>>,
+    /// Reusable scratch kernel when computing phases on the fly.
+    scratch: Vec<f64>,
+    /// Sliding interleaved history of input frames, holding at least `taps` frames once primed.
     history: Vec<f64>,
     /// Index (in frames) of the current kernel start within `history`.
     hist_pos: usize,
@@ -98,17 +108,33 @@ pub struct Resampler {
 impl Resampler {
     /// Creates a resampler converting interleaved `channels` from `in_rate` to `out_rate`.
     pub fn new(in_rate: u32, out_rate: u32, channels: usize) -> Self {
-        let g = gcd(u64::from(in_rate), u64::from(out_rate));
-        let step_num = u64::from(in_rate) / g;
-        let step_den = u64::from(out_rate) / g;
-        let ratio = f64::from(out_rate) / f64::from(in_rate);
+        let safe_in = in_rate.max(1);
+        let safe_out = out_rate.max(1);
+        let g = gcd(u64::from(safe_in), u64::from(safe_out));
+        let step_num = u64::from(safe_in) / g;
+        let step_den = u64::from(safe_out) / g;
+        let ratio = f64::from(safe_out) / f64::from(safe_in);
+        // Scale filter length by the downsampling ratio so transition width stays sharp in Hz.
+        let mut taps = if ratio < 1.0 {
+            ((BASE_TAPS as f64) / ratio).ceil() as usize
+        } else {
+            BASE_TAPS
+        };
+        if !taps.is_multiple_of(2) {
+            taps += 1;
+        }
+        taps = taps.clamp(BASE_TAPS, MAX_TAPS);
+        let half_taps = taps / 2;
         // Slightly below Nyquist of the lower rate to leave a clean transition band.
         let cutoff = if ratio < 1.0 { 0.455 * ratio } else { 0.455 };
         let i0_beta = bessel_i0(BETA);
-        let table = if in_rate != out_rate && (step_den as usize) <= MAX_TABLE_PHASES {
+        let can_table = safe_in != safe_out
+            && (step_den as usize) <= MAX_TABLE_PHASES
+            && (step_den as usize).saturating_mul(taps) <= MAX_TABLE_COEFFS;
+        let table = if can_table {
             let mut tbl = Vec::with_capacity(step_den as usize);
             for p in 0..step_den {
-                let mut k = [0.0_f64; TAPS];
+                let mut k = vec![0.0_f64; taps];
                 compute_kernel(p as f64 / step_den as f64, cutoff, i0_beta, &mut k);
                 tbl.push(k);
             }
@@ -117,15 +143,18 @@ impl Resampler {
             None
         };
         Self {
-            in_rate,
-            out_rate,
+            in_rate: safe_in,
+            out_rate: safe_out,
             channels,
+            taps,
+            half_taps,
             step_num,
             step_den,
             phase_num: 0,
             cutoff,
             i0_beta,
             table,
+            scratch: vec![0.0_f64; taps],
             history: Vec::new(),
             hist_pos: 0,
             primed: false,
@@ -139,16 +168,20 @@ impl Resampler {
 
     /// Feeds interleaved input frames and appends resampled interleaved frames to `out`.
     pub fn process(&mut self, input: &[f64], out: &mut Vec<f64>) {
+        if self.channels == 0 {
+            return;
+        }
         if self.is_bypass() {
             out.extend_from_slice(input);
-            self.consumed += (input.len() / self.channels) as u64;
-            self.emitted += (input.len() / self.channels) as u64;
+            let frames = (input.len() / self.channels) as u64;
+            self.consumed += frames;
+            self.emitted += frames;
             return;
         }
         let ch = self.channels;
         if !self.primed {
-            // Insert HALF_TAPS - 1 leading zeros so output frame 0 aligns with input frame 0.
-            self.history.resize((HALF_TAPS - 1) * ch, 0.0);
+            // Insert half_taps - 1 leading zeros so output frame 0 aligns with input frame 0.
+            self.history.resize((self.half_taps - 1) * ch, 0.0);
             self.primed = true;
         }
         let in_frames = input.len() / ch;
@@ -159,10 +192,7 @@ impl Resampler {
 
     /// Flushes the tail corresponding to the remaining input frames and trims to exact output length.
     pub fn flush(&mut self, out: &mut Vec<f64>) {
-        if self.is_bypass() {
-            return;
-        }
-        if !self.primed {
+        if self.channels == 0 || self.is_bypass() || !self.primed {
             return;
         }
         let ch = self.channels;
@@ -170,7 +200,7 @@ impl Resampler {
             + u128::from(self.in_rate) / 2)
             / u128::from(self.in_rate);
         let max_keep = expected.saturating_sub(u128::from(self.emitted)) as usize;
-        let pad_frames = HALF_TAPS + 2;
+        let pad_frames = self.half_taps + 2;
         self.history.resize(self.history.len() + pad_frames * ch, 0.0);
         let before = out.len();
         self.drain(out);
@@ -194,18 +224,22 @@ impl Resampler {
 
     fn drain(&mut self, out: &mut Vec<f64>) {
         let ch = self.channels;
-        let mut scratch = [0.0_f64; TAPS];
         let total_frames = self.history.len() / ch;
         let est = ((total_frames.saturating_sub(self.hist_pos)) as u128 * u128::from(self.out_rate))
             / u128::from(self.in_rate).max(1);
         out.reserve(est as usize * ch);
 
-        while self.hist_pos + TAPS <= total_frames {
-            let kernel = if let Some(tbl) = &self.table {
+        while self.hist_pos + self.taps <= total_frames {
+            let kernel: &[f64] = if let Some(tbl) = &self.table {
                 &tbl[self.phase_num as usize]
             } else {
-                compute_kernel(self.phase_num as f64 / self.step_den as f64, self.cutoff, self.i0_beta, &mut scratch);
-                &scratch
+                compute_kernel(
+                    self.phase_num as f64 / self.step_den as f64,
+                    self.cutoff,
+                    self.i0_beta,
+                    &mut self.scratch,
+                );
+                &self.scratch
             };
             let base = self.hist_pos * ch;
             for c in 0..ch {
@@ -220,11 +254,12 @@ impl Resampler {
             self.hist_pos += (next_phase / self.step_den) as usize;
             self.phase_num = next_phase % self.step_den;
         }
-        // Compact consumed history to keep memory strictly bounded.
+        // Compact consumed history to keep memory strictly bounded, without ever draining past end.
         if self.hist_pos > 256 {
-            let drop = self.hist_pos * ch;
-            self.history.drain(0..drop);
-            self.hist_pos = 0;
+            let drop_frames = self.hist_pos.min(total_frames);
+            let drop_samples = drop_frames * ch;
+            self.history.drain(0..drop_samples);
+            self.hist_pos -= drop_frames;
         }
     }
 }

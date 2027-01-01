@@ -2,11 +2,13 @@
 mod common;
 
 use chilpa_chiltuipa_dj::{Change, EndingKind, Enter, Kind, Leave, MixSheet, Point, Repeat, Song};
+use chilpa_chiltuipa_dj_stream::echo::{RepeatCapture, MAX_REPEATS_PER_CHANGE};
 use chilpa_chiltuipa_dj_stream::{
     look_source, normalize_channels, plan_songs, render_pass, render_sheet_files, render_sheet_with_sources,
-    validate_supported, AudioSource, Error, LookOptions, RenderOptions, Resampler,
+    sanitize_terminal_text, validate_supported, AudioSource, Error, FileSource, LookOptions, RenderOptions,
+    Resampler, SampleOut, WavSink,
 };
-use common::{rms, stereo_sine, synth_song, write_wav_i16, FailingSource, MemSource, SlowSource};
+use common::{rms, stereo_sine, synth_song, write_wav_i16, write_wav_i24, FailingSource, MemSource, SlowSource};
 use core::f64::consts::PI;
 use std::process::Command;
 
@@ -582,4 +584,572 @@ fn goertzel_pair(samples: &[f64], ch: usize, rate: f64, f1: f64, f2: f64) -> (f6
         q1 * q1 + q2 * q2 - q1 * q2 * coeff
     };
     (g(f1), g(f2))
+}
+
+fn max_step(samples: &[f64], ch: usize, start_frame: usize, end_frame: usize) -> f64 {
+    let lo = start_frame.max(1);
+    let hi = end_frame.min(samples.len() / ch);
+    let mut best = 0.0_f64;
+    for f in lo..hi {
+        for c in 0..ch {
+            let d = (samples[f * ch + c] - samples[(f - 1) * ch + c]).abs();
+            if d > best {
+                best = d;
+            }
+        }
+    }
+    best
+}
+
+// --- Security & General review regression tests ---
+
+#[test]
+fn repeat_cap_refuses_excess_entries_duration_and_span_before_capture() {
+    let make_sheet = |repeats: Vec<Repeat>| {
+        MixSheet::new(
+            vec![
+                Song { file: "a".to_string(), duration: Some(30.0), gain: 1.0 },
+                Song { file: "b".to_string(), duration: Some(30.0), gain: 1.0 },
+            ],
+            vec![Change {
+                kind: Kind::EchoAndDrop,
+                reason: "cap test".to_string(),
+                leave: Leave { begin: 10.0, end: 10.0, gain: vec![], music: vec![], speed: vec![] },
+                enter: Enter { after: 0.5, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+                bass: None,
+                repeats,
+            }],
+        )
+    };
+
+    // 1. Too many repeat entries on one change.
+    let too_many: Vec<Repeat> = (0..=MAX_REPEATS_PER_CHANGE)
+        .map(|_| Repeat { from: 9.5, to: 10.0, at: 0.0, every: 0.5, times: 1, fade: 0.6, without_bass: false })
+        .collect();
+    let mut called = false;
+    let mut opener = |_: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        called = true;
+        Ok(Box::new(MemSource::new(44_100, 2, vec![])))
+    };
+    let err = render_sheet_with_sources(
+        &make_sheet(too_many.clone()),
+        &RenderOptions::default(),
+        Box::new(CaptureSink(&mut Vec::new())),
+        &mut opener,
+    )
+    .unwrap_err();
+    assert!(!called, "must refuse sheet before opening any source or capturing audio");
+    assert!(err.to_string().contains("changes[0]"), "error should name change: {err}");
+
+    // 2. Single slice too long (> 10 s).
+    let long_slice = vec![Repeat { from: 0.0, to: 12.0, at: 0.0, every: 12.0, times: 1, fade: 0.5, without_bass: false }];
+    let err = validate_supported(&make_sheet(long_slice)).unwrap_err();
+    assert!(err.to_string().contains("changes[0]"), "{err}");
+
+    // 3. Total captured duration across slices exceeds 20 s.
+    let too_total = vec![
+        Repeat { from: 0.0, to: 9.0, at: 0.0, every: 9.0, times: 1, fade: 0.5, without_bass: false },
+        Repeat { from: 0.0, to: 9.0, at: 0.0, every: 9.0, times: 1, fade: 0.5, without_bass: false },
+        Repeat { from: 0.0, to: 5.0, at: 0.0, every: 5.0, times: 1, fade: 0.5, without_bass: false },
+    ];
+    let err = validate_supported(&make_sheet(too_total)).unwrap_err();
+    assert!(err.to_string().contains("changes[0]"), "{err}");
+
+    // 4. Repeat span on change clock exceeds cap (prevents long silent disk bomb).
+    let long_span = vec![Repeat { from: 9.0, to: 10.0, at: 0.0, every: 50.0, times: 5, fade: 0.5, without_bass: false }];
+    let err = validate_supported(&make_sheet(long_span)).unwrap_err();
+    assert!(err.to_string().contains("changes[0]"), "{err}");
+
+    // 5. RepeatCapture::new directly enforces the same cap.
+    assert!(RepeatCapture::new(2, &too_many, 44_100, 2).is_err());
+}
+
+#[test]
+fn short_files_with_longer_sheet_duration_error_or_end_early() {
+    let rate = 22_050;
+    let dir = temp_dir("short-dur");
+    let f1 = dir.join("a.wav");
+    let f2 = dir.join("b.wav");
+    write_wav_i16(&f1, rate, 2, &stereo_sine(rate, 1.0, 440.0, 0.4));
+    write_wav_i16(&f2, rate, 2, &stereo_sine(rate, 1.0, 660.0, 0.4));
+
+    // File-backed render rejects forged longer duration.
+    let bad = MixSheet::new(
+        vec![
+            Song { file: f1.to_str().unwrap().to_string(), duration: Some(300.0), gain: 1.0 },
+            Song { file: f2.to_str().unwrap().to_string(), duration: Some(300.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "too long".to_string(),
+            leave: Leave { begin: 0.5, end: 200.0, gain: vec![Point { at: 199.5, value: 0.0 }], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: Some(100.0),
+            repeats: vec![],
+        }],
+    );
+    let err = render_sheet_files(&bad, &RenderOptions::default(), Box::new(CaptureSink(&mut Vec::new()))).unwrap_err();
+    assert!(err.to_string().contains("longer than the file"), "{err}");
+
+    // Source-backed Mixer::crossfade stops when both decks end instead of emitting silence.
+    let a = stereo_sine(rate, 1.0, 440.0, 0.4);
+    let b = stereo_sine(rate, 1.0, 660.0, 0.4);
+    let mut out_mix = Vec::new();
+    let mut op1 = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    let rep_mix = render_sheet_with_sources(&bad, &RenderOptions::default(), Box::new(CaptureSink(&mut out_mix)), &mut op1).unwrap();
+    assert!(rep_mix.total_frames < u64::from(rate) * 3, "mixer wrote silence: {} frames", rep_mix.total_frames);
+
+    // Source-backed change-clock loop also stops when both decks end instead of emitting silence.
+    let bad_clock = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(300.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(300.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::LastHit,
+            reason: "too long clock".to_string(),
+            leave: Leave { begin: 0.5, end: 200.0, gain: vec![], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: None,
+            repeats: vec![],
+        }],
+    );
+    let mut out_clk = Vec::new();
+    let mut op2 = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    let rep_clk = render_sheet_with_sources(&bad_clock, &RenderOptions::default(), Box::new(CaptureSink(&mut out_clk)), &mut op2).unwrap();
+    assert!(rep_clk.total_frames < u64::from(rate) * 3, "change clock wrote silence: {} frames", rep_clk.total_frames);
+}
+
+#[test]
+fn cli_refuses_output_overwriting_input_or_invalid_args() {
+    let dir = temp_dir("overwrite");
+    let a = dir.join("a.wav");
+    let b = dir.join("b.wav");
+    let sub = dir.join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    write_wav_i16(&a, 44_100, 2, &stereo_sine(44_100, 1.0, 440.0, 0.4));
+    write_wav_i16(&b, 44_100, 2, &stereo_sine(44_100, 1.0, 660.0, 0.4));
+    let bytes_a = std::fs::read(&a).unwrap();
+    let bytes_b = std::fs::read(&b).unwrap();
+
+    // Alternate spelling (sub/../a.wav), symlink, and hard link.
+    let dotdot_a = sub.join("..").join("a.wav");
+    let hard_b = dir.join("hard_b.wav");
+    std::fs::hard_link(&b, &hard_b).unwrap();
+    #[cfg(unix)]
+    let sym_a = {
+        let p = dir.join("sym_a.wav");
+        std::os::unix::fs::symlink(&a, &p).unwrap();
+        p
+    };
+
+    let bin = env!("CARGO_BIN_EXE_chiltuipa-dj");
+    let assert_refused = |args: &[&str]| {
+        let out = Command::new(bin).args(args).output().unwrap();
+        assert!(!out.status.success(), "expected failure for args {args:?}");
+        assert_eq!(std::fs::read(&a).unwrap(), bytes_a, "input a was modified by {args:?}");
+        assert_eq!(std::fs::read(&b).unwrap(), bytes_b, "input b was modified by {args:?}");
+    };
+
+    // pass
+    assert_refused(&["pass", a.to_str().unwrap(), a.to_str().unwrap()]);
+    assert_refused(&["pass", a.to_str().unwrap(), dotdot_a.to_str().unwrap()]);
+    assert_refused(&["pass", b.to_str().unwrap(), hard_b.to_str().unwrap()]);
+    #[cfg(unix)]
+    assert_refused(&["pass", a.to_str().unwrap(), sym_a.to_str().unwrap()]);
+
+    // plan
+    assert_refused(&["plan", a.to_str().unwrap(), b.to_str().unwrap(), "-o", a.to_str().unwrap()]);
+    assert_refused(&["plan", a.to_str().unwrap(), b.to_str().unwrap(), "-o", hard_b.to_str().unwrap()]);
+
+    // run
+    assert_refused(&["run", a.to_str().unwrap(), b.to_str().unwrap(), "-o", a.to_str().unwrap()]);
+    assert_refused(&["run", a.to_str().unwrap(), b.to_str().unwrap(), "-o", hard_b.to_str().unwrap()]);
+    assert_refused(&["run", a.to_str().unwrap(), b.to_str().unwrap(), "--sheet", a.to_str().unwrap()]);
+    let same_so = dir.join("same.json");
+    assert_refused(&["run", a.to_str().unwrap(), b.to_str().unwrap(), "--sheet", same_so.to_str().unwrap(), "-o", same_so.to_str().unwrap()]);
+
+    // play
+    let sheet = dir.join("sheet.json");
+    let sheet_text = format!(
+        r#"{{ "version": 1, "songs": [{{ "file": "{}" }}, {{ "file": "{}" }}], "changes": [{{ "kind": "joined", "reason": "r", "leave": {{ "begin": 1.0, "end": 1.0 }}, "enter": {{ "after": 0.0, "from": 0.0 }} }}] }}"#,
+        a.file_name().unwrap().to_str().unwrap(),
+        b.file_name().unwrap().to_str().unwrap()
+    );
+    std::fs::write(&sheet, &sheet_text).unwrap();
+    let sheet_bytes = std::fs::read(&sheet).unwrap();
+    assert_refused(&["play", sheet.to_str().unwrap(), "-o", a.to_str().unwrap()]);
+    assert_refused(&["play", sheet.to_str().unwrap(), "-o", hard_b.to_str().unwrap()]);
+    assert_refused(&["play", sheet.to_str().unwrap(), "-o", sheet.to_str().unwrap()]);
+    assert_eq!(std::fs::read(&sheet).unwrap(), sheet_bytes, "sheet was modified");
+
+    // Invalid --rate / --gain leave existing output untouched.
+    let existing = dir.join("existing.wav");
+    std::fs::write(&existing, b"keep-me").unwrap();
+    assert_refused(&["pass", a.to_str().unwrap(), existing.to_str().unwrap(), "--rate", "100"]);
+    assert_refused(&["pass", a.to_str().unwrap(), existing.to_str().unwrap(), "--gain", "-1"]);
+    assert_refused(&["pass", a.to_str().unwrap(), existing.to_str().unwrap(), "--gain", "nan"]);
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep-me");
+
+    // WavSink::create validates before creating/truncating or overflowing header math.
+    assert!(WavSink::create(&existing, u32::MAX, 2, SampleOut::I16).is_err());
+    assert!(WavSink::create(&existing, 44_100, 100_000, SampleOut::I16).is_err());
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep-me");
+}
+
+#[test]
+fn cli_stderr_strips_control_and_bidi_characters() {
+    let sample = "bad\x1b[31mname\r\x07\u{202E}end\u{0085}x";
+    let clean = sanitize_terminal_text(sample);
+    assert!(!clean.chars().any(|c| c.is_control() || matches!(c, '\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}')));
+
+    let dir = temp_dir("ctrl-stderr");
+    let sheet = dir.join("bad.json");
+    let bad_file = "missing\\u001b[31m\\u0007\\u202E\\r.wav";
+    std::fs::write(
+        &sheet,
+        format!(r#"{{ "version": 1, "songs": [{{ "file": "{bad_file}" }}] }}"#),
+    )
+    .unwrap();
+    let bin = env!("CARGO_BIN_EXE_chiltuipa-dj");
+    let out = Command::new(bin).args(["play", sheet.to_str().unwrap()]).output().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    for ch in stderr.chars() {
+        if ch == '\n' {
+            continue;
+        }
+        assert!(
+            !ch.is_control() && !matches!(ch, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'),
+            "control/bidi char U+{:04X} leaked to stderr: {:?}",
+            ch as u32,
+            stderr
+        );
+    }
+}
+
+#[test]
+fn resampler_extreme_768k_to_8k_never_panics() {
+    let mut rs = Resampler::new(768_000, 8_000, 2);
+    let mut out = Vec::new();
+    let block_small = vec![0.25_f64; 10 * 2];
+    for _ in 0..80 {
+        rs.process(&block_small, &mut out);
+    }
+    let block_big = vec![0.25_f64; 2048 * 2];
+    for _ in 0..30 {
+        rs.process(&block_big, &mut out);
+    }
+    rs.flush(&mut out);
+    assert!(!out.is_empty());
+    assert!(out.iter().all(|s| s.is_finite()));
+}
+
+#[test]
+fn failover_fade_many_waits_and_break_inside_fade_with_enter_after() {
+    let rate = 44_100;
+    let a = stereo_sine(rate, 4.0, 440.0, 0.5);
+    let b = stereo_sine(rate, 3.0, 660.0, 0.5);
+
+    // 1. Failing source before leave.begin runs the 25 ms failover fade with no hard step.
+    let sheet_early = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(4.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(3.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "early fail".to_string(),
+            leave: Leave { begin: 3.0, end: 4.0, gain: vec![Point { at: 1.0, value: 0.0 }], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: Some(0.5),
+            repeats: vec![],
+        }],
+    );
+    let fail_at = rate as usize * 8 / 10;
+    let mut out_early = Vec::new();
+    let mut op_early = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        if idx == 0 {
+            Ok(Box::new(FailingSource::new(MemSource::new(rate, 2, a.clone()), fail_at)))
+        } else {
+            Ok(Box::new(MemSource::new(rate, 2, b.clone())))
+        }
+    };
+    let rep_early = render_sheet_with_sources(&sheet_early, &RenderOptions::default(), Box::new(CaptureSink(&mut out_early)), &mut op_early).unwrap();
+    assert!(rep_early.changes[0].fallback_early);
+    // Normal step for 660 Hz at 0.5 amp is ~0.047; a hard cut would jump up to 1.0.
+    let step_early = max_step(&out_early, 2, fail_at.saturating_sub(4000), fail_at + 4000);
+    assert!(step_early < 0.08, "hard step around early failure: {step_early}");
+
+    // 2. Slow source returning 50 consecutive Waiting polls per chunk loses zero frames.
+    let mut out_slow = Vec::new();
+    let mut op_slow = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        if idx == 0 {
+            Ok(Box::new(SlowSource::new(MemSource::new(rate, 2, a.clone()), 50, 2048)))
+        } else {
+            Ok(Box::new(MemSource::new(rate, 2, b.clone())))
+        }
+    };
+    let rep_slow = render_sheet_with_sources(&sheet_early, &RenderOptions::default(), Box::new(CaptureSink(&mut out_slow)), &mut op_slow).unwrap();
+    assert!(!rep_slow.changes[0].fallback_early, "slow source with 50 waits must not time out");
+    assert_eq!(rep_slow.total_frames, (rate * 6) as u64);
+
+    // 3. Source breaking off INSIDE a fade with enter.after > 0 leaves no gap.
+    let sheet_after = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(4.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(3.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "break inside enter.after".to_string(),
+            leave: Leave { begin: 1.0, end: 3.0, gain: vec![Point { at: 2.0, value: 0.0 }], music: vec![], speed: vec![] },
+            enter: Enter { after: 1.5, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: None,
+            repeats: vec![],
+        }],
+    );
+    let mut out_after = Vec::new();
+    let mut op_after = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        if idx == 0 {
+            Ok(Box::new(FailingSource::new(MemSource::new(rate, 2, a.clone()), rate as usize * 14 / 10)))
+        } else {
+            Ok(Box::new(MemSource::new(rate, 2, b.clone())))
+        }
+    };
+    render_sheet_with_sources(&sheet_after, &RenderOptions::default(), Box::new(CaptureSink(&mut out_after)), &mut op_after).unwrap();
+    assert!(has_no_long_silence(&out_after, 2, rate as usize / 20), "silence gap when old song broke inside enter.after");
+}
+
+#[test]
+fn bass_crossover_on_change_clock_has_no_click_at_either_end() {
+    let rate = 44_100;
+    let a = stereo_sine(rate, 4.0, 100.0, 0.5);
+    let b = stereo_sine(rate, 4.0, 100.0, 0.5);
+
+    let sheet = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(4.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(4.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::LastHit,
+            reason: "bass blend test".to_string(),
+            leave: Leave { begin: 2.0, end: 2.5, gain: vec![Point { at: 0.5, value: 0.0 }], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: Some(0.25),
+            repeats: vec![],
+        }],
+    );
+    let mut out = Vec::new();
+    let mut op = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    let rep = render_sheet_with_sources(&sheet, &RenderOptions::default(), Box::new(CaptureSink(&mut out)), &mut op).unwrap();
+    assert!(!rep.changes[0].used_mixer_crossfade);
+    // Normal step for 100 Hz at 0.5 amp is ~0.007; without edge blending the end jumped up to ~0.72.
+    let start_step = max_step(&out, 2, rate as usize * 2 - 16, rate as usize * 2 + 16);
+    let end_frame = rate as usize * 25 / 10;
+    let end_step = max_step(&out, 2, end_frame - 16, end_frame + 16);
+    assert!(start_step < 0.015, "click at start of bass change: {start_step}");
+    assert!(end_step < 0.015, "click at end of bass change: {end_step}");
+
+    // Also test a 1.0 s overlap with bass handover and a slow fade-in/fade-out on the change clock.
+    let sheet_long = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(4.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(4.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "long bass blend test".to_string(),
+            leave: Leave { begin: 1.5, end: 2.5, gain: vec![Point { at: 1.0, value: 0.0 }], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![Point { at: 0.0, value: 0.0 }, Point { at: 1.0, value: 1.0 }], music: vec![], speed: vec![] },
+            bass: Some(0.5),
+            repeats: vec![],
+        }],
+    );
+    let mut out_long = Vec::new();
+    let mut op_long = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    let rep_long = render_sheet_with_sources(&sheet_long, &RenderOptions::default(), Box::new(CaptureSink(&mut out_long)), &mut op_long).unwrap();
+    assert!(!rep_long.changes[0].used_mixer_crossfade);
+    let s2 = max_step(&out_long, 2, rate as usize * 15 / 10 - 16, rate as usize * 15 / 10 + 16);
+    let e2 = max_step(&out_long, 2, rate as usize * 25 / 10 - 16, rate as usize * 25 / 10 + 16);
+    assert!(s2 < 0.015, "click at start of 1 s bass change: {s2}");
+    assert!(e2 < 0.015, "click at end of 1 s bass change: {e2}");
+}
+
+#[test]
+fn mixer_crossfade_respects_song_gain_and_plain_overlap_without_bass_or_gain() {
+    let rate = 44_100;
+    let a = stereo_sine(rate, 4.0, 220.0, 0.4);
+    let b = stereo_sine(rate, 4.0, 330.0, 0.4);
+
+    // 1. Fade from song A at gain 0.5 has no jump at the start of the crossfade.
+    let gain_sheet = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(4.0), gain: 0.5 },
+            Song { file: "b".to_string(), duration: Some(4.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "gain continuity".to_string(),
+            leave: Leave { begin: 2.0, end: 4.0, gain: vec![Point { at: 2.0, value: 0.0 }], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: Some(1.0),
+            repeats: vec![],
+        }],
+    );
+    let mut out_gain = Vec::new();
+    let mut op1 = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    let rep_gain = render_sheet_with_sources(&gain_sheet, &RenderOptions::default(), Box::new(CaptureSink(&mut out_gain)), &mut op1).unwrap();
+    assert!(rep_gain.changes[0].used_mixer_crossfade);
+    // Normal step for 220 Hz at 0.2 amp is ~0.0063; jumping to gain 1.0 would create a big step.
+    let start_step = max_step(&out_gain, 2, rate as usize * 2 - 4, rate as usize * 2 + 8);
+    assert!(start_step < 0.02, "gain jumped at crossfade start: {start_step}");
+
+    // 2. 2 s overlap without gain points and without bass is the exact plain sum of both songs.
+    let sum_sheet = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(4.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(4.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::LastHit,
+            reason: "plain sum".to_string(),
+            leave: Leave { begin: 2.0, end: 4.0, gain: vec![], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: None,
+            repeats: vec![],
+        }],
+    );
+    let mut out_sum = Vec::new();
+    let mut op2 = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    let rep_sum = render_sheet_with_sources(&sum_sheet, &RenderOptions::default(), Box::new(CaptureSink(&mut out_sum)), &mut op2).unwrap();
+    assert!(!rep_sum.changes[0].used_mixer_crossfade, "plain overlap must not route to Mixer::crossfade");
+    let ov_start = rate as usize * 2 * 2;
+    let ov_len = rate as usize * 2 * 2;
+    for i in 0..ov_len {
+        let want = a[ov_start + i] + b[i];
+        assert!((out_sum[ov_start + i] - want).abs() < 1e-12, "sample {i} differs: got {}, want {want}", out_sum[ov_start + i]);
+    }
+}
+
+#[test]
+fn resampler_96k_and_192k_to_44k1_passband_and_stopband() {
+    for in_rate in [96_000u32, 192_000u32] {
+        // 1. Passband at 18 kHz stays flat.
+        let tone18 = stereo_sine(in_rate, 0.5, 18_000.0, 0.5);
+        let mut rs_pb = Resampler::new(in_rate, 44_100, 2);
+        let mut pb_out = Vec::new();
+        rs_pb.process(&tone18, &mut pb_out);
+        rs_pb.flush(&mut pb_out);
+        let r_in = rms(&tone18[in_rate as usize / 10..tone18.len() - in_rate as usize / 10]);
+        let r_out = rms(&pb_out[4000..pb_out.len() - 4000]);
+        let pb_db = 20.0 * (r_out / r_in).log10();
+        assert!(pb_db.abs() < 0.3, "{in_rate}->44100 18 kHz drift {pb_db:.2} dB");
+
+        // 2. Stopband just above Nyquist (23 kHz and 24.1 kHz).
+        for stop_hz in [23_000.0, 24_100.0] {
+            let stop_sig = stereo_sine(in_rate, 0.5, stop_hz, 0.5);
+            let mut rs_sb = Resampler::new(in_rate, 44_100, 2);
+            let mut sb_out = Vec::new();
+            rs_sb.process(&stop_sig, &mut sb_out);
+            rs_sb.flush(&mut sb_out);
+            let r_sb = rms(&sb_out[4000..sb_out.len() - 4000]);
+            let sb_db = 20.0 * (r_sb / r_in).log10();
+            assert!(sb_db < -60.0, "{in_rate}->44100 {stop_hz} Hz rejection {sb_db:.2} dB");
+        }
+    }
+}
+
+#[test]
+fn cli_pass_24bit_wav_is_byte_identical() {
+    let dir = temp_dir("pass24");
+    let src = dir.join("in24.wav");
+    let dst = dir.join("out24.wav");
+    let mut samples = Vec::with_capacity(48_000 * 2);
+    for i in 0..48_000 {
+        let v = ((i as f64 * 0.05).sin() * 6_000_000.0).round() as i32;
+        samples.push(v + (i % 7) - 3);
+        samples.push(-v + (i % 5) - 2);
+    }
+    write_wav_i24(&src, 48_000, 2, &samples);
+    let bin = env!("CARGO_BIN_EXE_chiltuipa-dj");
+    let out = Command::new(bin).args(["pass", src.to_str().unwrap(), dst.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "pass 24-bit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(std::fs::read(&src).unwrap(), std::fs::read(&dst).unwrap(), "24-bit pass must be byte-identical");
+}
+
+#[test]
+fn cli_plan_relative_paths_playable_from_another_folder() {
+    let dir = temp_dir("relpaths");
+    let music = dir.join("music");
+    let out_dir = dir.join("out");
+    let other_dir = dir.join("other");
+    std::fs::create_dir_all(&music).unwrap();
+    std::fs::create_dir_all(&out_dir).unwrap();
+    std::fs::create_dir_all(&other_dir).unwrap();
+    write_wav_i16(&music.join("a.wav"), 44_100, 2, &synth_song(44_100, 3.0, 120.0, 220.0, 0.5));
+    write_wav_i16(&music.join("b.wav"), 44_100, 2, &synth_song(44_100, 3.0, 120.0, 330.0, 0.5));
+
+    let bin = env!("CARGO_BIN_EXE_chiltuipa-dj");
+    let plan_out = Command::new(bin)
+        .current_dir(&dir)
+        .args(["plan", "music/a.wav", "music/b.wav", "-o", "out/s.json"])
+        .output()
+        .unwrap();
+    assert!(plan_out.status.success(), "plan failed: {}", String::from_utf8_lossy(&plan_out.stderr));
+
+    let sheet_path = out_dir.join("s.json");
+    let out_wav = other_dir.join("mixed.wav");
+    let play_out = Command::new(bin)
+        .current_dir(&other_dir)
+        .args(["play", sheet_path.to_str().unwrap(), "-o", out_wav.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(play_out.status.success(), "play from other dir failed: {}", String::from_utf8_lossy(&play_out.stderr));
+    assert!(std::fs::metadata(&out_wav).unwrap().len() > 44);
+}
+
+#[test]
+fn mp3_gapless_decoding_when_ffmpeg_available() {
+    let dir = temp_dir("mp3-gapless");
+    let wav = dir.join("tone.wav");
+    let mp3 = dir.join("tone.mp3");
+    let rate = 44_100;
+    let frames = rate as usize * 2;
+    write_wav_i16(&wav, rate, 2, &stereo_sine(rate, 2.0, 440.0, 0.4));
+    let status = Command::new("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-i", wav.to_str().unwrap(), "-c:a", "libmp3lame", "-b:a", "128k", mp3.to_str().unwrap()])
+        .status();
+    let Ok(st) = status else {
+        eprintln!("skipping mp3 gapless test: ffmpeg not available");
+        return;
+    };
+    if !st.success() {
+        eprintln!("skipping mp3 gapless test: ffmpeg failed to encode mp3");
+        return;
+    }
+    let mut src = FileSource::open(&mp3).unwrap();
+    let mut buf = vec![0.0_f64; 4096 * 2];
+    let mut decoded = 0usize;
+    loop {
+        match src.read_frames(&mut buf) {
+            chilpa_chiltuipa_dj_stream::ReadState::Frames(n) if n > 0 => decoded += n,
+            _ => break,
+        }
+    }
+    let diff = (decoded as isize - frames as isize).abs();
+    assert!(diff <= 64, "expected gapless MP3 length ~{frames} frames, got {decoded} (diff {diff})");
 }

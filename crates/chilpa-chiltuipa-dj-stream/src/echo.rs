@@ -4,14 +4,75 @@
 //! cuts never click. Repeats marked `without_bass` sum onto a shared wet bus filtered by a
 //! 4th-order Linkwitz-Riley high-pass at `chilpa_chiltuipa_mixer::BASS_HZ` (190 Hz), so the
 //! filter's tail rings out naturally instead of being truncated at slice boundaries.
+use crate::error::{Error, Result};
 use chilpa_chiltuipa_dj::Repeat;
 use chilpa_chiltuipa_mixer::BASS_HZ;
 use core::f64::consts::PI;
 
+/// Maximum number of repeat entries allowed on one change.
+pub const MAX_REPEATS_PER_CHANGE: usize = 32;
 /// Maximum seconds buffered per repeat slice (keeps memory strictly bounded).
-const MAX_SLICE_SECONDS: f64 = 10.0;
+pub const MAX_SLICE_SECONDS: f64 = 10.0;
+/// Maximum total captured seconds across all repeat entries of one change.
+pub const MAX_TOTAL_REPEAT_SECONDS: f64 = 20.0;
+/// Maximum total captured samples (`f64` values) across all repeat entries of one change (~128 MiB).
+pub const MAX_TOTAL_REPEAT_SAMPLES: usize = 16_000_000;
+/// Maximum span (in seconds) on the change clock covered by repeats (guards against silent disk bombs).
+pub const MAX_REPEAT_SPAN_SECONDS: f64 = 120.0;
 /// Micro-window fade at each edge of a captured repeat slice to avoid edge clicks.
 const WINDOW_MS: f64 = 5.0;
+
+/// Checks repeat counts, slice lengths, and change-clock spans before anything is captured.
+pub fn validate_repeats(change_index: usize, repeats: &[Repeat]) -> Result<()> {
+    if repeats.len() > MAX_REPEATS_PER_CHANGE {
+        return Err(Error::BadSheet(format!(
+            "changes[{change_index}].repeats has {} entries (maximum {MAX_REPEATS_PER_CHANGE})",
+            repeats.len()
+        )));
+    }
+    let mut total_sec = 0.0_f64;
+    for (r_idx, r) in repeats.iter().enumerate() {
+        let len = (r.to - r.from).max(0.0);
+        if len > MAX_SLICE_SECONDS + 1e-6 {
+            return Err(Error::BadSheet(format!(
+                "changes[{change_index}].repeats[{r_idx}] is {len:.2} s long (maximum {MAX_SLICE_SECONDS:.0} s)"
+            )));
+        }
+        total_sec += len;
+        if total_sec > MAX_TOTAL_REPEAT_SECONDS + 1e-6 {
+            return Err(Error::BadSheet(format!(
+                "changes[{change_index}].repeats captures {total_sec:.2} s in total (maximum {MAX_TOTAL_REPEAT_SECONDS:.0} s)"
+            )));
+        }
+        let span = r.at + r.every * f64::from(r.times.saturating_sub(1)) + len;
+        if !span.is_finite() || span > MAX_REPEAT_SPAN_SECONDS + 1e-6 {
+            return Err(Error::BadSheet(format!(
+                "changes[{change_index}].repeats[{r_idx}] runs until {span:.2} s (maximum {MAX_REPEAT_SPAN_SECONDS:.0} s)"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Checks repeat caps including exact sample count at `(rate, channels)`.
+pub fn validate_repeats_for_format(change_index: usize, repeats: &[Repeat], rate: u32, channels: usize) -> Result<()> {
+    validate_repeats(change_index, repeats)?;
+    let ch = channels.max(1) as u128;
+    let rate_f = f64::from(rate);
+    let mut total_samples = 0u128;
+    for r in repeats {
+        let from = (r.from * rate_f).round().max(0.0) as u64;
+        let to = (r.to * rate_f).round().max(from as f64) as u64;
+        let frames = u128::from(to.saturating_sub(from));
+        total_samples = total_samples.saturating_add(frames.saturating_mul(ch));
+        if total_samples > MAX_TOTAL_REPEAT_SAMPLES as u128 {
+            return Err(Error::BadSheet(format!(
+                "changes[{change_index}].repeats exceeds {MAX_TOTAL_REPEAT_SAMPLES} captured samples"
+            )));
+        }
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy)]
 struct Biquad {
@@ -135,7 +196,9 @@ impl CapturedRepeat {
         if self.times == 0 {
             return self.start_frame;
         }
-        self.start_frame + self.every_frames * u64::from(self.times - 1) + self.len_frames()
+        self.start_frame
+            .saturating_add(self.every_frames.saturating_mul(u64::from(self.times - 1)))
+            .saturating_add(self.len_frames())
     }
 }
 
@@ -152,27 +215,34 @@ pub struct RepeatCapture {
 }
 
 impl RepeatCapture {
-    pub fn new(repeats: &[Repeat], rate: u32, channels: usize) -> Self {
+    /// Creates a bounded capture buffer after validating repeat entry count, total duration,
+    /// clock span, and sample count against `(rate, channels)`.
+    pub fn new(change_index: usize, repeats: &[Repeat], rate: u32, channels: usize) -> Result<Self> {
+        validate_repeats_for_format(change_index, repeats, rate, channels)?;
+        let ch = channels.max(1);
+        let rate_f = f64::from(rate);
         let mut specs = Vec::with_capacity(repeats.len());
         let mut max_span = 0u64;
         for &r in repeats {
-            let from = (r.from * f64::from(rate)).round().max(0.0) as u64;
-            let to = (r.to * f64::from(rate)).round().max(from as f64) as u64;
-            let cap = (f64::from(rate) * MAX_SLICE_SECONDS).round() as u64;
-            let clamped_to = to.min(from + cap);
-            max_span = max_span.max(clamped_to.saturating_sub(from));
-            specs.push((from, clamped_to, r));
+            let from = (r.from * rate_f).round().max(0.0) as u64;
+            let to = (r.to * rate_f).round().max(from as f64) as u64;
+            max_span = max_span.max(to.saturating_sub(from));
+            specs.push((from, to, r));
         }
-        // Keep enough margin for chunked delivery plus the longest repeat slice.
-        let max_frames = (max_span as usize).saturating_add(rate as usize * 2);
-        Self { rate, channels, specs, buf: Vec::new(), buf_start_frame: 0, max_frames }
+        // Keep enough margin for chunked delivery plus the longest repeat slice,
+        // capped strictly by MAX_TOTAL_REPEAT_SAMPLES even at 768 kHz / 8 ch.
+        let ring_cap = MAX_TOTAL_REPEAT_SAMPLES / ch;
+        let max_frames = (max_span as usize)
+            .saturating_add(rate as usize * 2)
+            .min(ring_cap);
+        Ok(Self { rate, channels: ch, specs, buf: Vec::new(), buf_start_frame: 0, max_frames })
     }
 
     pub fn is_empty(&self) -> bool { self.specs.is_empty() }
 
     /// Feeds interleaved frames from the old song ending at `next_frame` (exclusive).
     pub fn push(&mut self, samples: &[f64], next_frame: u64) {
-        if self.specs.is_empty() || samples.is_empty() {
+        if self.specs.is_empty() || samples.is_empty() || self.channels == 0 {
             return;
         }
         let ch = self.channels;
@@ -258,7 +328,7 @@ impl EchoBus {
         } else {
             0
         };
-        let end_frame = if max_end > 0 { max_end + tail_frames } else { 0 };
+        let end_frame = if max_end > 0 { max_end.saturating_add(tail_frames) } else { 0 };
         Self {
             channels,
             repeats,
@@ -275,9 +345,28 @@ impl EchoBus {
     /// Remaining tail frames after the last scheduled repeat sample.
     pub fn tail_frames(&self) -> u64 { self.tail_frames }
 
+    /// True if any repeat slice is actively sounding at `clock_frame` (excluding HPF tail).
+    pub fn covers_frame(&self, clock_frame: u64) -> bool {
+        for r in &self.repeats {
+            let len = r.len_frames();
+            if len == 0 || clock_frame < r.start_frame {
+                continue;
+            }
+            let rel = clock_frame - r.start_frame;
+            let k_max = (rel / r.every_frames).min(u64::from(r.times.saturating_sub(1)));
+            let k_min = rel.saturating_sub(len - 1).div_ceil(r.every_frames);
+            for k in k_min..=k_max {
+                if k < u64::from(r.times) && rel - k * r.every_frames < len {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Sums all active repeat contributions at `clock_frame` into `out_frame` (length = `channels`).
     pub fn mix_frame(&mut self, clock_frame: u64, out_frame: &mut [f64]) {
-        let ch = self.channels;
+        let ch = self.channels.min(8);
         let mut wet = [0.0_f64; 8];
         let mut dry = [0.0_f64; 8];
         let mut has_wet = false;

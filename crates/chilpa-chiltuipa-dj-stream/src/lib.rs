@@ -23,7 +23,7 @@ pub mod source;
 pub mod wav;
 
 pub use convert::{notes_to_plan, plan_songs, sheet_from_plan, validate_supported};
-pub use error::{Error, Result};
+pub use error::{sanitize_terminal_text, Error, Result};
 pub use look::{look_file, look_source, LookOptions};
 pub use loudness::{marks_and_ending, LoudnessResult, Meter};
 pub use render::{

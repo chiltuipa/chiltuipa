@@ -9,6 +9,8 @@ use std::path::Path;
 pub enum SampleOut {
     /// 16-bit signed little-endian PCM (WAV or raw).
     I16,
+    /// 24-bit signed little-endian PCM (WAV or raw).
+    I24,
     /// 32-bit IEEE float little-endian (WAV or raw).
     F32,
 }
@@ -18,6 +20,15 @@ fn clamp_i16(x: f64) -> i16 {
         return 0;
     }
     (x * 32_768.0).round().clamp(-32_768.0, 32_767.0) as i16
+}
+
+fn clamp_i24(x: f64) -> [u8; 3] {
+    if !x.is_finite() {
+        return [0, 0, 0];
+    }
+    let v = (x * 8_388_608.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32;
+    let b = v.to_le_bytes();
+    [b[0], b[1], b[2]]
 }
 
 /// Sink receiving interleaved `f64` samples in streaming chunks.
@@ -46,6 +57,11 @@ impl<W: Write> StreamSink for RawSink<W> {
                     self.out.write_all(&clamp_i16(s).to_le_bytes()).map_err(|e| Error::Io(e.to_string()))?;
                 }
             }
+            SampleOut::I24 => {
+                for &s in samples {
+                    self.out.write_all(&clamp_i24(s)).map_err(|e| Error::Io(e.to_string()))?;
+                }
+            }
             SampleOut::F32 => {
                 for &s in samples {
                     let v = if s.is_finite() { s as f32 } else { 0.0 };
@@ -72,6 +88,12 @@ pub struct WavSink {
 
 impl WavSink {
     pub fn create(path: &Path, rate: u32, channels: usize, format: SampleOut) -> Result<Self> {
+        if !(8_000..=768_000).contains(&rate) {
+            return Err(Error::BadRate(rate));
+        }
+        if !(1..=8).contains(&channels) {
+            return Err(Error::BadChannels(channels));
+        }
         let file = File::create(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
         let mut out = BufWriter::new(file);
         write_wav_header(&mut out, rate, channels, format, 0)?;
@@ -80,13 +102,18 @@ impl WavSink {
 }
 
 fn write_wav_header<W: Write>(w: &mut W, rate: u32, channels: usize, format: SampleOut, data_bytes: u32) -> Result<()> {
+    if !(8_000..=768_000).contains(&rate) {
+        return Err(Error::BadRate(rate));
+    }
+    let ch = u16::try_from(channels).ok().filter(|&c| (1..=8).contains(&c)).ok_or(Error::BadChannels(channels))?;
     let (tag, bits): (u16, u16) = match format {
         SampleOut::I16 => (1, 16),
+        SampleOut::I24 => (1, 24),
         SampleOut::F32 => (3, 32),
     };
-    let ch = channels as u16;
-    let block_align = ch * (bits / 8);
-    let byte_rate = rate * u32::from(block_align);
+    let bytes_per_sample = bits / 8;
+    let block_align = ch.checked_mul(bytes_per_sample).ok_or(Error::BadChannels(channels))?;
+    let byte_rate = rate.checked_mul(u32::from(block_align)).ok_or(Error::BadRate(rate))?;
     let err = |e: std::io::Error| Error::Io(e.to_string());
     w.write_all(b"RIFF").map_err(err)?;
     w.write_all(&(36u32.saturating_add(data_bytes)).to_le_bytes()).map_err(err)?;
@@ -111,6 +138,12 @@ impl StreamSink for WavSink {
                     self.out.write_all(&clamp_i16(s).to_le_bytes()).map_err(|e| Error::Io(e.to_string()))?;
                 }
                 self.data_bytes += (samples.len() * 2) as u64;
+            }
+            SampleOut::I24 => {
+                for &s in samples {
+                    self.out.write_all(&clamp_i24(s)).map_err(|e| Error::Io(e.to_string()))?;
+                }
+                self.data_bytes += (samples.len() * 3) as u64;
             }
             SampleOut::F32 => {
                 for &s in samples {
