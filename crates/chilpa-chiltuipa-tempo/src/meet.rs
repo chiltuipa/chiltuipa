@@ -24,6 +24,11 @@ const BETWEEN: f64 = 0.25;
 /// After a longer gap nobody knows how many beats went by.
 const GAP_MOST: f64 = 16.0;
 
+/// The moment a beat of the song that plays is heard, and the place of the other song's beat in its file.
+type Pair = (f64, f64);
+/// A beat with its number.
+type Counted = (u32, f64);
+
 /// A song that is played beat on beat with another one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Meeting {
@@ -85,7 +90,7 @@ pub fn meet(playing: &[f64], song: &[f64]) -> Result<Meeting> {
 }
 
 /// Gives each beat its number, over gaps too, and says how many stood between two beats and have none.
-fn count(beats: &[f64]) -> Result<(Vec<(u32, f64)>, usize)> {
+fn count(beats: &[f64]) -> Result<(Vec<Counted>, usize)> {
     let mut lengths: Vec<f64> = beats.windows(2).map(|w| w[1] - w[0]).collect();
     lengths.sort_by(f64::total_cmp);
     let mut length = lengths[lengths.len() / 2];
@@ -104,26 +109,25 @@ fn count(beats: &[f64]) -> Result<(Vec<(u32, f64)>, usize)> {
     Ok((counted, left))
 }
 
-/// The beats that meet, as the moment one is heard and the place of the other in its song: one to one, or every second
-/// beat of one of the two, whichever needs the least change of speed.
-fn pair(playing: &[(u32, f64)], song: &[(u32, f64)]) -> Option<((u32, u32), Vec<(f64, f64)>)> {
+/// The beats that meet: one to one, or every second beat of one of the two, whichever needs the least change of speed.
+fn pair(playing: &[Counted], song: &[Counted]) -> Option<((u32, u32), Vec<Pair>)> {
     let ways = [(1, 1), (2, 1), (1, 2)].into_iter().filter_map(|(a, b)| {
         let mut ours = song.iter().filter(|s| s.0 % b == 0).peekable();
-        let pairs: Vec<(f64, f64)> = playing.iter().filter(|p| p.0 % a == 0).filter_map(|p| {
+        let pairs: Vec<Pair> = playing.iter().filter(|p| p.0 % a == 0).filter_map(|p| {
             while ours.next_if(|s| s.0 / b < p.0 / a).is_some() {}
             ours.next_if(|s| s.0 / b == p.0 / a).map(|s| (p.1, s.1))
         }).collect();
         (pairs.len() >= LEAST).then_some(((a, b), pairs))
     });
-    let far = |pairs: &[(f64, f64)]| (slope(pairs[0], pairs[pairs.len() - 1]) - 1.0).abs();
+    let far = |pairs: &[Pair]| (slope(pairs[0], pairs[pairs.len() - 1]) - 1.0).abs();
     ways.min_by(|x, y| far(&x.1).total_cmp(&far(&y.1)))
 }
 
-fn slope(a: (f64, f64), b: (f64, f64)) -> f64 { (b.1 - a.1) / (b.0 - a.0) }
+fn slope(a: Pair, b: Pair) -> f64 { (b.1 - a.1) / (b.0 - a.0) }
 
 /// The height at `at` of the line through some points that a few wrong ones do not move: the middle one of all slopes, and
 /// the middle one of all heights.
-fn line(points: &[(f64, f64)], at: f64) -> f64 {
+fn line(points: &[Pair], at: f64) -> f64 {
     let mut slopes: Vec<f64> = points.iter().enumerate().flat_map(|(i, a)| points[i + 1..].iter().map(|b| slope(*a, *b))).collect();
     let slope = middle(&mut slopes);
     middle(&mut points.iter().map(|p| p.1 + slope * (at - p.0)).collect::<Vec<f64>>())
@@ -138,7 +142,7 @@ fn middle(values: &mut [f64]) -> f64 {
 struct Room { at: f64, low: f64, high: f64 }
 
 /// The shortest way through the room, as the points where it bends, both ends included.
-fn string(room: &[Room]) -> Vec<(f64, f64)> {
+fn string(room: &[Room]) -> Vec<Pair> {
     let mut bends = vec![(room[0].at, room[0].low)];
     let mut from = 0;
     while from + 1 < room.len() {
@@ -160,7 +164,7 @@ fn string(room: &[Room]) -> Vec<(f64, f64)> {
 }
 
 /// Whether the speeds between the bends are near enough to the song's own, and to each other within a second.
-fn calm(bends: &[(f64, f64)]) -> bool {
+fn calm(bends: &[Pair]) -> bool {
     let pieces: Vec<(f64, f64, f64)> = bends.windows(2).map(|w| (w[0].0, w[1].0, slope(w[0], w[1]))).collect();
     pieces.iter().enumerate().all(|(i, (_, end, speed))| {
         (speed - 1.0).abs() <= MEET_MOST

@@ -30,6 +30,16 @@ Beats that a program found are a little inexact, some are missing and some are w
 - The room is the smallest from 5 to 15 ms with which the speed changes by no more than 2 % within a second (`BEND_MOST`). When 15 ms are not enough, the songs are refused: a plain change is better than one that staggers.
 - `apart` is the greatest distance that is left on paper. `Stretch` adds the distances of the table below.
 
+Made-up songs with drums, bass and chords, changed by the crossfade of `chilpa-chiltuipa-mixer` over 10 s and measured by `chilpa-chiltuipa-dj-judge` on the finished sound (the true beats were given, so mistakes of a beat finder are not in it):
+
+| | pairs | drums apart, three of four hits in the worst 6 s |
+| --- | --- | --- |
+| same tempo, 5 % apart, half and double | 15 of 15 played | 2 to 12 ms |
+| live drummers, both early and late by up to 4, 8 and 12 ms | 3 of 3 played | 9, 9 and 14 ms |
+| the same by up to 16 and 20 ms | refused | |
+
+All of them pass the other checks of the judge that were asked (holes, clicks, clipping, bass, cut words, changes of speed), but for one: from about 5 % on the judge finds the song too far from its own speed. Its limit is 5.3 %, and it measures 5.4 % where 5.26 % is played. Whoever plans should stay within 5 %.
+
 It finds no beats and does not choose where two songs meet. What was looked at before: [mixless](https://github.com/backrunner/mixless) (MPL-2.0) plays the second song along an even grid or from beat to beat, which is either too stiff for a live drummer or passes on each mistake.
 
 ## Measured
