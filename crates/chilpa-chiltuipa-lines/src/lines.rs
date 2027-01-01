@@ -479,7 +479,7 @@ fn split_long_span(
         let mid_run = rs + (re - rs) / 2;
         let is_safe = |idx: usize| {
             let t = fine.step_time(idx);
-            !words.iter().any(|w| t > w.from && t < w.to)
+            enclosing_word(words, t).is_none()
         };
         let split_at = if is_safe(mid_run) {
             Some(mid_run)
@@ -649,39 +649,55 @@ fn enclosing_word(words: &[WordTime], t: f64) -> Option<usize> {
     (t > w.from && t < w.to).then_some(idx)
 }
 
-/// True when every 20 ms step intersecting `[from_t, to_t)` is marked silent.
+/// True when every 20 ms step lying wholly inside `[from_t, to_t]` is marked silent.
 fn is_silent_between(fine: &FineGrid, from_t: f64, to_t: f64) -> bool {
     let n = fine.silent.len();
+    if !from_t.is_finite() || !to_t.is_finite() {
+        return false;
+    }
     if n == 0 || to_t <= from_t {
         return true;
     }
-    let a = ((from_t / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1);
-    let b = ((to_t / fine.step_s - 1e-6).ceil().max(0.0) as usize).clamp(a + 1, n);
+    let a = ((from_t / fine.step_s - 1e-6).ceil().max(0.0) as usize).min(n);
+    let b = ((to_t / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n);
+    if b <= a {
+        return true;
+    }
     fine.silent[a..b].iter().all(|&s| s)
 }
 
-/// True when edge time `t` is silent on either adjacent 20 ms step or has fallen by
-/// `WORD_FALL_DB` below the nearby voice peak.
+/// True when edge time `t` is silent on an adjacent whole 20 ms step (including the whole step
+/// immediately before and after the step holding `t` when `t` lies between step boundaries) or
+/// has fallen by `WORD_FALL_DB` below the nearby voice peak.
 fn edge_is_silent(fine: &FineGrid, t: f64, is_start: bool, ref_steps: usize) -> bool {
     let n = fine.silent.len();
-    if n == 0 {
+    if n == 0 || !t.is_finite() {
         return false;
     }
-    let step_right = ((t / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1);
-    let step_left = if t > 1e-6 {
-        (((t - 1e-6) / fine.step_s).floor().max(0.0) as usize).min(n - 1)
+    let (step_left, step_mid, step_right) = if t <= 1e-6 {
+        (0, 0, 0)
     } else {
-        0
+        let sr = ((t / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1);
+        let sl = (((t - 1e-6) / fine.step_s).floor().max(0.0) as usize).min(n - 1);
+        if sl == sr {
+            // t falls strictly inside step `sr`; also accept the whole step on either side so a
+            // voice starting or ending at `t` inside step `sr` keeps its silent edge.
+            (sr.saturating_sub(1), sr, (sr + 1).min(n - 1))
+        } else {
+            (sl, sr, sr)
+        }
     };
-    if fine.silent[step_left] || fine.silent[step_right] {
+    if fine.silent[step_left] || fine.silent[step_mid] || fine.silent[step_right] {
         return true;
     }
     let ref_db = if is_start {
-        fine.peak_db_in(step_right, (step_right + ref_steps).min(n))
+        fine.peak_db_in(step_mid, (step_mid + ref_steps).min(n))
     } else {
         fine.peak_db_in(step_left.saturating_sub(ref_steps), step_left + 1)
     };
-    let edge_db = fine.levels_db[step_left].min(fine.levels_db[step_right]);
+    let edge_db = fine.levels_db[step_left]
+        .min(fine.levels_db[step_mid])
+        .min(fine.levels_db[step_right]);
     edge_db <= ref_db - WORD_FALL_DB
 }
 
@@ -743,8 +759,10 @@ fn snap_to_safe_bounds(
             }
         }
     }
+    let mut from = fine.step_time(start_idx);
     if start_found {
         let mut s_t = fine.step_time(start_idx);
+        let mut snapped_to_word = false;
         if let Some(wi) = enclosing_word(words, s_t) {
             let w = words[wi];
             s_t = if is_silent_between(fine, s_t, w.to) {
@@ -752,18 +770,30 @@ fn snap_to_safe_bounds(
             } else {
                 w.from.clamp(0.0, fine.duration)
             };
-            start_idx = ((s_t / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1);
+            snapped_to_word = true;
         }
-        let ref_db = fine.peak_db_in(start_idx, (start_idx + ref_steps).min(n));
-        let prev_limit = words
-            .iter()
-            .take_while(|w| w.to <= s_t + 1e-9)
-            .last()
-            .map(|w| (w.to / fine.step_s - 1e-6).ceil().max(0.0) as usize)
+        let k_edge = if snapped_to_word {
+            ((s_t / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1)
+        } else {
+            start_idx
+        };
+        let prev_pos = words.partition_point(|w| w.to <= s_t + 1e-9);
+        let prev_limit = prev_pos
+            .checked_sub(1)
+            .map(|p| (words[p].to / fine.step_s - 1e-6).ceil().max(0.0) as usize)
             .unwrap_or(0);
-        let floor = start_idx.saturating_sub(tail_steps).max(prev_limit);
-        let (k, _) = walk_start_to_fall(fine, start_idx, floor, ref_db);
-        start_idx = k;
+        if snapped_to_word && prev_limit >= k_edge {
+            from = s_t;
+        } else {
+            let ref_db = fine.peak_db_in(k_edge, (k_edge + ref_steps).min(n));
+            let floor = k_edge.saturating_sub(tail_steps).max(prev_limit);
+            let (k, _) = walk_start_to_fall(fine, k_edge, floor, ref_db);
+            from = if snapped_to_word && k == k_edge {
+                s_t
+            } else {
+                fine.step_time(k)
+            };
+        }
     }
 
     // End: step forward to the nearest silent step.
@@ -782,8 +812,14 @@ fn snap_to_safe_bounds(
             k += 1;
         }
     }
+    let mut to = if end_idx >= n {
+        fine.duration
+    } else {
+        fine.step_time(end_idx)
+    };
     if end_found {
         let mut e_t = fine.step_time(end_idx);
+        let mut snapped_to_word = false;
         if let Some(wi) = enclosing_word(words, e_t) {
             let w = words[wi];
             e_t = if is_silent_between(fine, w.from, e_t) {
@@ -791,25 +827,31 @@ fn snap_to_safe_bounds(
             } else {
                 w.to.clamp(0.0, fine.duration)
             };
-            end_idx = ((e_t / fine.step_s - 1e-6).ceil().max(0.0) as usize).min(n - 1);
+            snapped_to_word = true;
         }
-        let ref_db = fine.peak_db_in(end_idx.saturating_sub(ref_steps), end_idx);
+        let k_edge = if snapped_to_word {
+            ((e_t / fine.step_s - 1e-6).ceil().max(0.0) as usize).min(n - 1)
+        } else {
+            end_idx
+        };
         let next_pos = words.partition_point(|w| w.from < e_t - 1e-9);
         let next_limit = words
             .get(next_pos)
             .map(|w| (w.from / fine.step_s + 1e-6).floor().max(0.0) as usize)
             .unwrap_or(n - 1);
-        let cap = end_idx.saturating_add(tail_steps).min(next_limit).min(n - 1);
-        let (k, _) = walk_end_to_fall(fine, end_idx, cap, ref_db);
-        end_idx = k;
+        if snapped_to_word && next_limit <= k_edge {
+            to = e_t;
+        } else {
+            let ref_db = fine.peak_db_in(k_edge.saturating_sub(ref_steps), k_edge);
+            let cap = k_edge.saturating_add(tail_steps).min(next_limit).min(n - 1);
+            let (k, _) = walk_end_to_fall(fine, k_edge, cap, ref_db);
+            to = if snapped_to_word && k == k_edge {
+                e_t
+            } else {
+                fine.step_time(k)
+            };
+        }
     }
-
-    let mut from = fine.step_time(start_idx);
-    let mut to = if end_idx >= n {
-        fine.duration
-    } else {
-        fine.step_time(end_idx)
-    };
 
     // Respect word times: push edges outward past any enclosing word (or to the closer silent
     // edge of that word), then keep voice outside that word until it falls by WORD_FALL_DB (at
@@ -823,15 +865,17 @@ fn snap_to_safe_bounds(
             } else {
                 from = w.from.clamp(0.0, fine.duration);
                 let k_edge = ((from / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1);
-                if !fine.silent[k_edge] {
+                let prev_limit = wi
+                    .checked_sub(1)
+                    .map(|p| (words[p].to / fine.step_s - 1e-6).ceil().max(0.0) as usize)
+                    .unwrap_or(0);
+                if prev_limit < k_edge && !fine.silent[k_edge] {
                     let ref_db = fine.peak_db_in(k_edge, (k_edge + ref_steps).min(n));
-                    let prev_limit = wi
-                        .checked_sub(1)
-                        .map(|p| (words[p].to / fine.step_s - 1e-6).ceil().max(0.0) as usize)
-                        .unwrap_or(0);
                     let floor = k_edge.saturating_sub(tail_steps).max(prev_limit);
                     let (k, _) = walk_start_to_fall(fine, k_edge, floor, ref_db);
-                    from = fine.step_time(k);
+                    if k != k_edge {
+                        from = fine.step_time(k);
+                    }
                 }
             }
             moved = true;
@@ -842,17 +886,19 @@ fn snap_to_safe_bounds(
                 to = w.from.clamp(0.0, fine.duration);
             } else {
                 to = w.to.clamp(0.0, fine.duration);
-                let k_edge = ((to / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1);
-                if !fine.silent[k_edge] {
-                    let k_start = ((to / fine.step_s - 1e-6).ceil().max(0.0) as usize).min(n - 1);
+                let k_check = ((to / fine.step_s + 1e-6).floor().max(0.0) as usize).min(n - 1);
+                let k_start = ((to / fine.step_s - 1e-6).ceil().max(0.0) as usize).min(n - 1);
+                let next_limit = words
+                    .get(wi + 1)
+                    .map(|p| (p.from / fine.step_s + 1e-6).floor().max(0.0) as usize)
+                    .unwrap_or(n - 1);
+                if next_limit > k_start && !fine.silent[k_check] {
                     let ref_db = fine.peak_db_in(k_start.saturating_sub(ref_steps), k_start);
-                    let next_limit = words
-                        .get(wi + 1)
-                        .map(|p| (p.from / fine.step_s + 1e-6).floor().max(0.0) as usize)
-                        .unwrap_or(n - 1);
                     let cap = k_start.saturating_add(tail_steps).min(next_limit).min(n - 1);
                     let (k, _) = walk_end_to_fall(fine, k_start, cap, ref_db);
-                    to = fine.step_time(k);
+                    if k != k_start {
+                        to = fine.step_time(k);
+                    }
                 }
             }
             moved = true;

@@ -1212,58 +1212,119 @@ fn slow_tempo_with_no_matching_beat_in_window_refuses() {
 }
 
 #[test]
+fn slow_tempo_with_no_matching_beat_without_singer_refuses_as_no_beat_in_window() {
+    // 60 BPM (1.0 s beat), next stretch 2.40 s with beats at 0.0, 1.0, 2.0 s.
+    // Line 1.50 s starting at phase 0.5 -> available window is [0.0, 0.90] s.
+    // The matching phase-0.5 beat at 0.50 s fits, wait: anchor next beats at 0.80, 1.80, 2.80 s
+    // so phase-0.5 beats fall at 0.30 + 1.0*k; instead use phase 0.0 and anchor next beats at
+    // 0.95, 1.95 s (duration 2.40 s, line 1.50 s -> window [0.0, 0.90] s holds no beat).
+    let src_dur = 4.0;
+    let next_dur = 2.40;
+    let mut sv = vec![0.0_f32; (src_dur * f64::from(SR)) as usize];
+    let sm = vec![0.0_f32; sv.len()];
+    add_sung(&mut sv, SR, 0.0, 1.5, 440.0, 0.5);
+    let nv = vec![0.0_f32; (next_dur * f64::from(SR)) as usize];
+    let mut nm = vec![0.0_f32; nv.len()];
+    add_chord(&mut nm, SR, 0.0, next_dur, &[110.0, 220.0, 329.63], 0.25);
+
+    let line = dummy_line(0.0, 1.5);
+    let src_beats = steady_beats(src_dur, 60.0, 0.8);
+    let next_beats = vec![
+        Beat { time: 0.95, place: 1, certainty: 0.8, place_certainty: 0.7 },
+        Beat { time: 1.95, place: 2, certainty: 0.8, place_certainty: 0.7 },
+    ];
+    let res = place_line_with(
+        &line,
+        &TwoStems::new(&sv, &sm, SR),
+        &src_beats,
+        &TwoStems::new(&nv, &nm, SR),
+        &next_beats,
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    match res {
+        PlacementResult::NoFit { reason, message, .. } => {
+            assert_eq!(reason, NoFitReason::NoBeatInWindow, "got {reason:?}: {message}");
+            assert!(
+                !message.to_ascii_lowercase().contains("singer"),
+                "message without next singer should not mention a singer: {message}"
+            );
+        }
+        other => panic!("expected NoBeatInWindow when no matching beat fits, got {other:?}"),
+    }
+}
+
+#[test]
 fn touching_words_20s_verse_with_pause_on_each_side() {
-    // 20 s verse (0.5..20.5 s) of touching 0.5 s words with a 0.4 s pause every 4 s,
-    // tested with the pause counted to the word before, to the word after, and split across it.
+    // 20 s verse of touching 0.5 s words (and 0.25 s words) with a 0.4 s pause every 4 s,
+    // tested with the pause counted to the word before, to the word after, and split across it,
+    // both on the 20 ms grid and shifted off-grid by 3, 7, 10, 13 and 17 ms.
     let dur = 22.0;
     let n = (dur * f64::from(SR)) as usize;
     let music = vec![0.0_f32; n];
-    let mut words = Vec::new();
-    let mut t = 0.5_f64;
-    while t < 20.5 - 1e-9 {
-        words.push(WordTime { from: t, to: t + 0.5 });
-        t += 0.5;
-    }
 
-    for (label, pause_before, pause_after) in [
-        ("before boundary", 0.40, 0.00),
-        ("after boundary", 0.00, 0.40),
-        ("split across boundary", 0.20, 0.20),
+    for (word_len, offsets_ms) in [
+        (0.50_f64, &[0.0_f64, 3.0, 7.0, 10.0, 13.0, 17.0][..]),
+        (0.25_f64, &[0.0_f64, 3.0, 7.0, 10.0, 13.0, 17.0][..]),
     ] {
-        let mut vocal = vec![0.0_f32; n];
-        for i in 0..5 {
-            let b_start = 0.5 + i as f64 * 4.0;
-            let b_end = b_start + 4.0;
-            let v_start = if i == 0 { b_start } else { b_start + pause_after };
-            let v_end = if i == 4 { b_end } else { b_end - pause_before };
-            add_sung(&mut vocal, SR, v_start, v_end, 440.0 + i as f64 * 40.0, 0.5);
-        }
-        let found = find_lines(&TwoStems::new(&vocal, &music, SR), &[], &words).unwrap();
-        let mut lines = found.lines.clone();
-        lines.sort_by(|a, b| a.from.total_cmp(&b.from));
-        assert_eq!(
-            lines.len(),
-            5,
-            "{label}: expected 5 lines of ~4 s, got {:?}",
-            lines.iter().map(|l| (l.from, l.to, l.duration())).collect::<Vec<_>>()
-        );
-        for (i, l) in lines.iter().enumerate() {
-            let expected_start = 0.5 + i as f64 * 4.0;
-            assert!(
-                (l.from - expected_start).abs() <= 0.06,
-                "{label}: line {i} should start near {expected_start:.2} s (not inside previous word), got {l:?}"
-            );
-            assert!(
-                (3.5..=4.2).contains(&l.duration()),
-                "{label}: line {i} duration should be ~4 s, got {l:?}"
-            );
-            assert!(
-                l.score.start == 1.0 && l.score.end == 1.0,
-                "{label}: line {i} edges should genuinely be silent: {l:?}"
-            );
-            for w in &words {
-                assert!(!(l.from > w.from && l.from < w.to), "{label}: cut start inside {w:?}: {l:?}");
-                assert!(!(l.to > w.from && l.to < w.to), "{label}: cut end inside {w:?}: {l:?}");
+        for &offset_ms in offsets_ms {
+            let base = 0.5 + offset_ms * 0.001;
+            let mut words = Vec::new();
+            let mut t = base;
+            while t < base + 20.0 - 1e-9 {
+                words.push(WordTime { from: t, to: t + word_len });
+                t += word_len;
+            }
+
+            for (label, pause_before, pause_after) in [
+                ("before boundary", 0.40, 0.00),
+                ("after boundary", 0.00, 0.40),
+                ("split across boundary", 0.20, 0.20),
+            ] {
+                let mut vocal = vec![0.0_f32; n];
+                for i in 0..5 {
+                    let b_start = base + i as f64 * 4.0;
+                    let b_end = b_start + 4.0;
+                    let v_start = if i == 0 { b_start } else { b_start + pause_after };
+                    let v_end = if i == 4 { b_end } else { b_end - pause_before };
+                    add_sung(&mut vocal, SR, v_start, v_end, 440.0 + i as f64 * 40.0, 0.5);
+                }
+                let found = find_lines(&TwoStems::new(&vocal, &music, SR), &[], &words).unwrap();
+                let mut lines = found.lines.clone();
+                lines.sort_by(|a, b| a.from.total_cmp(&b.from));
+                assert_eq!(
+                    lines.len(),
+                    5,
+                    "word={word_len}s offset={offset_ms}ms {label}: expected 5 lines of ~4 s, got {:?}",
+                    lines.iter().map(|l| (l.from, l.to, l.duration())).collect::<Vec<_>>()
+                );
+                for (i, l) in lines.iter().enumerate() {
+                    let b_start = base + i as f64 * 4.0;
+                    let v_start = if i == 0 { b_start } else { b_start + pause_after };
+                    assert!(
+                        l.from >= b_start - 0.06 && l.from <= v_start + 0.06,
+                        "word={word_len}s offset={offset_ms}ms {label}: line {i} should start within pause [{b_start:.3}, {v_start:.3}] s, got {l:?}"
+                    );
+                    assert!(
+                        (3.5..=4.2).contains(&l.duration()),
+                        "word={word_len}s offset={offset_ms}ms {label}: line {i} duration should be ~4 s, got {l:?}"
+                    );
+                    assert!(
+                        l.score.start == 1.0 && l.score.end == 1.0,
+                        "word={word_len}s offset={offset_ms}ms {label}: line {i} edges should genuinely be silent: {l:?}"
+                    );
+                    for w in &words {
+                        assert!(
+                            !(l.from > w.from && l.from < w.to),
+                            "word={word_len}s offset={offset_ms}ms {label}: cut start inside {w:?}: {l:?}"
+                        );
+                        assert!(
+                            !(l.to > w.from && l.to < w.to),
+                            "word={word_len}s offset={offset_ms}ms {label}: cut end inside {w:?}: {l:?}"
+                        );
+                    }
+                }
             }
         }
     }

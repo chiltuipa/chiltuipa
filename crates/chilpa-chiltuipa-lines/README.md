@@ -53,9 +53,9 @@ improvements can be shared back upstream.
   `±5 %`, with cost up to `±10 %`, and refuses above `±10 %`; requires both songs to have certain
   beats (`NoFitReason::UncertainBeat` otherwise); keeps the source line's beat phase (scaled by
   the half/double-time folding factor when tempos fold, offering both halves from fast to slow,
-  and keeping bar phase only when bars correspond 1:1); never picks an off-beat position and
-  refuses with `NoFitReason::NoBeatInWindow` when no matching beat fits the window before the next
-  singer; requires sung lines to fit well (`min_harmony = 0.65`, `min_harmony_bar = 0.50`, leaving
+  and keeping bar phase only when bars correspond 1:1); never picks an off-beat position, checks up
+  to 1024 candidate positions per phase, and refuses with `NoFitReason::NoBeatInWindow` when no
+  matching beat fits the available window; requires sung lines to fit well (`min_harmony = 0.65`, `min_harmony_bar = 0.50`, leaving
   bars overlapped only by a silent edge or under a quarter of a beat out of `harmony_min` unless
   no other bar exists); refuses faint lines weaker than `-8 dB` against the source music
   (`NoFitReason::WeakVoice` and dropped by `find_lines`); requires the lifted line to end `0.4` to

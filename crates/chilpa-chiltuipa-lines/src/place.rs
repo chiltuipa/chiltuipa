@@ -107,7 +107,7 @@ pub enum NoFitReason {
     NoTempoMatch,
     /// The line cannot end 0.4 to 1.0 s before the next singer starts.
     NoRoomBeforeSinger,
-    /// No matching beat position lies in the window before the next singer starts.
+    /// No matching beat position fits in the available window.
     NoBeatInWindow,
     /// Notes clash too badly at -1, 0, and +1 semitone.
     HarmonyClash,
@@ -125,9 +125,7 @@ impl NoFitReason {
             Self::TooShort => "next song stretch is shorter than the line",
             Self::NoTempoMatch => "tempo difference exceeds the 10% limit",
             Self::NoRoomBeforeSinger => "no room to end 0.4 to 1 s before the next singer starts",
-            Self::NoBeatInWindow => {
-                "no matching beat leaves room to end 0.4 to 1 s before the next singer starts"
-            }
+            Self::NoBeatInWindow => "no matching beat fits in the available window",
             Self::HarmonyClash => "notes do not fit cleanly even one semitone up or down",
             Self::TooMasked => "next song's music covers the vocal band too heavily",
         }
@@ -346,11 +344,7 @@ pub fn place_line_with(
     let starts = candidate_starts(win_lo, win_hi, &next_bt, &beat_phases, bar_phase);
     if starts.is_empty() {
         return Ok(no_fit(
-            if next_singer_at.is_some() {
-                NoFitReason::NoBeatInWindow
-            } else {
-                NoFitReason::TooShort
-            },
+            NoFitReason::NoBeatInWindow,
             MatchDiagnostics {
                 tempo_ratio: Some(ratio),
                 next_singer_at: next_singer_at.map(|t| next_prep.begins_at + t),
@@ -615,7 +609,8 @@ fn find_next_singer_start(fine: &FineGrid, words: &[WordTime]) -> Option<f64> {
 /// Picks phase-aligned candidate `(start_time, align_tier)` pairs inside `[lo, hi]`.
 ///
 /// `align_tier` is `2` for matching the source bar+beat phase and `1` for matching the source
-/// beat phase. Off-beat positions are never emitted.
+/// beat phase. Off-beat positions are never emitted. At most `1024` positions per phase are tried
+/// (about 8.5 minutes at 120 BPM) so hostile beat tracks stay bounded.
 fn candidate_starts(
     lo: f64,
     hi: f64,
@@ -623,6 +618,7 @@ fn candidate_starts(
     beat_phases: &[f64],
     bar_phase: Option<f64>,
 ) -> Vec<(f64, u8)> {
+    const MAX_CANDS_PER_PHASE: usize = 1024;
     let mut out: Vec<(f64, u8)> = Vec::new();
     let push_phase = |out: &mut Vec<(f64, u8)>, step: f64, phase: f64, tier: u8| {
         if !bt.has_beats || !lo.is_finite() || !hi.is_finite() || hi < lo || step <= 0.0 {
@@ -632,7 +628,7 @@ fn candidate_starts(
         let b1 = ((bt.beat_at(hi) - phase) / step).ceil();
         let mut k = b0;
         let mut guard = 0usize;
-        while k <= b1 && guard < 128 {
+        while k <= b1 && guard < MAX_CANDS_PER_PHASE {
             let t = bt.time_of_beat(k * step + phase);
             if t >= lo - 1e-6 && t <= hi + 1e-6 {
                 out.push((t.clamp(lo, hi), tier));
@@ -702,4 +698,28 @@ fn describe_placement(
         first.make_ascii_uppercase();
     }
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn candidate_starts_reaches_past_128_beats() {
+        let beats: Vec<Beat> = (0..400)
+            .map(|i| Beat {
+                time: i as f64 * 0.5,
+                place: (i % 4 + 1) as u8,
+                certainty: 0.8,
+                place_certainty: 0.7,
+            })
+            .collect();
+        let bt = BeatTrack::from_beats(&beats, 0.0, 200.0);
+        let cands = candidate_starts(0.0, 195.0, &bt, &[0.0], None);
+        assert!(
+            cands.iter().any(|&(t, _)| t > 150.0),
+            "expected candidates beyond 128 beats (64 s), got last={:?}",
+            cands.last()
+        );
+    }
 }
