@@ -30,7 +30,7 @@ test -n "$rev" || { echo "drop-in: no Chilpa rev in Cargo.toml" >&2; exit 2; }
 # Only chiltuipa and chilpa-* count; a crate named anything else is not one of ours.
 list_crates() {
     local d
-    for d in crates/*/; do
+    for d in "$repo"/crates/*/; do
         [ -f "$d/Cargo.toml" ] || continue
         d=${d%/}
         echo "${d##*/}"
@@ -117,7 +117,7 @@ same_tests() {
     [ "$crate" != chilpa-api ] || alone=(python3 scripts/run-api-tests-isolated.py --)
     logs=$(mktemp -d "${RUNNER_TEMP:-/tmp}/same-tests.XXXXXX")
     own_tests() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}") 2>&1 | tee "$2"; }
-    retry_one() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}" -- --exact "$2") 2>&1 | tee "$3"; }
+    retry_one() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}" -- --exact "$2") </dev/null 2>&1 | tee "$3"; }
     # By their lines, and by the list at the end: what a test prints can stand between its name and FAILED.
     failed() {
         { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1"
@@ -136,6 +136,12 @@ same_tests() {
         say error "the tests of $crate gave no verdict with our patches:"$'\n'"$(why "$logs/ours")"
         return 1
     fi
+    echo "== the same tests without our patches"
+    own_tests "$clean" "$logs/theirs" || true
+    if [ "$(finished "$logs/ours")" != "$(finished "$logs/theirs")" ]; then
+        say error "the tests of $crate did not all finish, with our patches or without:"$'\n'"$(why "$logs/ours")"$'\n'"without:"$'\n'"$(why "$logs/theirs")"
+        return 1
+    fi
     local unlisted="" flaky_failed="" entry fdate freason retry_log retry_rc=0 retry_n=0 t
     while IFS= read -r t; do
         [ -n "$t" ] || continue
@@ -146,7 +152,7 @@ same_tests() {
             say warning "UPSTREAM FLAKY TEST FAILED ($crate::$t, listed $fdate) — retrying ONCE by name: $freason"
             retry_rc=0
             retry_one "$patched" "$t" "$retry_log" || retry_rc=$?
-            if [ "$retry_rc" = 0 ] && [ "$(finished "$retry_log")" -ge 1 ] && [ -z "$(failed "$retry_log")" ] \
+            if [ "$retry_rc" = 0 ] && [ "$(finished "$retry_log")" -ge 1 ] && [ "$(finished "$retry_log")" = "$(finished "$logs/ours")" ] && [ -z "$(failed "$retry_log")" ] \
                 && awk -v t="$t" '$1 == "test" && $2 == t && $NF == "ok" { found = 1 } END { exit !found }' "$retry_log"; then
                 say warning "UPSTREAM FLAKY TEST PASSED ON RETRY ($crate::$t, 1/1 retry used, listed $fdate): $freason"
             else
@@ -159,12 +165,6 @@ same_tests() {
     done <<< "$ours"
     if [ -n "$flaky_failed" ]; then return 1; fi
     if [ -z "$unlisted" ]; then return 0; fi
-    echo "== the same tests without our patches"
-    own_tests "$clean" "$logs/theirs" || true
-    if [ "$(finished "$logs/ours")" != "$(finished "$logs/theirs")" ]; then
-        say error "the tests of $crate did not all finish, with our patches or without:"$'\n'"$(why "$logs/ours")"$'\n'"without:"$'\n'"$(why "$logs/theirs")"
-        return 1
-    fi
     theirs=$(failed "$logs/theirs")
     new=$(comm -23 <(echo "$unlisted") <(echo "$theirs"))
     if [ -n "$new" ]; then
