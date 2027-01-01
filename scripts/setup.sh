@@ -4,7 +4,7 @@
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "${1:?a clone of Chilpa}"
-git checkout --quiet 67dfb086
+git checkout --quiet 3ed7f193
 for p in "$here"/scripts/patches/*.patch; do
     [ "${SETUP_SKIP_LOCK:-0}" = 1 ] && [ "${p##*/}" = 0002-lock.patch ] && continue
     git apply "$p"

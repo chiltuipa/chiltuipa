@@ -1,11 +1,11 @@
 diff --git a/tools/lint/permitidas-idioma.txt b/tools/lint/permitidas-idioma.txt
-index b782b4869..319eda941 100644
+index 107b0a2e..8538c762 100644
 --- a/tools/lint/permitidas-idioma.txt
 +++ b/tools/lint/permitidas-idioma.txt
-@@ -1355,3 +1355,75 @@ sysconf
- sc
- fanart
- wikipedia
+@@ -1423,3 +1423,75 @@ munmap
+ mincore
+ prot
+ iopm
 +# chiltuipa, its crates and what they are built on.
 +chiltuipa
 +chilpas

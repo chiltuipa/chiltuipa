@@ -48,8 +48,8 @@ const MOST: usize = 100;
 const LISTS_READ: usize = 100;
 const LIST_SONGS: usize = 300;
 
-/// What the Mood plugin of Chilpa writes under the playlists it makes. The one named after a song holds what sounds most
-/// like that song; the others go by mood alone, which ties no two songs.
+/// What stands under the playlists that the Mood plugin of Chilpa 0.1.6 made. Chilpa 0.1.7 makes none and leaves these as
+/// the listener's own, but nobody's hand put their songs together: they tie no two of them.
 const MOOD: &str = "Generated from local audio by the Mood plugin.";
 /// So many of the artists named as alike are looked for in the library: of the song's artist, and of each of the others.
 const ALIKE_FIRST: usize = 100;
@@ -80,8 +80,8 @@ struct Job {
     artist: String,
     ask: Ask,
     context: Context,
-    /// The playlists still to be read, with their names; `true` for one that Mood made.
-    lists: Vec<(i64, String, bool)>,
+    /// The playlists still to be read, with their names.
+    lists: Vec<(i64, String)>,
     /// Which artists the library has, of those that were looked up.
     has: HashMap<String, bool>,
     step: Step,
@@ -554,28 +554,17 @@ impl App {
         let saved = self.api.tf("Like {}", "Like {}", 1, &[""]);
         let mut lists = Vec::new();
         for list in self.api.playlists() {
-            if list.description == MOOD {
-                if list.name.starts_with("Like ") && list.track_count <= LIST_SONGS {
-                    lists.push((list.id, list.name, true));
-                }
-            } else if lists.len() < LISTS_READ && list.mixed && (2..=LIST_SONGS).contains(&list.track_count) && !list.name.starts_with(saved.trim()) {
-                lists.push((list.id, list.name, false));
+            if lists.len() < LISTS_READ && list.mixed && list.description != MOOD && (2..=LIST_SONGS).contains(&list.track_count) && !list.name.starts_with(saved.trim()) {
+                lists.push((list.id, list.name));
             }
         }
         Job { want, artist, ask, context: Context::default(), lists, has: HashMap::new(), step: Step::Asking, tracks: Vec::new(), albums: HashMap::new(), census: None, played: Vec::new(), whole: false }
     }
 
-    /// Reads one playlist: of the listener's own those that have the artist on them, of Mood's the one that starts with the song.
-    fn mix_list_in(&mut self, job: &mut Job, (id, name, mood): (i64, String, bool)) {
+    /// Reads one playlist of the listener, and takes it when the artist is on it.
+    fn mix_list_in(&mut self, job: &mut Job, (id, name): (i64, String)) {
         let rows = self.api.playlist_rows(id);
         let songs: Vec<i64> = rows.iter().map(|row| row.id).collect();
-        if mood {
-            if songs.first() == Some(&job.ask.seed) {
-                job.ask.songs.extend(&songs[1..]);
-                job.context.sounds_like = songs[1..].to_vec();
-            }
-            return;
-        }
         let artist = job.artist.to_lowercase();
         // Generous: which spelling is which artist is decided with the songs.
         let is_it = |name: &String| chilpa_chiltuipa_mix::same_name(name, &job.artist) || name.to_lowercase().contains(&artist) || artist.contains(&name.to_lowercase());
@@ -746,6 +735,7 @@ impl App {
                 Ok(Some(mut found)) => {
                     if !job.whole {
                         job.played = std::mem::take(&mut found.played);
+                        job.context.sounds_like = std::mem::take(&mut found.sounds);
                     }
                     job.census = found.census.take();
                     job.step = Step::Rows(Box::new(found), 0);
