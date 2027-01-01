@@ -5,6 +5,7 @@
 use crate::error::{Error, Result};
 use crate::wav::SampleOut;
 use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use symphonia::core::audio::{AudioBufferRef, Signal};
 use symphonia::core::codecs::{
@@ -116,8 +117,56 @@ pub fn alac_bits_from_extra_data(extra: &[u8]) -> Option<u32> {
     }
 }
 
-/// True for lossless codecs whose `n_frames` in Symphonia is exact (not an estimate)
-/// and whose bit depth must not be silently truncated to 16-bit in `pass`.
+/// Container families whose reported header duration may not match the full decoded stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContainerKind {
+    /// ISO BMFF / MP4 / M4A / MOV (fragmented files report 0 or only the first part in `mdhd`).
+    Mp4,
+    /// Ogg container (chained logical streams report only the first stream's granule length).
+    Ogg,
+    /// Any other container format.
+    Other,
+}
+
+/// Detects the container family from the first bytes of a file (ignoring its extension).
+pub fn detect_container_kind(head: &[u8]) -> ContainerKind {
+    if head.len() >= 3 && &head[..3] == b"ID3" {
+        return ContainerKind::Other;
+    }
+    if head.len() >= 4 {
+        if &head[..4] == b"OggS" {
+            return ContainerKind::Ogg;
+        }
+        if matches!(&head[..4], b"RIFF" | b"RF64" | b"FORM" | b"fLaC" | b"caff" | b"\x1a\x45\xdf\xa3") {
+            return ContainerKind::Other;
+        }
+    }
+    if head.len() >= 8
+        && matches!(
+            &head[4..8],
+            b"ftyp" | b"moov" | b"moof" | b"styp" | b"free" | b"skip" | b"wide" | b"mdat" | b"uuid"
+        )
+    {
+        return ContainerKind::Mp4;
+    }
+    ContainerKind::Other
+}
+
+/// True only when the container and codec guarantee `total_duration` is the exact
+/// decoded length rather than an estimate, zero, or a first-part/header-only value.
+pub fn is_duration_exact(
+    is_lossless: bool,
+    container: ContainerKind,
+    n_frames: Option<u64>,
+    total_duration: Option<f64>,
+) -> bool {
+    if !is_lossless || matches!(container, ContainerKind::Mp4 | ContainerKind::Ogg) {
+        return false;
+    }
+    n_frames.is_some_and(|n| n > 0) && total_duration.is_some_and(|d| d.is_finite() && d > 0.0)
+}
+
+/// True for lossless codecs whose bit depth must not be silently truncated to 16-bit in `pass`.
 fn is_lossless_codec(codec: CodecType) -> bool {
     matches!(
         codec,
@@ -203,7 +252,11 @@ impl FileSource {
     /// Opens a local audio file (FLAC, WAV, AIFF, MP3, AAC/M4A, ALAC, Ogg Vorbis, CAF, MKV).
     pub fn open(path: &Path) -> Result<Self> {
         let display = path.display().to_string();
-        let file = File::open(path).map_err(|e| Error::Io(format!("{display}: {e}")))?;
+        let mut file = File::open(path).map_err(|e| Error::Io(format!("{display}: {e}")))?;
+        let mut head = [0u8; 16];
+        let head_len = file.read(&mut head).map_err(|e| Error::Io(format!("{display}: {e}")))?;
+        file.seek(SeekFrom::Start(0)).map_err(|e| Error::Io(format!("{display}: {e}")))?;
+        let container = detect_container_kind(&head[..head_len]);
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
         let mut hint = Hint::new();
         if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
@@ -254,7 +307,7 @@ impl FileSource {
             (_, _, Some(sec)) => Some((sec * f64::from(rate)).round() as u64),
             _ => None,
         };
-        let duration_exact = is_lossless && total_duration.is_some();
+        let duration_exact = is_duration_exact(is_lossless, container, params.n_frames, total_duration);
         let decoder = symphonia::default::get_codecs()
             .make(&params, &DecoderOptions::default())
             .map_err(|e| Error::Decode(format!("{display}: {e}")))?;

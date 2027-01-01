@@ -32,7 +32,7 @@ pub use render::{
 };
 pub use resample::Resampler;
 pub use source::{
-    alac_bits_from_extra_data, choose_pass_sample_out, downmix_mono_f32, duration_from_params, normalize_channels,
-    AudioFormat, AudioSource, FileSource, ReadState,
+    alac_bits_from_extra_data, choose_pass_sample_out, detect_container_kind, downmix_mono_f32, duration_from_params,
+    is_duration_exact, normalize_channels, AudioFormat, AudioSource, ContainerKind, FileSource, ReadState,
 };
 pub use wav::{RawSink, SampleOut, StreamSink, VecSink, WavSink};

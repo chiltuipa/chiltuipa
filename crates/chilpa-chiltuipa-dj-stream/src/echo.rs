@@ -425,6 +425,9 @@ impl PeakGuard {
         Self { guard: 1.0, release: 1.0 / (f64::from(rate.max(1)) * 0.2) }
     }
 
+    /// True while the guard is still lowering level below unity and releasing back to `1.0`.
+    pub fn is_active(&self) -> bool { self.guard < 1.0 }
+
     pub fn apply(&mut self, frame: &mut [f64]) {
         let peak = frame.iter().fold(0.0_f64, |p, s| p.max(s.abs()));
         self.guard = (self.guard + self.release).min(1.0);

@@ -1249,6 +1249,13 @@ fn cli_plan_relative_paths_through_symlinked_folder_at_different_depth() {
     assert!(plan_out.status.success(), "plan failed: {}", String::from_utf8_lossy(&plan_out.stderr));
 
     // Must play both via the symlink path AND via the real canonical path from another cwd.
+    // Because the sheet folder is a symlink at a different depth, the sheet stores absolute paths
+    // (safe on Windows too, where `..` is removed before following junctions).
+    let sheet_text = std::fs::read_to_string(link_out.join("s.json")).unwrap();
+    let sheet = MixSheet::from_json(&sheet_text).unwrap();
+    for song in &sheet.songs {
+        assert!(std::path::Path::new(&song.file).is_absolute(), "expected absolute path for linked sheet folder, got {}", song.file);
+    }
     let wav_via_link = other.join("via_link.wav");
     let play_link = Command::new(bin)
         .current_dir(&other)
@@ -1695,4 +1702,278 @@ fn slow_source_that_waits_then_fails_preserves_failover_reserve() {
     assert!(rep.changes[0].fallback_early);
     let step = max_step(&out, 2, fail_at.saturating_sub(4000), fail_at + 4000);
     assert!(step < 0.08, "hard step after wait-then-fail: {step}");
+}
+
+// --- Round 3 review regression tests ---
+
+#[test]
+fn duration_exactness_for_mp4_ogg_zero_and_partial_headers() {
+    use chilpa_chiltuipa_dj_stream::{check_song_duration, detect_container_kind, is_duration_exact, ContainerKind};
+
+    // Container detection from header bytes (independent of extension).
+    assert_eq!(detect_container_kind(b"\x00\x00\x00\x18ftypmp42"), ContainerKind::Mp4);
+    assert_eq!(detect_container_kind(b"\x00\x00\x00\x18stypmsdh"), ContainerKind::Mp4);
+    assert_eq!(detect_container_kind(b"\x00\x00\x00\x20moov\x00\x00\x00\x00"), ContainerKind::Mp4);
+    assert_eq!(detect_container_kind(b"\x00\x00\x00\x20moof\x00\x00\x00\x00"), ContainerKind::Mp4);
+    assert_eq!(detect_container_kind(b"\x00\x00\x00\x08free\x00\x00\x00\x00"), ContainerKind::Mp4);
+    assert_eq!(detect_container_kind(b"OggS\x00\x02\x00\x00"), ContainerKind::Ogg);
+    assert_eq!(detect_container_kind(b"fLaC\x00\x00\x00\x22"), ContainerKind::Other);
+    assert_eq!(detect_container_kind(b"RIFFfreeWAVE"), ContainerKind::Other);
+    assert_eq!(detect_container_kind(b"ID3\x04ftyp\x00\x00"), ContainerKind::Other);
+    assert_eq!(detect_container_kind(b""), ContainerKind::Other);
+
+    // Exactness decision: MP4 (both 0 and partial first-part duration) and Ogg are never exact,
+    // even for lossless codecs.
+    assert!(!is_duration_exact(true, ContainerKind::Mp4, Some(0), Some(0.0)));
+    assert!(!is_duration_exact(true, ContainerKind::Mp4, Some(44_100), Some(1.0)));
+    assert!(!is_duration_exact(true, ContainerKind::Ogg, Some(44_100), Some(1.0)));
+    assert!(!is_duration_exact(true, ContainerKind::Other, Some(0), Some(0.0)));
+    assert!(!is_duration_exact(true, ContainerKind::Other, None, Some(1.0)));
+    assert!(!is_duration_exact(true, ContainerKind::Other, Some(44_100), Some(0.0)));
+    assert!(!is_duration_exact(false, ContainerKind::Other, Some(44_100), Some(1.0)));
+    assert!(is_duration_exact(true, ContainerKind::Other, Some(44_100), Some(1.0)));
+
+    // Verify a source reporting a partial (first-part-only) duration with exact=false is accepted
+    // by check_song_duration for both written full duration and omitted duration.
+    struct PartialMp4 {
+        inner: MemSource,
+        partial_sec: f64,
+    }
+    impl AudioSource for PartialMp4 {
+        fn format(&self) -> chilpa_chiltuipa_dj_stream::AudioFormat { self.inner.format() }
+        fn total_frames(&self) -> Option<u64> { Some((self.partial_sec * f64::from(self.inner.format().rate)).round() as u64) }
+        fn total_duration_seconds(&self) -> Option<f64> { Some(self.partial_sec) }
+        fn duration_is_exact(&self) -> bool { false }
+        fn read_frames(&mut self, out: &mut [f64]) -> chilpa_chiltuipa_dj_stream::ReadState {
+            self.inner.read_frames(out)
+        }
+    }
+    let partial = PartialMp4 { inner: MemSource::new(44_100, 2, stereo_sine(44_100, 2.0, 440.0, 0.3)), partial_sec: 0.5 };
+    assert_eq!(check_song_duration(0, Some(2.0), &partial).unwrap(), Some(2.0));
+    assert_eq!(check_song_duration(0, None, &partial).unwrap(), None);
+}
+
+#[test]
+fn fragmented_mp4_lossless_runs_and_plays_when_ffmpeg_available() {
+    let dir = temp_dir("frag-mp4-lossless");
+    let wav = dir.join("tone.wav");
+    let fmp4_empty = dir.join("empty_moov.m4a");
+    let fmp4_part = dir.join("first_part.m4a");
+    let rate = 44_100;
+    write_wav_i16(&wav, rate, 2, &stereo_sine(rate, 3.0, 440.0, 0.35));
+
+    // Fragmented ALAC MP4 with 0 duration in moov (empty_moov).
+    let st1 = Command::new("ffmpeg")
+        .args([
+            "-y", "-loglevel", "error", "-i", wav.to_str().unwrap(),
+            "-c:a", "alac", "-frag_duration", "500000",
+            "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+            fmp4_empty.to_str().unwrap(),
+        ])
+        .status();
+    let Ok(st1) = st1 else {
+        eprintln!("skipping fragmented MP4 test: ffmpeg not available");
+        return;
+    };
+    if !st1.success() {
+        eprintln!("skipping fragmented MP4 test: ffmpeg failed to encode empty_moov ALAC fMP4");
+        return;
+    }
+
+    // Also try a fragmented ALAC MP4 with a non-empty moov (first part only in mdhd).
+    let st2 = Command::new("ffmpeg")
+        .args([
+            "-y", "-loglevel", "error", "-i", wav.to_str().unwrap(),
+            "-c:a", "alac", "-frag_duration", "500000",
+            "-movflags", "frag_keyframe+default_base_moof",
+            fmp4_part.to_str().unwrap(),
+        ])
+        .status();
+    let has_part = st2.is_ok_and(|s| s.success());
+
+    let src = FileSource::open(&fmp4_empty).unwrap();
+    assert!(!src.duration_is_exact(), "fragmented MP4 duration must never be marked exact");
+    let notes = chilpa_chiltuipa_dj_stream::look_file(&fmp4_empty, &chilpa_chiltuipa_dj_stream::LookOptions::default()).unwrap();
+    let dur = notes.duration.unwrap_or(0.0);
+    assert!(dur > 2.5, "expected full ~3 s decoded from empty_moov fMP4, got {dur:.3} s");
+
+    let bin = env!("CARGO_BIN_EXE_chiltuipa-dj");
+    let second = if has_part { &fmp4_part } else { &wav };
+    if has_part {
+        let src_part = FileSource::open(&fmp4_part).unwrap();
+        assert!(!src_part.duration_is_exact(), "fragmented MP4 (with moov) duration must never be marked exact");
+    }
+
+    // `run` must accept the sheet it just planned for fragmented MP4.
+    let run_out = dir.join("run_out.wav");
+    let run_st = Command::new(bin)
+        .args(["run", fmp4_empty.to_str().unwrap(), second.to_str().unwrap(), "-o", run_out.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(run_st.status.success(), "run failed on fragmented MP4: {}", String::from_utf8_lossy(&run_st.stderr));
+    assert!(std::fs::metadata(&run_out).unwrap().len() > 44);
+
+    // `play` must accept both a sheet with full duration AND a sheet with duration omitted.
+    let sheet_with_dur = dir.join("with_dur.json");
+    let sheet_no_dur = dir.join("no_dur.json");
+    std::fs::write(
+        &sheet_with_dur,
+        format!(
+            r#"{{ "version": 1, "songs": [{{ "file": "{}", "duration": {:.3} }}, {{ "file": "{}", "duration": 3.0 }}], "changes": [{{ "kind": "clean_cut", "reason": "r", "leave": {{ "begin": 2.0, "end": 2.0 }}, "enter": {{ "after": 0.0, "from": 0.0 }} }}] }}"#,
+            fmp4_empty.file_name().unwrap().to_str().unwrap(),
+            dur,
+            second.file_name().unwrap().to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        &sheet_no_dur,
+        format!(
+            r#"{{ "version": 1, "songs": [{{ "file": "{}" }}, {{ "file": "{}" }}], "changes": [{{ "kind": "clean_cut", "reason": "r", "leave": {{ "begin": 2.0, "end": 2.0 }}, "enter": {{ "after": 0.0, "from": 0.0 }} }}] }}"#,
+            fmp4_empty.file_name().unwrap().to_str().unwrap(),
+            second.file_name().unwrap().to_str().unwrap()
+        ),
+    )
+    .unwrap();
+    for (idx, sh) in [&sheet_with_dur, &sheet_no_dur].iter().enumerate() {
+        let out_wav = dir.join(format!("play_{idx}.wav"));
+        let st = Command::new(bin)
+            .args(["play", sh.to_str().unwrap(), "-o", out_wav.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(st.status.success(), "play failed for {}: {}", sh.display(), String::from_utf8_lossy(&st.stderr));
+        assert!(std::fs::metadata(&out_wav).unwrap().len() > 44);
+    }
+}
+
+#[test]
+fn early_fade_allows_one_frame_rounding_at_other_rate() {
+    // 44.1 kHz input rendered at 48 kHz where `old` is 1 frame shorter than `end_frame`
+    // (matching rounding differences across rates): must NOT trigger a 25 ms early fade.
+    let out_rate = 48_000u32;
+    let a_frames = out_rate as usize * 2 - 1; // 1 frame short of 2.0 s
+    let mut a = Vec::with_capacity(a_frames * 2);
+    for _ in 0..a_frames {
+        a.push(0.4_f64);
+        a.push(0.4_f64);
+    }
+    let b = vec![-0.4_f64; out_rate as usize * 2 * 2];
+    let sheet = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(2.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(2.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "one-frame rounding slack".to_string(),
+            leave: Leave { begin: 1.0, end: 2.0, gain: vec![], music: vec![], speed: vec![] },
+            enter: Enter { after: 1.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: None,
+            repeats: vec![],
+        }],
+    );
+    let mut out = Vec::new();
+    let mut op = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(out_rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    let rep = render_sheet_with_sources(&sheet, &RenderOptions { rate: Some(out_rate), channels: Some(2), base_dir: None }, Box::new(CaptureSink(&mut out)), &mut op).unwrap();
+    assert!(!rep.changes[0].fallback_early);
+    // The last sample of song A must remain untouched (no 25 ms crossfade with song B).
+    let last_a = (a_frames - 1) * 2;
+    assert!((out[last_a] - 0.4).abs() < 1e-12, "expected untouched song A sample 0.4, got {}", out[last_a]);
+    // Song B must enter right at 2.0 s (frame 96000), not 25 ms early.
+    let first_b = out_rate as usize * 2 * 2;
+    assert!((out[first_b] - (-0.4)).abs() < 1e-12, "expected song B sample -0.4 at 2.0 s, got {}", out[first_b]);
+}
+
+#[test]
+fn early_fade_with_enter_gain_ramp_reaches_resting_level_without_jump() {
+    let rate = 44_100u32;
+    let a = vec![0.4_f64; (rate as usize * 15 / 10) * 2]; // breaks off at 1.5 s (before leave.end 3.0)
+    let b = vec![0.5_f64; rate as usize * 3 * 2];
+    let sheet = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(3.0), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(3.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "early break with enter.gain ramp".to_string(),
+            leave: Leave { begin: 1.0, end: 3.0, gain: vec![], music: vec![], speed: vec![] },
+            enter: Enter {
+                after: 2.0,
+                from: 0.0,
+                gain: vec![Point { at: 2.0, value: 0.0 }, Point { at: 3.0, value: 0.8 }],
+                music: vec![],
+                speed: vec![],
+            },
+            bass: None,
+            repeats: vec![],
+        }],
+    );
+    let mut out = Vec::new();
+    let mut op = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    render_sheet_with_sources(&sheet, &RenderOptions::default(), Box::new(CaptureSink(&mut out)), &mut op).unwrap();
+    // Right after the 25 ms early fade finishes around 1.5 s, song B must already be at 0.5 * 0.8 = 0.4
+    // (no fade to 0.0 followed by a jump to 0.4).
+    let after_fade = (rate as usize * 15 / 10 + 100) * 2;
+    assert!((out[after_fade] - 0.4).abs() < 0.02, "expected resting gain 0.4 after early fade, got {}", out[after_fade]);
+    let step = max_step(&out, 2, rate as usize * 14 / 10, rate as usize * 16 / 10);
+    assert!(step < 0.05, "unexpected jump during early fade exit: {step}");
+}
+
+#[test]
+fn peak_guard_releases_smoothly_after_loud_overlap_ends() {
+    let rate = 44_100u32;
+    // Two loud DC-like blocks overlapping right up to a hard cut at t = 1.5 s:
+    // sum during overlap is 0.8 + 0.8 = 1.6, so guard drops to 0.625.
+    // When song A stops at t = 1.5 s, song B must NOT jump from 0.5 (0.8 * 0.625) to 0.8 in one sample.
+    let a = vec![0.8_f64; (rate as usize * 15 / 10) * 2];
+    let b = vec![0.8_f64; rate as usize * 3 * 2];
+    let sheet = MixSheet::new(
+        vec![
+            Song { file: "a".to_string(), duration: Some(1.5), gain: 1.0 },
+            Song { file: "b".to_string(), duration: Some(3.0), gain: 1.0 },
+        ],
+        vec![Change {
+            kind: Kind::Fade,
+            reason: "loud overlap ending at hard cut".to_string(),
+            leave: Leave { begin: 1.0, end: 1.5, gain: vec![], music: vec![], speed: vec![] },
+            enter: Enter { after: 0.0, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+            bass: None,
+            repeats: vec![],
+        }],
+    );
+    let mut out = Vec::new();
+    let mut op = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 2, if idx == 0 { a.clone() } else { b.clone() })))
+    };
+    render_sheet_with_sources(&sheet, &RenderOptions::default(), Box::new(CaptureSink(&mut out)), &mut op).unwrap();
+    let cut = rate as usize * 15 / 10;
+    // First solo sample of B right after the cut must stay near 0.5 (held down by carried guard), not jump to 0.8.
+    let first_solo = out[cut * 2];
+    assert!(first_solo < 0.6, "expected carried peak guard to hold level down at cut, got {first_solo}");
+    // Step right across the cut into solo playback must be tiny (linear release over 0.2 s).
+    let step_at_cut = (out[cut * 2] - out[(cut + 1) * 2]).abs();
+    assert!(step_at_cut < 0.01, "expected smooth guard release across cut boundary, got step {step_at_cut}");
+    // After 0.2 s of solo playback, B is back at full level 0.8.
+    let settled = out[(cut + rate as usize / 4) * 2];
+    assert!((settled - 0.8).abs() < 1e-6, "expected guard to finish releasing to 0.8, got {settled}");
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_non_utf8_argument_returns_error_instead_of_panic() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let bin = env!("CARGO_BIN_EXE_chiltuipa-dj");
+    let bad_arg = OsStr::from_bytes(b"bad-\xff-name.wav");
+    let out = Command::new(bin).arg("look").arg(bad_arg).output().unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("UTF-8"), "expected plain UTF-8 error, got: {stderr}");
+    assert!(!stderr.contains("panicked"), "unexpected panic: {stderr}");
 }

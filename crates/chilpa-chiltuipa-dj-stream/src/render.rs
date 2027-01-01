@@ -449,6 +449,7 @@ where
     let mut cur = DeckReader::new(first_src, out_rate, out_ch);
     let mut total_frames = 0u64;
     let mut peak = 0.0_f64;
+    let mut carry_guard: Option<PeakGuard> = None;
     let mut reports = Vec::with_capacity(sheet.changes.len());
 
     let mut a_buf = vec![0.0_f64; BLOCK_FRAMES * out_ch];
@@ -493,7 +494,7 @@ where
             if !capture.is_empty() {
                 capture.push(&a_buf[..got * out_ch], cur.pos_frames());
             }
-            if cur_effective_gain == 1.0 {
+            if cur_effective_gain == 1.0 && carry_guard.is_none() {
                 let slice = &a_buf[..got * out_ch];
                 mixer.process(slice, &[], &mut out_buf[..got * out_ch]);
                 let out_slice = &out_buf[..got * out_ch];
@@ -504,9 +505,11 @@ where
             } else {
                 let out_slice = &mut out_buf[..got * out_ch];
                 for (o, &s) in out_slice.iter_mut().zip(&a_buf[..got * out_ch]) {
-                    let v = s * cur_effective_gain;
+                    *o = s * cur_effective_gain;
+                }
+                apply_carry_guard(&mut carry_guard, out_slice, out_ch);
+                for &v in out_slice.iter() {
                     peak = peak.max(v.abs());
-                    *o = v;
                 }
                 sink.write_samples(out_slice)?;
             }
@@ -522,8 +525,19 @@ where
         let used_mixer = can_use_mixer_crossfade(change, early) && cur_effective_gain <= 4.0;
 
         if early {
-            let wrote = render_failover(&mut cur, &mut next, cur_effective_gain, next_gain, out_rate, out_ch, &mut *sink, &mut peak)?;
+            let (wrote, g) = render_failover(
+                &mut cur,
+                &mut next,
+                cur_effective_gain,
+                next_gain,
+                out_rate,
+                out_ch,
+                carry_guard.take(),
+                &mut *sink,
+                &mut peak,
+            )?;
             total_frames += wrote;
+            carry_guard = g.is_active().then_some(g);
         } else if used_mixer {
             let length_frames = end_frame - begin_frame;
             mixer.cue(MixerFormat { rate: out_rate, channels: out_ch }, next_gain)
@@ -563,6 +577,7 @@ where
                         mixer.process(&b_buf[..need_new * out_ch], &a_buf[..need_old * out_ch], out_slice);
                     }
                 }
+                apply_carry_guard(&mut carry_guard, out_slice, out_ch);
                 for &s in out_slice.iter() {
                     peak = peak.max(s.abs());
                 }
@@ -574,8 +589,9 @@ where
                 remaining -= block as u64;
             }
         } else {
-            let wrote = render_change_clock(
+            let (wrote, g) = render_change_clock(
                 change,
+                end_frame.saturating_sub(begin_frame),
                 &mut cur,
                 &mut next,
                 &mut capture,
@@ -584,10 +600,12 @@ where
                 next_gain,
                 out_rate,
                 out_ch,
+                carry_guard.take(),
                 &mut *sink,
                 &mut peak,
             )?;
             total_frames += wrote;
+            carry_guard = g.is_active().then_some(g);
         }
 
         reports.push(ChangeReport {
@@ -617,7 +635,7 @@ where
         if got == 0 {
             break;
         }
-        if cur_effective_gain == 1.0 {
+        if cur_effective_gain == 1.0 && carry_guard.is_none() {
             let slice = &a_buf[..got * out_ch];
             mixer.process(slice, &[], &mut out_buf[..got * out_ch]);
             let out_slice = &out_buf[..got * out_ch];
@@ -628,9 +646,11 @@ where
         } else {
             let out_slice = &mut out_buf[..got * out_ch];
             for (o, &s) in out_slice.iter_mut().zip(&a_buf[..got * out_ch]) {
-                let v = s * cur_effective_gain;
+                *o = s * cur_effective_gain;
+            }
+            apply_carry_guard(&mut carry_guard, out_slice, out_ch);
+            for &v in out_slice.iter() {
                 peak = peak.max(v.abs());
-                *o = v;
             }
             sink.write_samples(out_slice)?;
         }
@@ -660,12 +680,28 @@ fn can_use_mixer_crossfade(change: &Change, early: bool) -> bool {
     fades_old_out && simple_enter && mid_bass
 }
 
+/// Continues releasing a carried [`PeakGuard`] onto solo output frames until unity is reached.
+fn apply_carry_guard(carry_guard: &mut Option<PeakGuard>, samples: &mut [f64], ch: usize) {
+    let Some(ref mut g) = carry_guard else { return };
+    for frame in samples.chunks_exact_mut(ch) {
+        if g.is_active() {
+            g.apply(frame);
+        } else {
+            break;
+        }
+    }
+    if !g.is_active() {
+        *carry_guard = None;
+    }
+}
+
 /// Renders one frame-exact transition on the change clock (supports `joined`, `last_hit`,
 /// `clean_cut`, `echo_and_drop`, arbitrary `gain` curves, plain overlaps without bass swap,
 /// `bass` handover with smooth edge blending, and early failover inside a change).
 #[allow(clippy::too_many_arguments)]
 fn render_change_clock(
     change: &Change,
+    old_frames: u64,
     old: &mut DeckReader,
     new: &mut DeckReader,
     capture: &mut RepeatCapture,
@@ -674,11 +710,11 @@ fn render_change_clock(
     new_song_gain: f64,
     rate: u32,
     ch: usize,
+    initial_guard: Option<PeakGuard>,
     sink: &mut dyn StreamSink,
     peak: &mut f64,
-) -> Result<u64> {
+) -> Result<(u64, PeakGuard)> {
     let rate_f = f64::from(rate);
-    let old_frames = ((change.leave.end - change.leave.begin).max(0.0) * rate_f).round() as u64;
     let mut actual_enter_at = (change.enter.after.max(0.0) * rate_f).round() as u64;
     let enter_rest = change
         .enter
@@ -686,15 +722,17 @@ fn render_change_clock(
         .last()
         .map(|p| (p.at.max(0.0) * rate_f).round() as u64)
         .unwrap_or(0);
+    let final_enter_gain = change.enter.gain.last().map(|p| p.value).unwrap_or(1.0);
     let old_effective_gain = old_curve_gain * old_song_gain;
     let repeats = capture.finalize(old_effective_gain);
     let mut echo = EchoBus::new(repeats, rate, ch);
     let silent_at = old_frames.max(echo.end_frame());
+    let mut guard = initial_guard.unwrap_or_else(|| PeakGuard::new(rate));
 
     // Nothing to overlap, echo, or ramp (e.g. `joined` or exact `clean_cut` with enter.after == 0):
     // return immediately so the next song starts bit-for-bit on the very next sample.
     if old_frames == 0 && actual_enter_at == 0 && echo.is_empty() && enter_rest == 0 {
-        return Ok(0);
+        return Ok((0, guard));
     }
 
     let bass_at = change.bass.map(|b| (b.max(0.0) * rate_f).round() as u64);
@@ -705,7 +743,6 @@ fn render_change_clock(
     let mut old_hp = Lr4Highpass::new(BASS_HZ, rate, ch);
     let mut new_lp = Lr4Lowpass::new(BASS_HZ, rate, ch);
     let mut new_hp = Lr4Highpass::new(BASS_HZ, rate, ch);
-    let mut guard = PeakGuard::new(rate);
 
     // The change runs until the old song and repeats are over AND the new song has come to rest.
     let end_clock = silent_at.max(actual_enter_at).max(enter_rest);
@@ -755,7 +792,11 @@ fn render_change_clock(
                 let rem = old.buffered_frames();
                 let next_t = t + rem as u64;
                 let echo_bridges = !echo.is_empty() && echo.covers_frame(next_t);
-                if rem <= failover_frames && next_t < actual_enter_at && next_t < old_frames && !echo_bridges {
+                if rem <= failover_frames
+                    && next_t.saturating_add(1) < actual_enter_at
+                    && next_t.saturating_add(1) < old_frames
+                    && !echo_bridges
+                {
                     actual_enter_at = t;
                     let fade_len = rem.max(2) as u64;
                     early_fade = Some((t, fade_len));
@@ -787,7 +828,12 @@ fn render_change_clock(
             false
         };
         let has_new = if new_active && new.pull_one_frame(&mut new_frame) {
-            let g = eval_enter_curve(&change.enter.gain, sec, change.enter.after) * new_song_gain;
+            let curve_g = if early_fade.is_some() {
+                final_enter_gain
+            } else {
+                eval_enter_curve(&change.enter.gain, sec, change.enter.after)
+            };
+            let g = curve_g * new_song_gain;
             for s in &mut new_frame {
                 *s *= g;
             }
@@ -875,9 +921,10 @@ fn render_change_clock(
             echo.mix_frame(t, &mut mix_frame);
         }
 
-        // Guard against clipping whenever two signals can sum (overlap or echo).
+        // Guard against clipping whenever two signals can sum (overlap or echo),
+        // and keep releasing smoothly afterwards so solo playback never jumps back up.
         let overlap = (has_old && has_new) || echo_active;
-        if overlap {
+        if overlap || guard.is_active() {
             guard.apply(&mut mix_frame);
         }
         for &s in &mix_frame {
@@ -895,7 +942,7 @@ fn render_change_clock(
     if !out_chunk.is_empty() {
         sink.write_samples(&out_chunk)?;
     }
-    Ok(written)
+    Ok((written, guard))
 }
 
 /// Emergency failover when a source ends or stalls before its scheduled transition.
@@ -908,18 +955,19 @@ fn render_failover(
     new_gain: f64,
     rate: u32,
     ch: usize,
+    initial_guard: Option<PeakGuard>,
     sink: &mut dyn StreamSink,
     peak: &mut f64,
-) -> Result<u64> {
+) -> Result<(u64, PeakGuard)> {
+    let mut guard = initial_guard.unwrap_or_else(|| PeakGuard::new(rate));
     let avail = old.buffered_frames();
     if avail == 0 {
-        return Ok(0);
+        return Ok((0, guard));
     }
     let fade_len = avail.min(((f64::from(rate) * FAILOVER_FADE_MS / 1000.0).round() as usize).max(2));
     let mut old_f = vec![0.0_f64; ch];
     let mut new_f = vec![0.0_f64; ch];
     let mut mix = vec![0.0_f64; ch];
-    let mut guard = PeakGuard::new(rate);
     let mut out = Vec::with_capacity(fade_len * ch);
     for i in 0..fade_len {
         let frac = (i + 1) as f64 / (fade_len + 1) as f64;
@@ -938,7 +986,7 @@ fn render_failover(
         out.extend_from_slice(&mix);
     }
     sink.write_samples(&out)?;
-    Ok(fade_len as u64)
+    Ok((fade_len as u64, guard))
 }
 
 /// Renders one song straight through (for `audioproof` `program {input} {output}`).

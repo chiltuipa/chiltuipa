@@ -47,7 +47,13 @@ fn main() {
 }
 
 fn run() -> Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args = Vec::new();
+    for raw in std::env::args_os().skip(1) {
+        let text = raw
+            .into_string()
+            .map_err(|_| Error::Args("command-line arguments must be valid UTF-8".to_string()))?;
+        args.push(text);
+    }
     let Some(cmd) = args.first().map(String::as_str) else {
         let _ = write!(io::stderr(), "{}", usage());
         return Err(Error::Args("missing command".to_string()));
@@ -205,8 +211,8 @@ fn check_output_not_inputs(output: &Path, inputs: &[PathBuf], what: &str) -> Res
 
 /// Formats `song_path` so it resolves cleanly from the folder containing `sheet_path`.
 ///
-/// Resolves both directories through symlinks before computing the relative path so
-/// linked folders at a different depth (such as `/tmp -> /private/tmp`) never break it.
+/// When the sheet's folder goes through a symlink or junction at a different depth, writes an
+/// absolute canonical path because Windows removes `..` before following junctions.
 fn path_for_sheet(song_path: &str, sheet_path: Option<&Path>) -> String {
     let sp = Path::new(song_path);
     if sp.is_absolute() {
@@ -226,14 +232,31 @@ fn path_for_sheet(song_path: &str, sheet_path: Option<&Path>) -> String {
     } else {
         cwd.join(sheet_parent)
     };
+    let from_norm = normalize_lexical(&from_raw);
     let from_dir = resolve_for_compare(&from_raw, 0);
     let target = resolve_for_compare(&cwd.join(sp), 0);
-    if let Some(rel) = relative_path(&from_dir, &target) {
-        if let Some(text) = rel.to_str() {
-            return text.to_string();
+    let same_dir = same_normalized_dir(&from_norm, &from_dir);
+    if same_dir {
+        if let Some(rel) = relative_path(&from_dir, &target) {
+            if let Some(text) = rel.to_str() {
+                return text.to_string();
+            }
         }
     }
     target.to_str().unwrap_or(song_path).to_string()
+}
+
+fn same_normalized_dir(norm: &Path, resolved: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let a = norm.to_string_lossy();
+        let b = resolved.to_string_lossy();
+        a.strip_prefix(r"\\?\").unwrap_or(&a).eq_ignore_ascii_case(b.strip_prefix(r"\\?\").unwrap_or(&b))
+    }
+    #[cfg(not(windows))]
+    {
+        norm == resolved
+    }
 }
 
 fn relative_path(from_dir: &Path, target: &Path) -> Option<PathBuf> {
