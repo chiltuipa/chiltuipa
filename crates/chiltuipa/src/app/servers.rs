@@ -55,6 +55,11 @@ impl App {
         servers
     }
 
+    /// Whether the library of a music server is being read, or waits for its turn, here or in the player of this window.
+    pub fn reads_a_server(&mut self) -> bool {
+        self.servers_rows().iter().any(|s| s.enabled && s.syncing)
+    }
+
     pub fn open_servers(&mut self) {
         self.close_pages();
         if let super::Playback::Remote(r) = &mut self.playback {

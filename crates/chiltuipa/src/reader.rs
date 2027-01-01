@@ -429,6 +429,15 @@ fn page_notice(app: &mut App) -> Option<&mut String> {
     app.servers_page.as_mut().map(|page| &mut page.notice)
 }
 
+/// Whether the reader says this sentence by itself: Enter opened an empty page, which it reads whole, and the sentence is new
+/// on it, where it may go on in the next line. One that comes later, without a key, is not read by itself.
+fn read_with_page(reader: &Reader, cells: &Buffer, sentence: &str) -> bool {
+    reader.key == Key::Enter && reader.pressed && reader.message && {
+        let page: Vec<String> = (0..reader.place.y).map(|y| row_text(cells, y)).collect();
+        page.join(" ").contains(sentence) && !reader.page.join(" ").contains(sentence)
+    }
+}
+
 /// What is new since the last frame, in words: the notice, the player, the row, the end of a list.
 fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: &str, cover: bool) -> String {
     let mut words: Vec<String> = Vec::new();
@@ -448,7 +457,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     if !notice.is_empty() && notice != app.reader.error_said && (notice != app.reader.notice || (app.reader.pressed && notice == app.notice)) {
         // The player's sentence about its output gets longer and shorter by itself: only what is new of it is said (#210).
         let fresh = if !app.reader.pressed && notice == app.now.error { unsaid(&app.reader.notice, &notice) } else { notice.as_str() };
-        if !fresh.is_empty() {
+        // An empty folder has its sentence as its notice too.
+        if !fresh.is_empty() && !(notice == from_page && read_with_page(&app.reader, cells, &notice)) {
             words.push(fresh.to_string());
         }
     }
@@ -497,6 +507,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
     let on_page = app.reader.key == Key::Enter && app.plugins.is_some() && asked.split_once(": ").is_some_and(|(_, note)| {
         (0..place).any(|y| row_text(cells, y) == note) && !app.reader.page.iter().any(|line| line == note)
     });
+    // The same for the sentence of an empty page of servers or stations.
+    let on_page = on_page || read_with_page(&app.reader, cells, &asked);
     if told.is_none() && !asked.is_empty() && asked != app.reader.asked && !on_page {
         words.push(asked.clone());
     }
@@ -548,7 +560,8 @@ fn words(app: &mut App, cells: &Buffer, row: Option<&(u16, String)>, from_page: 
         let moved = before.is_none_or(|(line, _)| line != y);
         let changed = moved || closed || before.is_none_or(|(_, said)| said != text) || !same;
         // A page that Enter opened and that holds a sentence and no rows is spoken whole, so the sentence is not repeated.
-        let read = reader.key == Key::Enter && reader.message && !reader.page.contains(text);
+        // Nor is one that was the notice of the page already.
+        let read = reader.message && (words.contains(text) || reader.key == Key::Enter && !reader.page.contains(text));
         // The reader speaks the line an arrow key moved the cursor to; a list that came by itself moved it without a key.
         if changed && !text.is_empty() && !read && !(reader.key == Key::Arrow && moved && !closed && !loaded && words.is_empty()) {
             words.push(text.clone());

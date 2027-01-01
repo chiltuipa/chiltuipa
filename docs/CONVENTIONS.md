@@ -46,7 +46,7 @@ Where today's code does not yet follow a rule, [conventions-deviations.md](conve
 Chilpa keeps its own changelog; this repository's is assembled from fragments so parallel changes do not conflict. A change that a user can notice adds `changelog/<number>-<slug>.md` (first line `type: Added|Changed|Fixed|Removed|Security`, then the entry) and never edits `CHANGELOG.md`; a change with nothing to notice says "no changelog" in its title or body. The release step assembles and deletes the fragments ([releasing](releasing.md#changelog-fragments)).
 
 Test plan rows are files too: a row of [test-plan.md](test-plan.md) is `docs/test-plan.d/<area>-<slug>.md` (lines `risk:`, `test:`, `where:`, `state:` and an optional number `order:`; state starts with exists, partial or planned).
-A change adds or edits its row file and runs `.github/scripts/test-plan.sh assemble`; it never edits the table between the markers by hand (CI runs `test-plan.sh check`).
+A change adds or edits only its row file. The table is not committed: `.github/scripts/test-plan.sh assemble` prints it, and CI runs `test-plan.sh check` and shows the table in the job summary.
 
 ## What runs
 
