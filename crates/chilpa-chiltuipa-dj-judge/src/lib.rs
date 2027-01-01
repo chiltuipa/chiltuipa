@@ -176,7 +176,7 @@ pub fn judge_with(change: &Take, old: &Take, new: &Take, hint: Option<Hint>, rec
     let mut lines = checks::all(&case);
     if let Some(recogniser) = recogniser {
         let found = speech::lost(&case, recogniser)?;
-        lines.push(Line { check: Check::Understood, figure: found.map(|f| f.0), at: found.map(|f| f.1) });
+        lines.push(Line { check: Check::Understood, figure: found.map(|f| f.0), at: found.and_then(|f| f.1) });
     }
     Ok(Verdict { heading, lines })
 }

@@ -33,7 +33,8 @@ chiltuipa-dj-judge limits FOLDER FILE... [--words COMMAND...]
     Judges the clips of the folder by machine, and lays their figures beside the answers in the files: which limit
     parts what people liked from what they did not. Each pair needs its records NAME.old.wav and NAME.new.wav too.
 
-WAV files are 16, 24 or 32 bit, or 32 bit float. Nothing is sent anywhere.";
+WAV files are 16, 24 or 32 bit, or 32 bit float. This program sends nothing
+anywhere; what the COMMAND of --words or --player does with the sound is its own affair.";
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -175,10 +176,21 @@ impl Work {
     fn new(seed: u64) -> io::Result<Work> {
         let folder = std::env::temp_dir().join(format!("chiltuipa-dj-judge-{}-{seed:x}", std::process::id()));
         // Not `create_dir_all`: a folder that is there already is somebody else's.
-        std::fs::create_dir(&folder)?;
+        private_folder(&folder)?;
         Ok(Work(folder))
     }
 }
+
+/// Other accounts of the computer have no business with the sound.
+#[cfg(unix)]
+fn private_folder(folder: &Path) -> io::Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    std::fs::DirBuilder::new().mode(0o700).create(folder)
+}
+
+/// The folder for temporary files belongs to one account already.
+#[cfg(not(unix))]
+fn private_folder(folder: &Path) -> io::Result<()> { std::fs::create_dir(folder) }
 
 impl Drop for Work {
     fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
@@ -218,4 +230,19 @@ impl Player for Program {
 
 impl Drop for Program {
     fn drop(&mut self) { self.stop(); }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_folder_for_sound_is_for_this_account_alone() {
+        let work = Work::new(seed()).unwrap();
+        let folder = work.0.clone();
+        assert_eq!(std::fs::metadata(&folder).unwrap().permissions().mode() & 0o077, 0);
+        drop(work);
+        assert!(!folder.exists());
+    }
 }

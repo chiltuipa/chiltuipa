@@ -61,8 +61,9 @@ impl Recogniser for Program {
         }
         let text = String::from_utf8_lossy(&out.stdout);
         let words = read(&text);
-        // Nothing is said in many a change. Something without a time is another thing: the answer is not understood.
-        if words.is_empty() && !text.trim().is_empty() && !text.contains("-->") {
+        // Nothing is said in many a change. Something without a time that can be read is another thing: the answer is
+        // not understood, and that must not look as if nothing was said.
+        if !text.trim().is_empty() && !text.lines().any(|l| timed(l).is_some()) {
             return Err(Error::Speech(format!("{program} prints no lines such as [00:00:01.200 --> 00:00:01.600] word")));
         }
         Ok(words)
@@ -73,16 +74,22 @@ impl Recogniser for Program {
 pub fn read(text: &str) -> Vec<Word> {
     let mut out = Vec::new();
     for line in text.lines() {
-        let Some((times, said)) = line.trim_start().strip_prefix('[').and_then(|l| l.split_once(']')) else { continue };
-        let Some((from, to)) = times.split_once("-->").and_then(|(from, to)| Some((seconds(from)?, seconds(to)?))) else { continue };
-        let said = said.trim();
+        let Some((from, to, said)) = timed(line) else { continue };
         // "[Music]" and "(applause)" are not said by anybody.
-        if said.starts_with(['[', '(']) || to < from { continue; }
+        if said.starts_with(['[', '(']) { continue; }
         let words = split(said);
         let each = (to - from) / words.len().max(1) as f64;
         out.extend(words.into_iter().enumerate().map(|(i, text)| Word { at: from + (i as f64 + 0.5) * each, text }));
     }
     out
+}
+
+/// The two times of a line, and what stands behind them.
+fn timed(line: &str) -> Option<(f64, f64, &str)> {
+    let (times, said) = line.trim_start().strip_prefix('[')?.split_once(']')?;
+    let (from, to) = times.split_once("-->")?;
+    let (from, to) = (seconds(from)?, seconds(to)?);
+    (from <= to).then_some((from, to, said.trim()))
 }
 
 /// `01:02.500` or `00:01:02.500`.
@@ -107,7 +114,7 @@ fn split(said: &str) -> Vec<String> {
 }
 
 /// The largest part of some words one after the other that was lost in the change, and the second of the first lost one.
-pub(crate) fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Option<(f64, f64)>> {
+pub(crate) fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Option<(f64, Option<f64>)>> {
     // The song may be so far under the other one that it no longer counts as heard: that is the fault looked for.
     let lies_over = |song: usize, s: &Shares| s.heard(1 - song) && s.middle(song).gain > LEAVES;
     // How long each song speaks over the other one: for most changes the recogniser has nothing to do.
@@ -117,7 +124,7 @@ pub(crate) fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Optio
     }).count());
     if over == [0, 0] { return Ok(None); }
     let mut there = recogniser.write_down(&for_speech(&case.heard.mono)?)?;
-    let mut worst: Option<(f64, f64)> = None;
+    let mut worst: Option<(f64, Option<f64>)> = None;
     for song in (0..2).filter(|s| over[*s] > 0) {
         let (track, voices) = (&case.songs[song].track, &case.voices[song]);
         // On a note that is held for long a recogniser repeats itself, and its times are wrong. The judge does not
@@ -143,7 +150,7 @@ pub(crate) fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Optio
 fn for_speech(mono: &[f32]) -> Result<Take> { Take::new(SPEECH_RATE, 1, resample(mono, RATE, f64::from(SPEECH_RATE))) }
 
 /// Looks for each wanted word in what was heard, near its second. A word that was found is used up.
-fn part_lost(wanted: &[Word], there: &mut Vec<Word>) -> Option<(f64, f64)> {
+fn part_lost(wanted: &[Word], there: &mut Vec<Word>) -> Option<(f64, Option<f64>)> {
     let lost: Vec<bool> = wanted.iter().map(|word| {
         let off = |w: &Word| (w.at - word.at).abs();
         let near = there.iter().enumerate().filter(|(_, w)| w.text == word.text && off(w) <= OFF_MOST);
@@ -154,11 +161,10 @@ fn part_lost(wanted: &[Word], there: &mut Vec<Word>) -> Option<(f64, f64)> {
     // One word by itself says nothing: it may be the recogniser's own mistake.
     if wanted.len() < 2 { return None; }
     let run = RUN.min(wanted.len());
-    let mut worst = (0.0, wanted[0].at);
+    let mut worst = (0.0, None);
     for (i, words) in lost.windows(run).enumerate() {
         let part = words.iter().filter(|l| **l).count() as f64 / run as f64;
-        let first = i + words.iter().position(|l| *l).unwrap_or(0);
-        if part > worst.0 { worst = (part, wanted[first].at); }
+        if part > worst.0 { worst = (part, words.iter().position(|l| *l).map(|first| wanted[i + first].at)); }
     }
     Some(worst)
 }
@@ -184,9 +190,10 @@ mod tests {
     fn a_line_that_is_covered_is_found_and_a_missed_word_is_not_a_fault() {
         let wanted = words("one two three four five six seven eight nine ten", 10.0);
         let part = |there: &[Word]| part_lost(&wanted, &mut there.to_vec()).unwrap();
-        assert_eq!(part(&wanted).0, 0.0);
+        // Nothing is lost, so there is no second to name.
+        assert_eq!(part(&wanted), (0.0, None));
         let (figure, at) = part(&[&wanted[..3], &wanted[7..]].concat());
-        assert!((figure - 4.0 / 6.0).abs() < 1e-9 && (at - 11.2).abs() < 1e-9, "{figure} at {at}");
+        assert!((figure - 4.0 / 6.0).abs() < 1e-9 && at.is_some_and(|at| (at - 11.2).abs() < 1e-9), "{figure} at {at:?}");
         assert!((part(&[&wanted[..3], &wanted[4..]].concat()).0 - 1.0 / 6.0).abs() < 1e-9);
         // A little late is the recogniser; three seconds late is another place.
         assert_eq!(part(&words("one two three four five six seven eight nine ten", 10.6)).0, 0.0);
@@ -207,7 +214,13 @@ mod tests {
         let ask = |script: &str| Program::new(["sh", "-c", script].map(String::from).to_vec(), work.clone()).write_down(&sound);
         assert_eq!(ask("test -s \"$0\" && echo '[00:01.000 --> 00:02.000] Hello'"), Ok(vec![Word { at: 1.5, text: "hello".into() }]));
         assert_eq!(ask("true"), Ok(Vec::new()));
-        for (script, why) in [("echo no model >&2; exit 3", "no model"), ("echo hello", "prints no lines")] {
+        assert_eq!(ask("echo '[00:00:01.000 --> 00:00:02.000] [Music]'"), Ok(Vec::new()));
+        // Times of another style are not silence.
+        for (script, why) in [
+            ("echo no model >&2; exit 3", "no model"), ("echo hello", "prints no lines"),
+            ("echo '00:00:01,200 --> 00:00:01,600'; echo hello", "prints no lines"),
+            ("echo '[00:00:01,200 --> 00:00:01,600] hello'", "prints no lines"),
+        ] {
             let told = ask(script).unwrap_err().to_string();
             assert!(told.contains(why), "{told}");
         }

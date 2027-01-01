@@ -4,7 +4,7 @@ Listens to a finished change from one song to the next and says whether it is go
 
     cargo run --release -p chilpa-chiltuipa-dj-judge -- change.wav --old old.wav --new new.wav [--sheet sheet.json] [--words COMMAND...]
 
-The change has to begin with the old song alone and to end with the new one alone, 4 s or more each. One line for each check with its figure and its limit; the program ends with 0 when all passed, 1 when one failed, 2 when there is no verdict. All files are WAV; for others: `ffmpeg -i song.flac song.wav`. The program works on the listener's own files, and nothing but the figures it prints leaves it.
+The change has to begin with the old song alone and to end with the new one alone, 4 s or more each. One line for each check with its figure and its limit; the program ends with 0 when all passed, 1 when one failed, 2 when there is no verdict. All files are WAV; for others: `ffmpeg -i song.flac song.wav`. The program works on the listener's own files, and nothing but the figures it prints leaves it, unless a program named with `--words` or `--player` sends the sound on.
 
 ## How it listens
 
@@ -39,7 +39,7 @@ The crate brings no recogniser, no model and no download: everything behind `--w
 
     chiltuipa-dj-judge change.wav --old old.wav --new new.wav --words whisper-cli -m ggml-base.en.bin -ml 1 -sow
 
-The words are compared and never printed. When the program fails or its lines are not understood, there is no verdict.
+The words are compared and not printed. When the program fails, the last line of its error output is shown. There is no verdict then, and none when it prints something in which no line has times in this form: `00:00:01,200` with a comma is not read. What the program does with the sound is its own affair: one that works without the network keeps it on the computer.
 
 Tried once by hand with whisper.cpp, 11 s of a public speech over made-up music, and the other song ever louder (the figure is the part of six words that was lost; the time is for the whole judgement of 30 s on a test machine):
 
