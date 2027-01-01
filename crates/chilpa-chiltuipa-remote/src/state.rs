@@ -33,12 +33,15 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+// Under Miri, which interprets every step, the three limits below are smaller, so that a test can still reach
+// them: its time grows with the square of the queue.
+
 /// Most entries in the queue.
-pub const MAX_QUEUE: usize = 100_000;
+pub const MAX_QUEUE: usize = if cfg!(miri) { 400 } else { 100_000 };
 /// Most tracks one `Enqueue` may add (and the most in one frame of a list).
-pub const MAX_ENQUEUE: usize = 5_000;
+pub const MAX_ENQUEUE: usize = if cfg!(miri) { 100 } else { 5_000 };
 /// Most entries in one snapshot chunk.
-pub const MAX_CHUNK: usize = 5_000;
+pub const MAX_CHUNK: usize = if cfg!(miri) { 100 } else { 5_000 };
 /// Longest text (bytes) in a title, name, notice code or argument.
 pub const MAX_TEXT: usize = 4 * 1024;
 /// Most bytes one piece of the queue may weigh (see [`item_weight`]): a snapshot chunk or an insertion.
