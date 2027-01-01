@@ -334,8 +334,9 @@ impl App {
     }
 
     fn pick_playlist_with(&mut self, text: &str) -> Result<(), String> {
-        let ids = self.chosen_ids();
-        if ids.contains(&0) {
+        let (marked, left_out) = self.marked_songs();
+        let ids = if marked.is_empty() { self.chosen_ids() } else { marked.into_iter().map(|row| row.id).collect() };
+        if ids.contains(&0) || left_out > 0 {
             // A file opened from outside (`:open`) has no row in the library to put into a list.
             return Err(self.api.t("Only tracks in the library can be added to a playlist"));
         }
@@ -437,7 +438,7 @@ impl App {
         self.add_to(playlist, ids);
     }
 
-    fn add_to(&mut self, id: i64, ids: &[i64]) {
+    pub(super) fn add_to(&mut self, id: i64, ids: &[i64]) {
         if ids.is_empty() {
             return;
         }

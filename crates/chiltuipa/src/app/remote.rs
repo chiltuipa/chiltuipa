@@ -769,6 +769,13 @@ impl App {
         Some((ids, left_out))
     }
 
+    /// The library ids of these rows of the player's queue, by their keys; a song that is not in the library is not
+    /// among them. Empty when this window plays itself.
+    pub(super) fn remote_tracks_of(&self, keys: &std::collections::HashSet<String>) -> HashMap<String, i64> {
+        let super::Playback::Remote(r) = &self.playback else { return HashMap::new() };
+        r.player.model().queue.iter().filter(|q| q.track < INTERNED_FROM).map(|q| (q.id.0.to_string(), q.track as i64)).filter(|(key, _)| keys.contains(key)).collect()
+    }
+
     /// The songs of the player's queue as the ban looks at them: the library's rows, or what the player says of a file of its own.
     pub(super) fn remote_look(&mut self) -> super::playback::QueueLook {
         let super::Playback::Remote(r) = &mut self.playback else { return super::playback::QueueLook { songs: Vec::new(), playing: String::new() } };

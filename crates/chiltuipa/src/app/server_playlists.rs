@@ -64,7 +64,7 @@ impl App {
 
     /// The tracks of a playlist in the order shown, which is the one Chilpa kept for it: the page, playing
     /// and the queue all read through here. A plugin's are read from its card.
-    fn playlist_rows_of(&mut self, id: i64) -> Vec<chilpa_api::TrackRow> {
+    pub(super) fn playlist_rows_of(&mut self, id: i64) -> Vec<chilpa_api::TrackRow> {
         if id < 0 {
             return self.api.album_track_rows(id);
         }
