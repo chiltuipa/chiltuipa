@@ -34,6 +34,7 @@ mkdir -p "$work/bin" "$work/ours" "$work/clean"
 cat > "$work/bin/cargo" <<'EOF'
 #!/bin/bash
 echo "$*" >> asked
+[ -f read_stdin ] && case "$*" in *"--exact"*) cat > /dev/null ;; esac
 said=output; [ "$(wc -l < asked)" -gt 1 ] && [ -f again ] && said=again
 cat "$said"
 ! grep -qE "FAILED|^error" "$said"
@@ -68,5 +69,67 @@ expect "the options reach cargo" 0 "-p chilpa-api --lib --test casting" cat "$wo
 
 # What our crates add to the files of Chilpa they share has its own tests.
 expect "the join of the shared files passes its own tests" 0 "" "$(dirname "$0")/join-test.sh"
+
+# Tests of --check-upstream-flaky and retry-once behavior for listed upstream Chilpa tests.
+expect "repo upstream flaky list is valid" 0 "" "$tool" --check-upstream-flaky
+bad_own="$work/flaky-own.txt"
+printf 'chiltuipa\tsome_test\t2027-01-01\tnot allowed\n' > "$bad_own"
+expect "upstream flaky list refuses our own crate" 2 "is one of our own crates" "$tool" --check-upstream-flaky "$bad_own"
+bad_crate2="$work/flaky-core.txt"
+printf 'chilpa-chiltuipa-radio\tsome_test\t2027-01-01\tnot allowed\n' > "$bad_crate2"
+expect "upstream flaky list refuses our own core crate" 2 "is one of our own crates" "$tool" --check-upstream-flaky "$bad_crate2"
+bad_date="$work/flaky-date.txt"
+printf 'chilpa-cast\tdrop_releases_the_listener\t01-01-2027\tbad date\n' > "$bad_date"
+expect "upstream flaky list refuses bad date" 2 "bad date" "$tool" --check-upstream-flaky "$bad_date"
+bad_fields="$work/flaky-fields.txt"
+printf 'chilpa-cast\tdrop_releases_the_listener\t2027-01-01\n' > "$bad_fields"
+expect "upstream flaky list refuses missing reason" 2 "expected 4 tab-separated fields" "$tool" --check-upstream-flaky "$bad_fields"
+
+flaky_list="$work/flaky-ok.txt"
+printf 'chilpa-cast\ta\t2027-01-01\tupstream listener drop race\n' > "$flaky_list"
+same_flaky() { env PATH="$work/bin:$PATH" RUNNER_TEMP="$work" GITHUB_ACTIONS=true DROP_IN_UPSTREAM_FLAKY="$flaky_list" "$tool" --same-tests chilpa-cast "$work/ours" "$work/clean"; }
+only_a_ok=$'test a ... ok\ntest result: ok. 1 passed; 0 failed'
+only_a_fail=$'test a ... FAILED\ntest result: FAILED. 0 passed; 1 failed'
+gives "$a_fails" "$good" "$only_a_ok"
+expect "listed upstream flaky test passes on retry with loud warning" 0 "UPSTREAM FLAKY TEST PASSED ON RETRY (chilpa-cast::a, 1/1 retry used, listed 2027-01-01): upstream listener drop race" same_flaky
+expect "retry ran exact test name" 0 "-- --exact a" cat "$work/ours/asked"
+gives "$a_fails" "$good" "$only_a_fail"
+expect "listed upstream flaky test failing twice is red" 1 "UPSTREAM FLAKY TEST FAILED A SECOND TIME (chilpa-cast::a, listed 2027-01-01)" same_flaky
+gives "$both_fail" "$good" "$only_a_ok"
+expect "listed flaky plus unlisted failure is still red" 1 "failed once with our patches and then passed" same_flaky
+gives "$a_fails" "$good" "running 0 tests"$'\ntest result: ok. 0 passed; 0 failed'
+expect "retry that ran zero tests is red" 1 "UPSTREAM FLAKY TEST FAILED A SECOND TIME" same_flaky
+gives "$a_fails" "$good" "$good"
+expect "unlisted test still fails even when retry passes" 1 "failed once with our patches and then passed" same
+
+# A crashed test program must stay red even when a listed flaky test fails in the same run and passes on retry.
+gives "$a_fails"$'\nerror: 100% gone' "$good"$'\n'"$good" "$only_a_ok"$'\ntest result: ok. 0 passed; 0 failed'
+expect "listed flaky failure plus crashed test program with extra retry result is red" 1 "did not all finish" same_flaky
+gives "$a_fails"$'\nerror: 100% gone' "$good"$'\n'"$good" "$only_a_ok"
+expect "listed flaky failure plus crashed test program with single retry result is red" 1 "did not all finish" same_flaky
+
+# A retry that reads standard input must not swallow later listed test names.
+flaky_two="$work/flaky-two.txt"
+printf 'chilpa-cast\ta\t2027-01-01\tfirst flake\nchilpa-cast\tb\t2027-01-01\tsecond flake\n' > "$flaky_two"
+same_flaky_two() { env PATH="$work/bin:$PATH" RUNNER_TEMP="$work" GITHUB_ACTIONS=true DROP_IN_UPSTREAM_FLAKY="$flaky_two" "$tool" --same-tests chilpa-cast "$work/ours" "$work/clean"; }
+both_ok_retry=$'test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed'
+gives "$both_fail" "$good" "$both_ok_retry"
+touch "$work/ours/read_stdin"
+expect "both listed flaky tests are retried when cargo reads stdin" 0 "UPSTREAM FLAKY TEST PASSED ON RETRY (chilpa-cast::b" same_flaky_two
+rm -f "$work/ours/read_stdin"
+
+# After drop-in.sh changes into Chilpa (which has crates/chilpa-cast), list_crates must still inspect our repo.
+mkdir -p "$work/fake-chilpa/crates/chilpa-cast"
+: > "$work/fake-chilpa/crates/chilpa-cast/Cargo.toml"
+sed -n '/^list_crates()/,/^}/p;/^say()/,/^}/p;/^check_upstream_flaky()/,/^}/p' "$tool" > "$work/flaky-funcs.sh"
+check_from_chilpa() {
+    local repo
+    # shellcheck disable=SC2034 # used by list_crates and check_upstream_flaky in flaky-funcs.sh
+    repo=$(cd "$(dirname "$tool")/../.." && pwd)
+    # shellcheck disable=SC1091
+    . "$work/flaky-funcs.sh"
+    (cd "$work/fake-chilpa" && check_upstream_flaky "$flaky_list")
+}
+expect "upstream flaky list check works after cd into Chilpa" 0 "" check_from_chilpa
 
 [ "$failures" = 0 ] && echo "drop-in-test: all ok" || { echo "drop-in-test: $failures failed"; exit 1; }

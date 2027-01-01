@@ -146,17 +146,20 @@ impl Pair<'_> {
     fn fade(&self) -> Candidate {
         let (old, new) = (self.old, self.new);
         let own = old.ending == EndingKind::Fade;
+        let last_voice = old.last_voice_end();
+        let end = old.audible_end().max(last_voice.unwrap_or(0.0)).min(old.last_sound);
         let mut at = match &old.level {
-            Some(level) => level.fades_from(old.last_sound).min(old.last_sound - 3.0),
-            None => old.last_sound - 4.0,
+            Some(level) => level.fades_from(end).min(end - 3.0),
+            None => end - 4.0,
         };
-        // Not inside the last line, when it leaves time for a fade.
-        if let Some(end) = old.voices.as_ref().and_then(|v| v.last()).map(|v| v.1) {
-            if end > at && end < old.last_sound - 1.0 { at = end; }
+        // Not inside the last line, when it leaves time for a fade; otherwise wait so the fade does not end before the line.
+        if let Some(voice_end) = last_voice {
+            if voice_end > at && voice_end < end - 1.0 { at = voice_end; }
+            else if voice_end > at + 4.0 { at = voice_end - 4.0; }
         }
         let at = self.earliest(at.max(0.0));
-        let length = 4.0f64.min(old.last_sound - at);
-        if length < 0.5 { return self.behind(old.last_sound, new.first_sound, Kind::Fade, Reason::AtTheEnd); }
+        let length = 4.0f64.min(end - at);
+        if length < 0.5 { return self.behind(end, new.first_sound, Kind::Fade, Reason::AtTheEnd); }
         let after = if own { 0.0 } else { length / 2.0 };
         let voices_meet = old.voices.is_some()
             && new.voices.is_some()
@@ -174,17 +177,18 @@ impl Pair<'_> {
     /// Where the ending has its last hit, or its last chord begins.
     fn last_stroke(&self) -> f64 {
         let old = self.old;
+        let end = old.audible_end();
         let seconds = if old.ending == EndingKind::Hit { 3.0 } else { 12.0 };
-        let last_beat = old.beats.last().map(|b| b.0).filter(|b| *b < old.last_sound && *b > old.last_sound - seconds);
-        let stroke = old.level.as_ref().and_then(|l| l.last_stroke(old.last_sound, seconds)).or(last_beat).unwrap_or(old.last_sound);
+        let last_beat = old.beats.last().map(|b| b.0).filter(|b| *b < end && *b > end - seconds);
+        let stroke = old.level.as_ref().and_then(|l| l.last_stroke(end, seconds)).or(last_beat).unwrap_or(end);
         // The loudness is known for each tenth of a second, a beat more exactly.
         let near = old.beats.iter().map(|b| b.0).find(|b| (b - stroke).abs() <= 0.12);
-        near.unwrap_or(stroke).min(old.last_sound)
+        near.unwrap_or(stroke).min(end)
     }
 
     fn last_hit(&self) -> Candidate {
         let (old, new) = (self.old, self.new);
-        let (stroke, last) = (self.last_stroke(), old.last_sound);
+        let (stroke, last, audible) = (self.last_stroke(), old.last_sound, old.audible_end());
         let from = new.first_sound;
         let clash = likeness(old, ((stroke - 4.0).max(0.0), last), new, (from, from + 8.0)).is_some_and(|l| l < NOTES_CLASH);
         let still_sung = old.voices.is_some() && old.sung(stroke + VOICE_MARGIN, last);
@@ -193,11 +197,16 @@ impl Pair<'_> {
             let breath = last + BREATH;
             if breath <= old.length { (breath, Reason::Breath) } else { (old.length, Reason::PlayedOut) }
         } else if new.starts_soft() || still_sung || stroke >= last {
-            (last, Reason::PlayedOut)
+            let enter = if still_sung {
+                audible.max(old.last_voice_end().unwrap_or(0.0)).clamp(stroke.min(last), last)
+            } else {
+                audible.clamp(stroke.min(last), last)
+            };
+            (enter, Reason::PlayedOut)
         } else if old.ending == EndingKind::Hit {
             (stroke, Reason::LastHit)
         } else {
-            ((stroke + last) / 2.0, Reason::LastChord)
+            ((stroke + audible) / 2.0, Reason::LastChord)
         };
         // What the next song has before its first full beat comes before the hit.
         let upbeat = if why == Reason::LastHit { new.upbeat() } else { 0.0 };
