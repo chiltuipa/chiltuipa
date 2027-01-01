@@ -142,15 +142,16 @@ impl Pair<'_> {
     fn fade(&self) -> Candidate {
         let (old, new) = (self.old, self.new);
         let own = old.ending == EndingKind::Fade;
-        let last_voice = old.voices.as_ref().and_then(|v| v.last()).map(|v| v.1).filter(|end| *end <= old.last_sound);
+        let last_voice = old.last_voice_end();
         let end = old.audible_end().max(last_voice.unwrap_or(0.0)).min(old.last_sound);
         let mut at = match &old.level {
             Some(level) => level.fades_from(end).min(end - 3.0),
             None => end - 4.0,
         };
-        // Not inside the last line, when it leaves time for a fade.
+        // Not inside the last line, when it leaves time for a fade; otherwise wait so the fade does not end before the line.
         if let Some(voice_end) = last_voice {
             if voice_end > at && voice_end < end - 1.0 { at = voice_end; }
+            else if voice_end > at + 4.0 { at = voice_end - 4.0; }
         }
         let at = self.earliest(at.max(0.0));
         let length = 4.0f64.min(end - at);
@@ -183,7 +184,7 @@ impl Pair<'_> {
 
     fn last_hit(&self) -> Candidate {
         let (old, new) = (self.old, self.new);
-        let (stroke, last) = (self.last_stroke(), old.last_sound);
+        let (stroke, last, audible) = (self.last_stroke(), old.last_sound, old.audible_end());
         let from = new.first_sound;
         let clash = likeness(old, ((stroke - 4.0).max(0.0), last), new, (from, from + 8.0)).is_some_and(|l| l < NOTES_CLASH);
         let still_sung = old.voices.is_some() && old.sung(stroke + VOICE_MARGIN, last);
@@ -192,12 +193,16 @@ impl Pair<'_> {
             let breath = last + BREATH;
             if breath <= old.length { (breath, Reason::Breath) } else { (old.length, Reason::PlayedOut) }
         } else if new.starts_soft() || still_sung || stroke >= last {
-            let enter = if still_sung { last } else { old.audible_end().clamp(stroke.min(last), last) };
+            let enter = if still_sung {
+                audible.max(old.last_voice_end().unwrap_or(0.0)).clamp(stroke.min(last), last)
+            } else {
+                audible.clamp(stroke.min(last), last)
+            };
             (enter, Reason::PlayedOut)
         } else if old.ending == EndingKind::Hit {
             (stroke, Reason::LastHit)
         } else {
-            ((stroke + last) / 2.0, Reason::LastChord)
+            ((stroke + audible) / 2.0, Reason::LastChord)
         };
         // What the next song has before its first full beat comes before the hit.
         let upbeat = if why == Reason::LastHit { new.upbeat() } else { 0.0 };

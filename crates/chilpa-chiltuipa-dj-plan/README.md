@@ -19,7 +19,7 @@ desk.changed(position);                     // the change is over, the next song
 - An ending that is a hit or a long chord is played to its end.
 - Otherwise a song plays at least 2 minutes 30, and until its last big chorus is over: the last stretch of lines as loud as the song gets. At most its last minute is cut away.
 - The place is a beat, best the first of a bar, right after a line has ended, or where a phrase begins in a longer stretch without a voice.
-- When nobody has looked for voices, nothing is cut away.
+- When nobody has looked for voices, nothing is cut away, except a short near-silent tail (at most 12 s) before the last sound.
 
 The next song always comes in at its first sound. Nothing of a beginning is cut away.
 
@@ -28,13 +28,13 @@ The next song always comes in at its first sound. Nothing of a beginning is cut 
 | Kind | Only when |
 | --- | --- |
 | joined | the songs follow each other on the album; or one of them is music to be left alone (classical music, spoken word, live albums), which plays to its end |
-| last hit | the ending is a hit or a long chord. The next song starts on the hit or under the chord; behind the ending when it starts softly or a voice is still there (stopping the wait at near silence, `-50` dBFS or 36 dB below loud, while the tail keeps decaying underneath); after a breath of 0.3 s when the notes clash. The breath is the silence at the end of the file; when that is shorter, the next song starts where the file ends |
+| last hit | the ending is a hit or a long chord. The next song starts on the hit or under the chord (the middle of the chord and the end of the sound above near silence); behind the ending when it starts softly or a voice is still there (stopping the wait at the later of the last line and near silence, `-50` LUFS or 36 dB below loud, when the tail is at most 12 s, while the tail keeps decaying underneath); after a breath of 0.3 s when the notes clash (which still waits for `last_sound`). The breath is the silence at the end of the file; when that is shorter, the next song starts where the file ends |
 | long blend, bass handover | tempos within 5 %, every beat within 20 ms of one of the other song, notes that fit, no old voice in the second half and no new one in the first, and an old song that is not fading. Eight or four bars |
 | half or double | the same, and one song has twice the tempo |
 | long blend over a bare beginning | the next song has 3 to 30 s before its drums and its voice, and the notes fit. They lie under the end of the old song, which is gone when the drums or the voice come in |
 | echo and drop | the tempos are more than 5 % apart, a line has ended within the last beat of the bar, and the next song starts strongly |
 | clean cut | the next song starts strongly, and the tempos are within 4 % or the notes fit |
-| fade | always; does not wait past near silence (`-50` dBFS or 36 dB below loud) unless a voice continues into the tail |
+| fade | always; does not wait past a short near-silent tail (at most 12 s, `-50` LUFS or 36 dB below loud) unless a voice continues into the tail |
 
 The highest score wins: how well the notes fit, a first beat, a phrase, a bare stretch, how little is cut away. A kind is not taken twice in a row, except the plain ones (joined, last hit, fade), and echo and half or double at most once in three changes. When two known songs have nothing better than a fade, the plan says that another song between them would help (`between`).
 

@@ -184,6 +184,11 @@ impl<'a> Known<'a> {
         self.level.as_ref().map_or(self.last_sound, |l| l.audible_last(self.last_sound).clamp(self.first_sound, self.last_sound))
     }
 
+    /// The end of the last voice line that begins before [`Known::last_sound`], clamped to [`Known::last_sound`].
+    pub fn last_voice_end(&self) -> Option<f64> {
+        self.voices.as_ref()?.iter().rev().find(|v| v.0 < self.last_sound).map(|v| v.1.min(self.last_sound))
+    }
+
     /// How strong the 12 notes are between two places, when at least half of it is known.
     fn notes(&self, from: f64, to: f64) -> Option<[f64; 12]> {
         let (mut sum, mut known) = ([0.0; 12], 0.0);
@@ -225,6 +230,8 @@ pub(crate) struct Level {
 const SILENT: f64 = -60.0;
 /// Below this, in LUFS, a fading tail is too quiet to wait on in silence.
 const NEAR_SILENCE: f64 = -50.0;
+/// The longest near-silent tail trimmed before `last_sound`, in seconds. Longer quiet stretches are kept intact.
+const MAX_QUIET_TAIL: f64 = 12.0;
 
 impl Level {
     fn new(level: &[f64]) -> Option<Level> {
@@ -255,12 +262,15 @@ impl Level {
         quietest.is_finite() && quietest > self.loud - 12.0 && !falls
     }
 
-    /// The end of the sound that is louder than near silence (`-50` dBFS, or 36 dB below `loud` for quieter songs).
+    /// The end of the sound that is louder than near silence (`-50` LUFS, or 36 dB below `loud` for quieter songs).
+    /// Returns `last` when the list does not reach `last` or the quiet stretch is longer than [`MAX_QUIET_TAIL`].
     pub fn audible_last(&self, last: f64) -> f64 {
         let quiet = (self.loud - 36.0).clamp(SILENT, NEAR_SILENCE);
-        let end = ((last / LEVEL_SECONDS).round().max(0.0) as usize).min(self.raw.len());
+        let end = (last / LEVEL_SECONDS).round().max(0.0) as usize;
+        if self.raw.len() < end { return last; }
         let Some(pos) = self.raw.get(..end).and_then(|s| s.iter().rposition(|&l| l >= quiet)) else { return last };
-        ((pos + 1) as f64 * LEVEL_SECONDS).min(last)
+        let audible = ((pos + 1) as f64 * LEVEL_SECONDS).min(last);
+        if last - audible > MAX_QUIET_TAIL { last } else { audible }
     }
 
     /// From where on the song stays more than 6 dB below its loud parts, looked for in its last 20 s.
