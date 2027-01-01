@@ -71,6 +71,8 @@ pub struct Heard {
     pub deep: Rows,
     /// The power of each 10 ms at the full rate, in decibels.
     pub levels: Vec<f64>,
+    /// The power of each row of [`Heard::fine`] as the ear has it.
+    loud: Vec<f64>,
     pub mono: Vec<f32>,
 }
 
@@ -80,7 +82,9 @@ impl Heard {
         let rises = Rises::new(&mono);
         let fine = Rows::power(&mono, FINE.0, FINE.1, FINE.2);
         let deep = Rows::power(&mono, DEEP.0, DEEP.1, DEEP.2);
-        Heard { seconds: mono.len() as f64 / RATE, rises, fine, deep, levels: take.levels(), mono }
+        let weights: Vec<f64> = (0..FINE.2).map(weight).collect();
+        let loud = (0..fine.len()).filter_map(|i| fine.row(i)).map(|row| row.iter().zip(&weights).map(|(p, w)| f64::from(*p) * w).sum()).collect();
+        Heard { seconds: mono.len() as f64 / RATE, rises, fine, deep, levels: take.levels(), loud, mono }
     }
 
     /// [`Heard::fine`] and [`Heard::deep`] of the record `mono` for each frame of this change, at the place of the
@@ -106,9 +110,7 @@ impl Heard {
         let rows = (from.max(0.0) / self.fine.step).round() as usize..((to / self.fine.step).round() as usize).min(self.fine.len());
         let count = rows.len();
         if count == 0 { return None; }
-        let sum: f64 = rows.filter_map(|i| self.fine.row(i)).map(|row| {
-            row.iter().enumerate().map(|(k, p)| f64::from(*p) * weight(k)).sum::<f64>()
-        }).sum();
+        let sum: f64 = self.loud[rows].iter().sum();
         // The power of a full-scale sine in such a frame, so that the figures are near those of a meter.
         Some(crate::take::decibels(sum / count as f64 / 98_304.0))
     }

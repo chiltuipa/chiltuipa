@@ -9,7 +9,9 @@ mod common;
 
 use chilpa_chiltuipa_dj_judge::{Check, Error, Hint, Take, Verdict};
 use common::{judge, ramp, take, Class, Ending, Gain, Map, Mix, Song, Voice, RATE};
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 const TEMPO: f64 = 110.0;
 const BEAT: f64 = 60.0 / TEMPO;
@@ -52,8 +54,15 @@ fn good() -> Mix {
 
 fn new_from() -> f64 { good().new_map.place(0.0) }
 
+/// The record of a song. Most changes here are made of the same two songs, so each record is calculated once.
+fn record(song: &Song) -> Take {
+    static MADE: Mutex<BTreeMap<String, Arc<OnceLock<Take>>>> = Mutex::new(BTreeMap::new());
+    let made = Arc::clone(MADE.lock().unwrap_or_else(PoisonError::into_inner).entry(format!("{song:?}")).or_default());
+    made.get_or_init(|| song.record()).clone()
+}
+
 fn verdict(mix: &Mix, change: Vec<f64>) -> Verdict {
-    let verdict = judge(&take(change), &mix.old.record(), &mix.new.record(), None).expect("both songs are in it");
+    let verdict = judge(&take(change), &record(&mix.old), &record(&mix.new), None).expect("both songs are in it");
     let row: String = verdict.lines.iter().map(|l| format!(" {}{}", l.figure.map_or("-".into(), |f| format!("{f:.2}")), if l.passed() { "" } else { "!" })).collect();
     println!("old {:.3} new {:.3} both {:?}{row}", verdict.heading.old, verdict.heading.new, verdict.heading.both);
     verdict
@@ -120,9 +129,9 @@ fn silence_on_the_record_is_the_song() {
     let mix = good();
     let from = OLD_FROM + 4.0;
     let stop = |t: f64| 1.0 - ramp(t, from, from + 0.004) + ramp(t, from + 0.496, from + 0.5);
-    let old: Vec<f64> = mix.old.record().samples().iter().enumerate().map(|(i, s)| f64::from(*s) * stop(i as f64 / f64::from(RATE))).collect();
+    let old: Vec<f64> = record(&mix.old).samples().iter().enumerate().map(|(i, s)| f64::from(*s) * stop(i as f64 / f64::from(RATE))).collect();
     let change = quieter(&mix, 0.0, 4.0, 4.5);
-    let verdict = judge(&take(change), &take(old), &mix.new.record(), None).unwrap();
+    let verdict = judge(&take(change), &take(old), &record(&mix.new), None).unwrap();
     passes(&verdict);
 }
 
@@ -168,7 +177,7 @@ fn clipping_is_found() {
 fn clipping_on_the_record_is_the_song() {
     let mix = good();
     let loud = |t: &Take| take(t.samples().iter().map(|s| (f64::from(*s) * 2.6).clamp(-1.0, 1.0)).collect());
-    let (old, new) = (loud(&mix.old.record()), loud(&mix.new.record()));
+    let (old, new) = (loud(&record(&mix.old)), loud(&record(&mix.new)));
     // A plain cut between two records that are both clipped.
     let at = (MIDDLE * f64::from(RATE)) as usize;
     let shift = |place: f64| (place * f64::from(RATE)).round() as i64;
@@ -385,7 +394,7 @@ fn a_sudden_change_of_speed_under_a_voice_is_found() {
 fn a_sheet_says_where_to_look_and_is_not_believed() {
     let mut mix = good();
     mix.new_map = Map::new(new_from() - 0.055, SECONDS, |_| 1.0);
-    let (change, old, new) = (take(mix.render()), mix.old.record(), mix.new.record());
+    let (change, old, new) = (take(mix.render()), record(&mix.old), record(&mix.new));
     // The sheet says that both songs are beat on beat. They are not.
     let hint = Hint { leave: (OLD_FROM + BLEND.0, OLD_FROM + BLEND.1), enter: 0.0 };
     fails_only(&judge(&change, &old, &new, Some(hint)).unwrap(), Check::Drums);
@@ -394,7 +403,7 @@ fn a_sheet_says_where_to_look_and_is_not_believed() {
 #[test]
 fn a_song_that_is_not_in_the_change_is_told() {
     let mix = good();
-    let (change, old, new) = (take(mix.render()), mix.old.record(), mix.new.record());
+    let (change, old, new) = (take(mix.render()), record(&mix.old), record(&mix.new));
     let other = Song::new(97.0, 9).record();
     assert_eq!(judge(&change, &other, &new, None), Err(Error::NotThere { song: "old", place: "beginning" }));
     assert_eq!(judge(&change, &old, &other, None), Err(Error::NotThere { song: "new", place: "end" }));

@@ -161,15 +161,7 @@ fn search(change: &Rows, rises: &Rises, mono: &[f32], place: &Place) -> Option<(
     let whole = piece(&rough_change, place.around, 1.0, place.half);
     let first = (place.from.max(0.0) / step) as usize;
     let last = ((place.to / step) as usize).min(rough_song.len());
-    let mut found: Vec<(f64, f64, f64)> = (first..=last).map(|i| {
-        let at = i as f64 * step;
-        let likes = (-5i32..=5).map(|n| {
-            // The speed of the record is the likely one.
-            let speed = 1.0 + 0.02 * f64::from(n);
-            (piece(&rough_song, at, speed, place.half).like(&whole) - 0.004 * f64::from(n.abs()), at, speed)
-        });
-        likes.fold((f64::MIN, at, 1.0), |best, l| if l.0 > best.0 { l } else { best })
-    }).collect();
+    let mut found = roughly(&whole, &rough_song, first..last + 1);
     found.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut rough: Vec<(f64, f64, f64)> = Vec::new();
     for f in found {
@@ -200,6 +192,57 @@ fn search(change: &Rows, rises: &Rises, mono: &[f32], place: &Place) -> Option<(
         [-0.001, 0.0, 0.001].into_iter().map(|off| exactly(at + off, speed)).fold((f64::MIN, at, speed), better)
     }).fold((f64::MIN, 0.0, 1.0), better);
     (best.0 >= FOUND_LEAST).then_some((best.1, best.2))
+}
+
+/// For each of the `places` (rows of the song) how like `whole` the song is around it at its best speed, its second,
+/// and that speed.
+///
+/// What [`piece`] and [`Piece::like`] would say, for all places side by side: a row between two rows of the song is so
+/// much of the one and so much of the other, and so are its products. So each row of the song is multiplied with each
+/// row of `whole` once, and not again for every speed.
+fn roughly(whole: &Piece, song: &Rows, places: core::ops::Range<usize>) -> Vec<(f64, f64, f64)> {
+    /// One speed, and for each place the sum of the products and the square of the size.
+    struct Speed {
+        speed: f64,
+        /// The speed of the record is the likely one.
+        unlikely: f64,
+        products: Vec<f32>,
+        squares: Vec<f32>,
+    }
+    let rows = song.from(0).as_chunks::<BANDS>().0;
+    let own: Vec<f32> = rows.iter().map(|r| dot(r, r) as f32).collect();
+    let next: Vec<f32> = rows.windows(2).map(|r| dot(&r[0], &r[1]) as f32).collect();
+    let mut speeds: Vec<Speed> = (-5i32..=5).map(|n| Speed {
+        speed: 1.0 + 0.02 * f64::from(n), unlikely: 0.004 * f64::from(n.abs()),
+        products: vec![0.0; places.len()], squares: vec![0.0; places.len()],
+    }).collect();
+    let parts = whole.values.as_chunks::<BANDS>().0;
+    for (k, part) in parts.iter().enumerate() {
+        let with: Vec<f32> = rows.iter().map(|r| dot(r, part) as f32).collect();
+        for s in &mut speeds {
+            let off = s.speed * (k as f64 - (parts.len() / 2) as f64);
+            let (b, off) = ((off - off.floor()) as f32, off.floor() as i64);
+            let a = 1.0 - b;
+            // The places for which both rows are in the song; outside it is silence.
+            let from = (places.start as i64).max(-off);
+            let to = (places.end as i64).min(rows.len() as i64 - 1 - off);
+            if from >= to { continue; }
+            let (first, row, count) = (from as usize - places.start, (from + off) as usize, (to - from) as usize);
+            let (here, after) = (&with[row..row + count], &with[row + 1..row + 1 + count]);
+            for ((sum, h), n) in s.products[first..first + count].iter_mut().zip(here).zip(after) { *sum += a * h + b * n; }
+            let (here, after, both) = (&own[row..row + count], &own[row + 1..row + 1 + count], &next[row..row + count]);
+            for (((sum, h), n), m) in s.squares[first..first + count].iter_mut().zip(here).zip(after).zip(both) {
+                *sum += a * a * h + b * b * n + 2.0 * a * b * m;
+            }
+        }
+    }
+    places.clone().enumerate().map(|(n, row)| {
+        let at = row as f64 * song.step();
+        speeds.iter().map(|s| {
+            let size = f64::from(s.squares[n].max(0.0)).sqrt().max(1e-6);
+            (f64::from(s.products[n]) / (size * whole.size) - s.unlikely, at, s.speed)
+        }).fold((f64::MIN, at, 1.0), |best, l| if l.0 > best.0 { l } else { best })
+    }).collect()
 }
 
 fn follow(change: &Rows, song: &Rows, other: Option<(&Rows, &Track)>, start: (f64, f64, f64)) -> Track {
@@ -321,6 +364,25 @@ mod tests {
             at += 0.2 + f64::from(x >> 20) / 8192.0;
         }
         out
+    }
+
+    #[test]
+    fn the_rough_look_says_what_a_look_at_each_place_says() {
+        let (song, change) = (bursts(12.0, 1.0, 0.0), bursts(8.0, 1.04, 3.1));
+        let (song, change) = (Rises::new(&song).rows.sums(4), Rises::new(&change).rows.sums(4));
+        let whole = piece(&change, 4.0, 1.0, 3.0);
+        let found = roughly(&whole, &song, 0..song.len() + 1);
+        assert_eq!(found.len(), song.len() + 1);
+        for (row, (like, at, speed)) in found.into_iter().enumerate() {
+            assert!((at - row as f64 * song.step()).abs() < 1e-9);
+            let each = (-5i32..=5).map(|n| {
+                let speed = 1.0 + 0.02 * f64::from(n);
+                (piece(&song, at, speed, 3.0).like(&whole) - 0.004 * f64::from(n.abs()), speed)
+            });
+            let best = each.fold((f64::MIN, 1.0), |best, l| if l.0 > best.0 { l } else { best });
+            assert!((like - best.0).abs() < 1e-4, "second {at}: {like} at speed {speed} is not {} at speed {}", best.0, best.1);
+        }
+        assert!(roughly(&whole, &song, 5..5).is_empty());
     }
 
     #[test]
