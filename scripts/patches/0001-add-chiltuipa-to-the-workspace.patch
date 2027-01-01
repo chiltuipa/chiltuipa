@@ -23,6 +23,7 @@ index cae5d4e0..53085c2d 100644
 +    "crates/chilpa-chiltuipa-dj-plan",
 +    "crates/chilpa-chiltuipa-lines",
 +    "crates/chilpa-chiltuipa-separate",
++    "crates/chilpa-chiltuipa-tempo",
 +    "crates/chilpa-chiltuipa-info",
 +    "crates/chilpa-chiltuipa-media",
 +    "crates/chilpa-chiltuipa-ratings",
@@ -57345,6 +57346,8 @@ index 3fbbfac0..6316a4d9 100755
 +    "chilpa-chiltuipa-lines": {"chilpa-chiltuipa-beats"},
 +    # Voice and music separator behind an exchangeable interface. Plain stereo samples in; depends on nothing of Chilpa's.
 +    "chilpa-chiltuipa-separate": set(),
++    # The speed of a song without its pitch, and a voice a semitone away. Plain samples in and out; depends on nothing.
++    "chilpa-chiltuipa-tempo": set(),
 +    "chilpa-chiltuipa-info": {"chilpa-i18n"},
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),

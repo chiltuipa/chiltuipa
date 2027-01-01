@@ -97,6 +97,8 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 
 `chilpa-chiltuipa-lines` depends on `chilpa-chiltuipa-beats` (workspace path) and on no external runtime crate; `proptest` is for its tests only. Its analysis modules (`src/dsp.rs`, `src/vocals.rs`, `src/mashup.rs`) are adapted from [ClubCraft](https://github.com/beneaze/ClubCraft) (MIT OR Apache-2.0, copyright (c) 2026 The ClubCraft contributors), with both licence texts in `crates/chilpa-chiltuipa-lines/LICENSE-CLUBCRAFT-MIT` and `LICENSE-CLUBCRAFT-APACHE`. It uses an internal radix-2 forward FFT instead of `realfft` and runs sequentially instead of using `rayon`, so nothing is added to the lock beyond the crate's own entry.
 
+`chilpa-chiltuipa-tempo` too: no dependency, and `proptest` for its tests only. Signalsmith Stretch, `timestretch` and Bungee were measured against it; why none of them was taken is in its [README](../crates/chilpa-chiltuipa-tempo/README.md#why-not-a-library).
+
 `chilpa-chiltuipa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-chiltuipa-copies`. Its fuzz targets (`crates/chilpa-chiltuipa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
 
 ## `sha2`, and the model of `chilpa-chiltuipa-voices`
