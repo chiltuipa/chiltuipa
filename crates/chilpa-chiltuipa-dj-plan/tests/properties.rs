@@ -155,9 +155,12 @@ proptest! {
     }
 }
 
-/// Regression for seed `cc 397a6d7961fbd2f584de55d1773bb17d3ece4f1094268f8efa952f1c14995408`:
-/// `at + (last_sound - at)` rounded one ULP past `old.length` (3.2623323823563757 > 3.2623323823563752),
-/// which made `last_resort` emit an unplayable `AtTheEnd` plan past the end of the file.
+/// Regression for `Pair::faded` rounding past `old.length` (from seed
+/// `cc 397a6d7961fbd2f584de55d1773bb17d3ece4f1094268f8efa952f1c14995408`):
+/// ending the last voice line at 0.264 makes `fade()` start at `at = 0.264` with
+/// `length = 2.9983323823563754`, whose sum `3.2623323823563757` rounds one ULP
+/// past `old.length` (`3.2623323823563752`). Without clamping in `faded()`,
+/// `free_after` rejects the fade and `last_resort` turns it into `AtTheEnd`.
 #[test]
 fn fade_does_not_round_past_song_length() {
     let mut level = vec![-120.0, -17.0];
@@ -172,7 +175,7 @@ fn fade_does_not_round_past_song_length() {
             level: Some(level),
             marks: Marks { first_sound: Some(Mark { time: 0.2, certainty: 0.9 }), ..Marks::default() },
             ending: Some(Ending { kind: EndingKind::Fade, certainty: 0.9 }),
-            voices: Some(Vec::new()),
+            voices: Some(vec![Voice { from: 0.0, to: 0.264, certainty: 1.0 }]),
             ..SongNotes::default()
         },
         ..Song::default()
@@ -190,9 +193,12 @@ fn fade_does_not_round_past_song_length() {
     };
     let desk = Desk::new(old.clone(), [new.clone()]);
     let ready = desk.ready().expect("a change is ready");
-    assert_eq!(ready.why, Reason::FadesByItself);
-    assert!(ready.change.leave.end <= old.length, "{ready:?}");
+    assert_eq!(ready.why, Reason::FadesByItself, "{ready:?}");
+    assert_eq!(ready.change.leave.begin, 0.264, "{ready:?}");
+    assert_eq!(ready.change.leave.end, old.length, "{ready:?}");
     playable(&old, &new, ready, 0.0).expect("plan is playable");
     let set = plan(&[old.clone(), new.clone()], &[]);
+    assert_eq!(set.plans[0].why, Reason::FadesByItself, "{:?}", set.plans[0]);
+    assert_eq!(set.plans[0].change.leave.end, old.length, "{:?}", set.plans[0]);
     playable(&old, &new, &set.plans[0], 0.0).expect("set plan is playable");
 }
