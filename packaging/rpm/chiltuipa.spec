@@ -99,7 +99,7 @@ cargo build --release --locked -p chiltuipa -j %{_smp_build_ncpus}
 %{_builddir}/tools/bin/cargo-about generate --locked --manifest-path crates/chiltuipa/Cargo.toml \
   -c packaging/licenses/about.toml packaging/licenses/about.hbs -o THIRD-PARTY-LICENSES.txt
 grep -q "Mozilla Public License Version 2.0" THIRD-PARTY-LICENSES.txt
-chilpa_rev=$(sed -n 's/^chilpa-api = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+chilpa_rev=$(sed -n 's/^chilpa-api = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml | head -n 1)
 test -n "$chilpa_rev"
 {
   printf '\nPatched copies shipped from Chilpa\n'
@@ -109,8 +109,10 @@ test -n "$chilpa_rev"
   printf '  - symphonia-format-ogg (MPL-2.0): https://github.com/vicrodh/chilpa/tree/%s/vendor/symphonia-format-ogg\n' "$chilpa_rev"
 } >> THIRD-PARTY-LICENSES.txt
 %{_builddir}/tools/bin/cargo-about generate --locked --manifest-path crates/chiltuipa/Cargo.toml \
-  -c packaging/licenses/about.toml --format json 2>/dev/null \
-  | jq -r '[.licenses[].id] + ["MIT"] | unique | join(" AND ")' > expression.txt
+  -c packaging/licenses/about.toml --format json > licenses.json 2>/dev/null
+jq -r '[.licenses[].id] + ["MIT"] | unique | join(" AND ")' licenses.json > expression.txt
+rm -f licenses.json
+test -s expression.txt
 if [ "$(cat expression.txt)" != "%{crate_licenses_default}" ]; then
   echo "WARNING: the licences of the crates changed to: $(cat expression.txt); update crate_licenses_default in the spec" >&2
 fi

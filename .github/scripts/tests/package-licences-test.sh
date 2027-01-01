@@ -154,7 +154,7 @@ else
     ok
 fi
 
-# Missing license field on linked crate must fail.
+# Missing license field on linked crate must fail (both on all targets and on Windows only).
 mkdir -p "$tmp/meta-nolic"
 for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-msvc; do
     sed 's/"license": "MPL-2.0", //' "$tmp/meta/$t.json" > "$tmp/meta-nolic/$t.json"
@@ -164,6 +164,62 @@ if "$tool" expr --metadata "$tmp/meta-nolic" >/dev/null 2>&1; then
 else
     ok
 fi
+
+cp -r "$tmp/meta" "$tmp/meta-win-nolic"
+sed 's/"license": "MPL-2.0", //' "$tmp/meta/x86_64-pc-windows-msvc.json" > "$tmp/meta-win-nolic/x86_64-pc-windows-msvc.json"
+if "$tool" check --metadata "$tmp/meta-win-nolic" --root "$tmp/good" >/dev/null 2>&1; then
+    bad "check should have failed when only Windows crate lacks license"
+else
+    ok
+fi
+
+# Missing metadata file for Windows only must fail check and mpl.
+cp -r "$tmp/meta" "$tmp/meta-win-missing"
+rm -f "$tmp/meta-win-missing/x86_64-pc-windows-msvc.json"
+if "$tool" check --metadata "$tmp/meta-win-missing" --root "$tmp/good" >/dev/null 2>&1; then
+    bad "check should have failed when only Windows metadata file is missing"
+else
+    ok
+fi
+if "$tool" mpl --metadata "$tmp/meta-win-missing" >/dev/null 2>&1; then
+    bad "mpl should have failed when only Windows metadata file is missing"
+else
+    ok
+fi
+
+# Invalid JSON for Windows only must fail check and mpl.
+cp -r "$tmp/meta" "$tmp/meta-win-badjson"
+printf '{bad json\n' > "$tmp/meta-win-badjson/x86_64-pc-windows-msvc.json"
+if "$tool" check --metadata "$tmp/meta-win-badjson" --root "$tmp/good" >/dev/null 2>&1; then
+    bad "check should have failed when only Windows metadata is invalid JSON"
+else
+    ok
+fi
+if "$tool" mpl --metadata "$tmp/meta-win-badjson" >/dev/null 2>&1; then
+    bad "mpl should have failed when only Windows metadata is invalid JSON"
+else
+    ok
+fi
+
+# Empty metadata file for Windows only must fail check and mpl.
+cp -r "$tmp/meta" "$tmp/meta-win-empty"
+: > "$tmp/meta-win-empty/x86_64-pc-windows-msvc.json"
+if "$tool" check --metadata "$tmp/meta-win-empty" --root "$tmp/good" >/dev/null 2>&1; then
+    bad "check should have failed when only Windows metadata is empty"
+else
+    ok
+fi
+if "$tool" mpl --metadata "$tmp/meta-win-empty" >/dev/null 2>&1; then
+    bad "mpl should have failed when only Windows metadata is empty"
+else
+    ok
+fi
+
+# A target with no MPL-2.0 crates must still pass mpl and check.
+cp -r "$tmp/meta" "$tmp/meta-win-nompl"
+sed 's/"license": "MPL-2.0"/"license": "MIT"/' "$tmp/meta/x86_64-pc-windows-msvc.json" > "$tmp/meta-win-nompl/x86_64-pc-windows-msvc.json"
+"$tool" mpl --metadata "$tmp/meta-win-nompl" >/dev/null && ok || bad "mpl should pass when one target has no MPL-2.0 crates"
+"$tool" check --metadata "$tmp/meta-win-nompl" --root "$tmp/good" >/dev/null && ok || bad "check should pass when one target has no MPL-2.0 crates"
 
 echo "package-licences-test: $pass passed, $fail failed"
 [ "$fail" = 0 ]

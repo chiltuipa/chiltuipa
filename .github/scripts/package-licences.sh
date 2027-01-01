@@ -182,18 +182,25 @@ trap cleanup EXIT
 
 union_expr() { # -> single " AND "-joined SPDX expression across TARGETS
     local tmp t
-    tmp=$(mktemp); tmpfiles+=("$tmp")
+    tmp=$(mktemp) || return 1
+    tmpfiles+=("$tmp")
     for t in "${TARGETS[@]}"; do
-        target_ids "$t" >> "$tmp"
+        target_ids "$t" >> "$tmp" || return 1
     done
+    [ -s "$tmp" ] || return 1
     sort -u "$tmp" | paste -sd$'\n' - | jq -Rrs 'split("\n") | map(select(length > 0)) | unique | join(" AND ")'
 }
 
 check_mpl() {
-    local tmp t bad=0 name ver repo_url src_url
-    tmp=$(mktemp); tmpfiles+=("$tmp")
+    local tmp meta t bad=0 name ver repo_url src_url
+    tmp=$(mktemp) || return 1
+    tmpfiles+=("$tmp")
+    meta=$(mktemp) || return 1
+    tmpfiles+=("$meta")
     for t in "${TARGETS[@]}"; do
-        load_meta "$t" | jq -er "$JQ_MPL" >> "$tmp"
+        load_meta "$t" > "$meta" || return 1
+        [ -s "$meta" ] || { echo "package-licences: empty metadata for $t" >&2; return 1; }
+        jq -r "$JQ_MPL" "$meta" >> "$tmp" || return 1
     done
     while IFS=$'\t' read -r name ver repo_url src_url; do
         [ -n "$name" ] || continue
@@ -221,7 +228,11 @@ check_field() { # label actual expected
 
 check_all() {
     local expected dep5 bad=0 f got
-    expected=$(union_expr)
+    expected=$(union_expr) || return 1
+    if [ -z "$expected" ]; then
+        echo "FAIL: computed empty expected licence expression" >&2
+        return 1
+    fi
     dep5=$(printf '%s' "$expected" | sed 's/ AND / and /g')
 
     # 1. RPM spec (Fedora, generic, rhel9)
@@ -309,7 +320,7 @@ case $cmd in
         fi ;;
     platforms)
         for t in "${TARGETS[@]}"; do
-            e=$(target_ids "$t" | paste -sd$'\n' - | jq -Rrs 'split("\n") | map(select(length > 0)) | unique | join(" AND ")')
+            e=$(target_ids "$t" | paste -sd$'\n' - | jq -Rrs 'split("\n") | map(select(length > 0)) | unique | join(" AND ")') || exit 1
             printf '%s: %s\n' "$t" "$e"
         done ;;
     mpl)
