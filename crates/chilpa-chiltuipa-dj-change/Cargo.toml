@@ -1,0 +1,28 @@
+[package]
+name = "chilpa-chiltuipa-dj-change"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Measures the end-to-end time and memory cost of one DJ mode change across all DJ crates, with optional child-process isolation for model steps. No window, no audio device, no network."
+# Named like Chilpa's crates; measuring tool only, never published.
+publish = false
+
+[[bin]]
+name = "dj_change"
+path = "src/main.rs"
+
+[dependencies]
+chilpa-chiltuipa-beats = { path = "../chilpa-chiltuipa-beats" }
+chilpa-chiltuipa-dj = { path = "../chilpa-chiltuipa-dj" }
+chilpa-chiltuipa-dj-plan = { path = "../chilpa-chiltuipa-dj-plan" }
+chilpa-chiltuipa-lines = { path = "../chilpa-chiltuipa-lines" }
+chilpa-chiltuipa-mixer = { path = "../chilpa-chiltuipa-mixer" }
+chilpa-chiltuipa-separate = { path = "../chilpa-chiltuipa-separate", features = ["scformer-rten"] }
+chilpa-chiltuipa-tempo = { path = "../chilpa-chiltuipa-tempo" }
+chilpa-chiltuipa-voices = { path = "../chilpa-chiltuipa-voices" }
+# Pure-Rust FLAC decoder already in the workspace lock through chilpa-chiltuipa-radio.
+rusty_flac = { version = "0.7.1", default-features = false, features = ["libm"] }
+# JSON cost report and helper-process message serialization; already in the workspace lock.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

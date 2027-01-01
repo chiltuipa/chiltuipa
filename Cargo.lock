@@ -778,6 +778,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj-change"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-beats",
+ "chilpa-chiltuipa-dj",
+ "chilpa-chiltuipa-dj-plan",
+ "chilpa-chiltuipa-lines",
+ "chilpa-chiltuipa-mixer",
+ "chilpa-chiltuipa-separate",
+ "chilpa-chiltuipa-tempo",
+ "chilpa-chiltuipa-voices",
+ "rusty_flac",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-dj-plan"
 version = "0.1.0"
 dependencies = [
