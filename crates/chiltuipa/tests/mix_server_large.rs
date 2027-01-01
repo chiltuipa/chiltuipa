@@ -741,9 +741,8 @@ fn an_open_list_keeps_its_songs_through_syncs_until_another_one_is_asked_for() {
     chilpa_api::settle_preferences(Duration::from_secs(10));
 }
 
-/// Chilpa writes down what the blacklist hides on a thread of its own and tries for a minute and more while a sync keeps
-/// the library busy (see `MixState::look_due`). Ten seconds were too few on a slow disk.
-const WRITTEN_LATE: Duration = Duration::from_secs(45);
+/// How long the steps that need the sync to be running may take together: Chilpa's request gives up after 20 seconds.
+const WHILE_HELD: Duration = Duration::from_secs(18);
 
 #[test]
 fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_sync() {
@@ -781,8 +780,8 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     state.sync_seen_busy.store(false, Ordering::SeqCst);
     state.hold_sync.store(true, Ordering::SeqCst);
     let id = app.api.servers()[0].id;
+    let until = Instant::now() + WHILE_HELD;
     app.api.sync_server(id);
-    let until = Instant::now() + Duration::from_secs(10);
     while !state.sync_seen_busy.load(Ordering::SeqCst) || !app.api.servers().iter().any(|s| s.syncing) {
         app.tick();
         assert!(Instant::now() < until, "server sync never became busy");
@@ -790,7 +789,6 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     }
     assert_eq!(app.api.blacklist_toggle_artist("Seventies Band 0", ""), Some(true));
     press(&mut app, "R");
-    let until = Instant::now() + WRITTEN_LATE;
     loop {
         let screen = settle(&mut app, 100, 24);
         let artists = swarm_artists(&mut app);
@@ -807,7 +805,6 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     settle(&mut app, 100, 24);
     assert_eq!(app.api.blacklist_toggle_artist("Seventies Band 0", ""), Some(false));
     press(&mut app, "R");
-    let until = Instant::now() + WRITTEN_LATE;
     loop {
         let screen = settle(&mut app, 100, 24);
         let artists = swarm_artists(&mut app);
@@ -816,6 +813,10 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
         }
         assert!(Instant::now() < until, "unblocked artist never returned during sync:\n{screen}");
         std::thread::sleep(Duration::from_millis(20));
+        // A list that was drawn gains no song: one drawn before Chilpa had written the unblock down stays without the artist.
+        press(&mut app, "\u{1b}");
+        settle(&mut app, 100, 24);
+        press(&mut app, "R");
     }
     assert!(app.api.servers().iter().any(|s| s.syncing), "sync should still be active after artist unblock");
 
@@ -825,7 +826,6 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     settle(&mut app, 100, 24);
     assert_eq!(app.api.blacklist_album_call("blacklist:block", lp1), Some(true));
     press(&mut app, "R");
-    let until = Instant::now() + Duration::from_secs(10);
     loop {
         let screen = settle(&mut app, 100, 24);
         let titles = swarm_titles(&mut app);
@@ -842,7 +842,6 @@ fn what_the_blacklist_of_chilpa_hides_is_in_no_list_also_when_it_changes_during_
     settle(&mut app, 100, 24);
     assert_eq!(app.api.blacklist_toggle_genre("Skiffle Synth"), Some(true));
     press(&mut app, "R");
-    let until = Instant::now() + Duration::from_secs(10);
     loop {
         let screen = settle(&mut app, 100, 24);
         let titles = swarm_titles(&mut app);
