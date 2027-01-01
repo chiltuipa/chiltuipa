@@ -36,7 +36,7 @@ cat > "$work/bin/cargo" <<'EOF'
 #!/bin/bash
 echo "$*" >> asked
 echo "${CARGO_TARGET_DIR:-none}" >> built
-said=output; [ "$(wc -l < asked)" -gt "$(cat after 2>/dev/null || echo 1)" ] && [ -f again ] && said=again
+said=output; [ "$(wc -l < asked)" -gt "$(cat after 2>/dev/null || echo 1)" ] && [ -e again ] && said=again
 cat "$said"
 ! grep -qE "FAILED|^error" "$said"
 EOF
@@ -53,6 +53,12 @@ gives() { # with-our-patches without-them [with-our-patches-the-second-time [wit
 }
 gives "$good" "error: not to be run"; expect "all tests pass" 0 "test b ... ok" same
 gives "$a_fails" "$good"; expect "a test fails only with our patches" 1 "::error title=drop-in::tests of chilpa-cast that fail only with our patches:%0Aa%0A" same
+# A job stopped during the further runs still names the test: it is said before the first of them.
+stopped() { # the pretend cargo never ends in the clean tree, and the whole is stopped there
+    mkfifo "$work/clean/again"; echo 0 > "$work/clean/after"
+    timeout 3 env PATH="$work/bin:$PATH" RUNNER_TEMP="$work" GITHUB_ACTIONS=true "$tool" --same-tests chilpa-cast "$work/ours" "$work/clean"
+}
+gives "$a_fails" "$good"; expect "a job stopped before the verdict names the test" 124 "::notice title=drop-in::tests of chilpa-cast that failed with our patches; they now run without them, and the verdict follows (none below: the job was stopped before it):%0Aa%0A" stopped
 # A test that fails now and then: repeated alone without our patches until it fails there too.
 asked() { [ "$(wc -l < "$work/$1/asked")" = "$2" ] || { echo "asked $(wc -l < "$work/$1/asked") times"; return 1; }; }
 b_fails=$'test a ... ok\ntest b ... FAILED\ntest result: FAILED. 1 passed; 1 failed'

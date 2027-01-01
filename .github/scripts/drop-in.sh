@@ -130,6 +130,8 @@ same_tests() {
         say error "the tests of $crate gave no verdict with our patches:"$'\n'"$(why "$logs/ours")"
         return 1
     fi
+    # Said before the further runs: they take minutes, and a job that is stopped meanwhile still names the test.
+    say notice "tests of $crate that failed with our patches; they now run without them, and the verdict follows (none below: the job was stopped before it):"$'\n'"$ours"$'\n'"$(why "$logs/ours")"
     echo "== the same tests without our patches"
     own_tests "$clean" "$logs/theirs" || true
     if [ "$(finished "$logs/ours")" != "$(finished "$logs/theirs")" ]; then
