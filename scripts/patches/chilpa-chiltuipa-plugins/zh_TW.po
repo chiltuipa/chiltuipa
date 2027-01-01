@@ -1,0 +1,406 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "(+{} more not shown)"
+msgstr "（另有 {} 項未顯示）"
+
+msgid "Add plugin repository URL (http:// or https://):"
+msgstr "新增外掛套件庫網址（http:// 或 https://）："
+
+msgid "Adding plugin repository…"
+msgstr "正在新增外掛套件庫…"
+
+msgid "Allow network access for \"{}\" ({})?"
+msgstr "允許「{}」({}) 存取網路嗎？"
+
+msgid "Allow this and turn it on? y yes, n no"
+msgstr "允許並開啟？y 是，n 否"
+
+msgid "Applying plugin updates…"
+msgstr "正在套用外掛更新…"
+
+msgid "Automatic updates are on, here too"
+msgstr "自動更新在此也已開啟"
+
+msgid "Built-in catalogs cannot be removed."
+msgstr "內建目錄無法移除。"
+
+msgid "Cancelled."
+msgstr "已取消。"
+
+msgid "Catalog"
+msgstr "目錄"
+
+msgid "Checking ZIP package…"
+msgstr "正在檢查 ZIP 套件…"
+
+msgid "Checking for plugin updates…"
+msgstr "正在檢查外掛更新…"
+
+msgid "Checking what the plugin may do."
+msgstr "正在檢查外掛程式的權限。"
+
+msgid "Confirm \"{}\" for {}?"
+msgstr "確認對 {2} 執行「{1}」？"
+
+msgid "Confirm again: \"{}\" for {} cannot be undone."
+msgstr "再次確認：對 {2} 執行「{1}」無法復原。"
+
+msgid "Confirm again: remove plugin repository {}? This cannot be undone."
+msgstr "再次確認：移除外掛套件庫 {}？此動作無法復原。"
+
+msgid "Confirm again: this cannot be undone."
+msgstr "再次確認：此動作無法復原。"
+
+msgid "Copied: {}"
+msgstr "已複製：{}"
+
+msgid "Could not resolve that path."
+msgstr "無法解析該路徑。"
+
+msgid "Delete clears the stored value"
+msgstr "按 Delete 清除已儲存的值"
+
+msgid "Domains: {}"
+msgstr "網域：{}"
+
+msgid "Down"
+msgstr "下"
+
+msgid "Download folder"
+msgstr "下載資料夾"
+
+msgid "Download folder for this plugin:"
+msgstr "此外掛的下載資料夾："
+
+msgid "Enter a path to a local plugin ZIP file."
+msgstr "請輸入本機外掛 ZIP 檔案的路徑。"
+
+msgid "Esc cancel"
+msgstr "Esc 取消"
+
+msgid "Fill missing composers from MusicBrainz (sends ISRCs)"
+msgstr "從 MusicBrainz 補齊缺少的作曲者（傳送 ISRC）"
+
+msgid "Fill missing genres from MusicBrainz (sends barcodes)"
+msgstr "從 MusicBrainz 補齊缺少的類型（傳送條碼）"
+
+msgid "Inspecting {}…"
+msgstr "正在檢查 {}…"
+
+msgid "Install compatible plugin \"{}\" ({})?"
+msgstr "安裝相容的外掛「{}」({})？"
+
+msgid "Install third-party plugin \"{}\"{}?"
+msgstr "要安裝第三方外掛「{}」{}嗎？"
+
+msgid "Installing {}…"
+msgstr "正在安裝 {}…"
+
+msgid "It asks to be allowed to:"
+msgstr "它要求以下權限："
+
+msgid "It is published by an independent author, not chiltuipa."
+msgstr "此擴充功能由獨立作者發佈，而非 chiltuipa。"
+
+msgid "More below: Down scrolls. y and n wait until you have read it all."
+msgstr "下方還有：按下鍵捲動。全部讀完前 y 和 n 不作用。"
+
+msgid "More permissions are listed than can be shown. The plugin stays off."
+msgstr "列出的權限數量超過可顯示的範圍。外掛程式維持關閉。"
+
+msgid "More permissions are listed than can be shown. The plugin was not installed."
+msgstr "列出的權限數量超過可顯示的範圍。外掛程式未安裝。"
+
+msgid "Move down in Streaming"
+msgstr "在 Streaming 中下移"
+
+msgid "Move up in Streaming"
+msgstr "在 Streaming 中上移"
+
+msgid "No answer."
+msgstr "沒有回應。"
+
+msgid "No answer. The plugin stays off."
+msgstr "沒有回應。外掛程式維持關閉。"
+
+msgid "No plugin is installed."
+msgstr "未安裝任何外掛。"
+
+msgid "No plugins in catalog."
+msgstr "目錄中沒有外掛。"
+
+msgid "No sign-in web engine (chilpa-web-sign-in): browser sign-in opens your browser or shows an address to copy."
+msgstr "沒有登入網頁引擎（chilpa-web-sign-in）：瀏覽器登入會開啟瀏覽器或顯示可複製的位址。"
+
+msgid "Open Updates (Tab) to review and install updates."
+msgstr "開啟「更新」（Tab）以檢視並安裝更新。"
+
+msgid "Open sign-in page"
+msgstr "開啟登入頁面"
+
+msgid "Open the selected plugin's settings"
+msgstr "開啟選取外掛的設定"
+
+msgid "Path to plugin ZIP file:"
+msgstr "外掛 ZIP 檔案路徑："
+
+msgid "Plugin Repositories"
+msgstr "外掛套件庫"
+
+msgid "Read all of what it asks first: Down scrolls."
+msgstr "請先讀完它要求的內容：按下鍵捲動。"
+
+msgid "Read the question first."
+msgstr "請先閱讀問題。"
+
+msgid "Read the warning first."
+msgstr "請先閱讀警告。"
+
+msgid "Reading the catalog…"
+msgstr "正在讀取目錄…"
+
+msgid "Refreshing repository…"
+msgstr "正在重新整理套件庫…"
+
+msgid "Remove \"{}\" ({})? Remove this plugin, its account, settings and cached library from Chilpa?"
+msgstr "移除「{}」({})？要從 Chilpa 移除此外掛及其帳號、設定和快取的音樂庫嗎？"
+
+msgid "Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates."
+msgstr "要移除外掛程式存放庫 {} 嗎？chiltuipa 將停止檢查其中的外掛程式與更新。"
+
+msgid "Removing repository…"
+msgstr "正在移除套件庫…"
+
+msgid "Repository URL"
+msgstr "套件庫網址"
+
+msgid "Runs on this system."
+msgstr "在本系統上執行。"
+
+msgid "SSH session: copy the address above to open it in your browser."
+msgstr "SSH 工作階段：複製上方位址，在你的瀏覽器中開啟。"
+
+msgid "Sending…"
+msgstr "傳送中…"
+
+msgid "Sign-in finished."
+msgstr "登入完成。"
+
+msgid "Some controls in this plugin cannot be shown in the terminal."
+msgstr "此外掛的部分控制項無法在終端機中顯示。"
+
+msgid "State: off"
+msgstr "狀態：關閉"
+
+msgid "State: on"
+msgstr "狀態：開啟"
+
+msgid "The plugin stays off."
+msgstr "外掛維持關閉。"
+
+msgid "The plugin stays."
+msgstr "外掛保留。"
+
+msgid "The plugin was not installed."
+msgstr "外掛未安裝。"
+
+msgid "The plugin was removed."
+msgstr "已移除外掛。"
+
+msgid "The plugin you were on is gone."
+msgstr "你所在的外掛已不存在。"
+
+msgid "The window is too small to ask. Make it larger."
+msgstr "視窗太小，無法詢問。請放大。"
+
+msgid "Third-party plugin by an independent author."
+msgstr "由獨立作者製作的第三方外掛。"
+
+msgid "Third-party plugin by {}."
+msgstr "由 {} 製作的第三方外掛。"
+
+msgid "Third-party plugin, not part of chiltuipa."
+msgstr "第三方外掛程式，不屬於 chiltuipa。"
+
+msgid "This plugin has no settings."
+msgstr "此外掛沒有設定。"
+
+msgid "Turn on \"{}\" ({})? It asks to be allowed to:"
+msgstr "開啟「{}」({})？它要求以下權限："
+
+msgid "Turn the plugin on first to open its settings."
+msgstr "請先開啟外掛才能打開其設定。"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Up or Down"
+msgstr "上或下"
+
+msgid "Update \"{}\" ({}) to {}? It asks to be allowed to:"
+msgstr "將「{}」({}) 更新到 {}？它要求以下權限："
+
+msgid "Updating {}…"
+msgstr "正在更新 {}…"
+
+msgid "Waiting to grant network access."
+msgstr "正在等待授予網路存取權限。"
+
+msgid "Waiting to install the plugin."
+msgstr "正在等待安裝外掛程式。"
+
+msgid "Waiting to remove the plugin."
+msgstr "正在等待移除外掛程式。"
+
+msgid "Waiting to turn the plugin off."
+msgstr "正在等待停用外掛程式。"
+
+msgid "Waiting to turn the plugin on."
+msgstr "正在等待啟用外掛程式。"
+
+msgid "Waiting to update the plugin."
+msgstr "正在等待更新外掛程式。"
+
+msgid "Warning: compatibility is not guaranteed for plugins from external repositories; chiltuipa is not responsible for their behavior."
+msgstr "警告：不保證外部存放庫外掛程式的相容性；chiltuipa 不對其行為負責。"
+
+msgid "Warning: installing from a local ZIP file bypasses the official catalog. Only install packages you trust."
+msgstr "警告：從本機 ZIP 檔案安裝會略過官方目錄。只安裝你信任的套件。"
+
+msgid "ZIP file"
+msgstr "ZIP 檔案"
+
+msgid "added"
+msgstr "加入時間"
+
+msgid "built-in"
+msgstr "內建"
+
+msgid "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior."
+msgstr "chiltuipa 可以執行部分為其他平台製作的外掛程式。不保證相容性；chiltuipa 不對這些外掛程式的行為負責。"
+
+msgid "clear"
+msgstr "清除"
+
+msgid "compatible"
+msgstr "相容"
+
+msgid "copy"
+msgstr "複製"
+
+msgid "nothing"
+msgstr "無"
+
+msgid "off"
+msgstr "關"
+
+msgid "on"
+msgstr "開"
+
+msgid "package: bubblewrap"
+msgstr "套件：bubblewrap"
+
+msgid "runs here"
+msgstr "在此執行"
+
+msgid "third-party"
+msgstr "第三方"
+
+msgid "type URL · Enter add · Esc cancel"
+msgstr "輸入網址 · Enter 新增 · Esc 取消"
+
+msgid "type path · Enter install · Esc cancel"
+msgstr "輸入路徑 · Enter 安裝 · Esc 取消"
+
+msgid "type to search · Enter keep · Esc clear"
+msgstr "輸入以搜尋 · Enter 保留 · Esc 清除"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "輸入 · Enter 儲存 · Esc 取消"
+
+msgid "update"
+msgstr "更新"
+
+msgid "y yes · n or Esc no"
+msgstr "y 是 · n 或 Esc 否"
+
+msgid "y yes, n no"
+msgstr "y 是，n 否"
+
+msgid "y yes, n no. Down reads on."
+msgstr "y 是，n 否。下鍵續讀。"
+
+msgid "{} available"
+msgstr "{} 個可用"
+
+msgid "{} installed, {} on"
+msgstr "已安裝 {}，開啟 {}"
+
+msgid "{} is installed."
+msgstr "已安裝 {}。"
+
+msgid "{} is off."
+msgstr "{} 已關閉。"
+
+msgid "{} is on."
+msgstr "{} 已開啟。"
+
+msgid "{} updated to {}."
+msgstr "{} 已更新到 {}。"
+
+msgid "{} updates"
+msgstr "{} 個更新"
+
+msgid "{}, secret, {} characters"
+msgstr "{}，機密，{} 個字元"
+
+msgid "↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close"
+msgstr "↑↓ 移動 · Tab 目錄/更新 · Enter 開關 · s 設定 · u 移除 · z ZIP · R 套件庫 · Esc 關閉"
+
+msgid "↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ 移動 · Tab 已安裝/目錄 · Enter 詳細資料 · U 安裝更新 · c 檢查 · Space 自動更新 · Esc 關閉"
+
+msgid "↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ 移動 · Tab 已安裝/目錄 · U 安裝更新 · c 檢查 · Space 自動 · Esc 關閉"
+
+msgid "↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ 移動 · Tab 已安裝/更新 · Enter 詳細資料 · i 安裝 · / 搜尋 · z ZIP · R 來源 · Esc 關閉"
+
+msgid "↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ 移動 · Tab 已安裝/更新 · i 安裝 · / 搜尋 · z ZIP · R 套件庫 · Esc 關閉"
+
+msgid "↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"
+msgstr "↑↓ 移動 · Tab 區段 · Enter 啟用 · c 複製或重新整理 · Esc 返回"
+
+msgid "↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"
+msgstr "↑↓ 移動 · Tab · Enter 資訊 · e · s · u · z · R · Esc 關閉"
+
+msgid "↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close"
+msgstr "↑↓ 移動 · Tab · Enter 開關 · s · u · z · R · Esc 關閉"
+
+msgid "↑↓ move · a add · r refresh · u remove · Esc back"
+msgstr "↑↓ 移動 · a 新增 · r 重新整理 · u 移除 · Esc 返回"
+
+msgid "↑↓ scroll · U install updates · c check · Space automatic · Esc back"
+msgstr "↑↓ 捲動 · U 安裝更新 · c 檢查 · Space 自動更新 · Esc 返回"
+
+msgid "↑↓ scroll · e turn on or off · s settings · u remove · Esc back"
+msgstr "↑↓ 捲動 · e 開啟或關閉 · s 設定 · u 移除 · Esc 返回"
+
+msgid "↑↓ scroll · i install · / search · Esc back"
+msgstr "↑↓ 捲動 · i 安裝 · / 搜尋 · Esc 返回"
+
+msgid "↓ scroll · y yes · n or Esc no"
+msgstr "↓ 捲動 · y 是 · n 或 Esc 否"

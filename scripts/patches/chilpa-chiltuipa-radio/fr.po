@@ -1,0 +1,74 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Enter a radio station address (http or https)."
+msgstr "Saisissez l'adresse d'une station de radio (http ou https)."
+
+msgid "Enter a station name, country or kind to search."
+msgstr "Saisissez un nom de station, un pays ou un type à chercher."
+
+msgid "Live radio"
+msgstr "Radio en direct"
+
+msgid "Network access is disabled in settings."
+msgstr "L'accès au réseau est désactivé dans les paramètres."
+
+msgid "No network connection to reach that station."
+msgstr "Aucune connexion réseau pour joindre cette station."
+
+msgid "Only http and https radio addresses are supported."
+msgstr "Seules les adresses de radio http et https sont prises en charge."
+
+msgid "Station addresses with a name or password are not accepted."
+msgstr "Les adresses de station avec un nom ou un mot de passe ne sont pas acceptées."
+
+msgid "That address is not a radio station."
+msgstr "Cette adresse n'est pas une station de radio."
+
+msgid "That is not a valid radio station address."
+msgstr "Cette adresse de station de radio n'est pas valide."
+
+msgid "That station address contains characters that cannot be used."
+msgstr "Cette adresse de station contient des caractères inutilisables."
+
+msgid "That station address is too long."
+msgstr "Cette adresse de station est trop longue."
+
+msgid "That station address leads both into your own network and to the internet, so it is not opened."
+msgstr "Cette adresse de station mène à la fois vers votre réseau et vers internet, elle n'est donc pas ouverte."
+
+msgid "That station address was not found."
+msgstr "Cette adresse de station est introuvable."
+
+msgid "The radio directory could not be reached."
+msgstr "Impossible de joindre l'annuaire des radios."
+
+msgid "The saved stations file cannot be read. It is left as it is, and nothing is saved."
+msgstr "Le fichier des stations enregistrées est illisible. Il est laissé tel quel et rien n'est enregistré."
+
+msgid "The saved stations file could not be written."
+msgstr "Impossible d'écrire le fichier des stations enregistrées."
+
+msgid "The saved stations list is full."
+msgstr "La liste des stations enregistrées est pleine."
+
+msgid "The station did not answer in time."
+msgstr "La station n'a pas répondu à temps."
+
+msgid "The station refused access."
+msgstr "La station a refusé l'accès."
+
+msgid "This station uses a format chiltuipa cannot play."
+msgstr "Cette station utilise un format que chiltuipa ne peut pas lire."
+
+msgid "This station uses encrypted HLS, which chiltuipa cannot play."
+msgstr "Cette station utilise du HLS chiffré, que chiltuipa ne peut pas lire."
+
+msgid "country: {}"
+msgstr "pays : {}"
+
+msgid "kind: {}"
+msgstr "type : {}"

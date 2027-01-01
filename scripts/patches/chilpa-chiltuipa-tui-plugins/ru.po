@@ -1,0 +1,29 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "Delete clears the stored value"
+msgstr "Delete удаляет сохранённое значение"
+
+msgid "Integration"
+msgstr "Интеграция"
+
+msgid "More below: Down scrolls."
+msgstr "Ниже есть ещё: клавиша «Вниз» прокручивает."
+
+msgid "More below: PageDown scrolls."
+msgstr "Ниже есть ещё: PageDown прокручивает."
+
+msgid "clear"
+msgstr "очистить"
+
+msgid "copy"
+msgstr "копировать"
+
+msgid "off"
+msgstr "выкл."
+
+msgid "on"
+msgstr "вкл."

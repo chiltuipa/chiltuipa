@@ -1,0 +1,2658 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid " Radio Browser ({})"
+msgstr " Radio Browser ({})"
+
+msgid " Radio Browser ({}) · {}"
+msgstr " Radio Browser ({}) · {}"
+
+msgid " Search asks Radio Browser ({}) only when you press Enter."
+msgstr " Die Suche fragt Radio Browser ({}) erst, wenn du Enter drückst."
+
+msgid "\"{}\" could not be removed now; another removal may be under way."
+msgstr "„{}“ ließ sich jetzt nicht entfernen; vielleicht läuft gerade ein anderes Entfernen."
+
+msgid "\"{}\" could not be turned on or off."
+msgstr "„{}“ ließ sich nicht ein- oder ausschalten."
+
+msgid "--format needs a value."
+msgstr "--format braucht einen Wert."
+
+msgid "--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"
+msgstr "--import-playlist legt die Wiedergabelisten an und endet: ohne --add, --play, --swarm oder --radio angeben"
+
+msgid "--json and --format do not go together."
+msgstr "--json und --format passen nicht zusammen."
+
+msgid "--language needs a value"
+msgstr "--language braucht einen Wert"
+
+msgid "--language takes a text code"
+msgstr "--language erwartet einen Textcode"
+
+msgid "--log FILE      where the messages go (default: player.log beside the window's)"
+msgstr "--log FILE      wohin die Meldungen gehen (Standard: player.log neben dem des Fensters)"
+
+msgid "--log needs a value"
+msgstr "--log braucht einen Wert"
+
+msgid "--output needs a name."
+msgstr "--output braucht einen Namen."
+
+msgid "--output on playlist new needs --play."
+msgstr "--output bei playlist new braucht --play."
+
+msgid "--play and --swarm do not go together: --play chooses what fits the words, --swarm always starts a Song Swarm"
+msgstr "--play und --swarm passen nicht zusammen: --play wählt, was zu den Wörtern passt, --swarm startet immer einen Song-Schwarm"
+
+msgid "--play takes words, not files: give the words in one piece, for example --play \"hip hop christmas\""
+msgstr "--play erwartet Wörter, keine Dateien: gib die Wörter am Stück an, zum Beispiel --play \"hip hop christmas\""
+
+msgid "--radio does not go together with --play or --swarm"
+msgstr "--radio passt nicht zu --play oder --swarm"
+
+msgid "--radio takes a station address, not files"
+msgstr "--radio erwartet eine Senderadresse, keine Dateien"
+
+msgid "--rules needs rules."
+msgstr "--rules braucht Regeln."
+
+msgid "--stop does not go together with playback or output options."
+msgstr "--stop passt nicht zu Wiedergabe- oder Ausgabeoptionen."
+
+msgid "--swarm needs words to start from, for example --swarm \"ball and biscuit\""
+msgstr "--swarm braucht Wörter als Ausgangspunkt, zum Beispiel --swarm \"ball and biscuit\""
+
+msgid "--swarm takes words, not files: give the words in one piece, for example --swarm \"ball and biscuit\""
+msgstr "--swarm erwartet Wörter, keine Dateien: gib die Wörter am Stück an, zum Beispiel --swarm \"ball and biscuit\""
+
+msgid "0 to 5 stars, Esc cancels"
+msgstr "0 bis 5 Sterne, Esc bricht ab"
+
+msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
+msgstr ":q schließt das Fenster, chiltuipa läuft im Hintergrund weiter. :qa beendet es."
+
+msgid ":swarm similar on asks who sounds alike"
+msgstr ":swarm similar on fragt, wer ähnlich klingt"
+
+msgid "A Song Swarm has 1 to {} songs"
+msgid_plural "A Song Swarm has 1 to {} songs"
+msgstr[0] "Ein Song Swarm hat 1 bis {} Titel"
+msgstr[1] "Ein Song Swarm hat 1 bis {} Titel"
+
+msgid "A banned artist is never played, not as a guest either"
+msgstr "Ein gesperrter Künstler wird nie gespielt, auch nicht als Gast"
+
+msgid "A banned artist is never played, not as a guest either (on); off leaves it to the blacklist alone"
+msgstr "Ein gesperrter Künstler wird nie gespielt, auch nicht als Gast (on); off überlässt es allein der Sperrliste"
+
+msgid "A loop needs a playing track whose length is known"
+msgstr "Eine Schleife braucht einen laufenden Titel mit bekannter Länge"
+
+msgid "A marked song is in this playlist more than once; take such songs out one at a time"
+msgstr "Ein markierter Titel steht mehrmals in dieser Wiedergabeliste; solche Titel einzeln entfernen"
+
+msgid "A name that is not text cannot be opened."
+msgstr "Ein Name, der kein Text ist, kann nicht geöffnet werden."
+
+msgid "A player is running in the background and has the library open. The library is not upgraded beside it.\nEnding the player saves its queue and its place; the music stops.\nEnd it and go on? [y/N] "
+msgstr "Ein Player läuft im Hintergrund und hat die Bibliothek geöffnet. Neben ihm wird die Bibliothek nicht aktualisiert.\nWird der Player beendet, speichert er Warteschlange und Position; die Musik stoppt.\nBeenden und fortfahren? [y/N] "
+
+msgid "A player of another version of chiltuipa is running. chiltuipa player --stop ends it."
+msgstr "Ein Player einer anderen Version von chiltuipa läuft. chiltuipa player --stop beendet ihn."
+
+msgid "A player of build {} is running; it {}. This program works with version {}. Two programs of different library versions must not use one library, so the library is left alone while that player runs.\nEnding the player saves its queue and its place; the music stops, and the new player has them when you start it.\nEnd it and go on? [y/N] "
+msgstr "Ein Player von Build {} läuft; er {}. Dieses Programm arbeitet mit Version {}. Zwei Programme mit verschiedenen Bibliotheksversionen dürfen nicht dieselbe Bibliothek nutzen, daher bleibt die Bibliothek unberührt, solange dieser Player läuft.\nWird der Player beendet, speichert er Warteschlange und Position, und der neue Player hat sie, wenn du ihn startest.\nBeenden und fortfahren? [y/N] "
+
+msgid "A player that works with another version of the library is running. chiltuipa player --stop ends it."
+msgstr "Es läuft ein Player für eine andere Version der Bibliothek. chiltuipa player --stop beendet ihn."
+
+msgid "A playlist name cannot hold control characters"
+msgstr "Ein Playlist-Name darf keine Steuerzeichen enthalten"
+
+msgid "A playlist needs a name"
+msgstr "Eine Playlist braucht einen Namen"
+
+msgid "Add a folder of music"
+msgstr "Einen Ordner mit Musik hinzufügen"
+
+msgid "Add a folder of music to the library and read it"
+msgstr "Einen Musikordner zur Bibliothek hinzufügen und einlesen"
+
+msgid "Add a music server"
+msgstr "Einen Musikserver hinzufügen"
+
+msgid "Add a service or another plugin"
+msgstr "Einen Dienst oder ein anderes Plugin hinzufügen"
+
+msgid "Add music first to play the start animation"
+msgstr "Füge zuerst Musik hinzu, um die Startanimation abzuspielen"
+
+msgid "Add {} track to a playlist"
+msgid_plural "Add {} tracks to a playlist"
+msgstr[0] "{} Titel zu einer Playlist hinzufügen"
+msgstr[1] "{} Titel zu einer Playlist hinzufügen"
+
+msgid "Add, sync and remove music servers"
+msgstr "Musikserver hinzufügen, synchronisieren und entfernen"
+
+msgid "Added {} track to the queue from {}"
+msgid_plural "Added {} tracks to the queue from {}"
+msgstr[0] "{} Titel aus {} zur Warteschlange hinzugefügt"
+msgstr[1] "{} Titel aus {} zur Warteschlange hinzugefügt"
+
+msgid "Added {} track to {}"
+msgid_plural "Added {} tracks to {}"
+msgstr[0] "{} Titel zu {} hinzugefügt"
+msgstr[1] "{} Titel zu {} hinzugefügt"
+
+msgid "Album cover."
+msgstr "Albumcover."
+
+msgid "Album: {}"
+msgstr "Album: {}"
+
+msgid "All albums ({})"
+msgid_plural "All albums ({})"
+msgstr[0] "Alle Alben ({})"
+msgstr[1] "Alle Alben ({})"
+
+msgid "All artists ({})"
+msgid_plural "All artists ({})"
+msgstr[0] "Alle Künstler ({})"
+msgstr[1] "Alle Künstler ({})"
+
+msgid "All playlists ({})"
+msgid_plural "All playlists ({})"
+msgstr[0] "Alle Playlists ({})"
+msgstr[1] "Alle Playlists ({})"
+
+msgid "All songs ({})"
+msgid_plural "All songs ({})"
+msgstr[0] "Alle Titel ({})"
+msgstr[1] "Alle Titel ({})"
+
+msgid "Already the first song"
+msgstr "Bereits das erste Lied"
+
+msgid "Already the last song"
+msgstr "Schon beim letzten Titel"
+
+msgid "Already the next song"
+msgstr "Schon der nächste Titel"
+
+msgid "Alt+↑↓ move · d remove · e rename · u undo"
+msgstr "Alt+↑↓ verschieben · d entfernen · e umbenennen · u rückgängig"
+
+msgid "Alt+↑↓ move · d remove · t next · u undo"
+msgstr "Alt+↑↓ verschieben · d entfernen · t als Nächstes · u rückgängig"
+
+msgid "Another chiltuipa is running and may be busy with the library."
+msgstr "Ein anderes chiltuipa läuft und ist vielleicht mit der Bibliothek beschäftigt."
+
+msgid "Another list from the same song"
+msgstr "Eine andere Liste vom selben Titel aus"
+
+msgid "Answer a question with no"
+msgstr "Eine Frage mit Nein beantworten"
+
+msgid "Answer a question with yes"
+msgstr "Eine Frage mit Ja beantworten"
+
+msgid "Artist photo."
+msgstr "Künstlerfoto."
+
+msgid "Artist plays {}"
+msgid_plural "Artist plays {}"
+msgstr[0] "Künstler spielt {}"
+msgstr[1] "Künstler spielt {}"
+
+msgid "Artist: {}"
+msgstr "Künstler: {}"
+
+msgid "Artists share an album ({})"
+msgid_plural "Artists share an album ({})"
+msgstr[0] "Künstler teilen sich ein Album ({})"
+msgstr[1] "Künstler teilen sich ein Album ({})"
+
+msgid "Asked to sync \"{}\"."
+msgstr "Synchronisierung von „{}“ angefordert."
+
+msgid "Asking who sounds alike…"
+msgstr "Frage, wer ähnlich klingt …"
+
+msgid "Asking {} for stations."
+msgstr "{} wird nach Sendern gefragt."
+
+msgid "At start"
+msgstr "Beim Start"
+
+msgid "Backspace"
+msgstr "Rücktaste"
+
+msgid "Block a genre, or :unblock genre NAME to show it again"
+msgstr "Ein Genre blockieren, oder :unblock genre NAME, um es wieder anzuzeigen"
+
+msgid "Block a genre; :unblock genre NAME shows it again"
+msgstr "Ein Genre blockieren; :unblock genre NAME zeigt es wieder an"
+
+msgid "Block the artist or record under the cursor, or unblock it"
+msgstr "Künstler oder Album unter dem Cursor blockieren oder freigeben"
+
+msgid "Block the artist or record whose page is open, or unblock it"
+msgstr "Künstler oder Album der offenen Seite blockieren oder freigeben"
+
+msgid "Boss mode. Classic spreadsheet view. Press Escape or q to return."
+msgstr "Boss mode. Klassische Tabellenansicht. Drücke Escape oder q, um zurückzukehren."
+
+msgid "Both artists are on your playlist {}"
+msgid_plural "Both artists are on your playlist {}"
+msgstr[0] "Beide Künstler stehen auf deiner Playlist {}"
+msgstr[1] "Beide Künstler stehen auf deiner Playlist {}"
+
+msgid "Building Discover from your library"
+msgstr "Entdecken wird aus deiner Bibliothek erstellt"
+
+msgid "By hand"
+msgstr "Von Hand"
+
+msgid "Cannot close the last tab."
+msgstr "Der letzte Tab lässt sich nicht schließen."
+
+msgid "Cannot seek in live radio."
+msgstr "In Live-Radio lässt sich nicht spulen."
+
+msgid "Change how often the folder is read again"
+msgstr "Ändern, wie oft der Ordner neu eingelesen wird"
+
+msgid "Check for updates, or copy a link or code"
+msgstr "Nach Updates suchen oder einen Link oder Code kopieren"
+
+msgid "Chilpa is running and may be busy with the library."
+msgstr "Chilpa läuft und ist vielleicht mit der Bibliothek beschäftigt."
+
+msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
+msgstr "Chiltuipa läuft bereits in einem anderen Terminal (Prozess {}). Schließe es dort mit :qa. Wenn es nicht antwortet, beende es mit: {}"
+
+msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
+msgstr "Chiltuipa läuft bereits in einem anderen Terminal. Schließe es dort mit :qa."
+
+msgid "Choose a local folder."
+msgstr "Wähle einen lokalen Ordner."
+
+msgid "Choose a playlist for the track or record under the cursor (P)"
+msgstr "Playlist für Titel oder Album unter dem Cursor wählen (P)"
+
+msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
+msgstr "Lege fest, wie ein Suchergebnis zeigt, woher es kommt: ein kleines Symbol vor dem Titel, ein Wort rechts oder nichts"
+
+msgid "Choose the audio output"
+msgstr "Audioausgabe wählen"
+
+msgid "Choose the colors of the window"
+msgstr "Farben des Fensters wählen"
+
+msgid "Choose the language"
+msgstr "Sprache wählen"
+
+msgid "Choose the page the program opens on"
+msgstr "Startseite des Programms wählen"
+
+msgid "Close the tab (Ctrl+W)"
+msgstr "Tab schließen (Ctrl+W)"
+
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "Dieses Fenster schließen und Musik weiterspielen (beendet alles, wenn nichts läuft, kein Musikserver gelesen wird und kein weiteres Fenster offen ist)"
+
+msgid "Close this window and leave the player waiting"
+msgstr "Dieses Fenster schließen und den Player wartend lassen"
+
+msgid "Close this window; music keeps playing"
+msgstr "Dieses Fenster schließen; Musik läuft weiter"
+
+msgid "Closing"
+msgstr "Schließen"
+
+msgid "Connect a music server"
+msgstr "Einen Musikserver verbinden"
+
+msgid "Connected to the player in the background; :q closes this window, :qa ends it"
+msgstr "Mit dem Player im Hintergrund verbunden; :q schließt dieses Fenster, :qa beendet ihn"
+
+msgid "Connecting to radio station."
+msgstr "Verbindung zum Radiosender wird aufgebaut."
+
+msgid "Connecting to {}."
+msgstr "Verbinde mit {}."
+
+msgid "Connection lost; trying again ({} of {})."
+msgstr "Verbindung verloren; neuer Versuch ({} von {})."
+
+msgid "Copied {} song; V pastes it into a playlist or the queue"
+msgid_plural "Copied {} songs; V pastes them into a playlist or the queue"
+msgstr[0] "{} Titel kopiert; V fügt ihn in eine Wiedergabeliste oder die Warteschlange ein"
+msgstr[1] "{} Titel kopiert; V fügt sie in eine Wiedergabeliste oder die Warteschlange ein"
+
+msgid "Copy the marked songs, or the one under the cursor"
+msgstr "Die markierten Titel kopieren, oder den unter dem Cursor"
+
+msgid "Copy: {}"
+msgstr "Kopieren: {}"
+
+msgid "Could not launch your web browser. Copy the address shown on the page."
+msgstr "Dein Webbrowser ließ sich nicht starten. Kopiere die Adresse auf der Seite."
+
+msgid "Could not reconnect to {} after {} tries."
+msgstr "Keine Verbindung zu {} nach {} Versuchen."
+
+msgid "Country:"
+msgstr "Land:"
+
+msgid "Cover art is turned off"
+msgstr "Coverbilder sind ausgeschaltet"
+
+msgid "Cover view"
+msgstr "Cover-Ansicht"
+
+msgid "Created smart playlist \"{}\" ({} song)."
+msgid_plural "Created smart playlist \"{}\" ({} songs)."
+msgstr[0] "Intelligente Playlist „{}“ erstellt ({} Titel)."
+msgstr[1] "Intelligente Playlist „{}“ erstellt ({} Titel)."
+
+msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
+msgstr "Offene Playlist oder die unter dem Cursor löschen, nach einer Rückfrage (D)"
+
+msgid "Delete the playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the playlist {}? y deletes, n keeps it"
+msgstr[0] "Playlist {} löschen? y löscht, n behält sie"
+msgstr[1] "Playlist {} löschen? y löscht, n behält sie"
+
+msgid "Delete the playlist, after a question"
+msgstr "Playlist nach Rückfrage löschen"
+
+msgid "Delete the smart playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
+msgstr[0] "Intelligente Playlist {} löschen? y löscht, n behält sie"
+msgstr[1] "Intelligente Playlist {} löschen? y löscht, n behält sie"
+
+msgid "Delete {}? y/n"
+msgid_plural "Delete {}? y/n"
+msgstr[0] "{} löschen? y/n"
+msgstr[1] "{} löschen? y/n"
+
+msgid "Deleted the playlist {}"
+msgid_plural "Deleted the playlist {}"
+msgstr[0] "Playlist {} gelöscht"
+msgstr[1] "Playlist {} gelöscht"
+
+msgid "Deleted the smart playlist {}"
+msgid_plural "Deleted the smart playlist {}"
+msgstr[0] "Intelligente Playlist {} gelöscht"
+msgstr[1] "Intelligente Playlist {} gelöscht"
+
+msgid "Directory search"
+msgstr "Verzeichnissuche"
+
+msgid "Discover is off; type :discover on first"
+msgstr "Entdecken ist aus; gib erst :discover on ein"
+
+msgid "Down"
+msgstr "Runter"
+
+msgid "End"
+msgstr "Ende"
+
+msgid "End everything"
+msgstr "Alles beenden"
+
+msgid "End everything when no other window is open"
+msgstr "Alles beenden, wenn sonst kein Fenster offen ist"
+
+msgid "End everything: music, player and all windows"
+msgstr "Alles beenden: Musik, Player und alle Fenster"
+
+msgid "End of list"
+msgstr "Ende der Liste"
+
+msgid "Enter open"
+msgstr "Enter öffnen"
+
+msgid "Enter opens a playlist or a record; Right opens it too"
+msgstr "Enter öffnet eine Playlist oder ein Album; Pfeil rechts öffnet auch"
+
+msgid "Enter play · → open"
+msgstr "Enter abspielen · → öffnen"
+
+msgid "Enter plays a playlist or a record from its first song, or opens it (the default)"
+msgstr "Enter spielt eine Playlist oder ein Album ab dem ersten Titel oder öffnet es (Standard)"
+
+msgid "Enter plays a playlist or a record from its first song; Right opens it"
+msgstr "Enter spielt eine Playlist oder ein Album ab dem ersten Titel; Pfeil rechts öffnet"
+
+msgid "Esc back"
+msgstr "Esc zurück"
+
+msgid "Exported {} song to {}"
+msgid_plural "Exported {} songs to {}"
+msgstr[0] "{} Titel exportiert nach {}"
+msgstr[1] "{} Titel exportiert nach {}"
+
+msgid "File not found"
+msgstr "Datei nicht gefunden"
+
+msgid "File not found. r reads this folder again"
+msgstr "Datei nicht gefunden. r liest diesen Ordner neu ein"
+
+msgid "Find a playlist: type words of its name to narrow the list"
+msgstr "Wiedergabeliste suchen: Wörter ihres Namens tippen, um die Liste einzugrenzen"
+
+msgid "Following paused; press f or :lyrics follow"
+msgstr "Folgen pausiert; drücke f oder :lyrics follow"
+
+msgid "Following paused; run :lyrics follow"
+msgstr "Folgen pausiert; führe :lyrics follow aus"
+
+msgid "Follows the music"
+msgstr "Folgt der Musik"
+
+msgid "Found {} stations ({} left out)."
+msgstr "{} Sender gefunden ({} ausgelassen)."
+
+msgid "Found {} stations."
+msgstr "{} Sender gefunden."
+
+msgid "From the {}s"
+msgid_plural "From the {}s"
+msgstr[0] "Aus den {}ern"
+msgstr[1] "Aus den {}ern"
+
+msgid "Home is set to lines; switch to shelves with v to play the start animation"
+msgstr "Die Startseite steht auf Zeilen; wechsle mit v zu den Regalen, um die Startanimation abzuspielen"
+
+msgid "Home: lines"
+msgstr "Startseite: Zeilen"
+
+msgid "Home: shelves"
+msgstr "Startseite: Regale"
+
+msgid "Icons"
+msgstr "Zeichen"
+
+msgid "Imported {}: {} of {} song found"
+msgid_plural "Imported {}: {} of {} songs found"
+msgstr[0] "{} importiert: {} von {} Titel gefunden"
+msgstr[1] "{} importiert: {} von {} Titeln gefunden"
+
+msgid "In cover view: next or previous station (connects after half a second)"
+msgstr "In der Cover-Ansicht: nächster oder voriger Sender (verbindet nach einer halben Sekunde)"
+
+msgid "Infinite play is off"
+msgstr "Endlose Wiedergabe ist aus"
+
+msgid "Infinite play is on, but adds nothing while repeat is on"
+msgstr "Endlose Wiedergabe ist an, fügt aber nichts hinzu, solange Wiederholen an ist"
+
+msgid "Infinite play is on: chiltuipa adds songs like the last one when the queue runs out"
+msgstr "Endlose Wiedergabe ist an: chiltuipa fügt ähnliche Titel wie den letzten hinzu, wenn die Warteschlange leer wird"
+
+msgid "Infinite play on or off; without a word it switches"
+msgstr "Endlose Wiedergabe an oder aus; ohne Wort wird umgeschaltet"
+
+msgid "Install a plugin from a local ZIP file"
+msgstr "Ein Plugin aus einer lokalen ZIP-Datei installieren"
+
+msgid "Install available plugin updates"
+msgstr "Verfügbare Plugin-Updates installieren"
+
+msgid "Install the selected catalog plugin"
+msgstr "Ausgewähltes Katalog-Plugin installieren"
+
+msgid "It could not be taken off"
+msgstr "Es ließ sich nicht von der Liste nehmen"
+
+msgid "It ends on SIGTERM or SIGINT, after saving the queue."
+msgstr "Er endet bei SIGTERM oder SIGINT, nachdem er die Warteschlange gespeichert hat."
+
+msgid "Keep as playlist"
+msgstr "Als Playlist speichern"
+
+msgid "Kept"
+msgstr "Behalten"
+
+msgid "Kept {}"
+msgid_plural "Kept {}"
+msgstr[0] "{} behalten"
+msgstr[1] "{} behalten"
+
+msgid "Kept {} as a playlist of {} track"
+msgid_plural "Kept {} as a playlist of {} tracks"
+msgstr[0] "{} als Playlist mit {} Titel behalten"
+msgstr[1] "{} als Playlist mit {} Titeln behalten"
+
+msgid "Kept: nothing was taken off"
+msgstr "Behalten: nichts wurde von der Liste genommen"
+
+msgid "Kind:"
+msgstr "Art:"
+
+msgid "Language: {}"
+msgstr "Sprache: {}"
+
+msgid "Languages could not be read"
+msgstr "Die Sprachen konnten nicht gelesen werden"
+
+msgid "Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent."
+msgstr "Last.fm braucht den Onlinedienst von Chilpa, den dieses Programm nicht nutzt. Es wurde nichts gesendet."
+
+msgid "Leave runs of silent filler tracks out of playback (off by default)"
+msgstr "Folgen stiller Fülltitel bei der Wiedergabe auslassen (standardmäßig aus)"
+
+msgid "Leave the music playing in the background and give the terminal back"
+msgstr "Die Musik im Hintergrund weiterlaufen lassen und das Terminal freigeben"
+
+msgid "Leave the player waiting (even when paused)"
+msgstr "Den Player wartend lassen (auch wenn pausiert)"
+
+msgid "Like {}"
+msgid_plural "Like {}"
+msgstr[0] "Wie {}"
+msgstr[1] "Wie {}"
+
+msgid "Live radio"
+msgstr "Live-Radio"
+
+msgid "Loading {}"
+msgid_plural "Loading {}"
+msgstr[0] "{} wird geladen"
+msgstr[1] "{} wird geladen"
+
+msgid "Looking for other lyrics"
+msgstr "Andere Songtexte werden gesucht"
+
+msgid "Looking for output \"{}\"…"
+msgstr "Suche nach Ausgang „{}“…"
+
+msgid "Loop off"
+msgstr "Schleife aus"
+
+msgid "Made the playlist {}"
+msgid_plural "Made the playlist {}"
+msgstr[0] "Playlist {} erstellt"
+msgstr[1] "Playlist {} erstellt"
+
+msgid "Made the smart playlist \"{}\" with {} song."
+msgid_plural "Made the smart playlist \"{}\" with {} songs."
+msgstr[0] "Intelligente Playlist „{}“ mit {} Titel erstellt."
+msgstr[1] "Intelligente Playlist „{}“ mit {} Titeln erstellt."
+
+msgid "Make a playlist"
+msgstr "Playlist erstellen"
+
+msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
+msgstr "Eine Wiedergabeliste aus einer Playlist-Datei (.m3u, .m3u8) anlegen und sagen, welche Titel nicht gefunden wurden"
+
+msgid "Make a playlist named {}"
+msgid_plural "Make a playlist named {}"
+msgstr[0] "Playlist namens {} erstellen"
+msgstr[1] "Playlist namens {} erstellen"
+
+msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
+msgstr "Intelligente Playlist nach Regeln erstellen (zum Beispiel :playlist new \"90s\" year:1990..1999)"
+
+msgid "Make an empty playlist (c on the list of playlists)"
+msgstr "Leere Playlist erstellen (c in der Liste der Playlists)"
+
+msgid "Make the change again that was undone"
+msgstr "Die rückgängig gemachte Änderung wiederholen"
+
+msgid "Making another list for Discover"
+msgstr "Eine neue Liste für Entdecken wird erstellt"
+
+msgid "Manage plugin repositories"
+msgstr "Plugin-Repositorys verwalten"
+
+msgid "Manage the plugins"
+msgstr "Plugins verwalten"
+
+msgid "Mark or unmark"
+msgstr "Markieren oder Markierung aufheben"
+
+msgid "Mark the song and go on to the next, or mark all from the last mark to here"
+msgstr "Den Titel markieren und zum nächsten gehen, oder alle von der letzten Markierung bis hier markieren"
+
+msgid "Mark the songs first, with x"
+msgstr "Zuerst die Titel mit x markieren"
+
+msgid "Marked"
+msgstr "Markiert"
+
+msgid "Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark"
+msgstr "Markiert: Alt+↑↓ verschieben · H hierher · d entfernen · C kopieren · Esc aufheben"
+
+msgid "Marked: C copy · x mark · v mark to here · Esc unmark"
+msgstr "Markiert: C kopieren · x markieren · v bis hier markieren · Esc aufheben"
+
+msgid "Marks in the queue are for copying (C); Esc takes them away"
+msgstr "Markierungen in der Warteschlange sind zum Kopieren da (C); Esc hebt sie auf"
+
+msgid "Menu of a row"
+msgstr "Menü einer Zeile"
+
+msgid "More by {}"
+msgstr "Mehr von {}"
+
+msgid "More than one match for \"{}\": {}."
+msgstr "Mehr als ein Treffer für „{}“: {}."
+
+msgid "Move the marked songs here"
+msgstr "Die markierten Titel hierher verschieben"
+
+msgid "Move the marked songs to the one under the cursor, after it"
+msgstr "Die markierten Titel hinter den Titel unter dem Cursor verschieben"
+
+msgid "Moved {} song"
+msgid_plural "Moved {} songs"
+msgstr[0] "{} Titel verschoben"
+msgstr[1] "{} Titel verschoben"
+
+msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
+msgstr "Musik, die ohne Fenster läuft, ist auf diesem System noch nicht verfügbar: Sie endet, wenn dieses Fenster geschlossen wird."
+
+msgid "Name a playlist file, for example :playlist import ~/mix.m3u8"
+msgstr "Nennen Sie eine Playlist-Datei, zum Beispiel :playlist import ~/mix.m3u8"
+
+msgid "Name:"
+msgstr "Name:"
+
+msgid "Narrow it: artist:  song:  album:  genre:  year:  or a source's name, then the words. Tab completes"
+msgstr "Eingrenzen: artist:  song:  album:  genre:  year:  oder der Name einer Quelle, dann die Wörter. Tab ergänzt"
+
+msgid "Nearest genres:"
+msgstr "Nächste Genres:"
+
+msgid "New in {}: {}"
+msgstr "Neu in {}: {}"
+
+msgid "No folders yet. Press a to add one."
+msgstr "Noch keine Ordner. Drücke a, um einen hinzuzufügen."
+
+msgid "No local browser available. Copy the address shown on the page."
+msgstr "Kein lokaler Browser verfügbar. Kopiere die Adresse auf der Seite."
+
+msgid "No music here. Left goes up."
+msgstr "Keine Musik hier. Pfeil links geht nach oben."
+
+msgid "No music yet. Choose a way to begin."
+msgstr "Noch keine Musik. Wähle einen Weg zum Anfang."
+
+msgid "No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio)."
+msgstr "Noch keine Musik. Vier Wege zum Start: Ordner hinzufügen (:add ~/Music), Server hinzufügen (:servers), Plugin hinzufügen (:plugins) oder Radio hören (:radio)."
+
+msgid "No new songs fit: the songs come round again"
+msgstr "Nichts Neues passt mehr: die Lieder kommen wieder von vorn"
+
+msgid "No other picture for this station."
+msgstr "Kein anderes Bild für diesen Sender."
+
+msgid "No playable audio files were found."
+msgstr "Es wurden keine abspielbaren Audiodateien gefunden."
+
+msgid "No playlist matches; type a name to make one"
+msgstr "Keine Playlist passt; gib einen Namen ein, um eine zu erstellen"
+
+msgid "No playlist yet; type a name to make one"
+msgstr "Noch keine Playlist; gib einen Namen ein, um eine zu erstellen"
+
+msgid "No playlists yet. Press c, or type :playlist new and a name, to make one."
+msgstr "Noch keine Playlists. Drücke c oder gib :playlist new und einen Namen ein, um eine zu erstellen."
+
+msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
+msgstr "Es läuft kein Radiosender. Nutze :radio ADDRESS oder drücke A, um einen hinzuzufügen."
+
+msgid "No saved stations to switch to."
+msgstr "Keine gespeicherten Sender zum Wechseln."
+
+msgid "No saved stations yet. Press A to add an address, a to save the playing station, or s to search."
+msgstr "Noch keine gespeicherten Sender. Drücke A für eine Adresse, a zum Speichern des laufenden Senders oder s zum Suchen."
+
+msgid "No song is marked now"
+msgstr "Jetzt ist kein Titel markiert"
+
+msgid "No stations found. Press s to search again or Esc to go back."
+msgstr "Keine Sender gefunden. Drücke s zum erneuten Suchen oder Esc zum Zurückgehen."
+
+msgid "No stations matched that search ({} left out)."
+msgstr "Kein Sender passte zu dieser Suche ({} ausgelassen)."
+
+msgid "No stations matched that search."
+msgstr "Keine Sender passen zu dieser Suche."
+
+msgid "No stations to switch to."
+msgstr "Keine Sender zum Wechseln."
+
+msgid "None of the songs of {} was found, so no playlist was made"
+msgstr "Keiner der Titel von {} wurde gefunden, daher wurde keine Wiedergabeliste angelegt"
+
+msgid "Not a favorite"
+msgstr "Kein Favorit"
+
+msgid "Not opened: that is more than {} tracks; open a smaller folder"
+msgstr "Nicht geöffnet: Das sind mehr als {} Titel; öffne einen kleineren Ordner"
+
+msgid "Not played yet"
+msgstr "Noch nicht gespielt"
+
+msgid "Not yet while the music plays in the background"
+msgstr "Noch nicht möglich, solange die Musik im Hintergrund läuft"
+
+msgid "Nothing can start from {}"
+msgid_plural "Nothing can start from {}"
+msgstr[0] "Von {} aus kann nichts starten"
+msgstr[1] "Von {} aus kann nichts starten"
+
+msgid "Nothing could be queued."
+msgstr "Es konnte nichts in die Warteschlange gestellt werden."
+
+msgid "Nothing could be taken off"
+msgstr "Nichts ließ sich von der Liste nehmen"
+
+msgid "Nothing fits \"{}\""
+msgid_plural "Nothing fits \"{}\""
+msgstr[0] "Nichts passt zu „{}“"
+msgstr[1] "Nichts passt zu „{}“"
+
+msgid "Nothing fits {}: no song can play"
+msgid_plural "Nothing fits {}: no song can play"
+msgstr[0] "Nichts passt zu {}: Kein Titel kann gespielt werden"
+msgstr[1] "Nichts passt zu {}: Kein Titel kann gespielt werden"
+
+msgid "Nothing fits {}: no song has all of it"
+msgid_plural "Nothing fits {}: no song has all of it"
+msgstr[0] "Nichts passt zu {}: Kein Titel hat alles davon"
+msgstr[1] "Nichts passt zu {}: Kein Titel hat alles davon"
+
+msgid "Nothing for Discover yet; it comes by itself"
+msgstr "Noch nichts für Entdecken; es kommt von selbst"
+
+msgid "Nothing for {}"
+msgid_plural "Nothing for {}"
+msgstr[0] "Nichts für {}"
+msgstr[1] "Nichts für {}"
+
+msgid "Nothing for {}. Showing {}"
+msgid_plural "Nothing for {}. Showing {}"
+msgstr[0] "Nichts für {}. Gezeigt wird {}"
+msgstr[1] "Nichts für {}. Gezeigt wird {}"
+
+msgid "Nothing found. Esc clears the search"
+msgstr "Nichts gefunden. Esc leert die Suche"
+
+msgid "Nothing in the library fits this song"
+msgstr "Nichts in der Bibliothek passt zu diesem Titel"
+
+msgid "Nothing is blocked here, so there is nothing to take off"
+msgstr "Hier ist nichts blockiert, also gibt es nichts zu entfernen"
+
+msgid "Nothing is blocked here. B on an artist or a record blocks it"
+msgstr "Hier ist nichts blockiert. B auf Künstler oder Album blockiert"
+
+msgid "Nothing is both {} and {}. Playing it: {} song, then a Song Swarm"
+msgid_plural "Nothing is both {} and {}. Playing it: {} songs, then a Song Swarm"
+msgstr[0] "Nichts ist zugleich {} und {}. Gespielt wird es: {} Titel, dann ein Song Swarm"
+msgstr[1] "Nichts ist zugleich {} und {}. Gespielt wird es: {} Titel, dann ein Song Swarm"
+
+msgid "Nothing is both {} and {}. Playing {}: {} song"
+msgid_plural "Nothing is both {} and {}. Playing {}: {} songs"
+msgstr[0] "Nichts ist zugleich {} und {}. Gespielt wird {}: {} Titel"
+msgstr[1] "Nichts ist zugleich {} und {}. Gespielt wird {}: {} Titel"
+
+msgid "Nothing is copied yet; C copies the marked songs"
+msgstr "Noch nichts kopiert; C kopiert die markierten Titel"
+
+msgid "Nothing is playing"
+msgstr "Nichts wird gespielt"
+
+msgid "Nothing is playing in the background."
+msgstr "Im Hintergrund wird nichts gespielt."
+
+msgid "Nothing plays in the background, so there is nothing to restart"
+msgstr "Im Hintergrund wird nichts gespielt, also gibt es nichts neu zu starten"
+
+msgid "Nothing to redo"
+msgstr "Nichts zu wiederholen"
+
+msgid "Nothing to show information about"
+msgstr "Nichts, wozu Infos angezeigt werden können"
+
+msgid "Nothing to undo"
+msgstr "Nichts rückgängig zu machen"
+
+msgid "Nothing was added to {}: it has tracks like these"
+msgid_plural "Nothing was added to {}: it has tracks like these"
+msgstr[0] "Nichts wurde zu {} hinzugefügt: Solche Titel sind schon drin"
+msgstr[1] "Nichts wurde zu {} hinzugefügt: Solche Titel sind schon drin"
+
+msgid "Nothing was started"
+msgstr "Nichts wurde gestartet"
+
+msgid "Notice"
+msgstr "Hinweis"
+
+msgid "Now using \"{}\"."
+msgstr "„{}“ wird jetzt verwendet."
+
+msgid "OFF: nothing is hidden"
+msgstr "AUS: Nichts wird verborgen"
+
+msgid "Off in this program: Chilpa's online services are meant for Chilpa's own builds. The setting in the file is not changed."
+msgstr "In diesem Programm aus: Die Onlinedienste von Chilpa sind für Chilpas eigene Versionen gedacht. Die Einstellung in der Datei wird nicht geändert."
+
+msgid "Offline mode is on, so network speakers were not searched."
+msgstr "Der Offlinemodus ist aktiv, daher wurde nicht nach Netzwerklautsprechern gesucht."
+
+msgid "On a smart playlist: add its songs to the queue"
+msgstr "Bei intelligenter Playlist: ihre Titel zur Warteschlange hinzufügen"
+
+msgid "On a smart playlist: delete it, after a question"
+msgstr "Bei intelligenter Playlist: nach Rückfrage löschen"
+
+msgid "On a smart playlist: keep its songs as a playlist of its own"
+msgstr "Bei intelligenter Playlist: ihre Titel als eigene Playlist behalten"
+
+msgid "On its page: Infinite play on or off"
+msgstr "Auf der Seite: Endlose Wiedergabe an oder aus"
+
+msgid "On its page: another list from the same song"
+msgstr "Auf der Seite: andere Liste vom selben Titel aus"
+
+msgid "On its page: save it as a playlist"
+msgstr "Auf der Seite: als Playlist speichern"
+
+msgid "Only .m3u and .m3u8 files can be imported"
+msgstr "Nur .m3u- und .m3u8-Dateien lassen sich importieren"
+
+msgid "Only a song of the library can start a Song Swarm"
+msgstr "Nur ein Titel der Bibliothek kann einen Song Swarm starten"
+
+msgid "Only a whole folder of the library can be taken out; go up with the Left key"
+msgstr "Nur ein ganzer Ordner der Bibliothek lässt sich herausnehmen; mit Pfeil links nach oben"
+
+msgid "Only a whole folder of the library can change its schedule; go up with the Left key"
+msgstr "Nur für einen ganzen Bibliotheksordner lässt sich der Zeitplan ändern; mit der linken Pfeiltaste nach oben"
+
+msgid "Only files on this computer can be imported or exported, not an address"
+msgstr "Nur Dateien auf diesem Computer lassen sich importieren oder exportieren, keine Adresse"
+
+msgid "Only one picture is available for this station."
+msgstr "Für diesen Sender gibt es nur ein Bild."
+
+msgid "Only tracks in the library can be added to a playlist"
+msgstr "Nur Titel der Bibliothek können zu einer Playlist hinzugefügt werden"
+
+msgid "Only tracks in the library can be marked"
+msgstr "Nur Titel der Bibliothek können markiert werden"
+
+msgid "Only tracks in the library can be rated"
+msgstr "Nur Titel der Bibliothek können bewertet werden"
+
+msgid "Open a Song Swarm first: R on a song"
+msgstr "Öffne zuerst einen Song Swarm: R auf einem Titel"
+
+msgid "Open a page by name: {}"
+msgstr "Eine Seite beim Namen öffnen: {}"
+
+msgid "Open a playlist, or put the cursor on one, to delete it"
+msgstr "Öffne eine Playlist oder setze den Cursor darauf, um sie zu löschen"
+
+msgid "Open a playlist, or put the cursor on one, to export it"
+msgstr "Öffnen Sie eine Wiedergabeliste oder setzen Sie den Cursor auf eine, um sie zu exportieren"
+
+msgid "Open a playlist, or put the cursor on one, to play it"
+msgstr "Öffne eine Playlist oder setze den Cursor darauf, um sie abzuspielen"
+
+msgid "Open a playlist, or put the cursor on one, to rename it"
+msgstr "Öffnen Sie eine Wiedergabeliste oder setzen Sie den Cursor auf eine, um sie umzubenennen"
+
+msgid "Open a smart playlist, or put the cursor on one, to do that"
+msgstr "Öffne eine intelligente Playlist oder setze den Cursor darauf, um das zu tun"
+
+msgid "Open saved radio stations"
+msgstr "Gespeicherte Radiosender öffnen"
+
+msgid "Open the blacklist page"
+msgstr "Seite der Sperrliste öffnen"
+
+msgid "Open the blacklist: what is never shown or played (B blocks an artist or a record, b the open one)"
+msgstr "Sperrliste öffnen: was nie gezeigt oder gespielt wird (B sperrt einen Künstler oder ein Album, b den geöffneten Eintrag)"
+
+msgid "Open the folders of the library"
+msgstr "Ordner der Bibliothek öffnen"
+
+msgid "Open the folders of the library: look through them, add, read again, take out (T)"
+msgstr "Ordner der Bibliothek öffnen: ansehen, hinzufügen, neu einlesen, herausnehmen (T)"
+
+msgid "Open the list of playlists, or only those with these words in the name"
+msgstr "Die Liste der Wiedergabelisten öffnen, oder nur die mit diesen Wörtern im Namen"
+
+msgid "Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service"
+msgstr "Das Menü der Zeile unter dem Cursor öffnen: Lied, Album, Künstler, Playlist oder Ergebnis eines Dienstes"
+
+msgid "Open the selected plugin's settings"
+msgstr "Einstellungen des ausgewählten Plugins öffnen"
+
+msgid "Open the settings page"
+msgstr "Einstellungsseite öffnen"
+
+msgid "Opened in the browser."
+msgstr "Im Browser geöffnet."
+
+msgid "Opened in the browser. This page follows by itself."
+msgstr "Im Browser geöffnet. Diese Seite aktualisiert sich von selbst."
+
+msgid "Opened in the file manager."
+msgstr "Im Dateimanager geöffnet."
+
+msgid "Opened sign-in address in browser. Complete sign-in there."
+msgstr "Anmeldeadresse im Browser geöffnet. Schließe die Anmeldung dort ab."
+
+msgid "Order the list of playlists, or the songs of the open playlist"
+msgstr "Liste der Playlists oder die Titel der offenen Playlist sortieren"
+
+msgid "Out of the library, its files are where they were: {}"
+msgstr "Nicht mehr in der Bibliothek, die Dateien sind, wo sie waren: {}"
+
+msgid "Paste"
+msgstr "Einfügen"
+
+msgid "Paste the copied songs after the one under the cursor"
+msgstr "Die kopierten Titel hinter dem unter dem Cursor einfügen"
+
+msgid "Paste the copied songs at the end"
+msgstr "Die kopierten Titel am Ende einfügen"
+
+msgid "Pasted {} song"
+msgid_plural "Pasted {} songs"
+msgstr[0] "{} Titel eingefügt"
+msgstr[1] "{} Titel eingefügt"
+
+msgid "Pasted {} song at the end of the queue"
+msgid_plural "Pasted {} songs at the end of the queue"
+msgstr[0] "{} Titel am Ende der Warteschlange eingefügt"
+msgstr[1] "{} Titel am Ende der Warteschlange eingefügt"
+
+msgid "Paused; press f or :lyrics follow"
+msgstr "Pausiert; drücke f oder :lyrics follow"
+
+msgid "Paused; run :lyrics follow"
+msgstr "Pausiert; führe :lyrics follow aus"
+
+msgid "Play a radio"
+msgstr "Radio abspielen"
+
+msgid "Play a radio station (http, https, .m3u, .pls)"
+msgstr "Einen Radiosender abspielen (http, https, .m3u, .pls)"
+
+msgid "Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser"
+msgstr "Radiosender abspielen (http, https, .m3u, .pls), gespeicherte öffnen oder Radio Browser durchsuchen"
+
+msgid "Play a song to edit what comes next"
+msgstr "Spiele einen Titel ab, um zu bearbeiten, was folgt"
+
+msgid "Play files or a folder without adding them to the library, or open a music link"
+msgstr "Dateien oder Ordner abspielen, ohne sie zur Bibliothek hinzuzufügen, oder einen Musiklink öffnen"
+
+msgid "Play the first-start animation again, or a named older one"
+msgstr "Die Animation vom ersten Start oder eine ältere erneut abspielen"
+
+msgid "Play the open playlist, or the one under the cursor"
+msgstr "Offene Playlist oder die unter dem Cursor abspielen"
+
+msgid "Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas"
+msgstr "Diese Art Musik endlos spielen: Genre, Künstler, Album oder Titel, zum Beispiel :play hip hop christmas"
+
+msgid "Play to an output or network speaker by its name"
+msgstr "Auf einem Ausgang oder Netzwerklautsprecher anhand seines Namens wiedergeben"
+
+msgid "Played together once"
+msgstr "Einmal zusammen gespielt"
+
+msgid "Played together {} times"
+msgid_plural "Played together {} times"
+msgstr[0] "{}-mal zusammen gespielt"
+msgstr[1] "{}-mal zusammen gespielt"
+
+msgid "Player of another build ({}); :restart starts it again"
+msgid_plural "Player of another build ({}); :restart starts it again"
+msgstr[0] "Player eines anderen Builds ({}); :restart startet ihn neu"
+msgstr[1] "Player eines anderen Builds ({}); :restart startet ihn neu"
+
+msgid "Playing radio: {}."
+msgstr "Radio läuft: {}."
+
+msgid "Playing {}"
+msgid_plural "Playing {}"
+msgstr[0] "{} wird abgespielt"
+msgstr[1] "{} wird abgespielt"
+
+msgid "Playlist \"{}\""
+msgid_plural "Playlist \"{}\""
+msgstr[0] "Playlist „{}“"
+msgstr[1] "Playlist „{}“"
+
+msgid "Playlist arguments must be text."
+msgstr "Playlist-Argumente müssen Text sein."
+
+msgid "Playlists by {}"
+msgid_plural "Playlists by {}"
+msgstr[0] "Playlists nach {}"
+msgstr[1] "Playlists nach {}"
+
+msgid "Playlists by {}; O changes the order"
+msgid_plural "Playlists by {}; O changes the order"
+msgstr[0] "Playlists nach {}; O ändert die Reihenfolge"
+msgstr[1] "Playlists nach {}; O ändert die Reihenfolge"
+
+msgid "Plugins are not in this build yet."
+msgstr "Plugins sind in diesem Build noch nicht enthalten."
+
+msgid "Position: {}"
+msgstr "Position: {}"
+
+msgid "Position: {} / {}"
+msgstr "Position: {} / {}"
+
+msgid "Press Ctrl+Q or type :q and Enter to quit."
+msgstr "Drücke Strg+Q oder gib :q und Enter ein, um zu beenden."
+
+msgid "Press O to return to the playlist's own order"
+msgstr "Drücken Sie O, um zur eigenen Reihenfolge der Wiedergabeliste zurückzukehren"
+
+msgid "Put the cursor on a song to copy it"
+msgstr "Den Cursor auf einen Titel setzen, um ihn zu kopieren"
+
+msgid "Put the cursor on a song to mark it"
+msgstr "Den Cursor auf einen Titel setzen, um ihn zu markieren"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
+msgstr "Setze den Cursor auf Titel, Album, Künstler oder Playlist, um daraus einen Song Swarm zu starten"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist, or play a song, to start a Song Swarm from it"
+msgstr "Setze den Cursor auf Titel, Album, Künstler oder Playlist oder spiele einen Titel, um daraus einen Song Swarm zu starten"
+
+msgid "Put the cursor on a track or a record to add it to a playlist"
+msgstr "Setze den Cursor auf Titel oder Album, um es zu einer Playlist hinzuzufügen"
+
+msgid "Put the cursor on an artist or a record to block it (B), or open one and press b"
+msgstr "Setze den Cursor auf Künstler oder Album, um zu blockieren (B), oder öffne eins und drücke b"
+
+msgid "Queue: {}"
+msgstr "Warteschlange: {}"
+
+msgid "Radio is not in this build yet."
+msgstr "Radio ist in diesem Build noch nicht enthalten."
+
+msgid "Radio, "
+msgstr "Radio, "
+
+msgid "Radio."
+msgstr "Radio."
+
+msgid "Ratings are turned off in the settings"
+msgstr "Bewertungen sind in den Einstellungen ausgeschaltet"
+
+msgid "Read again: {}"
+msgstr "Neu einlesen: {}"
+
+msgid "Read again: {} (settings not saved: {})"
+msgstr "Erneut gelesen: {} (Einstellungen nicht gespeichert: {})"
+
+msgid "Read every folder again"
+msgstr "Alle Ordner neu einlesen"
+
+msgid "Read the mouse, or leave it to the terminal (to select text)"
+msgstr "Maus auswerten oder dem Terminal überlassen (zum Markieren von Text)"
+
+msgid "Read this folder again"
+msgstr "Diesen Ordner neu einlesen"
+
+msgid "Reading the folders of the library again"
+msgstr "Ordner der Bibliothek werden neu eingelesen"
+
+msgid "Reading the library of {}"
+msgstr "Bibliothek von {} wird gelesen"
+
+msgid "Reading the library of {} (starts over if closed)"
+msgstr "Bibliothek von {} wird gelesen (startet beim Schließen neu)"
+
+msgid "Reading the library of {}: {}"
+msgstr "Bibliothek von {} wird gelesen: {}"
+
+msgid "Reading the library of {}: {} (starts over if closed)"
+msgstr "Bibliothek von {} wird gelesen: {} (startet beim Schließen neu)"
+
+msgid "Reading the library stopped: {}"
+msgstr "Lesen der Bibliothek abgebrochen: {}"
+
+msgid "Reading the playlist file"
+msgstr "Die Playlist-Datei wird gelesen"
+
+msgid "Reading this folder again"
+msgstr "Dieser Ordner wird neu eingelesen"
+
+msgid "Recently added"
+msgstr "Kürzlich hinzugefügt"
+
+msgid "Reconnecting to {}."
+msgstr "Erneute Verbindung mit {}."
+
+msgid "Redo"
+msgstr "Wiederholen"
+
+msgid "Redo is available for local playlists only"
+msgstr "Wiederholen ist nur für lokale Wiedergabelisten verfügbar"
+
+msgid "Refused to open an invalid web address."
+msgstr "Eine ungültige Webadresse wurde nicht geöffnet."
+
+msgid "Related genre ({})"
+msgid_plural "Related genre ({})"
+msgstr[0] "Verwandtes Genre ({})"
+msgstr[1] "Verwandtes Genre ({})"
+
+msgid "Remove the plugin or repository"
+msgstr "Plugin oder Repository entfernen"
+
+msgid "Remove the selected station, after a question"
+msgstr "Ausgewählten Sender nach Rückfrage entfernen"
+
+msgid "Remove the server, after a question"
+msgstr "Server nach Rückfrage entfernen"
+
+msgid "Remove this saved station? Press y to remove, n or Esc to keep."
+msgstr "Diesen gespeicherten Sender entfernen? y entfernt, n oder Esc behält."
+
+msgid "Removed station {}."
+msgstr "Sender {} entfernt."
+
+msgid "Removed {} song from the playlist"
+msgid_plural "Removed {} songs from the playlist"
+msgstr[0] "{} Titel aus der Wiedergabeliste entfernt"
+msgstr[1] "{} Titel aus der Wiedergabeliste entfernt"
+
+msgid "Removing \"{}\"."
+msgstr "„{}“ wird entfernt."
+
+msgid "Rename the open or selected playlist (e)"
+msgstr "Geöffnete oder ausgewählte Wiedergabeliste umbenennen (e)"
+
+msgid "Rename the playlist"
+msgstr "Die Wiedergabeliste umbenennen"
+
+msgid "Rename the selected station"
+msgstr "Ausgewählten Sender umbenennen"
+
+msgid "Renamed playlist to {}"
+msgstr "Wiedergabeliste in {} umbenannt"
+
+msgid "Reorder saved stations"
+msgstr "Gespeicherte Sender umsortieren"
+
+msgid "Repeat all"
+msgstr "Alle wiederholen"
+
+msgid "Repeat off"
+msgstr "Wiederholen aus"
+
+msgid "Repeat one"
+msgstr "Einen wiederholen"
+
+msgid "Runs of silent tracks are left out of playback"
+msgstr "Folgen stiller Titel werden bei der Wiedergabe ausgelassen"
+
+msgid "SSH session: copy the address shown on the page to open it in your browser."
+msgstr "SSH-Sitzung: Kopiere die Adresse auf der Seite, um sie in deinem Browser zu öffnen."
+
+msgid "Same artist"
+msgstr "Gleicher Künstler"
+
+msgid "Same composer ({})"
+msgid_plural "Same composer ({})"
+msgstr[0] "Gleicher Komponist ({})"
+msgstr[1] "Gleicher Komponist ({})"
+
+msgid "Same decade: the {}s"
+msgstr "Gleiches Jahrzehnt: die {}er"
+
+msgid "Same genre ({})"
+msgid_plural "Same genre ({})"
+msgstr[0] "Gleiches Genre ({})"
+msgstr[1] "Gleiches Genre ({})"
+
+msgid "Same genre: {}"
+msgstr "Gleiches Genre: {}"
+
+msgid "Same label ({})"
+msgid_plural "Same label ({})"
+msgstr[0] "Gleiches Label ({})"
+msgstr[1] "Gleiches Label ({})"
+
+msgid "Save the playing station (a) or add an address (A)"
+msgstr "Laufenden Sender speichern (a) oder Adresse hinzufügen (A)"
+
+msgid "Saved station {}."
+msgstr "Sender {} gespeichert."
+
+msgid "Saved stations"
+msgstr "Gespeicherte Sender"
+
+msgid "Say what to play, for example :play hip hop christmas"
+msgstr "Sag, was gespielt werden soll, zum Beispiel :play hip hop christmas"
+
+msgid "Say what to start from, for example :swarm ball and biscuit"
+msgstr "Sag, wovon aus gestartet werden soll, zum Beispiel :swarm ball and biscuit"
+
+msgid "Screen reader mode is on"
+msgstr "Screenreader-Modus ist an"
+
+msgid "Search stations in Radio Browser"
+msgstr "Sender in Radio Browser suchen"
+
+msgid "Search the catalog"
+msgstr "Katalog durchsuchen"
+
+msgid "Seek takes seconds or minutes:seconds, for example 1:30 or +30."
+msgstr "seek erwartet Sekunden oder Minuten:Sekunden, zum Beispiel 1:30 oder +30."
+
+msgid "Select a song to edit the playlist"
+msgstr "Wählen Sie ein Lied, um die Wiedergabeliste zu bearbeiten"
+
+msgid "Select a song to edit the queue"
+msgstr "Wähle einen Titel, um die Warteschlange zu bearbeiten"
+
+msgid "Select a track to rate it"
+msgstr "Wähle einen Titel, um ihn zu bewerten"
+
+msgid "Sent for \"{}\". The row says what came of it."
+msgstr "Für „{}“ gesendet. Die Zeile zeigt, was daraus geworden ist."
+
+msgid "Sent move down to the server"
+msgstr "Nach unten verschieben an den Server gesendet"
+
+msgid "Sent move up to the server"
+msgstr "Nach oben verschieben an den Server gesendet"
+
+msgid "Sent removal to the server"
+msgstr "Entfernen an den Server gesendet"
+
+msgid "Sent rename to {} to the server"
+msgstr "Umbenennung in {} an den Server gesendet"
+
+msgid "Sent the move of {} song to the server"
+msgid_plural "Sent the move of {} songs to the server"
+msgstr[0] "Verschieben von {} Titel an den Server gesendet"
+msgstr[1] "Verschieben von {} Titeln an den Server gesendet"
+
+msgid "Sent the removal of {} song to the server"
+msgid_plural "Sent the removal of {} songs to the server"
+msgstr[0] "Entfernen von {} Titel an den Server gesendet"
+msgstr[1] "Entfernen von {} Titeln an den Server gesendet"
+
+msgid "Sent {} track to {} on {}; it shows once the server has taken it"
+msgid_plural "Sent {} tracks to {} on {}; they show once the server has taken them"
+msgstr[0] "{} Titel an {} auf {} gesendet; er erscheint, sobald der Server ihn übernommen hat"
+msgstr[1] "{} Titel an {} auf {} gesendet; sie erscheinen, sobald der Server sie übernommen hat"
+
+msgid "Set the rating; the same number again clears it"
+msgstr "Bewertung setzen; dieselbe Zahl erneut löscht sie"
+
+msgid "Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)"
+msgstr "Eine klassische Tabelle anzeigen, während die Musik weiterläuft (Alt+B schaltet um; Esc, q oder :boss kehrt zurück)"
+
+msgid "Show everything about the track and its album; may ask MusicBrainz over the network"
+msgstr "Alles über den Titel und sein Album anzeigen; fragt eventuell MusicBrainz über das Netzwerk"
+
+msgid "Show or hide Discover on the home page, or make another list"
+msgstr "Entdecken auf der Startseite ein- oder ausblenden oder eine neue Liste erstellen"
+
+msgid "Show or hide signs in tabs, page headings and search results: :icons on or :icons off"
+msgstr "Zeichen in Tabs, Seitenüberschriften und Suchergebnissen ein- oder ausblenden: :icons on oder :icons off"
+
+msgid "Show or hide the line with the keys at the bottom"
+msgstr "Die Zeile mit den Tasten unten ein- oder ausblenden"
+
+msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
+msgstr "Songtext anzeigen; der gesungenen Zeile wieder folgen oder anderen Text suchen"
+
+msgid "Shuffle off"
+msgstr "Zufallswiedergabe aus"
+
+msgid "Shuffle on"
+msgstr "Zufallswiedergabe an"
+
+msgid "Sign before a title"
+msgstr "Zeichen vor dem Titel"
+
+msgid "Silent tracks are played like all others"
+msgstr "Stille Titel werden wie alle anderen gespielt"
+
+msgid "Similar artists are asked for: the names of the song's artist and of up to five like it go to your music server and MusicBrainz"
+msgstr "Ähnliche Künstler werden erfragt: Der Name des Künstlers des Titels und von bis zu fünf ähnlichen gehen an deinen Musikserver und MusicBrainz"
+
+msgid "Similar artists are not asked for; what Chilpa keeps from its artist pages is used"
+msgstr "Ähnliche Künstler werden nicht erfragt; verwendet wird, was Chilpa von seinen Künstlerseiten gespeichert hat"
+
+msgid "Similar artists are switched on, but Chilpa's settings let nobody be asked"
+msgstr "Ähnliche Künstler sind eingeschaltet, aber nach Chilpas Einstellungen darf niemand gefragt werden"
+
+msgid "Similar artists play {} too"
+msgid_plural "Similar artists play {} too"
+msgstr[0] "Ähnliche Künstler spielen auch {}"
+msgstr[1] "Ähnliche Künstler spielen auch {}"
+
+msgid "Similar to {} ({})"
+msgid_plural "Similar to {} ({})"
+msgstr[0] "Ähnlich wie {} ({})"
+msgstr[1] "Ähnlich wie {} ({})"
+
+msgid "Similar to {}, who is similar to {} ({})"
+msgid_plural "Similar to {}, who is similar to {} ({})"
+msgstr[0] "Ähnlich wie {}, und diese ähneln {} ({})"
+msgstr[1] "Ähnlich wie {}, und diese ähneln {} ({})"
+
+msgid "Sleep timer ended"
+msgstr "Einschlaf-Timer abgelaufen"
+
+msgid "Sleep timer ended, \"{}\" was told to stop"
+msgstr "Einschlaf-Timer abgelaufen, \"{}\" soll anhalten"
+
+msgid "Sleep timer ended, playback stopped"
+msgstr "Einschlaf-Timer abgelaufen, Wiedergabe gestoppt"
+
+msgid "Sleep timer off"
+msgstr "Einschlaf-Timer aus"
+
+msgid "Song Swarm"
+msgstr "Song Swarm"
+
+msgid "Song Swarm from album: {}"
+msgid_plural "Song Swarm from album: {}"
+msgstr[0] "Song Swarm vom Album: {}"
+msgstr[1] "Song Swarm vom Album: {}"
+
+msgid "Song Swarm from artist: {}"
+msgid_plural "Song Swarm from artist: {}"
+msgstr[0] "Song Swarm vom Künstler: {}"
+msgstr[1] "Song Swarm vom Künstler: {}"
+
+msgid "Song Swarm from playlist: {}"
+msgid_plural "Song Swarm from playlist: {}"
+msgstr[0] "Song Swarm von der Playlist: {}"
+msgstr[1] "Song Swarm von der Playlist: {}"
+
+msgid "Song Swarm from song: {}"
+msgid_plural "Song Swarm from song: {}"
+msgstr[0] "Song Swarm vom Titel: {}"
+msgstr[1] "Song Swarm vom Titel: {}"
+
+msgid "Song Swarm from the album \"{}\""
+msgid_plural "Song Swarm from the album \"{}\""
+msgstr[0] "Song Swarm vom Album „{}“"
+msgstr[1] "Song Swarm vom Album „{}“"
+
+msgid "Song Swarm from the artist {}"
+msgid_plural "Song Swarm from the artist {}"
+msgstr[0] "Song Swarm vom Künstler {}"
+msgstr[1] "Song Swarm vom Künstler {}"
+
+msgid "Song Swarm from the song \"{}\""
+msgid_plural "Song Swarm from the song \"{}\""
+msgstr[0] "Song Swarm vom Titel „{}“"
+msgstr[1] "Song Swarm vom Titel „{}“"
+
+msgid "Song Swarm from the song \"{}\" by {}"
+msgid_plural "Song Swarm from the song \"{}\" by {}"
+msgstr[0] "Song Swarm vom Titel „{}“ von {}"
+msgstr[1] "Song Swarm vom Titel „{}“ von {}"
+
+msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
+msgstr "Song Swarm: mit Wörtern einer, der endlos aus dem genannten Titel, Album oder Künstler spielt; sonst Titel, die zu dem unter dem Cursor oder dem laufenden passen, 25 oder so viele, wie du angibst, jeweils mit Grund (R); andere Liste, endlose Wiedergabe an oder aus, oder als Playlist speichern (:mix ist dasselbe)"
+
+msgid "Songs and records of {} at {}, found by a search"
+msgid_plural "Songs and records of {} at {}, found by a search"
+msgstr[0] "Titel und Alben von {} bei {}, durch eine Suche gefunden"
+msgstr[1] "Titel und Alben von {} bei {}, durch eine Suche gefunden"
+
+msgid "Songs by {}"
+msgid_plural "Songs by {}"
+msgstr[0] "Titel von {}"
+msgstr[1] "Titel von {}"
+
+msgid "Songs that fit the one under the cursor, or the one that plays"
+msgstr "Titel, die zu dem unter dem Cursor oder dem laufenden passen"
+
+msgid "Songs that fit {}"
+msgid_plural "Songs that fit {}"
+msgstr[0] "Titel, die zu {} passen"
+msgstr[1] "Titel, die zu {} passen"
+
+msgid "Sounds like it"
+msgstr "Klingt ähnlich"
+
+msgid "Source of a result"
+msgstr "Quelle eines Ergebnisses"
+
+msgid "Space play/pause · ? keys"
+msgstr "Leertaste Start/Pause · ? Tasten"
+
+msgid "Speakers on the network"
+msgstr "Lautsprecher im Netzwerk"
+
+msgid "Start animations are off in screen reader mode"
+msgstr "Startanimationen sind im Screenreader-Modus ausgeschaltet"
+
+msgid "Start animations are turned off (intro = off)"
+msgstr "Startanimationen sind ausgeschaltet (intro = off)"
+
+msgid "Start animations are turned off on a slow line"
+msgstr "Startanimationen sind bei langsamer Verbindung ausgeschaltet"
+
+msgid "Start animations are turned off with reduced motion"
+msgstr "Startanimationen sind bei reduzierter Bewegung ausgeschaltet"
+
+msgid "Start animations are turned off without color"
+msgstr "Startanimationen sind ohne Farbe ausgeschaltet"
+
+msgid "Start of list"
+msgstr "Anfang der Liste"
+
+msgid "Start the player in the background again with this program, at the same place"
+msgstr "Den Player im Hintergrund mit diesem Programm an derselben Stelle neu starten"
+
+msgid "Started \"{}\"."
+msgstr "„{}“ gestartet."
+
+msgid "Starting the player"
+msgstr "Player wird gestartet"
+
+msgid "State: {}"
+msgstr "Status: {}"
+
+msgid "Station added."
+msgstr "Sender hinzugefügt."
+
+msgid "Station address:"
+msgstr "Senderadresse:"
+
+msgid "Station kept."
+msgstr "Sender behalten."
+
+msgid "Station logo."
+msgstr "Senderlogo."
+
+msgid "Station moved."
+msgstr "Sender verschoben."
+
+msgid "Station name saved."
+msgstr "Sendername gespeichert."
+
+msgid "Station name:"
+msgstr "Sendername:"
+
+msgid "Station: {}"
+msgstr "Sender: {}"
+
+msgid "Status options must be text."
+msgstr "Status-Optionen müssen Text sein."
+
+msgid "Still reading the last playlist file"
+msgstr "Die letzte Playlist-Datei wird noch gelesen"
+
+msgid "Stop after track"
+msgstr "Nach Titel stoppen"
+
+msgid "Stop after track off"
+msgstr "Nach Titel stoppen aus"
+
+msgid "Stop after track on"
+msgstr "Nach Titel stoppen an"
+
+msgid "Stop or restart the active radio station"
+msgstr "Aktiven Radiosender stoppen oder neu starten"
+
+msgid "Stop playback after the current track finishes (same as :stopafter on)"
+msgstr "Wiedergabe nach dem aktuellen Titel beenden (wie :stopafter on)"
+
+msgid "Stop playback after the current track finishes, keeping the queue intact"
+msgstr "Wiedergabe nach dem aktuellen Titel beenden, die Warteschlange bleibt erhalten"
+
+msgid "Stopped after track"
+msgstr "Nach Titel gestoppt"
+
+msgid "Stopped connecting to radio station."
+msgstr "Verbindungsaufbau zum Radiosender abgebrochen."
+
+msgid "Stopped {}."
+msgstr "{} gestoppt."
+
+msgid "Switch between Installed, Catalog and Updates"
+msgstr "Zwischen Installiert, Katalog und Updates wechseln"
+
+msgid "Switching output to \"{}\"."
+msgstr "Ausgabe wird auf \"{}\" umgestellt."
+
+msgid "Sync the server"
+msgstr "Server synchronisieren"
+
+msgid "Tab field · Enter search · Esc back"
+msgstr "Tab Feld · Enter suchen · Esc zurück"
+
+msgid "Tab {}, {} of {}"
+msgstr "Tab {}, {} von {}"
+
+msgid "Take all marks away"
+msgstr "Alle Markierungen aufheben"
+
+msgid "Take all {} off the blacklist? y yes, n no. They are shown and played again"
+msgstr "Alle {} von der Sperrliste nehmen? y ja, n nein. Sie werden wieder angezeigt und gespielt"
+
+msgid "Take the folder out of the library, after a question"
+msgstr "Ordner nach Rückfrage aus der Bibliothek nehmen"
+
+msgid "Take this folder out of the library? y yes, n no. Its files stay where they are: {}"
+msgstr "Diesen Ordner aus der Bibliothek nehmen? y ja, n nein. Seine Dateien bleiben, wo sie sind: {}"
+
+msgid "Taken off: {} entry. B on it blocks it again"
+msgid_plural "Taken off: {} entries. B on one blocks it again"
+msgstr[0] "Entfernt: {} Eintrag. B darauf blockiert ihn wieder"
+msgstr[1] "Entfernt: {} Einträge. B auf einem blockiert ihn wieder"
+
+msgid "Taken off: {}. B on it blocks it again"
+msgstr "Entfernt: {}. B darauf blockiert wieder"
+
+msgid "That file is there already; :playlist export! FILE writes over it"
+msgstr "Diese Datei gibt es schon; :playlist export! DATEI überschreibt sie"
+
+msgid "That is a music folder of the library; :playlist export! FILE writes there"
+msgstr "Das ist ein Musikordner der Bibliothek; :playlist export! DATEI schreibt trotzdem dorthin"
+
+msgid "That is not a Song Swarm"
+msgstr "Das ist kein Song Swarm"
+
+msgid "That is not a genre"
+msgstr "Das ist kein Genre"
+
+msgid "That is not a playlist file"
+msgstr "Das ist keine Playlist-Datei"
+
+msgid "That is too many songs for one step; mark fewer"
+msgstr "Das sind zu viele Titel für einen Schritt; weniger markieren"
+
+msgid "That playlist file has more than 10,000 songs"
+msgstr "Diese Playlist-Datei hat mehr als 10.000 Titel"
+
+msgid "That playlist file is too large"
+msgstr "Diese Playlist-Datei ist zu groß"
+
+msgid "That playlist file names no songs"
+msgstr "Diese Playlist-Datei nennt keine Titel"
+
+msgid "That playlist is gone"
+msgstr "Diese Playlist gibt es nicht mehr"
+
+msgid "That playlist is not changed from here yet"
+msgstr "Diese Playlist lässt sich von hier noch nicht ändern"
+
+msgid "That playlist is read only"
+msgstr "Diese Playlist ist schreibgeschützt"
+
+msgid "That playlist name is too long"
+msgstr "Dieser Playlist-Name ist zu lang"
+
+msgid "That playlist takes only tracks of its own source"
+msgstr "Diese Playlist nimmt nur Titel aus ihrer eigenen Quelle"
+
+msgid "That playlist word takes no argument"
+msgstr "Dieses Playlist-Wort nimmt kein Argument"
+
+msgid "That playlist's server cannot take changes now"
+msgstr "Der Server dieser Playlist kann gerade keine Änderungen annehmen"
+
+msgid "That seek position is too large."
+msgstr "Diese Sprungposition ist zu groß."
+
+msgid "That setting cannot be changed in a window of the player yet: the change would be lost. End the player with :qa, change it and start chiltuipa again"
+msgstr "Diese Einstellung lässt sich in einem Fenster des Players noch nicht ändern: Die Änderung ginge verloren. Beende den Player mit :qa, ändere sie und starte chiltuipa erneut"
+
+msgid "That smart playlist is gone"
+msgstr "Diese intelligente Playlist gibt es nicht mehr"
+
+msgid "That song is not in the library any more"
+msgstr "Dieser Titel ist nicht mehr in der Bibliothek"
+
+msgid "That source does not deliver audio"
+msgstr "Diese Quelle liefert kein Audio"
+
+msgid "That speaker could not be found."
+msgstr "Dieser Lautsprecher wurde nicht gefunden."
+
+msgid "The Song Swarm has no more songs that fit"
+msgstr "Der Song Swarm hat keine weiteren passenden Titel"
+
+msgid "The album is back in the library."
+msgstr "Das Album ist wieder in der Bibliothek."
+
+msgid "The background player stops the music when the time is up; its time left is not shown here yet"
+msgstr "Der Player im Hintergrund stoppt die Musik, wenn die Zeit um ist; die Restzeit wird hier noch nicht angezeigt"
+
+msgid "The blacklist alone decides: a banned artist may still play as a guest"
+msgstr "Allein die Sperrliste entscheidet: ein gesperrter Künstler kann als Gast noch spielen"
+
+msgid "The blacklist could not be changed"
+msgstr "Die Sperrliste ließ sich nicht ändern"
+
+msgid "The blacklist could not be switched"
+msgstr "Die Sperrliste ließ sich nicht umschalten"
+
+msgid "The blacklist is off: nothing is hidden, the list is kept. s turns it on again"
+msgstr "Die Sperrliste ist aus: Nichts wird verborgen, die Liste bleibt. s schaltet sie wieder ein"
+
+msgid "The blacklist is on: what it lists is hidden. s turns it off again, the list stays"
+msgstr "Die Sperrliste ist an: Was darauf steht, ist verborgen. s schaltet sie wieder aus, die Liste bleibt"
+
+msgid "The choice of the first page could not be saved"
+msgstr "Die Wahl der Startseite ließ sich nicht speichern"
+
+msgid "The connection to the player was lost"
+msgstr "Die Verbindung zum Player ging verloren"
+
+msgid "The favorite could not be saved"
+msgstr "Der Favorit ließ sich nicht speichern"
+
+msgid "The file of the theme {} is gone; the colors stay as they are"
+msgstr "Die Datei des Designs {} ist weg; die Farben bleiben, wie sie sind"
+
+msgid "The folders inside it that are still in the library are read again"
+msgstr "Die Ordner darin, die noch in der Bibliothek sind, werden neu eingelesen"
+
+msgid "The last reading of the library was cut off. Open the folders with T and press r to read them all, then add this one."
+msgstr "Das letzte Einlesen der Bibliothek wurde abgebrochen. Öffne die Ordner mit T, drücke r, um alle einzulesen, und füge dann diesen hinzu."
+
+msgid "The library cannot be read"
+msgstr "Die Bibliothek lässt sich nicht lesen"
+
+msgid "The library could not be changed"
+msgstr "Die Bibliothek ließ sich nicht ändern"
+
+msgid "The library does not have this song; the list starts from songs of {}"
+msgid_plural "The library does not have this song; the list starts from songs of {}"
+msgstr[0] "Die Bibliothek hat dieses Lied nicht; die Liste beginnt mit Liedern von {}"
+msgstr[1] "Die Bibliothek hat dieses Lied nicht; die Liste beginnt mit Liedern von {}"
+
+msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
+msgstr "Die Bibliothek hat weder dieses Lied noch seinen Künstler, ein Song Swarm hat also keinen Ausgangspunkt"
+
+msgid "The library is in use by another program."
+msgstr "Die Bibliothek wird von einem anderen Programm benutzt."
+
+msgid "The library was read again: {} file read, {} unchanged"
+msgid_plural "The library was read again: {} files read, {} unchanged"
+msgstr[0] "Bibliothek neu eingelesen: {} Datei gelesen, {} unverändert"
+msgstr[1] "Bibliothek neu eingelesen: {} Dateien gelesen, {} unverändert"
+
+msgid "The link could not be opened: {}"
+msgstr "Der Link ließ sich nicht öffnen: {}"
+
+msgid "The list is not there yet"
+msgstr "Die Liste ist noch nicht da"
+
+msgid "The loop is not in the background player yet"
+msgstr "Die Schleife gibt es im Player im Hintergrund noch nicht"
+
+msgid "The marked songs are there already"
+msgstr "Die markierten Titel stehen schon dort"
+
+msgid "The mouse is off"
+msgstr "Die Maus ist aus"
+
+msgid "The mouse is on"
+msgstr "Die Maus ist an"
+
+msgid "The music cannot be left playing: {}"
+msgstr "Die Musik kann nicht weiterlaufen: {}"
+
+msgid "The music folder is not answering yet."
+msgstr "Der Musikordner antwortet noch nicht."
+
+msgid "The music has stopped (the player did not answer and was ended)."
+msgstr "Die Musik hat gestoppt (der Player antwortete nicht und wurde beendet)."
+
+msgid "The music has stopped."
+msgstr "Die Musik hat gestoppt."
+
+msgid "The music was left alone; the library was not changed."
+msgstr "Die Musik blieb unberührt; die Bibliothek wurde nicht geändert."
+
+msgid "The music was left alone; the library was not opened."
+msgstr "Die Musik blieb unberührt; die Bibliothek wurde nicht geöffnet."
+
+msgid "The output did not answer in time."
+msgstr "Das Ausgabegerät hat nicht rechtzeitig geantwortet."
+
+msgid "The output {} is back. Still paused at {}."
+msgstr "Die Ausgabe {} ist zurück. Weiterhin pausiert bei {}."
+
+msgid "The output {} is gone. Paused at {}."
+msgstr "Die Ausgabe {} ist weg. Pausiert bei {}."
+
+msgid "The player answered with something this version does not know"
+msgstr "Der Player hat etwas geantwortet, das diese Version nicht kennt"
+
+msgid "The player cannot do that yet"
+msgstr "Das kann der Player noch nicht"
+
+msgid "The player cannot take that"
+msgstr "Das kann der Player nicht annehmen"
+
+msgid "The player could not do that"
+msgstr "Das konnte der Player nicht tun"
+
+msgid "The player did not accept that"
+msgstr "Der Player hat das nicht angenommen"
+
+msgid "The player does not accept this window"
+msgstr "Der Player nimmt dieses Fenster nicht an"
+
+msgid "The player does not answer"
+msgstr "Der Player antwortet nicht"
+
+msgid "The player does not answer. End it and start it again? The queue and the place come back from the last save, and nothing plays by itself. [y/N]"
+msgstr "Der Player antwortet nicht. Beenden und neu starten? Warteschlange und Position kommen aus der letzten Speicherung, und nichts spielt von selbst. [y/N]"
+
+msgid "The player does not answer. End it and start it again? [y/N]"
+msgstr "Der Player antwortet nicht. Beenden und neu starten? [y/N]"
+
+msgid "The player does not have that"
+msgstr "Der Player hat das nicht"
+
+msgid "The player has no place for another window now; close one or try again in a moment"
+msgstr "Der Player hat gerade keinen Platz für ein weiteres Fenster; schließe eines oder versuche es gleich erneut"
+
+msgid "The player has not answered yet"
+msgstr "Der Player hat noch nicht geantwortet"
+
+msgid "The player has stopped"
+msgstr "Der Player hat angehalten"
+
+msgid "The player has stopped. Start it again to go on"
+msgstr "Der Player hat angehalten. Starte ihn neu, um weiterzumachen"
+
+msgid "The player is busy, try again"
+msgstr "Der Player ist beschäftigt, versuche es erneut"
+
+msgid "The player is not running"
+msgstr "Der Player läuft nicht"
+
+msgid "The player is still changing the queue"
+msgstr "Der Player ändert noch die Warteschlange"
+
+msgid "The player reads it to the end, then ends"
+msgstr "Der Player liest ihn zu Ende und endet dann"
+
+msgid "The player sent something this window does not understand"
+msgstr "Der Player hat etwas gesendet, das dieses Fenster nicht versteht"
+
+msgid "The player works with another version of the library"
+msgstr "Der Player arbeitet mit einer anderen Version der Bibliothek"
+
+msgid "The player's socket cannot be used"
+msgstr "Der Socket des Players lässt sich nicht verwenden"
+
+msgid "The playing song and history stay where they are"
+msgstr "Der laufende Titel und der Verlauf bleiben, wo sie sind"
+
+msgid "The playlist could not be changed"
+msgstr "Die Wiedergabeliste konnte nicht geändert werden"
+
+msgid "The playlist could not be renamed"
+msgstr "Die Wiedergabeliste konnte nicht umbenannt werden"
+
+msgid "The playlist file could not be read: {}"
+msgstr "Die Playlist-Datei konnte nicht gelesen werden: {}"
+
+msgid "The playlist had changed and was read again; nothing was done"
+msgstr "Die Wiedergabeliste hatte sich geändert und wurde neu gelesen; nichts wurde getan"
+
+msgid "The playlist has changed, nothing to redo"
+msgstr "Die Wiedergabeliste hat sich geändert, nichts zu wiederholen"
+
+msgid "The playlist has changed, nothing to undo"
+msgstr "Die Wiedergabeliste hat sich geändert, nichts rückgängig zu machen"
+
+msgid "The playlist was not made"
+msgstr "Die Playlist wurde nicht erstellt"
+
+msgid "The program opens on the albums page next time"
+msgstr "Das Programm öffnet nächstes Mal die Album-Seite"
+
+msgid "The program opens on the home page next time"
+msgstr "Das Programm öffnet nächstes Mal die Startseite"
+
+msgid "The queue could not be changed"
+msgstr "Die Warteschlange ließ sich nicht ändern"
+
+msgid "The queue has changed, nothing to undo"
+msgstr "Die Warteschlange hat sich geändert, nichts rückgängig zu machen"
+
+msgid "The queue is empty"
+msgstr "Die Warteschlange ist leer"
+
+msgid "The queue is empty. Press a on a song or a record to add it."
+msgstr "Die Warteschlange ist leer. Mit a fügst du den gewählten Titel oder das gewählte Album hinzu."
+
+msgid "The queue is saved."
+msgstr "Die Warteschlange ist gespeichert."
+
+msgid "The rating could not be saved"
+msgstr "Die Bewertung ließ sich nicht speichern"
+
+msgid "The server {} does not answer. Waiting…"
+msgstr "Der Server {} antwortet nicht. Warte…"
+
+msgid "The server {} is back. Playing again."
+msgstr "Der Server {} ist wieder erreichbar. Wiedergabe läuft weiter."
+
+msgid "The settings could not be saved ({}): {}"
+msgstr "Die Einstellungen konnten nicht gespeichert werden ({}): {}"
+
+msgid "The settings could not be saved: no config folder"
+msgstr "Die Einstellungen konnten nicht gespeichert werden: kein Konfigurationsordner"
+
+msgid "The sign says where the result comes from; the line of the row under the cursor names it; :source word shows the words"
+msgstr "Das Zeichen sagt, woher das Ergebnis kommt; die Zeile unter dem Cursor nennt es; :source word zeigt die Wörter"
+
+msgid "The song you started from"
+msgstr "Der Titel, mit dem du begonnen hast"
+
+msgid "The songs of that playlist are not files, so it cannot be exported"
+msgstr "Die Titel dieser Wiedergabeliste sind keine Dateien, daher lässt sie sich nicht exportieren"
+
+msgid "The speaker \"{}\" did not confirm the stop. It may still play."
+msgstr "Der Lautsprecher \"{}\" hat den Stopp nicht bestätigt. Er spielt vielleicht weiter."
+
+msgid "The speaker refused this station, so it plays on this computer."
+msgstr "Der Lautsprecher hat diesen Sender abgelehnt, deshalb läuft er auf diesem Computer."
+
+msgid "The station stopped on the speaker. Start it again to hear it on this computer."
+msgstr "Der Sender hat auf dem Lautsprecher gestoppt. Starte ihn erneut, um ihn auf diesem Computer zu hören."
+
+msgid "The window opens as soon as the library is free."
+msgstr "Das Fenster öffnet sich, sobald die Bibliothek frei ist."
+
+msgid "The words could not be kept as a smart playlist: {}"
+msgid_plural "The words could not be kept as a smart playlist: {}"
+msgstr[0] "Die Wörter ließen sich nicht als intelligente Playlist behalten: {}"
+msgstr[1] "Die Wörter ließen sich nicht als intelligente Playlist behalten: {}"
+
+msgid "The words of a song that plays in the background are not shown yet"
+msgstr "Der Songtext eines Titels, der im Hintergrund läuft, wird noch nicht angezeigt"
+
+msgid "There are no other lyrics to look for"
+msgstr "Es gibt keine anderen Songtexte zu suchen"
+
+msgid "There is no Song Swarm to save"
+msgstr "Es gibt keinen Song Swarm zum Speichern"
+
+msgid "This playlist is empty"
+msgstr "Diese Wiedergabeliste ist leer"
+
+msgid "This playlist keeps its own order"
+msgstr "Diese Playlist behält ihre eigene Reihenfolge"
+
+msgid "This program does not ask Chilpa's lyrics service"
+msgstr "Dieses Programm fragt den Liedtextdienst von Chilpa nicht"
+
+msgid "This row has no menu"
+msgstr "Diese Zeile hat kein Menü"
+
+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
+msgstr "Dieser Lautsprecher akzeptiert Opus nicht direkt. Wähle FLAC oder ein anderes Format oder eine andere Ausgabe."
+
+msgid "This speaker does not let chiltuipa change its volume."
+msgstr "Dieser Lautsprecher lässt chiltuipa seine Lautstärke nicht ändern."
+
+msgid "Timing"
+msgstr "Timing"
+
+msgid "Title: {}"
+msgstr "Titel: {}"
+
+msgid "Too many commands are waiting for the player"
+msgstr "Zu viele Befehle warten auf den Player"
+
+msgid "Too many commands at once, try again"
+msgstr "Zu viele Befehle auf einmal, versuche es erneut"
+
+msgid "Track and album information"
+msgstr "Infos zu Titel und Album"
+
+msgid "Tuning to {}…"
+msgstr "{} wird eingestellt…"
+
+msgid "Turn automatic updates on or off"
+msgstr "Automatische Updates ein- oder ausschalten"
+
+msgid "Turn the plugin on or off, or activate a form item"
+msgstr "Plugin ein- oder ausschalten oder ein Formularelement aktivieren"
+
+msgid "Turn the server on or off"
+msgstr "Server ein- oder ausschalten"
+
+msgid "Turned \"{}\" off."
+msgstr "„{}“ ausgeschaltet."
+
+msgid "Turned \"{}\" on."
+msgstr "„{}“ eingeschaltet."
+
+msgid "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgid_plural "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgstr[0] "Wörter tippen, um die Liste einzugrenzen · Eingabe behält sie · Esc zeigt alle · {}"
+msgstr[1] "Wörter tippen, um die Liste einzugrenzen · Eingabe behält sie · Esc zeigt alle · {}"
+
+msgid "Typed too early: that was not used. Type it again."
+msgstr "Zu früh getippt: Das wurde nicht verwendet. Tippe es erneut."
+
+msgid "Undo is available for local playlists only"
+msgstr "Rückgängig ist nur für lokale Wiedergabelisten verfügbar"
+
+msgid "Undo the last change of the playlist"
+msgstr "Die letzte Änderung der Wiedergabeliste rückgängig machen"
+
+msgid "Undo the last change of the queue"
+msgstr "Letzte Änderung der Warteschlange rückgängig machen"
+
+msgid "Unknown headless option {}."
+msgstr "Unbekannte headless-Option {}."
+
+msgid "Unknown intro `{}`. Available: {}"
+msgstr "Unbekanntes Intro „{}“. Verfügbar: {}"
+
+msgid "Unknown language \"{}\"; choose one of: {}."
+msgstr "Unbekannte Sprache „{}“; wähle eine von: {}."
+
+msgid "Unknown option {}."
+msgstr "Unbekannte Option {}."
+
+msgid "Unknown status option {}."
+msgstr "Unbekannte status-Option {}."
+
+msgid "Unknown theme {}; the themes are {}"
+msgid_plural "Unknown theme {}; the themes are {}"
+msgstr[0] "Unbekanntes Design {}; die Designs sind {}"
+msgstr[1] "Unbekanntes Design {}; die Designs sind {}"
+
+msgid "Up"
+msgstr "Hoch"
+
+msgid "Up or Down"
+msgstr "Hoch oder runter"
+
+msgid "Updated saved station {}."
+msgstr "Gespeicherten Sender {} aktualisiert."
+
+msgid "Use :block genre NAME or :unblock genre NAME; B blocks an artist or a record"
+msgstr "Nutze :block genre NAME oder :unblock genre NAME; B blockiert Künstler oder Album"
+
+msgid "Use :discover on, :discover off or :discover again"
+msgstr "Nutze :discover on, :discover off oder :discover again"
+
+msgid "Use :enter play or :enter open"
+msgstr "Nutze :enter play oder :enter open"
+
+msgid "Use :infinite, :infinite on or :infinite off"
+msgstr "Nutze :infinite, :infinite on oder :infinite off"
+
+msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
+msgstr "Nutze :lyrics, :lyrics follow, :lyrics reject oder :lyrics source"
+
+msgid "Use :output NAME"
+msgstr "Verwende :output NAME"
+
+msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
+msgstr "Nutze :sleep 30, um die Wiedergabe nach 30 Minuten zu stoppen, :sleep off, um das zurückzunehmen"
+
+msgid "Use :stopafter, :stopafter on or :stopafter off"
+msgstr "Verwende :stopafter, :stopafter on oder :stopafter off"
+
+msgid "Use :strictban on or :strictban off"
+msgstr "Nutze :strictban on oder :strictban off"
+
+msgid "Use :swarm similar on or :swarm similar off"
+msgstr "Nutze :swarm similar on oder :swarm similar off"
+
+msgid "Use chiltuipa playlist new NAME --rules '...'."
+msgstr "Verwende chiltuipa playlist new NAME --rules '...'."
+
+msgid "Use chiltuipa queue add FILE..."
+msgstr "Verwende chiltuipa queue add FILE..."
+
+msgid "Using {}."
+msgstr "Verwende {}."
+
+msgid "Volume fixed"
+msgstr "Lautstärke fest"
+
+msgid "Volume must be between 0 and 100."
+msgstr "Die Lautstärke muss zwischen 0 und 100 liegen."
+
+msgid "Volume takes a number from 0 to 100, or +N or -N."
+msgstr "Lautstärke erwartet eine Zahl von 0 bis 100, oder +N oder -N."
+
+msgid "Volume {} %"
+msgstr "Lautstärke {} %"
+
+msgid "Volume: Muted"
+msgstr "Lautstärke: Stumm"
+
+msgid "Volume: {}%"
+msgstr "Lautstärke: {}%"
+
+msgid "Waiting for the music server's playlists…"
+msgstr "Warten auf die Playlists des Musikservers…"
+
+msgid "Waiting for {} to answer..."
+msgstr "Warte auf Antwort von {}..."
+
+msgid "Weekly"
+msgstr "Wöchentlich"
+
+msgid "Which one?"
+msgstr "Welches?"
+
+msgid "Words before a search"
+msgstr "Wörter vor einer Suche"
+
+msgid "Write rules for the smart playlist"
+msgstr "Regeln für die intelligente Playlist eingeben"
+
+msgid "Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there"
+msgstr "Die offene Wiedergabeliste oder die unter dem Cursor in eine Datei (.m3u8 oder .m3u) schreiben; export! überschreibt eine vorhandene Datei"
+
+msgid "You liked it"
+msgstr "Hat dir gefallen"
+
+msgid "You rated it {} of 5"
+msgid_plural "You rated it {} of 5"
+msgstr[0] "Von dir mit {} von 5 bewertet"
+msgstr[1] "Von dir mit {} von 5 bewertet"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "Dein Musikserver konnte nicht im Hintergrund weitergelesen werden. Das Lesen beginnt beim nächsten Mal von vorn."
+
+msgid "album"
+msgstr "Album"
+
+msgid "album {}"
+msgid_plural "album {}"
+msgstr[0] "Album {}"
+msgstr[1] "Album {}"
+
+msgid "an address, not opened"
+msgstr "eine Adresse, nicht geöffnet"
+
+msgid "artist"
+msgstr "Künstler"
+
+msgid "artist {}"
+msgid_plural "artist {}"
+msgstr[0] "Künstler {}"
+msgstr[1] "Künstler {}"
+
+msgid "artists"
+msgstr "Künstler"
+
+msgid "blocked"
+msgstr "blockiert"
+
+msgid "blocked artists left out the rest"
+msgstr "gesperrte Künstler haben den Rest ausgeschlossen"
+
+msgid "blocked, list off"
+msgstr "blockiert, Liste aus"
+
+msgid "by {}"
+msgid_plural "by {}"
+msgstr[0] "von {}"
+msgstr[1] ""
+
+msgid "cancels"
+msgstr "bricht ab"
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa liest deinen Musikserver im Hintergrund weiter und endet eine halbe Stunde danach von selbst, oder beim Abmelden. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa liest deinen Musikserver im Hintergrund weiter und endet eine halbe Stunde danach von selbst. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa läuft im Hintergrund weiter und endet beim Abmelden. Gerade spielt nichts. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa läuft im Hintergrund weiter und endet beim Abmelden. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa läuft im Hintergrund weiter, pausiert, und endet beim Abmelden. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa läuft im Hintergrund weiter, pausiert. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still running in the background, with about {} hour of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgid_plural "chiltuipa is still running in the background, with about {} hours of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr[0] "chiltuipa läuft im Hintergrund weiter, mit Musik für etwa {} Stunde. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+msgstr[1] "chiltuipa läuft im Hintergrund weiter, mit Musik für etwa {} Stunden. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa läuft im Hintergrund weiter. Gerade spielt nichts. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa läuft im Hintergrund weiter. Wieder öffnen: chiltuipa eingeben. Beenden: :qa dort oder chiltuipa player --stop eingeben."
+
+msgid "chiltuipa is still starting..."
+msgstr "chiltuipa startet noch..."
+
+msgid "chiltuipa needs a terminal"
+msgstr "chiltuipa benötigt ein Terminal"
+
+msgid "chiltuipa player: did not end in time, leaving"
+msgstr "chiltuipa player: nicht rechtzeitig beendet, gehe"
+
+msgid "chiltuipa player: ended with a fault: {}"
+msgstr "chiltuipa player: mit einem Fehler beendet: {}"
+
+msgid "chiltuipa player: no private folder for the log; name one with --log FILE"
+msgstr "chiltuipa player: kein privater Ordner für das Protokoll; nenne eines mit --log FILE"
+
+msgid "chiltuipa player: no socket: {}"
+msgstr "chiltuipa player: kein Socket: {}"
+
+msgid "chiltuipa player: the engine could not be started (see player.log)"
+msgstr "chiltuipa player: die Engine ließ sich nicht starten (siehe player.log)"
+
+msgid "chiltuipa player: the login is over, the queue is saved, ending"
+msgstr "chiltuipa player: die Anmeldesitzung ist vorbei, die Warteschlange ist gespeichert, Ende"
+
+msgid "chiltuipa player: the music without a window (experimental)."
+msgstr "chiltuipa player: die Musik ohne Fenster (experimentell)."
+
+msgid "chiltuipa player: the socket cannot be made: {}"
+msgstr "chiltuipa player: der Socket lässt sich nicht anlegen: {}"
+
+msgid "chiltuipa player: trouble with the sound: {}"
+msgstr "chiltuipa player: Problem mit dem Ton: {}"
+
+msgid "chiltuipa player: {}"
+msgstr "chiltuipa player: {}"
+
+msgid "chiltuipa player: {} cannot be written: {}"
+msgstr "chiltuipa player: {} lässt sich nicht schreiben: {}"
+
+msgid "chiltuipa: --output cannot be used with music that plays in the background: the player has its own output."
+msgstr "chiltuipa: --output geht nicht mit Musik, die im Hintergrund läuft: Der Player hat seine eigene Ausgabe."
+
+msgid "chiltuipa: its lock cannot be opened: {}"
+msgstr "chiltuipa: die Sperrdatei lässt sich nicht öffnen: {}"
+
+msgid "chiltuipa: its own settings could not be made: {}"
+msgstr "chiltuipa: die eigenen Einstellungen ließen sich nicht anlegen: {}"
+
+msgid "chiltuipa: no socket: {}"
+msgstr "chiltuipa: kein Socket: {}"
+
+msgid "chiltuipa: the player did not end within 5 seconds."
+msgstr "chiltuipa: der Player hat sich nicht innerhalb von 5 Sekunden beendet."
+
+msgid "chiltuipa: the player did not end within 8 seconds; the library was not changed."
+msgstr "chiltuipa: der Player hat sich nicht innerhalb von 8 Sekunden beendet; die Bibliothek wurde nicht geändert."
+
+msgid "chiltuipa: the window's settings could not be made: {}"
+msgstr "chiltuipa: die Einstellungen des Fensters ließen sich nicht anlegen: {}"
+
+msgid "chiltuipa: {}"
+msgstr "chiltuipa: {}"
+
+msgid "chiltuipa: {} cannot be made: {}"
+msgstr "chiltuipa: {} lässt sich nicht anlegen: {}"
+
+msgid "does not say which library version it works with"
+msgstr "gibt nicht an, mit welcher Bibliotheksversion er arbeitet"
+
+msgid "genres"
+msgstr "Genres"
+
+msgid "headless cannot open links; give a file, folder, --play, --swarm or --radio."
+msgstr "headless kann keine Links öffnen; gib eine Datei, einen Ordner, --play, --swarm oder --radio an."
+
+msgid "icons on or icons off"
+msgstr "icons on oder icons off"
+
+msgid "in the background"
+msgstr "im Hintergrund"
+
+msgid "its rules cannot be read"
+msgstr "seine Regeln lassen sich nicht lesen"
+
+msgid "its server cannot take changes now"
+msgstr "sein Server kann gerade keine Änderungen annehmen"
+
+msgid "last changed, newest first"
+msgstr "zuletzt geändert, neueste zuerst"
+
+msgid "length"
+msgstr "Länge"
+
+msgid "loop from {}, waiting for its end"
+msgid_plural "loop from {}, waiting for its end"
+msgstr[0] "Schleife ab {}, wartet auf ihr Ende"
+msgstr[1] "Schleife ab {}, wartet auf ihr Ende"
+
+msgid "loop {} to {}"
+msgid_plural "loop {} to {}"
+msgstr[0] "Schleife {} bis {}"
+msgstr[1] "Schleife {} bis {}"
+
+msgid "most played first"
+msgstr "meistgespielte zuerst"
+
+msgid "most songs first"
+msgstr "meiste Titel zuerst"
+
+msgid "name"
+msgstr "Name"
+
+msgid "newest added first"
+msgstr "neu hinzugefügte zuerst"
+
+msgid "no date"
+msgstr "kein Datum"
+
+msgid "not changed from here yet"
+msgstr "von hier noch nicht änderbar"
+
+msgid "offline mode"
+msgstr "Offlinemodus"
+
+msgid "on"
+msgstr "an"
+
+msgid "playlist new needs --rules '...'."
+msgstr "playlist new braucht --rules '...'."
+
+msgid "playlist new needs a name and --rules '...'."
+msgstr "playlist new braucht einen Namen und --rules '...'."
+
+msgid "playlist new takes one playlist name and --rules '...'."
+msgstr "playlist new erwartet einen Playlist-Namen und --rules '...'."
+
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import DATEI, export DATEI oder playlists zum Auflisten"
+
+msgid "queue add needs one or more audio files or folders."
+msgstr "queue add braucht eine oder mehrere Audiodateien oder Ordner."
+
+msgid "quit"
+msgstr "beenden"
+
+msgid "quit {} or :q"
+msgstr "beenden {} oder :q"
+
+msgid "quit {} · :q"
+msgstr "beenden {} · :q"
+
+msgid "read only"
+msgstr "schreibgeschützt"
+
+msgid "reversed"
+msgstr "umgekehrt"
+
+msgid "seek takes a text time, for example +30."
+msgstr "seek erwartet eine Zeitangabe als Text, zum Beispiel +30."
+
+msgid "seek takes one time offset or position, for example seek +30 or seek 1:30."
+msgstr "seek erwartet einen Zeitversatz oder eine Position, zum Beispiel seek +30 oder seek 1:30."
+
+msgid "selected"
+msgstr "ausgewählt"
+
+msgid "sleep ending"
+msgstr "Einschlafen endet"
+
+msgid "sleep {} h {} min left"
+msgid_plural "sleep {} h {} min left"
+msgstr[0] "Einschlafen: noch {} h {} min"
+msgstr[1] "Einschlafen: noch {} h {} min"
+
+msgid "sleep {} min left"
+msgid_plural "sleep {} min left"
+msgstr[0] "Einschlafen: noch {} min"
+msgstr[1] "Einschlafen: noch {} min"
+
+msgid "smart playlist"
+msgstr "intelligente Playlist"
+
+msgid "song {}"
+msgid_plural "song {}"
+msgstr[0] "Titel {}"
+msgstr[1] "Titel {}"
+
+msgid "source icon, source word or source off"
+msgstr "source icon, source word oder source off"
+
+msgid "start chiltuipa with --keep-playing for that"
+msgstr "starte dafür chiltuipa mit --keep-playing"
+
+msgid "start home or start albums"
+msgstr "start home oder start albums"
+
+msgid "swarm words must be text."
+msgstr "swarm-Wörter müssen Text sein."
+
+msgid "takes only tracks of its own source"
+msgstr "nimmt nur Titel aus ihrer eigenen Quelle"
+
+msgid "the library has no more fitting music"
+msgstr "die Bibliothek hat keine weitere passende Musik"
+
+msgid "the library has only {} distinct song"
+msgid_plural "the library has only {} distinct songs"
+msgstr[0] "die Bibliothek hat nur {} eindeutigen Titel"
+msgstr[1] "die Bibliothek hat nur {} eindeutige Titel"
+
+msgid "the library has only {} song"
+msgid_plural "the library has only {} songs"
+msgstr[0] "die Bibliothek hat nur {} Titel"
+msgstr[1] "die Bibliothek hat nur {} Titel"
+
+msgid "the limit for each artist and album left out more songs that fit"
+msgstr "das Limit je Interpret und Album ließ weitere passende Titel weg"
+
+msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
+msgstr "der Player aktualisiert die Bibliothek nie; führe `chiltuipa --upgrade-library` aus"
+
+msgid "the playlist's own order"
+msgstr "eigene Reihenfolge der Playlist"
+
+msgid "the song has no genre tag, and a tag would bring in more"
+msgstr "der Titel hat kein Genre-Tag, und ein Tag brächte mehr Titel"
+
+msgid "there is no private folder for its log"
+msgstr "es gibt keinen privaten Ordner für sein Protokoll"
+
+msgid "title"
+msgstr "Titel"
+
+msgid "type to search · Enter done · Esc clear"
+msgstr "tippen zum Suchen · Enter fertig · Esc leeren"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "tippen · Enter speichern · Esc abbrechen"
+
+msgid "unknown option {}"
+msgstr "unbekannte Option {}"
+
+msgid "volume takes a number from 0 to 100, or +N or -N."
+msgstr "volume erwartet eine Zahl von 0 bis 100, oder +N oder -N."
+
+msgid "volume takes a number from 0 to 100."
+msgstr "volume erwartet eine Zahl von 0 bis 100."
+
+msgid "where it comes from"
+msgstr "woher es kommt"
+
+msgid "widened to more by the same artist"
+msgstr "erweitert auf mehr vom selben Künstler"
+
+msgid "widened to neighbouring genres"
+msgstr "erweitert auf benachbarte Genres"
+
+msgid "widened to the same genre"
+msgstr "erweitert auf dasselbe Genre"
+
+msgid "widened to your playlists and plays"
+msgstr "erweitert auf deine Playlists und Gehörtes"
+
+msgid "works with library version {}"
+msgstr "arbeitet mit Bibliotheksversion {}"
+
+msgid "y remove · n or Esc keep"
+msgstr "y entfernen · n oder Esc behalten"
+
+msgid "y yes · n or Esc no"
+msgstr "y ja · n oder Esc nein"
+
+msgid "your music server"
+msgstr "deinem Musikserver"
+
+msgid "{} + {} playlist"
+msgid_plural "{} + {} playlists"
+msgstr[0] "{} + {} Playlist"
+msgstr[1] "{} + {} Playlists"
+
+msgid "{} already in it"
+msgid_plural "{} already in it"
+msgstr[0] "{} schon enthalten"
+msgstr[1] "{} schon enthalten"
+
+msgid "{} belongs to its source and cannot be deleted here"
+msgid_plural "{} belongs to its source and cannot be deleted here"
+msgstr[0] "{} gehört zu seiner Quelle und kann hier nicht gelöscht werden"
+msgstr[1] "{} gehört zu seiner Quelle und kann hier nicht gelöscht werden"
+
+msgid "{} by {}"
+msgstr "{} von {}"
+
+msgid "{} cannot take these tracks"
+msgid_plural "{} cannot take these tracks"
+msgstr[0] "{} kann diese Titel nicht aufnehmen"
+msgstr[1] "{} kann diese Titel nicht aufnehmen"
+
+msgid "{} cover"
+msgstr "{} Cover"
+
+msgid "{} does not accept a connection (skipped 1 unavailable track)"
+msgstr "{} nimmt keine Verbindung an (1 nicht verfügbaren Titel übersprungen)"
+
+msgid "{} does not accept a connection (skipped {} unavailable tracks)"
+msgstr "{} nimmt keine Verbindung an ({} nicht verfügbare Titel übersprungen)"
+
+msgid "{} h {} min"
+msgid_plural "{} h {} min"
+msgstr[0] "{} Std. {} Min."
+msgstr[1] ""
+
+msgid "{} has nothing to keep"
+msgid_plural "{} has nothing to keep"
+msgstr[0] "{} hat nichts zu behalten"
+msgstr[1] "{} hat nichts zu behalten"
+
+msgid "{} has nothing to play"
+msgid_plural "{} has nothing to play"
+msgstr[0] "{} hat nichts abzuspielen"
+msgstr[1] "{} hat nichts abzuspielen"
+
+msgid "{} is a playlist of {}; it is not deleted from here"
+msgid_plural "{} is a playlist of {}; it is not deleted from here"
+msgstr[0] "{} ist eine Playlist von {}; sie wird nicht von hier gelöscht"
+msgstr[1] "{} ist eine Playlist von {}; sie wird nicht von hier gelöscht"
+
+msgid "{} is blocked: Undo: press the same key again"
+msgstr "{} ist blockiert: Rückgängig: dieselbe Taste erneut drücken"
+
+msgid "{} is not blocked now. Block it again: the same key"
+msgstr "{} ist nicht mehr blockiert. Erneut blockieren: dieselbe Taste"
+
+msgid "{} menu"
+msgid_plural "{} menu"
+msgstr[0] "{} Menü"
+msgstr[1] "{} Menü"
+
+msgid "{} min"
+msgid_plural "{} min"
+msgstr[0] "{} Min."
+msgstr[1] ""
+
+msgid "{} needs a value."
+msgstr "{} braucht einen Wert."
+
+msgid "{} of {} playlist"
+msgid_plural "{} of {} playlists"
+msgstr[0] "{} von {} Wiedergabeliste"
+msgstr[1] "{} von {} Wiedergabelisten"
+
+msgid "{} of {} playlist for \"{}\"; Esc shows all"
+msgid_plural "{} of {} playlists for \"{}\"; Esc shows all"
+msgstr[0] "{} von {} Wiedergabeliste für \"{}\"; Esc zeigt alle"
+msgstr[1] "{} von {} Wiedergabelisten für \"{}\"; Esc zeigt alle"
+
+msgid "{} or Esc back"
+msgstr "{} oder Esc zurück"
+
+msgid "{} repeat was left out"
+msgid_plural "{} repeats were left out"
+msgstr[0] "{} Wiederholung wurde ausgelassen"
+msgstr[1] "{} Wiederholungen wurden ausgelassen"
+
+msgid "{} silent track"
+msgid_plural "{} silent tracks"
+msgstr[0] "{} stiller Titel"
+msgstr[1] "{} stille Titel"
+
+msgid "{} song by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgid_plural "{} songs by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgstr[0] "{} Titel eines gesperrten Künstlers ausgelassen (B auf dem Künstler oder :strictban off hebt die Sperre auf)"
+msgstr[1] "{} Titel eines gesperrten Künstlers ausgelassen (B auf dem Künstler oder :strictban off hebt die Sperre auf)"
+
+msgid "{} song cannot be played now and is left out"
+msgid_plural "{} songs cannot be played now and are left out"
+msgstr[0] "{} Titel kann jetzt nicht abgespielt werden und wird ausgelassen"
+msgstr[1] "{} Titel können jetzt nicht abgespielt werden und werden ausgelassen"
+
+msgid "{} song could not be put in"
+msgid_plural "{} songs could not be put in"
+msgstr[0] "{} Titel konnte nicht eingefügt werden"
+msgstr[1] "{} Titel konnten nicht eingefügt werden"
+
+msgid "{} song fits; {}"
+msgid_plural "{} songs fit; {}"
+msgstr[0] "{} Titel passt; {}"
+msgstr[1] "{} Titel passen; {}"
+
+msgid "{} song is no file on this computer and was left out"
+msgid_plural "{} songs are no files on this computer and were left out"
+msgstr[0] "{} Titel ist keine Datei auf diesem Computer und wurde ausgelassen"
+msgstr[1] "{} Titel sind keine Dateien auf diesem Computer und wurden ausgelassen"
+
+msgid "{} song is not in the library and is left out"
+msgid_plural "{} songs are not in the library and are left out"
+msgstr[0] "{} Titel ist nicht in der Bibliothek und wird ausgelassen"
+msgstr[1] "{} Titel sind nicht in der Bibliothek und werden ausgelassen"
+
+msgid "{} song marked"
+msgid_plural "{} songs marked"
+msgstr[0] "{} Titel markiert"
+msgstr[1] "{} Titel markiert"
+
+msgid "{} song that fits {}"
+msgid_plural "{} songs that fit {}"
+msgstr[0] "{} Titel, der zu {} passt"
+msgstr[1] "{} Titel, die zu {} passen"
+
+msgid "{} song was not found"
+msgid_plural "{} songs were not found"
+msgstr[0] "{} Titel wurde nicht gefunden"
+msgstr[1] "{} Titel wurden nicht gefunden"
+
+msgid "{} takes no arguments."
+msgstr "{} nimmt keine Argumente."
+
+msgid "{} track is already in {}"
+msgid_plural "{} tracks are already in {}"
+msgstr[0] "{} Titel ist schon in {}"
+msgstr[1] "{} Titel sind schon in {}"
+
+msgid "{} tracks could not be sent to the player"
+msgstr "{} Titel ließen sich nicht an den Player senden"
+
+msgid "{} was already so"
+msgstr "{} war schon so"
+
+msgid "{} was already there"
+msgid_plural "{} were already there"
+msgstr[0] "{} war schon da"
+msgstr[1] "{} waren schon da"
+
+msgid "{} was not deleted: {}"
+msgid_plural "{} was not deleted: {}"
+msgstr[0] "{} wurde nicht gelöscht: {}"
+msgstr[1] "{} wurde nicht gelöscht: {}"
+
+msgid "{} was not deleted; it is still there"
+msgid_plural "{} was not deleted; it is still there"
+msgstr[0] "{} wurde nicht gelöscht; es ist noch da"
+msgstr[1] "{} wurde nicht gelöscht; es ist noch da"
+
+msgid "{} {} of {}"
+msgid_plural "{} {} of {}"
+msgstr[0] "{} {} von {}"
+msgstr[1] "{} {} von {}"
+
+msgid "{}-{} of {}"
+msgstr "{}-{} von {}"
+
+msgid "{}: {} song"
+msgid_plural "{}: {} songs"
+msgstr[0] "{}: {} Titel"
+msgstr[1] "{}: {} Titel"
+
+msgid "{}: {} song, then a Song Swarm from \"{}\""
+msgid_plural "{}: {} songs, then a Song Swarm from \"{}\""
+msgstr[0] "{}: {} Titel, dann ein Song Swarm von „{}“"
+msgstr[1] "{}: {} Titel, dann ein Song Swarm von „{}“"
+
+msgid "{}: {} song, without end"
+msgid_plural "{}: {} songs, without end"
+msgstr[0] "{}: {} Titel, endlos"
+msgstr[1] "{}: {} Titel, endlos"
+
+msgid "{}: {} song, {}, without end"
+msgid_plural "{}: {} songs, {}, without end"
+msgstr[0] "{}: {} Titel, {}, endlos"
+msgstr[1] "{}: {} Titel, {}, endlos"
+
+msgid "{}: {} song. They repeat soon"
+msgid_plural "{}: {} songs. They repeat soon"
+msgstr[0] "{}: {} Titel. Sie wiederholen sich bald"
+msgstr[1] "{}: {} Titel. Sie wiederholen sich bald"
+
+msgid "↑↓ move · Enter change · / search · Esc close"
+msgstr "↑↓ bewegen · Enter ändern · / suchen · Esc schließen"
+
+msgid "↑↓ move · Enter open or play · ← up · a add · r read folder · R read all · s schedule · d take out · Esc close"
+msgstr "↑↓ bewegen · Enter öffnen/spielen · ← hoch · a hinzufügen · r Ordner neu · R alle neu · s Zeitplan · d entfernen · Esc schließen"
+
+msgid "↑↓ move · Enter open the page · / search · Esc close"
+msgstr "↑↓ bewegen · Enter Seite öffnen · / suchen · Esc schließen"
+
+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
+msgstr "↑↓ bewegen · Enter abspielen · Leertaste Stopp/Start · a laufenden speichern · A Adresse · e umbenennen · Alt+↑↓ sortieren · d entfernen · s suchen · Esc schließen"
+
+msgid "↑↓ move · Enter play · a save · s search again · Esc back"
+msgstr "↑↓ bewegen · Enter abspielen · a speichern · s neu suchen · Esc zurück"
+
+msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
+msgstr "↑↓ bewegen · ←→ Liste · u entfernen · C leeren · s ein/aus · Esc schließen"
+
+msgid "↑↓ station · Space play/pause · ? keys"
+msgstr "↑↓ Sender · Leertaste Start/Pause · ? Tasten"

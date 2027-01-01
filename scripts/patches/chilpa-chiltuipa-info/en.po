@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "About the album"
+msgstr ""
+
+msgid "Album credits"
+msgstr ""
+
+msgid "Fetching more about it from the internet…"
+msgstr ""
+
+msgid "Link"
+msgstr ""
+
+msgid "More about it could not be fetched; this is what is on disk"
+msgstr ""
+
+msgid "Nothing is known about it"
+msgstr ""
+
+msgid "Signal path"
+msgstr ""
+
+msgid "Source of the text"
+msgstr ""
+
+msgid "Summary"
+msgstr ""
+
+msgid "The answer about the track could not be read"
+msgstr ""
+
+msgid "Verdict"
+msgstr ""
+
+msgid "Where it comes from"
+msgstr ""
