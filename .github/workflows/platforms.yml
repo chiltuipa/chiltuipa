@@ -586,6 +586,11 @@ jobs:
           "$exe" --version
           cp "$exe" stage/chiltuipa/
           cp LICENSE stage/chiltuipa/LICENSE.txt
+          models_flag=--allow-missing
+          if [ "${GITHUB_REF_TYPE:-branch}" = tag ]; then models_flag=--release; fi
+          bash packaging/models/fetch-models.sh --manifest packaging/models.toml --profile default \
+            --from-asset "${DJ_MODELS_ASSET:-dj-models-asset}" \
+            --out stage/chiltuipa/models --copy-licences stage/chiltuipa/licenses/models "$models_flag"
           if [ "$RUNNER_OS" = Windows ]; then
             cp packaging/test-build/START-windows.txt stage/chiltuipa/START.txt
             name=chiltuipa-$FILE_VERSION-windows-x86_64.zip

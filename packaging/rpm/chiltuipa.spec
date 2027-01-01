@@ -7,6 +7,8 @@
 #   makes the source rpm and sets pkg_version, pkg_release and commit below.
 #   packaging/build.sh: "rpmbuild --with prebuilt", the program built beforehand.
 %bcond_with prebuilt
+# dj_models: build the separate chiltuipa-dj-models noarch subpackage when model files are staged.
+%bcond_with dj_models
 # legacy: the package for systems whose own SQLite is too old (RHEL, AlmaLinux, Rocky 9). The program stays in
 # /usr/lib/chiltuipa with a SQLite of its own next to it, started by a small script at /usr/bin/chiltuipa; nothing of the
 # system is replaced. Only with --with prebuilt (the program built on AlmaLinux 9 by packaging/inside/old.sh).
@@ -36,6 +38,7 @@ Requires:       (sqlite-libs >= 3.38 or libsqlite3-0 >= 3.38)
 %global __requires_exclude ^libsqlite3\\.so
 %endif
 Recommends:     bubblewrap
+Recommends:     chiltuipa-dj-models
 Obsoletes:      chilpa-tui < 0.1.1
 Provides:       chilpa-tui = %{version}-%{release}
 %if %{with prebuilt}
@@ -80,6 +83,18 @@ BuildRequires:  desktop-file-utils
 %description
 A music player for your terminal: library, search, queue and playback.
 It has its own program name, chiltuipa.
+
+%if %{with dj_models}
+%package dj-models
+Summary:        Pre-trained models for chiltuipa DJ mode
+BuildArch:      noarch
+License:        MIT
+
+%description dj-models
+Beat, voice and stem-separation models for chiltuipa DJ mode so :dj works right
+after installation without downloading anything. Installed by default through
+Recommends and may be removed or left out to save disk space.
+%endif
 
 %prep
 %if %{without prebuilt}
@@ -173,6 +188,17 @@ enabled_metadata=1
 EOF
 %endif
 
+%if %{with dj_models}
+install -d %{buildroot}%{_datadir}/chiltuipa/models
+install -d %{buildroot}%{_licensedir}/chiltuipa-dj-models
+for f in %{_sourcedir}/dj-models/models/*; do
+    [ -f "$f" ] && install -m644 "$f" %{buildroot}%{_datadir}/chiltuipa/models/
+done
+for f in %{_sourcedir}/dj-models/licenses/*; do
+    [ -f "$f" ] && install -m644 "$f" %{buildroot}%{_licensedir}/chiltuipa-dj-models/
+done
+%endif
+
 %files
 %{_bindir}/chiltuipa
 %if %{with legacy}
@@ -195,6 +221,15 @@ EOF
 %license %{_licensedir}/%{name}/LICENSE
 %license %{_licensedir}/%{name}/LICENSE.chilpa
 %license %{_licensedir}/%{name}/THIRD-PARTY-LICENSES.txt
+
+%if %{with dj_models}
+%files dj-models
+%dir %{_datadir}/chiltuipa
+%dir %{_datadir}/chiltuipa/models
+%{_datadir}/chiltuipa/models/*
+%dir %{_licensedir}/chiltuipa-dj-models
+%license %{_licensedir}/chiltuipa-dj-models/*
+%endif
 
 %changelog
 * Fri Dec 25 2026 aclater <105859+aclater@users.noreply.github.com> - 0.3.0-1

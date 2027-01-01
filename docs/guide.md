@@ -818,3 +818,16 @@ Only terminals that hand their text to the desktop's accessibility service (AT-S
 Chiltuipa is built to be usable without seeing colours, with the keyboard alone and with a screen reader, as part of every feature and not as an extra at the end. It is tested with Orca; WCAG 2.1 AA (which also covers Section 508) is the measure where it fits a terminal. Everything works from the keyboard alone, in three sets of keys, and without any colour (`NO_COLOR`), which a test checks. A machine test runs a real screen reader, Orca, on every page and checks what is spoken ([screen reader bench](screen-reader-bench.md)); what is known to be missing is in the [known limits](known-limits.md#screen-readers).
 
 Only Orca in one terminal (VTE) was tested; braille displays and other screen readers were not. If you use one of these with a screen reader, please say what happened [in the accessibility issue](https://github.com/chiltuipa/chiltuipa/issues/26).
+
+## DJ models
+
+Chiltuipa's packages carry the DJ models so that DJ mode needs no download after installation:
+
+- On rpm and deb systems they are in the separate `chiltuipa-dj-models` package. `chiltuipa` recommends it, so it is installed by default and can be removed or skipped if you want a smaller install.
+- On Arch, AppImage, Flatpak, Homebrew, macOS and Windows they sit inside or beside the program.
+
+The default set holds the beat model (`small0.ckpt`, ~8.1 MiB), the voice model (`frame_mn10_strong_1.pt`, ~14.8 MiB) and the four-part voice separator (`scformer-4stem-8s-int8.onnx`, ~47 MiB). For computers with little memory, the Spleeter two-part separator (`spleeter-2stems-f16.bin`, ~37.5 MiB) replaces SC-Former.
+
+To load the models from a folder of your own, set `CHILTUIPA_MODELS_DIR` to that folder. Otherwise chiltuipa looks in the package's data folder (`/usr/share/chiltuipa/models` on Linux, `<prefix>/share/chiltuipa/models` on macOS and in Flatpak or AppImage, `%ProgramData%\chiltuipa\models` on Windows), and then in `models/` beside the program.
+
+If a model is missing, chiltuipa prints one plain sentence telling you to install `chiltuipa-dj-models`, and DJ mode keeps playing with what it can do without that model.

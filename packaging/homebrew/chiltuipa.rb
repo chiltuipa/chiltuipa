@@ -23,11 +23,19 @@ class Chiltuipa < Formula
     depends_on "pulseaudio"
   end
 
+  # DJ_MODELS_RESOURCE
+
   def install
     ENV["CHILTUIPA_VERSION"] = version.to_s
     ENV["CHILTUIPA_COMMIT"] = "COMMIT"
     ENV["LIBCLANG_PATH"] = formula_opt_lib("llvm") if OS.linux?
     system "cargo", "install", *std_cargo_args(path: "crates/chiltuipa")
+    if (dj = resources.find { |r| r.name == "dj-models" })
+      dj.stage do
+        (pkgshare/"models").install Dir["models/*"]
+        (share/"doc/chiltuipa/models-licenses").install Dir["licenses/*"] if Dir.exist?("licenses")
+      end
+    end
   end
 
   test do

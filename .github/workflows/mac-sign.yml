@@ -9,6 +9,8 @@ on:
       - '.github/workflows/mac-sign.yml'
       - 'packaging/macos/**'
       - 'packaging/licenses/**'
+      - 'packaging/models/**'
+      - 'packaging/models.toml'
       - 'packaging/test-build/**'
       - 'packaging/version.sh'
       - 'tools/tests/macos-pkg/**'
@@ -20,6 +22,8 @@ on:
       - '.github/workflows/mac-sign.yml'
       - 'packaging/macos/**'
       - 'packaging/licenses/**'
+      - 'packaging/models/**'
+      - 'packaging/models.toml'
       - 'packaging/test-build/**'
       - 'packaging/version.sh'
       - 'tools/tests/macos-pkg/**'
@@ -62,6 +66,11 @@ jobs:
           test -s out/licenses/THIRD-PARTY-LICENSES.txt
           cp target/release/chiltuipa LICENSE out/ && cp packaging/test-build/START-macos.txt out/START.txt
           cp LICENSE out/licenses/LICENSE
+          models_flag=--allow-missing
+          if [ "${GITHUB_REF_TYPE:-branch}" = tag ]; then models_flag=--release; fi
+          bash packaging/models/fetch-models.sh --manifest packaging/models.toml --profile default \
+            --from-asset "${DJ_MODELS_ASSET:-dj-models-asset}" \
+            --out out/models --copy-licences out/licenses/models "$models_flag"
           printf '%s\n' "$PKG_VERSION" > out/VERSION
           cp packaging/macos/entitlements.plist out/
           tools/tests/macos-pkg/test.sh

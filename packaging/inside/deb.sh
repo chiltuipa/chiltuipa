@@ -48,6 +48,7 @@ Section: sound
 Priority: optional
 Installed-Size: $size
 Depends: $deps
+Recommends: chiltuipa-dj-models
 Replaces: chilpa-tui
 Conflicts: chilpa-tui
 Provides: chilpa-tui
@@ -97,6 +98,58 @@ cp -a $root/usr/share/man $root/usr/share/bash-completion $root/usr/share/zsh $r
 mkdir -p /tmp/$t/share/metainfo; cp /packaging/flatpak/io.github.chiltuipa.Chiltuipa.metainfo.xml /tmp/$t/share/metainfo/
 sed -i "s|<release version=\"[^\"]*\"|<release version=\"$PKG_VERSION\"|" /tmp/$t/share/metainfo/io.github.chiltuipa.Chiltuipa.metainfo.xml
 cp /out/licenses/LICENSE /out/licenses/LICENSE.chilpa /out/licenses/THIRD-PARTY-LICENSES.txt /tmp/$t/licenses/
+# Separate deb package for the DJ models (main package Recommends it), and bundled in the plain archive (used by Arch).
+if [ -d /out/dj-models/models ] && [ -n "$(ls -A /out/dj-models/models 2>/dev/null)" ]; then
+    m=/tmp/debdj; rm -rf $m
+    mkdir -p $m/usr/share/chiltuipa/models $m/usr/share/doc/chiltuipa-dj-models $m/DEBIAN
+    cp -a /out/dj-models/models/. $m/usr/share/chiltuipa/models/
+    chmod 0644 $m/usr/share/chiltuipa/models/*
+    if [ -d /out/dj-models/licenses ]; then
+        cp -a /out/dj-models/licenses/. $m/usr/share/doc/chiltuipa-dj-models/
+        chmod 0644 $m/usr/share/doc/chiltuipa-dj-models/*
+    fi
+    cat > $m/usr/share/doc/chiltuipa-dj-models/copyright <<'EOT'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: chiltuipa-dj-models
+Source: https://github.com/chiltuipa/chiltuipa
+
+Files: *
+Copyright: Beat This! (CPJKU), PretrainedSED (Florian Schmid), SC-Former Small (Roman Solovyev / ZFTurbo), Spleeter (Deezer)
+License: MIT
+ Individual model licence texts and training-data notes are in
+ /usr/share/doc/chiltuipa-dj-models/.
+EOT
+    msize=$(du -sk --exclude=DEBIAN $m | cut -f1)
+    cat > $m/DEBIAN/control <<EOT
+Package: chiltuipa-dj-models
+Version: $DEB_VERSION
+Architecture: all
+Maintainer: aclater <105859+aclater@users.noreply.github.com>
+Section: sound
+Priority: optional
+Installed-Size: $msize
+Homepage: https://github.com/chiltuipa/chiltuipa
+Description: pre-trained models for chiltuipa DJ mode
+ Beat, voice and stem-separation models for chiltuipa DJ mode so :dj works
+ right after installation without downloading anything.
+EOT
+    find $m -type d -exec chmod 755 {} +
+    dj_deb="/out/chiltuipa-dj-models_${DEB_VERSION}_all.deb"
+    dpkg-deb --root-owner-group -Zxz --build $m "$dj_deb"
+    dpkg-deb -I "$dj_deb" | head -20
+    mkdir -p /tmp/$t/share/chiltuipa/models /tmp/$t/licenses/models
+    cp -a /out/dj-models/models/. /tmp/$t/share/chiltuipa/models/
+    chmod 0644 /tmp/$t/share/chiltuipa/models/*
+    if [ -d /out/dj-models/licenses ]; then
+        cp -a /out/dj-models/licenses/. /tmp/$t/licenses/models/
+        chmod 0644 /tmp/$t/licenses/models/*
+    fi
+elif [ "${CHILTUIPA_RELEASE:-0}" = 1 ]; then
+    echo "deb.sh: CHILTUIPA_RELEASE=1 requires staged DJ models in /out/dj-models/models" >&2
+    exit 1
+else
+    echo "NOTICE: chiltuipa-dj-models deb and archive models skipped (no DJ models staged in /out/dj-models/models)." >&2
+fi
 tar -C /tmp --owner=0 --group=0 -czf "/out/$TAR_FILE" $t
 objdump -T /tmp/$t/chiltuipa | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1 | sed 's/^/oldest glibc that runs it: /'
 readelf -d /tmp/$t/chiltuipa | grep NEEDED

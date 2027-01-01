@@ -20,10 +20,27 @@ for variant in generic rhel9; do
         # the licence texts of the private library go with the licences
         cat /out/private/licenses/README >> $stage/THIRD-PARTY-LICENSES.txt
     fi
-    rpmbuild -bb --with prebuilt $with --define "_topdir /tmp/rpmbuild-$variant" --define "_sourcedir $stage" --define "dist .$variant" --define "no_copr_repo 1" \
+    dj_models_opt=""
+    if [ "$variant" = generic ]; then
+        if [ -d /out/dj-models/models ] && [ -n "$(ls -A /out/dj-models/models 2>/dev/null)" ]; then
+            mkdir -p "$stage/dj-models/models" "$stage/dj-models/licenses"
+            cp -a /out/dj-models/models/. "$stage/dj-models/models/"
+            [ -d /out/dj-models/licenses ] && cp -a /out/dj-models/licenses/. "$stage/dj-models/licenses/"
+            dj_models_opt="--with dj_models"
+        elif [ "${CHILTUIPA_RELEASE:-0}" = 1 ]; then
+            echo "rpm-old.sh: CHILTUIPA_RELEASE=1 requires staged DJ models in /out/dj-models/models" >&2
+            exit 1
+        else
+            echo "NOTICE: chiltuipa-dj-models skipped for $variant (no DJ models staged in /out/dj-models/models)." >&2
+        fi
+    fi
+    rpmbuild -bb --with prebuilt $with $dj_models_opt --define "_topdir /tmp/rpmbuild-$variant" --define "_sourcedir $stage" --define "dist .$variant" --define "no_copr_repo 1" \
       --define "pkg_version $RPM_VERSION" --define "pkg_release $RELEASE" --define "crate_licenses $(cat /out/licenses/expression.txt)" \
       /packaging/rpm/chiltuipa.spec
     want=$RPM_GENERIC_FILE; [ $variant = rhel9 ] && want=$RPM_RHEL9_FILE
     cp /tmp/rpmbuild-$variant/RPMS/x86_64/*.rpm "/out/$want"
+    if [ -n "$dj_models_opt" ]; then
+        cp /tmp/rpmbuild-$variant/RPMS/noarch/chiltuipa-dj-models-*.noarch.rpm "/out/"
+    fi
     echo "== $want"; rpm -qp --requires "/out/$want" | sort -u; rpm -qp --provides "/out/$want"
 done

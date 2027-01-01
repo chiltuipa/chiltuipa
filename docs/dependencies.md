@@ -101,9 +101,24 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 
 `chilpa-chiltuipa-voices` checks the model file it is handed with `sha2` 0.10 (RustCrypto, MIT OR Apache-2.0), which is in Chilpa's `Cargo.lock` through Chilpa's own crates, so the patch adds only the crate's own entry. `proptest` is for its tests only. The Fourier transform, the change of the sample rate and the network are a few hundred lines of its own; a library that runs any model would bring many crates for this one.
 
-The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/PretrainedSED) (15.5 MB, code and weights MIT), is **not** in this repository or in a package, and nothing here fetches it. It was taught with AudioSet: labels CC BY 4.0, the sound from public videos, much of it under copyright. Whoever builds the download asks the listener first.
+The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/PretrainedSED) (15.5 MB, code and weights MIT), is **not** committed to this repository. It was taught with AudioSet: labels CC BY 4.0, the sound from public videos, much of it under copyright.
 
-`chilpa-chiltuipa-beats` uses `sha2` in the same way, for `small0` of [Beat This!](https://github.com/CPJKU/beat_this) (8.5 MB, code and weights MIT; some of the music it was taught with is under copyright, as its authors say). It is not in this repository, and the crate neither brings nor fetches it. `rten`, `tract`, `ort` and `candle` were measured with this model; the figures and the choice are in the [README of the crate](../crates/chilpa-chiltuipa-beats/README.md#the-model).
+`chilpa-chiltuipa-beats` uses `sha2` in the same way, for `small0` of [Beat This!](https://github.com/CPJKU/beat_this) (8.5 MB, code and weights MIT; some of the music it was taught with is under copyright, as its authors say). It is **not** committed to this repository. `rten`, `tract`, `ort` and `candle` were measured with this model; the figures and the choice are in the [README of the crate](../crates/chilpa-chiltuipa-beats/README.md#the-model).
+
+## DJ models and `chilpa-chiltuipa-dj-models`
+
+`chilpa-chiltuipa-dj-models` uses `sha2` 0.10 (already in Chilpa's `Cargo.lock`) and nothing else to find and verify the packaged DJ model files without network access. The model binaries are never committed to git; `packaging/models.toml` lists each file's source, licence, expected size and SHA-256, `packaging/models/fetch-models.sh` fetches/converts and verifies them, and `packaging/models/build-asset.sh` bundles them into a checksummed release asset (`chiltuipa-dj-models-v1.tar.gz`).
+
+All four model licences are MIT, and their full texts and credits sit in `packaging/licenses/models/` and are installed with the packages:
+
+| Model id | File | Size | Licence | Upstream | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `beats` | `small0.ckpt` | 8,451,101 B (~8.1 MiB) | MIT | [CPJKU/beat_this](https://github.com/CPJKU/beat_this) | Authors note some training music is under copyright ([text](../packaging/licenses/models/LICENSE-BEAT-THIS.md)). |
+| `voices` | `frame_mn10_strong_1.pt` | 15,537,114 B (~14.8 MiB) | MIT | [fschmid56/PretrainedSED](https://github.com/fschmid56/PretrainedSED) | Trained with AudioSet: labels CC BY 4.0, public video audio ([text](../packaging/licenses/models/LICENSE-PRETRAINEDSED.md)). |
+| `separator` | `scformer-4stem-8s-int8.onnx` | ~49.07 MB (~47 MiB, pending exact pin) | MIT | [ZFTurbo/Music-Source-Separation-Training](https://github.com/ZFTurbo/Music-Source-Separation-Training) | Trained on MUSDB18-HQ train + MoisesDB (non-commercial research collections). Converted via `scripts/convert-scformer.py` on branch `agent/agy-helium-831d0e/518-scformer`; exact int8 SHA-256 pinned once that step lands ([text](../packaging/licenses/models/LICENSE-SCFORMER.md)). |
+| `separator-small` | `spleeter-2stems-f16.bin` | 39,305,036 B (~37.5 MiB) | MIT | [deezer/spleeter](https://github.com/deezer/spleeter) | For computers with little memory (PR #526). Converted by `scripts/convert-spleeter.py`; both published licence statements are recorded ([text](../packaging/licenses/models/LICENSE-SPLEETER.md)). |
+
+On rpm and deb systems, `beats`, `voices` and `separator` ship in the separate `chiltuipa-dj-models` package, recommended by `chiltuipa` so it is installed by default and can be left out or removed. Arch, AppImage, Flatpak, Homebrew, macOS and Windows packages carry them inside or beside the program. Pull request #539 updates the Rust crate licence expressions in the package metadata files; `MIT` is already part of those expressions.
 
 ## `chilpa-i18n`, for the settings page
 

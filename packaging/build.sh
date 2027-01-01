@@ -5,7 +5,9 @@
 #
 #   packaging/build.sh
 #
-# Steps: rpm, appimage (needs the old and licenses steps first), old (the program on glibc 2.34), deb (also makes the archive; runs old first), flatpak, licenses (default: all). Results: build/out/*.rpm, *.deb, *.flatpak and SHA256SUMS.
+# Steps: models, rpm, appimage (needs the old and licenses steps first), old (the program on glibc 2.34), deb (also makes the archive; runs old first), flatpak, licenses (default: all). Results: build/out/*.rpm, *.deb, *.flatpak and SHA256SUMS.
+# DJ_MODELS_ASSET=/path/to/asset.tar.gz-or-dir stages verified DJ models; DJ_MODELS_PROFILE=default|small|all (default: default).
+# CHILTUIPA_RELEASE=1 requires every model in the profile to be present and verified (otherwise missing models print NOTICE).
 # WORK=/some/folder moves the build folder; JOBS=n sets the compiler jobs;
 # CPUS=n and MEMORY=size (default 8 and 8g) limit each container.
 # The version is 0.1.N, made by version.sh from the commit count; RELEASE sets the package release;
@@ -44,7 +46,7 @@ run() { # image script target-folder [extra podman arguments]
         -v "$work/chilpa:/src" -v "$work/cargo:/cargo" -v "$target:/target" -v "$work/out:/out" \
         -v "$repo:/repo:ro" -v "$packaging:/packaging:ro" \
         -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/target -e JOBS="$jobs" -e HOME=/tmp \
-        -e PKG_VERSION -e PKG_COMMIT -e RELEASE -e CHILTUIPA_VERSION="$PKG_VERSION" -e CHILTUIPA_COMMIT="$PKG_COMMIT" \
+        -e PKG_VERSION -e PKG_COMMIT -e RELEASE -e CHILTUIPA_RELEASE="${CHILTUIPA_RELEASE:-0}" -e CHILTUIPA_VERSION="$PKG_VERSION" -e CHILTUIPA_COMMIT="$PKG_COMMIT" \
         "$image" sh "/packaging/inside/$script"
 }
 
@@ -66,6 +68,14 @@ need() { # name needed-step: refuses to run when the needed step failed
     if has_failed "$2"; then echo "STEP SKIPPED: $1 (needs $2, which failed)" >&2; failed+=("$1(skipped:$2)"); return 1; fi
 }
 
+do_models() {
+    mode_flag=--allow-missing
+    [ "${CHILTUIPA_RELEASE:-0}" = 1 ] && mode_flag=--release
+    asset_src="${DJ_MODELS_ASSET:-$work/dj-models-asset}"
+    profile="${DJ_MODELS_PROFILE:-default}"
+    bash "$packaging/models/fetch-models.sh" --manifest "$packaging/models.toml" --profile "$profile" \
+        --from-asset "$asset_src" --out "$work/out/dj-models/models" --copy-licences "$work/out/dj-models/licenses" "$mode_flag"
+}
 do_rpm() {
     image chiltuipa-builder builder.Containerfile
     run chiltuipa-builder licenses.sh "$work/target-rpm"
@@ -92,6 +102,15 @@ do_flatpak() {
     cp -r "$packaging/desktop" "$work/chilpa/_pkg/desktop"
     cp "$work"/out/licenses/{LICENSE,LICENSE.chilpa,THIRD-PARTY-LICENSES.txt} "$repo/README.md" \
        "$packaging/flatpak/io.github.chiltuipa.Chiltuipa.metainfo.xml" "$work/chilpa/_pkg/"
+    if [ -d "$work/out/dj-models/models" ] && [ -n "$(ls -A "$work/out/dj-models/models" 2>/dev/null)" ]; then
+        cp -r "$work/out/dj-models/models" "$work/chilpa/_pkg/models"
+        [ -d "$work/out/dj-models/licenses" ] && cp -r "$work/out/dj-models/licenses" "$work/chilpa/_pkg/models-licenses"
+    elif [ "${CHILTUIPA_RELEASE:-0}" = 1 ]; then
+        echo "build.sh: CHILTUIPA_RELEASE=1 requires staged DJ models for Flatpak" >&2
+        return 1
+    else
+        echo "NOTICE: Flatpak built without DJ models (no DJ models staged in $work/out/dj-models/models)." >&2
+    fi
     # The release in the metainfo is the version of this build (the file in the repository keeps 0.1.0 as a placeholder).
     sed -i "s|<release version=\"[^\"]*\"|<release version=\"$PKG_VERSION\"|" "$work/chilpa/_pkg/io.github.chiltuipa.Chiltuipa.metainfo.xml"
     # flatpak-builder needs to make user namespaces inside the container.
@@ -103,8 +122,9 @@ do_flatpak() {
 }
 
 # the steps run in processes of their own (see step), which need these
-export -f image run do_licenses do_rpm do_old do_private do_rpmold do_deb do_appimage do_arch do_flatpak
+export -f image run do_models do_licenses do_rpm do_old do_private do_rpmold do_deb do_appimage do_arch do_flatpak
 export work repo packaging jobs cpus memory chilpa_url
+if wants models || wants rpm || wants deb || wants rpmold || wants appimage || wants flatpak; then step models do_models; fi
 wants rpm && step rpm do_rpm
 # "licenses" alone makes the licence list; the old step needs it, so it runs first when the old step is wanted
 if [ "$steps" != all ] && wants licenses; then step licenses do_licenses; fi

@@ -1,0 +1,2 @@
+type: Added
+The DJ models (beats, voices and voice separator) are now described in `packaging/models.toml` and packaged alongside chiltuipa so DJ mode needs no download after installation. On rpm and deb systems they ship in the separate `chiltuipa-dj-models` package (recommended by `chiltuipa`, so it is installed by default and can be left out); Arch, AppImage, Flatpak, Homebrew, macOS and Windows carry them inside or beside the program. If a model is missing, one plain sentence names `chiltuipa-dj-models` and DJ mode continues with what it can do without that model.

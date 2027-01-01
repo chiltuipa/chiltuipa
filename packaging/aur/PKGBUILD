@@ -23,5 +23,11 @@ package() {
   # Arch looks for zsh completions in site-functions
   mv "${pkgdir}/usr/share/zsh/vendor-completions" "${pkgdir}/usr/share/zsh/site-functions"
   install -Dm644 README.md "${pkgdir}/usr/share/doc/chiltuipa/README.md"
-  install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" licenses/*
+  for f in licenses/*; do
+    [ -f "$f" ] && install -Dm644 "$f" "${pkgdir}/usr/share/licenses/${pkgname}/$(basename "$f")"
+  done
+  if [ -d licenses/models ]; then
+    install -d "${pkgdir}/usr/share/licenses/${pkgname}/models"
+    install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}/models" licenses/models/*
+  fi
 }

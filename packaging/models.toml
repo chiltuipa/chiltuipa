@@ -1,0 +1,79 @@
+# DJ models bundled with chiltuipa packages (issues #499, #518, #520).
+#
+# Model weight binaries are NOT committed to git. packaging/models/fetch-models.sh
+# reads this manifest, verifies exact SHA-256 and byte sizes, runs conversion
+# scripts when building from upstream sources, and fails clearly on any mismatch.
+# packaging/models/build-asset.sh packages the verified files as one release asset.
+
+[asset]
+name = "chiltuipa-dj-models-v1.tar.gz"
+checksum_file = "chiltuipa-dj-models-v1.tar.gz.sha256"
+install_subdir = "chiltuipa/models"
+licence_subdir = "chiltuipa/models-licenses"
+package_name = "chiltuipa-dj-models"
+
+[[model]]
+id = "beats"
+role = "beats"
+file_name = "small0.ckpt"
+size_bytes = 8451101
+sha256 = "6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b"
+licence = "MIT"
+licence_file = "LICENSE-BEAT-THIS.md"
+upstream_url = "https://github.com/CPJKU/beat_this"
+source_url = "https://cloud.cp.jku.at/public.php/dav/files/7ik4RrBKTS273gp/small0.ckpt"
+source_sha256 = "6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b"
+converter = "none"
+default_bundle = true
+status = "ready"
+notes = "Beat This! small0 checkpoint. Authors state code and weights are MIT and note some training music is under copyright."
+
+[[model]]
+id = "voices"
+role = "voices"
+file_name = "frame_mn10_strong_1.pt"
+size_bytes = 15537114
+sha256 = "4a0fe320d5369987b772394c51881fb20a602967e6842f72f3e5c8181065ece7"
+licence = "MIT"
+licence_file = "LICENSE-PRETRAINEDSED.md"
+upstream_url = "https://github.com/fschmid56/PretrainedSED"
+source_url = "https://github.com/fschmid56/PretrainedSED/releases/download/v0.0.1/frame_mn10_strong_1.pt"
+source_sha256 = "4a0fe320d5369987b772394c51881fb20a602967e6842f72f3e5c8181065ece7"
+converter = "none"
+default_bundle = true
+status = "ready"
+notes = "PretrainedSED frame_mn10 checkpoint. Code and weights are MIT; trained with AudioSet (labels CC BY 4.0, public video audio)."
+
+[[model]]
+id = "separator"
+role = "separator"
+file_name = "scformer-4stem-8s-int8.onnx"
+size_bytes = 49070000
+sha256 = ""
+licence = "MIT"
+licence_file = "LICENSE-SCFORMER.md"
+upstream_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training"
+source_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.24/scformer_fp16_musdb_moises_sdr_9.3759.ckpt"
+source_sha256 = "34e1d65708d77491012aeeda3c0a84a6e8da67bc967c75bc2fabcb7ed541f3cb"
+config_url = "https://github.com/ZFTurbo/Music-Source-Separation-Training/releases/download/v1.0.24/scformer_fp16_musdb_moises_sdr_9.3759.yaml"
+config_sha256 = "b266174fc1333a3335f9808293d896df8878e7a73c0435b8bd1ea85e8f77de17"
+converter = "scformer-int8"
+default_bundle = true
+status = "pending-conversion"
+notes = "SC-Former Small 4-stem int8 ONNX (~49.07 MB / ~47 MiB). Export script scripts/convert-scformer.py is on branch agent/agy-helium-831d0e/518-scformer (currently exports fp32/fp16 ONNX; exact int8 sep_rope + Loop(7) SHA-256 and byte size are pinned here once that step lands)."
+
+[[model]]
+id = "separator-small"
+role = "separator-small"
+file_name = "spleeter-2stems-f16.bin"
+size_bytes = 39305036
+sha256 = "6def0e6d81b9ac60dee3987112edad06cd5d7b39c338216478ffeee72b57c1f8"
+licence = "MIT"
+licence_file = "LICENSE-SPLEETER.md"
+upstream_url = "https://github.com/deezer/spleeter"
+source_url = "https://github.com/deezer/spleeter/releases/download/v1.4.0/2stems.tar.gz"
+source_sha256 = "f3a90b39dd2874269e8b05a48a86745df897b848c61f3958efc80a39152bd692"
+converter = "spleeter-f16"
+default_bundle = false
+status = "ready"
+notes = "Spleeter 2-stems fp16 CSPL for computers with little memory (PR #526). Converted by scripts/convert-spleeter.py (stdlib only). Both published statements about the weights licence are in LICENSE-SPLEETER.md."

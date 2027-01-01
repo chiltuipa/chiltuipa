@@ -1,0 +1,233 @@
+#!/bin/bash
+# Offline tests for packaging/models/fetch-models.sh and packaging/models/build-asset.sh.
+# Uses synthetic files only; never touches the network.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+fetch="$here/fetch-models.sh"
+build_asset="$here/build-asset.sh"
+
+tmp=$(mktemp -d)
+trap 'chmod -R u+rwX "$tmp" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+
+pass=0
+fail=0
+ok()  { echo "PASS: $*"; pass=$((pass + 1)); }
+bad() { echo "FAIL: $*" >&2; fail=$((fail + 1)); }
+
+assert_fails() {
+    local msg=$1
+    shift
+    if "$@" >/dev/null 2>&1; then
+        bad "$msg (unexpectedly succeeded)"
+    else
+        ok "$msg"
+    fi
+}
+
+assert_succeeds() {
+    local msg=$1
+    shift
+    if "$@" >/dev/null 2>&1; then
+        ok "$msg"
+    else
+        bad "$msg (unexpectedly failed)"
+    fi
+}
+
+sha_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+
+# Build tiny deterministic fixture models and a test manifest.
+src="$tmp/src"
+mkdir -p "$src"
+printf 'alpha-model-bytes-0123456789' > "$src/alpha.bin"
+printf 'beta-model-bytes-abcdefghij!' > "$src/beta.bin"
+alpha_size=$(wc -c < "$src/alpha.bin" | tr -d '[:space:]')
+beta_size=$(wc -c < "$src/beta.bin" | tr -d '[:space:]')
+alpha_sha=$(sha_of "$src/alpha.bin")
+beta_sha=$(sha_of "$src/beta.bin")
+
+manifest="$tmp/models.toml"
+cat > "$manifest" <<EOF
+[asset]
+name = "test-dj-models.tar.gz"
+checksum_file = "test-dj-models.tar.gz.sha256"
+
+[[model]]
+id = "beats"
+role = "beats"
+file_name = "alpha.bin"
+size_bytes = $alpha_size
+sha256 = "$alpha_sha"
+licence = "MIT"
+licence_file = "LICENSE-BEAT-THIS.md"
+source_url = "https://example.invalid/alpha.bin"
+source_sha256 = "$alpha_sha"
+converter = "none"
+default_bundle = true
+status = "ready"
+
+[[model]]
+id = "voices"
+role = "voices"
+file_name = "beta.bin"
+size_bytes = $beta_size
+sha256 = "$beta_sha"
+licence = "MIT"
+licence_file = "LICENSE-PRETRAINEDSED.md"
+source_url = "https://example.invalid/beta.bin"
+source_sha256 = "$beta_sha"
+converter = "none"
+default_bundle = true
+status = "ready"
+EOF
+
+# 1. Verify valid directory passes.
+assert_succeeds "verify-dir accepts valid files" \
+    bash "$fetch" --manifest "$manifest" --verify-dir "$src" --release
+
+# 2. Wrong checksum fails clearly.
+wrong="$tmp/wrong"
+mkdir -p "$wrong"
+cp "$src/alpha.bin" "$src/beta.bin" "$wrong/"
+printf 'X' | dd of="$wrong/alpha.bin" bs=1 seek=0 conv=notrunc status=none
+out=$(bash "$fetch" --manifest "$manifest" --verify-dir "$wrong" --release 2>&1 || true)
+if echo "$out" | grep -q "wrong checksum"; then ok "wrong checksum reports clear error"; else bad "wrong checksum message: $out"; fi
+assert_fails "wrong checksum exits non-zero even with --allow-missing" \
+    bash "$fetch" --manifest "$manifest" --verify-dir "$wrong" --allow-missing
+
+# 3. Cut-off (truncated) file fails clearly.
+cut="$tmp/cut"
+mkdir -p "$cut"
+head -c 5 "$src/alpha.bin" > "$cut/alpha.bin"
+cp "$src/beta.bin" "$cut/beta.bin"
+out=$(bash "$fetch" --manifest "$manifest" --verify-dir "$cut" --release 2>&1 || true)
+if echo "$out" | grep -q "cut-off file"; then ok "cut-off file reports clear error"; else bad "cut-off message: $out"; fi
+assert_fails "cut-off file exits non-zero even with --allow-missing" \
+    bash "$fetch" --manifest "$manifest" --verify-dir "$cut" --allow-missing
+
+# 4. Oversized file fails clearly.
+big="$tmp/big"
+mkdir -p "$big"
+cp "$src/alpha.bin" "$big/alpha.bin"
+printf 'extra' >> "$big/alpha.bin"
+cp "$src/beta.bin" "$big/beta.bin"
+out=$(bash "$fetch" --manifest "$manifest" --verify-dir "$big" --release 2>&1 || true)
+if echo "$out" | grep -q "oversized file"; then ok "oversized file reports clear error"; else bad "oversized message: $out"; fi
+
+# 5. Missing file fails in --release, notices and exits 0 in --allow-missing.
+miss="$tmp/miss"
+mkdir -p "$miss"
+cp "$src/alpha.bin" "$miss/alpha.bin"
+assert_fails "missing file fails in --release" \
+    bash "$fetch" --manifest "$manifest" --verify-dir "$miss" --release
+out=$(bash "$fetch" --manifest "$manifest" --verify-dir "$miss" --allow-missing 2>&1)
+if echo "$out" | grep -q "NOTICE:"; then ok "missing file prints NOTICE with --allow-missing"; else bad "missing notice: $out"; fi
+
+# 6. Missing asset archive fails in --release, notices and exits 0 in --allow-missing.
+assert_fails "missing asset fails in --release" \
+    bash "$fetch" --manifest "$manifest" --from-asset "$tmp/no-such-asset.tar.gz" --out "$tmp/out-miss" --release
+out=$(bash "$fetch" --manifest "$manifest" --from-asset "$tmp/no-such-asset.tar.gz" --out "$tmp/out-miss" --allow-missing 2>&1)
+if echo "$out" | grep -q "NOTICE:"; then ok "missing asset prints NOTICE with --allow-missing"; else bad "missing asset notice: $out"; fi
+
+# 7. Folder without permissions fails clearly (when not running as root).
+if [ "$(id -u)" -ne 0 ]; then
+    locked="$tmp/locked"
+    mkdir -p "$locked"
+    cp "$src/alpha.bin" "$src/beta.bin" "$locked/"
+    chmod 000 "$locked"
+    assert_fails "folder without rights fails in --release" \
+        bash "$fetch" --manifest "$manifest" --verify-dir "$locked" --release
+    assert_fails "folder without rights fails even with --allow-missing" \
+        bash "$fetch" --manifest "$manifest" --verify-dir "$locked" --allow-missing
+    chmod 755 "$locked"
+else
+    echo "SKIP: permission test requires non-root uid"
+fi
+
+# 8. Build reproducible release asset tarball and stage from it.
+asset_out="$tmp/asset-out"
+assert_succeeds "build-asset creates release tarball" \
+    bash "$build_asset" --manifest "$manifest" --dir "$src" --out "$asset_out"
+if [ -s "$asset_out/test-dj-models.tar.gz" ] && [ -s "$asset_out/test-dj-models.tar.gz.sha256" ]; then
+    ok "build-asset outputs tarball and .sha256"
+else
+    bad "build-asset outputs missing"
+fi
+staged="$tmp/staged"
+lic="$tmp/lic"
+assert_succeeds "fetch-models unpacks and verifies asset tarball" \
+    bash "$fetch" --manifest "$manifest" --from-asset "$asset_out/test-dj-models.tar.gz" --out "$staged" --copy-licences "$lic" --release
+if [ -f "$staged/alpha.bin" ] && [ -f "$staged/beta.bin" ] && [ -f "$lic/LICENSE-BEAT-THIS.md" ] && [ -f "$lic/LICENSE-PRETRAINEDSED.md" ]; then
+    ok "staged models and licences present"
+else
+    bad "staged models or licences missing"
+fi
+
+# 9. Tampered asset archive checksum is caught.
+printf 'deadbeef  test-dj-models.tar.gz\n' > "$asset_out/test-dj-models.tar.gz.sha256"
+assert_fails "tampered asset archive checksum fails" \
+    bash "$fetch" --manifest "$manifest" --from-asset "$asset_out/test-dj-models.tar.gz" --out "$tmp/bad-staged" --release
+
+# 10. Real repository manifest parses and pending-conversion fails in --release but notices in --allow-missing.
+assert_succeeds "real packaging/models.toml --list works (default)" \
+    bash "$fetch" --manifest "$repo/packaging/models.toml" --profile default --list
+assert_succeeds "real packaging/models.toml --list works (small)" \
+    bash "$fetch" --manifest "$repo/packaging/models.toml" --profile small --list
+assert_fails "missing verify-dir fails in --release" \
+    bash "$fetch" --manifest "$manifest" --verify-dir "$tmp/no-such-dir" --release
+out=$(bash "$fetch" --manifest "$manifest" --verify-dir "$tmp/no-such-dir" --allow-missing 2>&1)
+if echo "$out" | grep -q "NOTICE:"; then ok "missing verify-dir prints NOTICE with --allow-missing"; else bad "missing verify-dir notice: $out"; fi
+mkdir -p "$tmp/empty"
+assert_fails "real default profile fails in --release when separator is pending-conversion" \
+    bash "$fetch" --manifest "$repo/packaging/models.toml" --profile default --verify-dir "$tmp/empty" --release
+out=$(bash "$fetch" --manifest "$repo/packaging/models.toml" --profile default --verify-dir "$tmp/empty" --allow-missing 2>&1)
+if echo "$out" | grep -q "NOTICE:"; then ok "real default profile notices with --allow-missing"; else bad "real default notice: $out"; fi
+# Also confirm an explicit empty asset dir with a pending-conversion model fails in --release and skips with notice in --allow-missing.
+pending_manifest="$tmp/pending-models.toml"
+cat > "$pending_manifest" <<EOF
+[[model]]
+id = "separator"
+role = "separator"
+file_name = "sep.onnx"
+size_bytes = 100
+sha256 = ""
+licence = "MIT"
+licence_file = "LICENSE-SCFORMER.md"
+converter = "scformer-int8"
+default_bundle = true
+status = "pending-conversion"
+EOF
+assert_fails "pending-conversion fails in --release on existing dir" \
+    bash "$fetch" --manifest "$pending_manifest" --profile default --verify-dir "$tmp/empty" --release
+out=$(bash "$fetch" --manifest "$pending_manifest" --profile default --verify-dir "$tmp/empty" --allow-missing 2>&1)
+if echo "$out" | grep -q "NOTICE:"; then ok "pending-conversion prints NOTICE with --allow-missing"; else bad "pending-conversion notice: $out"; fi
+
+# 11. Path traversal in manifest file_name is rejected.
+bad_manifest="$tmp/bad-models.toml"
+cat > "$bad_manifest" <<EOF
+[[model]]
+id = "beats"
+role = "beats"
+file_name = "../escape.bin"
+size_bytes = 1
+sha256 = "$alpha_sha"
+licence = "MIT"
+licence_file = "LICENSE-BEAT-THIS.md"
+converter = "none"
+default_bundle = true
+status = "ready"
+EOF
+assert_fails "path traversal file_name is rejected" \
+    bash "$fetch" --manifest "$bad_manifest" --profile default --list
+
+echo
+echo "RESULT: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

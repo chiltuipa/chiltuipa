@@ -148,7 +148,7 @@ index afad745b0..3cdcf2e29 100644
  [[package]]
  name = "cbc"
  version = "0.1.2"
-@@ -692,6 +758,261 @@ dependencies = [
+@@ -692,6 +758,268 @@ dependencies = [
   "libc",
  ]
  
@@ -172,6 +172,13 @@ index afad745b0..3cdcf2e29 100644
 +version = "0.1.0"
 +dependencies = [
 + "proptest",
++]
++
++[[package]]
++name = "chilpa-chiltuipa-dj-models"
++version = "0.1.0"
++dependencies = [
++ "sha2",
 +]
 +
 +[[package]]
