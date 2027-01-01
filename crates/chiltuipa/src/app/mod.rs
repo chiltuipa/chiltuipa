@@ -35,6 +35,7 @@ mod lyricpage;
 mod mix;
 mod mix_alike;
 mod mix_kept;
+mod mix_read;
 mod mix_service;
 mod mix_recent;
 mod mouse;
@@ -47,7 +48,9 @@ pub mod artist_cover;
 pub mod play_words;
 mod plugins;
 mod queue_edit;
+mod marking;
 mod playlist_edit;
+pub mod playlist_files;
 pub mod playlists;
 mod playback;
 pub mod radio;
@@ -79,6 +82,7 @@ pub use outputs::explain_cast_load_error;
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
+pub(crate) use playback::{look_at_speaker, speaker_told};
 pub use blacklist::{BlockMarks, Blocks, Entry as BlockedEntry};
 pub use folders::{Folders, Line as FolderLine};
 pub use found::place as found_place;
@@ -127,6 +131,12 @@ pub struct App {
     pub(super) queue_held: Option<queue_edit::Held>,
     /// The edits of local playlists that can be taken back, newest last.
     pub(super) playlist_edits: chilpa_chiltuipa_playlists::History,
+    /// The marked songs of the playlist that was marked last.
+    pub(super) marked: chilpa_chiltuipa_playlists::Marks,
+    /// The marked rows of the queue page.
+    queue_marked: marking::QueueMarks,
+    /// The songs copied last, to paste into a playlist or the queue.
+    pub(super) copied: Vec<chilpa_api::TrackRow>,
     /// The folders page, while it is open.
     pub folders: Option<Folders>,
     /// The blacklist page, while it is open.
@@ -310,7 +320,7 @@ pub struct App {
     marks: Option<Marks>,
     /// What `rating.rs` keeps between keys.
     rating: rating::RatingState,
-    /// What `mix.rs` keeps: the library as the mix reads it, and the lists seen.
+    /// What `mix.rs` keeps: the list that is being made, and the lists seen.
     mix: mix::MixState,
     mix_asked: mix_alike::Asked,
     /// What `timers.rs` last put into words.
@@ -344,6 +354,8 @@ pub struct App {
     pub plugins: Option<chilpa_chiltuipa_plugins::Model>,
     /// The revision of the plugin centre's document the page last read.
     plugins_seen: Option<u64>,
+    /// A document of the plugin centre with a list of plugins, or with an error, was read since the page was opened.
+    plugins_known: bool,
     /// The same of its document about updates.
     plugins_updates: Option<u64>,
     /// When the last typed-ahead key arrived while the plugin centre was busy.
@@ -357,6 +369,8 @@ pub struct App {
     reading: Option<std::path::PathBuf>,
     /// What `open.rs` keeps: files and links opened from outside.
     opening: open::Opening,
+    /// A playlist file that is being read (`playlist_files.rs`).
+    importing: Option<playlist_files::Importing>,
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
     /// Active first-start animation (`0.5.0` "sharpen", or `:intro NAME`).
@@ -427,6 +441,9 @@ impl App {
             queue_edits: Vec::new(),
             queue_held: None,
             playlist_edits: chilpa_chiltuipa_playlists::History::new(),
+            marked: chilpa_chiltuipa_playlists::Marks::default(),
+            queue_marked: marking::QueueMarks::default(),
+            copied: Vec::new(),
             folders: None,
             blocklist: None,
             blocked: BlockMarks::default(),
@@ -551,6 +568,7 @@ impl App {
             output_verdict: None,
             plugins: None,
             plugins_seen: None,
+            plugins_known: false,
             plugins_updates: None,
             plugins_ahead: None,
             plugins_wait_poll: None,
@@ -558,6 +576,7 @@ impl App {
             scan_seen: u64::MAX,
             reading: None,
             opening: Default::default(),
+            importing: None,
             play: Default::default(),
             intro: None,
             intro_line: String::new(),

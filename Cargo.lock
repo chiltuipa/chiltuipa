@@ -754,7 +754,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-beats"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "sha2",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-copies"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-dj-plan"
 version = "0.1.0"
 dependencies = [
  "proptest",
@@ -794,6 +809,13 @@ dependencies = [
 
 [[package]]
 name = "chilpa-chiltuipa-mix"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-mixer"
 version = "0.1.0"
 dependencies = [
  "proptest",
@@ -969,6 +991,14 @@ dependencies = [
  "crossterm",
  "ratatui",
  "unicode-width",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-voices"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "sha2",
 ]
 
 [[package]]

@@ -6,6 +6,7 @@
 //! Exit codes: 0 after a stop or the quiet period, 1 for any fault (the text is on stdout until the
 //! start has succeeded), 2 for a wrong option, 3 when somebody else holds the profile.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -196,7 +197,11 @@ pub fn main() -> ! {
         // Wait briefly so normal startup finishes loading plugins and installs openers before
         // the first streaming song arrives, while a hung plugin cannot exceed the window's
         // 15 s start limit (#299). Any plugin still loading finishes in the background.
-        wait_for_plugins(&mut api, PLUGINS_WAIT);
+        // With no plugin nothing is waited for: Chilpa's start of the plugins also writes to the library,
+        // which can take as long as a scan holds it (#210).
+        if plugins_installed(&Chilpa::plugins_dir()) {
+            wait_for_plugins(&mut api, PLUGINS_WAIT);
+        }
         api.start_scrobbling();
         api.start_servers();
         let engine = ProcessEngine::new(FacadeEngine::new(api).error_is_over(over));
@@ -244,6 +249,15 @@ pub fn main() -> ! {
         super::windows::show_tray();
     }
     to_the_end(host, lock)
+}
+
+/// Whether the folder of the plugins holds one, or one that an interrupted update left to be put back.
+fn plugins_installed(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_ok_and(|entries| entries.flatten().any(|entry| {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        name.starts_with(".rollback-") || (!name.starts_with('.') && entry.path().join("manifest.json").is_file())
+    }))
 }
 
 fn plugins_starting(api: &mut Chilpa) -> bool {
@@ -587,6 +601,22 @@ mod tests {
         let failed: Result<u8, HostError> = Err(HostError::Thread(std::io::ErrorKind::WouldBlock));
         assert!(release_when_started(failed, || said.set(said.get() + 1)).is_err());
         assert_eq!(said.get(), 1, "it did not start: nothing is said");
+    }
+
+    #[test]
+    fn the_start_waits_for_plugins_only_when_one_is_installed() {
+        let root = std::env::temp_dir().join(format!("ct-plugins-installed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(!plugins_installed(&root), "no folder at all");
+        std::fs::create_dir_all(root.join(".repositories")).unwrap();
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        assert!(!plugins_installed(&root), "a folder without a manifest is no plugin");
+        std::fs::create_dir_all(root.join(".rollback-demo")).unwrap();
+        assert!(plugins_installed(&root), "one that is put back at the start");
+        std::fs::remove_dir_all(root.join(".rollback-demo")).unwrap();
+        std::fs::write(root.join("empty/manifest.json"), "{}").unwrap();
+        assert!(plugins_installed(&root));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

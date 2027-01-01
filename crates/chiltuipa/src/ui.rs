@@ -263,9 +263,15 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else if let Some(settings) = &mut app.settings {
         let looks = chilpa_chiltuipa_tui_settings::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen, details: !app.reader.on };
         chilpa_chiltuipa_tui_settings::draw(frame, body, settings, &looks, fit)
-    } else if app.reader.on && app.plugins_loading() {
-        // Wait for the first snapshot before speaking "Plugins 0 installed, 0 on ... No plugin is installed".
-        body
+    } else if let Some(line) = app.plugins_loading_line() {
+        // Not "0 installed" and "No plugin is installed" before the plugins were read, and not an empty page either.
+        app.reader.message = true;
+        let row = Rect { height: body.height.min(1), ..body };
+        frame.render_widget(Line::styled(format!(" {}", fit(&line, usize::from(row.width).saturating_sub(1)).trim_end()), look.dim), row);
+        if row.width > 0 && row.height > 0 {
+            focus(frame, row);
+        }
+        Rect::default()
     } else if let Some(plugins) = &mut app.plugins {
         let looks = chilpa_chiltuipa_tui_plugins::Looks { accent: look.accent, dim: look.dim, chosen: look.chosen };
         plugins.set_reader(app.reader.on);
@@ -507,6 +513,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         _ => None,
     };
     if let Some(said) = said {
+        app.reader.message = true;
         // The sentence says what to do next, so it goes on in the next line and is not cut.
         let place = Rect { x: area.x + 1, width: area.width.saturating_sub(1), height: area.height.min(4), ..area };
         frame.render_widget(Paragraph::new(said).style(look.dim).wrap(ratatui::widgets::Wrap { trim: true }), place);
@@ -535,6 +542,8 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let signs = show == crate::config::SourceShow::Icon && screen == Screen::Search;
     let mut labels = shown.into_iter();
     let by_name: Vec<(String, String)> = names.iter().cloned().zip(labels.by_ref()).collect();
+    let marked = app.marked_rows();
+    let marked_word = app.api.t("Marked");
     for line in 0..height.min(count - top) {
         let at = top + line;
         let Some(item) = app.item(at) else { continue };
@@ -615,6 +624,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 if reads {
                     right = right.replace('♥', &favorite_word);
                     if track.path == playing { right = format!("{playing_word}  {right}"); }
+                    if marked.contains(&at) { right = format!("{marked_word}  {right}"); }
                 }
             }
             Item::Playlist { name, detail, .. } | Item::Smart { name, detail, .. } | Item::Weekly { name, detail, .. } => {
@@ -676,7 +686,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         if at == cursor { focus(frame, Rect { x: row.x + sign_width as u16, width: row.width.saturating_sub(sign_width as u16), ..row }); }
         let pad = " ".repeat(sign_width);
         frame.render_widget(Line::from(vec![
-            Span::styled(format!("{mark} "), if at == cursor { style } else { look.accent }),
+            Span::styled(format!("{mark}{}", if marked.contains(&at) { "*" } else { " " }), if at == cursor { style } else { look.accent }),
             Span::styled(pad, style),
             Span::styled(fit(&left, name), style),
             Span::styled(under, dim),

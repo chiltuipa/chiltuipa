@@ -1,0 +1,126 @@
+# chilpa-chiltuipa-beats
+
+For a piece of a song: the times of its beats, which beat is the first of the bar, where phrases begin and which notes sound, each with a certainty. For DJ mode; nothing uses it yet. Plain samples in, plain data out: no files, no network, no thread, no terminal, nothing of Chilpa's.
+
+```rust
+let model = Model::read(&file)?;                          // the bytes of the file at MODEL_URL
+let found = model.look(&samples, 44_100, 120.0)?;         // one channel, its rate, and the second of the song where it begins
+let found = look(&samples, 44_100, 120.0)?;               // the same without the model
+for beat in &found.beats {
+    // beat.time, beat.place (1 = first of the bar, 0 = unknown), beat.certainty, beat.place_certainty
+}
+```
+
+`found.phrases` has the time, the length (4, 8 or 16 bars) and the certainty of each phrase; `found.notes` the strength of the 12 notes for each bar, or for every 2 s where no bar is known. The names are those of the shared `SongNotes`; `place_certainty` is one more, because a beat can be sure while its place is not. The same samples give the same answer: nothing is random.
+
+## How
+
+Without the model:
+
+1. **Hits:** the rise of loudness in 24 frequency bands, 100 times a second.
+2. **Tempo:** how well the hits repeat after each length of a beat, in windows of 8 s, and the smoothest way through the windows. So a drummer who speeds up is followed.
+3. **Beats:** the best chain of hits at that distance. Each beat is then moved to the millisecond where the energy jumps.
+4. **First beat of the bar:** two signs are asked separately, the change of chord and the bass drum, for bars of four and of three.
+5. **Phrases:** the four bars before a bar are compared with the four after it, in notes and colour. Phrases are counted from the bar where they differ most.
+
+With the model a small network says fifty times a second how likely a beat and a first beat are. Steps 2 and 3 then follow its answers instead of the hits, and the bars follow its first beats. The way without the model still runs beside it as a second opinion.
+
+**The certainty with the model** is a chance learnt from music that people marked. It rises with the model's own odds, with a steady tempo, and where the second opinion names the same beats; it falls where half, double or 3:4 of the tempo would fit as well. For the place in the bar the change of chord is the second sign. A piece in which fewer than eight beats reach 0.4 has no beat.
+
+## The model
+
+`small0` of [Beat This!](https://github.com/CPJKU/beat_this) by Francesco Foscarin, Jan Schlüter and Gerhard Widmer, 8.5 MB, code and weights under the MIT licence. Its authors say themselves that some of the music it was taught with is under copyright. It is not in this repository, and no package has it yet; the program that uses it first brings it, with the licence text and the credit. `Model::read` takes only the file with the known checksum. The part of the file that could hold a program (a Python pickle) is never read.
+
+The network is calculated here, in plain Rust. With the real weights and music at 22,050 Hz its answers differ from the original program by less than 0.0002, and the spectrum in front of it by less than 0.00005. Other sample rates are changed to 22,050 Hz by a filter of this crate, not by the one of the original, so there the answers differ more (by up to 1.7 at single moments, on a scale from -12 to 10).
+
+Why not a library: measured with the same model, 45 s of music, one thread.
+
+| | time | peak memory | program | crates | licence |
+| --- | --- | --- | --- | --- | --- |
+| this crate | 4.0 s (A), 5.3 s (B, with all the rest of the work) | 36 MB | 0.4 MB | 11 | MIT |
+| [`rten`](https://crates.io/crates/rten) 0.28, which [`beat-this`](https://crates.io/crates/beat-this) uses too | 2.8 s (B) | 416 MB | 4.5 MB | 32 | MIT OR Apache-2.0 |
+| [`tract-onnx`](https://crates.io/crates/tract-onnx) 0.23 | 3.2 s (A) | 684 MB | 23.8 MB | 123 | MIT OR Apache-2.0 |
+| [`ort`](https://crates.io/crates/ort) 2.0-rc | 4.2 s (B) | 597 MB | 24.6 MB | 69 | MIT OR Apache-2.0; brings a built C++ library |
+| [`candle-onnx`](https://crates.io/crates/candle-onnx) 0.11 | does not run this model | | 4.5 MB | 175 | MIT OR Apache-2.0 |
+
+A is a Ryzen AI MAX+ 395, B a Ryzen 9 5950X; both had other work. This crate has no C or C++ in it, so any system with Rust can build it. Of the libraries `rten` fits best. It is twice as fast, but needs eleven times the memory and the model in another format; for a piece looked at in the background the memory counts more.
+
+## How often it is right
+
+Measured on 31 December 2026 with the example `measure` and beats marked by people. The certainty with the model was learnt from every fourth piece; everything below is from the 908 others. The authors kept GTZAN out of the teaching of the network, and the other two sets are not in their list of sources. The music is not in the repository.
+
+- **GTZAN** (748 pieces of 30 s, [marks](https://github.com/CPJKU/beat_this_annotations)): blues, classical, country, disco, hip-hop, jazz, metal, pop, reggae and rock, many with live drummers.
+- **BRID** (69 pieces, [source](https://zenodo.org/records/14051323), CC BY 4.0): Brazilian percussion, such as samba and partido alto.
+- **Salsa** (91 pieces, [source](https://zenodo.org/records/13120822), CC BY 4.0); the place in the bar is not marked there.
+
+| | GTZAN | BRID | Salsa |
+| --- | --- | --- | --- |
+| F within 70 ms, with the model / without | 0.79 / 0.62 | 0.89 / 0.87 | 0.59 / 0.19 |
+| F within 40 ms | 0.74 / 0.59 | 0.88 / 0.87 | 0.52 / 0.17 |
+| F within 15 ms | 0.39 / 0.29 | 0.81 / 0.81 | 0.27 / 0.09 |
+| of the beats within 50 ms, those within 15 ms once the whole piece is shifted to its marks | 74 / 80 % | 92 / 93 % | 55 / 54 % |
+
+F is 1 when every marked beat is found and nothing else. A beat that is left out because it is doubtful counts as missed. People mark a beat a little early or late, each in a way of their own; the last row leaves that out. The aim of 15 ms is met where drums are alone, and not in mixed music.
+
+**Certainty of a beat with the model**, and how often it was right: within 40 ms of a mark, and the beats before and after it at the neighbouring marks. In brackets, how many beats.
+
+| certainty | 0.4 | 0.6 | 0.7 | 0.8 | 0.85 | 0.9 |
+| --- | --- | --- | --- | --- | --- | --- |
+| GTZAN | 63 % (6484) | 62 % (4143) | 75 % (5218) | 81 % (4182) | 86 % (6007) | 91 % (5928) |
+| – or half or double the tempo | 78 % | 84 % | 90 % | 94 % | 95 % | 97 % |
+| BRID | 55 % (322) | 72 % (232) | 77 % (408) | 92 % (276) | 99 % (670) | 99.7 % (1158) |
+| Salsa | 45 % (680) | 62 % (661) | 70 % (832) | 70 % (429) | **54 % (159)** | **28 % (39)** |
+
+Without the model a beat is right more often than it claims in GTZAN and BRID (at 0.8: 92 % and 99.6 %), and hardly ever in salsa (at 0.4: 11 %).
+
+**Whole stretches.** A mix needs four bars that are right from end to end. Stretches of 16 beats in which every beat claims at least so much, and how many of them had no wrong beat:
+
+| every beat at least | 0.7 | 0.8 | 0.85 | 0.9 |
+| --- | --- | --- | --- | --- |
+| GTZAN | 668 of 1031 | 517 of 744 | 395 of 525 (75 %) | 176 of 221 (80 %) |
+| BRID | 109 of 121 | 96 of 100 | 83 of 85 (98 %) | 45 of 46 |
+| Salsa | 5 of 50 | 0 of 17 | 0 of 4 | 0 of 1 |
+
+**So the certainty of single beats is not that of a stretch.** In mixed music every fourth or fifth stretch that looks sure has a wrong beat in it. Whoever plans a change must not lay two drum tracks over each other because of these numbers alone.
+
+**Certainty of the place in the bar with the model**, where the beat itself was right:
+
+| certainty | 0.2 | 0.4 | 0.6 | 0.7 | 0.8 |
+| --- | --- | --- | --- | --- | --- |
+| GTZAN | 74 % (5479) | 87 % (8231) | 95 % (5600) | 97 % (5243) | 100 % (788) |
+| BRID | 32 % (1098) | 26 % (1019) | **21 % (375)** | 41 % (79) | 0 % (6) |
+
+### Where it fails
+
+- **Samba and its relatives:** the first beat of the bar is wrong in most cases, also at 0.6 and 0.7, and without the model nearly always. The big drum plays on the second of two beats there, and this crate counts bars of four and three only.
+- **Salsa:** high certainties are wrong as often as right. There are few of them.
+- **Half and double** are the most common mistake of a beat that claims more than 0.6.
+- **Phrases** were tested with made-up music only. No free set with marked phrases was measured.
+- In made-up songs whose tempo changes by a fifth within 32 s, 3 of 55 beats were more than 15 ms from the hit with the model, none without it.
+
+### Small or full model
+
+The authors also have a full model of ten times the size (81 MB). Both in the original program, on the same 90 pieces, the peaks of their answers against the marks:
+
+| small / full model | F within 70 ms | F within 40 ms | first beats, F within 70 ms |
+| --- | --- | --- | --- |
+| GTZAN (63) | 0.88 / 0.89 | 0.82 / 0.84 | 0.74 / 0.76 |
+| – blues, country, jazz, reggae, rock (32) | 0.87 / 0.88 | 0.81 / 0.82 | 0.69 / 0.69 |
+| BRID (12) | 0.90 / 0.99 | 0.89 / 0.98 | 0.57 / 0.62 |
+| Salsa (15) | 0.65 / 0.63 | 0.55 / 0.54 | not marked |
+
+The full model is a little better in GTZAN and no better in salsa; the clear difference in BRID comes from few pieces. The small one is used here. Whether the difference is heard in a mix was not tested.
+
+### Where there is no beat
+
+Silence, noise, and three made-up pieces each of speech, knocks at any distance and held chords: no beat, with the model and without. Before a piece had to have eight beats of at least 0.4, the model gave up to 29 beats for seven of these fourteen, none of them above 0.32.
+
+## What it costs
+
+45 s of music on one core of a Ryzen 9 5950X that had other work: 5.3 to 6.5 s and 69 MB at the most with the model, 0.2 to 0.3 s and 37 MB without it, the music in it. No graphics card is used. 64-bit ARM was not measured; the example prints it.
+
+## Measuring
+
+    cargo run --release -p chilpa-chiltuipa-beats --example measure -- --model small0.ckpt song.wav song.beats
+
+compares songs with beats marked by people and prints the tables above; without `--model` only the way without it. Without files it shows the time and memory for 45 s of drums, and what is found in made-up songs and in pieces without a beat.

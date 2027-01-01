@@ -1,2 +1,0 @@
-type: Added
-`:theme chilpa` follows the theme and accent chosen in Chilpa, and any theme from Chilpa's list (for example `:theme nord`, `:theme dracula`, or `:theme tokyo-night`) can be chosen directly without copying color tables. Text and chosen-row colors are moved toward black or white when needed to reach WCAG 4.5:1 contrast (7:1 for high-contrast themes) at both true color and 256 colors. Existing names `dark`, `light`, and `high-contrast` keep their previous colors.

@@ -30,7 +30,7 @@ How near genres are, and what they say:
 - Two artists can have one name. The records of a name are by one artist when they share a genre, when the one genre is a kind of the other ("Hard Rock" is "Rock"), or when most genres of the one are tied to the other by the rest of the library: at least two other artists, and a fifth of those who have the rarer genre, have both. "Rock" and "Metal" are tied like that in most libraries, "Rock" and "Rap" are not. Otherwise each part keeps its own genres, and a song of the one is not "Same artist" for the other. The limits still count the name. What it costs: an artist who plays two styles that nobody else in the library combines, and never tags both on one record, is taken for two; from the jazz record the funk record does not come in. A song without a genre on a record without one can be by either, and takes the genres of all.
 - Genres that the same artists of this library have are related, at 0.4 of the weight.
 - A song without a genre whose artist has none either takes the genres of the other songs on the albums of its album artist.
-- When the seed and its artist have no genre that says anything, but similar artists are known, the genres that at least two of these play stand in for it, at 0.3 of the weight. This is what finds the early blues records of a band and not its late ones, when the tags tell them apart.
+- When the seed and its artist have no genre that says anything, but similar artists are known, the genres that at least two of these play stand in for it, at 0.3 of the weight. Without them the guests of the artist can say it, see "A song without a genre" below. This is what finds the early blues records of a band and not its late ones, when the tags tell them apart.
 
 A song needs at least 150 points from these. Then come small additions for songs that already fit: up to 150 for how often you played it, 150 for a song you liked, 100 for one you rated 4 or 5, up to 80 for an artist of whom you have many albums; 300 less for one you rated 1 or 2, 120 less for a live recording, a demo or a remix. At most two reasons are shown, the strongest first, then likes and ratings.
 
@@ -109,7 +109,7 @@ On a copy of one real library: 93,263 songs of 3,767 artists, 197 genres, 79 % o
 - Reading lists found what the numbers do not show: one person under four spellings, and songs that only shared the year. The rules against both cost 0.01 of the first measure, less than it can tell apart with 11 artists.
 - Likes, ratings and "played together" could not be measured without a history. Their points are careful guesses.
 - The limits of 32 genres and names for a song, 32 genres for an artist and 256 characters for a text came after this measurement, and the numbers were not taken again.
-- **Time**, 100,000 songs, release build: about 0.2 seconds to read the library once, 3 milliseconds for each list.
+- **Time**, 100,000 songs, release build: about 0.2 seconds to index the library, 3 milliseconds for each list.
 
 **What the tests hold**: `tests/quality.rs` makes the same comparison on a made-up library with the same faults (chance 0.08, same genre 0.24, this score 0.71 of the places from the seed's scene; 0.98 of the songs by others that are listed) and fails below 0.68, 0.95 or twice "same genre". The first version filled 0.83 of the places, with more wrong songs among them: now a list ends early instead. `tests/scale.rs` has wide limits only, because tests run unoptimised on shared machines; it prints the times.
 
@@ -127,9 +127,29 @@ On a copy of one real library: 93,263 songs of 3,767 artists, 197 genres, 79 % o
 
 So sound helps where a song has no genre, and adds nothing where it has one. In that library 5 % of the songs have no genre even through their artist. Reading and decoding took about 0.8 seconds a song from a network disk, the features 0.03. It is therefore a later step, for those songs only.
 
-## A song that came after the library was read
+## Which songs of a large library are looked at
 
-The library is read once, and while a music server is synced or a folder is scanned it is not read again until that is through. A song that comes in meanwhile is put into what was read when a list starts from it (#451): its artist, title, year and plays, and as its genre the one that most songs of its record carry. How rare a genre is and what the other artists play stays as it was read. Where two artists share its name, its record or its genre says whose song it is; when neither does, that waits for the next reading. The other new songs come into the lists after the next reading. A song that the blacklist hides is not put in, and one that Chilpa hides only after it was put in is in no list from then on.
+Song Swarm keeps no copy of the library and no index of its own ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)). Each list asks Chilpa's database, through Chilpa's interface, for the songs that can fit, and forgets them after the draw. So a song can be in a list as soon as Chilpa has it, also while a music server is synced or a folder is scanned.
+
+A library of up to 3,000 songs is read whole. Of a larger one come:
+
+- the songs of everybody on the starting song and of the artist of its album (at most 1,500), and the other songs of these records (1,000);
+- the songs of the artists said to be similar (1,500), and of those who are on a playlist of yours with the artist (1,000);
+- what the composers of the song wrote (300 each), unless one wrote more than a fiftieth of the library;
+- of up to eight genres of the song and its artist 1,200 songs together: the 50 most played ones of each, the others by chance, so another list looks at others. When there are fewer than 500, songs of genres that share a word with them come too;
+- the same again for up to eight genres of the similar artists, when the song and its artist have no genre that says anything: none, only "Other" or "Unknown", or only broad ones such as "Rock";
+- of up to three genres of the guests as much, when nothing else says what the song is;
+- then the other songs of all artists found so far (at most 4,000), because what an artist plays is known only from all songs.
+
+How much a genre says goes by the whole library, so the genres of these songs are counted there (`Census`, `Library::of_part`). Without that every genre would look common, because the songs were looked for by it. "The library has no more fitting music" is said of the whole library too. What this costs: in a genre with tens of thousands of songs one list sees a part of them, so a song you like but seldom play can be missing from it and be in the next.
+
+The time and the memory for a list on 100,000 songs, beside those of the way before, are measured on every pull request (`swarm_scene` in `crates/chiltuipa/tests/memory_guard.rs`).
+
+## A song without a genre
+
+What is known is tried in this order: the genres of the other albums of its artist, then those that at least two similar artists play. When neither says anything, the guests do: everybody who is on a song or a record with the artist. A genre that at least two of them and at least half of them play, and that is no broad one such as "Pop", stands in for the missing one at 0.3 of the weight, and the guests who play it count as on one album with the artist. A guest who plays something else brings nothing in. When nothing is known the list has the songs of the artist and no others, and the line says that a genre tag would bring in more.
+
+The Mood plugin of Chilpa makes playlists of what sounds alike. The one named "Like" and a song, which starts with that song, gives "Sounds like it" for a list from that song (up to 600 points). Chilpa makes it for the two songs you played most, and its interface has no call that says what sounds like any other song. The playlists by mood ("Calm", "Party") tie no two songs and are not used.
 
 ## A song of a streaming service
 
@@ -137,7 +157,7 @@ The library is read once, and while a music server is synced or a folder is scan
 
 ## What it does not do
 
-It cannot tell a genre the tags do not name. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests). It does not listen to the sound, and it reads no files and asks no server or database itself. Nothing is stored but the switch. It keeps no list of songs or artists that must never come, but asks one, if the caller has it (`Allow`).
+It cannot tell a genre the tags do not name. A list follows the genres the tags name. Songs tagged only "Rock" or "Alternative" get other songs of these broad genres, or a short list: a blues song by a garage rock band does not lead to blues without similar artists, and with them only as far as the answer goes (no real answer was tested in the tests). It does not listen to the sound, and the crate reads no files and asks no server or database itself. Nothing is stored but the switch. It keeps no list of songs or artists that must never come, but asks one, if the caller has it (`Allow`).
 
-What the crate can use and the page does not give it yet: when a song was last played (the interface of Chilpa does not pass it on, so songs of the last 6 hours are **not** left out), what was played in the same session, and the label. What sounds alike by Chilpa's analysis (`similar_to`) has a place in it too (`Context::sounds_like`): in 0.1.6 only Chilpa's infinite play can ask for it, its interface has no call that gives the songs.
+What the crate can use and the page does not give it yet: when a song was last played (the interface of Chilpa does not pass it on, so songs of the last 6 hours are **not** left out), what was played in the same session, and the label. What sounds alike by Chilpa's analysis (`similar_to`) has a place in it too (`Context::sounds_like`): only Chilpa's infinite play can ask for it, its interface has no call that gives the songs. The playlists of the Mood plugin fill it for two songs, see "A song without a genre".
 

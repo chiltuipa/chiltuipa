@@ -1,25 +1,31 @@
 //! The sleep timer and the A-B loop in words: what is shown beside the
 //! transport, and the notices when either is set, cleared or ends.
 //!
-//! Invariants: the words are made from whole minutes (rounded up) and whole
-//! seconds of the marks, so `timers_tick` says "changed" at most once a
+//! Invariants: the words are made from whole minutes (rounded up) and the
+//! marks, so `timers_tick` says "changed" at most once a
 //! minute for the timer and only when a mark moves for the loop; nothing here
 //! asks for a redraw while both are idle. The timer runs in the facade's
 //! `poll`, which forgets it when a queue ends, is stopped or a file is opened; the
 //! listener's own is kept here (`chilpa_chiltuipa_timers::Sleep`), so music chosen after
 //! `:sleep` is stopped as well. The end of the timer is `Chilpa::stop`, as the
 //! stop key: files being read or written are not touched, the program stays open.
+//! A network speaker may refuse that stop: it is told again, and named when it
+//! never takes it (`look_at_speaker` in `app/playback.rs`).
 
 use super::App;
-use chilpa_chiltuipa_timers::{clock, left, Act, Left, Marks, Sleep};
+use super::playback::{look_at_speaker, speaker_told};
+use chilpa_chiltuipa_timers::{left, Act, Left, Marks, Sleep, SpeakerStop};
+use std::time::Instant;
 
 /// What was last put into words, to tell when it changed.
 #[derive(Clone, Debug, Default)]
 pub struct Timers {
     until: Sleep,
     /// The timer ended while something was typed or asked: said when that is over.
-    /// With whether something played until then.
-    ended: Option<bool>,
+    /// The sentence for it.
+    ended: Option<String>,
+    /// The speaker that was told to stop at the end of the timer.
+    speaker: SpeakerStop,
     played: bool,
     sleep: String,
     ab: String,
@@ -48,14 +54,32 @@ impl App {
     /// Reads the timer and the loop. True when their words changed, or when
     /// the timer ran out (which is said in the notice line).
     pub(super) fn timers_tick(&mut self) -> bool {
-        match self.timers.until.look(std::time::Instant::now(), self.api.sleep_timer_remaining()) {
+        match self.timers.until.look(Instant::now(), self.api.sleep_timer_remaining()) {
             Act::Rest => {}
             Act::Again(left) => self.set_sleep_timer(Some(left)),
             // Also when the facade stopped already: something may have been started in the same moment.
             Act::Stop => {
-                self.timers.ended = Some(self.timers.played || self.now.playing);
+                // A station has a session of its own with the speaker, which ends with it.
+                let (played, station) = (self.timers.played || self.now.playing, self.radio.cast_active());
                 self.stop_playing();
+                // A speaker that played nothing may refuse a stop; nothing is said of it.
+                let speaker = if station || !played { None } else { speaker_told(&mut self.api, &mut self.timers.speaker, Instant::now()) };
+                self.timers.ended = Some(match speaker {
+                    Some(name) => self.api.t_args("Sleep timer ended, \"{}\" was told to stop", &[&name]),
+                    None if played => self.api.t("Sleep timer ended, playback stopped"),
+                    None => self.api.t("Sleep timer ended"),
+                });
             }
+        }
+        if self.timers.speaker.is_waiting() {
+            let refused = look_at_speaker(&mut self.api, &mut self.timers.speaker, Instant::now());
+            let error = self.api.now_playing().error.clone();
+            // The speaker is told again, or named: the engine's own sentence would stand before that.
+            if refused.is_some() || error.is_empty() {
+                self.chilpa_said = error;
+                self.now.error.clear();
+            }
+            self.timers.ended = refused.or(self.timers.ended.take());
         }
         let remaining = self.api.sleep_timer_remaining().map(|d| d.as_secs());
         let sleep = remaining.map(|s| self.sleep_words(s)).unwrap_or_default();
@@ -69,8 +93,8 @@ impl App {
         self.timers.ab = ab;
         self.timers.stop_after = stop_after;
         self.timers.played = self.now.playing;
-        if let Some(played) = self.timers.ended.take_if(|_| !typing) {
-            self.notice = if played { self.api.t("Sleep timer ended, playback stopped") } else { self.api.t("Sleep timer ended") };
+        if let Some(said) = self.timers.ended.take_if(|_| !typing) {
+            self.notice = said;
             return true;
         }
         if stop_after_done && !typing {
@@ -109,10 +133,10 @@ impl App {
     }
 
     fn loop_words(&self, marks: Marks) -> String {
-        match marks.whole() {
-            (1, a, _) => self.api.tf("loop from {}, waiting for its end", "loop from {}, waiting for its end", 1, &[&clock(a as f64)]),
-            (2, a, b) => self.api.tf("loop {} to {}", "loop {} to {}", 1, &[&clock(a as f64), &clock(b as f64)]),
-            _ => String::new(),
+        match marks.clocks() {
+            Some((a, None)) => self.api.tf("loop from {}, waiting for its end", "loop from {}, waiting for its end", 1, &[&a]),
+            Some((a, Some(b))) => self.api.tf("loop {} to {}", "loop {} to {}", 1, &[&a, &b]),
+            None => String::new(),
         }
     }
 

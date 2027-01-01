@@ -1,4 +1,5 @@
-//! The menu of a result of a service: only what Chilpa offers for that row, and only entries that work.
+//! The menu of a result of a service: only what Chilpa offers for that row, and only entries that work. And such a
+//! song copied into a playlist.
 #![cfg(target_os = "linux")]
 
 
@@ -82,4 +83,51 @@ fn a_result_of_a_service_offers_what_chilpa_offers_for_it() {
     let record = acts(&mut app, &|i| matches!(i, Item::Source { title, .. } if title.starts_with("Fixture Record")));
     assert!(record.contains(&"Play now".to_string()) && record.contains(&"Open album".to_string()), "{record:?}");
     assert!(!record.iter().any(|e| e.contains("playlist") || e.contains("Block")), "{record:?}");
+}
+
+/// Until the library keeps it, a plugin's song has an id below 0: by its path alone it would stand in the playlist
+/// without title and artist.
+#[test]
+fn a_copied_song_of_a_service_is_pasted_with_its_title_and_artist() {
+    let _turn = turn();
+    plugin("http://127.0.0.1:9/none");
+    let mut app = app(false, false);
+    if search(&mut app, "evening", 129).is_empty() { return; }
+    let press = |app: &mut chiltuipa::app::App, keys: &str| for c in keys.chars() {
+        app.key(KeyEvent::new(if c == '\n' { KeyCode::Enter } else { KeyCode::Char(c) }, KeyModifiers::NONE));
+    };
+    let count = app.page().rows.len();
+    let found = (0..count).find_map(|at| match app.item(at) {
+        Some(Item::Source { row, title, .. }) if title.starts_with("Streamed Song") => Some(row),
+        _ => None,
+    }).expect("the song that was found");
+    let ids = app.api.found_track_ids(&found);
+    let song = app.api.track_rows(&ids).remove(0).expect("the row of the song");
+    assert!(song.id < 0, "the library does not keep it yet: {}", song.id);
+
+    // Into the queue, where it does not play, and copied there.
+    let queue = app.api.listen_selected();
+    app.api.listen_add(queue, std::slice::from_ref(&song.path));
+    press(&mut app, "q");
+    settle(&mut app, 129, 30);
+    press(&mut app, "C");
+    assert_eq!(app.notice, "Copied 1 song; V pastes it into a playlist or the queue");
+    app.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+
+    let pid = app.api.create_playlist("With a service").expect("create playlist");
+    press(&mut app, ":playlists With a service\n");
+    settle(&mut app, 129, 30);
+    press(&mut app, "l");
+    settle(&mut app, 129, 30);
+    let holds = |app: &mut chiltuipa::app::App| app.api.playlist_rows(pid).into_iter().map(|row| (row.id > 0, row.path, row.title, row.artist, row.duration_ms)).collect::<Vec<_>>();
+    let whole = vec![(true, song.path.clone(), song.title.clone(), "Fixture Band".to_string(), 30_000)];
+    press(&mut app, "V");
+    assert_eq!(app.notice, "Pasted 1 song");
+    assert_eq!(holds(&mut app), whole);
+    press(&mut app, "u");
+    assert_eq!(app.notice, "Undo");
+    assert!(holds(&mut app).is_empty());
+    press(&mut app, "U");
+    assert_eq!(app.notice, "Redo");
+    assert_eq!(holds(&mut app), whole);
 }
