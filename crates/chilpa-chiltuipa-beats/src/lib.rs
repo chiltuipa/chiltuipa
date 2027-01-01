@@ -21,6 +21,7 @@ mod net;
 mod phrase;
 mod resample;
 mod spectrum;
+mod stretch;
 mod tempo;
 
 pub use error::{Error, Result};
@@ -34,10 +35,14 @@ pub const RATES: RangeInclusive<u32> = 8_000..=768_000;
 pub const CERTAIN_MOST: f64 = 0.8;
 /// With the model a beat claims at most this. In music marked by people, higher claims were not right more often.
 pub const CERTAIN_MOST_WITH_MODEL: f64 = 0.9;
+/// No stretch claims more than this, with the model or without.
+pub const CERTAIN_MOST_STRETCH: f64 = 0.95;
 /// What is less certain than this is left out.
 pub const CERTAIN_LEAST: f64 = 0.1;
 /// Fewer beats than this are not a beat.
 pub const BEATS_LEAST: usize = 8;
+/// Beats in a stretch: four bars of four, what two songs need to sound together.
+pub const STRETCH: usize = 16;
 
 /// The model hears a faint beat in speech and held chords as well: at least [`BEATS_LEAST`] beats have to be this
 /// certain, or the piece has none. In made-up pieces without a beat none got beyond 0.32.
@@ -53,6 +58,10 @@ pub struct Beat {
     pub certainty: f64,
     /// How sure the place is, from 0 to 1; never above `certainty`.
     pub place_certainty: f64,
+    /// How sure it is that this beat and the ones after it, [`STRETCH`] in all, are right without a single mistake, from
+    /// 0 to 1. This is the number to ask before two drum tracks are laid over each other: in a stretch of beats that
+    /// are each quite sure there is often a wrong one. 0 where fewer beats follow.
+    pub stretch_certainty: f64,
 }
 
 /// The beginning of a phrase, always on the first beat of a bar.
@@ -109,6 +118,7 @@ fn search(samples: &[f32], rate: u32, begins_at: f64, model: Option<&Model>) -> 
             Some(answers) => bar::follow(&beats, answers, &sound, &onsets.bass),
             None => bar::find(&beats, &sound, &onsets.bass),
         };
+        let stretches = stretch::find(&beats, answers.is_some());
         let place_certainty = |i: usize| bars.certainty[i] * beats[i].certainty;
         for (i, beat) in beats.iter().enumerate().filter(|(_, b)| b.certainty >= CERTAIN_LEAST) {
             let known = place_certainty(i) >= CERTAIN_LEAST;
@@ -117,6 +127,7 @@ fn search(samples: &[f32], rate: u32, begins_at: f64, model: Option<&Model>) -> 
                 place: if known { bars.places[i] } else { 0 },
                 certainty: beat.certainty,
                 place_certainty: if known { place_certainty(i) } else { 0.0 },
+                stretch_certainty: stretches[i],
             });
         }
         for (i, length, certainty) in phrase::find(&beats, &bars, &sound) {

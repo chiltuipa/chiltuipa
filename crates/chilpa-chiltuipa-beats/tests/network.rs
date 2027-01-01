@@ -3,7 +3,7 @@
 //! with the weights of `file()`, for a beat and for the first beat of a bar.
 mod common;
 
-use chilpa_chiltuipa_beats::{Error, Model, CERTAIN_LEAST, CERTAIN_MOST_WITH_MODEL};
+use chilpa_chiltuipa_beats::{Error, Model, CERTAIN_LEAST, CERTAIN_MOST_STRETCH, CERTAIN_MOST_WITH_MODEL};
 use common::{Song, RATE};
 
 const ANSWERS: [(f64, f64); 20] = [
@@ -120,6 +120,7 @@ fn whatever_the_network_says_the_answer_is_well_formed() {
         for beat in &found.beats {
             assert!((3.0..=end).contains(&beat.time) && (CERTAIN_LEAST..=CERTAIN_MOST_WITH_MODEL).contains(&beat.certainty), "{beat:?}");
             assert!(beat.place <= 4 && (beat.place == 0) == (beat.place_certainty == 0.0) && beat.place_certainty <= beat.certainty, "{beat:?}");
+            assert!((0.0..=CERTAIN_MOST_STRETCH).contains(&beat.stretch_certainty), "{beat:?}");
         }
         assert_eq!(found, model.look(&samples, RATE, 3.0).unwrap());
     }
