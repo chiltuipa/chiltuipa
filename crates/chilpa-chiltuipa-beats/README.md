@@ -1,6 +1,6 @@
 # chilpa-chiltuipa-beats
 
-For a piece of a song: the times of its beats, which beat is the first of the bar, where phrases begin and which notes sound, each with a certainty. For DJ mode; nothing uses it yet. Plain samples in, plain data out: no files, no network, no lingering threads (a scoped pool is dropped before returning), no terminal, nothing of Chilpa's.
+For a piece of a song: the times of its beats, which beat is the first of the bar, where phrases begin and which notes sound, each with a certainty. For DJ mode; nothing uses it yet. Plain samples in, plain data out: no files, no network, no global thread pool (a scoped pool is dropped before returning, signalling its workers to stop), no terminal, nothing of Chilpa's.
 
 ```rust
 let model = Model::read(&file)?;                          // the bytes of the file at MODEL_URL
@@ -117,7 +117,7 @@ Silence, noise, and three made-up pieces each of speech, knocks at any distance 
 
 ## What it costs
 
-Audio is processed in 30 s pieces so long songs never allocate full-song `f64` copies. The network runs on the low-level kernel crates `rten-gemm` (runtime-dispatched AVX-512 / AVX2+FMA on x86-64, NEON on 64-bit ARM, portable fallback elsewhere) and `rten-vecmath` (SIMD softmax and GELU) — not the full `rten` graph runner compared in the table above — inside a scoped `rayon::ThreadPool` created for the call and dropped before it returns (no global thread pool, no lingering threads). `Model::look_with_threads` accepts a thread count (`1..=16`) and gives bit-for-bit identical output for every thread count.
+Audio is processed in 30 s pieces so long songs never allocate full-song `f64` copies. The network runs on the low-level kernel crates `rten-gemm` (runtime-dispatched AVX-512 / AVX2+FMA on x86-64, NEON on 64-bit ARM, portable fallback elsewhere) and `rten-vecmath` (SIMD softmax and GELU) — not the full `rten` graph runner compared in the table above — inside a scoped `rayon::ThreadPool` created for the call and dropped before it returns (no global thread pool; dropping signals its workers to stop). `Model::look_with_threads` accepts a thread count (`1..=16`) and gives bit-for-bit identical output for every thread count.
 
 On 130.5 s of 48 kHz music (x86-64 desktop under other load, release build, `small0` model):
 

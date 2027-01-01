@@ -86,7 +86,7 @@ impl Net {
     }
 
     /// For each moment how surely there is a beat, and the first beat of a bar: the logarithm of the odds.
-    pub fn run(&self, spectrum: &[f32], threads: usize) -> Vec<Answer> {
+    pub fn run(&self, spectrum: &[f32], threads: usize) -> Result<Vec<Answer>> {
         let threads = threads.clamp(1, 16);
         let moments = spectrum.len() / BANDS;
         let turns = Turns::new(&self.speeds, moments.max(BANDS / 4));
@@ -96,26 +96,26 @@ impl Net {
                 data.push(s * gain + plus);
             }
         }
-        let mut map = self.stem.run(&Map { bands: BANDS, moments, size: 1, data }, threads, &self.matmul);
+        let mut map = self.stem.run(&Map { bands: BANDS, moments, size: 1, data }, threads, &self.matmul)?;
         bend(&mut map.data, threads);
         for (across, along, fold) in &self.blocks {
             let mut turned = map.turned();
-            across.run_batched(&mut turned, &turns, threads, &self.matmul);
+            across.run_batched(&mut turned, &turns, threads, &self.matmul)?;
             map = turned.turned();
-            along.run_along(&mut map, &turns, threads, &self.matmul);
-            map = fold.run(&map, threads, &self.matmul);
+            along.run_along(&mut map, &turns, threads, &self.matmul)?;
+            map = fold.run(&map, threads, &self.matmul)?;
             bend(&mut map.data, threads);
         }
-        map = self.flat.run(&map, threads, &self.matmul);
+        map = self.flat.run(&map, threads, &self.matmul)?;
         for layer in &self.layers {
-            layer.run_along(&mut map, &turns, threads, &self.matmul);
+            layer.run_along(&mut map, &turns, threads, &self.matmul)?;
         }
         let mut norm_buf = vec![0.0f32; map.data.len()];
         normed_into(&map.data, &self.gamma, &mut norm_buf);
         let mut answers = vec![0.0f32; moments * 2];
-        self.answers.run(&norm_buf, &mut answers, &self.matmul);
+        self.answers.run(&norm_buf, &mut answers, &self.matmul)?;
         // A first beat is a beat, so its number counts for both.
-        answers.as_chunks::<2>().0.iter().map(|[beat, first]| Answer { beat: f64::from(beat + first), first: f64::from(*first) }).collect()
+        Ok(answers.as_chunks::<2>().0.iter().map(|[beat, first]| Answer { beat: f64::from(beat + first), first: f64::from(*first) }).collect())
     }
 }
 
@@ -160,10 +160,10 @@ impl Linear {
     }
 
     #[inline]
-    fn run(&self, values: &[f32], out: &mut [f32], matmul: &MatMul) {
+    fn run(&self, values: &[f32], out: &mut [f32], matmul: &MatMul) -> Result<()> {
         let rows = values.len() / self.inputs;
         let bias = if self.has_plus { Some(self.plus.as_slice()) } else { None };
-        matmul.matmul_packed_bias(rows, self.inputs, self.outputs, values, &self.packed, bias, out);
+        matmul.matmul_packed_bias(rows, self.inputs, self.outputs, values, &self.packed, bias, out)
     }
 }
 
@@ -211,7 +211,7 @@ impl Fold {
         }
     }
 
-    fn run(&self, map: &Map, threads: usize, matmul: &MatMul) -> Map {
+    fn run(&self, map: &Map, threads: usize, matmul: &MatMul) -> Result<Map> {
         let bands = map.bands / self.bands;
         let inputs = self.linear.inputs;
         let size = self.linear.outputs;
@@ -222,24 +222,31 @@ impl Fold {
             let mut seen = vec![0.0f32; inputs * map.moments];
             for (band, dst) in data.chunks_exact_mut(band_out).enumerate() {
                 self.fill_seen(map, band, &mut seen);
-                self.linear.run(&seen, dst, matmul);
+                self.linear.run(&seen, dst, matmul)?;
             }
         } else {
             let per_t = bands.div_ceil(nthreads);
+            let mut results: Vec<Result<()>> = vec![Ok(()); nthreads];
             rayon::in_place_scope(|scope| {
-                for (t, chunk) in data.chunks_mut(per_t * band_out).enumerate() {
+                for (t, (chunk, slot)) in data.chunks_mut(per_t * band_out).zip(results.iter_mut()).enumerate() {
                     let b_start = t * per_t;
                     scope.spawn(move |_| {
                         let mut seen = vec![0.0f32; inputs * map.moments];
                         for (local, dst) in chunk.chunks_exact_mut(band_out).enumerate() {
                             self.fill_seen(map, b_start + local, &mut seen);
-                            self.linear.run(&seen, dst, matmul);
+                            if let Err(err) = self.linear.run(&seen, dst, matmul) {
+                                *slot = Err(err);
+                                return;
+                            }
                         }
                     });
                 }
             });
+            for res in results {
+                res?;
+            }
         }
-        Map { bands, moments: map.moments, size, data }
+        Ok(Map { bands, moments: map.moments, size, data })
     }
 }
 
@@ -292,7 +299,7 @@ impl Layer {
 
     /// Batched path for `across` layers (many short bands, e.g. 1500 × 32/16/8).
     /// Batches up to `ACROSS_BATCH` bands so linear projections run as large GEMMs with small peak RAM.
-    fn run_batched(&self, map: &mut Map, turns: &Turns, threads: usize, matmul: &MatMul) {
+    fn run_batched(&self, map: &mut Map, turns: &Turns, threads: usize, matmul: &MatMul) -> Result<()> {
         let (seq, size) = (map.moments, map.size);
         let heads = size / HEAD;
         let batch_bands = ACROSS_BATCH.min(map.bands.max(1));
@@ -308,8 +315,8 @@ impl Layer {
             let tokens = chunk.len() / size;
             let bands = tokens / seq;
             normed_into(chunk, &self.gamma, &mut norm_buf[..tokens * size]);
-            self.parts.run(&norm_buf[..tokens * size], &mut parts[..tokens * 3 * size], matmul);
-            self.gates.run(&norm_buf[..tokens * size], &mut gates[..tokens * heads], matmul);
+            self.parts.run(&norm_buf[..tokens * size], &mut parts[..tokens * 3 * size], matmul)?;
+            self.gates.run(&norm_buf[..tokens * size], &mut gates[..tokens * heads], matmul)?;
 
             let attn_slice = &mut attn_out[..tokens * size];
             let parts_slice = &mut parts[..tokens * 3 * size];
@@ -345,41 +352,50 @@ impl Layer {
                 });
             }
 
-            self.out.run(attn_slice, &mut proj[..tokens * size], matmul);
+            self.out.run(attn_slice, &mut proj[..tokens * size], matmul)?;
             add(chunk, &proj[..tokens * size]);
             normed_into(chunk, &self.inner, &mut norm_buf[..tokens * size]);
-            self.wide.run(&norm_buf[..tokens * size], &mut wide[..tokens * 4 * size], matmul);
+            self.wide.run(&norm_buf[..tokens * size], &mut wide[..tokens * 4 * size], matmul)?;
             bend(&mut wide[..tokens * 4 * size], threads);
-            self.narrow.run(&wide[..tokens * 4 * size], &mut proj[..tokens * size], matmul);
+            self.narrow.run(&wide[..tokens * 4 * size], &mut proj[..tokens * size], matmul)?;
             add(chunk, &proj[..tokens * size]);
         }
+        Ok(())
     }
 
     /// Time-axis path (`along` blocks and final main layers).
     /// Splits bands into `nthreads` chunks so each worker reuses one `BandScratch` (bounded RAM);
     /// parallelizes across heads when `bands == 1`.
-    fn run_along(&self, map: &mut Map, turns: &Turns, threads: usize, matmul: &MatMul) {
+    fn run_along(&self, map: &mut Map, turns: &Turns, threads: usize, matmul: &MatMul) -> Result<()> {
         let (bands, count, size) = (map.bands, map.moments, map.size);
         let band_len = count * size;
         if bands >= 2 && threads > 1 {
             let nthreads = threads.min(bands);
             let per_t = bands.div_ceil(nthreads);
+            let mut results: Vec<Result<()>> = vec![Ok(()); nthreads];
             rayon::in_place_scope(|scope| {
-                for chunk in map.data.chunks_mut(per_t * band_len) {
+                for (chunk, slot) in map.data.chunks_mut(per_t * band_len).zip(results.iter_mut()) {
                     scope.spawn(move |_| {
                         let mut scratch = BandScratch::new(count, size);
                         for band in chunk.chunks_exact_mut(band_len) {
-                            self.run_single_band(band, count, size, turns, &mut scratch, 1, matmul);
+                            if let Err(err) = self.run_single_band(band, count, size, turns, &mut scratch, 1, matmul) {
+                                *slot = Err(err);
+                                return;
+                            }
                         }
                     });
                 }
             });
-            return;
+            for res in results {
+                res?;
+            }
+            return Ok(());
         }
         let mut scratch = BandScratch::new(count, size);
         for band in map.data.chunks_exact_mut(band_len) {
-            self.run_single_band(band, count, size, turns, &mut scratch, threads, matmul);
+            self.run_single_band(band, count, size, turns, &mut scratch, threads, matmul)?;
         }
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -392,27 +408,31 @@ impl Layer {
         s: &mut BandScratch,
         threads: usize,
         matmul: &MatMul,
-    ) {
+    ) -> Result<()> {
         let heads = size / HEAD;
         normed_into(band, &self.gamma, &mut s.norm);
-        self.parts.run(&s.norm, &mut s.parts, matmul);
+        self.parts.run(&s.norm, &mut s.parts, matmul)?;
         rotate_parts(&mut s.parts, size, turns);
-        self.gates.run(&s.norm, &mut s.gates, matmul);
+        self.gates.run(&s.norm, &mut s.gates, matmul)?;
 
         if threads > 1 && heads > 1 {
             let mut head_outs: Vec<Vec<f32>> = (0..heads).map(|_| vec![0.0f32; count * HEAD]).collect();
+            let mut results: Vec<Result<()>> = vec![Ok(()); heads];
             let parts_ref = &s.parts;
             let gates_ref = &s.gates;
             rayon::in_place_scope(|scope| {
-                for (head, out_h) in head_outs.iter_mut().enumerate() {
+                for ((head, out_h), slot) in head_outs.iter_mut().enumerate().zip(results.iter_mut()) {
                     scope.spawn(move |_| {
                         let mut scratch = AttnScratch::new(count);
-                        attn_head_blocked(parts_ref, gates_ref, head, count, size, heads, &mut scratch, matmul, |row, vals| {
+                        *slot = attn_head_blocked(parts_ref, gates_ref, head, count, size, heads, &mut scratch, matmul, |row, vals| {
                             out_h[row * HEAD..(row + 1) * HEAD].copy_from_slice(vals);
                         });
                     });
                 }
             });
+            for res in results {
+                res?;
+            }
             for (head, out_h) in head_outs.iter().enumerate() {
                 for r in 0..count {
                     s.attn_out[r * size + head * HEAD..][..HEAD].copy_from_slice(&out_h[r * HEAD..(r + 1) * HEAD]);
@@ -422,17 +442,18 @@ impl Layer {
             for head in 0..heads {
                 attn_head_blocked(&s.parts, &s.gates, head, count, size, heads, &mut s.attn, matmul, |row, vals| {
                     s.attn_out[row * size + head * HEAD..][..HEAD].copy_from_slice(vals);
-                });
+                })?;
             }
         }
 
-        self.out.run(&s.attn_out, &mut s.proj, matmul);
+        self.out.run(&s.attn_out, &mut s.proj, matmul)?;
         add(band, &s.proj);
         normed_into(band, &self.inner, &mut s.norm);
-        self.wide.run(&s.norm, &mut s.wide, matmul);
+        self.wide.run(&s.norm, &mut s.wide, matmul)?;
         bend(&mut s.wide, threads);
-        self.narrow.run(&s.wide, &mut s.proj, matmul);
+        self.narrow.run(&s.wide, &mut s.proj, matmul)?;
         add(band, &s.proj);
+        Ok(())
     }
 }
 
@@ -483,7 +504,7 @@ fn attn_head_blocked(
     s: &mut AttnScratch,
     matmul: &MatMul,
     mut write_row: impl FnMut(usize, &[f32]),
-) {
+) -> Result<()> {
     let stride3 = 3 * size;
     let q_off = head * HEAD;
     let k_off = size + head * HEAD;
@@ -507,12 +528,12 @@ fn attn_head_blocked(
             s.q[r * HEAD..(r + 1) * HEAD].copy_from_slice(src);
         }
         let scores = &mut s.scores[..rows * count];
-        matmul.sgemm_alpha(rows, HEAD, count, scale, &s.q[..rows * HEAD], &s.k_t[..HEAD * count], scores);
+        matmul.sgemm_alpha(rows, HEAD, count, scale, &s.q[..rows * HEAD], &s.k_t[..HEAD * count], scores)?;
         for r in 0..rows {
             softmax_unit(&mut scores[r * count..(r + 1) * count]);
         }
         let av = &mut s.av[..rows * HEAD];
-        matmul.sgemm_alpha(rows, count, HEAD, 1.0, scores, &s.v[..count * HEAD], av);
+        matmul.sgemm_alpha(rows, count, HEAD, 1.0, scores, &s.v[..count * HEAD], av)?;
         for r in 0..rows {
             let gate = 1.0 / (1.0 + power(-gates[(from + r) * heads + head]));
             let row = &mut av[r * HEAD..(r + 1) * HEAD];
@@ -522,6 +543,7 @@ fn attn_head_blocked(
             write_row(from + r, row);
         }
     }
+    Ok(())
 }
 
 /// Compact attention for short sequences (`across` layers: seq = 8, 16, or 32) with no heap allocations.

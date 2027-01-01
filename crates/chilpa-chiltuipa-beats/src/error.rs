@@ -14,6 +14,10 @@ pub enum Error {
     BrokenModel,
     /// A piece that begins before the song, or at no number.
     Begin(f64),
+    /// Could not start the worker threads needed to run the model.
+    Threads,
+    /// A matrix multiplication inside the model failed. A mistake of this crate.
+    Multiply,
 }
 
 impl fmt::Display for Error {
@@ -23,6 +27,8 @@ impl fmt::Display for Error {
             Error::OtherModel => f.write_str("this is not the model file that is expected here, its checksum is another one"),
             Error::BrokenModel => f.write_str("the model file does not hold what it should"),
             Error::Begin(at) => write!(f, "a piece cannot begin at second {at} of a song"),
+            Error::Threads => f.write_str("could not start the worker threads needed to run the model"),
+            Error::Multiply => f.write_str("a matrix multiplication inside the model failed"),
         }
     }
 }

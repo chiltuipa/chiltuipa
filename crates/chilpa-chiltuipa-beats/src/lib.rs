@@ -111,7 +111,13 @@ fn search(samples: &[f32], rate: u32, begins_at: f64, model: Option<&Model>, thr
     let onsets = spectrum::onsets(&piece, threads);
     let alone = beat::find(&piece, &onsets.hits, &tempo::follow(&onsets.hits));
     // Too short a piece has no answer.
-    let answers = model.map(|m| m.listen(piece.samples, piece.rate, threads)).filter(|a| !a.is_empty());
+    let answers = match model {
+        Some(m) => {
+            let a = m.listen(piece.samples, piece.rate, threads)?;
+            (!a.is_empty()).then_some(a)
+        }
+        None => None,
+    };
     let beats = match &answers {
         Some(answers) => beat::follow(&piece, &onsets.hits, answers, &alone),
         None => alone,

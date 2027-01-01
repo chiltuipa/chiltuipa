@@ -143,4 +143,32 @@ mod tests {
         }
         assert!(spectrum(&wave[..SIZE / 2]).is_empty());
     }
+
+    #[test]
+    fn spectrum_chunk_in_pieces_matches_whole_including_both_ends() {
+        let filter = MelFilter::new();
+        for len in [SIZE / 2 + 1, HOP * 45 + 17] {
+            let mut x = 19u32;
+            let wave: Vec<f64> = (0..len).map(|n| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                0.25 * (f64::from(x as i32) / 2_147_483_648.0) + 0.35 * (n as f64 * 0.07).sin()
+            }).collect();
+            let whole: Vec<u32> = spectrum(&wave).into_iter().map(f32::to_bits).collect();
+            let moments = len / HOP + 1;
+            let cuts: Vec<usize> = if moments <= 2 {
+                vec![0, 1, moments]
+            } else {
+                vec![0, 1, 5, moments - 2, moments - 1, moments]
+            };
+            let mut joined = Vec::with_capacity(whole.len());
+            for w in cuts.windows(2) {
+                let chunk = filter.spectrum_chunk(len, w[0], w[1], |lo, hi| {
+                    assert!(lo <= hi && hi <= len, "len={len} load({lo}, {hi}) out of bounds");
+                    wave[lo..hi].to_vec()
+                });
+                joined.extend(chunk.into_iter().map(f32::to_bits));
+            }
+            assert_eq!(joined, whole, "len={len}");
+        }
+    }
 }

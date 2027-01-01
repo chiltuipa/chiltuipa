@@ -204,12 +204,42 @@ mod tests {
 
     #[test]
     fn a_tone_stays_what_it_is_and_what_is_too_high_goes() {
-        for from in [8_000.0f64, 44_100.0, 48_000.0, 96_000.0] {
+        // 44_101 Hz exercises the fallback sinc filter (reduced ratio denominator > 512).
+        for from in [8_000.0f64, 44_100.0, 44_101.0, 48_000.0, 96_000.0] {
             let tone = |hz: f64, rate: f64| (0..rate as usize / 4).map(|i| (2.0 * PI * hz * i as f64 / rate).sin()).collect::<Vec<_>>();
             let (made, want) = (resample(&tone(1_000.0, from), from, 22_050.0), tone(1_000.0, 22_050.0));
             assert!(made.len().abs_diff(want.len()) <= 1, "{from}: {} and {}", made.len(), want.len());
             for i in 500..want.len() - 500 { assert!((made[i] - want[i]).abs() < 1e-3, "{from}, {i}: {} and {}", made[i], want[i]); }
             if from > 30_000.0 { assert!(resample(&tone(13_000.0, from), from, 22_050.0)[500..5_000].iter().all(|s| s.abs() < 1e-3), "{from}"); }
+        }
+    }
+
+    #[test]
+    fn resample_range_in_pieces_and_threads_matches_whole() {
+        let to = 22_050.0;
+        // Table rate (48_000 -> 22_050, ratio 320/147) and fallback rate (44_101 -> 22_050, gcd 1).
+        for from in [48_000.0f64, 44_101.0] {
+            let mut x = 11u32;
+            let samples: Vec<f32> = (0..from as usize).map(|n| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                0.2 * (x as i32 as f32 / 2_147_483_648.0) + 0.3 * (2.0 * PI * 440.0 * n as f64 / from).sin() as f32
+            }).collect();
+            let total = output_len(samples.len(), from, to);
+            assert!(total > 16_384, "need > 16_384 output samples to exercise parallel resampling");
+            let whole_1 = resample_range(&samples, from, to, 0, total, 1);
+            let whole_4 = resample_range(&samples, from, to, 0, total, 4);
+            let whole_bits: Vec<u64> = whole_1.iter().copied().map(f64::to_bits).collect();
+            assert_eq!(whole_4.iter().copied().map(f64::to_bits).collect::<Vec<_>>(), whole_bits, "from={from} 1 vs 4 threads");
+            assert!(resample_range(&samples, from, to, 50, 50, 1).is_empty());
+            assert!(resample_range(&samples, from, to, 60, 50, 4).is_empty());
+            let cuts = [0usize, 1, 777, 17_385, total];
+            for threads in [1, 4] {
+                let mut joined = Vec::with_capacity(total);
+                for w in cuts.windows(2) {
+                    joined.extend(resample_range(&samples, from, to, w[0], w[1], threads));
+                }
+                assert_eq!(joined.iter().copied().map(f64::to_bits).collect::<Vec<_>>(), whole_bits, "from={from} pieces threads={threads}");
+            }
         }
     }
 }
