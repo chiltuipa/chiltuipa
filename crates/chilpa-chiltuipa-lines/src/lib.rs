@@ -8,8 +8,9 @@
 //!
 //! Inputs are two separated parts (voice and music, at any rate in [`RATES`]) plus beats with
 //! certainty from `chilpa-chiltuipa-beats` (which may be drifting, doubtful, or missing). Outputs
-//! are liftable lines bounded by silence (never inside a word where word times are given), and
-//! placements over the next song ending `0.4` to `1.0` seconds before the next singer starts.
+//! are liftable lines bounded by breaths or bar-end pauses (or word edges where word times are
+//! given), and placements over the next song keeping beat phase and ending `0.4` to `1.0` seconds
+//! before the next singer starts.
 //!
 //! This crate opens no file, makes no network request, starts no thread, and keeps no cache.
 #![forbid(unsafe_code)]

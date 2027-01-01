@@ -14,8 +14,8 @@ use crate::grid::BeatTrack;
 use crate::lines::{FineGrid, LiftedLine, MIN_VOICE_OVER_MUSIC_DB, SILENT_MUSIC_DB};
 use crate::mashup::{
     consonance_kernel, dot12, frame_chroma_flatness_median, harmony01, instrumental_chroma, rotate,
-    slice_chroma_raw_and_norm, slice_db, tempo_cost, tempo_ratio, MashupFeatures, KEY_RANGE_MAX,
-    TEMPO_FREE, TEMPO_TOLERANCE, TWO_STEM_BASS_WEIGHT,
+    slice_chroma_raw_and_norm, slice_db, tempo_cost, tempo_ratio_and_fold, MashupFeatures,
+    KEY_RANGE_MAX, TEMPO_FREE, TEMPO_TOLERANCE, TWO_STEM_BASS_WEIGHT,
 };
 use crate::sound::{clean_words, TwoStems, WordTime};
 use chilpa_chiltuipa_beats::Beat;
@@ -107,6 +107,8 @@ pub enum NoFitReason {
     NoTempoMatch,
     /// The line cannot end 0.4 to 1.0 s before the next singer starts.
     NoRoomBeforeSinger,
+    /// No matching beat position lies in the window before the next singer starts.
+    NoBeatInWindow,
     /// Notes clash too badly at -1, 0, and +1 semitone.
     HarmonyClash,
     /// The next song's music covers the vocal band too heavily.
@@ -123,6 +125,9 @@ impl NoFitReason {
             Self::TooShort => "next song stretch is shorter than the line",
             Self::NoTempoMatch => "tempo difference exceeds the 10% limit",
             Self::NoRoomBeforeSinger => "no room to end 0.4 to 1 s before the next singer starts",
+            Self::NoBeatInWindow => {
+                "no matching beat leaves room to end 0.4 to 1 s before the next singer starts"
+            }
             Self::HarmonyClash => "notes do not fit cleanly even one semitone up or down",
             Self::TooMasked => "next song's music covers the vocal band too heavily",
         }
@@ -262,8 +267,8 @@ pub fn place_line_with(
             ));
         }
     };
-    let ratio = match tempo_ratio(vb, ib, tempo_tol) {
-        Some(r) => r,
+    let (ratio, fold) = match tempo_ratio_and_fold(vb, ib, tempo_tol) {
+        Some(pair) => pair,
         None => {
             return Ok(no_fit(
                 NoFitReason::NoTempoMatch,
@@ -271,7 +276,6 @@ pub fn place_line_with(
             ));
         }
     };
-    let tempo_known = true;
 
     let line_len = (local_to - local_from).max(0.0);
     let placed_len = line_len / ratio.max(0.1);
@@ -317,8 +321,8 @@ pub fn place_line_with(
 
     let inst_features = MashupFeatures::compute(&next_prep, &next_bt, options.next_gain_db);
     let max_key = options.key_range.clamp(0, KEY_RANGE_MAX);
-    let (beat_phase, bar_phase) = if src_bt.has_beats && next_bt.has_beats {
-        let pos = src_bt.beat_at(local_from);
+    let pos = src_bt.beat_at(local_from);
+    let (beat_phases, bar_phase) = if (fold - 1.0).abs() < 1e-9 {
         let bp = pos.rem_euclid(1.0);
         let barp = if src_bt.downbeat_certainty >= 0.25
             && next_bt.downbeat_certainty >= 0.25
@@ -328,18 +332,35 @@ pub fn place_line_with(
         } else {
             None
         };
-        (Some(bp), barp)
+        (vec![bp], barp)
+    } else if fold > 1.0 {
+        // Slow to fast (e.g. 70 to 140 BPM): one source beat spans two next beats; bars do not
+        // correspond 1:1.
+        (vec![(pos * fold).rem_euclid(1.0)], None)
     } else {
-        (None, None)
+        // Fast to slow (e.g. 140 to 70 BPM): both halves of the longer beat keep the subdivision.
+        let bp0 = (pos * fold).rem_euclid(1.0);
+        let bp1 = (bp0 + 0.5).rem_euclid(1.0);
+        (vec![bp0, bp1], None)
     };
-    let starts = candidate_starts(win_lo, win_hi, &next_bt, next_singer_at, beat_phase, bar_phase);
+    let starts = candidate_starts(win_lo, win_hi, &next_bt, &beat_phases, bar_phase);
+    if starts.is_empty() {
+        return Ok(no_fit(
+            if next_singer_at.is_some() {
+                NoFitReason::NoBeatInWindow
+            } else {
+                NoFitReason::TooShort
+            },
+            MatchDiagnostics {
+                tempo_ratio: Some(ratio),
+                next_singer_at: next_singer_at.map(|t| next_prep.begins_at + t),
+                ..Default::default()
+            },
+        ));
+    }
     let mid_gap = 0.5 * (GAP_MIN_S + GAP_MAX_S);
 
-    let t_cost = if tempo_known {
-        tempo_cost(ratio, options.tempo_free, tempo_tol)
-    } else {
-        0.04
-    };
+    let t_cost = tempo_cost(ratio, options.tempo_free, tempo_tol);
 
     let mut best_fit: Option<(f32, f64, Placement)> = None;
     let mut best_raw_harmony: Option<f32> = None;
@@ -356,11 +377,7 @@ pub fn place_line_with(
                 continue;
             }
         }
-        let align_bonus = match align_tier {
-            2 => 0.08_f32,
-            1 => 0.04_f32,
-            _ => 0.0_f32,
-        };
+        let align_bonus = if align_tier == 2 { 0.04_f32 } else { 0.0_f32 };
         let gap_dist = gap.map_or(0.0, |g| (g - mid_gap).abs());
         let mut slot_harmonized = false;
         let mut slot_masked = false;
@@ -401,7 +418,7 @@ pub fn place_line_with(
                 gap_before_next_singer: gap.map(|g| g.clamp(GAP_MIN_S, GAP_MAX_S)),
                 key_shift,
                 tempo_ratio: ratio,
-                tempo_known,
+                tempo_known: true,
                 score,
                 fit,
                 harmony: eval.harmony,
@@ -410,7 +427,7 @@ pub fn place_line_with(
                 cost,
                 per_bar: eval.per_bar,
                 unpitched_rap,
-                reason: describe_placement(key_shift, ratio, tempo_known, gap, eval.harmony, eval.masking, unpitched_rap),
+                reason: describe_placement(key_shift, ratio, gap, eval.harmony, eval.masking, unpitched_rap),
             };
             let better = match best_fit.as_ref() {
                 None => true,
@@ -479,7 +496,10 @@ fn evaluate_slot(
     let mut hs = 0.0_f32;
     let mut ms = 0.0_f32;
     let mut ws = 0.0_f32;
-    let mut hmin = 1.0_f32;
+    let min_bar_ov = (0.25 * bt.grid.beat_len()).max(1e-3) as f32;
+    let mut hmin_sig = 1.0_f32;
+    let mut has_sig = false;
+    let mut hmin_all = 1.0_f32;
 
     for b in b0..b1 {
         let bt0 = bt.time_of_bar(f64::from(b)).max(start);
@@ -515,7 +535,13 @@ fn evaluate_slot(
         hs += ov * h;
         ms += ov * m;
         ws += ov;
-        hmin = hmin.min(h);
+        hmin_all = hmin_all.min(h);
+        // Leave bars touched only by a silent lead-in or < 1/4 beat out of harmony_min
+        // unless no other bar has a significant overlap.
+        if ov >= min_bar_ov {
+            hmin_sig = hmin_sig.min(h);
+            has_sig = true;
+        }
     }
 
     if ws <= 0.0 {
@@ -523,7 +549,7 @@ fn evaluate_slot(
     }
     SlotEval {
         harmony: hs / ws,
-        harmony_min: hmin,
+        harmony_min: if has_sig { hmin_sig } else { hmin_all },
         masking: ms / ws,
         per_bar,
     }
@@ -586,16 +612,15 @@ fn find_next_singer_start(fine: &FineGrid, words: &[WordTime]) -> Option<f64> {
     }
 }
 
-/// Picks candidate `(start_time, align_tier)` pairs inside `[lo, hi]`.
+/// Picks phase-aligned candidate `(start_time, align_tier)` pairs inside `[lo, hi]`.
 ///
-/// `align_tier` is `2` for matching the source bar+beat phase, `1` for matching the source beat
-/// phase, and `0` for free positions.
+/// `align_tier` is `2` for matching the source bar+beat phase and `1` for matching the source
+/// beat phase. Off-beat positions are never emitted.
 fn candidate_starts(
     lo: f64,
     hi: f64,
     bt: &BeatTrack,
-    next_singer_at: Option<f64>,
-    beat_phase: Option<f64>,
+    beat_phases: &[f64],
     bar_phase: Option<f64>,
 ) -> Vec<(f64, u8)> {
     let mut out: Vec<(f64, u8)> = Vec::new();
@@ -619,25 +644,8 @@ fn candidate_starts(
     if let Some(bp) = bar_phase {
         push_phase(&mut out, f64::from(bt.grid.beats_per_bar.max(1)), bp, 2);
     }
-    if let Some(bp) = beat_phase {
+    for &bp in beat_phases {
         push_phase(&mut out, 1.0, bp, 1);
-    }
-    if next_singer_at.is_some() {
-        // Sample the 0.6 s window evenly; tie-breaks favour the midpoint (~0.7 s gap).
-        let mid = 0.5 * (lo + hi);
-        out.push((mid, 0));
-        let span = (hi - lo).max(0.0);
-        if span > 1e-4 {
-            for k in 0..=4 {
-                out.push((lo + span * f64::from(k) / 4.0, 0));
-            }
-        }
-    } else {
-        let span = (hi - lo).max(0.0);
-        let steps = (span / 1.0).ceil().clamp(1.0, 24.0) as usize;
-        for k in 0..=steps {
-            out.push((lo + span * k as f64 / steps as f64, 0));
-        }
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
     let mut deduped: Vec<(f64, u8)> = Vec::with_capacity(out.len());
@@ -658,7 +666,6 @@ fn candidate_starts(
 fn describe_placement(
     key_shift: i32,
     ratio: f64,
-    tempo_known: bool,
     gap: Option<f64>,
     harmony: f32,
     masking: f32,
@@ -677,9 +684,7 @@ fn describe_placement(
         -1 => parts.push("shifted one semitone down".to_string()),
         _ => parts.push("kept in original key".to_string()),
     }
-    if !tempo_known {
-        parts.push("beat uncertain so tempo was left unchanged".to_string());
-    } else if (ratio - 1.0).abs() <= TEMPO_FREE + 1e-6 {
+    if (ratio - 1.0).abs() <= TEMPO_FREE + 1e-6 {
         parts.push("tempo matches within 5%".to_string());
     } else {
         parts.push(format!("tempo adjusted by {:.1}%", (ratio - 1.0) * 100.0));

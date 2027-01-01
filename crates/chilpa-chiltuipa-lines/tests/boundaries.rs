@@ -449,11 +449,16 @@ fn shared_word_does_not_emit_duplicate_lines() {
     let music = vec![0.0_f32; n];
     add_sung(&mut vocal, SR, 1.0, 2.0, 440.0, 0.5);
     add_sung(&mut vocal, SR, 2.4, 3.4, 523.25, 0.5);
-    // Single word spanning the gap pushes both raw spans to the same merged region.
+    // Single word spanning the gap pushes both raw spans outward past the word, stopping at
+    // the 0.40 s cap in full voice. With require_silent_edges: true neither full-voice cut passes;
+    // with require_silent_edges: false the two overlapping spans deduplicate to 1 line.
     let words = [WordTime { from: 1.9, to: 2.5 }];
     let src = TwoStems::new(&vocal, &music, SR);
-    let found = find_lines(&src, &[], &words).unwrap();
+    assert!(find_lines(&src, &[], &words).unwrap().lines.is_empty());
+    let loose = LineOptions { require_silent_edges: false, min_quality: 0.0, ..Default::default() };
+    let found = find_lines_with(&src, &[], &words, &loose).unwrap();
     assert_eq!(found.lines.len(), 1, "expected 1 deduplicated line, got {:?}", found.lines);
+    assert!(!found.lines[0].tags.contains(&chilpa_chiltuipa_lines::LineReason::SilentEdges));
 }
 
 #[test]
@@ -917,14 +922,27 @@ fn early_word_end_keeps_voice_until_20db_fall_or_04s() {
     );
 
     // 2. Line snaps out to word end 3.00 s (because of an internal dip at 2.85..2.91 s), while
-    //    loud voice continues to 4.50 s: walking forward past word.to must cap at 0.4 s (<= 3.42 s).
+    //    loud voice continues to 4.50 s: walking forward past word.to caps at 0.4 s (<= 3.42 s),
+    //    and since it lands in full voice it must not count or be described as silent.
     let mut long_tail = vec![0.0_f32; n];
     add_sung(&mut long_tail, SR, 1.00, 4.50, 440.0, 0.5);
     for s in &mut long_tail[(2.85 * sr) as usize..(2.91 * sr) as usize] {
         *s *= dip_atten;
     }
-    let opts_cap = LineOptions { max_inner_silence: 0.02, max_seconds: 2.50, ..Default::default() };
-    let found_cap = find_lines_with(&TwoStems::new(&long_tail, &music, SR), &[], &words, &opts_cap).unwrap();
+    let opts_cap_strict = LineOptions { max_inner_silence: 0.02, max_seconds: 2.50, ..Default::default() };
+    let found_strict = find_lines_with(&TwoStems::new(&long_tail, &music, SR), &[], &words, &opts_cap_strict).unwrap();
+    assert!(
+        found_strict.lines.is_empty(),
+        "full-voice edge at 0.4 s cap must not pass require_silent_edges: {:?}",
+        found_strict.lines
+    );
+    let opts_cap_loose = LineOptions {
+        max_inner_silence: 0.02,
+        max_seconds: 2.50,
+        require_silent_edges: false,
+        ..Default::default()
+    };
+    let found_cap = find_lines_with(&TwoStems::new(&long_tail, &music, SR), &[], &words, &opts_cap_loose).unwrap();
     let l2 = found_cap
         .lines
         .first()
@@ -932,6 +950,15 @@ fn early_word_end_keeps_voice_until_20db_fall_or_04s() {
     assert!(
         l2.to >= 3.36 && l2.to <= 3.42,
         "voice kept after word end must be capped at 0.4 s: {l2:?}"
+    );
+    assert_eq!(l2.score.end, 0.0, "full-voice capped end must not score as silent: {l2:?}");
+    assert!(
+        !l2.tags.contains(&chilpa_chiltuipa_lines::LineReason::SilentEdges),
+        "full-voice capped end must not claim SilentEdges: {l2:?}"
+    );
+    assert!(
+        !l2.reason.to_ascii_lowercase().contains("silence"),
+        "full-voice capped end must not describe silence: {l2:?}"
     );
 }
 
@@ -1012,4 +1039,232 @@ fn short_dip_with_no_breath_is_rejected_even_when_max_inner_silence_is_small() {
     let opts = LineOptions { max_inner_silence: 0.02, ..Default::default() };
     let found = find_lines_with(&TwoStems::new(&vocal, &music, SR), &[], &[], &opts).unwrap();
     assert!(found.lines.is_empty(), "short dip without real breaths should be rejected: {:?}", found.lines);
+}
+
+#[test]
+fn pickup_line_keeps_beat_phase_half_and_double_time() {
+    // 1. Slow to fast: 70 BPM source -> 140 BPM next.
+    //    Half a beat before beat 2 at 70 BPM (pos = 1.5) maps to beat phase 0.0 at 140 BPM.
+    let src_dur = 6.0;
+    let next_dur = 8.0;
+    let bl70 = 60.0 / 70.0;
+    let bl140 = 60.0 / 140.0;
+    let from70 = 1.5 * bl70;
+    let to70 = from70 + 1.5;
+    let mut sv = vec![0.0_f32; (src_dur * f64::from(SR)) as usize];
+    let sm = vec![0.0_f32; sv.len()];
+    add_sung(&mut sv, SR, from70, to70, 440.0, 0.5);
+    let nv = vec![0.0_f32; (next_dur * f64::from(SR)) as usize];
+    let mut nm = vec![0.0_f32; nv.len()];
+    add_chord(&mut nm, SR, 0.0, next_dur, &[110.0, 261.63, 329.63], 0.25);
+
+    let line70 = dummy_line(from70, to70);
+    let res_up = place_line_with(
+        &line70,
+        &TwoStems::new(&sv, &sm, SR),
+        &steady_beats(src_dur, 70.0, 0.8),
+        &TwoStems::new(&nv, &nm, SR),
+        &steady_beats(next_dur, 140.0, 0.8),
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    match res_up {
+        PlacementResult::Fit(p) => {
+            let phase = (p.at / bl140).rem_euclid(1.0);
+            let dist = phase.min(1.0 - phase);
+            assert!(dist < 0.02, "70->140 pickup should land on a beat (phase 0.0), got at={} (phase={phase})", p.at);
+        }
+        other => panic!("expected Fit for 70->140 pickup, got {other:?}"),
+    }
+
+    // 2. Fast to slow: 140 BPM source -> 70 BPM next.
+    //    Half a beat after beat 2 at 140 BPM (pos = 2.5) maps to 0.25 or 0.75 at 70 BPM.
+    let from140 = 2.5 * bl140;
+    let to140 = from140 + 1.5;
+    let mut sv2 = vec![0.0_f32; (src_dur * f64::from(SR)) as usize];
+    add_sung(&mut sv2, SR, from140, to140, 440.0, 0.5);
+    let line140 = dummy_line(from140, to140);
+    let res_down = place_line_with(
+        &line140,
+        &TwoStems::new(&sv2, &sm, SR),
+        &steady_beats(src_dur, 140.0, 0.8),
+        &TwoStems::new(&nv, &nm, SR),
+        &steady_beats(next_dur, 70.0, 0.8),
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    match res_down {
+        PlacementResult::Fit(p) => {
+            let phase = (p.at / bl70).rem_euclid(1.0);
+            let d25 = (phase - 0.25).abs();
+            let d75 = (phase - 0.75).abs();
+            assert!(
+                d25 < 0.02 || d75 < 0.02,
+                "140->70 pickup should land at phase 0.25 or 0.75, got at={} (phase={phase})",
+                p.at
+            );
+        }
+        other => panic!("expected Fit for 140->70 pickup, got {other:?}"),
+    }
+
+    // 3. Window holding only the second half-beat (phase 0.75 at 70 BPM = 0.643 s):
+    //    with line_len = 1.50 s and next_singer at 2.65 s, [win_lo, win_hi] = [0.15, 0.75],
+    //    which contains 0.75*bl70 (0.643 s) and excludes 0.25*bl70 (0.214 s? wait, shift by 1 beat).
+    //    At next_singer = 2.95 s, [win_lo, win_hi] = [0.45, 1.05]: excludes 0.25 (0.214) and 1.25 (1.071),
+    //    includes only 0.75 (0.643)!
+    let mut nv_win = vec![0.0_f32; nv.len()];
+    add_sung(&mut nv_win, SR, 2.95, 4.5, 440.0, 0.5);
+    let res_half = place_line_with(
+        &line140,
+        &TwoStems::new(&sv2, &sm, SR),
+        &steady_beats(src_dur, 140.0, 0.8),
+        &TwoStems::new(&nv_win, &nm, SR),
+        &steady_beats(next_dur, 70.0, 0.8),
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    match res_half {
+        PlacementResult::Fit(p) => {
+            let phase = (p.at / bl70).rem_euclid(1.0);
+            assert!(
+                (phase - 0.75).abs() < 0.02,
+                "140->70 should accept the second half-beat (0.75), got at={} (phase={phase})",
+                p.at
+            );
+        }
+        other => panic!("expected Fit at 0.75 half-beat for 140->70, got {other:?}"),
+    }
+}
+
+#[test]
+fn silent_lead_in_before_bar_is_excluded_from_harmony_min() {
+    // 120 BPM (0.5 s beat, 2.0 s bar).
+    // Bar 0 (0.0..2.0 s) clashes badly (Bb + Eb tritone against A).
+    // Bars 1..4 (2.0..8.0 s) harmonize cleanly (A minor / fifth).
+    // Line voice starts at bar 1 beat 1 (2.00 s); its silent lead-in edge `from` is 40 ms earlier (1.96 s).
+    let dur = 8.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; n];
+    let sm = vec![0.0_f32; n];
+    add_sung(&mut sv, SR, 2.00, 4.00, 440.0, 0.5);
+
+    let mut nv = vec![0.0_f32; n];
+    add_sung(&mut nv, SR, 4.70, 6.50, 440.0, 0.5);
+    let mut nm = vec![0.0_f32; n];
+    add_chord(&mut nm, SR, 0.0, 2.0, &[116.54, 233.08, 311.13], 0.25);
+    add_chord(&mut nm, SR, 2.0, dur, &[110.0, 220.0, 329.63], 0.25);
+
+    let line = dummy_line(1.96, 4.00);
+    let beats = steady_beats(dur, 120.0, 0.8);
+    let res = place_line_with(
+        &line,
+        &TwoStems::new(&sv, &sm, SR),
+        &beats,
+        &TwoStems::new(&nv, &nm, SR),
+        &beats,
+        &[],
+        &MatchOptions { key_range: 0, ..Default::default() },
+    )
+    .unwrap();
+    match res {
+        PlacementResult::Fit(p) => {
+            assert!((p.at - 1.96).abs() < 0.02, "should place at 1.96 s (voice on bar 1 beat 1), got {p:?}");
+            assert!(p.harmony_min >= 0.50, "40 ms lead-in bar must not tank harmony_min: {p:?}");
+        }
+        other => panic!("expected Fit ignoring 40 ms lead-in bar clash, got {other:?}"),
+    }
+}
+
+#[test]
+fn slow_tempo_with_no_matching_beat_in_window_refuses() {
+    // 80 BPM -> beat length = 0.75 s > 0.60 s gap window.
+    // Line 1.50 s (phase 0.0), next singer at 2.60 s -> [win_lo, win_hi] = [0.10, 0.70] s.
+    // Nearest beats are 0.00 s and 0.75 s: neither lies inside the window.
+    let dur = 6.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let mut sv = vec![0.0_f32; n];
+    let sm = vec![0.0_f32; n];
+    add_sung(&mut sv, SR, 0.0, 1.5, 440.0, 0.5);
+    let mut nv = vec![0.0_f32; n];
+    add_sung(&mut nv, SR, 2.60, 4.50, 440.0, 0.5);
+    let mut nm = vec![0.0_f32; n];
+    add_chord(&mut nm, SR, 0.0, dur, &[110.0, 220.0, 329.63], 0.25);
+
+    let line = dummy_line(0.0, 1.5);
+    let beats = steady_beats(dur, 80.0, 0.8);
+    let res = place_line_with(
+        &line,
+        &TwoStems::new(&sv, &sm, SR),
+        &beats,
+        &TwoStems::new(&nv, &nm, SR),
+        &beats,
+        &[],
+        &MatchOptions::default(),
+    )
+    .unwrap();
+    assert!(
+        matches!(res, PlacementResult::NoFit { reason: NoFitReason::NoBeatInWindow, .. }),
+        "80 BPM window without matching beat must refuse with NoBeatInWindow, got {res:?}"
+    );
+}
+
+#[test]
+fn touching_words_20s_verse_with_pause_on_each_side() {
+    // 20 s verse (0.5..20.5 s) of touching 0.5 s words with a 0.4 s pause every 4 s,
+    // tested with the pause counted to the word before, to the word after, and split across it.
+    let dur = 22.0;
+    let n = (dur * f64::from(SR)) as usize;
+    let music = vec![0.0_f32; n];
+    let mut words = Vec::new();
+    let mut t = 0.5_f64;
+    while t < 20.5 - 1e-9 {
+        words.push(WordTime { from: t, to: t + 0.5 });
+        t += 0.5;
+    }
+
+    for (label, pause_before, pause_after) in [
+        ("before boundary", 0.40, 0.00),
+        ("after boundary", 0.00, 0.40),
+        ("split across boundary", 0.20, 0.20),
+    ] {
+        let mut vocal = vec![0.0_f32; n];
+        for i in 0..5 {
+            let b_start = 0.5 + i as f64 * 4.0;
+            let b_end = b_start + 4.0;
+            let v_start = if i == 0 { b_start } else { b_start + pause_after };
+            let v_end = if i == 4 { b_end } else { b_end - pause_before };
+            add_sung(&mut vocal, SR, v_start, v_end, 440.0 + i as f64 * 40.0, 0.5);
+        }
+        let found = find_lines(&TwoStems::new(&vocal, &music, SR), &[], &words).unwrap();
+        let mut lines = found.lines.clone();
+        lines.sort_by(|a, b| a.from.total_cmp(&b.from));
+        assert_eq!(
+            lines.len(),
+            5,
+            "{label}: expected 5 lines of ~4 s, got {:?}",
+            lines.iter().map(|l| (l.from, l.to, l.duration())).collect::<Vec<_>>()
+        );
+        for (i, l) in lines.iter().enumerate() {
+            let expected_start = 0.5 + i as f64 * 4.0;
+            assert!(
+                (l.from - expected_start).abs() <= 0.06,
+                "{label}: line {i} should start near {expected_start:.2} s (not inside previous word), got {l:?}"
+            );
+            assert!(
+                (3.5..=4.2).contains(&l.duration()),
+                "{label}: line {i} duration should be ~4 s, got {l:?}"
+            );
+            assert!(
+                l.score.start == 1.0 && l.score.end == 1.0,
+                "{label}: line {i} edges should genuinely be silent: {l:?}"
+            );
+            for w in &words {
+                assert!(!(l.from > w.from && l.from < w.to), "{label}: cut start inside {w:?}: {l:?}");
+                assert!(!(l.to > w.from && l.to < w.to), "{label}: cut end inside {w:?}: {l:?}");
+            }
+        }
+    }
 }

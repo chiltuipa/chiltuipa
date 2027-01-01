@@ -36,9 +36,11 @@ improvements can be shared back upstream.
   line starts and ends only in a breath of at least `0.20 s` (`BREATH_MIN_S`, chosen from the
   dip-duration valley across 40 openly licensed CC-BY voices) or a clear pause of at least
   `0.12 s` at a confident bar boundary (`BAR_PAUSE_MIN_S`), keeping quiet initial and final
-  consonants until the voice falls `20 dB` (`WORD_FALL_DB`); stretches with no such pause are left
-  out. With word times, no line cuts strictly inside any supplied `WordTime`, and voice outside a
-  word edge is kept until it falls `20 dB` (at most `0.40 s`, `WORD_TAIL_MAX_S`).
+  consonants until the voice falls `20 dB` (`WORD_FALL_DB`); stretches with no such pause (or
+  voice starting less than `0.20 s` from the start or stopping less than `0.20 s` from the end of
+  the stretch) are left out. With word times, no line cuts strictly inside any supplied `WordTime`,
+  and voice outside a word edge is kept until it falls `20 dB` (at most `0.40 s`,
+  `WORD_TAIL_MAX_S`); silence flags are checked at the final edge level.
 - **Relative hook alignment (`src/vocals.rs`)**: `hook_between` searches offsets spaced by
   multiples of a bar (or beat) relative to the candidate line's start with ±1 step jitter so
   pickup lines starting between bar lines still match their repeats.
@@ -47,12 +49,18 @@ improvements can be shared back upstream.
   avoids rejecting rap for harmonic clashes while still running harmony and key-shift checks on
   multi-note sung melodies and keeping bleed filtered out.
 - **Placement rules from #445 and #518 (`src/place.rs`)**: restricts key shifts to `-1`, `0`,
-  or `+1` semitone; allows tempo changes freely up to `±5 %`, with cost up to `±10 %`, and
-  refuses above `±10 %`; requires both songs to have certain beats (`NoFitReason::UncertainBeat`
-  otherwise); requires sung lines to fit well (`min_harmony = 0.65`, `min_harmony_bar = 0.50`);
-  refuses faint lines weaker than `-8 dB` against the source music (`NoFitReason::WeakVoice`
-  and dropped by `find_lines`); requires the lifted line to end `0.4` to `1.0` s before the next
-  singer starts; reports `PlacementResult::NoFit` with a plain-word reason when nothing fits.
+  or `+1` semitone; clamps `tempo_tolerance` to `0..=10 %`, allows tempo changes freely up to
+  `±5 %`, with cost up to `±10 %`, and refuses above `±10 %`; requires both songs to have certain
+  beats (`NoFitReason::UncertainBeat` otherwise); keeps the source line's beat phase (scaled by
+  the half/double-time folding factor when tempos fold, offering both halves from fast to slow,
+  and keeping bar phase only when bars correspond 1:1); never picks an off-beat position and
+  refuses with `NoFitReason::NoBeatInWindow` when no matching beat fits the window before the next
+  singer; requires sung lines to fit well (`min_harmony = 0.65`, `min_harmony_bar = 0.50`, leaving
+  bars overlapped only by a silent edge or under a quarter of a beat out of `harmony_min` unless
+  no other bar exists); refuses faint lines weaker than `-8 dB` against the source music
+  (`NoFitReason::WeakVoice` and dropped by `find_lines`); requires the lifted line to end `0.4` to
+  `1.0` s before the next singer starts; reports `PlacementResult::NoFit` with a plain-word
+  reason when nothing fits.
 - **Duration preference (`src/lines.rs`)**: favours whole lines and hooks of `4` to `12` seconds
   over shorter fragments (`< 4` s) and longer spans (`> 12` s).
 - **Removed cache serialisation and structure-model labels**: this crate holds no files, cache,

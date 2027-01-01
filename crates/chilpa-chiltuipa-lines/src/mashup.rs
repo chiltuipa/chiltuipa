@@ -469,16 +469,23 @@ pub(crate) fn harmony01(c: f32) -> f32 {
     (5.4 * c - 0.718).clamp(0.0, 1.0)
 }
 
-/// Tempo ratio folded to half / double time; `None` outside `tol` (ClubCraft `tempo_ratio`).
-pub fn tempo_ratio(vocal_bpm: f64, inst_bpm: f64, tol: f64) -> Option<f64> {
+/// Tempo ratio and folding factor (`1.0`, `2.0`, or `0.5`, such that `inst_bpm` matches
+/// `vocal_bpm * factor`) for half / double time; `None` outside `tol`.
+pub fn tempo_ratio_and_fold(vocal_bpm: f64, inst_bpm: f64, tol: f64) -> Option<(f64, f64)> {
     if !vocal_bpm.is_finite() || !inst_bpm.is_finite() || vocal_bpm <= 0.0 || inst_bpm <= 0.0 || !tol.is_finite() || tol < 0.0 {
         return None;
     }
-    let r = [1.0, 2.0, 0.5]
+    let (r, m) = [1.0, 2.0, 0.5]
         .iter()
-        .map(|m| inst_bpm / (vocal_bpm * m))
-        .min_by(|a, b| a.ln().abs().total_cmp(&b.ln().abs()))?;
-    ((r - 1.0).abs() <= tol + 1e-9).then_some(r)
+        .copied()
+        .map(|m| (inst_bpm / (vocal_bpm * m), m))
+        .min_by(|a, b| a.0.ln().abs().total_cmp(&b.0.ln().abs()))?;
+    ((r - 1.0).abs() <= tol + 1e-9).then_some((r, m))
+}
+
+/// Tempo ratio folded to half / double time; `None` outside `tol` (ClubCraft `tempo_ratio`).
+pub fn tempo_ratio(vocal_bpm: f64, inst_bpm: f64, tol: f64) -> Option<f64> {
+    tempo_ratio_and_fold(vocal_bpm, inst_bpm, tol).map(|(r, _)| r)
 }
 
 /// Tempo cost following `#445` rule 6: free up to `tempo_free` (5 %), gentle cost up to
