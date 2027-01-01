@@ -769,6 +769,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-dj-plan"
 version = "0.1.0"
 dependencies = [
