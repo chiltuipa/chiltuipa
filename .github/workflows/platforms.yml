@@ -390,6 +390,17 @@ jobs:
         with:
           shared-key: platforms-${{ matrix.name }}
           cache-on-failure: true
+      # The runner keeps its own files on C:, and so do the tests without this: when C: is full the job ends without
+      # a log. The temporary files go beside the work tree on D:, and two large kits that no step uses make room on C:.
+      - name: room on the system drive
+        if: runner.os == 'Windows'
+        run: |
+          df -h /c /d | tee "$RUNNER_TEMP/disk-start.log" || true
+          mkdir -p "$RUNNER_TEMP/ct"
+          t=$(cygpath -w "$RUNNER_TEMP/ct")
+          printf 'TEMP=%s\nTMP=%s\n' "$t" "$t" >> "$GITHUB_ENV"
+          timeout 240 rm -rf /c/Android /c/hostedtoolcache/windows/CodeQL || true
+          echo "::notice title=disk before the build::$(df -h /c /d | tail -n +2 | tr -s ' ' | tr '\n' ';')"
       - name: build, all errors
         run: |
           mkdir -p logs
@@ -431,14 +442,23 @@ jobs:
             # Run workspace tests in batches and delete finished test executables over 20 MB in between so
             # the runner disk does not fill while linking and running ~180 test programs.
             status=0
+            # Says how much room is left, and throws away what the finished tests left behind.
+            room() {
+              [ "$RUNNER_OS" = Windows ] || return 0
+              echo "::notice title=disk after $1::$(df -h /c /d | tail -n +2 | tr -s ' ' | tr '\n' ';') temporary files $(du -sh "$RUNNER_TEMP/ct" 2>/dev/null | cut -f1)"
+              find "$RUNNER_TEMP/ct" -mindepth 1 -delete 2>/dev/null || true
+            }
+            room "the unit tests"
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               --workspace --exclude chiltuipa "${extra[@]}" 2>&1 | tee logs/test.log || status=$?
             find target/debug/build/chilpa-chiltuipa-* \
               -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+            room "the crates"
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               -p chiltuipa --lib --bins "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
             find target/debug/build/chiltuipa \
               -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+            room "the program"
             files=(crates/chiltuipa/tests/*.rs)
             n=${#files[@]}
             step=$(( (n + 2) / 3 ))
@@ -452,6 +472,7 @@ jobs:
                 -p chiltuipa "${args[@]}" "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
               find target/debug/build/chiltuipa \
                 -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' ! -name 'sound_path-*' -delete
+              room "test files from $start"
             done
             exit "$status"
           else
