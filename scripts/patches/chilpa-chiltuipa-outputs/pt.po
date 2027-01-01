@@ -1,0 +1,50 @@
+msgid ""
+msgstr ""
+"Language: pt\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" matches more than one output. Outputs there are: {}."
+msgstr "\"{}\" corresponde a mais de uma saída. Saídas disponíveis: {}."
+
+msgid "In use: {} · {}"
+msgstr "Em uso: {} · {}"
+
+msgid "No output named \"{}\". No outputs are available."
+msgstr "Nenhuma saída chamada \"{}\". Não há saídas disponíveis."
+
+msgid "No output named \"{}\". Outputs there are: {}."
+msgstr "Nenhuma saída chamada \"{}\". Saídas disponíveis: {}."
+
+msgid "Speakers on the network"
+msgstr "Alto-falantes na rede"
+
+msgid "The output you were on is gone."
+msgstr "A saída que você usava não existe mais."
+
+msgid "The output you were on is gone; the cursor is now on \"{}\"."
+msgstr "A saída que você usava não existe mais; o cursor agora está em \"{}\"."
+
+msgid "There is no output to use."
+msgstr "Não há saída para usar."
+
+msgid "in use"
+msgstr "em uso"
+
+msgid "may be converted"
+msgstr "pode ser convertido"
+
+msgid "not here: {}"
+msgstr "não está aqui: {}"
+
+msgid "nothing is plugged into this stack"
+msgstr "nada está conectado a esta pilha"
+
+msgid "offline mode"
+msgstr "modo off-line"
+
+msgid "unchanged (bit-perfect)"
+msgstr "sem alteração (bit-perfect)"
+
+msgid "unchanged when exclusive"
+msgstr "sem alteração no modo exclusivo"

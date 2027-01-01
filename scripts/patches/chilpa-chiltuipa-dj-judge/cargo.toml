@@ -1,0 +1,4 @@
+
+# chiltuipa: the judge of DJ mode calculates for minutes of sound in its tests; unoptimized they take many times as long.
+[profile.dev.package.chilpa-chiltuipa-dj-judge]
+opt-level = 3

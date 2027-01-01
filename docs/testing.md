@@ -78,6 +78,7 @@ Each command was run on a clean checkout of this commit, in the builder image (`
     tools/tests/screen_reader/run.sh                                               # Orca, about 20 minutes, needs podman
     .github/scripts/tests/testing-md-check-test.sh                           # the check of this page
     .github/scripts/tests/lost-texts-test.sh                                 # the drop-in's check that no text of Chilpa's is lost
+    .github/scripts/tests/join-test.sh                                       # two changes that each add a crate do not conflict
 
 To change a memory guard limit after an intentional improvement or trade-off, measure first:
 

@@ -1,0 +1,101 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "\"{}\" is off. Turn it on with d to sync it."
+msgstr "「{}」はオフです。同期するには d でオンにしてください。"
+
+msgid "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"
+msgstr "1 Navidrome や他の OpenSubsonic サーバー · 2 Jellyfin · 3 Plex · Esc 戻る"
+
+msgid "Added \"{}\"."
+msgstr "「{}」を追加しました。"
+
+msgid "Address of the server:"
+msgstr "サーバーのアドレス:"
+
+msgid "Choose at least one library."
+msgstr "ライブラリを 1 つ以上選んでください。"
+
+msgid "Code:"
+msgstr "コード:"
+
+msgid "Enter go on · Tab next field · Esc cancel"
+msgstr "Enter 続行 · Tab 次の欄 · Esc 取消"
+
+msgid "Enter it at:"
+msgstr "入力先:"
+
+msgid "Kept \"{}\"."
+msgstr "「{}」を残しました。"
+
+msgid "No servers yet. Press a to add one."
+msgstr "サーバーはまだありません。a で追加します。"
+
+msgid "Password:"
+msgstr "パスワード:"
+
+msgid "Playlists of yours that hold its songs lose them."
+msgstr "その曲を含むあなたのプレイリストからも消えます。"
+
+msgid "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}."
+msgstr "「{}」を削除しますか？ライブラリから消えるもの: トラック {}、アルバム {}、プレイリスト {}、再生回数 {}。"
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "パスワードは API キーです（Space でオン）:"
+
+msgid "The server is gone from the list."
+msgstr "サーバーは一覧からなくなりました。"
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "このサーバーはパスワードそのものしか読みません。このネットワーク内のみで送信しますか？"
+
+msgid "User:"
+msgstr "ユーザー:"
+
+msgid "Waiting for the code to be entered · Esc cancel"
+msgstr "コード入力を待っています · Esc 取消"
+
+msgid "What leaves the library with \"{}\" could not be read, so nothing was removed. Try again."
+msgstr "「{}」でライブラリから消える内容を読めず、何も削除していません。もう一度お試しください。"
+
+msgid "Working…"
+msgstr "処理中…"
+
+msgid "does not answer"
+msgstr "応答しません"
+
+msgid "no"
+msgstr "いいえ"
+
+msgid "off"
+msgstr "オフ"
+
+msgid "plain http"
+msgstr "暗号化なし http"
+
+msgid "syncing"
+msgstr "同期中"
+
+msgid "y removes · any other key keeps it"
+msgstr "y で削除 · 他のキーで残す"
+
+msgid "y removes, any other key keeps it."
+msgstr "y で削除、他のキーで残します。"
+
+msgid "y sends the password · n cancels"
+msgstr "y パスワード送信 · n 取消"
+
+msgid "yes"
+msgstr "はい"
+
+msgid "↑↓ move · Enter choose · Esc cancel"
+msgstr "↑↓ 移動 · Enter 選択 · Esc 取消"
+
+msgid "↑↓ move · Space choose · Enter add the server · Esc cancel"
+msgstr "↑↓ 移動 · Space 選択 · Enter サーバー追加 · Esc 取消"
+
+msgid "↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"
+msgstr "↑↓ 移動 · a 追加 · s 同期 · d オン/オフ · x 削除 · Esc 閉じる"

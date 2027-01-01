@@ -1,0 +1,29 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete clears the stored value"
+msgstr "Delete wist de opgeslagen waarde"
+
+msgid "Integration"
+msgstr "Integratie"
+
+msgid "More below: Down scrolls."
+msgstr "Meer hieronder: Omlaag scrolt."
+
+msgid "More below: PageDown scrolls."
+msgstr "Meer hieronder: PageDown scrolt."
+
+msgid "clear"
+msgstr "wissen"
+
+msgid "copy"
+msgstr "kopiëren"
+
+msgid "off"
+msgstr "uit"
+
+msgid "on"
+msgstr "aan"
