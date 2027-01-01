@@ -2,7 +2,8 @@
 use crate::maths::{largest, mean, peak, ramp};
 use crate::spectrum::FRAMES;
 use crate::tempo::Tempo;
-use crate::{Piece, CERTAIN_MOST};
+use crate::model::Answer;
+use crate::{Piece, CERTAIN_MOST, CERTAIN_MOST_WITH_MODEL};
 
 /// How much a beat that comes early or late has to be worth: the larger, the steadier the chain.
 const STEADY: f64 = 60.0;
@@ -50,6 +51,108 @@ pub fn find(piece: &Piece, hits: &[f64], tempo: &Tempo) -> Vec<Found> {
         let certainty = CERTAIN_MOST * ramp(repeats, 0.2, 0.65) * level * ramp(share, 0.3, 0.8) * own;
         Found { time: beat.time, certainty }
     }).collect()
+}
+
+/// What the model's chances count beside the penalty for an uneven step, in the measure of the hits.
+const HEARD: f64 = 5.0;
+/// The model answers this often in a second; there are two frames to an answer.
+const ANSWERS: f64 = FRAMES / 2.0;
+
+/// The chain of beats through the answers of the model. `alone` is what was found without it, the second opinion.
+pub fn follow(piece: &Piece, onsets: &[f64], answers: &[Answer], alone: &[Found]) -> Vec<Found> {
+    let at = |k: usize| chance(answers[k.min(answers.len() - 1)].beat);
+    let hits: Vec<f64> = (0..(answers.len() * 2).saturating_sub(1)).map(|k| HEARD * (at(k / 2) + at(k.div_ceil(2))) / 2.0).collect();
+    let tempo = crate::tempo::follow(&hits);
+    let frames = chain(&hits, &tempo);
+    let placed: Vec<Placed> = frames.iter().map(|k| place(piece, *k as f64 / FRAMES, 30)).collect();
+    let on: Vec<f64> = placed.iter().map(|b| strength(onsets, b.time)).collect();
+    let levels = levels(onsets, &placed, &on);
+    (0..frames.len()).map(|i| {
+        let (repeats, rival) = tempo.sure_at(frames[i]);
+        let near = around(i, 4, frames.len());
+        let (agreed, alone) = second_opinion(&placed[around(i, 8, frames.len())], alone);
+        let (beat, uneven) = steps(&placed[near.clone()]);
+        let signs = Signs {
+            own: heard(answers, frames[i]),
+            least: near.clone().map(|j| heard(answers, frames[j])).fold(f64::INFINITY, f64::min),
+            between: near.skip(1).map(|j| between(answers, frames[j - 1], frames[j])).fold(f64::NEG_INFINITY, f64::max),
+            uneven, agreed, alone, repeats, rival, beat,
+            level: levels[i],
+        };
+        Found { time: placed[i].time.min(piece.seconds()), certainty: signs.certainty() }
+    }).collect()
+}
+
+/// What speaks for a beat of the model and against it.
+struct Signs {
+    /// The model's odds for this beat, the least of the eight around it, and the most between them (logarithms).
+    own: f64,
+    least: f64,
+    between: f64,
+    /// How far the most uneven step is from the usual one, as a share of it.
+    uneven: f64,
+    /// How many beats were found without the model as well, from 0 to 1, and how sure those are.
+    agreed: f64,
+    alone: f64,
+    /// As in [`Tempo::sure_at`].
+    repeats: f64,
+    rival: f64,
+    /// As in [`levels`].
+    level: f64,
+    /// Seconds from beat to beat.
+    beat: f64,
+}
+
+impl Signs {
+    /// Two questions, one after the other: is there a beat at all, or a half or double of it; and is it the one that
+    /// people tap. The numbers were learnt (logistic regression) from beats that people marked in 305 pieces of music
+    /// of three collections, each collection counting the same. The README has what they give on 908 other pieces.
+    fn certainty(&self) -> f64 {
+        let odds = |x: f64| x.clamp(-4.0, 6.0);
+        let some = 0.208 * odds(self.own) + 0.188 * odds(self.least) - 5.95 * self.uneven.min(0.2) + 0.891 * self.agreed + 2.614 * self.repeats - 2.313;
+        // How many times slower or faster than two beats a second, in octaves; a tenth is free.
+        let slow = (self.beat / 0.5).log2();
+        let (slower, faster) = ((slow - 0.1).max(0.0), (-slow - 0.1).max(0.0));
+        let this = 2.057 - 3.899 * self.rival.min(1.2) + 2.642 * self.level + 0.157 * self.between.clamp(-6.0, 4.0) + 3.442 * self.alone
+            - 1.374 * self.agreed + 2.589 * slower - 2.123 * faster;
+        (chance(some) * chance(this)).min(CERTAIN_MOST_WITH_MODEL)
+    }
+}
+
+/// A chance from the logarithm of its odds.
+pub fn chance(odds: f64) -> f64 { 1.0 / (1.0 + (-odds).exp()) }
+
+/// The model's odds for a beat at a frame, or right beside it.
+fn heard(answers: &[Answer], frame: usize) -> f64 { most(answers, (frame / 2).saturating_sub(1), frame / 2 + 2) }
+
+/// The model's odds for one more beat between two.
+fn between(answers: &[Answer], from: usize, to: usize) -> f64 { most(answers, from / 2 + 4, (to / 2).saturating_sub(3)) }
+
+fn most(answers: &[Answer], from: usize, to: usize) -> f64 {
+    answers.get(from..to.min(answers.len())).unwrap_or_default().iter().map(|a| a.beat).fold(-20.0, f64::max)
+}
+
+/// The usual step from beat to beat, and how far the most uneven one is from it.
+fn steps(beats: &[Placed]) -> (f64, f64) {
+    let mut steps: Vec<f64> = beats.windows(2).map(|w| w[1].time - w[0].time).collect();
+    steps.sort_by(f64::total_cmp);
+    let Some(usual) = steps.get(steps.len() / 2).copied().filter(|s| *s > 0.0) else { return (1.0, 0.0) };
+    (usual, steps.iter().map(|s| (s / usual - 1.0).abs()).fold(0.0, f64::max))
+}
+
+/// How many of these beats and of those found without the model are the same, and how sure the latter are.
+fn second_opinion(beats: &[Placed], alone: &[Found]) -> (f64, f64) {
+    let (from, to) = (beats[0].time - 0.05, beats[beats.len() - 1].time + 0.05);
+    let others: Vec<&Found> = alone.iter().filter(|b| (from..to).contains(&b.time)).collect();
+    let both = beats.iter().filter(|b| others.iter().any(|o| (o.time - b.time).abs() <= 0.04)).count();
+    let sure: Vec<f64> = others.iter().map(|b| b.certainty).collect();
+    (2.0 * both as f64 / (beats.len() + others.len()) as f64, mean(&sure))
+}
+
+/// The odds for the first beat of a bar at a time, as the model hears it.
+pub fn first_heard(answers: &[Answer], time: f64) -> f64 {
+    let k = ((time * ANSWERS).round() as usize).min(answers.len().saturating_sub(1));
+    answers[k.saturating_sub(2)..(k + 3).min(answers.len())].iter().map(|a| a.first).fold(-20.0, f64::max)
 }
 
 /// The places from `half` before `i` to `half` behind it; at an edge as many, moved inwards.

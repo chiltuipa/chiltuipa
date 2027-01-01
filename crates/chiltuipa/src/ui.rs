@@ -294,6 +294,9 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else {
         return;
     };
+    if app.page_is_empty() {
+        app.reader.message = true;
+    }
     app.room = usize::from(body.height.saturating_sub(2));
     app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: crate::app::area_of(list), first: 0, count: usize::from(list.height) });
 }
@@ -542,6 +545,8 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
     let signs = show == crate::config::SourceShow::Icon && screen == Screen::Search;
     let mut labels = shown.into_iter();
     let by_name: Vec<(String, String)> = names.iter().cloned().zip(labels.by_ref()).collect();
+    let marked = app.marked_rows();
+    let marked_word = app.api.t("Marked");
     for line in 0..height.min(count - top) {
         let at = top + line;
         let Some(item) = app.item(at) else { continue };
@@ -622,6 +627,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
                 if reads {
                     right = right.replace('♥', &favorite_word);
                     if track.path == playing { right = format!("{playing_word}  {right}"); }
+                    if marked.contains(&at) { right = format!("{marked_word}  {right}"); }
                 }
             }
             Item::Playlist { name, detail, .. } | Item::Smart { name, detail, .. } | Item::Weekly { name, detail, .. } => {
@@ -683,7 +689,7 @@ fn rows_of(frame: &mut Frame, app: &mut App, look: &Look, area: Rect) {
         if at == cursor { focus(frame, Rect { x: row.x + sign_width as u16, width: row.width.saturating_sub(sign_width as u16), ..row }); }
         let pad = " ".repeat(sign_width);
         frame.render_widget(Line::from(vec![
-            Span::styled(format!("{mark} "), if at == cursor { style } else { look.accent }),
+            Span::styled(format!("{mark}{}", if marked.contains(&at) { "*" } else { " " }), if at == cursor { style } else { look.accent }),
             Span::styled(pad, style),
             Span::styled(fit(&left, name), style),
             Span::styled(under, dim),

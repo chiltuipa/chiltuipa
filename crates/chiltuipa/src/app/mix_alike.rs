@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 const SWITCH: &str = "ui.swarm.similar";
 /// So many of the artists named are asked about themselves, or looked up in what is kept.
 const ASKED: usize = 5;
-const KEPT: usize = 12;
+pub(super) const KEPT: usize = 12;
 /// How long a page waits for answers, and how often it looks.
 const PATIENCE: Duration = Duration::from_secs(8);
 const LOOK: Duration = Duration::from_millis(250);
@@ -37,6 +37,15 @@ pub(crate) fn names_in(text: &str) -> (Vec<String>, bool) {
         Some(shelf) => (named(&shelf["items"], Some("title")), false),
         None => (named(&page["similar"], None), page["loading"] == true),
     }
+}
+
+/// How far the question who sounds alike has come.
+pub(super) enum Answer {
+    There(Vec<Alike>),
+    /// Chilpa is still asked.
+    Waiting,
+    /// The library has to be asked first whether it has these artists.
+    Unknown(Vec<String>),
 }
 
 impl App {
@@ -123,22 +132,25 @@ impl App {
         names_in(&text)
     }
 
-    /// The answers for a list from a song of `artist`; `has` says whether the library has an artist.
-    /// `None` while they are still on their way.
-    pub(super) fn mix_alike(&mut self, artist: &str, has: &dyn Fn(&str) -> bool) -> Option<Vec<Alike>> {
+    /// The answers for a list from a song of `artist`; `has` holds whether the library has an artist, for those looked up.
+    pub(super) fn mix_alike(&mut self, artist: &str, has: &HashMap<String, bool>) -> Answer {
         if artist.is_empty() {
-            return Some(Vec::new());
+            return Answer::There(Vec::new());
         }
         let ask = self.similar_on() && self.api.artist_network_allowed();
         let now = Instant::now();
         let since = match self.mix_asked.get(artist) {
-            Some((_, looked)) if now - *looked < LOOK => return None,
+            Some((_, looked)) if now - *looked < LOOK => return Answer::Waiting,
             Some((since, _)) => *since,
             None => now,
         };
         let source = self.api.t("your music server");
         let (names, mut waiting) = self.names_like(artist, ask);
-        let next: Vec<String> = names.iter().filter(|n| has(n)).take(if ask { ASKED } else { KEPT }).cloned().collect();
+        let unknown: Vec<String> = names.iter().filter(|n| !has.contains_key(*n)).cloned().collect();
+        if !unknown.is_empty() {
+            return Answer::Unknown(unknown);
+        }
+        let next: Vec<String> = names.iter().filter(|n| has.get(*n) == Some(&true)).take(if ask { ASKED } else { KEPT }).cloned().collect();
         let mut alike = vec![Alike { artist: artist.to_string(), names, source: source.clone() }];
         for artist in next {
             let (names, on_its_way) = self.names_like(&artist, ask);
@@ -147,14 +159,14 @@ impl App {
         }
         if waiting && now - since < PATIENCE {
             self.mix_asked.insert(artist.to_string(), (since, now));
-            return None;
+            return Answer::Waiting;
         }
         self.mix_asked.remove(artist);
         if let super::Playback::Remote(r) = &mut self.playback {
             r.similar_in_flight.clear();
             r.similar_cache.clear();
         }
-        Some(alike)
+        Answer::There(alike)
     }
 }
 

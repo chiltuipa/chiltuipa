@@ -2,7 +2,7 @@ diff --git a/tools/lint/permitidas-idioma.txt b/tools/lint/permitidas-idioma.txt
 index b782b4869..319eda941 100644
 --- a/tools/lint/permitidas-idioma.txt
 +++ b/tools/lint/permitidas-idioma.txt
-@@ -1355,3 +1355,80 @@ sysconf
+@@ -1355,3 +1355,75 @@ sysconf
  sc
  fanart
  wikipedia
@@ -78,8 +78,3 @@ index b782b4869..319eda941 100644
 +ucred
 +unjoined
 +new_nfkd
-+# Vendored mixless crates (English music/API abbreviations).
-+solo
-+par
-+en
-+con

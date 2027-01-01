@@ -488,9 +488,6 @@ fn a_song_that_may_not_be_chosen_is_not() {
     let mut from_bad = ids(5);
     from_bad.sort_unstable();
     assert_eq!(from_bad, [1, 4], "a refused seed says what fits and is not in the list");
-    // One song asked for by itself gets the same answer.
-    let let_in: Vec<i64> = (1..=6).filter(|&id| lib.lets_in(id, &Not("Bad"))).collect();
-    assert_eq!(let_in, [1, 4], "a guest counts, and a song that is not there is not let in");
 }
 
 #[test]

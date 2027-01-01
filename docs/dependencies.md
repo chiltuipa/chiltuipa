@@ -91,7 +91,7 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 
 `chilpa-chiltuipa-mix` has no dependency; it uses `proptest` as a dev-dependency only, as `chilpa-chiltuipa-copies` does, so it adds nothing to the patch but its own lock entry.
 
-`chilpa-chiltuipa-beats` is the same: no dependency, and `proptest` for its tests only. Its Fourier transform is 50 lines of its own.
+`chilpa-chiltuipa-beats` uses `proptest` for its tests only, too. Its Fourier transform is 50 lines of its own; `sha2` is explained below.
 
 `chilpa-chiltuipa-dj-plan` too: no dependency, and `proptest` for its tests only.
 
@@ -102,6 +102,8 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 `chilpa-chiltuipa-voices` checks the model file it is handed with `sha2` 0.10 (RustCrypto, MIT OR Apache-2.0), which is in Chilpa's `Cargo.lock` through Chilpa's own crates, so the patch adds only the crate's own entry. `proptest` is for its tests only. The Fourier transform, the change of the sample rate and the network are a few hundred lines of its own; a library that runs any model would bring many crates for this one.
 
 The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/PretrainedSED) (15.5 MB, code and weights MIT), is **not** in this repository or in a package, and nothing here fetches it. It was taught with AudioSet: labels CC BY 4.0, the sound from public videos, much of it under copyright. Whoever builds the download asks the listener first.
+
+`chilpa-chiltuipa-beats` uses `sha2` in the same way, for `small0` of [Beat This!](https://github.com/CPJKU/beat_this) (8.5 MB, code and weights MIT; some of the music it was taught with is under copyright, as its authors say). It is not in this repository, and the crate neither brings nor fetches it. `rten`, `tract`, `ort` and `candle` were measured with this model; the figures and the choice are in the [README of the crate](../crates/chilpa-chiltuipa-beats/README.md#the-model).
 
 ## `chilpa-i18n`, for the settings page
 
@@ -124,7 +126,3 @@ The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/P
 - `ogg_pager` 0.7.2 (MIT OR Apache-2.0, already in the workspace lock) parses Ogg page headers and verifies CRC-32 checksums for chained Ogg radio streams.
 - `rusty_vorbis` 0.6.0 (`default-features = false`, Apache-2.0, zero transitive crates), `oxideav-opus` 0.1.4 (`default-features = false`, MIT, zero transitive crates, active `OxideAV/oxideav-opus` repo with 0 open issues), and `rusty_flac` 0.7.1 (`default-features = false`, `features = ["libm"]`, Apache-2.0, `libm` already in lock) decode chained Ogg Vorbis, Opus, and Ogg FLAC logical bitstreams in pure Rust (`chiltuipa` uses the same four pure-Rust crates as dev-dependencies for E2E fixture generation).
 - `mp4-atom` 0.18.0 (MIT OR Apache-2.0, zero new transitive crates; `pastey`, `thiserror`, `num`, `tracing`, `derive_more` already at exact versions in lock) parses fragmented MP4 (`moov`/`moof`/`mp4a`/`fLaC`/`dfLa`) boxes over bounded slice views for HLS fMP4 AAC and lossless FLAC streams.
-
-## `mixless-protocol`, `mixless-mixplan` and `rayon`, for `chilpa-chiltuipa-mixless`
-
-`chilpa-chiltuipa-mixless` vendors `mixless-protocol` and `mixless-mixplan` (both MPL-2.0) from [backrunner/mixless](https://github.com/backrunner/mixless) at commit `5896796a49b47b9653c969c724ac32d120c64621` under `crates/chilpa-chiltuipa-mixless/vendor/`, with upstream `LICENSE` and `NOTICE` kept verbatim and manifest adaptations isolated in `crates/chilpa-chiltuipa-mixless/patches/0001-standalone-manifests.patch`. Vendoring avoids adding a second git source to `deny.toml` (which would also fail upstream Chilpa's unmodified `deny.toml` in the drop-in check) and allows offline package builds with no external git fetch. The crates keep their MPL-2.0 licence; no Rust source file under `vendor/*/src/` is modified. `scripts/patches/0003-words.patch` allows the four English/API identifiers `solo`, `par`, `en`, and `con` used inside the unmodified vendored sources. Their only new crates.io dependency is `rayon` 1.12.0 (`rayon-core` 1.13.0, `crossbeam-deque` 0.8.8, `crossbeam-epoch` 0.9.21; all MIT OR Apache-2.0, active upstream, used for parallel pair evaluation in `order::best_cycle`). `serde` is already in Chilpa's `Cargo.lock`.
