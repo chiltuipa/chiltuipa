@@ -6,7 +6,9 @@ mod common;
 use chiltuipa::app::{App, Item, Rows};
 use common::{app, settle, turn_with};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use std::io::Write;
 use std::path::Path;
+use std::process::{Command, Stdio};
 
 /// Forty songs without a genre, each by another artist on a record of its own: nothing but the sound ties two of them.
 fn strangers(root: &Path) {
@@ -27,7 +29,11 @@ fn press(app: &mut App, keys: &str) {
 }
 
 fn sqlite(library: &Path, sql: &str) -> String {
-    let out = std::process::Command::new("sqlite3").arg("-cmd").arg(".timeout 10000").arg(library).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    let mut child = Command::new("sqlite3").arg("-batch").arg("-bail").arg("-cmd").arg(".timeout 10000").arg(library)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().expect("the sqlite3 program is needed for this test");
+    child.stdin.take().unwrap().write_all(sql.as_bytes()).unwrap();
+    let out = child.wait_with_output().unwrap();
     assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
@@ -54,21 +60,22 @@ fn swarm(app: &mut App) -> Vec<(String, String)> {
 
 #[test]
 fn what_moods_heard_brings_in_the_songs_that_sound_alike_and_no_others() {
-    let turn = turn_with(strangers);
+    let _turn = turn_with(strangers);
     let mut app = app(true, false);
     let before = swarm(&mut app);
     assert!(before.iter().all(|(_, why)| !why.contains("Sounds like it")), "nothing was heard yet: {before:?}");
 
     // Every song of the library is heard; 07 and 31 are the nearest to 00, and two in forty are near.
-    let library = common::library_file(&turn).expect("the library");
+    let library = chilpa_dirs::data().join("library.db");
     let songs = sqlite(&library, "SELECT id || '|' || title FROM tracks WHERE title LIKE 'Far song %';");
+    assert_eq!(songs.lines().count(), 40, "{songs}");
     let mut sql = String::from("BEGIN;");
     for line in songs.lines() {
         let (id, title) = line.split_once('|').unwrap();
         let n: f32 = title.trim_start_matches("Far song ").parse().unwrap();
         let away = match n as u32 { 0 => 0.0, 7 => 0.01, 31 => 0.02, _ => 1.0 + n };
         sql += &format!(
-            "INSERT INTO sonic_results SELECT id, 'test', 1, coalesce(duration_ms, 0), coalesce(size, 0), 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, x'{}' FROM tracks WHERE id = {id};",
+            "INSERT INTO sonic_results SELECT id, 'test', 1, duration_ms, 0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, x'{}' FROM tracks WHERE id = {id};",
             heard(away)
         );
     }
