@@ -587,8 +587,11 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
                         alone = Some(ready);
                         break;
                     }
-                    // No music stops: only the reading ends with the window.
-                    Err(_) if !plays_on => break,
+                    // No music stops: only the reading ends with the window, and the line on the screen did not say so.
+                    Err(_) if !plays_on => {
+                        leave_note = Some(chilpa_i18n::t("Your music server could not be read on in the background. The reading starts over next time."));
+                        break;
+                    }
                     Err(why) => {
                         leave_note = Some(why);
                         break;
