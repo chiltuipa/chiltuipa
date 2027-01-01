@@ -8,6 +8,7 @@
 #                           need the others
 #   drop-in.sh --list                  print the crates (one per line) and stop
 #   drop-in.sh --check-names DIR     fail if any crate name of ours exists in DIR
+#   drop-in.sh --check-upstream-flaky [FILE]   validate the list of upstream Chilpa tests allowed one retry
 #   drop-in.sh --same-tests CRATE DIR CLEAN [CARGO-TEST-OPTION...]   run Chilpa's own tests of CRATE in DIR; when
 #                           some fail, fail unless the same ones fail in CLEAN, a checkout without our patches
 #
@@ -15,6 +16,7 @@
 #   CHILPA_URL   where to clone Chilpa from (default https://github.com/vicrodh/chilpa)
 #   WORK         scratch directory (default: a new one under $RUNNER_TEMP or /tmp)
 #   SKIP_DENY=1  do not run cargo deny (a host without it)
+#   DROP_IN_UPSTREAM_FLAKY  file listing upstream Chilpa tests allowed one retry (default .github/drop-in-upstream-flaky.txt)
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -28,7 +30,7 @@ test -n "$rev" || { echo "drop-in: no Chilpa rev in Cargo.toml" >&2; exit 2; }
 # Only chiltuipa and chilpa-* count; a crate named anything else is not one of ours.
 list_crates() {
     local d
-    for d in crates/*/; do
+    for d in "$repo"/crates/*/; do
         [ -f "$d/Cargo.toml" ] || continue
         d=${d%/}
         echo "${d##*/}"
@@ -66,18 +68,56 @@ say() {
     text=${text//$'\r'/}
     printf '::%s title=drop-in::%s\n' "$1" "${text//$'\n'/%0A}"
 }
-# Chilpa's own tests of a crate our patches change. A test that fails without our patches too is no fault of
-# theirs, and is named in a warning; every other failure, and a run without a verdict, is an error. A test that
-# fails only with our patches runs with them once more: it is an error either way, but one that passes then fails
-# now and then, and the patches may not be why.
+# List of upstream Chilpa tests allowed one retry by name (crate<TAB>test<TAB>YYYY-MM-DD<TAB>reason).
+# Never allows any crate from our own workspace (list_crates).
+check_upstream_flaky() {
+    local file=${1:-${DROP_IN_UPSTREAM_FLAKY:-$repo/.github/drop-in-upstream-flaky.txt}}
+    [ -f "$file" ] || return 0
+    local ours bad=0 line_no=0 line fcrate ftest fdate freason extra
+    ours=$(list_crates)
+    while IFS= read -r line || [ -n "$line" ]; do
+        line_no=$((line_no + 1))
+        case "$line" in ''|'#'*) continue ;; esac
+        extra=""
+        IFS=$'\t' read -r fcrate ftest fdate freason extra <<< "$line"
+        if [ -z "$fcrate" ] || [ -z "$ftest" ] || [ -z "$fdate" ] || [ -z "$freason" ] || [ -n "$extra" ]; then
+            say error "$file:$line_no: expected 4 tab-separated fields: crate, test, YYYY-MM-DD, reason"
+            bad=1
+            continue
+        fi
+        if ! printf '%s\n' "$fdate" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            say error "$file:$line_no: bad date '$fdate' (expected YYYY-MM-DD)"
+            bad=1
+        fi
+        if printf '%s\n' "$ours" | grep -qxF -- "$fcrate"; then
+            say error "$file:$line_no: crate '$fcrate' is one of our own crates; nothing of ours may go on the upstream flaky list"
+            bad=1
+        fi
+    done < "$file"
+    [ "$bad" = 0 ] || return 2
+}
+upstream_flaky_entry() {
+    local crate=$1 test_name=$2
+    local file=${DROP_IN_UPSTREAM_FLAKY:-$repo/.github/drop-in-upstream-flaky.txt}
+    [ -f "$file" ] || return 1
+    awk -F'\t' -v c="$crate" -v t="$test_name" '!/^($|#)/ && $1 == c && $2 == t { print $3 "\t" $4; found = 1; exit } END { exit !found }' "$file"
+}
+# Chilpa's own tests of a crate our patches change. A test listed in .github/drop-in-upstream-flaky.txt
+# gets one retry by name with a loud warning (a second failure is red). Otherwise, a test that fails without
+# our patches too is no fault of theirs, and is named in a warning; every other failure, and a run without
+# a verdict, is an error. A test that fails only with our patches runs with them once more: it is an error
+# either way, but one that passes then fails now and then, and the patches may not be why.
 same_tests() {
-    local crate=$1 patched=$2 clean=$3 logs ours theirs new again
+    local crate=$1 patched=$2 clean=$3 logs ours theirs new again flaky_file
     shift 3
     local which=("$@") alone=()
+    flaky_file=${DROP_IN_UPSTREAM_FLAKY:-$repo/.github/drop-in-upstream-flaky.txt}
+    check_upstream_flaky "$flaky_file" || return $?
     # The tests of the facade share one profile: they run as Chilpa runs them, one at a time in a profile of their own.
     [ "$crate" != chilpa-api ] || alone=(python3 scripts/run-api-tests-isolated.py --)
     logs=$(mktemp -d "${RUNNER_TEMP:-/tmp}/same-tests.XXXXXX")
     own_tests() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}") 2>&1 | tee "$2"; }
+    retry_one() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}" -- --exact "$2") </dev/null 2>&1 | tee "$3"; }
     # By their lines, and by the list at the end: what a test prints can stand between its name and FAILED.
     failed() {
         { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1"
@@ -102,8 +142,31 @@ same_tests() {
         say error "the tests of $crate did not all finish, with our patches or without:"$'\n'"$(why "$logs/ours")"$'\n'"without:"$'\n'"$(why "$logs/theirs")"
         return 1
     fi
+    local unlisted="" flaky_failed="" entry fdate freason retry_log retry_rc=0 retry_n=0 t
+    while IFS= read -r t; do
+        [ -n "$t" ] || continue
+        if entry=$(upstream_flaky_entry "$crate" "$t"); then
+            IFS=$'\t' read -r fdate freason <<< "$entry"
+            retry_n=$((retry_n + 1))
+            retry_log="$logs/retry-$retry_n"
+            say warning "UPSTREAM FLAKY TEST FAILED ($crate::$t, listed $fdate) — retrying ONCE by name: $freason"
+            retry_rc=0
+            retry_one "$patched" "$t" "$retry_log" || retry_rc=$?
+            if [ "$retry_rc" = 0 ] && [ "$(finished "$retry_log")" -ge 1 ] && [ "$(finished "$retry_log")" = "$(finished "$logs/ours")" ] && [ -z "$(failed "$retry_log")" ] \
+                && awk -v t="$t" '$1 == "test" && $2 == t && $NF == "ok" { found = 1 } END { exit !found }' "$retry_log"; then
+                say warning "UPSTREAM FLAKY TEST PASSED ON RETRY ($crate::$t, 1/1 retry used, listed $fdate): $freason"
+            else
+                flaky_failed="${flaky_failed}${flaky_failed:+$'\n'}$t"
+                say error "UPSTREAM FLAKY TEST FAILED A SECOND TIME ($crate::$t, listed $fdate) — marking red: $freason"$'\n'"$(why "$retry_log")"
+            fi
+        else
+            unlisted="${unlisted}${unlisted:+$'\n'}$t"
+        fi
+    done <<< "$ours"
+    if [ -n "$flaky_failed" ]; then return 1; fi
+    if [ -z "$unlisted" ]; then return 0; fi
     theirs=$(failed "$logs/theirs")
-    new=$(comm -23 <(echo "$ours") <(echo "$theirs"))
+    new=$(comm -23 <(echo "$unlisted") <(echo "$theirs"))
     if [ -n "$new" ]; then
         echo "== the same tests with our patches once more"
         own_tests "$patched" "$logs/again" || true
@@ -115,11 +178,12 @@ same_tests() {
         fi
         return 1
     fi
-    say warning "tests of $crate that fail in Chilpa without our patches too:"$'\n'"$ours"$'\n'"$(why "$logs/theirs")"
+    say warning "tests of $crate that fail in Chilpa without our patches too:"$'\n'"$unlisted"$'\n'"$(why "$logs/theirs")"
 }
 
 if [ "${1:-}" = "--list" ]; then list_crates; exit 0; fi
 if [ "${1:-}" = "--check-names" ]; then check_names "${2:?usage: $0 --check-names CHILPA_DIR}"; exit 0; fi
+if [ "${1:-}" = "--check-upstream-flaky" ]; then check_upstream_flaky "${2:-}"; exit $?; fi
 if [ "${1:-}" = "--same-tests" ]; then
     [ $# -ge 4 ] || { echo "usage: $0 --same-tests CRATE CHILPA_DIR CLEAN_DIR [CARGO-TEST-OPTION...]" >&2; exit 2; }
     same_tests "${@:2}"
