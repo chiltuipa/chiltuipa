@@ -569,19 +569,26 @@ fn window(api: Chilpa, plays: Plays, options: &Options, reader: Reader, started:
                 }
                 draw = true;
             }
-            if !client && app.quit && !app.quit_player && !app.config.quit_stops_music && app.playing_for_leave() {
+            let may_stay = !client && app.quit && !app.quit_player && !app.config.quit_stops_music;
+            let plays_on = may_stay && app.playing_for_leave();
+            // A music server that is being read is read to its end: closed halfway, the next start began at its first page (#466).
+            if plays_on || may_stay && chiltuipa::player::AVAILABLE && app.reads_a_server() {
                 if !chiltuipa::player::AVAILABLE {
                     leave_note = Some(chiltuipa::player::unavailable());
                     break;
                 }
                 match chiltuipa::player::process::prepare(plays.front.is_some(), plays.lock.clone()) {
                     Ok(ready) => {
-                        app.start_pending_tune();
-                        detach_line = app.play_leave();
+                        if plays_on {
+                            app.start_pending_tune();
+                            detach_line = app.play_leave();
+                        }
                         app.ban_leaving();
                         alone = Some(ready);
                         break;
                     }
+                    // No music stops: only the reading ends with the window.
+                    Err(_) if !plays_on => break,
                     Err(why) => {
                         leave_note = Some(why);
                         break;
@@ -855,7 +862,7 @@ fn silent_player(exe: &std::path::Path, ours: &(String, chilpa_chiltuipa_remote:
 /// The end of a window that is a client: the screen is given back, one line says that the music
 /// goes on, and the program leaves without dropping its facade. `:qa`, `Ctrl+Q` and double `Ctrl+C`
 /// end the player; `:q` leaves it playing when something plays or another window is open, and ends
-/// it when nothing plays and no other window is open.
+/// it when nothing plays, no music server is being read and no other window is open.
 fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> std::io::Result<()> {
     let idle = matches!(app.remote_mode(), Some(chilpa_chiltuipa_remote::state::Mode::Stopped));
     let force_end = app.quit_player || (app.quit && !app.window_only && app.config.quit_stops_music);
@@ -876,6 +883,7 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
     let left = if ending { None } else { app.leave_with_music() };
     let playing = app.remote_playing();
     let paused = matches!(app.remote_mode(), Some(chilpa_chiltuipa_remote::state::Mode::Paused));
+    let reading = !ending && app.remote_mode().is_some_and(|mode| mode != chilpa_chiltuipa_remote::state::Mode::Playing) && app.reads_a_server();
     let connecting = tuned || (!ending && !paused && !app.keep_player && app.remote_station_on());
     let _ = write!(stdout(), "{}", app.gallery.kind().farewell());
     let _ = stdout().flush();
@@ -896,6 +904,8 @@ fn leave_client(mut app: App, restore: Restore, looped: std::io::Result<()>) -> 
                 let _ = writeln!(stdout(), "{}", chilpa_i18n::t("chiltuipa: the player did not end within 5 seconds."));
             }
         }
+    } else if reading && !connecting {
+        let _ = writeln!(stdout(), "{}", chiltuipa::player::start::reads_on());
     } else if paused && !tuned {
         if app.window_only || app.keep_player {
             let _ = writeln!(stdout(), "{}", chiltuipa::player::start::paused_waits());
