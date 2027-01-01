@@ -419,38 +419,39 @@ fn a_newer_snapshot_replaces_one_that_was_half_way_and_the_old_model_stays_until
 
 #[test]
 fn snapshot_is_built_from_a_copy_and_cut_into_chunks() {
+    let (entries, chunk, rest) = if cfg!(miri) { (80, 30, 20) } else { (4000, 1500, 1000) };
     let mut s = State::new(1);
     s.apply(Op::Enqueue {
-        tracks: (0..4000).collect(),
+        tracks: (0..entries as u64).collect(),
         at: At::Later,
     });
     let snap = s.snapshot();
     s.apply(Op::Clear); // the copy does not move
-    let ups: Vec<Update> = snap.updates(1500).collect();
+    let ups: Vec<Update> = snap.updates(chunk).collect();
     assert_eq!(ups.len(), 2 + 3);
-    assert!(matches!(&ups[3], Update::Chunk(c) if c.len() == 1000));
+    assert!(matches!(&ups[3], Update::Chunk(c) if c.len() == rest));
     let mut m = Mirror::new();
     for u in ups {
         m.apply(u).unwrap();
     }
-    assert_eq!(m.model().map(|x| x.queue.len()), Some(4000));
+    assert_eq!(m.model().map(|x| x.queue.len()), Some(entries));
 }
 
 // --- generated runs ------------------------------------------------------------------------------
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(400))]
+    #![proptest_config(ProptestConfig::with_cases(if cfg!(miri) { 8 } else { 400 }))]
 
     /// Any bytes read as a run of operations: the promises of the model hold and every mirror,
     /// from any snapshot point, ends equal to the state.
     #[test]
-    fn mirror_equals_state(data in proptest::collection::vec(any::<u8>(), 0..1500)) {
+    fn mirror_equals_state(data in proptest::collection::vec(any::<u8>(), 0..(if cfg!(miri) { 150 } else { 1500 }))) {
         prop_assert_eq!(run_ops(&data), Ok(()));
     }
 
     /// Any bytes read as updates: no panic, and a mirror never takes a change after an error.
     #[test]
-    fn mirror_survives_any_updates(data in proptest::collection::vec(any::<u8>(), 0..1500)) {
+    fn mirror_survives_any_updates(data in proptest::collection::vec(any::<u8>(), 0..(if cfg!(miri) { 150 } else { 1500 }))) {
         prop_assert_eq!(run_updates(&data), Ok(()));
     }
 
@@ -458,7 +459,7 @@ proptest! {
     /// brings the mirror back in step.
     #[test]
     fn a_dropped_or_doubled_change_is_always_found(
-        data in proptest::collection::vec(any::<u8>(), 20..400),
+        data in proptest::collection::vec(any::<u8>(), 20..(if cfg!(miri) { 100 } else { 400 })),
         which in any::<u16>(),
         double in any::<bool>(),
     ) {

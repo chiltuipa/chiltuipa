@@ -1,0 +1,2 @@
+type: Changed
+`:q` while a music server is being read no longer throws the reading away on Linux. The window closes, the shell says that the server is still being read, and the player in the background reads it to the end and ends by itself half an hour later. Before, somebody who opened chiltuipa only briefly with a large server started at its first page every time. `:qa`, and `:q` with `quit_stops_music = on`, end everything as before ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)).

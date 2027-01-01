@@ -358,7 +358,7 @@ pub fn prepare(front: bool, lock: Option<overlay::ProfileLock>) -> Result<Ready,
 /// window's own flag for a stop from outside.
 pub fn go_on(
     ready: Ready,
-    api: Chilpa,
+    mut api: Chilpa,
     media: Option<Media>,
     radio: crate::station::RadioState,
     front: super::front::Front,
@@ -369,7 +369,13 @@ pub fn go_on(
         STOP.store(true, Ordering::Relaxed);
     }
     let playing = (api.now_playing().playing && !api.now_playing().paused) || radio.active.as_ref().is_some_and(|a| !a.stopped);
-    let line = if playing { super::start::plays_on() } else { super::start::stays() };
+    let line = if playing {
+        super::start::plays_on()
+    } else if api.servers().iter().any(|s| s.enabled && s.syncing) {
+        super::start::reads_on()
+    } else {
+        super::start::stays()
+    };
     let mut config = Config::new(super::identity().0, run_number());
     config.protocol = super::identity().1;
     config.quiet = quiet();
