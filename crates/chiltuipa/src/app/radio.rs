@@ -203,7 +203,7 @@ impl App {
             .iter()
             .find(|s| s.url == url)
             .cloned()
-            .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url, country: String::new(), genre: String::new(), logo: String::new() });
+            .unwrap_or_else(|| Station { name: plain(&hint, MAX_TEXT), url, country: String::new(), genre: String::new(), logo: String::new(), public: false });
         self.radio_play_station(station)
     }
 
@@ -232,7 +232,7 @@ impl App {
                 }
             }
             self.radio_pictures.clear();
-            self.tell(vec![Cmd::Station { url: station.url, name: station.name }]);
+            self.tell(vec![Cmd::Station { url: station.url, name: station.name, public: station.public }]);
             return Ok(());
         }
         let previous_path = self.now.path.clone();
@@ -389,6 +389,7 @@ impl App {
                         country: String::new(),
                         genre: String::new(),
                         logo,
+                        public: self.remote_sound().is_some_and(|s| s.station_public),
                     },
                 }
             }
@@ -531,6 +532,7 @@ impl App {
         logo_url: &str,
         stream_title: &str,
         restored: bool,
+        public: bool,
     ) {
         let online = super::radio_cover::online_pictures_allowed();
         let work = self.radio_pictures.observe(
@@ -581,7 +583,7 @@ impl App {
             self.radio_pictures.spawn_portrait(key, gen, song);
         }
         if let Some((origin_url, logo_url)) = work.logo {
-            self.radio_pictures.spawn_logo(origin_url, logo_url);
+            self.radio_pictures.spawn_logo(origin_url, logo_url, public);
         }
     }
 
@@ -777,6 +779,7 @@ impl App {
                         sound.station_name.to_string()
                     }
                 });
+            let public = sound.station_public || saved.as_ref().is_some_and(|s| s.public);
             let station_logo = self.remote_station_logo(&station_url, saved.as_ref());
             let stream_title = if shown.title.is_empty()
                 || shown.title == station_name
@@ -787,7 +790,7 @@ impl App {
                 shown.title.clone()
             };
             let restored = !shown.playing && !shown.paused && stream_title.is_empty();
-            self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored);
+            self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored, public);
             let art = self.radio_pictures.shown();
             shown.artwork = art.path;
             shown.album = art.album;
@@ -804,6 +807,7 @@ impl App {
         let station_url = active.station.url.clone();
         let station_name = active.station.display_name();
         let station_logo = active.station.logo.clone();
+        let public = active.station.public;
         let (title, subtitle) = radio::format_now_playing(&station_name, &stream_title, &active.playing_url);
         shown.title = title;
         shown.artist = subtitle;
@@ -828,7 +832,7 @@ impl App {
         }
         let active_last_err = active.last_error.clone();
         let was_playing = active.was_playing;
-        self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored);
+        self.radio_pictures_observe(&station_url, &station_name, &station_logo, &stream_title, restored, public);
         let art = self.radio_pictures.shown();
         shown.artwork = art.path;
         shown.album = art.album;
@@ -1462,7 +1466,7 @@ mod tests {
         let prev = chilpa_stream::network::current();
         chilpa_stream::network::configure(chilpa_stream::network::Policy { offline: true, ..prev });
         let url = "https://jazz.example/live";
-        app.radio_pictures_observe(url, "Jazz FM", "", "Miles Davis - So What", false);
+        app.radio_pictures_observe(url, "Jazz FM", "", "Miles Davis - So What", false, false);
         let deadline = Instant::now() + Duration::from_secs(5);
         while app.radio_pictures.library_waiting() && Instant::now() < deadline {
             app.radio_tick(false);

@@ -294,6 +294,9 @@ fn page_over(frame: &mut Frame, app: &mut App, look: &Look, body: Rect) {
     } else {
         return;
     };
+    if app.page_is_empty() {
+        app.reader.message = true;
+    }
     app.room = usize::from(body.height.saturating_sub(2));
     app.pointer.map.list = Some(chilpa_chiltuipa_mouse::List { area: crate::app::area_of(list), first: 0, count: usize::from(list.height) });
 }
