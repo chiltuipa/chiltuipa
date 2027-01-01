@@ -807,6 +807,8 @@ fn a_window_of_the_player_that_ends_it_with_q_says_that_the_reading_starts_over(
     std::fs::write(&config, format!("{kept}\nquit_stops_music = on\n")).unwrap();
     let mut second = Window::open(&home);
     second.wait_for("Connected to the player");
+    // That notice covers the line about the reading until a key is pressed.
+    second.send(b"j");
     second.wait_for("(starts over");
     second.send(b":q\r");
     until("the window is closed", Duration::from_secs(20), || {
