@@ -27,7 +27,10 @@ fn music(root: &Path) {
     for n in 1..=25 {
         song("Jazz Quintet", "Blue Room", &format!("Blue {n:02}"), "Jazz");
     }
-    song("Mountain", "Climbing", "Mississippi Queen", "Rock");
+    // Long, so that it still plays when the next list of its Song Swarm comes, also on a slow machine.
+    let climbing = root.join("Mountain").join("Climbing");
+    std::fs::create_dir_all(&climbing).unwrap();
+    common::long_wav(&climbing.join("Mississippi Queen.wav"), &[("TIT2", "Mississippi Queen"), ("TPE1", "Mountain"), ("TPE2", "Mountain"), ("TALB", "Climbing"), ("TRCK", "1"), ("TCON", "Rock")]);
     for n in 1..=15 {
         song("Frost Band", "Frosts", &format!("Frost Fifteen {n:02}"), "Blues");
     }
@@ -74,10 +77,11 @@ fn the_words_become_one_line_one_smart_playlist_and_music_that_plays() {
     let _turn = turn_with(music);
     let mut app = app(true, false);
     press(&mut app, ":play hip hop christmas\n");
+    // "Loading…" stands before the line and cuts its end off, so the screen is read when the song plays.
+    wait(&mut app, "it plays", |app| app.now.playing && !app.now.loading);
     let screen = settle(&mut app, 80, 24);
     assert!(app.notice.starts_with("Hip-Hop + \"christmas\": 3 songs, then a Song Swarm from \""), "{}", app.notice);
     assert!(screen.contains("Hip-Hop + \"christmas\": 3 songs, then a Song Swarm"), "{screen}");
-    wait(&mut app, "it plays", |app| app.now.playing);
     println!("{screen}");
     // The same words again use the same smart playlist.
     press(&mut app, ":play hip hop christmas\n");
@@ -363,10 +367,11 @@ fn few_songs_play_once_and_a_song_swarm_goes_on_without_end() {
     assert!(heard[5..].iter().all(|p| !first.contains(p)), "a song of the few came again: {heard:?}");
 }
 
-/// The song that plays, and the one that is next.
-fn next_up(app: &mut App) -> (Option<String>, Option<String>) {
+/// The song that plays, with its place in the queue (the same song can be there twice), and the one that is next.
+fn next_up(app: &mut App) -> (Option<(usize, String)>, Option<String>) {
+    let place = app.api.now_playing().index;
     let mut rows = app.api.queue_rows().into_iter().map(|row| row.path);
-    (rows.next(), rows.next())
+    (rows.next().map(|path| (place, path)), rows.next())
 }
 
 #[test]
@@ -379,11 +384,20 @@ fn the_next_song_of_an_endless_swarm_stays_next_when_songs_are_drawn_and_when_th
     std::fs::create_dir_all(&new).unwrap();
     common::long_wav(&new.join("Late Song.wav"), &[("TIT2", "Late Song"), ("TPE1", "Late Band"), ("TPE2", "Late Band"), ("TALB", "Late"), ("TRCK", "1"), ("TCON", "Rock")]);
     let (mut compared, mut last) = (0, (None, None));
-    for round in 0..8 {
+    // A list is made on other threads and comes when it is ready: a slow machine needs more than eight rounds.
+    let (mut round, end) = (0, std::time::Instant::now() + std::time::Duration::from_secs(60));
+    while round < 8 || compared <= 100 || app.swarm_draws() <= 2 {
         let draws = app.swarm_draws();
         if round == 3 {
             assert!(app.api.start_scan(&turn.join("music")), "{}", app.api.now_playing().error);
         }
+        // Without a next song there is nothing to compare.
+        while next_up(&mut app).1.is_none() {
+            assert!(std::time::Instant::now() < end, "no next song: {compared} looks, {} lists", app.swarm_draws());
+            app.tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(std::time::Instant::now() < end, "{compared} looks, {} lists in {round} rounds", app.swarm_draws());
         for _ in 0..40 {
             app.tick();
             let now = next_up(&mut app);
@@ -396,6 +410,7 @@ fn the_next_song_of_an_endless_swarm_stays_next_when_songs_are_drawn_and_when_th
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         app.api.next_track();
+        round += 1;
     }
     let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while app.api.scan_status().running {
@@ -403,7 +418,6 @@ fn the_next_song_of_an_endless_swarm_stays_next_when_songs_are_drawn_and_when_th
         assert!(std::time::Instant::now() < end, "the scan never ended");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(compared > 100 && app.swarm_draws() > 2, "{compared} looks, {} lists", app.swarm_draws());
 }
 
 #[test]
@@ -427,11 +441,13 @@ fn an_endless_swarm_whose_lists_are_all_blocked_stops_after_a_few_empty_lists() 
     for artist in ["Gate Guest", "Rhyme Co", "Beat Crew", "Jazz Quintet", "Mountain", "Frost Band", "Ember Band", "Anne Lace", "Carol Choir", "Glow Artist 1", "Glow Artist 2", "Glow Artist 3", "Glow Artist 4", "Glow Artist 5", "Glow Artist 6", "Glow Artist 7", "Glow Artist 8"] {
         app.api.blacklist_toggle_artist(artist, "");
     }
+    // Each list is made on other threads and takes its time. Once it has stopped, more ticks draw no more of them.
+    wait(&mut app, "it stops", |app| app.notice == "The Song Swarm has no more songs that fit");
     for _ in 0..400 {
         app.tick();
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     let draws = app.swarm_draws();
-    assert!(draws <= 6, "a swarm with nothing to play draws without end: {draws} lists in 400 ticks");
+    assert!(draws <= 6, "a swarm with nothing to play draws without end: {draws} lists");
     assert_eq!(app.notice, "The Song Swarm has no more songs that fit", "the listener is told in one sentence");
 }
