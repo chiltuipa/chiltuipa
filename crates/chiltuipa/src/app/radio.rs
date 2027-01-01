@@ -1466,7 +1466,7 @@ mod tests {
         let prev = chilpa_stream::network::current();
         chilpa_stream::network::configure(chilpa_stream::network::Policy { offline: true, ..prev });
         let url = "https://jazz.example/live";
-        app.radio_pictures_observe(url, "Jazz FM", "", "Miles Davis - So What", false);
+        app.radio_pictures_observe(url, "Jazz FM", "", "Miles Davis - So What", false, false);
         let deadline = Instant::now() + Duration::from_secs(5);
         while app.radio_pictures.library_waiting() && Instant::now() < deadline {
             app.radio_tick(false);
