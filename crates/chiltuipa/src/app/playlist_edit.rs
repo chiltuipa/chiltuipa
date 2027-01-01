@@ -452,10 +452,7 @@ impl App {
 
     /// The same for taking these songs out. Putting them back must be possible too, so its steps count as well.
     pub(super) fn too_many_to_remove(&mut self, songs: &[Song], gone: &[(usize, Song)]) -> bool {
-        let places: Vec<usize> = gone.iter().map(|(place, _)| *place).collect();
-        let back = moves_needed(&with_new(songs.len() - gone.len(), &places));
-        let out = if whole_ids(songs, gone).is_some() { 1 } else { gone.len() };
-        self.too_many(back.max(out), songs.len())
+        self.too_many(changes_to_remove(songs, gone), songs.len())
     }
 
     pub(super) fn remember_change(&mut self, id: i64, change: Change) {
@@ -610,6 +607,23 @@ pub(super) fn writes_too_much(changes: usize, songs: usize) -> bool {
     changes > 1 && changes.saturating_mul(songs) > MAX_WRITTEN
 }
 
+/// How many single changes it takes to take these songs out, or to put them back when that takes more.
+fn changes_to_remove(songs: &[Song], gone: &[(usize, Song)]) -> usize {
+    let places: Vec<usize> = gone.iter().map(|(place, _)| *place).collect();
+    let back = moves_needed(&with_new(songs.len() - gone.len(), &places));
+    let out = if whole_ids(songs, gone).is_some() { 1 } else { gone.len() };
+    back.max(out)
+}
+
+/// Whether `d` takes these songs out of a playlist that can be edited, all at once; where not, it refuses
+/// (`playlist_remove_row`).
+pub(super) fn can_remove(id: i64, is_local: bool, songs: &[Song], gone: &[(usize, Song)]) -> bool {
+    if id < 0 {
+        return false;
+    }
+    if is_local { !writes_too_much(changes_to_remove(songs, gone), songs.len()) } else { gone.len() == 1 || whole_ids(songs, gone).is_some() }
+}
+
 /// The songs of a page, without its headings.
 pub(super) fn tracks(items: &[Item]) -> impl Iterator<Item = &chilpa_api::TrackRow> {
     items.iter().filter_map(|item| if let Item::Track { row, .. } = item { Some(row) } else { None })
@@ -621,4 +635,20 @@ fn whole_ids(songs: &[Song], gone: &[(usize, Song)]) -> Option<Vec<i64>> {
     let ids: HashSet<i64> = gone.iter().map(|(_, song)| song.id).collect();
     let rows = songs.iter().filter(|song| ids.contains(&song.id)).count();
     (ids.iter().all(|id| *id > 0) && rows == gone.len()).then(|| ids.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doubles_go_at_once_only_where_the_first_copies_can_stay() {
+        let songs: Vec<Song> = [1, 2, 1, 2, 3].iter().map(|&id| Song { id, path: format!("/{id}") }).collect();
+        let picked = |places: &[usize]| places.iter().map(|&at| (at, songs[at].clone())).collect::<Vec<_>>();
+        assert!(can_remove(7, true, &songs, &picked(&[2, 3])), "a local playlist goes by place");
+        assert!(!can_remove(7, false, &songs, &picked(&[2, 3])), "a server would take the first copies too");
+        assert!(can_remove(7, false, &songs, &picked(&[2])), "one song goes by place there too");
+        assert!(can_remove(7, false, &songs, &picked(&[0, 2, 4])), "every copy goes");
+        assert!(!can_remove(-7, false, &songs, &picked(&[2])), "a plugin's playlist takes no change");
+    }
 }

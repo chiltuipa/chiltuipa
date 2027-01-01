@@ -1,6 +1,6 @@
 //! Tidying up a playlist: which songs stand in it twice, which songs of
-//! another playlist it does not have yet, and how it comes into the order that
-//! is shown.
+//! another playlist it does not have yet, how it comes into the order that is
+//! shown, and which file of this computer a song is in.
 //!
 //! Two songs are the same when the library has them under one number; a song
 //! that the library does not hold is known by its path. Two files of one
@@ -68,6 +68,31 @@ pub fn order_of(own: &[Song], shown: &[Song]) -> Option<Vec<usize>> {
     shown.iter().map(|song| places.get_mut(&(song.id, song.path.as_str()))?.pop_front()).collect()
 }
 
+/// Whether every song of `songs` is in `now`, each at least as often. By their paths: a song may get a number meanwhile.
+pub fn holds_all(now: &[Song], songs: &[Song]) -> bool {
+    let mut left: HashMap<&str, usize> = HashMap::new();
+    for song in now {
+        *left.entry(song.path.as_str()).or_default() += 1;
+    }
+    songs.iter().all(|song| {
+        let Some(count) = left.get_mut(song.path.as_str()).filter(|count| **count > 0) else { return false };
+        *count -= 1;
+        true
+    })
+}
+
+/// The file of this computer that a song is in: its own, or the disc image or cue sheet that holds the track, which
+/// Chilpa writes as `sacd:FILE#NUMBER` and `cue:FILE#NUMBER`. `None` for a song that is no file: one of a music
+/// server or a plugin, a track of a CD, an address.
+pub fn file_of(path: &str) -> Option<&str> {
+    if let Some(inside) = path.strip_prefix("sacd:").or_else(|| path.strip_prefix("cue:")) {
+        // The last '#': the name of a folder may hold one too.
+        return Some(inside.rsplit_once('#').map_or(inside, |(file, _)| file));
+    }
+    let is_address = path.split_once("://").is_some_and(|(scheme, _)| !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric()));
+    (!path.starts_with("remote:") && !path.starts_with("cdda:") && !is_address).then_some(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +124,27 @@ mod tests {
         let more = [song(2, "/b"), song(1, "/a"), song(0, "/x"), song(2, "/b"), song(3, "/c")];
         assert_eq!(new_songs(&there, &more), [song(2, "/b"), song(3, "/c")]);
         assert!(new_songs(&there, &there).is_empty());
+    }
+
+    #[test]
+    fn a_playlist_holds_all_its_songs_only_when_none_is_missing() {
+        let before = [song(1, "/a"), song(0, "/b"), song(1, "/a")];
+        assert!(holds_all(&before, &before));
+        assert!(holds_all(&[song(2, "/c"), song(1, "/a"), song(5, "/b"), song(1, "/a")], &before), "more songs, another order, a new number");
+        assert!(!holds_all(&before[..2], &before), "one of two copies is missing");
+        assert!(!holds_all(&[], &before));
+        assert!(holds_all(&[], &[]));
+    }
+
+    #[test]
+    fn a_song_is_in_its_own_file_or_in_the_one_that_holds_it() {
+        assert_eq!(file_of("/m/a #1.flac"), Some("/m/a #1.flac"));
+        assert_eq!(file_of("C:\\m\\a.flac"), Some("C:\\m\\a.flac"));
+        assert_eq!(file_of("sacd:/m/Box #1/disc.iso#3"), Some("/m/Box #1/disc.iso"));
+        assert_eq!(file_of("cue:/m/album.cue#12"), Some("/m/album.cue"));
+        for path in ["remote:subsonic/abc/4242", "remote:plugin/x/1", "cdda:/dev/sr0", "https://radio.example/a.mp3"] {
+            assert_eq!(file_of(path), None, "{path}");
+        }
     }
 
     #[test]

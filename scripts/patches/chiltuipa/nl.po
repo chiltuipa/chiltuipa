@@ -593,6 +593,9 @@ msgstr "Andere songtekst zoeken"
 msgid "Looking for output \"{}\"…"
 msgstr "Zoeken naar uitvoer \"{}\"…"
 
+msgid "Looking for the files of this playlist"
+msgstr "De bestanden van deze afspeellijst worden gezocht"
+
 msgid "Loop off"
 msgstr "Loop uit"
 
@@ -1726,6 +1729,9 @@ msgid_plural "The files of {} songs are gone"
 msgstr[0] "Het bestand van {} nummer is weg"
 msgstr[1] "De bestanden van {} nummers zijn weg"
 
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "De bestanden konden niet worden gecontroleerd; misschien antwoordt een schijf of netwerkmap niet"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "De mappen erin die nog in de bibliotheek staan, worden opnieuw ingelezen"
 
@@ -1867,6 +1873,9 @@ msgstr "De socket van de speler kan niet worden gebruikt"
 
 msgid "The playing song and history stay where they are"
 msgstr "Het spelende nummer en de geschiedenis blijven waar ze zijn"
+
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "De afspeellijst is intussen gewijzigd, dus de nieuwe afspeellijst {} is bewaard; kijk beide na"
 
 msgid "The playlist could not be changed"
 msgstr "De afspeellijst kon niet worden gewijzigd"
@@ -2529,6 +2538,11 @@ msgstr "{} accepteert geen verbinding (1 niet-beschikbaar nummer overgeslagen)"
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} accepteert geen verbinding ({} niet-beschikbare nummers overgeslagen)"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "{} dubbel nummer is gemarkeerd"
+msgstr[1] "{} dubbele nummers zijn gemarkeerd"
 
 msgid "{} double is marked; d takes it out"
 msgid_plural "{} doubles are marked; d takes them out"

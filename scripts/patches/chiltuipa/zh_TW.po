@@ -575,6 +575,9 @@ msgstr "正在尋找其他歌詞"
 msgid "Looking for output \"{}\"…"
 msgstr "正在尋找輸出裝置「{}」…"
 
+msgid "Looking for the files of this playlist"
+msgstr "正在尋找此播放清單的檔案"
+
 msgid "Loop off"
 msgstr "循環關閉"
 
@@ -1662,6 +1665,9 @@ msgid "The file of {} song is gone"
 msgid_plural "The files of {} songs are gone"
 msgstr[0] "{} 首歌曲的檔案已不存在"
 
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "無法檢查檔案；磁碟或網路資料夾可能沒有回應"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "其中仍在音樂庫的資料夾會重新讀取"
 
@@ -1801,6 +1807,9 @@ msgstr "無法使用播放器的通訊端"
 
 msgid "The playing song and history stay where they are"
 msgstr "播放中的歌曲和歷史維持原狀"
+
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "播放清單在此期間已變更，因此保留了新的播放清單 {}；請檢查兩者"
 
 msgid "The playlist could not be changed"
 msgstr "無法變更播放清單"
@@ -2444,6 +2453,10 @@ msgstr "{} 不接受連線（已略過 1 首無法播放的曲目）"
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} 不接受連線（已略過 {} 首無法播放的曲目）"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "已標記 {} 首重複的歌曲"
 
 msgid "{} double is marked; d takes it out"
 msgid_plural "{} doubles are marked; d takes them out"

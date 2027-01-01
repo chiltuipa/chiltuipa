@@ -593,6 +593,9 @@ msgstr "Procurando outra letra"
 msgid "Looking for output \"{}\"…"
 msgstr "Procurando a saída \"{}\"…"
 
+msgid "Looking for the files of this playlist"
+msgstr "Procurando os arquivos desta lista"
+
 msgid "Loop off"
 msgstr "Loop desligado"
 
@@ -1726,6 +1729,9 @@ msgid_plural "The files of {} songs are gone"
 msgstr[0] "O arquivo de {} música está faltando"
 msgstr[1] "Os arquivos de {} músicas estão faltando"
 
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "Não foi possível verificar os arquivos; talvez um disco ou uma pasta de rede não responda"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "As pastas dentro dela que ainda estão na biblioteca são lidas de novo"
 
@@ -1867,6 +1873,9 @@ msgstr "O socket do player não pode ser usado"
 
 msgid "The playing song and history stay where they are"
 msgstr "A música tocando e o histórico ficam onde estão"
+
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "A lista mudou nesse meio-tempo, por isso a nova lista {} foi mantida; confira as duas"
 
 msgid "The playlist could not be changed"
 msgstr "Não foi possível alterar a lista de reprodução"
@@ -2529,6 +2538,11 @@ msgstr "{} não aceita a ligação (1 faixa indisponível ignorada)"
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} não aceita a ligação ({} faixas indisponíveis ignoradas)"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "{} música repetida marcada"
+msgstr[1] "{} músicas repetidas marcadas"
 
 msgid "{} double is marked; d takes it out"
 msgid_plural "{} doubles are marked; d takes them out"

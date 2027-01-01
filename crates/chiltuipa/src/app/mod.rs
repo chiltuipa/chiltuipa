@@ -83,7 +83,6 @@ pub use outputs::explain_cast_load_error;
 pub use servers::asked_to_sync;
 pub use tick::processing_words_of;
 pub use playback::Playback;
-pub(crate) use playlist_tidy::is_file_path;
 pub(crate) use playback::{look_at_speaker, speaker_told};
 pub use blacklist::{BlockMarks, Blocks, Entry as BlockedEntry};
 pub use folders::{Folders, Line as FolderLine};
@@ -373,6 +372,10 @@ pub struct App {
     opening: open::Opening,
     /// A playlist file that is being read (`playlist_files.rs`).
     importing: Option<playlist_files::Importing>,
+    /// The look for the files of a playlist, until all have answered (`playlist_tidy.rs`).
+    gone_look: Option<playlist_tidy::GoneLook>,
+    /// How long that look waits for the next answer of the disk. A test sets it.
+    pub gone_patience: std::time::Duration,
     /// What `play_words.rs` keeps: the theme that plays, and the question about the words.
     pub(super) play: play_words::PlayWords,
     /// Active first-start animation (`0.5.0` "sharpen", or `:intro NAME`).
@@ -579,6 +582,8 @@ impl App {
             reading: None,
             opening: Default::default(),
             importing: None,
+            gone_look: None,
+            gone_patience: playlist_tidy::PATIENCE,
             play: Default::default(),
             intro: None,
             intro_line: String::new(),

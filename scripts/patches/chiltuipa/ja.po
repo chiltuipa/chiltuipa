@@ -567,6 +567,9 @@ msgstr "別の歌詞を検索中"
 msgid "Looking for output \"{}\"…"
 msgstr "出力「{}」を探しています…"
 
+msgid "Looking for the files of this playlist"
+msgstr "このプレイリストのファイルを探しています"
+
 msgid "Loop off"
 msgstr "ループ オフ"
 
@@ -1654,6 +1657,9 @@ msgid "The file of {} song is gone"
 msgid_plural "The files of {} songs are gone"
 msgstr[0] "{} 曲のファイルがなくなっています"
 
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "ファイルを確認できませんでした。ディスクまたはネットワークフォルダーが応答していない可能性があります"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "中でライブラリに残るフォルダーは再読み込みします"
 
@@ -1793,6 +1799,9 @@ msgstr "プレーヤーのソケットを使えません"
 
 msgid "The playing song and history stay where they are"
 msgstr "再生中の曲と履歴はそのままです"
+
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "その間にプレイリストが変更されたため、新しいプレイリスト {} を残しました。両方を確認してください"
 
 msgid "The playlist could not be changed"
 msgstr "プレイリストを変更できませんでした"
@@ -2436,6 +2445,10 @@ msgstr "{} が接続を受け付けません（利用できない 1 曲をスキ
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} が接続を受け付けません（利用できない {} 曲をスキップしました）"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "重複した {} 曲に印を付けました"
 
 msgid "{} double is marked; d takes it out"
 msgid_plural "{} doubles are marked; d takes them out"

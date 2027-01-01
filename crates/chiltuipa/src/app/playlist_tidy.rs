@@ -8,25 +8,50 @@
 //! Invariants:
 //! - `doubles` and `gone` change nothing: they mark the songs, and the key that
 //!   takes marked songs out takes these out.
-//! - Only a file of this computer can be gone. A song whose server or plugin is
-//!   off or away is not listed.
+//! - A file is gone when the disk says that it is not there. What the library
+//!   noted of it does not count, and no other error does. Of a track in a disc
+//!   image or a cue sheet the file that holds it is looked at; a song of a
+//!   server or a plugin is never listed.
+//! - The disk is asked on the window's disk thread and the answers come back
+//!   with the ticks: a network folder that does not answer holds up no key.
 //! - A merge leaves the other playlist as it is, and counts the songs that were
 //!   there already.
 //! - A split makes the new playlist first and takes the songs out only when all
-//!   of them are in it, so no song is ever in neither.
+//!   of them are in it, so no song is ever in neither. It deletes that new
+//!   playlist only while the open one still holds all its songs.
 
-use super::playlist_edit::writes_too_much;
+use super::playlist_edit::{can_remove, writes_too_much};
 use super::playlists::{counted, strs};
 use super::{App, Sheet};
+use chilpa_api::navigation::Screen;
 use chilpa_chiltuipa_open::{plain, MAX_NOTICE};
 use chilpa_chiltuipa_playlists::block::{moves_needed, steps};
 use chilpa_chiltuipa_playlists::m3u::free_name;
-use chilpa_chiltuipa_playlists::tidy::{doubles, new_songs, order_of};
+use chilpa_chiltuipa_playlists::tidy::{doubles, file_of, holds_all, new_songs, order_of};
 use chilpa_chiltuipa_playlists::{Change, Marks, Song, SongOrder};
+use std::collections::{BTreeSet, HashSet};
+use std::path::Path;
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
-/// Whether a song's path is a file of this computer; a song of a music server or a plugin has an address of another kind.
-pub(crate) fn is_file_path(path: &str) -> bool {
-    !path.starts_with("remote:")
+/// How long the disk may take for one answer: longer than a disk that has to start turning.
+pub(super) const PATIENCE: Duration = Duration::from_secs(30);
+
+/// A look for the files of the open playlist that is on its way.
+pub(super) struct GoneLook {
+    playlist_id: i64,
+    /// The files asked for, each once.
+    files: Vec<String>,
+    /// Whether each of them is gone, in the same order, as far as the answers have come.
+    answers: Vec<bool>,
+    told: Receiver<bool>,
+    /// When the last answer came.
+    heard: Instant,
+}
+
+/// Whether the disk says that there is no such file. One that may not be read, or a disk that fails, says no such thing.
+fn is_gone(file: &str) -> bool {
+    Path::new(file).metadata().is_err_and(|why| why.kind() == std::io::ErrorKind::NotFound)
 }
 
 impl App {
@@ -42,7 +67,7 @@ impl App {
 
     /// Marks every song that stands in the playlist before already.
     pub(super) fn mark_doubles(&mut self) {
-        let Some((id, _)) = self.editable_playlist() else { return };
+        let Some((id, is_local)) = self.editable_playlist() else { return };
         let Some(songs) = self.songs_as_shown(id) else { return };
         let twice = doubles(&songs);
         let Some(first) = twice.first().copied() else {
@@ -50,19 +75,86 @@ impl App {
             return;
         };
         let count = twice.len();
-        self.marked = Marks::on(id, twice.into_iter().map(|at| (at, songs[at].path.clone())));
+        let twice: Vec<(usize, Song)> = twice.into_iter().map(|at| (at, songs[at].clone())).collect();
+        let can_go = can_remove(id, is_local, &songs, &twice);
+        self.marked = Marks::on(id, twice.into_iter().map(|(at, song)| (at, song.path)));
         self.reload_playlist_at(first);
-        self.notice = self.api.tf("{} double is marked; d takes it out", "{} doubles are marked; d takes them out", count as i64, &strs(&counted(count, &[])));
+        self.notice = if can_go {
+            self.api.tf("{} double is marked; d takes it out", "{} doubles are marked; d takes them out", count as i64, &strs(&counted(count, &[])))
+        } else {
+            self.api.tf("{} double is marked", "{} doubles are marked", count as i64, &strs(&counted(count, &[])))
+        };
     }
 
-    /// Lists the songs whose files are gone, and marks them where they can be taken out.
+    /// Starts the look for the files of the open playlist; `gone_tick` takes the answers. It replaces one on its way.
     pub(super) fn list_gone(&mut self) {
+        self.gone_look = None;
         let id = self.tabs.current().id;
+        let Some(songs) = self.songs_as_shown(id) else { return };
+        let files: BTreeSet<&str> = songs.iter().filter_map(|song| file_of(&song.path)).collect();
+        let files: Vec<String> = files.into_iter().map(str::to_string).collect();
+        let (tell, told) = channel();
+        let asked = files.clone();
+        let sent = self.disk.submit(move || {
+            for file in asked {
+                // Nobody waits for the rest: another look took over, or the listener left the playlist.
+                if tell.send(is_gone(&file)).is_err() {
+                    break;
+                }
+            }
+        });
+        if !sent {
+            self.notice = self.api.t("The files could not be looked at; a disk or network folder may not answer");
+            return;
+        }
+        self.gone_look = Some(GoneLook { playlist_id: id, files, answers: Vec::new(), told, heard: Instant::now() });
+        self.notice = self.api.t("Looking for the files of this playlist");
+    }
+
+    /// Takes what the disk answered, and shows the songs that are gone once it is complete and nothing lies over the
+    /// page. Whoever goes to another page does not want it any more. True when something drawn changed.
+    pub(super) fn gone_tick(&mut self) -> bool {
+        let route = self.tabs.current();
+        let here = (route.screen == Screen::Playlist).then_some(route.id);
+        let held = self.queue.is_some() || self.busy_typing() || self.page_over() || self.sheet.is_some() || self.menu.is_some() || self.boss.is_some();
+        let Some(look) = &mut self.gone_look else { return false };
+        if here != Some(look.playlist_id) {
+            self.gone_look = None;
+            return false;
+        }
+        let ended = loop {
+            match look.told.try_recv() {
+                Ok(gone) => {
+                    look.answers.push(gone);
+                    look.heard = Instant::now();
+                }
+                Err(why) => break why == TryRecvError::Disconnected,
+            }
+        };
+        let complete = look.answers.len() == look.files.len();
+        let over = complete || ended || look.heard.elapsed() >= self.gone_patience;
+        if held || !over {
+            return false;
+        }
+        let Some(look) = self.gone_look.take() else { return false };
+        if complete {
+            let gone: HashSet<String> = look.files.into_iter().zip(look.answers).filter(|(_, gone)| *gone).map(|(file, _)| file).collect();
+            self.show_gone(look.playlist_id, &gone);
+        } else {
+            self.notice = self.api.t("The files could not be looked at; a disk or network folder may not answer");
+        }
+        true
+    }
+
+    /// Lists the songs in these files, and marks them where they can be taken out.
+    fn show_gone(&mut self, id: i64, files: &HashSet<String>) {
         // The places are those on the page, so it has to show what the playlist holds.
         if self.songs_as_shown(id).is_none() {
             return;
         }
-        let gone: Vec<(usize, chilpa_api::TrackRow)> = self.playlist_rows_of(id).into_iter().enumerate().filter(|(_, row)| !row.available && is_file_path(&row.path)).collect();
+        self.notice.clear();
+        let gone: Vec<(usize, chilpa_api::TrackRow)> =
+            self.playlist_rows_of(id).into_iter().enumerate().filter(|(_, row)| file_of(&row.path).is_some_and(|file| files.contains(file))).collect();
         let count = gone.len();
         if count == 0 {
             self.notice = self.api.t("No file of this playlist is gone");
@@ -153,6 +245,9 @@ impl App {
             .map(|playlist| (playlist.id, Self::shown_name(playlist)))
             .filter(|(_, called)| called.trim().to_lowercase() == wanted)
             .collect();
+        // Names may differ in capital letters alone: the one written as it was typed is meant.
+        let exact: Vec<(i64, String)> = found.iter().filter(|(_, called)| called.trim() == name).cloned().collect();
+        let found = if exact.is_empty() { found } else { exact };
         let (from, called) = match found.as_slice() {
             [one] => one.clone(),
             [] => {
@@ -222,9 +317,15 @@ impl App {
         let all_in = self.append_songs(new, &gone).len() == gone.len();
         let done = if all_in { self.make_change(id, &Change::Remove(gone)) } else { None };
         let Some(done) = done else {
-            // Nothing was taken out of the open playlist, so the new one goes again.
-            self.api.delete_playlist(new);
-            self.notice = self.api.t("The playlist could not be changed");
+            // The new one goes again when nothing was taken out. Another program may have changed the open playlist
+            // meanwhile: a song that is missing there may be in the new one alone.
+            let now = self.songs_now(id);
+            self.notice = if holds_all(&now, &chosen.songs) {
+                self.api.delete_playlist(new);
+                self.api.t("The playlist could not be changed")
+            } else {
+                chilpa_i18n::t_args("The playlist changed meanwhile, so the new playlist {} was kept; look through both", &[name.as_str()])
+            };
             self.reload_playlist_at(first);
             return;
         };

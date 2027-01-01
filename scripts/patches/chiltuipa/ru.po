@@ -619,6 +619,9 @@ msgstr "Ищем другой текст песни"
 msgid "Looking for output \"{}\"…"
 msgstr "Поиск выхода «{}»…"
 
+msgid "Looking for the files of this playlist"
+msgstr "Поиск файлов этого плейлиста"
+
 msgid "Loop off"
 msgstr "Повтор A-B выключен"
 
@@ -1798,6 +1801,9 @@ msgstr[0] "Пропал файл {} песни"
 msgstr[1] "Пропали файлы {} песен"
 msgstr[2] "Пропали файлы {} песен"
 
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "Не удалось проверить файлы; возможно, диск или сетевая папка не отвечает"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "Вложенные папки, оставшиеся в библиотеке, перечитываются"
 
@@ -1941,6 +1947,9 @@ msgstr "Сокет плеера использовать нельзя"
 
 msgid "The playing song and history stay where they are"
 msgstr "Текущая песня и история остаются на месте"
+
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "Плейлист тем временем изменился, поэтому новый плейлист {} сохранён; проверьте оба"
 
 msgid "The playlist could not be changed"
 msgstr "Не удалось изменить плейлист"
@@ -2622,6 +2631,12 @@ msgstr "{} не принимает соединение (пропущен 1 не
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} не принимает соединение (пропущено недоступных треков: {})"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "Отмечен {} повтор"
+msgstr[1] "Отмечено {} повтора"
+msgstr[2] "Отмечено {} повторов"
 
 msgid "{} double is marked; d takes it out"
 msgid_plural "{} doubles are marked; d takes them out"

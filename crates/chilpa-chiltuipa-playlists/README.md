@@ -9,7 +9,7 @@ What a playlist screen does apart from drawing it. Plain data in, plain data out
 - `marks::Marks`: the marked songs of an open playlist; when the playlist changed under them they are not trusted.
 - `block`: where marked songs go when they move together, and the fewest single moves that take them there.
 - `edit::History`: the edits of local playlists that can be taken back or made again, each only while the playlist is as the edit left it.
-- `tidy`: which songs stand in a playlist twice, which of another playlist it does not have yet, and how it comes into the order that is shown.
+- `tidy`: which songs stand in a playlist twice, which of another playlist it does not have yet, how it comes into the order that is shown, and which file of this computer a song is in.
 - `origin`: the name of the server or plugin that owns a playlist (made plain before it is drawn) and why a playlist does not take tracks (`Why`).
 - `confirm::Confirm`: the one question before a delete; only `y` says yes.
 
