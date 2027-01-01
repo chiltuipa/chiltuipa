@@ -252,16 +252,29 @@ impl App {
             .filter(|(act, _)| can.contains(&act.as_str()) || act.starts_with("listen:"))
             .collect();
         let mut entries = entries;
-        let (pl_move, pl_remove, pl_undo) = self.playlist_editable_here();
-        if pl_move {
+        let offers = self.playlist_editable_here();
+        if offers.rows {
             entries.push(("pl:up".to_string(), self.api.t("Move up")));
             entries.push(("pl:down".to_string(), self.api.t("Move down")));
         }
-        if pl_remove {
+        if offers.remove {
             entries.push(("pl:remove".to_string(), self.api.t("Remove from playlist")));
         }
-        if pl_undo {
+        if self.on_open_playlist() {
+            entries.push(("pl:mark".to_string(), self.api.t("Mark or unmark")));
+            if offers.rows && self.marked_count() > 0 {
+                entries.push(("pl:here".to_string(), self.api.t("Move the marked songs here")));
+            }
+            entries.push(("pl:copy".to_string(), self.api.t("Copy")));
+            if offers.remove && !self.copied.is_empty() {
+                entries.push(("pl:paste".to_string(), self.api.t("Paste")));
+            }
+        }
+        if offers.undo {
             entries.push(("pl:undo".to_string(), self.api.t("Undo")));
+        }
+        if offers.redo {
+            entries.push(("pl:redo".to_string(), self.api.t("Redo")));
         }
         entries.push(("info".to_string(), self.api.t("Information")));
         self.add_swarm_entries(&mut entries);
@@ -315,7 +328,12 @@ impl App {
                     "pl:up" => self.playlist_step(true),
                     "pl:down" => self.playlist_step(false),
                     "pl:remove" => self.playlist_remove_row(),
+                    "pl:mark" => self.mark_song(),
+                    "pl:here" => self.move_marked_here(),
+                    "pl:copy" => self.copy_songs(),
+                    "pl:paste" => self.paste_songs(),
                     "pl:undo" => self.playlist_undo(),
+                    "pl:redo" => self.playlist_redo(),
                     act => {
                         self.queue_act(path, act.trim_start_matches("listen:"), "");
                         self.read_queue();
