@@ -778,6 +778,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj-models"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-dj-plan"
 version = "0.1.0"
 dependencies = [

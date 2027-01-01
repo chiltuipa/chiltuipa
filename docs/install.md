@@ -28,6 +28,8 @@ Memory: about 200 MB in use; 1 GB is recommended as the minimum.
 
 The libraries inside the AppImage (SQLite, OpenSSL 3 as a fallback, a PipeWire client library as a fallback) get security fixes only with our releases, not with your system's updates.
 
+Release 0.5.1 does not carry DJ models yet. In a future release that publishes them, rpm and deb systems will get a separate `chiltuipa-dj-models` package (recommended by `chiltuipa`, carried by COPR once the release asset exists, and passed alongside the downloaded `.deb` or `.rpm` file when installing from release files).
+
 Updating the plain archive over an older one is harmless: the folder inside carries the version, so the old folder is not touched; delete it when you no longer need it. Updating the deb from 0.3.0 to a newer version is proved in packaging/proof/upgrade.sh (see the pull request); the newer deb needs SQLite 3.38 and PipeWire 0.3.50, which Debian 12 and newer have.
 
 After installing: `chiltuipa --add ~/Music` once, then `chiltuipa`. The [guide](guide.md) has the rest. To update, use your system's tool (Fedora: `sudo dnf update`), install the newer file the same way, or run AppImageUpdate on the AppImage; Homebrew: `brew update && brew upgrade chiltuipa`. To remove: `sudo dnf remove chiltuipa`, `sudo apt purge chiltuipa`, `flatpak uninstall io.github.chiltuipa.Chiltuipa`, delete the AppImage, `brew uninstall chiltuipa` or `sudo rm /usr/local/bin/chiltuipa` on macOS, or delete the folder on Windows; your library stays, see [Remove everything](guide.md#remove-everything).
