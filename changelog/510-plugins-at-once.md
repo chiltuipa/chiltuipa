@@ -1,0 +1,2 @@
+type: Fixed
+The plugins page lists what is installed at once, also when the network does not answer. Before, it said "No plugin is installed" for up to 30 seconds. The catalog and the updates come later, with "Reading the catalog…" until then, and "No plugin is installed" appears only when that is known. When Chilpa cannot read its list of plugin repositories, the page still lists the plugins and says why, and no longer asks for the catalog without end ([#510](https://github.com/chiltuipa/chiltuipa/issues/510)).
