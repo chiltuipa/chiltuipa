@@ -1,8 +1,8 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index cae5d4e0..cfe858b3 100644
+index cae5d4e0..87fa0292 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,37 @@ members = [
+@@ -57,6 +57,38 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -17,6 +17,7 @@ index cae5d4e0..cfe858b3 100644
 +    "crates/chilpa-chiltuipa-serverlist",
 +    "crates/chilpa-chiltuipa-open",
 +    "crates/chilpa-chiltuipa-mix",
++    "crates/chilpa-chiltuipa-dj",
 +    "crates/chilpa-chiltuipa-mixer",
 +    "crates/chilpa-chiltuipa-beats",
 +    "crates/chilpa-chiltuipa-voices",
@@ -40,7 +41,7 @@ index cae5d4e0..cfe858b3 100644
      "crates/chilpa-qt-kit",
      "crates/chilpa-qt-sources",
      "crates/chilpa-qt-pages",
-@@ -292,3 +323,11 @@ opt-level = "s"
+@@ -292,3 +324,11 @@ opt-level = "s"
  opt-level = "s"
  [profile.release.package.chilpa-qt-wizard]
  opt-level = "s"
@@ -58933,10 +58934,10 @@ index b7bf1833..d01ca96d 100644
 +msgid "↓ scroll · y yes · n or Esc no"
 +msgstr "↓ 捲動 · y 是 · n 或 Esc 否"
 diff --git a/tools/lint/arquitectura b/tools/lint/arquitectura
-index 3fbbfac0..50495618 100755
+index 3fbbfac0..18e0d9bd 100755
 --- a/tools/lint/arquitectura
 +++ b/tools/lint/arquitectura
-@@ -51,6 +51,27 @@ ALLOWED = {
+@@ -51,6 +51,29 @@ ALLOWED = {
      "chilpa-output-routing": set(),
      "chilpa-audio": {"chilpa-models"},
      "chilpa-tags": {"chilpa-models"},
@@ -58952,6 +58953,8 @@ index 3fbbfac0..50495618 100755
 +    "chilpa-chiltuipa-serverlist": {"chilpa-api", "chilpa-i18n"},
 +    "chilpa-chiltuipa-open": set(),
 +    "chilpa-chiltuipa-mix": set(),
++    # The notes of a song and the sheet of the mixer, as text (serde only).
++    "chilpa-chiltuipa-dj": set(),
 +    # Two songs in, one stream out: the crossfade. Plain samples; depends on nothing.
 +    "chilpa-chiltuipa-mixer": set(),
 +    # Beats, first beats and phrases of a piece of a song. Plain samples in; depends on nothing.
@@ -58964,7 +58967,7 @@ index 3fbbfac0..50495618 100755
      # Las letras que vienen con la música. No habla con nadie por la red.
      "chilpa-lyrics": set(),
      # Lo que se puede saber de una pista escuchándola. No toca la salida;
-@@ -84,6 +105,20 @@ ALLOWED = {
+@@ -84,6 +107,20 @@ ALLOWED = {
      # It has no network of its own. Whoever calls it hands in the request,
      # so every test runs without one.
      "chilpa-meta": set(),
@@ -58985,7 +58988,7 @@ index 3fbbfac0..50495618 100755
      # The library by period and by instrument: what a title or a credit says
      # a work is for. It reads the library it is handed and nothing else.
      "chilpa-repertoire": {"chilpa-library"},
-@@ -133,6 +168,19 @@ ALLOWED = {
+@@ -133,6 +170,19 @@ ALLOWED = {
      "chilpa-alsa": {"chilpa-audio"},
      # PipeWire se alcanza por el PCM que él mismo instala, así que escribe
      # por donde chilpa-alsa ya sabe escribir. No hay una segunda
