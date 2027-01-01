@@ -1150,7 +1150,7 @@ impl RadioPictures {
         }
         self.spawn_portrait_with(key, gen, song, |artist, done| {
             radio::musicbrainz_note_external_request();
-            chilpa_api::request_artist_portrait(artist, "", false, done)
+            chilpa_api::request_artist_portrait(artist, "", chilpa_api::PortraitReach::Asked, done)
         });
     }
 
@@ -1210,7 +1210,7 @@ pub(crate) fn request_portrait(
     if !online_pictures_allowed() {
         return None;
     }
-    request_portrait_with(artist, |name, cb| chilpa_api::request_artist_portrait(name, "", false, cb), done)
+    request_portrait_with(artist, |name, cb| chilpa_api::request_artist_portrait(name, "", chilpa_api::PortraitReach::Asked, cb), done)
 }
 
 /// Converts a `SongTitle` into its cache key (helper for dispatch).

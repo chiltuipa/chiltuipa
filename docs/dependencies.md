@@ -12,7 +12,7 @@ facade that decides what plays and what each key means. It is not published on c
 is a git dependency in the root `Cargo.toml`, at one commit (`rev`), with its version named as a
 check:
 
-    chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
+    chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
 
 Two more crates of the same commit are named, `chilpa-i18n` and `chilpa-stream`: the first for the texts, the second for the one value that holds the listener's network choices (`network::Policy`), which `crates/chiltuipa/src/services.rs` uses to keep the program away from Chilpa's own online services. They are the crates `chilpa-api` already builds, at the same `rev`.
 
@@ -69,7 +69,7 @@ Each is ignored by its identifier in `deny.toml`, with the reasons in the commen
 Chiltuipa installs plugins through `chilpa-api`: a local ZIP (`install_local`) and catalogue
 downloads. Chilpa's `plugin_package.rs` at the pin checks every file name, applies size limits,
 and does not call `ZipArchive::extract`. For a local file the checksum is computed and is not
-compared with a catalogue. The zip advisories wait for a newer Chilpa. Every ignore is
+compared with a catalogue. The zip advisories of earlier pins went with zip 9 (Chilpa 0.1.7). Every ignore is
 removed when the pin moves to a Chilpa that has moved off that version. A new advisory that is
 not in the list fails the check; it is not added to the list without a reason written beside it.
 

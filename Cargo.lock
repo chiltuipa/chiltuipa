@@ -520,9 +520,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-album-details"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-library",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "chilpa-alsa"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "alsa",
  "alsa-sys",
@@ -539,20 +549,21 @@ dependencies = [
 
 [[package]]
 name = "chilpa-analysis"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
 ]
 
 [[package]]
 name = "chilpa-api"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "async-channel",
- "avif-parse",
  "base64 0.22.1",
+ "chilpa-album-details",
+ "chilpa-app-updates",
  "chilpa-appkit",
  "chilpa-artist-notes",
  "chilpa-auth",
@@ -561,59 +572,96 @@ dependencies = [
  "chilpa-cast",
  "chilpa-collate",
  "chilpa-core",
+ "chilpa-cover-maker",
  "chilpa-device-sources",
+ "chilpa-device-sync",
  "chilpa-devices",
  "chilpa-diagnostics",
  "chilpa-dirs",
  "chilpa-discord",
  "chilpa-genres",
+ "chilpa-graphics-boot",
  "chilpa-i18n",
+ "chilpa-infinite",
+ "chilpa-keep-awake",
+ "chilpa-kept-art",
  "chilpa-label-logos",
  "chilpa-library",
+ "chilpa-library-protection",
+ "chilpa-listening",
  "chilpa-lyrics",
  "chilpa-meta",
  "chilpa-metadata-form",
+ "chilpa-missing-covers",
+ "chilpa-mixtapes",
  "chilpa-models",
+ "chilpa-moods",
+ "chilpa-motion-covers",
  "chilpa-mpris",
  "chilpa-output-routing",
+ "chilpa-pictures",
+ "chilpa-playlist-files",
+ "chilpa-plays",
  "chilpa-plugin",
+ "chilpa-plugin-catalogs",
  "chilpa-plugin-center",
  "chilpa-portraits",
  "chilpa-repertoire",
  "chilpa-revisions",
+ "chilpa-saved-queries",
+ "chilpa-scrobble",
  "chilpa-secrets",
  "chilpa-servers",
+ "chilpa-sidebar",
  "chilpa-smart-lists",
+ "chilpa-sonic",
+ "chilpa-stream-relay",
  "chilpa-sync",
+ "chilpa-tag-ideas",
  "chilpa-tags",
  "chilpa-theme",
+ "chilpa-theme-library",
+ "chilpa-visualizer",
  "chilpa-winshell",
  "flate2",
  "hmac",
  "image",
  "libc",
- "md-5",
  "rand 0.10.3",
- "rav1d",
  "roxmltree 0.21.1",
  "rusqlite",
  "semver",
  "serde",
  "serde_json",
- "sha1",
  "sha2",
  "tar",
  "tempfile",
- "turbojpeg",
  "ureq",
  "url",
  "zip",
 ]
 
 [[package]]
+name = "chilpa-app-updates"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+ "chilpa-dirs",
+ "flate2",
+ "libc",
+ "semver",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "chilpa-appkit"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "cc",
  "objc2",
@@ -624,8 +672,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-artist-notes"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-meta",
  "rusqlite",
@@ -635,8 +683,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-asio"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-asio-host",
  "chilpa-audio",
@@ -647,16 +695,17 @@ dependencies = [
 
 [[package]]
 name = "chilpa-asio-host"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "windows-sys 0.61.2",
+ "winresource",
 ]
 
 [[package]]
 name = "chilpa-audio"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-i18n",
  "serde",
@@ -664,8 +713,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-auth"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "base64 0.22.1",
  "chilpa-i18n",
@@ -678,8 +727,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-backdrops"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-meta",
  "serde",
@@ -689,8 +738,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-bluos"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "if-addrs 0.15.0",
  "mdns-sd",
@@ -701,8 +750,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-bwrap"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-dirs",
  "chilpa-plugin",
@@ -715,8 +764,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-cast"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-bluos",
  "chilpa-collate",
@@ -725,12 +774,14 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.3",
  "http",
+ "if-addrs 0.15.0",
  "mdns-sd",
  "native-tls",
  "openssl",
  "rupnp",
  "serde",
  "serde_json",
+ "socket2",
  "tempfile",
  "tiny_http",
  "tokio",
@@ -738,8 +789,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-cd"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
  "chilpa-i18n",
@@ -973,13 +1024,13 @@ dependencies = [
 
 [[package]]
 name = "chilpa-collate"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 
 [[package]]
 name = "chilpa-core"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-alsa",
  "chilpa-analysis",
@@ -1008,30 +1059,41 @@ dependencies = [
 
 [[package]]
 name = "chilpa-coreaudio"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
  "chilpa-i18n",
 ]
 
 [[package]]
+name = "chilpa-cover-maker"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-decode"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
  "chilpa-i18n",
  "chilpa-stream",
  "opusic-sys",
  "oxideav-ac3",
+ "rusty_aac",
  "symphonia",
 ]
 
 [[package]]
 name = "chilpa-device-sources"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-core",
  "chilpa-i18n",
@@ -1044,9 +1106,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-device-sync"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+ "chilpa-device-sources",
+ "chilpa-devices",
+ "chilpa-dirs",
+ "chilpa-i18n",
+ "chilpa-keep-awake",
+ "chilpa-library",
+ "chilpa-library-protection",
+ "chilpa-pictures",
+ "chilpa-saved-queries",
+ "chilpa-sync",
+ "chilpa-tags",
+ "image",
+ "rand 0.10.3",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "chilpa-devices"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "bytes",
  "chilpa-dirs",
@@ -1063,8 +1151,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-diagnostics"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "aho-corasick",
  "chilpa-dirs",
@@ -1078,13 +1166,13 @@ dependencies = [
 
 [[package]]
 name = "chilpa-dirs"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 
 [[package]]
 name = "chilpa-discord"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-dirs",
  "chilpa-library",
@@ -1100,8 +1188,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-dsd"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
  "chilpa-i18n",
@@ -1110,21 +1198,45 @@ dependencies = [
 
 [[package]]
 name = "chilpa-genres"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "serde",
 ]
 
 [[package]]
+name = "chilpa-graphics-boot"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+ "chilpa-dirs",
+ "chilpa-i18n",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "chilpa-i18n"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+
+[[package]]
+name = "chilpa-infinite"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-library",
+ "chilpa-models",
+ "chilpa-servers",
+ "chilpa-sonic",
+]
 
 [[package]]
 name = "chilpa-jack"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
  "chilpa-dirs",
@@ -1134,25 +1246,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-keep-awake"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-dirs",
+ "windows-sys 0.61.2",
+ "zbus 5.19.3",
+]
+
+[[package]]
+name = "chilpa-kept-art"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-cover-maker",
+ "chilpa-i18n",
+ "chilpa-library",
+ "chilpa-mixtapes",
+ "image",
+ "serde",
+]
+
+[[package]]
 name = "chilpa-label-logos"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-meta",
  "chilpa-portraits",
  "image",
+ "rusqlite",
 ]
 
 [[package]]
 name = "chilpa-library"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-collate",
  "chilpa-dirs",
  "chilpa-genres",
  "chilpa-i18n",
  "chilpa-models",
+ "chilpa-motion-covers",
  "chilpa-tags",
  "rusqlite",
  "serde_json",
@@ -1161,9 +1298,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-library-protection"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+ "chilpa-i18n",
+]
+
+[[package]]
+name = "chilpa-listening"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-i18n",
+ "chilpa-library",
+ "chilpa-models",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-lyrics"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "lofty",
  "roxmltree 0.21.1",
@@ -1175,8 +1332,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-meta"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "quick-xml 0.41.0",
  "rand 0.10.3",
@@ -1186,8 +1343,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-metadata-form"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-collate",
  "chilpa-i18n",
@@ -1197,17 +1354,64 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-missing-covers"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-meta",
+]
+
+[[package]]
+name = "chilpa-mixtapes"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-collate",
+ "chilpa-i18n",
+ "chilpa-library",
+ "chilpa-models",
+ "rand 0.10.3",
+ "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-models"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "serde",
 ]
 
 [[package]]
+name = "chilpa-moods"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-i18n",
+ "chilpa-library",
+ "chilpa-plugin",
+ "chilpa-smart-lists",
+ "chilpa-sonic",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-motion-covers"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "image",
+ "rustix 1.1.5",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "chilpa-mpris"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "async-channel",
  "chilpa-dirs",
@@ -1223,8 +1427,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-output-routing"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-dirs",
  "libc",
@@ -1236,9 +1440,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-pictures"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "avif-parse",
+ "chilpa-core",
+ "chilpa-dirs",
+ "chilpa-label-logos",
+ "chilpa-library",
+ "chilpa-motion-covers",
+ "image",
+ "rav1d",
+ "sha2",
+ "tempfile",
+ "turbojpeg",
+ "url",
+]
+
+[[package]]
 name = "chilpa-pipewire"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "cc",
  "chilpa-alsa",
@@ -1250,9 +1473,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-playlist-files"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-models",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "chilpa-plays"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+]
+
+[[package]]
 name = "chilpa-plugin"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-auth",
  "chilpa-i18n",
@@ -1260,22 +1501,40 @@ dependencies = [
  "quick-xml 0.38.4",
  "serde",
  "serde_json",
+ "sha1",
+ "sha2",
+ "tempfile",
  "url",
  "wasmtime",
+ "zip",
 ]
 
 [[package]]
 name = "chilpa-plugin-api"
 version = "0.1.0"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "serde",
 ]
 
 [[package]]
+name = "chilpa-plugin-catalogs"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+ "chilpa-plugin",
+ "rand 0.10.3",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "chilpa-plugin-center"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "semver",
  "serde_json",
@@ -1283,8 +1542,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-portraits"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-meta",
  "rusqlite",
@@ -1294,8 +1553,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-pulse"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
  "chilpa-i18n",
@@ -1305,8 +1564,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-repertoire"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-collate",
  "chilpa-i18n",
@@ -1316,13 +1575,13 @@ dependencies = [
 
 [[package]]
 name = "chilpa-revisions"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 
 [[package]]
 name = "chilpa-sacd"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-dsd",
  "chilpa-i18n",
@@ -1331,9 +1590,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-saved-queries"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+ "chilpa-i18n",
+ "chilpa-library",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-scrobble"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-core",
+ "chilpa-diagnostics",
+ "chilpa-i18n",
+ "chilpa-secrets",
+ "chilpa-tags",
+ "md-5",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "chilpa-secrets"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1351,8 +1638,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-servers"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-dirs",
  "chilpa-i18n",
@@ -1364,9 +1651,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-sidebar"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+
+[[package]]
 name = "chilpa-smart-lists"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-genres",
  "chilpa-i18n",
@@ -1377,9 +1669,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-sonic"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "base64 0.22.1",
+ "chilpa-i18n",
+ "chilpa-library",
+ "rusqlite",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-stream"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "base64 0.22.1",
  "chilpa-i18n",
@@ -1390,9 +1694,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-stream-relay"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "base64 0.22.1",
+ "chilpa-i18n",
+ "chilpa-plugin",
+ "rand 0.10.3",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "chilpa-sync"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "icu_normalizer",
  "rand 0.10.3",
@@ -1404,9 +1721,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-tag-ideas"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-collate",
+ "chilpa-i18n",
+ "chilpa-library",
+ "chilpa-sonic",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-tags"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-i18n",
  "chilpa-models",
@@ -1416,23 +1745,46 @@ dependencies = [
 
 [[package]]
 name = "chilpa-theme"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-dirs",
  "image",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "chilpa-theme-library"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-collate",
+ "chilpa-i18n",
+ "chilpa-theme",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
 name = "chilpa-upnp-locate"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+
+[[package]]
+name = "chilpa-visualizer"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
+dependencies = [
+ "chilpa-audio",
+ "image",
+ "serde_json",
+]
 
 [[package]]
 name = "chilpa-wasapi"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "chilpa-audio",
  "chilpa-i18n",
@@ -1441,8 +1793,8 @@ dependencies = [
 
 [[package]]
 name = "chilpa-winshell"
-version = "0.1.6"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+version = "0.1.7"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "image",
  "souvlaki",
@@ -1569,6 +1921,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
 name = "combine"
 version = "4.6.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1599,6 +1957,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
+]
+
+[[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
 ]
 
 [[package]]
@@ -2544,9 +2911,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "r-efi",
  "rand_core 0.10.1",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2557,6 +2926,16 @@ checksum = "f0d8a4362ccb29cb0b265253fb0a2728f592895ee6854fd9bc13f2ffda266ff1"
 dependencies = [
  "opaque-debug",
  "polyval",
+]
+
+[[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
 ]
 
 [[package]]
@@ -2871,6 +3250,8 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
  "image-webp",
  "moxcms",
  "num-traits",
@@ -3558,6 +3939,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
 name = "num"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3881,7 +4274,7 @@ checksum = "1a80800c0488c3a21695ea981a54918fbb37abf04f4d0720c453632255e2ff0e"
 [[package]]
 name = "oxideav-ac3"
 version = "0.0.12"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "oxideav-core",
 ]
@@ -3889,7 +4282,7 @@ dependencies = [
 [[package]]
 name = "oxideav-core"
 version = "0.1.43"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "bytemuck",
  "serde_json",
@@ -4530,7 +4923,7 @@ dependencies = [
 [[package]]
 name = "rupnp"
 version = "3.0.0"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "bytes",
  "futures-core",
@@ -5268,7 +5661,7 @@ dependencies = [
 [[package]]
 name = "symphonia-format-isomp4"
 version = "0.5.5"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "encoding_rs",
  "log",
@@ -5293,7 +5686,7 @@ dependencies = [
 [[package]]
 name = "symphonia-format-ogg"
 version = "0.5.5"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "log",
  "symphonia-core",
@@ -5660,9 +6053,9 @@ dependencies = [
 
 [[package]]
 name = "typed-path"
-version = "0.12.3"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e28f89b80c87b8fb0cf04ab448d5dd0dd0ade2f8891bae878de66a75a28600e"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
 
 [[package]]
 name = "typenum"
@@ -5752,7 +6145,7 @@ dependencies = [
 [[package]]
 name = "ureq-proto"
 version = "0.6.4"
-source = "git+https://github.com/vicrodh/chilpa?rev=67dfb086#67dfb0863f6a5c3af457e0c9b2f45c4a3879e1b4"
+source = "git+https://github.com/vicrodh/chilpa?rev=3ed7f193#3ed7f1939216f50d0d049d9e5377394495fa3529"
 dependencies = [
  "base64 0.23.1",
  "http",
@@ -6216,6 +6609,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
 name = "wide"
 version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6670,6 +7069,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "version_check",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6749,7 +7157,7 @@ dependencies = [
  "futures-sink",
  "futures-util",
  "hex",
- "nix",
+ "nix 0.29.0",
  "ordered-stream",
  "rand 0.8.8",
  "serde",
@@ -6976,15 +7384,21 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "8.6.0"
+version = "9.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d04a6b5381502aa6087c94c669499eb1602eb9c5e8198e534de571f7154809b"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
+ "constant_time_eq",
  "crc32fast",
  "flate2",
+ "getrandom 0.4.3",
  "indexmap",
+ "libc",
  "memchr",
+ "nix 0.32.0",
  "typed-path",
+ "windows-sys 0.60.2",
+ "zeroize",
  "zopfli",
 ]
 
