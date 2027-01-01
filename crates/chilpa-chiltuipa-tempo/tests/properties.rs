@@ -62,7 +62,7 @@ proptest! {
         let same: Vec<f64> = playing.iter().map(|b| b * length).collect();
         for song in [&song, &same] {
             let Ok(m) = meet(&playing, song) else { continue };
-            prop_assert!(m.apart <= 0.021 && m.from >= 0.0 && m.from.is_finite(), "{m:?}");
+            prop_assert!(m.apart <= 0.016 && m.from >= 0.0 && m.from.is_finite(), "{m:?}");
             prop_assert!(m.speeds.points().iter().all(|p| (p.value - 1.0).abs() <= MEET_MOST + 1e-9), "{m:?}");
             for p in m.speeds.points() {
                 prop_assert!((m.speeds.speed(p.at + 0.9) - p.value).abs() <= BEND_MOST + 1e-9, "{m:?}");

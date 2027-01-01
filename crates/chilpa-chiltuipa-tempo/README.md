@@ -27,7 +27,7 @@ Beats that a program found are a little inexact, some are missing and some are w
 
 - Twice and half the tempo count as the same. Three to four and two to three are refused, like everything that needs more than 6 % (`MEET_MOST`).
 - Each beat gets a number, so a gap of up to 16 beats moves nothing. A beat more than 30 ms from the line through its neighbours is left out and counted in `wrong`; more than one in eight, and the songs are refused.
-- The room is the smallest from 5 to 20 ms with which the speed changes by no more than 2 % within a second (`BEND_MOST`). When 20 ms are not enough, the songs are refused: a plain change is better than one that staggers.
+- The room is the smallest from 5 to 15 ms with which the speed changes by no more than 2 % within a second (`BEND_MOST`). When 15 ms are not enough, the songs are refused: a plain change is better than one that staggers.
 - `apart` is the greatest distance that is left on paper. `Stretch` adds the distances of the table below.
 
 It finds no beats and does not choose where two songs meet. What was looked at before: [mixless](https://github.com/backrunner/mixless) (MPL-2.0) plays the second song along an even grid or from beat to beat, which is either too stiff for a live drummer or passes on each mistake.

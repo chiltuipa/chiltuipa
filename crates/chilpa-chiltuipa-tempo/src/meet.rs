@@ -10,7 +10,7 @@ pub const MEET_MOST: f64 = 0.06;
 /// The most the speed changes within a second while two songs are held together. A voice shows more than that.
 pub const BEND_MOST: f64 = 0.02;
 /// How far beside its place a beat may be, in milliseconds. The smallest that [`BEND_MOST`] allows is taken.
-const BESIDE: core::ops::RangeInclusive<u32> = 5..=20;
+const BESIDE: core::ops::RangeInclusive<u32> = 5..=15;
 /// A beat further than this from the line through its neighbours was not found right, in seconds.
 const WRONG: f64 = 0.030;
 /// So many neighbours on each side make that line.
@@ -44,7 +44,7 @@ pub struct Meeting {
 /// Beats may be missing in both.
 ///
 /// Refused are tempos more than [`MEET_MOST`] apart, also those three to four or two to three, and beats that move too
-/// much to be held together within 20 ms by [`BEND_MOST`].
+/// much to be held together within 15 ms by [`BEND_MOST`].
 pub fn meet(playing: &[f64], song: &[f64]) -> Result<Meeting> {
     for beats in [playing, song] {
         if beats.len() < 2 { return Err(Error::Beats { heard: playing.len(), song: song.len() }); }
