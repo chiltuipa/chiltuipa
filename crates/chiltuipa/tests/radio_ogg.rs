@@ -301,7 +301,7 @@ fn chilpa_plays_chained_ogg_vorbis_opus_and_flac_across_song_changes_without_rec
         ("flac", flac_segs, ["North", "East", "West"]),
     ] {
         let (url, conns, gate, stop, srv) = spawn_chained_station(segs);
-        engine.player(PlayerCmd::Station { url, name: format!("{label} FM") }).unwrap();
+        engine.player(PlayerCmd::Station { url, name: format!("{label} FM"), public: false }).unwrap();
         for (idx, title) in titles.iter().enumerate() {
             until(&mut engine, &format!("{label} title {title}"), |seen| {
                 seen.mode == Mode::Playing

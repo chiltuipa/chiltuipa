@@ -464,12 +464,12 @@ pub fn store_cover_in(dir: &Path, cover_url: &str, bytes: &[u8]) -> Option<Strin
     store_image_in(dir, cover_url, bytes, radio::MAX_COVER_BYTES, MAX_COVER_FILES, MAX_COVER_CACHE_BYTES)
 }
 
-/// Downloads, validates, and caches a station logo (using disk cache first).
-pub fn fetch_and_cache_logo(dir: &Path, origin_url: &str, logo_url: &str) -> Option<String> {
+/// Downloads, validates, and caches a station logo (using disk cache first). `public` as for [`radio::fetch_logo`].
+pub fn fetch_and_cache_logo(dir: &Path, origin_url: &str, logo_url: &str, public: bool) -> Option<String> {
     if let Some(hit) = existing_image_in(dir, logo_url) {
         return Some(hit.to_string_lossy().into_owned());
     }
-    let bytes = radio::fetch_logo(origin_url, logo_url).ok()?;
+    let bytes = radio::fetch_logo(origin_url, logo_url, public).ok()?;
     store_logo_in(dir, logo_url, &bytes)
 }
 
@@ -1098,13 +1098,13 @@ impl RadioPictures {
     }
 
     /// Spawns a background request for the station logo (when online lookups are allowed).
-    pub fn spawn_logo(&self, origin_url: String, logo_url: String) {
+    pub fn spawn_logo(&self, origin_url: String, logo_url: String, public: bool) {
         let tx = self.tx.clone();
         let _ = std::thread::Builder::new()
             .name("chiltuipa-radio-logo".into())
             .spawn(move || {
                 let path = logo_cache_dir()
-                    .and_then(|dir| fetch_and_cache_logo(&dir, &origin_url, &logo_url));
+                    .and_then(|dir| fetch_and_cache_logo(&dir, &origin_url, &logo_url, public));
                 let _ = tx.send(Answer::Logo { logo_url, path });
             });
     }

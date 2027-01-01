@@ -224,6 +224,8 @@ pub struct Sound {
     /// (Boxed text keeps this struct, and the changes that carry it, small.)
     pub station: Box<str>,
     pub station_name: Box<str>,
+    /// That station came from a public directory.
+    pub station_public: bool,
     /// Announced song title on a live station when playing on a speaker.
     pub station_title: Box<str>,
     /// The last line the station said.

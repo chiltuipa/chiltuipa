@@ -63,6 +63,7 @@ pub fn examples() -> Vec<(&'static str, Message)> {
         ("command_mute", Message::Command { req: 5, cmd: Cmd::Mute { on: true } }),
         ("command_sleep", Message::Command { req: 6, cmd: Cmd::Sleep { minutes: 30 } }),
         ("command_set", Message::Command { req: 7, cmd: Cmd::Set { key: "playback.gapless".into(), value: "true".into() } }),
+        ("command_station", Message::Command { req: 9, cmd: Cmd::Station { url: "https://one.example/live".into(), name: "One".into(), public: true } }),
         ("command_save_queue", Message::Command { req: 8, cmd: Cmd::SaveQueue { name: "Evening".into() } }),
         ("change_notice", Message::Change { seq: 10, change: Change::Notice { code: "output-lost".into(), args: vec!["x".into()] } }),
         ("command_next", Message::Command { req: 1, cmd: Cmd::Next { from: 41 } }),
@@ -97,11 +98,11 @@ pub fn examples() -> Vec<(&'static str, Message)> {
 // ---- generators ----
 
 pub fn sound() -> Sound {
-    Sound { muted: true, locked: "The device has its own volume knob".into(), source: "FLAC 24/96".into(), output: "Built-in".into(), route: "ALSA (plughw) · direct".into(), status: "unchanged".into(), summary: "Unchanged samples".into(), processing: "Unchanged".into(), trouble: String::new(), output_id: String::new(), live: false, station: Default::default(), station_name: Default::default(), station_title: Default::default(), station_said: Default::default(), cast: Default::default() }
+    Sound { muted: true, locked: "The device has its own volume knob".into(), source: "FLAC 24/96".into(), output: "Built-in".into(), route: "ALSA (plughw) · direct".into(), status: "unchanged".into(), summary: "Unchanged samples".into(), processing: "Unchanged".into(), trouble: String::new(), output_id: String::new(), live: false, station: Default::default(), station_name: Default::default(), station_public: false, station_title: Default::default(), station_said: Default::default(), cast: Default::default() }
 }
 
 fn sound_s() -> impl Strategy<Value = Sound> {
-    (any::<bool>(), text(), text(), text(), text(), text()).prop_map(|(muted, locked, source, output, route, trouble)| Sound { muted, locked, source, output_id: output.clone(), output, route, trouble, ..Sound::default() })
+    (any::<bool>(), text(), text(), text(), text(), text()).prop_map(|(muted, locked, source, output, route, trouble)| Sound { muted, station_public: muted, locked, source, output_id: output.clone(), output, route, trouble, ..Sound::default() })
 }
 
 fn text() -> impl Strategy<Value = String> {
@@ -198,6 +199,7 @@ fn cmd() -> impl Strategy<Value = Cmd> {
         (0u32..=MAX_SLEEP_MINUTES).prop_map(|minutes| Cmd::Sleep { minutes }),
         (text(), text()).prop_map(|(key, value)| Cmd::Set { key, value }),
         text().prop_map(|name| Cmd::SaveQueue { name }),
+        (text(), text(), any::<bool>()).prop_map(|(url, name, public)| Cmd::Station { url, name, public }),
     ];
     prop_oneof![simple, transport, queue, library]
 }
