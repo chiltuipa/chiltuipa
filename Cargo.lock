@@ -769,6 +769,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj-blocks"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-beats",
+ "chilpa-chiltuipa-dj-plan",
+ "chilpa-chiltuipa-voices",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-dj-plan"
 version = "0.1.0"
 dependencies = [

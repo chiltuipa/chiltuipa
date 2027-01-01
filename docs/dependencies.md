@@ -126,3 +126,33 @@ The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/P
 - `ogg_pager` 0.7.2 (MIT OR Apache-2.0, already in the workspace lock) parses Ogg page headers and verifies CRC-32 checksums for chained Ogg radio streams.
 - `rusty_vorbis` 0.6.0 (`default-features = false`, Apache-2.0, zero transitive crates), `oxideav-opus` 0.1.4 (`default-features = false`, MIT, zero transitive crates, active `OxideAV/oxideav-opus` repo with 0 open issues), and `rusty_flac` 0.7.1 (`default-features = false`, `features = ["libm"]`, Apache-2.0, `libm` already in lock) decode chained Ogg Vorbis, Opus, and Ogg FLAC logical bitstreams in pure Rust (`chiltuipa` uses the same four pure-Rust crates as dev-dependencies for E2E fixture generation).
 - `mp4-atom` 0.18.0 (MIT OR Apache-2.0, zero new transitive crates; `pastey`, `thiserror`, `num`, `tracing`, `derive_more` already at exact versions in lock) parses fragmented MP4 (`moov`/`moof`/`mp4a`/`fLaC`/`dfLa`) boxes over bounded slice views for HLS fMP4 AAC and lossless FLAC streams.
+
+## Standalone MPL-2.0 files in `chilpa-chiltuipa-dj-blocks`
+
+`chilpa-chiltuipa-dj-blocks` holds selected building blocks copied as separate files under `MPL-2.0` from [backrunner/mixless](https://github.com/backrunner/mixless) at commit `5896796a49b47b9653c969c724ac32d120c64621`, with no C++, no ONNX Runtime, no planner, and no sound output. The crate manifest keeps `license = "MIT"` for this repository's own files (`src/lib.rs`, `src/adapt.rs`, `tests/`). Each MPL-2.0 Rust file starts with the SPDX header naming its origin URL, commit, upstream path, and changes made here. It adds no runtime external dependency: it depends only on `chilpa-chiltuipa-dj-plan`, `chilpa-chiltuipa-beats`, and `chilpa-chiltuipa-voices` (already in this workspace), and uses `proptest` and `serde_json` as dev-dependencies only (both already in `Cargo.lock`).
+
+| Local path | Project | Upstream path | Commit | Licence | Modified |
+| --- | --- | --- | --- | --- | --- |
+| `crates/chilpa-chiltuipa-dj-blocks/src/protocol.rs` | mixless | `crates/mixless-protocol/src/{analysis.rs,buildup.rs,fx/kind.rs,fx/capabilities.rs,mixplan.rs,stems.rs}` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: trimmed to needed types and `has_buildup`; removed `serde` derives |
+| `crates/chilpa-chiltuipa-dj-blocks/src/support.rs` | mixless | `crates/mixless-mixplan/src/{grid.rs,musical.rs,continuity.rs,energy.rs}` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: collected shared helper functions; removed planner caches; guarded duplicate beat spans |
+| `crates/chilpa-chiltuipa-dj-blocks/src/structure.rs` | mixless | `crates/mixless-analyze/src/structure.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: `crate::protocol` imports; `pub fn detect` |
+| `crates/chilpa-chiltuipa-dj-blocks/src/structure/dynamics.rs` | mixless | `crates/mixless-analyze/src/structure/dynamics.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: `crate::protocol` test import |
+| `crates/chilpa-chiltuipa-dj-blocks/src/structure/recurrence.rs` | mixless | `crates/mixless-analyze/src/structure/recurrence.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: `crate::protocol` import |
+| `crates/chilpa-chiltuipa-dj-blocks/src/structure/tests.rs` | mixless | `crates/mixless-analyze/src/structure/tests.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: `crate::protocol` import and local label parser |
+| `crates/chilpa-chiltuipa-dj-blocks/src/structure/melodic_tests.rs` | mixless | `crates/mixless-analyze/src/structure/melodic_tests.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: kept standalone pre-drop breath test only |
+| `crates/chilpa-chiltuipa-dj-blocks/src/structure/fixtures/dnb.json` | mixless | `crates/mixless-analyze/src/structure/fixtures/dnb.json` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | No (numeric bar descriptors only) |
+| `crates/chilpa-chiltuipa-dj-blocks/src/structure/fixtures/spectral-arrivals.json` | mixless | `crates/mixless-analyze/src/structure/fixtures/spectral-arrivals.json` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | No (numeric bar descriptors only) |
+| `crates/chilpa-chiltuipa-dj-blocks/src/rhythm.rs` | mixless | `crates/mixless-mixplan/src/rhythm.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: clamped beat cursor to `beats.len() - 2`; guarded inverted moment slices; added `groove_compatibility_opt`; `crate::support` helpers |
+| `crates/chilpa-chiltuipa-dj-blocks/src/regime.rs` | mixless | `crates/mixless-mixplan/src/regime.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: `crate::protocol` and `crate::support` helpers |
+| `crates/chilpa-chiltuipa-dj-blocks/src/progression.rs` | mixless | `crates/mixless-mixplan/src/progression.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: removed `tension_grid`; wrapped shift modulo 12; added `tension_opt` |
+| `crates/chilpa-chiltuipa-dj-blocks/src/naturalness.rs` | mixless | `crates/mixless-mixplan/src/naturalness.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: replaced `overlap_bars` default with `active_span`; omitted planner-coupled test |
+| `crates/chilpa-chiltuipa-dj-blocks/src/send_fx.rs` | mixless | `crates/mixless-mixplan/src/send_fx.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: replaced planner context with caller-supplied `key_match` and `CutTailFacts`; standalone tests |
+| `crates/chilpa-chiltuipa-dj-blocks/src/dsp.rs` | mixless | `crates/mixless-engine/src/dsp.rs` | `5896796a49b47b9653c969c724ac32d120c64621` | MPL-2.0 | Yes: `crate::protocol::XfCurve`; `Default` for `SeekXf`; `pub fn split` |
+
+### Follow-up needed after PR #539 merges
+
+PR #539 (`agent/package-licences`) is not merged yet, so this change does not copy its scripts or edit the packaging files it updates. Once PR #539 merges (and whenever `chiltuipa` begins linking `chilpa-chiltuipa-dj-blocks`):
+
+1. Add the table rows above under the standalone MPL-2.0 section introduced by PR #539 in `docs/dependencies.md`.
+2. Ensure `THIRD-PARTY-LICENSES.txt` (generated by `packaging/inside/licenses.sh`, `packaging/rpm/chiltuipa.spec`, and checked by `.github/workflows/mac-sign.yml`) lists both the upstream URL/commit (`https://github.com/backrunner/mixless` at `5896796a49b47b9653c969c724ac32d120c64621`) and this repository's URL for the modified MPL-2.0 files alongside the full MPL-2.0 text (already required by Symphonia, `avif-parse`, and `mpris-server`).
+3. Keep `MPL-2.0` in the package licence expression checked by `.github/scripts/package-licences.sh`.

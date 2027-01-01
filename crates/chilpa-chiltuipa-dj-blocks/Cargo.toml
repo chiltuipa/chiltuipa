@@ -1,0 +1,21 @@
+[package]
+name = "chilpa-chiltuipa-dj-blocks"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Standalone DJ analysis and DSP building blocks (MPL-2.0 files from mixless) with a thin adapter for DJ mode notes."
+# Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
+publish = false
+
+[dependencies]
+# Shared DJ song, beat, note and voice data types produced by the other DJ crates.
+chilpa-chiltuipa-dj-plan = { path = "../chilpa-chiltuipa-dj-plan" }
+chilpa-chiltuipa-beats = { path = "../chilpa-chiltuipa-beats" }
+chilpa-chiltuipa-voices = { path = "../chilpa-chiltuipa-voices" }
+
+[dev-dependencies]
+# Property tests (finite inputs never panic; empty, short and beatless songs stay unknown). Already in the lock through chilpa-chiltuipa-copies.
+proptest = { version = "1", default-features = false, features = ["std"] }
+# Parses the numeric bar descriptor fixtures for the ported structure tests. Already in the lock through chilpa-api.
+serde_json = "1"

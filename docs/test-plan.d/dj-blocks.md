@@ -1,0 +1,4 @@
+risk: The DJ building blocks panic on a song whose last beat is long before its end, on extreme finite values, or on empty/short/beatless songs, or invent missing evidence when translating SongNotes
+test: `chilpa-chiltuipa-dj-blocks`: ported standalone unit tests for `structure` (including numeric bar descriptor fixtures `dnb.json` and `spectral-arrivals.json`), `rhythm`, `regime`, `progression`, `naturalness`, `send_fx`, and `dsp`; `tests/rhythm_tail.rs` (beat cursor past last beat, adapter round-trip, conservative unknown voices); `tests/properties.rs` (proptest over finite inputs and honest unknown on empty, very short, beatless, and silent songs)
+where: `cargo test -p chilpa-chiltuipa-dj-blocks --locked`
+state: partial: unit and property tests on numeric descriptors and made-up notes; not wired into the player yet
