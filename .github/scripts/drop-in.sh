@@ -210,6 +210,12 @@ done
 if command -v cargo-nextest >/dev/null 2>&1; then
     pkg_args=()
     for c in $keep; do pkg_args+=(-p "$c"); done
+    # Compiling all crates in $keep together can unify features enabled by another
+    # crate's dev-dependencies; check $only alone to keep the single-crate proof strict.
+    if [ -n "$only" ]; then
+        echo "== cargo check --locked -p $only"
+        cargo "${no_services[@]}" check --locked -p "$only"
+    fi
     echo "== cargo nextest run --locked ${pkg_args[*]}"
     cargo "${no_services[@]}" nextest run --locked --no-run "${pkg_args[@]}"
     status=0

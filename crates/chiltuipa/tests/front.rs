@@ -28,7 +28,19 @@ mod linux {
             probe(&args[2], Path::new(&args[3]));
             return;
         }
-        let only = args.get(1).filter(|a| !a.starts_with('-')).cloned();
+        let (mut list, mut ignored, mut exact, mut only) = (false, false, false, None::<String>);
+        let mut i = 1;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--list" => list = true,
+                "--ignored" => ignored = true,
+                "--exact" => exact = true,
+                "--format" | "--color" | "--logfile" | "--test-threads" => i += 1,
+                arg if arg.starts_with('-') => {}
+                arg => only = Some(arg.to_string()),
+            }
+            i += 1;
+        }
         let cases: &[(&str, fn(&Dir))] = &[
             ("exit_code_is_handed_on", exit_code_is_handed_on),
             ("death_by_signal_is_handed_on", death_by_signal_is_handed_on),
@@ -39,9 +51,24 @@ mod linux {
             ("prepare_fails_without_a_runtime_folder", prepare_fails_without_runtime),
             ("prepare_binds_the_socket", prepare_binds),
         ];
+        let matches = |name: &str| only.as_deref().is_none_or(|o| if exact { name == o } else { name.contains(o) });
+        if list {
+            if !ignored {
+                for (name, _) in cases {
+                    if matches(name) {
+                        println!("{name}: test");
+                    }
+                }
+            }
+            return;
+        }
+        if ignored {
+            println!("\n0 failed");
+            return;
+        }
         let mut failed = 0;
         for (name, case) in cases {
-            if only.as_ref().is_some_and(|o| !name.contains(o.as_str())) {
+            if !matches(name) {
                 continue;
             }
             let dir = Dir::new(name);

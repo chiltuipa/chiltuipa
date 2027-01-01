@@ -142,17 +142,24 @@ pub fn turn() -> MutexGuard<'static, PathBuf> {
 /// cache are the scanned copy again for each call, so no test sees what another left.
 pub fn turn_with(more: fn(&Path)) -> MutexGuard<'static, PathBuf> {
     let mut turn = profile().lock().unwrap_or_else(|e| e.into_inner());
-    // Restore temp-dir and profile env vars in case a prior `room()` test changed them.
+    // Give each test process its own temp folder so parallel nextest runs do not share
+    // `chilpa-capture.raw`, and restore it in case a prior `room()` test changed it.
     let base = base_temp();
+    let root = if turn.as_os_str().is_empty() {
+        let dir = base.join(format!("chiltuipa-test-{}-{}", std::process::id(), env!("CARGO_CRATE_NAME")));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    } else {
+        turn.clone()
+    };
     for var in ["TMPDIR", "TMP", "TEMP"] {
-        std::env::set_var(var, &base);
+        std::env::set_var(var, &root);
     }
     std::env::set_var("CHILPA_DEV", "1");
     std::env::set_var("CHILPA_CAPTURE_REALTIME", "1");
     std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
     if turn.as_os_str().is_empty() {
-        let root = base.join(format!("chiltuipa-test-{}-{}", std::process::id(), env!("CARGO_CRATE_NAME")));
-        let _ = std::fs::remove_dir_all(&root);
         set_profile(&root);
         library(&root.join("music"));
         more(&root.join("music"));

@@ -149,12 +149,19 @@ jobs:
           all=$(sed -n 's/^all=//p' "$aff_out")
           affected=$(sed -n 's/^crates=//p' "$aff_out")
           rm -f "$aff_out"
+          known=""
+          if [ "$all" != true ]; then
+            known=$(cargo metadata --format-version 1 --no-deps --locked 2>/dev/null | jq -r '.packages[].name') || known=""
+          fi
           todo=""
           for c in $(printf '%s' "$CRATES_JSON" | jq -r '.[]'); do
             if [ "$all" = true ]; then
               want=true
             elif [ "$c" = all ]; then
               [ -n "$affected" ] && want=true || want=false
+            elif ! printf '%s\n' "$known" | grep -qxF -- "$c"; then
+              # Same fail-safe as affected.sh --for CRATE: run if not a known workspace package.
+              want=true
             else
               case " $affected " in *" $c "*) want=true ;; *) want=false ;; esac
             fi
