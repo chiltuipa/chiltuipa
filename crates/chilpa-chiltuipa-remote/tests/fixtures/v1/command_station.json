@@ -1,0 +1,10 @@
+{
+  "cmd": {
+    "cmd": "station",
+    "name": "One",
+    "public": true,
+    "url": "https://one.example/live"
+  },
+  "req": 9,
+  "type": "command"
+}

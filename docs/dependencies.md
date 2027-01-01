@@ -95,6 +95,8 @@ The engine of the player (`crates/chiltuipa/src/player`) puts Chilpa's facade be
 
 `chilpa-chiltuipa-dj-plan` too: no dependency, and `proptest` for its tests only.
 
+`chilpa-chiltuipa-dj-judge` reads three times from a mix sheet with `serde_json` 1, which Chilpa's lock holds already. For its tests it uses `proptest`, and `chilpa-chiltuipa-mixer` as one of the candidates it judges. It plays the clips of the blind test through a program that is on the computer (`pw-play`, `aplay` and so on), so no crate for sound comes with it.
+
 `chilpa-chiltuipa-remote` uses `proptest` in the same way (dev-dependency, `tests/model.rs`), already in the lock and the patch through `chilpa-chiltuipa-copies`. Its fuzz targets (`crates/chilpa-chiltuipa-remote/fuzz/`, a workspace of its own with its own lock file, as cargo-fuzz wants) use `libfuzzer-sys`; that crate is not in the root lock, is not linked into any program and is not part of the copy-into-Chilpa build.
 
 ## `sha2`, and the model of `chilpa-chiltuipa-voices`

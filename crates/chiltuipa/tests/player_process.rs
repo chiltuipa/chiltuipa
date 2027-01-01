@@ -64,7 +64,8 @@ impl Home {
 
     fn command(&self, quiet_ms: Option<u64>) -> Command {
         let mut c = Command::new(env!("CARGO_BIN_EXE_chiltuipa"));
-        c.arg("player").env_clear().envs(std::env::vars().filter(|(k, _)| k == "PATH" || k == "LD_LIBRARY_PATH"))
+        // CHILPA_SANDBOX_SYSTEM names the folder of the plugin sandbox where that is not /usr (NixOS, a container).
+        c.arg("player").env_clear().envs(std::env::vars().filter(|(k, _)| k == "PATH" || k == "LD_LIBRARY_PATH" || k == "CHILPA_SANDBOX_SYSTEM"))
             .env("HOME", &self.dir).env("XDG_CONFIG_HOME", self.dir.join("config")).env("XDG_DATA_HOME", self.dir.join("data"))
             .env("XDG_CACHE_HOME", self.dir.join("cache")).env("XDG_STATE_HOME", self.dir.join("state"))
             .env("XDG_RUNTIME_DIR", self.dir.join("runtime")).env("CHILPA_DEV", "1").env("CHILPA_CAPTURE_REALTIME", "1")

@@ -1034,9 +1034,9 @@ fn screen_reader_and_offline_mode_behave_clearly() {
     assert!(drawn.is_empty(), "screen reader page must have no drawing chars {drawn:?}:\n{screen}");
     // Stepping onto the speaker row with `j` speaks it in the reader's place, and Enter speaks the choice notice.
     press(&mut app, KeyCode::Home);
-    let _ = common::settle(&mut app, 100, 30);
+    // The speaker can be the first row already: then no `j` is pressed, and this is the screen that speaks it.
+    let mut spoken_screen = common::settle(&mut app, 100, 30);
     let count = app.outputs.as_ref().unwrap().count();
-    let mut spoken_screen = String::new();
     for _ in 0..count {
         if app.outputs.as_ref().and_then(|p| p.current()).is_some_and(|i| i.label == "Screen Reader Sonos") {
             break;

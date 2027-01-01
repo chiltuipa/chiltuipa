@@ -181,7 +181,7 @@ Where Chilpa's own interface (`chilpa-api`) has a call, our command means the sa
 | Coming back to the same page, the settings kept on every way out | none (ours) | stays, in the window |
 | Plain-terminal questions on a player of another build or library version | none (ours) | stays while two builds can meet |
 
-`Cmd::Station { url, name }` plays a built-in radio station: the player owns it (saved list, next and previous, joining again), and `Sound` says which (`station`, `station_name`, `station_said`).
+`Cmd::Station { url, name, public }` plays a built-in radio station: the player owns it (saved list, next and previous, joining again), and `Sound` says which (`station`, `station_name`, `station_public`, `station_said`). `public` says that the address came from a public directory; the player then opens no private address for it.
 
 `Cmd::Found { act, rows }` (a window sends hits of a service: `act` is `play`, `queue`, `next` or `later`, at most `MAX_FOUND` = 100 rows, each a `FoundCard`) is part of 1.0: the protocol has not been in a release. A player that does not know the command answers `unsupported` (the tag decodes to `Cmd::Unknown`), and the window says so once and does not send it again.
 

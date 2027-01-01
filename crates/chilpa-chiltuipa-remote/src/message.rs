@@ -190,6 +190,9 @@ pub struct Sound {
     pub station: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub station_name: String,
+    /// That station came from a public directory (see `Cmd::Station`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub station_public: bool,
     /// Announced song title on a live station (filled when playing on a speaker, where no queue track carries it).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub station_title: String,
@@ -418,7 +421,13 @@ pub enum Cmd {
     Found { act: String, rows: Vec<FoundCard> },
     /// Play a built-in radio station. The player resolves the address, keeps the station as the source, steps through
     /// the saved list on next and previous and joins again after a break.
-    Station { url: String, name: String },
+    /// `public`: the address came from a public directory and never leads to a private one.
+    Station {
+        url: String,
+        name: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        public: bool,
+    },
     /// Ask the player's server syncer to sync this server id.
     SyncServer { id: i64 },
     /// Enable or disable a music server on the player.
