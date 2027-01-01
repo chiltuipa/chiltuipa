@@ -22,7 +22,7 @@ mod why;
 
 pub use discover::{discover, Pick as Discovery, Reason as DiscoverReason, Record};
 pub use index::Library;
-pub use key::{credited, kind_of, main_artist};
+pub use key::{album_artist, credited, genre_key, genre_words, is_no_genre, is_umbrella, kind_of, main_artist, same_name, spellings};
 pub use why::Why;
 
 use index::Row;
@@ -88,6 +88,17 @@ pub struct Playlist {
     pub songs: Vec<i64>,
 }
 
+/// What the whole library holds, for a [`Library`] of a part of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Census {
+    /// All songs.
+    pub songs: usize,
+    /// How many songs have a genre, by its name as it is tagged. One that is missing counts as rare.
+    pub genres: BTreeMap<String, usize>,
+    /// How many songs somebody wrote, for the composers of the song a list starts from.
+    pub composers: BTreeMap<String, usize>,
+}
+
 /// What the caller knows beyond tags.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Context {
@@ -99,8 +110,7 @@ pub struct Context {
     pub alike: Vec<Alike>,
     /// The listener's own playlists.
     pub playlists: Vec<Playlist>,
-    /// Songs that sound like the seed, the nearest first. Nobody fills it yet: it is the place for
-    /// an answer from Chilpa's analysis, when its interface gives one.
+    /// Songs that sound like the seed, the nearest first.
     pub sounds_like: Vec<i64>,
     /// One more source of nearness, given from outside (an analysis of the sound, for example): song id to how
     /// near it is to the seed, 1 to 1000. Absent, empty or without the song: the points are as without it.
@@ -191,7 +201,8 @@ pub enum Widened {
 /// Why a list ended shorter than asked for even after widening.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Shortage {
-    /// Distinct playable music recordings in the library (same season, excluding the seed).
+    /// Distinct playable music recordings in the library (same season, excluding the seed), and all songs that a part
+    /// of a library leaves out.
     pub recordings: usize,
     /// Extra copies of recordings that already counted once.
     pub copies: usize,
@@ -441,12 +452,6 @@ impl Library {
 }
 
 impl Library {
-    /// Whether `allow` lets the song with this id into a list, asked with the names a draw asks with.
-    /// False when it is not in the library.
-    pub fn lets_in(&self, id: i64, allow: &dyn Allow) -> bool {
-        self.by_id.get(&id).is_some_and(|&at| self.allowed(&self.rows[at], allow))
-    }
-
     fn allowed(&self, r: &Row, allow: &dyn Allow) -> bool {
         let names: Vec<&str> = r.artists.iter().map(|&a| self.artist_names.shown[a as usize].as_str()).collect();
         allow.may_be_chosen(r.id, &names)
@@ -486,7 +491,8 @@ impl Library {
 
     /// Counts distinct recordings, duplicate copies, blocked tracks and non-music tracks for a short list.
     fn shortage(&self, start: &Row, allow: &dyn Allow) -> Shortage {
-        let mut s = Shortage::default();
+        // The songs that were not read are there, and nothing ties them to the seed.
+        let mut s = Shortage { recordings: self.whole - self.rows.len(), ..Shortage::default() };
         let mut seen_songs: HashSet<u32> = HashSet::from([start.song]);
         for r in &self.rows {
             if r.id == start.id {

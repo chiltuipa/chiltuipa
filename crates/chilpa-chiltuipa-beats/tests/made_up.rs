@@ -2,7 +2,7 @@
 mod common;
 
 use chilpa_chiltuipa_beats::{look, Beat, Error, Found, CERTAIN_MOST};
-use common::{Noise, Song, Tape, LOOP, RATE};
+use common::{without_beat, Song, LOOP, RATE};
 
 fn hear(song: &Song) -> (Found, Vec<(f64, u8)>) {
     let (samples, truth) = song.play();
@@ -104,41 +104,7 @@ fn a_tempo_that_may_be_the_half_or_the_double_is_doubted() {
 
 #[test]
 fn where_nothing_repeats_there_is_no_beat() {
-    let seconds = 32.0;
-    let mut pieces: Vec<(String, Vec<f32>)> = vec![
-        ("nothing".into(), Vec::new()),
-        ("one sample".into(), vec![0.5]),
-        ("silence".into(), vec![0.0; RATE as usize * 20]),
-        ("no numbers".into(), vec![f32::NAN; RATE as usize * 20]),
-        ("noise".into(), Tape::new(seconds, RATE, 0.3, 3).finish()),
-    ];
-    for seed in [4, 9, 19] {
-        let mut noise = Noise::new(seed);
-        let (mut speech, mut knocks, mut chords) =
-            (Tape::new(seconds, RATE, 0.002, seed), Tape::new(seconds, RATE, 0.002, seed), Tape::new(seconds, RATE, 0.001, seed));
-        let mut at = 0.3;
-        while at < seconds {
-            let long = noise.between(0.08, 0.3);
-            speech.syllable(at, long, noise.between(100.0, 180.0), noise.between(0.08, 0.2));
-            let breath = noise.between(0.0, 1.0) < 0.2;
-            at += long + if breath { noise.between(0.3, 1.0) } else { noise.between(0.02, 0.12) };
-        }
-        at = 0.3;
-        while at < seconds {
-            knocks.snare(at);
-            at += noise.between(0.15, 1.1);
-        }
-        at = 0.0;
-        while at < seconds {
-            let long = noise.between(1.5, 4.0);
-            chords.chord(at, long, LOOP[noise.between(0.0, 3.99) as usize], 0.1);
-            at += long;
-        }
-        for (what, tape) in [("speech", speech), ("knocks", knocks), ("held chords", chords)] {
-            pieces.push((format!("{what} {seed}"), tape.finish()));
-        }
-    }
-    for (what, samples) in pieces {
+    for (what, samples) in without_beat() {
         let found = look(&samples, RATE, 0.0).unwrap();
         assert!(found.beats.is_empty(), "{what}: {} beats, the first is {:?}", found.beats.len(), found.beats[0]);
         assert!(found.phrases.is_empty(), "{what}");

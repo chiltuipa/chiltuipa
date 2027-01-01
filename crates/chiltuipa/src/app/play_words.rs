@@ -32,9 +32,10 @@ const FEW: usize = 20;
 /// round of fewer than fifteen songs is under an hour, and the same hour again is not a theme any more, while from
 /// fifteen on the words are wide enough to be heard again for a while.
 const SWARM_BELOW: usize = 15;
-/// A Song Swarm list asked at a time, and how many of the last songs it may not repeat.
+/// A Song Swarm list asked at a time, and how many of the last songs it does not repeat while others fit: more than
+/// anybody hears in a week.
 const SWARM_LEN: usize = 25;
-const RECENT: usize = 100;
+const RECENT: usize = 3_000;
 /// The line fits the bottom line of an 80 column window.
 const LINE: usize = 80;
 /// Songs given to the player at the start; the queue length below which more are given, and how many at a
@@ -98,7 +99,7 @@ pub struct Theme {
     credits: HashMap<String, (String, String)>,
 }
 
-/// A Song Swarm that plays without end: lists of 25 from one song, each another variation, none of the last songs again.
+/// A Song Swarm that plays without end: lists of 25 from one song, each another variation, and no song again while others fit.
 struct Swarm {
     seed: i64,
     variation: u64,
@@ -678,7 +679,6 @@ impl App {
                             Seed::Artist(_) => self.api.tf("Song Swarm from the artist {}", "Song Swarm from the artist {}", 1, &[name]),
                         });
                         self.notice = line.clone();
-                        let _ = self.mix_prepare();
                         self.play.theme = Some(Theme::swarm_only(id, line));
                     }
                     None => self.notice = self.api.tf("Nothing can start from {}", "Nothing can start from {}", 1, &[&plain(&name, 60)]),
@@ -689,9 +689,6 @@ impl App {
                     Some(order) => order,
                     None => theme.deck.take(BATCH),
                 };
-                if theme.swarm.is_some() {
-                    let _ = self.mix_prepare();
-                }
                 self.ban_note(std::mem::take(&mut theme.credits));
                 // The last gate: the list as it is now, before anything is sent.
                 let (asked, first_sent) = (first.len(), self.sieve_paths(first.clone()));
@@ -816,8 +813,13 @@ impl App {
         Ok(())
     }
 
-    /// The next list of the endless Song Swarm, when its library is read; the first one starts the player. The songs
-    /// of the last hundred are left out, so it never plays what it just played.
+    /// The songs that the endless Song Swarm of this window gave, as paths.
+    pub(super) fn swarm_given(&self) -> Vec<String> {
+        self.play.theme.as_ref().and_then(|t| t.swarm.as_ref()).map(|s| s.recent.iter().cloned().collect()).unwrap_or_default()
+    }
+
+    /// The next list of the endless Song Swarm, when it is made; the first one starts the player. The songs that it gave
+    /// are left out, so none comes again while others fit.
     fn swarm_refill(&mut self) {
         let Some((seed, variation)) = self.play.theme.as_ref().and_then(|t| t.swarm.as_ref()).map(|s| (s.seed, s.variation)) else { return };
         let songs = match self.swarm_songs(seed, SWARM_LEN, variation) {

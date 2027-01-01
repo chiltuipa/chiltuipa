@@ -98,6 +98,10 @@ impl App {
         if self.confirm.is_some() {
             return "y delete · n keep · Esc keep".into();
         }
+        let marked = self.marked_count() > 0;
+        if marked && self.queue.is_some() {
+            return format!("{} · ? keys · {quit}", self.api.t("Marked: C copy · x mark · v mark to here · Esc unmark"));
+        }
         if self.queue.is_some() {
             return format!("{} · W save as a playlist · Esc back · ? keys · {quit}", self.api.t("Alt+↑↓ move · d remove · t next · u undo"));
         }
@@ -116,6 +120,7 @@ impl App {
             Screen::PlaylistManager => format!("↑↓ move · {enter} · {play} · O order · F find · c new · D delete · Esc back · ? keys · {quit}"),
             Screen::SmartPlaylist => format!("↑↓ move · Enter play from here · A queue it · W keep as a playlist · D delete · Esc back · ? keys · {quit}"),
             // The keys of an edit come first and the way back still shows in 80 columns.
+            Screen::Playlist if marked => format!("{} · ? keys · P add to a playlist · {quit}", self.api.t("Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark")),
             Screen::Playlist => format!("Enter play · {} · O order · Esc back · ? keys · P add to a playlist · D delete · {quit}", self.api.t("Alt+↑↓ move · d remove · e rename · u undo")),
             Screen::Album => format!("↑↓ move · Enter play · Esc back · {search} search · {}? keys · {quit}", self.rating_hint()),
             Screen::Search if self.on_playlist_row() => format!("↑↓ move · Enter play · → open · {play} · Tab next group · Esc back · {search} search · ? keys · {quit}"),
@@ -143,6 +148,9 @@ impl App {
             ("t".into(), self.api.t("Play next")),
             ("u".into(), self.api.t("Undo the last change of the queue")),
             ("W".into(), self.api.t("On its page: save it as a playlist")),
+            ("x, v".into(), self.api.t("Mark the song and go on to the next, or mark all from the last mark to here")),
+            ("C".into(), self.api.t("Copy the marked songs, or the one under the cursor")),
+            ("V".into(), self.api.t("Paste the copied songs at the end")),
             (String::new(), self.api.t("Menu of a row")),
             ("o".into(), self.api.t("Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service")),
             (String::new(), self.api.t("Playlists")),
@@ -155,6 +163,12 @@ impl App {
             ("d, Delete".into(), self.api.t("Remove from playlist")),
             ("e".into(), self.api.t("Rename the playlist")),
             ("u".into(), self.api.t("Undo the last change of the playlist")),
+            ("U".into(), self.api.t("Make the change again that was undone")),
+            ("x, v".into(), self.api.t("Mark the song and go on to the next, or mark all from the last mark to here")),
+            ("H".into(), self.api.t("Move the marked songs to the one under the cursor, after it")),
+            ("C".into(), self.api.t("Copy the marked songs, or the one under the cursor")),
+            ("V".into(), self.api.t("Paste the copied songs after the one under the cursor")),
+            ("Esc".into(), self.api.t("Take all marks away")),
             ("F".into(), self.api.t("Find a playlist: type words of its name to narrow the list")),
             ("A".into(), self.api.t("On a smart playlist: add its songs to the queue")),
             ("W".into(), self.api.t("On a smart playlist: keep its songs as a playlist of its own")),

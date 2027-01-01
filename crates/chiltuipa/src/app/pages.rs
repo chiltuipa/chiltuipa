@@ -172,7 +172,6 @@ impl App {
         self.torn_old = true;
         self.hunt = None;
         self.marks = None;
-        self.mix_forget_for(keep);
         let active = self.tabs.visit();
         self.mix_note_places();
         self.pages.retain(|visit, _| *visit == active);

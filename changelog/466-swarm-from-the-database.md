@@ -1,0 +1,2 @@
+type: Changed
+Song Swarm asks the library for the songs that can fit each list instead of reading the whole library first. On a large library the first list comes much sooner and takes far less memory, the page that said how much of the library was read is gone, and a song can be in a list as soon as it is in the library, also while a music server syncs. An endless Song Swarm repeats no song while others that fit are left; before, a song could come again after a hundred others ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)).
