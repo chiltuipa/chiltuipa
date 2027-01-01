@@ -38,6 +38,17 @@ debug = "line-tables-only"
 [profile.dev.package.chilpa-chiltuipa-beats]
 opt-level = 3
 
+# The U-Net, FFT and resampler of the voice separator are nearly all arithmetic, and most of the
+# U-Net time sits in matrixmultiply::sgemm: without optimisation for both crates, three tests in
+# tests/separator.rs ran past the 120 s per-test limit on Windows and one timed out once on macOS
+# (even with only chilpa-chiltuipa-separate optimised, tests/network.rs took 21.6 s on Linux). The
+# checks for overflow and the debug assertions stay on.
+[profile.dev.package.chilpa-chiltuipa-separate]
+opt-level = 3
+
+[profile.dev.package.matrixmultiply]
+opt-level = 3
+
 # crossterm 0.29 reads a mouse report with `column - 1` on a u16: a report whose column or row is 0
 # (`ESC [ < 0 ; 0 ; 0 M`) panics in a build with overflow checks and wraps to 65535 in a release
 # build, where the window ignores it. Reports come in on stdin, so anything that reaches it can send one
