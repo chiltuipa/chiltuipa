@@ -104,6 +104,9 @@ jobs:
           cargo nextest run --locked --no-fail-fast --no-tests=warn "${args[@]}" || status=$?
           cargo test --locked --doc --no-fail-fast "${args[@]}" || status=$?
           exit "$status"
+      - name: Room left on the disk
+        if: always() && steps.scope.outputs.run == 'true'
+        run: echo "::notice title=disk after tests::$(df -h / "$RUNNER_TEMP" | tail -n +2 | tr -s ' ' | tr '\n' ';')"
 
   # Build and unit-test -p chiltuipa the way the packages build it (packaging/build.sh): in Chilpa's
   # tree at the pin with our crates put in by scripts/setup.sh, inside the AlmaLinux 9 image of the

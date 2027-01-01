@@ -46,6 +46,9 @@ jobs:
           tool: cargo-nextest@0.9.152
       - name: Tests under coverage
         run: cargo llvm-cov nextest --locked --no-report --no-fail-fast
+      - name: Room left on the disk
+        if: always()
+        run: echo "::notice title=disk after tests::$(df -h / "$RUNNER_TEMP" | tail -n +2 | tr -s ' ' | tr '\n' ';')"
       - name: Reports
         run: |
           cargo llvm-cov report --lcov --output-path lcov.info

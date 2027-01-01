@@ -225,4 +225,6 @@ jobs:
           exit "$status"
       - name: Room left on the disk
         if: always() && steps.scope.outputs.run == 'true'
-        run: df -h / "$RUNNER_TEMP"
+        run: |
+          df -h / "$RUNNER_TEMP"
+          echo "::notice title=disk after tests::$(df -h / "$RUNNER_TEMP" | tail -n +2 | tr -s ' ' | tr '\n' ';')"
