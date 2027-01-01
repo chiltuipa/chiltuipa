@@ -73,13 +73,19 @@ fn load(file: &str) -> Result<Take, String> {
     wav::read(&bytes).map_err(|e| format!("{file}: {e}"))
 }
 
-/// The words before `--words`, and the command behind it with a folder for its sound.
-fn recogniser(words: &[String]) -> Result<(&[String], Option<(speech::Program, Work)>), Box<dyn Error>> {
+/// A speech recogniser, and the folder for its sound.
+struct Ear {
+    program: speech::Program,
+    _work: Work,
+}
+
+/// The words before `--words`, and the recogniser that is named behind it.
+fn recogniser(words: &[String]) -> Result<(&[String], Option<Ear>), Box<dyn Error>> {
     let Some(at) = words.iter().position(|w| w == "--words") else { return Ok((words, None)) };
     let command = words[at + 1..].to_vec();
     if command.is_empty() { return Err("--words needs a command".into()); }
     let work = Work::new(seed())?;
-    Ok((&words[..at], Some((speech::Program::new(command, work.0.clone()), work))))
+    Ok((&words[..at], Some(Ear { program: speech::Program::new(command, work.0.clone()), _work: work })))
 }
 
 fn listen(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
@@ -92,7 +98,7 @@ fn listen(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
         Some(sheet) => Some(Hint::from_sheet(&std::fs::read_to_string(&sheet).map_err(|e| format!("{sheet}: {e}"))?, number)?),
         None => None,
     };
-    let ear = recogniser.as_mut().map(|(program, _)| program as &mut dyn Recogniser);
+    let ear = recogniser.as_mut().map(|ear| &mut ear.program as &mut dyn Recogniser);
     let verdict = judge_with(&load(file)?, &load(&old)?, &load(&new)?, hint, ear)?;
     println!("{verdict}");
     Ok(if verdict.passed() { ExitCode::SUCCESS } else { ExitCode::from(1) })
@@ -126,7 +132,7 @@ fn limits_from_answers(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
             let record = |which: &str| load(&format!("{folder}/{}.{which}.wav", pair.name));
             let (old, new) = (record("old")?, record("new")?);
             let mut one = |clip: &Path| -> Result<_, Box<dyn Error>> {
-                let ear = recogniser.as_mut().map(|(program, _)| program as &mut dyn Recogniser);
+                let ear = recogniser.as_mut().map(|ear| &mut ear.program as &mut dyn Recogniser);
                 Ok(judge_with(&load(&clip.to_string_lossy())?, &old, &new, None, ear)?)
             };
             Ok(Judged { ours: one(&pair.ours)?, plain: one(&pair.plain)?, name: pair.name.clone() })
