@@ -32,6 +32,12 @@ ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
 [profile.dev]
 debug = "line-tables-only"
 
+# The network of the beats is nearly all arithmetic: without optimisation its tests took two and a half
+# minutes on Linux and ran into the limit of 120 s for a test on Windows. The checks for overflow and the
+# debug assertions stay on.
+[profile.dev.package.chilpa-chiltuipa-beats]
+opt-level = 3
+
 # crossterm 0.29 reads a mouse report with `column - 1` on a u16: a report whose column or row is 0
 # (`ESC [ < 0 ; 0 ; 0 M`) panics in a build with overflow checks and wraps to 65535 in a release
 # build, where the window ignores it. Reports come in on stdin, so anything that reaches it can send one
