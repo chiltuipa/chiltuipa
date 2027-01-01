@@ -134,3 +134,32 @@ The model itself, `frame_mn10` of [PretrainedSED](https://github.com/fschmid56/P
 - `ogg_pager` 0.7.2 (MIT OR Apache-2.0, already in the workspace lock) parses Ogg page headers and verifies CRC-32 checksums for chained Ogg radio streams.
 - `rusty_vorbis` 0.6.0 (`default-features = false`, Apache-2.0, zero transitive crates), `oxideav-opus` 0.1.4 (`default-features = false`, MIT, zero transitive crates, active `OxideAV/oxideav-opus` repo with 0 open issues), and `rusty_flac` 0.7.1 (`default-features = false`, `features = ["libm"]`, Apache-2.0, `libm` already in lock) decode chained Ogg Vorbis, Opus, and Ogg FLAC logical bitstreams in pure Rust (`chiltuipa` uses the same four pure-Rust crates as dev-dependencies for E2E fixture generation).
 - `mp4-atom` 0.18.0 (MIT OR Apache-2.0, zero new transitive crates; `pastey`, `thiserror`, `num`, `tracing`, `derive_more` already at exact versions in lock) parses fragmented MP4 (`moov`/`moof`/`mp4a`/`fLaC`/`dfLa`) boxes over bounded slice views for HLS fMP4 AAC and lossless FLAC streams.
+
+## Package licence fields and MPL-2.0 source files
+
+The root workspace manifest (`Cargo.toml`) sets `license = "MIT"` for this repository's own source files. Shipped packages link crates under additional licences, so every package licence field carries the SPDX expression computed from `Cargo.lock` across the shipped targets (normal dependencies only; dev-dependencies, build-dependencies and proc-macros are excluded):
+
+- `.github/scripts/package-licences.sh expr` prints the expression; `platforms` prints each target triple separately; `mpl` lists every linked `MPL-2.0` crate with its source or repository URL; `check` fails in CI (`pin agrees`) if any packaging field or MPL-2.0 source entry is missing or differs.
+- Checked fields: `packaging/rpm/chiltuipa.spec` (`crate_licenses_default`), `packaging/aur/PKGBUILD` (`license`), `packaging/aur/.SRCINFO` (`license`), `packaging/flatpak/io.github.chiltuipa.Chiltuipa.metainfo.xml` (`project_license`, shared with the AppImage and plain Linux archive), `packaging/homebrew/chiltuipa.rb` (`license all_of:`), and `packaging/inside/deb.sh` (the `Files: *` DEP-5 `License:` line, using lowercase `and`).
+- Windows and macOS plain archives have no manifest licence field. `packaging/inside/licenses.sh`, `packaging/rpm/chiltuipa.spec`, and `.github/workflows/mac-sign.yml` verify that `THIRD-PARTY-LICENSES.txt` contains the full MPL-2.0 text, and `packaging/licenses/about.hbs` prints `crate.source` alongside `crate.repository` so patched git dependencies show their exact source URL; `licenses.sh` and `chiltuipa.spec` also append the Chilpa `vendor/` URLs for `symphonia-format-isomp4` and `symphonia-format-ogg`.
+- Private libraries bundled only in legacy Linux packages are recorded separately in `packaging/inside/deb.sh` (`usr/lib/chiltuipa/sqlite/*` under `blessing`, `usr/lib/chiltuipa/pipewire/*` under `MIT`).
+
+### Standalone MPL-2.0 files from `mixless`
+
+From 0.5.2 onward, source files from the MPL-2.0 project `mixless` may be placed in this tree as files of their own:
+
+1. **Separate files.** Keep each copied file as its own file; do not paste code from an MPL-2.0 file into an MIT-licensed file.
+2. **File header.** Begin each file with a header naming the SPDX identifier, upstream project, upstream path, repository URL, exact commit or tag, and modification status. For Rust files:
+
+       // SPDX-License-Identifier: MPL-2.0
+       // Origin: mixless (<upstream repository URL>, commit <sha>), <upstream path>
+       // Changes: unmodified copy | <short list of changes made here>
+
+3. **Standing table.** Add one row per file to the table below:
+
+   | Local path | Project | Upstream path | Commit | Licence | Modified |
+   | --- | --- | --- | --- | --- | --- |
+   | *(none yet)* | | | | | |
+
+4. **Package licence text and fields.** Keep `MPL-2.0` in the package licence expression (already present via Symphonia, `avif-parse`, and `mpris-server` on Linux) and ensure `THIRD-PARTY-LICENSES.txt` carries the full MPL-2.0 text and lists both the upstream repository URL/commit and this repository's URL for modified files.
+5. **Workspace manifest.** Keep `license = "MIT"` on this repository's own crates in `Cargo.toml`; the per-file SPDX header marks the MPL-2.0 files.

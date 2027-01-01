@@ -279,3 +279,7 @@ jobs:
           done
       - name: Flatpak keeps its permissions
         run: sh .github/scripts/check-flatpak-permissions.sh
+      - name: package licence fields agree with Cargo.lock
+        run: |
+          .github/scripts/tests/package-licences-test.sh
+          .github/scripts/package-licences.sh check

@@ -1,0 +1,6 @@
+# Upstream Chilpa tests known to fail intermittently on untouched Chilpa.
+# Format: crate<TAB>exact_test_name<TAB>YYYY-MM-DD<TAB>reason
+# Only Chilpa's own tests may appear here; drop-in.sh refuses any crate of ours.
+# A listed test that fails in Chilpa's suite is retried once by name with a loud
+# warning in the log. A second failure is red.
+chilpa-cast	drop_releases_the_listener	2027-01-01	Fails identically on untouched Chilpa 67dfb086 (50/200 under 8x25 load, 7/200 single-proc + 4 burners) and with 0004-speakers-next-song.patch (50/200 and 5/200): TcpStream::connect(address).is_err() immediately after drop(server) races tiny_http teardown
