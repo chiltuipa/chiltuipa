@@ -173,12 +173,12 @@ fn step() -> impl Strategy<Value = Step> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(200))]
+    #![proptest_config(ProptestConfig::with_cases(if cfg!(miri) { 8 } else { 200 }))]
 
     /// With keys or without: a mirror ends equal, `seq` is gapless, and with keys an entry that
     /// is in two observations in a row has the same id in both.
     #[test]
-    fn a_mirror_equals_what_was_observed(steps in proptest::collection::vec(step(), 1..40), keyed in any::<bool>(), start_len in 0..12usize) {
+    fn a_mirror_equals_what_was_observed(steps in proptest::collection::vec(step(), 1..(if cfg!(miri) { 12 } else { 40 })), keyed in any::<bool>(), start_len in 0..12usize) {
         let mut next_key = 0u64;
         let mut fresh = |track: u64| { next_key += 1; ObservedItem { track, key: keyed.then_some(next_key) } };
         let mut q: Vec<ObservedItem> = (0..start_len).map(|i| fresh((i % 5) as u64)).collect();
@@ -435,14 +435,16 @@ fn shuffled_of(n: u64) -> (Vec<ObservedItem>, Vec<ObservedItem>) {
 
 #[test]
 fn shuffling_fifty_thousand_entries_is_one_step_not_fifty_thousand_moves() {
-    let (q, shuffled) = shuffled_of(50_000);
+    // Miri interprets every step: fewer entries there, and still more moves than `many` allows as single steps.
+    let (n, many) = if cfg!(miri) { (100, 20) } else { (50_000, 200) };
+    let (q, shuffled) = shuffled_of(n);
     let mut s = State::new(1);
     let t = Instant::now();
     s.observe(&observed(&q, Some(0), Mode::Stopped, 0), t);
     let seq = s.model().seq;
     let started = Instant::now();
-    let changes = s.observe_or_whole(&observed(&shuffled, Some(0), Mode::Stopped, 0), t, 200);
-    assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+    let changes = s.observe_or_whole(&observed(&shuffled, Some(0), Mode::Stopped, 0), t, many);
+    assert!(cfg!(miri) || started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
     assert!(changes.whole);
     // The queue is in the new order, the ids stayed with their entries, and seq went up once for the queue.
     let tracks: Vec<u64> = s.model().queue.iter().map(|m| m.track).collect();
@@ -451,31 +453,32 @@ fn shuffling_fifty_thousand_entries_is_one_step_not_fifty_thousand_moves() {
     // A window that asks for a snapshot now gets the new order and then follows on.
     let mut m = start(&s);
     assert_eq!(m.model().unwrap().queue.iter().map(|m| m.track).collect::<Vec<_>>(), tracks);
-    let after = s.observe_or_whole(&observed(&shuffled, Some(0), Mode::Stopped, 0), t, 200);
+    let after = s.observe_or_whole(&observed(&shuffled, Some(0), Mode::Stopped, 0), t, many);
     assert!(!after.whole && after.events.is_empty());
     feed(&mut m, after.events);
 }
 
 #[test]
 fn a_few_moves_stay_events_and_many_events_are_whole() {
-    let (q, _) = shuffled_of(1000);
+    let (n, limit, inserts) = if cfg!(miri) { (100, 20, 25) } else { (1000, 200, 250) };
+    let (q, _) = shuffled_of(n);
     let mut s = State::new(1);
     let t = Instant::now();
     s.observe(&observed(&q, Some(0), Mode::Stopped, 0), t);
     let mut one = q.clone();
-    let moved = one.remove(500);
+    let moved = one.remove(n as usize / 2);
     one.insert(3, moved);
-    let c = s.observe_or_whole(&observed(&one, Some(0), Mode::Stopped, 0), t, 200);
+    let c = s.observe_or_whole(&observed(&one, Some(0), Mode::Stopped, 0), t, limit);
     assert!(!c.whole);
     assert!(matches!(c.events.as_slice(), [e] if matches!(e.change, Change::QueueMove { .. })));
-    // More than the limit of events in one observation: also whole (200 single inserts apart).
+    // More than the limit of events in one observation: also whole (single inserts apart).
     let mut many = one.clone();
-    for k in 0..250u64 {
+    for k in 0..inserts {
         many.insert((k as usize) * 3, item(10_000 + k, 10_000 + k));
     }
-    let c = s.observe_or_whole(&observed(&many, Some(0), Mode::Stopped, 0), t, 200);
+    let c = s.observe_or_whole(&observed(&many, Some(0), Mode::Stopped, 0), t, limit);
     assert!(c.whole);
-    assert_eq!(s.model().queue.len(), 1250);
+    assert_eq!(s.model().queue.len() as u64, n + inserts);
 }
 
 #[test]
@@ -499,7 +502,7 @@ fn the_sound_is_a_change_cut_to_the_limit_and_a_mirror_follows() {
 
 #[test]
 fn publishing_after_a_volume_change_copies_no_queue() {
-    let (q, _) = shuffled_of(1000);
+    let (q, _) = shuffled_of(if cfg!(miri) { 100 } else { 1000 });
     let mut s = State::new(1);
     let t = Instant::now();
     s.observe(&observed(&q, Some(0), Mode::Stopped, 0), t);
@@ -519,7 +522,9 @@ fn five_thousand_entries_with_three_long_texts_arrive_as_changes_and_as_a_snapsh
     let long = |c: char| c.to_string().repeat(MAX_TEXT);
     let mut s = State::new(1);
     let mut m = start(&s);
-    let q: Vec<ObservedItem> = (0..5000u64).map(|i| item(INTERNED_FROM + i, i + 1)).collect();
+    // Seven entries of this size fill a piece; Miri, which interprets every step, gets two pieces.
+    let n = if cfg!(miri) { 10 } else { 5000u64 };
+    let q: Vec<ObservedItem> = (0..n).map(|i| item(INTERNED_FROM + i, i + 1)).collect();
     let mut o = observed(&q, None, Mode::Paused, 0);
     for it in &q {
         o.texts.insert(it.track, ObservedText { title: long('t'), artist: long('a'), album: long('b'), duration_ms: 1 });
@@ -532,7 +537,7 @@ fn five_thousand_entries_with_three_long_texts_arrive_as_changes_and_as_a_snapsh
         encode_message(&wire).unwrap_or_else(|why| panic!("a change does not fit one frame: {why:?}"));
         inserts += usize::from(matches!(e.change, Change::QueueInsert { .. }));
     }
-    assert!(inserts > 1, "5000 entries of 12 KiB do not go in one piece");
+    assert!(inserts > 1, "{n} entries of 12 KiB do not go in one piece");
     feed(&mut m, events);
     assert_eq!(m.model(), Some(s.model()));
     // A window that joins later: the same, through the snapshot.
@@ -545,7 +550,7 @@ fn five_thousand_entries_with_three_long_texts_arrive_as_changes_and_as_a_snapsh
     }
     assert!(chunks > 1);
     assert_eq!(late.model(), Some(s.model()));
-    assert_eq!(late.model().unwrap().queue.len(), 5000);
+    assert_eq!(late.model().unwrap().queue.len() as u64, n);
 }
 
 #[test]
@@ -553,7 +558,9 @@ fn server_setup_with_most_and_longest_escaped_choices_fits_one_frame() {
     use chilpa_chiltuipa_remote::state::{ServerSetup, Sound, MAX_SETUP_CHOICES, MAX_TEXT};
     use chilpa_chiltuipa_remote::{decode_message, encode_frame, Message};
 
-    let escaped = "\x00\"\\\n".repeat(MAX_TEXT / 4);
+    // Miri interprets every step: fewer and shorter texts there. That the longest fit is for the ordinary run.
+    let (bytes, most) = if cfg!(miri) { (64, 20) } else { (MAX_TEXT, MAX_SETUP_CHOICES) };
+    let escaped = "\x00\"\\\n".repeat(bytes / 4);
     let mut s = State::new(1);
     let t = Instant::now();
     let q = [item(1, 1)];
@@ -576,9 +583,9 @@ fn server_setup_with_most_and_longest_escaped_choices_fits_one_frame() {
         station_said: escaped.clone().into(),
         ..Sound::default()
     };
-    let mut choices = Vec::with_capacity(MAX_SETUP_CHOICES + 1);
+    let mut choices = Vec::with_capacity(most + 1);
     choices.push(("oversized-id-".to_string() + &"x".repeat(MAX_TEXT), "Dropped".into(), "Detail".into()));
-    for i in 0..MAX_SETUP_CHOICES {
+    for i in 0..most {
         choices.push((format!("id-{i:04}"), escaped.clone(), escaped.clone()));
     }
     o.server_setup = ServerSetup {
