@@ -129,6 +129,10 @@ pub fn draw_with_icon(frame: &mut Frame, area: Rect, model: &Model, looks: &Look
                 lines.extend(wrap(&plain(text, fit), width.saturating_sub(2)).into_iter().map(|l| Text::styled(format!(" {l}"), looks.accent)));
             }
             if model.rows.is_empty() {
+                if *model.mode() == Mode::List {
+                    // No row to stand on: the cursor is on the sentence.
+                    cursor = Some((1, lines.len() as u16));
+                }
                 lines.push(Text::styled(format!(" {}", chilpa_i18n::t("No servers yet. Press a to add one.")), looks.dim));
             }
             let groups: Vec<(Vec<Text>, bool)> = model
