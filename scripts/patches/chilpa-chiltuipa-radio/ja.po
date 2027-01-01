@@ -1,0 +1,74 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Enter a radio station address (http or https)."
+msgstr "ステーションのアドレスを入力してください (http か https)。"
+
+msgid "Enter a station name, country or kind to search."
+msgstr "検索するステーション名、国、種類を入力してください。"
+
+msgid "Live radio"
+msgstr "ライブ放送"
+
+msgid "Network access is disabled in settings."
+msgstr "ネットワークアクセスは設定で無効になっています。"
+
+msgid "No network connection to reach that station."
+msgstr "そのステーションに接続するネットワークがありません。"
+
+msgid "Only http and https radio addresses are supported."
+msgstr "対応するステーションアドレスは http と https のみです。"
+
+msgid "Station addresses with a name or password are not accepted."
+msgstr "名前やパスワード入りのステーションアドレスは使えません。"
+
+msgid "That address is not a radio station."
+msgstr "そのアドレスはステーションではありません。"
+
+msgid "That is not a valid radio station address."
+msgstr "有効なステーションアドレスではありません。"
+
+msgid "That station address contains characters that cannot be used."
+msgstr "ステーションアドレスに使えない文字があります。"
+
+msgid "That station address is too long."
+msgstr "ステーションアドレスが長すぎます。"
+
+msgid "That station address leads both into your own network and to the internet, so it is not opened."
+msgstr "そのステーションアドレスは自分のネットワークとインターネットの両方に通じるため、開きません。"
+
+msgid "That station address was not found."
+msgstr "ステーションアドレスが見つかりません。"
+
+msgid "The radio directory could not be reached."
+msgstr "ステーションディレクトリに接続できませんでした。"
+
+msgid "The saved stations file cannot be read. It is left as it is, and nothing is saved."
+msgstr "保存済みステーションファイルを読めません。そのまま残し、何も保存しません。"
+
+msgid "The saved stations file could not be written."
+msgstr "保存済みステーションファイルに書き込めませんでした。"
+
+msgid "The saved stations list is full."
+msgstr "保存済みステーションの一覧がいっぱいです。"
+
+msgid "The station did not answer in time."
+msgstr "ステーションが時間内に応答しませんでした。"
+
+msgid "The station refused access."
+msgstr "ステーションがアクセスを拒否しました。"
+
+msgid "This station uses a format chiltuipa cannot play."
+msgstr "このステーションの形式は chiltuipa で再生できません。"
+
+msgid "This station uses encrypted HLS, which chiltuipa cannot play."
+msgstr "この局は暗号化された HLS を使用しているため、chiltuipa では再生できません。"
+
+msgid "country: {}"
+msgstr "国: {}"
+
+msgid "kind: {}"
+msgstr "種類: {}"

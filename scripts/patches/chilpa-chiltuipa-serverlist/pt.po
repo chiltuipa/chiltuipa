@@ -1,0 +1,101 @@
+msgid ""
+msgstr ""
+"Language: pt\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" is off. Turn it on with d to sync it."
+msgstr "\"{}\" está desligado. Ligue com d para sincronizar."
+
+msgid "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"
+msgstr "1 Navidrome ou outro servidor OpenSubsonic · 2 Jellyfin · 3 Plex · Esc voltar"
+
+msgid "Added \"{}\"."
+msgstr "\"{}\" adicionado."
+
+msgid "Address of the server:"
+msgstr "Endereço do servidor:"
+
+msgid "Choose at least one library."
+msgstr "Escolha pelo menos uma biblioteca."
+
+msgid "Code:"
+msgstr "Código:"
+
+msgid "Enter go on · Tab next field · Esc cancel"
+msgstr "Enter continuar · Tab próximo campo · Esc cancelar"
+
+msgid "Enter it at:"
+msgstr "Digite em:"
+
+msgid "Kept \"{}\"."
+msgstr "\"{}\" mantido."
+
+msgid "No servers yet. Press a to add one."
+msgstr "Ainda não há servidores. Pressione a para adicionar um."
+
+msgid "Password:"
+msgstr "Senha:"
+
+msgid "Playlists of yours that hold its songs lose them."
+msgstr "As suas playlists que têm essas músicas as perdem."
+
+msgid "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}."
+msgstr "Remover \"{}\"? Saem da biblioteca: faixas {}, álbuns {}, playlists {}, reproduções {}."
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "A senha é uma chave de API (Space liga):"
+
+msgid "The server is gone from the list."
+msgstr "O servidor não está mais na lista."
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "Este servidor só lê a própria senha. Enviá-la, somente nesta rede?"
+
+msgid "User:"
+msgstr "Usuário:"
+
+msgid "Waiting for the code to be entered · Esc cancel"
+msgstr "Aguardando o código ser digitado · Esc cancelar"
+
+msgid "What leaves the library with \"{}\" could not be read, so nothing was removed. Try again."
+msgstr "Não foi possível ler o que sai da biblioteca com \"{}\", então nada foi removido. Tente de novo."
+
+msgid "Working…"
+msgstr "Trabalhando…"
+
+msgid "does not answer"
+msgstr "não responde"
+
+msgid "no"
+msgstr "não"
+
+msgid "off"
+msgstr "desligado"
+
+msgid "plain http"
+msgstr "http sem criptografia"
+
+msgid "syncing"
+msgstr "sincronizando"
+
+msgid "y removes · any other key keeps it"
+msgstr "y remove · outra tecla mantém"
+
+msgid "y removes, any other key keeps it."
+msgstr "y remove, outra tecla mantém."
+
+msgid "y sends the password · n cancels"
+msgstr "y envia a senha · n cancela"
+
+msgid "yes"
+msgstr "sim"
+
+msgid "↑↓ move · Enter choose · Esc cancel"
+msgstr "↑↓ mover · Enter escolher · Esc cancelar"
+
+msgid "↑↓ move · Space choose · Enter add the server · Esc cancel"
+msgstr "↑↓ mover · Space escolher · Enter adicionar o servidor · Esc cancelar"
+
+msgid "↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"
+msgstr "↑↓ mover · a adicionar · s sincronizar · d ligar ou não · x remover · Esc fechar"

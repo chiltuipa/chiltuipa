@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the rpm, the deb and the Flatpak bundle from a clean clone of this
-# repository. Needs git, perl and podman, and a network. Nothing else is
+# repository. Needs git, python3 (3.11 or newer) and podman, and a network. Nothing else is
 # installed on the host: the tools are in containers.
 #
 #   packaging/build.sh

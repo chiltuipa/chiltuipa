@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "Address of the server:"
+msgstr "Адрес сервера:"
+
+msgid "Code:"
+msgstr "Код:"
+
+msgid "Enter it at:"
+msgstr "Введите его здесь:"
+
+msgid "No servers yet. Press a to add one."
+msgstr "Серверов пока нет. Нажмите a, чтобы добавить."
+
+msgid "Password:"
+msgstr "Пароль:"
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "Пароль — это ключ API (Space включает):"
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "Этот сервер читает только сам пароль. Отправить его, только в этой сети?"
+
+msgid "User:"
+msgstr "Пользователь:"
+
+msgid "Working…"
+msgstr "Выполняется…"
+
+msgid "no"
+msgstr "нет"
+
+msgid "yes"
+msgstr "да"

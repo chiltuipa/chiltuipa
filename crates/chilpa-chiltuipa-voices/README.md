@@ -19,7 +19,7 @@ Whoever takes lyrics from a server limits their size first: the work grows with 
 
 1. A small open model says for every 40 ms how surely a voice is there. Of the 447 kinds of sound it knows, 25 count: singing, rap, choir, humming, speech, shouts, a talking crowd and the like. Instruments do not.
 2. A pause is where that curve falls and rises again. A line ends and begins on the way between the pause and *its own* voice, not at one level for the whole song, so a quiet beginning is measured against the silence before it. While the model stays sure of a voice, a dip in the curve cuts nothing.
-3. Lyrics with times are laid beside the curve first. If all of them are shifted by the same time (up to 5 s), that is put right. Then they say where one line ends and the next begins without a pause, and which moments lie inside a word. If they do not fit, they are not used.
+3. Lyrics with times are laid beside the curve first. If all of them are shifted by the same time (up to 5 s), that is put right. Then they say where one line ends and the next begins without a pause, and which moments lie inside a word. A word whose end the lyrics do not say counts until the next one begins, for half a second at the most. If they do not fit, they are not used.
 
 ## The model
 
@@ -39,6 +39,7 @@ Measured on 31 December 2026 with the example `measure` and free music with mark
 | – R&B | 2 | 79 % | 73 % | 63 / 83 / 90 % | 34 / 51 / 71 % | 9 of 9 |
 | – jazz | 2 | 93 % | 100 % | 88 / 100 / 100 % | 47 / 74 / 86 % | 8 of 8 |
 | [Jamendo Corpus](https://zenodo.org/records/2585988), stretches marked | 93 | 88 % | 94 % | 74 / 89 / 93 % | 46 / 76 / 86 % | 92 % of 442 |
+| [Dagstuhl ChoirSet](https://zenodo.org/records/4618287), a choir and two quartets in a room, notes marked | 20 takes | 91 % | 100 % of 80 | 45 / 68 / 84 % | 20 / 51 / 74 % | 98 % of 48 |
 | Made mixes, singing | 29 | 93 % | 94 % | 78 / 92 / 96 % | 49 / 84 / 94 % | 29 of 29 |
 | – speech made faster, 3 dB above the music | 29 | 95 % | 100 % | 82 / 93 / 94 % | 54 / 89 / 94 % | 29 of 29 |
 | – with the echo of a hall | 29 | 91 % | 96 % | 71 / 88 / 93 % | 26 / 61 / 81 % | 29 of 29 |
@@ -49,6 +50,15 @@ Measured on 31 December 2026 with the example `measure` and free music with mark
 
 Ten instruments by themselves or in front (IRMAS: saxophone, electric and acoustic guitar, trumpet, violin, cello, flute, clarinet, organ, piano; 2 minutes each) were never taken for a voice.
 
+**Crowds and shouts.** Clips of [FSD50K](https://zenodo.org/records/4060432), marked by people, 3 to 5 minutes of each kind, by themselves and as loud as music without a voice under them. The share of the time in which a voice was heard; a clip counts as a voice from its beginning to its end, so its pauses count as missed, and singing and speech are there to compare with:
+
+| | crowd | cheering | shouts | screams | laughter | singing | speech | applause | electric guitar | drums |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| by itself | 66 % | 63 % | 69 % | 66 % | 62 % | 71 % | 53 % | **35 %** | 0 % | 0 % |
+| over music | 66 % | 62 % | 60 % | 65 % | 57 % | 64 % | 43 % | 10 % | 0 % | 10 % |
+
+The last three are no voices. Applause is taken for one a third of the time, which costs places at the end of a live recording but cuts into nothing.
+
 **Certainty of a place** and how often it was free:
 
 | certainty | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 0.95 |
@@ -58,15 +68,40 @@ Ten instruments by themselves or in front (IRMAS: saxophone, electric and acoust
 
 The second row is lower partly because those marks pass over short pauses inside a stretch; how much of it that explains was not looked into. Use places from 0.9 on, and only a plain change below that.
 
-**Lyrics** late or early by up to 3.9 s and unsteady by 0.12 s: the shift was found within 0.2 s in 265 of the 266 cases whose certainty reached the limit of 0.9 (of 316 in all). Lyrics of the wrong song reached it 5 times in 78. They add lines, not exactness: beginnings and ends stay as exact as without them. That no place lies inside a word was tested with made-up curves only.
+**Lyrics** late or early by up to 3.9 s and unsteady by 0.12 s: the shift was found within 0.2 s in 265 of the 266 cases whose certainty reached the limit of 0.9 (of 316 in all). Lyrics of the wrong song reached it 5 times in 78. They add lines, not exactness: beginnings and ends stay as exact as without them.
+
+**The words of the lyrics** take away places that lie inside one. JamendoLyrics, with the times of its own marks moved in the same way:
+
+| the lyrics say | places that touch a voice | places that are free | best place in each 45 s was free |
+| --- | --- | --- | --- |
+| where lines begin | 1196 | 2781 | 94.4 % of 338 |
+| where words begin | 801 | 2673 | 95.3 % |
+| where words begin and end | 597 | 2727 | 96.2 % |
 
 ### Where it fails
 
-- **The end of a line** is within 0.1 s only in about half of the cases. Echo makes it late.
+- **The end of a line** is within 0.1 s only in about half of the cases (see below). Echo makes it late, by 0.2 s in the middle for the choirs in their room.
 - **Quiet beginnings** that swell are found late, by 0.35 s in the middle. Leave half a second in front of a beginning that matters.
 - **R&B** is the worst kind (two songs only): four tenths of the moments without a voice are called one.
 - **Hip-hop:** one in seven of the best places was not free.
-- Not marked by people as such, so not measured: sampled voices, choirs, a talking crowd, live recordings (only the made hall).
+- **Choirs:** every pause was found, but the borders are the least exact of all: a line begins 0.1 s early and ends 0.2 s late in the middle. Both err to the careful side.
+- Not measured: sampled voices, and a band on a stage (only the choirs in their room, and the made hall).
+
+## Ends within 0.1 s: what was tried
+
+The first 100 s of each song and every third made mix (about 80 ends of each kind); the pauses found as above, only their borders moved. Nothing of it is in the crate.
+
+| ends within 0.1 s | JamendoLyrics | made mixes, singing | – echo | – quiet beginnings |
+| --- | --- | --- | --- | --- |
+| as it is | 53 % | 49 % | 28 % | 49 % |
+| a small network over the spectrum around each border, taught with the Jamendo Corpus | 52 % | 61 % | 37 % | 62 % |
+| the same, taught with other made mixes as well (the same singers) | 53 % | 68 % | 44 % | 73 % |
+
+- Where the truth is known exactly the network is better. On the marks of people it is not, not even when it is taught with the marks of other songs of JamendoLyrics (55 % on the songs left out, in five parts, from about 600 ends each time). So these marks gave it hardly anything to learn. One reason may be the marks: where a note that fades has ended is hard to say to 0.1 s. That was not looked into.
+- Quiet beginnings got only a little better (within 0.1 s 30 % instead of 21 %).
+- One more row of weights on the last layer of the model, taught with the Jamendo Corpus and the made mixes, made the ends of JamendoLyrics worse (45 % instead of 50 %, first 150 s).
+
+So there is no second network here: it would be a model in the repository, for a gain that marks of real songs do not show.
 
 ## Two ways compared
 

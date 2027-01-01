@@ -1,0 +1,43 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "Does not follow the music"
+msgstr "不跟隨音樂"
+
+msgid "Follows the music"
+msgstr "跟隨音樂"
+
+msgid "Nothing is playing"
+msgstr "沒有播放中的項目"
+
+msgid "Notice"
+msgstr "通知"
+
+msgid "Searching"
+msgstr "搜尋中"
+
+msgid "The lyrics answer could not be read"
+msgstr "無法讀取歌詞回應"
+
+msgid "The lyrics answer is too large"
+msgstr "歌詞回應太大"
+
+msgid "The search failed"
+msgstr "搜尋失敗"
+
+msgid "These lyrics have no words"
+msgstr "此歌詞沒有文字"
+
+msgid "Timing"
+msgstr "時間點"

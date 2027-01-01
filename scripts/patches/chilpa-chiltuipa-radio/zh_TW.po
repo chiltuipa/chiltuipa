@@ -1,0 +1,82 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "Enter a radio station address (http or https)."
+msgstr "請輸入電台網址（http 或 https）。"
+
+msgid "Enter a station name, country or kind to search."
+msgstr "輸入電台名稱、國家或類別進行搜尋。"
+
+msgid "Live radio"
+msgstr "直播電台"
+
+msgid "Network access is disabled in settings."
+msgstr "設定中已停用網路存取。"
+
+msgid "No network connection to reach that station."
+msgstr "沒有網路連線可連到該電台。"
+
+msgid "Only http and https radio addresses are supported."
+msgstr "僅支援 http 和 https 電台網址。"
+
+msgid "Station addresses with a name or password are not accepted."
+msgstr "不接受含名稱或密碼的電台網址。"
+
+msgid "That address is not a radio station."
+msgstr "該位址不是電台。"
+
+msgid "That is not a valid radio station address."
+msgstr "不是有效的電台網址。"
+
+msgid "That station address contains characters that cannot be used."
+msgstr "該電台網址含有無法使用的字元。"
+
+msgid "That station address is too long."
+msgstr "該電台網址太長。"
+
+msgid "That station address leads both into your own network and to the internet, so it is not opened."
+msgstr "該電台網址同時通往你的內部網路和網際網路，因此不開啟。"
+
+msgid "That station address was not found."
+msgstr "找不到該電台網址。"
+
+msgid "The radio directory could not be reached."
+msgstr "無法連線到電台目錄。"
+
+msgid "The saved stations file cannot be read. It is left as it is, and nothing is saved."
+msgstr "無法讀取已存電台檔案。保持原狀，不儲存任何內容。"
+
+msgid "The saved stations file could not be written."
+msgstr "無法寫入已存電台檔案。"
+
+msgid "The saved stations list is full."
+msgstr "已存電台清單已滿。"
+
+msgid "The station did not answer in time."
+msgstr "電台未及時回應。"
+
+msgid "The station refused access."
+msgstr "電台拒絕存取。"
+
+msgid "This station uses a format chiltuipa cannot play."
+msgstr "此電台使用 chiltuipa 無法播放的格式。"
+
+msgid "This station uses encrypted HLS, which chiltuipa cannot play."
+msgstr "此電台使用加密的 HLS，chiltuipa 無法播放。"
+
+msgid "country: {}"
+msgstr "國家：{}"
+
+msgid "kind: {}"
+msgstr "類別：{}"
