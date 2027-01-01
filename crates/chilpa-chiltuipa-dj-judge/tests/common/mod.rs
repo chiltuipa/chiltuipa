@@ -3,6 +3,7 @@
 //! A song is a list of sounds with times. It is played at any speed by moving the times, so its pitch stays as it
 //! is and nothing is lost: what the judge measures can be compared with what is true.
 #![allow(dead_code)]
+use chilpa_chiltuipa_dj_judge::speech::Recogniser;
 use chilpa_chiltuipa_dj_judge::{Hint, Result, Stretch, Take, Verdict};
 use std::f64::consts::TAU;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -20,6 +21,11 @@ fn turn() -> Option<MutexGuard<'static, ()>> {
 pub fn judge(change: &Take, old: &Take, new: &Take, hint: Option<Hint>) -> Result<Verdict> {
     let _turn = turn();
     chilpa_chiltuipa_dj_judge::judge(change, old, new, hint)
+}
+
+pub fn judge_with(change: &Take, old: &Take, new: &Take, recogniser: &mut dyn Recogniser) -> Result<Verdict> {
+    let _turn = turn();
+    chilpa_chiltuipa_dj_judge::judge_with(change, old, new, None, Some(recogniser))
 }
 
 pub fn words(record: &Take) -> Vec<Stretch> {

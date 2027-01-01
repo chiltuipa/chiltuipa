@@ -2,7 +2,9 @@
 #![forbid(unsafe_code)]
 
 use chilpa_chiltuipa_dj_judge::blind::{self, Listener, Player, Test};
-use chilpa_chiltuipa_dj_judge::{judge, wav, Hint, Take};
+use chilpa_chiltuipa_dj_judge::limits::{self, Judged};
+use chilpa_chiltuipa_dj_judge::speech::{self, Recogniser};
+use chilpa_chiltuipa_dj_judge::{judge_with, wav, Hint, Take};
 use std::error::Error;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,10 +12,13 @@ use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const HELP: &str = "\
-chiltuipa-dj-judge CHANGE.wav --old OLD.wav --new NEW.wav [--sheet SHEET.json [--change N]]
+chiltuipa-dj-judge CHANGE.wav --old OLD.wav --new NEW.wav [--sheet SHEET.json [--change N]] [--words COMMAND...]
     Listens to a change from one song to the next and prints a line for each check.
     The change begins with the old song alone and ends with the new one alone, 4 s or more each.
     --sheet   a mix sheet that says where in the songs to look; --change N takes its change N, from 0
+    --words   a speech recogniser says whether a voice over the other song can be understood. Everything behind it
+              is its command, so it comes last. It gets a WAV file as its last word and prints lines such as
+              [00:00:01.200 --> 00:00:01.600] word
     Exit: 0 every check passed, 1 one failed, 2 there is no verdict.
 
 chiltuipa-dj-judge blind FOLDER [--result FILE] [--player COMMAND]
@@ -23,6 +28,10 @@ chiltuipa-dj-judge blind FOLDER [--result FILE] [--player COMMAND]
 
 chiltuipa-dj-judge report FILE...
     Counts the answers of one or more listeners.
+
+chiltuipa-dj-judge limits FOLDER FILE... [--words COMMAND...]
+    Judges the clips of the folder by machine, and lays their figures beside the answers in the files: which limit
+    parts what people liked from what they did not. Each pair needs its records NAME.old.wav and NAME.new.wav too.
 
 WAV files are 16, 24 or 32 bit, or 32 bit float. Nothing is sent anywhere.";
 
@@ -35,6 +44,7 @@ fn main() -> ExitCode {
         }
         Some("blind") => blind_test(&words[1..]),
         Some("report") => report(&words[1..]),
+        Some("limits") => limits_from_answers(&words[1..]),
         Some(_) => listen(&words),
     };
     end.unwrap_or_else(|e| {
@@ -63,7 +73,17 @@ fn load(file: &str) -> Result<Take, String> {
     wav::read(&bytes).map_err(|e| format!("{file}: {e}"))
 }
 
+/// The words before `--words`, and the command behind it with a folder for its sound.
+fn recogniser(words: &[String]) -> Result<(&[String], Option<(speech::Program, Work)>), Box<dyn Error>> {
+    let Some(at) = words.iter().position(|w| w == "--words") else { return Ok((words, None)) };
+    let command = words[at + 1..].to_vec();
+    if command.is_empty() { return Err("--words needs a command".into()); }
+    let work = Work::new(seed())?;
+    Ok((&words[..at], Some((speech::Program::new(command, work.0.clone()), work))))
+}
+
 fn listen(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
+    let (words, mut recogniser) = recogniser(words)?;
     let (free, [old, new, sheet, change]) = options(words, ["--old", "--new", "--sheet", "--change"])?;
     let ([file], Some(old), Some(new)) = (&free[..], old, new) else { return Err("one change, --old and --new are needed; see --help".into()) };
     let number = change.map(|n| n.parse::<usize>()).transpose().map_err(|_| "--change needs a number")?;
@@ -72,18 +92,52 @@ fn listen(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
         Some(sheet) => Some(Hint::from_sheet(&std::fs::read_to_string(&sheet).map_err(|e| format!("{sheet}: {e}"))?, number)?),
         None => None,
     };
-    let verdict = judge(&load(file)?, &load(&old)?, &load(&new)?, hint)?;
+    let ear = recogniser.as_mut().map(|(program, _)| program as &mut dyn Recogniser);
+    let verdict = judge_with(&load(file)?, &load(&old)?, &load(&new)?, hint, ear)?;
     println!("{verdict}");
     Ok(if verdict.passed() { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
 
 fn report(files: &[String]) -> Result<ExitCode, Box<dyn Error>> {
     if files.is_empty() { return Err("report needs the result files".into()); }
+    print!("{}", blind::report(&listeners(files)?));
+    Ok(ExitCode::SUCCESS)
+}
+
+fn listeners(files: &[String]) -> Result<Vec<(String, Listener)>, String> {
     let read = |file: &String| -> Result<(String, Listener), String> {
         let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
         Ok((file.clone(), Listener::read(&text).ok_or(format!("{file} is not a result of the blind test"))?))
     };
-    print!("{}", blind::report(&files.iter().map(read).collect::<Result<Vec<_>, _>>()?));
+    files.iter().map(read).collect()
+}
+
+fn limits_from_answers(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
+    let (words, mut recogniser) = recogniser(words)?;
+    let (free, []) = options(words, [])?;
+    let [folder, files @ ..] = &free[..] else { return Err("limits needs the folder and the result files; see --help".into()) };
+    if files.is_empty() { return Err("limits needs the result files".into()); }
+    let listeners: Vec<Listener> = listeners(files)?.into_iter().map(|(_, l)| l).collect();
+    let (pairs, _) = blind::pairs(Path::new(folder)).map_err(|e| format!("{folder}: {e}"))?;
+    let mut judged = Vec::new();
+    // What nobody has answered sets no limit, and judging it takes time.
+    for pair in pairs.into_iter().filter(|p| listeners.iter().any(|l| l.answers.contains_key(&p.name))) {
+        let mut both = || -> Result<Judged, Box<dyn Error>> {
+            let record = |which: &str| load(&format!("{folder}/{}.{which}.wav", pair.name));
+            let (old, new) = (record("old")?, record("new")?);
+            let mut one = |clip: &Path| -> Result<_, Box<dyn Error>> {
+                let ear = recogniser.as_mut().map(|(program, _)| program as &mut dyn Recogniser);
+                Ok(judge_with(&load(&clip.to_string_lossy())?, &old, &new, None, ear)?)
+            };
+            Ok(Judged { ours: one(&pair.ours)?, plain: one(&pair.plain)?, name: pair.name.clone() })
+        };
+        match both() {
+            Ok(both) => judged.push(both),
+            Err(e) => eprintln!("{} is left out: {}", pair.name, e.to_string().replace(|c: char| c.is_control(), "?")),
+        }
+    }
+    if judged.is_empty() { return Err("no pair has both an answer and a verdict".into()); }
+    print!("{}", limits::report(&judged, &listeners));
     Ok(ExitCode::SUCCESS)
 }
 
@@ -98,13 +152,15 @@ fn blind_test(words: &[String]) -> Result<ExitCode, Box<dyn Error>> {
         Some(player) => vec![player],
         None => find_player().ok_or("no program that plays sound was found; name one with --player")?,
     };
-    let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+    let seed = seed();
     let work = Work::new(seed)?;
     let result = result.map_or_else(|| folder.join("blind.txt"), PathBuf::from);
     let test = Test { pairs: &pairs, result: &result, work: &work.0, seed };
     blind::run(&test, io::stdin().lock(), io::stdout(), &mut Program { command, playing: None })?;
     Ok(ExitCode::SUCCESS)
 }
+
+fn seed() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) }
 
 /// A new folder that is gone at the end.
 struct Work(PathBuf);
