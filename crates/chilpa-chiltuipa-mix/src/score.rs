@@ -63,7 +63,7 @@ pub struct Seed<'a> {
     known: Vec<bool>,
     mates: HashMap<u32, (f32, u32)>,
     pub(crate) alike: HashMap<u32, Near>,
-    /// The genres taken from the similar artists, because the seed has none that says anything.
+    /// The genres taken from the similar artists or from guests, because the seed has none that says anything.
     learned: Vec<u32>,
     /// The artists on playlists with the seed's: how much that says, and which list.
     listed: HashMap<u32, (f32, usize)>,
@@ -80,7 +80,12 @@ impl<'a> Seed<'a> {
         let alike = lib.alike(artist, &ctx.alike);
         let own = &lib.groups[row.group as usize];
         // Nothing but "Rock" on the seed and its artist: then what the similar artists play says more.
-        let learned = if own.norm > 0.0 { None } else { lib.genres_of(alike.iter().filter(|a| a.1.via == 0).map(|a| *a.0)) };
+        let mut learned = if own.norm > 0.0 { None } else { lib.genres_of(alike.iter().filter(|a| a.1.via == 0).map(|a| *a.0)) };
+        // No genre at all, on no record of the artist: then who sings with the artist says something.
+        let guests = if own.base.is_empty() { lib.guests(row) } else { Default::default() };
+        if learned.is_none() {
+            learned = lib.genres_of_guests(guests.keys().copied());
+        }
         let own = learned.as_ref().unwrap_or(own);
         let genres = lib.related(own, row);
         // How sure a genre is: one tag on one of ten records says little about the other nine.
@@ -102,7 +107,12 @@ impl<'a> Seed<'a> {
                 }
             })
             .collect();
-        let mates = if artist == 0 { HashMap::new() } else { lib.album_mates(row.act, artist) };
+        let mut mates = if artist == 0 { HashMap::new() } else { lib.album_mates(row.act, artist) };
+        // One who plays something else is a guest, and says nothing about the song.
+        let plays = |a: u32| learned.as_ref().is_some_and(|l| lib.artists[a as usize].genres.iter().any(|g| l.genres.contains(&g.0)));
+        for (guest, on) in guests.into_iter().filter(|g| plays(g.0)) {
+            mates.entry(guest).or_insert(on);
+        }
         let (listed, listed_songs) = listed(lib, row, ctx);
         Seed {
             lib,
@@ -188,7 +198,7 @@ impl<'a> Seed<'a> {
             if let Some(&(says, album)) = self.mates.get(&artist) {
                 add(SHARED_ALBUM * (says / SHARED_ALBUM_FULL).min(1.0), Part::Album(album));
             }
-            let common = (self.lib.rows.len() / 50).max(20) as u32;
+            let common = (self.lib.whole / 50).max(20) as u32;
             let same = |c: &&u32| self.row.composers.contains(c) && self.lib.composer_songs[**c as usize] <= common;
             // Who wrote both says nothing against what the genres say: a reggae song is no jazz.
             if let Some(&c) = r.composers.iter().find(same).filter(|_| !self.strange(r)) {
@@ -231,7 +241,7 @@ impl<'a> Seed<'a> {
         points as u32
     }
 
-    /// The genres taken from the similar artists.
+    /// The genres taken from the similar artists or from guests.
     pub fn learned(&self) -> &[u32] {
         &self.learned
     }

@@ -1,35 +1,47 @@
 //! Beats, the first beat of the bar and phrases of a piece of a song, and how sure each of them is.
 //!
-//! DJ mode changes songs on a beat, so a wrong beat that claims to be right is the worst answer there is. This
-//! crate finds them with arithmetic alone, for computers without a beat model: hits in the sound, the tempo that
-//! repeats them, and the best chain of beats through both. Where the hits do not repeat it returns no beat.
-//! Where the tempo may be the half or the double, or two signs of the first beat disagree, the certainty is low.
+//! DJ mode changes songs on a beat, so a wrong beat that claims to be right is the worst answer there is. There are
+//! two ways. [`Model::look`] lets a small network hear the beats, and asks the second way for its opinion before it
+//! is sure. [`look`] finds them with arithmetic alone, for computers without the model file: hits in the sound, the
+//! tempo that repeats them, and the best chain of beats through both. Where nothing repeats both return no beat.
+//! Where the tempo may be the half or the double, or the signs of the first beat disagree, the certainty is low.
 //!
 //! The same samples give the same answer: nothing is random, and one thread does all the work.
 #![forbid(unsafe_code)]
 
+mod archive;
 mod bar;
 mod beat;
 mod error;
 mod fft;
 mod maths;
+mod mel;
+mod model;
+mod net;
 mod phrase;
+mod resample;
 mod spectrum;
 mod tempo;
 
 pub use error::{Error, Result};
+pub use model::{Model, MODEL_BYTES, MODEL_SHA256, MODEL_URL};
 
 use core::ops::RangeInclusive;
 
 /// The sample rates [`look`] takes, in Hz.
 pub const RATES: RangeInclusive<u32> = 8_000..=768_000;
-/// No beat claims more than this. The figures behind the certainty come from made-up signals, and a method
-/// without a model is known to be wrong often on real music, so it never says it is sure.
+/// Without the model no beat claims more than this: the figures behind that certainty come from made-up signals.
 pub const CERTAIN_MOST: f64 = 0.8;
+/// With the model a beat claims at most this. In music marked by people, higher claims were not right more often.
+pub const CERTAIN_MOST_WITH_MODEL: f64 = 0.9;
 /// What is less certain than this is left out.
 pub const CERTAIN_LEAST: f64 = 0.1;
 /// Fewer beats than this are not a beat.
 pub const BEATS_LEAST: usize = 8;
+
+/// The model hears a faint beat in speech and held chords as well: at least [`BEATS_LEAST`] beats have to be this
+/// certain, or the piece has none. In made-up pieces without a beat none got beyond 0.32.
+const ONE_IS_THERE: f64 = 0.4;
 
 /// One beat. Times are seconds of the file.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,7 +85,9 @@ pub struct Found {
 /// that begins at 0 has silence before it, so a hit on its very first sample is one; any other piece was cut out
 /// of the middle, and its edge is no hit. 30 to 45 seconds are a good length. Samples that are not numbers count
 /// as silence.
-pub fn look(samples: &[f32], rate: u32, begins_at: f64) -> Result<Found> {
+pub fn look(samples: &[f32], rate: u32, begins_at: f64) -> Result<Found> { search(samples, rate, begins_at, None) }
+
+fn search(samples: &[f32], rate: u32, begins_at: f64, model: Option<&Model>) -> Result<Found> {
     if !RATES.contains(&rate) { return Err(Error::Rate(rate)); }
     if !begins_at.is_finite() || begins_at < 0.0 { return Err(Error::Begin(begins_at)); }
     let samples = samples.iter().map(|s| if s.is_finite() { f64::from(*s) } else { 0.0 }).collect();
@@ -82,16 +96,25 @@ pub fn look(samples: &[f32], rate: u32, begins_at: f64) -> Result<Found> {
     let mut found = Found::default();
 
     let onsets = spectrum::onsets(&piece);
-    let tempo = tempo::follow(&onsets.hits);
-    let beats = beat::find(&piece, &onsets.hits, &tempo);
-    if beats.iter().filter(|b| b.certainty >= CERTAIN_LEAST).count() >= BEATS_LEAST {
-        let bars = bar::find(&beats, &sound, &onsets.bass);
+    let alone = beat::find(&piece, &onsets.hits, &tempo::follow(&onsets.hits));
+    // Too short a piece has no answer.
+    let answers = model.map(|m| m.listen(&piece.samples, piece.rate)).filter(|a| !a.is_empty());
+    let beats = match &answers {
+        Some(answers) => beat::follow(&piece, &onsets.hits, answers, &alone),
+        None => alone,
+    };
+    let least = if answers.is_some() { ONE_IS_THERE } else { CERTAIN_LEAST };
+    if beats.iter().filter(|b| b.certainty >= least).count() >= BEATS_LEAST {
+        let bars = match &answers {
+            Some(answers) => bar::follow(&beats, answers, &sound, &onsets.bass),
+            None => bar::find(&beats, &sound, &onsets.bass),
+        };
         let place_certainty = |i: usize| bars.certainty[i] * beats[i].certainty;
         for (i, beat) in beats.iter().enumerate().filter(|(_, b)| b.certainty >= CERTAIN_LEAST) {
             let known = place_certainty(i) >= CERTAIN_LEAST;
             found.beats.push(Beat {
                 time: begins_at + beat.time,
-                place: if known { bars.place(i) } else { 0 },
+                place: if known { bars.places[i] } else { 0 },
                 certainty: beat.certainty,
                 place_certainty: if known { place_certainty(i) } else { 0.0 },
             });
