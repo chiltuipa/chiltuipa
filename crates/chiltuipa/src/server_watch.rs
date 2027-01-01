@@ -210,7 +210,7 @@ pub fn resumed_notice(name: &str) -> String {
 }
 
 /// Plain progress sentence while a server's catalogue is being read (#296).
-/// Returns empty when no server is syncing.
+/// Returns empty when no server is syncing. `background`: the reading goes on when this window is closed with `:q`.
 pub fn sync_progress_line(servers: &[ServerRow], background: bool) -> String {
     let Some(server) = servers.iter().find(|s| s.enabled && s.syncing) else {
         return String::new();

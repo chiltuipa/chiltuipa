@@ -1,0 +1,35 @@
+msgid ""
+msgstr ""
+"Language: pt\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Does not follow the music"
+msgstr "Não segue a música"
+
+msgid "Follows the music"
+msgstr "Segue a música"
+
+msgid "Nothing is playing"
+msgstr "Nada tocando"
+
+msgid "Notice"
+msgstr "Aviso"
+
+msgid "Searching"
+msgstr "Buscando"
+
+msgid "The lyrics answer could not be read"
+msgstr "Não foi possível ler a resposta da letra"
+
+msgid "The lyrics answer is too large"
+msgstr "A resposta da letra é grande demais"
+
+msgid "The search failed"
+msgstr "A busca falhou"
+
+msgid "These lyrics have no words"
+msgstr "Esta letra não tem palavras"
+
+msgid "Timing"
+msgstr "Sincronização"

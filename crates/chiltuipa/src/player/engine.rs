@@ -285,6 +285,8 @@ pub struct FacadeEngine {
     servers_dirty: bool,
     /// Whether any server was syncing on the last check, so `trim_heap` runs once per finished sync.
     was_syncing: bool,
+    /// Since when a server is read without a break.
+    reading_since: Option<Instant>,
     /// Whether any attached client currently wants speaker discovery open.
     cast_open: bool,
     /// Whether a speaker connection was started and has not yet resolved or been withdrawn.
@@ -293,6 +295,15 @@ pub struct FacadeEngine {
     server_watch: crate::server_watch::ServerWatch,
     /// The last remote track path seen playing or stopped (for naming skipped tracks, #206).
     last_remote_path: String,
+}
+
+/// A player with nothing else to do stays at most this long to read music servers. Chilpa shows a sync whose thread is
+/// stuck as running until it is asked for again, and a player nobody sees would never end.
+const READS_AT_MOST: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Whether servers that are read since `since` keep the player from ending.
+fn reading_holds(since: Option<Instant>, now: Instant) -> bool {
+    since.is_some_and(|since| now.saturating_duration_since(since) < READS_AT_MOST)
 }
 
 /// Returns true once when a server sync finishes (`true -> false`).
@@ -353,6 +364,7 @@ impl FacadeEngine {
             servers_at: None,
             servers_dirty: true,
             was_syncing: false,
+            reading_since: None,
             cast_open: false,
             cast_pending: false,
             server_watch: Default::default(),
@@ -380,7 +392,9 @@ impl FacadeEngine {
                 state: crate::radio::hide_addresses(&s.state),
             })
             .collect();
-        if sync_finished(&mut self.was_syncing, self.servers.iter().any(|s| s.syncing)) {
+        let reading = self.servers.iter().any(|s| s.syncing);
+        self.reading_since = if reading { self.reading_since.or_else(|| Some(Instant::now())) } else { None };
+        if sync_finished(&mut self.was_syncing, reading) {
             super::process::trim_heap();
         }
         self.servers.clone()
@@ -504,6 +518,7 @@ impl FacadeEngine {
             live: self.station.url().is_some(),
             station: Default::default(),
             station_name: Default::default(),
+            station_public: false,
             station_title: cut(&station_title).into(),
             station_said: Default::default(),
             cast: Box::new(cast),
@@ -791,7 +806,7 @@ impl FacadeEngine {
     }
 
     /// Makes this station the source, with what the saved list knows about it.
-    fn play_station(&mut self, url: &str, name: &str) -> Result<(), EngineError> {
+    fn play_station(&mut self, url: &str, name: &str, public: bool) -> Result<(), EngineError> {
         let url = crate::radio::check_station_url(url).map_err(|_| EngineError::Failed)?;
         if !self.station.cast_active() {
             if self.station.reclaim_speaker() {
@@ -821,7 +836,7 @@ impl FacadeEngine {
         let saved = crate::radio::load_stations().items.into_iter().find(|s| s.url == url);
         let station = match saved {
             Some(station) => station,
-            None => crate::radio::Station::new(name, &url, "", "").map_err(|_| EngineError::Failed)?,
+            None => crate::radio::Station { public, ..crate::radio::Station::new(name, &url, "", "").map_err(|_| EngineError::Failed)? },
         };
         let path = self.api.now_playing().path.clone();
         self.say(chilpa_i18n::t_args("Connecting to {}.", &[&station.display_name()]));
@@ -836,7 +851,7 @@ impl FacadeEngine {
         }
         match self.station.neighbour(&crate::radio::load_stations(), dir) {
             Some(station) => {
-                let _ = self.play_station(&station.url, &station.name);
+                let _ = self.play_station(&station.url, &station.name, station.public);
             }
             None => self.say(chilpa_i18n::t("No saved stations to switch to.")),
         }
@@ -1064,6 +1079,7 @@ impl Engine for FacadeEngine {
                 sound.live = is_live;
                 sound.station = self.station.url().unwrap_or_default().into();
                 sound.station_name = cut(&self.station.name().unwrap_or_default()).into();
+                sound.station_public = self.station.active.as_ref().is_some_and(|a| a.station.public);
                 sound.station_said = cut(&self.station_said).into();
                 if let Some(active) = &self.station.active {
                     // While the station sounds an error is about something else, such as music that could not start.
@@ -1176,10 +1192,10 @@ impl Engine for FacadeEngine {
                     self.api.back_pressed(&device, exact);
                 }
             }
-            PlayerCmd::Station { url, name } => {
+            PlayerCmd::Station { url, name, public } => {
                 self.server_watch.cancel();
                 self.last_remote_path.clear();
-                self.play_station(&url, &name)?;
+                self.play_station(&url, &name, public)?;
             }
             PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {
                 self.say(chilpa_i18n::t("Cannot seek in live radio."));
@@ -1441,7 +1457,8 @@ impl Engine for FacadeEngine {
         let now = self.api.now_playing();
         let playing = !self.station.is_restored_stopped() && now.playing && !now.paused;
         // Music that waits for its server goes on by itself: the player must still be there then.
-        self.server_watch.is_waiting() || self.station.busy(playing)
+        // A server that is being read is read to its end, or the next start would begin at its first page (#466).
+        self.server_watch.is_waiting() || self.station.busy(playing) || reading_holds(self.reading_since, Instant::now())
     }
 }
 
@@ -1488,6 +1505,15 @@ mod tests {
         assert!(!super::sync_finished(&mut was_syncing, false));
         assert!(!super::sync_finished(&mut was_syncing, true));
         assert!(super::sync_finished(&mut was_syncing, false));
+    }
+
+    #[test]
+    fn a_reading_keeps_the_player_but_not_for_ever() {
+        let start = std::time::Instant::now();
+        assert!(!super::reading_holds(None, start));
+        assert!(super::reading_holds(Some(start), start));
+        assert!(super::reading_holds(Some(start), start + super::READS_AT_MOST - std::time::Duration::from_secs(1)));
+        assert!(!super::reading_holds(Some(start), start + super::READS_AT_MOST));
     }
 
     const TOKEN: &str = "SECRET-TOKEN-4711";

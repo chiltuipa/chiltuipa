@@ -1,0 +1,26 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid " Search asks Radio Browser ({}) only when you press Enter."
+msgstr " La recherche n'interroge Radio Browser ({}) que lorsque vous appuyez sur Enter."
+
+msgid "Add station address (http or https):"
+msgstr "Adresse de la station à ajouter (http ou https) :"
+
+msgid "Kind / tag"
+msgstr "Type / étiquette"
+
+msgid "No saved stations yet. Press A to add an address, a to save the playing station, or s to search."
+msgstr "Aucune station enregistrée. A ajoute une adresse, a enregistre la station en cours, s cherche."
+
+msgid "No stations found. Press s to search again or Esc to go back."
+msgstr "Aucune station trouvée. s pour chercher de nouveau, Esc pour revenir."
+
+msgid "Rename station:"
+msgstr "Renommer la station :"
+
+msgid "Tab next field · Enter search · Esc back"
+msgstr "Tab champ suivant · Enter chercher · Esc retour"

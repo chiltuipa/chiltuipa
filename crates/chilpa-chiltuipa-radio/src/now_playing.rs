@@ -324,13 +324,15 @@ pub fn check_logo_url(endpoint: &str, raw: &str) -> Option<String> {
 ///
 /// Does not send the station URL or announced song title. Caller must decode
 /// and verify the bytes are a safe image before caching or showing them.
-pub fn fetch_logo(origin_url: &str, logo_url: &str) -> Result<Vec<u8>> {
-    fetch_logo_with(origin_url, logo_url, net::system_lookup, net::open_once_pinned)
+/// `public`: the station is from a public directory ([`crate::Station::public`]).
+pub fn fetch_logo(origin_url: &str, logo_url: &str, public: bool) -> Result<Vec<u8>> {
+    fetch_logo_with(origin_url, logo_url, public, net::system_lookup, net::open_once_pinned)
 }
 
 pub(crate) fn fetch_logo_with<F, O>(
     origin_url: &str,
     logo_url: &str,
+    public: bool,
     mut lookup: F,
     open: O,
 ) -> Result<Vec<u8>>
@@ -342,7 +344,7 @@ where
         return Err(RadioError::Offline);
     }
     let checked = check_logo_url(origin_url, logo_url).ok_or(RadioError::Refused)?;
-    let mut public = !is_local_or_private_host_with(origin_url, &mut lookup);
+    let mut public = public || !is_local_or_private_host_with(origin_url, &mut lookup);
     let opts = net::RequestOptions {
         accept: "image/png, image/jpeg, image/*;q=0.5",
         icy_metadata: false,
@@ -566,6 +568,7 @@ mod tests {
         let err = fetch_logo_with(
             "https://public-station.invalid/live",
             "https://rebind-logo.invalid/logo.png",
+            false,
             |host, port| {
                 if host == "public-station.invalid" {
                     Ok(vec![std::net::SocketAddr::from(([93, 184, 216, 34], port))])
@@ -581,6 +584,17 @@ mod tests {
         .unwrap_err();
         assert_eq!(err, RadioError::Refused);
         assert!(!opened);
+
+        // A station of the public directory is held to the same rule for its logo.
+        let err = fetch_logo_with(
+            "https://dir-station.invalid/live",
+            "https://dir-logo.invalid/logo.png",
+            true,
+            |_, port| Ok(vec![std::net::SocketAddr::from(([192, 168, 1, 5], port))]),
+            |_, _, _| unreachable!("refused before opening a socket"),
+        )
+        .unwrap_err();
+        assert_eq!(err, RadioError::Refused);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "About the album"
+msgstr "Over het album"
+
+msgid "Album credits"
+msgstr "Albumcredits"
+
+msgid "Fetching more about it from the internet…"
+msgstr "Meer hierover ophalen van internet…"
+
+msgid "Link"
+msgstr "Link"
+
+msgid "More about it could not be fetched; this is what is on disk"
+msgstr "Meer hierover kon niet worden opgehaald; dit is wat op schijf staat"
+
+msgid "Nothing is known about it"
+msgstr "Er is niets over bekend"
+
+msgid "Signal path"
+msgstr "Signaalpad"
+
+msgid "Source of the text"
+msgstr "Bron van de tekst"
+
+msgid "Summary"
+msgstr "Samenvatting"
+
+msgid "The answer about the track could not be read"
+msgstr "Het antwoord over het nummer kon niet worden gelezen"
+
+msgid "Verdict"
+msgstr "Oordeel"
+
+msgid "Where it comes from"
+msgstr "Waar het vandaan komt"

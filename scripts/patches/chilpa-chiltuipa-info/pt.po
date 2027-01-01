@@ -1,0 +1,41 @@
+msgid ""
+msgstr ""
+"Language: pt\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "About the album"
+msgstr "Sobre o álbum"
+
+msgid "Album credits"
+msgstr "Créditos do álbum"
+
+msgid "Fetching more about it from the internet…"
+msgstr "Buscando mais informações na internet…"
+
+msgid "Link"
+msgstr "Link"
+
+msgid "More about it could not be fetched; this is what is on disk"
+msgstr "Não foi possível obter mais informações; isto é o que há no disco"
+
+msgid "Nothing is known about it"
+msgstr "Nada se sabe sobre isto"
+
+msgid "Signal path"
+msgstr "Caminho do áudio"
+
+msgid "Source of the text"
+msgstr "Fonte do texto"
+
+msgid "Summary"
+msgstr "Resumo"
+
+msgid "The answer about the track could not be read"
+msgstr "Não foi possível ler a resposta sobre a faixa"
+
+msgid "Verdict"
+msgstr "Veredito"
+
+msgid "Where it comes from"
+msgstr "De onde vem"

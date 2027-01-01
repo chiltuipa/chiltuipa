@@ -1,0 +1,2 @@
+    # The copies of an album as one entry and the best copy of it. Plain rows in, plain data out; depends on nothing.
+    "chilpa-chiltuipa-copies": set(),

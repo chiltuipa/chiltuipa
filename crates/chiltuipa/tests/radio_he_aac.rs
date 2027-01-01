@@ -138,7 +138,7 @@ fn chilpa_plays_he_aac_v1_with_icy_titles_switches_to_v2_and_stops_cleanly() {
     let baseline_threads = std::fs::read_dir("/proc/self/task").map(|d| d.count()).unwrap_or(1);
 
     engine
-        .player(PlayerCmd::Station { url: url1, name: "HE v1 FM".into() })
+        .player(PlayerCmd::Station { url: url1, name: "HE v1 FM".into(), public: false })
         .unwrap();
     until(&mut engine, "HE-AAC v1 plays and announces first ICY title", |seen| {
         seen.mode == Mode::Playing
@@ -150,7 +150,7 @@ fn chilpa_plays_he_aac_v1_with_icy_titles_switches_to_v2_and_stops_cleanly() {
     });
 
     engine
-        .player(PlayerCmd::Station { url: url2, name: "HE v2 FM".into() })
+        .player(PlayerCmd::Station { url: url2, name: "HE v2 FM".into(), public: false })
         .unwrap();
     until(&mut engine, "switching to HE-AAC v2 plays and announces PS title", |seen| {
         seen.mode == Mode::Playing

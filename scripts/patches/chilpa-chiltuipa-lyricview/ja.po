@@ -1,0 +1,35 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Does not follow the music"
+msgstr "曲に追従しません"
+
+msgid "Follows the music"
+msgstr "曲に追従します"
+
+msgid "Nothing is playing"
+msgstr "何も再生していません"
+
+msgid "Notice"
+msgstr "お知らせ"
+
+msgid "Searching"
+msgstr "検索中"
+
+msgid "The lyrics answer could not be read"
+msgstr "歌詞の応答を読めませんでした"
+
+msgid "The lyrics answer is too large"
+msgstr "歌詞の応答が大きすぎます"
+
+msgid "The search failed"
+msgstr "検索に失敗しました"
+
+msgid "These lyrics have no words"
+msgstr "この歌詞には言葉がありません"
+
+msgid "Timing"
+msgstr "タイミング"
