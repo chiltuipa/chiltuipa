@@ -154,3 +154,45 @@ proptest! {
         }
     }
 }
+
+/// Regression for seed `cc 397a6d7961fbd2f584de55d1773bb17d3ece4f1094268f8efa952f1c14995408`:
+/// `at + (last_sound - at)` rounded one ULP past `old.length` (3.2623323823563757 > 3.2623323823563752),
+/// which made `last_resort` emit an unplayable `AtTheEnd` plan past the end of the file.
+#[test]
+fn fade_does_not_round_past_song_length() {
+    let mut level = vec![-120.0, -17.0];
+    level.extend((0..43).map(|i| -32.100003 - f64::from(i) * 0.3));
+    level.extend([-120.0; 5]);
+    let old = Song {
+        id: 0,
+        file: "0.flac".into(),
+        length: 3.2623323823563752,
+        notes: SongNotes {
+            loudness: Some(-9.0),
+            level: Some(level),
+            marks: Marks { first_sound: Some(Mark { time: 0.2, certainty: 0.9 }), ..Marks::default() },
+            ending: Some(Ending { kind: EndingKind::Fade, certainty: 0.9 }),
+            voices: Some(Vec::new()),
+            ..SongNotes::default()
+        },
+        ..Song::default()
+    };
+    let new = Song {
+        id: 4,
+        file: "4.flac".into(),
+        length: 197.99077674743546,
+        notes: SongNotes {
+            loudness: Some(-9.0),
+            level: Some(vec![-120.0, -17.0, -17.0]),
+            ..SongNotes::default()
+        },
+        ..Song::default()
+    };
+    let desk = Desk::new(old.clone(), [new.clone()]);
+    let ready = desk.ready().expect("a change is ready");
+    assert_eq!(ready.why, Reason::FadesByItself);
+    assert!(ready.change.leave.end <= old.length, "{ready:?}");
+    playable(&old, &new, ready, 0.0).expect("plan is playable");
+    let set = plan(&[old.clone(), new.clone()], &[]);
+    playable(&old, &new, &set.plans[0], 0.0).expect("set plan is playable");
+}
