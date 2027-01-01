@@ -84,12 +84,19 @@ jobs:
         run: .github/scripts/tests/lost-texts-test.sh
       - name: the drop-in check passes its own tests
         run: .github/scripts/tests/drop-in-test.sh
-      # The crates are the directories of crates/.
+      # "all" is every crate together and "chiltuipa" is the program crate on its own (its
+      # build includes almost all others); the remaining crates are split round-robin into
+      # 4 batches so drop-in uses 6 build runners instead of 32.
       - id: list
         run: |
           set -eu
-          # "all" is every crate together, as scripts/setup.sh puts them; then each one on its own.
-          echo "crates=$(.github/scripts/drop-in.sh --list | jq -R . | jq -sc '["all"] + .')" >> "$GITHUB_OUTPUT"
+          .github/scripts/drop-in.sh --list > "$RUNNER_TEMP/crates.txt"
+          small=$(grep -vx 'chiltuipa' "$RUNNER_TEMP/crates.txt" | jq -R . | jq -sc '
+            to_entries | group_by(.key % 4) | sort_by(.[0].key)
+            | to_entries | map({name: "batch \(.key + 1)", key: "small", crates: (.value | map(.value))})')
+          matrix=$(jq -cn --argjson small "$small" \
+            '[{name: "all", key: "full", crates: ["all"]}, {name: "chiltuipa", key: "full", crates: ["chiltuipa"]}] + $small')
+          echo "crates=$matrix" >> "$GITHUB_OUTPUT"
 
   # One result for all variants: green only when every variant is, or when none was needed
   # (skipped). It runs on every pull request, so it can be a required check.
@@ -109,7 +116,7 @@ jobs:
           if [ "$RELEVANT" = true ]; then test "$RESULT" = success; else test "$RESULT" = skipped; fi
 
   crate:
-    name: drop-in (${{ matrix.crate }})
+    name: drop-in (${{ matrix.variant.name }})
     needs: crates
     if: needs.crates.outputs.relevant == 'true'
     runs-on: ubuntu-24.04
@@ -120,12 +127,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: ${{ fromJSON(needs.crates.outputs.crates) }}
+        variant: ${{ fromJSON(needs.crates.outputs.crates) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # On a pull request a variant whose crate and workspace dependencies did not change
+      # On a pull request a variant whose crates and workspace dependencies did not change
       # reports success without running; main, the schedule and any change outside the
       # crates run all of them (.github/scripts/affected.sh).
       - name: Does this job apply
@@ -134,8 +141,36 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          CRATE: ${{ matrix.crate }}
-        run: .github/scripts/affected.sh --for "$CRATE"
+          CRATES_JSON: ${{ toJSON(matrix.variant.crates) }}
+        run: |
+          set -eu
+          aff_out=$(mktemp)
+          GITHUB_OUTPUT="$aff_out" .github/scripts/affected.sh
+          all=$(sed -n 's/^all=//p' "$aff_out")
+          affected=$(sed -n 's/^crates=//p' "$aff_out")
+          rm -f "$aff_out"
+          todo=""
+          for c in $(printf '%s' "$CRATES_JSON" | jq -r '.[]'); do
+            if [ "$all" = true ]; then
+              want=true
+            elif [ "$c" = all ]; then
+              [ -n "$affected" ] && want=true || want=false
+            else
+              case " $affected " in *" $c "*) want=true ;; *) want=false ;; esac
+            fi
+            if [ "$want" = true ]; then
+              if [ -n "$todo" ]; then todo="${todo} ${c}"; else todo="$c"; fi
+            fi
+          done
+          if [ -n "$todo" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "todo=$todo" >> "$GITHUB_OUTPUT"
+            echo "running: $todo"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "todo=" >> "$GITHUB_OUTPUT"
+            echo "not affected: none of $(printf '%s' "$CRATES_JSON" | jq -r 'join(" ")') changed (affected: [${affected:-none}]); the job reports success without running"
+          fi
       - run: .github/scripts/install-deps.sh
         if: steps.scope.outputs.run == 'true'
       - run: rustup toolchain install "$RUST_STABLE" --profile minimal --no-self-update && rustup default "$RUST_STABLE"
@@ -143,7 +178,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         if: steps.scope.outputs.run == 'true'
         with:
-          shared-key: drop-in
+          # Separate full (all, chiltuipa) from small crate batches so a tiny crate
+          # finishing first on main never overwrites the full build cache.
+          shared-key: drop-in-${{ matrix.variant.key }}
           # The script replaces Chilpa's checkout on every run, so what is kept is the
           # build directory beside it (CARGO_TARGET_DIR below) and the cargo registry.
           cache-directories: ${{ runner.temp }}/drop-in-target
@@ -152,15 +189,33 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         with:
           tool: cargo-deny@0.19.9
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f  # v2.90.18
+        if: steps.scope.outputs.run == 'true'
+        with:
+          tool: cargo-nextest@0.9.152
       - name: Chilpa's tree with our crates in it
         if: steps.scope.outputs.run == 'true'
         env:
-          CRATE: ${{ matrix.crate }}
+          TODO: ${{ steps.scope.outputs.todo }}
           WORK: ${{ runner.temp }}/drop-in
           CARGO_TARGET_DIR: ${{ runner.temp }}/drop-in-target
+          CHILPA_ORIGIN: ${{ runner.temp }}/chilpa-origin
         run: |
+          set -eu
           mkdir -p "$WORK"
-          if [ "$CRATE" = all ]; then .github/scripts/drop-in.sh; else .github/scripts/drop-in.sh "$CRATE"; fi
+          # Clone Chilpa once per runner so batched crates clone from local disk.
+          git clone --quiet --bare https://github.com/vicrodh/chilpa.git "$CHILPA_ORIGIN"
+          status=0
+          for c in $TODO; do
+            echo "::group::drop-in ($c)"
+            if [ "$c" = all ]; then
+              CHILPA_URL="$CHILPA_ORIGIN" .github/scripts/drop-in.sh || status=$?
+            else
+              CHILPA_URL="$CHILPA_ORIGIN" .github/scripts/drop-in.sh "$c" || status=$?
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
       - name: Room left on the disk
         if: always() && steps.scope.outputs.run == 'true'
         run: df -h / "$RUNNER_TEMP"

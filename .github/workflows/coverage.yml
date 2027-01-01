@@ -41,8 +41,11 @@ jobs:
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f  # v2.90.18
         with:
           tool: cargo-llvm-cov@0.9.4
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f  # v2.90.18
+        with:
+          tool: cargo-nextest@0.9.152
       - name: Tests under coverage
-        run: cargo llvm-cov --locked --no-report
+        run: cargo llvm-cov nextest --locked --no-report --no-fail-fast
       - name: Reports
         run: |
           cargo llvm-cov report --lcov --output-path lcov.info

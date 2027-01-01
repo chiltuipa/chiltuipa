@@ -169,7 +169,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: platforms-arm
-          cache-on-failure: true
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - name: build, all errors
         run: cargo build --locked -p chiltuipa --keep-going 2>&1 | tee logs/build.log
       - name: all tests
@@ -389,7 +389,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: platforms-${{ matrix.name }}
-          cache-on-failure: true
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - name: build, all errors
         run: |
           mkdir -p logs
@@ -564,7 +564,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           shared-key: platforms-package-${{ matrix.name }}
-          cache-on-failure: true
+          save-if: ${{ contains(fromJSON('["refs/heads/main","refs/heads/pre-launch"]'), github.ref) }}
       - name: release build
         env:
           # No Visual C++ runtime to install on the machine of the person who tries it.

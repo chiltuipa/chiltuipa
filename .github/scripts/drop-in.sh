@@ -205,10 +205,25 @@ done
 [ "$bad" = 0 ]
 
 # 2. Build and test each crate in Chilpa's tree, on Chilpa's lock.
-for c in $keep; do
-    echo "== cargo test --locked -p $c"
-    cargo "${no_services[@]}" test --locked -p "$c"
-done
+# With cargo-nextest installed, all crates compile together and run across the runner's
+# cores instead of serially; doctests still run through cargo test --doc.
+if command -v cargo-nextest >/dev/null 2>&1; then
+    pkg_args=()
+    for c in $keep; do pkg_args+=(-p "$c"); done
+    echo "== cargo nextest run --locked ${pkg_args[*]}"
+    cargo "${no_services[@]}" nextest run --locked --no-run "${pkg_args[@]}"
+    status=0
+    HTTPS_PROXY="http://127.0.0.1:9" NO_PROXY="127.0.0.1,localhost,::1" \
+        cargo "${no_services[@]}" nextest run --locked --no-fail-fast --no-tests=warn "${pkg_args[@]}" || status=$?
+    echo "== cargo test --locked --doc ${pkg_args[*]}"
+    cargo "${no_services[@]}" test --locked --doc --no-fail-fast "${pkg_args[@]}" || status=$?
+    [ "$status" = 0 ] || exit "$status"
+else
+    for c in $keep; do
+        echo "== cargo test --locked -p $c"
+        cargo "${no_services[@]}" test --locked -p "$c"
+    done
+fi
 # 0004-speakers-next-song.patch changes Chilpa's casting: it breaks none of Chilpa's own tests of it.
 if [ -z "$only" ]; then
     echo "== cargo test --locked -p chilpa-cast, and the casting and queue tests of chilpa-api (Chilpa's own tests, with our patch)"
