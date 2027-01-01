@@ -15,6 +15,8 @@
 #   CHILPA_URL   where to clone Chilpa from (default https://github.com/vicrodh/chilpa)
 #   WORK         scratch directory (default: a new one under $RUNNER_TEMP or /tmp)
 #   SKIP_DENY=1  do not run cargo deny (a host without it)
+#   SHAKY_RUNS, SHAKY_SECONDS   how often, and how long for all tests of a crate together, a test that failed in
+#                only one of two runs with our patches is repeated without them (default 200 times, 600 seconds)
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
@@ -67,11 +69,12 @@ say() {
     printf '::%s title=drop-in::%s\n' "$1" "${text//$'\n'/%0A}"
 }
 # Chilpa's own tests of a crate our patches change. A test that fails without our patches too is no fault of
-# theirs, and is named in a warning; every other failure, and a run without a verdict, is an error. A test that
-# fails only with our patches runs with them once more: it is an error either way, but one that passes then fails
-# now and then, and the patches may not be why.
+# theirs, and is named in a warning; every other failure, and a run without a verdict, is an error. When a test
+# fails only with our patches, all run with them once more: one that fails again is an error. One that failed in
+# only one of the two runs is repeated alone without our patches, until it fails there too (a warning) or the runs
+# or the time are used up (an error: nothing shows that it is Chilpa's own).
 same_tests() {
-    local crate=$1 patched=$2 clean=$3 logs ours theirs new again
+    local crate=$1 patched=$2 clean=$3 logs ours theirs new again ended shaky name unproven='' proven='' deadline runs outcome
     shift 3
     local which=("$@") alone=()
     # The tests of the facade share one profile: they run as Chilpa runs them, one at a time in a profile of their own.
@@ -80,7 +83,7 @@ same_tests() {
     own_tests() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}") 2>&1 | tee "$2"; }
     # By their lines, and by the list at the end: what a test prints can stand between its name and FAILED.
     failed() {
-        { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1"
+        { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sed 's/ - should panic$//'
           awk '/^failures:$/ { n = 0; on = 1; next } on && /^    [^ ]+$/ { name[n++] = $1 } /^test result: / { for (i = 0; i < n; i++) print name[i]; n = on = 0 }' "$1"
         } | sort -u
     }
@@ -89,6 +92,28 @@ same_tests() {
         local said
         said=$(grep -E -A4 '^error|panicked at|^test .* FAILED$' "$1" | head -n 60 | cut -c1-300 || true)
         if [ -n "$said" ]; then echo "$said"; else tail -n 5 "$1" | cut -c1-300; fi
+    }
+    # alone_in_clean NAME: repeats one test without our patches and sets runs (those with a verdict) and outcome.
+    alone_in_clean() {
+        local left status
+        runs=0 outcome=passed
+        while [ "$runs" -lt "${SHAKY_RUNS:-200}" ]; do
+            left=$((deadline - SECONDS))
+            [ "$left" -gt 0 ] || { outcome="the time was up"; return 0; }
+            status=0
+            (cd "$clean" && timeout -k 10 "$left" "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}" -- --exact "$1") > "$logs/alone" 2>&1 || status=$?
+            if [ "$status" = 0 ] && grep -qE '^test result: ok\. [1-9][0-9]* passed' "$logs/alone"; then
+                runs=$((runs + 1))
+            elif [ "$status" != 0 ] && grep -qxF -- "$1" <<< "$(failed "$logs/alone")"; then
+                runs=$((runs + 1)) outcome=failed
+                cat "$logs/alone" >> "$logs/proof"
+                return 0
+            elif [ "$status" = 124 ] || [ "$status" = 137 ]; then
+                outcome="the time was up"; return 0
+            else
+                outcome="no verdict: $(why "$logs/alone")"; return 0
+            fi
+        done
     }
     if own_tests "$patched" "$logs/ours"; then return 0; fi
     ours=$(failed "$logs/ours")
@@ -106,14 +131,34 @@ same_tests() {
     new=$(comm -23 <(echo "$ours") <(echo "$theirs"))
     if [ -n "$new" ]; then
         echo "== the same tests with our patches once more"
-        own_tests "$patched" "$logs/again" || true
-        again=$(comm -12 <(echo "$new") <(failed "$logs/again"))
-        if [ -z "$again" ] && [ "$(finished "$logs/ours")" = "$(finished "$logs/again")" ]; then
-            say error "tests of $crate that failed once with our patches and then passed with them (they fail now and then; not proven to be the patches):"$'\n'"$new"$'\n'"$(why "$logs/ours")"
-        else
+        ended=0
+        own_tests "$patched" "$logs/again" || ended=$?
+        again=$(failed "$logs/again")
+        if [ -n "$(comm -12 <(echo "$new") <(echo "$again") | grep . || true)" ] || { [ "$ended" != 0 ] && [ -z "$again" ]; } \
+            || [ "$(finished "$logs/ours")" != "$(finished "$logs/again")" ]; then
             say error "tests of $crate that fail only with our patches:"$'\n'"$new"$'\n'"$(why "$logs/ours")"
+            return 1
         fi
-        return 1
+        # Those of the second run too: a test that failed only there is no better known.
+        shaky=$(comm -23 <(printf '%s\n' "$new" "$again" | grep . | sort -u) <(echo "$theirs"))
+        deadline=$((SECONDS + ${SHAKY_SECONDS:-600}))
+        : > "$logs/proof"
+        while IFS= read -r name; do
+            echo "== $name alone, without our patches, until it fails"
+            alone_in_clean "$name" < /dev/null
+            if [ "$outcome" = failed ]; then
+                proven+="$name (failed in 1 of 2 runs with our patches, in 1 of $runs without)"$'\n'
+            else
+                unproven+="$name (failed in 1 of 2 runs with our patches, in 0 of $runs without: $outcome)"$'\n'
+            fi
+        done <<< "$shaky"
+        if [ -n "$unproven" ]; then
+            say error "tests of $crate that failed once with our patches and then passed with them, or the other way round (they fail now and then; not proven to be Chilpa's own):"$'\n'"$unproven$(why "$logs/ours")"$'\n'"$(why "$logs/again")"
+            return 1
+        fi
+        say warning "tests of $crate that fail now and then, in Chilpa without our patches too:"$'\n'"$proven$(why "$logs/proof")"
+        ours=$(comm -12 <(echo "$ours") <(echo "$theirs"))
+        [ -n "$ours" ] || return 0
     fi
     say warning "tests of $crate that fail in Chilpa without our patches too:"$'\n'"$ours"$'\n'"$(why "$logs/theirs")"
 }
