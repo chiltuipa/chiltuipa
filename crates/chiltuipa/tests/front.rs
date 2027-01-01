@@ -34,6 +34,7 @@ mod linux {
             ("death_by_signal_is_handed_on", death_by_signal_is_handed_on),
             ("stop_and_continue", stop_and_continue),
             ("sigterm_to_the_front_alone_reaches_the_child", sigterm_to_the_front_alone),
+            ("a_signal_right_after_the_split_reaches_the_child", signal_right_after_the_split),
             ("a_killed_front_is_noticed", a_killed_front_is_noticed),
             ("release_prints_one_line_and_the_child_plays_on", release_prints_one_line),
             ("prepare_fails_without_a_runtime_folder", prepare_fails_without_runtime),
@@ -165,6 +166,16 @@ mod linux {
         assert!(until(|| !alive(child)), "the child outlived the SIGTERM sent to the front");
     }
 
+    /// The child sends it at once, often before the front has its handlers: it must wait for them and
+    /// not end the front. Many rounds, as the gap is short.
+    fn signal_right_after_the_split(dir: &Dir) {
+        for round in 0..40 {
+            let front = start("term-at-once", dir);
+            let raw = wait_status(front.id(), 0);
+            assert!(libc::WIFEXITED(raw) && libc::WEXITSTATUS(raw) == 5, "round {round}: raw status {raw}");
+        }
+    }
+
     /// kill -9 on the process the shell shows: the window finds out within a moment and ends itself.
     fn a_killed_front_is_noticed(dir: &Dir) {
         let front = start("orphan", dir);
@@ -231,6 +242,19 @@ mod linux {
             std::process::exit(i32::from(!ok));
         }
         let Some(front) = split() else { std::process::exit(99) };
+        if mode == "term-at-once" {
+            // SAFETY: a valid set and time on the stack; the signal goes to the front, which is still there.
+            let got = unsafe {
+                let mut term: libc::sigset_t = std::mem::zeroed();
+                libc::sigemptyset(&mut term);
+                libc::sigaddset(&mut term, libc::SIGTERM);
+                libc::sigprocmask(libc::SIG_BLOCK, &term, std::ptr::null_mut());
+                libc::kill(libc::getppid(), libc::SIGTERM);
+                let limit = libc::timespec { tv_sec: 5, tv_nsec: 0 };
+                libc::sigtimedwait(&term, std::ptr::null_mut(), &limit)
+            };
+            std::process::exit(if got == libc::SIGTERM { 5 } else { 6 });
+        }
         std::fs::write(dir.join("child.pid"), std::process::id().to_string()).unwrap();
         let touch = |name: &str| std::fs::write(dir.join(name), "").unwrap();
         match mode {
