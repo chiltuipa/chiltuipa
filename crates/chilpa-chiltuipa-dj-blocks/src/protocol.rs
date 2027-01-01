@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Origin: mixless (https://github.com/backrunner/mixless, commit 5896796a49b47b9653c969c724ac32d120c64621), crates/mixless-protocol/src/{analysis.rs,buildup.rs,fx/kind.rs,fx/capabilities.rs,mixplan.rs,stems.rs}
-// Changes: Kept only the types and functions needed by the selected building blocks; removed serde derives, IDs, waveforms, cues, library records, unused strategy/FX variants, and six-stem fields.
+// Changes: Kept only the types and functions needed by the selected building blocks; removed serde derives, IDs, waveforms, cues, library records, unused strategy/FX variants, and six-stem fields; added drums_measured to TrackAnalysis so unmeasured adapter outputs stay unknown.
 
 //! Minimal protocol types and build-evidence helper used by the MPL-2.0 DJ blocks.
 
@@ -169,6 +169,10 @@ pub struct TrackAnalysis {
     pub bars: Vec<BarFeature>,
     pub moments: Vec<MusicalMoment>,
     pub stems: Option<StemAnalysis>,
+    /// True when bar-level drum and onset features (`kick_salience`,
+    /// `hat_salience`, `onset_density`, `acoustic_live`, `ambient_sustained`)
+    /// were measured rather than left at default zero.
+    pub drums_measured: bool,
 }
 
 /// Shared measured build evidence for classification and transition eligibility.

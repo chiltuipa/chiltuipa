@@ -253,5 +253,6 @@ pub(crate) fn test_track(
         bars,
         moments: Vec::new(),
         stems: None,
+        drums_measured: true,
     }
 }

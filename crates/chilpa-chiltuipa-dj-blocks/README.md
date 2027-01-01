@@ -40,13 +40,20 @@ if let Some((sections, phrases)) = sections_of(&mut analysis) {
     apply_structure(&mut notes, &sections, &phrases);
 }
 
-// Missing drum onsets give an honest None instead of claiming a match.
+// Missing drum onsets and unmeasured bar drums give honest None values.
 assert_eq!(groove_of(&analysis, (0.0, 16.0), &analysis, (0.0, 16.0)), None);
+assert_eq!(regime_of(&analysis, (0.0, 16.0), &analysis, (0.0, 16.0)), None);
 
-let _regime = regime_of(&analysis, (0.0, 16.0), &analysis, (0.0, 16.0));
 let span = Polyline { nodes: vec![(0.0, 0.0), (4.0, 8.0)] };
 let _tension = tension_of(&analysis, &analysis, &span, &span, 4.0, 0.0, 0.0);
 ```
+
+## Unknown evidence
+
+- `from_song_notes` sets `drums_measured = false` because `SongNotes` carries no kick, hat, onset, acoustic or ambient measurements. `regime_of` and `naturalness_of` return `None` unless the transition windows have `drums_measured = true` or drum stem frames.
+- `sections_to_marks` and `apply_structure` leave `first_sound` and `last_sound` empty because bars cover only downbeats; `dj-plan` should keep existing marks or read them from `level`.
+- `apply_structure` replaces `intro_end` and `outro_start` only when the new mark has strictly higher certainty, and keeps existing non-empty `phrases` intact.
+- When voices are unknown (`None`), `vocal_presence` is set to `1.0` as a conservative overlap risk, so `structure::detect` can label loud sections `Verse` or `Chorus` without any voice evidence.
 
 ## Licence
 

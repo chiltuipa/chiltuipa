@@ -3,11 +3,11 @@
 use chilpa_chiltuipa_beats::{Beat as FoundBeat, Found as BeatsFound, Notes, Phrase};
 use chilpa_chiltuipa_dj_blocks::{
     apply_structure, from_song, from_song_notes, groove_of, naturalness_of, notes_from_parts,
-    regime_of, rhythm, sections_of, sections_to_marks, tension_of, AcousticRegime, MixPlan,
-    MixPlanSummary, MusicalMoment, Polyline, Section, SectionLabel, StrategyId, TempoMap,
-    TrackAnalysis,
+    regime_of, rhythm, sections_of, sections_to_marks, tension_of, AcousticRegime, BarFeature,
+    MixPlan, MixPlanSummary, MusicalMoment, PhraseBoundary, Polyline, Section, SectionLabel,
+    StemAnalysis, StemFrame, StrategyId, TempoMap, TrackAnalysis,
 };
-use chilpa_chiltuipa_dj_plan::{Beat, Chroma, Song, SongNotes, Voice, LEVEL_SECONDS};
+use chilpa_chiltuipa_dj_plan::{Beat, Chroma, Mark, Song, SongNotes, Voice, LEVEL_SECONDS};
 use chilpa_chiltuipa_voices::{Found as VoicesFound, Voice as FoundVoice};
 
 fn track_with_early_last_beat() -> TrackAnalysis {
@@ -41,6 +41,7 @@ fn track_with_early_last_beat() -> TrackAnalysis {
             ..TempoMap::default()
         },
         moments,
+        drums_measured: true,
         ..TrackAnalysis::default()
     }
 }
@@ -110,17 +111,32 @@ fn adapter_translates_beats_voices_and_notes_and_back() {
     assert!(same_key.is_some_and(|v| v < 0.2));
     assert!(clash_key.is_some_and(|v| v > 0.5));
 
-    // Regime sees real bars (no invented kick salience -> BeatlessFlow).
-    assert_eq!(
-        regime_of(&analysis, (0.0, 12.0), &analysis, (0.0, 12.0)),
-        Some(AcousticRegime::BeatlessFlow)
-    );
+    // Regime and naturalness stay honestly unknown because SongNotes has no drum measurements.
+    assert_eq!(regime_of(&analysis, (0.0, 12.0), &analysis, (0.0, 12.0)), None);
+    let plan = MixPlan {
+        summary: Some(MixPlanSummary {
+            strategy: StrategyId::PhraseBlend,
+            score: 0.7,
+            length_bars: 4,
+        }),
+        t_in_a: 0.0,
+        t_out_a: 12.0,
+        t_in_b: 0.0,
+        t_end_b: 12.0,
+        clock: Polyline {
+            nodes: vec![(0.0, 0.0), (4.0, 8.0)],
+        },
+        ..MixPlan::default()
+    };
+    assert_eq!(naturalness_of(&plan, &analysis, &analysis), None);
 
     let (sections, phrases) = sections_of(&mut analysis).expect("audible bars yield sections");
     assert!(!sections.is_empty());
+    let orig_phrases = notes.phrases.clone();
     apply_structure(&mut notes, &sections, &phrases);
-    assert!(notes.marks.first_sound.is_some());
-    assert!(notes.marks.last_sound.is_some());
+    assert_eq!(notes.marks.first_sound, None);
+    assert_eq!(notes.marks.last_sound, None);
+    assert_eq!(notes.phrases, orig_phrases);
 
     // Round-trip marks from an explicit intro/body/outro section list.
     let synthetic = vec![
@@ -141,11 +157,210 @@ fn adapter_translates_beats_voices_and_notes_and_back() {
         },
     ];
     let marks = sections_to_marks(&synthetic);
+    assert_eq!(marks.first_sound, None);
+    assert_eq!(marks.last_sound, None);
     assert_eq!(marks.intro_end.map(|m| m.time), Some(8.0));
     assert_eq!(marks.outro_start.map(|m| m.time), Some(24.0));
     apply_structure(&mut notes, &synthetic, &[]);
     assert_eq!(notes.marks.intro_end.map(|m| m.time), Some(8.0));
     assert_eq!(notes.marks.outro_start.map(|m| m.time), Some(24.0));
+}
+
+#[test]
+fn measured_bars_return_regime_while_unmeasured_adapter_bars_return_none() {
+    let beats_notes = SongNotes {
+        beats: Some(
+            (0..32)
+                .map(|i| Beat {
+                    time: i as f64 * 0.5,
+                    place: (i % 4) as u8 + 1,
+                    certainty: 0.95,
+                })
+                .collect(),
+        ),
+        level: Some(vec![-12.0; (16.0 / LEVEL_SECONDS) as usize]),
+        ..SongNotes::default()
+    };
+    let unmeasured = from_song_notes(16.0, &beats_notes);
+    assert!(!unmeasured.drums_measured);
+    assert_eq!(
+        regime_of(&unmeasured, (0.0, 12.0), &unmeasured, (0.0, 12.0)),
+        None
+    );
+
+    let plan = MixPlan {
+        summary: Some(MixPlanSummary {
+            strategy: StrategyId::PhraseBlend,
+            score: 0.7,
+            length_bars: 4,
+        }),
+        t_in_a: 0.0,
+        t_out_a: 12.0,
+        t_in_b: 0.0,
+        t_end_b: 12.0,
+        clock: Polyline {
+            nodes: vec![(0.0, 0.0), (4.0, 8.0)],
+        },
+        ..MixPlan::default()
+    };
+    assert_eq!(naturalness_of(&plan, &unmeasured, &unmeasured), None);
+
+    let bar_sec = 2.0;
+    let measured = TrackAnalysis {
+        duration_sec: 16.0,
+        tempo: TempoMap {
+            global_bpm: 120.0,
+            meter_num: 4,
+            meter_den: 4,
+            beats: (0..=32).map(|i| i as f32 * 0.5).collect(),
+            downbeats: (0..=8).map(|i| i as f32 * bar_sec).collect(),
+            ..TempoMap::default()
+        },
+        bars: (0..8)
+            .map(|i| BarFeature {
+                bar_index: i as u32,
+                start_sec: i as f32 * bar_sec,
+                end_sec: (i + 1) as f32 * bar_sec,
+                rms: 0.25,
+                low_db: -12.0,
+                mid_db: -14.0,
+                high_db: -18.0,
+                onset_density: 4.0,
+                kick_salience: 0.9,
+                hat_salience: 0.6,
+                vocal_presence: 0.0,
+                vocal_confidence: Some(0.0),
+                ..BarFeature::default()
+            })
+            .collect(),
+        drums_measured: true,
+        ..TrackAnalysis::default()
+    };
+    assert_eq!(
+        regime_of(&measured, (0.0, 12.0), &measured, (0.0, 12.0)),
+        Some(AcousticRegime::QuantizedPulse)
+    );
+    assert!(naturalness_of(&plan, &measured, &measured).is_some());
+
+    // Drum stem frames also supply drum evidence without bar-level flag.
+    let mut with_stems = unmeasured.clone();
+    with_stems.stems = Some(StemAnalysis {
+        frames: (0..240)
+            .map(|i| StemFrame {
+                start_sec: i as f32 * 0.05,
+                end_sec: (i + 1) as f32 * 0.05,
+                rms: [0.0, 0.25, 0.1],
+                ..StemFrame::default()
+            })
+            .collect(),
+    });
+    assert_eq!(
+        regime_of(&with_stems, (0.0, 12.0), &with_stems, (0.0, 12.0)),
+        Some(AcousticRegime::QuantizedPulse)
+    );
+}
+
+#[test]
+fn beatless_intro_and_ending_do_not_write_sound_bound_marks() {
+    // Audible level across the whole 30 s, beats only in [6.0, 22.0).
+    let mut notes = SongNotes {
+        beats: Some(
+            (0..32)
+                .map(|i| Beat {
+                    time: 6.0 + i as f64 * 0.5,
+                    place: (i % 4) as u8 + 1,
+                    certainty: 0.9,
+                })
+                .collect(),
+        ),
+        level: Some(vec![-12.0; (30.0 / LEVEL_SECONDS) as usize]),
+        ..SongNotes::default()
+    };
+    let mut analysis = from_song_notes(30.0, &notes);
+    let (sections, phrases) = sections_of(&mut analysis).expect("audible bars yield sections");
+    assert!(!sections.is_empty());
+
+    let marks = sections_to_marks(&sections);
+    assert_eq!(marks.first_sound, None);
+    assert_eq!(marks.last_sound, None);
+
+    apply_structure(&mut notes, &sections, &phrases);
+    assert_eq!(notes.marks.first_sound, None);
+    assert_eq!(notes.marks.last_sound, None);
+}
+
+#[test]
+fn apply_structure_preserves_existing_marks_and_phrases_unless_more_certain() {
+    let synthetic = vec![
+        Section {
+            start_sec: 0.0,
+            end_sec: 8.0,
+            label: SectionLabel::Intro,
+        },
+        Section {
+            start_sec: 8.0,
+            end_sec: 24.0,
+            label: SectionLabel::Chorus,
+        },
+        Section {
+            start_sec: 24.0,
+            end_sec: 32.0,
+            label: SectionLabel::Outro,
+        },
+    ];
+    let new_phrases = vec![PhraseBoundary {
+        time_sec: 16.0,
+        confidence: 0.9,
+        novelty: 0.5,
+    }];
+    let existing_phrases = vec![Mark {
+        time: 4.0,
+        certainty: 0.5,
+    }];
+    let mut notes = SongNotes {
+        phrases: Some(existing_phrases.clone()),
+        ..SongNotes::default()
+    };
+    notes.marks.first_sound = Some(Mark {
+        time: 0.2,
+        certainty: 0.5,
+    });
+    notes.marks.last_sound = Some(Mark {
+        time: 31.8,
+        certainty: 0.5,
+    });
+    // Higher and equal certainty marks must be kept.
+    notes.marks.intro_end = Some(Mark {
+        time: 6.0,
+        certainty: 0.8,
+    });
+    notes.marks.outro_start = Some(Mark {
+        time: 26.0,
+        certainty: 0.65,
+    });
+
+    apply_structure(&mut notes, &synthetic, &new_phrases);
+    assert_eq!(notes.marks.first_sound.map(|m| m.time), Some(0.2));
+    assert_eq!(notes.marks.last_sound.map(|m| m.time), Some(31.8));
+    assert_eq!(notes.marks.intro_end.map(|m| m.time), Some(6.0));
+    assert_eq!(notes.marks.outro_start.map(|m| m.time), Some(26.0));
+    assert_eq!(notes.phrases.as_deref(), Some(existing_phrases.as_slice()));
+
+    // Lower certainty marks are replaced; empty phrase list is populated.
+    notes.marks.intro_end = Some(Mark {
+        time: 5.0,
+        certainty: 0.4,
+    });
+    notes.marks.outro_start = Some(Mark {
+        time: 27.0,
+        certainty: 0.4,
+    });
+    notes.phrases = Some(Vec::new());
+    apply_structure(&mut notes, &synthetic, &new_phrases);
+    assert_eq!(notes.marks.intro_end.map(|m| m.time), Some(8.0));
+    assert_eq!(notes.marks.outro_start.map(|m| m.time), Some(24.0));
+    assert_eq!(notes.phrases.as_ref().map(Vec::len), Some(1));
+    assert_eq!(notes.phrases.as_ref().and_then(|p| p.first()).map(|m| m.time), Some(16.0));
 }
 
 #[test]
@@ -174,8 +389,9 @@ fn missing_voices_stay_conservatively_unknown_and_naturalness_checks_summary() {
         },
         ..Song::default()
     };
-    let analysis = from_song(&song);
+    let mut analysis = from_song(&song);
     assert!(!analysis.bars.is_empty());
+    assert!(!analysis.drums_measured);
     assert!(analysis.bars.iter().all(|b| b.vocal_presence == 1.0 && b.vocal_confidence.is_none()));
 
     let mut plan = MixPlan::default();
@@ -185,10 +401,16 @@ fn missing_voices_stay_conservatively_unknown_and_naturalness_checks_summary() {
         score: 0.7,
         length_bars: 4,
     });
+    plan.t_out_a = 12.0;
+    plan.t_end_b = 12.0;
     plan.clock = Polyline {
         nodes: vec![(0.0, 0.0), (4.0, 8.0)],
     };
-    let (fluidity, cost) = naturalness_of(&plan, &analysis, &analysis).expect("plan with bars");
+    // Still None while drums were not measured.
+    assert_eq!(naturalness_of(&plan, &analysis, &analysis), None);
+
+    analysis.drums_measured = true;
+    let (fluidity, cost) = naturalness_of(&plan, &analysis, &analysis).expect("measured bars with summary");
     assert!((0.0..=1.0).contains(&fluidity));
     assert!((0.0..=0.14).contains(&cost));
 

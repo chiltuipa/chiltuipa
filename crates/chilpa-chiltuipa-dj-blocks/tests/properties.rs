@@ -92,8 +92,9 @@ fn analysis_strategy() -> impl Strategy<Value = TrackAnalysis> {
         prop::collection::vec(bar_strategy(), 0..40),
         prop::collection::vec(moment_strategy(), 0..40),
         finite_f32(),
+        any::<bool>(),
     )
-        .prop_map(|(dur, mut beats, mut bars, mut moments, bpm)| {
+        .prop_map(|(dur, mut beats, mut bars, mut moments, bpm, drums_measured)| {
             beats.sort_by(f32::total_cmp);
             bars.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
             moments.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
@@ -116,6 +117,7 @@ fn analysis_strategy() -> impl Strategy<Value = TrackAnalysis> {
                 },
                 bars,
                 moments,
+                drums_measured,
                 ..TrackAnalysis::default()
             }
         })

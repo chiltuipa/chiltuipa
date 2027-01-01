@@ -340,7 +340,25 @@ pub fn from_song_notes(duration_sec: f64, notes: &SongNotes) -> TrackAnalysis {
         bars,
         moments,
         stems: None,
+        // SongNotes carries no kick, hat, onset, acoustic or ambient measurements.
+        drums_measured: false,
     }
+}
+
+fn has_measured_drums(t: &TrackAnalysis, r: (f32, f32)) -> bool {
+    t.drums_measured
+        || t.stems.as_ref().is_some_and(|s| {
+            s.frames
+                .iter()
+                .any(|f| f.end_sec > r.0 && f.start_sec < r.1 && f.rms[1] > 0.001)
+        })
+}
+
+fn has_bars_in(t: &TrackAnalysis, r: (f32, f32)) -> bool {
+    r.0.is_finite()
+        && r.1.is_finite()
+        && r.1 > r.0
+        && t.bars.iter().any(|bar| bar.end_sec > r.0 && bar.start_sec < r.1)
 }
 
 /// Detect sections and phrase boundaries, returning `None` when the analysis
@@ -356,20 +374,18 @@ pub fn sections_of(analysis: &mut TrackAnalysis) -> Option<(Vec<Section>, Vec<Ph
 }
 
 /// Classify a pair of windows into quantized, live/elastic, or beatless flow.
-/// Returns `None` when either window has no bars to judge.
+/// Returns `None` when either window lacks bars or measured drum evidence.
 pub fn regime_of(
     a: &TrackAnalysis,
     ra: (f32, f32),
     b: &TrackAnalysis,
     rb: (f32, f32),
 ) -> Option<AcousticRegime> {
-    let has_bars = |t: &TrackAnalysis, r: (f32, f32)| {
-        r.0.is_finite()
-            && r.1.is_finite()
-            && r.1 > r.0
-            && t.bars.iter().any(|bar| bar.end_sec > r.0 && bar.start_sec < r.1)
-    };
-    if !has_bars(a, ra) || !has_bars(b, rb) {
+    if !has_bars_in(a, ra)
+        || !has_bars_in(b, rb)
+        || !has_measured_drums(a, ra)
+        || !has_measured_drums(b, rb)
+    {
         return None;
     }
     Some(regime::classify_pair(a, ra, b, rb))
@@ -404,31 +420,45 @@ pub fn tension_of(
 }
 
 /// Evaluate transition naturalness, returning `None` when the plan has no
-/// summary or either track has no bars.
+/// summary, either track has no bars, or either transition window lacks
+/// measured drum evidence.
 pub fn naturalness_of(plan: &MixPlan, a: &TrackAnalysis, b: &TrackAnalysis) -> Option<(f32, f32)> {
     if plan.summary.is_none() || a.bars.is_empty() || b.bars.is_empty() {
+        return None;
+    }
+    let ra = (plan.t_in_a, plan.t_out_a.max(plan.t_in_a + 0.1));
+    let rb = (plan.t_in_b, plan.t_end_b.max(plan.t_in_b + 0.1));
+    if !ra.0.is_finite()
+        || !ra.1.is_finite()
+        || !rb.0.is_finite()
+        || !rb.1.is_finite()
+        || !has_measured_drums(a, ra)
+        || !has_measured_drums(b, rb)
+    {
         return None;
     }
     Some(naturalness::evaluate(plan, a, b))
 }
 
+fn should_replace_mark(existing: Option<Mark>, candidate: Option<Mark>) -> bool {
+    let Some(new) = candidate else {
+        return false;
+    };
+    if !new.certainty.is_finite() {
+        return false;
+    }
+    match existing {
+        None => true,
+        Some(old) => !old.certainty.is_finite() || new.certainty > old.certainty,
+    }
+}
+
 /// Turn detected sections into `Marks` for `SongNotes`.
+///
+/// `first_sound` and `last_sound` are left `None` because bars span only the
+/// downbeats; beatless intros, endings and partial beat runs would otherwise
+/// override the true audible bounds read from `level`.
 pub fn sections_to_marks(sections: &[Section]) -> Marks {
-    let first_sound = sections
-        .iter()
-        .find(|s| s.label != SectionLabel::Silence)
-        .map(|s| Mark {
-            time: f64::from(s.start_sec),
-            certainty: 0.7,
-        });
-    let last_sound = sections
-        .iter()
-        .rev()
-        .find(|s| s.label != SectionLabel::Silence)
-        .map(|s| Mark {
-            time: f64::from(s.end_sec),
-            certainty: 0.7,
-        });
     let intro_end = sections
         .iter()
         .take_while(|s| matches!(s.label, SectionLabel::Silence | SectionLabel::Intro))
@@ -449,30 +479,31 @@ pub fn sections_to_marks(sections: &[Section]) -> Marks {
             certainty: 0.65,
         });
     Marks {
-        first_sound,
+        first_sound: None,
         intro_end,
         outro_start,
-        last_sound,
+        last_sound: None,
     }
 }
 
-/// Write detected sections and phrase boundaries back into `SongNotes` without
-/// clearing existing marks when a section kind was not found.
+/// Write detected `intro_end`, `outro_start` and phrase boundaries back into
+/// `SongNotes`.
+///
+/// `first_sound` and `last_sound` are not written because bars span only the
+/// downbeats; keep existing marks or let `dj-plan` read them from `level`.
+/// Existing `intro_end` and `outro_start` marks are replaced only when the new
+/// mark has strictly higher certainty. Existing non-empty `phrases` are kept so
+/// measured phrases (for example from `chilpa-chiltuipa-beats`) are not
+/// replaced by boundaries that include plain 8-bar steps.
 pub fn apply_structure(notes: &mut SongNotes, sections: &[Section], phrases: &[PhraseBoundary]) {
     let marks = sections_to_marks(sections);
-    if marks.first_sound.is_some() && notes.marks.first_sound.is_none() {
-        notes.marks.first_sound = marks.first_sound;
-    }
-    if marks.last_sound.is_some() && notes.marks.last_sound.is_none() {
-        notes.marks.last_sound = marks.last_sound;
-    }
-    if marks.intro_end.is_some() {
+    if should_replace_mark(notes.marks.intro_end, marks.intro_end) {
         notes.marks.intro_end = marks.intro_end;
     }
-    if marks.outro_start.is_some() {
+    if should_replace_mark(notes.marks.outro_start, marks.outro_start) {
         notes.marks.outro_start = marks.outro_start;
     }
-    if !phrases.is_empty() {
+    if !phrases.is_empty() && notes.phrases.as_ref().is_none_or(Vec::is_empty) {
         let mut out: Vec<Mark> = phrases
             .iter()
             .filter(|p| p.time_sec.is_finite() && p.time_sec >= 0.0 && p.confidence.is_finite())
@@ -483,6 +514,8 @@ pub fn apply_structure(notes: &mut SongNotes, sections: &[Section], phrases: &[P
             .collect();
         out.sort_by(|a, b| a.time.total_cmp(&b.time));
         out.dedup_by(|later, earlier| (later.time - earlier.time).abs() < 0.05);
-        notes.phrases = Some(out);
+        if !out.is_empty() {
+            notes.phrases = Some(out);
+        }
     }
 }
