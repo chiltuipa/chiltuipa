@@ -30,11 +30,12 @@ expect "missing directory" 2 "is not a directory" "$tool" --check-names "$work/n
 
 # The pretend cargo prints the file "output" of the directory it runs in, and fails when that says so. After
 # the first time there (or the number in "after") it prints "again" instead, when there is one. It writes down what
-# it was asked.
+# it was asked, and where it was told to build.
 mkdir -p "$work/bin" "$work/ours" "$work/clean"
 cat > "$work/bin/cargo" <<'EOF'
 #!/bin/bash
 echo "$*" >> asked
+echo "${CARGO_TARGET_DIR:-none}" >> built
 said=output; [ "$(wc -l < asked)" -gt "$(cat after 2>/dev/null || echo 1)" ] && [ -f again ] && said=again
 cat "$said"
 ! grep -qE "FAILED|^error" "$said"
@@ -45,7 +46,7 @@ good=$'test a ... ok\ntest b ... ok\ntest result: ok. 2 passed'
 a_fails=$'test a ... FAILED\ntest b ... ok\ntest result: FAILED. 1 passed; 1 failed'
 both_fail=$'test a ... FAILED\ntest b ... FAILED\ntest result: FAILED. 0 passed; 2 failed'
 gives() { # with-our-patches without-them [with-our-patches-the-second-time [without-them-later after-how-many-times]]
-    rm -f "$work"/*/asked "$work"/*/again "$work"/*/after
+    rm -f "$work"/*/asked "$work"/*/built "$work"/*/again "$work"/*/after
     echo "$1" > "$work/ours/output"; echo "$2" > "$work/clean/output"
     [ $# -lt 3 ] || echo "$3" > "$work/ours/again"
     [ $# -lt 4 ] || { echo "$4" > "$work/clean/again"; echo "$5" > "$work/clean/after"; }
@@ -68,6 +69,15 @@ gives "$a_fails" "$good" "$b_fails" "$a_fails" 1; expect "a test that fails only
 gives "$a_fails" "$good" "$b_fails" "$both_fail" 1; expect "two shaky tests fail without them too" 0 "%0Ab (failed in 1 of 2 runs with our patches, in 1 of 1 without)" same
 gives "$both_fail" "$b_fails" "$b_fails" "$a_fails" 1; expect "one is shaky and one fails without them each time" 0 "that fail in Chilpa without our patches too:%0Ab%0A" same
 gives "$a_fails" "$good" "$good"; expect "no time for a repeat" 1 "in 0 of 0 without: the time was up" env SHAKY_SECONDS=0 PATH="$work/bin:$PATH" RUNNER_TEMP="$work" GITHUB_ACTIONS=true "$tool" --same-tests chilpa-cast "$work/ours" "$work/clean"
+# The caller sets one build directory, as the workflow does: the two trees never share it, in no run.
+shared() { env CARGO_TARGET_DIR="$work/shared" PATH="$work/bin:$PATH" RUNNER_TEMP="$work" "$tool" --same-tests "$1" "$work/ours" "$work/clean"; }
+built() { [ "$(sort "$work/$1/built" | uniq -c | xargs)" = "$2 $3" ] || { echo "built in: $(cat "$work/$1/built")"; return 1; }; }
+gives "$a_fails" "$good" "$good" "$a_fails" 3; expect "a shaky test, with a build directory set by the caller" 0 "in 1 of 3 without" shared chilpa-cast
+expect "both runs with our patches build in the caller's directory" 0 "" built ours 2 "$work/shared"
+expect "every run without them builds in the clean tree's own" 0 "" built clean 4 "$work/clean/target"
+panics=$'test a - should panic ... FAILED\ntest b ... ok\ntest result: FAILED. 1 passed; 1 failed'
+gives "$panics" "$good" "$good" "$panics" 1; expect "a test that should panic is repeated by its name" 0 "%0Aa (failed in 1 of 2 runs with our patches, in 1 of 1 without)" same
+expect "its name is without the mark" 0 "-- --exact a" tail -n 1 "$work/clean/asked"
 gives "$a_fails" "$good" "error: could not compile"; expect "the second run has no verdict" 1 "that fail only with our patches:%0Aa%0A" same
 gives "$a_fails" "$a_fails"; expect "a test fails without them too" 0 "::warning title=drop-in::tests of chilpa-cast that fail in Chilpa without our patches too:%0Aa%0A" same
 gives "$both_fail" "$a_fails"; expect "one more test fails with them" 1 "that fail only with our patches:%0Ab%0A" same
@@ -81,6 +91,8 @@ mkdir -p "$work/ours/scripts" "$work/clean/scripts"
 printf 'import subprocess, sys\nprint("isolated", flush=True)\nsys.exit(subprocess.run(sys.argv[2:]).returncode)\n' | tee "$work/ours/scripts/run-api-tests-isolated.py" > "$work/clean/scripts/run-api-tests-isolated.py"
 gives "$good" "$good"; same_cast() { env PATH="$work/bin:$PATH" RUNNER_TEMP="$work" "$tool" --same-tests chilpa-api "$work/ours" "$work/clean" --lib --test casting; }
 expect "the facade's tests in a profile of their own" 0 "isolated" same_cast
-expect "the options reach cargo" 0 "-p chilpa-api --lib --test casting" cat "$work/ours/asked"
+gives "$a_fails" "$good" "$good" "$a_fails" 1; expect "a shaky test of the facade, with a build directory set by the caller" 0 "in 1 of 1 without" shared chilpa-api
+expect "the facade's tests without our patches build in the clean tree's own too" 0 "" built clean 2 "$work/clean/target"
+gives "$good" "$good"; same_cast > /dev/null 2>&1; expect "the options reach cargo" 0 "-p chilpa-api --lib --test casting" cat "$work/ours/asked"
 
 [ "$failures" = 0 ] && echo "drop-in-test: all ok" || { echo "drop-in-test: $failures failed"; exit 1; }

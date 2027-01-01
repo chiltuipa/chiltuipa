@@ -73,6 +73,8 @@ say() {
 # fails only with our patches, all run with them once more: one that fails again is an error. One that failed in
 # only one of the two runs is repeated alone without our patches, until it fails there too (a warning) or the runs
 # or the time are used up (an error: nothing shows that it is Chilpa's own).
+# The clean tree builds in a directory of its own, also when the caller sets CARGO_TARGET_DIR: cargo knows a crate of
+# a workspace by its path in it and its file times, so in a shared one a tree could run what the other one built.
 same_tests() {
     local crate=$1 patched=$2 clean=$3 logs ours theirs new again ended shaky name unproven='' proven='' deadline runs outcome
     shift 3
@@ -80,7 +82,14 @@ same_tests() {
     # The tests of the facade share one profile: they run as Chilpa runs them, one at a time in a profile of their own.
     [ "$crate" != chilpa-api ] || alone=(python3 scripts/run-api-tests-isolated.py --)
     logs=$(mktemp -d "${RUNNER_TEMP:-/tmp}/same-tests.XXXXXX")
-    own_tests() { (cd "$1" && "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}") 2>&1 | tee "$2"; }
+    # in_tree DIR COMMAND...: runs it in DIR, with a build directory of its own when DIR is the clean tree.
+    in_tree() {
+        cd "$1" || return
+        [ "$1" != "$clean" ] || export CARGO_TARGET_DIR="$PWD/target"
+        shift
+        "$@"
+    }
+    own_tests() { (in_tree "$1" "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}") 2>&1 | tee "$2"; }
     # By their lines, and by the list at the end: what a test prints can stand between its name and FAILED.
     failed() {
         { sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$1" | sed 's/ - should panic$//'
@@ -101,7 +110,7 @@ same_tests() {
             left=$((deadline - SECONDS))
             [ "$left" -gt 0 ] || { outcome="the time was up"; return 0; }
             status=0
-            (cd "$clean" && timeout -k 10 "$left" "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}" -- --exact "$1") > "$logs/alone" 2>&1 || status=$?
+            (in_tree "$clean" timeout -k 10 "$left" "${alone[@]}" cargo "${no_services[@]}" test --locked --no-fail-fast --color never -p "$crate" "${which[@]}" -- --exact "$1") > "$logs/alone" 2>&1 || status=$?
             if [ "$status" = 0 ] && grep -qE '^test result: ok\. [1-9][0-9]* passed' "$logs/alone"; then
                 runs=$((runs + 1))
             elif [ "$status" != 0 ] && grep -qxF -- "$1" <<< "$(failed "$logs/alone")"; then
