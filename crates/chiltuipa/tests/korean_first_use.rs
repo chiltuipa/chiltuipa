@@ -157,6 +157,12 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
         "chromecast", "dlna", "upnp", "bluos",
         "default", "hw", "plughw", "dummy", "null", "oss",
     ];
+    // The sound devices of this computer have the names their makers gave them.
+    let devices: Vec<String> = ["/proc/asound/cards", "/proc/asound/pcm"]
+        .iter()
+        .filter_map(|list| std::fs::read_to_string(list).ok())
+        .flat_map(|list| list.split(|c: char| !c.is_ascii_alphabetic()).map(str::to_ascii_lowercase).collect::<Vec<_>>())
+        .collect();
     let mut stripped = screen
         .replace("file:capture", " ")
         .replace("USB Audio Device", " ")
@@ -205,7 +211,7 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
             continue;
         }
         let lower = token.to_ascii_lowercase();
-        if allowed.contains(&lower.as_str()) {
+        if allowed.contains(&lower.as_str()) || devices.contains(&lower) {
             continue;
         }
         // Ignore two-letter chord/command hints only if exact known key pair (`gt`, `wq`, `qa`, `zz`).
