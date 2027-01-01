@@ -1,0 +1,101 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "\"{}\" is off. Turn it on with d to sync it."
+msgstr "«{}» выключен. Включите клавишей d, чтобы синхронизировать."
+
+msgid "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"
+msgstr "1 Navidrome или другой сервер OpenSubsonic · 2 Jellyfin · 3 Plex · Esc назад"
+
+msgid "Added \"{}\"."
+msgstr "Добавлено: «{}»."
+
+msgid "Address of the server:"
+msgstr "Адрес сервера:"
+
+msgid "Choose at least one library."
+msgstr "Выберите хотя бы одну библиотеку."
+
+msgid "Code:"
+msgstr "Код:"
+
+msgid "Enter go on · Tab next field · Esc cancel"
+msgstr "Enter дальше · Tab следующее поле · Esc отмена"
+
+msgid "Enter it at:"
+msgstr "Введите его здесь:"
+
+msgid "Kept \"{}\"."
+msgstr "Оставлено: «{}»."
+
+msgid "No servers yet. Press a to add one."
+msgstr "Серверов пока нет. Нажмите a, чтобы добавить."
+
+msgid "Password:"
+msgstr "Пароль:"
+
+msgid "Playlists of yours that hold its songs lose them."
+msgstr "Из ваших плейлистов с его песнями они пропадут."
+
+msgid "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}."
+msgstr "Удалить «{}»? Из библиотеки уйдут: треки {}, альбомы {}, плейлисты {}, прослушивания {}."
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "Пароль — это ключ API (Space включает):"
+
+msgid "The server is gone from the list."
+msgstr "Сервера больше нет в списке."
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "Этот сервер читает только сам пароль. Отправить его, только в этой сети?"
+
+msgid "User:"
+msgstr "Пользователь:"
+
+msgid "Waiting for the code to be entered · Esc cancel"
+msgstr "Ждём ввода кода · Esc отмена"
+
+msgid "What leaves the library with \"{}\" could not be read, so nothing was removed. Try again."
+msgstr "Не удалось узнать, что уйдёт из библиотеки вместе с «{}», поэтому ничего не удалено. Повторите."
+
+msgid "Working…"
+msgstr "Выполняется…"
+
+msgid "does not answer"
+msgstr "не отвечает"
+
+msgid "no"
+msgstr "нет"
+
+msgid "off"
+msgstr "выкл."
+
+msgid "plain http"
+msgstr "http без шифрования"
+
+msgid "syncing"
+msgstr "синхронизация"
+
+msgid "y removes · any other key keeps it"
+msgstr "y удаляет · любая другая клавиша оставляет"
+
+msgid "y removes, any other key keeps it."
+msgstr "y удаляет, любая другая клавиша оставляет."
+
+msgid "y sends the password · n cancels"
+msgstr "y отправляет пароль · n отменяет"
+
+msgid "yes"
+msgstr "да"
+
+msgid "↑↓ move · Enter choose · Esc cancel"
+msgstr "↑↓ выбор · Enter принять · Esc отмена"
+
+msgid "↑↓ move · Space choose · Enter add the server · Esc cancel"
+msgstr "↑↓ выбор · Space отметить · Enter добавить сервер · Esc отмена"
+
+msgid "↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"
+msgstr "↑↓ выбор · a добавить · s синхр. · d вкл./выкл. · x удалить · Esc закрыть"

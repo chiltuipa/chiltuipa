@@ -220,6 +220,7 @@ impl App {
             lines.extend([
                 (":q, :wq, :x, ZZ".into(), chilpa_i18n::t("Close this window; music keeps playing")),
                 (":q (when nothing plays)".into(), chilpa_i18n::t("End everything when no other window is open")),
+                (":q (server being read)".into(), chilpa_i18n::t("The player reads it to the end, then ends")),
                 (":qa, Ctrl+Q, Ctrl+C twice".into(), chilpa_i18n::t("End everything: music, player and all windows")),
                 (":detach, :headless".into(), chilpa_i18n::t("Leave the player waiting (even when paused)")),
             ]);

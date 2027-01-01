@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Address of the server:"
+msgstr "Adres van de server:"
+
+msgid "Code:"
+msgstr "Code:"
+
+msgid "Enter it at:"
+msgstr "Voer hem hier in:"
+
+msgid "No servers yet. Press a to add one."
+msgstr "Nog geen servers. Druk op a om er een toe te voegen."
+
+msgid "Password:"
+msgstr "Wachtwoord:"
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "Het wachtwoord is een API-sleutel (Spatie zet dit aan):"
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "Deze server leest alleen het wachtwoord zelf. Versturen, alleen op dit netwerk?"
+
+msgid "User:"
+msgstr "Gebruiker:"
+
+msgid "Working…"
+msgstr "Bezig…"
+
+msgid "no"
+msgstr "nee"
+
+msgid "yes"
+msgstr "ja"

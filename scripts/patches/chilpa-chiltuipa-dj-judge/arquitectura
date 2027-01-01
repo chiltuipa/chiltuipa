@@ -1,0 +1,2 @@
+    # Judges a finished change from one song to the next by its sound, and shares nothing with the parts it judges.
+    "chilpa-chiltuipa-dj-judge": set(),

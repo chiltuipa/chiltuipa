@@ -1,0 +1,58 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "\"{}\" matches more than one output. Outputs there are: {}."
+msgstr "「{}」符合多個輸出裝置。可用的輸出裝置有：{}。"
+
+msgid "In use: {} · {}"
+msgstr "使用中：{} · {}"
+
+msgid "No output named \"{}\". No outputs are available."
+msgstr "找不到名為「{}」的輸出裝置。目前沒有可用的輸出裝置。"
+
+msgid "No output named \"{}\". Outputs there are: {}."
+msgstr "找不到名為「{}」的輸出裝置。可用的輸出裝置有：{}。"
+
+msgid "Speakers on the network"
+msgstr "網路上的喇叭"
+
+msgid "The output you were on is gone."
+msgstr "你使用中的輸出已消失。"
+
+msgid "The output you were on is gone; the cursor is now on \"{}\"."
+msgstr "你使用中的輸出已消失；游標現在在「{}」上。"
+
+msgid "There is no output to use."
+msgstr "沒有可用的輸出。"
+
+msgid "in use"
+msgstr "使用中"
+
+msgid "may be converted"
+msgstr "可能會被轉換"
+
+msgid "not here: {}"
+msgstr "不在此處：{}"
+
+msgid "nothing is plugged into this stack"
+msgstr "此插孔未接任何裝置"
+
+msgid "offline mode"
+msgstr "離線模式"
+
+msgid "unchanged (bit-perfect)"
+msgstr "原樣不變（位元完美）"
+
+msgid "unchanged when exclusive"
+msgstr "獨佔時原樣不變"

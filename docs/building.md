@@ -3,7 +3,7 @@
 What is in this repository:
 
 - `crates/`: the crates, laid out as in Chilpa's workspace (`crates/chiltuipa`, `crates/chilpa-*`).
-- `scripts/patches/`: the whole change to Chilpa: the workspace's member list, texts and word lists, the lock file (generated: `.github/scripts/drop-in-lock.sh --write`), and one change to its code, `0004-speakers-next-song.patch`: a network speaker is told the next song before the one that plays is over. A build in this repository's own workspace does not have that change.
+- `scripts/patches/`: the whole change to Chilpa: a folder for each crate with what it adds to Chilpa's shared files (texts, its entry in the list of the layers), patches for the workspace's members and the word list, and one change to its code, `0004-speakers-next-song.patch`: a network speaker is told the next song before the one that plays is over. A build in this repository's own workspace does not have that change.
 - `packaging/`: the recipes for the .deb, .rpm and Flatpak, and the script that builds them.
 
 ## Built the way Chilpa is built
@@ -31,14 +31,14 @@ The rules are in [CONVENTIONS.md](CONVENTIONS.md). The places where the code dif
 
 Against the Chilpa commit pinned in `scripts/setup.sh` (the README names it too):
 
-    ./scripts/setup.sh /path/to/a/chilpa/clone
+    ./scripts/setup.sh /path/to/a/chilpa/clone      # needs git and python3 (3.11 or newer)
     cd /path/to/a/chilpa/clone && cargo build --release -p chiltuipa
 
 Qt is not needed. The tests are `cargo test --locked` (or `cargo test --release -p chiltuipa` inside a Chilpa clone); they need `tmux`, make their own library and play to a file.
 
 Programs that `cargo` starts here have no way to the internet: `.cargo/config.toml` sends their HTTPS requests to a proxy that is not there, so that no test reaches a real service. For `cargo run` with streaming services, start it as `HTTPS_PROXY= cargo run --release`, or start the built program itself.
 
-To build all three packages from a clean clone of this repository, with podman and nothing else installed on the host:
+To build all three packages from a clean clone of this repository, with git, python3 (3.11 or newer) and podman and nothing else installed on the host:
 
     packaging/build.sh
 
