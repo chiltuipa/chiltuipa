@@ -137,10 +137,10 @@ index e1aef2822..92e0209ac 100644
              Event::Failed(error) => { self.leave_cast_listens(); self.casting.error = error.clone(); self.now.error = error; self.now.playing = false; self.now.paused = false; self.casting.loaded = false; self.casting.loading = false; }
              Event::ControlFailed(error) => { self.casting.error = error.clone(); self.now.error = error; },
 diff --git a/crates/chilpa-api/src/casting/worker.rs b/crates/chilpa-api/src/casting/worker.rs
-index 10212aead..fb9f3b254 100644
+index 10212aead..28cbb8932 100644
 --- a/crates/chilpa-api/src/casting/worker.rs
 +++ b/crates/chilpa-api/src/casting/worker.rs
-@@ -1,10 +1,29 @@
+@@ -1,10 +1,28 @@
  use super::{asset, direct::{self, Originals}};
 -use chilpa_cast::{end::End, Device, Kind, Metadata, RemoteTransport, Status, media_server::MediaServer};
 +use chilpa_cast::{end::End, Ahead, Device, Kind, Metadata, RemoteTransport, Search, State, Status, media_server::{ExternalAsset, MediaServer}};
@@ -161,9 +161,8 @@ index 10212aead..fb9f3b254 100644
 +/// The track that follows, at its server or for the relay.
 +enum Found { Direct(direct::Direct), Relayed(ExternalAsset, Metadata, asset::Presentation) }
 +/// Looks for it apart: its server may take long, and no pause waits for that.
-+/// `relayed` leaves out the server's own address, which was refused.
++/// `relayed` leaves out the server's own address, which was refused. A search that breaks is an error like any other.
 +fn look(kind: Kind, originals: Option<Arc<dyn Originals>>, serial: u64, path: String, relayed: bool) -> Search<(u64, Result<Found, chilpa_cast::Error>)> {
-+    // One that breaks is an error like any other: the track is not looked for again.
 +    Search::start((serial, Err(chilpa_cast::Error::Network)), move || {
 +        let direct = if relayed { None } else { direct::find(kind, originals.as_deref(), &path) };
 +        (serial, direct.map_or_else(|| asset::resolve(&path).map(|(asset, metadata, presentation)| Found::Relayed(asset, metadata, presentation)), |direct| Ok(Found::Direct(direct))))
@@ -171,7 +170,7 @@ index 10212aead..fb9f3b254 100644
  }
  pub(super) enum Event {
      Connected, Loaded(Metadata, String, asset::Presentation),
-@@ -12,6 +31,9 @@ pub(super) enum Event {
+@@ -12,6 +30,9 @@ pub(super) enum Event {
      /// track it has played so far. A total, not a step: a stale snapshot is
      /// dropped without losing any of it.
      Status(Status, u64),
@@ -181,7 +180,7 @@ index 10212aead..fb9f3b254 100644
      Ended, Failed(String), ControlFailed(String), Disconnected,
  }
  struct Request { generation: u64, sequence: u64, connection: u64, order: Order }
-@@ -72,6 +94,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -72,6 +93,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
      let mut failures = 0;
      // The server's request count when the track playing was published.
      let mut published: Option<u64> = None;
@@ -195,7 +194,7 @@ index 10212aead..fb9f3b254 100644
      let mut pending = VecDeque::<Request>::new();
      loop {
          if chilpa_core::network::current().offline { break; }
-@@ -84,7 +113,7 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -84,7 +112,7 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
                  pending.extend(orders.try_iter());
                  let stale_connection = connection != session.load(Ordering::Acquire);
                  let stale_media = stamp != latest.load(Ordering::Acquire);
@@ -204,7 +203,7 @@ index 10212aead..fb9f3b254 100644
                      // Even an abandoned connect must release the previous local DAC.
                      if let Order::Connect(_, Some(mut player)) = order { player.shutdown(); }
                      continue;
-@@ -94,10 +123,10 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -94,10 +122,10 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
                  generation = stamp;
                  sequence = serial;
                  let connecting = matches!(&order, Order::Connect(..));
@@ -218,7 +217,7 @@ index 10212aead..fb9f3b254 100644
                      Order::Action(action) => match action {
                          Action::Pause(true) => "pause", Action::Pause(false) => "play", Action::Seek(_) => "seek",
                          Action::Volume(_) => "volume", Action::Mute(_) => "mute", Action::Stop => "stop",
-@@ -173,6 +202,7 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -173,6 +201,7 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
                              // Every load is measured: the facade logs it, observed or not.
                              listening = Some(super::reporting::Listening::new(presentation.playback.take()).on(kind.word()));
                              end = Some(End::new(metadata.duration));
@@ -226,7 +225,7 @@ index 10212aead..fb9f3b254 100644
                              let _ = events.send((connection, stamp, serial, Event::Loaded(metadata, mime, presentation)));
                              // Like the reference player, I let the renderer open the
                              // media before seeking. Failure is a control error: the
-@@ -192,6 +222,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -192,6 +221,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
                                  }
                                  Action::Seek(position) => {
                                      resume = None;
@@ -240,7 +239,7 @@ index 10212aead..fb9f3b254 100644
                                      transport.seek(position)?;
                                      if let Some(report) = &mut listening { report.seek(); }
                                      if let Some(end) = &mut end { end.seek(); }
-@@ -206,6 +243,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -206,6 +242,13 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
                                  }
                              }
                          }
@@ -254,7 +253,7 @@ index 10212aead..fb9f3b254 100644
                          Order::Disconnect => {
                              end = None;
                              resume = None;
-@@ -249,28 +293,67 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -249,28 +292,67 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
                  }
              }
          }
@@ -330,7 +329,7 @@ index 10212aead..fb9f3b254 100644
                  Err(error) => {
                      failures += 1;
                      let error = match (&server, published) { (Some(server), Some(before)) => not_reached(error, kind, server, before), _ => error };
-@@ -285,6 +368,14 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -285,6 +367,14 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
                      }
                  }
              }
@@ -345,7 +344,7 @@ index 10212aead..fb9f3b254 100644
          }
      }
      server.take();
-@@ -293,6 +384,20 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
+@@ -293,6 +383,20 @@ fn run(orders: Receiver<Request>, events: Sender<(u64, u64, u64, Event)>, latest
      }
  }
  
