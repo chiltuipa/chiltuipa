@@ -169,6 +169,154 @@ fn prepare_profile(root: &Path, tracks: usize, seed: u64, seconds: u32) {
     std::fs::write(marker, "ok\n").unwrap();
 }
 
+/// The library of 100,000 songs again, with genres as a real one has them: three in ten artists are "Rock", others have
+/// one of a dozen styles, some none. Put into Chilpa's database by the sqlite3 program, because the made files have none.
+fn prepare_genres(from: &Path, root: &Path) {
+    let marker = root.join(".genres-1");
+    if marker.exists() {
+        return;
+    }
+    let _ = std::fs::remove_dir_all(root);
+    std::fs::create_dir_all(root).unwrap();
+    let copied = std::process::Command::new("cp").arg("-r").arg(from.join("config")).arg(root).status().unwrap();
+    assert!(copied.success(), "the settings were not copied");
+    // SQLite makes the copy: a facade that was just dropped may still be closing the database, and its files come and go.
+    let library = common::library_file(&from.join("data")).expect("the library file");
+    let db = root.join(library.strip_prefix(from).unwrap());
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    let copied = std::process::Command::new("sqlite3").arg("-bail").arg(&library).arg(".timeout 30000").arg(format!(".backup '{}'", db.display())).status().expect("the sqlite3 program is needed for this scene");
+    assert!(copied.success() && db.exists(), "the library was not copied");
+    // An artist's name ends with a number, and that says the style. The files last a moment, and what is so short is in no list.
+    let mut styles: Vec<(usize, &str)> = (0..12).map(|n| (n, "Rock")).chain((12..18).map(|n| (n, "Pop"))).collect();
+    styles.extend((18..38).zip(["Jazz", "Jazz", "Blues", "Blues", "Soul", "Folk", "Folk", "Electronic", "Electronic", "Electronic", "Ambient", "Techno", "Metal", "Metal", "Hard Rock", "Punk", "Reggae", "Classical", "Classical", "Hip-Hop"]));
+    let values = styles.iter().map(|(n, style)| format!("({n}, '{style}')")).collect::<Vec<_>>().join(", ");
+    let sql = format!(
+        "BEGIN;
+         CREATE TEMP TABLE style(n INTEGER PRIMARY KEY, name TEXT);
+         INSERT INTO style VALUES {values};
+         INSERT OR IGNORE INTO genres(name) SELECT DISTINCT name FROM style;
+         INSERT OR IGNORE INTO track_genres(track_id, genre_id)
+             SELECT t.id, g.id FROM tracks t
+             JOIN style ON style.n = CAST(replace(t.artist, rtrim(t.artist, '0123456789'), '') AS INTEGER) % 40
+             JOIN genres g ON g.name = style.name;
+         UPDATE tracks SET duration_ms = 200000;
+         COMMIT;"
+    );
+    let done = std::process::Command::new("sqlite3").arg(&db).arg(&sql).status().expect("the sqlite3 program is needed for this scene");
+    assert!(done.success());
+    std::fs::write(marker, "ok\n").unwrap();
+}
+
+/// The songs of a genre.
+fn of_genre(reader: &chilpa_api::Reader, genre: &str) -> Vec<i64> {
+    reader.snapshot(&chilpa_api::Filter { genres: vec![genre.into()], ..Default::default() }, chilpa_api::TrackOrder::Title).ids
+}
+
+/// What a Song Swarm did before #466, made of the same calls: every song of the library is read into an index that stays.
+fn whole_library(api: &mut chilpa_api::Chilpa) -> chilpa_chiltuipa_mix::Library {
+    let mut genres: std::collections::HashMap<i64, Vec<String>> = Default::default();
+    let ids = {
+        let reader = api.reader().unwrap();
+        for genre in reader.facets(&chilpa_api::Filter::default()).genres {
+            for id in of_genre(&reader, &genre.key) {
+                genres.entry(id).or_default().push(genre.key.clone());
+            }
+        }
+        reader.snapshot(&chilpa_api::Filter::default(), chilpa_api::TrackOrder::Title).ids
+    };
+    let mut tracks = Vec::new();
+    for chunk in ids.chunks(250) {
+        for row in api.track_rows(chunk).into_iter().flatten() {
+            tracks.push(chilpa_chiltuipa_mix::Track {
+                id: row.id,
+                album_artist: row.artist.clone(),
+                artist: row.artist,
+                title: row.title,
+                album: row.album,
+                genres: genres.get(&row.id).cloned().unwrap_or_default(),
+                ..Default::default()
+            });
+        }
+    }
+    chilpa_chiltuipa_mix::Library::new(&tracks)
+}
+
+/// A Song Swarm on 100,000 songs, before and after #466: the time to the first list, the most memory for it and what
+/// stays. The bounds are wide; the figures are printed for the pull request that changes them.
+fn swarm_scene(root: &Path) {
+    let (mut app, mut screen) = open_first_screen(root, false);
+    let reader = app.api.reader().unwrap();
+    let ask = |what: &str, question: &dyn Fn() -> usize| {
+        let began = Instant::now();
+        let found = question();
+        println!("swarm query: {what}: {found} in {:.1} ms", began.elapsed().as_secs_f64() * 1000.0);
+    };
+    use chilpa_api::{Filter, TrackOrder};
+    ask("all songs", &|| reader.snapshot(&Filter::default(), TrackOrder::Title).ids.len());
+    for genre in ["Rock", "Jazz", "Punk"] {
+        ask(genre, &|| of_genre(&reader, genre).len());
+        ask(&format!("{genre}, the most played first"), &|| reader.snapshot(&Filter { genres: vec![genre.into()], ..Filter::default() }, TrackOrder::Plays).ids.len());
+    }
+    let jazz = of_genre(&reader, "Jazz");
+    let rows = app.api.track_rows(&jazz);
+    let mut names: Vec<String> = rows.into_iter().flatten().map(|row| row.artist).collect();
+    names.sort();
+    names.dedup();
+    for n in [1, 4, 5, names.len()] {
+        ask(&format!("songs of {n} artists"), &|| reader.snapshot(&Filter { artists: names[..n].to_vec(), ..Filter::default() }, TrackOrder::Title).ids.len());
+    }
+    let all = reader.snapshot(&Filter::default(), TrackOrder::Title).ids;
+    ask("the genres of 5,000 songs", &|| reader.catalog_facts(&reader.paths(&all[..5_000])).unwrap().len());
+
+    let (before, library) = measure_scene("swarm_before", || whole_library(&mut app.api));
+    assert_eq!(library.len(), all.len());
+    drop(library);
+    // The other tab is read before, so that going there and back is not part of a list.
+    for way in ["nav.nextTab", "nav.previousTab"] {
+        app.run(way, &serde_json::Value::Null);
+        settle_quiet(&mut app, &mut screen);
+    }
+    let seed = jazz[jazz.len() / 2];
+    let mut lists = Vec::new();
+    for roll in 1..=3u64 {
+        let (after, slowest) = measure_scene("swarm_after", || {
+            app.tabs.go(chilpa_api::navigation::Route { screen: Screen::Source, id: 0, key: format!("mix:{seed}:25:{roll}") });
+            app.run("nav.nextTab", &serde_json::Value::Null);
+            app.run("nav.previousTab", &serde_json::Value::Null);
+            let (until, mut slowest) = (Instant::now() + Duration::from_secs(60), Duration::ZERO);
+            loop {
+                let began = Instant::now();
+                app.tick();
+                slowest = slowest.max(began.elapsed());
+                if !app.mix_busy() {
+                    break;
+                }
+                assert!(Instant::now() < until, "the list never came");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            slowest
+        });
+        frame(&mut app, &mut screen);
+        let Rows::Mixed(items) = &app.page().rows else { panic!("no list on the page") };
+        let songs: Vec<i64> = items.iter().filter_map(|i| if let chiltuipa::app::Item::Pick { row, .. } = i { Some(row.id) } else { None }).collect();
+        println!("swarm list {roll}: {} songs, slowest tick {:.1} ms", songs.len(), slowest.as_secs_f64() * 1000.0);
+        assert!(slowest < Duration::from_millis(100), "a tick took {slowest:?}");
+        assert!(songs.iter().all(|id| jazz.contains(id)), "a song that is no jazz");
+        lists.push((after, songs));
+    }
+    println!("\n| Song Swarm, 100,000 songs | time to the list | most memory | stays |\n|---|---:|---:|---:|");
+    let line = |name: &str, m: &SceneMetrics| println!("| {name} | {} ms | {:.1} MB | {:.1} MB |", m.elapsed_ms, m.peak_bytes as f64 / 1e6, m.end_bytes as f64 / 1e6);
+    line("before (the whole library)", &before);
+    for (n, (after, _)) in lists.iter().enumerate() {
+        line(&format!("after, list {}", n + 1), after);
+    }
+    let (first, songs) = &lists[0];
+    assert!(!songs.is_empty(), "the first list is empty");
+    assert!(first.elapsed_ms < before.elapsed_ms, "asking for the songs takes longer than reading them all");
+    assert!(first.peak_bytes < before.peak_bytes / 2, "one list takes {} B, the whole library {} B", first.peak_bytes, before.peak_bytes);
+    assert!(first.end_bytes < before.end_bytes / 4, "a list leaves {} B, the whole library {} B", first.end_bytes, before.end_bytes);
+}
+
 fn frame(app: &mut App, screen: &mut ratatui::Terminal<TestBackend>) -> String {
     app.tick();
     screen.draw(|f| chiltuipa::ui::draw(f, app)).unwrap();
@@ -295,12 +443,14 @@ fn main() {
         });
     let dir_1k = base_dir.join("lib-1k");
     let dir_100k = base_dir.join("lib-100k");
+    let dir_genres = base_dir.join("lib-genres-100k");
     let dir_covers = base_dir.join("covers-100");
     let dir_play = base_dir.join("lib-play");
 
     // Prepare fixtures before measuring any scene.
     prepare_profile(&dir_1k, 1_000, 1, 0);
     prepare_profile(&dir_100k, 100_000, 1, 0);
+    prepare_genres(&dir_100k, &dir_genres);
     // Use 10 s tracks so slow runners do not cross a track boundary mid-scene under realtime capture.
     prepare_profile(&dir_play, 120, 7, 10);
     let covers = prepare_covers(&dir_covers, 100);
@@ -492,6 +642,9 @@ fn main() {
         });
         results.push(m8);
     }
+
+    // 9. A Song Swarm: not against the kept limits, but against what it took before.
+    swarm_scene(&dir_genres);
 
     let limits_path = std::env::var_os("CHILTUIPA_MEMORY_LIMITS")
         .map(PathBuf::from)

@@ -107,7 +107,7 @@ impl App {
             return format!("{} · W save as a playlist · Esc back · ? keys · {quit}", crate::lang::t("Alt+↑↓ move · d remove · t next · u undo"));
         }
         if self.is_mix_page() {
-            let on = if self.infinite_on() { "infinite play off" } else { "infinite play on" };
+            let on = crate::lang::translate(if self.infinite_on() { "infinite play off" } else { "infinite play on" });
             return format!("↑↓ move · Enter play from here · X another list · E {on} · W save as a playlist · Esc back · ? keys · {quit}");
         }
         if self.finding {

@@ -3344,6 +3344,9 @@ msgstr "탭 {}, {} / {}"
 msgid "Tabs"
 msgstr "탭"
 
+msgid "Tag"
+msgstr "태그"
+
 msgid "Tags"
 msgstr "태그"
 

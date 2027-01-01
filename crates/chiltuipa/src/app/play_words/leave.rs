@@ -13,8 +13,10 @@ const DAY: usize = 360;
 const MOST: usize = 500;
 /// A song is taken to last four minutes when the line says how many hours were queued.
 const SONG_MINUTES: usize = 4;
-/// What leaving may spend on a Song Swarm's lists (each one is a few milliseconds; a slow library stops here).
+/// What leaving may spend on a Song Swarm's lists (each one is a few milliseconds; a slow library stops here), and on
+/// reading the songs they are drawn from before that.
 const BUDGET: Duration = Duration::from_millis(300);
+const READ: Duration = Duration::from_millis(1500);
 /// What is kept of the songs that were given: more than any queue holds.
 const KEPT: usize = 1500;
 
@@ -31,7 +33,7 @@ fn file() -> Option<PathBuf> {
 }
 
 /// The most the file may hold when it is read.
-const MOST_BYTES: u64 = 1 << 20;
+const MOST_BYTES: u64 = 4 << 20;
 
 impl Saved {
     fn write(&self) {
@@ -112,8 +114,9 @@ impl App {
         let mut deck_added = 0;
         if missing > 0 {
             if self.play.theme.as_ref()?.swarm.is_some() {
-                let (started, drawn) = (Instant::now(), self.play.draws);
-                while started.elapsed() < BUDGET && self.play.draws - drawn < 40 {
+                let (mut started, mut budget, drawn) = (Instant::now(), READ, self.play.draws);
+                self.swarm_hold(true);
+                while started.elapsed() < budget && self.play.draws - drawn < 40 {
                     if self.play.theme.is_none() {
                         break;
                     }
@@ -123,11 +126,14 @@ impl App {
                     let draws = self.play.draws;
                     self.swarm_refill();
                     if self.play.draws == draws {
-                        // The library is still being read for the first list: the window's tick does not come any more.
+                        // The songs are still being read for the first list: the window's tick does not come any more.
                         self.mix_tick();
                         std::thread::sleep(Duration::from_millis(5));
+                    } else if budget == READ {
+                        (started, budget) = (Instant::now(), BUDGET);
                     }
                 }
+                self.swarm_hold(false);
                 self.swarm_round(missing.saturating_sub(self.play.sent - before));
             } else {
                 let theme = self.play.theme.as_mut()?;

@@ -124,9 +124,9 @@ impl App {
         }
         let went = self.start_playlist(id, &rows);
         if went.songs == 0 {
-            return Err(went.and(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&name])));
+            return Err(went.and(crate::lang::tf("{} has nothing to play", "{} has nothing to play", 1, &[&name])));
         }
-        self.notice = went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&name]));
+        self.notice = went.and(crate::lang::tf("Playing {}", "Playing {}", 1, &[&name]));
         Ok(())
     }
 

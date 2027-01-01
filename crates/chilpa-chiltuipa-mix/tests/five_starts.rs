@@ -163,6 +163,27 @@ fn a_rap_song_without_a_genre_uses_what_else_is_known() {
 }
 
 #[test]
+fn a_rap_song_without_a_genre_goes_on_with_those_who_sing_on_it() {
+    // No record of the artist has a genre and nobody is known to be alike. Three rappers and a singer of dance music are guests.
+    let mut lib = library(&[]);
+    for (n, guest) in (0i64..).zip(["Rap Act 3", "Rap Act 4", "Rap Act 5", "Dance Act 1"]) {
+        lib.push(Track { artist: format!("D. Tre feat. {guest}"), ..track(TRE + 50 + n, "D. Tre", "The Tonic", &[], 1992) });
+    }
+    for (roll, m) in draws(&lib, TRE, &Context::default()).iter().enumerate() {
+        assert_eq!(m.picks.len(), 25, "draw {roll}");
+        assert_eq!(wrong(&lib, m, |t| !is_rap(t) && !t.artist.starts_with("D. Tre")), Vec::<String>::new(), "draw {roll}");
+    }
+    // Guests of three styles tell nothing: the list stays with the artist.
+    let mut lib = library(&[]);
+    for (n, guest) in (0i64..).zip(["Rap Act 3", "Blues Act 4", "Dance Act 1"]) {
+        lib.push(Track { artist: format!("D. Tre feat. {guest}"), ..track(TRE + 50 + n, "D. Tre", "The Tonic", &[], 1992) });
+    }
+    for (roll, m) in draws(&lib, TRE, &Context::default()).iter().enumerate() {
+        assert_eq!(wrong(&lib, m, |t| !t.artist.starts_with("D. Tre")), Vec::<String>::new(), "draw {roll}");
+    }
+}
+
+#[test]
 fn a_blues_song_of_many_duets_gives_two_of_its_singer() {
     let lib = library(&["Rap"]);
     for (roll, m) in draws(&lib, HARKER, &Context::default()).iter().enumerate() {

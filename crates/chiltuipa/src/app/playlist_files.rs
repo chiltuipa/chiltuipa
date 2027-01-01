@@ -169,10 +169,10 @@ impl Import {
             return Err(chilpa_i18n::t("The playlist was not made"));
         }
         let (found, total) = (self.songs.len(), self.songs.len() + self.lost.len());
-        let mut said = chilpa_i18n::tf("Imported {}: {} of {} song found", "Imported {}: {} of {} songs found", total as i64, &[&name, &found.to_string(), &total.to_string()]);
+        let mut said = crate::lang::tf("Imported {}: {} of {} song found", "Imported {}: {} of {} songs found", total as i64, &[&name, &found.to_string(), &total.to_string()]);
         let repeats = found.saturating_sub(added);
         if repeats > 0 {
-            said = format!("{said}; {}", chilpa_i18n::tf("{} repeat was left out", "{} repeats were left out", repeats as i64, &[&repeats.to_string()]));
+            said = format!("{said}; {}", crate::lang::tf("{} repeat was left out", "{} repeats were left out", repeats as i64, &[&repeats.to_string()]));
         }
         Ok((Some(id), said))
     }
@@ -276,10 +276,10 @@ impl App {
         if !done.error.is_empty() {
             return Err(plain(&done.error, MAX_NOTICE));
         }
-        let mut said = self.api.tf("Exported {} song to {}", "Exported {} songs to {}", done.written as i64, &[&done.written.to_string(), &path.to_string_lossy()]);
+        let mut said = crate::lang::tf("Exported {} song to {}", "Exported {} songs to {}", done.written as i64, &[&done.written.to_string(), &path.to_string_lossy()]);
         if done.left_out > 0 {
             let left = done.left_out;
-            said = format!("{}; {said}", self.api.tf("{} song is no file on this computer and was left out", "{} songs are no files on this computer and were left out", left as i64, &[&left.to_string()]));
+            said = format!("{}; {said}", crate::lang::tf("{} song is no file on this computer and was left out", "{} songs are no files on this computer and were left out", left as i64, &[&left.to_string()]));
         }
         self.notice = plain(&said, MAX_NOTICE);
         Ok(())

@@ -107,9 +107,9 @@ impl App {
                 let rows = self.chosen_rows();
                 let went = self.start_all(&rows);
                 if went.songs == 0 {
-                    self.notice = went.and(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&album.title]));
+                    self.notice = went.and(crate::lang::tf("{} has nothing to play", "{} has nothing to play", 1, &[&album.title]));
                 } else {
-                    self.notice = went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&album.title]));
+                    self.notice = went.and(crate::lang::tf("Playing {}", "Playing {}", 1, &[&album.title]));
                 }
                 return true;
             }
@@ -117,9 +117,9 @@ impl App {
                 let rows = self.chosen_rows();
                 let went = self.start_all(&rows);
                 if went.songs == 0 {
-                    self.notice = went.and(self.api.tf("{} has nothing to play", "{} has nothing to play", 1, &[&artist.name]));
+                    self.notice = went.and(crate::lang::tf("{} has nothing to play", "{} has nothing to play", 1, &[&artist.name]));
                 } else {
-                    self.notice = went.and(self.api.tf("Playing {}", "Playing {}", 1, &[&artist.name]));
+                    self.notice = went.and(crate::lang::tf("Playing {}", "Playing {}", 1, &[&artist.name]));
                 }
                 return true;
             }
