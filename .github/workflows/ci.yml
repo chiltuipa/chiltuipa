@@ -50,7 +50,8 @@ jobs:
   test:
     name: test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # The tests take 43 to 45 minutes on a runner of GitHub (1 January 2027).
+    timeout-minutes: 75
     permissions:
       contents: read
       pull-requests: read  # list the files a pull request changes (affected.sh)
