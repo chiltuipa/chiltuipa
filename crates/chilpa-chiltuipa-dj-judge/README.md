@@ -43,7 +43,7 @@ A `-` means that there was nothing to measure, for example no drums.
 ## The tests
 
 - `tests/faults.rs`: for each check a change that has this fault and fails in this check, and one just inside the limit that passes everything.
-- `tests/pairs.rs`: 40 pairs of made-up songs (same tempo, 5 % apart, half and double, no beat, live drummer, fade, long last chord, quiet singer), each with a plain crossfade of 10 s and with the crossfade of `chilpa-chiltuipa-mixer`. The CI runs them for each pull request that touches this crate or the mixer. The figures:
+- `tests/pairs.rs`: 40 pairs of made-up songs (same tempo, 5 % apart, half and double, no beat, live drummer, fade, long last chord, quiet singer), each with a plain crossfade of 10 s and with the crossfade of `chilpa-chiltuipa-mixer`; the 20 pairs with the same, nearly the same, half or double tempo also beat on beat with `chilpa-chiltuipa-tempo`. The CI runs them for each pull request that touches this crate or the mixer. The figures:
 
       cargo test -p chilpa-chiltuipa-dj-judge --test pairs -- --nocapture
 

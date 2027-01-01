@@ -3,11 +3,11 @@
 A song at another speed with the same pitch, steady or beat by beat, and a short voice a semitone higher or lower with its own colour. Plain samples in and out; no devices, no network, no terminal, no Chilpa, no dependency. It is for DJ mode ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)); nothing uses it yet.
 
 ```rust
-// Beat on beat: the beats of this song (seconds of its file) are heard when those of the other song are.
-let speeds = Speeds::beats(&beats_of_the_other, &beats_of_this)?   // each beat has a speed of its own
-    .and_then(0.0, 2.0, 1.0)?;                                     // then, within 2 s, back to its own tempo
+// Beat on beat: when the beats of the other song are heard, those of this one (seconds of its file) are heard too.
+let meeting = meet(&beats_of_the_other, &beats_of_this)?;
+let speeds = meeting.speeds.and_then(0.0, 8.0, 1.0)?;              // then, within 8 s, back to its own tempo
 let mut song = Stretch::new(44_100, 2, speeds)?;
-song.push(&samples);                                               // from the first of those beats on
+song.push(&samples);                                               // from second `meeting.from` of the file on
 let heard = song.pull(&mut block);
 
 let answer = shift(&voice, 44_100, 1, -1.0)?;                      // a semitone down
@@ -18,7 +18,19 @@ let answer = shift(&voice, 44_100, 1, -1.0)?;                      // a semitone
 ## How
 
 - **Speed:** the song is played as recorded. When it has run away from where it should be, it goes on up to 25 ms further ahead or back, at the place that sounds most alike, with a crossing of 24 ms. No crossing touches a drum hit, so each hit is the recorded one, once. Before a hit the song is brought closer to its place.
+- **Beats of two songs:** see the next section.
 - **Voice:** a sung vowel is one small wave after another. The waves are set closer together or further apart and are not changed themselves, so the pitch moves and the colour stays. Consonants and breath have no such wave and stay as they are.
+
+## Beat on beat
+
+Beats that a program found are a little inexact, some are missing and some are wrong. `Speeds::beats` gives each one a speed of its own and so passes every mistake on to the ear. `meet` allows each beat a few milliseconds and pulls a string tight through that room. Two steady songs get one straight speed; with a drummer who moves, the speed changes only where it has to.
+
+- Twice and half the tempo count as the same. Three to four and two to three are refused, like everything that needs more than 6 % (`MEET_MOST`).
+- Each beat gets a number, so a gap of up to 16 beats moves nothing. A beat more than 30 ms from the line through its neighbours is left out and counted in `wrong`; more than one in eight, and the songs are refused.
+- The room is the smallest from 5 to 20 ms with which the speed changes by no more than 2 % within a second (`BEND_MOST`). When 20 ms are not enough, the songs are refused: a plain change is better than one that staggers.
+- `apart` is the greatest distance that is left on paper. `Stretch` adds the distances of the table below.
+
+It finds no beats and does not choose where two songs meet. What was looked at before: [mixless](https://github.com/backrunner/mixless) (MPL-2.0) plays the second song along an even grid or from beat to beat, which is either too stiff for a live drummer or passes on each mistake.
 
 ## Measured
 

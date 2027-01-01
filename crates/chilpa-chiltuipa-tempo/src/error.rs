@@ -1,5 +1,5 @@
 //! What this crate refuses. The caller words it for the listener; `Display` is plain English for a log.
-use crate::{RATES, SEMITONES_MOST, SPEED_LEAST, SPEED_MOST};
+use crate::{MEET_MOST, RATES, SEMITONES_MOST, SPEED_LEAST, SPEED_MOST};
 use core::fmt;
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -16,6 +16,10 @@ pub enum Error {
     Time(usize),
     /// The two lists of beats have not the same length, or fewer than two beats.
     Beats { heard: usize, song: usize },
+    /// The song would have to be played at this speed to meet the other one: further from its own than [`MEET_MOST`].
+    TempoApart(f64),
+    /// The beats of the two songs move too much against each other, or too many of them are wrong.
+    Unsteady,
     /// More semitones than [`SEMITONES_MOST`] up or down.
     Semitones(f64),
 }
@@ -28,6 +32,8 @@ impl fmt::Display for Error {
             Error::Speed(speed) => write!(f, "a speed of {speed} is not between {SPEED_LEAST} and {SPEED_MOST}"),
             Error::Time(n) => write!(f, "the time with number {n} is not behind the one before it"),
             Error::Beats { heard, song } => write!(f, "{song} beats of the song cannot be put on {heard} beats: two or more of each, and as many"),
+            Error::TempoApart(speed) => write!(f, "the tempos are too far apart: a speed of {speed:.3} is more than {} % away from the song's own", MEET_MOST * 100.0),
+            Error::Unsteady => f.write_str("the beats of the two songs move too much to be held together"),
             Error::Semitones(by) => write!(f, "{by} semitones are more than {SEMITONES_MOST} up or down"),
         }
     }

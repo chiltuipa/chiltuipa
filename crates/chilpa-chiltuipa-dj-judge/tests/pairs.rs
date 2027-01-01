@@ -1,7 +1,9 @@
 //! The fixed set of 40 pairs: eight kinds of pairs, five of each, and two candidates that change between them.
 //!
 //! The first candidate is a plain crossfade of 10 s that asks nothing about the songs; it is what every kind of
-//! change has to beat. The second is the crossfade of `chilpa-chiltuipa-mixer`, whose bass changes over once. Their
+//! change has to beat. The second is the crossfade of `chilpa-chiltuipa-mixer`, whose bass changes over once. Where both
+//! songs have a beat there is a third: the same crossfade, with the new song played beat on beat with the old one by
+//! `chilpa-chiltuipa-tempo` and back at its own speed afterwards. Their
 //! figures are printed (`cargo test -p chilpa-chiltuipa-dj-judge --test pairs -- --nocapture`), and what is known
 //! to be true about the pairs is compared with what the judge measured.
 //!
@@ -11,12 +13,15 @@ mod common;
 
 use chilpa_chiltuipa_dj_judge::{Check, Take, Verdict};
 use chilpa_chiltuipa_mixer::{Format, Mixer};
+use chilpa_chiltuipa_tempo::{meet, Error, Meeting, Stretch};
 use common::{judge, take, Ending, Song, Voice, RATE};
 use std::f64::consts::PI;
 
 /// The seconds of the crossfade, and what is heard before and after it.
 const FADE: f64 = 10.0;
 const AROUND: f64 = 8.0;
+/// A song that was played faster or slower is back at its own speed so many seconds after the crossfade.
+const BACK: f64 = 8.0;
 
 /// The pairs of a kind that are judged.
 const PAIRS: std::ops::Range<usize> = if cfg!(coverage) { 4..5 } else { 0..5 };
@@ -43,14 +48,51 @@ fn plain(old: &[f32], new: &[f32]) -> Take {
     }).collect())
 }
 
-fn mixer(old: &[f32], new: &[f32]) -> Take {
+fn mixer(old: &[f32], new: &[f32]) -> Take { mixed(old, new, 2.0 * AROUND + FADE) }
+
+fn mixed(old: &[f32], new: &[f32], seconds: f64) -> Take {
     let format = Format { rate: RATE, channels: 1 };
     let mut mixer = Mixer::new(format).unwrap();
     mixer.cue(format, 1.0).unwrap();
     mixer.crossfade(frames(AROUND) as u64, frames(FADE) as u64).unwrap();
-    let mut out = vec![0.0f32; frames(2.0 * AROUND + FADE)];
+    let mut out = vec![0.0f32; frames(seconds)];
     mixer.process(old, new, &mut out);
     Take::new(RATE, 1, out).unwrap()
+}
+
+/// The crossfade of the mixer from the first beat of the old song behind `leaves` on, with the new song beat on beat
+/// under it. The beats are the true ones; finding them is another crate's work.
+fn beat_on_beat(pair: &Pair, old: &Take, new: &Take) -> Result<(Take, Meeting), Error> {
+    let playing: Vec<f64> = pair.old.hits().into_iter().filter(|h| (pair.leaves - 0.03..pair.leaves + FADE + 1.0).contains(h)).collect();
+    let song: Vec<f64> = pair.new.hits().into_iter().filter(|h| *h < 1.2 * FADE).collect();
+    let meeting = meet(&playing, &song)?;
+    let mut stretch = Stretch::new(RATE, 1, meeting.speeds.and_then(0.0, BACK, 1.0)?)?;
+    stretch.push(&new.samples()[frames(meeting.from)..]);
+    stretch.end();
+    let mut heard = vec![0.0; new.samples().len() * 2];
+    let length = stretch.pull(&mut heard);
+    let begin = frames(playing[0]) - frames(AROUND);
+    Ok((mixed(&old.samples()[begin..], &heard[..length], 2.0 * AROUND + FADE + BACK), meeting))
+}
+
+/// Judges the beat on beat candidate for the pairs of a kind: the drums together within the 15 ms that are aimed at, the
+/// bass handed over once, and nothing of what bends, cuts or tears a song. Says which pairs were refused.
+fn together(name: &str, pair: impl Fn(usize) -> Pair) -> Vec<usize> {
+    let checks = [Check::Hole, Check::Clipping, Check::Click, Check::Drums, Check::Word, Check::Bass, Check::Speed, Check::SpeedUnderVoice];
+    PAIRS.filter(|n| {
+        let pair = pair(*n);
+        let (old, new) = (pair.old.record(), pair.new.record());
+        let (change, meeting) = match beat_on_beat(&pair, &old, &new) {
+            Ok(done) => done,
+            Err(e) => { println!("{name} {}: {e}", n + 1); return true; }
+        };
+        let verdict = judge(&change, &old, &new, None).unwrap_or_else(|e| panic!("{name} {n}: {e}"));
+        println!("{name} {}, beat on beat, {:?}, {:.1} ms apart on paper, speed {:.3}\n{verdict}", n + 1, meeting.steps, meeting.apart * 1000.0, meeting.speeds.speed(0.0));
+        for check in checks { assert!(verdict.line(check).unwrap().passed(), "{name} {n}: {}\n{verdict}", check.name()); }
+        let drums = figure(&verdict, Check::Drums).expect("both songs have drums");
+        assert!(drums <= 15.0, "{name} {n}: the drums are {drums} ms apart\n{verdict}");
+        false
+    }).collect()
 }
 
 /// Judges both candidates for the pairs of a kind and prints a row for each.
@@ -103,16 +145,55 @@ fn tempo(n: usize) -> f64 { [92.0, 104.0, 118.0, 126.0, 140.0][n] }
 /// The second of beat `beat` of a song.
 fn beat(song: &Song, beat: f64) -> f64 { song.beat() * beat }
 
+/// The new song comes in on the beat, or beside it by a distance that is known.
+const OFF: [f64; 5] = [0.0, 0.01, 0.025, 0.06, 0.09];
+
+fn same(n: usize) -> Pair {
+    let old = song(tempo(n), n);
+    let leaves = beat(&old, (28.0 / old.beat()).round()) + OFF[n];
+    Pair { new: song(tempo(n), n + 10), old, leaves }
+}
+
+fn five_percent(n: usize) -> Pair {
+    let old = song(tempo(n), n + 20);
+    let leaves = beat(&old, (28.0 / old.beat()).round());
+    Pair { new: song(tempo(n) * if n % 2 == 0 { 1.05 } else { 0.95 }, n + 30), old, leaves }
+}
+
+fn half_or_double(n: usize) -> Pair {
+    let slow = [70.0, 76.0, 80.0, 84.0, 88.0][n];
+    let (from, to) = if n % 2 == 0 { (slow, 2.0 * slow) } else { (2.0 * slow, slow) };
+    let old = song(from, n + 40);
+    let leaves = beat(&old, (14.0 / old.beat()).round() * 2.0);
+    Pair { new: song(to, n + 50), old, leaves }
+}
+
+fn live(n: usize) -> Pair {
+    let live = |seed| Song { wobble: 0.004 * (n + 1) as f64, ..song(tempo(n), seed) };
+    let old = live(n + 80);
+    let leaves = beat(&old, (28.0 / old.beat()).round());
+    Pair { new: live(n + 90), old, leaves }
+}
+
+#[test]
+fn beat_on_beat_the_drums_are_together() {
+    let none: [usize; 0] = [];
+    assert_eq!(together("same tempo", same), none);
+    assert_eq!(together("5 % apart", five_percent), none);
+    assert_eq!(together("half and double", half_or_double), none);
+}
+
+#[test]
+fn beat_on_beat_with_live_drummers() {
+    // Both are early and late by up to 4, 8, 12, 16 and 20 ms.
+    let refused = together("live drummer", live);
+    assert!(refused.iter().all(|n| *n >= 3), "{refused:?}");
+}
+
 #[test]
 fn same_tempo() {
-    // The new song comes in on the beat, or beside it by a distance that is known.
-    let off = [0.0, 0.01, 0.025, 0.06, 0.09];
-    let judged = kind("same tempo", |n| {
-        let old = song(tempo(n), n);
-        let leaves = beat(&old, (28.0 / old.beat()).round()) + off[n];
-        Pair { new: song(tempo(n), n + 10), old, leaves }
-    });
-    for ((_, verdicts), off) in judged.iter().zip(&off[PAIRS]) {
+    let judged = kind("same tempo", same);
+    for ((_, verdicts), off) in judged.iter().zip(&OFF[PAIRS]) {
         for verdict in verdicts {
             let ms = figure(verdict, Check::Drums).unwrap();
             assert!((ms - off * 1000.0).abs() < 5.0, "{ms} ms and not {}\n{verdict}", off * 1000.0);
@@ -123,11 +204,7 @@ fn same_tempo() {
 
 #[test]
 fn five_percent_apart() {
-    let judged = kind("5 % apart", |n| {
-        let old = song(tempo(n), n + 20);
-        let leaves = beat(&old, (28.0 / old.beat()).round());
-        Pair { new: song(tempo(n) * if n % 2 == 0 { 1.05 } else { 0.95 }, n + 30), old, leaves }
-    });
+    let judged = kind("5 % apart", five_percent);
     for (_, verdicts) in &judged {
         for verdict in verdicts { assert!(!verdict.line(Check::Drums).unwrap().passed(), "{verdict}"); }
     }
@@ -136,13 +213,7 @@ fn five_percent_apart() {
 
 #[test]
 fn half_and_double() {
-    let judged = kind("half and double", |n| {
-        let slow = [70.0, 76.0, 80.0, 84.0, 88.0][n];
-        let (from, to) = if n % 2 == 0 { (slow, 2.0 * slow) } else { (2.0 * slow, slow) };
-        let old = song(from, n + 40);
-        let leaves = beat(&old, (14.0 / old.beat()).round() * 2.0);
-        Pair { new: song(to, n + 50), old, leaves }
-    });
+    let judged = kind("half and double", half_or_double);
     for (_, verdicts) in &judged {
         for verdict in verdicts { assert!(verdict.line(Check::Drums).unwrap().passed(), "{verdict}"); }
     }
@@ -162,12 +233,7 @@ fn no_steady_beat() {
 
 #[test]
 fn live_drummer() {
-    let judged = kind("live drummer", |n| {
-        let live = |seed| Song { wobble: 0.004 * (n + 1) as f64, ..song(tempo(n), seed) };
-        let old = live(n + 80);
-        let leaves = beat(&old, (28.0 / old.beat()).round());
-        Pair { new: live(n + 90), old, leaves }
-    });
+    let judged = kind("live drummer", live);
     the_bass_tells_them_apart(&judged);
 }
 

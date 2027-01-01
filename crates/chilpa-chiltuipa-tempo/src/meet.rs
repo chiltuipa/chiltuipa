@@ -1,0 +1,252 @@
+//! Which beat of a song falls on which beat of the one that plays, and the calmest speeds that keep them there.
+//!
+//! Beats that were found are not exact, some are missing and some are wrong. A speed for each of them would pass every
+//! mistake on to the ear. So each beat may be a few milliseconds beside its place, and a string is pulled tight through
+//! that room: between two steady songs it is one straight speed, and with a drummer who moves it bends only where it has to.
+use crate::{Error, Result, Speeds};
+
+/// The most a song is played faster or slower to meet another one, as a part of its own speed.
+pub const MEET_MOST: f64 = 0.06;
+/// The most the speed changes within a second while two songs are held together. A voice shows more than that.
+pub const BEND_MOST: f64 = 0.02;
+/// How far beside its place a beat may be, in milliseconds. The smallest that [`BEND_MOST`] allows is taken.
+const BESIDE: core::ops::RangeInclusive<u32> = 5..=20;
+/// A beat further than this from the line through its neighbours was not found right, in seconds.
+const WRONG: f64 = 0.030;
+/// So many neighbours on each side make that line.
+const NEIGHBOURS: usize = 4;
+/// Fewer beats than this that meet are no beat.
+const LEAST: usize = 4;
+/// Of so many beats one may be wrong or beside the count.
+const ONE_WRONG_IN: usize = 8;
+/// A sound this far from a whole number of beats behind the last one is not counted, as a part of a beat.
+const BETWEEN: f64 = 0.25;
+/// After a longer gap nobody knows how many beats went by.
+const GAP_MOST: f64 = 16.0;
+
+/// A song that is played beat on beat with another one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Meeting {
+    /// The place in the song that is heard at the first beat of the one that plays, in seconds.
+    pub from: f64,
+    /// The speeds from there on, until the last beats that meet. [`Speeds::and_then`] leads back to the song's own.
+    pub speeds: Speeds,
+    /// So many beats of the one that plays last as long as so many of the song: 1 and 1, or 2 and 1, or 1 and 2.
+    pub steps: (u32, u32),
+    /// How far apart two beats that meet are at the most, in seconds. What [`crate::Stretch`] adds is not in it.
+    pub apart: f64,
+    /// How many beats were left out because they fit nowhere.
+    pub wrong: usize,
+}
+
+/// Plays a song so that its beats fall on those of another one. `playing` are the seconds at which the beats of that one
+/// are heard, `song` the beats of this song in its file; the first two meet. Twice and half the tempo count as the same.
+/// Beats may be missing in both.
+///
+/// Refused are tempos more than [`MEET_MOST`] apart, also those three to four or two to three, and beats that move too
+/// much to be held together within 20 ms by [`BEND_MOST`].
+pub fn meet(playing: &[f64], song: &[f64]) -> Result<Meeting> {
+    for beats in [playing, song] {
+        if beats.len() < 2 { return Err(Error::Beats { heard: playing.len(), song: song.len() }); }
+        let wrong = |n: usize| !beats[n].is_finite() || beats[n] < 0.0 || n > 0 && beats[n] <= beats[n - 1];
+        if let Some(n) = (0..beats.len()).find(|n| wrong(*n)) { return Err(Error::Time(n)); }
+    }
+    let ((ours, left), (theirs, left_too)) = (count(song)?, count(playing)?);
+    let (steps, pairs) = pair(&theirs, &ours).ok_or(Error::Beats { heard: playing.len(), song: song.len() })?;
+    let tempo = slope(pairs[0], pairs[pairs.len() - 1]);
+    if (tempo - 1.0).abs() > MEET_MOST { return Err(Error::TempoApart(tempo)); }
+
+    let lines: Vec<f64> = (0..pairs.len()).map(|i| line(&pairs[i.saturating_sub(NEIGHBOURS)..(i + NEIGHBOURS + 1).min(pairs.len())], pairs[i].0)).collect();
+    let right = |i: usize| (pairs[i].1 - lines[i]).abs() <= WRONG;
+    let wrong = left + left_too + (0..pairs.len()).filter(|i| !right(*i)).count();
+    if wrong * ONE_WRONG_IN > pairs.len() { return Err(Error::Unsteady); }
+
+    for beside in BESIDE.map(|ms| f64::from(ms) / 1000.0) {
+        let room: Vec<Room> = pairs.iter().enumerate().filter_map(|(i, (at, place))| {
+            let (low, high) = (place - beside * tempo, place + beside * tempo);
+            if i == 0 || i == pairs.len() - 1 {
+                // The string is tied at both ends, where the line through the neighbours is.
+                let end = if right(i) { lines[i].clamp(low, high) } else { lines[i] }.max(0.0);
+                return Some(Room { at: *at, low: end, high: end });
+            }
+            right(i).then_some(Room { at: *at, low, high })
+        }).collect();
+        let bends = string(&room);
+        if !calm(&bends) { continue; }
+        let (heard, places): (Vec<f64>, Vec<f64>) = bends.into_iter().unzip();
+        let (begin, from, speeds) = (heard[0], places[0], Speeds::beats(&heard, &places)?);
+        let apart = (0..pairs.len()).filter(|i| right(*i)).map(|i| {
+            let at = pairs[i].0 - begin;
+            (from + speeds.song_at(at) - pairs[i].1).abs() / speeds.speed(at)
+        }).fold(0.0, f64::max);
+        return Ok(Meeting { from, speeds, steps, apart, wrong });
+    }
+    Err(Error::Unsteady)
+}
+
+/// Gives each beat its number, over gaps too, and says how many stood between two beats and have none.
+fn count(beats: &[f64]) -> Result<(Vec<(u32, f64)>, usize)> {
+    let mut lengths: Vec<f64> = beats.windows(2).map(|w| w[1] - w[0]).collect();
+    lengths.sort_by(f64::total_cmp);
+    let mut length = lengths[lengths.len() / 2];
+    let (mut last, mut left) = ((0, beats[0]), 0);
+    let mut counted = vec![last];
+    for at in &beats[1..] {
+        let passed = (at - last.1) / length;
+        if passed > GAP_MOST { return Err(Error::Unsteady); }
+        let whole = passed.round();
+        if whole < 1.0 || (passed - whole).abs() > BETWEEN { left += 1; continue; }
+        // The length follows a drummer who gets faster or slower.
+        length += 0.2 * ((at - last.1) / whole - length);
+        last = (last.0 + whole as u32, *at);
+        counted.push(last);
+    }
+    Ok((counted, left))
+}
+
+/// The beats that meet, as the moment one is heard and the place of the other in its song: one to one, or every second
+/// beat of one of the two, whichever needs the least change of speed.
+fn pair(playing: &[(u32, f64)], song: &[(u32, f64)]) -> Option<((u32, u32), Vec<(f64, f64)>)> {
+    let ways = [(1, 1), (2, 1), (1, 2)].into_iter().filter_map(|(a, b)| {
+        let mut ours = song.iter().filter(|s| s.0 % b == 0).peekable();
+        let pairs: Vec<(f64, f64)> = playing.iter().filter(|p| p.0 % a == 0).filter_map(|p| {
+            while ours.next_if(|s| s.0 / b < p.0 / a).is_some() {}
+            ours.next_if(|s| s.0 / b == p.0 / a).map(|s| (p.1, s.1))
+        }).collect();
+        (pairs.len() >= LEAST).then_some(((a, b), pairs))
+    });
+    let far = |pairs: &[(f64, f64)]| (slope(pairs[0], pairs[pairs.len() - 1]) - 1.0).abs();
+    ways.min_by(|x, y| far(&x.1).total_cmp(&far(&y.1)))
+}
+
+fn slope(a: (f64, f64), b: (f64, f64)) -> f64 { (b.1 - a.1) / (b.0 - a.0) }
+
+/// The height at `at` of the line through some points that a few wrong ones do not move: the middle one of all slopes, and
+/// the middle one of all heights.
+fn line(points: &[(f64, f64)], at: f64) -> f64 {
+    let mut slopes: Vec<f64> = points.iter().enumerate().flat_map(|(i, a)| points[i + 1..].iter().map(|b| slope(*a, *b))).collect();
+    let slope = middle(&mut slopes);
+    middle(&mut points.iter().map(|p| p.1 + slope * (at - p.0)).collect::<Vec<f64>>())
+}
+
+fn middle(values: &mut [f64]) -> f64 {
+    values.sort_by(f64::total_cmp);
+    (values[(values.len() - 1) / 2] + values[values.len() / 2]) / 2.0
+}
+
+/// Where the string has to pass at a moment.
+struct Room { at: f64, low: f64, high: f64 }
+
+/// The shortest way through the room, as the points where it bends, both ends included.
+fn string(room: &[Room]) -> Vec<(f64, f64)> {
+    let mut bends = vec![(room[0].at, room[0].low)];
+    let mut from = 0;
+    while from + 1 < room.len() {
+        let here = bends[bends.len() - 1];
+        // The steepest and the flattest way that still pass everywhere, and where each of them touches.
+        let (mut least, mut most) = ((f64::NEG_INFINITY, from), (f64::INFINITY, from));
+        let mut next = (room.len() - 1, room[room.len() - 1].low);
+        for (i, r) in room.iter().enumerate().skip(from + 1) {
+            let (low, high) = (slope(here, (r.at, r.low)), slope(here, (r.at, r.high)));
+            if low > most.0 { next = (most.1, room[most.1].high); break; }
+            if high < least.0 { next = (least.1, room[least.1].low); break; }
+            if low >= least.0 { least = (low, i); }
+            if high <= most.0 { most = (high, i); }
+        }
+        from = next.0;
+        bends.push((room[from].at, next.1));
+    }
+    bends
+}
+
+/// Whether the speeds between the bends are near enough to the song's own, and to each other within a second.
+fn calm(bends: &[(f64, f64)]) -> bool {
+    let pieces: Vec<(f64, f64, f64)> = bends.windows(2).map(|w| (w[0].0, w[1].0, slope(w[0], w[1]))).collect();
+    pieces.iter().enumerate().all(|(i, (_, end, speed))| {
+        (speed - 1.0).abs() <= MEET_MOST
+            && pieces[i + 1..].iter().take_while(|p| p.0 - end < 1.0).all(|p| (p.2 - speed).abs() <= BEND_MOST)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Beats `length` seconds apart, each moved by `off`.
+    fn beats(count: u32, length: f64, off: impl Fn(f64) -> f64) -> Vec<f64> {
+        (0..count).map(|i| 1.0 + f64::from(i) * length + off(f64::from(i))).collect()
+    }
+
+    fn steady(count: u32, length: f64) -> Vec<f64> { beats(count, length, |_| 0.0) }
+
+    /// How often the speed changes on the way.
+    fn changes(m: &Meeting) -> usize { m.speeds.points().windows(2).filter(|w| (w[0].value - w[1].value).abs() > 1e-9).count() }
+
+    #[test]
+    fn two_steady_songs_need_one_speed() {
+        let m = meet(&steady(33, 0.6), &steady(33, 0.624)).unwrap();
+        assert_eq!((m.steps, m.wrong, changes(&m)), ((1, 1), 0, 0));
+        assert!((m.speeds.speed(3.0) - 1.04).abs() < 1e-9 && (m.from - 1.0).abs() < 1e-9 && m.apart < 1e-9, "{m:?}");
+    }
+
+    #[test]
+    fn half_and_double_are_the_same_tempo_and_three_to_four_is_not() {
+        let double = meet(&steady(65, 0.43), &steady(33, 0.84)).unwrap();
+        assert_eq!((double.steps, changes(&double)), ((2, 1), 0));
+        assert!((double.speeds.speed(0.0) - 0.84 / 0.86).abs() < 1e-9);
+        assert_eq!(meet(&steady(33, 0.84), &steady(65, 0.43)).unwrap().steps, (1, 2));
+        for (own, other) in [(0.45, 0.6), (0.6, 0.45), (0.4, 0.6), (0.6, 0.4), (0.6, 0.64)] {
+            assert!(matches!(meet(&steady(33, own), &steady(33, other)), Err(Error::TempoApart(_))), "{own} and {other}");
+        }
+    }
+
+    #[test]
+    fn missing_and_wrong_beats_do_not_bend_a_steady_song() {
+        let (mut playing, mut song) = (steady(33, 0.6), steady(33, 0.582));
+        playing.drain(7..10);
+        song.remove(20);
+        song[12] += 0.05;
+        song.insert(15, (song[14] + song[15]) / 2.0);
+        let m = meet(&playing, &song).unwrap();
+        assert_eq!((m.wrong, changes(&m)), (2, 0), "{m:?}");
+        assert!((m.speeds.speed(9.0) - 0.97).abs() < 1e-9 && m.apart < 1e-9);
+    }
+
+    #[test]
+    fn a_wrong_first_or_last_beat_moves_nothing() {
+        for at in [0, 32] {
+            let mut song = steady(33, 0.6);
+            song[at] += 0.045;
+            let m = meet(&steady(33, 0.6), &song).unwrap();
+            assert_eq!((m.wrong, changes(&m)), (1, 0), "{m:?}");
+            assert!((m.from - 1.0).abs() < 1e-9 && m.apart < 1e-9, "{m:?}");
+        }
+    }
+
+    #[test]
+    fn drummers_who_move_are_followed_and_calmly() {
+        // Early and late by up to 8 ms, and slowly in and out of tempo by 1 %.
+        let playing = beats(65, 0.6, |i| 0.008 * (i * 2.4).sin() + 0.06 * (i * 0.1).sin());
+        let song = beats(65, 0.61, |i| 0.008 * (i * 1.7).sin());
+        let m = meet(&playing, &song).unwrap();
+        assert!(m.apart < 0.0125 && m.wrong == 0 && changes(&m) > 2, "{m:?}");
+        // One speed for all of it would not do.
+        let one = 0.61 / 0.6;
+        assert!(playing.iter().zip(&song).any(|(p, s)| ((p - playing[0]) * one - (s - song[0])).abs() > 0.03));
+    }
+
+    #[test]
+    fn beats_that_cannot_be_held_together_are_refused() {
+        let wild = beats(33, 0.6, |i| 0.028 * (i * 2.4).sin());
+        assert_eq!(meet(&steady(33, 0.6), &wild), Err(Error::Unsteady));
+        // After a long break nobody knows the count.
+        let mut broken = steady(20, 0.6);
+        broken.extend(steady(20, 0.6).iter().map(|b| b + 30.0));
+        assert_eq!(meet(&broken, &steady(60, 0.6)), Err(Error::Unsteady));
+        assert_eq!(meet(&[1.0], &steady(9, 0.6)), Err(Error::Beats { heard: 1, song: 9 }));
+        assert_eq!(meet(&steady(3, 0.6), &steady(9, 0.6)), Err(Error::Beats { heard: 3, song: 9 }));
+        assert_eq!(meet(&[1.0, 2.0, 1.5], &steady(9, 0.6)), Err(Error::Time(2)));
+        assert_eq!(meet(&steady(9, 0.6), &[f64::NAN, 1.0]), Err(Error::Time(0)));
+        assert_eq!(meet(&[-1.0, 1.0], &steady(9, 0.6)), Err(Error::Time(0)));
+    }
+}
