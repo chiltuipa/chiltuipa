@@ -118,6 +118,13 @@ fn a_long_address_shows_its_tail_and_the_library_choices_scroll() {
 }
 
 #[test]
+fn an_empty_list_has_the_cursor_on_its_sentence() {
+    let (lines, cursor) = screen(&model(vec![]), 70, 6);
+    assert_eq!(lines[2], " No servers yet. Press a to add one.");
+    assert_eq!(cursor, Some((1, 2)));
+}
+
+#[test]
 fn it_survives_a_window_of_twenty_by_eight() {
     let m = model(vec![row(1, "A very long server name indeed", "text text text text text text", "does not answer")]);
     let (lines, cursor) = screen(&m, 20, 8);

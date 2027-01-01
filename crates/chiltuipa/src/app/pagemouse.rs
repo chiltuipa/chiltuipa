@@ -518,6 +518,18 @@ impl App {
         !self.immersive && self.sheet.is_none() && self.menu.is_none() && self.queue.is_none() && self.active_full_page().is_some()
     }
 
+    /// Whether the page that is open holds a sentence where its list would be: no server, station, folder or blocked artist.
+    pub(crate) fn page_is_empty(&self) -> bool {
+        self.servers_page.as_ref().is_some_and(|page| page.rows.is_empty() && *page.mode() == chilpa_chiltuipa_serverlist::Mode::List)
+            || self.folders.as_ref().is_some_and(|page| page.lines.is_empty())
+            || self.blocklist.as_ref().is_some_and(|page| page.rows.is_empty())
+            || self.radio_page.as_ref().is_some_and(|page| match &page.mode {
+                super::radio::RadioMode::List => self.stations.items.is_empty(),
+                super::radio::RadioMode::SearchResults { rows, busy, .. } => rows.is_empty() && !busy,
+                _ => false,
+            })
+    }
+
     /// Whether the immersive view covers one of these pages: the page is not seen, and the list under it even less.
     pub(super) fn page_beneath(&self) -> bool {
         self.immersive && self.sheet.is_none() && self.active_full_page().is_some()

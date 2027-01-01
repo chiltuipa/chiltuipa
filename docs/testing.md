@@ -4,7 +4,7 @@ A change is merged only when the 18 required checks of `main` and `pre-launch` a
 
 The two review statuses come from two independent review agents, one for security and one for everything else. They see only the code, not the author's opinion, and each approves one exact commit.
 
-This page says what each check proves, in plain words, and what it does not. The exact list per risk is [docs/test-plan.md](test-plan.md). The code was written by AI agents; see [docs/models.md](models.md).
+This page says what each check proves, in plain words, and what it does not. The exact list per risk is in [docs/test-plan.d/](test-plan.d/), explained in [docs/test-plan.md](test-plan.md). The code was written by AI agents; see [docs/models.md](models.md).
 
 ## Every workflow
 
@@ -87,4 +87,4 @@ This prints the measured `peak_bytes` and `end_bytes` and suggested `measured + 
 
 For `scripts/small-machine.sh`, pass `-t SECONDS` to shorten the run duration (default `300`), `-d DIR` to keep the generated 100,000-track fixture across runs, or `--generous` for a 2-CPU / 4 GB manual smoke run.
 
-The full list per risk, with the state of each test, is [docs/test-plan.md](test-plan.md).
+The full list per risk, with the state of each test, is in [docs/test-plan.d/](test-plan.d/), explained in [docs/test-plan.md](test-plan.md).
