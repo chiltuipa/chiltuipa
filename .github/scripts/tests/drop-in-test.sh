@@ -67,6 +67,9 @@ gives "$good" "$good"; same_cast() { env PATH="$work/bin:$PATH" RUNNER_TEMP="$wo
 expect "the facade's tests in a profile of their own" 0 "isolated" same_cast
 expect "the options reach cargo" 0 "-p chilpa-api --lib --test casting" cat "$work/ours/asked"
 
+# What our crates add to the files of Chilpa they share has its own tests.
+expect "the join of the shared files passes its own tests" 0 "" "$(dirname "$0")/join-test.sh"
+
 # Tests of --check-upstream-flaky and retry-once behavior for listed upstream Chilpa tests.
 expect "repo upstream flaky list is valid" 0 "" "$tool" --check-upstream-flaky
 bad_own="$work/flaky-own.txt"

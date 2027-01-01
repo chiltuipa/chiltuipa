@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/chilpa-chiltuipa-rank", "crates/chiltuipa", "crates/chilpa-chiltuipa-copies", "crates/chilpa-chiltuipa-ban", "crates/chilpa-chiltuipa-media", "crates/chilpa-chiltuipa-playlists", "crates/chilpa-chiltuipa-mix", "crates/chilpa-chiltuipa-mixer", "crates/chilpa-chiltuipa-silent", "crates/chilpa-chiltuipa-ratings", "crates/chilpa-chiltuipa-remote", "crates/chilpa-chiltuipa-mouse", "crates/chilpa-chiltuipa-outputs", "crates/chilpa-chiltuipa-tui-outputs", "crates/chilpa-chiltuipa-settings", "crates/chilpa-chiltuipa-tui-settings", "crates/chilpa-chiltuipa-lyricview", "crates/chilpa-chiltuipa-plugins", "crates/chilpa-chiltuipa-tui-plugins", "crates/chilpa-chiltuipa-home", "crates/chilpa-chiltuipa-open", "crates/chilpa-chiltuipa-info", "crates/chilpa-chiltuipa-serverlist", "crates/chilpa-chiltuipa-tui-serverlist", "crates/chilpa-chiltuipa-radio", "crates/chilpa-chiltuipa-tui-radio", "crates/chilpa-chiltuipa-timers", "crates/chilpa-chiltuipa-tui-player", "crates/chilpa-chiltuipa-beats", "crates/chilpa-chiltuipa-dj-judge", "crates/chilpa-chiltuipa-voices", "crates/chilpa-chiltuipa-dj-plan", "crates/chilpa-chiltuipa-tempo", "crates/chilpa-chiltuipa-dj"]
+members = ["crates/*"]
 resolver = "2"
 
 [workspace.package]
@@ -50,6 +50,6 @@ overflow-checks = false
 overflow-checks = false
 
 # The judge of DJ mode calculates for minutes of sound in its tests; without this its 40 pairs take many times as long.
-# The patch carries the same lines into Chilpa's Cargo.toml.
+# scripts/patches/chilpa-chiltuipa-dj-judge/cargo.toml carries the same lines into Chilpa's Cargo.toml.
 [profile.dev.package.chilpa-chiltuipa-dj-judge]
 opt-level = 3

@@ -1,0 +1,101 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "\"{}\" is off. Turn it on with d to sync it."
+msgstr "“{}” staat uit. Zet hem met d aan om te synchroniseren."
+
+msgid "1 Navidrome or another OpenSubsonic server · 2 Jellyfin · 3 Plex · Esc back"
+msgstr "1 Navidrome of een andere OpenSubsonic-server · 2 Jellyfin · 3 Plex · Esc terug"
+
+msgid "Added \"{}\"."
+msgstr "“{}” toegevoegd."
+
+msgid "Address of the server:"
+msgstr "Adres van de server:"
+
+msgid "Choose at least one library."
+msgstr "Kies minstens één bibliotheek."
+
+msgid "Code:"
+msgstr "Code:"
+
+msgid "Enter go on · Tab next field · Esc cancel"
+msgstr "Enter doorgaan · Tab volgend veld · Esc annuleren"
+
+msgid "Enter it at:"
+msgstr "Voer hem hier in:"
+
+msgid "Kept \"{}\"."
+msgstr "“{}” behouden."
+
+msgid "No servers yet. Press a to add one."
+msgstr "Nog geen servers. Druk op a om er een toe te voegen."
+
+msgid "Password:"
+msgstr "Wachtwoord:"
+
+msgid "Playlists of yours that hold its songs lose them."
+msgstr "Je afspeellijsten met nummers hiervan raken die kwijt."
+
+msgid "Remove \"{}\"? These leave the library: tracks {}, albums {}, playlists {}, plays {}."
+msgstr "“{}” verwijderen? Dit verdwijnt uit de bibliotheek: nummers {}, albums {}, afspeellijsten {}, keren afgespeeld {}."
+
+msgid "The password is an API key (Space turns it on):"
+msgstr "Het wachtwoord is een API-sleutel (Spatie zet dit aan):"
+
+msgid "The server is gone from the list."
+msgstr "De server staat niet meer in de lijst."
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr "Deze server leest alleen het wachtwoord zelf. Versturen, alleen op dit netwerk?"
+
+msgid "User:"
+msgstr "Gebruiker:"
+
+msgid "Waiting for the code to be entered · Esc cancel"
+msgstr "Wachten tot de code is ingevoerd · Esc annuleren"
+
+msgid "What leaves the library with \"{}\" could not be read, so nothing was removed. Try again."
+msgstr "Wat met “{}” uit de bibliotheek verdwijnt, kon niet worden gelezen, dus is er niets verwijderd. Probeer opnieuw."
+
+msgid "Working…"
+msgstr "Bezig…"
+
+msgid "does not answer"
+msgstr "antwoordt niet"
+
+msgid "no"
+msgstr "nee"
+
+msgid "off"
+msgstr "uit"
+
+msgid "plain http"
+msgstr "onversleuteld http"
+
+msgid "syncing"
+msgstr "synchroniseren"
+
+msgid "y removes · any other key keeps it"
+msgstr "y verwijdert · elke andere toets behoudt"
+
+msgid "y removes, any other key keeps it."
+msgstr "y verwijdert, elke andere toets behoudt."
+
+msgid "y sends the password · n cancels"
+msgstr "y verstuurt het wachtwoord · n annuleert"
+
+msgid "yes"
+msgstr "ja"
+
+msgid "↑↓ move · Enter choose · Esc cancel"
+msgstr "↑↓ bewegen · Enter kiezen · Esc annuleren"
+
+msgid "↑↓ move · Space choose · Enter add the server · Esc cancel"
+msgstr "↑↓ bewegen · Spatie kiezen · Enter server toevoegen · Esc annuleren"
+
+msgid "↑↓ move · a add · s sync · d turn off or on · x remove · Esc close"
+msgstr "↑↓ bewegen · a toevoegen · s synchroniseren · d uit/aan · x verwijderen · Esc sluiten"

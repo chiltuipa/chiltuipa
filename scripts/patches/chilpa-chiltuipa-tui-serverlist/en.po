@@ -1,0 +1,38 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Address of the server:"
+msgstr ""
+
+msgid "Code:"
+msgstr ""
+
+msgid "Enter it at:"
+msgstr ""
+
+msgid "No servers yet. Press a to add one."
+msgstr ""
+
+msgid "Password:"
+msgstr ""
+
+msgid "The password is an API key (Space turns it on):"
+msgstr ""
+
+msgid "This server reads only the password itself. Send it, on this network only?"
+msgstr ""
+
+msgid "User:"
+msgstr ""
+
+msgid "Working…"
+msgstr ""
+
+msgid "no"
+msgstr ""
+
+msgid "yes"
+msgstr ""

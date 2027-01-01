@@ -1,0 +1,398 @@
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "(+{} more not shown)"
+msgstr "(+{} autres non affichés)"
+
+msgid "Add plugin repository URL (http:// or https://):"
+msgstr "URL du dépôt de plugins à ajouter (http:// ou https://) :"
+
+msgid "Adding plugin repository…"
+msgstr "Ajout du dépôt de plugins…"
+
+msgid "Allow network access for \"{}\" ({})?"
+msgstr "Autoriser l'accès au réseau pour « {} » ({}) ?"
+
+msgid "Allow this and turn it on? y yes, n no"
+msgstr "Autoriser et activer ? y oui, n non"
+
+msgid "Applying plugin updates…"
+msgstr "Application des mises à jour de plugins…"
+
+msgid "Automatic updates are on, here too"
+msgstr "Les mises à jour automatiques sont activées, ici aussi"
+
+msgid "Built-in catalogs cannot be removed."
+msgstr "Les catalogues intégrés ne peuvent pas être retirés."
+
+msgid "Cancelled."
+msgstr "Annulé."
+
+msgid "Catalog"
+msgstr "Catalogue"
+
+msgid "Checking ZIP package…"
+msgstr "Vérification du paquet ZIP…"
+
+msgid "Checking for plugin updates…"
+msgstr "Recherche de mises à jour de plugins…"
+
+msgid "Checking what the plugin may do."
+msgstr "Vérification des autorisations du greffon."
+
+msgid "Confirm \"{}\" for {}?"
+msgstr "Confirmer « {} » pour {} ?"
+
+msgid "Confirm again: \"{}\" for {} cannot be undone."
+msgstr "Confirmez encore : « {} » pour {} est irréversible."
+
+msgid "Confirm again: remove plugin repository {}? This cannot be undone."
+msgstr "Confirmez encore : retirer le dépôt de plugins {} ? C'est irréversible."
+
+msgid "Confirm again: this cannot be undone."
+msgstr "Confirmez encore : c'est irréversible."
+
+msgid "Copied: {}"
+msgstr "Copié : {}"
+
+msgid "Could not resolve that path."
+msgstr "Impossible de résoudre ce chemin."
+
+msgid "Delete clears the stored value"
+msgstr "Suppr efface la valeur enregistrée"
+
+msgid "Domains: {}"
+msgstr "Domaines : {}"
+
+msgid "Down"
+msgstr "Bas"
+
+msgid "Download folder"
+msgstr "Dossier de téléchargement"
+
+msgid "Download folder for this plugin:"
+msgstr "Dossier de téléchargement de ce plugin :"
+
+msgid "Enter a path to a local plugin ZIP file."
+msgstr "Saisissez le chemin d'un fichier ZIP de plugin local."
+
+msgid "Esc cancel"
+msgstr "Esc annuler"
+
+msgid "Fill missing composers from MusicBrainz (sends ISRCs)"
+msgstr "Compléter les compositeurs manquants via MusicBrainz (envoie les ISRC)"
+
+msgid "Fill missing genres from MusicBrainz (sends barcodes)"
+msgstr "Compléter les genres manquants via MusicBrainz (envoie les codes-barres)"
+
+msgid "Inspecting {}…"
+msgstr "Examen de {}…"
+
+msgid "Install compatible plugin \"{}\" ({})?"
+msgstr "Installer le plugin compatible « {} » ({}) ?"
+
+msgid "Install third-party plugin \"{}\"{}?"
+msgstr "Installer le plugin tiers « {} »{} ?"
+
+msgid "Installing {}…"
+msgstr "Installation de {}…"
+
+msgid "It asks to be allowed to:"
+msgstr "Il demande l'autorisation de :"
+
+msgid "It is published by an independent author, not chiltuipa."
+msgstr "Il est publié par un auteur indépendant, et non par chiltuipa."
+
+msgid "More below: Down scrolls. y and n wait until you have read it all."
+msgstr "Suite plus bas : Bas fait défiler. y et n attendent que vous ayez tout lu."
+
+msgid "More permissions are listed than can be shown. The plugin stays off."
+msgstr "Plus d'autorisations sont listées qu'il n'est possible d'en afficher. Le greffon reste désactivé."
+
+msgid "More permissions are listed than can be shown. The plugin was not installed."
+msgstr "Plus d'autorisations sont listées qu'il n'est possible d'en afficher. Le greffon n'a pas été installé."
+
+msgid "Move down in Streaming"
+msgstr "Descendre dans Streaming"
+
+msgid "Move up in Streaming"
+msgstr "Monter dans Streaming"
+
+msgid "No answer."
+msgstr "Aucune réponse."
+
+msgid "No answer. The plugin stays off."
+msgstr "Aucune réponse. Le greffon reste désactivé."
+
+msgid "No plugin is installed."
+msgstr "Aucun plugin n'est installé."
+
+msgid "No plugins in catalog."
+msgstr "Aucun plugin dans le catalogue."
+
+msgid "No sign-in web engine (chilpa-web-sign-in): browser sign-in opens your browser or shows an address to copy."
+msgstr "Pas de moteur web de connexion (chilpa-web-sign-in) : la connexion ouvre votre navigateur ou affiche une adresse à copier."
+
+msgid "Open Updates (Tab) to review and install updates."
+msgstr "Ouvrez Mises à jour (Tab) pour les voir et les installer."
+
+msgid "Open sign-in page"
+msgstr "Ouvrir la page de connexion"
+
+msgid "Open the selected plugin's settings"
+msgstr "Ouvrir les paramètres du plugin choisi"
+
+msgid "Path to plugin ZIP file:"
+msgstr "Chemin du fichier ZIP du plugin :"
+
+msgid "Plugin Repositories"
+msgstr "Dépôts de plugins"
+
+msgid "Read all of what it asks first: Down scrolls."
+msgstr "Lisez d'abord toute la demande : Bas fait défiler."
+
+msgid "Read the question first."
+msgstr "Lisez d'abord la question."
+
+msgid "Read the warning first."
+msgstr "Lisez d'abord l'avertissement."
+
+msgid "Reading the catalog…"
+msgstr "Lecture du catalogue…"
+
+msgid "Refreshing repository…"
+msgstr "Actualisation du dépôt…"
+
+msgid "Remove \"{}\" ({})? Remove this plugin, its account, settings and cached library from Chilpa?"
+msgstr "Retirer « {} » ({}) ? Retirer de Chilpa ce plugin, son compte, ses paramètres et sa bibliothèque en cache ?"
+
+msgid "Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates."
+msgstr "Supprimer le dépôt de greffons {} ? chiltuipa ne vérifiera plus les greffons ni les mises à jour qu'il contient."
+
+msgid "Removing repository…"
+msgstr "Retrait du dépôt…"
+
+msgid "Repository URL"
+msgstr "URL du dépôt"
+
+msgid "Runs on this system."
+msgstr "S'exécute sur ce système."
+
+msgid "SSH session: copy the address above to open it in your browser."
+msgstr "Session SSH : copiez l'adresse ci-dessus pour l'ouvrir dans votre navigateur."
+
+msgid "Sending…"
+msgstr "Envoi…"
+
+msgid "Sign-in finished."
+msgstr "Connexion terminée."
+
+msgid "Some controls in this plugin cannot be shown in the terminal."
+msgstr "Certaines commandes de ce plugin ne peuvent pas s'afficher dans le terminal."
+
+msgid "State: off"
+msgstr "État : désactivé"
+
+msgid "State: on"
+msgstr "État : activé"
+
+msgid "The plugin stays off."
+msgstr "Le plugin reste désactivé."
+
+msgid "The plugin stays."
+msgstr "Le plugin est conservé."
+
+msgid "The plugin was not installed."
+msgstr "Le plugin n'a pas été installé."
+
+msgid "The plugin was removed."
+msgstr "Le plugin a été retiré."
+
+msgid "The plugin you were on is gone."
+msgstr "Le plugin sur lequel vous étiez a disparu."
+
+msgid "The window is too small to ask. Make it larger."
+msgstr "La fenêtre est trop petite pour poser la question. Agrandissez-la."
+
+msgid "Third-party plugin by an independent author."
+msgstr "Plugin tiers d'un auteur indépendant."
+
+msgid "Third-party plugin by {}."
+msgstr "Plugin tiers de {}."
+
+msgid "Third-party plugin, not part of chiltuipa."
+msgstr "Greffon tiers, ne fait pas partie de chiltuipa."
+
+msgid "This plugin has no settings."
+msgstr "Ce plugin n'a pas de paramètres."
+
+msgid "Turn on \"{}\" ({})? It asks to be allowed to:"
+msgstr "Activer « {} » ({}) ? Il demande l'autorisation de :"
+
+msgid "Turn the plugin on first to open its settings."
+msgstr "Activez d'abord le plugin pour ouvrir ses paramètres."
+
+msgid "Up"
+msgstr "Haut"
+
+msgid "Up or Down"
+msgstr "Haut ou Bas"
+
+msgid "Update \"{}\" ({}) to {}? It asks to be allowed to:"
+msgstr "Mettre à jour « {} » ({}) vers {} ? Il demande l'autorisation de :"
+
+msgid "Updating {}…"
+msgstr "Mise à jour de {}…"
+
+msgid "Waiting to grant network access."
+msgstr "En attente de l'accès réseau."
+
+msgid "Waiting to install the plugin."
+msgstr "En attente de l'installation du greffon."
+
+msgid "Waiting to remove the plugin."
+msgstr "En attente de la suppression du greffon."
+
+msgid "Waiting to turn the plugin off."
+msgstr "En attente de la désactivation du greffon."
+
+msgid "Waiting to turn the plugin on."
+msgstr "En attente de l'activation du greffon."
+
+msgid "Waiting to update the plugin."
+msgstr "En attente de la mise à jour du greffon."
+
+msgid "Warning: compatibility is not guaranteed for plugins from external repositories; chiltuipa is not responsible for their behavior."
+msgstr "Avertissement : la compatibilité n'est pas garantie pour les greffons issus de dépôts externes ; chiltuipa n'est pas responsable de leur comportement."
+
+msgid "Warning: installing from a local ZIP file bypasses the official catalog. Only install packages you trust."
+msgstr "Attention : installer depuis un fichier ZIP local contourne le catalogue officiel. N'installez que des paquets de confiance."
+
+msgid "ZIP file"
+msgstr "Fichier ZIP"
+
+msgid "added"
+msgstr "ajouté"
+
+msgid "built-in"
+msgstr "intégré"
+
+msgid "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior."
+msgstr "chiltuipa peut exécuter certains greffons conçus pour d'autres plateformes. La compatibilité n'est pas garantie ; chiltuipa n'est pas responsable du comportement de ces greffons."
+
+msgid "clear"
+msgstr "effacer"
+
+msgid "compatible"
+msgstr "compatible"
+
+msgid "copy"
+msgstr "copier"
+
+msgid "nothing"
+msgstr "rien"
+
+msgid "off"
+msgstr "désactivé"
+
+msgid "on"
+msgstr "activé"
+
+msgid "package: bubblewrap"
+msgstr "paquet : bubblewrap"
+
+msgid "runs here"
+msgstr "s'exécute ici"
+
+msgid "third-party"
+msgstr "tiers"
+
+msgid "type URL · Enter add · Esc cancel"
+msgstr "saisir l'URL · Enter ajouter · Esc annuler"
+
+msgid "type path · Enter install · Esc cancel"
+msgstr "saisir le chemin · Enter installer · Esc annuler"
+
+msgid "type to search · Enter keep · Esc clear"
+msgstr "tapez pour chercher · Enter garder · Esc effacer"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "saisir · Enter enregistrer · Esc annuler"
+
+msgid "update"
+msgstr "mettre à jour"
+
+msgid "y yes · n or Esc no"
+msgstr "y oui · n ou Esc non"
+
+msgid "y yes, n no"
+msgstr "y oui, n non"
+
+msgid "y yes, n no. Down reads on."
+msgstr "y oui, n non. Bas pour lire la suite."
+
+msgid "{} available"
+msgstr "{} disponibles"
+
+msgid "{} installed, {} on"
+msgstr "Installés : {}, activés : {}"
+
+msgid "{} is installed."
+msgstr "{} est installé."
+
+msgid "{} is off."
+msgstr "{} est désactivé."
+
+msgid "{} is on."
+msgstr "{} est activé."
+
+msgid "{} updated to {}."
+msgstr "{} mis à jour vers {}."
+
+msgid "{} updates"
+msgstr "{} mises à jour"
+
+msgid "{}, secret, {} characters"
+msgstr "{}, secret, {} caractères"
+
+msgid "↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close"
+msgstr "↑↓ choisir · Tab Catalogue/MàJ · Enter activer/désactiver · s paramètres · u retirer · z ZIP · R dépôts · Esc fermer"
+
+msgid "↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ déplacer · Tab Installés/Catalogue · Enter détails · U installer les mises à jour · c vérifier · Space automatique · Esc fermer"
+
+msgid "↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ choisir · Tab Installé/Catalogue · U installer les MàJ · c vérifier · Space automatique · Esc fermer"
+
+msgid "↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ déplacer · Tab Installés/Mises à jour · Enter détails · i installer · / rechercher · z ZIP · R dépôts · Esc fermer"
+
+msgid "↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ choisir · Tab Installé/MàJ · i installer · / chercher · z ZIP · R dépôts · Esc fermer"
+
+msgid "↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"
+msgstr "↑↓ choisir · Tab section · Enter activer · c copier ou actualiser · Esc retour"
+
+msgid "↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"
+msgstr "↑↓ déplacer · Tab · Enter infos · e · s · u · z · R · Esc fermer"
+
+msgid "↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close"
+msgstr "↑↓ déplacer · Tab · Enter act./dés. · s · u · z · R · Esc fermer"
+
+msgid "↑↓ move · a add · r refresh · u remove · Esc back"
+msgstr "↑↓ choisir · a ajouter · r actualiser · u retirer · Esc retour"
+
+msgid "↑↓ scroll · U install updates · c check · Space automatic · Esc back"
+msgstr "↑↓ défiler · U installer les mises à jour · c vérifier · Space automatique · Esc retour"
+
+msgid "↑↓ scroll · e turn on or off · s settings · u remove · Esc back"
+msgstr "↑↓ défiler · e activer ou désactiver · s paramètres · u supprimer · Esc retour"
+
+msgid "↑↓ scroll · i install · / search · Esc back"
+msgstr "↑↓ défiler · i installer · / rechercher · Esc retour"
+
+msgid "↓ scroll · y yes · n or Esc no"
+msgstr "↓ défiler · y oui · n ou Esc non"

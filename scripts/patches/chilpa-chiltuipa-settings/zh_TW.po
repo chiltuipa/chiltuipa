@@ -1,0 +1,124 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Chilpa\n"
+"POT-Creation-Date: \n"
+"PO-Revision-Date: 2026-12-11 19:31+0800\n"
+"Last-Translator: Lushih Hsieh <bruce (at) mail.kh.edu.tw>\n"
+"Language-Team: zh_TW\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"X-Generator: Poedit 3.10\n"
+
+msgid "\"{}\" cannot be changed in the terminal; use the desktop window."
+msgstr "「{}」無法在終端機中變更，請使用桌面視窗。"
+
+msgid "\"{}\" only tells how things stand; this row acts on it."
+msgstr "「{}」僅顯示狀態；可在這一列進行操作。"
+
+msgid "\"{}\" waits for this setting: change this one first."
+msgstr "「{}」取決於此設定：請先變更這一項。"
+
+msgid "/ searches, Enter changes, Esc closes"
+msgstr "/ 搜尋，Enter 變更，Esc 關閉"
+
+msgid "Cancelled. Nothing was changed."
+msgstr "已取消。未做任何變更。"
+
+msgid "Change \"{}\" to \"{}\"? Press y to change it, any other key to leave it. {}"
+msgstr "將「{}」改為「{}」？按 y 變更，其他鍵保持不變。{}"
+
+msgid "Changed \"{}\"."
+msgstr "已變更「{}」。"
+
+msgid "Enter asks first, then runs it."
+msgstr "Enter 先詢問，再執行。"
+
+msgid "Enter goes to the row that acts on this."
+msgstr "按 Enter 前往可操作此項目的那一列。"
+
+msgid "Enter opens a line to type in."
+msgstr "按 Enter 開啟輸入列。"
+
+msgid "Enter opens a line to type in. What you type is not shown."
+msgstr "按 Enter 開啟輸入列。您輸入的內容不會顯示。"
+
+msgid "Enter opens it in the browser."
+msgstr "按 Enter 在瀏覽器中開啟。"
+
+msgid "Enter opens the folder in the file manager."
+msgstr "按 Enter 在檔案管理員中開啟資料夾。"
+
+msgid "Enter opens the page."
+msgstr "Enter 開啟頁面。"
+
+msgid "Enter or Right switches it on or off. Left does nothing."
+msgstr "Enter 或右鍵切換開關。左鍵無作用。"
+
+msgid "Enter or Right: next choice. Left: previous choice."
+msgstr "Enter 或右鍵：下一選項。左鍵：上一選項。"
+
+msgid "Left and Right change it by 5."
+msgstr "左右鍵每次變更 5。"
+
+msgid "No setting matches."
+msgstr "沒有符合的設定。"
+
+msgid "Not saved: \"{}\" is still \"{}\"."
+msgstr "未儲存：「{}」仍是「{}」。"
+
+msgid "Not saved: \"{}\"."
+msgstr "未儲存：「{}」。"
+
+msgid "Run"
+msgstr "執行"
+
+msgid "This changes how playback or the output works and can change what you hear."
+msgstr "這會改變播放或輸出的運作，並可能改變你聽到的聲音。"
+
+msgid "This changes what the whole program shows or reaches."
+msgstr "這會改變整個程式顯示或存取的範圍。"
+
+msgid "This is for information; there is nothing to change."
+msgstr "這是僅供參考的資訊，沒有可變更的項目。"
+
+msgid "This one is shown here and cannot be changed on this page."
+msgstr "此項僅供顯示，無法在本頁變更。"
+
+msgid "This takes effect the next time the program starts."
+msgstr "下次啟動程式時生效。"
+
+msgid "browser"
+msgstr "瀏覽器"
+
+msgid "button"
+msgstr "按鈕"
+
+msgid "fixed"
+msgstr "固定"
+
+msgid "info"
+msgstr "資訊"
+
+msgid "not set"
+msgstr "未設定"
+
+msgid "opens folder"
+msgstr "開啟資料夾"
+
+msgid "opens page"
+msgstr "開啟頁面"
+
+msgid "playback"
+msgstr "播放"
+
+msgid "restart"
+msgstr "重新啟動"
+
+msgid "set"
+msgstr "已設定"
+
+msgid "{} \"{}\"? Press y to run it, any other key to cancel. {}"
+msgstr "{}「{}」？按 y 執行，其他鍵取消。{}"

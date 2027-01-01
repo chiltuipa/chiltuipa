@@ -1,6 +1,6 @@
 //! Every text of ours that goes through Chilpa's catalogue (`t`, `t_args`, `tn`, `tf`, `mark` with a literal) is in a
-//! catalogue: in Chilpa's own, or in the entries this crate adds (`scripts/patches/0001`, made by Chilpa's extract tool).
-//! A text that is in none shows in English in every language and is a text the extract tool has not seen.
+//! catalogue: in Chilpa's own, or in the one of its crate (`scripts/patches/<crate>/<language>.po`, made by
+//! `scripts/patches/join.py --texts`). A text that is in none shows in English in every language.
 //! The tool finds only a literal right inside the call, so a text kept in a constant or passed on is not found; this
 //! test finds the same texts the same way. Every entry of ours also has its words in every language: an empty one shows
 //! English without a word about it.
@@ -67,31 +67,37 @@ fn rust_files(dir: &Path, into: &mut Vec<PathBuf>) {
     }
 }
 
-/// The msgids of a `.po` text, or of the added lines of a patch (`prefix` is `+`).
-fn catalogue(text: &str, prefix: &str, into: &mut BTreeSet<String>) {
+/// The msgids of a `.po` text.
+fn catalogue(text: &str, into: &mut BTreeSet<String>) {
     let mut open: Option<String> = None;
     for line in text.lines() {
-        let Some(line) = line.strip_prefix(prefix).or(if prefix.is_empty() { Some(line) } else { None }) else {
-            if let Some(done) = open.take() {
-                into.insert(done);
-            }
-            continue;
-        };
         let line = line.trim_end();
         if let Some(rest) = line.strip_prefix("msgid \"").or_else(|| line.strip_prefix("msgid_plural \"")) {
-            if let Some(done) = open.take() {
-                into.insert(done);
-            }
+            into.extend(open.take());
             open = Some(rest.strip_suffix('"').unwrap_or(rest).to_string());
         } else if let (Some(text), true) = (open.as_mut(), line.starts_with('"')) {
             text.push_str(line.trim_start_matches('"').strip_suffix('"').unwrap_or(line));
-        } else if let Some(done) = open.take() {
-            into.insert(done);
+        } else {
+            into.extend(open.take());
         }
     }
-    if let Some(done) = open {
-        into.insert(done);
+    into.extend(open);
+}
+
+/// The catalogues of our crates: crate, language and text of each. None in Chilpa's own tree, where their entries are
+/// in the catalogues beside.
+fn our_catalogues() -> Vec<(String, String, String)> {
+    let patches = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/patches");
+    let mut all = Vec::new();
+    for folder in std::fs::read_dir(patches).into_iter().flatten().flatten() {
+        for file in std::fs::read_dir(folder.path()).into_iter().flatten().flatten().map(|file| file.path()) {
+            if file.extension().is_some_and(|e| e == "po") {
+                let language = file.file_stem().unwrap().to_string_lossy().into_owned();
+                all.push((folder.file_name().to_string_lossy().into_owned(), language, std::fs::read_to_string(&file).unwrap()));
+            }
+        }
     }
+    all
 }
 
 fn chilpas_catalogue() -> Option<PathBuf> {
@@ -118,11 +124,10 @@ fn every_text_of_ours_is_in_a_catalogue() {
     let top = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut known = BTreeSet::new();
     let base = chilpas_catalogue().expect("Chilpa's own catalogue (crates/chilpa-i18n/translations/en) is nowhere to be found");
-    catalogue(&std::fs::read_to_string(base).unwrap(), "", &mut known);
-    let patch = std::fs::read_dir(top.join("../scripts/patches")).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("0001-"));
-    // In Chilpa's own tree the entries are in the catalogue beside; here they are in the patch that adds them.
-    if let Some(patch) = patch {
-        catalogue(&std::fs::read_to_string(patch.path()).unwrap(), "+", &mut known);
+    catalogue(&std::fs::read_to_string(base).unwrap(), &mut known);
+    let mut ours: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (name, _, text) in our_catalogues().into_iter().filter(|(_, language, _)| language == "en") {
+        catalogue(&text, ours.entry(name).or_default());
     }
     assert!(known.len() > 1000, "only {} msgids were read", known.len());
     let mut files = Vec::new();
@@ -136,57 +141,46 @@ fn every_text_of_ours_is_in_a_catalogue() {
     for file in files {
         let mut wanted = BTreeSet::new();
         asked(&std::fs::read_to_string(&file).unwrap(), &mut wanted);
-        missing.extend(wanted.into_iter().filter(|text| !known.contains(text)).map(|text| format!("{}: {text}", file.strip_prefix(&top).unwrap().display())));
+        let file = file.strip_prefix(&top).unwrap();
+        let own = file.iter().next().and_then(|name| ours.get(&*name.to_string_lossy()));
+        missing.extend(wanted.into_iter().filter(|text| !known.contains(text) && !own.is_some_and(|own| own.contains(text))).map(|text| format!("{}: {text}", file.display())));
     }
-    assert!(missing.is_empty(), "texts in no catalogue (run the extract tool of Chilpa, or make the text a literal inside t()):\n{}", missing.join("\n"));
+    assert!(missing.is_empty(), "texts in no catalogue of Chilpa's or of their crate (run scripts/patches/join.py --texts, or make the text a literal inside t()):\n{}", missing.join("\n"));
 }
 
-/// The entries a patch adds to the catalogues, by language: the msgid and whether one of its translations is empty.
-fn added(patch: &str) -> BTreeMap<String, BTreeMap<String, bool>> {
-    let mut all: BTreeMap<String, BTreeMap<String, bool>> = BTreeMap::new();
-    let mut language = None;
-    // The msgid of the entry that is open, when the patch adds it.
-    let mut open: Option<String> = None;
-    for line in patch.lines() {
-        if let Some(file) = line.strip_prefix("+++ ") {
-            language = file.split_once("/translations/").and_then(|(_, rest)| rest.split_once('/')).map(|(name, _)| name.to_string());
-            open = None;
-            continue;
-        }
-        let Some(language) = &language else { continue };
-        let (new, text) = match line.split_at_checked(1) {
-            Some(("+", text)) => (true, text),
-            // git may take the same line of the entry after for that of the one that is added.
-            Some((" ", text)) => (false, text),
-            Some(("-", _)) => continue,
-            _ => { open = None; continue }
-        };
-        if let Some(rest) = text.strip_prefix("msgid \"") {
-            open = new.then(|| rest.strip_suffix('"').unwrap_or(rest).to_string());
-            if let Some(id) = &open {
-                all.entry(language.clone()).or_default().insert(id.clone(), false);
-            }
-        } else if text.starts_with("msgstr") && text.ends_with(" \"\"") {
-            if let (Some(id), Some(texts)) = (&open, all.get_mut(language)) {
-                texts.insert(id.clone(), true);
-            }
+/// The entries of a catalogue: the msgid and whether one of its translations is empty.
+fn entries(text: &str) -> BTreeMap<String, bool> {
+    let mut all = BTreeMap::new();
+    let mut open = String::new();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("msgid \"") {
+            open = rest.strip_suffix('"').unwrap_or(rest).to_string();
+            all.insert(open.clone(), false);
+        } else if line.starts_with("msgstr") && line.ends_with(" \"\"") {
+            all.insert(open.clone(), true);
         }
     }
+    // The entry without a msgid is the header.
+    all.remove("");
     all
 }
 
 #[test]
 fn every_text_of_ours_has_words_in_every_language() {
-    let patches = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/patches");
-    // In Chilpa's own tree there is no patch to read: the entries are among Chilpa's, which has empty ones of its own.
-    let Some(patch) = std::fs::read_dir(patches).into_iter().flatten().flatten().find(|e| e.file_name().to_string_lossy().starts_with("0001-")) else { return };
-    let mut all = added(&std::fs::read_to_string(patch.path()).unwrap());
-    // A text of Chilpa's own that only moved is in the patch too, with "-" and "+": it is not ours to translate.
+    let mut all: BTreeMap<String, BTreeMap<String, bool>> = BTreeMap::new();
+    for (name, language, text) in our_catalogues() {
+        all.entry(language).or_default().extend(entries(&text).into_iter().map(|(text, empty)| (format!("{name}: {text}"), empty)));
+    }
+    // In Chilpa's own tree there is nothing to read: the entries are among Chilpa's, which has empty ones of its own.
+    if all.is_empty() {
+        return;
+    }
+    // A text of Chilpa's own that a crate of ours counts with is in both: it is not ours to translate.
     let mut chilpas = BTreeSet::new();
     let base = chilpas_catalogue().expect("Chilpa's own catalogue (crates/chilpa-i18n/translations/en) is nowhere to be found");
-    catalogue(&std::fs::read_to_string(base).unwrap(), "", &mut chilpas);
+    catalogue(&std::fs::read_to_string(base).unwrap(), &mut chilpas);
     for texts in all.values_mut() {
-        texts.retain(|text, _| !chilpas.contains(text));
+        texts.retain(|text, _| !chilpas.contains(text.split_once(": ").unwrap().1));
     }
     // English is the msgid itself.
     let ours: BTreeSet<&String> = all.get("en").expect("the English catalogue").keys().collect();
@@ -196,15 +190,14 @@ fn every_text_of_ours_has_words_in_every_language() {
         wrong.extend(ours.iter().filter(|text| !texts.contains_key(**text)).map(|text| format!("{language}: not there: {text}")));
         wrong.extend(texts.iter().filter(|(_, empty)| **empty).map(|(text, _)| format!("{language}: empty: {text}")));
     }
-    assert!(wrong.is_empty(), "{} texts without a translation (fill them in scripts/patches/0001):\n{}", wrong.len(), wrong.join("\n"));
+    assert!(wrong.is_empty(), "{} texts without a translation (fill them in scripts/patches/<crate>/<language>.po):\n{}", wrong.len(), wrong.join("\n"));
 }
 
 #[test]
 fn an_empty_translation_is_seen() {
-    let patch = "+++ b/crates/chilpa-i18n/translations/de/LC_MESSAGES/chilpa.po\n@@ -1,2 +1,9 @@\n msgid \"old\"\n msgstr \"\"\n+msgid \"one\"\n+msgstr \"eins\"\n+\n+msgid \"{} two\"\n+msgid_plural \"{} twos\"\n+msgstr[0] \"zwei\"\n+msgstr[1] \"\"\n+msgid \"three\"\n msgstr \"\"\n--- a/x\n+++ b/x\n+msgid \"no catalogue\"\n+msgstr \"\"";
-    let all = added(patch);
+    let po = "msgid \"\"\nmsgstr \"\"\n\"Language: de\\n\"\n\nmsgid \"one\"\nmsgstr \"eins\"\n\nmsgid \"{} two\"\nmsgid_plural \"{} twos\"\nmsgstr[0] \"zwei\"\nmsgstr[1] \"\"\n\nmsgid \"three\"\nmsgstr \"\"\n";
     let wanted: BTreeMap<String, bool> = [("one", false), ("{} two", true), ("three", true)].map(|(id, empty)| (id.to_string(), empty)).into();
-    assert_eq!(all.into_iter().collect::<Vec<_>>(), [("de".to_string(), wanted)]);
+    assert_eq!(entries(po), wanted);
 }
 
 #[test]
@@ -213,6 +206,6 @@ fn the_reader_finds_literals_and_leaves_the_rest() {
     asked("a.t(\"one\") b::t_args(\"two {}\\\"\", &[]) c.tf(\"s\", \"p\", 1, &[]) d.t(NAME) e.t(x) f.mark( \"six\" )", &mut found);
     assert_eq!(found.into_iter().collect::<Vec<_>>(), ["one", "p", "s", "six", "two {}\\\""]);
     let mut ids = BTreeSet::new();
-    catalogue("+msgid \"\"\n+\"long \"\n+\"text\"\n+msgstr \"\"\n+msgid \"b\"\n context\n+msgid_plural \"bs\"", "+", &mut ids);
+    catalogue("msgid \"\"\n\"long \"\n\"text\"\nmsgstr \"\"\n\nmsgid \"b\"\nmsgid_plural \"bs\"", &mut ids);
     assert_eq!(ids.into_iter().collect::<Vec<_>>(), ["b", "bs", "long text"]);
 }
