@@ -330,7 +330,7 @@ impl App {
         let known: HashSet<i64> = self.api.track_rows(&of_plugins).into_iter().flatten().map(|row| row.id).collect();
         let songs: Vec<Song> = self.copied.iter().filter(|row| row.id >= 0 || known.contains(&row.id)).map(|row| Song { id: row.id, path: row.path.clone() }).collect();
         let (lost, asked) = (asked - songs.len(), songs.len());
-        let Some(count) = self.playlist_insert(id, songs) else { return };
+        let Some(count) = self.playlist_insert(id, songs, false) else { return };
         let said = (count > 0).then(|| self.api.tf("Pasted {} song", "Pasted {} songs", count as i64, &strs(&counted(count, &[]))));
         let left = asked - count;
         let there = (left > 0).then(|| self.api.tf("{} was already there", "{} were already there", left as i64, &strs(&counted(left, &[]))));

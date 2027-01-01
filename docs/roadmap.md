@@ -61,6 +61,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 
 - [ ] After `:detach`, the bar shows the sign of the streaming service and the name of the record ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
 - [ ] Keep editions of an album apart ([#5](https://github.com/chiltuipa/chiltuipa/issues/5)) · medium
+- [x] Playlists: several songs at once, playlist files, doubles and gone songs, sort, merge and split (part of [#12](https://github.com/chiltuipa/chiltuipa/issues/12)) (since 0.5.2)
 - [ ] Playlists: rename, reorder, take out, import and export ([#12](https://github.com/chiltuipa/chiltuipa/issues/12)) · large
 - [ ] Save the queue as a playlist, several queues side by side ([#16](https://github.com/chiltuipa/chiltuipa/issues/16)) · medium
 - [ ] Colours and themes, including bunny and ribbon ([#25](https://github.com/chiltuipa/chiltuipa/issues/25), [#406](https://github.com/chiltuipa/chiltuipa/issues/406)) · large

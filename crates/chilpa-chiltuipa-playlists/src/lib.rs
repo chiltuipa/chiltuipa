@@ -6,7 +6,8 @@
 //! ([`command`]), the picker that chooses where tracks go ([`picker`]), the
 //! one question before a delete ([`confirm`]), what a playlist file names
 //! ([`m3u`]), which songs are marked ([`marks`]), where they go when they move
-//! together ([`block`]) and what can be undone and redone ([`edit`]).
+//! together ([`block`]), what can be undone and redone ([`edit`]) and how a
+//! playlist is tidied up ([`tidy`]).
 //!
 //! No terminal code, no I/O, no Chilpa crate. Nothing here reads or writes a
 //! playlist, a library or a file: the caller does, with the facade's own calls,
@@ -24,6 +25,7 @@ pub mod name;
 pub mod order;
 pub mod origin;
 pub mod picker;
+pub mod tidy;
 pub mod words;
 
 pub use command::{parse, Command, CommandError};

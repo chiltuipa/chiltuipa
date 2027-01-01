@@ -1,0 +1,2 @@
+type: Added
+Tidy up an open playlist: `:playlist doubles` marks songs that stand in it twice and `:playlist gone` lists and marks those whose files are gone, so that `d` takes them out; `:playlist sort` keeps the order shown with `O`; `:playlist merge NAME` adds the songs of another playlist, and `:playlist split NAME` moves the marked songs, or all from the cursor on, into a new one. `u` undoes each change.

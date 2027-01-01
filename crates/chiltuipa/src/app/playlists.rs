@@ -45,6 +45,11 @@ impl App {
             Command::Freeze => self.freeze_smart(),
             Command::Delete if self.smart_here() => self.ask_delete_smart(),
             Command::Delete => self.ask_delete(),
+            Command::Doubles => self.tidy(App::mark_doubles),
+            Command::Gone => self.tidy(App::list_gone),
+            Command::Sort => self.tidy(App::keep_shown_order),
+            Command::Merge(name) => self.tidy(|app| app.merge_playlist(&name)),
+            Command::Split(name) => self.tidy(|app| app.split_playlist(&name)),
             Command::Import(file) => self.import_playlist(&file),
             Command::Export { file, anyway } => self.export_playlist(&file, anyway),
         })
@@ -157,7 +162,7 @@ impl App {
     fn command_wrong(&self, why: &CommandError) -> String {
         match why {
             CommandError::Name(why) => self.name_wrong(why),
-            CommandError::Unknown => self.api.t("playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"),
+            CommandError::Unknown => self.api.t("playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"),
             CommandError::NoArgument => self.api.t("That playlist word takes no argument"),
             CommandError::NoRules => self.api.t("Write rules for the smart playlist"),
             CommandError::NoFile => self.api.t("Name a playlist file, for example :playlist import ~/mix.m3u8"),

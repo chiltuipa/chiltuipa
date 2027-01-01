@@ -89,7 +89,7 @@ pub fn fit(text: &str, width: usize) -> String {
 /// What a list says of a song that cannot be played now. Only a path of this computer can be a file that is gone; for a
 /// song of a music server or a plugin the same mark says that its source is off or does not offer it.
 fn not_playable(path: &str) -> String {
-    if path.starts_with("remote:") { chilpa_i18n::t("unavailable") } else { chilpa_i18n::t("File not found") }
+    if crate::app::is_file_path(path) { chilpa_i18n::t("File not found") } else { chilpa_i18n::t("unavailable") }
 }
 
 /// Kitty's placeholder for a picture: only our own picture code may put it in a cell, so text from outside never holds it
