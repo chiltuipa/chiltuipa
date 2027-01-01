@@ -4,5 +4,5 @@ accepted = [
     "BSL-1.0", "OpenSSL", "LGPL-2.1", "LGPL-3.0", "GPL-3.0", "Unlicense", "CDLA-Permissive-2.0",
 ]
 ignore-dev-dependencies = true
-ignore-build-dependencies = false
+ignore-build-dependencies = true
 workarounds = ["ring"]

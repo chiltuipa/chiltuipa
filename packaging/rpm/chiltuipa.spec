@@ -20,7 +20,7 @@
 %{!?pkg_version:%global pkg_version 0.1.0}
 %{!?pkg_release:%global pkg_release 2}
 %{!?commit:%global commit unknown}
-%global crate_licenses_default Apache-2.0 AND BSD-3-Clause AND CDLA-Permissive-2.0 AND ISC AND MIT AND MPL-2.0 AND Unicode-3.0 AND Unlicense AND Zlib
+%global crate_licenses_default Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND CDLA-Permissive-2.0 AND ISC AND MIT AND MPL-2.0 AND Unicode-3.0 AND Unlicense AND Zlib
 Name:           chiltuipa
 Version:        %{pkg_version}
 Release:        %{pkg_release}%{?dist}
@@ -98,6 +98,16 @@ cargo install cargo-about --version 0.9.3 --locked --features cli --root %{_buil
 cargo build --release --locked -p chiltuipa -j %{_smp_build_ncpus}
 %{_builddir}/tools/bin/cargo-about generate --locked --manifest-path crates/chiltuipa/Cargo.toml \
   -c packaging/licenses/about.toml packaging/licenses/about.hbs -o THIRD-PARTY-LICENSES.txt
+grep -q "Mozilla Public License Version 2.0" THIRD-PARTY-LICENSES.txt
+chilpa_rev=$(sed -n 's/^chilpa-api = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)
+test -n "$chilpa_rev"
+{
+  printf '\nPatched copies shipped from Chilpa\n'
+  printf '==================================\n'
+  printf 'These MPL-2.0 crates are built from patched copies under vendor/ in Chilpa:\n'
+  printf '  - symphonia-format-isomp4 (MPL-2.0): https://github.com/vicrodh/chilpa/tree/%s/vendor/symphonia-format-isomp4\n' "$chilpa_rev"
+  printf '  - symphonia-format-ogg (MPL-2.0): https://github.com/vicrodh/chilpa/tree/%s/vendor/symphonia-format-ogg\n' "$chilpa_rev"
+} >> THIRD-PARTY-LICENSES.txt
 %{_builddir}/tools/bin/cargo-about generate --locked --manifest-path crates/chiltuipa/Cargo.toml \
   -c packaging/licenses/about.toml --format json 2>/dev/null \
   | jq -r '[.licenses[].id] + ["MIT"] | unique | join(" AND ")' > expression.txt

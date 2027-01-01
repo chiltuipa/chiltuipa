@@ -27,11 +27,11 @@ Source: https://github.com/chiltuipa/chiltuipa
 Files: *
 Copyright: 2026 Adam Clater
            2026 vicrodh (Chilpa, which this program is built on)
-License: MIT
- The text is in /usr/share/doc/chiltuipa/LICENSE (this program) and
- /usr/share/doc/chiltuipa/LICENSE.chilpa (Chilpa's own).
- The licences of the Rust crates linked into the program are in
- /usr/share/doc/chiltuipa/THIRD-PARTY-LICENSES.txt.
+License: Apache-2.0 and Apache-2.0 WITH LLVM-exception and BSD-2-Clause and BSD-3-Clause and CC0-1.0 and CDLA-Permissive-2.0 and ISC and MIT and MPL-2.0 and Unicode-3.0 and Unlicense and Zlib
+ The text of this program's own code is in /usr/share/doc/chiltuipa/LICENSE (MIT) and
+ Chilpa's own text is in /usr/share/doc/chiltuipa/LICENSE.chilpa (MIT).
+ The full licence texts and source locations of the Rust crates linked into the program
+ are in /usr/share/doc/chiltuipa/THIRD-PARTY-LICENSES.txt.
 EOT
 cd /tmp/shl
 # Written by hand, not by dpkg-shlibdeps: the program is built on another system, and the names differ between
@@ -73,11 +73,17 @@ cp -a /out/private/pipewire $l/usr/lib/chiltuipa/pipewire
 cp -a /out/private/licenses $l/usr/share/doc/chiltuipa/private-libraries
 cat >> $l/usr/share/doc/chiltuipa/copyright <<'EOT'
 
-Files: usr/lib/chiltuipa/sqlite/* usr/lib/chiltuipa/pipewire/*
-Copyright: SQLite: public domain. PipeWire: 2018-2025 the PipeWire authors
+Files: usr/lib/chiltuipa/sqlite/*
+Copyright: SQLite authors
+License: blessing
+ Private SQLite library of this package, used by chiltuipa only. It gets security fixes only with new releases of
+ chiltuipa, not with the updates of the system. The licence text is in /usr/share/doc/chiltuipa/private-libraries.
+
+Files: usr/lib/chiltuipa/pipewire/*
+Copyright: 2018-2025 the PipeWire authors
 License: MIT
- Private libraries of this package, used by chiltuipa only. They get security fixes only with new releases of
- chiltuipa, not with the updates of the system. The licence texts are in /usr/share/doc/chiltuipa/private-libraries.
+ Private PipeWire client library of this package, used by chiltuipa only. It gets security fixes only with new releases of
+ chiltuipa, not with the updates of the system. The licence text is in /usr/share/doc/chiltuipa/private-libraries.
 EOT
 old_deps="libc6 (>= 2.34), libasound2, libdbus-1-3, libpipewire-0.3-0, libpulse0, libssl3, libgcc-s1"
 echo "Depends (Ubuntu 22.04): $old_deps"
