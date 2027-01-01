@@ -504,6 +504,7 @@ impl FacadeEngine {
             live: self.station.url().is_some(),
             station: Default::default(),
             station_name: Default::default(),
+            station_public: false,
             station_title: cut(&station_title).into(),
             station_said: Default::default(),
             cast: Box::new(cast),
@@ -791,7 +792,7 @@ impl FacadeEngine {
     }
 
     /// Makes this station the source, with what the saved list knows about it.
-    fn play_station(&mut self, url: &str, name: &str) -> Result<(), EngineError> {
+    fn play_station(&mut self, url: &str, name: &str, public: bool) -> Result<(), EngineError> {
         let url = crate::radio::check_station_url(url).map_err(|_| EngineError::Failed)?;
         if !self.station.cast_active() {
             if self.station.reclaim_speaker() {
@@ -821,7 +822,7 @@ impl FacadeEngine {
         let saved = crate::radio::load_stations().items.into_iter().find(|s| s.url == url);
         let station = match saved {
             Some(station) => station,
-            None => crate::radio::Station::new(name, &url, "", "").map_err(|_| EngineError::Failed)?,
+            None => crate::radio::Station { public, ..crate::radio::Station::new(name, &url, "", "").map_err(|_| EngineError::Failed)? },
         };
         let path = self.api.now_playing().path.clone();
         self.say(chilpa_i18n::t_args("Connecting to {}.", &[&station.display_name()]));
@@ -836,7 +837,7 @@ impl FacadeEngine {
         }
         match self.station.neighbour(&crate::radio::load_stations(), dir) {
             Some(station) => {
-                let _ = self.play_station(&station.url, &station.name);
+                let _ = self.play_station(&station.url, &station.name, station.public);
             }
             None => self.say(chilpa_i18n::t("No saved stations to switch to.")),
         }
@@ -1064,6 +1065,7 @@ impl Engine for FacadeEngine {
                 sound.live = is_live;
                 sound.station = self.station.url().unwrap_or_default().into();
                 sound.station_name = cut(&self.station.name().unwrap_or_default()).into();
+                sound.station_public = self.station.active.as_ref().is_some_and(|a| a.station.public);
                 sound.station_said = cut(&self.station_said).into();
                 if let Some(active) = &self.station.active {
                     // While the station sounds an error is about something else, such as music that could not start.
@@ -1176,10 +1178,10 @@ impl Engine for FacadeEngine {
                     self.api.back_pressed(&device, exact);
                 }
             }
-            PlayerCmd::Station { url, name } => {
+            PlayerCmd::Station { url, name, public } => {
                 self.server_watch.cancel();
                 self.last_remote_path.clear();
-                self.play_station(&url, &name)?;
+                self.play_station(&url, &name, public)?;
             }
             PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {
                 self.say(chilpa_i18n::t("Cannot seek in live radio."));
