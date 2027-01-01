@@ -486,6 +486,16 @@ impl App {
                 self.speaker_gave_up();
             }
         }
+        // A speaker session that ended mid-tick (after `radio_overlay` read it)
+        // must not leave `self.now` claiming the station is still playing.
+        let speaker_ended = on_speaker && !self.radio.cast_active();
+        if let Some(active) = self.radio.active.as_ref().filter(|a| speaker_ended && a.stopped) {
+            self.now.playing = false;
+            self.now.paused = false;
+            if !active.last_error.is_empty() {
+                self.now.error = active.last_error.clone();
+            }
+        }
         let art_changed = self.radio_pictures_tick();
         tuned || searched || turn.changed || art_changed
     }
@@ -1302,6 +1312,38 @@ mod tests {
         assert!(!app.notice.is_empty());
         assert_eq!(app.outputs.as_ref().unwrap().notice, app.notice);
         assert!(!app.output_pending(), "the choice still waits for an answer");
+    }
+
+    #[test]
+    fn a_speaker_that_stops_in_the_middle_of_a_tick_stops_now_playing() {
+        use crate::station_cast::{CastPhase, CastTarget};
+        let (_profile, mut app) = test_app();
+        app.radio_play_address("https://quiet.example/live", Some("Quiet FM".into())).unwrap();
+        app.radio.resolving = false;
+        let url = "https://quiet.example/live".to_string();
+        app.radio.active.as_mut().unwrap().last_resolved = Some(Resolved { url, name: "Quiet FM".into(), content_type: "audio/mpeg".into(), private: false });
+        // Nothing listens at the speaker's address.
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        let device = chilpa_cast::Device {
+            id: "uuid:gone-now".into(), name: "Gone".into(), model: String::new(), kind: chilpa_cast::Kind::Dlna,
+            address: gone, description: format!("http://{gone}/device.xml"),
+        };
+        app.radio.switch_to_speaker(CastTarget { output_id: "cast:dlna:uuid:gone-now".into(), device }, false, None).unwrap();
+        let until = Instant::now() + Duration::from_secs(20);
+        while app.radio.cast_snapshot().is_some_and(|s| s.phase != CastPhase::Failed) {
+            assert!(Instant::now() < until, "the speaker never failed");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Simulate `radio_overlay` having run earlier in the same tick, before the speaker ended.
+        app.now.playing = true;
+        app.now.paused = false;
+        app.now.error.clear();
+        app.radio_tick_error(false, "");
+        assert!(!app.radio.cast_active(), "the speaker session should be gone");
+        assert!(!app.now.playing, "now.playing must clear in the same tick the speaker ends");
+        assert!(!app.now.paused, "now.paused must clear in the same tick the speaker ends");
+        assert!(!app.notice.is_empty());
+        assert_eq!(app.now.error, app.notice);
     }
 
     #[test]

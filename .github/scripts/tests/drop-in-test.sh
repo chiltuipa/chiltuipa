@@ -66,4 +66,36 @@ gives "$good" "$good"; same_cast() { env PATH="$work/bin:$PATH" RUNNER_TEMP="$wo
 expect "the facade's tests in a profile of their own" 0 "isolated" same_cast
 expect "the options reach cargo" 0 "-p chilpa-api --lib --test casting" cat "$work/ours/asked"
 
+# Tests of --check-upstream-flaky and retry-once behavior for listed upstream Chilpa tests.
+expect "repo upstream flaky list is valid" 0 "" "$tool" --check-upstream-flaky
+bad_own="$work/flaky-own.txt"
+printf 'chiltuipa\tsome_test\t2027-01-01\tnot allowed\n' > "$bad_own"
+expect "upstream flaky list refuses our own crate" 2 "is one of our own crates" "$tool" --check-upstream-flaky "$bad_own"
+bad_crate2="$work/flaky-core.txt"
+printf 'chilpa-chiltuipa-radio\tsome_test\t2027-01-01\tnot allowed\n' > "$bad_crate2"
+expect "upstream flaky list refuses our own core crate" 2 "is one of our own crates" "$tool" --check-upstream-flaky "$bad_crate2"
+bad_date="$work/flaky-date.txt"
+printf 'chilpa-cast\tdrop_releases_the_listener\t01-01-2027\tbad date\n' > "$bad_date"
+expect "upstream flaky list refuses bad date" 2 "bad date" "$tool" --check-upstream-flaky "$bad_date"
+bad_fields="$work/flaky-fields.txt"
+printf 'chilpa-cast\tdrop_releases_the_listener\t2027-01-01\n' > "$bad_fields"
+expect "upstream flaky list refuses missing reason" 2 "expected 4 tab-separated fields" "$tool" --check-upstream-flaky "$bad_fields"
+
+flaky_list="$work/flaky-ok.txt"
+printf 'chilpa-cast\ta\t2027-01-01\tupstream listener drop race\n' > "$flaky_list"
+same_flaky() { env PATH="$work/bin:$PATH" RUNNER_TEMP="$work" GITHUB_ACTIONS=true DROP_IN_UPSTREAM_FLAKY="$flaky_list" "$tool" --same-tests chilpa-cast "$work/ours" "$work/clean"; }
+only_a_ok=$'test a ... ok\ntest result: ok. 1 passed; 0 failed'
+only_a_fail=$'test a ... FAILED\ntest result: FAILED. 0 passed; 1 failed'
+gives "$a_fails" "$good" "$only_a_ok"
+expect "listed upstream flaky test passes on retry with loud warning" 0 "UPSTREAM FLAKY TEST PASSED ON RETRY (chilpa-cast::a, 1/1 retry used, listed 2027-01-01): upstream listener drop race" same_flaky
+expect "retry ran exact test name" 0 "-- --exact a" cat "$work/ours/asked"
+gives "$a_fails" "$good" "$only_a_fail"
+expect "listed upstream flaky test failing twice is red" 1 "UPSTREAM FLAKY TEST FAILED A SECOND TIME (chilpa-cast::a, listed 2027-01-01)" same_flaky
+gives "$both_fail" "$good" "$only_a_ok"
+expect "listed flaky plus unlisted failure is still red" 1 "failed once with our patches and then passed" same_flaky
+gives "$a_fails" "$good" "running 0 tests"$'\ntest result: ok. 0 passed; 0 failed'
+expect "retry that ran zero tests is red" 1 "UPSTREAM FLAKY TEST FAILED A SECOND TIME" same_flaky
+gives "$a_fails" "$good" "$good"
+expect "unlisted test still fails even when retry passes" 1 "failed once with our patches and then passed" same
+
 [ "$failures" = 0 ] && echo "drop-in-test: all ok" || { echo "drop-in-test: $failures failed"; exit 1; }

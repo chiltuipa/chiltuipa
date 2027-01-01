@@ -57,7 +57,7 @@ jobs:
         run: |
           set -eu
           if [ "$EVENT" != pull_request ]; then echo "relevant=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if git diff --no-renames --name-only HEAD^1 HEAD | grep -Eq '^(crates/|scripts/patches/|scripts/setup\.sh$|Cargo\.toml$|Cargo\.lock$|\.github/drop-in-known\.txt$|\.github/scripts/drop-in(-lock)?\.sh$|\.github/scripts/(lost-texts|tests/(lost-texts|drop-in)-test)\.sh$|\.github/workflows/drop-in\.yml$)'; then
+          if git diff --no-renames --name-only HEAD^1 HEAD | grep -Eq '^(crates/|scripts/patches/|scripts/setup\.sh$|Cargo\.toml$|Cargo\.lock$|\.github/drop-in-(known|upstream-flaky)\.txt$|\.github/scripts/drop-in(-lock)?\.sh$|\.github/scripts/(lost-texts|tests/(lost-texts|drop-in)-test)\.sh$|\.github/workflows/drop-in\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
