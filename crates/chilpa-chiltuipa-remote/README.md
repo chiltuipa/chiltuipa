@@ -65,6 +65,8 @@ terminal and no Chilpa; the Unix socket transport and the per-client writer thre
   a writer with one bound over all its writes.
 - **Transport tests:** `tests/unix.rs` (modes, refusals, stale sockets, the peer check, a socket seen
   only whole, 8 windows at once for 100 rounds; `CHILPA_REMOTE_RACE_ROUNDS` changes the rounds),
+  `tests/unix_peer.rs` (the cross-user refusal test, in its own binary so `sudo` subprocesses do not
+  race with stale-socket probing across fork/exec),
   `tests/pipe.rs` on Windows (the same user talks, a bad profile is refused) and
   `tests/writer.rs`. Fuzz: `remote_stream` and `remote_socket_path`.
 
