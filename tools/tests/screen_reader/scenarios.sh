@@ -197,7 +197,8 @@ press Escape; albums
 section "Music servers page"
 command_line "servers"; record ":servers"
 said_once "the servers page title is spoken exactly once" 'Music servers'
-spoken "a page without servers says how to add one" 'No servers yet\. Press a to add one'
+said_once "a page without servers says how to add one, exactly once" 'No servers yet\. Press a to add one'
+cursor_on "the cursor is on that sentence" 'No servers yet'
 press a; record "a (add a server)"
 spoken "the kinds of server are spoken" '1 Navidrome'
 press 1; record "1 (Navidrome)"
@@ -260,7 +261,8 @@ spoken "playing them is said in words" 'Silent tracks are played'
 section "Playlists"
 command_line "playlists"; record ":playlists"
 said_once "the playlists page title is spoken exactly once" 'Playlists'
-spoken "a page without playlists says how to make one" 'No playlists yet'
+said_once "a page without playlists says how to make one, exactly once" 'No playlists yet'
+cursor_on "the cursor is on that sentence" 'No playlists yet'
 command_line "playlist new Autumn"; record ":playlist new Autumn"
 spoken "a new playlist is said in words" 'Made the playlist Autumn'
 command_line "playlist new Summer"; command_line "playlist new Winter"

@@ -50,6 +50,8 @@ ignore = [
     { id = "RUSTSEC-2026-0692", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0693", reason = "wasmtime: waits for a newer chilpa-api" },
     { id = "RUSTSEC-2026-0724", reason = "zbus 4.4.0 and 5.19.0 (fixed in 6.9.0 only): a program on the same computer can cut chiltuipa off from D-Bus (media keys, desktop controls, keyring, sleep) until it is started again; no data is exposed; chilpa-mpris, chilpa-secrets and chilpa-bwrap ask for these versions; waits for a newer chilpa-api" },
+    # An entry here counts for every version of the crate, so [bans] refuses the zbus 5 versions this advisory names.
+    { id = "RUSTSEC-2026-0752", reason = "zbus 4.4.0 only, which has no fix (zbus 5 bumped to 5.19.3): a service can stop answering when it registers, unregisters or looks up objects while it answers calls; zbus 4.4.0 comes in through keyring 3.6.3 / secret-service 4.0.0 alone, and they only call the keyring's service: neither serves an object nor uses ObjectServer; remove when no zbus 4 is left in Cargo.lock" },
 ]
 
 [licenses]
@@ -63,6 +65,8 @@ confidence-threshold = 0.9
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
+# RUSTSEC-2026-0752 is ignored above for zbus 4.4.0 alone. Chilpa's lock still has an affected zbus 5: a move of the pin must not bring it back.
+deny = [{ crate = "zbus:>=5.0.0, <5.19.3", reason = "RUSTSEC-2026-0752: the media controls offer a D-Bus service on zbus 5" }]
 
 [sources]
 unknown-registry = "deny"
