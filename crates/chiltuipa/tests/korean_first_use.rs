@@ -167,7 +167,8 @@ fn assert_no_english_ui(screen: &str, stage: &str, root: &std::path::Path) {
         .replace("pipewire-jack", " ")
         .replace("PipeWire", " ")
         .replace("Pipe…", " ");
-    for sys_path in ["/proc/asound", "/dev/snd"] {
+    // The plugins page names the sandbox program and its package where it is not installed.
+    for sys_path in ["/proc/asound", "/dev/snd", "/usr/bin/bwrap", "bubblewrap"] {
         stripped = strip_wrapped_path(&stripped, sys_path);
     }
     let mut bases = vec![root.to_path_buf(), common::base_temp()];
