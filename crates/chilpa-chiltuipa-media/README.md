@@ -15,3 +15,5 @@ identity and the desktop entry given by the caller, with no tray, window or slee
   reads and calls it with `dbus-send` from another process: the name, the identity and the desktop
   entry are the caller's, the metadata and the status follow the handle, and a Pause on the bus
   arrives as `Command::Pause`. It says so and skips where `dbus-daemon` or `dbus-send` is missing.
+  `tests/busy.rs` has eight callers ask at once while the track changes: every call is answered and no
+  button is lost.
