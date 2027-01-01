@@ -1,0 +1,398 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "(+{} more not shown)"
+msgstr "（他 {} 件は非表示）"
+
+msgid "Add plugin repository URL (http:// or https://):"
+msgstr "プラグインリポジトリの URL を追加 (http:// か https://):"
+
+msgid "Adding plugin repository…"
+msgstr "プラグインリポジトリを追加中…"
+
+msgid "Allow network access for \"{}\" ({})?"
+msgstr "「{}」({}) のネットワークアクセスを許可しますか？"
+
+msgid "Allow this and turn it on? y yes, n no"
+msgstr "許可してオンにしますか？ y はい、n いいえ"
+
+msgid "Applying plugin updates…"
+msgstr "プラグインの更新を適用中…"
+
+msgid "Automatic updates are on, here too"
+msgstr "自動更新はここでもオンです"
+
+msgid "Built-in catalogs cannot be removed."
+msgstr "内蔵カタログは削除できません。"
+
+msgid "Cancelled."
+msgstr "取り消しました。"
+
+msgid "Catalog"
+msgstr "カタログ"
+
+msgid "Checking ZIP package…"
+msgstr "ZIP パッケージを確認中…"
+
+msgid "Checking for plugin updates…"
+msgstr "プラグインの更新を確認中…"
+
+msgid "Checking what the plugin may do."
+msgstr "プラグインの権限を確認しています。"
+
+msgid "Confirm \"{}\" for {}?"
+msgstr "{2} の「{1}」を確定しますか？"
+
+msgid "Confirm again: \"{}\" for {} cannot be undone."
+msgstr "もう一度確認: {2} の「{1}」は元に戻せません。"
+
+msgid "Confirm again: remove plugin repository {}? This cannot be undone."
+msgstr "もう一度確認: プラグインリポジトリ {} を削除しますか？元に戻せません。"
+
+msgid "Confirm again: this cannot be undone."
+msgstr "もう一度確認: これは元に戻せません。"
+
+msgid "Copied: {}"
+msgstr "コピーしました: {}"
+
+msgid "Could not resolve that path."
+msgstr "そのパスを解決できませんでした。"
+
+msgid "Delete clears the stored value"
+msgstr "Delete キーで保存済みの値を消去"
+
+msgid "Domains: {}"
+msgstr "ドメイン: {}"
+
+msgid "Down"
+msgstr "下"
+
+msgid "Download folder"
+msgstr "ダウンロード先フォルダー"
+
+msgid "Download folder for this plugin:"
+msgstr "このプラグインのダウンロード先:"
+
+msgid "Enter a path to a local plugin ZIP file."
+msgstr "ローカルのプラグイン ZIP ファイルのパスを入力してください。"
+
+msgid "Esc cancel"
+msgstr "Esc 取消"
+
+msgid "Fill missing composers from MusicBrainz (sends ISRCs)"
+msgstr "不足する作曲者を MusicBrainz から補完（ISRC を送信）"
+
+msgid "Fill missing genres from MusicBrainz (sends barcodes)"
+msgstr "不足するジャンルを MusicBrainz から補完（バーコードを送信）"
+
+msgid "Inspecting {}…"
+msgstr "{} を検査中…"
+
+msgid "Install compatible plugin \"{}\" ({})?"
+msgstr "互換プラグイン「{}」({}) をインストールしますか？"
+
+msgid "Install third-party plugin \"{}\"{}?"
+msgstr "サードパーティ製プラグイン「{}」{}をインストールしますか?"
+
+msgid "Installing {}…"
+msgstr "{} をインストール中…"
+
+msgid "It asks to be allowed to:"
+msgstr "次の許可を求めています:"
+
+msgid "It is published by an independent author, not chiltuipa."
+msgstr "chiltuipa ではなく独立した作者が公開しています。"
+
+msgid "More below: Down scrolls. y and n wait until you have read it all."
+msgstr "続きあり: 下でスクロール。y と n は全部読むまで使えません。"
+
+msgid "More permissions are listed than can be shown. The plugin stays off."
+msgstr "表示しきれない数の権限が一覧にあります。プラグインはオフのままです。"
+
+msgid "More permissions are listed than can be shown. The plugin was not installed."
+msgstr "表示しきれない数の権限が一覧にあります。プラグインはインストールされませんでした。"
+
+msgid "Move down in Streaming"
+msgstr "Streaming 内で下へ移動"
+
+msgid "Move up in Streaming"
+msgstr "Streaming 内で上へ移動"
+
+msgid "No answer."
+msgstr "応答がありませんでした。"
+
+msgid "No answer. The plugin stays off."
+msgstr "応答がありませんでした。プラグインはオフのままです。"
+
+msgid "No plugin is installed."
+msgstr "プラグインはインストールされていません。"
+
+msgid "No plugins in catalog."
+msgstr "カタログにプラグインがありません。"
+
+msgid "No sign-in web engine (chilpa-web-sign-in): browser sign-in opens your browser or shows an address to copy."
+msgstr "サインイン用 Web エンジン (chilpa-web-sign-in) なし: ブラウザーを開くか、コピーするアドレスを表示します。"
+
+msgid "Open Updates (Tab) to review and install updates."
+msgstr "更新 (Tab) を開いて確認、インストールします。"
+
+msgid "Open sign-in page"
+msgstr "サインインページを開く"
+
+msgid "Open the selected plugin's settings"
+msgstr "選んだプラグインの設定を開く"
+
+msgid "Path to plugin ZIP file:"
+msgstr "プラグイン ZIP ファイルのパス:"
+
+msgid "Plugin Repositories"
+msgstr "プラグインリポジトリ"
+
+msgid "Read all of what it asks first: Down scrolls."
+msgstr "先に要求内容をすべて読んでください: 下でスクロール。"
+
+msgid "Read the question first."
+msgstr "先に質問を読んでください。"
+
+msgid "Read the warning first."
+msgstr "先に警告を読んでください。"
+
+msgid "Reading the catalog…"
+msgstr "カタログを読み取っています…"
+
+msgid "Refreshing repository…"
+msgstr "リポジトリを更新中…"
+
+msgid "Remove \"{}\" ({})? Remove this plugin, its account, settings and cached library from Chilpa?"
+msgstr "「{}」({}) を削除しますか？このプラグインと、そのアカウント、設定、キャッシュ済みライブラリを Chilpa から削除しますか？"
+
+msgid "Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates."
+msgstr "プラグインリポジトリ {} を削除しますか？chiltuipa はプラグインや更新の確認を停止します。"
+
+msgid "Removing repository…"
+msgstr "リポジトリを削除中…"
+
+msgid "Repository URL"
+msgstr "リポジトリの URL"
+
+msgid "Runs on this system."
+msgstr "このシステム上で動作します。"
+
+msgid "SSH session: copy the address above to open it in your browser."
+msgstr "SSH セッション: 上のアドレスをコピーしてブラウザーで開いてください。"
+
+msgid "Sending…"
+msgstr "送信中…"
+
+msgid "Sign-in finished."
+msgstr "サインインが完了しました。"
+
+msgid "Some controls in this plugin cannot be shown in the terminal."
+msgstr "このプラグインの一部の操作は端末に表示できません。"
+
+msgid "State: off"
+msgstr "状態: オフ"
+
+msgid "State: on"
+msgstr "状態: オン"
+
+msgid "The plugin stays off."
+msgstr "プラグインはオフのままです。"
+
+msgid "The plugin stays."
+msgstr "プラグインはそのままです。"
+
+msgid "The plugin was not installed."
+msgstr "プラグインはインストールされませんでした。"
+
+msgid "The plugin was removed."
+msgstr "プラグインを削除しました。"
+
+msgid "The plugin you were on is gone."
+msgstr "選んでいたプラグインがなくなりました。"
+
+msgid "The window is too small to ask. Make it larger."
+msgstr "ウィンドウが小さくて確認できません。大きくしてください。"
+
+msgid "Third-party plugin by an independent author."
+msgstr "独立した作者によるサードパーティ製プラグイン。"
+
+msgid "Third-party plugin by {}."
+msgstr "{} によるサードパーティ製プラグイン。"
+
+msgid "Third-party plugin, not part of chiltuipa."
+msgstr "サードパーティ製プラグインであり、chiltuipa の一部ではありません。"
+
+msgid "This plugin has no settings."
+msgstr "このプラグインに設定はありません。"
+
+msgid "Turn on \"{}\" ({})? It asks to be allowed to:"
+msgstr "「{}」({}) をオンにしますか？次の許可を求めています:"
+
+msgid "Turn the plugin on first to open its settings."
+msgstr "設定を開くには先にプラグインをオンにしてください。"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Up or Down"
+msgstr "上か下"
+
+msgid "Update \"{}\" ({}) to {}? It asks to be allowed to:"
+msgstr "「{}」({}) を {} に更新しますか？次の許可を求めています:"
+
+msgid "Updating {}…"
+msgstr "{} を更新中…"
+
+msgid "Waiting to grant network access."
+msgstr "ネットワークアクセス許可を待っています。"
+
+msgid "Waiting to install the plugin."
+msgstr "プラグインのインストールを待っています。"
+
+msgid "Waiting to remove the plugin."
+msgstr "プラグインの削除を待っています。"
+
+msgid "Waiting to turn the plugin off."
+msgstr "プラグインの無効化を待っています。"
+
+msgid "Waiting to turn the plugin on."
+msgstr "プラグインの有効化を待っています。"
+
+msgid "Waiting to update the plugin."
+msgstr "プラグインの更新を待っています。"
+
+msgid "Warning: compatibility is not guaranteed for plugins from external repositories; chiltuipa is not responsible for their behavior."
+msgstr "警告：外部リポジトリのプラグインの互換性は保証されません。その動作について chiltuipa は責任を負いません。"
+
+msgid "Warning: installing from a local ZIP file bypasses the official catalog. Only install packages you trust."
+msgstr "警告: ローカル ZIP からの導入は公式カタログを経由しません。信頼できるパッケージのみ導入してください。"
+
+msgid "ZIP file"
+msgstr "ZIP ファイル"
+
+msgid "added"
+msgstr "追加日"
+
+msgid "built-in"
+msgstr "内蔵"
+
+msgid "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior."
+msgstr "chiltuipa は他のプラットフォーム向けに作られた一部のプラグインを実行できます。互換性は保証されず、これらのプラグインの動作について chiltuipa は責任を負いません。"
+
+msgid "clear"
+msgstr "消去"
+
+msgid "compatible"
+msgstr "互換"
+
+msgid "copy"
+msgstr "コピー"
+
+msgid "nothing"
+msgstr "なし"
+
+msgid "off"
+msgstr "オフ"
+
+msgid "on"
+msgstr "オン"
+
+msgid "package: bubblewrap"
+msgstr "パッケージ: bubblewrap"
+
+msgid "runs here"
+msgstr "ここで動作"
+
+msgid "third-party"
+msgstr "サードパーティ"
+
+msgid "type URL · Enter add · Esc cancel"
+msgstr "URL を入力 · Enter 追加 · Esc 取消"
+
+msgid "type path · Enter install · Esc cancel"
+msgstr "パスを入力 · Enter 導入 · Esc 取消"
+
+msgid "type to search · Enter keep · Esc clear"
+msgstr "入力で検索 · Enter 確定 · Esc 消去"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "入力 · Enter 保存 · Esc 取消"
+
+msgid "update"
+msgstr "更新"
+
+msgid "y yes · n or Esc no"
+msgstr "y はい · n か Esc いいえ"
+
+msgid "y yes, n no"
+msgstr "y はい、n いいえ"
+
+msgid "y yes, n no. Down reads on."
+msgstr "y はい、n いいえ。下で続き。"
+
+msgid "{} available"
+msgstr "{} 件利用可能"
+
+msgid "{} installed, {} on"
+msgstr "導入済み {}、オン {}"
+
+msgid "{} is installed."
+msgstr "{} をインストールしました。"
+
+msgid "{} is off."
+msgstr "{} はオフです。"
+
+msgid "{} is on."
+msgstr "{} はオンです。"
+
+msgid "{} updated to {}."
+msgstr "{} を {} に更新しました。"
+
+msgid "{} updates"
+msgstr "更新 {} 件"
+
+msgid "{}, secret, {} characters"
+msgstr "{}、非公開、{} 文字"
+
+msgid "↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close"
+msgstr "↑↓ 移動 · Tab カタログ/更新 · Enter オン/オフ · s 設定 · u 削除 · z ZIP · R リポジトリ · Esc 閉じる"
+
+msgid "↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ 移動 · Tab 導入済み/カタログ · Enter 詳細 · U 更新をインストール · c 確認 · Space 自動 · Esc 閉じる"
+
+msgid "↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"
+msgstr "↑↓ 移動 · Tab 導入済/カタログ · U 更新 · c 確認 · Space 自動 · Esc 閉じる"
+
+msgid "↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ 移動 · Tab 導入済み/更新 · Enter 詳細 · i インストール · / 検索 · z ZIP · R リポジトリ · Esc 閉じる"
+
+msgid "↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"
+msgstr "↑↓ 移動 · Tab 導入済/更新 · i 導入 · / 検索 · z ZIP · R リポジトリ · Esc 閉じる"
+
+msgid "↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"
+msgstr "↑↓ 移動 · Tab 区分 · Enter 実行 · c コピー/再読込 · Esc 戻る"
+
+msgid "↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"
+msgstr "↑↓ 移動 · Tab · Enter 詳細 · e · s · u · z · R · Esc 閉じる"
+
+msgid "↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close"
+msgstr "↑↓ 移動 · Tab · Enter 切替 · s · u · z · R · Esc 閉じる"
+
+msgid "↑↓ move · a add · r refresh · u remove · Esc back"
+msgstr "↑↓ 移動 · a 追加 · r 更新 · u 削除 · Esc 戻る"
+
+msgid "↑↓ scroll · U install updates · c check · Space automatic · Esc back"
+msgstr "↑↓ スクロール · U 更新をインストール · c 確認 · Space 自動 · Esc 戻る"
+
+msgid "↑↓ scroll · e turn on or off · s settings · u remove · Esc back"
+msgstr "↑↓ スクロール · e 切り替え · s 設定 · u 削除 · Esc 戻る"
+
+msgid "↑↓ scroll · i install · / search · Esc back"
+msgstr "↑↓ スクロール · i インストール · / 検索 · Esc 戻る"
+
+msgid "↓ scroll · y yes · n or Esc no"
+msgstr "↓ 送り · y はい · n/Esc いいえ"

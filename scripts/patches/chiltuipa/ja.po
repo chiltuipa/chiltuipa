@@ -1,0 +1,2535 @@
+msgid ""
+msgstr ""
+"Language: ja\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid " Radio Browser ({})"
+msgstr " Radio Browser ({})"
+
+msgid " Radio Browser ({}) · {}"
+msgstr " Radio Browser ({}) · {}"
+
+msgid " Search asks Radio Browser ({}) only when you press Enter."
+msgstr " 検索は Enter を押したときだけ Radio Browser ({}) に問い合わせます。"
+
+msgid "\"{}\" could not be removed now; another removal may be under way."
+msgstr "「{}」を今は削除できません。別の削除が進行中の可能性があります。"
+
+msgid "\"{}\" could not be turned on or off."
+msgstr "「{}」のオン／オフを切り替えられませんでした。"
+
+msgid "--format needs a value."
+msgstr "--format には値が必要です。"
+
+msgid "--import-playlist makes the playlists and leaves: give it no --add, --play, --swarm or --radio"
+msgstr "--import-playlist はプレイリストを作成して終了します。--add、--play、--swarm、--radio とは併用できません"
+
+msgid "--json and --format do not go together."
+msgstr "--json と --format は同時に使えません。"
+
+msgid "--language needs a value"
+msgstr "--language には値が必要です"
+
+msgid "--language takes a text code"
+msgstr "--language にはテキストのコードを指定してください"
+
+msgid "--log FILE      where the messages go (default: player.log beside the window's)"
+msgstr "--log FILE      メッセージの出力先（既定: ウィンドウ側の隣の player.log）"
+
+msgid "--log needs a value"
+msgstr "--log には値が必要です"
+
+msgid "--output needs a name."
+msgstr "--output には名前が必要です。"
+
+msgid "--output on playlist new needs --play."
+msgstr "playlist new で --output を使うには --play が必要です。"
+
+msgid "--play and --swarm do not go together: --play chooses what fits the words, --swarm always starts a Song Swarm"
+msgstr "--play と --swarm は同時に使えません: --play は言葉に合う曲を選び、--swarm は常に Song Swarm を始めます"
+
+msgid "--play takes words, not files: give the words in one piece, for example --play \"hip hop christmas\""
+msgstr "--play にはファイルではなく言葉を指定します。例えば --play \"hip hop christmas\" のようにひとまとまりで渡してください"
+
+msgid "--radio does not go together with --play or --swarm"
+msgstr "--radio は --play や --swarm と同時に使えません"
+
+msgid "--radio takes a station address, not files"
+msgstr "--radio にはファイルではなく放送局のアドレスを指定してください"
+
+msgid "--rules needs rules."
+msgstr "--rules にはルールが必要です。"
+
+msgid "--stop does not go together with playback or output options."
+msgstr "--stop は再生や出力のオプションと同時に使えません。"
+
+msgid "--swarm needs words to start from, for example --swarm \"ball and biscuit\""
+msgstr "--swarm には起点となる言葉が必要です。例えば --swarm \"ball and biscuit\" のように指定してください"
+
+msgid "--swarm takes words, not files: give the words in one piece, for example --swarm \"ball and biscuit\""
+msgstr "--swarm にはファイルではなく言葉を指定します。例えば --swarm \"ball and biscuit\" のようにひとまとまりで渡してください"
+
+msgid "0 to 5 stars, Esc cancels"
+msgstr "星 0〜5、Esc で取消"
+
+msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
+msgstr ":q でウィンドウを閉じても chiltuipa はバックグラウンドで動作を続けます。:qa で終了します。"
+
+msgid ":swarm similar on asks who sounds alike"
+msgstr ":swarm similar on で似たアーティストを問い合わせます"
+
+msgid "A Song Swarm has 1 to {} songs"
+msgid_plural "A Song Swarm has 1 to {} songs"
+msgstr[0] "Song Swarm の曲数は 1〜{} です"
+
+msgid "A banned artist is never played, not as a guest either"
+msgstr "禁止したアーティストはゲスト参加でも再生されません"
+
+msgid "A banned artist is never played, not as a guest either (on); off leaves it to the blacklist alone"
+msgstr "禁止されたアーティストはゲストとしても再生されません（on）。off にするとブラックリストのみで判断します"
+
+msgid "A loop needs a playing track whose length is known"
+msgstr "ループには長さのわかる再生中トラックが必要です"
+
+msgid "A marked song is in this playlist more than once; take such songs out one at a time"
+msgstr "印を付けた曲がこのプレイリストに複数回入っています。その曲は1曲ずつ外してください"
+
+msgid "A name that is not text cannot be opened."
+msgstr "テキストではない名前は開けません。"
+
+msgid "A player is running in the background and has the library open. The library is not upgraded beside it.\nEnding the player saves its queue and its place; the music stops.\nEnd it and go on? [y/N] "
+msgstr "バックグラウンドのプレーヤーがライブラリを開いています。ライブラリはその横ではアップグレードしません。\nプレーヤーを終了するとキューと再生位置が保存され、音楽は止まります。\n終了して続けますか？ [y/N] "
+
+msgid "A player of another version of chiltuipa is running. chiltuipa player --stop ends it."
+msgstr "別のバージョンの chiltuipa のプレーヤーが動作中です。chiltuipa player --stop で終了できます。"
+
+msgid "A player of build {} is running; it {}. This program works with version {}. Two programs of different library versions must not use one library, so the library is left alone while that player runs.\nEnding the player saves its queue and its place; the music stops, and the new player has them when you start it.\nEnd it and go on? [y/N] "
+msgstr "ビルド {} のプレーヤーが動作中で、{}。このプログラムはバージョン {} に対応します。ライブラリのバージョンが異なる 2 つのプログラムで同じライブラリは使えないため、そのプレーヤーの動作中はライブラリに触れません。\nプレーヤーを終了するとキューと再生位置が保存され、音楽は止まります。次に起動する新しいプレーヤーに引き継がれます。\n終了して続けますか？ [y/N] "
+
+msgid "A player that works with another version of the library is running. chiltuipa player --stop ends it."
+msgstr "別のバージョンのライブラリを使うプレーヤーが実行中です。chiltuipa player --stop で終了します。"
+
+msgid "A playlist name cannot hold control characters"
+msgstr "プレイリスト名に制御文字は使えません"
+
+msgid "A playlist needs a name"
+msgstr "プレイリスト名が必要です"
+
+msgid "Add a folder of music"
+msgstr "音楽のフォルダーを追加"
+
+msgid "Add a folder of music to the library and read it"
+msgstr "音楽フォルダーをライブラリに追加して読み込む"
+
+msgid "Add a music server"
+msgstr "音楽サーバーを追加"
+
+msgid "Add a service or another plugin"
+msgstr "サービスまたは別のプラグインを追加"
+
+msgid "Add music first to play the start animation"
+msgstr "開始アニメーションを再生するには先に音楽を追加してください"
+
+msgid "Add {} track to a playlist"
+msgid_plural "Add {} tracks to a playlist"
+msgstr[0] "{} トラックをプレイリストに追加"
+
+msgid "Add, sync and remove music servers"
+msgstr "音楽サーバーの追加、同期、削除"
+
+msgid "Added {} track to the queue from {}"
+msgid_plural "Added {} tracks to the queue from {}"
+msgstr[0] "{1} トラックを {2} からキューに追加しました"
+
+msgid "Added {} track to {}"
+msgid_plural "Added {} tracks to {}"
+msgstr[0] "{} トラックを {} に追加しました"
+
+msgid "Album cover."
+msgstr "アルバムのジャケット。"
+
+msgid "Album: {}"
+msgstr "アルバム: {}"
+
+msgid "All albums ({})"
+msgid_plural "All albums ({})"
+msgstr[0] "すべてのアルバム ({})"
+
+msgid "All artists ({})"
+msgid_plural "All artists ({})"
+msgstr[0] "すべてのアーティスト ({})"
+
+msgid "All playlists ({})"
+msgid_plural "All playlists ({})"
+msgstr[0] "すべてのプレイリスト ({})"
+
+msgid "All songs ({})"
+msgid_plural "All songs ({})"
+msgstr[0] "すべてのトラック ({})"
+
+msgid "Already the first song"
+msgstr "すでに最初の曲です"
+
+msgid "Already the last song"
+msgstr "すでに最後の曲です"
+
+msgid "Already the next song"
+msgstr "すでに次の曲です"
+
+msgid "Alt+↑↓ move · d remove · e rename · u undo"
+msgstr "Alt+↑↓ 移動 · d 削除 · e 名前変更 · u 元に戻す"
+
+msgid "Alt+↑↓ move · d remove · t next · u undo"
+msgstr "Alt+↑↓ 移動 · d 削除 · t 次に · u 元に戻す"
+
+msgid "Another chiltuipa is running and may be busy with the library."
+msgstr "別の chiltuipa が起動中で、ライブラリを使用している可能性があります。"
+
+msgid "Another list from the same song"
+msgstr "同じ曲から別のリストを作成"
+
+msgid "Answer a question with no"
+msgstr "質問に「いいえ」と答える"
+
+msgid "Answer a question with yes"
+msgstr "質問に「はい」と答える"
+
+msgid "Artist photo."
+msgstr "アーティストの写真。"
+
+msgid "Artist plays {}"
+msgid_plural "Artist plays {}"
+msgstr[0] "アーティストの演奏: {}"
+
+msgid "Artist: {}"
+msgstr "アーティスト: {}"
+
+msgid "Artists share an album ({})"
+msgid_plural "Artists share an album ({})"
+msgstr[0] "アーティストが同じアルバムに参加 ({})"
+
+msgid "Asked to sync \"{}\"."
+msgstr "「{}」の同期を依頼しました。"
+
+msgid "Asking who sounds alike…"
+msgstr "似たアーティストを問い合わせています…"
+
+msgid "Asking {} for stations."
+msgstr "{} にステーションを問い合わせています。"
+
+msgid "At start"
+msgstr "起動時"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Block a genre, or :unblock genre NAME to show it again"
+msgstr "ジャンルをブロック。:unblock genre NAME で再表示"
+
+msgid "Block a genre; :unblock genre NAME shows it again"
+msgstr "ジャンルをブロック。:unblock genre NAME で再表示"
+
+msgid "Block the artist or record under the cursor, or unblock it"
+msgstr "カーソル位置のアーティストかアルバムをブロック／解除"
+
+msgid "Block the artist or record whose page is open, or unblock it"
+msgstr "開いているページのアーティストかアルバムをブロック／解除"
+
+msgid "Boss mode. Classic spreadsheet view. Press Escape or q to return."
+msgstr "ボスモード。表計算ソフト風の画面です。Esc か q で戻ります。"
+
+msgid "Both artists are on your playlist {}"
+msgid_plural "Both artists are on your playlist {}"
+msgstr[0] "どちらのアーティストもプレイリスト {} にあります"
+
+msgid "Building Discover from your library"
+msgstr "ライブラリから「見つける」を作成中"
+
+msgid "By hand"
+msgstr "手動"
+
+msgid "Cannot close the last tab."
+msgstr "最後のタブは閉じられません。"
+
+msgid "Cannot seek in live radio."
+msgstr "ライブ放送はシークできません。"
+
+msgid "Change how often the folder is read again"
+msgstr "フォルダを再読み込みする頻度を変更"
+
+msgid "Check for updates, or copy a link or code"
+msgstr "更新の確認、またはリンクかコードのコピー"
+
+msgid "Chilpa is running and may be busy with the library."
+msgstr "Chilpa が起動中で、ライブラリを使用している可能性があります。"
+
+msgid "Chiltuipa is already running in another terminal (process {}). Close it there with :qa. If it does not answer, end it with: {}"
+msgstr "Chiltuipa は別の端末で実行中です（プロセス {}）。そちらで :qa を実行して終了してください。応答しない場合は次で終了してください: {}"
+
+msgid "Chiltuipa is already running in another terminal. Close it there with :qa."
+msgstr "Chiltuipa は別のターミナルで既に実行中です。そちらで :qa を実行して閉じてください。"
+
+msgid "Choose a local folder."
+msgstr "ローカルフォルダーを選んでください。"
+
+msgid "Choose a playlist for the track or record under the cursor (P)"
+msgstr "カーソル位置のトラックかアルバムを入れるプレイリストを選ぶ (P)"
+
+msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
+msgstr "検索結果の出どころの示し方を選びます。タイトルの前の小さなアイコン、右側の言葉、または何も表示しない"
+
+msgid "Choose the audio output"
+msgstr "音声の出力先を選ぶ"
+
+msgid "Choose the colors of the window"
+msgstr "ウィンドウの配色を選ぶ"
+
+msgid "Choose the language"
+msgstr "言語を選択"
+
+msgid "Choose the page the program opens on"
+msgstr "起動時に開くページを選ぶ"
+
+msgid "Close the tab (Ctrl+W)"
+msgstr "タブを閉じる (Ctrl+W)"
+
+msgid "Close this window and keep the music playing (ends everything when nothing plays, no music server is being read and no other window is open)"
+msgstr "このウィンドウを閉じて音楽を再生し続けます（何も再生しておらず、音楽サーバーの読み込み中でもなく、他のウィンドウも開いていなければすべて終了）"
+
+msgid "Close this window and leave the player waiting"
+msgstr "このウィンドウを閉じてプレーヤーを待機させます"
+
+msgid "Close this window; music keeps playing"
+msgstr "このウィンドウを閉じます。音楽は流れ続けます"
+
+msgid "Closing"
+msgstr "終了と閉じる操作"
+
+msgid "Connect a music server"
+msgstr "音楽サーバーに接続"
+
+msgid "Connected to the player in the background; :q closes this window, :qa ends it"
+msgstr "バックグラウンドのプレーヤーに接続しました。:q でウィンドウを閉じ、:qa で終了します"
+
+msgid "Connecting to radio station."
+msgstr "ステーションに接続中。"
+
+msgid "Connecting to {}."
+msgstr "{} に接続中。"
+
+msgid "Connection lost; trying again ({} of {})."
+msgstr "接続が切れました。再試行中 ({}/{})。"
+
+msgid "Copied {} song; V pastes it into a playlist or the queue"
+msgid_plural "Copied {} songs; V pastes them into a playlist or the queue"
+msgstr[0] "{} 曲をコピーしました。V でプレイリストかキューに貼り付けます"
+
+msgid "Copy the marked songs, or the one under the cursor"
+msgstr "印を付けた曲、またはカーソル位置の曲をコピーする"
+
+msgid "Copy: {}"
+msgstr "コピー: {}"
+
+msgid "Could not launch your web browser. Copy the address shown on the page."
+msgstr "ブラウザーを起動できません。画面のアドレスをコピーしてください。"
+
+msgid "Could not reconnect to {} after {} tries."
+msgstr "{1} に {2} 回試しても再接続できませんでした。"
+
+msgid "Country:"
+msgstr "国:"
+
+msgid "Cover art is turned off"
+msgstr "カバー画像はオフになっています"
+
+msgid "Cover view"
+msgstr "カバー表示"
+
+msgid "Created smart playlist \"{}\" ({} song)."
+msgid_plural "Created smart playlist \"{}\" ({} songs)."
+msgstr[0] "スマートプレイリスト「{}」を作成しました（{} 曲）。"
+
+msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
+msgstr "開いているかカーソル位置のプレイリストを、確認のうえ削除 (D)"
+
+msgid "Delete the playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the playlist {}? y deletes, n keeps it"
+msgstr[0] "プレイリスト {} を削除しますか？ y 削除、n 残す"
+
+msgid "Delete the playlist, after a question"
+msgstr "確認のうえプレイリストを削除"
+
+msgid "Delete the smart playlist {}? y deletes, n keeps it"
+msgid_plural "Delete the smart playlist {}? y deletes, n keeps it"
+msgstr[0] "スマートプレイリスト {} を削除しますか？ y 削除、n 残す"
+
+msgid "Delete {}? y/n"
+msgid_plural "Delete {}? y/n"
+msgstr[0] "{} を削除しますか？ y/n"
+
+msgid "Deleted the playlist {}"
+msgid_plural "Deleted the playlist {}"
+msgstr[0] "プレイリスト {} を削除しました"
+
+msgid "Deleted the smart playlist {}"
+msgid_plural "Deleted the smart playlist {}"
+msgstr[0] "スマートプレイリスト {} を削除しました"
+
+msgid "Directory search"
+msgstr "ディレクトリ検索"
+
+msgid "Discover is off; type :discover on first"
+msgstr "「見つける」はオフです。先に :discover on と入力してください"
+
+msgid "Down"
+msgstr "下"
+
+msgid "End"
+msgstr "終了"
+
+msgid "End everything"
+msgstr "すべて終了"
+
+msgid "End everything when no other window is open"
+msgstr "他のウィンドウが開いていなければすべて終了"
+
+msgid "End everything: music, player and all windows"
+msgstr "すべて終了：音楽、プレーヤー、すべてのウィンドウ"
+
+msgid "End of list"
+msgstr "リストの末尾"
+
+msgid "Enter open"
+msgstr "Enter 開く"
+
+msgid "Enter opens a playlist or a record; Right opens it too"
+msgstr "Enter でプレイリストやアルバムを開く（右キーでも可）"
+
+msgid "Enter play · → open"
+msgstr "Enter 再生 · → 開く"
+
+msgid "Enter plays a playlist or a record from its first song, or opens it (the default)"
+msgstr "Enter でプレイリストやアルバムを最初から再生、または開く（既定）"
+
+msgid "Enter plays a playlist or a record from its first song; Right opens it"
+msgstr "Enter でプレイリストやアルバムを最初から再生、右で開く"
+
+msgid "Esc back"
+msgstr "Esc 戻る"
+
+msgid "Exported {} song to {}"
+msgid_plural "Exported {} songs to {}"
+msgstr[0] "{} 曲を書き出しました: {}"
+
+msgid "File not found"
+msgstr "ファイルが見つかりません"
+
+msgid "File not found. r reads this folder again"
+msgstr "ファイルが見つかりません。r でこのフォルダを再読み込みします"
+
+msgid "Find a playlist: type words of its name to narrow the list"
+msgstr "プレイリストを探す: 名前の語を入力して一覧を絞り込む"
+
+msgid "Following paused; press f or :lyrics follow"
+msgstr "追従を一時停止中。f か :lyrics follow"
+
+msgid "Following paused; run :lyrics follow"
+msgstr "追従を一時停止中。:lyrics follow を実行"
+
+msgid "Follows the music"
+msgstr "曲に追従します"
+
+msgid "Found {} stations ({} left out)."
+msgstr "{} 局見つかりました（{} 件除外）。"
+
+msgid "Found {} stations."
+msgstr "ステーションが {} 件見つかりました。"
+
+msgid "From the {}s"
+msgid_plural "From the {}s"
+msgstr[0] "{}年代"
+
+msgid "Home is set to lines; switch to shelves with v to play the start animation"
+msgstr "ホームは行表示になっています。開始アニメーションを再生するには v で棚表示に切り替えてください"
+
+msgid "Home: lines"
+msgstr "ホーム: 行"
+
+msgid "Home: shelves"
+msgstr "ホーム: 棚"
+
+msgid "Icons"
+msgstr "アイコン"
+
+msgid "Imported {}: {} of {} song found"
+msgid_plural "Imported {}: {} of {} songs found"
+msgstr[0] "{} を取り込みました: {} / {} 曲が見つかりました"
+
+msgid "In cover view: next or previous station (connects after half a second)"
+msgstr "カバー表示中: 前後のステーション（0.5 秒後に接続）"
+
+msgid "Infinite play is off"
+msgstr "無限再生はオフ"
+
+msgid "Infinite play is on, but adds nothing while repeat is on"
+msgstr "無限再生はオンですが、リピート中は何も追加しません"
+
+msgid "Infinite play is on: chiltuipa adds songs like the last one when the queue runs out"
+msgstr "無限再生はオンです：キューがなくなると chiltuipa が最後の曲に似た曲を追加します"
+
+msgid "Infinite play on or off; without a word it switches"
+msgstr "無限再生のオン／オフ。引数なしで切り替え"
+
+msgid "Install a plugin from a local ZIP file"
+msgstr "ローカルの ZIP ファイルからプラグインを導入"
+
+msgid "Install available plugin updates"
+msgstr "プラグインの更新をインストール"
+
+msgid "Install the selected catalog plugin"
+msgstr "選んだカタログのプラグインをインストール"
+
+msgid "It could not be taken off"
+msgstr "解除できませんでした"
+
+msgid "It ends on SIGTERM or SIGINT, after saving the queue."
+msgstr "SIGTERM か SIGINT を受けると、キューを保存して終了します。"
+
+msgid "Keep as playlist"
+msgstr "プレイリストとして保存"
+
+msgid "Kept"
+msgstr "残しました"
+
+msgid "Kept {}"
+msgid_plural "Kept {}"
+msgstr[0] "{} を残しました"
+
+msgid "Kept {} as a playlist of {} track"
+msgid_plural "Kept {} as a playlist of {} tracks"
+msgstr[0] "{} を {} トラックのプレイリストとして残しました"
+
+msgid "Kept: nothing was taken off"
+msgstr "そのまま: 何も解除していません"
+
+msgid "Kind:"
+msgstr "種類:"
+
+msgid "Language: {}"
+msgstr "言語: {}"
+
+msgid "Languages could not be read"
+msgstr "言語を読み込めませんでした"
+
+msgid "Last.fm needs Chilpa's online service, which this program does not use. Nothing was sent."
+msgstr "Last.fm には Chilpa のオンラインサービスが必要ですが、このプログラムは使用しません。何も送信されていません。"
+
+msgid "Leave runs of silent filler tracks out of playback (off by default)"
+msgstr "無音の埋めトラックの連続を再生から除く（既定はオフ）"
+
+msgid "Leave the music playing in the background and give the terminal back"
+msgstr "音楽をバックグラウンドで再生したまま端末に戻る"
+
+msgid "Leave the player waiting (even when paused)"
+msgstr "プレーヤーを待機させます（一時停止中でも）"
+
+msgid "Like {}"
+msgid_plural "Like {}"
+msgstr[0] "{} に似ています"
+
+msgid "Live radio"
+msgstr "ライブ放送"
+
+msgid "Loading {}"
+msgid_plural "Loading {}"
+msgstr[0] "{} を読み込み中"
+
+msgid "Looking for other lyrics"
+msgstr "別の歌詞を検索中"
+
+msgid "Looking for output \"{}\"…"
+msgstr "出力「{}」を探しています…"
+
+msgid "Loop off"
+msgstr "ループ オフ"
+
+msgid "Made the playlist {}"
+msgid_plural "Made the playlist {}"
+msgstr[0] "プレイリスト {} を作成しました"
+
+msgid "Made the smart playlist \"{}\" with {} song."
+msgid_plural "Made the smart playlist \"{}\" with {} songs."
+msgstr[0] "スマートプレイリスト「{}」を作成しました（{} 曲）。"
+
+msgid "Make a playlist"
+msgstr "プレイリストを作成"
+
+msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
+msgstr "プレイリストファイル (.m3u、.m3u8) からプレイリストを作成し、見つからなかった曲を示します"
+
+msgid "Make a playlist named {}"
+msgid_plural "Make a playlist named {}"
+msgstr[0] "{} という名前のプレイリストを作成"
+
+msgid "Make a smart playlist from rules (for example :playlist new \"90s\" year:1990..1999)"
+msgstr "ルールからスマートプレイリストを作成する（例: :playlist new \"90s\" year:1990..1999）"
+
+msgid "Make an empty playlist (c on the list of playlists)"
+msgstr "空のプレイリストを作成（プレイリスト一覧で c）"
+
+msgid "Make the change again that was undone"
+msgstr "元に戻した変更をやり直す"
+
+msgid "Making another list for Discover"
+msgstr "「見つける」の別のリストを作成中"
+
+msgid "Manage plugin repositories"
+msgstr "プラグインリポジトリを管理"
+
+msgid "Manage the plugins"
+msgstr "プラグインを管理"
+
+msgid "Mark or unmark"
+msgstr "印を付ける、または外す"
+
+msgid "Mark the song and go on to the next, or mark all from the last mark to here"
+msgstr "曲に印を付けて次へ進む、または最後の印からここまでのすべてに印を付ける"
+
+msgid "Mark the songs first, with x"
+msgstr "先に x で曲に印を付けてください"
+
+msgid "Marked"
+msgstr "印あり"
+
+msgid "Marked: Alt+↑↓ move · H move here · d remove · C copy · Esc unmark"
+msgstr "印: Alt+↑↓ 移動 · H ここへ移動 · d 削除 · C コピー · Esc 印を外す"
+
+msgid "Marked: C copy · x mark · v mark to here · Esc unmark"
+msgstr "印: C コピー · x 印を付ける · v ここまで印を付ける · Esc 印を外す"
+
+msgid "Marks in the queue are for copying (C); Esc takes them away"
+msgstr "キューの印はコピー用です (C)。Esc で外します"
+
+msgid "Menu of a row"
+msgstr "行のメニュー"
+
+msgid "More by {}"
+msgstr "{} の他の作品"
+
+msgid "More than one match for \"{}\": {}."
+msgstr "「{}」に複数の候補が見つかりました: {}。"
+
+msgid "Move the marked songs here"
+msgstr "印を付けた曲をここへ移動"
+
+msgid "Move the marked songs to the one under the cursor, after it"
+msgstr "印を付けた曲をカーソル位置の曲の後ろへ移動する"
+
+msgid "Moved {} song"
+msgid_plural "Moved {} songs"
+msgstr[0] "{} 曲を移動しました"
+
+msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
+msgstr "ウィンドウなしで再生する機能はこのシステムではまだ利用できません。このウィンドウを閉じると停止します。"
+
+msgid "Name a playlist file, for example :playlist import ~/mix.m3u8"
+msgstr "プレイリストファイルを指定してください。例: :playlist import ~/mix.m3u8"
+
+msgid "Name:"
+msgstr "名前:"
+
+msgid "Narrow it: artist:  song:  album:  genre:  year:  or a source's name, then the words. Tab completes"
+msgstr "絞り込み: artist:  song:  album:  genre:  year:  またはソース名、続けて言葉。Tab で補完"
+
+msgid "Nearest genres:"
+msgstr "近いジャンル:"
+
+msgid "New in {}: {}"
+msgstr "{} の新機能: {}"
+
+msgid "No folders yet. Press a to add one."
+msgstr "フォルダーはまだありません。a で追加します。"
+
+msgid "No local browser available. Copy the address shown on the page."
+msgstr "使えるブラウザーがありません。画面のアドレスをコピーしてください。"
+
+msgid "No music here. Left goes up."
+msgstr "ここには音楽がありません。左で上に戻ります。"
+
+msgid "No music yet. Choose a way to begin."
+msgstr "まだ音楽がありません。始め方を選んでください。"
+
+msgid "No music yet. Four ways to start: add a folder (:add ~/Music), add a server (:servers), add a plugin (:plugins), or play a radio (:radio)."
+msgstr "音楽はまだありません。始め方は 4 つ: フォルダー追加 (:add ~/Music)、サーバー追加 (:servers)、プラグイン追加 (:plugins)、ラジオ再生 (:radio)。"
+
+msgid "No new songs fit: the songs come round again"
+msgstr "合う新しい曲がありません。曲をもう一度流します"
+
+msgid "No other picture for this station."
+msgstr "このステーションの画像は他にありません。"
+
+msgid "No playable audio files were found."
+msgstr "再生できる音声ファイルが見つかりませんでした。"
+
+msgid "No playlist matches; type a name to make one"
+msgstr "一致するプレイリストなし。名前を入力して作成"
+
+msgid "No playlist yet; type a name to make one"
+msgstr "プレイリストはまだありません。名前を入力して作成"
+
+msgid "No playlists yet. Press c, or type :playlist new and a name, to make one."
+msgstr "プレイリストはまだありません。c か :playlist new と名前で作成します。"
+
+msgid "No radio station is playing. Use :radio ADDRESS or press A to add one."
+msgstr "再生中のステーションがありません。:radio ADDRESS か A で追加します。"
+
+msgid "No saved stations to switch to."
+msgstr "切り替える保存済みステーションがありません。"
+
+msgid "No saved stations yet. Press A to add an address, a to save the playing station, or s to search."
+msgstr "保存済みステーションはまだありません。A でアドレス追加、a で再生中を保存、s で検索。"
+
+msgid "No song is marked now"
+msgstr "印を付けた曲はもうありません"
+
+msgid "No stations found. Press s to search again or Esc to go back."
+msgstr "ステーションが見つかりません。s で再検索、Esc で戻ります。"
+
+msgid "No stations matched that search ({} left out)."
+msgstr "その検索に一致する局はありませんでした（{} 件除外）。"
+
+msgid "No stations matched that search."
+msgstr "検索に一致するステーションはありません。"
+
+msgid "No stations to switch to."
+msgstr "切り替えるステーションがありません。"
+
+msgid "None of the songs of {} was found, so no playlist was made"
+msgstr "{} の曲が 1 曲も見つからなかったため、プレイリストは作成されませんでした"
+
+msgid "Not a favorite"
+msgstr "お気に入りではありません"
+
+msgid "Not opened: that is more than {} tracks; open a smaller folder"
+msgstr "開きません: {} トラックを超えます。小さいフォルダーを開いてください"
+
+msgid "Not played yet"
+msgstr "未再生"
+
+msgid "Not yet while the music plays in the background"
+msgstr "バックグラウンド再生中はまだできません"
+
+msgid "Nothing can start from {}"
+msgid_plural "Nothing can start from {}"
+msgstr[0] "{} からは開始できません"
+
+msgid "Nothing could be queued."
+msgstr "キューに追加できるものがありませんでした。"
+
+msgid "Nothing could be taken off"
+msgstr "何も解除できませんでした"
+
+msgid "Nothing fits \"{}\""
+msgid_plural "Nothing fits \"{}\""
+msgstr[0] "「{}」に合うものはありません"
+
+msgid "Nothing fits {}: no song can play"
+msgid_plural "Nothing fits {}: no song can play"
+msgstr[0] "{} に合うものなし: 再生できる曲がありません"
+
+msgid "Nothing fits {}: no song has all of it"
+msgid_plural "Nothing fits {}: no song has all of it"
+msgstr[0] "{} に合うものなし: すべてを満たす曲がありません"
+
+msgid "Nothing for Discover yet; it comes by itself"
+msgstr "「見つける」はまだ空です。自動で表示されます"
+
+msgid "Nothing for {}"
+msgid_plural "Nothing for {}"
+msgstr[0] "{} の結果はありません"
+
+msgid "Nothing for {}. Showing {}"
+msgid_plural "Nothing for {}. Showing {}"
+msgstr[0] "{} の結果はありません。{} を表示しています"
+
+msgid "Nothing found. Esc clears the search"
+msgstr "見つかりません。Esc で検索を消去"
+
+msgid "Nothing in the library fits this song"
+msgstr "この曲に合うものがライブラリにありません"
+
+msgid "Nothing is blocked here, so there is nothing to take off"
+msgstr "ここには何もブロックされていないので、解除するものはありません"
+
+msgid "Nothing is blocked here. B on an artist or a record blocks it"
+msgstr "ここには何もブロックされていません。アーティストかアルバムで B"
+
+msgid "Nothing is both {} and {}. Playing it: {} song, then a Song Swarm"
+msgid_plural "Nothing is both {} and {}. Playing it: {} songs, then a Song Swarm"
+msgstr[0] "{} かつ {} の曲はありません。再生: {} 曲、続いて Song Swarm"
+
+msgid "Nothing is both {} and {}. Playing {}: {} song"
+msgid_plural "Nothing is both {} and {}. Playing {}: {} songs"
+msgstr[0] "{} かつ {} の曲はありません。{} を再生: {} 曲"
+
+msgid "Nothing is copied yet; C copies the marked songs"
+msgstr "まだ何もコピーしていません。C で印を付けた曲をコピーします"
+
+msgid "Nothing is playing"
+msgstr "何も再生していません"
+
+msgid "Nothing is playing in the background."
+msgstr "バックグラウンドで再生しているものはありません。"
+
+msgid "Nothing plays in the background, so there is nothing to restart"
+msgstr "バックグラウンドで再生していないので、再起動するものはありません"
+
+msgid "Nothing to redo"
+msgstr "やり直すものがありません"
+
+msgid "Nothing to show information about"
+msgstr "情報を表示するものがありません"
+
+msgid "Nothing to undo"
+msgstr "元に戻すものがありません"
+
+msgid "Nothing was added to {}: it has tracks like these"
+msgid_plural "Nothing was added to {}: it has tracks like these"
+msgstr[0] "{} には何も追加していません: 同様のトラックがあります"
+
+msgid "Nothing was started"
+msgstr "何も開始していません"
+
+msgid "Notice"
+msgstr "お知らせ"
+
+msgid "Now using \"{}\"."
+msgstr "「{}」を使用します。"
+
+msgid "OFF: nothing is hidden"
+msgstr "オフ: 何も隠していません"
+
+msgid "Off in this program: Chilpa's online services are meant for Chilpa's own builds. The setting in the file is not changed."
+msgstr "このプログラムではオフです。Chilpa のオンラインサービスは Chilpa 公式ビルド専用です。ファイル内の設定は変更されません。"
+
+msgid "Offline mode is on, so network speakers were not searched."
+msgstr "オフラインモードが有効なため、ネットワークスピーカーは検索されませんでした。"
+
+msgid "On a smart playlist: add its songs to the queue"
+msgstr "スマートプレイリストで: 曲をキューに追加"
+
+msgid "On a smart playlist: delete it, after a question"
+msgstr "スマートプレイリストで: 確認のうえ削除"
+
+msgid "On a smart playlist: keep its songs as a playlist of its own"
+msgstr "スマートプレイリストで: 曲を独立したプレイリストとして残す"
+
+msgid "On its page: Infinite play on or off"
+msgstr "そのページで: 無限再生のオン／オフ"
+
+msgid "On its page: another list from the same song"
+msgstr "そのページで: 同じ曲から別のリスト"
+
+msgid "On its page: save it as a playlist"
+msgstr "そのページで: プレイリストとして保存"
+
+msgid "Only .m3u and .m3u8 files can be imported"
+msgstr "取り込めるのは .m3u と .m3u8 ファイルだけです"
+
+msgid "Only a song of the library can start a Song Swarm"
+msgstr "Song Swarm はライブラリの曲からのみ開始できます"
+
+msgid "Only a whole folder of the library can be taken out; go up with the Left key"
+msgstr "外せるのはライブラリのフォルダー全体だけです。左キーで上に移動"
+
+msgid "Only a whole folder of the library can change its schedule; go up with the Left key"
+msgstr "スケジュールを変更できるのはライブラリのフォルダ全体のみです。左キーで上に戻ってください"
+
+msgid "Only files on this computer can be imported or exported, not an address"
+msgstr "取り込みと書き出しができるのはこのコンピューター上のファイルだけです。アドレスは使えません"
+
+msgid "Only one picture is available for this station."
+msgstr "このステーションの画像は 1 枚だけです。"
+
+msgid "Only tracks in the library can be added to a playlist"
+msgstr "プレイリストに追加できるのはライブラリのトラックだけです"
+
+msgid "Only tracks in the library can be marked"
+msgstr "マークできるのはライブラリのトラックだけです"
+
+msgid "Only tracks in the library can be rated"
+msgstr "評価できるのはライブラリのトラックだけです"
+
+msgid "Open a Song Swarm first: R on a song"
+msgstr "先に Song Swarm を開いてください: 曲で R"
+
+msgid "Open a page by name: {}"
+msgstr "名前でページを開く: {}"
+
+msgid "Open a playlist, or put the cursor on one, to delete it"
+msgstr "削除するにはプレイリストを開くかカーソルを合わせてください"
+
+msgid "Open a playlist, or put the cursor on one, to export it"
+msgstr "プレイリストを書き出すには、開くかカーソルを合わせてください"
+
+msgid "Open a playlist, or put the cursor on one, to play it"
+msgstr "再生するにはプレイリストを開くかカーソルを合わせてください"
+
+msgid "Open a playlist, or put the cursor on one, to rename it"
+msgstr "プレイリストの名前を変更するには、開くかカーソルを合わせてください"
+
+msgid "Open a smart playlist, or put the cursor on one, to do that"
+msgstr "それにはスマートプレイリストを開くかカーソルを合わせてください"
+
+msgid "Open saved radio stations"
+msgstr "保存済みのステーションを開く"
+
+msgid "Open the blacklist page"
+msgstr "ブラックリストのページを開く"
+
+msgid "Open the blacklist: what is never shown or played (B blocks an artist or a record, b the open one)"
+msgstr "ブラックリストを開く：表示も再生もしない項目（B でアーティストやアルバムを、b で開いている項目をブロック）"
+
+msgid "Open the folders of the library"
+msgstr "ライブラリのフォルダーを開く"
+
+msgid "Open the folders of the library: look through them, add, read again, take out (T)"
+msgstr "ライブラリのフォルダーを開く: 閲覧、追加、再読み込み、除外 (T)"
+
+msgid "Open the list of playlists, or only those with these words in the name"
+msgstr "プレイリスト一覧を開く（語を付けると名前にその語を含むものだけ）"
+
+msgid "Open the menu of the row under the cursor: a song, a record, an artist, a playlist or a result of a service"
+msgstr "カーソルの行のメニューを開く: 曲、アルバム、アーティスト、プレイリスト、サービスの検索結果"
+
+msgid "Open the selected plugin's settings"
+msgstr "選んだプラグインの設定を開く"
+
+msgid "Open the settings page"
+msgstr "設定ページを開く"
+
+msgid "Opened in the browser."
+msgstr "ブラウザーで開きました。"
+
+msgid "Opened in the browser. This page follows by itself."
+msgstr "ブラウザーで開きました。このページは自動的に更新されます。"
+
+msgid "Opened in the file manager."
+msgstr "ファイルマネージャーで開きました。"
+
+msgid "Opened sign-in address in browser. Complete sign-in there."
+msgstr "サインインのアドレスをブラウザーで開きました。そこで完了してください。"
+
+msgid "Order the list of playlists, or the songs of the open playlist"
+msgstr "プレイリスト一覧、または開いているプレイリストの曲を並べ替え"
+
+msgid "Out of the library, its files are where they were: {}"
+msgstr "ライブラリから除外。ファイルは元の場所にあります: {}"
+
+msgid "Paste"
+msgstr "貼り付け"
+
+msgid "Paste the copied songs after the one under the cursor"
+msgstr "コピーした曲をカーソル位置の曲の後ろに貼り付ける"
+
+msgid "Paste the copied songs at the end"
+msgstr "コピーした曲を最後に貼り付ける"
+
+msgid "Pasted {} song"
+msgid_plural "Pasted {} songs"
+msgstr[0] "{} 曲を貼り付けました"
+
+msgid "Pasted {} song at the end of the queue"
+msgid_plural "Pasted {} songs at the end of the queue"
+msgstr[0] "{} 曲をキューの最後に貼り付けました"
+
+msgid "Paused; press f or :lyrics follow"
+msgstr "一時停止中。f か :lyrics follow"
+
+msgid "Paused; run :lyrics follow"
+msgstr "一時停止中。:lyrics follow を実行"
+
+msgid "Play a radio"
+msgstr "ラジオを再生"
+
+msgid "Play a radio station (http, https, .m3u, .pls)"
+msgstr "ステーションを再生 (http、https、.m3u、.pls)"
+
+msgid "Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser"
+msgstr "ステーションを再生 (http、https、.m3u、.pls)、保存済みを開く、Radio Browser を検索"
+
+msgid "Play a song to edit what comes next"
+msgstr "次の曲を編集するには曲を再生してください"
+
+msgid "Play files or a folder without adding them to the library, or open a music link"
+msgstr "ライブラリに追加せずファイルやフォルダーを再生、または音楽リンクを開く"
+
+msgid "Play the first-start animation again, or a named older one"
+msgstr "初回起動アニメ、または名前を指定した旧版を再生"
+
+msgid "Play the open playlist, or the one under the cursor"
+msgstr "開いているかカーソル位置のプレイリストを再生"
+
+msgid "Play this kind of music without end: a genre, an artist, an album or a song, for example :play hip hop christmas"
+msgstr "この種の音楽を延々と再生: ジャンル、アーティスト、アルバム、曲。例 :play hip hop christmas"
+
+msgid "Play to an output or network speaker by its name"
+msgstr "名前を指定して出力またはネットワークスピーカーで再生する"
+
+msgid "Played together once"
+msgstr "1 回一緒に再生"
+
+msgid "Played together {} times"
+msgid_plural "Played together {} times"
+msgstr[0] "{} 回一緒に再生"
+
+msgid "Player of another build ({}); :restart starts it again"
+msgid_plural "Player of another build ({}); :restart starts it again"
+msgstr[0] "別ビルドのプレーヤー ({})。:restart で再起動"
+
+msgid "Playing radio: {}."
+msgstr "ラジオを再生中: {}。"
+
+msgid "Playing {}"
+msgid_plural "Playing {}"
+msgstr[0] "{} を再生中"
+
+msgid "Playlist \"{}\""
+msgid_plural "Playlist \"{}\""
+msgstr[0] "プレイリスト「{}」"
+
+msgid "Playlist arguments must be text."
+msgstr "playlist の引数はテキストでなければなりません。"
+
+msgid "Playlists by {}"
+msgid_plural "Playlists by {}"
+msgstr[0] "プレイリスト（並び: {}）"
+
+msgid "Playlists by {}; O changes the order"
+msgid_plural "Playlists by {}; O changes the order"
+msgstr[0] "プレイリスト（並び: {}）。O で順番を変更"
+
+msgid "Plugins are not in this build yet."
+msgstr "このビルドにはまだプラグインがありません。"
+
+msgid "Position: {}"
+msgstr "位置: {}"
+
+msgid "Position: {} / {}"
+msgstr "位置: {} / {}"
+
+msgid "Press Ctrl+Q or type :q and Enter to quit."
+msgstr "終了するには Ctrl+Q を押すか、:q と入力して Enter を押してください。"
+
+msgid "Press O to return to the playlist's own order"
+msgstr "プレイリスト本来の順序に戻すには O を押してください"
+
+msgid "Put the cursor on a song to copy it"
+msgstr "コピーするには曲にカーソルを合わせてください"
+
+msgid "Put the cursor on a song to mark it"
+msgstr "印を付けるには曲にカーソルを合わせてください"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist to start a Song Swarm from it"
+msgstr "Song Swarm を始めるには曲、アルバム、アーティスト、プレイリストにカーソルを合わせてください"
+
+msgid "Put the cursor on a song, a record, an artist or a playlist, or play a song, to start a Song Swarm from it"
+msgstr "Song Swarm を始めるには曲、アルバム、アーティスト、プレイリストにカーソルを合わせるか、曲を再生してください"
+
+msgid "Put the cursor on a track or a record to add it to a playlist"
+msgstr "プレイリストに追加するにはトラックかアルバムにカーソルを合わせてください"
+
+msgid "Put the cursor on an artist or a record to block it (B), or open one and press b"
+msgstr "ブロックするにはアーティストかアルバムにカーソルを合わせるか (B)、開いて b を押してください"
+
+msgid "Queue: {}"
+msgstr "キュー: {}"
+
+msgid "Radio is not in this build yet."
+msgstr "このビルドにはまだラジオがありません。"
+
+msgid "Radio, "
+msgstr "ラジオ, "
+
+msgid "Radio."
+msgstr "ラジオ。"
+
+msgid "Ratings are turned off in the settings"
+msgstr "評価は設定でオフになっています"
+
+msgid "Read again: {}"
+msgstr "再読み込み: {}"
+
+msgid "Read again: {} (settings not saved: {})"
+msgstr "再読み込みしました：{}（設定は保存されませんでした：{}）"
+
+msgid "Read every folder again"
+msgstr "すべてのフォルダを再読み込み"
+
+msgid "Read the mouse, or leave it to the terminal (to select text)"
+msgstr "マウスを読むか端末に任せる（テキスト選択用）"
+
+msgid "Read this folder again"
+msgstr "このフォルダを再読み込み"
+
+msgid "Reading the folders of the library again"
+msgstr "ライブラリのフォルダーを再読み込み中"
+
+msgid "Reading the library of {}"
+msgstr "{} のライブラリを読み込み中"
+
+msgid "Reading the library of {} (starts over if closed)"
+msgstr "{} のライブラリを読み込み中（閉じると最初からやり直します）"
+
+msgid "Reading the library of {}: {}"
+msgstr "{} のライブラリを読み込み中: {}"
+
+msgid "Reading the library of {}: {} (starts over if closed)"
+msgstr "{} のライブラリを読み込み中: {}（閉じると最初からやり直します）"
+
+msgid "Reading the library stopped: {}"
+msgstr "ライブラリの読み込みが停止しました: {}"
+
+msgid "Reading the playlist file"
+msgstr "プレイリストファイルを読み込んでいます"
+
+msgid "Reading this folder again"
+msgstr "このフォルダを再読み込みしています"
+
+msgid "Recently added"
+msgstr "最近追加"
+
+msgid "Reconnecting to {}."
+msgstr "{} に再接続中。"
+
+msgid "Redo"
+msgstr "やり直す"
+
+msgid "Redo is available for local playlists only"
+msgstr "やり直す機能はローカルのプレイリストでのみ利用できます"
+
+msgid "Refused to open an invalid web address."
+msgstr "無効な Web アドレスは開きません。"
+
+msgid "Related genre ({})"
+msgid_plural "Related genre ({})"
+msgstr[0] "関連ジャンル ({})"
+
+msgid "Remove the plugin or repository"
+msgstr "プラグインかリポジトリを削除"
+
+msgid "Remove the selected station, after a question"
+msgstr "確認のうえ選んだステーションを削除"
+
+msgid "Remove the server, after a question"
+msgstr "確認のうえサーバーを削除"
+
+msgid "Remove this saved station? Press y to remove, n or Esc to keep."
+msgstr "この保存済みステーションを削除しますか？ y 削除、n か Esc 残す。"
+
+msgid "Removed station {}."
+msgstr "ステーション {} を削除しました。"
+
+msgid "Removed {} song from the playlist"
+msgid_plural "Removed {} songs from the playlist"
+msgstr[0] "{} 曲をプレイリストから外しました"
+
+msgid "Removing \"{}\"."
+msgstr "「{}」を削除中。"
+
+msgid "Rename the open or selected playlist (e)"
+msgstr "開いているまたは選択したプレイリストの名前を変更 (e)"
+
+msgid "Rename the playlist"
+msgstr "プレイリストの名前を変更"
+
+msgid "Rename the selected station"
+msgstr "選んだステーションの名前を変更"
+
+msgid "Renamed playlist to {}"
+msgstr "プレイリストの名前を {} に変更しました"
+
+msgid "Reorder saved stations"
+msgstr "保存済みステーションを並べ替え"
+
+msgid "Repeat all"
+msgstr "全曲リピート"
+
+msgid "Repeat off"
+msgstr "リピート オフ"
+
+msgid "Repeat one"
+msgstr "1 曲リピート"
+
+msgid "Runs of silent tracks are left out of playback"
+msgstr "無音トラックの連続は再生から除かれます"
+
+msgid "SSH session: copy the address shown on the page to open it in your browser."
+msgstr "SSH セッション: 画面のアドレスをコピーしてブラウザーで開いてください。"
+
+msgid "Same artist"
+msgstr "同じアーティスト"
+
+msgid "Same composer ({})"
+msgid_plural "Same composer ({})"
+msgstr[0] "同じ作曲者 ({})"
+
+msgid "Same decade: the {}s"
+msgstr "同じ年代: {}年代"
+
+msgid "Same genre ({})"
+msgid_plural "Same genre ({})"
+msgstr[0] "同じジャンル ({})"
+
+msgid "Same genre: {}"
+msgstr "同じジャンル: {}"
+
+msgid "Same label ({})"
+msgid_plural "Same label ({})"
+msgstr[0] "同じレーベル ({})"
+
+msgid "Save the playing station (a) or add an address (A)"
+msgstr "再生中のステーションを保存 (a) かアドレスを追加 (A)"
+
+msgid "Saved station {}."
+msgstr "ステーション {} を保存しました。"
+
+msgid "Saved stations"
+msgstr "保存済みのステーション"
+
+msgid "Say what to play, for example :play hip hop christmas"
+msgstr "再生内容を指定してください。例 :play hip hop christmas"
+
+msgid "Say what to start from, for example :swarm ball and biscuit"
+msgstr "起点を指定してください。例 :swarm ball and biscuit"
+
+msgid "Screen reader mode is on"
+msgstr "スクリーンリーダーモードはオンです"
+
+msgid "Search stations in Radio Browser"
+msgstr "Radio Browser でステーションを検索"
+
+msgid "Search the catalog"
+msgstr "カタログを検索"
+
+msgid "Seek takes seconds or minutes:seconds, for example 1:30 or +30."
+msgstr "seek には秒数または 分:秒 を指定してください（例: 1:30 や +30）。"
+
+msgid "Select a song to edit the playlist"
+msgstr "プレイリストを編集するには曲を選択してください"
+
+msgid "Select a song to edit the queue"
+msgstr "キューを編集するには曲を選んでください"
+
+msgid "Select a track to rate it"
+msgstr "評価するトラックを選んでください"
+
+msgid "Sent for \"{}\". The row says what came of it."
+msgstr "「{}」に送信しました。結果はこの行に表示されます。"
+
+msgid "Sent move down to the server"
+msgstr "下への移動をサーバーに送信しました"
+
+msgid "Sent move up to the server"
+msgstr "上への移動をサーバーに送信しました"
+
+msgid "Sent removal to the server"
+msgstr "削除をサーバーに送信しました"
+
+msgid "Sent rename to {} to the server"
+msgstr "{} への名前変更をサーバーに送信しました"
+
+msgid "Sent the move of {} song to the server"
+msgid_plural "Sent the move of {} songs to the server"
+msgstr[0] "{} 曲の移動をサーバーに送信しました"
+
+msgid "Sent the removal of {} song to the server"
+msgid_plural "Sent the removal of {} songs to the server"
+msgstr[0] "{} 曲の削除をサーバーに送信しました"
+
+msgid "Sent {} track to {} on {}; it shows once the server has taken it"
+msgid_plural "Sent {} tracks to {} on {}; they show once the server has taken them"
+msgstr[0] "{} トラックを {} ({}) に送信しました。サーバーが受け付けると表示されます"
+
+msgid "Set the rating; the same number again clears it"
+msgstr "評価を設定。同じ数字で解除"
+
+msgid "Show a classic spreadsheet screen while music keeps playing (Alt+B toggles; Esc, q or :boss returns)"
+msgstr "音楽を流したまま表計算風の画面を表示（Alt+B で切替、Esc、q、:boss で戻る）"
+
+msgid "Show everything about the track and its album; may ask MusicBrainz over the network"
+msgstr "トラックとアルバムの全情報を表示。MusicBrainz に問い合わせる場合あり"
+
+msgid "Show or hide Discover on the home page, or make another list"
+msgstr "ホームの「見つける」を表示／非表示、または別のリストを作成"
+
+msgid "Show or hide signs in tabs, page headings and search results: :icons on or :icons off"
+msgstr "タブ、ページ見出し、検索結果のアイコンを表示または非表示にします: :icons on または :icons off"
+
+msgid "Show or hide the line with the keys at the bottom"
+msgstr "下部のキー案内行を表示／非表示"
+
+msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
+msgstr "歌詞を表示。歌っている行を再び追従、または別の歌詞を検索"
+
+msgid "Shuffle off"
+msgstr "シャッフル オフ"
+
+msgid "Shuffle on"
+msgstr "シャッフル オン"
+
+msgid "Sign before a title"
+msgstr "タイトルの前の印"
+
+msgid "Silent tracks are played like all others"
+msgstr "無音トラックも他と同じく再生されます"
+
+msgid "Similar artists are asked for: the names of the song's artist and of up to five like it go to your music server and MusicBrainz"
+msgstr "似たアーティストを問い合わせます。曲のアーティスト名と、似た最大5組の名前が、音楽サーバーと MusicBrainz に送られます"
+
+msgid "Similar artists are not asked for; what Chilpa keeps from its artist pages is used"
+msgstr "似たアーティストは問い合わせません。Chilpa がアーティストページに保存している内容を使います"
+
+msgid "Similar artists are switched on, but Chilpa's settings let nobody be asked"
+msgstr "似たアーティストはオンですが、Chilpa の設定では誰にも問い合わせできません"
+
+msgid "Similar artists play {} too"
+msgid_plural "Similar artists play {} too"
+msgstr[0] "似たアーティストも {} を演奏します"
+
+msgid "Similar to {} ({})"
+msgid_plural "Similar to {} ({})"
+msgstr[0] "{} に似ています ({})"
+
+msgid "Similar to {}, who is similar to {} ({})"
+msgid_plural "Similar to {}, who is similar to {} ({})"
+msgstr[0] "{} に似ていて、そのアーティストは {} に似ています ({})"
+
+msgid "Sleep timer ended"
+msgstr "スリープタイマー終了"
+
+msgid "Sleep timer ended, \"{}\" was told to stop"
+msgstr "スリープタイマー終了、「{}」に停止を指示しました"
+
+msgid "Sleep timer ended, playback stopped"
+msgstr "スリープタイマー終了、再生を停止しました"
+
+msgid "Sleep timer off"
+msgstr "スリープタイマー オフ"
+
+msgid "Song Swarm"
+msgstr "Song Swarm"
+
+msgid "Song Swarm from album: {}"
+msgid_plural "Song Swarm from album: {}"
+msgstr[0] "アルバムからの Song Swarm: {}"
+
+msgid "Song Swarm from artist: {}"
+msgid_plural "Song Swarm from artist: {}"
+msgstr[0] "アーティストからの Song Swarm: {}"
+
+msgid "Song Swarm from playlist: {}"
+msgid_plural "Song Swarm from playlist: {}"
+msgstr[0] "プレイリストからの Song Swarm: {}"
+
+msgid "Song Swarm from song: {}"
+msgid_plural "Song Swarm from song: {}"
+msgstr[0] "曲からの Song Swarm: {}"
+
+msgid "Song Swarm from the album \"{}\""
+msgid_plural "Song Swarm from the album \"{}\""
+msgstr[0] "アルバム「{}」からの Song Swarm"
+
+msgid "Song Swarm from the artist {}"
+msgid_plural "Song Swarm from the artist {}"
+msgstr[0] "アーティスト {} からの Song Swarm"
+
+msgid "Song Swarm from the song \"{}\""
+msgid_plural "Song Swarm from the song \"{}\""
+msgstr[0] "曲「{}」からの Song Swarm"
+
+msgid "Song Swarm from the song \"{}\" by {}"
+msgid_plural "Song Swarm from the song \"{}\" by {}"
+msgstr[0] "{2} の曲「{1}」からの Song Swarm"
+
+msgid "Song Swarm: with words, one that plays without end from the song, album or artist they name; else songs that fit the one under the cursor or the one playing, 25 or the number you give, each with the reason (R); another list, infinite play on or off, or save it as a playlist (:mix is the same)"
+msgstr "Song Swarm: 言葉を付けると指定の曲、アルバム、アーティストから延々と再生。なければカーソル位置か再生中の曲に合う 25 曲（または指定数）を理由付きで表示 (R)。別リスト、無限再生、プレイリスト保存も可（:mix も同じ）"
+
+msgid "Songs and records of {} at {}, found by a search"
+msgid_plural "Songs and records of {} at {}, found by a search"
+msgstr[0] "検索で見つかった曲とアルバム: {}、{}"
+
+msgid "Songs by {}"
+msgid_plural "Songs by {}"
+msgstr[0] "{} の曲"
+
+msgid "Songs that fit the one under the cursor, or the one that plays"
+msgstr "カーソル位置か再生中の曲に合う曲"
+
+msgid "Songs that fit {}"
+msgid_plural "Songs that fit {}"
+msgstr[0] "{} に合う曲"
+
+msgid "Sounds like it"
+msgstr "似た響きです"
+
+msgid "Source of a result"
+msgstr "結果の出どころ"
+
+msgid "Space play/pause · ? keys"
+msgstr "Space 再生/停止 · ? キー"
+
+msgid "Speakers on the network"
+msgstr "ネットワーク上のスピーカー"
+
+msgid "Start animations are off in screen reader mode"
+msgstr "スクリーンリーダーモードでは開始アニメーションは無効です"
+
+msgid "Start animations are turned off (intro = off)"
+msgstr "起動アニメはオフです (intro = off)"
+
+msgid "Start animations are turned off on a slow line"
+msgstr "低速回線では起動アニメはオフです"
+
+msgid "Start animations are turned off with reduced motion"
+msgstr "視差効果を減らす設定のため起動アニメはオフです"
+
+msgid "Start animations are turned off without color"
+msgstr "色なしでは起動アニメはオフです"
+
+msgid "Start of list"
+msgstr "リストの先頭"
+
+msgid "Start the player in the background again with this program, at the same place"
+msgstr "このプログラムでバックグラウンドのプレーヤーを同じ位置から再起動"
+
+msgid "Started \"{}\"."
+msgstr "「{}」を開始しました。"
+
+msgid "Starting the player"
+msgstr "プレーヤーを起動中"
+
+msgid "State: {}"
+msgstr "状態: {}"
+
+msgid "Station added."
+msgstr "ステーションを追加しました。"
+
+msgid "Station address:"
+msgstr "ステーションのアドレス:"
+
+msgid "Station kept."
+msgstr "ステーションを残しました。"
+
+msgid "Station logo."
+msgstr "放送局のロゴ。"
+
+msgid "Station moved."
+msgstr "ステーションを移動しました。"
+
+msgid "Station name saved."
+msgstr "ステーション名を保存しました。"
+
+msgid "Station name:"
+msgstr "ステーション名:"
+
+msgid "Station: {}"
+msgstr "ステーション: {}"
+
+msgid "Status options must be text."
+msgstr "status のオプションはテキストでなければなりません。"
+
+msgid "Still reading the last playlist file"
+msgstr "前のプレイリストファイルをまだ読み込んでいます"
+
+msgid "Stop after track"
+msgstr "この曲で停止"
+
+msgid "Stop after track off"
+msgstr "この曲で停止：オフ"
+
+msgid "Stop after track on"
+msgstr "この曲で停止：オン"
+
+msgid "Stop or restart the active radio station"
+msgstr "再生中のステーションを停止か再開"
+
+msgid "Stop playback after the current track finishes (same as :stopafter on)"
+msgstr "現在の曲が終わったら再生を停止します(:stopafter on と同じ)"
+
+msgid "Stop playback after the current track finishes, keeping the queue intact"
+msgstr "現在の曲が終わったら再生を停止し、キューはそのまま残します"
+
+msgid "Stopped after track"
+msgstr "この曲で停止しました"
+
+msgid "Stopped connecting to radio station."
+msgstr "ステーションへの接続を中止しました。"
+
+msgid "Stopped {}."
+msgstr "{} を停止しました。"
+
+msgid "Switch between Installed, Catalog and Updates"
+msgstr "インストール済み、カタログ、更新を切り替え"
+
+msgid "Switching output to \"{}\"."
+msgstr "出力を \"{}\" に切り替えています。"
+
+msgid "Sync the server"
+msgstr "サーバーを同期"
+
+msgid "Tab field · Enter search · Esc back"
+msgstr "Tab 欄 · Enter 検索 · Esc 戻る"
+
+msgid "Tab {}, {} of {}"
+msgstr "タブ {}、{}/{}"
+
+msgid "Take all marks away"
+msgstr "すべての印を外す"
+
+msgid "Take all {} off the blacklist? y yes, n no. They are shown and played again"
+msgstr "ブラックリストの {} 件をすべて解除しますか？ y はい、n いいえ。再び表示・再生されます"
+
+msgid "Take the folder out of the library, after a question"
+msgstr "確認のうえフォルダーをライブラリから除外"
+
+msgid "Take this folder out of the library? y yes, n no. Its files stay where they are: {}"
+msgstr "このフォルダーをライブラリから除外しますか？ y はい、n いいえ。ファイルは残ります: {}"
+
+msgid "Taken off: {} entry. B on it blocks it again"
+msgid_plural "Taken off: {} entries. B on one blocks it again"
+msgstr[0] "解除: {} 件。B で再びブロック"
+
+msgid "Taken off: {}. B on it blocks it again"
+msgstr "解除: {}。B で再びブロック"
+
+msgid "That file is there already; :playlist export! FILE writes over it"
+msgstr "そのファイルはすでにあります。:playlist export! FILE で上書きします"
+
+msgid "That is a music folder of the library; :playlist export! FILE writes there"
+msgstr "そこはライブラリの音楽フォルダーです。:playlist export! FILE で書き込みます"
+
+msgid "That is not a Song Swarm"
+msgstr "それは Song Swarm ではありません"
+
+msgid "That is not a genre"
+msgstr "それはジャンルではありません"
+
+msgid "That is not a playlist file"
+msgstr "それはプレイリストファイルではありません"
+
+msgid "That is too many songs for one step; mark fewer"
+msgstr "一度に扱うには曲が多すぎます。印を減らしてください"
+
+msgid "That playlist file has more than 10,000 songs"
+msgstr "そのプレイリストファイルには 10,000 曲を超える曲があります"
+
+msgid "That playlist file is too large"
+msgstr "そのプレイリストファイルは大きすぎます"
+
+msgid "That playlist file names no songs"
+msgstr "そのプレイリストファイルには曲がありません"
+
+msgid "That playlist is gone"
+msgstr "そのプレイリストはもうありません"
+
+msgid "That playlist is not changed from here yet"
+msgstr "そのプレイリストはまだここでは変更できません"
+
+msgid "That playlist is read only"
+msgstr "そのプレイリストは読み取り専用です"
+
+msgid "That playlist name is too long"
+msgstr "プレイリスト名が長すぎます"
+
+msgid "That playlist takes only tracks of its own source"
+msgstr "そのプレイリストには同じ提供元のトラックのみ追加できます"
+
+msgid "That playlist word takes no argument"
+msgstr "その playlist の語は引数を取りません"
+
+msgid "That playlist's server cannot take changes now"
+msgstr "そのプレイリストのサーバーは今は変更を受け付けません"
+
+msgid "That seek position is too large."
+msgstr "シーク位置が大きすぎます。"
+
+msgid "That setting cannot be changed in a window of the player yet: the change would be lost. End the player with :qa, change it and start chiltuipa again"
+msgstr "その設定はプレーヤーのウィンドウではまだ変更できません（変更が失われます）。:qa でプレーヤーを終了し、変更して chiltuipa を再起動してください"
+
+msgid "That smart playlist is gone"
+msgstr "そのスマートプレイリストはもうありません"
+
+msgid "That song is not in the library any more"
+msgstr "その曲はもうライブラリにありません"
+
+msgid "That source does not deliver audio"
+msgstr "その提供元は音声を配信しません"
+
+msgid "That speaker could not be found."
+msgstr "そのスピーカーが見つかりませんでした。"
+
+msgid "The Song Swarm has no more songs that fit"
+msgstr "Song Swarm に合う曲はもうありません"
+
+msgid "The album is back in the library."
+msgstr "アルバムをライブラリに戻しました。"
+
+msgid "The background player stops the music when the time is up; its time left is not shown here yet"
+msgstr "時間になるとバックグラウンドのプレーヤーが音楽を止めます。残り時間はまだ表示されません"
+
+msgid "The blacklist alone decides: a banned artist may still play as a guest"
+msgstr "ブラックリストのみで判断します：禁止されたアーティストもゲストとして再生されることがあります"
+
+msgid "The blacklist could not be changed"
+msgstr "ブラックリストを変更できませんでした"
+
+msgid "The blacklist could not be switched"
+msgstr "ブラックリストを切り替えられませんでした"
+
+msgid "The blacklist is off: nothing is hidden, the list is kept. s turns it on again"
+msgstr "ブラックリストはオフ: 何も隠さず、リストは保持。s で再びオン"
+
+msgid "The blacklist is on: what it lists is hidden. s turns it off again, the list stays"
+msgstr "ブラックリストはオン: 掲載分を隠します。s でオフ、リストは保持"
+
+msgid "The choice of the first page could not be saved"
+msgstr "最初のページの選択を保存できませんでした"
+
+msgid "The connection to the player was lost"
+msgstr "プレーヤーとの接続が切れました"
+
+msgid "The favorite could not be saved"
+msgstr "お気に入りを保存できませんでした"
+
+msgid "The file of the theme {} is gone; the colors stay as they are"
+msgstr "テーマ {} のファイルがありません。配色はそのままです"
+
+msgid "The folders inside it that are still in the library are read again"
+msgstr "中でライブラリに残るフォルダーは再読み込みします"
+
+msgid "The last reading of the library was cut off. Open the folders with T and press r to read them all, then add this one."
+msgstr "前回のライブラリ読み込みは中断されました。T でフォルダーを開き r ですべて読み込んでから追加してください。"
+
+msgid "The library cannot be read"
+msgstr "ライブラリを読み込めません"
+
+msgid "The library could not be changed"
+msgstr "ライブラリを変更できませんでした"
+
+msgid "The library does not have this song; the list starts from songs of {}"
+msgid_plural "The library does not have this song; the list starts from songs of {}"
+msgstr[0] "ライブラリにこの曲はありません。{} の曲から始まるリストです"
+
+msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
+msgstr "ライブラリにこの曲もそのアーティストもないため、Song Swarm の起点がありません"
+
+msgid "The library is in use by another program."
+msgstr "ライブラリは別のプログラムが使用中です。"
+
+msgid "The library was read again: {} file read, {} unchanged"
+msgid_plural "The library was read again: {} files read, {} unchanged"
+msgstr[0] "ライブラリを再読み込みしました: 読込 {}、変更なし {}"
+
+msgid "The link could not be opened: {}"
+msgstr "リンクを開けませんでした: {}"
+
+msgid "The list is not there yet"
+msgstr "リストはまだありません"
+
+msgid "The loop is not in the background player yet"
+msgstr "ループはバックグラウンドのプレーヤーではまだ使えません"
+
+msgid "The marked songs are there already"
+msgstr "印を付けた曲はすでにそこにあります"
+
+msgid "The mouse is off"
+msgstr "マウスはオフ"
+
+msgid "The mouse is on"
+msgstr "マウスはオン"
+
+msgid "The music cannot be left playing: {}"
+msgstr "音楽を再生したままにできません: {}"
+
+msgid "The music folder is not answering yet."
+msgstr "音楽フォルダーはまだ応答していません。"
+
+msgid "The music has stopped (the player did not answer and was ended)."
+msgstr "音楽は停止しました（プレーヤーが応答せず終了しました）。"
+
+msgid "The music has stopped."
+msgstr "音楽は停止しました。"
+
+msgid "The music was left alone; the library was not changed."
+msgstr "音楽はそのままです。ライブラリは変更していません。"
+
+msgid "The music was left alone; the library was not opened."
+msgstr "音楽はそのままです。ライブラリは開いていません。"
+
+msgid "The output did not answer in time."
+msgstr "出力先が時間内に応答しませんでした。"
+
+msgid "The output {} is back. Still paused at {}."
+msgstr "出力 {} が戻りました。{} で一時停止中。"
+
+msgid "The output {} is gone. Paused at {}."
+msgstr "出力 {} がなくなりました。{} で一時停止しました。"
+
+msgid "The player answered with something this version does not know"
+msgstr "プレーヤーの応答はこのバージョンでは理解できません"
+
+msgid "The player cannot do that yet"
+msgstr "プレーヤーはまだそれを実行できません"
+
+msgid "The player cannot take that"
+msgstr "プレーヤーはそれを受け取れません"
+
+msgid "The player could not do that"
+msgstr "プレーヤーは実行できませんでした"
+
+msgid "The player did not accept that"
+msgstr "プレーヤーは受け付けませんでした"
+
+msgid "The player does not accept this window"
+msgstr "プレーヤーがこのウィンドウを受け付けません"
+
+msgid "The player does not answer"
+msgstr "プレーヤーが応答しません"
+
+msgid "The player does not answer. End it and start it again? The queue and the place come back from the last save, and nothing plays by itself. [y/N]"
+msgstr "プレーヤーが応答しません。終了して再起動しますか？キューと位置は最後の保存から戻り、自動再生はしません。[y/N]"
+
+msgid "The player does not answer. End it and start it again? [y/N]"
+msgstr "プレーヤーが応答しません。終了して再起動しますか？ [y/N]"
+
+msgid "The player does not have that"
+msgstr "プレーヤーにそれはありません"
+
+msgid "The player has no place for another window now; close one or try again in a moment"
+msgstr "プレーヤーは今これ以上ウィンドウを受けられません。1 つ閉じるか後で試してください"
+
+msgid "The player has not answered yet"
+msgstr "プレーヤーはまだ応答していません"
+
+msgid "The player has stopped"
+msgstr "プレーヤーは停止しました"
+
+msgid "The player has stopped. Start it again to go on"
+msgstr "プレーヤーは停止しました。続けるには再起動してください"
+
+msgid "The player is busy, try again"
+msgstr "プレーヤーがビジーです。もう一度お試しください"
+
+msgid "The player is not running"
+msgstr "プレーヤーは動作していません"
+
+msgid "The player is still changing the queue"
+msgstr "プレーヤーはまだキューを変更中です"
+
+msgid "The player reads it to the end, then ends"
+msgstr "プレーヤーが最後まで読み込んでから終了"
+
+msgid "The player sent something this window does not understand"
+msgstr "プレーヤーからこのウィンドウが理解できないものが届きました"
+
+msgid "The player works with another version of the library"
+msgstr "プレーヤーは別のバージョンのライブラリに対応しています"
+
+msgid "The player's socket cannot be used"
+msgstr "プレーヤーのソケットを使えません"
+
+msgid "The playing song and history stay where they are"
+msgstr "再生中の曲と履歴はそのままです"
+
+msgid "The playlist could not be changed"
+msgstr "プレイリストを変更できませんでした"
+
+msgid "The playlist could not be renamed"
+msgstr "プレイリストの名前を変更できませんでした"
+
+msgid "The playlist file could not be read: {}"
+msgstr "プレイリストファイルを読み込めませんでした: {}"
+
+msgid "The playlist had changed and was read again; nothing was done"
+msgstr "プレイリストが変更されていたため読み直しました。何も変更していません"
+
+msgid "The playlist has changed, nothing to redo"
+msgstr "プレイリストが変更されたため、やり直せません"
+
+msgid "The playlist has changed, nothing to undo"
+msgstr "プレイリストが変更されたため、元に戻せません"
+
+msgid "The playlist was not made"
+msgstr "プレイリストは作成されませんでした"
+
+msgid "The program opens on the albums page next time"
+msgstr "次回はアルバムのページで起動します"
+
+msgid "The program opens on the home page next time"
+msgstr "次回はホームのページで起動します"
+
+msgid "The queue could not be changed"
+msgstr "キューを変更できませんでした"
+
+msgid "The queue has changed, nothing to undo"
+msgstr "キューが変わったため、元に戻すものはありません"
+
+msgid "The queue is empty"
+msgstr "キューは空です"
+
+msgid "The queue is empty. Press a on a song or a record to add it."
+msgstr "キューは空です。曲またはアルバムの上で a を押すと追加できます。"
+
+msgid "The queue is saved."
+msgstr "キューを保存しました。"
+
+msgid "The rating could not be saved"
+msgstr "評価を保存できませんでした"
+
+msgid "The server {} does not answer. Waiting…"
+msgstr "サーバー {} が応答しません。待機中…"
+
+msgid "The server {} is back. Playing again."
+msgstr "サーバー {} に再接続しました。再生を再開します。"
+
+msgid "The settings could not be saved ({}): {}"
+msgstr "設定を保存できませんでした（{}）：{}"
+
+msgid "The settings could not be saved: no config folder"
+msgstr "設定を保存できませんでした：設定フォルダーがありません"
+
+msgid "The sign says where the result comes from; the line of the row under the cursor names it; :source word shows the words"
+msgstr "印は結果の出どころを示します。カーソルのある行では出どころを言葉で示します。:source word で言葉を表示します"
+
+msgid "The song you started from"
+msgstr "起点にした曲"
+
+msgid "The songs of that playlist are not files, so it cannot be exported"
+msgstr "そのプレイリストの曲はファイルではないため、書き出せません"
+
+msgid "The speaker \"{}\" did not confirm the stop. It may still play."
+msgstr "スピーカー「{}」が停止を確認しませんでした。まだ再生中の可能性があります。"
+
+msgid "The speaker refused this station, so it plays on this computer."
+msgstr "スピーカーがこの局を受け付けなかったため、このコンピューターで再生します。"
+
+msgid "The station stopped on the speaker. Start it again to hear it on this computer."
+msgstr "スピーカーでステーションが停止しました。このコンピューターで聞くには再開してください。"
+
+msgid "The window opens as soon as the library is free."
+msgstr "ライブラリが空き次第、ウィンドウが開きます。"
+
+msgid "The words could not be kept as a smart playlist: {}"
+msgid_plural "The words could not be kept as a smart playlist: {}"
+msgstr[0] "言葉をスマートプレイリストとして残せませんでした: {}"
+
+msgid "The words of a song that plays in the background are not shown yet"
+msgstr "バックグラウンド再生中の曲の歌詞はまだ表示できません"
+
+msgid "There are no other lyrics to look for"
+msgstr "他に探せる歌詞はありません"
+
+msgid "There is no Song Swarm to save"
+msgstr "保存する Song Swarm がありません"
+
+msgid "This playlist is empty"
+msgstr "このプレイリストは空です"
+
+msgid "This playlist keeps its own order"
+msgstr "このプレイリストは独自の順序を保ちます"
+
+msgid "This program does not ask Chilpa's lyrics service"
+msgstr "このプログラムは Chilpa の歌詞サービスに問い合わせません"
+
+msgid "This row has no menu"
+msgstr "この行にはメニューがありません"
+
+msgid "This speaker does not accept Opus directly. Choose FLAC or another format, or another output."
+msgstr "このスピーカーは Opus に直接対応していません。FLAC や別の形式、または別の出力を選んでください。"
+
+msgid "This speaker does not let chiltuipa change its volume."
+msgstr "このスピーカーは chiltuipa からの音量変更を許可していません。"
+
+msgid "Timing"
+msgstr "タイミング"
+
+msgid "Title: {}"
+msgstr "タイトル: {}"
+
+msgid "Too many commands are waiting for the player"
+msgstr "プレーヤー待ちのコマンドが多すぎます"
+
+msgid "Too many commands at once, try again"
+msgstr "コマンドが一度に多すぎます。もう一度お試しください"
+
+msgid "Track and album information"
+msgstr "トラックとアルバムの情報"
+
+msgid "Tuning to {}…"
+msgstr "{} に選局中…"
+
+msgid "Turn automatic updates on or off"
+msgstr "自動更新のオン／オフ"
+
+msgid "Turn the plugin on or off, or activate a form item"
+msgstr "プラグインのオン／オフ、またはフォーム項目を実行"
+
+msgid "Turn the server on or off"
+msgstr "サーバーのオン／オフ"
+
+msgid "Turned \"{}\" off."
+msgstr "「{}」をオフにしました。"
+
+msgid "Turned \"{}\" on."
+msgstr "「{}」をオンにしました。"
+
+msgid "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgid_plural "Type words to narrow the list · Enter keeps them · Esc shows all · {}"
+msgstr[0] "語を入力して絞り込み · Enter で確定 · Esc ですべて表示 · {}"
+
+msgid "Typed too early: that was not used. Type it again."
+msgstr "入力が早すぎて使われませんでした。もう一度入力してください。"
+
+msgid "Undo is available for local playlists only"
+msgstr "元に戻す機能はローカルのプレイリストでのみ利用できます"
+
+msgid "Undo the last change of the playlist"
+msgstr "プレイリストの最後の変更を元に戻す"
+
+msgid "Undo the last change of the queue"
+msgstr "キューの最後の変更を元に戻す"
+
+msgid "Unknown headless option {}."
+msgstr "不明な headless オプション {} です。"
+
+msgid "Unknown intro `{}`. Available: {}"
+msgstr "不明なイントロ「{}」です。利用可能: {}"
+
+msgid "Unknown language \"{}\"; choose one of: {}."
+msgstr "不明な言語「{}」です。次から選んでください: {}。"
+
+msgid "Unknown option {}."
+msgstr "不明なオプション {} です。"
+
+msgid "Unknown status option {}."
+msgstr "不明な status オプション {} です。"
+
+msgid "Unknown theme {}; the themes are {}"
+msgid_plural "Unknown theme {}; the themes are {}"
+msgstr[0] "不明なテーマ {}。テーマは {}"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Up or Down"
+msgstr "上か下"
+
+msgid "Updated saved station {}."
+msgstr "保存済みステーション {} を更新しました。"
+
+msgid "Use :block genre NAME or :unblock genre NAME; B blocks an artist or a record"
+msgstr ":block genre NAME か :unblock genre NAME を使います。B はアーティストかアルバムをブロック"
+
+msgid "Use :discover on, :discover off or :discover again"
+msgstr ":discover on、:discover off、:discover again を使います"
+
+msgid "Use :enter play or :enter open"
+msgstr ":enter play か :enter open を使います"
+
+msgid "Use :infinite, :infinite on or :infinite off"
+msgstr ":infinite、:infinite on、:infinite off を使います"
+
+msgid "Use :lyrics, :lyrics follow, :lyrics reject or :lyrics source"
+msgstr ":lyrics、:lyrics follow、:lyrics reject、:lyrics source を使います"
+
+msgid "Use :output NAME"
+msgstr ":output 名前 を使用してください"
+
+msgid "Use :sleep 30 to stop playback after 30 minutes, :sleep off to take it back"
+msgstr ":sleep 30 で 30 分後に停止、:sleep off で解除"
+
+msgid "Use :stopafter, :stopafter on or :stopafter off"
+msgstr ":stopafter、:stopafter on または :stopafter off を使用してください"
+
+msgid "Use :strictban on or :strictban off"
+msgstr ":strictban on か :strictban off を使います"
+
+msgid "Use :swarm similar on or :swarm similar off"
+msgstr ":swarm similar on または :swarm similar off を使います"
+
+msgid "Use chiltuipa playlist new NAME --rules '...'."
+msgstr "chiltuipa playlist new NAME --rules '...' のように使います。"
+
+msgid "Use chiltuipa queue add FILE..."
+msgstr "chiltuipa queue add FILE... のように使います。"
+
+msgid "Using {}."
+msgstr "{} を使用します。"
+
+msgid "Volume fixed"
+msgstr "音量固定"
+
+msgid "Volume must be between 0 and 100."
+msgstr "音量は 0 から 100 の間で指定してください。"
+
+msgid "Volume takes a number from 0 to 100, or +N or -N."
+msgstr "音量には 0 から 100 の数字、または +N か -N を指定してください。"
+
+msgid "Volume {} %"
+msgstr "音量 {} %"
+
+msgid "Volume: Muted"
+msgstr "音量: ミュート"
+
+msgid "Volume: {}%"
+msgstr "音量: {}%"
+
+msgid "Waiting for the music server's playlists…"
+msgstr "音楽サーバーのプレイリストを待っています…"
+
+msgid "Waiting for {} to answer..."
+msgstr "{} の応答を待っています..."
+
+msgid "Weekly"
+msgstr "毎週"
+
+msgid "Which one?"
+msgstr "どれですか？"
+
+msgid "Words before a search"
+msgstr "検索の前に置く言葉"
+
+msgid "Write rules for the smart playlist"
+msgstr "スマートプレイリストのルールを入力してください"
+
+msgid "Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there"
+msgstr "開いているプレイリスト、またはカーソル位置のプレイリストをファイル (.m3u8 または .m3u) に書き出します。export! は既存のファイルを上書きします"
+
+msgid "You liked it"
+msgstr "お気に入りにした曲"
+
+msgid "You rated it {} of 5"
+msgid_plural "You rated it {} of 5"
+msgstr[0] "あなたの評価 5 点中 {}"
+
+msgid "Your music server could not be read on in the background. The reading starts over next time."
+msgstr "音楽サーバーの読み込みをバックグラウンドで続けられませんでした。次回は最初から読み込みます。"
+
+msgid "album"
+msgstr "アルバム"
+
+msgid "album {}"
+msgid_plural "album {}"
+msgstr[0] "アルバム {}"
+
+msgid "an address, not opened"
+msgstr "アドレスのため開いていません"
+
+msgid "artist"
+msgstr "アーティスト"
+
+msgid "artist {}"
+msgid_plural "artist {}"
+msgstr[0] "アーティスト {}"
+
+msgid "artists"
+msgstr "アーティスト"
+
+msgid "blocked"
+msgstr "ブロック中"
+
+msgid "blocked artists left out the rest"
+msgstr "ブロックしたアーティストにより残りが除外されました"
+
+msgid "blocked, list off"
+msgstr "ブロック、リストはオフ"
+
+msgid "by {}"
+msgid_plural "by {}"
+msgstr[0] "{}による"
+
+msgid "cancels"
+msgstr "取消"
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで音楽サーバーを読み込み中です。読み込みが終わって 30 分後、またはログアウトすると終了します。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで音楽サーバーを読み込み中です。読み込みが終わって 30 分後に自動で終了します。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで動作中です。ログアウトすると終了します。何も再生していません。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで動作中です。ログアウトすると終了します。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで動作中です（一時停止中）。ログアウトすると終了します。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで動作中です（一時停止中）。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still running in the background, with about {} hour of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgid_plural "chiltuipa is still running in the background, with about {} hours of music left. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr[0] "chiltuipa はバックグラウンドで動作中です。残りの音楽は約 {} 時間です。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで動作中です。何も再生していません。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop."
+msgstr "chiltuipa はバックグラウンドで動作中です。もう一度開くには chiltuipa、終了するにはそこで :qa、または chiltuipa player --stop と入力します。"
+
+msgid "chiltuipa is still starting..."
+msgstr "chiltuipa はまだ起動中です..."
+
+msgid "chiltuipa needs a terminal"
+msgstr "chiltuipa には端末が必要です"
+
+msgid "chiltuipa player: did not end in time, leaving"
+msgstr "chiltuipa player: 時間内に終了しないため抜けます"
+
+msgid "chiltuipa player: ended with a fault: {}"
+msgstr "chiltuipa player: 異常終了しました: {}"
+
+msgid "chiltuipa player: no private folder for the log; name one with --log FILE"
+msgstr "chiltuipa player: ログ用の非公開フォルダーがありません。--log FILE で指定してください"
+
+msgid "chiltuipa player: no socket: {}"
+msgstr "chiltuipa player: ソケットがありません: {}"
+
+msgid "chiltuipa player: the engine could not be started (see player.log)"
+msgstr "chiltuipa player: エンジンを起動できません（player.log を参照）"
+
+msgid "chiltuipa player: the login is over, the queue is saved, ending"
+msgstr "chiltuipa player: ログインが終了しました。キューを保存して終了します"
+
+msgid "chiltuipa player: the music without a window (experimental)."
+msgstr "chiltuipa player: ウィンドウなしの音楽（実験的）。"
+
+msgid "chiltuipa player: the socket cannot be made: {}"
+msgstr "chiltuipa player: ソケットを作成できません: {}"
+
+msgid "chiltuipa player: trouble with the sound: {}"
+msgstr "chiltuipa player: 音声の問題: {}"
+
+msgid "chiltuipa player: {}"
+msgstr "chiltuipa player: {}"
+
+msgid "chiltuipa player: {} cannot be written: {}"
+msgstr "chiltuipa player: {} に書き込めません: {}"
+
+msgid "chiltuipa: --output cannot be used with music that plays in the background: the player has its own output."
+msgstr "chiltuipa: --output はバックグラウンド再生では使えません。プレーヤーに独自の出力があります。"
+
+msgid "chiltuipa: its lock cannot be opened: {}"
+msgstr "chiltuipa: ロックを開けません: {}"
+
+msgid "chiltuipa: its own settings could not be made: {}"
+msgstr "chiltuipa: 専用の設定を作成できません: {}"
+
+msgid "chiltuipa: no socket: {}"
+msgstr "chiltuipa: ソケットがありません: {}"
+
+msgid "chiltuipa: the player did not end within 5 seconds."
+msgstr "chiltuipa: プレーヤーが 5 秒以内に終了しませんでした。"
+
+msgid "chiltuipa: the player did not end within 8 seconds; the library was not changed."
+msgstr "chiltuipa: プレーヤーが 8 秒以内に終了せず、ライブラリは変更していません。"
+
+msgid "chiltuipa: the window's settings could not be made: {}"
+msgstr "chiltuipa: ウィンドウの設定を作成できません: {}"
+
+msgid "chiltuipa: {}"
+msgstr "chiltuipa: {}"
+
+msgid "chiltuipa: {} cannot be made: {}"
+msgstr "chiltuipa: {} を作成できません: {}"
+
+msgid "does not say which library version it works with"
+msgstr "どのライブラリバージョンで動作するか不明です"
+
+msgid "genres"
+msgstr "ジャンル"
+
+msgid "headless cannot open links; give a file, folder, --play, --swarm or --radio."
+msgstr "headless はリンクを開けません。ファイル、フォルダ、--play、--swarm、または --radio を指定してください。"
+
+msgid "icons on or icons off"
+msgstr "icons on または icons off"
+
+msgid "in the background"
+msgstr "バックグラウンド"
+
+msgid "its rules cannot be read"
+msgstr "ルールを読めません"
+
+msgid "its server cannot take changes now"
+msgstr "サーバーは今は変更不可"
+
+msgid "last changed, newest first"
+msgstr "最終変更が新しい順"
+
+msgid "length"
+msgstr "長さ"
+
+msgid "loop from {}, waiting for its end"
+msgid_plural "loop from {}, waiting for its end"
+msgstr[0] "{} からループ、終点を待機中"
+
+msgid "loop {} to {}"
+msgid_plural "loop {} to {}"
+msgstr[0] "{} から {} をループ"
+
+msgid "most played first"
+msgstr "再生回数が多い順"
+
+msgid "most songs first"
+msgstr "曲数が多い順"
+
+msgid "name"
+msgstr "名前"
+
+msgid "newest added first"
+msgstr "追加が新しい順"
+
+msgid "no date"
+msgstr "日付なし"
+
+msgid "not changed from here yet"
+msgstr "ここではまだ変更不可"
+
+msgid "offline mode"
+msgstr "オフラインモード"
+
+msgid "on"
+msgstr "オン"
+
+msgid "playlist new needs --rules '...'."
+msgstr "playlist new には --rules '...' が必要です。"
+
+msgid "playlist new needs a name and --rules '...'."
+msgstr "playlist new には名前と --rules '...' が必要です。"
+
+msgid "playlist new takes one playlist name and --rules '...'."
+msgstr "playlist new には 1 つのプレイリスト名と --rules '...' を指定してください。"
+
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE、一覧表示は playlists"
+
+msgid "queue add needs one or more audio files or folders."
+msgstr "queue add には 1 つ以上の音声ファイルまたはフォルダが必要です。"
+
+msgid "quit"
+msgstr "終了"
+
+msgid "quit {} or :q"
+msgstr "終了 {} または :q"
+
+msgid "quit {} · :q"
+msgstr "終了 {} · :q"
+
+msgid "read only"
+msgstr "読み取り専用"
+
+msgid "reversed"
+msgstr "逆順"
+
+msgid "seek takes a text time, for example +30."
+msgstr "seek にはテキストの時間を指定してください（例: +30）。"
+
+msgid "seek takes one time offset or position, for example seek +30 or seek 1:30."
+msgstr "seek には時間のオフセットか位置を 1 つ指定してください（例: seek +30 や seek 1:30）。"
+
+msgid "selected"
+msgstr "選択中"
+
+msgid "sleep ending"
+msgstr "まもなくスリープ"
+
+msgid "sleep {} h {} min left"
+msgid_plural "sleep {} h {} min left"
+msgstr[0] "スリープまで {} 時間 {} 分"
+
+msgid "sleep {} min left"
+msgid_plural "sleep {} min left"
+msgstr[0] "スリープまで {} 分"
+
+msgid "smart playlist"
+msgstr "スマートプレイリスト"
+
+msgid "song {}"
+msgid_plural "song {}"
+msgstr[0] "曲 {}"
+
+msgid "source icon, source word or source off"
+msgstr "source icon、source word、または source off"
+
+msgid "start chiltuipa with --keep-playing for that"
+msgstr "それには chiltuipa を --keep-playing で起動"
+
+msgid "start home or start albums"
+msgstr "start home か start albums"
+
+msgid "swarm words must be text."
+msgstr "swarm の言葉はテキストでなければなりません。"
+
+msgid "takes only tracks of its own source"
+msgstr "同じ提供元のトラックのみ"
+
+msgid "the library has no more fitting music"
+msgstr "ライブラリに合う曲がこれ以上ありません"
+
+msgid "the library has only {} distinct song"
+msgid_plural "the library has only {} distinct songs"
+msgstr[0] "ライブラリには重複を除き {} 曲しかありません"
+
+msgid "the library has only {} song"
+msgid_plural "the library has only {} songs"
+msgstr[0] "ライブラリには {} 曲しかありません"
+
+msgid "the limit for each artist and album left out more songs that fit"
+msgstr "アーティストとアルバムごとの上限のため、ほかの合う曲は入りませんでした"
+
+msgid "the player never upgrades the library; run `chiltuipa --upgrade-library`"
+msgstr "プレーヤーはライブラリをアップグレードしません。`chiltuipa --upgrade-library` を実行してください"
+
+msgid "the playlist's own order"
+msgstr "プレイリスト独自の順"
+
+msgid "the song has no genre tag, and a tag would bring in more"
+msgstr "この曲にはジャンルのタグがありません。タグを付けると曲が増えます"
+
+msgid "there is no private folder for its log"
+msgstr "ログ用の非公開フォルダーがありません"
+
+msgid "title"
+msgstr "タイトル"
+
+msgid "type to search · Enter done · Esc clear"
+msgstr "入力で検索 · Enter 完了 · Esc 消去"
+
+msgid "type · Enter save · Esc cancel"
+msgstr "入力 · Enter 保存 · Esc 取消"
+
+msgid "unknown option {}"
+msgstr "不明なオプション {}"
+
+msgid "volume takes a number from 0 to 100, or +N or -N."
+msgstr "volume には 0 から 100 の数字、または +N か -N を指定してください。"
+
+msgid "volume takes a number from 0 to 100."
+msgstr "volume には 0 から 100 の数字を指定してください。"
+
+msgid "where it comes from"
+msgstr "出どころ"
+
+msgid "widened to more by the same artist"
+msgstr "同じアーティストの他の曲に拡張"
+
+msgid "widened to neighbouring genres"
+msgstr "近いジャンルに拡張"
+
+msgid "widened to the same genre"
+msgstr "同じジャンルに拡張"
+
+msgid "widened to your playlists and plays"
+msgstr "プレイリストと再生履歴に拡張"
+
+msgid "works with library version {}"
+msgstr "ライブラリバージョン {} で動作します"
+
+msgid "y remove · n or Esc keep"
+msgstr "y 削除 · n か Esc 残す"
+
+msgid "y yes · n or Esc no"
+msgstr "y はい · n か Esc いいえ"
+
+msgid "your music server"
+msgstr "音楽サーバー"
+
+msgid "{} + {} playlist"
+msgid_plural "{} + {} playlists"
+msgstr[0] "{} + {} プレイリスト"
+
+msgid "{} already in it"
+msgid_plural "{} already in it"
+msgstr[0] "{} は追加済み"
+
+msgid "{} belongs to its source and cannot be deleted here"
+msgid_plural "{} belongs to its source and cannot be deleted here"
+msgstr[0] "{} は提供元のもので、ここでは削除できません"
+
+msgid "{} by {}"
+msgstr "{2} の {1}"
+
+msgid "{} cannot take these tracks"
+msgid_plural "{} cannot take these tracks"
+msgstr[0] "{} はこれらのトラックを受け付けません"
+
+msgid "{} cover"
+msgstr "{} カバー"
+
+msgid "{} does not accept a connection (skipped 1 unavailable track)"
+msgstr "{} が接続を受け付けません（利用できない 1 曲をスキップしました）"
+
+msgid "{} does not accept a connection (skipped {} unavailable tracks)"
+msgstr "{} が接続を受け付けません（利用できない {} 曲をスキップしました）"
+
+msgid "{} h {} min"
+msgid_plural "{} h {} min"
+msgstr[0] "{}時間{}分"
+
+msgid "{} has nothing to keep"
+msgid_plural "{} has nothing to keep"
+msgstr[0] "{} に残すものはありません"
+
+msgid "{} has nothing to play"
+msgid_plural "{} has nothing to play"
+msgstr[0] "{} に再生するものはありません"
+
+msgid "{} is a playlist of {}; it is not deleted from here"
+msgid_plural "{} is a playlist of {}; it is not deleted from here"
+msgstr[0] "{} は {} のプレイリストです。ここでは削除しません"
+
+msgid "{} is blocked: Undo: press the same key again"
+msgstr "{} はブロックされました: 取り消すには同じキー"
+
+msgid "{} is not blocked now. Block it again: the same key"
+msgstr "{} のブロックを解除しました。再ブロックは同じキー"
+
+msgid "{} menu"
+msgid_plural "{} menu"
+msgstr[0] "{} メニュー"
+
+msgid "{} min"
+msgid_plural "{} min"
+msgstr[0] "{}分"
+
+msgid "{} needs a value."
+msgstr "{} には値が必要です。"
+
+msgid "{} of {} playlist"
+msgid_plural "{} of {} playlists"
+msgstr[0] "{} / {} プレイリスト"
+
+msgid "{} of {} playlist for \"{}\"; Esc shows all"
+msgid_plural "{} of {} playlists for \"{}\"; Esc shows all"
+msgstr[0] "{} / {} プレイリスト（\"{}\"）。Esc ですべて表示"
+
+msgid "{} or Esc back"
+msgstr "{} か Esc 戻る"
+
+msgid "{} repeat was left out"
+msgid_plural "{} repeats were left out"
+msgstr[0] "重複する {} 曲を省きました"
+
+msgid "{} silent track"
+msgid_plural "{} silent tracks"
+msgstr[0] "無音 {} トラック"
+
+msgid "{} song by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgid_plural "{} songs by a banned artist left out (B on the artist or :strictban off ends the ban)"
+msgstr[0] "禁止アーティストの {} 曲を除外（アーティストで B か :strictban off で解除）"
+
+msgid "{} song cannot be played now and is left out"
+msgid_plural "{} songs cannot be played now and are left out"
+msgstr[0] "{} 曲は今は再生できないため除きました"
+
+msgid "{} song could not be put in"
+msgid_plural "{} songs could not be put in"
+msgstr[0] "{} 曲を入れられませんでした"
+
+msgid "{} song fits; {}"
+msgid_plural "{} songs fit; {}"
+msgstr[0] "{} 曲が合います；{}"
+
+msgid "{} song is no file on this computer and was left out"
+msgid_plural "{} songs are no files on this computer and were left out"
+msgstr[0] "{} 曲はこのコンピューター上のファイルではないため省きました"
+
+msgid "{} song is not in the library and is left out"
+msgid_plural "{} songs are not in the library and are left out"
+msgstr[0] "{} 曲はライブラリにないため除外"
+
+msgid "{} song marked"
+msgid_plural "{} songs marked"
+msgstr[0] "{} 曲に印を付けました"
+
+msgid "{} song that fits {}"
+msgid_plural "{} songs that fit {}"
+msgstr[0] "{2} に合う {1} 曲"
+
+msgid "{} song was not found"
+msgid_plural "{} songs were not found"
+msgstr[0] "{} 曲が見つかりませんでした"
+
+msgid "{} takes no arguments."
+msgstr "{} は引数を取りません。"
+
+msgid "{} track is already in {}"
+msgid_plural "{} tracks are already in {}"
+msgstr[0] "{} トラックは {} にあります"
+
+msgid "{} tracks could not be sent to the player"
+msgstr "{} トラックをプレーヤーに送れませんでした"
+
+msgid "{} was already so"
+msgstr "{} はすでにその状態です"
+
+msgid "{} was not deleted: {}"
+msgid_plural "{} was not deleted: {}"
+msgstr[0] "{} は削除されませんでした: {}"
+
+msgid "{} was not deleted; it is still there"
+msgid_plural "{} was not deleted; it is still there"
+msgstr[0] "{} は削除されず、残っています"
+
+msgid "{} {} of {}"
+msgid_plural "{} {} of {}"
+msgstr[0] "{} {} / {}"
+
+msgid "{}-{} of {}"
+msgstr "{}-{} / {}"
+
+msgid "{}: {} song"
+msgid_plural "{}: {} songs"
+msgstr[0] "{}: {} 曲"
+
+msgid "{}: {} song, then a Song Swarm from \"{}\""
+msgid_plural "{}: {} songs, then a Song Swarm from \"{}\""
+msgstr[0] "{}: {} 曲、続いて「{}」からの Song Swarm"
+
+msgid "{}: {} song, without end"
+msgid_plural "{}: {} songs, without end"
+msgstr[0] "{}: {} 曲、無限"
+
+msgid "{}: {} song, {}, without end"
+msgid_plural "{}: {} songs, {}, without end"
+msgstr[0] "{}: {} 曲、{}、無限"
+
+msgid "{}: {} song. They repeat soon"
+msgid_plural "{}: {} songs. They repeat soon"
+msgstr[0] "{}: {} 曲。すぐに繰り返します"
+
+msgid "↑↓ move · Enter change · / search · Esc close"
+msgstr "↑↓ 移動 · Enter 変更 · / 検索 · Esc 閉じる"
+
+msgid "↑↓ move · Enter open or play · ← up · a add · r read folder · R read all · s schedule · d take out · Esc close"
+msgstr "↑↓ 移動 · Enter 開く/再生 · ← 上へ · a 追加 · r フォルダ再読込 · R すべて再読込 · s スケジュール · d 削除 · Esc 閉じる"
+
+msgid "↑↓ move · Enter open the page · / search · Esc close"
+msgstr "↑↓ 移動 · Enter ページを開く · / 検索 · Esc 閉じる"
+
+msgid "↑↓ move · Enter play · Space stop/start · a save playing · A add address · e rename · Alt+↑↓ order · d remove · s search · Esc close"
+msgstr "↑↓ 移動 · Enter 再生 · Space 停止/開始 · a 保存 · A 追加 · e 改名 · Alt+↑↓ 順 · d 削除 · s 検索 · Esc 閉じる"
+
+msgid "↑↓ move · Enter play · a save · s search again · Esc back"
+msgstr "↑↓ 移動 · Enter 再生 · a 保存 · s 再検索 · Esc 戻る"
+
+msgid "↑↓ move · ←→ list · u take off · C clear · s on or off · Esc close"
+msgstr "↑↓ 移動 · ←→ リスト · u 解除 · C 全消去 · s オン/オフ · Esc 閉じる"
+
+msgid "↑↓ station · Space play/pause · ? keys"
+msgstr "↑↓ 選局 · Space 再生/停止 · ? キー"

@@ -1,0 +1,74 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "Enter a radio station address (http or https)."
+msgstr "Введите адрес радиостанции (http или https)."
+
+msgid "Enter a station name, country or kind to search."
+msgstr "Введите название станции, страну или жанр для поиска."
+
+msgid "Live radio"
+msgstr "Прямой эфир"
+
+msgid "Network access is disabled in settings."
+msgstr "Доступ к сети отключён в настройках."
+
+msgid "No network connection to reach that station."
+msgstr "Нет сетевого соединения, чтобы связаться с этой станцией."
+
+msgid "Only http and https radio addresses are supported."
+msgstr "Поддерживаются только адреса радио http и https."
+
+msgid "Station addresses with a name or password are not accepted."
+msgstr "Адреса станций с именем или паролем не принимаются."
+
+msgid "That address is not a radio station."
+msgstr "Этот адрес не является радиостанцией."
+
+msgid "That is not a valid radio station address."
+msgstr "Это неверный адрес радиостанции."
+
+msgid "That station address contains characters that cannot be used."
+msgstr "Адрес станции содержит недопустимые символы."
+
+msgid "That station address is too long."
+msgstr "Адрес станции слишком длинный."
+
+msgid "That station address leads both into your own network and to the internet, so it is not opened."
+msgstr "Этот адрес станции ведёт и в вашу сеть, и в интернет, поэтому он не открывается."
+
+msgid "That station address was not found."
+msgstr "Такой адрес станции не найден."
+
+msgid "The radio directory could not be reached."
+msgstr "Не удалось связаться с каталогом радио."
+
+msgid "The saved stations file cannot be read. It is left as it is, and nothing is saved."
+msgstr "Файл сохранённых станций не читается. Он оставлен как есть, ничего не сохраняется."
+
+msgid "The saved stations file could not be written."
+msgstr "Не удалось записать файл сохранённых станций."
+
+msgid "The saved stations list is full."
+msgstr "Список сохранённых станций заполнен."
+
+msgid "The station did not answer in time."
+msgstr "Станция не ответила вовремя."
+
+msgid "The station refused access."
+msgstr "Станция отказала в доступе."
+
+msgid "This station uses a format chiltuipa cannot play."
+msgstr "Эта станция использует формат, который chiltuipa не может воспроизвести."
+
+msgid "This station uses encrypted HLS, which chiltuipa cannot play."
+msgstr "Эта станция использует зашифрованный HLS, который chiltuipa не может воспроизвести."
+
+msgid "country: {}"
+msgstr "страна: {}"
+
+msgid "kind: {}"
+msgstr "жанр: {}"

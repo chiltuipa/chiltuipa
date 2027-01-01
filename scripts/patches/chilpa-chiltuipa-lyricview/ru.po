@@ -1,0 +1,35 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+msgid "Does not follow the music"
+msgstr "Не следует за музыкой"
+
+msgid "Follows the music"
+msgstr "Следует за музыкой"
+
+msgid "Nothing is playing"
+msgstr "Ничего не играет"
+
+msgid "Notice"
+msgstr "Уведомление"
+
+msgid "Searching"
+msgstr "Поиск"
+
+msgid "The lyrics answer could not be read"
+msgstr "Не удалось прочитать ответ с текстом песни"
+
+msgid "The lyrics answer is too large"
+msgstr "Ответ с текстом песни слишком большой"
+
+msgid "The search failed"
+msgstr "Поиск не удался"
+
+msgid "These lyrics have no words"
+msgstr "В этом тексте нет слов"
+
+msgid "Timing"
+msgstr "Синхронизация"

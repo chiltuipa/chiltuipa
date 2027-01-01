@@ -1,13 +1,13 @@
 #!/bin/sh
-# Puts the crate into a clone of Chilpa at the commit it was written for.
-# SETUP_SKIP_LOCK=1 leaves out scripts/patches/0002-lock.patch (the generator of it uses that).
+# Puts the crates into a clone of Chilpa at the commit they were written for.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "${1:?a clone of Chilpa}"
 git checkout --quiet 3ed7f193
 for p in "$here"/scripts/patches/*.patch; do
-    [ "${SETUP_SKIP_LOCK:-0}" = 1 ] && [ "${p##*/}" = 0002-lock.patch ] && continue
     git apply "$p"
 done
 cp -r "$here/crates/." crates/
+# The files of Chilpa that every crate adds to, its Cargo.lock among them.
+python3 "$here/scripts/patches/join.py" .
 echo "ready: cargo build --release -p chiltuipa"
