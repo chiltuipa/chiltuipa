@@ -3,7 +3,7 @@
 //! The judge brings no recogniser and no model. It asks a program of the user what is said on the records and what is
 //! said in the change, and compares. Where the recogniser writes a word down from the record alone, and no longer
 //! from the change, the other song covers it. The words themselves are never printed.
-use crate::share::STEP;
+use crate::share::{Shares, STEP};
 use crate::take::{resample, RATE};
 use crate::{wav, Case, Error, Result, Take};
 use std::collections::VecDeque;
@@ -108,10 +108,12 @@ fn split(said: &str) -> Vec<String> {
 
 /// The largest part of some words one after the other that was lost in the change, and the second of the first lost one.
 pub(crate) fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Option<(f64, f64)>> {
-    // From when to when each song speaks over the other one: for most changes the recogniser has nothing to do.
+    // The song may be so far under the other one that it no longer counts as heard: that is the fault looked for.
+    let lies_over = |song: usize, s: &Shares| s.heard(1 - song) && s.middle(song).gain > LEAVES;
+    // How long each song speaks over the other one: for most changes the recogniser has nothing to do.
     let over = [0, 1].map(|song| case.shares.iter().enumerate().filter(|(k, s)| {
         let at = case.songs[song].track.at((*k as f64 + 0.5) * STEP);
-        s.heard(0) && s.heard(1) && s.middle(song).gain > LEAVES && case.voices[song].near(at, 0.0)
+        lies_over(song, s) && case.voices[song].near(at, 0.0)
     }).count());
     if over == [0, 0] { return Ok(None); }
     let mut there = recogniser.write_down(&for_speech(&case.heard.mono)?)?;
@@ -128,7 +130,7 @@ pub(crate) fn lost(case: &Case, recogniser: &mut dyn Recogniser) -> Result<Optio
             let (from, to) = (track.at(k as f64 * STEP), track.at((k + 1) as f64 * STEP));
             while record.front().is_some_and(|w| w.at < to) {
                 let Some(word) = record.pop_front() else { break };
-                if word.at < from || !shares.heard(0) || !shares.heard(1) || shares.middle(song).gain <= LEAVES { continue; }
+                if word.at < from || !lies_over(song, shares) { continue; }
                 wanted.push(Word { at: (k as f64 + 0.5) * STEP, text: word.text });
             }
         }

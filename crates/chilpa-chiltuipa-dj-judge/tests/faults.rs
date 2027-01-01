@@ -435,6 +435,22 @@ fn a_voice_that_the_other_song_covers_is_found() {
 }
 
 #[test]
+#[cfg_attr(coverage, ignore = "many times slower under coverage")]
+fn a_voice_far_under_the_other_song_is_not_forgotten() {
+    // The old song stays at half its loudness under a new one that is 14 dB louder than it is then.
+    let mut mix = good();
+    mix.old.voice = Some((Voice::Rap, OLD_FROM, 40.0, 0.12));
+    (mix.old.level, mix.new.level) = (0.3, 0.75);
+    mix.old_gain = Box::new(|t, _| (1.0 - 0.5 * ramp(t, BLEND.0, BLEND.0 + 1.0)) * (1.0 - ramp(t, BLEND.1, BLEND.1 + 1.0)));
+    mix.new_gain = Box::new(|t, _| ramp(t, BLEND.0, BLEND.0 + 1.0));
+    let record = mix.old.words().into_iter().map(|w| Word { at: (w.0 + w.1) / 2.0 - (OLD_FROM - 6.0), text: "word".into() }).filter(|w| w.at >= 0.0).collect();
+    // The recogniser hears nothing in the change.
+    let mut knows = Knows { answers: vec![Vec::new(), record], asked: Vec::new() };
+    let verdict = judge_with(&take(mix.render()), &self::record(&mix.old), &self::record(&mix.new), &mut knows).unwrap();
+    assert_eq!(figure(&verdict, Check::Understood), 1.0, "{verdict}");
+}
+
+#[test]
 fn a_sheet_says_where_to_look_and_is_not_believed() {
     let mut mix = good();
     mix.new_map = Map::new(new_from() - 0.055, SECONDS, |_| 1.0);

@@ -80,11 +80,11 @@ struct Ear {
 }
 
 /// The words before `--words`, and the recogniser that is named behind it.
-fn recogniser(words: &[String]) -> Result<(&[String], Option<Ear>), Box<dyn Error>> {
+fn recogniser(words: &[String]) -> Result<(&[String], Option<Ear>), String> {
     let Some(at) = words.iter().position(|w| w == "--words") else { return Ok((words, None)) };
     let command = words[at + 1..].to_vec();
     if command.is_empty() { return Err("--words needs a command".into()); }
-    let work = Work::new(seed())?;
+    let work = Work::new(seed()).map_err(|e| e.to_string())?;
     Ok((&words[..at], Some(Ear { program: speech::Program::new(command, work.0.clone()), _work: work })))
 }
 
