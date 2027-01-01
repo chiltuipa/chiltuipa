@@ -41,6 +41,21 @@ The crate brings no recogniser, no model and no download: everything behind `--w
 
 The words are compared and never printed. When the program fails or its lines are not understood, there is no verdict.
 
+Tried once by hand with whisper.cpp, 11 s of a public speech over made-up music, and the other song ever louder (the figure is the part of six words that was lost; the time is for the whole judgement of 30 s on a test machine):
+
+| Voice against the other song | tiny.en | base.en | small.en |
+| --- | --- | --- | --- |
+| 5 dB louder | 0.17 | 0 | 0.17 |
+| 2 dB louder | 0.67 | 0 | 0.33 |
+| 1 dB quieter | 0.17 | 0 | 0.17 |
+| 4 dB quieter | 1 | 0 | 0.17 |
+| 5 dB quieter | | 1 | 0.17 |
+| 7 dB quieter | | 0 | 0 |
+| 11 dB quieter | | 0 | 1 |
+| Time | 4 s | 5 s | 12 to 17 s |
+
+So one model by itself is no proof: each of them lost a whole line once where it, or another one, understood it under louder music. `tiny.en` is too weak. A failed line says where to listen, and asking a second model tells more. Real songs have not been tried.
+
 ## What it cannot say
 
 - **The limits come from the plan of DJ mode and from made-up music, not from judged examples.** That holds most for `notes`: 0.2 lies between related chords (0.11) and equal chords a half tone apart (0.33). The blind test and `limits` are there to correct them.
