@@ -81,9 +81,9 @@ The protocol crate of #38 reads and writes JSON messages with `serde` (derive) a
 
 The notes of a song and the sheet of the mixer are JSON, read and written with `serde` (derive) and `serde_json`, both in Chilpa's `Cargo.lock` already. The crate switches on the feature `float_roundtrip` of `serde_json`, which brings no further crate: without it a time can come back one step of a 64-bit number beside the one that was written, and the same sheet has to give the same samples. The feature makes reading numbers slower, in every crate that is built together with this one; today no program is. `proptest` is a dev-dependency, as for `chilpa-chiltuipa-copies`. The patch gets the crate's own lock entry and nothing else.
 
-## `symphonia` and `serde_json`, for `chilpa-chiltuipa-dj-stream`
+## `symphonia` and `same-file`, for `chilpa-chiltuipa-dj-stream`
 
-`chilpa-chiltuipa-dj-stream` decodes local audio files with `symphonia` 0.5.5 (MPL-2.0, the same decoder crate `chilpa-decode` uses, already in Chilpa's `Cargo.lock` with the same codecs and formats: `flac`, `mp3`, `aac`, `adpcm`, `alac`, `pcm`, `vorbis`, `caf`, `isomp4`, `mkv`, `ogg`, `wav`, `aiff`). It writes and reads `SongNotes` and `MixSheet` JSON via `chilpa-chiltuipa-dj` and `serde_json`. `proptest` is a dev-dependency only. No new external crate is added to the lock file.
+`chilpa-chiltuipa-dj-stream` decodes local audio files with `symphonia` 0.5.5 (MPL-2.0, the same decoder crate `chilpa-decode` uses, already in Chilpa's `Cargo.lock` with the same codecs and formats: `flac`, `mp3`, `aac`, `adpcm`, `alac`, `pcm`, `vorbis`, `caf`, `isomp4`, `mkv`, `ogg`, `wav`, `aiff`). It checks whether output and input paths refer to the same file (including hard links on Unix and Windows) with `same-file` 1.0.6 (MIT OR Unlicense, already in Chilpa's `Cargo.lock`). `proptest` is a dev-dependency only. No new external crate is added to the lock file.
 
 ## `chilpa-chiltuipa-tui-player`
 

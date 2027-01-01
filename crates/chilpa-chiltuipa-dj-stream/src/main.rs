@@ -9,8 +9,9 @@
 use chilpa_chiltuipa_beats::Model as BeatsModel;
 use chilpa_chiltuipa_dj::MixSheet;
 use chilpa_chiltuipa_dj_stream::{
-    look_file, plan_songs, render_pass, render_sheet_files, resolve_song_path, sanitize_terminal_text, AudioSource,
-    Error, FileSource, LookOptions, RawSink, RenderOptions, Result, SampleOut, StreamSink, WavSink,
+    choose_pass_sample_out, look_file, plan_songs, prepare_sheet_files, render_pass, render_sheet_with_sources,
+    resolve_song_path, sanitize_terminal_text, validate_supported, AudioSource, Error, FileSource, LookOptions,
+    RawSink, RenderOptions, Result, SampleOut, StreamSink, WavSink,
 };
 use chilpa_chiltuipa_voices::Model as VoicesModel;
 use std::fs;
@@ -170,16 +171,11 @@ fn resolve_for_compare(path: &Path, depth: usize) -> PathBuf {
     norm
 }
 
-/// True if `a` and `b` refer to the same file (via canonical path, symlink chain, or Unix inode).
+/// True if `a` and `b` refer to the same file (via OS file identity on Unix and Windows,
+/// symlink chain, or resolved canonical path when either path does not exist yet).
 fn same_file(a: &Path, b: &Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        if let (Ok(ma), Ok(mb)) = (fs::metadata(a), fs::metadata(b)) {
-            if ma.dev() == mb.dev() && ma.ino() == mb.ino() {
-                return true;
-            }
-        }
+    if let Ok(true) = same_file::is_same_file(a, b) {
+        return true;
     }
     let ra = resolve_for_compare(a, 0);
     let rb = resolve_for_compare(b, 0);
@@ -208,6 +204,9 @@ fn check_output_not_inputs(output: &Path, inputs: &[PathBuf], what: &str) -> Res
 }
 
 /// Formats `song_path` so it resolves cleanly from the folder containing `sheet_path`.
+///
+/// Resolves both directories through symlinks before computing the relative path so
+/// linked folders at a different depth (such as `/tmp -> /private/tmp`) never break it.
 fn path_for_sheet(song_path: &str, sheet_path: Option<&Path>) -> String {
     let sp = Path::new(song_path);
     if sp.is_absolute() {
@@ -220,12 +219,15 @@ fn path_for_sheet(song_path: &str, sheet_path: Option<&Path>) -> String {
         return song_path.to_string();
     };
     let sheet_parent = sheet_file.parent().unwrap_or_else(|| Path::new(""));
-    let from_dir = normalize_lexical(&if sheet_parent.is_absolute() {
+    let from_raw = if sheet_parent.is_absolute() {
         sheet_parent.to_path_buf()
+    } else if sheet_parent.as_os_str().is_empty() {
+        cwd.clone()
     } else {
         cwd.join(sheet_parent)
-    });
-    let target = normalize_lexical(&cwd.join(sp));
+    };
+    let from_dir = resolve_for_compare(&from_raw, 0);
+    let target = resolve_for_compare(&cwd.join(sp), 0);
     if let Some(rel) = relative_path(&from_dir, &target) {
         if let Some(text) = rel.to_str() {
             return text.to_string();
@@ -349,7 +351,13 @@ fn cmd_plan(args: &[String]) -> Result<()> {
     if files.is_empty() {
         return Err(Error::NoSongs);
     }
-    let input_paths: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    let mut input_paths: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    if let Some(ref p) = beats_model_path {
+        input_paths.push(p.clone());
+    }
+    if let Some(ref p) = voices_model_path {
+        input_paths.push(p.clone());
+    }
     if let Some(ref out_path) = out {
         check_output_not_inputs(out_path, &input_paths, "sheet")?;
     }
@@ -420,14 +428,15 @@ fn cmd_play(args: &[String]) -> Result<()> {
         check_output_not_inputs(out_path, &protected, "output")?;
     }
     let opts = RenderOptions { rate, channels, base_dir: base_dir.clone() };
-    let first_path = resolve_song_path(&sheet.songs[0].file, base_dir.as_deref());
-    let first_rate = FileSource::open(&first_path)?.format().rate;
-    let out_rate = rate.unwrap_or(first_rate);
-    let out_ch = channels.unwrap_or(2);
-    validate_rate(out_rate)?;
-    validate_channels(out_ch)?;
+    let (prepared, out_rate, out_ch) = prepare_sheet_files(&sheet, &opts)?;
     let sink = make_sink(out.as_deref(), raw, out_rate, out_ch, float_wav)?;
-    let report = render_sheet_files(&sheet, &opts, sink)?;
+    let render_opts = RenderOptions { rate: Some(out_rate), channels: Some(out_ch), base_dir };
+    let mut opener = |song_idx: usize, file: &str| -> Result<Box<dyn AudioSource>> {
+        let _ = song_idx;
+        let song_path = resolve_song_path(file, render_opts.base_dir.as_deref());
+        Ok(Box::new(FileSource::open(&song_path)?))
+    };
+    let report = render_sheet_with_sources(&prepared, &render_opts, sink, &mut opener)?;
     write_stderr_line(&format!(
         "rendered {:.2} s at {} Hz ({} ch), peak {:.4}, {} change(s)",
         report.total_frames as f64 / f64::from(report.rate),
@@ -489,7 +498,13 @@ fn cmd_run(args: &[String]) -> Result<()> {
     if let Some(ch) = channels {
         validate_channels(ch)?;
     }
-    let input_paths: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    let mut input_paths: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    if let Some(ref p) = beats_model_path {
+        input_paths.push(p.clone());
+    }
+    if let Some(ref p) = voices_model_path {
+        input_paths.push(p.clone());
+    }
     if let Some(ref sp) = sheet_out {
         check_output_not_inputs(sp, &input_paths, "sheet")?;
     }
@@ -510,19 +525,22 @@ fn cmd_run(args: &[String]) -> Result<()> {
         analyzed.push((sheet_file, notes));
     }
     let sheet = plan_songs(&analyzed, album)?;
+    validate_supported(&sheet)?;
+    let base_dir = sheet_out.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+    let prep_opts = RenderOptions { rate, channels, base_dir: base_dir.clone() };
+    let (prepared, out_rate, out_ch) = prepare_sheet_files(&sheet, &prep_opts)?;
     if let Some(ref sp) = sheet_out {
         let json = sheet.to_json().map_err(|e| Error::Format(e.to_string()))?;
         fs::write(sp, format!("{json}\n")).map_err(|e| Error::Io(format!("{}: {e}", sp.display())))?;
     }
-    let first_rate = FileSource::open(Path::new(&files[0]))?.format().rate;
-    let out_rate = rate.unwrap_or(first_rate);
-    let out_ch = channels.unwrap_or(2);
-    validate_rate(out_rate)?;
-    validate_channels(out_ch)?;
     let sink = make_sink(out.as_deref(), raw, out_rate, out_ch, float_wav)?;
-    let base_dir = sheet_out.as_deref().and_then(Path::parent).map(Path::to_path_buf);
     let render_opts = RenderOptions { rate: Some(out_rate), channels: Some(out_ch), base_dir };
-    let report = render_sheet_files(&sheet, &render_opts, sink)?;
+    let mut opener = |song_idx: usize, file: &str| -> Result<Box<dyn AudioSource>> {
+        let _ = song_idx;
+        let song_path = resolve_song_path(file, render_opts.base_dir.as_deref());
+        Ok(Box::new(FileSource::open(&song_path)?))
+    };
+    let report = render_sheet_with_sources(&prepared, &render_opts, sink, &mut opener)?;
     write_stderr_line(&format!(
         "rendered {:.2} s at {} Hz ({} ch), peak {:.4}, {} change(s)",
         report.total_frames as f64 / f64::from(report.rate),
@@ -548,25 +566,11 @@ fn cmd_run(args: &[String]) -> Result<()> {
 }
 
 fn choose_pass_format(src: &FileSource, float_wav: bool) -> SampleOut {
-    if float_wav {
-        return SampleOut::F32;
+    let (fmt, warn) = choose_pass_sample_out(src.bits_per_sample(), src.is_float(), src.is_lossless(), float_wav);
+    if let Some(msg) = warn {
+        write_stderr_line(msg);
     }
-    if src.is_float() {
-        if src.bits_per_sample().unwrap_or(32) > 32 {
-            write_stderr_line("warning: 64-bit float input written as 32-bit float; output is not bit-identical");
-        }
-        return SampleOut::F32;
-    }
-    match src.bits_per_sample() {
-        Some(bits) if bits > 24 => {
-            write_stderr_line(&format!(
-                "warning: {bits}-bit integer input written as 32-bit float; output may lose precision"
-            ));
-            SampleOut::F32
-        }
-        Some(bits) if bits > 16 => SampleOut::I24,
-        _ => SampleOut::I16,
-    }
+    fmt
 }
 
 fn cmd_pass(args: &[String]) -> Result<()> {

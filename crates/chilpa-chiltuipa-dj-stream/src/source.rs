@@ -3,19 +3,23 @@
 //! A song is not always a file: servers and plugins arrive behind the same [`AudioSource`]
 //! trait without changing the loudness meter, planner or renderer.
 use crate::error::{Error, Result};
+use crate::wav::SampleOut;
 use std::fs::File;
 use std::path::Path;
 use symphonia::core::audio::{AudioBufferRef, Signal};
 use symphonia::core::codecs::{
-    Decoder, DecoderOptions, CODEC_TYPE_NULL, CODEC_TYPE_PCM_F32BE, CODEC_TYPE_PCM_F32LE, CODEC_TYPE_PCM_F64BE,
-    CODEC_TYPE_PCM_F64LE,
+    CodecType, Decoder, DecoderOptions, CODEC_TYPE_ALAC, CODEC_TYPE_FLAC, CODEC_TYPE_NULL, CODEC_TYPE_PCM_F32BE,
+    CODEC_TYPE_PCM_F32LE, CODEC_TYPE_PCM_F64BE, CODEC_TYPE_PCM_F64LE, CODEC_TYPE_PCM_S16BE, CODEC_TYPE_PCM_S16LE,
+    CODEC_TYPE_PCM_S24BE, CODEC_TYPE_PCM_S24LE, CODEC_TYPE_PCM_S32BE, CODEC_TYPE_PCM_S32LE, CODEC_TYPE_PCM_S8,
+    CODEC_TYPE_PCM_U16BE, CODEC_TYPE_PCM_U16LE, CODEC_TYPE_PCM_U24BE, CODEC_TYPE_PCM_U24LE, CODEC_TYPE_PCM_U32BE,
+    CODEC_TYPE_PCM_U32LE, CODEC_TYPE_PCM_U8,
 };
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-use symphonia::core::units::Time;
+use symphonia::core::units::{Time, TimeBase};
 
 /// Sample rate and channel count of an interleaved stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +53,19 @@ pub trait AudioSource {
     /// Total frames if known up front, or `None` for a live/unknown-length source.
     fn total_frames(&self) -> Option<u64>;
 
+    /// Total duration in seconds if known up front (converted with the track's time base).
+    fn total_duration_seconds(&self) -> Option<f64> {
+        let rate = self.format().rate;
+        if rate == 0 {
+            return None;
+        }
+        self.total_frames().map(|f| f as f64 / f64::from(rate))
+    }
+
+    /// True only when [`total_duration_seconds`](Self::total_duration_seconds) is an exact
+    /// length (not an estimate from a few lossy frames).
+    fn duration_is_exact(&self) -> bool { false }
+
     /// Reads up to `out.len() / self.format().channels` interleaved frames.
     fn read_frames(&mut self, out: &mut [f64]) -> ReadState;
 
@@ -62,13 +79,115 @@ pub trait AudioSource {
     fn name(&self) -> &str { "<stream>" }
 }
 
-    /// Local audio file decoded frame-by-frame with Symphonia (same decoder crate Chilpa uses).
+/// Converts Symphonia's `n_frames` to seconds using `time_base` when available.
+///
+/// Containers such as MKV/MKA and MP4/M4A store `n_frames` in track time-base units
+/// (for example milliseconds) rather than audio samples at `rate`.
+pub fn duration_from_params(n_frames: Option<u64>, time_base: Option<TimeBase>, rate: u32) -> Option<f64> {
+    let n = n_frames?;
+    if let Some(tb) = time_base {
+        if tb.numer == 0 || tb.denom == 0 {
+            return None;
+        }
+        let t = tb.calc_time(n);
+        Some(t.seconds as f64 + t.frac)
+    } else if rate > 0 {
+        Some(n as f64 / f64::from(rate))
+    } else {
+        None
+    }
+}
+
+/// Extracts bit depth from an Apple Lossless (`alac`) magic cookie (`ALACSpecificConfig`).
+///
+/// Accepts both the bare 24-byte `ALACSpecificConfig` (bit depth at byte 5) and a full
+/// 36-byte `alac` atom box (bit depth at byte 17).
+pub fn alac_bits_from_extra_data(extra: &[u8]) -> Option<u32> {
+    let depth = if extra.len() >= 36 && &extra[4..8] == b"alac" {
+        extra[17]
+    } else if extra.len() >= 24 {
+        extra[5]
+    } else {
+        return None;
+    };
+    match depth {
+        16 | 20 | 24 | 32 => Some(u32::from(depth)),
+        _ => None,
+    }
+}
+
+/// True for lossless codecs whose `n_frames` in Symphonia is exact (not an estimate)
+/// and whose bit depth must not be silently truncated to 16-bit in `pass`.
+fn is_lossless_codec(codec: CodecType) -> bool {
+    matches!(
+        codec,
+        CODEC_TYPE_FLAC
+            | CODEC_TYPE_ALAC
+            | CODEC_TYPE_PCM_S8
+            | CODEC_TYPE_PCM_S16LE
+            | CODEC_TYPE_PCM_S16BE
+            | CODEC_TYPE_PCM_S24LE
+            | CODEC_TYPE_PCM_S24BE
+            | CODEC_TYPE_PCM_S32LE
+            | CODEC_TYPE_PCM_S32BE
+            | CODEC_TYPE_PCM_U8
+            | CODEC_TYPE_PCM_U16LE
+            | CODEC_TYPE_PCM_U16BE
+            | CODEC_TYPE_PCM_U24LE
+            | CODEC_TYPE_PCM_U24BE
+            | CODEC_TYPE_PCM_U32LE
+            | CODEC_TYPE_PCM_U32BE
+            | CODEC_TYPE_PCM_F32LE
+            | CODEC_TYPE_PCM_F32BE
+            | CODEC_TYPE_PCM_F64LE
+            | CODEC_TYPE_PCM_F64BE
+    )
+}
+
+/// Chooses the output sample encoding (and optional warning) for `pass`.
+pub fn choose_pass_sample_out(
+    bits_per_sample: Option<u32>,
+    is_float: bool,
+    is_lossless: bool,
+    float_wav: bool,
+) -> (SampleOut, Option<&'static str>) {
+    if float_wav {
+        return (SampleOut::F32, None);
+    }
+    if is_float {
+        if bits_per_sample.unwrap_or(32) > 32 {
+            return (
+                SampleOut::F32,
+                Some("warning: 64-bit float input written as 32-bit float; output is not bit-identical"),
+            );
+        }
+        return (SampleOut::F32, None);
+    }
+    match bits_per_sample {
+        Some(bits) if bits > 24 => (
+            SampleOut::F32,
+            Some("warning: integer input above 24-bit written as 32-bit float; output may lose precision"),
+        ),
+        Some(bits) if bits > 16 => (SampleOut::I24, None),
+        Some(_) => (SampleOut::I16, None),
+        None if is_lossless => (
+            SampleOut::F32,
+            Some("warning: lossless input has no stated bit depth; written as 32-bit float"),
+        ),
+        None => (SampleOut::I16, None),
+    }
+}
+
+/// Local audio file decoded frame-by-frame with Symphonia (same decoder crate Chilpa uses).
 pub struct FileSource {
     name: String,
     format: AudioFormat,
     bits_per_sample: Option<u32>,
     is_float: bool,
+    is_lossless: bool,
     total_frames: Option<u64>,
+    total_duration: Option<f64>,
+    duration_exact: bool,
     reader: Box<dyn FormatReader>,
     decoder: Box<dyn Decoder>,
     track_id: u32,
@@ -114,12 +233,28 @@ impl FileSource {
             params.codec,
             CODEC_TYPE_PCM_F32LE | CODEC_TYPE_PCM_F32BE | CODEC_TYPE_PCM_F64LE | CODEC_TYPE_PCM_F64BE
         );
-        let bits_per_sample = params.bits_per_sample.or(match params.codec {
-            CODEC_TYPE_PCM_F32LE | CODEC_TYPE_PCM_F32BE => Some(32),
-            CODEC_TYPE_PCM_F64LE | CODEC_TYPE_PCM_F64BE => Some(64),
+        let is_lossless = is_lossless_codec(params.codec);
+        let bits_per_sample = params
+            .bits_per_sample
+            .or_else(|| {
+                if params.codec == CODEC_TYPE_ALAC {
+                    params.extra_data.as_deref().and_then(alac_bits_from_extra_data)
+                } else {
+                    None
+                }
+            })
+            .or(match params.codec {
+                CODEC_TYPE_PCM_F32LE | CODEC_TYPE_PCM_F32BE => Some(32),
+                CODEC_TYPE_PCM_F64LE | CODEC_TYPE_PCM_F64BE => Some(64),
+                _ => None,
+            });
+        let total_duration = duration_from_params(params.n_frames, params.time_base, rate);
+        let total_frames = match (params.n_frames, params.time_base, total_duration) {
+            (Some(n), Some(tb), _) if tb.numer == 1 && tb.denom == rate => Some(n),
+            (_, _, Some(sec)) => Some((sec * f64::from(rate)).round() as u64),
             _ => None,
-        });
-        let total_frames = params.n_frames;
+        };
+        let duration_exact = is_lossless && total_duration.is_some();
         let decoder = symphonia::default::get_codecs()
             .make(&params, &DecoderOptions::default())
             .map_err(|e| Error::Decode(format!("{display}: {e}")))?;
@@ -128,7 +263,10 @@ impl FileSource {
             format: AudioFormat { rate, channels },
             bits_per_sample,
             is_float,
+            is_lossless,
             total_frames,
+            total_duration,
+            duration_exact,
             reader,
             decoder,
             track_id,
@@ -139,11 +277,14 @@ impl FileSource {
         })
     }
 
-    /// Source sample bit depth if reported by the container/codec.
+    /// Source sample bit depth if reported by the container/codec (or ALAC config).
     pub fn bits_per_sample(&self) -> Option<u32> { self.bits_per_sample }
 
     /// True if the source codec is IEEE floating-point PCM.
     pub fn is_float(&self) -> bool { self.is_float }
+
+    /// True if the source codec is lossless PCM/FLAC/ALAC.
+    pub fn is_lossless(&self) -> bool { self.is_lossless }
 
     fn fill_pending(&mut self) -> ReadState {
         if self.ended {
@@ -204,6 +345,10 @@ impl AudioSource for FileSource {
     fn format(&self) -> AudioFormat { self.format }
 
     fn total_frames(&self) -> Option<u64> { self.total_frames }
+
+    fn total_duration_seconds(&self) -> Option<f64> { self.total_duration }
+
+    fn duration_is_exact(&self) -> bool { self.duration_exact }
 
     fn name(&self) -> &str { &self.name }
 

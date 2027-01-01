@@ -794,7 +794,7 @@ dependencies = [
  "chilpa-chiltuipa-mixer",
  "chilpa-chiltuipa-voices",
  "proptest",
- "serde_json",
+ "same-file",
  "symphonia",
 ]
 

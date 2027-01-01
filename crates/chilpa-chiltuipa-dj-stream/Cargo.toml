@@ -18,8 +18,8 @@ chilpa-chiltuipa-dj = { path = "../chilpa-chiltuipa-dj" }
 chilpa-chiltuipa-dj-plan = { path = "../chilpa-chiltuipa-dj-plan" }
 chilpa-chiltuipa-mixer = { path = "../chilpa-chiltuipa-mixer" }
 chilpa-chiltuipa-voices = { path = "../chilpa-chiltuipa-voices" }
-# Same JSON library used by chilpa-chiltuipa-dj and already in Chilpa's Cargo.lock.
-serde_json = "1"
+# Checks whether output and input paths refer to the same file on Unix and Windows (including hard links). Already in Cargo.lock.
+same-file = "1.0.6"
 # Exact decoder crate Chilpa uses (chilpa-decode), already in Chilpa's Cargo.lock with these features.
 symphonia = { version = "0.5.5", default-features = false, features = ["flac", "mp3", "aac", "adpcm", "alac", "pcm", "vorbis", "caf", "isomp4", "mkv", "ogg", "wav", "aiff"] }
 

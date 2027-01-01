@@ -27,9 +27,12 @@ pub use error::{sanitize_terminal_text, Error, Result};
 pub use look::{look_file, look_source, LookOptions};
 pub use loudness::{marks_and_ending, LoudnessResult, Meter};
 pub use render::{
-    render_pass, render_sheet_files, render_sheet_with_sources, resolve_song_path, ChangeReport, DeckReader,
-    RenderOptions, RenderReport,
+    check_song_duration, prepare_sheet_files, render_pass, render_sheet_files, render_sheet_with_sources,
+    resolve_song_path, ChangeReport, DeckReader, RenderOptions, RenderReport,
 };
 pub use resample::Resampler;
-pub use source::{downmix_mono_f32, normalize_channels, AudioFormat, AudioSource, FileSource, ReadState};
+pub use source::{
+    alac_bits_from_extra_data, choose_pass_sample_out, downmix_mono_f32, duration_from_params, normalize_channels,
+    AudioFormat, AudioSource, FileSource, ReadState,
+};
 pub use wav::{RawSink, SampleOut, StreamSink, VecSink, WavSink};

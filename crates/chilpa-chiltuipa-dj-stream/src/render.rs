@@ -338,36 +338,71 @@ pub fn resolve_song_path(file: &str, base_dir: Option<&Path>) -> PathBuf {
     }
 }
 
-/// Renders a validated `MixSheet` backed by local files into any [`StreamSink`].
-pub fn render_sheet_files(sheet: &MixSheet, opts: &RenderOptions, sink: Box<dyn StreamSink + '_>) -> Result<RenderReport> {
+/// Verifies one song's written `duration` against `src` when the source reports an exact length.
+///
+/// Returns the duration to store in the checked sheet (`Some(actual)` when `written` was missing
+/// and `src` reports an exact length; `written` unchanged when `src` is an estimate or missing).
+pub fn check_song_duration(song_index: usize, written: Option<f64>, src: &dyn AudioSource) -> Result<Option<f64>> {
+    if !src.duration_is_exact() {
+        return Ok(written);
+    }
+    let Some(actual) = src.total_duration_seconds() else {
+        return Ok(written);
+    };
+    match written {
+        None => Ok(Some(actual)),
+        Some(w) if w > actual + DURATION_SLACK_SECONDS => Err(Error::BadSheet(format!(
+            "songs[{song_index}].duration ({w:.3} s) is longer than the file ({actual:.3} s)"
+        ))),
+        Some(_) => Ok(written),
+    }
+}
+
+/// Validates a file-backed `MixSheet` before any output file is created.
+///
+/// Checks exact durations reported by each file, fills missing exact durations, validates the
+/// sheet rules, checks supported features (`music`/`speed` hooks), validates output rate and
+/// channels, and enforces repeat caps before returning the prepared sheet and output format.
+pub fn prepare_sheet_files(sheet: &MixSheet, opts: &RenderOptions) -> Result<(MixSheet, u32, usize)> {
     let mut checked = sheet.clone();
-    // Open each file header once to fill missing durations and verify written durations.
+    checked.check().map_err(|e| Error::BadSheet(e.to_string()))?;
+    validate_supported(&checked)?;
+    let mut first_rate = None;
     for (i, song) in checked.songs.iter_mut().enumerate() {
         let path = resolve_song_path(&song.file, opts.base_dir.as_deref());
         let src = FileSource::open(&path)?;
-        if let Some(frames) = src.total_frames() {
-            let actual = frames as f64 / f64::from(src.format().rate);
-            match song.duration {
-                None => song.duration = Some(actual),
-                Some(written) if written > actual + DURATION_SLACK_SECONDS => {
-                    return Err(Error::BadSheet(format!(
-                        "songs[{i}].duration ({written:.3} s) is longer than the file ({actual:.3} s)"
-                    )));
-                }
-                Some(_) => {}
-            }
+        if first_rate.is_none() {
+            first_rate = Some(src.format().rate);
         }
+        song.duration = check_song_duration(i, song.duration, &src)?;
     }
     checked.check().map_err(|e| Error::BadSheet(e.to_string()))?;
     validate_supported(&checked)?;
+    let out_rate = opts.rate.or(first_rate).ok_or(Error::NoSongs)?;
+    let out_ch = opts.channels.unwrap_or(2);
+    if !(8_000..=768_000).contains(&out_rate) {
+        return Err(Error::BadRate(out_rate));
+    }
+    if !(1..=8).contains(&out_ch) {
+        return Err(Error::BadChannels(out_ch));
+    }
+    for (idx, change) in checked.changes.iter().enumerate() {
+        validate_repeats_for_format(idx, &change.repeats, out_rate, out_ch)?;
+    }
+    Ok((checked, out_rate, out_ch))
+}
 
+/// Renders a validated `MixSheet` backed by local files into any [`StreamSink`].
+pub fn render_sheet_files(sheet: &MixSheet, opts: &RenderOptions, sink: Box<dyn StreamSink + '_>) -> Result<RenderReport> {
+    let (checked, out_rate, out_ch) = prepare_sheet_files(sheet, opts)?;
+    let render_opts = RenderOptions { rate: Some(out_rate), channels: Some(out_ch), base_dir: opts.base_dir.clone() };
     let base_dir = opts.base_dir.clone();
     let mut opener = move |song_idx: usize, file: &str| -> Result<Box<dyn AudioSource>> {
         let _ = song_idx;
         let path = resolve_song_path(file, base_dir.as_deref());
         Ok(Box::new(FileSource::open(&path)?))
     };
-    render_sheet_with_sources(&checked, opts, sink, &mut opener)
+    render_sheet_with_sources(&checked, &render_opts, sink, &mut opener)
 }
 
 /// Renders a `MixSheet` using an arbitrary [`AudioSource`] factory (for tests, servers, or plugins).
@@ -404,8 +439,13 @@ where
         validate_repeats_for_format(idx, &change.repeats, out_rate, out_ch)?;
     }
 
-    let mut cur_gain = sheet.songs[0].gain;
-    let mut mixer = mixer_at_gain(MixerFormat { rate: out_rate, channels: out_ch }, cur_gain)?;
+    // Track the active curve gain separately from the song's own gain factor so that a
+    // subsequent change's `leave.gain` starts from `cur_curve_gain` and multiplies by
+    // `cur_song_gain` only (never double-multiplying by the prior change's `enter.gain`).
+    let mut cur_curve_gain = 1.0_f64;
+    let mut cur_song_gain = sheet.songs[0].gain;
+    let mut cur_effective_gain = cur_curve_gain * cur_song_gain;
+    let mut mixer = mixer_at_gain(MixerFormat { rate: out_rate, channels: out_ch }, cur_effective_gain.min(4.0))?;
     let mut cur = DeckReader::new(first_src, out_rate, out_ch);
     let mut total_frames = 0u64;
     let mut peak = 0.0_f64;
@@ -426,19 +466,24 @@ where
         let mut capture = RepeatCapture::new(idx, &change.repeats, out_rate, out_ch)?;
 
         // 1. Stream current song cleanly up to `leave.begin`, keeping a short failover reserve
-        //    in the buffer if the source stops or fails before reaching `begin_frame`.
+        //    in the buffer if the source stops, fails, or times out before reaching `begin_frame`.
         let mut early = false;
         while cur.pos_frames() < begin_frame {
             let mut need = (begin_frame - cur.pos_frames()).min(BLOCK_FRAMES as u64) as usize;
             let target = need.max(cur.lookahead_frames());
             cur.fill_to_with_reserve(target, failover_frames);
-            if cur.is_exhausted() && cur.pos_frames() + (cur.buffered_frames() as u64) < begin_frame {
-                let avail = cur.buffered_frames();
-                if avail <= failover_frames {
+            let avail = cur.buffered_frames();
+            let finishes_before_begin = cur.pos_frames() + (avail as u64) < begin_frame;
+            if finishes_before_begin {
+                if cur.is_exhausted() && avail <= failover_frames {
                     early = true;
                     break;
                 }
-                need = need.min(avail - failover_frames);
+                // Never consume the failover reserve while the source may still end or time out.
+                need = need.min(avail.saturating_sub(failover_frames));
+                if need == 0 {
+                    continue;
+                }
             }
             let got = cur.pull_buffered_frames(&mut a_buf[..need * out_ch]);
             if got == 0 {
@@ -448,7 +493,7 @@ where
             if !capture.is_empty() {
                 capture.push(&a_buf[..got * out_ch], cur.pos_frames());
             }
-            if cur_gain == 1.0 {
+            if cur_effective_gain == 1.0 {
                 let slice = &a_buf[..got * out_ch];
                 mixer.process(slice, &[], &mut out_buf[..got * out_ch]);
                 let out_slice = &out_buf[..got * out_ch];
@@ -459,7 +504,7 @@ where
             } else {
                 let out_slice = &mut out_buf[..got * out_ch];
                 for (o, &s) in out_slice.iter_mut().zip(&a_buf[..got * out_ch]) {
-                    let v = s * cur_gain;
+                    let v = s * cur_effective_gain;
                     peak = peak.max(v.abs());
                     *o = v;
                 }
@@ -474,11 +519,10 @@ where
         next.skip_to(enter_from_frame);
 
         // 2. Render the change.
-        let used_mixer = can_use_mixer_crossfade(change, early);
-        let leave_gain_before = cur_gain;
+        let used_mixer = can_use_mixer_crossfade(change, early) && cur_effective_gain <= 4.0;
 
         if early {
-            let wrote = render_failover(&mut cur, &mut next, cur_gain, next_gain, out_rate, out_ch, &mut *sink, &mut peak)?;
+            let wrote = render_failover(&mut cur, &mut next, cur_effective_gain, next_gain, out_rate, out_ch, &mut *sink, &mut peak)?;
             total_frames += wrote;
         } else if used_mixer {
             let length_frames = end_frame - begin_frame;
@@ -535,7 +579,8 @@ where
                 &mut cur,
                 &mut next,
                 &mut capture,
-                leave_gain_before,
+                cur_curve_gain,
+                cur_song_gain,
                 next_gain,
                 out_rate,
                 out_ch,
@@ -557,14 +602,11 @@ where
             used_mixer_crossfade: used_mixer,
         });
 
-        // Compute the steady gain that the new song carries until the next change.
-        cur_gain = if change.enter.gain.is_empty() {
-            next_gain
-        } else {
-            let last = change.enter.gain[change.enter.gain.len() - 1].value;
-            (last * next_gain).clamp(0.0, 4.0)
-        };
-        mixer = mixer_at_gain(MixerFormat { rate: out_rate, channels: out_ch }, cur_gain)?;
+        // Carry the new song's curve gain and song gain separately until the next change.
+        cur_curve_gain = change.enter.gain.last().map(|p| p.value).unwrap_or(1.0);
+        cur_song_gain = next_song.gain;
+        cur_effective_gain = cur_curve_gain * cur_song_gain;
+        mixer = mixer_at_gain(MixerFormat { rate: out_rate, channels: out_ch }, cur_effective_gain.min(4.0))?;
         // Release the old song immediately before moving on.
         cur = next;
     }
@@ -575,7 +617,7 @@ where
         if got == 0 {
             break;
         }
-        if cur_gain == 1.0 {
+        if cur_effective_gain == 1.0 {
             let slice = &a_buf[..got * out_ch];
             mixer.process(slice, &[], &mut out_buf[..got * out_ch]);
             let out_slice = &out_buf[..got * out_ch];
@@ -586,7 +628,7 @@ where
         } else {
             let out_slice = &mut out_buf[..got * out_ch];
             for (o, &s) in out_slice.iter_mut().zip(&a_buf[..got * out_ch]) {
-                let v = s * cur_gain;
+                let v = s * cur_effective_gain;
                 peak = peak.max(v.abs());
                 *o = v;
             }
@@ -627,8 +669,9 @@ fn render_change_clock(
     old: &mut DeckReader,
     new: &mut DeckReader,
     capture: &mut RepeatCapture,
-    old_base_gain: f64,
-    new_base_gain: f64,
+    old_curve_gain: f64,
+    old_song_gain: f64,
+    new_song_gain: f64,
     rate: u32,
     ch: usize,
     sink: &mut dyn StreamSink,
@@ -637,13 +680,20 @@ fn render_change_clock(
     let rate_f = f64::from(rate);
     let old_frames = ((change.leave.end - change.leave.begin).max(0.0) * rate_f).round() as u64;
     let mut actual_enter_at = (change.enter.after.max(0.0) * rate_f).round() as u64;
-    let repeats = capture.finalize(old_base_gain);
+    let enter_rest = change
+        .enter
+        .gain
+        .last()
+        .map(|p| (p.at.max(0.0) * rate_f).round() as u64)
+        .unwrap_or(0);
+    let old_effective_gain = old_curve_gain * old_song_gain;
+    let repeats = capture.finalize(old_effective_gain);
     let mut echo = EchoBus::new(repeats, rate, ch);
     let silent_at = old_frames.max(echo.end_frame());
 
-    // Nothing to overlap or echo (e.g. `joined` or exact `clean_cut` with enter.after == 0):
+    // Nothing to overlap, echo, or ramp (e.g. `joined` or exact `clean_cut` with enter.after == 0):
     // return immediately so the next song starts bit-for-bit on the very next sample.
-    if old_frames == 0 && actual_enter_at == 0 && echo.is_empty() {
+    if old_frames == 0 && actual_enter_at == 0 && echo.is_empty() && enter_rest == 0 {
         return Ok(0);
     }
 
@@ -657,18 +707,23 @@ fn render_change_clock(
     let mut new_hp = Lr4Highpass::new(BASS_HZ, rate, ch);
     let mut guard = PeakGuard::new(rate);
 
-    let end_clock = silent_at.max(actual_enter_at);
-    let old_edge = bass_at.map(|b| b.saturating_sub(swap_half).min(max_edge)).unwrap_or(0);
-    let new_edge = bass_at
-        .map(|b| {
-            let after_swap = end_clock.saturating_sub(b.saturating_add(swap_half));
-            if after_swap > 0 {
-                after_swap.min(max_edge)
-            } else {
-                end_clock.saturating_sub(actual_enter_at).div_ceil(4).min(max_edge)
-            }
-        })
-        .unwrap_or(0);
+    // The change runs until the old song and repeats are over AND the new song has come to rest.
+    let end_clock = silent_at.max(actual_enter_at).max(enter_rest);
+    let old_edge = bass_at.map(|_| old_frames.div_ceil(4).min(max_edge)).unwrap_or(0);
+    let overlap_span = end_clock.saturating_sub(actual_enter_at);
+    let new_edge = bass_at.map(|_| overlap_span.div_ceil(4).min(max_edge)).unwrap_or(0);
+    // Keep the bass swap and the dry-blend tail strictly inside `[actual_enter_at, end_clock]`
+    // so even a `clean_cut` with `bass` at its very end finishes smoothly with no phase click.
+    let swap_budget = overlap_span.saturating_sub(new_edge);
+    let swap_len = (2 * swap_half).min(swap_budget);
+    let max_swap_start = actual_enter_at.saturating_add(swap_budget.saturating_sub(swap_len));
+    let (swap_start, swap_end) = match bass_at {
+        Some(b) => {
+            let s = b.saturating_sub(swap_len / 2).clamp(actual_enter_at, max_swap_start);
+            (s, s.saturating_add(swap_len))
+        }
+        None => (0, 0),
+    };
 
     let mut old_frame = vec![0.0_f64; ch];
     let mut old_dry = vec![0.0_f64; ch];
@@ -688,8 +743,10 @@ fn render_change_clock(
 
         let old_active = t < old_frames && !old.is_done();
 
-        // If the old song breaks off before `enter.after` and no repeat bridges the gap,
-        // start the new song right now with a short crossfade instead of emitting silence.
+        // If the old song breaks off strictly before `enter.after` (and before `leave.end`)
+        // and no repeat bridges the gap, start the new song right now with a short crossfade
+        // instead of emitting silence. A song ending cleanly at `leave.end == enter.after` is
+        // NOT broken off.
         if early_fade.is_none() && t < actual_enter_at && t < old_frames {
             if old.buffered_frames() <= failover_frames && !old.is_exhausted() {
                 old.fill_to_with_reserve(old.lookahead_frames(), failover_frames);
@@ -698,7 +755,7 @@ fn render_change_clock(
                 let rem = old.buffered_frames();
                 let next_t = t + rem as u64;
                 let echo_bridges = !echo.is_empty() && echo.covers_frame(next_t);
-                if rem <= failover_frames && !echo_bridges {
+                if rem <= failover_frames && next_t < actual_enter_at && next_t < old_frames && !echo_bridges {
                     actual_enter_at = t;
                     let fade_len = rem.max(2) as u64;
                     early_fade = Some((t, fade_len));
@@ -720,7 +777,7 @@ fn render_change_clock(
         }
 
         let has_old = if old_active && old.pull_one_frame(&mut old_frame) {
-            let g = eval_curve(&change.leave.gain, sec, 1.0) * old_base_gain;
+            let g = eval_curve(&change.leave.gain, sec, old_curve_gain) * old_song_gain;
             for s in &mut old_frame {
                 *s *= g;
             }
@@ -730,7 +787,7 @@ fn render_change_clock(
             false
         };
         let has_new = if new_active && new.pull_one_frame(&mut new_frame) {
-            let g = eval_enter_curve(&change.enter.gain, sec, change.enter.after) * new_base_gain;
+            let g = eval_enter_curve(&change.enter.gain, sec, change.enter.after) * new_song_gain;
             for s in &mut new_frame {
                 *s *= g;
             }
@@ -749,13 +806,13 @@ fn render_change_clock(
                 let b = if has_new { new_frame[c_idx] * s } else { 0.0 };
                 mix_frame[c_idx] += a + b;
             }
-        } else if let Some(b_at) = bass_at {
-            let (old_bass_g, new_bass_g) = if t + swap_half <= b_at {
-                (1.0, 0.0)
-            } else if t >= b_at + swap_half {
+        } else if bass_at.is_some() {
+            let (old_bass_g, new_bass_g) = if t >= swap_end {
                 (0.0, 1.0)
+            } else if t <= swap_start {
+                (1.0, 0.0)
             } else {
-                let frac = (t + swap_half - b_at) as f64 / (2 * swap_half).max(1) as f64;
+                let frac = (t - swap_start) as f64 / (swap_end - swap_start).max(1) as f64;
                 let (s, c) = (core::f64::consts::FRAC_PI_2 * frac.clamp(0.0, 1.0)).sin_cos();
                 (c, s)
             };
@@ -787,8 +844,8 @@ fn render_change_clock(
                 // Blend new song back from filtered to dry over the last `new_edge` frames
                 // so the handover to solo playback has no phase click.
                 let to_end = end_clock.saturating_sub(t);
-                let inside_new = if new_edge > 0 && to_end < new_edge && new_bass_g >= 1.0 - 1e-12 {
-                    to_end as f64 / new_edge as f64
+                let inside_new = if new_edge > 0 && to_end <= new_edge && new_bass_g >= 1.0 - 1e-12 {
+                    (to_end.saturating_sub(1) as f64 / new_edge as f64).min(1.0)
                 } else {
                     1.0
                 };

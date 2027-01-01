@@ -202,16 +202,20 @@ impl CapturedRepeat {
     }
 }
 
-/// Captures repeat buffers from a bounded ring buffer of the old song's recent frames.
+/// Per-repeat capture slot keeping only the frames belonging to `[from, to)`.
+struct CaptureSlot {
+    from: u64,
+    to: u64,
+    repeat: Repeat,
+    samples: Vec<f64>,
+}
+
+/// Captures repeat buffers directly per slice so memory stays strictly bounded by
+/// `MAX_TOTAL_REPEAT_SAMPLES` even when a slice lies well before `leave.begin`.
 pub struct RepeatCapture {
     rate: u32,
     channels: usize,
-    /// `(from_frame, to_frame, repeat)` in frames of the old song.
-    specs: Vec<(u64, u64, Repeat)>,
-    /// Bounded circular history holding the earliest needed `from_frame` up to current frame.
-    buf: Vec<f64>,
-    buf_start_frame: u64,
-    max_frames: usize,
+    slots: Vec<CaptureSlot>,
 }
 
 impl RepeatCapture {
@@ -221,42 +225,39 @@ impl RepeatCapture {
         validate_repeats_for_format(change_index, repeats, rate, channels)?;
         let ch = channels.max(1);
         let rate_f = f64::from(rate);
-        let mut specs = Vec::with_capacity(repeats.len());
-        let mut max_span = 0u64;
+        let mut slots = Vec::with_capacity(repeats.len());
         for &r in repeats {
             let from = (r.from * rate_f).round().max(0.0) as u64;
             let to = (r.to * rate_f).round().max(from as f64) as u64;
-            max_span = max_span.max(to.saturating_sub(from));
-            specs.push((from, to, r));
+            slots.push(CaptureSlot { from, to, repeat: r, samples: Vec::new() });
         }
-        // Keep enough margin for chunked delivery plus the longest repeat slice,
-        // capped strictly by MAX_TOTAL_REPEAT_SAMPLES even at 768 kHz / 8 ch.
-        let ring_cap = MAX_TOTAL_REPEAT_SAMPLES / ch;
-        let max_frames = (max_span as usize)
-            .saturating_add(rate as usize * 2)
-            .min(ring_cap);
-        Ok(Self { rate, channels: ch, specs, buf: Vec::new(), buf_start_frame: 0, max_frames })
+        Ok(Self { rate, channels: ch, slots })
     }
 
-    pub fn is_empty(&self) -> bool { self.specs.is_empty() }
+    pub fn is_empty(&self) -> bool { self.slots.is_empty() }
 
     /// Feeds interleaved frames from the old song ending at `next_frame` (exclusive).
     pub fn push(&mut self, samples: &[f64], next_frame: u64) {
-        if self.specs.is_empty() || samples.is_empty() || self.channels == 0 {
+        if self.slots.is_empty() || samples.is_empty() || self.channels == 0 {
             return;
         }
         let ch = self.channels;
         let frames = samples.len() / ch;
         let first_frame = next_frame.saturating_sub(frames as u64);
-        if self.buf.is_empty() {
-            self.buf_start_frame = first_frame;
-        }
-        self.buf.extend_from_slice(&samples[..frames * ch]);
-        let have_frames = self.buf.len() / ch;
-        if have_frames > self.max_frames {
-            let drop = have_frames - self.max_frames;
-            self.buf.drain(0..drop * ch);
-            self.buf_start_frame += drop as u64;
+        let end_frame = first_frame.saturating_add(frames as u64);
+        for slot in &mut self.slots {
+            let lo = first_frame.max(slot.from);
+            let hi = end_frame.min(slot.to);
+            if lo < hi {
+                let s = (lo - first_frame) as usize * ch;
+                let e = (hi - first_frame) as usize * ch;
+                let cap_samples = (slot.to.saturating_sub(slot.from) as usize).saturating_mul(ch);
+                let room = cap_samples.saturating_sub(slot.samples.len());
+                let take = (e - s).min(room);
+                if take > 0 {
+                    slot.samples.extend_from_slice(&samples[s..s + take]);
+                }
+            }
         }
     }
 
@@ -264,26 +265,21 @@ impl RepeatCapture {
     pub fn finalize(&self, base_gain: f64) -> Vec<CapturedRepeat> {
         let ch = self.channels;
         let rate_f = f64::from(self.rate);
-        let have_end = self.buf_start_frame + (self.buf.len() / ch) as u64;
-        let mut out = Vec::with_capacity(self.specs.len());
-        for &(from, to, r) in &self.specs {
-            let s = from.max(self.buf_start_frame).min(have_end);
-            let e = to.min(have_end).max(s);
-            let lo = (s - self.buf_start_frame) as usize * ch;
-            let hi = (e - self.buf_start_frame) as usize * ch;
-            let mut slice = self.buf[lo..hi].to_vec();
+        let mut out = Vec::with_capacity(self.slots.len());
+        for slot in &self.slots {
+            let mut slice = slot.samples.clone();
             apply_micro_window(&mut slice, ch, self.rate);
-            let start_frame = (r.at * rate_f).round().max(0.0) as u64;
-            let every_frames = (r.every * rate_f).round().max(1.0) as u64;
+            let start_frame = (slot.repeat.at * rate_f).round().max(0.0) as u64;
+            let every_frames = (slot.repeat.every * rate_f).round().max(1.0) as u64;
             out.push(CapturedRepeat {
                 samples: slice,
                 channels: ch,
                 start_frame,
                 every_frames,
-                times: r.times,
-                fade: r.fade,
+                times: slot.repeat.times,
+                fade: slot.repeat.fade,
                 base_gain,
-                without_bass: r.without_bass,
+                without_bass: slot.repeat.without_bass,
             });
         }
         out

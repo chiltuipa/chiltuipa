@@ -24,7 +24,7 @@ chiltuipa-dj pass INPUT OUTPUT [--gain FACTOR] [--rate HZ] [--float]
 - `plan`: analyzes each file and writes a validated `MixSheet` JSON with song paths resolved relative to the sheet's folder.
 - `play`: renders any validated `MixSheet` JSON (including hand-written sheets without `duration`) to a WAV file or raw PCM on stdout. Written durations are verified against each file when reported.
 - `run`: runs `look`, `plan`, and `play` in one command.
-- `pass`: passes a single file through untouched when `--gain` is omitted and rate matches. Picks an output depth matching the input (`16`-bit for 8/16-bit, `24`-bit for 24-bit, `32`-bit float for 32-bit float); 32-bit integer PCM and 64-bit float are written as 32-bit float with a warning on stderr.
+- `pass`: passes a single file through untouched when `--gain` is omitted and rate matches. Picks an output depth matching the input (`16`-bit for 8/16-bit, `24`-bit for 24-bit, `32`-bit float for 32-bit float); 32-bit integer PCM, 64-bit float, and lossless inputs with no stated bit depth are written as 32-bit float with a warning on stderr.
 
 Every command refuses to write an output or sheet to the same file as any input (including symlinks, hard links, and alternate path spellings). On Windows, a path in a sheet that names a network share is opened by the operating system.
 
