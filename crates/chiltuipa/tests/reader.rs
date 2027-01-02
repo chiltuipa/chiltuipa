@@ -126,6 +126,26 @@ fn the_message_of_an_empty_page_is_not_repeated_after_enter() {
     assert!(sentence(&mut app).contains("The queue is empty"), "{}", sentence(&mut app));
 }
 
+/// The lyrics page without words is such a sentence too: under the player it was heard a second time (#210).
+#[test]
+fn the_sentence_of_a_lyrics_page_without_words_stands_there_once_with_the_cursor_on_it() {
+    let _turn = turn();
+    let mut app = reading();
+    command(&mut app, "lyrics");
+    let (screen, places, cursor) = look(&mut app);
+    assert_eq!(screen.matches("Nothing is playing").count(), 1, "{screen}");
+    assert_eq!(said(&places), "", "{screen}");
+    assert!(cursor.contains("Nothing is playing"), "{cursor:?}\n{screen}");
+    // A key on the page is answered as before, and leaving it says where one is.
+    press(&mut app, KeyCode::Char('j'));
+    assert_eq!(sentence(&mut app), "End of list");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(sentence(&mut app), FIRST_ROW);
+    // After a letter only what the sentence says is certain to be heard, so it is there.
+    press(&mut app, KeyCode::Char('L'));
+    assert_eq!(sentence(&mut app), "Lyrics, Nothing is playing");
+}
+
 /// The same for the pages that lie over the lists: the sentence stands on the page alone, and the cursor is on it (#210, #211).
 #[test]
 fn the_sentence_of_an_empty_page_over_the_lists_stands_there_once_with_the_cursor_on_it() {
@@ -330,7 +350,7 @@ fn what_each_page_says_when_it_opens_and_closes_is_a_fixed_sentence() {
     keys(&mut app, "\u{1b}");
     assert_eq!(sentence(&mut app), FIRST_ROW);
     command(&mut app, "lyrics");
-    assert_eq!(sentence(&mut app), "Lyrics, Nothing is playing");
+    assert_eq!(sentence(&mut app), "", "a page without words is a sentence, which is read with the page");
     keys(&mut app, "\u{1b}");
     assert_eq!(sentence(&mut app), FIRST_ROW);
     command(&mut app, "help");
