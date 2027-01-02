@@ -371,6 +371,13 @@ impl TestNetwork {
         p.search_calls + p.browse_calls + p.player_calls
     }
 
+    /// Whether a search has asked the network in each of its ways. They run side by side, and one that is late still counts
+    /// when the speaker another one found, or one that was remembered, is on the page already.
+    fn searched_every_way(&self) -> bool {
+        let p = self.0.lock().unwrap();
+        p.search_calls > 0 && p.browse_calls > 0 && p.player_calls > 0
+    }
+
     fn total_network_calls(&self) -> usize {
         let p = self.0.lock().unwrap();
         p.describe_calls + p.search_calls + p.browse_calls + p.player_calls
@@ -464,6 +471,12 @@ fn wait_until(app: &mut App, what: &str, mut cond: impl FnMut(&mut App) -> bool)
     }
 }
 
+/// Waits for the end of the search that opening `:outputs` starts: only then does a count of what was asked stand still.
+fn wait_for_search(app: &mut App, net: &TestNetwork) {
+    assert!(app.outputs.is_some(), "the page that searches is not open");
+    wait_until(app, "the search of the open page to end", |a| net.searched_every_way() && !a.busy());
+}
+
 #[cfg(unix)]
 struct TestLock;
 #[cfg(unix)]
@@ -512,6 +525,7 @@ fn found_incrementally_vanished_marked_and_search_runs_only_while_open() {
     let screen_both = wait_until(&mut app, "delayed speaker arrives incrementally", |a| a.cast_status_text_contains("Kitchen Speaker"));
     assert!(screen_both.contains("Sonos Move") && screen_both.contains("Kitchen Speaker"), "{screen_both}");
 
+    wait_for_search(&mut app, &net);
     press(&mut app, KeyCode::Esc);
     assert!(app.outputs.is_none());
     let calls_after_close = net.total_discovery_calls();
@@ -966,6 +980,7 @@ fn attached_window_controls_speaker_and_new_start_does_not_reconnect() {
     let screen = wait_until(&mut app, "attached window lists Attached Sonos", |a| a.cast_status_text_contains("Attached Sonos"));
     assert!(screen.contains("Attached Sonos"), "{screen}");
     assert!(net.total_discovery_calls() > calls_before, "attached window must trigger player search");
+    wait_for_search(&mut app, &net);
 
     move_to_label(&mut app, "Attached Sonos");
     press(&mut app, KeyCode::Enter);
@@ -1199,17 +1214,21 @@ fn spawn_radio_stream() -> (String, Arc<AtomicBool>) {
                 continue;
             };
             stream.set_nonblocking(false).unwrap();
-            let mut buf = [0u8; 2048];
-            let _ = stream.read(&mut buf);
-            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nicy-name: Test Radio\r\n\r\n");
-            let _ = stream.write_all(&wav_header);
-            let chunk = vec![0u8; 1600];
-            for _ in 0..200 {
-                if s.load(Ordering::Acquire) || stream.write_all(&chunk).is_err() {
-                    break;
+            let s = Arc::clone(&s);
+            let wav_header = wav_header.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nicy-name: Test Radio\r\n\r\n");
+                let _ = stream.write_all(&wav_header);
+                let chunk = vec![0u8; 1600];
+                for _ in 0..200 {
+                    if s.load(Ordering::Acquire) || stream.write_all(&chunk).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(25));
                 }
-                std::thread::sleep(Duration::from_millis(25));
-            }
+            });
         }
     });
     (format!("http://127.0.0.1:{port}/live.wav"), stop)
@@ -1514,6 +1533,7 @@ fn output_command_switches_known_output_without_searching() {
     // Discover speaker once, close :outputs, then switch to it by name without searching.
     app.open_outputs();
     wait_until(&mut app, "Known Sonos discovered", |a| a.cast_status_text_contains("Known Sonos"));
+    wait_for_search(&mut app, &net);
     press(&mut app, KeyCode::Esc);
     let calls_before = net.total_discovery_calls();
 
@@ -1537,6 +1557,7 @@ fn output_command_switches_known_output_without_searching() {
 
     app_rem.open_outputs();
     wait_until(&mut app_rem, "Known Sonos discovered in remote", |a| a.cast_status_text_contains("Known Sonos"));
+    wait_for_search(&mut app_rem, &net_rem);
     press(&mut app_rem, KeyCode::Esc);
     let rem_calls_before = net_rem.total_discovery_calls();
     run_cmd(&mut app_rem, "output \"Known Sonos\"");

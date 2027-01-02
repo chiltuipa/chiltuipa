@@ -133,3 +133,26 @@ fn hangul_plural_rule_is_single_form() {
         assert_eq!(rule.index(n), 0, "Korean uses a single plural form for n={n}");
     }
 }
+
+#[test]
+fn korean_ui_help_and_tabs_stay_aligned_at_80_columns() {
+    let _dir = turn();
+    chiltuipa::services::set_language_override("ko");
+    let mut app = app(false, false);
+
+    let main_buffer = draw_buffer(&mut app, 80, 24);
+    let main_screen = assert_buffer_aligned(&main_buffer, "korean home screen");
+    assert!(main_screen.contains("홈"), "Korean Home tab expected: {main_screen}");
+    assert!(main_screen.contains("앨범"), "Korean Albums tab expected: {main_screen}");
+    assert!(main_screen.contains("아티스트"), "Korean Artists tab expected: {main_screen}");
+    assert!(main_screen.contains("트랙"), "Korean Tracks tab expected: {main_screen}");
+    assert!(main_screen.contains("단축키"), "Korean key help hint expected: {main_screen}");
+
+    press(&mut app, "?");
+    assert!(app.sheet.is_some(), "? opens the Korean help sheet");
+    let help_buffer = draw_now(&mut app, 80, 24);
+    let help_screen = assert_buffer_aligned(&help_buffer, "korean help sheet");
+    assert!(help_screen.contains("단축키"), "Korean help title expected: {help_screen}");
+
+    chiltuipa::services::clear_language_override();
+}

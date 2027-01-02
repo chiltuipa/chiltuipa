@@ -145,26 +145,26 @@ impl RadioError {
 impl fmt::Display for RadioError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let text = match self {
-            RadioError::Empty => chilpa_i18n::t("Enter a radio station address (http or https)."),
-            RadioError::TooLong => chilpa_i18n::t("That station address is too long."),
-            RadioError::BadUrl => chilpa_i18n::t("That is not a valid radio station address."),
-            RadioError::BadScheme => chilpa_i18n::t("Only http and https radio addresses are supported."),
-            RadioError::HasCredentials => chilpa_i18n::t("Station addresses with a name or password are not accepted."),
-            RadioError::BadChars => chilpa_i18n::t("That station address contains characters that cannot be used."),
-            RadioError::NoNetwork => chilpa_i18n::t("No network connection to reach that station."),
-            RadioError::Timeout => chilpa_i18n::t("The station did not answer in time."),
-            RadioError::Refused => chilpa_i18n::t("The station refused access."),
-            RadioError::MixedAddress => chilpa_i18n::t("That station address leads both into your own network and to the internet, so it is not opened."),
-            RadioError::NotFound => chilpa_i18n::t("That station address was not found."),
-            RadioError::NotStation => chilpa_i18n::t("That address is not a radio station."),
-            RadioError::UnsupportedFormat | RadioError::HlsFmp4 => chilpa_i18n::t("This station uses a format chiltuipa cannot play."),
-            RadioError::HlsEncrypted => chilpa_i18n::t("This station uses encrypted HLS, which chiltuipa cannot play."),
-            RadioError::Offline => chilpa_i18n::t("Network access is disabled in settings."),
-            RadioError::EmptyQuery => chilpa_i18n::t("Enter a station name, country or kind to search."),
-            RadioError::SearchFailed => chilpa_i18n::t("The radio directory could not be reached."),
-            RadioError::SaveFailed => chilpa_i18n::t("The saved stations file could not be written."),
-            RadioError::ListUnreadable => chilpa_i18n::t("The saved stations file cannot be read. It is left as it is, and nothing is saved."),
-            RadioError::ListFull => chilpa_i18n::t("The saved stations list is full."),
+            RadioError::Empty => chilpa_chiltuipa_lang::t("Enter a radio station address (http or https)."),
+            RadioError::TooLong => chilpa_chiltuipa_lang::t("That station address is too long."),
+            RadioError::BadUrl => chilpa_chiltuipa_lang::t("That is not a valid radio station address."),
+            RadioError::BadScheme => chilpa_chiltuipa_lang::t("Only http and https radio addresses are supported."),
+            RadioError::HasCredentials => chilpa_chiltuipa_lang::t("Station addresses with a name or password are not accepted."),
+            RadioError::BadChars => chilpa_chiltuipa_lang::t("That station address contains characters that cannot be used."),
+            RadioError::NoNetwork => chilpa_chiltuipa_lang::t("No network connection to reach that station."),
+            RadioError::Timeout => chilpa_chiltuipa_lang::t("The station did not answer in time."),
+            RadioError::Refused => chilpa_chiltuipa_lang::t("The station refused access."),
+            RadioError::MixedAddress => chilpa_chiltuipa_lang::t("That station address leads both into your own network and to the internet, so it is not opened."),
+            RadioError::NotFound => chilpa_chiltuipa_lang::t("That station address was not found."),
+            RadioError::NotStation => chilpa_chiltuipa_lang::t("That address is not a radio station."),
+            RadioError::UnsupportedFormat | RadioError::HlsFmp4 => chilpa_chiltuipa_lang::t("This station uses a format chiltuipa cannot play."),
+            RadioError::HlsEncrypted => chilpa_chiltuipa_lang::t("This station uses encrypted HLS, which chiltuipa cannot play."),
+            RadioError::Offline => chilpa_chiltuipa_lang::t("Network access is disabled in settings."),
+            RadioError::EmptyQuery => chilpa_chiltuipa_lang::t("Enter a station name, country or kind to search."),
+            RadioError::SearchFailed => chilpa_chiltuipa_lang::t("The radio directory could not be reached."),
+            RadioError::SaveFailed => chilpa_chiltuipa_lang::t("The saved stations file could not be written."),
+            RadioError::ListUnreadable => chilpa_chiltuipa_lang::t("The saved stations file cannot be read. It is left as it is, and nothing is saved."),
+            RadioError::ListFull => chilpa_chiltuipa_lang::t("The saved stations list is full."),
         };
         f.write_str(&text)
     }
@@ -492,7 +492,7 @@ pub fn station_host(raw: &str) -> String {
         .and_then(|u| u.host_str().map(str::to_owned))
         .map(|h| plain(&h, MAX_TEXT))
         .filter(|h| !h.is_empty())
-        .unwrap_or_else(|| chilpa_i18n::t("Radio"))
+        .unwrap_or_else(|| chilpa_chiltuipa_lang::t("Radio"))
 }
 
 /// Whether a URL points to a playlist file by its path extension.
@@ -723,7 +723,7 @@ pub fn format_now_playing(station_name: &str, stream_title: &str, url: &str) -> 
     let station = if station.is_empty() { station_host(url) } else { station };
     let song = plain(stream_title.trim(), MAX_TEXT);
     if song.is_empty() || song == url || song == station || song.starts_with("http://") || song.starts_with("https://") {
-        (station, chilpa_i18n::t("Live radio"))
+        (station, chilpa_chiltuipa_lang::t("Live radio"))
     } else {
         (song, station)
     }
@@ -1119,8 +1119,8 @@ impl DirectoryQuery {
     pub fn summary(&self) -> String {
         [
             (!self.name.trim().is_empty()).then(|| self.name.trim().to_string()),
-            (!self.country.trim().is_empty()).then(|| chilpa_i18n::t_args("country: {}", &[self.country.trim()])),
-            (!self.genre.trim().is_empty()).then(|| chilpa_i18n::t_args("kind: {}", &[self.genre.trim()])),
+            (!self.country.trim().is_empty()).then(|| chilpa_chiltuipa_lang::t_args("country: {}", &[self.country.trim()])),
+            (!self.genre.trim().is_empty()).then(|| chilpa_chiltuipa_lang::t_args("kind: {}", &[self.genre.trim()])),
         ]
         .into_iter()
         .flatten()

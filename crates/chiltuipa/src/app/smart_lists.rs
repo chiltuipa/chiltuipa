@@ -34,29 +34,29 @@ impl App {
 
     fn list_order_words(&self, order: ListOrder) -> String {
         match order {
-            ListOrder::Name => self.api.t("name"),
-            ListOrder::Newest => self.api.t("last changed, newest first"),
-            ListOrder::Songs => self.api.t("most songs first"),
-            ListOrder::Plays => self.api.t("most played first"),
-            ListOrder::Origin => self.api.t("where it comes from"),
+            ListOrder::Name => crate::lang::t("name"),
+            ListOrder::Newest => crate::lang::t("last changed, newest first"),
+            ListOrder::Songs => crate::lang::t("most songs first"),
+            ListOrder::Plays => crate::lang::t("most played first"),
+            ListOrder::Origin => crate::lang::t("where it comes from"),
         }
     }
 
     fn song_order_words(&self, order: SongOrder) -> String {
         match order {
-            SongOrder::Own => self.api.t("the playlist's own order"),
-            SongOrder::Added => self.api.t("newest added first"),
-            SongOrder::Title => self.api.t("title"),
-            SongOrder::Artist => self.api.t("artist"),
-            SongOrder::Album => self.api.t("album"),
-            SongOrder::Length => self.api.t("length"),
-            SongOrder::Plays => self.api.t("most played first"),
+            SongOrder::Own => crate::lang::t("the playlist's own order"),
+            SongOrder::Added => crate::lang::t("newest added first"),
+            SongOrder::Title => crate::lang::t("title"),
+            SongOrder::Artist => crate::lang::t("artist"),
+            SongOrder::Album => crate::lang::t("album"),
+            SongOrder::Length => crate::lang::t("length"),
+            SongOrder::Plays => crate::lang::t("most played first"),
         }
     }
 
     /// The line over the list that says what it is ordered by.
     fn order_line(&self, order: ListOrder) -> String {
-        self.api.tf("Playlists by {}; O changes the order", "Playlists by {}; O changes the order", 1, &[&self.list_order_words(order)])
+        crate::lang::tf("Playlists by {}; O changes the order", "Playlists by {}; O changes the order", 1, &[&self.list_order_words(order)])
     }
 
     /// The order of the songs of a playlist as Chilpa kept it, and whether it runs its own way (Chilpa
@@ -71,8 +71,8 @@ impl App {
 
     /// The words that go in the heading of a playlist when its songs are not in its own order.
     pub(super) fn song_order_heading(&self, order: SongOrder, ascending: bool) -> Option<String> {
-        let by = self.api.tf("by {}", "by {}", 1, &[&self.song_order_words(order)]);
-        (order != SongOrder::Own).then(|| if ascending { by } else { format!("{by}, {}", self.api.t("reversed")) })
+        let by = crate::lang::tf("by {}", "by {}", 1, &[&self.song_order_words(order)]);
+        (order != SongOrder::Own).then(|| if ascending { by } else { format!("{by}, {}", crate::lang::t("reversed")) })
     }
 
     pub(super) fn playlist_facts(&self, playlist: &Playlist, origin: &str) -> Facts {
@@ -118,7 +118,7 @@ impl App {
             let undated = order == ListOrder::Newest && playlist.updated_at <= 0;
             let mut row = self.playlist_row(playlist, names);
             if let (true, Item::Playlist { detail, .. }) = (undated, &mut row) {
-                *detail = format!("{detail} · {}", self.api.t("no date"));
+                *detail = format!("{detail} · {}", crate::lang::t("no date"));
             }
             items.push(row);
         }
@@ -129,7 +129,7 @@ impl App {
         }
         self.playlist_counts = (items.len() + smart.len(), total);
         if !items.is_empty() && !smart.is_empty() {
-            items.push(Item::Heading(self.api.t("Smart playlists")));
+            items.push(Item::Heading(crate::lang::t("Smart playlists")));
         }
         items.extend(smart);
         if !items.is_empty() || narrowed || self.finding {
@@ -138,7 +138,7 @@ impl App {
         if narrowed || self.finding {
             let (shown, all) = self.playlist_counts;
             let text = if self.finding { format!("{find}_") } else { find };
-            let said = self.api.tf("{} of {} playlist for \"{}\"; Esc shows all", "{} of {} playlists for \"{}\"; Esc shows all", all as i64, &[&shown.to_string(), &all.to_string(), &text]);
+            let said = crate::lang::tf("{} of {} playlist for \"{}\"; Esc shows all", "{} of {} playlists for \"{}\"; Esc shows all", all as i64, &[&shown.to_string(), &all.to_string(), &text]);
             items.insert(0, Item::Heading(said));
         }
         items
@@ -147,11 +147,11 @@ impl App {
     /// Chilpa's smart playlists as rows of the list: no rule is run for them.
     pub(super) fn smart_rows(&mut self) -> Vec<Item> {
         let lists: Vec<Value> = serde_json::from_str(&self.api.smart_lists_json()).unwrap_or_default();
-        let word = self.api.t("smart playlist");
+        let word = crate::lang::t("smart playlist");
         lists.iter().filter_map(|list| {
             let id = list["id"].as_i64().filter(|id| *id > 0)?;
             let broken = !text(list, "error").is_empty();
-            let detail = if broken { format!("{word} · {}", self.api.t("its rules cannot be read")) } else { word.clone() };
+            let detail = if broken { format!("{word} · {}", crate::lang::t("its rules cannot be read")) } else { word.clone() };
             Some(Item::Smart { id, name: text(list, "name"), detail })
         }).collect()
     }
@@ -164,10 +164,10 @@ impl App {
             let (page, rows) = reader.smart_list_page(id);
             let page: Value = serde_json::from_str(&page).unwrap_or_default();
             if page["id"].as_i64().unwrap_or(0) == 0 {
-                return Rows::Failed(chilpa_i18n::t("That smart playlist is gone"));
+                return Rows::Failed(crate::lang::t("That smart playlist is gone"));
             }
-            let count = chilpa_i18n::tf("{} track", "{} tracks", rows.len() as i64, &[&rows.len().to_string()]);
-            let mut items = vec![Item::Heading(format!("{} · {} · {}", text(&page, "name"), chilpa_i18n::t("smart playlist"), count))];
+            let count = crate::lang::tf("{} track", "{} tracks", rows.len() as i64, &[&rows.len().to_string()]);
+            let mut items = vec![Item::Heading(format!("{} · {} · {}", text(&page, "name"), crate::lang::t("smart playlist"), count))];
             let mode = text(&page, "mode");
             if !mode.is_empty() {
                 items.push(Item::Heading(format!("  {mode}")));

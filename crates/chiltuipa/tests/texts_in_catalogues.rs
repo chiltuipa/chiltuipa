@@ -148,6 +148,28 @@ fn every_text_of_ours_is_in_a_catalogue() {
     assert!(missing.is_empty(), "texts in no catalogue of Chilpa's or of their crate (run scripts/patches/join.py --texts, or make the text a literal inside t()):\n{}", missing.join("\n"));
 }
 
+/// Chilpa has no Korean, so its catalogue holds Chilpa's own texts too, as far as our crates ask for them.
+#[test]
+fn every_text_our_crates_ask_for_is_in_the_korean_catalogue() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut korean = BTreeSet::new();
+    catalogue(&std::fs::read_to_string(here.join("translations/ko/LC_MESSAGES/chilpa.po")).unwrap(), &mut korean);
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(here.join("..")).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "chiltuipa" || name.starts_with("chilpa-chiltuipa-") {
+            rust_files(&entry.path(), &mut files);
+        }
+    }
+    let mut wanted = BTreeSet::new();
+    for file in &files {
+        asked(&std::fs::read_to_string(file).unwrap(), &mut wanted);
+    }
+    assert!(wanted.len() > 1000, "only {} texts were read", wanted.len());
+    let missing: Vec<&str> = wanted.difference(&korean).map(String::as_str).collect();
+    assert!(missing.is_empty(), "{} texts without Korean (add them to crates/chiltuipa/translations/ko/LC_MESSAGES/chilpa.po):\n{}", missing.len(), missing.join("\n"));
+}
+
 /// The entries of a catalogue: the msgid and whether one of its translations is empty.
 fn entries(text: &str) -> BTreeMap<String, bool> {
     let mut all = BTreeMap::new();

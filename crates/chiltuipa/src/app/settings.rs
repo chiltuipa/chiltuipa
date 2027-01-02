@@ -45,7 +45,7 @@ impl App {
             // What changed in this program: nothing on the page follows from reading it.
             Request::Browse { address } if address == crate::intro::CHANGES_URL => {
                 page.notice = match self.open_browser_url(&address) {
-                    Ok(()) => chilpa_i18n::t("Opened in the browser."),
+                    Ok(()) => crate::lang::t("Opened in the browser."),
                     Err(why) => {
                         page.show_address();
                         why
@@ -54,7 +54,7 @@ impl App {
             }
             Request::Reveal { address } => {
                 page.notice = match self.open_folder_url(&address) {
-                    Ok(()) => chilpa_i18n::t("Opened in the file manager."),
+                    Ok(()) => crate::lang::t("Opened in the file manager."),
                     Err(why) => {
                         page.show_address();
                         why
@@ -64,7 +64,7 @@ impl App {
             Request::Inventory => page.notice = self.inventory_words(),
             Request::Browse { address } => {
                 page.notice = match self.open_browser_url(&address) {
-                    Ok(()) => chilpa_i18n::t("Opened in the browser. This page follows by itself."),
+                    Ok(()) => crate::lang::t("Opened in the browser. This page follows by itself."),
                     // The address is what the listener needs then, on another computer maybe: the page shows it whole.
                     // One that was refused as no web address is not for copying either.
                     Err(why) => {
@@ -92,7 +92,9 @@ impl App {
                 // A setting may be the switch for ratings: read the marks and the switch again.
                 self.marks = None;
                 let refused = std::mem::take(&mut self.notice);
-                if key == "appearance.language" && refused.is_empty() {
+                if key == "appearance.language" && !refused.is_empty() {
+                    page.notice = crate::lang::translate(&refused);
+                } else if key == "appearance.language" {
                     let entries = crate::services::told(chilpa_chiltuipa_settings::read(&mut self.api));
                     let now = entries.iter().find(|e| e.key == key).map(|e| (e.title.clone(), e.value.clone(), e.shown()));
                     page = Model::new(entries);
@@ -120,7 +122,7 @@ impl App {
                     return;
                 }
                 page.notice = match self.settings_run(&key) {
-                    Some(said) if said.trim().is_empty() => chilpa_i18n::t_args("Started \"{}\".", &[&title.0]),
+                    Some(said) if said.trim().is_empty() => crate::lang::t_args("Started \"{}\".", &[&title.0]),
                     Some(said) => said,
                     None => Error::NotHere(title.0).to_string(),
                 };
@@ -202,7 +204,7 @@ impl App {
             refused
         } else if kind == Kind::Secret {
             // The service answers later, in the row itself.
-            chilpa_i18n::t_args("Sent for \"{}\". The row says what came of it.", &[&title])
+            crate::lang::t_args("Sent for \"{}\". The row says what came of it.", &[&title])
         } else {
             chilpa_chiltuipa_settings::saved_notice(&title, &asked, false, now.as_ref().map(|(r, s)| (r.as_str(), s.as_str())))
         };
@@ -212,19 +214,19 @@ impl App {
     /// How many tracks of the library are analyzed, as the facade counts them.
     fn inventory_words(&mut self) -> String {
         let counts = self.api.analysis_inventory("all", "", 0);
-        let Some(total) = counts["total"].as_u64() else { return chilpa_i18n::t("Could not read the analysis inventory.") };
+        let Some(total) = counts["total"].as_u64() else { return crate::lang::t("Could not read the analysis inventory.") };
         let part = |name: String, key: &str| format!("{name}: {}", counts[key].as_u64().unwrap_or(0));
-        [format!("{}: {total}", chilpa_i18n::t("Local tracks")), part(chilpa_i18n::t("Standard processed"), "standard"), part(chilpa_i18n::t("Mood stored"), "mood")].join(" · ")
+        [format!("{}: {total}", crate::lang::t("Local tracks")), part(crate::lang::t("Standard processed"), "standard"), part(crate::lang::t("Mood stored"), "mood")].join(" · ")
     }
 
     /// Brings an album back that was taken out of the library, and what to say about it.
     fn bring_back(&mut self, album: i64) -> String {
         if !self.api.restore_removed_album(album) {
             let why = self.api.now_playing().error.clone();
-            return if why.is_empty() { chilpa_i18n::t("The library could not be changed") } else { why };
+            return if why.is_empty() { crate::lang::t("The library could not be changed") } else { why };
         }
         self.reload();
-        chilpa_i18n::t("The album is back in the library.")
+        crate::lang::t("The album is back in the library.")
     }
 
     /// Runs a button. The facade knows most of them; these are the ones Chilpa's own window does itself.
@@ -237,7 +239,7 @@ impl App {
             "library.analysis" => {
                 if self.api.analysis_status().going() {
                     self.api.cancel_analysis();
-                    return Some(chilpa_i18n::t("Cancelled"));
+                    return Some(crate::lang::t("Cancelled"));
                 }
                 self.api.start_analysis();
             }

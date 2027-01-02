@@ -121,9 +121,9 @@ pub fn read_cast_json(json: &str, offline: bool) -> CastStatus {
     };
     if offline {
         status.groups.push(Group {
-            label: chilpa_i18n::t("Speakers on the network"),
+            label: chilpa_chiltuipa_lang::t("Speakers on the network"),
             present: false,
-            missing: chilpa_i18n::t("offline mode"),
+            missing: chilpa_chiltuipa_lang::t("offline mode"),
             fidelity: String::new(),
             caveat: String::new(),
             outputs: Vec::new(),
@@ -154,7 +154,7 @@ pub fn read_cast_json(json: &str, offline: bool) -> CastStatus {
             continue;
         }
         if entry["note"].as_bool().unwrap_or(false) {
-            let note = entry["text"].as_str().unwrap_or_default().to_string();
+            let note = chilpa_chiltuipa_lang::translate(entry["text"].as_str().unwrap_or_default());
             if expect_heading {
                 expect_heading = false;
                 current = Some(Group { label: note, present: true, missing: String::new(), fidelity: String::new(), caveat: String::new(), outputs: Vec::new() });
@@ -218,8 +218,18 @@ pub fn cast_protocol_title(protocol: &str) -> String {
 /// Route pair `(device, route)` shown in the player bar and `:outputs` summary while casting.
 pub fn cast_route(cast: &CastStatus) -> (String, String) {
     let proto = cast_protocol_title(&cast.protocol);
-    let route = if cast.state.is_empty() { proto } else { format!("{proto} · {}", cast.state) };
+    let route = if cast.state.is_empty() { proto } else { format!("{proto} · {}", chilpa_chiltuipa_lang::translate(&cast.state)) };
     (cast.name.clone(), route)
+}
+
+/// Translates the label of Chilpa's built-in virtual outputs (`system:default`, `file:capture`),
+/// leaving real hardware device and speaker names untouched.
+pub fn output_label(id: &str, label: &str) -> String {
+    if matches!(id, "system:default" | "file:capture") {
+        chilpa_chiltuipa_lang::translate(label)
+    } else {
+        label.to_string()
+    }
 }
 
 /// Combines local computer stacks and discovered speaker groups, placing speakers below the computer outputs.
@@ -244,7 +254,8 @@ pub fn resolve_all(local: Vec<Group>, cast: &CastStatus, chosen_local: String, l
         };
         (id, cast_route(cast))
     } else {
-        (chosen_local, local_route)
+        let device = output_label(&chosen_local, &local_route.0);
+        (chosen_local, (device, local_route.1))
     };
     (groups, chosen, route)
 }
@@ -308,24 +319,45 @@ pub fn name_error_sentence(query: &str, matched: &NameMatch) -> String {
     match matched {
         NameMatch::Found(_) => String::new(),
         NameMatch::Doubled { available, .. } => {
-            chilpa_i18n::t_args("\"{}\" matches more than one output. Outputs there are: {}.", &[&clean_query(query), &join(available)])
+            chilpa_chiltuipa_lang::t_args("\"{}\" matches more than one output. Outputs there are: {}.", &[&clean_query(query), &join(available)])
         }
         NameMatch::NotFound { available } if available.is_empty() => {
-            chilpa_i18n::t_args("No output named \"{}\". No outputs are available.", &[&clean_query(query)])
+            chilpa_chiltuipa_lang::t_args("No output named \"{}\". No outputs are available.", &[&clean_query(query)])
         }
         NameMatch::NotFound { available } => {
-            chilpa_i18n::t_args("No output named \"{}\". Outputs there are: {}.", &[&clean_query(query), &join(available)])
+            chilpa_chiltuipa_lang::t_args("No output named \"{}\". Outputs there are: {}.", &[&clean_query(query), &join(available)])
         }
     }
+}
+
+fn translate_detail(detail: &str) -> String {
+    if detail.is_empty() {
+        return String::new();
+    }
+    detail
+        .split(" · ")
+        .map(|part| {
+            let whole = chilpa_chiltuipa_lang::translate(part);
+            if whole != part || !part.contains(" / ") {
+                whole
+            } else {
+                part.split(" / ")
+                    .map(chilpa_chiltuipa_lang::translate)
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// What the engine's word means to a listener: whether this way to the sound card hands the music over bit for bit.
 /// Empty for a word nobody knows, and for none: then nothing is promised and nothing is denied.
 pub fn fidelity_words(word: &str) -> String {
     match word {
-        "exact" => chilpa_i18n::t("unchanged (bit-perfect)"),
-        "depends" => chilpa_i18n::t("unchanged when exclusive"),
-        "never" => chilpa_i18n::t("may be converted"),
+        "exact" => chilpa_chiltuipa_lang::t("unchanged (bit-perfect)"),
+        "depends" => chilpa_chiltuipa_lang::t("unchanged when exclusive"),
+        "never" => chilpa_chiltuipa_lang::t("may be converted"),
         _ => String::new(),
     }
 }
@@ -339,9 +371,21 @@ pub fn read(api: &Chilpa) -> Vec<Group> {
             let outputs = api
                 .stack_outputs(&stack.key)
                 .into_iter()
-                .map(|o| Item { fidelity: stack.fidelity.clone(), id: o.id, label: o.label, detail: o.detail })
+                .map(|o| Item {
+                    fidelity: stack.fidelity.clone(),
+                    label: output_label(&o.id, &o.label),
+                    id: o.id,
+                    detail: translate_detail(&o.detail),
+                })
                 .collect();
-            Group { label: stack.label, present: stack.present, missing: stack.missing, fidelity: stack.fidelity, caveat: stack.caveat, outputs }
+            Group {
+                label: chilpa_chiltuipa_lang::translate(&stack.label),
+                present: stack.present,
+                missing: chilpa_chiltuipa_lang::translate(&stack.missing),
+                fidelity: stack.fidelity,
+                caveat: chilpa_chiltuipa_lang::translate(&stack.caveat),
+                outputs,
+            }
         })
         .collect()
 }
@@ -391,8 +435,8 @@ impl Model {
         self.cursor = at.or(fallback);
         if keep.is_some() && at.is_none() {
             self.notice = match self.current() {
-                Some(item) => chilpa_i18n::t_args("The output you were on is gone; the cursor is now on \"{}\".", &[&item.label]),
-                None => chilpa_i18n::t("The output you were on is gone."),
+                Some(item) => chilpa_chiltuipa_lang::t_args("The output you were on is gone; the cursor is now on \"{}\".", &[&item.label]),
+                None => chilpa_chiltuipa_lang::t("The output you were on is gone."),
             };
         }
     }
@@ -405,7 +449,7 @@ impl Model {
                 return Request::Close;
             }
             if input == Input::Enter {
-                self.notice = chilpa_i18n::t("There is no output to use.");
+                self.notice = chilpa_chiltuipa_lang::t("There is no output to use.");
             }
             return Request::Nothing;
         };
@@ -424,7 +468,7 @@ impl Model {
 
     /// The first line of the page: what is in use, as `output_route` says.
     pub fn summary(&self) -> String {
-        chilpa_i18n::t_args("In use: {} · {}", &[&self.route.0, &self.route.1])
+        chilpa_chiltuipa_lang::t_args("In use: {} · {}", &[&self.route.0, &chilpa_chiltuipa_lang::translate_parts(&self.route.1)])
     }
 
     /// The lines that fit in `height`, and the index of the cursor row among them.
@@ -436,7 +480,7 @@ impl Model {
         for g in &self.groups {
             let promise = fidelity_words(&g.fidelity);
             let heading = if !g.present {
-                format!("{} ({})", g.label, chilpa_i18n::t_args("not here: {}", &[&g.missing]))
+                format!("{} ({})", g.label, chilpa_chiltuipa_lang::t_args("not here: {}", &[&g.missing]))
             } else if promise.is_empty() {
                 g.label.clone()
             } else {
@@ -447,14 +491,14 @@ impl Model {
                 all.push(Line::Note(g.caveat.clone()));
             }
             if g.present && g.outputs.is_empty() && !g.fidelity.is_empty() {
-                all.push(Line::Note(chilpa_i18n::t("nothing is plugged into this stack")));
+                all.push(Line::Note(chilpa_chiltuipa_lang::t("nothing is plugged into this stack")));
             }
             for item in &g.outputs {
                 let selected = self.cursor == Some(seen);
                 if selected {
                     at = Some(all.len());
                 }
-                let marks = if item.id == self.chosen { chilpa_i18n::t("in use") } else { String::new() };
+                let marks = if item.id == self.chosen { chilpa_chiltuipa_lang::t("in use") } else { String::new() };
                 // The row says it as well: a screen reader reads the row under the cursor, not the heading above it.
                 let text = [item.label.clone(), item.detail.clone(), fidelity_words(&item.fidelity)].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ");
                 all.push(Line::Row { selected, text, marks });

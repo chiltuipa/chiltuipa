@@ -440,7 +440,7 @@ fn a_window_that_attaches_shows_the_players_station_and_next_save_and_mark_work(
     saved.add(Station::new("Two", &two, "", "").unwrap()).unwrap();
     radio::save_stations(&saved).unwrap();
 
-    let runtime = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-radio-attach-{}", std::process::id())));
+    let runtime = common::TempDir::new(common::base_temp().join(format!("chiltuipa-radio-attach-{}", std::process::id())));
     std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
     let paths = SocketPaths::new(Some(&runtime), "radio-attach").unwrap();
     let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();
@@ -842,7 +842,7 @@ fn reattached_window_keeps_live_radio_bar_and_space_stops_instead_of_pausing() {
     impl chilpa_chiltuipa_remote::unix::HoldsProfileLock for TestLock {}
     let _ = State::new(1);
     use std::os::unix::fs::PermissionsExt;
-    let runtime = common::TempDir::new(std::env::temp_dir().join(format!("chiltuipa-radio-reattach-{}", std::process::id())));
+    let runtime = common::TempDir::new(common::base_temp().join(format!("chiltuipa-radio-reattach-{}", std::process::id())));
     std::fs::set_permissions(&runtime, std::fs::Permissions::from_mode(0o700)).unwrap();
     let paths = SocketPaths::new(Some(&runtime), "radio-reattach").unwrap();
     let listener = Listener::bind(&paths, Policy::current(), TestLock).unwrap();

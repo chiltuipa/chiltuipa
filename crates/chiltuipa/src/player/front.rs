@@ -40,6 +40,9 @@ extern "C" fn pass(signal: libc::c_int) {
 
 extern "C" fn wake(_: libc::c_int) {}
 
+/// What the process in front hands on to its child.
+const PASSED: [libc::c_int; 8] = [libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTSTP, libc::SIGCONT, libc::SIGUSR1, libc::SIGUSR2];
+
 fn on(signal: libc::c_int, handler: extern "C" fn(libc::c_int)) {
     // SAFETY: a zeroed sigaction is valid; no SA_RESTART, so that a wait ends when a signal comes.
     unsafe {
@@ -60,12 +63,16 @@ pub fn split() -> Option<Front> {
     }
     // SAFETY: two fresh descriptors that nobody else owns.
     let (read, write) = unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) };
-    // SAFETY: valid signal sets on the stack. The child's end must not be missed between fork and wait.
+    // SAFETY: valid signal sets on the stack. Between fork and wait the child's end must not be missed, and a
+    // signal that is handed on must not end this process before its handler is there: it waits until then.
     let mut before: libc::sigset_t = unsafe { std::mem::zeroed() };
     unsafe {
         let mut block: libc::sigset_t = std::mem::zeroed();
         libc::sigemptyset(&mut block);
         libc::sigaddset(&mut block, libc::SIGCHLD);
+        for signal in PASSED {
+            libc::sigaddset(&mut block, signal);
+        }
         libc::sigprocmask(libc::SIG_BLOCK, &block, &mut before);
     }
     let parent = std::process::id() as i32;
@@ -84,8 +91,14 @@ pub fn split() -> Option<Front> {
 fn wait(child: i32, mut line: std::fs::File, unblocked: &libc::sigset_t) -> ! {
     CHILD.store(child, Ordering::Relaxed);
     on(libc::SIGCHLD, wake);
-    for signal in [libc::SIGTERM, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTSTP, libc::SIGCONT, libc::SIGUSR1, libc::SIGUSR2] {
+    for signal in PASSED {
         on(signal, pass);
+    }
+    // SAFETY: a copy of a valid set. What came since the fork is handed on now; only SIGCHLD stays blocked.
+    unsafe {
+        let mut waiting = *unblocked;
+        libc::sigaddset(&mut waiting, libc::SIGCHLD);
+        libc::sigprocmask(libc::SIG_SETMASK, &waiting, std::ptr::null_mut());
     }
     let mut listening = true;
     loop {

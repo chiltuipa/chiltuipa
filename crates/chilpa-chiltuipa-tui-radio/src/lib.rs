@@ -11,7 +11,7 @@ use ratatui::{
     layout::Rect,
     style::Style,
     text::Line,
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Block, Borders, Paragraph},
     Frame,
 };
 use unicode_width::UnicodeWidthStr;
@@ -60,10 +60,10 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &View<'_>, looks: &Looks, fit: 
         (view.notice, looks.dim)
     };
     if !said.is_empty() && list.height > 1 && list.width > 0 {
-        let wanted = (said.width() as u16).div_ceil(list.width.max(1)).saturating_add(u16::from(said.width() > usize::from(list.width)));
-        let height = wanted.clamp(1, (list.height / 2).max(1));
+        let lines = wrap_lines(said, usize::from(list.width), style, fit);
+        let height = (lines.len() as u16).clamp(1, (list.height / 2).max(1));
         list.height -= height;
-        frame.render_widget(Paragraph::new(said).style(style).wrap(Wrap { trim: true }), Rect { y: list.bottom(), height, ..list });
+        frame.render_widget(Paragraph::new(lines), Rect { y: list.bottom(), height, ..list });
     }
 
     match view.mode {
@@ -73,11 +73,11 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &View<'_>, looks: &Looks, fit: 
         }
         Mode::SearchResults { .. } => draw_search_results(frame, looks, list, view, fit),
         Mode::Rename { text, at } => {
-            draw_prompt(frame, looks, list, &chilpa_i18n::t("Rename station:"), text, at, fit);
+            draw_prompt(frame, looks, list, &chilpa_chiltuipa_lang::t("Rename station:"), text, at, fit);
             list
         }
         Mode::AddUrl { text, at } => {
-            draw_prompt(frame, looks, list, &chilpa_i18n::t("Add station address (http or https):"), text, at, fit);
+            draw_prompt(frame, looks, list, &chilpa_chiltuipa_lang::t("Add station address (http or https):"), text, at, fit);
             list
         }
         Mode::List | Mode::ConfirmRemove => {
@@ -119,11 +119,11 @@ pub fn list_top(cursor: usize, top: usize, count: usize, height: usize, reader: 
 fn draw_search_form(frame: &mut Frame, looks: &Looks, area: Rect, view: &View<'_>, fit: fn(&str, usize) -> String) {
     let Mode::SearchForm { name, country, genre, field, at } = view.mode else { return };
     let width = usize::from(area.width);
-    let who = chilpa_i18n::t_args(" Search asks Radio Browser ({}) only when you press Enter.", &[view.directory_host]);
+    let who = chilpa_chiltuipa_lang::t_args(" Search asks Radio Browser ({}) only when you press Enter.", &[view.directory_host]);
     let lines = [
-        (chilpa_i18n::t("Name"), name),
-        (chilpa_i18n::t("Country"), country),
-        (chilpa_i18n::t("Kind / tag"), genre),
+        (chilpa_chiltuipa_lang::t("Name"), name),
+        (chilpa_chiltuipa_lang::t("Country"), country),
+        (chilpa_chiltuipa_lang::t("Kind / tag"), genre),
     ];
     let labels: Vec<String> = lines.iter().map(|(label, _)| format!("{label}:")).collect();
     let label_width = labels.iter().map(|label| label.width()).max().unwrap_or(0);
@@ -149,7 +149,7 @@ fn draw_search_form(frame: &mut Frame, looks: &Looks, area: Rect, view: &View<'_
     }
     let help_y = area.y.saturating_add(6);
     if help_y < area.bottom() {
-        frame.render_widget(Line::styled(fit(&format!(" {}", chilpa_i18n::t("Tab next field · Enter search · Esc back")), width), looks.dim), Rect::new(area.x, help_y, area.width, 1));
+        frame.render_widget(Line::styled(fit(&format!(" {}", chilpa_chiltuipa_lang::t("Tab next field · Enter search · Esc back")), width), looks.dim), Rect::new(area.x, help_y, area.width, 1));
     }
 }
 
@@ -165,7 +165,7 @@ fn draw_search_results(frame: &mut Frame, looks: &Looks, mut area: Rect, view: &
         if area.height > 0 && area.width > 0 {
             frame.set_cursor_position((area.x, area.y));
         }
-        frame.render_widget(Line::styled(fit(&format!(" {}", chilpa_i18n::t("Searching…")), width), looks.dim), Rect { height: 1, ..area });
+        frame.render_widget(Line::styled(fit(&format!(" {}", chilpa_chiltuipa_lang::t("Searching…")), width), looks.dim), Rect { height: 1, ..area });
         return area;
     }
     draw_saved_list(frame, looks, area, view, rows, fit, false);
@@ -185,13 +185,15 @@ fn draw_saved_list(
     let width = usize::from(list.width);
     if items.is_empty() {
         let empty = if saved {
-            chilpa_i18n::t("No saved stations yet. Press A to add an address, a to save the playing station, or s to search.")
+            chilpa_chiltuipa_lang::t("No saved stations yet. Press A to add an address, a to save the playing station, or s to search.")
         } else {
-            chilpa_i18n::t("No stations found. Press s to search again or Esc to go back.")
+            chilpa_chiltuipa_lang::t("No stations found. Press s to search again or Esc to go back.")
         };
         if list.height > 0 && list.width > 0 {
+            let lead = if empty.is_empty() { String::new() } else { format!(" {empty}") };
+            let lines = wrap_lines(&lead, width, looks.dim, fit);
             frame.set_cursor_position((list.x, list.y));
-            frame.render_widget(Paragraph::new(format!(" {empty}")).style(looks.dim).wrap(Wrap { trim: true }), list);
+            frame.render_widget(Paragraph::new(lines), list);
         }
         return;
     }
@@ -200,7 +202,7 @@ fn draw_saved_list(
     let active_url = if saved { view.active_url } else { None };
     let cursor = cursor.min(items.len().saturating_sub(1));
     let top = list_top(cursor, top, items.len(), height, view.reader);
-    let playing = chilpa_i18n::t("Playing");
+    let playing = chilpa_chiltuipa_lang::t("Playing");
     let lines: Vec<Line> = items
         .iter()
         .enumerate()
@@ -238,6 +240,49 @@ fn draw_saved_list(
         frame.set_cursor_position((list.x, list.y + row));
     }
     frame.render_widget(Paragraph::new(lines), list);
+}
+
+fn wrap_lines(text: &str, width: usize, style: Style, fit: fn(&str, usize) -> String) -> Vec<Line<'static>> {
+    let width = width.max(1);
+    let mut out = Vec::new();
+    let indent = usize::from(text.starts_with(' '));
+    let mut line = if indent > 0 { String::from(" ") } else { String::new() };
+    for word in text.split_whitespace() {
+        let w = word.width();
+        let cur = line.width();
+        let sep = usize::from(cur > indent);
+        if cur > indent && cur + sep + w > width {
+            out.push(Line::styled(fit(&line, width), style));
+            line.clear();
+            line.push_str(word);
+        } else {
+            if sep > 0 {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        while line.width() > width {
+            let mut take = 0;
+            let mut acc = 0;
+            for (idx, ch) in line.char_indices() {
+                let cw = ch.to_string().width();
+                if acc + cw > width && idx > 0 {
+                    break;
+                }
+                acc += cw;
+                take = idx + ch.len_utf8();
+            }
+            if take == 0 {
+                break;
+            }
+            out.push(Line::styled(fit(&line[..take], width), style));
+            line = line[take..].to_string();
+        }
+    }
+    if !line.trim_end().is_empty() || out.is_empty() {
+        out.push(Line::styled(fit(&line, width), style));
+    }
+    out
 }
 
 #[cfg(test)]

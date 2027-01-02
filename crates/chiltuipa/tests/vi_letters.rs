@@ -112,6 +112,8 @@ type Opener = fn(&mut App);
 /// A page the listener opened over the albums, and what is seen after `key` on it.
 fn over(open: fn(&mut App), key: KeyCode) -> String {
     let mut app = app(false, false);
+    // The audio stacks answer on a thread of their own; wait so both runs see the same rows.
+    common::wait(&mut app, "outputs listed", |a| a.api.outputs_listed());
     open(&mut app);
     settle(&mut app, 100, 30);
     press(&mut app, key);

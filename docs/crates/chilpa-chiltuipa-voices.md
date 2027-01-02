@@ -1,6 +1,6 @@
 # `chilpa-chiltuipa-voices`
 
-Where somebody sings or raps in a song, when each line begins and ends, and where a change touches no word; for DJ mode, not used yet. Calculates a small open model whose file the caller hands in, and checks lyrics with times against the sound. No terminal code, no files, no network; depends on `sha2` only; [README](../../crates/chilpa-chiltuipa-voices/README.md).
+Where somebody sings or raps in a song, when each line begins and ends, and where a change touches no word; for DJ mode, used by [`chilpa-chiltuipa-dj-stream`](chilpa-chiltuipa-dj-stream.md). Calculates a small open model whose file the caller hands in, and checks lyrics with times against the sound. No terminal code, no files, no network; depends on `sha2` only; [README](../../crates/chilpa-chiltuipa-voices/README.md).
 
 ## Dependencies
 

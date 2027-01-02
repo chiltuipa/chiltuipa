@@ -1,0 +1,18 @@
+# chiltuipa: the beat finder and the rten-* crates it calculates with; unoptimized its tests, and those of the DJ stream, take many times as long.
+[profile.dev.package.chilpa-chiltuipa-beats]
+opt-level = 3
+
+[profile.dev.package.rten-base]
+opt-level = 3
+
+[profile.dev.package.rten-gemm]
+opt-level = 3
+
+[profile.dev.package.rten-simd]
+opt-level = 3
+
+[profile.dev.package.rten-tensor]
+opt-level = 3
+
+[profile.dev.package.rten-vecmath]
+opt-level = 3

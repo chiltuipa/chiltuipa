@@ -16,6 +16,6 @@ bundled-opus = ["chilpa-api/bundled-opus"]
 
 [dependencies]
 chilpa-api.workspace = true
-chilpa-i18n.workspace = true
+chilpa-chiltuipa-lang = { path = "../chilpa-chiltuipa-lang", version = "0.1.0" }
 # The facade gives the removed albums as JSON.
 serde_json = "1"

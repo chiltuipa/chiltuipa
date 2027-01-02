@@ -136,7 +136,7 @@ pub fn typed(shown: &str) -> String {
 /// The key as the keys sheet writes it: the arrows and the signs for Enter and Backspace in words, so a
 /// screen reader says "Ctrl + Right" and not a symbol's name (#103). `typed` stays the key itself.
 pub fn spoken(shown: &str) -> String {
-    let words = [("◀", chilpa_i18n::t("Left")), ("▶", chilpa_i18n::t("Right")), ("▲", chilpa_i18n::t("Up")), ("▼", chilpa_i18n::t("Down")), ("↵", chilpa_i18n::t("Enter")), ("⌫", chilpa_i18n::t("Backspace"))];
+    let words = [("◀", crate::lang::t("Left")), ("▶", crate::lang::t("Right")), ("▲", crate::lang::t("Up")), ("▼", crate::lang::t("Down")), ("↵", crate::lang::t("Enter")), ("⌫", crate::lang::t("Backspace"))];
     let mut text = typed(shown);
     for (sign, word) in words {
         text = text.replace(sign, &word);

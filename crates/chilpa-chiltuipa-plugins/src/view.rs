@@ -28,7 +28,7 @@ impl Model {
             .count()
             .to_string();
         let unread = !self.snapshot.listed && self.count() == 0;
-        let count = chilpa_i18n::t_args("{} installed, {} on", &[&self.count().to_string(), &on]);
+        let count = chilpa_chiltuipa_lang::t_args("{} installed, {} on", &[&self.count().to_string(), &on]);
         let avail = self.snapshot.native_catalog.len() + self.snapshot.compatible_catalog.len();
         let updates = self
             .update_rows()
@@ -38,13 +38,13 @@ impl Model {
         // Nobody is told of "0 installed" before there is a list to count.
         let mut parts = if unread { Vec::new() } else { vec![count] };
         if self.automatic {
-            parts.push(chilpa_i18n::t("Automatic updates are on, here too"));
+            parts.push(chilpa_chiltuipa_lang::t("Automatic updates are on, here too"));
         }
         if avail > 0 {
-            parts.push(chilpa_i18n::t_args("{} available", &[&avail.to_string()]));
+            parts.push(chilpa_chiltuipa_lang::t_args("{} available", &[&avail.to_string()]));
         }
         if updates > 0 {
-            parts.push(chilpa_i18n::t_args("{} updates", &[&updates.to_string()]));
+            parts.push(chilpa_chiltuipa_lang::t_args("{} updates", &[&updates.to_string()]));
         }
         parts.join(" · ")
     }
@@ -56,35 +56,35 @@ impl Model {
 
     /// What stands in place of the installed plugins when there is none to show.
     fn no_plugin(&self) -> String {
-        if self.unread() { chilpa_i18n::t("Loading…") } else { chilpa_i18n::t("No plugin is installed.") }
+        if self.unread() { chilpa_chiltuipa_lang::t("Loading…") } else { chilpa_chiltuipa_lang::t("No plugin is installed.") }
     }
 
     /// The same for the catalog.
     fn no_offer(&self) -> String {
         if self.unread() {
-            chilpa_i18n::t("Reading the catalog…")
+            chilpa_chiltuipa_lang::t("Reading the catalog…")
         } else if self.query.is_empty() {
-            chilpa_i18n::t("No plugins in catalog.")
+            chilpa_chiltuipa_lang::t("No plugins in catalog.")
         } else {
-            chilpa_i18n::t("No matching plugins")
+            chilpa_chiltuipa_lang::t("No matching plugins")
         }
     }
 
     /// The same for the updates, which are found in the catalog.
     pub(crate) fn no_update(&self) -> String {
-        if self.unread() { chilpa_i18n::t("Reading the catalog…") } else { chilpa_i18n::t("No plugin updates available.") }
+        if self.unread() { chilpa_chiltuipa_lang::t("Reading the catalog…") } else { chilpa_chiltuipa_lang::t("No plugin updates available.") }
     }
 
     /// The title shown in the page header for the current sub-view.
     pub fn header_title(&self) -> String {
         match &self.step {
             Step::Settings => self.form.as_ref().map_or_else(
-                || chilpa_i18n::t("Plugin Settings"),
-                |f| format!("{} — {}", chilpa_i18n::t("Plugins"), f.name),
+                || chilpa_chiltuipa_lang::t("Plugin Settings"),
+                |f| format!("{} — {}", chilpa_chiltuipa_lang::t("Plugins"), f.name),
             ),
-            Step::Repositories { .. } => chilpa_i18n::t("Plugin Repositories"),
-            Step::ZipPrompt { .. } => chilpa_i18n::t("Install plugin from ZIP"),
-            _ => chilpa_i18n::t("Plugins"),
+            Step::Repositories { .. } => chilpa_chiltuipa_lang::t("Plugin Repositories"),
+            Step::ZipPrompt { .. } => chilpa_chiltuipa_lang::t("Install plugin from ZIP"),
+            _ => chilpa_chiltuipa_lang::t("Plugins"),
         }
     }
 
@@ -95,56 +95,56 @@ impl Model {
             return None;
         }
         let (name, empty) = match self.tab {
-            Tab::Installed => (chilpa_i18n::t("Plugins"), self.count() == 0),
-            Tab::Catalog => (chilpa_i18n::t("Catalog"), self.filtered_catalog().is_empty()),
-            Tab::Updates => (chilpa_i18n::t("Updates"), self.update_rows().is_empty()),
+            Tab::Installed => (chilpa_chiltuipa_lang::t("Plugins"), self.count() == 0),
+            Tab::Catalog => (chilpa_chiltuipa_lang::t("Catalog"), self.filtered_catalog().is_empty()),
+            Tab::Updates => (chilpa_chiltuipa_lang::t("Updates"), self.update_rows().is_empty()),
         };
-        empty.then(|| format!("{name}: {}", chilpa_i18n::t("Loading…")))
+        empty.then(|| format!("{name}: {}", chilpa_chiltuipa_lang::t("Loading…")))
     }
 
     /// Context hints for the bottom keyline.
     pub fn keys_hint(&self) -> String {
         if self.allowing() {
-            return chilpa_i18n::t("↓ scroll · y yes · n or Esc no");
+            return chilpa_chiltuipa_lang::t("↓ scroll · y yes · n or Esc no");
         }
         if self.asking() {
-            return chilpa_i18n::t("y yes · n or Esc no");
+            return chilpa_chiltuipa_lang::t("y yes · n or Esc no");
         }
         match &self.step {
             Step::ZipPrompt { .. } => {
-                chilpa_i18n::t("type path · Enter install · Esc cancel")
+                chilpa_chiltuipa_lang::t("type path · Enter install · Esc cancel")
             }
             Step::ExportPrompt { .. } => {
-                chilpa_i18n::t("type · Enter save · Esc cancel")
+                chilpa_chiltuipa_lang::t("type · Enter save · Esc cancel")
             }
-            Step::Repositories { adding: true, .. } => chilpa_i18n::t("type URL · Enter add · Esc cancel"),
-            Step::Repositories { .. } => chilpa_i18n::t("↑↓ move · a add · r refresh · u remove · Esc back"),
-            Step::Settings => chilpa_i18n::t("↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"),
-            Step::List if self.searching => chilpa_i18n::t("type to search · Enter keep · Esc clear"),
+            Step::Repositories { adding: true, .. } => chilpa_chiltuipa_lang::t("type URL · Enter add · Esc cancel"),
+            Step::Repositories { .. } => chilpa_chiltuipa_lang::t("↑↓ move · a add · r refresh · u remove · Esc back"),
+            Step::Settings => chilpa_chiltuipa_lang::t("↑↓ move · Tab section · Enter activate · c copy or refresh · Esc back"),
+            Step::List if self.searching => chilpa_chiltuipa_lang::t("type to search · Enter keep · Esc clear"),
             Step::List if self.in_narrow_right() => match self.tab {
-                Tab::Installed => chilpa_i18n::t("↑↓ scroll · e turn on or off · s settings · u remove · Esc back"),
-                Tab::Catalog => chilpa_i18n::t("↑↓ scroll · i install · / search · Esc back"),
-                Tab::Updates => chilpa_i18n::t("↑↓ scroll · U install updates · c check · Space automatic · Esc back"),
+                Tab::Installed => chilpa_chiltuipa_lang::t("↑↓ scroll · e turn on or off · s settings · u remove · Esc back"),
+                Tab::Catalog => chilpa_chiltuipa_lang::t("↑↓ scroll · i install · / search · Esc back"),
+                Tab::Updates => chilpa_chiltuipa_lang::t("↑↓ scroll · U install updates · c check · Space automatic · Esc back"),
             },
             Step::List if self.narrow() => match self.tab {
-                Tab::Installed => chilpa_i18n::t("↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"),
-                Tab::Catalog => chilpa_i18n::t("↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"),
-                Tab::Updates => chilpa_i18n::t("↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"),
+                Tab::Installed => chilpa_chiltuipa_lang::t("↑↓ move · Tab · Enter info · e · s · u · z · R · Esc close"),
+                Tab::Catalog => chilpa_chiltuipa_lang::t("↑↓ move · Tab Installed/Updates · Enter details · i install · / search · z ZIP · R repos · Esc close"),
+                Tab::Updates => chilpa_chiltuipa_lang::t("↑↓ move · Tab Installed/Catalog · Enter details · U install updates · c check · Space automatic · Esc close"),
             },
             Step::List => match self.tab {
                 Tab::Installed => {
                     // The words where they fit beside the quit hint the program adds, the bare letters where they do not.
-                    let words = chilpa_i18n::t("↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close");
+                    let words = chilpa_chiltuipa_lang::t("↑↓ move · Tab Catalog/Updates · Enter turn on or off · s settings · u remove · z ZIP · R repos · Esc close");
                     if text_width(&words) + QUIT_ROOM <= self.width {
                         words
                     } else {
-                        chilpa_i18n::t("↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close")
+                        chilpa_chiltuipa_lang::t("↑↓ move · Tab · Enter on/off · s · u · z · R · Esc close")
                     }
                 }
-                Tab::Catalog => chilpa_i18n::t("↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"),
-                Tab::Updates => chilpa_i18n::t("↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"),
+                Tab::Catalog => chilpa_chiltuipa_lang::t("↑↓ move · Tab Installed/Updates · i install · / search · z ZIP · R repos · Esc close"),
+                Tab::Updates => chilpa_chiltuipa_lang::t("↑↓ move · Tab Installed/Catalog · U install updates · c check · Space automatic · Esc close"),
             },
-            _ => chilpa_i18n::t("Esc cancel"),
+            _ => chilpa_chiltuipa_lang::t("Esc cancel"),
         }
     }
 
@@ -160,7 +160,7 @@ impl Model {
                 let item = self.current()?;
                 let mut parts = Vec::new();
                 if !item.author.is_empty() {
-                    parts.push(chilpa_i18n::t_args("Author: {}", &[&item.author]));
+                    parts.push(chilpa_chiltuipa_lang::t_args("Author: {}", &[&item.author]));
                 }
                 if !item.description.is_empty() {
                     parts.push(item.description.clone());
@@ -172,16 +172,16 @@ impl Model {
                 }
                 if item.third_party {
                     let tag = if item.third_party_by.is_empty() {
-                        chilpa_i18n::t("Third-party")
+                        chilpa_chiltuipa_lang::t("Third-party")
                     } else {
-                        chilpa_i18n::t_args("Third-party by {}", &[&item.third_party_by])
+                        chilpa_chiltuipa_lang::t_args("Third-party by {}", &[&item.third_party_by])
                     };
                     parts.push(tag);
                 }
                 if !item.permissions.is_empty() {
                     parts.push(format!(
                         "{} {}",
-                        chilpa_i18n::t("It asks to be allowed to:"),
+                        chilpa_chiltuipa_lang::t("It asks to be allowed to:"),
                         item.permissions.join(", ")
                     ));
                 }
@@ -191,7 +191,7 @@ impl Model {
                 let entry = self.current_catalog()?;
                 let mut parts = Vec::new();
                 if !entry.author.is_empty() {
-                    parts.push(chilpa_i18n::t_args("Author: {}", &[&entry.author]));
+                    parts.push(chilpa_chiltuipa_lang::t_args("Author: {}", &[&entry.author]));
                 }
                 if !entry.description.is_empty() {
                     parts.push(entry.description.clone());
@@ -201,13 +201,13 @@ impl Model {
                 } else if !entry.problem.is_empty() {
                     parts.push(with_package_name(&entry.problem));
                 } else {
-                    parts.push(chilpa_i18n::t("Runs on this system."));
+                    parts.push(chilpa_chiltuipa_lang::t("Runs on this system."));
                 }
                 if let Some(repo) = self.added_repository(&entry) {
                     parts.push(repo_name(repo).to_string());
                 }
                 if entry.third_party {
-                    parts.push(chilpa_i18n::t("Third-party plugin, not part of chiltuipa."));
+                    parts.push(chilpa_chiltuipa_lang::t("Third-party plugin, not part of chiltuipa."));
                 }
                 Some(parts.join(" "))
             }
@@ -217,10 +217,10 @@ impl Model {
                     .and_then(|at| self.update_rows().into_iter().nth(at))?;
                 let mut parts = Vec::new();
                 if !row.author.is_empty() {
-                    parts.push(chilpa_i18n::t_args("Author: {}", &[&row.author]));
+                    parts.push(chilpa_chiltuipa_lang::t_args("Author: {}", &[&row.author]));
                 }
                 if !row.version.is_empty() {
-                    parts.push(chilpa_i18n::t_args("Version: {}", &[&row.version]));
+                    parts.push(chilpa_chiltuipa_lang::t_args("Version: {}", &[&row.version]));
                 }
                 parts.push(update_phase_text(&row.phase));
                 if !row.description.is_empty() {
@@ -230,13 +230,13 @@ impl Model {
                     parts.push(row.message);
                 }
                 if row.third_party {
-                    parts.push(chilpa_i18n::t("Third-party plugin, not part of chiltuipa."));
+                    parts.push(chilpa_chiltuipa_lang::t("Third-party plugin, not part of chiltuipa."));
                 }
                 if let Some(inst) = self.snapshot.items.iter().find(|i| i.id == row.id) {
                     if !inst.permissions.is_empty() {
                         parts.push(format!(
                             "{} {}",
-                            chilpa_i18n::t("It asks to be allowed to:"),
+                            chilpa_chiltuipa_lang::t("It asks to be allowed to:"),
                             inst.permissions.join(", ")
                         ));
                     }
@@ -259,13 +259,13 @@ impl Model {
         Some(match &self.step {
             Step::Allow { id, name, version, permissions, update, network_only, .. } => {
                 let head = if *network_only {
-                    chilpa_i18n::t_args("Allow network access for \"{}\" ({})?", &[name, id])
+                    chilpa_chiltuipa_lang::t_args("Allow network access for \"{}\" ({})?", &[name, id])
                 } else if *update {
-                    chilpa_i18n::t_args("Update \"{}\" ({}) to {}? It asks to be allowed to:", &[name, id, version])
+                    chilpa_chiltuipa_lang::t_args("Update \"{}\" ({}) to {}? It asks to be allowed to:", &[name, id, version])
                 } else {
-                    chilpa_i18n::t_args("Turn on \"{}\" ({})? It asks to be allowed to:", &[name, id])
+                    chilpa_chiltuipa_lang::t_args("Turn on \"{}\" ({})? It asks to be allowed to:", &[name, id])
                 };
-                let body = if permissions.is_empty() { vec![chilpa_i18n::t("nothing")] } else { permissions.clone() };
+                let body = if permissions.is_empty() { vec![chilpa_chiltuipa_lang::t("nothing")] } else { permissions.clone() };
                 (head, body, true)
             }
             Step::ConfirmCompatible(proposal) => {
@@ -284,18 +284,18 @@ impl Model {
                         .unwrap_or_default()
                 };
                 if !version.is_empty() {
-                    body.push(chilpa_i18n::t_args("Version: {}", &[&version]));
+                    body.push(chilpa_chiltuipa_lang::t_args("Version: {}", &[&version]));
                 }
-                body.push(chilpa_i18n::t(
+                body.push(chilpa_chiltuipa_lang::t(
                     "chiltuipa can run some plugins made for other platforms. Compatibility is not guaranteed; chiltuipa is not responsible for these plugins' behavior.",
                 ));
                 if !proposal.domains.is_empty() {
-                    body.push(chilpa_i18n::t_args("Domains: {}", &[&proposal.domains.join(", ")]));
+                    body.push(chilpa_chiltuipa_lang::t_args("Domains: {}", &[&proposal.domains.join(", ")]));
                 }
                 body.extend(proposal.permissions.clone());
                 body.extend(proposal.limitations.clone());
                 (
-                    chilpa_i18n::t_args("Install compatible plugin \"{}\" ({})?", &[&proposal.name, &proposal.id]),
+                    chilpa_chiltuipa_lang::t_args("Install compatible plugin \"{}\" ({})?", &[&proposal.name, &proposal.id]),
                     body,
                     true,
                 )
@@ -307,30 +307,30 @@ impl Model {
                     format!(" ({})", entry.third_party_by)
                 };
                 (
-                    chilpa_i18n::t_args("Install third-party plugin \"{}\"{}?", &[&entry.name, &by]),
-                    vec![chilpa_i18n::t("It is published by an independent author, not chiltuipa.")],
+                    chilpa_chiltuipa_lang::t_args("Install third-party plugin \"{}\"{}?", &[&entry.name, &by]),
+                    vec![chilpa_chiltuipa_lang::t("It is published by an independent author, not chiltuipa.")],
                     false,
                 )
             }
             Step::ConfirmRemove { id, name } => (
-                chilpa_i18n::t_args("Remove \"{}\" ({})? Remove this plugin, its account, settings and cached library from Chilpa?", &[name, id]),
+                chilpa_chiltuipa_lang::t_args("Remove \"{}\" ({})? Remove this plugin, its account, settings and cached library from Chilpa?", &[name, id]),
                 vec![],
                 false,
             ),
             Step::ConfirmDestructive { plugin_name, action_label, effect, again, .. } => (
                 if *again {
-                    chilpa_i18n::t_args("Confirm again: \"{}\" for {} cannot be undone.", &[action_label, plugin_name])
+                    chilpa_chiltuipa_lang::t_args("Confirm again: \"{}\" for {} cannot be undone.", &[action_label, plugin_name])
                 } else {
-                    chilpa_i18n::t_args("Confirm \"{}\" for {}?", &[action_label, plugin_name])
+                    chilpa_chiltuipa_lang::t_args("Confirm \"{}\" for {}?", &[action_label, plugin_name])
                 },
                 vec![destructive_message(*effect)],
                 false,
             ),
             Step::Repositories { confirm_remove: Some((_, url)), confirm_again, .. } => (
                 if *confirm_again {
-                    chilpa_i18n::t_args("Confirm again: remove plugin repository {}? This cannot be undone.", &[url])
+                    chilpa_chiltuipa_lang::t_args("Confirm again: remove plugin repository {}? This cannot be undone.", &[url])
                 } else {
-                    chilpa_i18n::t_args("Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates.", &[url])
+                    chilpa_chiltuipa_lang::t_args("Remove plugin repository {}? chiltuipa will stop checking it for plugins and updates.", &[url])
                 },
                 vec![],
                 false,
@@ -376,7 +376,7 @@ impl Model {
             return Some(Question {
                 head,
                 body: vec![],
-                foot: chilpa_i18n::t("The window is too small to ask. Make it larger."),
+                foot: chilpa_chiltuipa_lang::t("The window is too small to ask. Make it larger."),
             });
         }
         let room = height - head.len() - 1;
@@ -386,11 +386,11 @@ impl Model {
         self.seen_last = start + room >= body.len();
         self.drawn_since.get_or_insert_with(Instant::now);
         let foot = if !self.seen_last {
-            chilpa_i18n::t("More below: Down scrolls. y and n wait until you have read it all.")
+            chilpa_chiltuipa_lang::t("More below: Down scrolls. y and n wait until you have read it all.")
         } else if foot {
-            chilpa_i18n::t("Allow this and turn it on? y yes, n no")
+            chilpa_chiltuipa_lang::t("Allow this and turn it on? y yes, n no")
         } else {
-            chilpa_i18n::t("y yes, n no")
+            chilpa_chiltuipa_lang::t("y yes, n no")
         };
         Some(Question {
             head,
@@ -459,7 +459,7 @@ impl Model {
         };
         let item = self.snapshot.items.iter().find(|i| i.id == form_state.id);
         let (flines, _) = form_state.lines(item, !self.snapshot.error.is_empty(), self.ssh);
-        let room = copy_text_room(right_width, text_width(&chilpa_i18n::t("copy")));
+        let room = copy_text_room(right_width, text_width(&chilpa_chiltuipa_lang::t("copy")));
         flines.iter().any(|line| match line {
             FormLine::Url(url) => text_width(url) > right_width,
             FormLine::Copy { label, value, .. } if !value.is_empty() => {
@@ -504,11 +504,11 @@ impl Model {
         };
         let push_perms = |out: &mut Vec<DetailLine>, perms: &[String]| {
             out.push(DetailLine::Blank);
-            out.push(DetailLine::Heading(chilpa_i18n::t(
+            out.push(DetailLine::Heading(chilpa_chiltuipa_lang::t(
                 "It asks to be allowed to:",
             )));
             if perms.is_empty() {
-                out.push(DetailLine::Dim(chilpa_i18n::t("nothing")));
+                out.push(DetailLine::Dim(chilpa_chiltuipa_lang::t("nothing")));
             } else {
                 for perm in perms {
                     for line in wrap_words(&format!("- {perm}"), w) {
@@ -527,14 +527,14 @@ impl Model {
                     if !item.author.is_empty() {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t_args("Author: {}", &[&item.author]),
+                            &chilpa_chiltuipa_lang::t_args("Author: {}", &[&item.author]),
                             true,
                         );
                     }
                     if !item.version.is_empty() {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t_args("Version: {}", &[&item.version]),
+                            &chilpa_chiltuipa_lang::t_args("Version: {}", &[&item.version]),
                             true,
                         );
                     }
@@ -544,18 +544,18 @@ impl Model {
                     }
                     out.push(DetailLine::Blank);
                     if !item.unavailable.is_empty() {
-                        out.push(DetailLine::Heading(chilpa_i18n::t("unavailable")));
+                        out.push(DetailLine::Heading(chilpa_chiltuipa_lang::t("unavailable")));
                         push_wrapped(&mut out, &with_package_name(&item.unavailable), false);
                     } else if item.enabled {
-                        out.push(DetailLine::Text(chilpa_i18n::t("State: on")));
+                        out.push(DetailLine::Text(chilpa_chiltuipa_lang::t("State: on")));
                     } else {
-                        out.push(DetailLine::Dim(chilpa_i18n::t("State: off")));
+                        out.push(DetailLine::Dim(chilpa_chiltuipa_lang::t("State: off")));
                     }
                     if item.third_party {
                         let tag = if item.third_party_by.is_empty() {
-                            chilpa_i18n::t("Third-party")
+                            chilpa_chiltuipa_lang::t("Third-party")
                         } else {
-                            chilpa_i18n::t_args("Third-party by {}", &[&item.third_party_by])
+                            chilpa_chiltuipa_lang::t_args("Third-party by {}", &[&item.third_party_by])
                         };
                         push_wrapped(&mut out, &tag, true);
                     }
@@ -576,7 +576,7 @@ impl Model {
                         out.push(DetailLine::Blank);
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t("Open the selected plugin's settings"),
+                            &chilpa_chiltuipa_lang::t("Open the selected plugin's settings"),
                             true,
                         );
                     }
@@ -593,14 +593,14 @@ impl Model {
                     if !entry.author.is_empty() {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t_args("Author: {}", &[&entry.author]),
+                            &chilpa_chiltuipa_lang::t_args("Author: {}", &[&entry.author]),
                             true,
                         );
                     }
                     if !entry.version.is_empty() {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t_args("Version: {}", &[&entry.version]),
+                            &chilpa_chiltuipa_lang::t_args("Version: {}", &[&entry.version]),
                             true,
                         );
                     }
@@ -618,22 +618,22 @@ impl Model {
                             out.push(DetailLine::Heading(line));
                         }
                     } else {
-                        push_wrapped(&mut out, &chilpa_i18n::t("Runs on this system."), false);
+                        push_wrapped(&mut out, &chilpa_chiltuipa_lang::t("Runs on this system."), false);
                     }
                     if entry.update {
-                        push_wrapped(&mut out, &chilpa_i18n::t("update"), true);
+                        push_wrapped(&mut out, &chilpa_chiltuipa_lang::t("update"), true);
                     }
                     if entry.compatible {
-                        push_wrapped(&mut out, &chilpa_i18n::t("compatible"), true);
+                        push_wrapped(&mut out, &chilpa_chiltuipa_lang::t("compatible"), true);
                     }
                     if let Some(repo) = self.added_repository(&entry) {
                         push_wrapped(&mut out, repo, true);
                     }
                     if entry.third_party {
                         let by = if entry.third_party_by.is_empty() {
-                            chilpa_i18n::t("Third-party plugin by an independent author.")
+                            chilpa_chiltuipa_lang::t("Third-party plugin by an independent author.")
                         } else {
-                            chilpa_i18n::t_args("Third-party plugin by {}.", &[&entry.third_party_by])
+                            chilpa_chiltuipa_lang::t_args("Third-party plugin by {}.", &[&entry.third_party_by])
                         };
                         push_wrapped(&mut out, &by, true);
                     }
@@ -673,14 +673,14 @@ impl Model {
                     if !row.author.is_empty() {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t_args("Author: {}", &[&row.author]),
+                            &chilpa_chiltuipa_lang::t_args("Author: {}", &[&row.author]),
                             true,
                         );
                     }
                     if !row.version.is_empty() {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t_args("Version: {}", &[&row.version]),
+                            &chilpa_chiltuipa_lang::t_args("Version: {}", &[&row.version]),
                             true,
                         );
                     }
@@ -700,7 +700,7 @@ impl Model {
                     if row.third_party {
                         push_wrapped(
                             &mut out,
-                            &chilpa_i18n::t("Third-party plugin, not part of chiltuipa."),
+                            &chilpa_chiltuipa_lang::t("Third-party plugin, not part of chiltuipa."),
                             true,
                         );
                     }
@@ -737,9 +737,9 @@ impl Model {
         out.push(DetailLine::Blank);
         let keys = if self.reader() {
             self.keys_hint()
-                .replace("↑↓", &chilpa_i18n::t("Up or Down"))
-                .replace('↑', &chilpa_i18n::t("Up"))
-                .replace('↓', &chilpa_i18n::t("Down"))
+                .replace("↑↓", &chilpa_chiltuipa_lang::t("Up or Down"))
+                .replace('↑', &chilpa_chiltuipa_lang::t("Up"))
+                .replace('↓', &chilpa_chiltuipa_lang::t("Down"))
                 .replace(" · ", ", ")
         } else {
             self.keys_hint()
@@ -754,26 +754,26 @@ impl Model {
         let mut at = None;
         match &self.step {
             Step::ZipPrompt { input } => {
-                all.push(Line::Note(chilpa_i18n::t(
+                all.push(Line::Note(chilpa_chiltuipa_lang::t(
                     "Warning: installing from a local ZIP file bypasses the official catalog. Only install packages you trust.",
                 )));
-                all.push(Line::Heading(chilpa_i18n::t("Path to plugin ZIP file:")));
+                all.push(Line::Heading(chilpa_chiltuipa_lang::t("Path to plugin ZIP file:")));
                 at = Some(all.len());
                 all.push(Line::Form(FormLine::Text {
                     selected: true,
-                    label: chilpa_i18n::t("ZIP file"),
+                    label: chilpa_chiltuipa_lang::t("ZIP file"),
                     value: input.clone(),
                     required: true,
                 }));
             }
             Step::ExportPrompt { input, .. } => {
-                all.push(Line::Heading(chilpa_i18n::t(
+                all.push(Line::Heading(chilpa_chiltuipa_lang::t(
                     "Download folder for this plugin:",
                 )));
                 at = Some(all.len());
                 all.push(Line::Form(FormLine::Text {
                     selected: true,
-                    label: chilpa_i18n::t("Folder"),
+                    label: chilpa_chiltuipa_lang::t("Folder"),
                     value: input.clone(),
                     required: true,
                 }));
@@ -784,17 +784,17 @@ impl Model {
                 url,
                 ..
             } => {
-                all.push(Line::Note(chilpa_i18n::t(
+                all.push(Line::Note(chilpa_chiltuipa_lang::t(
                     "Warning: compatibility is not guaranteed for plugins from external repositories; chiltuipa is not responsible for their behavior.",
                 )));
                 if *adding {
-                    all.push(Line::Heading(chilpa_i18n::t(
+                    all.push(Line::Heading(chilpa_chiltuipa_lang::t(
                         "Add plugin repository URL (http:// or https://):",
                     )));
                     at = Some(all.len());
                     all.push(Line::Form(FormLine::Text {
                         selected: true,
-                        label: chilpa_i18n::t("Repository URL"),
+                        label: chilpa_chiltuipa_lang::t("Repository URL"),
                         value: url.clone(),
                         required: true,
                     }));
@@ -805,9 +805,9 @@ impl Model {
                             at = Some(all.len());
                         }
                         let marks = if removable {
-                            chilpa_i18n::t("added")
+                            chilpa_chiltuipa_lang::t("added")
                         } else {
-                            chilpa_i18n::t("built-in")
+                            chilpa_chiltuipa_lang::t("built-in")
                         };
                         all.push(Line::Row {
                             selected,
@@ -896,9 +896,9 @@ impl Model {
                 format!(" {label} ")
             }
         };
-        let inst = mark(self.tab == Tab::Installed, chilpa_i18n::t("Installed"));
-        let cat = mark(self.tab == Tab::Catalog, chilpa_i18n::t("Catalog"));
-        let upd = mark(self.tab == Tab::Updates, chilpa_i18n::t("Updates"));
+        let inst = mark(self.tab == Tab::Installed, chilpa_chiltuipa_lang::t("Installed"));
+        let cat = mark(self.tab == Tab::Catalog, chilpa_chiltuipa_lang::t("Catalog"));
+        let upd = mark(self.tab == Tab::Updates, chilpa_chiltuipa_lang::t("Updates"));
         format!("{inst}  {cat}  {upd}")
     }
 
@@ -912,19 +912,19 @@ impl Model {
                 *at = Some(all.len());
             }
             let marks = if !item.unavailable.is_empty() {
-                chilpa_i18n::t("unavailable")
+                chilpa_chiltuipa_lang::t("unavailable")
             } else if item.enabled {
-                chilpa_i18n::t("on")
+                chilpa_chiltuipa_lang::t("on")
             } else {
-                chilpa_i18n::t("off")
+                chilpa_chiltuipa_lang::t("off")
             };
             let text = if self.reader() {
                 let mut row = format!("{} {}", item.name, item.version);
                 if item.third_party {
                     let tag = if item.third_party_by.is_empty() {
-                        chilpa_i18n::t("Third-party")
+                        chilpa_chiltuipa_lang::t("Third-party")
                     } else {
-                        chilpa_i18n::t_args("Third-party by {}", &[&item.third_party_by])
+                        chilpa_chiltuipa_lang::t_args("Third-party by {}", &[&item.third_party_by])
                     };
                     row = format!("{row} · {tag}");
                 }
@@ -956,17 +956,17 @@ impl Model {
             }
             let added_repo = self.added_repository(entry);
             let marks = if !entry.unavailable.is_empty() || !entry.problem.is_empty() {
-                chilpa_i18n::t("unavailable")
+                chilpa_chiltuipa_lang::t("unavailable")
             } else if entry.update {
-                chilpa_i18n::t("update")
+                chilpa_chiltuipa_lang::t("update")
             } else if entry.third_party {
-                chilpa_i18n::t("third-party")
+                chilpa_chiltuipa_lang::t("third-party")
             } else if entry.compatible {
-                chilpa_i18n::t("compatible")
+                chilpa_chiltuipa_lang::t("compatible")
             } else if added_repo.is_some() {
                 repo_name(added_repo.unwrap_or_default()).to_string()
             } else {
-                chilpa_i18n::t("runs here")
+                chilpa_chiltuipa_lang::t("runs here")
             };
             let mut text = if self.reader() {
                 let author = if entry.author.is_empty() {
@@ -1003,9 +1003,9 @@ impl Model {
             let marks = if self.reader() {
                 update_phase_text(&row.phase)
             } else if row.phase == "updated" {
-                chilpa_i18n::t("Updated")
+                chilpa_chiltuipa_lang::t("Updated")
             } else {
-                chilpa_i18n::t("update")
+                chilpa_chiltuipa_lang::t("update")
             };
             let text = if self.reader() {
                 format!("{} · {}", row.name, row.version)
@@ -1103,11 +1103,11 @@ fn split_at_ellipsis(line: &str, width: usize) -> (String, String) {
 
 fn update_phase_text(phase: &str) -> String {
     match phase {
-        "updated" => chilpa_i18n::t("Updated"),
-        "deferred" => chilpa_i18n::t("Waiting for playback to stop"),
-        "review" => chilpa_i18n::t("Permission review required"),
-        "failed" => chilpa_i18n::t("Update failed; the previous version is kept"),
-        _ => chilpa_i18n::t("Update available"),
+        "updated" => chilpa_chiltuipa_lang::t("Updated"),
+        "deferred" => chilpa_chiltuipa_lang::t("Waiting for playback to stop"),
+        "review" => chilpa_chiltuipa_lang::t("Permission review required"),
+        "failed" => chilpa_chiltuipa_lang::t("Update failed; the previous version is kept"),
+        _ => chilpa_chiltuipa_lang::t("Update available"),
     }
 }
 
