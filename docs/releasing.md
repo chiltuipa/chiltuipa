@@ -27,8 +27,8 @@ the tag decides the base and `0.2.0` sorts above every
 `0.1.N`. `P` is 0 for the first release of a minor; a repair release is `v0.M.1`, `v0.M.2`, ...
 
 Pull requests are merged with a merge commit, and N counts every commit of the history, so it rises
-with each change. Releases and tags are made on `main` only: the count of a side branch is not the
-count of `main`, so a fix for a release is a new build of `main`, never of a branch.
+with each change. A final tag is only ever on a commit that is part of `main`; the tested commit of a
+repair branch is that too once the branch is merged (see [A repair release](#a-repair-release)).
 
 ## Branches and releases
 
@@ -37,8 +37,8 @@ From 0.2.0 on the branches are the same as Chilpa's (see [CONTRIBUTING](../CONTR
 releases only. A release is a commit of `pre-launch` that has passed the checks, the screen reader
 bench and a release candidate, and it reaches `main` as that same commit (a fast forward, or the
 merge commit of a pull request from `pre-launch` to `main`). The tag is made on that commit, after it
-is on `main`, so the tag and the commit on `main` are the same. Fixes for a release are made on a
-`hotfix/...` branch of `main` and merged back into `pre-launch`. Nothing is built for the COPR
+is on `main`, so the tag and the commit on `main` are the same. A fix that cannot wait for the next
+release goes the way of [a repair release](#a-repair-release). Nothing is built for the COPR
 between two tags.
 
 The order is proved with the package managers themselves (`packaging/prove-versions.sh`): in Fedora
@@ -82,6 +82,24 @@ The tag must be an ancestor of main: tags on a squash-merged release branch are 
    tag is the same commit as its candidate belong to it.)
 3. **Tag.** The commit moves to `main`, then the annotated tag (`v0.2.0-rcN`, then `v0.2.0`) on that same commit; a candidate is a GitHub pre-release, the final release is marked Latest.
 4. **Publish.** There is no release workflow: releases are built by script (`packaging/build.sh`) and uploaded by hand. The files that go on the GitHub release are exactly the files in `build/out`: the rpm, the deb, the archive, the AppImage with its `.zsync` file, the Flatpak and the other packages of the build, and `SHA256SUMS`, which `build.sh` writes over all of them (everything that was built, also when a step failed). When any step fails, `build.sh` still writes the checksums of what exists, prints which step failed (and which steps it made impossible) and ends with a non-zero status: such a run is red and is not published.
+
+## A repair release
+
+For a fault in the newest release that cannot wait for what else is on `main`. There is one way:
+
+1. **Branch from the tag**, not from `main`: `hotfix/<internal|external>/0.M.P` (an agent: `agent/release-0.M.P`) from the newest
+   final tag. Only the repair goes in. `copr.yml` runs as it stands in the tagged commit, so a branch from `v0.5.2` or an
+   older tag also takes `.github/workflows/copr.yml` from `main`.
+2. **Release commit** on the branch: changelog, install page and roadmap, as under [Steps](#steps).
+3. **Test that commit**: start `ci`, `drop-in`, `platforms` and `coverage` by hand on the branch (Actions, Run workflow). A push to such a
+   branch starts none of them. A pull request is no replacement: its `ci` tests the merge with `main` and leaves out what the change
+   does not touch. Every later commit on the branch needs these runs again.
+4. **Candidate**: the tag `v0.M.P-rcN` on that commit, with the packages and proofs of a release.
+5. **Merge the branch into `main` before the final tag**, with a pull request and a merge commit, never squashed: only then is
+   the tested commit itself part of `main`. Where the two differ, `main` keeps its newer work and its other changelog fragments; its
+   roadmap lines that name this version for work that is not in it get the next version.
+6. **Final tag** `v0.M.P` on the tested commit of the branch, not on the merge commit: the packages were built from it.
+   `copr.yml` takes it because the commit is part of `main` and has a complete green `ci` run.
 
 ## Changelog fragments
 
@@ -194,7 +212,8 @@ the source rpm). Only release tags are built, and only commits of `main`:
   nothing in the COPR.
 - Every build has the version `VERSION-1` that `packaging/version.sh` makes (see
   Version numbers above; `VERSION` is `0.1.N` before 0.2.0, then the tag decides: `0.2.0`, `0.2.1~rc1`, ...). The
-  workflow refuses a tag whose commit has no successful `ci` run on `pre-launch` or `main`. `.copr/srpm.sh` refuses
+  workflow refuses a tag whose commit has no complete green `ci` run: a push to `pre-launch` or `main`, the daily run, or
+  one started by hand, on any branch. The run of a pull request does not count. `.copr/srpm.sh` refuses
   a tag `v0.1.N` whose N is not the commit count of the tagged commit, and a tag `v0.M.P` or
   `v0.M.P-rcN` that is not the tag the version came from (`v0.2.0-rc1` is built as `0.2.0~rc1`, `v0.2.0` as `0.2.0`).
 - A build takes 16 to 26 minutes (cargo-about and the program are built in the COPR builder, the chroots in parallel).
