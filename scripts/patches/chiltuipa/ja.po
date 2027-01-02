@@ -131,12 +131,19 @@ msgstr "サービスまたは別のプラグインを追加"
 msgid "Add music first to play the start animation"
 msgstr "開始アニメーションを再生するには先に音楽を追加してください"
 
+msgid "Add the songs of another playlist to the open one, without those it has"
+msgstr "別のプレイリストの曲を、すでにある曲を除いて、開いているプレイリストに追加します"
+
 msgid "Add {} track to a playlist"
 msgid_plural "Add {} tracks to a playlist"
 msgstr[0] "{} トラックをプレイリストに追加"
 
 msgid "Add, sync and remove music servers"
 msgstr "音楽サーバーの追加、同期、削除"
+
+msgid "Added {} song from {}"
+msgid_plural "Added {} songs from {}"
+msgstr[0] "{} 曲を {} から追加しました"
 
 msgid "Added {} track to the queue from {}"
 msgid_plural "Added {} tracks to the queue from {}"
@@ -275,6 +282,9 @@ msgstr "ローカルフォルダーを選んでください。"
 
 msgid "Choose a playlist for the track or record under the cursor (P)"
 msgstr "カーソル位置のトラックかアルバムを入れるプレイリストを選ぶ (P)"
+
+msgid "Choose an order with O first; this keeps it"
+msgstr "先に O で順序を選んでください。このコマンドはその順序を保存します"
 
 msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
 msgstr "検索結果の出どころの示し方を選びます。タイトルの前の小さなアイコン、右側の言葉、または何も表示しない"
@@ -499,6 +509,9 @@ msgstr "SIGTERM か SIGINT を受けると、キューを保存して終了し�
 msgid "Keep as playlist"
 msgstr "プレイリストとして保存"
 
+msgid "Keep the order that is shown (O) as the open playlist's own"
+msgstr "表示中の順序 (O) を、開いているプレイリスト本来の順序にします"
+
 msgid "Kept"
 msgstr "残しました"
 
@@ -538,6 +551,9 @@ msgid "Like {}"
 msgid_plural "Like {}"
 msgstr[0] "{} に似ています"
 
+msgid "List the songs of the open playlist whose files are gone, and mark them"
+msgstr "開いているプレイリストの中でファイルがなくなった曲を一覧にし、印を付けます"
+
 msgid "Live radio"
 msgstr "ライブ放送"
 
@@ -550,6 +566,9 @@ msgstr "別の歌詞を検索中"
 
 msgid "Looking for output \"{}\"…"
 msgstr "出力「{}」を探しています…"
+
+msgid "Looking for the files of this playlist"
+msgstr "このプレイリストのファイルを探しています"
 
 msgid "Loop off"
 msgstr "ループ オフ"
@@ -599,6 +618,12 @@ msgstr "曲に印を付けて次へ進む、または最後の印からここま
 msgid "Mark the songs first, with x"
 msgstr "先に x で曲に印を付けてください"
 
+msgid "Mark the songs that go (x), or put the cursor on the first song of the second part"
+msgstr "移す曲に印を付けるか (x)、後半の最初の曲にカーソルを合わせてください"
+
+msgid "Mark the songs that stand in the open playlist more than once; d takes them out"
+msgstr "開いているプレイリストに重複している曲に印を付けます。d で取り除きます"
+
 msgid "Marked"
 msgstr "印あり"
 
@@ -623,15 +648,25 @@ msgstr "{} の他の作品"
 msgid "More than one match for \"{}\": {}."
 msgstr "「{}」に複数の候補が見つかりました: {}。"
 
+msgid "More than one playlist is named {}; rename one first"
+msgstr "{} という名前のプレイリストが複数あります。先にどれかの名前を変更してください"
+
 msgid "Move the marked songs here"
 msgstr "印を付けた曲をここへ移動"
 
 msgid "Move the marked songs to the one under the cursor, after it"
 msgstr "印を付けた曲をカーソル位置の曲の後ろへ移動する"
 
+msgid "Move the marked songs, or all from the cursor on, into a new playlist"
+msgstr "印を付けた曲、またはカーソル以降のすべての曲を新しいプレイリストに移します"
+
 msgid "Moved {} song"
 msgid_plural "Moved {} songs"
 msgstr[0] "{} 曲を移動しました"
+
+msgid "Moved {} song into the new playlist {}"
+msgid_plural "Moved {} songs into the new playlist {}"
+msgstr[0] "{} 曲を新しいプレイリスト {} に移しました"
 
 msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
 msgstr "ウィンドウなしで再生する機能はこのシステムではまだ利用できません。このウィンドウを閉じると停止します。"
@@ -650,6 +685,9 @@ msgstr "近いジャンル:"
 
 msgid "New in {}: {}"
 msgstr "{} の新機能: {}"
+
+msgid "No file of this playlist is gone"
+msgstr "このプレイリストになくなったファイルはありません"
 
 msgid "No folders yet. Press a to add one."
 msgstr "フォルダーはまだありません。a で追加します。"
@@ -695,6 +733,9 @@ msgstr "保存済みステーションはまだありません。A でアドレ�
 
 msgid "No song is marked now"
 msgstr "印を付けた曲はもうありません"
+
+msgid "No song stands in this playlist twice"
+msgstr "このプレイリストに重複した曲はありません"
 
 msgid "No stations found. Press s to search again or Esc to go back."
 msgstr "ステーションが見つかりません。s で再検索、Esc で戻ります。"
@@ -869,6 +910,9 @@ msgstr "先に Song Swarm を開いてください: 曲で R"
 
 msgid "Open a page by name: {}"
 msgstr "名前でページを開く: {}"
+
+msgid "Open a playlist first"
+msgstr "先にプレイリストを開いてください"
 
 msgid "Open a playlist, or put the cursor on one, to delete it"
 msgstr "削除するにはプレイリストを開くかカーソルを合わせてください"
@@ -1573,6 +1617,9 @@ msgstr "その提供元は音声を配信しません"
 msgid "That speaker could not be found."
 msgstr "そのスピーカーが見つかりませんでした。"
 
+msgid "That works only on a playlist of your own"
+msgstr "これは自分のプレイリストでのみ使えます"
+
 msgid "The Song Swarm has no more songs that fit"
 msgstr "Song Swarm に合う曲はもうありません"
 
@@ -1609,6 +1656,13 @@ msgstr "お気に入りを保存できませんでした"
 msgid "The file of the theme {} is gone; the colors stay as they are"
 msgstr "テーマ {} のファイルがありません。配色はそのままです"
 
+msgid "The file of {} song is gone"
+msgid_plural "The files of {} songs are gone"
+msgstr[0] "{} 曲のファイルがなくなっています"
+
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "ファイルを確認できませんでした。ディスクまたはネットワークフォルダーが応答していない可能性があります"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "中でライブラリに残るフォルダーは再読み込みします"
 
@@ -1627,6 +1681,9 @@ msgstr[0] "ライブラリにこの曲はありません。{} の曲から始ま
 
 msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
 msgstr "ライブラリにこの曲もそのアーティストもないため、Song Swarm の起点がありません"
+
+msgid "The library has no other playlist named {}"
+msgstr "ライブラリに {} という名前の別のプレイリストはありません"
 
 msgid "The library is in use by another program."
 msgstr "ライブラリは別のプログラムが使用中です。"
@@ -1746,6 +1803,9 @@ msgstr "プレーヤーのソケットを使えません"
 msgid "The playing song and history stay where they are"
 msgstr "再生中の曲と履歴はそのままです"
 
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "その間にプレイリストが変更されたため、新しいプレイリスト {} を残しました。両方を確認してください"
+
 msgid "The playlist could not be changed"
 msgstr "プレイリストを変更できませんでした"
 
@@ -1766,6 +1826,9 @@ msgstr "プレイリストが変更されたため、元に戻せません"
 
 msgid "The playlist was not made"
 msgstr "プレイリストは作成されませんでした"
+
+msgid "The playlist {} is empty"
+msgstr "プレイリスト {} は空です"
 
 msgid "The program opens on the albums page next time"
 msgstr "次回はアルバムのページで起動します"
@@ -1837,8 +1900,14 @@ msgstr "他に探せる歌詞はありません"
 msgid "There is no Song Swarm to save"
 msgstr "保存する Song Swarm がありません"
 
+msgid "This is the playlist's own order now"
+msgstr "これがプレイリスト本来の順序になりました"
+
 msgid "This playlist is empty"
 msgstr "このプレイリストは空です"
+
+msgid "This playlist is too long for that; mark all its songs, copy them (C) and paste them (V) into a new one"
+msgstr "このプレイリストは長すぎます。すべての曲に印を付けてコピーし (C)、新しいプレイリストに貼り付けてください (V)"
 
 msgid "This playlist keeps its own order"
 msgstr "このプレイリストは独自の順序を保ちます"
@@ -2218,8 +2287,8 @@ msgstr "playlist new には名前と --rules '...' が必要です。"
 msgid "playlist new takes one playlist name and --rules '...'."
 msgstr "playlist new には 1 つのプレイリスト名と --rules '...' を指定してください。"
 
-msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
-msgstr "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE、一覧表示は playlists"
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE、一覧表示は playlists"
 
 msgid "queue add needs one or more audio files or folders."
 msgstr "queue add には 1 つ以上の音声ファイルまたはフォルダが必要です。"
@@ -2379,6 +2448,14 @@ msgstr "{} が接続を受け付けません（利用できない 1 曲をスキ
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} が接続を受け付けません（利用できない {} 曲をスキップしました）"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "重複した {} 曲に印を付けました"
+
+msgid "{} double is marked; d takes it out"
+msgid_plural "{} doubles are marked; d takes them out"
+msgstr[0] "重複した {} 曲に印を付けました。d で取り除きます"
 
 msgid "{} h {} min"
 msgid_plural "{} h {} min"

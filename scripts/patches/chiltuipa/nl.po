@@ -132,6 +132,9 @@ msgstr "Een dienst of een andere plugin toevoegen"
 msgid "Add music first to play the start animation"
 msgstr "Voeg eerst muziek toe om de startanimatie af te spelen"
 
+msgid "Add the songs of another playlist to the open one, without those it has"
+msgstr "De nummers van een andere afspeellijst aan de geopende toevoegen, zonder die er al in staan"
+
 msgid "Add {} track to a playlist"
 msgid_plural "Add {} tracks to a playlist"
 msgstr[0] "{} nummer aan een afspeellijst toevoegen"
@@ -139,6 +142,11 @@ msgstr[1] "{} nummers aan een afspeellijst toevoegen"
 
 msgid "Add, sync and remove music servers"
 msgstr "Muziekservers toevoegen, synchroniseren en verwijderen"
+
+msgid "Added {} song from {}"
+msgid_plural "Added {} songs from {}"
+msgstr[0] "{} nummer uit {} toegevoegd"
+msgstr[1] "{} nummers uit {} toegevoegd"
 
 msgid "Added {} track to the queue from {}"
 msgid_plural "Added {} tracks to the queue from {}"
@@ -286,6 +294,9 @@ msgstr "Kies een lokale map."
 
 msgid "Choose a playlist for the track or record under the cursor (P)"
 msgstr "Een afspeellijst kiezen voor het nummer of album onder de cursor (P)"
+
+msgid "Choose an order with O first; this keeps it"
+msgstr "Kies eerst een volgorde met O; dit bewaart die"
 
 msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
 msgstr "Kies hoe een zoekresultaat laat zien waar het vandaan komt: een klein pictogram voor de titel, een woord rechts, of niets"
@@ -520,6 +531,9 @@ msgstr "Hij stopt bij SIGTERM of SIGINT, nadat hij de wachtrij heeft bewaard."
 msgid "Keep as playlist"
 msgstr "Opslaan als afspeellijst"
 
+msgid "Keep the order that is shown (O) as the open playlist's own"
+msgstr "De getoonde volgorde (O) bewaren als de eigen volgorde van de geopende afspeellijst"
+
 msgid "Kept"
 msgstr "Behouden"
 
@@ -562,6 +576,9 @@ msgid_plural "Like {}"
 msgstr[0] "Zoals {}"
 msgstr[1] "Zoals {}"
 
+msgid "List the songs of the open playlist whose files are gone, and mark them"
+msgstr "De nummers van de geopende afspeellijst waarvan de bestanden weg zijn, tonen en markeren"
+
 msgid "Live radio"
 msgstr "Live radio"
 
@@ -575,6 +592,9 @@ msgstr "Andere songtekst zoeken"
 
 msgid "Looking for output \"{}\"…"
 msgstr "Zoeken naar uitvoer \"{}\"…"
+
+msgid "Looking for the files of this playlist"
+msgstr "De bestanden van deze afspeellijst worden gezocht"
 
 msgid "Loop off"
 msgstr "Loop uit"
@@ -627,6 +647,12 @@ msgstr "Het nummer markeren en naar het volgende gaan, of alles vanaf de laatste
 msgid "Mark the songs first, with x"
 msgstr "Markeer eerst de nummers met x"
 
+msgid "Mark the songs that go (x), or put the cursor on the first song of the second part"
+msgstr "Markeer de nummers die weg moeten (x), of zet de cursor op het eerste nummer van het tweede deel"
+
+msgid "Mark the songs that stand in the open playlist more than once; d takes them out"
+msgstr "De nummers markeren die meer dan eens in de geopende afspeellijst staan; d haalt ze eruit"
+
 msgid "Marked"
 msgstr "Gemarkeerd"
 
@@ -651,16 +677,27 @@ msgstr "Meer van {}"
 msgid "More than one match for \"{}\": {}."
 msgstr "Meer dan één resultaat voor \"{}\": {}."
 
+msgid "More than one playlist is named {}; rename one first"
+msgstr "Meer dan één afspeellijst heet {}; hernoem er eerst een"
+
 msgid "Move the marked songs here"
 msgstr "De gemarkeerde nummers hierheen verplaatsen"
 
 msgid "Move the marked songs to the one under the cursor, after it"
 msgstr "De gemarkeerde nummers achter dat onder de cursor zetten"
 
+msgid "Move the marked songs, or all from the cursor on, into a new playlist"
+msgstr "De gemarkeerde nummers, of alle vanaf de cursor, naar een nieuwe afspeellijst verplaatsen"
+
 msgid "Moved {} song"
 msgid_plural "Moved {} songs"
 msgstr[0] "{} nummer verplaatst"
 msgstr[1] "{} nummers verplaatst"
+
+msgid "Moved {} song into the new playlist {}"
+msgid_plural "Moved {} songs into the new playlist {}"
+msgstr[0] "{} nummer naar de nieuwe afspeellijst {} verplaatst"
+msgstr[1] "{} nummers naar de nieuwe afspeellijst {} verplaatst"
 
 msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
 msgstr "Muziek zonder venster is nog niet beschikbaar op dit systeem: die stopt zodra dit venster sluit."
@@ -679,6 +716,9 @@ msgstr "Dichtstbijzijnde genres:"
 
 msgid "New in {}: {}"
 msgstr "Nieuw in {}: {}"
+
+msgid "No file of this playlist is gone"
+msgstr "Er is geen bestand van deze afspeellijst weg"
 
 msgid "No folders yet. Press a to add one."
 msgstr "Nog geen mappen. Druk op a om er een toe te voegen."
@@ -724,6 +764,9 @@ msgstr "Nog geen bewaarde zenders. Druk op A voor een adres, a om de spelende ze
 
 msgid "No song is marked now"
 msgstr "Er is nu geen nummer gemarkeerd"
+
+msgid "No song stands in this playlist twice"
+msgstr "Geen nummer staat twee keer in deze afspeellijst"
 
 msgid "No stations found. Press s to search again or Esc to go back."
 msgstr "Geen zenders gevonden. Druk op s om opnieuw te zoeken of Esc om terug te gaan."
@@ -907,6 +950,9 @@ msgstr "Open eerst een Song Swarm: R op een nummer"
 
 msgid "Open a page by name: {}"
 msgstr "Een pagina op naam openen: {}"
+
+msgid "Open a playlist first"
+msgstr "Open eerst een afspeellijst"
 
 msgid "Open a playlist, or put the cursor on one, to delete it"
 msgstr "Open een afspeellijst, of zet de cursor erop, om die te verwijderen"
@@ -1642,6 +1688,9 @@ msgstr "Die bron levert geen audio"
 msgid "That speaker could not be found."
 msgstr "Die speaker is niet gevonden."
 
+msgid "That works only on a playlist of your own"
+msgstr "Dat werkt alleen bij een eigen afspeellijst"
+
 msgid "The Song Swarm has no more songs that fit"
 msgstr "De Song Swarm heeft geen passende nummers meer"
 
@@ -1678,6 +1727,14 @@ msgstr "De favoriet kon niet worden opgeslagen"
 msgid "The file of the theme {} is gone; the colors stay as they are"
 msgstr "Het bestand van het thema {} is weg; de kleuren blijven zoals ze zijn"
 
+msgid "The file of {} song is gone"
+msgid_plural "The files of {} songs are gone"
+msgstr[0] "Het bestand van {} nummer is weg"
+msgstr[1] "De bestanden van {} nummers zijn weg"
+
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "De bestanden konden niet worden gecontroleerd; misschien antwoordt een schijf of netwerkmap niet"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "De mappen erin die nog in de bibliotheek staan, worden opnieuw ingelezen"
 
@@ -1697,6 +1754,9 @@ msgstr[1] "De bibliotheek heeft dit nummer niet; de lijst begint met nummers van
 
 msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
 msgstr "De bibliotheek heeft dit nummer noch de artiest, dus een Song Swarm heeft geen beginpunt"
+
+msgid "The library has no other playlist named {}"
+msgstr "De bibliotheek heeft geen andere afspeellijst met de naam {}"
 
 msgid "The library is in use by another program."
 msgstr "De bibliotheek is in gebruik door een ander programma."
@@ -1817,6 +1877,9 @@ msgstr "De socket van de speler kan niet worden gebruikt"
 msgid "The playing song and history stay where they are"
 msgstr "Het spelende nummer en de geschiedenis blijven waar ze zijn"
 
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "De afspeellijst is intussen gewijzigd, dus de nieuwe afspeellijst {} is bewaard; kijk beide na"
+
 msgid "The playlist could not be changed"
 msgstr "De afspeellijst kon niet worden gewijzigd"
 
@@ -1837,6 +1900,9 @@ msgstr "De afspeellijst is gewijzigd, niets om ongedaan te maken"
 
 msgid "The playlist was not made"
 msgstr "De afspeellijst is niet gemaakt"
+
+msgid "The playlist {} is empty"
+msgstr "De afspeellijst {} is leeg"
 
 msgid "The program opens on the albums page next time"
 msgstr "Het programma opent de volgende keer op de albumpagina"
@@ -1909,8 +1975,14 @@ msgstr "Er is geen andere songtekst om te zoeken"
 msgid "There is no Song Swarm to save"
 msgstr "Er is geen Song Swarm om op te slaan"
 
+msgid "This is the playlist's own order now"
+msgstr "Dit is nu de eigen volgorde van de afspeellijst"
+
 msgid "This playlist is empty"
 msgstr "Deze afspeellijst is leeg"
+
+msgid "This playlist is too long for that; mark all its songs, copy them (C) and paste them (V) into a new one"
+msgstr "Deze afspeellijst is daar te lang voor; markeer alle nummers, kopieer ze (C) en plak ze (V) in een nieuwe"
 
 msgid "This playlist keeps its own order"
 msgstr "Deze afspeellijst houdt zijn eigen volgorde"
@@ -2299,8 +2371,8 @@ msgstr "playlist new heeft een naam en --rules '...' nodig."
 msgid "playlist new takes one playlist name and --rules '...'."
 msgstr "playlist new verwacht één playlistnaam en --rules '...'."
 
-msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
-msgstr "playlist: new NAAM, rename NAAM, add, play, queue, freeze, delete, import BESTAND, export BESTAND, of playlists om ze te tonen"
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new NAAM, rename NAAM, add, play, queue, freeze, delete, doubles, gone, sort, merge NAAM, split NAAM, import BESTAND, export BESTAND, of playlists om ze te tonen"
 
 msgid "queue add needs one or more audio files or folders."
 msgstr "queue add heeft een of meer audiobestanden of mappen nodig."
@@ -2469,6 +2541,16 @@ msgstr "{} accepteert geen verbinding (1 niet-beschikbaar nummer overgeslagen)"
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} accepteert geen verbinding ({} niet-beschikbare nummers overgeslagen)"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "{} dubbel nummer is gemarkeerd"
+msgstr[1] "{} dubbele nummers zijn gemarkeerd"
+
+msgid "{} double is marked; d takes it out"
+msgid_plural "{} doubles are marked; d takes them out"
+msgstr[0] "{} dubbel nummer is gemarkeerd; d haalt het eruit"
+msgstr[1] "{} dubbele nummers zijn gemarkeerd; d haalt ze eruit"
 
 msgid "{} h {} min"
 msgid_plural "{} h {} min"

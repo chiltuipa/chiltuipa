@@ -9,6 +9,11 @@
 //! playlist delete            delete the open or selected playlist, after a question
 //! playlist queue             add the open or selected smart playlist to the queue
 //! playlist freeze            keep the open or selected smart playlist as a playlist (also: save)
+//! playlist doubles           mark the songs that stand in the open playlist more than once
+//! playlist gone              list and mark the songs of the open playlist whose files are gone
+//! playlist sort              keep the order that is shown as the open playlist's own
+//! playlist merge NAME        add the songs of another playlist to the open one
+//! playlist split NAME        move the marked songs, or those from the cursor on, into a new playlist
 //! playlist import FILE       make a playlist from a playlist file (M3U, M3U8)
 //! playlist export FILE       write the open or selected playlist to a file; `export!` also over a file that is there
 //! ```
@@ -39,6 +44,16 @@ pub enum Command {
     /// A smart playlist kept as a playlist of its own, as it is now.
     Freeze,
     Delete,
+    /// Mark what stands in the open playlist twice.
+    Doubles,
+    /// List and mark what is gone from the disk.
+    Gone,
+    /// Keep the order shown as the playlist's own.
+    Sort,
+    /// Add the songs of the playlist with this name.
+    Merge(String),
+    /// Move songs into a new playlist with this name.
+    Split(String),
     /// The playlist file as typed.
     Import(String),
     /// The file as typed, and whether it is written also where a plain `export` asks to be sure.
@@ -63,7 +78,7 @@ impl fmt::Display for CommandError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CommandError::Name(why) => why.fmt(f),
-            CommandError::Unknown => f.write_str("playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"),
+            CommandError::Unknown => f.write_str("playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"),
             CommandError::NoArgument => f.write_str("That playlist word takes no argument"),
             CommandError::NoRules => f.write_str("Write rules for the smart playlist"),
             CommandError::NoFile => f.write_str("Name a playlist file, for example :playlist import ~/mix.m3u8"),
@@ -148,10 +163,15 @@ pub fn parse(typed: &str) -> Result<Option<Command>, CommandError> {
                 "delete" | "remove" if argument.is_empty() => Ok(Some(Command::Delete)),
                 "queue" if argument.is_empty() => Ok(Some(Command::Queue)),
                 "freeze" | "save" if argument.is_empty() => Ok(Some(Command::Freeze)),
+                "doubles" if argument.is_empty() => Ok(Some(Command::Doubles)),
+                "gone" if argument.is_empty() => Ok(Some(Command::Gone)),
+                "sort" if argument.is_empty() => Ok(Some(Command::Sort)),
+                "merge" => Ok(Some(Command::Merge(clean(argument)?))),
+                "split" => Ok(Some(Command::Split(clean(argument)?))),
                 "import" | "export" | "export!" if argument.is_empty() => Err(CommandError::NoFile),
                 "import" => Ok(Some(Command::Import(argument.to_string()))),
                 "export" | "export!" => Ok(Some(Command::Export { file: argument.to_string(), anyway: verb.ends_with('!') })),
-                "play" | "delete" | "remove" | "list" | "queue" | "freeze" | "save" => Err(CommandError::NoArgument),
+                "play" | "delete" | "remove" | "list" | "queue" | "freeze" | "save" | "doubles" | "gone" | "sort" => Err(CommandError::NoArgument),
                 _ => Err(CommandError::Unknown),
             }
         }
@@ -178,6 +198,14 @@ mod tests {
         assert_eq!(parse("playlist freeze"), Ok(Some(Command::Freeze)));
         assert_eq!(parse("playlist save"), Ok(Some(Command::Freeze)));
         assert_eq!(parse("playlist queue now"), Err(CommandError::NoArgument));
+        assert_eq!(parse("playlist doubles"), Ok(Some(Command::Doubles)));
+        assert_eq!(parse("playlist gone"), Ok(Some(Command::Gone)));
+        assert_eq!(parse("playlist sort "), Ok(Some(Command::Sort)));
+        assert_eq!(parse("playlist sort title"), Err(CommandError::NoArgument));
+        assert_eq!(parse("playlist merge  Late night "), Ok(Some(Command::Merge("Late night".into()))));
+        assert_eq!(parse("playlist merge"), Err(CommandError::Name(NameError::Empty)));
+        assert_eq!(parse("playlist split Part two"), Ok(Some(Command::Split("Part two".into()))));
+        assert_eq!(parse("playlist split"), Err(CommandError::Name(NameError::Empty)));
         assert_eq!(parse("playlist import  ~/My lists/a.m3u8 "), Ok(Some(Command::Import("~/My lists/a.m3u8".into()))));
         assert_eq!(parse("playlist export a.m3u"), Ok(Some(Command::Export { file: "a.m3u".into(), anyway: false })));
         assert_eq!(parse("playlist export! a.m3u"), Ok(Some(Command::Export { file: "a.m3u".into(), anyway: true })));

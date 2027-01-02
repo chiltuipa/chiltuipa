@@ -69,17 +69,17 @@ pub(super) fn asked(event: &KeyEvent) -> Option<Ask> {
 }
 
 /// The songs an edit is about, in an open playlist that can be edited now.
-struct Chosen {
-    playlist_id: i64,
-    is_local: bool,
+pub(super) struct Chosen {
+    pub(super) playlist_id: i64,
+    pub(super) is_local: bool,
     /// Every song of the playlist as it is now, in its own order.
-    songs: Vec<Song>,
+    pub(super) songs: Vec<Song>,
     /// The places of those the edit is about, headings not counted; never empty.
-    rows: BTreeSet<usize>,
+    pub(super) rows: BTreeSet<usize>,
     /// They are marked; else it is the one under the cursor.
-    marked: bool,
+    pub(super) marked: bool,
     /// The place under the cursor.
-    at: Option<usize>,
+    pub(super) at: Option<usize>,
 }
 
 /// What the `o` menu of a row offers of the edits.
@@ -204,7 +204,7 @@ impl App {
     }
 
     /// The songs a playlist holds now, in its own order.
-    fn songs_now(&mut self, id: i64) -> Vec<Song> {
+    pub(super) fn songs_now(&mut self, id: i64) -> Vec<Song> {
         self.api.playlist_rows(id).into_iter().map(|row| Song { id: row.id, path: row.path }).collect()
     }
 
@@ -229,7 +229,7 @@ impl App {
 
     /// The songs of the open playlist as they are now, when the page shows the same ones. Otherwise the page is read
     /// again and the notice says so: places on an old page would name other songs.
-    fn songs_as_shown(&mut self, id: i64) -> Option<Vec<Song>> {
+    pub(super) fn songs_as_shown(&mut self, id: i64) -> Option<Vec<Song>> {
         let now: Vec<Song> = self.playlist_rows_of(id).into_iter().map(|row| Song { id: row.id, path: row.path }).collect();
         let shown = match &self.page().rows {
             Rows::Mixed(items) => tracks(items).map(|row| row.path.as_str()).eq(now.iter().map(|song| song.path.as_str())),
@@ -245,7 +245,7 @@ impl App {
     }
 
     /// What an edit of songs is about; the notice says why when there is nothing to edit.
-    fn chosen_songs(&mut self) -> Option<Chosen> {
+    pub(super) fn chosen_songs(&mut self) -> Option<Chosen> {
         let (playlist_id, is_local) = self.editable_playlist()?;
         let songs = self.songs_as_shown(playlist_id)?;
         if songs.is_empty() {
@@ -273,7 +273,7 @@ impl App {
 
     /// Reloads the open playlist and puts the cursor on track position `track_pos`
     /// (clamped to the last row).
-    fn reload_playlist_at(&mut self, track_pos: usize) {
+    pub(super) fn reload_playlist_at(&mut self, track_pos: usize) {
         self.reload();
         let page = self.page();
         if let Rows::Mixed(items) = &page.rows {
@@ -391,11 +391,7 @@ impl App {
             self.reload_playlist_at(first);
             return;
         }
-        // Putting them back must be possible too, so its steps count as well.
-        let places: Vec<usize> = chosen.rows.iter().copied().collect();
-        let back = moves_needed(&with_new(chosen.songs.len() - count, &places));
-        let out = if whole_ids(&chosen.songs, &gone).is_some() { 1 } else { count };
-        if self.too_many(back.max(out), chosen.songs.len()) {
+        if self.too_many_to_remove(&chosen.songs, &gone) {
             return;
         }
         let Some(done) = self.make_change(id, &Change::Remove(gone)) else {
@@ -414,16 +410,16 @@ impl App {
         self.reload_playlist_at(first);
     }
 
-    /// Puts copied songs into the open local playlist, right after the row under the cursor. `None`: nothing was
-    /// changed, and the notice says why. Else how many went in.
-    pub(super) fn playlist_insert(&mut self, id: i64, songs: Vec<Song>) -> Option<usize> {
+    /// Puts songs into the open local playlist, right after the row under the cursor or at its end. `None`: nothing
+    /// was changed, and the notice says why. Else how many went in.
+    pub(super) fn playlist_insert(&mut self, id: i64, songs: Vec<Song>, at_end: bool) -> Option<usize> {
         let there = self.songs_as_shown(id)?;
         let len = there.len();
         // Chilpa does not take a song by its path a second time.
         if songs.iter().all(|song| song.id == 0 && there.iter().any(|old| old.path == song.path)) {
             return Some(0);
         }
-        let at = self.place_under_cursor().map_or(len, |at| at + 1);
+        let at = self.place_under_cursor().filter(|_| !at_end).map_or(len, |at| at + 1);
         let wanted: Vec<(usize, Song)> = songs.into_iter().enumerate().map(|(nth, song)| (at + nth, song)).collect();
         let places: Vec<usize> = wanted.iter().map(|(place, _)| *place).collect();
         // A song without an id is added alone, and all may have to be taken out again one by one.
@@ -447,20 +443,25 @@ impl App {
 
     /// Says so when an edit would take more single changes than the window may wait for.
     fn too_many(&mut self, changes: usize, songs: usize) -> bool {
-        let many = changes > 1 && changes.saturating_mul(songs) > MAX_WRITTEN;
+        let many = writes_too_much(changes, songs);
         if many {
             self.notice = self.api.t("That is too many songs for one step; mark fewer");
         }
         many
     }
 
-    fn remember_change(&mut self, id: i64, change: Change) {
+    /// The same for taking these songs out. Putting them back must be possible too, so its steps count as well.
+    pub(super) fn too_many_to_remove(&mut self, songs: &[Song], gone: &[(usize, Song)]) -> bool {
+        self.too_many(changes_to_remove(songs, gone), songs.len())
+    }
+
+    pub(super) fn remember_change(&mut self, id: i64, change: Change) {
         let after = self.playlist_stamp(id);
         self.playlist_edits.push(PlaylistEdit { change, after });
     }
 
     /// Makes a change to a local playlist and gives what was really done; `None` when nothing was.
-    fn make_change(&mut self, id: i64, change: &Change) -> Option<Change> {
+    pub(super) fn make_change(&mut self, id: i64, change: &Change) -> Option<Change> {
         match change {
             Change::Move(moves) => self.make_moves(id, moves).then(|| change.clone()),
             Change::Remove(songs) => {
@@ -516,7 +517,7 @@ impl App {
 
     /// Adds the songs at the end, in their order. Gives those that went in, each with its place; the places of the
     /// ones behind a song that did not go in close up.
-    fn append_songs(&mut self, id: i64, songs: &[(usize, Song)]) -> Vec<(usize, Song)> {
+    pub(super) fn append_songs(&mut self, id: i64, songs: &[(usize, Song)]) -> Vec<(usize, Song)> {
         let mut added: Vec<(usize, Song)> = Vec::with_capacity(songs.len());
         let mut missed = 0;
         // Songs with an id go in together, for each call writes the whole playlist. A plugin's song has one below 0
@@ -601,6 +602,28 @@ impl App {
     }
 }
 
+/// Whether so many single changes of a playlist of this length take longer than the window may wait.
+pub(super) fn writes_too_much(changes: usize, songs: usize) -> bool {
+    changes > 1 && changes.saturating_mul(songs) > MAX_WRITTEN
+}
+
+/// How many single changes it takes to take these songs out, or to put them back when that takes more.
+fn changes_to_remove(songs: &[Song], gone: &[(usize, Song)]) -> usize {
+    let places: Vec<usize> = gone.iter().map(|(place, _)| *place).collect();
+    let back = moves_needed(&with_new(songs.len() - gone.len(), &places));
+    let out = if whole_ids(songs, gone).is_some() { 1 } else { gone.len() };
+    back.max(out)
+}
+
+/// Whether `d` takes these songs out of a playlist that can be edited, all at once; where not, it refuses
+/// (`playlist_remove_row`).
+pub(super) fn can_remove(id: i64, is_local: bool, songs: &[Song], gone: &[(usize, Song)]) -> bool {
+    if id < 0 {
+        return false;
+    }
+    if is_local { !writes_too_much(changes_to_remove(songs, gone), songs.len()) } else { gone.len() == 1 || whole_ids(songs, gone).is_some() }
+}
+
 /// The songs of a page, without its headings.
 pub(super) fn tracks(items: &[Item]) -> impl Iterator<Item = &chilpa_api::TrackRow> {
     items.iter().filter_map(|item| if let Item::Track { row, .. } = item { Some(row) } else { None })
@@ -612,4 +635,20 @@ fn whole_ids(songs: &[Song], gone: &[(usize, Song)]) -> Option<Vec<i64>> {
     let ids: HashSet<i64> = gone.iter().map(|(_, song)| song.id).collect();
     let rows = songs.iter().filter(|song| ids.contains(&song.id)).count();
     (ids.iter().all(|id| *id > 0) && rows == gone.len()).then(|| ids.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doubles_go_at_once_only_where_the_first_copies_can_stay() {
+        let songs: Vec<Song> = [1, 2, 1, 2, 3].iter().map(|&id| Song { id, path: format!("/{id}") }).collect();
+        let picked = |places: &[usize]| places.iter().map(|&at| (at, songs[at].clone())).collect::<Vec<_>>();
+        assert!(can_remove(7, true, &songs, &picked(&[2, 3])), "a local playlist goes by place");
+        assert!(!can_remove(7, false, &songs, &picked(&[2, 3])), "a server would take the first copies too");
+        assert!(can_remove(7, false, &songs, &picked(&[2])), "one song goes by place there too");
+        assert!(can_remove(7, false, &songs, &picked(&[0, 2, 4])), "every copy goes");
+        assert!(!can_remove(-7, false, &songs, &picked(&[2])), "a plugin's playlist takes no change");
+    }
 }

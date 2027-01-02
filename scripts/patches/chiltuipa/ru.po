@@ -133,6 +133,9 @@ msgstr "Добавить сервис или другой плагин"
 msgid "Add music first to play the start animation"
 msgstr "Сначала добавьте музыку, чтобы воспроизвести стартовую анимацию"
 
+msgid "Add the songs of another playlist to the open one, without those it has"
+msgstr "Добавить в открытый плейлист песни другого плейлиста, кроме тех, что уже есть"
+
 msgid "Add {} track to a playlist"
 msgid_plural "Add {} tracks to a playlist"
 msgstr[0] "Добавить {} трек в плейлист"
@@ -141,6 +144,12 @@ msgstr[2] "Добавить {} треков в плейлист"
 
 msgid "Add, sync and remove music servers"
 msgstr "Добавить, синхронизировать и удалить музыкальные серверы"
+
+msgid "Added {} song from {}"
+msgid_plural "Added {} songs from {}"
+msgstr[0] "Добавлена {} песня из {}"
+msgstr[1] "Добавлено {} песни из {}"
+msgstr[2] "Добавлено {} песен из {}"
 
 msgid "Added {} track to the queue from {}"
 msgid_plural "Added {} tracks to the queue from {}"
@@ -297,6 +306,9 @@ msgstr "Выберите локальную папку."
 
 msgid "Choose a playlist for the track or record under the cursor (P)"
 msgstr "Выбрать плейлист для трека или альбома под курсором (P)"
+
+msgid "Choose an order with O first; this keeps it"
+msgstr "Сначала выберите порядок клавишей O; эта команда его сохранит"
 
 msgid "Choose how a search result shows where it comes from: a small icon before the title, a word at the right, or nothing"
 msgstr "Выберите, как результат поиска показывает, откуда он: маленький значок перед названием, слово справа или ничего"
@@ -541,6 +553,9 @@ msgstr "Завершается по SIGTERM или SIGINT, сохранив оч
 msgid "Keep as playlist"
 msgstr "Сохранить как плейлист"
 
+msgid "Keep the order that is shown (O) as the open playlist's own"
+msgstr "Сохранить показанный порядок (O) как собственный порядок открытого плейлиста"
+
 msgid "Kept"
 msgstr "Оставлено"
 
@@ -586,6 +601,9 @@ msgstr[0] "Как {}"
 msgstr[1] "Как {}"
 msgstr[2] "Как {}"
 
+msgid "List the songs of the open playlist whose files are gone, and mark them"
+msgstr "Показать и отметить песни открытого плейлиста, файлы которых пропали"
+
 msgid "Live radio"
 msgstr "Прямой эфир"
 
@@ -600,6 +618,9 @@ msgstr "Ищем другой текст песни"
 
 msgid "Looking for output \"{}\"…"
 msgstr "Поиск выхода «{}»…"
+
+msgid "Looking for the files of this playlist"
+msgstr "Поиск файлов этого плейлиста"
 
 msgid "Loop off"
 msgstr "Повтор A-B выключен"
@@ -655,6 +676,12 @@ msgstr "Отметить песню и перейти к следующей ил
 msgid "Mark the songs first, with x"
 msgstr "Сначала отметьте песни клавишей x"
 
+msgid "Mark the songs that go (x), or put the cursor on the first song of the second part"
+msgstr "Отметьте песни, которые нужно перенести (x), или наведите курсор на первую песню второй части"
+
+msgid "Mark the songs that stand in the open playlist more than once; d takes them out"
+msgstr "Отметить песни, которые стоят в открытом плейлисте больше одного раза; d их уберёт"
+
 msgid "Marked"
 msgstr "Отмечено"
 
@@ -679,17 +706,29 @@ msgstr "Ещё от {}"
 msgid "More than one match for \"{}\": {}."
 msgstr "Несколько совпадений для «{}»: {}."
 
+msgid "More than one playlist is named {}; rename one first"
+msgstr "Несколько плейлистов называются {}; сначала переименуйте один из них"
+
 msgid "Move the marked songs here"
 msgstr "Перенести отмеченные песни сюда"
 
 msgid "Move the marked songs to the one under the cursor, after it"
 msgstr "Перенести отмеченные песни после песни под курсором"
 
+msgid "Move the marked songs, or all from the cursor on, into a new playlist"
+msgstr "Перенести отмеченные песни или все, начиная с курсора, в новый плейлист"
+
 msgid "Moved {} song"
 msgid_plural "Moved {} songs"
 msgstr[0] "Перенесена {} песня"
 msgstr[1] "Перенесено {} песни"
 msgstr[2] "Перенесено {} песен"
+
+msgid "Moved {} song into the new playlist {}"
+msgid_plural "Moved {} songs into the new playlist {}"
+msgstr[0] "{} песня перенесена в новый плейлист {}"
+msgstr[1] "{} песни перенесены в новый плейлист {}"
+msgstr[2] "{} песен перенесено в новый плейлист {}"
 
 msgid "Music that plays without a window is not available on this system yet: it stops when this window closes."
 msgstr "Воспроизведение без окна пока недоступно в этой системе: оно останавливается при закрытии этого окна."
@@ -708,6 +747,9 @@ msgstr "Ближайшие жанры:"
 
 msgid "New in {}: {}"
 msgstr "Новое в {}: {}"
+
+msgid "No file of this playlist is gone"
+msgstr "Все файлы этого плейлиста на месте"
 
 msgid "No folders yet. Press a to add one."
 msgstr "Папок пока нет. Нажмите a, чтобы добавить."
@@ -753,6 +795,9 @@ msgstr "Сохранённых станций пока нет. A — добав�
 
 msgid "No song is marked now"
 msgstr "Теперь ни одна песня не отмечена"
+
+msgid "No song stands in this playlist twice"
+msgstr "В этом плейлисте нет повторяющихся песен"
 
 msgid "No stations found. Press s to search again or Esc to go back."
 msgstr "Станции не найдены. s — искать снова, Esc — назад."
@@ -945,6 +990,9 @@ msgstr "Сначала откройте Song Swarm: R на песне"
 
 msgid "Open a page by name: {}"
 msgstr "Открыть страницу по названию: {}"
+
+msgid "Open a playlist first"
+msgstr "Сначала откройте плейлист"
 
 msgid "Open a playlist, or put the cursor on one, to delete it"
 msgstr "Откройте плейлист или наведите на него курсор, чтобы удалить"
@@ -1711,6 +1759,9 @@ msgstr "Этот источник не отдаёт звук"
 msgid "That speaker could not be found."
 msgstr "Эта колонка не найдена."
 
+msgid "That works only on a playlist of your own"
+msgstr "Это работает только с вашим собственным плейлистом"
+
 msgid "The Song Swarm has no more songs that fit"
 msgstr "В Song Swarm больше нет подходящих песен"
 
@@ -1747,6 +1798,15 @@ msgstr "Не удалось сохранить избранное"
 msgid "The file of the theme {} is gone; the colors stay as they are"
 msgstr "Файл темы {} пропал; цвета остаются прежними"
 
+msgid "The file of {} song is gone"
+msgid_plural "The files of {} songs are gone"
+msgstr[0] "Пропал файл {} песни"
+msgstr[1] "Пропали файлы {} песен"
+msgstr[2] "Пропали файлы {} песен"
+
+msgid "The files could not be looked at; a disk or network folder may not answer"
+msgstr "Не удалось проверить файлы; возможно, диск или сетевая папка не отвечает"
+
 msgid "The folders inside it that are still in the library are read again"
 msgstr "Вложенные папки, оставшиеся в библиотеке, перечитываются"
 
@@ -1767,6 +1827,9 @@ msgstr[2] "В библиотеке нет этой песни; список на
 
 msgid "The library has neither this song nor its artist, so a Song Swarm has nothing to start from"
 msgstr "В библиотеке нет ни этой песни, ни её исполнителя, поэтому Song Swarm не с чего начинать"
+
+msgid "The library has no other playlist named {}"
+msgstr "В библиотеке нет другого плейлиста с именем {}"
 
 msgid "The library is in use by another program."
 msgstr "Библиотека используется другой программой."
@@ -1888,6 +1951,9 @@ msgstr "Сокет плеера использовать нельзя"
 msgid "The playing song and history stay where they are"
 msgstr "Текущая песня и история остаются на месте"
 
+msgid "The playlist changed meanwhile, so the new playlist {} was kept; look through both"
+msgstr "Плейлист тем временем изменился, поэтому новый плейлист {} сохранён; проверьте оба"
+
 msgid "The playlist could not be changed"
 msgstr "Не удалось изменить плейлист"
 
@@ -1908,6 +1974,9 @@ msgstr "Плейлист изменился, нечего отменять"
 
 msgid "The playlist was not made"
 msgstr "Плейлист не создан"
+
+msgid "The playlist {} is empty"
+msgstr "Плейлист {} пуст"
 
 msgid "The program opens on the albums page next time"
 msgstr "В следующий раз программа откроется на странице альбомов"
@@ -1981,8 +2050,14 @@ msgstr "Других текстов для поиска нет"
 msgid "There is no Song Swarm to save"
 msgstr "Нет Song Swarm для сохранения"
 
+msgid "This is the playlist's own order now"
+msgstr "Теперь это собственный порядок плейлиста"
+
 msgid "This playlist is empty"
 msgstr "Этот плейлист пуст"
+
+msgid "This playlist is too long for that; mark all its songs, copy them (C) and paste them (V) into a new one"
+msgstr "Этот плейлист слишком длинный для этого; отметьте все песни, скопируйте их (C) и вставьте (V) в новый"
 
 msgid "This playlist keeps its own order"
 msgstr "У этого плейлиста свой порядок"
@@ -2380,8 +2455,8 @@ msgstr "playlist new требует имя и --rules '...'."
 msgid "playlist new takes one playlist name and --rules '...'."
 msgstr "playlist new принимает одно имя плейлиста и --rules '...'."
 
-msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, import FILE, export FILE, or playlists to list them"
-msgstr "playlist: new ИМЯ, rename ИМЯ, add, play, queue, freeze, delete, import ФАЙЛ, export ФАЙЛ, или playlists для списка"
+msgid "playlist: new NAME, rename NAME, add, play, queue, freeze, delete, doubles, gone, sort, merge NAME, split NAME, import FILE, export FILE, or playlists to list them"
+msgstr "playlist: new ИМЯ, rename ИМЯ, add, play, queue, freeze, delete, doubles, gone, sort, merge ИМЯ, split ИМЯ, import ФАЙЛ, export ФАЙЛ, или playlists для списка"
 
 msgid "queue add needs one or more audio files or folders."
 msgstr "queue add требует один или несколько аудиофайлов или папок."
@@ -2559,6 +2634,18 @@ msgstr "{} не принимает соединение (пропущен 1 не
 
 msgid "{} does not accept a connection (skipped {} unavailable tracks)"
 msgstr "{} не принимает соединение (пропущено недоступных треков: {})"
+
+msgid "{} double is marked"
+msgid_plural "{} doubles are marked"
+msgstr[0] "Отмечен {} повтор"
+msgstr[1] "Отмечено {} повтора"
+msgstr[2] "Отмечено {} повторов"
+
+msgid "{} double is marked; d takes it out"
+msgid_plural "{} doubles are marked; d takes them out"
+msgstr[0] "Отмечен {} повтор; d его уберёт"
+msgstr[1] "Отмечено {} повтора; d их уберёт"
+msgstr[2] "Отмечено {} повторов; d их уберёт"
 
 msgid "{} h {} min"
 msgid_plural "{} h {} min"

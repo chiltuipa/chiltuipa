@@ -467,6 +467,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:playlist new NAME` | make an empty playlist (`c` on the list of playlists) |
 | `:playlist rename NAME` | rename the open or selected playlist (`e` opens the line with the current name); local playlists can be undone with `u`, server playlists send the rename to the server |
 | `Alt+↑` / `Alt+↓`, `d` / `Delete`, `u`, `U` on an open playlist | move the song under the cursor up or down, take it out, undo the last edit of a local playlist, or make it again (`U`), on the page of the playlist that was edited last (only in the playlist's own order; press `O` to return to it if sorted). The same actions are in the `o` menu of the row |
+| `:playlist doubles`, `:playlist gone`, `:playlist sort`, `:playlist merge NAME`, `:playlist split NAME` | tidy up the open playlist; see [Tidy up a playlist](#tidy-up-a-playlist) |
 | `:playlist import FILE` | make a playlist from a playlist file (`.m3u`, `.m3u8`); see [Playlist files](#playlist-files) |
 | `:playlist export FILE` | write the open or selected playlist to a file: `.m3u8` (added when you give no ending) or `.m3u`, and also `.xspf` and `.json`. It writes over no file and into no music folder of the library unless you say `:playlist export! FILE` |
 | `:playlist add` | choose a playlist for the track or record under the cursor (`P`, or "Add to playlist" in the track menu); type to narrow the list, or type a new name to make one |
@@ -520,6 +521,28 @@ What to know:
 - When another program changed the playlist since the page was read, the page is read again and nothing is changed.
 - A song that the library does not hold can stand in a playlist once; the line says when one was already there.
 - In very long playlists one change is limited, because Chilpa writes the whole playlist for each song that moves alone (with 10,000 songs, about 100 such songs; a block that moves past a few others counts only those few). The line says so.
+
+### Tidy up a playlist
+
+These work on the open playlist. What they change is undone with `u`.
+
+| Command | What it does |
+|---|---|
+| `:playlist doubles` | marks every song that stands in the playlist further up already; `d` takes the marked ones out, and where it cannot, the line only says how many are marked |
+| `:playlist gone` | lists the songs whose files are no longer on this computer, with their places, and marks them; `d` takes them out |
+| `:playlist sort` | keeps the order that is shown: choose one with `O` (title, artist, album and so on), then this makes it the playlist's own |
+| `:playlist merge NAME` | adds the songs of another playlist at the end, without those that are there; the other playlist stays as it is. Capital letters count only when two names differ in nothing else |
+| `:playlist split NAME` | moves the marked songs, or all from the cursor to the end, into a new playlist |
+
+What to know:
+
+- A double is the same file twice. The same recording from two albums is two songs, and both stay.
+- `gone` looks at the disk itself, so it needs no new reading of the folders, and songs of a folder you took out of the library are not gone while their files are there. Of a track in a disc image or a cue sheet it looks for the image or the sheet.
+- While a disk or a network folder is not connected, its files are not found and all its songs count as gone: connect it first. A file that is there but cannot be read is not gone. When a network folder does not answer for 30 seconds, the line says so and nothing is marked; the window can be used meanwhile.
+- Songs of a music server or a plugin are never listed.
+- `u` after a split brings the songs back and leaves the new playlist too.
+- `sort` and `split` are for your own playlists. In those of a music server `doubles` marks only: when a marked song stays in the playlist once, take its doubles out one at a time.
+- A playlist of more than about 1,000 songs may be too long for `sort`, and the line says so. Mark all its songs in the order shown (`x` on the first, `v` on the last), copy them with `C` and paste them with `V` into a new playlist.
 
 ### Playlist files
 
