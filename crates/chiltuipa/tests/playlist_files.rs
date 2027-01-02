@@ -1,4 +1,5 @@
-//! Playlist files (#12): `:playlist import FILE` with its report, and `:playlist export FILE`, on ratatui's test
+//! Playlist files (#12): `:playlist import FILE` with its report, `import!`, a folder of them, `:open` of one, and
+//! `:playlist export FILE`, on ratatui's test
 //! backend over a real facade and library. The option of the command line is in `tests/shell_control.rs`.
 
 mod common;
@@ -227,4 +228,146 @@ fn an_export_is_read_back_and_writes_over_nothing_unasked() {
     assert_eq!(app.notice, format!("Imported Mine (2): {n} of {n} songs found", n = ids.len()));
     assert!(app.sheet.is_none(), "nothing to report");
     assert_eq!(titles(&mut app, "Mine (2)"), songs);
+}
+
+const DEW: &str = "../music/Anna Bell/Morning Field/1 Dew.wav\n";
+const LARK: &str = "#EXTINF:31,Anna Bell - Lark\n/another/computer/lark.mp3\n";
+const GATE: &str = "E:\\Music\\Anna Bell\\Morning Field\\02 Gate.mp3\n";
+const NOBODY: &str = "#EXTINF:30,Nobody - Not Here\nnothere.flac\n";
+
+/// `:playlist import!`, until it is done.
+fn import_again(app: &mut App, file: &Path) {
+    press(app, &format!(":playlist import! {}\n", file.display()));
+    assert!(app.command.is_none(), "{:?}", app.command.as_ref().map(|line| &line.error));
+    wait(app, "the import", |app| app.notice != "Reading the playlist file");
+}
+
+#[test]
+fn a_playlist_is_brought_up_to_date_from_its_file_and_that_is_taken_back() {
+    let root = turn();
+    let lists = lists(&root);
+    playable_wav(&lists.join("Loose.wav"), &[("TIT2", "Loose")]);
+    let mut app = app(true, false);
+    let file = lists.join("evening.m3u8");
+    std::fs::write(&file, format!("{DEW}{LARK}")).unwrap();
+    import_again(&mut app, &file);
+    assert_eq!(app.notice, "Imported evening: 2 of 2 songs found", "there was none of that name");
+    import_again(&mut app, &file);
+    assert_eq!(app.notice, "evening is up to date");
+
+    // Changed by hand, and the file is another one too.
+    let id = app.api.local_playlists().into_iter().find(|p| p.name == "evening").unwrap().id;
+    let dew = app.api.playlist_rows(id)[0].id;
+    assert_eq!(app.api.add_track_ids_again(id, &[dew]).added, 1);
+    std::fs::write(&file, format!("{GATE}{NOBODY}Loose.wav\n{DEW}Loose.wav\n")).unwrap();
+    press(&mut app, ":playlists\n");
+    settle(&mut app, 100, 24);
+    import_again(&mut app, &file);
+    assert_eq!(app.notice, "Brought evening up to date: 4 of 5 songs found; 2 songs were taken out; 1 repeat was left out");
+    assert_eq!(app.sheet.as_ref().expect("the report").lines, [("2".to_string(), "Nobody - Not Here".to_string())]);
+    assert_eq!(titles(&mut app, "evening"), ["Gate", "Loose", "Dew"]);
+    assert_eq!(app.api.local_playlists().len(), 1, "no second playlist");
+
+    press(&mut app, "\u{1b}l");
+    settle(&mut app, 100, 24);
+    press(&mut app, "u");
+    assert_eq!(app.notice, "Undo");
+    assert_eq!(titles(&mut app, "evening"), ["Dew", "Lark", "Dew"], "as it was changed by hand");
+    press(&mut app, "U");
+    assert_eq!(app.notice, "Redo");
+    assert_eq!(titles(&mut app, "evening"), ["Gate", "Loose", "Dew"]);
+}
+
+#[test]
+fn a_playlist_stays_as_it_is_when_its_file_cannot_say_what_it_should_be() {
+    let root = turn();
+    let lists = lists(&root);
+    let mut app = app(true, false);
+    let file = lists.join("evening.m3u8");
+    std::fs::write(&file, DEW).unwrap();
+    import(&mut app, &file);
+    std::fs::write(&file, NOBODY).unwrap();
+    import_again(&mut app, &file);
+    assert_eq!(app.notice, "None of the songs of evening was found, so the playlist stays as it is");
+    assert_eq!(app.sheet.as_ref().expect("the report").title, "1 song was not found");
+    assert_eq!(titles(&mut app, "evening"), ["Dew"]);
+    press(&mut app, "\u{1b}");
+
+    import_again(&mut app, &lists);
+    assert_eq!(app.notice, ":playlist import! takes one playlist file, not a folder");
+
+    std::fs::write(&file, LARK).unwrap();
+    app.api.create_playlist("evening").unwrap();
+    import_again(&mut app, &file);
+    assert_eq!(app.notice, "More than one playlist is called evening; rename the others first");
+    let songs: Vec<usize> = app.api.local_playlists().into_iter().map(|p| p.track_count).collect();
+    assert_eq!(songs.iter().sum::<usize>(), 1, "{songs:?}");
+}
+
+#[test]
+fn a_folder_gives_a_playlist_for_each_file_in_it() {
+    let root = turn();
+    let lists = lists(&root);
+    let mut app = app(true, false);
+    import(&mut app, &lists);
+    assert_eq!(app.notice, "That folder holds no .m3u or .m3u8 file");
+
+    std::fs::write(lists.join("b.m3u"), format!("{LARK}{NOBODY}")).unwrap();
+    std::fs::write(lists.join("a.M3U8"), DEW).unwrap();
+    std::fs::write(lists.join("empty.m3u8"), "#EXTM3U\n").unwrap();
+    std::fs::write(lists.join("notes.txt"), DEW).unwrap();
+    std::fs::create_dir_all(lists.join("deeper.m3u8")).unwrap();
+    import(&mut app, &lists);
+    assert_eq!(app.notice, "Made 2 playlists from 3 playlist files");
+    let lines: Vec<(&str, &str)> = app.sheet.as_ref().expect("the page").lines.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    assert_eq!(
+        lines,
+        [
+            ("a.M3U8", "Imported a: 1 of 1 song found"),
+            ("b.m3u", "Imported b: 1 of 2 songs found"),
+            ("2", "Nobody - Not Here"),
+            ("empty.m3u8", "That playlist file names no songs"),
+        ]
+    );
+    assert_eq!((titles(&mut app, "a"), titles(&mut app, "b")), (vec!["Dew".to_string()], vec!["Lark".to_string()]));
+    press(&mut app, "\u{1b}");
+
+    for n in 0..chiltuipa::app::playlist_files::MAX_FILES {
+        std::fs::write(lists.join(format!("more {n}.m3u")), DEW).unwrap();
+    }
+    import(&mut app, &lists);
+    assert_eq!(app.notice, "That folder holds too many playlist files; import them in parts");
+    assert_eq!(app.api.local_playlists().len(), 2);
+}
+
+#[test]
+fn a_playlist_file_is_opened_in_its_order_and_not_kept() {
+    let root = turn();
+    let lists = lists(&root);
+    playable_wav(&lists.join("Loose.wav"), &[("TIT2", "Loose")]);
+    std::fs::write(lists.join("broken.flac"), "no song").unwrap();
+    let mut app = app(true, false);
+    let before = app.api.local_playlists().len();
+    let file = lists.join("evening.m3u8");
+    std::fs::write(&file, format!("{LARK}Loose.wav\n{NOBODY}{DEW}broken.flac\n{LARK}")).unwrap();
+    press(&mut app, &format!(":open {}\n", file.display()));
+    assert_eq!(app.notice, "Reading the playlist file");
+    wait(&mut app, "the songs", |app| app.notice != "Reading the playlist file");
+    assert_eq!(app.notice, "Opened evening, 4 tracks; 2 songs were not found");
+    let lines: Vec<(&str, &str)> = app.sheet.as_ref().expect("the report").lines.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    assert_eq!(lines, [("3", "Nobody - Not Here"), ("5", "broken.flac")]);
+    press(&mut app, "\u{1b}");
+    settle(&mut app, 100, 24);
+    assert_eq!(app.tabs.current().screen, chilpa_api::navigation::Screen::OpenMedia);
+    let shown: Vec<String> = match &app.page().rows {
+        Rows::Mixed(items) => items.iter().filter_map(|item| match item { Item::Track { row, .. } => Some(row.title.clone()), _ => None }).collect(),
+        _ => Vec::new(),
+    };
+    assert_eq!(shown, ["Lark", "Loose", "Dew", "Lark"]);
+    assert_eq!(app.api.local_playlists().len(), before, "nothing is kept");
+
+    std::fs::write(&file, NOBODY).unwrap();
+    press(&mut app, &format!(":open {}\n", file.display()));
+    wait(&mut app, "the answer", |app| app.notice != "Reading the playlist file");
+    assert_eq!(app.notice, "None of the songs of evening was found");
 }

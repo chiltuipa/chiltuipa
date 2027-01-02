@@ -14,7 +14,8 @@
 //! playlist sort              keep the order that is shown as the open playlist's own
 //! playlist merge NAME        add the songs of another playlist to the open one
 //! playlist split NAME        move the marked songs, or those from the cursor on, into a new playlist
-//! playlist import FILE       make a playlist from a playlist file (M3U, M3U8)
+//! playlist import FILE       make a playlist from a playlist file (M3U, M3U8), or from each one in a folder;
+//!                            `import!` brings the playlist of that name up to date instead
 //! playlist export FILE       write the open or selected playlist to a file; `export!` also over a file that is there
 //! ```
 //!
@@ -54,8 +55,8 @@ pub enum Command {
     Merge(String),
     /// Move songs into a new playlist with this name.
     Split(String),
-    /// The playlist file as typed.
-    Import(String),
+    /// The playlist file as typed, and whether the playlist of its name is brought up to date instead of a new one made.
+    Import { file: String, again: bool },
     /// The file as typed, and whether it is written also where a plain `export` asks to be sure.
     Export { file: String, anyway: bool },
 }
@@ -168,8 +169,8 @@ pub fn parse(typed: &str) -> Result<Option<Command>, CommandError> {
                 "sort" if argument.is_empty() => Ok(Some(Command::Sort)),
                 "merge" => Ok(Some(Command::Merge(clean(argument)?))),
                 "split" => Ok(Some(Command::Split(clean(argument)?))),
-                "import" | "export" | "export!" if argument.is_empty() => Err(CommandError::NoFile),
-                "import" => Ok(Some(Command::Import(argument.to_string()))),
+                "import" | "import!" | "export" | "export!" if argument.is_empty() => Err(CommandError::NoFile),
+                "import" | "import!" => Ok(Some(Command::Import { file: argument.to_string(), again: verb.ends_with('!') })),
                 "export" | "export!" => Ok(Some(Command::Export { file: argument.to_string(), anyway: verb.ends_with('!') })),
                 "play" | "delete" | "remove" | "list" | "queue" | "freeze" | "save" | "doubles" | "gone" | "sort" => Err(CommandError::NoArgument),
                 _ => Err(CommandError::Unknown),
@@ -206,7 +207,9 @@ mod tests {
         assert_eq!(parse("playlist merge"), Err(CommandError::Name(NameError::Empty)));
         assert_eq!(parse("playlist split Part two"), Ok(Some(Command::Split("Part two".into()))));
         assert_eq!(parse("playlist split"), Err(CommandError::Name(NameError::Empty)));
-        assert_eq!(parse("playlist import  ~/My lists/a.m3u8 "), Ok(Some(Command::Import("~/My lists/a.m3u8".into()))));
+        assert_eq!(parse("playlist import  ~/My lists/a.m3u8 "), Ok(Some(Command::Import { file: "~/My lists/a.m3u8".into(), again: false })));
+        assert_eq!(parse("playlist import! a.m3u"), Ok(Some(Command::Import { file: "a.m3u".into(), again: true })));
+        assert_eq!(parse("playlist import!"), Err(CommandError::NoFile));
         assert_eq!(parse("playlist export a.m3u"), Ok(Some(Command::Export { file: "a.m3u".into(), anyway: false })));
         assert_eq!(parse("playlist export! a.m3u"), Ok(Some(Command::Export { file: "a.m3u".into(), anyway: true })));
         assert_eq!(parse("playlist import"), Err(CommandError::NoFile));

@@ -73,6 +73,9 @@ msgstr "--swarm にはファイルではなく言葉を指定します。例え�
 msgid "0 to 5 stars, Esc cancels"
 msgstr "星 0〜5、Esc で取消"
 
+msgid ":playlist import! takes one playlist file, not a folder"
+msgstr ":playlist import! に指定できるのはプレイリストファイル 1 つで、フォルダーは使えません"
+
 msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
 msgstr ":q でウィンドウを閉じても chiltuipa はバックグラウンドで動作を続けます。:qa で終了します。"
 
@@ -249,6 +252,10 @@ msgstr "ボスモード。表計算ソフト風の画面です。Esc か q で�
 msgid "Both artists are on your playlist {}"
 msgid_plural "Both artists are on your playlist {}"
 msgstr[0] "どちらのアーティストもプレイリスト {} にあります"
+
+msgid "Brought {} up to date: {} of {} song found"
+msgid_plural "Brought {} up to date: {} of {} songs found"
+msgstr[0] "{} を最新にしました: {} / {} 曲が見つかりました"
 
 msgid "Building Discover from your library"
 msgstr "ライブラリから「見つける」を作成中"
@@ -581,11 +588,15 @@ msgid "Made the smart playlist \"{}\" with {} song."
 msgid_plural "Made the smart playlist \"{}\" with {} songs."
 msgstr[0] "スマートプレイリスト「{}」を作成しました（{} 曲）。"
 
+msgid "Made {} playlist from {} playlist files"
+msgid_plural "Made {} playlists from {} playlist files"
+msgstr[0] "プレイリストを {} 件作成しました (プレイリストファイル {} 件)"
+
 msgid "Make a playlist"
 msgstr "プレイリストを作成"
 
-msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
-msgstr "プレイリストファイル (.m3u、.m3u8) からプレイリストを作成し、見つからなかった曲を示します"
+msgid "Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date"
+msgstr "プレイリストファイル (.m3u、.m3u8)、またはフォルダー内の各ファイルからプレイリストを作り、見つからなかった曲を知らせます。import! は同じ名前のプレイリストを最新にします"
 
 msgid "Make a playlist named {}"
 msgid_plural "Make a playlist named {}"
@@ -647,6 +658,9 @@ msgstr "{} の他の作品"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "「{}」に複数の候補が見つかりました: {}。"
+
+msgid "More than one playlist is called {}; rename the others first"
+msgstr "{} という名前のプレイリストが複数あります。先にほかのものの名前を変えてください"
 
 msgid "More than one playlist is named {}; rename one first"
 msgstr "{} という名前のプレイリストが複数あります。先にどれかの名前を変更してください"
@@ -749,8 +763,14 @@ msgstr "検索に一致するステーションはありません。"
 msgid "No stations to switch to."
 msgstr "切り替えるステーションがありません。"
 
+msgid "None of the songs of {} was found"
+msgstr "{} の曲は 1 曲も見つかりませんでした"
+
 msgid "None of the songs of {} was found, so no playlist was made"
 msgstr "{} の曲が 1 曲も見つからなかったため、プレイリストは作成されませんでした"
+
+msgid "None of the songs of {} was found, so the playlist stays as it is"
+msgstr "{} の曲は 1 曲も見つからなかったため、プレイリストはそのままです"
 
 msgid "Not a favorite"
 msgstr "お気に入りではありません"
@@ -1009,8 +1029,8 @@ msgstr "ステーションを再生 (http、https、.m3u、.pls)、保存済み�
 msgid "Play a song to edit what comes next"
 msgstr "次の曲を編集するには曲を再生してください"
 
-msgid "Play files or a folder without adding them to the library, or open a music link"
-msgstr "ライブラリに追加せずファイルやフォルダーを再生、または音楽リンクを開く"
+msgid "Play files, a folder or a playlist file without adding them to the library, or open a music link"
+msgstr "ファイル、フォルダー、プレイリストファイルをライブラリに追加せずに再生するか、音楽のリンクを開きます"
 
 msgid "Play the first-start animation again, or a named older one"
 msgstr "初回起動アニメ、または名前を指定した旧版を再生"
@@ -1554,6 +1574,12 @@ msgstr "解除: {}。B で再びブロック"
 msgid "That file is there already; :playlist export! FILE writes over it"
 msgstr "そのファイルはすでにあります。:playlist export! FILE で上書きします"
 
+msgid "That folder holds no .m3u or .m3u8 file"
+msgstr "そのフォルダーに .m3u や .m3u8 のファイルはありません"
+
+msgid "That folder holds too many playlist files; import them in parts"
+msgstr "そのフォルダーにはプレイリストファイルが多すぎます。分けてインポートしてください"
+
 msgid "That is a music folder of the library; :playlist export! FILE writes there"
 msgstr "そこはライブラリの音楽フォルダーです。:playlist export! FILE で書き込みます"
 
@@ -1586,6 +1612,9 @@ msgstr "そのプレイリストはまだここでは変更できません"
 
 msgid "That playlist is read only"
 msgstr "そのプレイリストは読み取り専用です"
+
+msgid "That playlist is too long to be brought up to date; import it as a new one"
+msgstr "そのプレイリストは長すぎて最新にできません。新しいものとしてインポートしてください"
 
 msgid "That playlist name is too long"
 msgstr "プレイリスト名が長すぎます"
@@ -2479,6 +2508,9 @@ msgstr "{} はブロックされました: 取り消すには同じキー"
 msgid "{} is not blocked now. Block it again: the same key"
 msgstr "{} のブロックを解除しました。再ブロックは同じキー"
 
+msgid "{} is up to date"
+msgstr "{} は最新です"
+
 msgid "{} menu"
 msgid_plural "{} menu"
 msgstr[0] "{} メニュー"
@@ -2544,6 +2576,10 @@ msgstr[0] "{2} に合う {1} 曲"
 msgid "{} song was not found"
 msgid_plural "{} songs were not found"
 msgstr[0] "{} 曲が見つかりませんでした"
+
+msgid "{} song was taken out"
+msgid_plural "{} songs were taken out"
+msgstr[0] "{} 曲を外しました"
 
 msgid "{} takes no arguments."
 msgstr "{} は引数を取りません。"

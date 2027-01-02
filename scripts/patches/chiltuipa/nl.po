@@ -73,6 +73,9 @@ msgstr "--swarm verwacht woorden, geen bestanden: geef de woorden als één gehe
 msgid "0 to 5 stars, Esc cancels"
 msgstr "0 tot 5 sterren, Esc annuleert"
 
+msgid ":playlist import! takes one playlist file, not a folder"
+msgstr ":playlist import! neemt één afspeellijstbestand, geen map"
+
 msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
 msgstr ":q sluit het venster, chiltuipa blijft op de achtergrond draaien. :qa stopt het."
 
@@ -261,6 +264,11 @@ msgid "Both artists are on your playlist {}"
 msgid_plural "Both artists are on your playlist {}"
 msgstr[0] "Beide artiesten staan op je afspeellijst {}"
 msgstr[1] "Beide artiesten staan op je afspeellijst {}"
+
+msgid "Brought {} up to date: {} of {} song found"
+msgid_plural "Brought {} up to date: {} of {} songs found"
+msgstr[0] "{} bijgewerkt: {} van {} nummer gevonden"
+msgstr[1] "{} bijgewerkt: {} van {} nummers gevonden"
 
 msgid "Building Discover from your library"
 msgstr "Ontdekken wordt samengesteld uit je bibliotheek"
@@ -609,11 +617,16 @@ msgid_plural "Made the smart playlist \"{}\" with {} songs."
 msgstr[0] "Slimme afspeellijst ‘{}’ gemaakt met {} nummer."
 msgstr[1] "Slimme afspeellijst ‘{}’ gemaakt met {} nummers."
 
+msgid "Made {} playlist from {} playlist files"
+msgid_plural "Made {} playlists from {} playlist files"
+msgstr[0] "{} afspeellijst gemaakt uit {} afspeellijstbestanden"
+msgstr[1] "{} afspeellijsten gemaakt uit {} afspeellijstbestanden"
+
 msgid "Make a playlist"
 msgstr "Een afspeellijst maken"
 
-msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
-msgstr "Een afspeellijst maken van een afspeellijstbestand (.m3u, .m3u8) en zeggen welke nummers niet gevonden zijn"
+msgid "Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date"
+msgstr "Een afspeellijst maken uit een afspeellijstbestand (.m3u, .m3u8) of uit elk bestand in een map, en zeggen welke nummers niet zijn gevonden; import! werkt de afspeellijst met die naam bij"
 
 msgid "Make a playlist named {}"
 msgid_plural "Make a playlist named {}"
@@ -676,6 +689,9 @@ msgstr "Meer van {}"
 
 msgid "More than one match for \"{}\": {}."
 msgstr "Meer dan één resultaat voor \"{}\": {}."
+
+msgid "More than one playlist is called {}; rename the others first"
+msgstr "Meer dan één afspeellijst heet {}; hernoem eerst de andere"
 
 msgid "More than one playlist is named {}; rename one first"
 msgstr "Meer dan één afspeellijst heet {}; hernoem er eerst een"
@@ -780,8 +796,14 @@ msgstr "Geen zenders komen overeen met die zoekopdracht."
 msgid "No stations to switch to."
 msgstr "Geen zenders om naar te wisselen."
 
+msgid "None of the songs of {} was found"
+msgstr "Geen van de nummers van {} is gevonden"
+
 msgid "None of the songs of {} was found, so no playlist was made"
 msgstr "Geen van de nummers van {} is gevonden, dus er is geen afspeellijst gemaakt"
+
+msgid "None of the songs of {} was found, so the playlist stays as it is"
+msgstr "Geen van de nummers van {} is gevonden, dus de afspeellijst blijft zoals hij is"
 
 msgid "Not a favorite"
 msgstr "Geen favoriet"
@@ -1051,8 +1073,8 @@ msgstr "Een radiozender afspelen (http, https, .m3u, .pls), bewaarde zenders ope
 msgid "Play a song to edit what comes next"
 msgstr "Speel een nummer af om te bewerken wat volgt"
 
-msgid "Play files or a folder without adding them to the library, or open a music link"
-msgstr "Bestanden of een map afspelen zonder ze aan de bibliotheek toe te voegen, of een muzieklink openen"
+msgid "Play files, a folder or a playlist file without adding them to the library, or open a music link"
+msgstr "Bestanden, een map of een afspeellijstbestand afspelen zonder ze aan de bibliotheek toe te voegen, of een muzieklink openen"
 
 msgid "Play the first-start animation again, or a named older one"
 msgstr "De animatie van de eerste start opnieuw afspelen, of een oudere op naam"
@@ -1625,6 +1647,12 @@ msgstr "Weggehaald: {}. B erop blokkeert weer"
 msgid "That file is there already; :playlist export! FILE writes over it"
 msgstr "Dat bestand bestaat al; :playlist export! BESTAND overschrijft het"
 
+msgid "That folder holds no .m3u or .m3u8 file"
+msgstr "In die map staat geen .m3u- of .m3u8-bestand"
+
+msgid "That folder holds too many playlist files; import them in parts"
+msgstr "In die map staan te veel afspeellijstbestanden; importeer ze in delen"
+
 msgid "That is a music folder of the library; :playlist export! FILE writes there"
 msgstr "Dat is een muziekmap van de bibliotheek; :playlist export! BESTAND schrijft er toch"
 
@@ -1657,6 +1685,9 @@ msgstr "Die afspeellijst kun je hier nog niet wijzigen"
 
 msgid "That playlist is read only"
 msgstr "Die afspeellijst is alleen-lezen"
+
+msgid "That playlist is too long to be brought up to date; import it as a new one"
+msgstr "Die afspeellijst is te lang om bij te werken; importeer hem als een nieuwe"
 
 msgid "That playlist name is too long"
 msgstr "Die naam voor een afspeellijst is te lang"
@@ -2578,6 +2609,9 @@ msgstr "{} is geblokkeerd: Ongedaan maken: druk weer op dezelfde toets"
 msgid "{} is not blocked now. Block it again: the same key"
 msgstr "{} is niet meer geblokkeerd. Weer blokkeren: dezelfde toets"
 
+msgid "{} is up to date"
+msgstr "{} is bijgewerkt"
+
 msgid "{} menu"
 msgid_plural "{} menu"
 msgstr[0] "{} menu"
@@ -2658,6 +2692,11 @@ msgid "{} song was not found"
 msgid_plural "{} songs were not found"
 msgstr[0] "{} nummer is niet gevonden"
 msgstr[1] "{} nummers zijn niet gevonden"
+
+msgid "{} song was taken out"
+msgid_plural "{} songs were taken out"
+msgstr[0] "{} nummer is eruit gehaald"
+msgstr[1] "{} nummers zijn eruit gehaald"
 
 msgid "{} takes no arguments."
 msgstr "{} neemt geen argumenten aan."

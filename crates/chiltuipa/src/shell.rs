@@ -897,7 +897,14 @@ pub fn import_playlists(files: &[std::path::PathBuf]) -> ! {
     }
     let mut api = crate::services::new_facade();
     let mut code = 0;
-    for file in files {
+    let mut lists = Vec::new();
+    for path in files {
+        match crate::app::playlist_files::files_of(path) {
+            Ok(found) => lists.extend(found),
+            Err(why) => code = fail(&format!("{}: {why}", path.display()), 1),
+        }
+    }
+    for file in &lists {
         let read = match api.reader() {
             Some(reader) => crate::app::playlist_files::read_file(file, &reader),
             None => Err(crate::lang::t("The library cannot be read")),
