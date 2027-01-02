@@ -170,6 +170,26 @@ fn every_text_our_crates_ask_for_is_in_the_korean_catalogue() {
     assert!(missing.is_empty(), "{} texts without Korean (add them to crates/chiltuipa/translations/ko/LC_MESSAGES/chilpa.po):\n{}", missing.len(), missing.join("\n"));
 }
 
+/// The settings page is made from Chilpa's own schema, so its texts are in no source of ours: a new pin can bring some.
+#[test]
+fn every_text_of_the_settings_page_is_in_the_korean_catalogue() {
+    let mut korean = BTreeSet::new();
+    catalogue(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("translations/ko/LC_MESSAGES/chilpa.po")).unwrap(), &mut korean);
+    let mut wanted = BTreeSet::new();
+    // Chilpa's Moods has no section on the page (`chilpa_chiltuipa_settings::read`).
+    for section in chilpa_api::settings_schema::SECTIONS.iter().filter(|s| s.id != "moods") {
+        wanted.insert(section.label);
+        for group in section.groups {
+            wanted.insert(group.title);
+            wanted.extend(group.settings.iter().flat_map(|s| [s.title, s.description, s.action]));
+        }
+    }
+    wanted.remove("");
+    assert!(wanted.len() > 300, "only {} texts were read", wanted.len());
+    let missing: Vec<&str> = wanted.into_iter().filter(|text| !korean.contains(&text.replace('"', "\\\""))).collect();
+    assert!(missing.is_empty(), "{} texts without Korean (add them to crates/chiltuipa/translations/ko/LC_MESSAGES/chilpa.po):\n{}", missing.len(), missing.join("\n"));
+}
+
 /// The entries of a catalogue: the msgid and whether one of its translations is empty.
 fn entries(text: &str) -> BTreeMap<String, bool> {
     let mut all = BTreeMap::new();
