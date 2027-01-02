@@ -21,6 +21,20 @@ cp /packaging/desktop/icons/256.png $A/$id.png; cp $A/$id.png $A/.DirIcon
 cp /packaging/flatpak/$id.metainfo.xml $A/usr/share/metainfo/
 sed -i "s|<release version=\"[^\"]*\"|<release version=\"$PKG_VERSION\"|" $A/usr/share/metainfo/$id.metainfo.xml
 cp /repo/README.md /out/licenses/THIRD-PARTY-LICENSES.txt /out/licenses/LICENSE /out/licenses/LICENSE.chilpa $A/usr/share/doc/chiltuipa/
+if [ -d /out/dj-models/models ] && [ -n "$(ls -A /out/dj-models/models 2>/dev/null)" ]; then
+    mkdir -p $A/usr/share/chiltuipa/models $A/usr/share/doc/chiltuipa/models-licenses
+    cp -a /out/dj-models/models/. $A/usr/share/chiltuipa/models/
+    chmod 0644 $A/usr/share/chiltuipa/models/*
+    if [ -d /out/dj-models/licenses ]; then
+        cp -a /out/dj-models/licenses/. $A/usr/share/doc/chiltuipa/models-licenses/
+        chmod 0644 $A/usr/share/doc/chiltuipa/models-licenses/*
+    fi
+elif [ "${CHILTUIPA_RELEASE:-0}" = 1 ]; then
+    echo "appimage.sh: CHILTUIPA_RELEASE=1 requires staged DJ models in /out/dj-models/models" >&2
+    exit 1
+else
+    echo "NOTICE: AppImage built without DJ models (no DJ models staged in /out/dj-models/models)." >&2
+fi
 SQLITE_DEST=$A/usr/lib/sqlite; . /packaging/inside/sqlite.sh
 pw=$A/usr/lib/pipewire-fallback; mkdir -p $pw/spa-0.2 $pw/config
 cp -L /usr/lib64/libpipewire-0.3.so.0 $pw/

@@ -1,0 +1,12 @@
+# DJ model licences and credits
+
+The files in this directory are packaged alongside the DJ models. The model weights themselves are not committed to git; see `packaging/models.toml`.
+
+| Model id | File | Size | Licence | Upstream | Licence text |
+| --- | --- | --- | --- | --- | --- |
+| `beats` | `small0.ckpt` | 8,451,101 B (~8.1 MiB) | MIT | CPJKU/beat_this | [LICENSE-BEAT-THIS.md](LICENSE-BEAT-THIS.md) |
+| `voices` | `frame_mn10_strong_1.pt` | 15,537,114 B (~14.8 MiB) | MIT | fschmid56/PretrainedSED | [LICENSE-PRETRAINEDSED.md](LICENSE-PRETRAINEDSED.md) |
+| `separator` | `scformer-4stem-8s-int8.onnx` | 49,535,987 B (~47.2 MiB) | MIT | ZFTurbo/Music-Source-Separation-Training | [LICENSE-SCFORMER.md](LICENSE-SCFORMER.md) |
+| `separator-small` | `spleeter-2stems-f16.bin` | 39,305,036 B (~37.5 MiB) | MIT | deezer/spleeter | [LICENSE-SPLEETER.md](LICENSE-SPLEETER.md) |
+
+`beats`, `voices` and `separator` form the default bundle (`chiltuipa-dj-models`). `separator-small` (Spleeter 2-stems) is for computers with little memory.

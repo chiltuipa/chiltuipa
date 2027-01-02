@@ -49,6 +49,14 @@ modules:
       - install -Dm644 _pkg/desktop/io.github.chiltuipa.Chiltuipa.desktop /app/share/applications/io.github.chiltuipa.Chiltuipa.desktop
       - install -Dm644 _pkg/desktop/io.github.chiltuipa.Chiltuipa.svg /app/share/icons/hicolor/scalable/apps/io.github.chiltuipa.Chiltuipa.svg
       - for s in 16 32 48 64 128 256; do install -Dm644 _pkg/desktop/icons/$s.png /app/share/icons/hicolor/${s}x${s}/apps/io.github.chiltuipa.Chiltuipa.png; done
+      - |
+        if [ -d _pkg/models ] && [ -n "$(ls -A _pkg/models 2>/dev/null)" ]; then
+          install -d /app/share/chiltuipa/models /app/share/licenses/io.github.chiltuipa.Chiltuipa/models
+          for f in _pkg/models/*; do [ -f "$f" ] && install -m644 "$f" /app/share/chiltuipa/models/; done
+          if [ -d _pkg/models-licenses ]; then
+            for f in _pkg/models-licenses/*; do [ -f "$f" ] && install -m644 "$f" /app/share/licenses/io.github.chiltuipa.Chiltuipa/models/; done
+          fi
+        fi
     sources:
       - type: dir
         path: chilpa-src
