@@ -1,6 +1,6 @@
 //! A song at another speed.
 mod common;
-use chilpa_chiltuipa_tempo::{Point, Speeds};
+use chilpa_chiltuipa_tempo::{meet, Point, Speeds};
 use common::*;
 
 fn steady(speed: f64) -> Speeds { Speeds::steady(speed).unwrap() }
@@ -81,6 +81,26 @@ fn two_drummers_who_move_stay_within_15_ms() {
     assert_eq!(heard.len(), old.len());
     for (h, o) in heard.iter().zip(&old) {
         let beside = (h - 0.01 - (o - old[0])) * 1000.0;
+        assert!(beside.abs() < 15.0, "{beside:.1} ms beside the beat at {o:.2} s");
+    }
+}
+
+#[test]
+fn a_song_meets_another_although_beats_are_missing_and_wrong() {
+    let beats = |length: f64, loose: f64| -> Vec<f64> { (0..33).map(|i| 0.5 + f64::from(i) * length + loose * (f64::from(i) * 2.4).sin()).collect() };
+    let (old, new) = (beats(0.6, 0.0), beats(0.62, 0.004));
+    let song = add(&drums(20.8, &new), &chord(20.8));
+    // What a beat finder says about the two: a gap in the one, and in the other a beat that is 50 ms late.
+    let (mut heard, mut found) = (old.clone(), new.clone());
+    heard.drain(10..12);
+    found[20] += 0.05;
+    let meeting = meet(&heard, &found).unwrap();
+    assert_eq!(meeting.wrong, 1);
+    let early = 0.01;
+    let played = hits(&play(&song[((meeting.from - early) * f64::from(RATE)) as usize..], meeting.speeds));
+    assert_eq!(played.len(), old.len());
+    for (p, o) in played.iter().zip(&old) {
+        let beside = (p - early - (o - old[0])) * 1000.0;
         assert!(beside.abs() < 15.0, "{beside:.1} ms beside the beat at {o:.2} s");
     }
 }

@@ -838,6 +838,7 @@ name = "chilpa-chiltuipa-dj-judge"
 version = "0.1.0"
 dependencies = [
  "chilpa-chiltuipa-mixer",
+ "chilpa-chiltuipa-tempo",
  "proptest",
  "serde_json",
 ]
