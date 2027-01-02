@@ -215,3 +215,63 @@ fn alone<S: Sample>(song: &[S], out: &mut [S], channels: usize, gain: &mut Gain)
         for o in frame { *o = from.next().map_or(S::SILENCE, |s| S::from_f64(s.to_f64() * g)); }
     }
 }
+
+/// What mixing costs on 64-bit ARM. On GitHub's Macs this runs with every change, and the page of the run shows
+/// the time. Elsewhere by hand: `cargo test -p chilpa-chiltuipa-mixer --lib speed -- --ignored --nocapture`.
+#[cfg(test)]
+mod speed {
+    use super::*;
+    use std::hint::black_box;
+    use std::io::Write;
+    use std::time::Instant;
+
+    const SECONDS: usize = 10;
+
+    /// Seconds of processor time for a second of stereo music in blocks of 1024 frames. Other tests run beside
+    /// this one: the quickest of seven is nearest to what it takes alone.
+    fn second(mixer: &Mixer, song: &[f32]) -> f64 {
+        let mut out = [0.0f32; 2048];
+        let took = (0..7).map(|_| {
+            let mut mixer = mixer.clone();
+            let begin = Instant::now();
+            for block in song.chunks_exact(out.len()) {
+                black_box(mixer.process(black_box(block), black_box(block), &mut out));
+                black_box(&out);
+            }
+            begin.elapsed().as_secs_f64()
+        });
+        took.fold(f64::MAX, f64::min) / SECONDS as f64
+    }
+
+    #[test]
+    #[cfg_attr(not(target_arch = "aarch64"), ignore = "the figures for x86-64 come from the example `cost`")]
+    fn mixing_is_faster_than_the_music() {
+        let mut said = format!("a second of music ({}, {}):", std::env::consts::ARCH, std::env::consts::OS);
+        let mut slowest = 0.0f64;
+        for rate in [48_000u32, 192_000] {
+            let format = Format { rate, channels: 2 };
+            let mut x = 1u32;
+            let song: Vec<f32> = (0..rate as usize * 2 * SECONDS)
+                .map(|_| {
+                    x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    x as i32 as f32 / 2_147_483_648.0
+                })
+                .collect();
+            let alone = Mixer::new(format).unwrap();
+            let mut quieter = alone.clone();
+            quieter.set_gain(Deck::A, 0.5).unwrap();
+            let mut fade = alone.clone();
+            fade.cue(format, 0.9).unwrap();
+            fade.crossfade(0, u64::from(rate) * SECONDS as u64).unwrap();
+            for (what, mixer) in [("one song", &alone), ("at a gain", &quieter), ("crossfade", &fade)] {
+                let took = second(mixer, &song);
+                slowest = slowest.max(took);
+                said += &format!(" {} kHz {what} {:.3} ms;", rate / 1000, took * 1e3);
+            }
+        }
+        // Not `println!`, which a test that passes keeps to itself.
+        let note = if std::env::var_os("GITHUB_ACTIONS").is_some() { "::notice title=mixing two songs::" } else { "" };
+        writeln!(std::io::stdout(), "\n{note}{said}").unwrap();
+        assert!(slowest < 1.0, "{said}");
+    }
+}

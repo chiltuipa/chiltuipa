@@ -42,6 +42,10 @@ opt-level = 3
 [profile.dev.package.chilpa-chiltuipa-voices]
 opt-level = 3
 
+# And for the mixer, whose time on 64-bit ARM is measured in a test too.
+[profile.dev.package.chilpa-chiltuipa-mixer]
+opt-level = 3
+
 # crossterm 0.29 reads a mouse report with `column - 1` on a u16: a report whose column or row is 0
 # (`ESC [ < 0 ; 0 ; 0 M`) panics in a build with overflow checks and wraps to 65535 in a release
 # build, where the window ignores it. Reports come in on stdin, so anything that reaches it can send one
