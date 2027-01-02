@@ -12,7 +12,7 @@ for beat in &found.beats {
 }
 ```
 
-`found.phrases` has the time, the length (4, 8 or 16 bars) and the certainty of each phrase; `found.notes` the strength of the 12 notes for each bar, or for every 2 s where no bar is known. The names are those of the shared `SongNotes`; `place_certainty` and `stretch_certainty` are two more: a beat can be sure while its place is not, and sixteen beats can each be quite sure while one of them is wrong. The same samples give the same answer: nothing is random.
+`found.phrases` has the time, the length (4, 8 or 16 bars) and the certainty of each phrase; `found.notes` the strength of the 12 notes for each bar, or for every 2 s where no bar is known. The names are those of the shared `SongNotes`; `place_certainty` is one more, and `stretch_certainty` is what its `stretches` are made of: a beat can be sure while its place is not, and sixteen beats can each be quite sure while one of them is wrong. The same samples give the same answer: nothing is random.
 
 ## How
 
@@ -22,11 +22,13 @@ Without the model:
 2. **Tempo:** how well the hits repeat after each length of a beat, in windows of 8 s, and the smoothest way through the windows. So a drummer who speeds up is followed.
 3. **Beats:** the best chain of hits at that distance. Each beat is then moved to the millisecond where the energy jumps.
 4. **First beat of the bar:** two signs are asked separately, the change of chord and the bass drum, for bars of four and of three.
-5. **Phrases:** the four bars before a bar are compared with the four after it, in notes and colour. Phrases are counted from the bar where they differ most.
+5. **Phrases:** each bar is compared with the one before it, and the four bars ahead with the four behind, in colour and notes. Phrases are counted in fours, eights or sixteens from where the changes add up most. Where no four bars differ from the four before them there is only a loop, and no phrase.
 
 With the model a small network says fifty times a second how likely a beat and a first beat are. Steps 2 and 3 then follow its answers instead of the hits, and the bars follow its first beats. The way without the model still runs beside it as a second opinion.
 
 **The certainty with the model** is a chance learnt from music that people marked. It rises with the model's own odds, with a steady tempo, and where the second opinion names the same beats; it falls where half, double or 3:4 of the tempo would fit as well. For the place in the bar the change of chord is the second sign. A piece in which fewer than eight beats reach 0.4 has no beat.
+
+**The certainty of a phrase** is a chance as well. It rises the further the best way to count in fours stands out from the other three, with both changes at the bar itself, and with the certainty of the bar. Its five numbers were learnt from the parts people marked in 40 songs; without the model it is multiplied by the certainty of the bar.
 
 **The certainty of a stretch**, four bars of four from a beat on, is learnt by itself, for each of the two ways. It falls with the most uneven step between two of the sixteen beats, with the least certain beat (without the model: with the mean of them), and it is higher for fast music than for slow.
 
@@ -76,7 +78,7 @@ F is 1 when every marked beat is found and nothing else. A beat that is left out
 
 Without the model a beat is right more often than it claims in GTZAN and BRID (at 0.8: 92 % and 99.6 %), and hardly ever in salsa (at 0.4: 11 %).
 
-**Whole stretches.** A mix needs four bars that are right from end to end, so ask `stretch_certainty` before two drum tracks are laid over each other. Stretches of 16 beats that claim at least so much, and how many of them had no wrong beat (measured on 1 January 2027, same pieces):
+**Whole stretches.** A mix needs four bars that are right from end to end, so ask `stretch_certainty` before two drum tracks are laid over each other, as `chilpa-chiltuipa-dj-plan` does. Stretches of 16 beats that claim at least so much, and how many of them had no wrong beat (measured on 1 January 2027, same pieces):
 
 | stretch certainty at least | 0.7 | 0.8 | 0.85 | 0.9 | 0.925 | 0.95 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -105,12 +107,25 @@ What was tried for this and left out, on the 305 pieces the numbers were learnt 
 | GTZAN | 74 % (5479) | 87 % (8231) | 95 % (5600) | 97 % (5243) | 100 % (788) |
 | BRID | 32 % (1098) | 26 % (1019) | **21 % (375)** | 41 % (79) | 0 % (6) |
 
+**Phrases**, with the model (measured on 2 January 2027). The songs are from the [RWC Music Database](https://zenodo.org/records/18656623) (CC BY-NC 4.0), the parts from the AIST Annotation for it; neither is in the repository. Of the phrases that claim so much, how many begin 4, 8, 12 or more bars after the beginning of a part, or with it; in brackets, how many begin with it, and how many phrases there are:
+
+| certainty | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 to 0.8 | any bar, by chance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pop, 60 songs | 31 % (17 % of 70) | 48 % (28 % of 189) | 50 % (34 % of 218) | 61 % (51 % of 187) | 69 % (54 % of 140) | 28 % (15 %) |
+| Many styles, 99 songs | 26 % (14 % of 223) | 38 % (25 % of 280) | 43 % (29 % of 240) | 55 % (40 % of 183) | 64 % (50 % of 166) | 27 % (13 %) |
+| Jazz, 50 songs | 49 % (33 % of 143) | 47 % (32 % of 165) | 59 % (41 % of 164) | 61 % (43 % of 90) | 62 % (49 % of 74) | 26 % (13 %) |
+
+- A phrase that claims 0.5 is at the beginning of 25 % of the marked parts in pop, 19 % in the many styles and 15 % in jazz. Before this way of counting it was 7 % in pop. Most parts are still missed.
+- The certainty is a little too high: by about a tenth in the many styles from 0.5 on and in jazz above 0.7, by about a twentieth in pop above 0.6. In the many styles every fourth to fifth phrase above 0.5 is not even on a first beat of a bar.
+- Without the model a phrase hardly ever claims 0.5: at 1 % of the parts in pop and 0.4 % in the other two.
+- **The network was taught with this database**, as its authors say, so its beats and bars are better here than in other music, and the phrases perhaps too. None of these songs was used for the five numbers of the phrases.
+
 ### Where it fails
 
 - **Samba and its relatives:** the first beat of the bar is wrong in most cases, also at 0.6 and 0.7, and without the model nearly always. The big drum plays on the second of two beats there, and this crate counts bars of four and three only.
 - **Salsa:** high certainties are wrong as often as right, and none of the nine stretches that claim 0.8 or more was right within 40 ms (six were within 70 ms).
 - **Half and double** are the most common mistake of a beat that claims more than 0.6.
-- **Phrases** were tested with made-up music only. No free set with marked phrases was measured.
+- **Phrases:** most beginnings of parts are not found, and of those phrases that claim 0.5 to 0.6 about half are counted from the wrong bar.
 - In made-up songs whose tempo changes by a fifth within 32 s, 3 of 55 beats were more than 15 ms from the hit with the model, none without it.
 
 ### Small or full model
@@ -141,10 +156,10 @@ On 130.5 s of 48 kHz music (x86-64 desktop under other load, release build, `sma
 | before (scalar Rust, full `f64` song) | 12.04 s (132.5 MiB peak, 83.8 MiB delta) | — | — | — |
 | after (`rten-gemm` + `rten-vecmath`) | 2.96 s (71.1 MiB peak, 23.6 MiB delta) | 1.74 s (83.5 MiB peak, 34.5 MiB delta) | 1.55 s (92.1 MiB peak, 43.6 MiB delta) | 1.25 s (101.4 MiB peak, 52.5 MiB delta) |
 
-On 45 s of made-up drums (`measure` example, 1 thread): 1.26 s and 67.7 MiB peak with the model, 0.17 s and 22.3 MiB peak without it. Across two free-music test sets (80 songs, 8,355.8 s of audio, 4,405 beats, 1,005 first beats), output matches the previous implementation 100.0 % within 20 ms (`max_diff_ms = 0.000`, 100.0 % first-beat agreement), and 1, 2, 3 and 4 threads produce identical output. Total time for the 80 songs dropped from 785.36 s (`main`, 1 thread) to 197.61 s (1t), 120.70 s (2t), 97.59 s (3t) and 77.44 s (4t). No graphics card is used. 64-bit ARM was not timed here; `rten-gemm` and `rten-vecmath` select NEON automatically on `aarch64`.
+On 45 s of made-up drums (`measure` example, 1 thread): 1.26 s and 67.7 MiB peak with the model, 0.17 s and 22.3 MiB peak without it. Across two free-music test sets (80 songs, 8,355.8 s of audio, 4,405 beats, 1,005 first beats), output matches the previous implementation 100.0 % within 20 ms (`max_diff_ms = 0.000`, 100.0 % first-beat agreement), and 1, 2, 3 and 4 threads produce identical output. Total time for the 80 songs dropped from 785.36 s (`main`, 1 thread) to 197.61 s (1t), 120.70 s (2t), 97.59 s (3t) and 77.44 s (4t). No graphics card is used. On 64-bit ARM (`rten-gemm` and `rten-vecmath` select NEON there) a test measures the time on GitHub's Macs whenever the code changes: the page of the run shows it as the note "finding the beats", with one core, with two and without the model. It uses made-up weights, because the time does not depend on what they are. A small ARM computer and the memory there were not measured; the example prints both on Linux.
 
 ## Measuring
 
     cargo run --release -p chilpa-chiltuipa-beats --example measure -- --model small0.ckpt song.wav song.beats
 
-compares songs with beats marked by people and prints the tables above; without `--model` only the way without it. Without files it shows the time and memory for 45 s of drums, and what is found in made-up songs and in pieces without a beat.
+compares songs with beats marked by people, and with the parts of the song where the file names them, and prints the tables above; without `--model` only the way without it. Without files it shows the time and memory for 45 s of drums, and what is found in made-up songs and in pieces without a beat.
