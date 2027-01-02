@@ -717,7 +717,7 @@ mod tests {
         // A hit: louder than 0.02 after 0.2 s without.
         let hits = |side: usize| {
             let (mut found, mut quiet) = (Vec::new(), 0.2);
-            for (n, frame) in made.chunks_exact(CHANNELS).enumerate() {
+            for (n, frame) in made.as_chunks::<CHANNELS>().0.iter().enumerate() {
                 if frame[side].abs() <= 0.02 { quiet += 1.0 / rate; continue; }
                 if quiet >= 0.2 { found.push(n as f64 / rate); }
                 quiet = 0.0;
