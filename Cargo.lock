@@ -837,6 +837,8 @@ dependencies = [
 name = "chilpa-chiltuipa-dj-judge"
 version = "0.1.0"
 dependencies = [
+ "chilpa-chiltuipa-dj",
+ "chilpa-chiltuipa-dj-stream",
  "chilpa-chiltuipa-mixer",
  "chilpa-chiltuipa-tempo",
  "proptest",
@@ -865,6 +867,7 @@ dependencies = [
  "chilpa-chiltuipa-dj",
  "chilpa-chiltuipa-dj-plan",
  "chilpa-chiltuipa-mixer",
+ "chilpa-chiltuipa-tempo",
  "chilpa-chiltuipa-voices",
  "proptest",
  "same-file",

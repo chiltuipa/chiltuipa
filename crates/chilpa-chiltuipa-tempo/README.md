@@ -1,6 +1,6 @@
 # chilpa-chiltuipa-tempo
 
-A song at another speed with the same pitch, steady or beat by beat, and a short voice a semitone higher or lower with its own colour. Plain samples in and out; no devices, no network, no terminal, no Chilpa, no dependency. It is for DJ mode ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)); nothing uses it yet.
+A song at another speed with the same pitch, steady or beat by beat, and a short voice a semitone higher or lower with its own colour. Plain samples in and out; no devices, no network, no terminal, no Chilpa, no dependency. It is for DJ mode ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)): `chilpa-chiltuipa-dj-stream` plays the speed points of a mix sheet with it. The player does not use it yet.
 
 ```rust
 // Beat on beat: when the beats of the other song are heard, those of this one (seconds of its file) are heard too.

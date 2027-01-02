@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Turns a list of songs into one continuous DJ stream (look, plan, play, run, pass) using the shared DJ format, mixer, planner, beat finder and voice finder. No window, no audio device, no network."
+description = "Turns a list of songs into one continuous DJ stream (look, plan, play, run, pass) using the shared DJ format, mixer, planner, beat finder, voice finder and speed of a song. No window, no audio device, no network."
 # Named like Chilpa's crates so that Chilpa could take it as it is; it is not Chilpa's and is never published.
 publish = false
 
@@ -17,6 +17,7 @@ chilpa-chiltuipa-beats = { path = "../chilpa-chiltuipa-beats" }
 chilpa-chiltuipa-dj = { path = "../chilpa-chiltuipa-dj" }
 chilpa-chiltuipa-dj-plan = { path = "../chilpa-chiltuipa-dj-plan" }
 chilpa-chiltuipa-mixer = { path = "../chilpa-chiltuipa-mixer" }
+chilpa-chiltuipa-tempo = { path = "../chilpa-chiltuipa-tempo" }
 chilpa-chiltuipa-voices = { path = "../chilpa-chiltuipa-voices" }
 # Checks whether output and input paths refer to the same file on Unix and Windows (including hard links). Already in Cargo.lock.
 same-file = "1.0.6"
