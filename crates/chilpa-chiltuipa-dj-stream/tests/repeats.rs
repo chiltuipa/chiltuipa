@@ -163,3 +163,89 @@ fn repeat_cap_refuses_excess_entries_duration_and_span_before_capture() {
     // 5. RepeatCapture::new directly enforces the same cap.
     assert!(RepeatCapture::new(2, &too_many, 44_100, 2).is_err());
 }
+
+/// One change at `begin` with one repeat, rendered: the next song comes in `after` seconds later.
+fn repeated(rate: u32, old: &[f64], new: &[f64], begin: f64, after: f64, bass: Option<f64>, repeat: Repeat) -> Vec<f64> {
+    let song = |samples: &[f64]| Song { file: String::new(), duration: Some(samples.len() as f64 / f64::from(rate)), gain: 1.0 };
+    let change = Change {
+        kind: Kind::LongBlend,
+        reason: "A loop".to_string(),
+        leave: Leave { begin, end: begin, gain: vec![], music: vec![], speed: vec![] },
+        enter: Enter { after, from: 0.0, gain: vec![], music: vec![], speed: vec![] },
+        bass,
+        repeats: vec![repeat],
+    };
+    let sheet = MixSheet::new(vec![song(old), song(new)], vec![change]);
+    let options = RenderOptions { rate: Some(rate), channels: Some(1), base_dir: None };
+    let mut out = Vec::new();
+    let mut opener = |idx: usize, _: &str| -> chilpa_chiltuipa_dj_stream::Result<Box<dyn AudioSource>> {
+        Ok(Box::new(MemSource::new(rate, 1, if idx == 0 { old.to_vec() } else { new.to_vec() })))
+    };
+    render_sheet_with_sources(&sheet, &options, Box::new(CaptureSink(&mut out)), &mut opener).unwrap();
+    out
+}
+
+/// A song in which every beat of half a second is the same: a hit that is at its loudest at once, and a deep tone.
+#[test]
+fn a_loop_of_one_to_eight_beats_cannot_be_told_from_a_song_that_goes_on() {
+    let rate = 48_000;
+    let song: Vec<f64> = (0..rate as usize * 12).map(|i| {
+        let t = (i % (rate as usize / 2)) as f64 / f64::from(rate);
+        0.5 * (-60.0 * t).exp() * (2.0 * PI * 1_500.0 * t).cos() + 0.3 * (2.0 * PI * 60.0 * t).sin()
+    }).collect();
+    let (begin, seconds) = (6.0, 4.0);
+    for beats in [1u32, 2, 4, 8] {
+        let length = f64::from(beats) * 0.5;
+        let repeat = Repeat { from: begin - length, to: begin, at: 0.0, every: length, times: 8 / beats, fade: 1.0, without_bass: false };
+        let out = repeated(rate, &song, &vec![0.0; rate as usize], begin, seconds, None, repeat);
+        // All but the last 5 ms, in which the last time ends.
+        let same = ((begin + seconds - 0.005) * f64::from(rate)) as usize;
+        let (at, off) = (0..same).map(|i| (i, (out[i] - song[i]).abs())).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        assert!(off < 1e-9, "{beats} beats: {off} off at {} s", at as f64 / f64::from(rate));
+    }
+}
+
+#[test]
+fn each_time_of_a_piece_is_whole_from_its_first_sample() {
+    let rate = 48_000;
+    // No two moments are alike.
+    let mut state = 7u64;
+    let song: Vec<f64> = (0..rate as usize * 4).map(|_| {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        ((state >> 33) as f64 / f64::from(1u32 << 31) - 0.5) * 0.8
+    }).collect();
+    let repeat = Repeat { from: 2.5, to: 3.0, at: 0.0, every: 0.52, times: 4, fade: 0.8, without_bass: false };
+    let out = repeated(rate, &song, &vec![0.0; rate as usize], 3.0, 2.0, None, repeat);
+    let (piece, every, joint) = (rate as usize / 2, rate as usize * 52 / 100, rate as usize / 200);
+    for time in 1..4 {
+        let (first, gain) = (3 * rate as usize + time * every, 0.8f64.powi(time as i32 + 1));
+        for i in 0..piece - joint {
+            let (there, wanted) = (out[first + i], song[rate as usize * 5 / 2 + i] * gain);
+            assert!((there - wanted).abs() < 1e-9, "time {time}, sample {i}: {there} is not {wanted}");
+        }
+        // A pause is silent but for the joint before the next time.
+        if time < 3 { assert!(out[first + piece..first + every - joint].iter().all(|s| s.abs() < 1e-12)); }
+    }
+}
+
+#[test]
+fn a_loop_gives_up_its_bass_when_the_bass_changes_over() {
+    let rate = 48_000;
+    let song: Vec<f64> = (0..rate as usize * 6).map(|i| {
+        let t = i as f64 / f64::from(rate);
+        0.4 * (2.0 * PI * 60.0 * t).sin() + 0.3 * (2.0 * PI * 1_000.0 * t).sin()
+    }).collect();
+    let repeat = Repeat { from: 3.0, to: 4.0, at: 0.0, every: 1.0, times: 4, fade: 1.0, without_bass: false };
+    let out = repeated(rate, &song, &vec![0.0; rate as usize * 6], 4.0, 0.0, Some(2.0), repeat);
+    let powers = |from: f64, to: f64| {
+        let at = |s: f64| (s * f64::from(rate)) as usize;
+        goertzel_pair(&out[at(from)..at(to)], 1, f64::from(rate), 60.0, 1_000.0)
+    };
+    let (bass, tone) = powers(4.5, 5.5);
+    assert!(bass > tone, "until then it has its bass: {bass}, {tone}");
+    let (bass, tone) = powers(6.5, 7.5);
+    assert!(bass < tone * 0.01, "two basses: {bass}, {tone}");
+    // The filter begins and ends without a click.
+    let step = out[4 * rate as usize - 100..8 * rate as usize].windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max);
+    assert!(step < 0.06, "a step of {step}");
+}

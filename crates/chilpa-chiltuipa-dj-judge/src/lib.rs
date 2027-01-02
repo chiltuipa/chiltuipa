@@ -86,7 +86,8 @@ pub struct Heading {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
     pub heading: Heading,
-    /// One line for each check, in the order of [`Check::ALL`], and [`Check::Understood`] when a recogniser listened.
+    /// One line for each check, in the order of [`Check::ALL`], then [`Check::Understood`] and [`Check::Sentence`] when a recogniser
+    /// listened.
     pub lines: Vec<Line>,
 }
 
@@ -127,7 +128,8 @@ struct Case<'a> {
 /// Judges a change. It has to begin with the old song alone and to end with the new one alone, some seconds each.
 pub fn judge(change: &Take, old: &Take, new: &Take, hint: Option<Hint>) -> Result<Verdict> { judge_with(change, old, new, hint, None) }
 
-/// The same, and a speech recogniser says whether a voice over the other song can be understood.
+/// The same, and a speech recogniser says whether a voice over the other song can be understood, and
+/// whether its sentences are whole.
 pub fn judge_with(change: &Take, old: &Take, new: &Take, hint: Option<Hint>, recogniser: Option<&mut dyn speech::Recogniser>) -> Result<Verdict> {
     let fits = |what, take: &Take, (least, most): (f64, f64)| {
         let seconds = take.seconds();
@@ -175,8 +177,7 @@ pub fn judge_with(change: &Take, old: &Take, new: &Take, hint: Option<Hint>, rec
     let case = Case { change, heard, records: [old_record, new_record], songs, laid, voices, shares };
     let mut lines = checks::all(&case);
     if let Some(recogniser) = recogniser {
-        let found = speech::lost(&case, recogniser)?;
-        lines.push(Line { check: Check::Understood, figure: found.map(|f| f.0), at: found.and_then(|f| f.1) });
+        lines.extend(speech::listen(&case, recogniser)?);
     }
     Ok(Verdict { heading, lines })
 }

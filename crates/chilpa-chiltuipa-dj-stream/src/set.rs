@@ -8,6 +8,7 @@
 //! Nothing here has a clock, a thread or a player. One song is decoded at a time, in a stream, so the memory does not
 //! grow with its length.
 use crate::convert::{notes_to_plan, sheet_from_plan};
+use crate::echo::JOINT_MS;
 use crate::error::{Error, Result};
 use crate::look::{look_source, LookOptions};
 use crate::render::{render_sheet_with_sources, DeckReader, RenderOptions};
@@ -463,8 +464,12 @@ fn drift(change: &plan::Change) -> f64 {
     most * (change.leave.end - change.leave.begin).max(0.0)
 }
 
-/// The first place of the old song that the change needs.
-fn first_needed(change: &Change) -> f64 { change.repeats.iter().map(|r| r.from).fold(change.leave.begin, f64::min).max(0.0) }
+/// The first place of the old song that the change needs. What lies before a piece that is heard again is in its joints:
+/// twice their length, so that no frame is missing after rounding.
+fn first_needed(change: &Change) -> f64 {
+    let joint = 2.0 * JOINT_MS / 1000.0;
+    change.repeats.iter().map(|r| r.from - joint).fold(change.leave.begin, f64::min).max(0.0)
+}
 
 fn same_album(a: &Entry, b: &Entry) -> bool { matches!((a.album, b.album), (Some(a), Some(b)) if a.0 == b.0) }
 
@@ -537,7 +542,7 @@ fn seven_bits(length: usize) -> [u8; 4] { [21, 14, 7, 0].map(|shift| ((length >>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chilpa_chiltuipa_dj::Beat;
+    use chilpa_chiltuipa_dj::{Beat, Enter, Leave, Repeat};
 
     fn maker(tempos: &[(&str, f64)]) -> SetMaker {
         let mut set = SetMaker::new(PathBuf::new(), Sound { rate: 44_100, sample: SampleOut::I16 }, Models::default(), Arc::default());
@@ -607,6 +612,53 @@ mod tests {
         assert_eq!(set.choose(&entry("a", None), &next), 0);
         // Begun, it goes on.
         assert_eq!(set.choose(&entry("a", Some((1, 1))), &[entry("b", Some((1, 2))), entry("c", None)]), 0);
+    }
+
+    /// The new song's file begins in the old song, just before the piece that is heard again: it has to sound as if all
+    /// of the old song were in it.
+    #[test]
+    fn a_loop_in_a_set_has_no_dent() {
+        let dir = std::env::temp_dir().join(format!("chiltuipa-set-loop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tone = |name: &str, hz: f64| {
+            let side = |n: usize| (n as f64 / 44_100.0 * hz * std::f64::consts::TAU).sin() * 0.3;
+            let samples: Vec<f64> = (0..6 * 44_100).flat_map(|n| [side(n); CHANNELS]).collect();
+            let file = dir.join(name);
+            let mut sink = WavSink::create(&file, 44_100, CHANNELS, SampleOut::F32).unwrap();
+            sink.write_samples(&samples).unwrap();
+            Box::new(sink).finish().unwrap();
+            file
+        };
+        let (old, new) = (tone("old.wav", 220.0), tone("new.wav", 330.0));
+        let change = Change {
+            kind: Kind::EchoAndDrop,
+            reason: String::new(),
+            leave: Leave { begin: 4.5, end: 4.5, gain: Vec::new(), music: Vec::new(), speed: Vec::new() },
+            enter: Enter { after: 2.0, from: 0.0, gain: Vec::new(), music: Vec::new(), speed: Vec::new() },
+            bass: None,
+            repeats: vec![Repeat { from: 4.0, to: 4.5, at: 0.0, every: 0.5, times: 4, fade: 1.0, without_bass: false }],
+        };
+        let set = SetMaker::new(dir.clone(), Sound { rate: 44_100, sample: SampleOut::F32 }, Models::default(), Arc::default());
+        let made = |name: &str, cut: u64| {
+            let song = Entry { file: new.clone(), ..Entry::default() };
+            let desk = plan::Desk::new(planned(&song, &SongNotes::default()), []);
+            let incoming = Some(Incoming { old: old.clone(), old_gain: 1.0, cut, change: change.clone() });
+            let current = Current { entry: song, gain: 1.0, length: 6.0, desk, incoming };
+            let file = dir.join(name);
+            let mut files = Unfinished::default();
+            set.write_song(&current, None, &file, &mut files).unwrap();
+            files.0.clear();
+            let (mut source, mut all, mut buffer) = (FileSource::open(&file).unwrap(), Vec::new(), vec![0.0; 8192]);
+            while let ReadState::Frames(n @ 1..) = source.read_frames(&mut buffer) { all.extend_from_slice(&buffer[..n * CHANNELS]); }
+            all
+        };
+        let cut = (first_needed(&change) * 44_100.0).round() as u64;
+        let (whole, short) = (made("whole.wav", 0), made("short.wav", cut));
+        let want = &whole[cut as usize * CHANNELS..];
+        assert_eq!(short.len(), want.len());
+        let most = short.iter().zip(want).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+        assert!(cut > 0 && most < 1e-4, "{most}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -34,11 +34,13 @@ Every command refuses to write an output or sheet to the same file as any input 
 - `joined`: album tracks stay joined sample for sample.
 - `last_hit`: next song starts on the last hit or under the last chord; endings worth hearing are never cut.
 - `clean_cut`: straight over on the first beat of a bar.
-- `echo_and_drop`: last beat repeats once per beat at `0.62×` per repeat, micro-windowed to avoid edge clicks and filtered on a shared 190 Hz Linkwitz-Riley 4th-order high-pass wet bus; next song enters at `enter.after` under the echo.
+- `echo_and_drop`: the last beat repeats and fades to `0.62×` with each beat, filtered on a shared 190 Hz Linkwitz-Riley 4th-order high-pass wet bus; the next song enters at `enter.after` under the echo. The planner gives the echo the tempo of the next song.
 - `fade`: short crossfade when there is no sure beat or nothing better fits (through `chilpa-chiltuipa-mixer::Mixer::crossfade` when `>= 1 s`, `leave.gain` explicitly fades to `0`, `enter.gain` is empty, and `bass` swaps near the middle).
 
 - `bass_handover`, `long_blend`, `half_or_double`: both songs play with their beats together. The `speed` points of the new song bring its beats to those of the old one and lead back to its own tempo.
 - `speeding_up`: the `speed` points of the old song climb to the tempo of the next one.
+
+Loops have no name of their own: `repeats` with the length of 1 to 8 beats, one right behind the other, in any change. Each joint is a crossing of 5 ms with what lies before the piece in the song, so the hit a piece begins with stays whole, and a loop of a steady song is that song going on. A piece that keeps its bass (`without_bass` is false) loses it when the `bass` of the change changes over, like the old song. Drums of one song under the bare beginning of the other are such a loop, of bars in which nothing else plays.
 
 The mixer goes by the numbers of the sheet and not by these names. The beats are as close as the speed points make them: `meet` of `chilpa-chiltuipa-tempo` gives points that follow a live drummer, the planner one steady speed.
 
@@ -63,4 +65,4 @@ Sheets requiring borrowed voices (`music != 1.0`, #518) parse cleanly in the sha
 cargo test -p chilpa-chiltuipa-dj-stream --locked
 ```
 
-Covers loudness/marks/all ending kinds, `joined` and `pass` bit-identity, `echo_and_drop` 0.62× decay and bass cut, overlapping repeats, `clean_cut`, `last_hit`, `Mixer::crossfade`, slow/failing/unknown-length sources, the `music` refusal hook, songs at another speed (pitch, place, the samples of the file before and after, slow and broken sources), resampler round-trip/stopband/bypass, multichannel normalization, CLI end-to-end, hand-written sheets, and property tests.
+Covers loudness/marks/all ending kinds, `joined` and `pass` bit-identity, `echo_and_drop` 0.62× decay and bass cut, overlapping repeats, loops of 1 to 8 beats against the song that goes on, the bass of a loop, `clean_cut`, `last_hit`, `Mixer::crossfade`, slow/failing/unknown-length sources, the `music` refusal hook, songs at another speed (pitch, place, the samples of the file before and after, slow and broken sources), resampler round-trip/stopband/bypass, multichannel normalization, CLI end-to-end, hand-written sheets, and property tests.

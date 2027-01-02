@@ -1,9 +1,14 @@
 //! Bounded repeat capture and echo bus for `echo_and_drop` (and any `Repeat` entries).
 //!
-//! Captured slices get a short raised-cosine micro-window (up to 5 ms) at both ends so
-//! cuts never click. Repeats marked `without_bass` sum onto a shared wet bus filtered by a
-//! 4th-order Linkwitz-Riley high-pass at `chilpa_chiltuipa_mixer::BASS_HZ` (190 Hz), so the
-//! filter's tail rings out naturally instead of being truncated at slice boundaries.
+//! Captured slices never click at their ends. Where one time follows the other, the end of the
+//! first and the few milliseconds that lie before the piece in the song are crossed (up to 5 ms),
+//! so a loop has no dent at its joints and the hit it begins with stays whole. Where nothing can
+//! be crossed, the piece fades in and out within the same time.
+//!
+//! Repeats marked `without_bass` sum onto a shared wet bus filtered by a 4th-order Linkwitz-Riley
+//! high-pass at `chilpa_chiltuipa_mixer::BASS_HZ` (190 Hz), so the filter's tail rings out naturally
+//! instead of being truncated at slice boundaries. The others go the way of the old song, also when
+//! the bass changes over.
 use crate::error::{Error, Result};
 use chilpa_chiltuipa_dj::Repeat;
 use chilpa_chiltuipa_mixer::BASS_HZ;
@@ -19,8 +24,8 @@ pub const MAX_TOTAL_REPEAT_SECONDS: f64 = 20.0;
 pub const MAX_TOTAL_REPEAT_SAMPLES: usize = 16_000_000;
 /// Maximum span (in seconds) on the change clock covered by repeats (guards against silent disk bombs).
 pub const MAX_REPEAT_SPAN_SECONDS: f64 = 120.0;
-/// Micro-window fade at each edge of a captured repeat slice to avoid edge clicks.
-const WINDOW_MS: f64 = 5.0;
+/// How long the joint between two times of a piece is, at most.
+pub(crate) const JOINT_MS: f64 = 5.0;
 
 /// Checks repeat counts, slice lengths, and change-clock spans before anything is captured.
 pub fn validate_repeats(change_index: usize, repeats: &[Repeat]) -> Result<()> {
@@ -171,9 +176,15 @@ impl Lr4Lowpass {
 
 /// Captured repeat slice ready for scheduled playback on the echo bus.
 pub struct CapturedRepeat {
-    /// Interleaved samples, already micro-windowed at both ends.
+    /// Interleaved samples: `lead` frames from before the piece, then the piece.
     pub samples: Vec<f64>,
     pub channels: usize,
+    /// Frames that lie before the piece in the song: as many as `edge`, or none.
+    pub lead: u64,
+    /// Length of a joint in frames.
+    pub edge: u64,
+    /// The first time begins just where the old song ends, and is crossed with what follows there in the old song.
+    pub joins: bool,
     /// First repeat onset in frames relative to `change` clock 0.
     pub start_frame: u64,
     /// Spacing between consecutive repeat onsets in frames.
@@ -185,10 +196,34 @@ pub struct CapturedRepeat {
     pub without_bass: bool,
 }
 
+/// The way down in a joint of `edge` frames, at its frame `at`. The way up is what is missing to 1.
+fn falling(at: u64, edge: u64) -> f64 { 0.5 * (1.0 + (PI * (at + 1) as f64 / (edge + 1) as f64).cos()) }
+
 impl CapturedRepeat {
-    /// Length of the captured slice in frames.
+    /// Length of the piece in frames.
     pub fn len_frames(&self) -> u64 {
-        (self.samples.len() / self.channels.max(1)) as u64
+        ((self.samples.len() / self.channels.max(1)) as u64).saturating_sub(self.lead)
+    }
+
+    /// Every time that is heard at `clock_frame`: the frame in `samples` and its gain.
+    fn heard_at(&self, clock_frame: u64) -> impl Iterator<Item = (usize, f64)> + '_ {
+        let (len, lead, edge) = (self.len_frames(), self.lead, self.edge);
+        // Counted from where the first time would begin with its lead.
+        let since = (clock_frame + lead).checked_sub(self.start_frame).filter(|_| len > 0 && self.times > 0);
+        let times = since.map(|since| {
+            let most = (since / self.every_frames).min(u64::from(self.times - 1));
+            let least = since.saturating_sub(lead + len - 1).div_ceil(self.every_frames);
+            (since, least..=most)
+        });
+        times.into_iter().flat_map(move |(since, times)| times.map(move |k| (since - k * self.every_frames, k))).filter_map(move |(at, k)| {
+            if at >= lead + len { return None; }
+            // The first time has no room for its lead at the beginning of the change, and none where it takes over.
+            let bare = lead == 0 || (k == 0 && (self.joins || self.start_frame < lead));
+            let rise = if bare { at.checked_sub(lead)? } else { at };
+            let up = if rise < edge { 1.0 - falling(rise, edge) } else { 1.0 };
+            let down = (at + edge).checked_sub(lead + len).map_or(1.0, |i| falling(i, edge));
+            Some((at as usize, up * down * self.base_gain * self.fade.powi(k as i32 + 1)))
+        })
     }
 
     /// Last frame (exclusive) covered by the scheduled repeats on the change clock.
@@ -202,8 +237,10 @@ impl CapturedRepeat {
     }
 }
 
-/// Per-repeat capture slot keeping only the frames belonging to `[from, to)`.
+/// Per-repeat capture slot keeping only the frames belonging to `[from, to)`, its lead included.
 struct CaptureSlot {
+    lead: u64,
+    edge: u64,
     from: u64,
     to: u64,
     repeat: Repeat,
@@ -229,7 +266,9 @@ impl RepeatCapture {
         for &r in repeats {
             let from = (r.from * rate_f).round().max(0.0) as u64;
             let to = (r.to * rate_f).round().max(from as f64) as u64;
-            slots.push(CaptureSlot { from, to, repeat: r, samples: Vec::new() });
+            let edge = ((rate_f * JOINT_MS / 1000.0).round() as u64).min((to - from) / 10).max(1);
+            let lead = if from >= edge { edge } else { 0 };
+            slots.push(CaptureSlot { lead, edge, from: from - lead, to, repeat: r, samples: Vec::new() });
         }
         Ok(Self { rate, channels: ch, slots })
     }
@@ -252,6 +291,9 @@ impl RepeatCapture {
                 let s = (lo - first_frame) as usize * ch;
                 let e = (hi - first_frame) as usize * ch;
                 let cap_samples = (slot.to.saturating_sub(slot.from) as usize).saturating_mul(ch);
+                // What was not heard of the piece is silence in it, so that the rest keeps its place.
+                let missed = (lo - slot.from) as usize * ch;
+                if slot.samples.len() < missed { slot.samples.resize(missed, 0.0); }
                 let room = cap_samples.saturating_sub(slot.samples.len());
                 let take = (e - s).min(room);
                 if take > 0 {
@@ -261,48 +303,28 @@ impl RepeatCapture {
         }
     }
 
-    /// Extracts all captured repeat slices once the old song reaches `leave.begin`.
-    pub fn finalize(&self, base_gain: f64) -> Vec<CapturedRepeat> {
-        let ch = self.channels;
+    /// Extracts all captured repeat slices once the old song reaches `leave.begin`. It is heard for
+    /// `old_frames` more.
+    pub fn finalize(&self, base_gain: f64, old_frames: u64) -> Vec<CapturedRepeat> {
         let rate_f = f64::from(self.rate);
-        let mut out = Vec::with_capacity(self.slots.len());
-        for slot in &self.slots {
-            let mut slice = slot.samples.clone();
-            apply_micro_window(&mut slice, ch, self.rate);
+        let captured = self.slots.iter().map(|slot| {
             let start_frame = (slot.repeat.at * rate_f).round().max(0.0) as u64;
-            let every_frames = (slot.repeat.every * rate_f).round().max(1.0) as u64;
-            out.push(CapturedRepeat {
-                samples: slice,
-                channels: ch,
+            CapturedRepeat {
+                samples: slot.samples.clone(),
+                channels: self.channels,
+                lead: slot.lead,
+                edge: slot.edge,
+                // Both places are rounded by themselves.
+                joins: start_frame.abs_diff(old_frames) <= 1,
                 start_frame,
-                every_frames,
+                every_frames: (slot.repeat.every * rate_f).round().max(1.0) as u64,
                 times: slot.repeat.times,
                 fade: slot.repeat.fade,
                 base_gain,
                 without_bass: slot.repeat.without_bass,
-            });
-        }
-        out
-    }
-}
-
-/// Applies a short Hann fade-in and fade-out (up to 5 ms, capped at 10% of the slice length)
-/// so unaligned repeat slices never click at start or end.
-fn apply_micro_window(samples: &mut [f64], channels: usize, rate: u32) {
-    let frames = samples.len() / channels.max(1);
-    if frames < 4 {
-        return;
-    }
-    let want = ((f64::from(rate) * WINDOW_MS / 1000.0).round() as usize).max(2);
-    let fade = want.min(frames / 10).max(1);
-    for i in 0..fade {
-        let w = 0.5 * (1.0 - (PI * i as f64 / fade as f64).cos());
-        let head = i * channels;
-        let tail = (frames - 1 - i) * channels;
-        for c in 0..channels {
-            samples[head + c] *= w;
-            samples[tail + c] *= w;
-        }
+            }
+        });
+        captured.collect()
     }
 }
 
@@ -317,9 +339,10 @@ pub struct EchoBus {
 }
 
 impl EchoBus {
-    pub fn new(repeats: Vec<CapturedRepeat>, rate: u32, channels: usize) -> Self {
+    /// `filtered`: the pieces that keep their bass go through a filter behind this bus.
+    pub fn new(repeats: Vec<CapturedRepeat>, rate: u32, channels: usize, filtered: bool) -> Self {
         let max_end = repeats.iter().map(CapturedRepeat::end_frame).max().unwrap_or(0);
-        let tail_frames = if repeats.iter().any(|r| r.without_bass) {
+        let tail_frames = if !repeats.is_empty() && (filtered || repeats.iter().any(|r| r.without_bass)) {
             (u64::from(rate) / 20).max(1) // 50 ms IIR ring-out tail
         } else {
             0
@@ -344,70 +367,42 @@ impl EchoBus {
     /// True if any repeat slice is actively sounding at `clock_frame` (excluding HPF tail).
     pub fn covers_frame(&self, clock_frame: u64) -> bool {
         for r in &self.repeats {
-            let len = r.len_frames();
-            if len == 0 || clock_frame < r.start_frame {
-                continue;
-            }
-            let rel = clock_frame - r.start_frame;
-            let k_max = (rel / r.every_frames).min(u64::from(r.times.saturating_sub(1)));
-            let k_min = rel.saturating_sub(len - 1).div_ceil(r.every_frames);
-            for k in k_min..=k_max {
-                if k < u64::from(r.times) && rel - k * r.every_frames < len {
-                    return true;
-                }
+            let on_a_piece = clock_frame.checked_sub(r.start_frame).is_some_and(|since| {
+                let k = (since / r.every_frames).min(u64::from(r.times.saturating_sub(1)));
+                since - k * r.every_frames < r.len_frames()
+            });
+            if on_a_piece {
+                return true;
             }
         }
         false
     }
 
-    /// Sums all active repeat contributions at `clock_frame` into `out_frame` (length = `channels`).
-    pub fn mix_frame(&mut self, clock_frame: u64, out_frame: &mut [f64]) {
+    /// How many frames of the old song are heard behind its end, crossed with the first time of a piece.
+    pub fn joint_frames(&self) -> u64 {
+        self.repeats.iter().filter(|r| r.joins && r.len_frames() > 0).map(|r| r.edge).max().unwrap_or(0)
+    }
+
+    /// The gain of the old song at frame `at` of that joint.
+    pub fn old_in_joint(&self, at: u64) -> f64 { falling(at, self.joint_frames()) }
+
+    /// Sums all pieces heard at `clock_frame`: into `out_frame` those without bass, into `full_frame` those that keep
+    /// it (length of both = `channels`).
+    pub fn mix_frame(&mut self, clock_frame: u64, out_frame: &mut [f64], full_frame: &mut [f64]) {
         let ch = self.channels.min(8);
         let mut wet = [0.0_f64; 8];
-        let mut dry = [0.0_f64; 8];
-        let mut has_wet = false;
-        let mut has_dry = false;
         for r in &self.repeats {
-            let len = r.len_frames();
-            if len == 0 || clock_frame < r.start_frame {
-                continue;
-            }
-            let rel = clock_frame - r.start_frame;
-            // Visit every repeat occurrence k that overlaps clock_frame (handles every < len too).
-            let k_max = (rel / r.every_frames).min(u64::from(r.times.saturating_sub(1)));
-            let k_min = rel.saturating_sub(len - 1).div_ceil(r.every_frames);
-            for k in k_min..=k_max {
-                if k >= u64::from(r.times) {
-                    continue;
-                }
-                let offset = rel - k * r.every_frames;
-                if offset >= len {
-                    continue;
-                }
-                let gain = r.base_gain * r.fade.powi((k + 1) as i32);
-                let base = offset as usize * ch;
-                if r.without_bass {
-                    has_wet = true;
-                    for c in 0..ch {
-                        wet[c] += r.samples[base + c] * gain;
-                    }
-                } else {
-                    has_dry = true;
-                    for c in 0..ch {
-                        dry[c] += r.samples[base + c] * gain;
-                    }
+            let to = if r.without_bass { &mut wet[..ch] } else { &mut full_frame[..ch] };
+            for (at, gain) in r.heard_at(clock_frame) {
+                for (o, s) in to.iter_mut().zip(&r.samples[at * ch..(at + 1) * ch]) {
+                    *o += s * gain;
                 }
             }
         }
-        if has_wet || self.tail_frames > 0 {
+        if self.repeats.iter().any(|r| r.without_bass) {
             self.hp.process_frame(&mut wet[..ch]);
             for (o, w) in out_frame.iter_mut().zip(&wet[..ch]) {
                 *o += *w;
-            }
-        }
-        if has_dry {
-            for (o, d) in out_frame.iter_mut().zip(&dry[..ch]) {
-                *o += *d;
             }
         }
     }

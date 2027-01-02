@@ -28,12 +28,15 @@ The change has to begin with the old song alone and to end with the new one alon
 | speed | how far a song is from its own speed; with only drums half of it counts | 5.3 % |
 | speed under voice | change of speed within about a second while the voice of that song is heard | 2 % |
 | understood | only with `--words`: words that are lost under the other song, of six one after the other | 0.5 |
+| sentence | only with `--words`: words that are missing of a sentence that is heard in part | 0 |
 
 A `-` means that there was nothing to measure, for example no drums.
 
 ## A speech recogniser as another ear
 
 A voice that is laid over the other song can be too quiet to be understood, and none of the other checks tells. With `--words` a speech recogniser listens: first to the change, then to the record of each song whose voice lies over the other one. What it writes down from the record has to be in the change too, within a second of its place. Words on notes that are held for long are left out, as recognisers repeat themselves there, and so are those of a song that is turned down by more than 12 dB, as it is leaving.
+
+The same program tells where a sentence ends on a record: at a full stop, a question mark or an exclamation mark behind a word, or where nobody speaks for more than 1.5 s. When a song comes or goes near its voice, the line `sentence` counts the words that are missing of a sentence of which others are heard. So a cut at a breath in the middle of a sentence fails, which `word` lets pass. A song counts as gone when it is turned down by more than 12 dB, so a voice that is faded out within its sentence fails too. Words within 0.3 s of that moment are not counted, as recognisers are some tenths of a second off. When no mark is written at all there is a `-`.
 
 The crate brings no recogniser, no model and no download: everything behind `--words` is the command of a program that is on the computer. It gets a WAV file (16 kHz, one channel) as its last word and prints lines such as `[00:00:01.200 --> 00:00:01.600] word`. One word a line is best, as the times are then known. With [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT):
 
@@ -61,6 +64,7 @@ So one model by itself is no proof: each of them lost a whole line once where it
 - **The limits come from the plan of DJ mode and from made-up music, not from judged examples.** That holds most for `notes`: 0.2 lies between related chords (0.11) and equal chords a half tone apart (0.33). The blind test and `limits` are there to correct them.
 - **Voices are found by arithmetic**, as a row of overtones over one tone that moves. In the made-up songs 67 to 95 % of the seconds with a voice are found, and hardly anything else is taken for one. On real songs this has not been measured. A melody of one instrument counts as a voice, and a note that is held for more than about a second does not.
 - Whether a voice can be understood over the other song is checked only with `--words`, and no better than the recogniser hears. Its limit of 0.5 is a first guess. A `-` in that line also means that the recogniser understood next to nothing on the record alone.
+- **Whether a sentence is whole is known only as well as the recogniser sets its full stops.** On songs that has not been measured, and lyrics often have none. One that is set wrongly is enough to fail, so a failed line is a reason to listen. Also, the song as a whole is followed and not its voice: when the band plays on and only the voice is taken away within a sentence, or a line is borrowed from another place of the song, `sentence` does not see it.
 - **`speed` is stricter than the plan with a voice.** The plan allows 10 % when only drums or a voice are carried over. Chords under a loud voice are not told apart well enough, so a voice always gets the 5 % limit, also when it is alone. What else is there is asked of the record: drums taken out of a full song are judged like the full song. A deep bass with drums and nothing else can count as only drums.
 - `notes` reads the notes from the records. A change that shifts the pitch together with the speed can rub without being told.
 - `drums` can be about 25 ms too high where the new song is still soft under the old one: two made-up songs whose hits fell together exactly were measured at up to 21 ms in a blend that lets the new one in at 0.4. The limit of 40 ms has room for that, the aim of 15 ms has not.
@@ -74,7 +78,9 @@ So one model by itself is no proof: each of them lost a whole line once where it
 
       cargo test -p chilpa-chiltuipa-dj-judge --test pairs -- --nocapture
 
-- `tests/kinds.rs`: a bass handover, a long blend with live drummers, a change to half or double tempo and a song that climbs to the next tempo, three pairs each, written as a mix sheet and rendered from it by `chilpa-chiltuipa-dj-stream`. All checks but `notes` have to pass. That every drum hit is within 15 ms is measured apart, sample by sample.
+- `tests/kinds.rs`: a bass handover, a long blend with live drummers, a change to half or double tempo and a song that climbs to the next tempo, three pairs each, written as a mix sheet and rendered from it by `chilpa-chiltuipa-dj-stream`. All checks but `notes` have to pass. That every drum hit is within 15 ms is measured apart, sample by sample. Three more are made of pieces that are heard again:
+  - Loops of 1, 2, 4 and 8 beats under the next song, and the drums and bass of one song under the bare beginning of the other. The judge follows a song forwards only and takes a loop for another place of the song, so it gets a record on which the loop is written out.
+  - An echo in the tempo of the next song. It fails `drop` and `loudness`, which are left out there: the echo fades before the next song drops in. An echo in the old tempo fails them too. The limits are as they were; listeners have to say which of the two is wrong.
 
 There is no recording among them: drums, bass, chords and voices are calculated by `tests/common/mod.rs`. A new way to change songs becomes another candidate in `tests/pairs.rs`.
 
