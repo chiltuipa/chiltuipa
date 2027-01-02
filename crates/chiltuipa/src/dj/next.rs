@@ -48,7 +48,7 @@ enum By {
     Change,
     /// What plays is over soon, or its change begins.
     Itself,
-    Fade(Fade),
+    Fade(Box<Fade>),
 }
 
 struct Fade {
@@ -194,7 +194,7 @@ impl Dj {
             if told.send(part).is_err() { let _ = std::fs::remove_file(target); }
         });
         if started.is_err() { return false; }
-        self.goes_by(By::Fade(Fade { file, second, row, length, loudness, written, done: false }));
+        self.goes_by(By::Fade(Box::new(Fade { file, second, row, length, loudness, written, done: false })));
         true
     }
 
