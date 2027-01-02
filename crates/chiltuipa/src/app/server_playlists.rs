@@ -110,7 +110,12 @@ impl App {
     /// The rows of the list of playlists: the library's own, and those of servers and plugins.
     pub(super) fn playlist_list_items(&mut self) -> Vec<Item> {
         let names = self.origin_names();
-        let lists = self.api.cached_playlists();
+        let mut lists = self.api.cached_playlists();
+        // Chilpa knows what a plugin is called once its panels were asked for; until then it gives the plugin's id.
+        if lists.iter().any(|list| list.id < 0 && list.provider == list.source) {
+            self.api.source_panels();
+            lists = self.api.cached_playlists();
+        }
         self.playlist_list_rows(lists, &names)
     }
 
