@@ -102,24 +102,6 @@ check_safe_name() {
     fi
 }
 
-# Parse [asset] fields from manifest (key = "value").
-read_asset_field() {
-    local wanted=$1
-    awk -v key="$wanted" '
-        /^\[/ { in_asset = ($0 == "[asset]"); next }
-        in_asset {
-            line = $0
-            sub(/[[:space:]]*#.*$/, "", line)
-            if (line ~ "^[[:space:]]*" key "[[:space:]]*=") {
-                sub(/^[^=]*=[[:space:]]*/, "", line)
-                gsub(/^[[:space:]]*"|"[[:space:]]*$/, "", line)
-                print line
-                exit
-            }
-        }
-    ' "$manifest"
-}
-
 # Emit one TSV line per [[model]] table:
 # id \t file_name \t size_bytes \t sha256 \t licence \t licence_file \t source_url \t source_sha256 \t config_url \t config_sha256 \t converter \t default_bundle \t status
 parse_models() {

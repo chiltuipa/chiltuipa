@@ -161,6 +161,13 @@ if [ -s "$asset_out/test-dj-models.tar.gz" ] && [ -s "$asset_out/test-dj-models.
 else
     bad "build-asset outputs missing"
 fi
+relative_out() { (cd "$tmp" && bash "$build_asset" --manifest "$manifest" --dir "$src" --out asset-beside); }
+assert_succeeds "build-asset takes a folder relative to the current one" relative_out
+if cmp -s "$asset_out/test-dj-models.tar.gz" "$tmp/asset-beside/test-dj-models.tar.gz"; then
+    ok "the archive is the same in both folders"
+else
+    bad "the archive differs or is missing"
+fi
 staged="$tmp/staged"
 lic="$tmp/lic"
 assert_succeeds "fetch-models unpacks and verifies asset tarball" \

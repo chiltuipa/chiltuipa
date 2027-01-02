@@ -107,6 +107,8 @@ chmod 0644 "$stage/MANIFEST.txt"
 )
 
 mkdir -p "$out_dir"
+# The archive is written from another folder.
+out_dir=$(cd "$out_dir" && pwd)
 out_tar="$out_dir/$asset_name"
 out_sum="$out_dir/${asset_name}.sha256"
 
