@@ -88,18 +88,21 @@ The tag must be an ancestor of main: tags on a squash-merged release branch are 
 For a fault in the newest release that cannot wait for what else is on `main`. There is one way:
 
 1. **Branch from the tag**, not from `main`: `hotfix/<internal|external>/0.M.P` (an agent: `agent/release-0.M.P`) from the newest
-   final tag. Only the repair goes in. `copr.yml` runs as it stands in the tagged commit, so a branch from `v0.5.2` or an
-   older tag also takes `.github/workflows/copr.yml` from `main`.
-2. **Release commit** on the branch: changelog, install page and roadmap, as under [Steps](#steps).
-3. **Test that commit**: start `ci`, `drop-in`, `platforms` and `coverage` by hand on the branch (Actions, Run workflow). A push to such a
-   branch starts none of them. A pull request is no replacement: its `ci` tests the merge with `main` and leaves out what the change
+   final tag. Only the repair goes in.
+2. **Release commit** on the branch: changelog and roadmap as under [Steps](#steps), and the new version in `docs/install.md`.
+3. **Test that commit**: start `ci`, `codeql`, `drop-in`, `platforms` and `coverage` by hand on the branch (Actions, Run workflow). A push
+   to such a branch starts none of them. A pull request is no replacement: its `ci` tests the merge with `main` and leaves out what the change
    does not touch. Every later commit on the branch needs these runs again.
 4. **Candidate**: the tag `v0.M.P-rcN` on that commit, with the packages and proofs of a release.
 5. **Merge the branch into `main` before the final tag**, with a pull request and a merge commit, never squashed: only then is
    the tested commit itself part of `main`. Where the two differ, `main` keeps its newer work and its other changelog fragments; its
    roadmap lines that name this version for work that is not in it get the next version.
 6. **Final tag** `v0.M.P` on the tested commit of the branch, not on the merge commit: the packages were built from it.
-   `copr.yml` takes it because the commit is part of `main` and has a complete green `ci` run.
+7. **Fedora: start the COPR build by hand.** `copr.yml` does not accept this tag yet: it counts only a `ci` run of a push to
+   `pre-launch` or `main`, and the tested commit has one started by hand. Its run for the final tag therefore ends red with "ci has
+   not passed", and nothing is built. Leave the tag as it is. When the commit is part of `main` and its `ci` run of step 3 is green, a
+   maintainer of the COPR project starts a build in `aclater/chiltuipa` with the settings of the package (see [Fedora: COPR](#fedora-copr))
+   and the tag `v0.M.P` as the committish instead of `main`. 0.5.2 was built this way.
 
 ## Changelog fragments
 
@@ -166,7 +169,7 @@ The workflow [`audioproof.yml`](https://github.com/chiltuipa/chiltuipa/actions/w
 
 ## After the release
 
-- Update the version in the install notes (`docs/install.md`) to the new tag; the README links only to the install page and needs no change.
+- Check that the install notes (`docs/install.md`) name the new tag; the release commit changes them. The README links only to the install page and needs no change.
 - Homebrew follows by itself: the workflow `follow-release` in [chiltuipa/homebrew-tap](https://github.com/chiltuipa/homebrew-tap) reads the latest release every hour, points the formula at the new macOS file, checks it against `SHA256SUMS`, installs and tests it from the tap on macOS (version, signature, Gatekeeper) and only then publishes it. Its input `rehearse` goes the same way from an older formula and publishes nothing; run it after any change of that workflow. Within an hour of a release, `brew update && brew upgrade chiltuipa` gets it; check that the tap's run is green. A pre-release is not taken (it reads `releases/latest`).
 - Open an issue for anything the proofs showed that is not fixed yet.
 - A fix is a new version; a published tag is never changed.
@@ -212,8 +215,9 @@ the source rpm). Only release tags are built, and only commits of `main`:
   nothing in the COPR.
 - Every build has the version `VERSION-1` that `packaging/version.sh` makes (see
   Version numbers above; `VERSION` is `0.1.N` before 0.2.0, then the tag decides: `0.2.0`, `0.2.1~rc1`, ...). The
-  workflow refuses a tag whose commit has no complete green `ci` run: a push to `pre-launch` or `main`, the daily run, or
-  one started by hand, on any branch. The run of a pull request does not count. `.copr/srpm.sh` refuses
+  workflow refuses a final tag whose commit has no successful `ci` run of a push to `pre-launch` or `main`; a run started by
+  hand, the daily run and the run of a pull request do not count. A repair release is therefore built by hand for now (step 7 of
+  [A repair release](#a-repair-release)). `.copr/srpm.sh` refuses
   a tag `v0.1.N` whose N is not the commit count of the tagged commit, and a tag `v0.M.P` or
   `v0.M.P-rcN` that is not the tag the version came from (`v0.2.0-rc1` is built as `0.2.0~rc1`, `v0.2.0` as `0.2.0`).
 - A build takes 16 to 26 minutes (cargo-about and the program are built in the COPR builder, the chroots in parallel).
