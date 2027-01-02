@@ -57,7 +57,7 @@ On 27 songs (15 s from the middle of each, many styles), 16 recordings of drums 
 - About 2 of 100 hits are more than 15 ms away, at every speed and with every library alike, so part of that is the measuring.
 - **The limit:** nothing breaks at one speed, it gets worse step by step, and faster gets worse sooner than slower. By these figures a full song can be played up to 6 % slower and 4 % faster with the worst moments at -15 dB or better. A voice alone loses less: -18 dB in the worst moments at 10 %. For drums alone the worst moments are at -9 dB at 8 % faster, though every hit stays whole.
 - **A semitone** (16 voices, both ways): the pitch is within 3.4 cents in half of all moments and within 19 in 95 of 100. The colour is 2.6 dB from the record; a record that is only turned faster is 5.8 dB away.
-- **Processor time** on x86-64, one thread: a minute of two channels in about 0.1 s; a voice of 10 s in about 0.05 s. Not measured on 64-bit ARM yet.
+- **Processor time** on x86-64, one thread: a minute of two channels in about 0.1 s; a voice of 10 s in about 0.05 s. On 64-bit ARM a test measures the same on GitHub's Macs (Apple silicon) whenever the code changes: the page of the run shows it as the note "a song at another speed". A small ARM computer was not measured; the example `render` without arguments prints the time there.
 
 ## Why not a library
 
