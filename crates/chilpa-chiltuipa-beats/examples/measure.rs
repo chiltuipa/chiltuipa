@@ -8,7 +8,7 @@
 #[path = "../tests/common/mod.rs"]
 mod common;
 
-use chilpa_chiltuipa_beats::{look, Beat, Found, Model};
+use chilpa_chiltuipa_beats::{look, Beat, Found, Model, STRETCH};
 use common::{without_beat, Song, RATE};
 use std::error::Error;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,8 +19,6 @@ type Failure = Box<dyn Error + Send + Sync>;
 
 /// Songs are looked at in pieces of so many seconds, as DJ mode does.
 const PIECE: usize = 45;
-/// Beats in a stretch: four bars, what a mix of two songs needs at least.
-const STRETCH: usize = 16;
 const LEVELS: [f64; 9] = [0.1, 0.2, 0.4, 0.6, 0.7, 0.8, 0.85, 0.9, 1.01];
 
 fn main() -> Result<(), Failure> {
@@ -133,22 +131,30 @@ fn report(heard: &[Heard]) {
             share(beats.iter().filter(|j| j.right).count(), beats.len()), share(beats.iter().filter(|j| j.right || j.half).count(), beats.len()),
             places.len(), share(places.iter().filter(|p| p.0 == p.1).count(), places.len()), share(places.iter().filter(|p| p.0 % 2 == p.1 % 2).count(), places.len()));
     }
-    println!("  stretches of {STRETCH} beats, all at least so certain: how many, all beats right, or half/double");
-    for least in [0.6, 0.7, 0.8, 0.85, 0.9] {
-        let (mut count, mut right, mut half) = (0, 0, 0);
-        for h in heard {
-            let judged = judge(h);
+    println!("  stretches of {STRETCH} beats: how many, all right, within 70 ms, or half/double");
+    let whole = |beats: &[Beat]| beats[0].stretch_certainty;
+    let each = |beats: &[Beat]| beats.iter().map(|b| b.certainty).fold(1.0, f64::min);
+    stretches(heard, "by the certainty of the stretch", &[0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.925, 0.95], whole);
+    stretches(heard, "by the least certain of its beats", &[0.6, 0.7, 0.8, 0.85, 0.9], each);
+}
+
+/// The stretches that claim at least so much, none of them over another, and how many were right.
+fn stretches(heard: &[Heard], by: &str, levels: &[f64], claims: impl Fn(&[Beat]) -> f64) {
+    println!("    {by}");
+    let judged: Vec<Vec<Judged>> = heard.iter().map(judge).collect();
+    for least in levels {
+        let mut counts = [0; 4];
+        for (h, judged) in heard.iter().zip(&judged) {
             let mut at = 0;
             while at + STRETCH <= h.beats.len() {
-                if h.beats[at..at + STRETCH].iter().any(|b| b.certainty < least) { at += 1; continue; }
+                if claims(&h.beats[at..at + STRETCH]) < *least { at += 1; continue; }
                 let stretch = &judged[at..at + STRETCH];
-                count += 1;
-                right += usize::from(stretch.iter().all(|j| j.right));
-                half += usize::from(stretch.iter().all(|j| j.right || j.half));
+                let all = [true, stretch.iter().all(|j| j.right), stretch.iter().all(|j| j.near), stretch.iter().all(|j| j.near || j.half)];
+                for (count, yes) in counts.iter_mut().zip(all) { *count += usize::from(yes); }
                 at += STRETCH;
             }
         }
-        println!("  {least:.2}  {count:>5}  {right:>5}  {half:>5}");
+        println!("    {least:.3}  {:>5}  {:>5}  {:>5}  {:>5}", counts[0], counts[1], counts[2], counts[3]);
     }
 }
 
@@ -156,7 +162,9 @@ fn report(heard: &[Heard]) {
 struct Judged {
     /// It is within 40 ms of a mark, and its neighbours stand at the marks before and after that one.
     right: bool,
-    /// The same with every second mark, or with one more between two marks.
+    /// The same within 70 ms: the right beat, but not in its exact place.
+    near: bool,
+    /// As `right`, with every second mark, or with one more between two marks.
     half: bool,
     /// The place in the bar at the mark, 0 if none is known.
     place: u8,
@@ -167,16 +175,17 @@ fn judge(h: &Heard) -> Vec<Judged> {
     let mut double: Vec<f64> = times.windows(2).flat_map(|w| [w[0], (w[0] + w[1]) / 2.0]).collect();
     double.extend(times.last());
     let every_second = |from: usize| times.iter().skip(from).step_by(2).copied().collect::<Vec<_>>();
-    let others: Vec<Vec<bool>> = [double, every_second(0), every_second(1)].iter().map(|marks| right(&h.beats, marks)).collect();
-    right(&h.beats, &times).into_iter().enumerate().map(|(i, right)| {
-        Judged { right, half: others.iter().any(|o| o[i]), place: nearest(&h.truth, h.beats[i].time).1 }
+    let others: Vec<Vec<bool>> = [double, every_second(0), every_second(1)].iter().map(|marks| right(&h.beats, marks, 0.04)).collect();
+    let near = right(&h.beats, &times, 0.07);
+    right(&h.beats, &times, 0.04).into_iter().enumerate().map(|(i, right)| {
+        Judged { right, near: near[i], half: others.iter().any(|o| o[i]), place: nearest(&h.truth, h.beats[i].time).1 }
     }).collect()
 }
 
-fn right(beats: &[Beat], marks: &[f64]) -> Vec<bool> {
+fn right(beats: &[Beat], marks: &[f64], reach: f64) -> Vec<bool> {
     let at: Vec<(usize, bool)> = beats.iter().map(|b| {
         let near = marks.iter().enumerate().map(|(n, m)| (n, (m - b.time).abs())).min_by(|a, b| a.1.total_cmp(&b.1));
-        near.map_or((0, false), |(n, away)| (n, away <= 0.04))
+        near.map_or((0, false), |(n, away)| (n, away <= reach))
     }).collect();
     (0..beats.len()).map(|i| {
         let next = |j: usize| at.get(j).is_none_or(|other| other.0.abs_diff(at[i].0) == 1);

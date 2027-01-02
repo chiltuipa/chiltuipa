@@ -73,7 +73,7 @@ fn rock_with_live_drummer_drifting_tempo_still_finds_clean_lines() {
     let mut i = 0;
     while t < dur {
         let dt = 0.62 - 0.14 * (t / dur);
-        beats.push(Beat { time: t, place: (i % 4 + 1) as u8, certainty: 0.65, place_certainty: 0.5 });
+        beats.push(Beat { time: t, place: (i % 4 + 1) as u8, certainty: 0.65, place_certainty: 0.5, stretch_certainty: 0.0 });
         add_kick(&mut music, SR, t, 0.45);
         t += dt;
         i += 1;

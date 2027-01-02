@@ -7,10 +7,12 @@
 //! `joined`, `last_hit`, `clean_cut`, `echo_and_drop`, overlaps without a fade-out or bass
 //! swap, and short fades (`< 1 s`) are rendered frame-accurately on the change clock with
 //! micro-windowed repeats, a continuous LR4 wet-bus high-pass filter, edge blending on bass
-//! crossovers, and a peak guard.
+//! crossovers, and a peak guard. A song that is played faster or slower is stretched before it
+//! reaches the buffer of its deck (`pace.rs`), so all of this counts in frames that are heard.
 use crate::convert::validate_supported;
 use crate::echo::{validate_repeats_for_format, EchoBus, Lr4Highpass, Lr4Lowpass, PeakGuard, RepeatCapture};
 use crate::error::{Error, Result};
+use crate::pace::{leave_seconds, Pace};
 use crate::resample::Resampler;
 use crate::source::{normalize_channels, AudioFormat, AudioSource, FileSource, ReadState};
 use crate::wav::StreamSink;
@@ -88,8 +90,11 @@ pub struct DeckReader {
     raw_scratch: Vec<f64>,
     norm_scratch: Vec<f64>,
     rs_scratch: Vec<f64>,
-    /// Position of the next frame to be popped from `buf`, in output-rate frames from file start.
+    /// Position of the next frame to be popped from `buf`, in output-rate frames that are heard, from file start.
+    /// As long as the song has its own speed that is its place in the file.
     pos_frames: u64,
+    /// The speeds of the song, when it is played faster or slower anywhere.
+    pace: Option<Pace>,
     /// True once the underlying source reached EOF, failed, or stalled out.
     exhausted: bool,
     /// Failure message if the source ended with an error or stall.
@@ -117,6 +122,7 @@ impl DeckReader {
             norm_scratch: Vec::new(),
             rs_scratch: Vec::new(),
             pos_frames: 0,
+            pace: None,
             exhausted: false,
             failed: None,
             lookahead_frames,
@@ -161,6 +167,57 @@ impl DeckReader {
         }
     }
 
+    /// From the next frame on the song is played at these speeds.
+    fn set_pace(&mut self, mut pace: Pace) -> Result<()> {
+        let ahead: Vec<f64> = std::mem::take(&mut self.buf).into();
+        pace.push(&ahead, &mut self.buf)?;
+        if self.exhausted {
+            pace.end(&mut self.buf)?;
+        }
+        self.pace = Some(pace);
+        Ok(())
+    }
+
+    /// The position at which the song reaches `begin_frame` of its file and the next change begins.
+    ///
+    /// Behind a change of speed it is known when that part of the song is in the buffer. Until then the answer is a
+    /// position behind the buffer.
+    fn leaves_at(&self, begin_frame: u64) -> u64 {
+        match &self.pace {
+            None => begin_frame,
+            Some(pace) => pace.leaves_at().unwrap_or(self.pos_frames + self.buffered_frames() as u64 + 1),
+        }
+    }
+
+    /// The place in the file of the next frame to be popped; `None` while the song is still on the way back to its own
+    /// speed.
+    fn song_frame(&self) -> Option<u64> {
+        match &self.pace {
+            None => Some(self.pos_frames),
+            Some(pace) => pace.song_frame(self.pos_frames),
+        }
+    }
+
+    /// Hands resampled frames on to the buffer, at the speed of the song.
+    fn buffer_scratch(&mut self) {
+        let done = match self.pace.as_mut() {
+            Some(pace) => pace.push(&self.rs_scratch, &mut self.buf),
+            None => {
+                self.buf.extend(self.rs_scratch.iter().copied());
+                Ok(())
+            }
+        };
+        self.stop_on(done);
+    }
+
+    /// A song that cannot be played on ends here, and the next one comes in.
+    fn stop_on(&mut self, done: Result<()>) {
+        if let Err(e) = done {
+            self.exhausted = true;
+            self.failed = Some(e.to_string());
+        }
+    }
+
     /// Fills the lookahead buffer up to at least `want_frames` (or until source ends/stalls).
     /// When `Waiting` arrives while frames are buffered above `min_reserve`, returns immediately
     /// without marking the source exhausted so playback continues smoothly from the buffer.
@@ -181,7 +238,7 @@ impl DeckReader {
                     normalize_channels(&self.raw_scratch[..n * self.in_ch], self.in_ch, self.out_ch, &mut self.norm_scratch);
                     self.rs_scratch.clear();
                     self.resampler.process(&self.norm_scratch, &mut self.rs_scratch);
-                    self.buf.extend(self.rs_scratch.iter().copied());
+                    self.buffer_scratch();
                 }
                 ReadState::Waiting => {
                     // Keep playing from what is already buffered instead of failing early on waits.
@@ -225,7 +282,11 @@ impl DeckReader {
     fn flush_resampler(&mut self) {
         self.rs_scratch.clear();
         self.resampler.flush(&mut self.rs_scratch);
-        self.buf.extend(self.rs_scratch.iter().copied());
+        self.buffer_scratch();
+        if let Some(pace) = self.pace.as_mut() {
+            let done = pace.end(&mut self.buf);
+            self.stop_on(done);
+        }
     }
 
     /// Pops up to `out.len() / out_ch` already-buffered frames without pulling from the source.
@@ -361,7 +422,7 @@ pub fn check_song_duration(song_index: usize, written: Option<f64>, src: &dyn Au
 /// Validates a file-backed `MixSheet` before any output file is created.
 ///
 /// Checks exact durations reported by each file, fills missing exact durations, validates the
-/// sheet rules, checks supported features (`music`/`speed` hooks), validates output rate and
+/// sheet rules, checks supported features (the `music` hook), validates output rate and
 /// channels, and enforces repeat caps before returning the prepared sheet and output format.
 pub fn prepare_sheet_files(sheet: &MixSheet, opts: &RenderOptions) -> Result<(MixSheet, u32, usize)> {
     let mut checked = sheet.clone();
@@ -447,6 +508,9 @@ where
     let mut cur_effective_gain = cur_curve_gain * cur_song_gain;
     let mut mixer = mixer_at_gain(MixerFormat { rate: out_rate, channels: out_ch }, cur_effective_gain.min(4.0))?;
     let mut cur = DeckReader::new(first_src, out_rate, out_ch);
+    if let Some(pace) = Pace::of_song(sheet, 0, 0, out_rate, out_ch)? {
+        cur.set_pace(pace)?;
+    }
     let mut total_frames = 0u64;
     let mut peak = 0.0_f64;
     let mut carry_guard: Option<PeakGuard> = None;
@@ -461,18 +525,26 @@ where
     for (idx, change) in sheet.changes.iter().enumerate() {
         let next_song = &sheet.songs[idx + 1];
         let next_gain = next_song.gain;
-        let begin_frame = (change.leave.begin * rate_f).round().max(0.0) as u64;
-        let end_frame = (change.leave.end * rate_f).round().max(begin_frame as f64) as u64;
+        let leave_frame = (change.leave.begin * rate_f).round().max(0.0) as u64;
+        // How long the old song is heard from there on. At another speed that is not what goes by in its file.
+        let in_file = change.leave.end - change.leave.begin;
+        let old_seconds = leave_seconds(idx.checked_sub(1).and_then(|i| sheet.changes.get(i)), change)?;
+        let end = if old_seconds == in_file { change.leave.end } else { change.leave.begin + old_seconds };
+        let length_frames = ((end * rate_f).round().max(0.0) as u64).saturating_sub(leave_frame);
         let enter_from_frame = (change.enter.from * rate_f).round().max(0.0) as u64;
         let mut capture = RepeatCapture::new(idx, &change.repeats, out_rate, out_ch)?;
 
         // 1. Stream current song cleanly up to `leave.begin`, keeping a short failover reserve
         //    in the buffer if the source stops, fails, or times out before reaching `begin_frame`.
         let mut early = false;
-        while cur.pos_frames() < begin_frame {
+        while cur.pos_frames() < cur.leaves_at(leave_frame) {
+            // Filled first: behind a change of speed the place is only known once it is in the buffer.
+            cur.fill_to_with_reserve(cur.lookahead_frames(), failover_frames);
+            let begin_frame = cur.leaves_at(leave_frame);
+            if begin_frame <= cur.pos_frames() {
+                break;
+            }
             let mut need = (begin_frame - cur.pos_frames()).min(BLOCK_FRAMES as u64) as usize;
-            let target = need.max(cur.lookahead_frames());
-            cur.fill_to_with_reserve(target, failover_frames);
             let avail = cur.buffered_frames();
             let finishes_before_begin = cur.pos_frames() + (avail as u64) < begin_frame;
             if finishes_before_begin {
@@ -491,8 +563,8 @@ where
                 early = true;
                 break;
             }
-            if !capture.is_empty() {
-                capture.push(&a_buf[..got * out_ch], cur.pos_frames());
+            if let (false, Some(next_frame)) = (capture.is_empty(), cur.song_frame()) {
+                capture.push(&a_buf[..got * out_ch], next_frame);
             }
             if cur_effective_gain == 1.0 && carry_guard.is_none() {
                 let slice = &a_buf[..got * out_ch];
@@ -520,9 +592,12 @@ where
         let next_src = open_source(idx + 1, &next_song.file)?;
         let mut next = DeckReader::new(next_src, out_rate, out_ch);
         next.skip_to(enter_from_frame);
+        if let Some(pace) = Pace::of_song(sheet, idx + 1, next.pos_frames(), out_rate, out_ch)? {
+            next.set_pace(pace)?;
+        }
 
         // 2. Render the change.
-        let used_mixer = can_use_mixer_crossfade(change, early) && cur_effective_gain <= 4.0;
+        let used_mixer = can_use_mixer_crossfade(change, old_seconds, early) && cur_effective_gain <= 4.0;
 
         if early {
             let (wrote, g) = render_failover(
@@ -539,7 +614,6 @@ where
             total_frames += wrote;
             carry_guard = g.is_active().then_some(g);
         } else if used_mixer {
-            let length_frames = end_frame - begin_frame;
             mixer.cue(MixerFormat { rate: out_rate, channels: out_ch }, next_gain)
                 .map_err(|e| Error::Mixer(e.to_string()))?;
             mixer.crossfade(0, length_frames).map_err(|e| Error::Mixer(e.to_string()))?;
@@ -591,7 +665,8 @@ where
         } else {
             let (wrote, g) = render_change_clock(
                 change,
-                end_frame.saturating_sub(begin_frame),
+                old_seconds,
+                length_frames,
                 &mut cur,
                 &mut next,
                 &mut capture,
@@ -664,11 +739,10 @@ where
 /// True only when the sheet explicitly asks for what `Mixer::crossfade` does:
 /// an overlap >= 1 s, no repeats, `enter.after == 0`, old song fading to 0 at the end,
 /// no custom `enter.gain`, and a bass handover near the middle.
-fn can_use_mixer_crossfade(change: &Change, early: bool) -> bool {
+fn can_use_mixer_crossfade(change: &Change, length: f64, early: bool) -> bool {
     if early || !change.repeats.is_empty() || change.enter.after > 0.0 {
         return false;
     }
-    let length = change.leave.end - change.leave.begin;
     if length < f64::from(SHORTEST_SECONDS) {
         return false;
     }
@@ -701,6 +775,7 @@ fn apply_carry_guard(carry_guard: &mut Option<PeakGuard>, samples: &mut [f64], c
 #[allow(clippy::too_many_arguments)]
 fn render_change_clock(
     change: &Change,
+    old_seconds: f64,
     old_frames: u64,
     old: &mut DeckReader,
     new: &mut DeckReader,
@@ -717,7 +792,7 @@ fn render_change_clock(
     let rate_f = f64::from(rate);
     // `old_frames` is the distance of two rounded places. When the new song comes in just as the old one ends, take that
     // place: rounded by itself it can be one frame off, which is a frame of silence or of both songs.
-    let meets_end = (change.enter.after - (change.leave.end - change.leave.begin)).abs() * rate_f < 0.5;
+    let meets_end = (change.enter.after - old_seconds).abs() * rate_f < 0.5;
     let mut actual_enter_at =
         if meets_end { old_frames } else { (change.enter.after.max(0.0) * rate_f).round() as u64 };
     let enter_rest = change

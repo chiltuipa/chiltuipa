@@ -436,12 +436,24 @@ fn leave(desk: &mut plan::Desk, next: plan::Song) -> Result<Change> {
         let fault = if drift(&ready.change) > DRIFT_MOST { plan::Fault::DrumsApart } else { break };
         if !desk.refuse(fault) { break; }
     }
-    let Some(mut change) = desk.ready().map(|ready| ready.change.clone()) else { return Err(Error::NoSongs) };
-    if drift(&change) <= DRIFT_MOST { change.enter.speed.clear(); }
+    let Some(change) = desk.ready().map(|ready| at_own_speed(ready.change.clone())) else { return Err(Error::NoSongs) };
     let sheet = sheet_from_plan(&plan::MixSheet { songs: Vec::new(), changes: vec![change] });
     let Some(mut change) = sheet.changes.into_iter().next() else { return Err(Error::NoSongs) };
     change.leave.end = change.leave.end.min(free);
     Ok(change)
+}
+
+/// The change with both songs at their own speed: the files of a set tell the place in a song by that. When the beats would
+/// drift apart without another speed it is a fade.
+fn at_own_speed(mut change: plan::Change) -> plan::Change {
+    if drift(&change) > DRIFT_MOST {
+        change.kind = plan::Kind::Fade;
+        change.leave.gain = vec![plan::Point { at: change.leave.end - change.leave.begin, value: 0.0 }];
+        change.enter.gain.clear();
+        change.repeats.clear();
+    }
+    change.enter.speed.clear();
+    change
 }
 
 /// How far the beats are apart at the end of the change when nothing changes its speed.
@@ -608,5 +620,10 @@ mod tests {
         };
         assert!(drift(&change(1.001, 116.0)) < DRIFT_MOST);
         assert!(drift(&change(1.01, 116.0)) > DRIFT_MOST);
+        // No song of a set is played faster or slower, whatever the planner wishes.
+        let (close, apart) = (at_own_speed(change(1.001, 116.0)), at_own_speed(change(1.01, 116.0)));
+        assert!(close.enter.speed.is_empty() && apart.enter.speed.is_empty());
+        assert_eq!((close.kind, apart.kind), (plan::Kind::BassHandover, plan::Kind::Fade));
+        assert_eq!(apart.leave.gain, [plan::Point { at: 16.0, value: 0.0 }]);
     }
 }

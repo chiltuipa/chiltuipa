@@ -130,6 +130,9 @@ msgstr ""
 msgid "0 to 5 stars, Esc cancels"
 msgstr ""
 
+msgid ":playlist import! takes one playlist file, not a folder"
+msgstr ""
+
 msgid ":q closes the window, chiltuipa keeps running in the background. :qa ends it."
 msgstr ""
 
@@ -316,6 +319,11 @@ msgstr ""
 
 msgid "Both artists are on your playlist {}"
 msgid_plural "Both artists are on your playlist {}"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Brought {} up to date: {} of {} song found"
+msgid_plural "Brought {} up to date: {} of {} songs found"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -666,10 +674,15 @@ msgid_plural "Made the smart playlist \"{}\" with {} songs."
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "Made {} playlist from {} playlist files"
+msgid_plural "Made {} playlists from {} playlist files"
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Make a playlist"
 msgstr ""
 
-msgid "Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found"
+msgid "Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date"
 msgstr ""
 
 msgid "Make a playlist named {}"
@@ -732,6 +745,9 @@ msgid "More by {}"
 msgstr ""
 
 msgid "More than one match for \"{}\": {}."
+msgstr ""
+
+msgid "More than one playlist is called {}; rename the others first"
 msgstr ""
 
 msgid "More than one playlist is named {}; rename one first"
@@ -837,7 +853,13 @@ msgstr ""
 msgid "No stations to switch to."
 msgstr ""
 
+msgid "None of the songs of {} was found"
+msgstr ""
+
 msgid "None of the songs of {} was found, so no playlist was made"
+msgstr ""
+
+msgid "None of the songs of {} was found, so the playlist stays as it is"
 msgstr ""
 
 msgid "Not a favorite"
@@ -1108,7 +1130,7 @@ msgstr ""
 msgid "Play a song to edit what comes next"
 msgstr ""
 
-msgid "Play files or a folder without adding them to the library, or open a music link"
+msgid "Play files, a folder or a playlist file without adding them to the library, or open a music link"
 msgstr ""
 
 msgid "Play the first-start animation again, or a named older one"
@@ -1682,6 +1704,12 @@ msgstr ""
 msgid "That file is there already; :playlist export! FILE writes over it"
 msgstr ""
 
+msgid "That folder holds no .m3u or .m3u8 file"
+msgstr ""
+
+msgid "That folder holds too many playlist files; import them in parts"
+msgstr ""
+
 msgid "That is a music folder of the library; :playlist export! FILE writes there"
 msgstr ""
 
@@ -1713,6 +1741,9 @@ msgid "That playlist is not changed from here yet"
 msgstr ""
 
 msgid "That playlist is read only"
+msgstr ""
+
+msgid "That playlist is too long to be brought up to date; import it as a new one"
 msgstr ""
 
 msgid "That playlist name is too long"
@@ -2635,6 +2666,9 @@ msgstr ""
 msgid "{} is not blocked now. Block it again: the same key"
 msgstr ""
 
+msgid "{} is up to date"
+msgstr ""
+
 msgid "{} menu"
 msgid_plural "{} menu"
 msgstr[0] ""
@@ -2713,6 +2747,11 @@ msgstr[1] ""
 
 msgid "{} song was not found"
 msgid_plural "{} songs were not found"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "{} song was taken out"
+msgid_plural "{} songs were taken out"
 msgstr[0] ""
 msgstr[1] ""
 

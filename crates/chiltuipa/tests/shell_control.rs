@@ -581,6 +581,16 @@ fn import_playlist_makes_a_playlist_names_what_is_missing_and_leaves() {
     assert!(said.starts_with("Imported road trip (2): 1 of 2 songs found\n"), "the first one is still there: {said}");
     assert!(err.contains("empty.m3u8: That playlist file names no songs"), "{err}");
 
+    // A folder stands for the playlist files in it.
+    let folder = home.dir.join("lists");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::copy(&file, folder.join("one.m3u8")).unwrap();
+    std::fs::copy(&file, folder.join("two.m3u")).unwrap();
+    let out = home.run(&["--import-playlist", folder.to_str().unwrap()]);
+    let (said, err) = (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned());
+    assert_eq!(out.status.code(), Some(0), "{said}{err}");
+    assert!(said.contains("Imported one: 1 of 2 songs found") && said.contains("Imported two: 1 of 2 songs found"), "{said}{err}");
+
     let out = home.run(&["--import-playlist", file.to_str().unwrap(), "--play", "jazz"]);
     assert_eq!(out.status.code(), Some(2));
 }

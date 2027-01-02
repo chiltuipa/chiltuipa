@@ -329,7 +329,7 @@ mod tests {
     use super::*;
 
     fn beat(time: f64, place: u8, cert: f64) -> Beat {
-        Beat { time, place, certainty: cert, place_certainty: cert * 0.9 }
+        Beat { time, place, certainty: cert, place_certainty: cert * 0.9, stretch_certainty: 0.0 }
     }
 
     #[test]

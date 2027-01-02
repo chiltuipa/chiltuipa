@@ -36,7 +36,7 @@ pub const PAGES: &[NamedPage] = &[
 ];
 
 /// The command words that are this window's own.
-const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "dj off", "dj on", "dj", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist doubles", "playlist export ", "playlist gone", "playlist import ", "playlist merge ", "playlist new ", "playlist play", "playlist rename ", "playlist sort", "playlist split ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
+const OWN_COMMANDS: &[&str] = &["add ", "block genre ", "boss", "detach", "discover again", "discover off", "discover on", "dj off", "dj on", "dj", "headless", "icons", "icons off", "icons on", "infinite off", "infinite on", "infinite", "intro ", "intro", "keyline off", "keyline on", "language ", "lyrics follow", "lyrics reject", "lyrics source", "mix 100", "mix 50", "mix again", "mix playing", "mix save", "mix", "mouse off", "mouse on", "open ", "output ", "play ", "playlist add", "playlist delete", "playlist doubles", "playlist export ", "playlist gone", "playlist import ", "playlist import! ", "playlist merge ", "playlist new ", "playlist play", "playlist rename ", "playlist sort", "playlist split ", "q", "qa", "quit", "radio ", "restart", "skipsilent off", "skipsilent on", "sleep end", "source icon", "source off", "source word", "start albums", "start home", "stopafter off", "stopafter on", "stopafter", "strictban off", "strictban on", "swarm 100", "swarm 50", "swarm again", "swarm off", "swarm on", "swarm playing", "swarm save", "swarm similar off", "swarm similar on", "swarm", "tabclose", "theme borland", "theme bunny", "theme chilpa", "theme dark", "theme high-contrast", "theme light", "theme none", "theme red", "theme reload", "theme ribbon", "theme terminal", "theme turbo", "unblock genre "];
 
 impl App {
     pub(super) fn open_command(&mut self, initial: &str) {
@@ -257,7 +257,7 @@ impl App {
                 (":block genre NAME".to_string(), crate::lang::t("Block a genre, or :unblock genre NAME to show it again")),
                 (":plugins".to_string(), crate::lang::t("Manage the plugins")),
                 (":radio [ADDRESS|search]".to_string(), crate::lang::t("Play a radio station (http, https, .m3u, .pls), open saved stations, or search Radio Browser")),
-                (":open file, folder or link".to_string(), crate::lang::t("Play files or a folder without adding them to the library, or open a music link")),
+                (":open file, folder or link".to_string(), crate::lang::t("Play files, a folder or a playlist file without adding them to the library, or open a music link")),
                 (":folders".to_string(), crate::lang::translate(&self.api.t("Open the folders of the library: look through them, add, read again, take out (T)"))),
                 (":info".to_string(), crate::lang::translate(&self.api.t("Show everything about the track and its album; may ask MusicBrainz over the network"))),
                 (":enter play | open".to_string(), crate::lang::translate(&self.api.t("Enter plays a playlist or a record from its first song, or opens it (the default)"))),
@@ -276,7 +276,7 @@ impl App {
                 (":playlist sort".to_string(), crate::lang::t("Keep the order that is shown (O) as the open playlist's own")),
                 (":playlist merge name".to_string(), crate::lang::t("Add the songs of another playlist to the open one, without those it has")),
                 (":playlist split name".to_string(), crate::lang::t("Move the marked songs, or all from the cursor on, into a new playlist")),
-                (":playlist import file".to_string(), crate::lang::t("Make a playlist from a playlist file (.m3u, .m3u8), and say which songs were not found")),
+                (":playlist import file".to_string(), crate::lang::t("Make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, and say which songs were not found; import! brings the playlist of that name up to date")),
                 (":playlist export file".to_string(), crate::lang::t("Write the open playlist, or the one under the cursor, to a file (.m3u8 or .m3u); export! writes over a file that is there")),
                 (":infinite on | off".to_string(), crate::lang::translate(&self.api.t("Infinite play on or off; without a word it switches"))),
                 (":mouse on | off".to_string(), crate::lang::t("Read the mouse, or leave it to the terminal (to select text)")),

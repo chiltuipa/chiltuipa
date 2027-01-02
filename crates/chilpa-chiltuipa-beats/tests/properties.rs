@@ -1,5 +1,5 @@
 //! Whatever the samples are, the answer is well formed and nothing panics.
-use chilpa_chiltuipa_beats::{look, BEATS_LEAST, CERTAIN_LEAST, CERTAIN_MOST};
+use chilpa_chiltuipa_beats::{look, BEATS_LEAST, CERTAIN_LEAST, CERTAIN_MOST, CERTAIN_MOST_STRETCH};
 use proptest::prelude::*;
 
 /// Short bursts at any distance, now and then a sample that is no number or far too loud.
@@ -29,6 +29,7 @@ proptest! {
             prop_assert!((CERTAIN_LEAST..=CERTAIN_MOST).contains(&beat.certainty), "{beat:?}");
             prop_assert!(beat.place <= 4 && (beat.place == 0) == (beat.place_certainty == 0.0), "{beat:?}");
             prop_assert!((0.0..=beat.certainty).contains(&beat.place_certainty), "{beat:?}");
+            prop_assert!((0.0..=CERTAIN_MOST_STRETCH).contains(&beat.stretch_certainty), "{beat:?}");
         }
         for phrase in &found.phrases {
             prop_assert!(found.beats.iter().any(|b| b.time == phrase.time && b.place == 1), "{phrase:?}");

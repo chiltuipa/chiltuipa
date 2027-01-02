@@ -147,9 +147,10 @@ fn every_command_is_seen_in_the_model() {
     until(&p, "moved", |m| m.queue.first().is_some_and(|i| i.id == last));
     p.send(Cmd::Clear).unwrap();
     until(&p, "cleared", |m| m.queue.is_empty());
+    // The queue can be empty before the answer to the command is here.
+    until(&p, "every command answered", |_| p.waiting() == 0);
     assert!(p.answers().is_empty(), "nothing failed");
     assert_eq!(p.state(), State::Connected);
-    assert_eq!(p.waiting(), 0);
 }
 
 #[test]

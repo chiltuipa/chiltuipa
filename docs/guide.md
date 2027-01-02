@@ -461,7 +461,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:like` | like the track |
 | `:loop a`, `:loop b`, `:loop off` | mark the start and the end (at least two seconds later) of a part to repeat, and let it go; the end is shown to the tenth of a second; another track ends the loop too |
 | `:add FOLDER` | add a folder and read it |
-| `:open PATH` or `:open LINK` | play files or a folder without adding them to the library, or open an https music link; the same words can be given on the command line (`chiltuipa ~/Music/Album`). What is opened this way takes no stars and goes into no playlist |
+| `:open PATH` or `:open LINK` | play files, a folder or a [playlist file](#playlist-files) without adding them to the library, or open an https music link; the same words can be given on the command line (`chiltuipa ~/Music/Album`). What is opened this way takes no stars and goes into no playlist |
 | `:folders` | the folders of the library (also the `T` key): look through them, play from them, `a` adds one, `r` reads them all again, `d` takes one out after a question. Your files are never changed |
 | `:servers` | add, sync, turn off and remove [music servers](#music-servers) |
 | `:playlists` | open the list of playlists, the library's own and those of your servers and plugins (marked with the server's name as you gave it; "read only" when you may not change it). Enter opens one, Enter on a track plays the list from there |
@@ -470,7 +470,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:playlist rename NAME` | rename the open or selected playlist (`e` opens the line with the current name); local playlists can be undone with `u`, server playlists send the rename to the server |
 | `Alt+↑` / `Alt+↓`, `d` / `Delete`, `u`, `U` on an open playlist | move the song under the cursor up or down, take it out, undo the last edit of a local playlist, or make it again (`U`), on the page of the playlist that was edited last (only in the playlist's own order; press `O` to return to it if sorted). The same actions are in the `o` menu of the row |
 | `:playlist doubles`, `:playlist gone`, `:playlist sort`, `:playlist merge NAME`, `:playlist split NAME` | tidy up the open playlist; see [Tidy up a playlist](#tidy-up-a-playlist) |
-| `:playlist import FILE` | make a playlist from a playlist file (`.m3u`, `.m3u8`); see [Playlist files](#playlist-files) |
+| `:playlist import FILE` | make a playlist from a playlist file (`.m3u`, `.m3u8`), or from each one in a folder; `:playlist import! FILE` brings the playlist of that name up to date instead. See [Playlist files](#playlist-files) |
 | `:playlist export FILE` | write the open or selected playlist to a file: `.m3u8` (added when you give no ending) or `.m3u`, and also `.xspf` and `.json`. It writes over no file and into no music folder of the library unless you say `:playlist export! FILE` |
 | `:playlist add` | choose a playlist for the track or record under the cursor (`P`, or "Add to playlist" in the track menu); type to narrow the list, or type a new name to make one |
 | `O` on the list of playlists, or on an open playlist | go to the next order: for the list name, last changed (newest first, a playlist without a date at the end and says so), most songs, most played, where it comes from; for the songs of one playlist its own order, newest added first, title, artist, album, length. The order is written on the page and kept: the list's in Chilpa's settings, a playlist's by Chilpa itself, so the desktop shows the same. The playlist is never changed by it, and playing follows the order shown. One limit: when a list is sorted, its songs go to the player as the songs shown, and Chilpa does not count that as a play of the playlist |
@@ -552,11 +552,15 @@ What to know:
 
     chiltuipa --import-playlist ~/lists/*.m3u8
 
-which prints the result of each file and leaves (exit code 1 when a file gave no playlist).
+which prints the result of each file and leaves (exit code 1 when a file gave no playlist). A folder stands for the playlist files right in it, up to 100 and 8 MB together; a page then says what became of each.
 
 Each song is looked for in three ways: by its path, also relative to the playlist file; then by the artist and title the file gives, when the length is not more than ten seconds apart; then by its title (the one the file gives, or the name of the song's file) and the folder it is in, when that folder is the artist or the album. A song that has gone from its path is looked for in the other two ways, so one you moved is found at its new place. When two songs fit and nothing says which is meant ("1. Allegro" and "3. Allegro" for a file "Allegro"), none is taken and the song is listed as not found. So a list from another computer, or one for songs that are now on your music server, works too. A song file that is on your disk but not in the library is taken as well.
 
 The line at the bottom says how many were found, for example "Imported evening: 92 of 100 songs found", and a page lists the others with their place in the file. An address in the file (a web radio, a share of another computer) is listed and never opened. Files over 8 MB or with more than 10,000 songs are refused. A second import of the same file makes a second playlist, "evening (2)", and changes nothing in the first.
+
+`:playlist import! ~/lists/evening.m3u8` brings the playlist up to date instead: your own playlist with that name gets the songs of the file, in the order of the file, also when you had changed it by hand. Songs that the file does not have, or that are not found now, go out; the line says how many, and `u` on the page of the playlist brings all back. So you can export a playlist, change the file in an editor and read it in again. When there is no playlist with that name it is made; when there are two, or no song was found, nothing is changed.
+
+`:open ~/lists/evening.m3u8` (or `chiltuipa ~/lists/evening.m3u8`) plays the songs of a playlist file in their order and keeps no playlist. Songs are found in the same ways, and those that are not are listed.
 
 `:playlist export ~/lists/evening.m3u8` writes the open playlist, or the one under the cursor. The songs are written relative to the file when they lie in its folder or below it, else with their full path. Songs that are no files on this computer, such as those of a music server, cannot stand in such a file; the line says how many were left out. A file that ends in `.xspf` or `.json` keeps them by artist and title. Nothing is written over a file that is there, or into a music folder of the library, unless you say `:playlist export! FILE`.
 

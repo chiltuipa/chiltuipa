@@ -7,6 +7,7 @@ Connects the existing DJ crates:
 - `chilpa-chiltuipa-dj` (shared versioned `SongNotes` and `MixSheet` JSON format)
 - `chilpa-chiltuipa-dj-plan` (planner choosing leave/enter points and change kinds)
 - `chilpa-chiltuipa-mixer` (two-deck constant-power crossfade with LR4 bass handover and peak guard)
+- `chilpa-chiltuipa-tempo` (a song at another speed with the same pitch)
 - `chilpa-chiltuipa-beats` (optional beat, bar, phrase and note analysis, with or without model file)
 - `chilpa-chiltuipa-voices` (optional voice/line analysis when a model file is provided)
 
@@ -36,7 +37,12 @@ Every command refuses to write an output or sheet to the same file as any input 
 - `echo_and_drop`: last beat repeats once per beat at `0.62×` per repeat, micro-windowed to avoid edge clicks and filtered on a shared 190 Hz Linkwitz-Riley 4th-order high-pass wet bus; next song enters at `enter.after` under the echo.
 - `fade`: short crossfade when there is no sure beat or nothing better fits (through `chilpa-chiltuipa-mixer::Mixer::crossfade` when `>= 1 s`, `leave.gain` explicitly fades to `0`, `enter.gain` is empty, and `bass` swaps near the middle).
 
-Sheets requiring borrowed voices (`music != 1.0`, #518) or tempo/speed changes (`speed != 1.0`, #516) parse cleanly in the shared format and are refused with `Error::Unsupported` naming the change index and field. Repeat entries and total captured audio per change are strictly capped (32 entries, 10 s per slice, 20 s total, 16M samples, 120 s clock span).
+- `bass_handover`, `long_blend`, `half_or_double`: both songs play with their beats together. The `speed` points of the new song bring its beats to those of the old one and lead back to its own tempo.
+- `speeding_up`: the `speed` points of the old song climb to the tempo of the next one.
+
+The mixer goes by the numbers of the sheet and not by these names. The beats are as close as the speed points make them: `meet` of `chilpa-chiltuipa-tempo` gives points that follow a live drummer, the planner one steady speed.
+
+Sheets requiring borrowed voices (`music != 1.0`, #518) parse cleanly in the shared format and are refused with `Error::Unsupported` naming the change index and field. So is a piece that would be repeated (`repeats`) from a song that is not at its own speed there. Repeat entries and total captured audio per change are strictly capped (32 entries, 10 s per slice, 20 s total, 16M samples, 120 s clock span).
 
 ## A set for a player (`set`)
 
@@ -49,7 +55,7 @@ Sheets requiring borrowed voices (`music != 1.0`, #518) or tempo/speed changes (
 - Between changes at gain `1.0`, audio passes through `chilpa-chiltuipa-mixer::Mixer` untouched (bit-for-bit identical).
 - Sample-rate conversion uses an exact-rational integer-phase Kaiser-windowed sinc FIR resampler (80 base taps scaled up with the downsampling ratio up to 1024 taps, zero drift over long streams, group-delay trimmed, bit-exact bypass when rates match).
 - During overlapping transitions and echoes, a non-lookahead peak guard keeps samples within `[-1.0, 1.0]`. On bass handovers rendered on the change clock, both ends blend smoothly between dry and crossover-filtered audio to avoid phase clicks.
-- `plan` stays compatible with this renderer by converting any planner-proposed speed-adjusted blend into a same-speed fade until #516 lands.
+- A song with `speed` points is stretched between the decoder and the buffer of its deck, so everything behind it counts in what is heard. Before its first change of speed and after the last one the samples go through untouched; it leaves the stretch when the change is over and its own speed is reached. Its place in the file may then be up to about 35 ms beside the calculated one, and the next change begins at the real place.
 
 ## Tests
 
@@ -57,4 +63,4 @@ Sheets requiring borrowed voices (`music != 1.0`, #518) or tempo/speed changes (
 cargo test -p chilpa-chiltuipa-dj-stream --locked
 ```
 
-Covers loudness/marks/all ending kinds, `joined` and `pass` bit-identity, `echo_and_drop` 0.62× decay and bass cut, overlapping repeats, `clean_cut`, `last_hit`, `Mixer::crossfade`, slow/failing/unknown-length sources, `music`/`speed` refusal hooks, resampler round-trip/stopband/bypass, multichannel normalization, CLI end-to-end, hand-written sheets, and property tests.
+Covers loudness/marks/all ending kinds, `joined` and `pass` bit-identity, `echo_and_drop` 0.62× decay and bass cut, overlapping repeats, `clean_cut`, `last_hit`, `Mixer::crossfade`, slow/failing/unknown-length sources, the `music` refusal hook, songs at another speed (pitch, place, the samples of the file before and after, slow and broken sources), resampler round-trip/stopband/bypass, multichannel normalization, CLI end-to-end, hand-written sheets, and property tests.

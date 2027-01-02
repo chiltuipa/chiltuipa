@@ -10,7 +10,7 @@
 //! Invariants: at most one reader runs at a time (a request while one runs is refused with a
 //! sentence); the open media is shown on the page `Screen::OpenMedia`, whose rows are the facade's.
 
-use super::{route, App, Rows};
+use super::{playlist_files, route, App, Rows, Sheet};
 use chilpa_api::navigation::Screen;
 use chilpa_api::{open_media, Leads};
 use chilpa_chiltuipa_open::{plain, OpenError, Target, MAX_NOTICE, MAX_TRACKS};
@@ -18,7 +18,8 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
 
-type Read = Result<open_media::OpenedMedia, String>;
+/// What was opened, and the page that names what a playlist file has and this computer has not.
+type Read = Result<(open_media::OpenedMedia, Option<Sheet>), String>;
 
 /// What `open.rs` keeps between ticks.
 pub(super) struct Opening {
@@ -26,6 +27,8 @@ pub(super) struct Opening {
     told: Receiver<Read>,
     /// A reader thread has not answered yet.
     reading: bool,
+    /// What is being read is a playlist file: its report does not come over something that lies over the page.
+    list: bool,
     /// A link is being resolved.
     link: bool,
     /// What the start had to say (the volume was set), kept in front of the answer to what was given on the command line.
@@ -35,7 +38,7 @@ pub(super) struct Opening {
 impl Default for Opening {
     fn default() -> Self {
         let (tell, told) = channel();
-        Opening { tell, told, reading: false, link: false, first: String::new() }
+        Opening { tell, told, reading: false, list: false, link: false, first: String::new() }
     }
 }
 
@@ -95,18 +98,38 @@ impl App {
         self.api.close_link();
         self.opening.link = false;
         let (tell, paths) = (self.opening.tell.clone(), paths.to_vec());
+        self.opening.list = matches!(paths.as_slice(), [one] if playlist_files::is_list(one));
+        if self.opening.list {
+            self.open_list_file(tell, paths);
+            return;
+        }
         self.notice = "Reading what was opened".into();
         let started = std::thread::Builder::new().name("chiltuipa-open".into()).spawn(move || {
             let texts: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
             let _ = tell.send(match chilpa_chiltuipa_open::check_paths(&texts) {
                 Err(why) => Err(why.to_string()),
-                Ok(paths) => open_media::read("launch", &chilpa_chiltuipa_open::launch_text(&paths)),
+                Ok(paths) => open_media::read("launch", &chilpa_chiltuipa_open::launch_text(&paths)).map(|media| (media, None)),
             });
         });
         match started {
             Ok(_) => self.opening.reading = true,
             Err(_) => self.notice = "That could not be opened".into(),
         }
+    }
+
+    /// A playlist file, of which the library is asked too.
+    fn open_list_file(&mut self, tell: Sender<Read>, paths: Vec<PathBuf>) {
+        let Some(worker) = self.api.query_worker() else {
+            self.notice = self.api.t("The library cannot be read");
+            return;
+        };
+        self.opening.reading = worker.submit_checked(move |reader| {
+            let _ = tell.send(match (reader, paths.as_slice()) {
+                (Ok(reader), [list]) => playlist_files::open_list(list, reader),
+                _ => Err(chilpa_i18n::t("The library cannot be read")),
+            });
+        });
+        self.notice = if self.opening.reading { self.api.t("Reading the playlist file") } else { self.api.t("The library cannot be read") };
     }
 
     pub fn open_link(&mut self, link: &str) {
@@ -117,18 +140,19 @@ impl App {
 
     /// Takes what came back, unless the listener is typing or answering something: it waits until that is done. True when something drawn changed.
     pub(super) fn open_tick(&mut self) -> bool {
-        if self.busy_typing() {
+        if self.busy_typing() || (self.opening.list && (self.page_over() || self.sheet.is_some() || self.menu.is_some() || self.boss.is_some())) {
             return false;
         }
         let mut changed = false;
         while let Ok(read) = self.opening.told.try_recv() {
             self.opening.reading = false;
+            self.opening.list = false;
             changed = true;
             match read {
-                Ok(media) if media.tracks.len() > MAX_TRACKS => {
+                Ok((media, _)) if media.tracks.len() > MAX_TRACKS => {
                     self.notice = too_many();
                 }
-                Ok(media) => {
+                Ok((media, report)) => {
                     // One file is named by its track, not by the record its tags speak of.
                     let title = match media.tracks.as_slice() {
                         [one] => plain(&one.title, MAX_NOTICE),
@@ -138,9 +162,13 @@ impl App {
                         1 => format!("Opened {title}, one track"),
                         tracks => format!("Opened {title}, {tracks} tracks"),
                     };
+                    if let Some(report) = &report {
+                        self.notice = format!("{}; {}", self.notice, report.title);
+                    }
                     if self.open_queue(media) {
                         self.show_media();
                     }
+                    self.sheet = report.or(self.sheet.take());
                 }
                 Err(why) => self.notice = plain(&why, MAX_NOTICE),
             }

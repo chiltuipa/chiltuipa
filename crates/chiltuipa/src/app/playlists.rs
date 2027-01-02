@@ -50,7 +50,7 @@ impl App {
             Command::Sort => self.tidy(App::keep_shown_order),
             Command::Merge(name) => self.tidy(|app| app.merge_playlist(&name)),
             Command::Split(name) => self.tidy(|app| app.split_playlist(&name)),
-            Command::Import(file) => self.import_playlist(&file),
+            Command::Import { file, again } => self.import_playlist(&file, again),
             Command::Export { file, anyway } => self.export_playlist(&file, anyway),
         })
     }

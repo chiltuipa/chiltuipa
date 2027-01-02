@@ -1,7 +1,7 @@
 //! What the crate finds in music whose beats are known because the test made it.
 mod common;
 
-use chilpa_chiltuipa_beats::{look, Beat, Error, Found, CERTAIN_MOST};
+use chilpa_chiltuipa_beats::{look, Beat, Error, Found, CERTAIN_MOST, STRETCH};
 use common::{without_beat, Song, LOOP, RATE};
 
 fn hear(song: &Song) -> (Found, Vec<(f64, u8)>) {
@@ -53,6 +53,20 @@ fn a_steady_beat_is_found_on_the_hit_with_its_place_in_the_bar() {
         assert_eq!(wrong_place(&found, &truth).count(), 0, "{what}");
         assert!(found.beats.iter().all(|b| b.certainty <= CERTAIN_MOST));
     }
+}
+
+#[test]
+fn four_bars_are_sure_where_the_drums_are_even_and_not_where_the_drummer_is_loose() {
+    let claims = |song: &Song| {
+        let found = hear(song).0.beats;
+        assert!(found.len() > STRETCH);
+        // Near the end no four bars are left.
+        assert!(found[found.len() + 1 - STRETCH..].iter().all(|b| b.stretch_certainty == 0.0));
+        middle(found[..found.len() + 1 - STRETCH].iter().map(|b| b.stretch_certainty))
+    };
+    let (even, loose) = (claims(&Song::at(118.0)), claims(&Song { wobble: 0.03, ..Song::at(118.0) }));
+    assert!(even > 0.8, "even: {even}");
+    assert!(loose < 0.6, "loose: {loose}");
 }
 
 #[test]

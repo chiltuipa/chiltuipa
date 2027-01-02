@@ -51,7 +51,8 @@ The branches follow [Chilpa's workflow](https://github.com/vicrodh/chilpa/blob/m
   project can push only branches called `agent/<name>`, and keep that name.
 - Pull requests are merged with a merge commit, so that every author keeps their own commits;
   never with a rebase merge, which would put the committer's address on them.
-- A `hotfix` branches from `main`, goes to `main` and is then merged back into `pre-launch`.
+- A `hotfix` for a repair release branches from the newest release tag and is merged into `main` before the
+  final tag (see [releasing](docs/releasing.md#a-repair-release)).
 
 ## Building
 

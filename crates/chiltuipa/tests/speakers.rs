@@ -466,7 +466,7 @@ fn wait_until(app: &mut App, what: &str, mut cond: impl FnMut(&mut App) -> bool)
         if cond(app) {
             return common::text(screen.backend());
         }
-        assert!(Instant::now() < until, "timed out waiting for {what}; notice={:?} error={:?} device={:?}", app.notice, app.now.error, app.device);
+        assert!(Instant::now() < until, "timed out waiting for {what}; notice={:?} page={:?} error={:?} device={:?}", app.notice, app.outputs.as_ref().map(|p| &p.notice), app.now.error, app.device);
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -1523,6 +1523,8 @@ fn output_command_switches_known_output_without_searching() {
     })));
     let mut app = common::app(true, false);
     app.api.cast_inventory_over(Arc::new(net.clone()));
+    // Chilpa lists the outputs in the background: one that is not known yet is looked for, and rightly so.
+    wait_until(&mut app, "the outputs are listed", |a| a.api.outputs_listed());
 
     // Local output with :outputs closed must switch immediately without searching.
     run_cmd(&mut app, "output \"Write to a file\"");

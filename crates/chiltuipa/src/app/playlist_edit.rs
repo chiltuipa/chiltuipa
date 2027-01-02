@@ -494,12 +494,36 @@ impl App {
                 // They stay where they were added: at the end.
                 Some(Change::Insert(added.into_iter().enumerate().map(|(nth, (_, song))| (len + nth, song)).collect()))
             }
+            Change::Replace { to, .. } => {
+                let from = self.songs_now(id);
+                let numbered = |songs: &[Song]| songs.iter().cloned().enumerate().collect::<Vec<_>>();
+                let emptied = self.empty_playlist(id, &from);
+                if !emptied || (self.append_songs(id, &numbered(to)).is_empty() && !to.is_empty()) {
+                    // What went out before it failed goes in again; all of it goes out first, so that the order is the old one.
+                    let left = self.songs_now(id);
+                    if left != from && self.empty_playlist(id, &left) {
+                        self.append_songs(id, &numbered(&from));
+                    }
+                    return None;
+                }
+                Some(Change::Replace { from, to: self.songs_now(id) })
+            }
             Change::Rename { to, .. } => {
                 self.api.rename_playlist(id, to);
                 let now = self.api.playlist(id).map(|p| Self::shown_name(&p)).unwrap_or_default();
                 (now == *to).then(|| change.clone())
             }
         }
+    }
+
+    /// Takes every song out of a local playlist that holds `songs`. Those with an id go at once.
+    fn empty_playlist(&mut self, id: i64, songs: &[Song]) -> bool {
+        let ids: BTreeSet<i64> = songs.iter().map(|song| song.id).filter(|id| *id > 0).collect();
+        if !ids.is_empty() {
+            self.api.remove_tracks_from_playlist(id, &ids.into_iter().collect::<Vec<_>>());
+        }
+        let left = self.api.playlist_rows(id).len();
+        (0..left).all(|_| self.api.remove_from_playlist(id, 0))
     }
 
     /// All of the moves, or none: when one fails, those before it are taken back.
@@ -583,11 +607,16 @@ impl App {
                 let left = asked.len() - added.len();
                 format!("{said}; {}", crate::lang::tf("{} song could not be put in", "{} songs could not be put in", left as i64, &strs(&counted(left, &[]))))
             }
+            (Change::Replace { to: asked, .. }, Some(Change::Replace { to: now, .. })) if now.len() < asked.len() => {
+                let left = asked.len() - now.len();
+                format!("{said}; {}", crate::lang::tf("{} song could not be put in", "{} songs could not be put in", left as i64, &strs(&counted(left, &[]))))
+            }
             _ => said,
         };
         match &wanted {
             Change::Rename { .. } => self.refresh_playlists(Some(id)),
             Change::Move(moves) => self.reload_playlist_at(moves.last().map_or(0, |&(from, to)| if done.is_some() { to } else { from })),
+            Change::Replace { .. } => self.reload_playlist_at(0),
             Change::Remove(songs) | Change::Insert(songs) => self.reload_playlist_at(songs.first().map_or(0, |(place, _)| *place)),
         }
         if let Some(done) = done {

@@ -78,7 +78,7 @@ pub const OPTIONS: &[Opt] = &[
     Opt { long: "play", short: None, takes: Takes::Word("WORDS"), help: "play this kind of music without end: a genre, decade, artist, album or song, for example \"90s alt rock\"" },
     Opt { long: "swarm", short: None, takes: Takes::Word("WORDS"), help: "start a Song Swarm without end from the song, album or artist the words name, else from the best matching song, for example \"ball and biscuit\"" },
     Opt { long: "radio", short: None, takes: Takes::Word("ADDRESS"), help: "play a radio station from its address (http, https, .m3u or .pls)" },
-    Opt { long: "import-playlist", short: None, takes: Takes::File("FILE..."), help: "make a playlist from a playlist file (.m3u, .m3u8), name the songs that were not found, and leave" },
+    Opt { long: "import-playlist", short: None, takes: Takes::File("FILE..."), help: "make a playlist from a playlist file (.m3u, .m3u8) or from each one in a folder, name the songs that were not found, and leave" },
     Opt { long: "output", short: None, takes: Takes::Word("ID"), help: "play to this output or named device from now on" },
     Opt { long: "outputs", short: None, takes: Takes::Nothing, help: "list the outputs and leave" },
     Opt { long: "art", short: None, takes: Takes::Choice("HOW", ART), help: "auto, kitty, iterm, sixel, cells or off" },
