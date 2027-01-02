@@ -26,7 +26,9 @@ let answer = shift(&voice, 44_100, 1, -1.0)?;                      // a semitone
 Beats that a program found are a little inexact, some are missing and some are wrong. `Speeds::beats` gives each one a speed of its own and so passes every mistake on to the ear. `meet` allows each beat a few milliseconds and pulls a string tight through that room. Two steady songs get one straight speed; with a drummer who moves, the speed changes only where it has to.
 
 - Twice and half the tempo count as the same. Three to four and two to three are refused, like everything that needs more than 6 % (`MEET_MOST`).
-- Each beat gets a number, so a gap of up to 16 beats moves nothing. A beat more than 30 ms from the line through its neighbours is left out and counted in `wrong`; more than one in eight, and the songs are refused.
+- Each beat gets a number, so a gap of up to 16 beats moves nothing. A beat more than 30 ms from the line through its neighbours is left out and counted in `wrong`, also the first or the last one; more than one in eight, and the songs are refused.
+- All are counted from the first beat, and the first two meet. When one of these is more than a quarter of a beat beside its place, the songs are mostly refused.
+- Only the stretch in which both songs have beats decides. One list may go on for the rest of its song, with breaks and wrong beats there.
 - The room is the smallest from 5 to 15 ms with which the speed changes by no more than 2 % within a second (`BEND_MOST`). When 15 ms are not enough, the songs are refused: a plain change is better than one that staggers.
 - `apart` is the greatest distance that is left on paper. `Stretch` adds the distances of the table below.
 

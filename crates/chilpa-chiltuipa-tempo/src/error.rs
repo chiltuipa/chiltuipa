@@ -14,7 +14,8 @@ pub enum Error {
     Speed(f64),
     /// The time of the point with this number is no number, below 0 or not behind the one before it.
     Time(usize),
-    /// The two lists of beats have not the same length, or fewer than two beats.
+    /// The two lists of beats do not go together. [`crate::Speeds::beats`] needs as many of each and at least two,
+    /// [`crate::meet`] at least four that meet.
     Beats { heard: usize, song: usize },
     /// The song would have to be played at this speed to meet the other one: further from its own than [`MEET_MOST`].
     TempoApart(f64),
@@ -31,7 +32,7 @@ impl fmt::Display for Error {
             Error::Channels(count) => write!(f, "{count} channels: only one or two can be played at another speed"),
             Error::Speed(speed) => write!(f, "a speed of {speed} is not between {SPEED_LEAST} and {SPEED_MOST}"),
             Error::Time(n) => write!(f, "the time with number {n} is not behind the one before it"),
-            Error::Beats { heard, song } => write!(f, "{song} beats of the song cannot be put on {heard} beats: two or more of each, and as many"),
+            Error::Beats { heard, song } => write!(f, "{song} beats of the song cannot be put on {heard} beats: too few of them, or not one for each"),
             Error::TempoApart(speed) => write!(f, "the tempos are too far apart: a speed of {speed:.3} is more than {} % away from the song's own", MEET_MOST * 100.0),
             Error::Unsteady => f.write_str("the beats of the two songs move too much to be held together"),
             Error::Semitones(by) => write!(f, "{by} semitones are more than {SEMITONES_MOST} up or down"),
