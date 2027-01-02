@@ -1432,10 +1432,10 @@ fn make(set: &mut SetMaker, number: u64, song: u64, loud: Option<Loud>, begin: O
     }
     if let Some((first, sound)) = begin {
         set.sounds_like(sound);
-        match again {
-            Some((playing, wish)) if !set.begin_again(&playing, first, &wish).unwrap_or(false) => return Done::NoOther { number },
-            None if set.begin(first).is_err() => return Done::AsItIs { number },
-            _ => {}
+        if let Some((playing, wish)) = again {
+            if !set.begin_again(&playing, first, &wish).unwrap_or(false) { return Done::NoOther { number }; }
+        } else if set.begin(first).is_err() {
+            return Done::AsItIs { number };
         }
     }
     let Some(current) = set.current().cloned().filter(|current| current.id == song) else { return Done::Lost { number } };
