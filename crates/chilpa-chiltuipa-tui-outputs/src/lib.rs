@@ -50,7 +50,7 @@ pub fn draw_with_icon(frame: &mut Frame, area: Rect, model: &mut Model, looks: &
     let width = usize::from(area.width);
     let notice = fit(&model.notice, width.saturating_sub(1)).trim_end().to_string();
     let [head, list, said] = Layout::vertical([Constraint::Length(1), Constraint::Min(1), Constraint::Length(u16::from(!notice.is_empty()))]).areas(area);
-    let label = chilpa_i18n::t("Outputs");
+    let label = chilpa_chiltuipa_lang::t("Outputs");
     let title = match icon.filter(|s| s.width() + 1 + label.width() + 2 <= width) {
         Some(s) => format!(" {s} {label} "),
         None => format!(" {label} "),

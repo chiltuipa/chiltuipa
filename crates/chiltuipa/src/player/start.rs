@@ -446,7 +446,7 @@ pub fn player_runs(paths: &SocketPaths) -> bool {
 
 /// The profile of the player of this program.
 pub fn paths() -> Result<SocketPaths, String> {
-    SocketPaths::from_env(super::process::PROFILE).map_err(|why| chilpa_i18n::t_args("chiltuipa: no socket: {}", &[&why.to_string()]))
+    SocketPaths::from_env(super::process::PROFILE).map_err(|why| crate::lang::t_args("chiltuipa: no socket: {}", &[&why.to_string()]))
 }
 
 /// The program that is started as a player: this one; a development run (CHILPA_DEV=1) may name another in CHILTUIPA_PLAYER_EXE for a test.
@@ -456,7 +456,7 @@ pub fn own_exe() -> Result<std::path::PathBuf, String> {
             return Ok(exe.into());
         }
     }
-    std::env::current_exe().map_err(|why| chilpa_i18n::t_args("chiltuipa: {}", &[&why.to_string()]))
+    std::env::current_exe().map_err(|why| crate::lang::t_args("chiltuipa: {}", &[&why.to_string()]))
 }
 
 /// [`start`] with this program, as the window asks for it: the answer is a player or one sentence.
@@ -484,60 +484,60 @@ pub fn sentence(outcome: Outcome) -> String {
         Outcome::Held => crate::overlay::already_running(),
         Outcome::Text(text) => text,
         // Full is no fault of a version: the player is fine and says so.
-        Outcome::Refused(Refusal { reason: RefuseReason::Busy, .. }) => chilpa_i18n::t("The player has no place for another window now; close one or try again in a moment"),
+        Outcome::Refused(Refusal { reason: RefuseReason::Busy, .. }) => crate::lang::t("The player has no place for another window now; close one or try again in a moment"),
         Outcome::Refused(_) => refused(),
         Outcome::Silent => silent(),
-        Outcome::Library(_) => chilpa_i18n::t("A player that works with another version of the library is running. chiltuipa player --stop ends it."),
-        Outcome::Failed(why) => chilpa_i18n::t_args("chiltuipa: {}", &[&why.to_string()]),
+        Outcome::Library(_) => crate::lang::t("A player that works with another version of the library is running. chiltuipa player --stop ends it."),
+        Outcome::Failed(why) => crate::lang::t_args("chiltuipa: {}", &[&why.to_string()]),
     }
 }
 
 /// A player of another version holds the socket.
 pub fn refused() -> String {
-    chilpa_i18n::t("A player of another version of chiltuipa is running. chiltuipa player --stop ends it.")
+    crate::lang::t("A player of another version of chiltuipa is running. chiltuipa player --stop ends it.")
 }
 /// After the window has gone and music plays on.
 pub fn plays_on() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
+        return crate::lang::t("chiltuipa is still running in the background and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
     }
-    chilpa_i18n::t("chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
+    crate::lang::t("chiltuipa is still running in the background. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
 /// After the window has gone and the music is paused.
 pub fn paused_waits() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
+        return crate::lang::t("chiltuipa is still running in the background, paused, and ends when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
     }
-    chilpa_i18n::t("chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
+    crate::lang::t("chiltuipa is still running in the background, paused. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
 /// The same when nothing plays at that moment.
 pub fn stays() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
+        return crate::lang::t("chiltuipa is still running in the background and ends when you log out. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
     }
-    chilpa_i18n::t("chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
+    crate::lang::t("chiltuipa is still running in the background. Nothing is playing. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
 /// The same when nothing plays and the player stays to read a music server to its end.
 pub fn reads_on() -> String {
     if chilpa_chiltuipa_media::ends_with_login() {
-        return chilpa_i18n::t("chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
+        return crate::lang::t("chiltuipa is still reading your music server in the background. It ends by itself half an hour after that, or when you log out. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.");
     }
-    chilpa_i18n::t("chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
+    crate::lang::t("chiltuipa is still reading your music server in the background. It ends by itself half an hour after that. To open it again, type chiltuipa. To stop it, type :qa there or chiltuipa player --stop.")
 }
 /// The question for a player that does not answer, in the window and on the plain terminal.
 pub fn silent() -> String {
-    chilpa_i18n::t("The player does not answer. End it and start it again? The queue and the place come back from the last save, and nothing plays by itself. [y/N]")
+    crate::lang::t("The player does not answer. End it and start it again? The queue and the place come back from the last save, and nothing plays by itself. [y/N]")
 }
 /// A window of the player does not choose the output at its start.
 pub fn no_output() -> String {
-    chilpa_i18n::t("chiltuipa: --output cannot be used with music that plays in the background: the player has its own output.")
+    crate::lang::t("chiltuipa: --output cannot be used with music that plays in the background: the player has its own output.")
 }
 /// The first words of a window of the player.
 pub fn connected() -> String {
-    chilpa_i18n::t("Connected to the player in the background; :q closes this window, :qa ends it")
+    crate::lang::t("Connected to the player in the background; :q closes this window, :qa ends it")
 }
 pub fn nothing_playing() -> String {
-    chilpa_i18n::t("Nothing is playing in the background.")
+    crate::lang::t("Nothing is playing in the background.")
 }
 
 fn plain_text(text: &str) -> String {
@@ -555,46 +555,46 @@ fn clock(ms: u64) -> String {
 pub fn format_status(model: &chilpa_chiltuipa_remote::state::Model, position_ms: u64) -> String {
     use chilpa_chiltuipa_remote::state::Mode;
     let state = match model.transport.mode {
-        Mode::Playing => chilpa_i18n::t("Playing"),
-        Mode::Paused => chilpa_i18n::t("Paused"),
-        Mode::Stopped => chilpa_i18n::t("Stopped"),
+        Mode::Playing => crate::lang::t("Playing"),
+        Mode::Paused => crate::lang::t("Paused"),
+        Mode::Stopped => crate::lang::t("Stopped"),
     };
-    let mut lines = vec![chilpa_i18n::t_args("State: {}", &[&state])];
+    let mut lines = vec![crate::lang::t_args("State: {}", &[&state])];
     let station = plain_text(&model.sound.station_name);
     let now = model.now_playing.as_ref();
     let title = now.map(|n| plain_text(&n.title)).unwrap_or_default();
     let artist = now.map(|n| plain_text(&n.artist)).unwrap_or_default();
     let album = now.map(|n| plain_text(&n.album)).unwrap_or_default();
     if model.sound.live && !station.is_empty() {
-        lines.push(chilpa_i18n::t_args("Station: {}", &[&station]));
+        lines.push(crate::lang::t_args("Station: {}", &[&station]));
         if !title.is_empty() && title != station {
-            lines.push(chilpa_i18n::t_args("Title: {}", &[&title]));
+            lines.push(crate::lang::t_args("Title: {}", &[&title]));
         }
     } else if !title.is_empty() {
-        lines.push(chilpa_i18n::t_args("Title: {}", &[&title]));
+        lines.push(crate::lang::t_args("Title: {}", &[&title]));
     }
     if !artist.is_empty() {
-        lines.push(chilpa_i18n::t_args("Artist: {}", &[&artist]));
+        lines.push(crate::lang::t_args("Artist: {}", &[&artist]));
     }
     if !album.is_empty() {
-        lines.push(chilpa_i18n::t_args("Album: {}", &[&album]));
+        lines.push(crate::lang::t_args("Album: {}", &[&album]));
     }
     if model.transport.mode != Mode::Stopped {
         let pos = clock(position_ms);
         let dur = now.map_or(0, |n| n.duration_ms);
         if model.sound.live || dur == 0 {
-            lines.push(chilpa_i18n::t_args("Position: {}", &[&pos]));
+            lines.push(crate::lang::t_args("Position: {}", &[&pos]));
         } else {
             let total = clock(dur);
-            lines.push(chilpa_i18n::t_args("Position: {} / {}", &[&pos, &total]));
+            lines.push(crate::lang::t_args("Position: {} / {}", &[&pos, &total]));
         }
     }
     if model.sound.muted {
-        lines.push(chilpa_i18n::t("Volume: Muted"));
+        lines.push(crate::lang::t("Volume: Muted"));
     } else {
-        lines.push(chilpa_i18n::t_args("Volume: {}%", &[&model.volume.to_string()]));
+        lines.push(crate::lang::t_args("Volume: {}%", &[&model.volume.to_string()]));
     }
-    lines.push(chilpa_i18n::t_args("Queue: {}", &[&model.queue.len().to_string()]));
+    lines.push(crate::lang::t_args("Queue: {}", &[&model.queue.len().to_string()]));
     lines.join("\n")
 }
 
@@ -623,10 +623,10 @@ pub fn refusal_words(refusal: &Refusal, ours: &(String, chilpa_chiltuipa_remote:
 /// What the plain terminal says before it asks about a player that works with another version of the library.
 pub fn library_words(other: &OtherLibrary, own: u32) -> String {
     let theirs = match other.player {
-        Some(number) => chilpa_i18n::t_args("works with library version {}", &[&number.to_string()]),
-        None => chilpa_i18n::t("does not say which library version it works with"),
+        Some(number) => crate::lang::t_args("works with library version {}", &[&number.to_string()]),
+        None => crate::lang::t("does not say which library version it works with"),
     };
-    chilpa_i18n::t_args(
+    crate::lang::t_args(
         "A player of build {} is running; it {}. This program works with version {}. Two programs of different library versions must not use one library, so the library is left alone while that player runs.\nEnding the player saves its queue and its place; the music stops, and the new player has them when you start it.\nEnd it and go on? [y/N] ",
         &[&other.build, &theirs, &own.to_string()],
     )
@@ -634,7 +634,7 @@ pub fn library_words(other: &OtherLibrary, own: u32) -> String {
 
 /// What `chiltuipa --upgrade-library` says when a player runs: the library is not upgraded under it.
 pub fn upgrade_words() -> String {
-    chilpa_i18n::t("A player is running in the background and has the library open. The library is not upgraded beside it.\nEnding the player saves its queue and its place; the music stops.\nEnd it and go on? [y/N] ")
+    crate::lang::t("A player is running in the background and has the library open. The library is not upgraded beside it.\nEnding the player saves its queue and its place; the music stops.\nEnd it and go on? [y/N] ")
 }
 
 /// Reads the answer: only a line that begins with y or Y is yes. Nothing, an error or end of input is no.

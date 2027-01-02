@@ -256,7 +256,7 @@ fn enter_on_a_queued_song_of_a_server_that_is_away_says_so() {
     // Nothing listens on port 9 here.
     let sql = "INSERT INTO sources (provider, instance, label, kind) VALUES ('subsonic', '3f9c2a7be41d8056', 'Home', 'server'); \
                INSERT INTO servers (source_id, address, added_at) VALUES (last_insert_rowid(), 'http://127.0.0.1:9', 0);";
-    let out = std::process::Command::new("sqlite3").arg(library(&turn.join("data")).expect("library.db")).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    let out = std::process::Command::new("sqlite3").args(["-cmd", ".timeout 10000"]).arg(library(&turn.join("data")).expect("library.db")).arg(sql).output().expect("the sqlite3 program is needed for this test");
     assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
     let mut app = app(false, false);
     assert_eq!(app.api.servers().len(), 1, "the server is in the library");
@@ -365,7 +365,7 @@ fn enter_on_a_queued_song_with_two_servers_of_one_kind_checks_its_own_server() {
                UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address = 'http://127.0.0.1:8'), external_id = external_id || '#srv' \
                WHERE album_id = (SELECT album_id FROM tracks WHERE title = 'Dew'); \
                UPDATE tracks SET external_id = 'remote:subsonic/bbbb2222bbbb2222/tr77' WHERE title = 'Dew';";
-    let out = std::process::Command::new("sqlite3").arg(&db).arg(sql).output().expect("the sqlite3 program is needed for this test");
+    let out = std::process::Command::new("sqlite3").args(["-cmd", ".timeout 10000"]).arg(&db).arg(sql).output().expect("the sqlite3 program is needed for this test");
     assert!(out.status.success(), "sqlite3: {}", String::from_utf8_lossy(&out.stderr));
     let mut app = app(false, false);
     assert_eq!(app.api.servers().len(), 2, "both servers are in the library");

@@ -241,8 +241,8 @@ unsafe fn tray_loop() {
 
     unsafe fn popup(hwnd: HWND) {
         let menu = CreatePopupMenu();
-        InsertMenuW(menu, 0, MF_STRING, ID_PAUSE, wide(&chilpa_i18n::t("Pause")).as_ptr());
-        InsertMenuW(menu, 1, MF_STRING, ID_END, wide(&chilpa_i18n::t("End")).as_ptr());
+        InsertMenuW(menu, 0, MF_STRING, ID_PAUSE, wide(&crate::lang::t("Pause")).as_ptr());
+        InsertMenuW(menu, 1, MF_STRING, ID_END, wide(&crate::lang::t("End")).as_ptr());
         let mut pt = POINT { x: 0, y: 0 };
         GetCursorPos(&mut pt);
         SetForegroundWindow(hwnd);

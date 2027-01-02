@@ -313,6 +313,8 @@ fn what_each_page_says_when_it_opens_and_closes_is_a_fixed_sentence() {
     assert_eq!(sentence(&mut app), "0 to 5 stars, Esc cancels");
     keys(&mut app, "0");
     assert_eq!(sentence(&mut app), "Select a track to rate it", "a notice");
+    // The audio stacks answer on a thread of their own; wait before opening settings.
+    wait(&mut app, "outputs listed", |a| a.api.outputs_listed());
     command(&mut app, "go settings");
     assert_eq!(sentence(&mut app), "Audio stack, File, playback", "the settings open on their first row");
     keys(&mut app, "\u{1b}");
@@ -322,7 +324,8 @@ fn what_each_page_says_when_it_opens_and_closes_is_a_fixed_sentence() {
     let said = sentence(&mut app);
     assert!(said.starts_with("Write to a file, ") && said.ends_with(", in use"), "{said}");
     if cfg!(target_os = "linux") {
-        assert_eq!(said, "Write to a file, /tmp/chilpa-capture.raw, unchanged (bit-perfect), in use");
+        let path = std::env::temp_dir().join("chilpa-capture.raw");
+        assert_eq!(said, format!("Write to a file, {}, unchanged (bit-perfect), in use", path.display()));
     }
     keys(&mut app, "\u{1b}");
     assert_eq!(sentence(&mut app), FIRST_ROW);

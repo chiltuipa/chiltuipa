@@ -23,7 +23,7 @@ pub const AVAILABLE: bool = cfg!(target_os = "linux");
 
 /// What every part that would start, find or leave the player says where it does not exist.
 pub fn unavailable() -> String {
-    chilpa_i18n::t("Music that plays without a window is not available on this system yet: it stops when this window closes.")
+    crate::lang::t("Music that plays without a window is not available on this system yet: it stops when this window closes.")
 }
 
 /// The note printed when `--keep-playing` (or `background_player = on`) is asked for where no background player exists.

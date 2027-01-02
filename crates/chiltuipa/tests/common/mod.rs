@@ -8,6 +8,7 @@ use chiltuipa::cells::{Depth, Shapes};
 use chiltuipa::term::Terminal;
 use ratatui::backend::TestBackend;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -137,28 +138,77 @@ pub fn turn() -> MutexGuard<'static, PathBuf> {
     turn_with(|_| {})
 }
 
+static ROOT: OnceLock<PathBuf> = OnceLock::new();
+static FAILED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn remove_root() {
+    let _ = std::panic::catch_unwind(|| {
+        if FAILED.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Some(dir) = ROOT.get() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    });
+}
+
+/// Removes the per-process library folder when a passing test process exits.
+/// A panicking test sets `FAILED` so its folder stays for inspection, and
+/// removal errors (for example, open files on Windows) never fail a test.
+pub fn register_root_cleanup(dir: &Path) {
+    if ROOT.set(dir.to_path_buf()).is_err() {
+        return;
+    }
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        FAILED.store(true, Ordering::Relaxed);
+        prev(info);
+    }));
+    extern "C" {
+        fn atexit(cb: extern "C" fn()) -> std::ffi::c_int;
+    }
+    // SAFETY: `remove_root` is an `extern "C"` function that never unwinds,
+    // locks no mutex, and only reads `ROOT` and `FAILED`.
+    let _ = unsafe { atexit(remove_root) };
+}
+
 /// The same, with more music made before the library is read. Only the first
 /// call of a test program decides what the library holds. Config, data and
 /// cache are the scanned copy again for each call, so no test sees what another left.
 pub fn turn_with(more: fn(&Path)) -> MutexGuard<'static, PathBuf> {
     let mut turn = profile().lock().unwrap_or_else(|e| e.into_inner());
-    // Restore temp-dir and profile env vars in case a prior `room()` test changed them.
+    // Give each test process its own short temp folder (`t-<pid>`) so parallel nextest
+    // runs do not share `chilpa-capture.raw`, while keeping socket paths created under
+    // `std::env::temp_dir()` inside `sockaddr_un` limits (107 bytes Linux, 103 macOS
+    // with base `/private/tmp/ct`). Restore it in case a prior `room()` test changed it.
     let base = base_temp();
+    let root = if turn.as_os_str().is_empty() {
+        let dir = base.join(format!("t-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        register_root_cleanup(&dir);
+        dir
+    } else {
+        turn.clone()
+    };
     for var in ["TMPDIR", "TMP", "TEMP"] {
-        std::env::set_var(var, &base);
+        std::env::set_var(var, &root);
     }
     std::env::set_var("CHILPA_DEV", "1");
     std::env::set_var("CHILPA_CAPTURE_REALTIME", "1");
     std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null");
     if turn.as_os_str().is_empty() {
-        let root = base.join(format!("chiltuipa-test-{}-{}", std::process::id(), env!("CARGO_CRATE_NAME")));
-        let _ = std::fs::remove_dir_all(&root);
         set_profile(&root);
         library(&root.join("music"));
         more(&root.join("music"));
         let mut api = chiltuipa::services::new_facade();
         assert!(api.start_scan(&root.join("music")), "{}", api.now_playing().error);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while api.scan_status().running {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "scan did not finish within 30s"
+            );
             api.poll();
             std::thread::sleep(Duration::from_millis(10));
         }

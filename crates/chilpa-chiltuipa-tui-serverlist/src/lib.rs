@@ -109,7 +109,7 @@ pub fn draw_with_icon(frame: &mut Frame, area: Rect, model: &Model, looks: &Look
     let notice = fit(&model.notice, width.saturating_sub(1)).trim_end().to_string();
     let [head, body, said] = Layout::vertical([Constraint::Length(2), Constraint::Min(1), Constraint::Length(u16::from(!notice.is_empty()))]).areas(area);
     let keys = fit(&model.keys(), width.saturating_sub(1));
-    let label = chilpa_i18n::t("Music servers");
+    let label = chilpa_chiltuipa_lang::t("Music servers");
     let title = match icon.filter(|s| s.width() + 1 + label.width() < width) {
         Some(s) => format!(" {s} {label}"),
         None => format!(" {label}"),
@@ -133,7 +133,7 @@ pub fn draw_with_icon(frame: &mut Frame, area: Rect, model: &Model, looks: &Look
                     // No row to stand on: the cursor is on the sentence.
                     cursor = Some((1, lines.len() as u16));
                 }
-                lines.push(Text::styled(format!(" {}", chilpa_i18n::t("No servers yet. Press a to add one.")), looks.dim));
+                lines.push(Text::styled(format!(" {}", chilpa_chiltuipa_lang::t("No servers yet. Press a to add one.")), looks.dim));
             }
             let groups: Vec<(Vec<Text>, bool)> = model
                 .rows
@@ -165,41 +165,41 @@ pub fn draw_with_icon(frame: &mut Frame, area: Rect, model: &Model, looks: &Look
                 lines.push(Text::styled(format!(" {}", fit(&step.error, width.saturating_sub(2))), looks.accent));
             }
             if step.busy {
-                lines.push(Text::styled(format!(" {}", chilpa_i18n::t("Working…")), looks.dim));
+                lines.push(Text::styled(format!(" {}", chilpa_chiltuipa_lang::t("Working…")), looks.dim));
             }
             match step.name.as_str() {
                 "address" => {
-                    let (text, x) = field(&chilpa_i18n::t("Address of the server:"), &model.field, width);
+                    let (text, x) = field(&chilpa_chiltuipa_lang::t("Address of the server:"), &model.field, width);
                     cursor = Some((x, lines.len() as u16));
                     lines.push(Text::raw(text));
                 }
                 "signin" => {
-                    let (text, x) = field(&chilpa_i18n::t("User:"), &model.user, width);
+                    let (text, x) = field(&chilpa_chiltuipa_lang::t("User:"), &model.user, width);
                     if model.focus == 0 {
                         cursor = Some((x, lines.len() as u16));
                     }
                     lines.push(Text::raw(text));
                     let dots = "•".repeat(model.secret_len().min(24));
-                    let (text, x) = field(&chilpa_i18n::t("Password:"), &dots, width);
+                    let (text, x) = field(&chilpa_chiltuipa_lang::t("Password:"), &dots, width);
                     if model.focus == 1 {
                         cursor = Some((x, lines.len() as u16));
                     }
                     lines.push(Text::raw(text));
                     if step.api_key {
-                        let mark = if model.as_key { chilpa_i18n::t("yes") } else { chilpa_i18n::t("no") };
+                        let mark = if model.as_key { chilpa_chiltuipa_lang::t("yes") } else { chilpa_chiltuipa_lang::t("no") };
                         if model.focus == 2 {
                             cursor = Some((1, lines.len() as u16));
                         }
-                        lines.push(Text::raw(format!(" {} [{mark}]", chilpa_i18n::t("The password is an API key (Space turns it on):"))));
+                        lines.push(Text::raw(format!(" {} [{mark}]", chilpa_chiltuipa_lang::t("The password is an API key (Space turns it on):"))));
                     }
                 }
                 "password" => {
                     cursor = Some((1, lines.len() as u16));
-                    lines.extend(wrap(&chilpa_i18n::t("This server reads only the password itself. Send it, on this network only?"), width.saturating_sub(2)).into_iter().map(|l| Text::raw(format!(" {l}"))));
+                    lines.extend(wrap(&chilpa_chiltuipa_lang::t("This server reads only the password itself. Send it, on this network only?"), width.saturating_sub(2)).into_iter().map(|l| Text::raw(format!(" {l}"))));
                 }
                 "code" => {
-                    lines.push(Text::raw(format!(" {} {}", chilpa_i18n::t("Code:"), fit(&step.code, 16))));
-                    lines.push(Text::raw(format!(" {} {}", chilpa_i18n::t("Enter it at:"), fit(&step.link, width.saturating_sub(16)))));
+                    lines.push(Text::raw(format!(" {} {}", chilpa_chiltuipa_lang::t("Code:"), fit(&step.code, 16))));
+                    lines.push(Text::raw(format!(" {} {}", chilpa_chiltuipa_lang::t("Enter it at:"), fit(&step.link, width.saturating_sub(16)))));
                 }
                 "servers" | "libraries" => {
                     let heights = vec![1; step.choices.len()];
