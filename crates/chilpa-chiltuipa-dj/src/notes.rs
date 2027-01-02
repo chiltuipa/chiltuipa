@@ -41,6 +41,10 @@ pub struct SongNotes {
     /// In order. No fixed grid: live drummers move.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beats: Option<Vec<Beat>>,
+    /// In the order they begin; they overlap. Beats that are each quite sure do not make a sure stretch, so this is what
+    /// to ask before two drum tracks are laid over each other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stretches: Option<Vec<Stretch>>,
     /// Where a phrase begins, in order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phrases: Option<Vec<Mark>>,
@@ -106,6 +110,15 @@ pub struct Beat {
     pub certainty: f64,
 }
 
+/// From one beat to a later one: every beat on the way is right, and none is missing.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stretch {
+    pub from: f64,
+    pub to: f64,
+    pub certainty: f64,
+}
+
 /// One line that is sung or spoken without a pause.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -138,6 +151,7 @@ impl Default for SongNotes {
             marks: Marks::default(),
             ending: None,
             beats: None,
+            stretches: None,
             phrases: None,
             voices: None,
             notes: None,
@@ -177,6 +191,11 @@ impl SongNotes {
         for (n, beat) in self.beats.iter().flatten().enumerate() {
             let place = format!("beats[{n}]");
             moment(&place, beat.time, beat.certainty, &mut before, end)?;
+        }
+        let mut begun = 0.0;
+        for (n, stretch) in self.stretches.iter().flatten().enumerate() {
+            piece(&format!("stretches[{n}]"), (stretch.from, stretch.to), stretch.certainty, begun, end)?;
+            begun = stretch.from;
         }
         let mut before = None;
         for (n, phrase) in self.phrases.iter().flatten().enumerate() {

@@ -10,7 +10,7 @@ pub const FRAMES: f64 = 100.0;
 const ROWS: f64 = 10.0;
 /// Frequency bands, evenly spaced to the ear, in which a rise is looked for.
 const BANDS: usize = 24;
-const COLOURS: usize = 8;
+pub const COLOURS: usize = 8;
 /// So that a rise counts in a quiet band as well: loudness is `ln(1 + LIFT * power / usual power)`.
 const LIFT: f64 = 100.0;
 

@@ -25,6 +25,7 @@ fn nonsense() -> impl Strategy<Value = SongNotes> {
         prop::array::uniform4(mark()),
         prop::option::of((kind(), certainty()).prop_map(|(kind, certainty)| Ending { kind, certainty })),
         prop::option::of(prop::collection::vec((number(), any::<u8>(), certainty()).prop_map(|(time, place, certainty)| Beat { time, place, certainty }), list.clone())),
+        prop::option::of(prop::collection::vec((number(), number(), certainty()).prop_map(|(from, to, certainty)| Stretch { from, to, certainty }), list.clone())),
         prop::option::of(prop::collection::vec((number(), certainty()).prop_map(|(time, certainty)| Mark { time, certainty }), list.clone())),
         prop::option::of(prop::collection::vec((number(), number(), certainty()).prop_map(|(from, to, certainty)| Voice { from, to, certainty }), list.clone())),
         prop::option::of(prop::collection::vec(
@@ -33,12 +34,13 @@ fn nonsense() -> impl Strategy<Value = SongNotes> {
             list,
         )),
     )
-        .prop_map(|(loudness, level, m, ending, beats, phrases, voices, notes)| SongNotes {
+        .prop_map(|(loudness, level, m, ending, beats, stretches, phrases, voices, notes)| SongNotes {
             loudness,
             level,
             marks: Marks { first_sound: m[0], intro_end: m[1], outro_start: m[2], last_sound: m[3] },
             ending,
             beats,
+            stretches,
             phrases,
             voices,
             notes,
@@ -58,6 +60,7 @@ fn song() -> impl Strategy<Value = Song> {
             if which & 1 > 0 && which & 128 > 0 { (notes.level, notes.loudness) = (nonsense.level, nonsense.loudness); }
             if which & 2 > 0 && which & 64 > 0 { notes.marks = nonsense.marks; }
             if which & 4 > 0 && which & 128 > 0 { notes.beats = nonsense.beats; }
+            if which & 4 > 0 && which & 64 > 0 { notes.stretches = nonsense.stretches; }
             if which & 8 > 0 && which & 64 > 0 { notes.voices = nonsense.voices; }
             if which & 16 > 0 && which & 128 > 0 { notes.notes = nonsense.notes; }
             if which & 32 > 0 && which & 64 > 0 { notes.phrases = nonsense.phrases; }

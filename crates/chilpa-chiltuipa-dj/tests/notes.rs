@@ -1,5 +1,5 @@
 //! The notes of a song: the text in the README is one, and what cannot be is refused with its place.
-use chilpa_chiltuipa_dj::{Beat, Chroma, Ending, EndingKind, Error, Mark, Marks, SongNotes, Voice, NOTES_VERSION, SILENCE};
+use chilpa_chiltuipa_dj::{Beat, Chroma, Ending, EndingKind, Error, Mark, Marks, SongNotes, Stretch, Voice, NOTES_VERSION, SILENCE};
 
 fn sure(time: f64) -> Mark { Mark { time, certainty: 1.0 } }
 
@@ -112,6 +112,21 @@ fn times_out_of_order_are_refused() {
         n.marks.outro_start = Some(sure(0.2));
     });
     assert!(far.starts_with("marks.outro_start.time: 0.2 s is out of order"), "{far}");
+}
+
+#[test]
+fn stretches_overlap_but_begin_in_order() {
+    let notes = |list: &[(f64, f64, f64)]| SongNotes {
+        stretches: Some(list.iter().map(|&(from, to, certainty)| Stretch { from, to, certainty }).collect()),
+        ..song()
+    };
+    let fine = notes(&[(0.5, 8.0, 0.9), (1.0, 8.5, 0.95)]);
+    assert_eq!(SongNotes::from_json(&fine.to_json().unwrap()), Ok(fine));
+    let wrong = |list| notes(list).check().unwrap_err().to_string();
+    assert!(wrong(&[(1.0, 8.5, 0.9), (0.5, 8.0, 0.9)]).starts_with("stretches[1].from: 0.5 s is out of order"));
+    assert!(wrong(&[(1.0, 1.0, 0.9)]).starts_with("stretches[0].to: 1 s is out of order"));
+    assert!(wrong(&[(1.0, 11.0, 0.9)]).starts_with("stretches[0].to: 11 s is behind the end"));
+    assert!(wrong(&[(1.0, 8.5, 1.5)]).starts_with("stretches[0].certainty"));
 }
 
 #[test]

@@ -161,6 +161,8 @@ fn phrases_begin_where_the_song_changes() {
             assert_eq!(usize::from(phrase.bars), part, "{what}");
             let beat = truth.iter().position(|b| (b.0 - phrase.time).abs() <= 0.015);
             assert_eq!(beat.map(|b| b % (part * 4)), Some(0), "{what}: {phrase:?}");
+            // As plain as it can be, so it is believed, and no more than any phrase is.
+            assert!((0.4..=0.8).contains(&phrase.certainty), "{what}: {phrase:?}");
         }
     }
 }

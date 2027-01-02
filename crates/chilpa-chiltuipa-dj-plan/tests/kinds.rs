@@ -53,6 +53,32 @@ fn a_live_drummer_is_not_matched() {
 }
 
 #[test]
+fn beats_are_laid_over_each_other_only_where_the_whole_stretch_is_sure() {
+    let together = |old: &Song, new: &Song| kinds(old, new).iter().any(|k| matches!(k, Kind::LongBlend | Kind::BassHandover | Kind::HalfOrDouble));
+    let (sure, other) = (old().song(), new().song());
+    assert!(together(&sure, &other));
+    // Every beat claims 0.9 as before; only the stretches change.
+    let but = |song: &Song, change: fn(&mut Option<Vec<Stretch>>)| {
+        let mut song = song.clone();
+        change(&mut song.notes.stretches);
+        song
+    };
+    for change in [
+        |s: &mut Option<Vec<Stretch>>| *s = None,
+        |s: &mut Option<Vec<Stretch>>| *s = Some(Vec::new()),
+        |s: &mut Option<Vec<Stretch>>| s.iter_mut().flatten().for_each(|s| s.certainty = 0.89),
+        // One in 8 s is sure, and it is over before the next one begins: four bars and the beat after them are longer.
+        |s: &mut Option<Vec<Stretch>>| s.iter_mut().flatten().for_each(|s| s.certainty = if s.from % 8.0 < 7.6 { 0.5 } else { 0.95 }),
+    ] {
+        assert!(!together(&but(&sure, change), &other), "the old song");
+        assert!(!together(&sure, &but(&other, change)), "the new song");
+    }
+    // The first two stretches are enough for four bars; what is doubtful later in the song is no matter.
+    let early = but(&other, |s| s.iter_mut().flatten().for_each(|s| s.certainty = if s.from < 1.0 { 0.9 } else { 0.1 }));
+    assert!(together(&sure, &early));
+}
+
+#[test]
 fn far_tempos_echo_and_drop() {
     let (old, new) = (Made { after_voice: 0, ..old() }.song(), Made { bpm: 90.0, key: 6, ..new() }.song());
     let plan = between(&old, &new, &[]);

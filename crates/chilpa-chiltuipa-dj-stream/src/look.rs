@@ -7,8 +7,8 @@
 use crate::error::{Error, Result};
 use crate::loudness::{marks_and_ending, Meter};
 use crate::source::{downmix_mono_f32, AudioSource, FileSource, ReadState};
-use chilpa_chiltuipa_beats::{look as look_beats, Model as BeatsModel};
-use chilpa_chiltuipa_dj::{Beat, Chroma, Mark, SongNotes, Voice};
+use chilpa_chiltuipa_beats::{look as look_beats, Model as BeatsModel, STRETCH};
+use chilpa_chiltuipa_dj::{Beat, Chroma, Mark, SongNotes, Stretch, Voice};
 use chilpa_chiltuipa_voices::{Model as VoicesModel, Sound as VoiceSound};
 use std::path::Path;
 
@@ -104,6 +104,7 @@ pub fn look_source(source: &mut dyn AudioSource, opts: &LookOptions<'_>) -> Resu
 
     if opts.beats || opts.beats_model.is_some() {
         let mut beats = Vec::new();
+        let mut stretches = Vec::new();
         let mut phrases = Vec::new();
         let mut chroma = Vec::new();
         let tail_start = duration - (tail_mono.len() as f64 / f64::from(rate));
@@ -115,6 +116,7 @@ pub fn look_source(source: &mut dyn AudioSource, opts: &LookOptions<'_>) -> Resu
             None => look_beats(&head_mono, rate, 0.0),
         }
         .map_err(|e| Error::Beats(e.to_string()))?;
+        append_stretches(&head_found, 0.0, head_end.min(duration), &mut stretches);
         append_beats_found(&head_found, 0.0, head_end.min(duration), duration, &mut beats, &mut phrases, &mut chroma);
 
         // Analyze tail window only when it covers beyond the head window.
@@ -126,10 +128,12 @@ pub fn look_source(source: &mut dyn AudioSource, opts: &LookOptions<'_>) -> Resu
             }
             .map_err(|e| Error::Beats(e.to_string()))?;
             let min_time = beats.last().map(|b: &Beat| b.time + 0.15).unwrap_or(head_end);
+            append_stretches(&tail_found, min_time, duration, &mut stretches);
             append_beats_found(&tail_found, min_time, duration, duration, &mut beats, &mut phrases, &mut chroma);
         }
 
         notes.beats = Some(beats);
+        notes.stretches = Some(stretches);
         notes.phrases = Some(phrases);
         if !chroma.is_empty() {
             notes.notes = Some(chroma);
@@ -168,6 +172,15 @@ pub fn look_source(source: &mut dyn AudioSource, opts: &LookOptions<'_>) -> Resu
 
     notes.check().map_err(|e| Error::Format(e.to_string()))?;
     Ok(notes)
+}
+
+/// The stretches whose beats are all kept by [`append_beats_found`]. The ones that claim nothing are left out.
+fn append_stretches(found: &chilpa_chiltuipa_beats::Found, min_time: f64, max_time: f64, stretches: &mut Vec<Stretch>) {
+    stretches.extend(found.beats.windows(STRETCH).filter_map(|beats| {
+        let (first, last) = (beats.first()?, beats.last()?);
+        let kept = first.stretch_certainty > 0.0 && first.time >= min_time && last.time <= max_time;
+        kept.then(|| Stretch { from: first.time, to: last.time, certainty: first.stretch_certainty.clamp(0.0, 1.0) })
+    }));
 }
 
 fn append_beats_found(

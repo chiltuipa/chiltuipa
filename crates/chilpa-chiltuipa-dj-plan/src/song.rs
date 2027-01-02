@@ -3,6 +3,10 @@ use crate::format::{EndingKind, SongNotes, LEVEL_SECONDS};
 
 /// What is judged with less certainty than this is not known.
 pub(crate) const SURE: f64 = 0.6;
+/// Beats are laid over those of another song only where a whole stretch is this sure. In mixed music marked by people
+/// nine of ten such stretches had no wrong beat (the README of `chilpa-chiltuipa-beats`).
+/// That was measured over four bars; eight bars rest on several such claims together.
+pub(crate) const SURE_STRETCH: f64 = 0.9;
 /// For the marks, the ending and the notes, where a mistake is not heard at once.
 const LIKELY: f64 = 0.5;
 /// A voice is avoided even when it is only suspected.
@@ -51,6 +55,8 @@ pub(crate) struct Known<'a> {
     pub level: Option<Level>,
     /// Only the sure ones. Empty: no beat to go by.
     pub beats: Vec<(f64, u8)>,
+    /// Where every beat is right, in order and without overlap.
+    pub stretches: Vec<(f64, f64)>,
     /// Beats in a bar.
     pub bar: usize,
     pub phrases: Vec<f64>,
@@ -76,6 +82,8 @@ impl<'a> Known<'a> {
             notes.beats.iter().flatten().filter(|b| b.certainty >= SURE && inside(b.time)).map(|b| (b.time, b.place)).collect();
         beats.sort_by(|a, b| a.0.total_cmp(&b.0));
         beats.dedup_by(|b, a| b.0 - a.0 < 0.1);
+        let sure = notes.stretches.iter().flatten().filter(|s| s.certainty >= SURE_STRETCH && inside(s.from) && s.to > s.from);
+        let stretches = joined(sure.map(|s| (s.from, s.to.min(length))).collect());
         let bar = beats.iter().map(|b| usize::from(b.1)).max().filter(|most| (2..=7).contains(most)).unwrap_or(4);
 
         let mut phrases: Vec<f64> =
@@ -83,17 +91,8 @@ impl<'a> Known<'a> {
         phrases.sort_by(f64::total_cmp);
         let voices = notes.voices.as_ref().map(|voices| {
             let sung = voices.iter().filter(|v| v.certainty >= SUSPECTED && inside(v.from) && v.to > v.from);
-            let mut lines: Vec<(f64, f64)> = sung.map(|v| (v.from, v.to.min(length))).collect();
-            lines.sort_by(|a, b| a.0.total_cmp(&b.0));
             // Two singers who overlap are one stretch with a voice.
-            let mut apart: Vec<(f64, f64)> = Vec::with_capacity(lines.len());
-            for line in lines {
-                match apart.last_mut() {
-                    Some(before) if line.0 <= before.1 => before.1 = before.1.max(line.1),
-                    _ => apart.push(line),
-                }
-            }
-            apart
+            joined(sung.map(|v| (v.from, v.to.min(length))).collect())
         });
         Known {
             song,
@@ -103,6 +102,7 @@ impl<'a> Known<'a> {
             ending: notes.ending.filter(|e| e.certainty >= LIKELY).map_or(EndingKind::Unknown, |e| e.kind),
             level,
             beats,
+            stretches,
             bar,
             phrases,
             voices,
@@ -126,6 +126,9 @@ impl<'a> Known<'a> {
         let steady = steps.iter().filter(|s| (**s - middle).abs() < middle * 0.12).count();
         (steady * 4 >= steps.len() * 3).then_some(middle)
     }
+
+    /// Whether every beat from one beat to another is right for sure. Not knowing counts as no.
+    pub fn sure_through(&self, from: f64, to: f64) -> bool { self.stretches.iter().any(|s| s.0 <= from && s.1 >= to) }
 
     /// The first beat of the bar that the song begins on or right behind.
     pub fn first_downbeat(&self) -> Option<f64> { self.beats.iter().find(|b| b.1 == 1).map(|b| b.0) }
@@ -200,6 +203,19 @@ impl<'a> Known<'a> {
         }
         (known > 0.0 && known >= (to - from) / 2.0).then_some(sum)
     }
+}
+
+/// Pieces that overlap or touch, as one; in order.
+fn joined(mut pieces: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
+    pieces.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut apart: Vec<(f64, f64)> = Vec::with_capacity(pieces.len());
+    for piece in pieces {
+        match apart.last_mut() {
+            Some(before) if piece.0 <= before.1 => before.1 = before.1.max(piece.1),
+            _ => apart.push(piece),
+        }
+    }
+    apart
 }
 
 /// How well the notes of two stretches fit: 1 for the same ones, about 0 for chance, below 0 when they avoid each other.

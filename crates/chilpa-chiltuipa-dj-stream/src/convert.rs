@@ -59,6 +59,9 @@ pub fn notes_to_plan(n: &fmt::SongNotes) -> plan::SongNotes {
         beats: n.beats.as_ref().map(|bs| {
             bs.iter().map(|b| plan::Beat { time: b.time, place: b.place, certainty: b.certainty }).collect()
         }),
+        stretches: n.stretches.as_ref().map(|ss| {
+            ss.iter().map(|s| plan::Stretch { from: s.from, to: s.to, certainty: s.certainty }).collect()
+        }),
         phrases: n.phrases.as_ref().map(|ps| ps.iter().copied().map(mark).collect()),
         voices: n.voices.as_ref().map(|vs| {
             vs.iter().map(|v| plan::Voice { from: v.from, to: v.to, certainty: v.certainty }).collect()
