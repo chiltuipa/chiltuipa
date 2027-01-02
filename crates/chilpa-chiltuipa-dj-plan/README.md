@@ -32,7 +32,7 @@ The next song always comes in at its first sound. Nothing of a beginning is cut 
 | long blend, bass handover | tempos within 5 %, every beat within 20 ms of one of the other song, all the beats of both on that way sure together (`stretches` of at least 0.9, not only beat by beat), notes that fit, no old voice in the second half and no new one in the first, and an old song that is not fading. Eight or four bars |
 | half or double | the same, and one song has twice the tempo |
 | long blend over a bare beginning | the next song has 3 to 30 s before its drums and its voice, and the notes fit. They lie under the end of the old song, which is gone when the drums or the voice come in |
-| echo and drop | the tempos are more than 5 % apart, a line has ended within the last beat of the bar, and the next song starts strongly |
+| echo and drop | the tempos are more than 5 % apart, a line has ended within the last beat of the bar, and the next song starts strongly. The last beat comes again once in each beat of the next song (twice or more when that is much slower), and that song drops in one bar of its own later, on the beat of the echo |
 | clean cut | the next song starts strongly, and the tempos are within 4 % or the notes fit |
 | fade | always; does not wait past a short near-silent tail (at most 12 s, `-50` LUFS or 36 dB below loud) unless a voice continues into the tail |
 

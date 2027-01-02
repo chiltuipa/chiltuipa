@@ -25,6 +25,13 @@ pub const BREATH: f64 = 0.3;
 const VOICE_MARGIN: f64 = 0.1;
 /// A song that was played faster or slower takes this long to come back to its own speed, in seconds.
 const RETURN: f64 = 16.0;
+/// How loud an echo is one beat later.
+const ECHO: f64 = 0.62;
+/// An echo is heard for so many beats.
+const ECHO_BEATS: u32 = 8;
+/// The longest pause between two times of an echo, in seconds.
+const ECHO_PAUSE: f64 = 0.09;
+
 /// The old voice is over this long before the new one, in seconds.
 const BEFORE_VOICE: f64 = 0.4;
 
@@ -267,7 +274,8 @@ impl Pair<'_> {
         Some(Candidate { change, why: Reason::StraightOver { line: exit.since_line.is_some() }, score })
     }
 
-    /// The last beat repeats and fades, and the next song drops in one bar later.
+    /// The last beat repeats in the tempo of the next song and fades, and the next song drops in one bar later, its
+    /// beats on those of the echo.
     fn echo(&self, exit: &Exit) -> Option<Candidate> {
         let (old, new) = (self.old, self.new);
         // The beat that repeats has the end of the line in it.
@@ -276,12 +284,15 @@ impl Pair<'_> {
         let next = new.first_downbeat().and_then(|down| new.beat_at(down))?;
         if apart(exit.beat, next) <= STRETCH_MOST { return None; }
         let before = old.beats.iter().map(|b| b.0).take_while(|b| *b < exit.at).last()?;
-        let every = exit.at - before;
-        if (every - exit.beat).abs() > exit.beat * 0.12 { return None; }
-        let after = every * old.bar as f64 - new.upbeat();
+        let piece = exit.at - before;
+        if (piece - exit.beat).abs() > exit.beat * 0.12 { return None; }
+        // A beat of the next song may be much longer than the piece: then it comes twice or more in each.
+        let steps = (1..=4u32).find(|n| next / f64::from(*n) - piece <= ECHO_PAUSE)?;
+        let (every, fade) = (next / f64::from(steps), ECHO.powf(1.0 / f64::from(steps)));
+        let after = next * new.bar as f64 - new.upbeat();
         if after < 0.0 { return None; }
         let mut change = change(Kind::EchoAndDrop, exit.at, exit.at, after, new.first_sound);
-        change.repeats.push(Repeat { from: before, to: exit.at, at: 0.0, every, times: 8, fade: 0.62, without_bass: true });
+        change.repeats.push(Repeat { from: before, to: exit.at, at: 0.0, every, times: ECHO_BEATS * steps, fade, without_bass: true });
         let why = Reason::FarTempos { old: 60.0 / exit.beat, new: 60.0 / next };
         Some(Candidate { change, why, score: 2.6 + exit.score })
     }

@@ -84,9 +84,11 @@ fn far_tempos_echo_and_drop() {
     let plan = between(&old, &new, &[]);
     assert_eq!(plan.change.kind, Kind::EchoAndDrop, "{plan:?}");
     let echo = plan.change.repeats[0];
-    assert!((echo.every - 0.5).abs() < 1e-6 && echo.fade == 0.62 && echo.times == 8 && echo.without_bass);
-    // One bar later, right after a line, on the first beat of a bar.
-    assert!((plan.change.enter.after - 2.0).abs() < 1e-6);
+    // The beat of the next song is 0.667 s: too long a pause behind a piece of 0.5 s, so it comes twice in each.
+    assert!((echo.to - echo.from - 0.5).abs() < 1e-6 && (echo.every - 1.0 / 3.0).abs() < 1e-6, "{echo:?}");
+    assert!((echo.fade.powi(2) - 0.62).abs() < 1e-9 && echo.times == 16 && echo.without_bass);
+    // One bar of the next song later, right after a line, on the first beat of a bar.
+    assert!((plan.change.enter.after - 8.0 / 3.0).abs() < 1e-6);
     let cut = plan.change.leave.end;
     assert!(old.notes.voices.iter().flatten().any(|v| (0.0..0.5).contains(&(cut - v.to))));
     assert!(old.notes.beats.iter().flatten().any(|b| b.place == 1 && b.time == cut));
@@ -94,6 +96,21 @@ fn far_tempos_echo_and_drop() {
     for before in [[Kind::EchoAndDrop, Kind::LastHit], [Kind::HalfOrDouble, Kind::Fade], [Kind::Fade, Kind::EchoAndDrop]] {
         let plan = between(&old, &new, &before);
         assert_eq!((plan.change.kind, plan.why, plan.between), (Kind::Fade, Reason::JustUsed, false));
+    }
+}
+
+#[test]
+fn the_echo_has_the_tempo_of_the_next_song() {
+    // The tempo of the next song, how often the piece of 0.5 s comes in one of its beats.
+    for (bpm, often) in [(132.0, 1), (110.0, 1), (150.0, 1), (90.0, 2), (75.0, 2)] {
+        let (old, new) = (Made { after_voice: 0, ..old() }.song(), Made { bpm, key: 6, ..new() }.song());
+        let change = between(&old, &new, &[]).change;
+        assert_eq!(change.kind, Kind::EchoAndDrop, "{bpm}");
+        let (echo, beat) = (change.repeats[0], 60.0 / bpm);
+        assert!((echo.every * f64::from(often) - beat).abs() < 1e-6 && echo.times == 8 * often, "{bpm}: {echo:?}");
+        // The first beat of the next song falls on a time of the echo.
+        let times = change.enter.after / echo.every;
+        assert!((times - times.round()).abs() < 1e-5 && times.round() as u32 == 4 * often, "{bpm}: {times}");
     }
 }
 
