@@ -1,4 +1,4 @@
-//! Infinite play of Chilpa 0.1.6, as the command `:infinite` switches it and the transport line shows it.
+//! Infinite play of Chilpa, as the command `:infinite` switches it and the transport line shows it.
 
 mod common;
 

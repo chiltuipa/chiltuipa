@@ -37,6 +37,9 @@ fn the_page_lists_the_schema_and_the_cursor_is_on_the_selected_row() {
     let mut app = app(true, false);
     open(&mut app);
     assert!(app.settings.as_ref().unwrap().count() >= 40);
+    // The switch of Moods asks in a dialog of Chilpa's own window, and its button deletes what was learned.
+    let entries = chilpa_chiltuipa_settings::read(&mut app.api);
+    assert!(entries.len() >= 40 && entries.iter().all(|entry| !entry.key.starts_with("moods.")), "Moods is on the page");
     let screen = settle(&mut app, 100, 30);
     assert!(screen.contains("Settings") && screen.contains("> "), "{screen}");
     for word in ["gapless", "language", "rescan"] {

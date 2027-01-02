@@ -30,6 +30,8 @@ fn is_fixed_screen(route: &Route) -> bool {
         | Screen::FolderMetadata
         | Screen::Stats
         | Screen::Tags
+        | Screen::Mixtapes
+        | Screen::Moods
         | Screen::SlopLists
         | Screen::Blacklist
         | Screen::ListeningHistory
@@ -49,6 +51,8 @@ fn is_fixed_screen(route: &Route) -> bool {
         | Screen::Artist
         | Screen::Playlist
         | Screen::SmartPlaylist
+        | Screen::Mixtape
+        | Screen::Mood
         | Screen::PluginDownloads
         | Screen::OpenMedia
         | Screen::Search

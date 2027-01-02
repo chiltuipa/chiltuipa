@@ -146,3 +146,19 @@ fn a_short_word_does_not_start_or_replace_the_music_or_toggle_a_like() {
         assert_eq!(app.command.as_ref().map(|l| l.text.as_str()), Some(word), "{typed}: completed, not run");
     }
 }
+
+/// Chilpa 0.1.7 can go to the list the playing song came from; this window does not keep that place.
+#[test]
+fn a_place_that_is_not_here_is_not_offered_and_pushes_no_command_out() {
+    let _turn = turn();
+    let mut app = app(false, false);
+    app.key(KeyEvent::new(KeyCode::Char(':'), KeyModifiers::NONE));
+    let all = app.command.as_ref().unwrap().choices.clone();
+    assert!(all.iter().any(|c| c.trim() == "queue"), "{all:?}");
+    for letter in "go ".chars() {
+        app.key(KeyEvent::new(KeyCode::Char(letter), KeyModifiers::NONE));
+    }
+    let places = app.command.as_ref().unwrap().choices.clone();
+    assert!(places.iter().any(|c| c == "go album") && places.iter().any(|c| c == "go settings"), "{places:?}");
+    assert!(!all.iter().chain(&places).any(|c| c.trim() == "go source"), "{all:?} {places:?}");
+}

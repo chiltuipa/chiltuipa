@@ -18,7 +18,11 @@ Chilpa, then another machine. Its steps are [#38](https://github.com/chiltuipa/c
 
 The releases below stand in the order they are planned; each has a [milestone](https://github.com/chiltuipa/chiltuipa/milestones). There are no dates: every open line says how much work it is (small, medium or large), and a release goes out when its checks and reviews are done. What Chilpa already has or is building we use through its own calls; ours is only the layer on top.
 
-## Now: 0.5.1, covers, slow servers and small repairs
+## Now: 0.5.2, works with Chilpa 0.1.7
+
+- [x] Chilpa 0.1.7: chiltuipa opens its library (version 76), asks before it raises an older library and keeps a copy (part of [#286](https://github.com/chiltuipa/chiltuipa/issues/286)) (since 0.5.2) · small
+
+## 0.5.1, covers, slow servers and small repairs
 
 A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itself stays open on a line of its own.
 
@@ -57,7 +61,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [x] Settings: every row can be changed there or opens the page where it is, and Esc comes back to it ([#468](https://github.com/chiltuipa/chiltuipa/issues/468)) (since 0.5.1) · medium
 - [x] The first screen within about a second, also after plugin updates and while another program writes to the library, and a waiting screen that names what it waits for ([#469](https://github.com/chiltuipa/chiltuipa/issues/469)) (since 0.5.1)
 
-## 0.5.2, casting, speed, reuse and proof
+## 0.5.3, casting, speed, reuse and proof
 
 - [ ] After `:detach`, the bar shows the sign of the streaming service and the name of the record ([#299](https://github.com/chiltuipa/chiltuipa/issues/299)) · small
 - [ ] Keep editions of an album apart ([#5](https://github.com/chiltuipa/chiltuipa/issues/5)) · medium
@@ -67,7 +71,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] The music goes on when the sound moves to a Bluetooth headset ([#35](https://github.com/chiltuipa/chiltuipa/issues/35)) · medium
 - [ ] Player in the background: what is still missing ([#38](https://github.com/chiltuipa/chiltuipa/issues/38)) · medium
 - [ ] Screen reader: everything said once, the cursor on the message ([#210](https://github.com/chiltuipa/chiltuipa/issues/210)) · small
-- [x] Screen reader: the end of a list and the sentence of an empty page are written once (part of [#210](https://github.com/chiltuipa/chiltuipa/issues/210)) (since 0.5.2)
+- [x] Screen reader: the end of a list and the sentence of an empty page are written once (part of [#210](https://github.com/chiltuipa/chiltuipa/issues/210)) (since 0.5.3)
 - [ ] Notices in the right colour, a clear word on an SQLite that is too old ([#223](https://github.com/chiltuipa/chiltuipa/issues/223)) · medium
 - [ ] A seek near the end never stops the player ([#231](https://github.com/chiltuipa/chiltuipa/issues/231)) · medium
 - [ ] Songs without an artist: take the name from the album or folder, look up compilations on request ([#285](https://github.com/chiltuipa/chiltuipa/issues/285)) · medium
@@ -75,7 +79,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] Covers arrive by themselves and are the same everywhere, also from a folder such as `Artwork` ([#300](https://github.com/chiltuipa/chiltuipa/issues/300)) · large
 - [ ] Home and artist page: small faults of the first screens ([#301](https://github.com/chiltuipa/chiltuipa/issues/301)) · medium
 - [ ] Mouse: menu at the pointer, copying, the queue and the player's buttons ([#302](https://github.com/chiltuipa/chiltuipa/issues/302)) · large
-- [x] The notice that a server is away, and the wait for it, tell two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) (since 0.5.2) · small
+- [x] The notice that a server is away, and the wait for it, tell two servers of the same kind apart ([#304](https://github.com/chiltuipa/chiltuipa/issues/304)) (since 0.5.3) · small
 - [ ] Checked in as many real terminals as possible ([#305](https://github.com/chiltuipa/chiltuipa/issues/305)) · medium
 - [ ] First start of a new version: `:intro matrix` animation ([#306](https://github.com/chiltuipa/chiltuipa/issues/306)) · medium
 - [ ] Song Swarm: never ending, and by how a song sounds ([#312](https://github.com/chiltuipa/chiltuipa/issues/312)) · large
@@ -103,11 +107,11 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] Speakers: albums and playlists without a gap between songs, on Google Cast, Sonos and DLNA ([#435](https://github.com/chiltuipa/chiltuipa/issues/435)) · medium
 - [ ] Reuse upstream Chilpa crates and drop duplicate code ([#437](https://github.com/chiltuipa/chiltuipa/issues/437)) · medium
 - [ ] Song Swarm as a DJ: crossfade, bass swap and beat matching, here and on speakers ([#445](https://github.com/chiltuipa/chiltuipa/issues/445)) · large
-- [x] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) (since 0.5.2) · large
-- [x] Outputs page: say in plain words whether the sound arrives unchanged ([#463](https://github.com/chiltuipa/chiltuipa/issues/463)) (since 0.5.2) · small
-- [x] Song Swarm and music servers use the database instead of reading the whole library again ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)) (since 0.5.2) · large
+- [x] The first part of Song Swarm as a DJ: a mixer that blends two songs into one stream ([#459](https://github.com/chiltuipa/chiltuipa/issues/459)) (since 0.5.3) · large
+- [x] Outputs page: say in plain words whether the sound arrives unchanged ([#463](https://github.com/chiltuipa/chiltuipa/issues/463)) (since 0.5.3) · small
+- [x] Song Swarm and music servers use the database instead of reading the whole library again ([#466](https://github.com/chiltuipa/chiltuipa/issues/466)) (since 0.5.3) · large
 
-## 0.5.3, several computers
+## 0.5.4, several computers
 
 - [ ] Hand files and links to a chiltuipa that is already running ([#23](https://github.com/chiltuipa/chiltuipa/issues/23)) · medium
 - [ ] Control a player on another machine ([#41](https://github.com/chiltuipa/chiltuipa/issues/41)) · large
@@ -116,7 +120,7 @@ A ticked line with "part of" is what 0.5.1 has of a larger issue; the issue itse
 - [ ] One listener on several computers: plays, ratings, playlists and settings are merged ([#355](https://github.com/chiltuipa/chiltuipa/issues/355)) · large
 - [ ] Computers with chiltuipa find each other, pair once and talk safely ([#357](https://github.com/chiltuipa/chiltuipa/issues/357)) · large
 
-## 0.5.4, a large library in hand
+## 0.5.5, a large library in hand
 
 - [ ] Settings page complete, and changing a key ([#11](https://github.com/chiltuipa/chiltuipa/issues/11)) · large
 - [ ] Genres, years, composers, saved filters, sorting by rating ([#14](https://github.com/chiltuipa/chiltuipa/issues/14)) · large

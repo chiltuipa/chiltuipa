@@ -127,7 +127,7 @@ impl App {
                     None => Error::NotHere(title.0).to_string(),
                 };
                 page.replace(&title.1, crate::services::told(chilpa_chiltuipa_settings::read_section(&mut self.api, &title.1)));
-                let long = title.1 == "integrations" || matches!(key.as_str(), "library.analysis" | "library.mood.generate" | "metadata.beets.install");
+                let long = title.1 == "integrations" || key.starts_with("library.pictures.") || matches!(key.as_str(), "library.analysis" | "metadata.beets.install");
                 self.settings_watch(title.1, long);
             }
         }

@@ -27,3 +27,4 @@ Two more that go with it (#286):
 - `fixtures/library-chilpa-0.1.5.sql` is a library as Chilpa 0.1.5 left it, written by the released chiltuipa 0.2.0 over
   nine generated songs and dumped as SQL. `old_library.rs` makes a database of it with `sqlite3`. It is never edited; the
   library of another old version is another file.
+- `fixtures/library-chilpa-0.1.6.sql` is that library as the released chiltuipa 0.5.1 raised it to version 72 (Chilpa 0.1.6).

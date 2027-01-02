@@ -35,6 +35,8 @@ const MORE: usize = 4_000;
 const NAMES: usize = 1_500;
 /// The genres of the songs read are counted in the whole library, the most common ones first.
 const COUNTED: usize = 30;
+/// So many songs that sound like the one a list starts from are asked for, as many as Chilpa shows on its own page.
+const SOUNDS: usize = 50;
 /// Longer than any genre that `chilpa-chiltuipa-mix` reads.
 const GENRE_CHARS: usize = 256;
 
@@ -52,7 +54,7 @@ pub(super) struct Ask {
     pub(super) alike: Vec<String>,
     /// Who is on a playlist with the artist.
     pub(super) listed: Vec<String>,
-    /// Songs that sound like it, and those of the playlists.
+    /// The songs of the playlists.
     pub(super) songs: Vec<i64>,
     /// What an endless Song Swarm gave already, as paths.
     pub(super) played: Vec<String>,
@@ -71,6 +73,8 @@ pub(super) struct Found {
     pub(super) near: HashSet<i64>,
     /// The ids of `Ask::played`.
     pub(super) played: Vec<i64>,
+    /// The songs that sound like the seed, the nearest first.
+    pub(super) sounds: Vec<i64>,
 }
 
 /// Which of these artists the library has, the first `most` of them.
@@ -85,12 +89,13 @@ pub(super) fn first(reader: &Reader, ask: &Ask) -> Option<Found> {
         return None;
     }
     let played: Vec<i64> = if ask.played.is_empty() { Vec::new() } else { reader.catalog_facts(&ask.played).unwrap_or_default().into_keys().collect() };
+    let sounds = sounds_like(reader, ask.seed);
     if all.len() <= WHOLE {
         // A copy behind a preferred one is not in it, and a list can start from it.
         if !all.contains(&ask.seed) {
             all.push(ask.seed);
         }
-        return Some(Found { genres: genres_of(reader, &all), ids: all, played, ..Found::default() });
+        return Some(Found { genres: genres_of(reader, &all), ids: all, played, sounds, ..Found::default() });
     }
     all.sort_unstable();
     let given: HashSet<i64> = played.iter().copied().collect();
@@ -149,12 +154,12 @@ pub(super) fn first(reader: &Reader, ask: &Ask) -> Option<Found> {
         }
     }
     ids.extend(thin(by_artists(reader, ask.listed.clone()), LISTED, ask.roll));
-    ids.extend(ask.songs.iter().take(MORE).filter(|id| all.binary_search(id).is_ok()));
+    ids.extend(sounds.iter().chain(ask.songs.iter().take(MORE)).filter(|id| all.binary_search(id).is_ok()));
 
     once(&mut ids);
     let left: Vec<i64> = ids.iter().copied().filter(|id| !genres.contains_key(id)).collect();
     genres.extend(genres_of(reader, &left));
-    Some(Found { ids, genres, census: Some(census), near, played })
+    Some(Found { ids, genres, census: Some(census), near, played, sounds })
 }
 
 /// The other songs of the artists that `first` found, and how much of the library has the genres of all these songs.
@@ -185,6 +190,12 @@ pub(super) fn second(reader: &Reader, names: Vec<String>, have: &Genres, mut cen
         census.genres.insert(genre.to_string(), songs);
     }
     Found { ids, genres, census: Some(census), ..Found::default() }
+}
+
+/// What Chilpa's Moods found to sound like this song. None when it did not hear the song, or so few others that the
+/// nearest of them may be nothing alike.
+fn sounds_like(reader: &Reader, seed: i64) -> Vec<i64> {
+    reader.sounds_like(seed, SOUNDS).ok().flatten().unwrap_or_default().into_iter().filter(|alike| alike.near).map(|alike| alike.track).collect()
 }
 
 fn songs(reader: &Reader, filter: Filter) -> Vec<i64> {

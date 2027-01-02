@@ -60,7 +60,7 @@ macOS installs with Homebrew or from the signed archive. The other systems have 
 
 If no Linux package fits there are an AppImage, a Flatpak file and a plain archive (x86_64). The exact file names, the details of each and the Flatpak permissions are in [docs/install.md](docs/install.md).
 
-**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. 0.5.1 works on Chilpa 0.1.6's library (version 72), which raises your library once, with a copy kept; update Chilpa and chiltuipa together.
+**Update warning:** if you also use the desktop Chilpa, read "[Update](docs/guide.md#update)" in the guide first. Since 0.5.2 chiltuipa works on the library of Chilpa 0.1.7 (version 76); an older library is raised once, with a copy kept; update Chilpa and chiltuipa together.
 
 After the install line, four ways begin when there is no music yet. Nothing else has to be installed.
 
@@ -84,4 +84,4 @@ All keys, the mouse and the options are in the [guide](docs/guide.md#the-keys-al
 
 Chiltuipa is built with AI agents; [docs/models.md](docs/models.md) lists which model did what.
 
-Thanks to Chilpa, whose copyright line is kept in `LICENSE`: MIT, as Chilpa's. Built on Chilpa's `chilpa-api` and `chilpa-i18n`, against Chilpa commit `67dfb086` (the one pinned in `scripts/setup.sh`; how to build is in [docs/building.md](docs/building.md)). Every package also carries the licences of the Rust crates in the program (`THIRD-PARTY-LICENSES.txt`).
+Thanks to Chilpa, whose copyright line is kept in `LICENSE`: MIT, as Chilpa's. Built on Chilpa's `chilpa-api` and `chilpa-i18n`, against Chilpa commit `3ed7f193` (the one pinned in `scripts/setup.sh`; how to build is in [docs/building.md](docs/building.md)). Every package also carries the licences of the Rust crates in the program (`THIRD-PARTY-LICENSES.txt`).

@@ -1,8 +1,8 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index cae5d4e0..d2f2bbd6 100644
+index a26ea27f..3fe9ca4d 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -57,6 +57,8 @@ members = [
+@@ -84,6 +84,8 @@ members = [
      "crates/chilpa-winshell",
      "crates/chilpa-core",
      "crates/chilpa-api",
@@ -11,8 +11,8 @@ index cae5d4e0..d2f2bbd6 100644
      "crates/chilpa-qt-kit",
      "crates/chilpa-qt-sources",
      "crates/chilpa-qt-pages",
-@@ -292,3 +294,11 @@ opt-level = "s"
- opt-level = "s"
+@@ -403,3 +405,11 @@ opt-level = "s"
+ 
  [profile.release.package.chilpa-qt-wizard]
  opt-level = "s"
 +

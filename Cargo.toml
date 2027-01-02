@@ -8,22 +8,22 @@ license = "MIT"
 rust-version = "1.96"
 
 [workspace.dependencies]
-chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-cast = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-dirs = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-i18n = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
-chilpa-stream = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086", version = "0.1.6" }
+chilpa-api = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-cast = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-dirs = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-i18n = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
+chilpa-stream = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193", version = "0.1.7" }
 
 # Chilpa's own [patch.crates-io] is not read from a git dependency, so the same
 # five vendored crates are named here, at the same commit. Chilpa also patches
 # qt-build-utils, which only its Qt window uses and chilpa-api does not link.
 # The job "pin agrees" checks that the pin and this list stay in step with Chilpa.
 [patch.crates-io]
-oxideav-core = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-symphonia-format-isomp4 = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-symphonia-format-ogg = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-rupnp = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
-ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "67dfb086" }
+oxideav-core = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+symphonia-format-isomp4 = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+symphonia-format-ogg = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+rupnp = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
+ureq-proto = { git = "https://github.com/vicrodh/chilpa", rev = "3ed7f193" }
 
 # Linking the test programs with full debug information was killed by the kernel
 # at an 8 GB memory limit, because the engine of Chilpa is linked into each of

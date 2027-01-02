@@ -13,6 +13,10 @@ use serde_json::Value;
 /// Actions of the facade's table that this program does not have, and so does not list.
 pub const NOT_HERE: [&str; 3] = ["ui.sidebar", "ui.openLink", "ui.miniPlayer"];
 
+/// Actions of the desktop's window that have no key here: this program has no such page or place, and Chilpa's key
+/// for the first is this program's own for deleting a playlist. Their keys go on to whatever this program does with them.
+pub const NO_KEY_HERE: [&str; 4] = ["ui.details", "nav.current.album", "nav.current.artist", "nav.current.source"];
+
 impl App {
     /// The keys that matter on this page, for the line at the bottom. The
     /// way to leave is on every one.
@@ -305,7 +309,13 @@ pub struct KeyRow {
     pub command: String,
 }
 
+/// The facade's table of keys, without the actions that have no key here.
 pub fn key_rows(document: &str) -> Vec<KeyRow> {
+    every_row(document).into_iter().filter(|row| !NO_KEY_HERE.contains(&row.id.as_str())).collect()
+}
+
+/// The whole table, for the name of an action.
+pub(super) fn every_row(document: &str) -> Vec<KeyRow> {
     let document: Value = serde_json::from_str(document).unwrap_or_default();
     let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
     ["col1", "col2", "col3"].iter()

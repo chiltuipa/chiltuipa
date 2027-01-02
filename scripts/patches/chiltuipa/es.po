@@ -642,6 +642,9 @@ msgstr "Las marcas en la cola sirven para copiar (C); Esc las quita"
 msgid "Menu of a row"
 msgstr "Menú de una fila"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "Estados de ánimo se activa y se ajusta en el Chilpa de escritorio. Este programa no lo ejecuta y no se cambió nada."
+
 msgid "More by {}"
 msgstr "Más de {}"
 
@@ -2587,11 +2590,6 @@ msgstr "No se pudieron enviar {} pistas al reproductor"
 
 msgid "{} was already so"
 msgstr "{} ya estaba así"
-
-msgid "{} was already there"
-msgid_plural "{} were already there"
-msgstr[0] "{} ya estaba ahí"
-msgstr[1] "{} ya estaban ahí"
 
 msgid "{} was not deleted: {}"
 msgid_plural "{} was not deleted: {}"

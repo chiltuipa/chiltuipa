@@ -642,6 +642,9 @@ msgstr "Les marques dans la file servent à copier (C) ; Esc les retire"
 msgid "Menu of a row"
 msgstr "Menu d’une ligne"
 
+msgid "Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."
+msgstr "Humeurs s'active et se règle dans le Chilpa de bureau. Ce programme ne l'exécute pas, et rien n'a été modifié."
+
 msgid "More by {}"
 msgstr "Plus de {}"
 
@@ -2587,11 +2590,6 @@ msgstr "Impossible d'envoyer {} pistes au lecteur"
 
 msgid "{} was already so"
 msgstr "{} : c'était déjà le cas"
-
-msgid "{} was already there"
-msgid_plural "{} were already there"
-msgstr[0] "{} y était déjà"
-msgstr[1] "{} y étaient déjà"
 
 msgid "{} was not deleted: {}"
 msgid_plural "{} was not deleted: {}"
