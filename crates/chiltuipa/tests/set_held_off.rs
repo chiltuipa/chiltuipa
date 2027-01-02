@@ -52,6 +52,8 @@ fn set_on_the_held_off_switches_says_why_and_writes_no_file() {
     assert_eq!(told(&after), told(&before), "the settings were written");
 }
 
+// GitHub's Windows has no sqlite3 program.
+#[cfg(unix)]
 fn sqlite(library: &std::path::Path, sql: &str) -> String {
     let out = std::process::Command::new("sqlite3").arg("-batch").arg("-bail").arg("-cmd").arg(".timeout 10000").arg(library).arg(sql)
         .output().expect("the sqlite3 program is needed for this test");
@@ -59,6 +61,7 @@ fn sqlite(library: &std::path::Path, sql: &str) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+#[cfg(unix)]
 #[test]
 fn set_on_moods_says_where_it_is_set_and_leaves_what_the_desktop_is_at() {
     let turn = turn();
