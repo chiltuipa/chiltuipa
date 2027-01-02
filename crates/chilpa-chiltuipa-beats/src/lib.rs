@@ -61,7 +61,8 @@ pub struct Beat {
     pub place_certainty: f64,
     /// How sure it is that this beat and the ones after it, [`STRETCH`] in all, are right without a single mistake, from
     /// 0 to 1. This is the number to ask before two drum tracks are laid over each other: in a stretch of beats that
-    /// are each quite sure there is often a wrong one. 0 where fewer beats follow.
+    /// are each quite sure there is often a wrong one. 0 where fewer beats follow, and where one of them was so
+    /// doubtful that it is left out of the answer.
     pub stretch_certainty: f64,
 }
 
