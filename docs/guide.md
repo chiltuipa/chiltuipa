@@ -199,7 +199,7 @@ Tested in the container, accepted and written to the settings file, except where
 | `playback.keepQueue` | `true`, `false` | `true` | Reopen the queue where you left it. |
 | `keymap` | `vi`, `letters`, `default` | `vi` in chiltuipa | The keymap; see [Keys](#keys). |
 
-In the program, Tab after `:set ` cycles through the matching keys Chilpa knows (type a prefix such as `:set playback.` to narrow the list). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply.
+In the program, Tab after `:set ` cycles through the matching keys Chilpa knows (type a prefix such as `:set playback.` to narrow the list). Many are about the desktop window and do nothing here; chiltuipa says "cannot be changed from the console version" for those it cannot apply. The settings of Chilpa's Moods (`moods.`) are neither listed nor changed here: Moods runs in the desktop Chilpa only, and `:set` says so.
 
 ## Choose the sound output
 

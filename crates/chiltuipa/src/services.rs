@@ -114,6 +114,16 @@ pub fn reason() -> String {
     chilpa_i18n::t("Off in this program: Chilpa's online services are meant for Chilpa's own builds. The setting in the file is not changed.")
 }
 
+/// Why `:set` does not change `key` here, if it does not: one of the two switches, or a setting of Chilpa's Moods. That
+/// one is the desktop's (`overlay::MOODS`): switched on it would listen to the whole library from here too, and
+/// switched off it would pause, in the shared library, what the desktop is at.
+pub fn refused(key: &str) -> Option<String> {
+    if key.starts_with(crate::overlay::MOODS) {
+        return Some(chilpa_i18n::t("Moods is switched on and set in the desktop Chilpa. This program does not run it, and nothing was changed."));
+    }
+    held_off(key).then(reason)
+}
+
 /// The rows of the settings page, told the truth about the two switches: off, and not to be changed here (a change
 /// would be written into the file that a Chilpa beside this program reads). And the changelog is this program's own:
 /// Chilpa's window shows its news in a dialog.
