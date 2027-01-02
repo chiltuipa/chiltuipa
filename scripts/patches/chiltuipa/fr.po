@@ -31,8 +31,8 @@ msgstr "Le mode DJ est désactivé. :dj l'active."
 msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 msgstr "Mode DJ : mixer les morceaux entre eux et ouvrir la page qui dit ce qui vient ; changer maintenant, plus tard ou autrement, ou laisser de côté le morceau suivant"
 
-msgid "It is too late for that: the change is about to begin."
-msgstr "Trop tard pour cela : la transition va commencer."
+msgid "It is too late for that: the next change is set already."
+msgstr "Trop tard pour cela : la prochaine transition est déjà fixée."
 
 msgid "Leave the next song out of the queue"
 msgstr "Retirer le morceau suivant de la file"

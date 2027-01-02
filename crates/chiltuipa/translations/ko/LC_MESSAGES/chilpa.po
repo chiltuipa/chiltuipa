@@ -5986,8 +5986,8 @@ msgstr "DJ 모드가 꺼져 있습니다. :dj 로 켭니다."
 msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 msgstr "DJ 모드: 곡을 서로 믹스하고 다음에 올 내용을 알려 주는 페이지를 엽니다. 지금, 나중에 또는 다른 방식으로 전환하거나 다음 곡을 뺍니다"
 
-msgid "It is too late for that: the change is about to begin."
-msgstr "너무 늦었습니다. 곧 전환이 시작됩니다."
+msgid "It is too late for that: the next change is set already."
+msgstr "너무 늦었습니다. 다음 전환은 이미 정해져 있습니다."
 
 msgid "Leave the next song out of the queue"
 msgstr "다음 곡을 대기열에서 빼기"

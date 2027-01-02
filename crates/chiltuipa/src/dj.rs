@@ -16,6 +16,8 @@
 //!   went past, and goes back behind them when it has not sounded by the time the mix is put back.
 //! - A change that the listener wants otherwise is written while the one that is ready stays where it is, and takes its place
 //!   only when it is there. Only "now" leaves the file that plays before its end, as the key for the next song does.
+//! - A song that is left out goes at once, before the file that takes its place is written: whatever happens to that file,
+//!   the song does not play. Until it is there the rest of the song that plays follows, as always when nothing is ready.
 //! - Only songs that were in the queue already come into it again, so a rule about what may play holds as before.
 //! - No file name is used twice: each thread writes into a folder of its own, because a file of the one before it may still
 //!   play when DJ mode is switched on again.
@@ -196,6 +198,14 @@ impl Mixed {
     }
 }
 
+/// What was heard when the back key was pressed.
+pub struct Pressed {
+    /// The row that played.
+    played: usize,
+    /// The file of the song before, when that one was still heard.
+    before: Option<String>,
+}
+
 /// A song that was moved up because its tempo fits, and has not sounded yet.
 struct Moved {
     place: usize,
@@ -227,14 +237,12 @@ struct Again {
     wish: Wish,
     /// The song that is heard, and its length.
     heard: Option<(TrackRow, f64)>,
-    /// The place of the song that is left out.
-    left_out: Option<usize>,
     /// How often it came too late already.
     late: u32,
 }
 
 impl Again {
-    fn new(wish: Wish) -> Again { Again { wish, heard: None, left_out: None, late: 0 } }
+    fn new(wish: Wish) -> Again { Again { wish, heard: None, late: 0 } }
 }
 
 /// What the songs of a set are made as loud as.
@@ -434,7 +442,7 @@ impl Dj {
                     coming.at = Some(self.heard(now.index, now.seconds).map_or(now.total_seconds, |heard| heard.total)).filter(|at| *at > 0.0);
                 }
             }
-        } else if let Some(asked) = self.asked.as_ref().filter(|asked| asked.again.is_none()) {
+        } else if let Some(asked) = &self.asked {
             coming.preparing = true;
             (coming.title, coming.artist) = (asked.row.title.clone(), asked.row.artist.clone());
         }
@@ -523,9 +531,25 @@ impl Dj {
         true
     }
 
+    /// What is heard when the back key is pressed, for [`Dj::after_back`].
+    pub fn before_back(&self, api: &Chilpa) -> Pressed {
+        let now = api.now_playing();
+        let before = self.mixed.iter().find_map(|m| m.still_before(now.index, now.seconds));
+        Pressed { played: now.index, before: before.map(|heard| heard.row.path) }
+    }
+
     /// After the back key. When it went to the start of the file that played, which can begin with the end of the song
-    /// before, the song that is heard begins again instead; also when the rest of it played, which is a file of its own.
-    pub fn after_back(&mut self, api: &mut Chilpa, played: usize) {
+    /// before, the song that is heard begins again instead; also when the rest of it played, which is a file of its own, and
+    /// when the song before was still heard out of that file.
+    pub fn after_back(&mut self, api: &mut Chilpa, pressed: Pressed) {
+        let played = pressed.played;
+        if let Some(path) = pressed.before {
+            // Else the key went to that song itself. When its row is gone the file begins again, and with it that song goes on.
+            if api.now_playing().index == played {
+                if let Some(key) = row_before(api, played, &path) { api.listen_row_action(&key, "play", ""); }
+            }
+            return;
+        }
         let Some((song, rest)) = self.mixed.iter().find(|m| m.is_at(played)).map(|m| (m.song, m.song != played)) else { return };
         let Some(start) = self.second(song, 0.0) else { return };
         if !rest {
@@ -704,11 +728,12 @@ impl Dj {
             if wish == Wish::Skip {
                 let left_out = chilpa_i18n::t_args("Left out of the queue: {}", &[&row.title]);
                 let next = (!later.is_empty()).then(|| later.remove(0)).filter(|(_, row)| self.can_mix(&row.path));
-                let asked = match (from.filter(|_| in_time), next) {
-                    (Some(from), Some(next)) => self.write_again(api, next, &later, from, set::Wish::Other(Vec::new()), Again { left_out: Some(place), ..Again::new(wish) }),
-                    _ => false,
-                };
-                if !asked { self.leave_out(api, place); }
+                // First the song goes, as the listener is told. When the change into the one behind it does not come, that one
+                // follows without.
+                self.leave_out(api, place);
+                if let (Some(from), Some(next)) = (from.filter(|_| in_time), next) {
+                    self.write_again(api, next, &later, from, set::Wish::Other(Vec::new()), Again::new(wish));
+                }
                 return Ok(left_out);
             }
             if !is_ready && self.asked.is_some() { return Err(not_ready()); }
@@ -805,11 +830,8 @@ impl Dj {
                     chilpa_i18n::t("No other kind of change fits these two songs.")
                 }
                 Wish::Now => too_late(),
-                // It was said when the key was pressed.
-                Wish::Skip => {
-                    if let Some(place) = again.left_out { self.leave_out(api, place); }
-                    return true;
-                }
+                // The song is out already, and the next one follows at the end.
+                Wish::Skip => return false,
             });
             return false;
         };
@@ -834,21 +856,12 @@ impl Dj {
                 let later: Vec<_> = later.into_iter().filter(|(place, _)| *place != asked.song).collect();
                 if self.want_now(api, (asked.song, asked.row), &later, again.late + 1).is_ok() { return false; }
             }
-            if let Some(place) = again.left_out {
-                self.leave_out(api, place);
-                return true;
-            }
-            *said = Some(too_late());
+            if again.wish != Wish::Skip { *said = Some(too_late()); }
             return false;
         }
         // Now the one that was ready goes, and this one takes its place.
         let back = self.start_over(api);
         asked.song = own_place(&back, asked.song);
-        if let Some(place) = again.left_out {
-            let place = own_place(&back, place);
-            self.moved.retain(|m| m.place != place);
-            take_out(api, place);
-        }
         self.bring_up(api, asked.song);
         let wish = again.wish;
         match self.put_in(api, &asked, made, next.and_then(|n| usize::try_from(n).ok())) {
@@ -1102,7 +1115,7 @@ fn now_words() -> String { chilpa_i18n::t("The change comes in a few seconds.") 
 
 fn no_mix() -> String { chilpa_i18n::t("These two songs cannot be mixed. The next one follows at the end of this one.") }
 
-fn too_late() -> String { chilpa_i18n::t("It is too late for that: the change is about to begin.") }
+fn too_late() -> String { chilpa_i18n::t("It is too late for that: the next change is set already.") }
 
 /// A kind of change in plain words.
 fn how(kind: Kind) -> String {
@@ -1192,6 +1205,14 @@ fn key_of(api: &mut Chilpa, place: usize) -> Option<String> {
         known = api.listen_rows(active, "", true).1.into_iter().find(|key| !key.is_empty())?;
     }
     known.rsplit_once(':').map(|(queue, _)| format!("{queue}:{place}"))
+}
+
+/// The key of the last row before `place` that is this song.
+fn row_before(api: &mut Chilpa, place: usize, path: &str) -> Option<String> {
+    let active = active_queue(api)?;
+    let (rows, keys) = api.listen_rows(active, "", true);
+    let before = rows.into_iter().zip(keys).take_while(|(_, key)| place_of(key) != Some(place));
+    before.filter(|(row, _)| matches!(row, TrackEntry::Track(row) if row.path == path)).last().map(|(_, key)| key)
 }
 
 fn is_out(api: &Chilpa, place: usize) -> bool { api.queue_removed().get(place).copied().unwrap_or(place >= api.queue_paths().len()) }

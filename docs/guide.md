@@ -866,7 +866,7 @@ Only Orca in one terminal (VTE) was tested; braille displays and other screen re
   | `a` | `:dj other` | takes another kind of change; each press leaves out one more kind |
   | `x` | `:dj skip` | takes the next song out of the queue; the one behind it comes instead |
 
-  What was ready stays until the new change is there, so the music goes on whatever you press. When nothing else fits, the page says so and the change stays as it was.
+  What was ready stays until the new change is there, so the music goes on whatever you press. Only a song you leave out goes at once. When nothing else fits, the page says so and the change stays as it was.
 - **What you see.** Title, cover, place and media keys are those of the song you hear, and beside the volume stands what comes next. The line about the sound says that DJ mode changed it. Queue, favourites and ratings work on your songs, not on the mixed files. `:next` goes to the next song with its change; a song you choose in the queue starts at its own beginning, without one.
 - **The window may go.** After `:q` the player in the background mixes on, and `:dj off` in any window of it ends it.
 - **The disk.** Each mixed song is written into the cache folder before it plays (about 10 MB for a minute of CD sound, twice to three times that for finer sound or lossy files) and deleted after it. Two or three songs are there at a time, and none when DJ mode is off.

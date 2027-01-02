@@ -79,8 +79,8 @@ msgstr ""
 msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 msgstr "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 
-msgid "It is too late for that: the change is about to begin."
-msgstr "It is too late for that: the change is about to begin."
+msgid "It is too late for that: the next change is set already."
+msgstr "It is too late for that: the next change is set already."
 
 msgid "Leave the next song out of the queue"
 msgstr "Leave the next song out of the queue"

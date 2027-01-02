@@ -39,8 +39,8 @@ msgstr "DJ 模式已關閉。:dj 可將其開啟。"
 msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 msgstr "DJ 模式：將歌曲互相混音，並開啟顯示接下來內容的頁面；立即、稍後或以其他方式轉場，或略過下一首歌曲"
 
-msgid "It is too late for that: the change is about to begin."
-msgstr "來不及了：轉場即將開始。"
+msgid "It is too late for that: the next change is set already."
+msgstr "來不及了：下一個轉場已經確定。"
 
 msgid "Leave the next song out of the queue"
 msgstr "將下一首歌曲移出佇列"

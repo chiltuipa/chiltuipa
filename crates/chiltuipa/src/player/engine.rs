@@ -1241,9 +1241,9 @@ impl Engine for FacadeEngine {
             PlayerCmd::Previous => {
                 if !self.step_station(-1) {
                     let (device, exact) = self.api.chosen_output();
-                    let played = self.api.now_playing().index;
+                    let pressed = self.dj.before_back(&self.api);
                     self.api.back_pressed(&device, exact);
-                    self.dj.after_back(&mut self.api, played);
+                    self.dj.after_back(&mut self.api, pressed);
                 }
             }
             PlayerCmd::Station { url, name, public } => {

@@ -112,6 +112,19 @@ fn until(api: &mut Chilpa, what: &str, mut done: impl FnMut(&mut Chilpa) -> bool
     }
 }
 
+/// The library of the tests, and a record of two songs. The first goes on softly for its last nine seconds: the change into
+/// a song of somebody else begins with them, the one into the second song of the record at the very end.
+fn library() -> std::sync::MutexGuard<'static, PathBuf> {
+    common::turn_with(|music| {
+        let folder = music.join("Cora Dunn").join("Long Way");
+        std::fs::create_dir_all(&folder).unwrap();
+        for (number, title, hz, pieces) in [("1", "Ember", 220.0, [(16, 0.4), (9, 0.1)]), ("2", "Harbour", 330.0, [(8, 0.3), (6, 0.3)])] {
+            let tags = [("TIT2", title), ("TPE1", "Cora Dunn"), ("TPE2", "Cora Dunn"), ("TALB", "Long Way"), ("TYER", "2021"), ("TRCK", number)];
+            common::pieces(&folder.join(format!("{number} {title}.wav")), hz, &pieces, &tags);
+        }
+    })
+}
+
 fn in_real_time() { std::env::set_var("CHILPA_CAPTURE_REALTIME", "1"); }
 
 /// The songs of the queue that are not taken out, in their order.
@@ -536,7 +549,7 @@ mod desktop {
     /// has both files that differ: one that begins with a change, and the rest of the song behind it.
     #[test]
     fn the_desktops_media_controls_show_the_song_and_jump_in_it() {
-        let turn = common::turn();
+        let turn = library();
         let (one, other) = (turn.join("music").join("Anna Bell").join("Morning Field"), turn.join("music").join("夜の庭園").join("Stones"));
         let songs = [one.join("1 Dew.wav"), other.join("1 Moss.wav"), one.join("3 Lark.wav"), other.join("2 Lantern.wav")].map(|path| file(&path));
         in_real_time();
@@ -730,6 +743,8 @@ fn a_song_that_is_left_out_makes_room_for_the_one_behind_it_without_a_gap() {
         now.index != 0 && now.path.ends_with("song.wav") && dj.words(now.index, now.seconds) == "DJ mode, next: c.flac"
     });
     assert_eq!(wish(&mut api, &mut dj, "skip"), "Left out of the queue: c.flac");
+    let coming = dj.coming(&api);
+    assert!(coming.preparing && coming.title == "d.flac" && !queue(&mut api).contains(&c), "{coming:?}");
     let mut heard_songs = Vec::new();
     until(&mut api, "the end", |api| {
         dj.tick(api);
@@ -745,6 +760,120 @@ fn a_song_that_is_left_out_makes_room_for_the_one_behind_it_without_a_gap() {
     api.stop();
     drop(api);
     same_sound(&heard(&room), &wanted);
+    no_files_left();
+}
+
+/// Plays the second of four songs until the third is ready, and leaves that one out. The file of the fourth is not there yet.
+fn with_a_song_left_out(room: &Room) -> (Chilpa, Dj, [String; 4]) {
+    let [a, b, c] = songs(room);
+    let all = [a, b, c, song(&room.dir, "d.flac", 14.0, 500.0, 0.3)];
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &all);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "the third song is ready while the second plays", |api| {
+        dj.tick(api);
+        let now = api.now_playing();
+        now.index != 0 && now.path.ends_with("song.wav") && dj.words(now.index, now.seconds) == "DJ mode, next: c.flac"
+    });
+    assert_eq!(dj.switch(&mut api, "skip").unwrap(), "Left out of the queue: c.flac");
+    (api, dj, all)
+}
+
+/// The songs that are heard from here to the end.
+fn heard_to_the_end(api: &mut Chilpa, dj: &mut Dj) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    until(api, "the end", |api| {
+        dj.tick(api);
+        let now = api.now_playing();
+        if !now.playing { return true; }
+        let path = dj.heard(now.index, now.seconds).map_or(now.path.clone(), |heard| heard.row.path);
+        if all.last() != Some(&path) { all.push(path); }
+        false
+    });
+    all
+}
+
+#[test]
+fn a_song_that_is_left_out_does_not_come_when_the_listener_goes_on_at_once() {
+    let room = room("skip-next");
+    let (mut api, mut dj, [a, b, c, d]) = with_a_song_left_out(&room);
+    if !dj.before_next(&mut api) { api.next_track(); }
+    let heard = heard_to_the_end(&mut api, &mut dj);
+    assert!(!heard.contains(&c) && heard.last() == Some(&d), "{heard:?}");
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), [a, b, d]);
+    api.stop();
+    no_files_left();
+}
+
+#[test]
+fn a_song_that_is_left_out_does_not_come_back_when_dj_mode_goes_off_at_once() {
+    let room = room("skip-off");
+    let (mut api, mut dj, [a, b, c, d]) = with_a_song_left_out(&room);
+    dj.switch_off(&mut api);
+    let now = queue(&mut api);
+    assert!(!now.contains(&c) && now.last() == Some(&d), "{now:?}");
+    assert_eq!(heard_to_the_end(&mut api, &mut dj), [b.clone(), d.clone()]);
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), [a, b, d]);
+    api.stop();
+    no_files_left();
+}
+
+/// The file of the song behind the one that was left out begins where the file that played ends, so the song before is
+/// heard out of it for a while. The back key begins that song again, and does not jump on to the next one.
+#[test]
+fn the_back_key_begins_the_song_again_that_is_heard_out_of_the_next_ones_file() {
+    let turn = library();
+    let record = turn.join("music").join("Cora Dunn").join("Long Way");
+    let songs = [
+        turn.join("music").join("Anna Bell").join("Morning Field").join("1 Dew.wav"),
+        record.join("1 Ember.wav"),
+        turn.join("music").join("夜の庭園").join("Stones").join("1 Moss.wav"),
+        record.join("2 Harbour.wav"),
+    ].map(|path| file(&path));
+    in_real_time();
+    let mut api = chiltuipa::services::new_facade();
+    play(&mut api, &songs);
+    let mut player = chiltuipa::player::FacadeEngine::new(api);
+    let set = |to: &str| PlayerCmd::Set { key: "dj".into(), value: to.into() };
+    // The song that sounds and its place, and the song whose file is ready. Between two songs nothing sounds for a moment.
+    let wait = |player: &mut chiltuipa::player::FacadeEngine, what: &str, done: &mut dyn FnMut(&str, f64, &str) -> bool| {
+        let limit = Instant::now() + Duration::from_secs(60);
+        loop {
+            player.tick();
+            let seen = player.observe();
+            let sounds = player.api().now_playing().playing;
+            let (title, place) = (seen.now_playing.filter(|_| sounds).map(|track| track.title).unwrap_or_default(), seen.position_ms as f64 / 1000.0);
+            let ready = if seen.sound.dj.preparing { String::new() } else { seen.sound.dj.title };
+            if done(&title, place, &ready) { return; }
+            assert!(Instant::now() < limit, "never: {what}; {title} at {place}, then {ready}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    player.player(set("on")).unwrap();
+    wait(&mut player, "the second song is ready", &mut |_, place, next| next == "Ember" && place > 0.5);
+    player.player(PlayerCmd::Next).unwrap();
+    wait(&mut player, "the third song is ready", &mut |title, place, next| title == "Ember" && place > 0.5 && next == "Moss");
+    player.player(set("skip")).unwrap();
+    let first = player.api().now_playing().path.clone();
+    wait(&mut player, "the fourth song is ready", &mut |title, _, next| title == "Ember" && next == "Harbour");
+    player.player(PlayerCmd::Seek { to_ms: 14_000 }).unwrap();
+    wait(&mut player, "the second song out of the file of the fourth", &mut |title, place, _| {
+        assert_eq!(title, "Ember");
+        place > 19.5
+    });
+    let now = player.api().now_playing();
+    assert!(now.path != first && now.path.ends_with("song.wav") && now.seconds > 3.0, "{now:?}");
+    player.player(PlayerCmd::Previous).unwrap();
+    wait(&mut player, "the second song from its start", &mut |title, place, _| {
+        assert!(title != "Harbour", "the back key went on to the next song");
+        title == "Ember" && (0.2..3.0).contains(&place)
+    });
+    assert_eq!(player.api().now_playing().path, songs[1]);
+    drop(player);
     no_files_left();
 }
 

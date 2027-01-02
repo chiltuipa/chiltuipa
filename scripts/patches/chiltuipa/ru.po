@@ -31,8 +31,8 @@ msgstr "Режим DJ выключен. :dj включает его."
 msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 msgstr "Режим DJ: сводить песни друг с другом и открыть страницу о том, что будет дальше; перейти сейчас, позже или иначе либо пропустить следующую песню"
 
-msgid "It is too late for that: the change is about to begin."
-msgstr "Уже поздно: переход вот-вот начнётся."
+msgid "It is too late for that: the next change is set already."
+msgstr "Уже поздно: следующий переход уже определён."
 
 msgid "Leave the next song out of the queue"
 msgstr "Убрать следующую песню из очереди"

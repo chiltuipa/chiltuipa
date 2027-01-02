@@ -31,8 +31,8 @@ msgstr "De DJ-modus staat uit. :dj zet hem aan."
 msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 msgstr "DJ-modus: de nummers in elkaar mixen en de pagina openen die zegt wat er komt; nu, later of anders overgaan, of het volgende nummer weglaten"
 
-msgid "It is too late for that: the change is about to begin."
-msgstr "Daar is het te laat voor: de overgang begint zo."
+msgid "It is too late for that: the next change is set already."
+msgstr "Daar is het te laat voor: de volgende overgang ligt al vast."
 
 msgid "Leave the next song out of the queue"
 msgstr "Het volgende nummer uit de wachtrij halen"

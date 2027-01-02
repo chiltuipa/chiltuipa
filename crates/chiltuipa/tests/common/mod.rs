@@ -351,6 +351,14 @@ pub fn level(path: &Path, tenths: u32, value: i16, tags: &[(&str, &str)]) {
     wav_of(path, 44_100, 16, &sound, tags);
 }
 
+/// A stereo tone in pieces, each so many seconds long and so loud (1 is the most), 16 bit at 44.1 kHz.
+pub fn pieces(path: &Path, hz: f64, pieces: &[(u32, f64)], tags: &[(&str, &str)]) {
+    let heights = pieces.iter().flat_map(|(seconds, height)| std::iter::repeat_n(*height, 44_100 * *seconds as usize));
+    let tone = heights.enumerate().map(|(i, height)| ((i as f64 * hz / 44_100.0 * std::f64::consts::TAU).sin() * height * 32_767.0) as i16);
+    let sound: Vec<u8> = tone.flat_map(|v| [v.to_le_bytes(); 2]).flatten().collect();
+    wav_of(path, 44_100, 16, &sound, tags);
+}
+
 fn wav_of(path: &Path, rate: u32, bits: u16, sound: &[u8], tags: &[(&str, &str)]) {
     wav_framed(path, rate, bits, sound, &text_frames(tags));
 }

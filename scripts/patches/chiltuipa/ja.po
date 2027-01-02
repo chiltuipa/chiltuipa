@@ -31,8 +31,8 @@ msgstr "DJモードはオフです。:dj でオンにします。"
 msgid "DJ mode: mix the songs into each other, and open the page that says what comes; change now, later or in another way, or leave the next song out"
 msgstr "DJモード: 曲どうしをミックスし、次に何が来るかを示すページを開きます。今すぐ、あとで、別の方法で切り替えるか、次の曲を外します"
 
-msgid "It is too late for that: the change is about to begin."
-msgstr "もう間に合いません。まもなく切り替えが始まります。"
+msgid "It is too late for that: the next change is set already."
+msgstr "もう間に合いません。次の切り替えはすでに決まっています。"
 
 msgid "Leave the next song out of the queue"
 msgstr "次の曲をキューから外す"
