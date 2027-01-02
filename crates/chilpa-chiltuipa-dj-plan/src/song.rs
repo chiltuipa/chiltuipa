@@ -1,5 +1,5 @@
 //! A song of the queue, and what the planner reads out of its notes.
-use crate::format::{EndingKind, SongNotes, LEVEL_SECONDS};
+use crate::format::{Chroma, EndingKind, SongNotes, LEVEL_SECONDS};
 
 /// What is judged with less certainty than this is not known.
 pub(crate) const SURE: f64 = 0.6;
@@ -191,18 +191,18 @@ impl<'a> Known<'a> {
     pub fn last_voice_end(&self) -> Option<f64> {
         self.voices.as_ref()?.iter().rev().find(|v| v.0 < self.last_sound).map(|v| v.1.min(self.last_sound))
     }
+}
 
-    /// How strong the 12 notes are between two places, when at least half of it is known.
-    fn notes(&self, from: f64, to: f64) -> Option<[f64; 12]> {
-        let (mut sum, mut known) = ([0.0; 12], 0.0);
-        for piece in self.song.notes.notes.iter().flatten().filter(|n| n.certainty >= LIKELY) {
-            let part = piece.to.min(to) - piece.from.max(from);
-            if !(part > 0.0 && piece.strength.iter().all(|s| (0.0..=1.0).contains(s))) { continue; }
-            known += part;
-            for (sum, strength) in sum.iter_mut().zip(piece.strength) { *sum += strength * part; }
-        }
-        (known > 0.0 && known >= (to - from) / 2.0).then_some(sum)
+/// How strong the 12 notes are between two places, when at least half of it is known.
+pub(crate) fn strengths(notes: &[Chroma], from: f64, to: f64) -> Option<[f64; 12]> {
+    let (mut sum, mut known) = ([0.0; 12], 0.0);
+    for piece in notes.iter().filter(|n| n.certainty >= LIKELY) {
+        let part = piece.to.min(to) - piece.from.max(from);
+        if !(part > 0.0 && piece.strength.iter().all(|s| (0.0..=1.0).contains(s))) { continue; }
+        known += part;
+        for (sum, strength) in sum.iter_mut().zip(piece.strength) { *sum += strength * part; }
     }
+    (known > 0.0 && known >= (to - from) / 2.0).then_some(sum)
 }
 
 /// Pieces that overlap or touch, as one; in order.
@@ -220,7 +220,7 @@ fn joined(mut pieces: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
 
 /// How well the notes of two stretches fit: 1 for the same ones, about 0 for chance, below 0 when they avoid each other.
 pub(crate) fn likeness(old: &Known, (a, b): (f64, f64), new: &Known, (c, d): (f64, f64)) -> Option<f64> {
-    let (x, y) = (old.notes(a, b)?, new.notes(c, d)?);
+    let (x, y) = (strengths(old.song.notes.notes.as_deref()?, a, b)?, strengths(new.song.notes.notes.as_deref()?, c, d)?);
     let (mx, my) = (x.iter().sum::<f64>() / 12.0, y.iter().sum::<f64>() / 12.0);
     let product = |f: &[f64; 12], mf: f64, g: &[f64; 12], mg: f64| f.iter().zip(g).map(|(f, g)| (f - mf) * (g - mg)).sum::<f64>();
     let size = (product(&x, mx, &x, mx) * product(&y, my, &y, my)).sqrt();

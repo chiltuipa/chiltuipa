@@ -110,6 +110,8 @@ pub struct Song {
     pub chords: bool,
     /// Half tones above C.
     pub key: i32,
+    /// The chords, one a bar, over and over.
+    pub harmony: [[i32; 3]; 4],
     /// How far a drummer is early or late, in seconds.
     pub wobble: f64,
     /// Who is heard from when to when, and how loud.
@@ -121,7 +123,8 @@ pub struct Song {
 impl Song {
     pub fn new(tempo: f64, seed: u64) -> Song {
         Song {
-            seconds: 48.0, tempo: Some(tempo), seed, drums: true, bass: true, chords: true, key: 0, wobble: 0.0, voice: None,
+            seconds: 48.0, tempo: Some(tempo), seed, drums: true, bass: true, chords: true, key: 0,
+            harmony: [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]], wobble: 0.0, voice: None,
             ending: Ending::Stop, level: 0.5,
         }
     }
@@ -180,15 +183,15 @@ impl Song {
     pub fn hits(&self) -> Vec<f64> { if self.drums { self.beats() } else { Vec::new() } }
 
     fn events(&self) -> Vec<Event> {
-        const LOOP: [[i32; 3]; 4] = [[0, 4, 7], [9, 0, 4], [5, 9, 0], [7, 11, 2]];
+        let harmony = self.harmony;
         let mut rng = Rng(self.seed, 0);
         let mut out = self.syllables();
         let ends = self.music_ends();
         let chord = |at: f64, seconds: f64, n: usize| Event {
-            at, seconds, level: 0.07, class: Class::Chords, sound: Sound::Chord(LOOP[n % 4].map(|n| self.note(n))),
+            at, seconds, level: 0.07, class: Class::Chords, sound: Sound::Chord(harmony[n % 4].map(|n| self.note(n))),
         };
         let bass = |at: f64, seconds: f64, n: usize| Event {
-            at, seconds, level: 0.3, class: Class::Low, sound: Sound::Bass(self.note(LOOP[n % 4][0]) / if LOOP[n % 4][0] > 4 { 8.0 } else { 4.0 }),
+            at, seconds, level: 0.3, class: Class::Low, sound: Sound::Bass(self.note(harmony[n % 4][0]) / if harmony[n % 4][0] > 4 { 8.0 } else { 4.0 }),
         };
         let beats = self.beats();
         for (i, at) in beats.iter().copied().enumerate() {
