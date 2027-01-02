@@ -15,6 +15,7 @@ use chilpa_chiltuipa_dj::{Change, Enter, Kind, Leave, MixSheet, Point, Song, Son
 use core::f64::consts::FRAC_PI_2;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 /// What is heard of a song before the change and after it, in seconds.
@@ -65,7 +66,9 @@ pub fn make(files: &[String], folder: &Path, look: &LookOptions<'_>) -> Result<P
             }
         }
     }
-    if !pairs.made.is_empty() { fs::write(folder.join("pairs.txt"), list).map_err(io)?; }
+    if !pairs.made.is_empty() {
+        fs::File::create_new(folder.join("pairs.txt")).and_then(|mut file| file.write_all(list.as_bytes())).map_err(io)?;
+    }
     Ok(pairs)
 }
 

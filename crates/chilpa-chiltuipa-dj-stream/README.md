@@ -38,7 +38,7 @@ Every command refuses to write an output or sheet to the same file as any input 
 
 21 songs give the 20 pairs that a judgement needs. For the first two songs the folder gets `01.ours.wav` (the change as planned for the whole list), `01.plain.wav` (the last 10 s of the old song over the first 10 s of the new one, at equal power, without the silence at the ends of the files), and `01.old.wav` and `01.new.wav`, the parts of the records both are made of, which `chiltuipa-dj-judge limits` reads. Each clip has 10 s of one song alone before the change and 10 s of the other one behind it, as far as the songs are long enough. Both clips have the same gain for each song.
 
-Which songs a pair has and which change was made stands in `pairs.txt`, and not on the screen: who makes the clips may want to listen too. A pair with less than 5 s of a song alone, or that cannot be read to its end, is named and left out. A pair takes about 30 MB. The clips are pieces of the songs, so the folder is for the listeners and not for a repository.
+Which songs a pair has and which change was made stands in `pairs.txt`, and not on the screen: who makes the clips may want to listen too. A pair with less than 5 s of a song alone, or that cannot be read to its end, is named and left out. A song that cannot be read when the files are first looked at ends the command, and the folder stays empty. A pair takes about 30 MB. The clips are pieces of the songs, so the folder is for the listeners and not for a repository.
 
 ## Supported changes
 
