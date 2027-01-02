@@ -280,6 +280,9 @@ msgstr "直播電台無法快轉或倒轉。"
 msgid "Change how often the folder is read again"
 msgstr "變更重新讀取資料夾的頻率"
 
+msgid "Changed"
+msgstr "已變更"
+
 msgid "Check for updates, or copy a link or code"
 msgstr "檢查更新，或複製連結或代碼"
 
@@ -374,6 +377,51 @@ msgstr "封面檢視"
 msgid "Created smart playlist \"{}\" ({} song)."
 msgid_plural "Created smart playlist \"{}\" ({} songs)."
 msgstr[0] "已建立智慧播放清單「{}」（{} 首歌曲）。"
+
+msgid "DJ mode"
+msgstr "DJ 模式"
+
+msgid "DJ mode cannot start: {}"
+msgstr "DJ 模式無法啟動：{}"
+
+msgid "DJ mode cannot write its files: {}"
+msgstr "DJ 模式無法寫入檔案：{}"
+
+msgid "DJ mode does not work on a network speaker yet."
+msgstr "DJ 模式尚無法在網路喇叭上使用。"
+
+msgid "DJ mode does not work while one song is repeated."
+msgstr "單曲重複播放時無法使用 DJ 模式。"
+
+msgid "DJ mode has no models, so the changes are plain. The guide says how to get them."
+msgstr "DJ 模式缺少模型，因此轉場較為簡單。取得方式請見指南。"
+
+msgid "DJ mode is off already."
+msgstr "DJ 模式已經關閉。"
+
+msgid "DJ mode is off."
+msgstr "DJ 模式已關閉。"
+
+msgid "DJ mode is off. The song that plays goes on."
+msgstr "DJ 模式已關閉。目前的歌曲會繼續播放。"
+
+msgid "DJ mode is off: {}"
+msgstr "DJ 模式已關閉：{}"
+
+msgid "DJ mode is on already."
+msgstr "DJ 模式已經開啟。"
+
+msgid "DJ mode is on. The song that plays goes on; the next ones are mixed."
+msgstr "DJ 模式已開啟。目前的歌曲會繼續播放，接下來的歌曲會混音。"
+
+msgid "DJ mode stopped because of a fault. The music goes on without it."
+msgstr "DJ 模式因錯誤而停止。音樂會繼續播放。"
+
+msgid "DJ mode, next: {}"
+msgstr "DJ 模式，下一首：{}"
+
+msgid "DJ mode, preparing the next song"
+msgstr "DJ 模式，正在準備下一首歌曲"
 
 msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
 msgstr "刪除開啟中或游標所在的播放清單，僅詢問一次（D）"
@@ -1348,6 +1396,9 @@ msgstr "顯示或隱藏底部的按鍵列"
 msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
 msgstr "顯示歌詞；重新跟隨唱到的行，或尋找其他歌詞"
 
+msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
+msgstr "DJ 模式播放時無法變更隨機播放和單曲重複。:dj off 可結束該模式。"
+
 msgid "Shuffle off"
 msgstr "隨機播放關閉"
 
@@ -1873,6 +1924,9 @@ msgstr "下次啟動時開啟專輯頁面"
 msgid "The program opens on the home page next time"
 msgstr "下次啟動時開啟首頁"
 
+msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
+msgstr "DJ 模式播放時無法將佇列儲存為播放清單。:dj off 會在這首歌曲之後結束該模式。"
+
 msgid "The queue could not be changed"
 msgstr "無法變更佇列"
 
@@ -2043,6 +2097,9 @@ msgstr "使用 :block genre NAME 或 :unblock genre NAME；B 封鎖演出者或�
 
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "使用 :discover on、:discover off 或 :discover again"
+
+msgid "Use :dj, :dj on or :dj off"
+msgstr "請使用 :dj、:dj on 或 :dj off"
 
 msgid "Use :enter play or :enter open"
 msgstr "使用 :enter play 或 :enter open"

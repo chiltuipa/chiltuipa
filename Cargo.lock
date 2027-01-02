@@ -1918,6 +1918,8 @@ dependencies = [
  "chilpa-cast",
  "chilpa-chiltuipa-ban",
  "chilpa-chiltuipa-copies",
+ "chilpa-chiltuipa-dj-models",
+ "chilpa-chiltuipa-dj-stream",
  "chilpa-chiltuipa-home",
  "chilpa-chiltuipa-info",
  "chilpa-chiltuipa-lang",

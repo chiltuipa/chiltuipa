@@ -34,6 +34,9 @@ chilpa-chiltuipa-timers = { path = "../chilpa-chiltuipa-timers", version = "0.1.
 chilpa-chiltuipa-rank = { path = "../chilpa-chiltuipa-rank", version = "0.1.0" }
 # What is one album when a server tore a compilation apart.
 chilpa-chiltuipa-copies = { path = "../chilpa-chiltuipa-copies", version = "0.1.0" }
+# DJ mode: looks at the songs that come, and writes the changes between them. Its models are files the listener puts there.
+chilpa-chiltuipa-dj-stream = { path = "../chilpa-chiltuipa-dj-stream", version = "0.1.0" }
+chilpa-chiltuipa-dj-models = { path = "../chilpa-chiltuipa-dj-models", version = "0.1.0" }
 chilpa-chiltuipa-ban = { path = "../chilpa-chiltuipa-ban", version = "0.1.0" }
 # The outputs page: its data and its drawing.
 chilpa-i18n.workspace = true

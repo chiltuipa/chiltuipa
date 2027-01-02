@@ -25,7 +25,7 @@ pub const MAX_TOTAL_REPEAT_SAMPLES: usize = 16_000_000;
 /// Maximum span (in seconds) on the change clock covered by repeats (guards against silent disk bombs).
 pub const MAX_REPEAT_SPAN_SECONDS: f64 = 120.0;
 /// How long the joint between two times of a piece is, at most.
-const JOINT_MS: f64 = 5.0;
+pub(crate) const JOINT_MS: f64 = 5.0;
 
 /// Checks repeat counts, slice lengths, and change-clock spans before anything is captured.
 pub fn validate_repeats(change_index: usize, repeats: &[Repeat]) -> Result<()> {

@@ -1,6 +1,6 @@
 # `chilpa-chiltuipa-dj-models`
 
-Finds the packaged model files of DJ mode, in one order of folders per system, and checks size and SHA-256 before it hands one out. For DJ mode, not used yet. No terminal code, no network; [README](../../crates/chilpa-chiltuipa-dj-models/README.md).
+Finds the packaged model files of DJ mode, in one order of folders per system, and checks size and SHA-256 before it hands one out. For DJ mode, used by `chiltuipa` (`:dj`). No terminal code, no network; [README](../../crates/chilpa-chiltuipa-dj-models/README.md).
 
 ## Dependencies
 

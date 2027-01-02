@@ -21,6 +21,7 @@ pub mod loudness;
 mod pace;
 pub mod render;
 pub mod resample;
+pub mod set;
 pub mod source;
 pub mod wav;
 

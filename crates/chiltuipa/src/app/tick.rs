@@ -49,16 +49,18 @@ impl App {
         self.hang_watch();
         let last = crate::station::is_last(&self.api);
         let lyrics_seen = self.lyrics_seen;
+        let mut dj_changed = false;
         let now = if self.is_remote() {
             chilpa_api::playback_view::PlaybackView::read(self.api.poll(), lyrics_seen)
         } else {
             let _ = self.api.poll();
+            dj_changed = self.dj_tick();
             chilpa_api::playback_view::PlaybackView::read(self.api.now_playing(), lyrics_seen)
         };
         // A window that is a client shows the player's state; the facade's own is idle and ignored.
         let remote = self.remote_now();
         // A window of a player shows the cover of the player's song: its own cover, else the stand-in of its record.
-        let album_playing = if own_playback_is_remote(self) { self.playing_album() } else { now.album_id };
+        let album_playing = if own_playback_is_remote(self) { self.playing_album() } else { self.dj_heard().map_or(now.album_id, |heard| heard.row.album_id) };
         let held = self.queue_held_tick();
         let own = remote.is_none();
         let raw_error = remote.as_ref().map(|r| r.error.clone()).unwrap_or_else(|| now.error.clone());
@@ -82,6 +84,9 @@ impl App {
             count: now.queue_len,
             error: raw_error.clone(),
         });
+        if own {
+            self.dj_shown(&mut shown);
+        }
         if !shown.path.is_empty() {
             self.last_remote_path = if shown.path.starts_with("remote:") { shown.path.clone() } else { String::new() };
         }
@@ -167,6 +172,9 @@ impl App {
         self.verdict = if let Some(s) = &sound {
             Verdict { status: s.status.clone(), summary: s.summary.clone(), processing: s.processing.clone() }
         } else if own { Verdict { status: text(&path["status"]), summary: text(&path["summary"]), processing: self.processing_words(&path) } } else { Verdict::default() };
+        if own && self.dj_heard().is_some() {
+            crate::dj::mark_sound(&mut self.verdict.status, &mut self.verdict.summary, &mut self.verdict.processing);
+        }
 
         if own && (self.api.outputs_changed() || self.api.outputs_revision() != self.outputs_seen) {
             self.outputs_seen = self.api.outputs_revision();
@@ -256,7 +264,7 @@ impl App {
         }
         changed |= self.follow_search();
         let queue_changed = self.remote_queue_changed();
-        if (moved || queue_changed) && self.queue.is_some() {
+        if (moved || queue_changed || dj_changed) && self.queue.is_some() {
             self.read_queue();
             changed = true;
         }

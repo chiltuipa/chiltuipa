@@ -13,6 +13,7 @@ pub mod cells;
 pub mod cli;
 pub mod config;
 pub mod copies;
+pub mod dj;
 pub mod editions;
 pub mod intro;
 pub mod intro_matrix;

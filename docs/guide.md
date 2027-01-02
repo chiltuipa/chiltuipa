@@ -398,6 +398,7 @@ These actions work on every page (and in the immersive view over a page), using 
 | `:stopafter`, `:stopafter on`, `:stopafter off` | toggle stopping playback after the current track finishes, keeping the queue intact |
 | `:loop a`, `:loop b`, `:loop off` | repeat a part of the track |
 | `:infinite on`, `:infinite off`, `E` on the Song Swarm page | Chilpa's infinite play: it adds songs like the last one when the queue runs out |
+| `:dj`, `:dj on`, `:dj off` | DJ mode: the songs that follow are mixed into each other ([DJ mode](#dj-mode)) |
 | `:skipsilent on` | leave runs of silent filler tracks out of playback |
 | `:language`, `:go language` | choose the display language (saves it) |
 | `:playlist new NAME RULES` | make a smart playlist from rules (for example `:playlist new "90s" year:1990..1999`) |
@@ -451,6 +452,7 @@ Type `:`. Tab completes. A short beginning runs the one command that begins so (
 | `:mute` | mute or unmute |
 | `:sleep 30`, `:sleep end`, `:sleep off` | stop playback after 30 minutes (a day at most), whatever is played until then, or at the end of the current track (same as `:stopafter on`); take it back. The time left shows beside the volume; a network speaker that refuses the stop is told again, and named when it never confirms it; a computer that sleeps itself stops the clock too |
 | `:stopafter`, `:stopafter on`, `:stopafter off` | stop playback cleanly after the current track finishes, keep the queue intact, and reset the flag automatically. Shows "Stop after track" beside the volume, announces changes once to screen readers, and works with the background player (`:detach`) |
+| `:dj`, `:dj on`, `:dj off` | DJ mode on or off; the song that plays is not disturbed either way ([DJ mode](#dj-mode)) |
 | `:search night` | search; `/` does the same |
 | `:search artist mountain`, `:search song: Mississippi Queen` | words before the text narrow a search: `song` (`track`, `title`), `artist`, `album`, `genre`, `year` or the name of a source, with or without a colon, any case, also together (`artist:mountain mississippi`); the sources are sent the text without them; without a colon a title that begins so ("Song 2") is found too; a slip ("Missippi Queen") is mended once and the page says what it showed; Tab completes the word, and a line under the field names them the first three times |
 | `:filter bo` | filter the library; `:filter` alone clears it |
@@ -846,13 +848,26 @@ Chiltuipa is built to be usable without seeing colours, with the keyboard alone 
 
 Only Orca in one terminal (VTE) was tested; braille displays and other screen readers were not. If you use one of these with a screen reader, please say what happened [in the accessibility issue](https://github.com/chiltuipa/chiltuipa/issues/26).
 
+## DJ mode
+
+`:dj` turns DJ mode on. The song that plays goes on untouched; the songs behind it in the queue are mixed into each other, each change chosen for its two songs: a blend with the beats together in which the bass changes over once, a clean cut, an echo and a drop, or the next song on the last hit. `:dj` again, or `:dj off`, turns it off: the song that plays goes on to its end, and then the songs that have not played yet follow in the order they had before, with the same samples as without DJ mode.
+
+- **The order.** The next song is the one with the nearest tempo among the next eight, so the tempo moves in small steps. Songs of one album that stand one behind the other stay together and in their order, and are joined as on the record.
+- **Plain where it is not sure.** When the beats of a song are not certain the change is a short fade or a plain join. A song it cannot read, one longer than 20 minutes, a song of a music server and a DSD file are played as they are, and the mix begins again behind them.
+- **Loudness.** The songs are made as loud as the one the set began with, and never louder than they are. An album keeps its own differences.
+- **What you see.** Title, cover, place and media keys are those of the song you hear, and beside the volume stands what comes next. The line about the sound says that DJ mode changed it. Queue, favourites and ratings work on your songs, not on the mixed files. `:next` goes to the next song with its change; a song you choose in the queue starts at its own beginning, without one.
+- **The window may go.** After `:q` the player in the background mixes on, and `:dj off` in any window of it ends it.
+- **The disk.** Each mixed song is written into the cache folder before it plays (about 10 MB for a minute of CD sound, twice to three times that for finer sound or lossy files) and deleted after it. Two or three songs are there at a time, and none when DJ mode is off.
+
+It needs the DJ models below for blends, cuts and echoes. Without them every change is a plain one, and DJ mode says so once. It works with one thread beside the player. What it cannot do yet is in the [known limits](known-limits.md#dj-mode).
+
 ## DJ models
 
-This repository prepares chiltuipa's packages to carry the DJ models so that DJ mode can play without a download after installation once `:dj` is connected to the lookup crate (`chilpa-chiltuipa-dj-models`):
+This repository prepares chiltuipa's packages to carry the DJ models so that DJ mode can play without a download after installation:
 
 - On rpm and deb systems the models are placed in the separate `chiltuipa-dj-models` package. `chiltuipa` recommends it so it installs by default once a repository carries it. COPR does not build `chiltuipa-dj-models` yet (it stays off until a model release asset is published); when installing a future release's downloaded `.deb` or `.rpm` file directly, pass its `chiltuipa-dj-models` file on the same install command.
 - On Arch, AppImage, Flatpak and Homebrew the packages are wired to carry the models inside or beside the program (including `share/chiltuipa/models/` beside the unpacked plain Linux archive). The macOS and Windows downloads do not carry them yet.
 
 The default set holds the beat model (`small0.ckpt`, ~8.1 MiB), the voice model (`frame_mn10_strong_1.pt`, ~14.8 MiB) and the four-part voice separator (`scformer-4stem-8s-int8.onnx`, ~47.2 MiB, optimized by `scripts/convert-scformer.py`; repeatability is verified from an already-exported fp32 ONNX, and from-checkpoint export checks the same pinned SHA-256). For computers with little memory, the Spleeter two-part separator (`spleeter-2stems-f16.bin`, ~37.5 MiB) replaces SC-Former (its converter script `scripts/convert-spleeter.py` comes with pull request #526).
 
-The lookup crate checks `CHILTUIPA_MODELS_DIR` first, then the package data folder (`/usr/share/chiltuipa/models` on Linux, `<prefix>/share/chiltuipa/models` on macOS and in Flatpak or AppImage, `%ProgramData%\chiltuipa\models` on Windows), then `<exe_dir>/share/chiltuipa/models` (for the unpacked plain Linux archive), and finally `models/` beside the program. Its missing-model message returns one plain sentence naming `chiltuipa-dj-models`. `:dj` is not yet wired to this crate in the player program, and no published release asset holds the models yet.
+The lookup crate checks `CHILTUIPA_MODELS_DIR` first, then the package data folder (`/usr/share/chiltuipa/models` on Linux, `<prefix>/share/chiltuipa/models` on macOS and in Flatpak or AppImage, `%ProgramData%\chiltuipa\models` on Windows), then `<exe_dir>/share/chiltuipa/models` (for the unpacked plain Linux archive), and finally `models/` beside the program. Its missing-model message returns one plain sentence naming `chiltuipa-dj-models`. `:dj` uses the beat model and the voice model; the separators wait for changes that lift a voice out of a song. No published release asset holds the models yet, so for now they have to be put into one of these folders by hand.

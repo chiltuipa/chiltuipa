@@ -13,6 +13,63 @@ msgstr ""
 msgid " Search asks Radio Browser ({}) only when you press Enter."
 msgstr ""
 
+msgid "Changed"
+msgstr ""
+
+msgid "DJ mode"
+msgstr ""
+
+msgid "DJ mode cannot start: {}"
+msgstr ""
+
+msgid "DJ mode cannot write its files: {}"
+msgstr ""
+
+msgid "DJ mode does not work on a network speaker yet."
+msgstr ""
+
+msgid "DJ mode does not work while one song is repeated."
+msgstr ""
+
+msgid "DJ mode has no models, so the changes are plain. The guide says how to get them."
+msgstr ""
+
+msgid "DJ mode is off already."
+msgstr ""
+
+msgid "DJ mode is off."
+msgstr ""
+
+msgid "DJ mode is off. The song that plays goes on."
+msgstr ""
+
+msgid "DJ mode is off: {}"
+msgstr ""
+
+msgid "DJ mode is on already."
+msgstr ""
+
+msgid "DJ mode is on. The song that plays goes on; the next ones are mixed."
+msgstr ""
+
+msgid "DJ mode stopped because of a fault. The music goes on without it."
+msgstr ""
+
+msgid "DJ mode, next: {}"
+msgstr ""
+
+msgid "DJ mode, preparing the next song"
+msgstr ""
+
+msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
+msgstr ""
+
+msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
+msgstr ""
+
+msgid "Use :dj, :dj on or :dj off"
+msgstr ""
+
 msgid "\"{}\" could not be removed now; another removal may be under way."
 msgstr ""
 

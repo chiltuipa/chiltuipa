@@ -1,6 +1,6 @@
 //! Streaming output writers: 16-bit PCM WAV, 32-bit float WAV, and raw interleaved samples.
 use crate::error::{Error, Result};
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::Path;
 
@@ -88,13 +88,22 @@ pub struct WavSink {
 
 impl WavSink {
     pub fn create(path: &Path, rate: u32, channels: usize, format: SampleOut) -> Result<Self> {
+        Self::open(File::options().write(true).create(true).truncate(true), path, rate, channels, format)
+    }
+
+    /// Like [`create`](WavSink::create), but a file that is there already is an error and stays as it is.
+    pub fn create_new(path: &Path, rate: u32, channels: usize, format: SampleOut) -> Result<Self> {
+        Self::open(File::options().write(true).create_new(true), path, rate, channels, format)
+    }
+
+    fn open(how: &OpenOptions, path: &Path, rate: u32, channels: usize, format: SampleOut) -> Result<Self> {
         if !(8_000..=768_000).contains(&rate) {
             return Err(Error::BadRate(rate));
         }
         if !(1..=8).contains(&channels) {
             return Err(Error::BadChannels(channels));
         }
-        let file = File::create(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+        let file = how.open(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
         let mut out = BufWriter::new(file);
         write_wav_header(&mut out, rate, channels, format, 0)?;
         Ok(Self { out, rate, channels, format, data_bytes: 0 })

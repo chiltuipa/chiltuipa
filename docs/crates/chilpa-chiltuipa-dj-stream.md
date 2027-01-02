@@ -1,6 +1,6 @@
 # `chilpa-chiltuipa-dj-stream`
 
-Turns a list of songs into one continuous DJ stream: the program `chiltuipa-dj` (`look`, `plan`, `play`, `run`, `pass`) and its library, which joins the shared format, the planner, the mixer, the beats, the voices and the speed of a song behind one `AudioSource` trait. No window, no sound card, no network, no terminal code, no Chilpa crate; depends on `symphonia` and `same-file` beside our own crates; [README](../../crates/chilpa-chiltuipa-dj-stream/README.md).
+Turns a list of songs into one continuous DJ stream: the program `chiltuipa-dj` (`look`, `plan`, `play`, `run`, `pass`) and its library, which joins the shared format, the planner, the mixer, the beats, the voices and the speed of a song behind one `AudioSource` trait. `chiltuipa` uses its `set` module for `:dj`: it writes a set song by song as files that a player plays one behind the other. No window, no sound card, no network, no terminal code, no Chilpa crate; depends on `symphonia` and `same-file` beside our own crates; [README](../../crates/chilpa-chiltuipa-dj-stream/README.md).
 
 ## Dependencies
 

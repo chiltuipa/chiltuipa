@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 /// The one file that may.
 const GATE: &str = "chiltuipa/src/app/start.rs";
 /// Where the way in hands on: `app/playback.rs` asks who makes the sound (this window or a background player) and
-/// the engine of the player (`player/engine.rs`) is the facade of the process that plays. Neither decides what may play:
-/// a song reaches them only through the gate or from a window that came through it.
-const BEHIND: &[&str] = &["chiltuipa/src/app/playback.rs", "chiltuipa/src/player/engine.rs"];
+/// the engine of the player (`player/engine.rs`) is the facade of the process that plays. DJ mode (`dj.rs`) works on the
+/// queue of either: it puts a mixed file in the place of a song that stands there already, and the song back. None of them
+/// decides what may play: a song reaches them only through the gate or from a window that came through it.
+const BEHIND: &[&str] = &["chiltuipa/src/app/playback.rs", "chiltuipa/src/player/engine.rs", "chiltuipa/src/dj.rs"];
 
 /// One call that only has the name of a forbidden one: the softmax of the beat finder picks the kernel for the processor with
 /// `dispatch()`. That crate does not depend on Chilpa's facade, so it reaches no player. A second one there, or any other

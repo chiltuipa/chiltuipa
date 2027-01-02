@@ -1,6 +1,6 @@
 //! The way with a model: what the small network of Beat This! hears.
 use crate::archive::Archive;
-use crate::{mel, net, resample, Error, Found, Result};
+use crate::{mel, net, resample, Error, Found, Result, THREAD};
 use sha2::{Digest, Sha256};
 
 /// Where the authors of the model keep it: `small0` of Beat This!, code and weights under the MIT licence.
@@ -81,7 +81,7 @@ impl Model {
         let threads = threads.clamp(1, 16);
         // Always build a scoped pool, even for `threads == 1`, so rten-gemm's calls to
         // `rayon::current_num_threads()` never initialize rayon's global thread pool.
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|_| Error::Threads)?;
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|_| THREAD.to_string()).build().map_err(|_| Error::Threads)?;
         let mut answers: Vec<Answer> = Vec::with_capacity(moments);
         while answers.len() < moments {
             // The last piece reaches back, so that it is a whole one.
