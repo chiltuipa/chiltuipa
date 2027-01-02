@@ -82,13 +82,15 @@ So one model by itself is no proof: each of them lost a whole line once where it
   - Loops of 1, 2, 4 and 8 beats under the next song, and the drums and bass of one song under the bare beginning of the other. The judge follows a song forwards only and takes a loop for another place of the song, so it gets a record on which the loop is written out.
   - An echo in the tempo of the next song. It fails `drop` and `loudness`, which are left out there: the echo fades before the next song drops in. An echo in the old tempo fails them too. The limits are as they were; listeners have to say which of the two is wrong.
 
+- `tests/made.rs`: the folder that `chiltuipa-dj pairs` writes is read by the blind test, and the judge finds both songs in its clips.
+
 There is no recording among them: drums, bass, chords and voices are calculated by `tests/common/mod.rs`. A new way to change songs becomes another candidate in `tests/pairs.rs`.
 
 ## The blind test
 
     cargo run --release -p chilpa-chiltuipa-dj-judge -- blind FOLDER
 
-The folder holds pairs `NAME.ours.wav` and `NAME.plain.wav`: a change made by DJ mode and a plain crossfade of the same songs. They are played in mixed order at the same loudness by a program that is on the computer already (`pw-play`, `paplay`, `aplay`, `afplay`, `ffplay`, or `--player COMMAND`), and the page does not say which is which. For each clip it asks whether the change is good or bad and whether anything hurt, for each pair which was better. `1` and `2` play a clip again, `q` stops, and the same command goes on later (Ctrl-C does too, but leaves two clips in the temporary folder). It is plain lines and letters with Enter, so a screen reader reads it as it is.
+The folder holds pairs `NAME.ours.wav` and `NAME.plain.wav`: a change made by DJ mode and a plain crossfade of the same songs. `chiltuipa-dj pairs SONGS... -o FOLDER` (`chilpa-chiltuipa-dj-stream`) makes such a folder from a list of songs, 20 pairs from 21 songs. The clips are played in mixed order at the same loudness by a program that is on the computer already (`pw-play`, `paplay`, `aplay`, `afplay`, `ffplay`, or `--player COMMAND`), and the page does not say which is which. For each clip it asks whether the change is good or bad and whether anything hurt, for each pair which was better. `1` and `2` play a clip again, `q` stops, and the same command goes on later (Ctrl-C does too, but leaves two clips in the temporary folder). It is plain lines and letters with Enter, so a screen reader reads it as it is.
 
 The answers are kept in `blind.txt` in the folder, or in the file after `--result`: one for each listener. `report FILE...` counts them, listeners with experience as a DJ apart from the others. A listener's test is passed with 16 of 20 changes good, none that hurts, and 15 of 20 no worse than the plain crossfade.
 
@@ -96,6 +98,6 @@ The answers are kept in `blind.txt` in the folder, or in the file after `--resul
 
     cargo run --release -p chilpa-chiltuipa-dj-judge -- limits FOLDER FILE... [--words COMMAND...]
 
-For this each pair also needs its records, `NAME.old.wav` and `NAME.new.wav`. The program judges both clips of each pair that has an answer and prints a table with all figures, separated by tabs, for a file or a spreadsheet. Then it says for each check how many of the disliked clips (bad, or something hurt) and how many of the liked ones are over the limit of today, and which limit would part them best. It names one only with five answers of each kind or more, and only when disliked clips are over it clearly more often than liked ones. It changes nothing: a clip can be disliked for another reason, so somebody has to look before a limit in `src/checks.rs` is moved.
+For this each pair also needs its records, `NAME.old.wav` and `NAME.new.wav`; `chiltuipa-dj pairs` writes them too. The program judges both clips of each pair that has an answer and prints a table with all figures, separated by tabs, for a file or a spreadsheet. Then it says for each check how many of the disliked clips (bad, or something hurt) and how many of the liked ones are over the limit of today, and which limit would part them best. It names one only with five answers of each kind or more, and only when disliked clips are over it clearly more often than liked ones. It changes nothing: a clip can be disliked for another reason, so somebody has to look before a limit in `src/checks.rs` is moved.
 
 The texts of the program are plain English: it is a tool for those who build and test DJ mode, not a part of the player.

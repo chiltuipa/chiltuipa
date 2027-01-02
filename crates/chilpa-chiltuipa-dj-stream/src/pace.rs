@@ -82,7 +82,7 @@ pub(crate) fn check_repeats(sheet: &MixSheet) -> Result<()> {
 }
 
 /// When a change is over on its own clock: the old song and the repeats are gone, and the new song has come to rest.
-fn change_seconds(before: Option<&Change>, change: &Change) -> Result<f64> {
+pub(crate) fn change_seconds(before: Option<&Change>, change: &Change) -> Result<f64> {
     let gone = leave_seconds(before, change)?;
     let echo = change.repeats.iter().map(|r| r.at + r.every * f64::from(r.times.saturating_sub(1)) + (r.to - r.from));
     let rest = [change.enter.gain.last(), change.enter.speed.last()].into_iter().flatten().map(|p| p.at);
