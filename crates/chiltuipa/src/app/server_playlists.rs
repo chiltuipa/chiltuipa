@@ -20,11 +20,12 @@ use chilpa_api::navigation::{Route, Screen};
 use chilpa_api::Playlist;
 use super::playlists::{counted, strs};
 use chilpa_chiltuipa_playlists::{delete_refusal, marked, plain, DeleteRefusal, Target, Why, MAX_ORIGIN};
+use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-/// The most songs Chilpa hands to a plugin's playlist at once.
-const MAX_AT_PLUGIN: usize = 100;
+/// The most songs of a plugin's playlist that are changed at once, as Chilpa has it for adding.
+pub(super) const MAX_AT_PLUGIN: usize = 100;
 
 /// How long a deletion that was sent is looked after. A server or plugin that refuses it is named in Chilpa's own words.
 const LOOKED_AFTER: Duration = Duration::from_secs(60);
@@ -37,19 +38,29 @@ pub(super) struct Deletions {
     looked: Option<Instant>,
 }
 
+/// What a plugin calls the songs at `places` of its playlist. Nothing when its entries are not the songs of the page
+/// (`titles`), or it has no name for one of them: a place on another list would take out another song.
+fn members_at(entries: &Value, titles: &[String], places: &[usize]) -> Option<Vec<String>> {
+    let entries = entries.as_array()?;
+    if !entries.iter().map(|entry| entry["title"].as_str().unwrap_or_default()).eq(titles.iter().map(String::as_str)) {
+        return None;
+    }
+    places.iter().map(|&at| entries.get(at)?["member"].as_str().filter(|member| !member.is_empty()).map(str::to_string)).collect()
+}
+
 pub(super) fn playlist_route(id: i64) -> Route {
     Route { screen: Screen::Playlist, id, key: String::new() }
 }
 
 /// Whether a change of this playlist of a server is on its way there: Chilpa's calls do not say whether they sent one.
 pub(crate) fn change_sent(api: &mut chilpa_api::Chilpa, id: i64) -> bool {
-    serde_json::from_str::<serde_json::Value>(&api.server_playlist_json(id)).is_ok_and(|said| said["pending"] == true)
+    serde_json::from_str::<Value>(&api.server_playlist_json(id)).is_ok_and(|said| said["pending"] == true)
 }
 
 impl App {
     /// The names the listener gave their servers, by the key their playlists carry.
     pub(super) fn origin_names(&mut self) -> HashMap<String, String> {
-        let said: HashMap<String, serde_json::Value> = serde_json::from_str(&self.api.playlist_servers_json()).unwrap_or_default();
+        let said: HashMap<String, Value> = serde_json::from_str(&self.api.playlist_servers_json()).unwrap_or_default();
         said.into_iter().filter_map(|(key, server)| Some((key, plain(server["name"].as_str()?, MAX_ORIGIN)))).collect()
     }
 
@@ -165,7 +176,59 @@ impl App {
 
     /// Whether the plugin a playlist belongs to still works on the last change.
     fn plugin_pending(&mut self, plugin: &str) -> bool {
-        serde_json::from_str::<serde_json::Value>(&self.api.playlist_write_state(plugin)).is_ok_and(|said| said["pending"] == true)
+        serde_json::from_str::<Value>(&self.api.playlist_write_state(plugin)).is_ok_and(|said| said["pending"] == true)
+    }
+
+    /// Whether the plugin was handed the change with this request id; it may have answered already.
+    fn plugin_took(&mut self, plugin: &str, request: &str) -> bool {
+        serde_json::from_str::<Value>(&self.api.playlist_write_state(plugin)).is_ok_and(|said| said["request_id"] == request)
+    }
+
+    /// Hands a plugin a change of one of its playlists, as Chilpa's own editor does. False when it did not go.
+    fn change_at_plugin(&mut self, plugin: &str, card: &Value, action: &str, with: Value) -> bool {
+        let (Some(reference), true) = (card["ref"].as_str(), card["editable"] == true) else { return false };
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis();
+        let request = format!("{now}:{action}");
+        let mut ask = json!({"action": format!("playlist.{action}"), "ref": reference, "request_id": request});
+        for (key, value) in with.as_object().into_iter().flatten() {
+            ask[key] = value.clone();
+        }
+        self.api.sources_command("native", plugin, &ask.to_string());
+        self.plugin_took(plugin, &request)
+    }
+
+    /// Gives a plugin's playlist another name; its description and whether others see it stay.
+    pub(super) fn rename_at_plugin(&mut self, playlist: &Playlist, name: &str) -> Result<(), String> {
+        if self.plugin_pending(&playlist.source) {
+            return Err(self.api.t("That playlist's server cannot take changes now"));
+        }
+        let card: Value = serde_json::from_str(&self.api.native_card_info(playlist.id)).unwrap_or_default();
+        let with = json!({"title": name, "description": card["description"].as_str().unwrap_or_default(), "public": card["public"] == true});
+        if !self.change_at_plugin(&playlist.source, &card, "update", with) {
+            return Err(self.api.t("The playlist could not be renamed"));
+        }
+        self.notice = crate::lang::t_args("Sent rename to {} to the server", &[name]);
+        Ok(())
+    }
+
+    /// Asks a plugin to take the songs at these places out of its playlist. False when it was not asked; the notice says why.
+    pub(super) fn remove_at_plugin(&mut self, id: i64, places: &[usize]) -> bool {
+        let Some(playlist) = self.api.playlist(id) else { return false };
+        if places.len() > MAX_AT_PLUGIN {
+            self.notice = crate::lang::t_args("{} takes at most {} songs at once", &[&Self::shown_name(&playlist), &MAX_AT_PLUGIN.to_string()]);
+            return false;
+        }
+        if self.plugin_pending(&playlist.source) {
+            self.notice = self.api.t("That playlist's server cannot take changes now");
+            return false;
+        }
+        let titles: Vec<String> = self.playlist_rows_of(id).into_iter().map(|row| row.title).collect();
+        let card: Value = serde_json::from_str(&self.api.native_card_info(id)).unwrap_or_default();
+        let sent = members_at(&card["entries"], &titles, places).is_some_and(|members| self.change_at_plugin(&playlist.source, &card, "remove", json!({"members": members})));
+        if !sent {
+            self.notice = self.api.t("The playlist could not be changed");
+        }
+        sent
     }
 
     /// Hands a change of a server's playlist to the player, which has the connection. False when it did not go; the notice says why.
@@ -196,7 +259,8 @@ impl App {
                 return;
             }
             self.api.delete_playlist(id);
-            self.plugin_pending(&playlist.source)
+            // The request id Chilpa gives it.
+            self.plugin_took(&playlist.source, &format!("remove:{id}"))
         } else if self.is_remote() {
             if !self.send_playlist_change(chilpa_chiltuipa_remote::Cmd::DeletePlaylist { playlist: id }) {
                 return;
@@ -332,5 +396,22 @@ impl App {
         let names = self.origin_names();
         let origin = Self::origin_of(&playlist, &names);
         Some((Self::shown_name(&playlist), origin))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn songs_of_a_plugin_go_by_the_plugins_own_names_and_only_from_the_list_that_is_shown() {
+        let entries = json!([{"title": "A", "member": "m1"}, {"title": "A", "member": "m2"}, {"title": "B"}]);
+        let titles = ["A", "A", "B"].map(String::from);
+        assert_eq!(members_at(&entries, &titles, &[1]), Some(vec!["m2".to_string()]));
+        assert_eq!(members_at(&entries, &titles, &[0, 1]), Some(vec!["m1".to_string(), "m2".to_string()]));
+        assert_eq!(members_at(&entries, &titles, &[2]), None, "the plugin has no name for it");
+        assert_eq!(members_at(&entries, &titles[1..], &[0]), None, "another list");
+        assert_eq!(members_at(&entries, &["B", "A", "A"].map(String::from), &[0]), None, "another order");
+        assert_eq!(members_at(&Value::Null, &[], &[0]), None);
     }
 }

@@ -1,6 +1,6 @@
 //! Changing the playlists of a music server and of a plugin: a delete asks first and names where it deletes, goes
-//! there, and is called done only when the playlist is gone; songs of a plugin go into a playlist it lets the
-//! listener change. The server is a small OpenSubsonic one of this test on 127.0.0.1, the plugin a small script; the
+//! there, and is called done only when the playlist is gone; a playlist a plugin lets the listener change takes songs,
+//! lets one go and gets a new name. The server is a small OpenSubsonic one of this test on 127.0.0.1, the plugin a small script; the
 //! window, Chilpa's sync and its writers are the real ones.
 #![cfg(unix)]
 
@@ -229,11 +229,11 @@ mod plugin {
         let script = r##"#!/usr/bin/bash
 one='{"kind":"track","ref":"track:one","member":"m1","title":"Own Song","artist":"Fixture Band","album":"Fixture Record","duration_ms":30000}'
 two='{"kind":"track","ref":"track:two","member":"m2","title":"Other Song","artist":"Fixture Band","album":"Fixture Record","duration_ms":30000}'
-songs="$one"; count=1; gone=''
+songs="$one"; count=1; gone=''; name='Mine'
 while IFS= read -r line; do
  id=$(printf '%s' "$line" | sed -E 's/.*"id":([0-9]+).*/\1/')
  method=$(printf '%s' "$line" | sed -E 's/.*"method":"([^"]*)".*/\1/')
- mine='{"kind":"playlist","ref":"playlist:mine","title":"Mine","editable":true,"tracks":'$count'}'
+ mine='{"kind":"playlist","ref":"playlist:mine","title":"'$name'","description":"kept","public":true,"editable":true,"tracks":'$count'}'
  followed='{"kind":"playlist","ref":"playlist:followed","title":"Followed","editable":false,"tracks":1}'
  result='{}'
  case "$method" in
@@ -244,7 +244,9 @@ while IFS= read -r line; do
   *) result='{"playlist":'$followed',"tracks":['$two']}' ;;
   esac ;;
  page.action) case "$line" in
-  *playlist.add*playlist:mine*track:two*|*playlist:mine*playlist.add*track:two*|*track:two*) songs="$one,$two"; count=2 ;;
+  *track:two*) songs="$one,$two"; count=2 ;;
+  *playlist.update*) case "$line" in *'"description":"kept"'*) case "$line" in *'"public":true'*) name='Ours' ;; esac ;; esac ;;
+  *playlist.remove*) case "$line" in *'"members":["m2"]'*) songs="$one"; count=1 ;; esac ;;
   *playlist.delete*) gone=1 ;;
   esac
   result='{"changed_refs":["playlist:mine"]}' ;;
@@ -274,7 +276,7 @@ done
     }
 
     #[test]
-    fn a_playlist_of_a_plugin_takes_its_songs_and_is_deleted_there() {
+    fn a_playlist_of_a_plugin_is_changed_and_deleted_there() {
         let _turn = turn();
         install();
         let mut app = app(false, false);
@@ -305,12 +307,29 @@ done
         until(&mut app, "the end of the change", |app| app.api.playlist_write_state(ID).contains("\"pending\":false"));
         open(&mut app, "Mine", &["Own Song", "Other Song"]);
 
+        // A new name; the plugin takes it only with the description and the visibility the playlist had.
+        press(&mut app, ":playlist rename Ours\n");
+        assert_eq!(app.notice, "Sent rename to Ours to the server");
+        until(&mut app, "the new name", |app| number(app, "Ours") == Some(mine));
+
+        // The second song goes out, by the plugin's own name for its place.
+        open(&mut app, "Ours", &["Own Song", "Other Song"]);
+        let count = app.page().rows.len();
+        let at = (0..count).find(|at| matches!(app.item(*at), Some(Item::Track { row, .. }) if row.title == "Other Song")).unwrap();
+        app.page().cursor = at;
+        press(&mut app, "d");
+        assert_eq!(app.notice, "Sent removal to the server");
+        until(&mut app, "the song is out", |app| {
+            settle(app, 100, 30);
+            songs(app) == ["Own Song"]
+        });
+
         press(&mut app, "D");
         let screen = settle(&mut app, 100, 30);
-        assert!(screen.contains("Delete Mine on Fixture? y deletes it there, n keeps it"), "{screen}");
+        assert!(screen.contains("Delete Ours on Fixture? y deletes it there, n keeps it"), "{screen}");
         press(&mut app, "y");
-        assert_eq!(app.notice, "Asked Fixture to delete Mine; it leaves the list once it is gone there");
-        until(&mut app, "the word that it is gone", |app| app.notice == "Deleted the playlist Mine");
+        assert_eq!(app.notice, "Asked Fixture to delete Ours; it leaves the list once it is gone there");
+        until(&mut app, "the word that it is gone", |app| app.notice == "Deleted the playlist Ours");
         assert!(app.api.playlist(mine).is_none());
         assert!(number(&mut app, "Followed").is_some());
     }
