@@ -1142,6 +1142,7 @@ fn older_player_that_does_not_know_add_to_playlist_says_so_and_does_not_hang() {
          UPDATE tracks SET source_id = (SELECT source_id FROM servers WHERE address='http://127.0.0.1:1'), external_id = 'tr1' WHERE title = 'Dew';"
     );
     let sql_out = std::process::Command::new("sqlite3")
+        .args(["-cmd", ".timeout 10000"])
         .arg(&db)
         .arg(&sql)
         .output()

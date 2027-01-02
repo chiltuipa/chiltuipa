@@ -774,6 +774,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "chilpa-chiltuipa-dj"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "chilpa-chiltuipa-dj-judge"
 version = "0.1.0"
 dependencies = [
@@ -787,6 +796,20 @@ name = "chilpa-chiltuipa-dj-plan"
 version = "0.1.0"
 dependencies = [
  "proptest",
+]
+
+[[package]]
+name = "chilpa-chiltuipa-dj-stream"
+version = "0.1.0"
+dependencies = [
+ "chilpa-chiltuipa-beats",
+ "chilpa-chiltuipa-dj",
+ "chilpa-chiltuipa-dj-plan",
+ "chilpa-chiltuipa-mixer",
+ "chilpa-chiltuipa-voices",
+ "proptest",
+ "same-file",
+ "symphonia",
 ]
 
 [[package]]
