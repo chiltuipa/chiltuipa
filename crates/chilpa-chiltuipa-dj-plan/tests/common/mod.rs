@@ -56,7 +56,8 @@ impl Made {
         let end = if rings { self.stroke() } else { last };
         let drums = first + self.bare_bars as f64 * bar;
         let beats = (0..).map(|n| (n, first + f64::from(n) * self.beat())).take_while(|b| b.1 <= end);
-        let beats = beats.filter(|b| b.1 >= drums - 1e-9).map(|(n, time)| Beat { time, place: (n % 4) as u8 + 1, certainty: 0.9 }).collect();
+        let beats: Vec<Beat> = beats.filter(|b| b.1 >= drums - 1e-9).map(|(n, time)| Beat { time, place: (n % 4) as u8 + 1, certainty: 0.9 }).collect();
+        let stretches = beats.windows(16).map(|s| Stretch { from: s[0].time, to: s[15].time, certainty: 0.95 }).collect();
         let phrases = (0..).map(|n| first + f64::from(n) * bar * 4.0).take_while(|t| *t < end).map(|time| Mark { time, certainty: 0.8 });
         let sung = (drums + self.before_voice as f64 * bar, end - self.after_voice as f64 * bar);
         // Lines of nearly two bars.
@@ -89,6 +90,7 @@ impl Made {
                 marks: Marks { first_sound: mark(first), intro_end: None, outro_start: None, last_sound: mark(last) },
                 ending: Some(Ending { kind: self.ending, certainty: 0.9 }),
                 beats: Some(beats),
+                stretches: Some(stretches),
                 phrases: Some(phrases.collect()),
                 voices: Some(if self.sung { lines.collect() } else { Vec::new() }),
                 notes: Some(pieces.collect()),

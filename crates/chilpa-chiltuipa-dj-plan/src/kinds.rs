@@ -331,9 +331,11 @@ impl Pair<'_> {
                     let places = stretch.iter().step_by(old_step).map(|b| b.0);
                     let pairs: Vec<(f64, f64)> = places.zip(new_beats.iter().copied().step_by(new_step)).collect();
                     if pairs.len() != beats / old_step + 1 { continue; }
-                    let (Some(&(start, _)), Some(&(end, _)), Some(&(middle, _))) = (pairs.first(), pairs.last(), pairs.get(pairs.len() / 2))
+                    let (Some(&(start, new_start)), Some(&(end, new_end)), Some(&(middle, _))) = (pairs.first(), pairs.last(), pairs.get(pairs.len() / 2))
                     else { continue };
                     if middle < told { continue; }
+                    // One wrong beat on either side is heard as two drummers who are not together.
+                    if !(old.sure_through(start, end) && new.sure_through(new_start, new_end)) { continue; }
                     let Some((speed, meets)) = together(&pairs) else { continue };
                     // The place in the old song where the new one comes in, so that the beats meet.
                     let begin = start + (from - meets) / speed;

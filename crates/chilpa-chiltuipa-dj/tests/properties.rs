@@ -1,7 +1,7 @@
 //! Any notes and any sheet that can be come back as they were written; anything else is refused and never a panic.
 use proptest::prelude::*;
 use chilpa_chiltuipa_dj::{
-    Beat, Change, Chroma, Ending, EndingKind, Enter, Error, Kind, Leave, Mark, Marks, MixSheet, Point, Repeat, Song, SongNotes, Voice,
+    Beat, Change, Chroma, Ending, EndingKind, Enter, Error, Kind, Leave, Mark, Marks, MixSheet, Point, Repeat, Song, SongNotes, Stretch, Voice,
     PAUSE_MOST,
 };
 use serde_json::{json, Value};
@@ -59,6 +59,7 @@ fn notes() -> impl Strategy<Value = SongNotes> {
             marks,
             ending,
             beats: beats.map(|b| b.into_iter().map(|time| Beat { time, place, certainty }).collect()),
+            stretches: voices.clone().map(|v| pairs(v).into_iter().map(|(from, to)| Stretch { from, to, certainty }).collect()),
             phrases: phrases.map(|p| p.into_iter().map(|time| Mark { time, certainty }).collect()),
             voices: voices.map(|v| pairs(v).into_iter().map(|(from, to)| Voice { from, to, certainty }).collect()),
             notes: notes.map(|n| pairs(n).into_iter().map(|(from, to)| Chroma { from, to, strength, certainty }).collect()),

@@ -16,7 +16,10 @@ fn found(all: &Song, known: &SongNotes, what: What) -> SongNotes {
             (notes.loudness, notes.level) = (all.notes.loudness, all.notes.level.clone());
             (notes.marks, notes.ending) = (all.notes.marks, all.notes.ending);
         }
-        What::Beats => (notes.beats, notes.phrases, notes.notes) = (all.notes.beats.clone(), all.notes.phrases.clone(), all.notes.notes.clone()),
+        What::Beats => {
+            (notes.beats, notes.stretches) = (all.notes.beats.clone(), all.notes.stretches.clone());
+            (notes.phrases, notes.notes) = (all.notes.phrases.clone(), all.notes.notes.clone());
+        }
         What::Voices => notes.voices = all.notes.voices.clone(),
     }
     // Looked at, also when there is nothing.
