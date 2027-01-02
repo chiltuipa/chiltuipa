@@ -73,6 +73,8 @@ So one model by itself is no proof: each of them lost a whole line once where it
 
       cargo test -p chilpa-chiltuipa-dj-judge --test pairs -- --nocapture
 
+- `tests/kinds.rs`: a bass handover, a long blend with live drummers, a change to half or double tempo and a song that climbs to the next tempo, three pairs each, written as a mix sheet and rendered from it by `chilpa-chiltuipa-dj-stream`. All checks but `notes` have to pass, and the drums are within 15 ms.
+
 There is no recording among them: drums, bass, chords and voices are calculated by `tests/common/mod.rs`. A new way to change songs becomes another candidate in `tests/pairs.rs`.
 
 ## The blind test

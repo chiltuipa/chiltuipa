@@ -122,7 +122,7 @@ fn clean_cut_and_last_hit_and_crossfade_no_clipping() {
 }
 
 #[test]
-fn unsupported_music_and_speed_hooks_are_refused_clearly() {
+fn unsupported_music_is_refused_clearly_and_speed_is_not() {
     let base = || {
         MixSheet::new(
             vec![Song::new("a"), Song::new("b")],
@@ -142,7 +142,7 @@ fn unsupported_music_and_speed_hooks_are_refused_clearly() {
 
     let mut s2 = base();
     s2.changes[0].enter.speed = vec![Point { at: 0.0, value: 1.04 }];
-    assert!(matches!(validate_supported(&s2), Err(Error::Unsupported { change: 0, field: "enter.speed", .. })));
+    assert_eq!(validate_supported(&s2), Ok(()));
 }
 
 #[test]

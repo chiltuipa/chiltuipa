@@ -1,6 +1,6 @@
 //! A song at another speed.
 mod common;
-use chilpa_chiltuipa_tempo::{meet, Point, Speeds};
+use chilpa_chiltuipa_tempo::{meet, Error, Point, Speeds, Stretch};
 use common::*;
 
 fn steady(speed: f64) -> Speeds { Speeds::steady(speed).unwrap() }
@@ -21,6 +21,18 @@ fn the_size_of_the_blocks_changes_nothing() {
     for (give, take) in [(1000, 1), (77, 4096), (30_000, 333)] {
         assert!(play_in(&two, 2, speeds.clone(), give, take) == whole, "blocks of {give} and {take}");
     }
+}
+
+#[test]
+fn six_channels_stay_together() {
+    let one = add(&chord(4.0), &drums(4.0, &[0.2, 0.7, 1.2, 1.9, 2.4, 3.1]));
+    // The same in each channel, half as loud in every second one.
+    let six: Vec<f32> = one.iter().flat_map(|s| [*s, s / 2.0, *s, s / 2.0, *s, s / 2.0]).collect();
+    let heard = play_in(&six, 6, steady(1.05), 4096, 1024);
+    assert!(heard.chunks_exact(6).all(|f| f[1] == f[0] / 2.0 && f[2] == f[0] && f[5] == f[1]));
+    let struck = hits(&heard.iter().copied().step_by(6).collect::<Vec<f32>>());
+    assert_eq!(struck.len(), 6, "{struck:?}");
+    assert_eq!(Stretch::new(RATE, 9, steady(1.0)).err(), Some(Error::Channels(9)));
 }
 
 #[test]

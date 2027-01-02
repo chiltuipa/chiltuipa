@@ -25,7 +25,9 @@ pub use voice::shift;
 use core::ops::RangeInclusive;
 
 /// The sample rates this crate takes, in Hz.
-pub const RATES: RangeInclusive<u32> = 8_000..=384_000;
+pub const RATES: RangeInclusive<u32> = 8_000..=768_000;
+/// The most channels [`Stretch`] takes. [`shift`] is for a voice, in one or two.
+pub const CHANNELS_MOST: usize = 8;
 /// The slowest and the fastest a song can be played, the same as in a mix sheet. What a listener should be given is
 /// much less: see the README for the measured limit.
 pub const SPEED_LEAST: f64 = 0.5;
