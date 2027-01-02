@@ -142,7 +142,7 @@ fn the_sentence_of_a_lyrics_page_without_words_stands_there_once_with_the_cursor
     press(&mut app, KeyCode::Esc);
     assert_eq!(sentence(&mut app), FIRST_ROW);
     // After a letter only what the sentence says is certain to be heard, so it is there.
-    press(&mut app, KeyCode::Char('L'));
+    app.key(KeyEvent::new(KeyCode::Char('L'), KeyModifiers::SHIFT));
     assert_eq!(sentence(&mut app), "Lyrics, Nothing is playing");
 }
 
