@@ -104,15 +104,17 @@ impl Drop for Home {
 }
 
 fn open_pty() -> (OwnedFd, OwnedFd) {
-    // SAFETY: posix_openpt, grantpt, unlockpt and ptsname are the usual pty calls.
+    // SAFETY: posix_openpt, grantpt, unlockpt and ptsname_r are the usual pty calls.
     unsafe {
         let master = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
         assert!(master >= 0, "posix_openpt: {}", std::io::Error::last_os_error());
         assert_eq!(libc::grantpt(master), 0, "grantpt: {}", std::io::Error::last_os_error());
         assert_eq!(libc::unlockpt(master), 0, "unlockpt: {}", std::io::Error::last_os_error());
-        let named = libc::ptsname(master);
-        assert!(!named.is_null(), "ptsname");
-        let slave = libc::open(named, libc::O_RDWR | libc::O_NOCTTY);
+        // Not `ptsname`: its one buffer is shared by the tests that run side by side, and two could open one terminal.
+        let mut name: [libc::c_char; 128] = [0; 128];
+        let rc = libc::ptsname_r(master, name.as_mut_ptr(), name.len());
+        assert_eq!(rc, 0, "ptsname_r: {}", std::io::Error::from_raw_os_error(rc));
+        let slave = libc::open(name.as_ptr(), libc::O_RDWR | libc::O_NOCTTY);
         assert!(slave >= 0, "open slave: {}", std::io::Error::last_os_error());
         let size = libc::winsize { ws_row: 24, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 };
         assert_eq!(libc::ioctl(slave, libc::TIOCSWINSZ, &size), 0, "TIOCSWINSZ");
