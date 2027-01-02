@@ -6,7 +6,7 @@
 
 mod common;
 
-use chiltuipa::app::{App, Item, Rows};
+use chiltuipa::app::{App, Item};
 use common::{app, settle, turn};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::{json, Value};
@@ -268,6 +268,7 @@ fn a_second_change_is_not_called_sent_while_the_first_is_on_its_way() {
 #[cfg(target_os = "linux")]
 mod plugin {
     use super::*;
+    use chiltuipa::app::Rows;
     use std::os::unix::fs::PermissionsExt;
 
     const ID: &str = "com.test.playlists";
