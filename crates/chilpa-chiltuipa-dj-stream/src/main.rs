@@ -5,11 +5,12 @@
 //! - `plan FILES...`: writes a `MixSheet` JSON (`-o FILE` or stdout).
 //! - `play SHEET`: renders a `MixSheet` JSON to a WAV file (`-o FILE`) or raw PCM on stdout.
 //! - `run FILES...`: runs look, plan and play in one streaming command.
+//! - `pairs FILES...`: writes the clips of a blind test, ours and a plain crossfade for each two neighbours.
 //! - `pass INPUT OUTPUT`: passes one file through (bit-identical for 8/16-bit, 24-bit and 32-bit float inputs when gain is 1 and rate matches).
 use chilpa_chiltuipa_beats::Model as BeatsModel;
 use chilpa_chiltuipa_dj::MixSheet;
 use chilpa_chiltuipa_dj_stream::{
-    choose_pass_sample_out, look_file, plan_songs, prepare_sheet_files, render_pass, render_sheet_with_sources,
+    choose_pass_sample_out, look_file, pairs, plan_songs, prepare_sheet_files, render_pass, render_sheet_with_sources,
     resolve_song_path, sanitize_terminal_text, validate_supported, AudioSource, Error, FileSource, LookOptions,
     RawSink, RenderOptions, Result, SampleOut, StreamSink, WavSink,
 };
@@ -27,6 +28,7 @@ Usage:
   chiltuipa-dj play SHEET.json [-o OUT.wav | --raw f32|i16|i24] [--rate HZ] [--channels N] [--float]
   chiltuipa-dj run FILES... [-o OUT.wav | --raw f32|i16|i24] [--sheet SHEET.json] [--rate HZ] [--channels N] [--float]
                     [--beats] [--beats-model PATH] [--voices-model PATH] [--album]
+  chiltuipa-dj pairs FILES... -o FOLDER [--beats] [--beats-model PATH] [--voices-model PATH]
   chiltuipa-dj pass INPUT OUTPUT [--gain FACTOR] [--rate HZ] [--float]
   chiltuipa-dj --version
   chiltuipa-dj --help
@@ -71,6 +73,7 @@ fn run() -> Result<()> {
         "plan" => cmd_plan(&args[1..]),
         "play" => cmd_play(&args[1..]),
         "run" => cmd_run(&args[1..]),
+        "pairs" => cmd_pairs(&args[1..]),
         "pass" => cmd_pass(&args[1..]),
         other => {
             let _ = write!(io::stderr(), "{}", usage());
@@ -585,6 +588,38 @@ fn cmd_run(args: &[String]) -> Result<()> {
             c.reason
         ));
     }
+    Ok(())
+}
+
+fn cmd_pairs(args: &[String]) -> Result<()> {
+    let mut files: Vec<String> = Vec::new();
+    let mut folder: Option<PathBuf> = None;
+    let mut beats = false;
+    let mut beats_model_path: Option<PathBuf> = None;
+    let mut voices_model_path: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--output" => folder = Some(PathBuf::from(next_value(args, &mut i, "-o")?)),
+            "--beats" => beats = true,
+            "--beats-model" => beats_model_path = Some(PathBuf::from(next_value(args, &mut i, "--beats-model")?)),
+            "--voices-model" => voices_model_path = Some(PathBuf::from(next_value(args, &mut i, "--voices-model")?)),
+            other if other.starts_with('-') => return Err(Error::Args(format!("unknown option '{other}'"))),
+            other => files.push(other.to_string()),
+        }
+        i += 1;
+    }
+    let folder = folder.ok_or_else(|| Error::Args("pairs needs -o FOLDER".to_string()))?;
+    let bm = load_beats_model(beats_model_path.as_deref())?;
+    let vm = load_voices_model(voices_model_path.as_deref())?;
+    let pairs = pairs::make(&files, &folder, &LookOptions { beats, beats_model: bm.as_ref(), voices_model: vm.as_ref() })?;
+    for (name, why) in &pairs.left_out {
+        write_stderr_line(&format!("pair {name} is left out: {why}"));
+    }
+    if pairs.made.is_empty() {
+        return Err(Error::Args("no pair could be made".to_string()));
+    }
+    write_stderr_line(&format!("{} pair(s) in {}; pairs.txt there says what each one is", pairs.made.len(), folder.display()));
     Ok(())
 }
 

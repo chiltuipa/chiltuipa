@@ -19,6 +19,7 @@ pub mod error;
 pub mod look;
 pub mod loudness;
 mod pace;
+pub mod pairs;
 pub mod render;
 pub mod resample;
 pub mod set;
