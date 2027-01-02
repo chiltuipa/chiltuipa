@@ -945,9 +945,15 @@ fn window_on_a_running_player_adds_song_to_server_playlist() {
     // The same playlist is deleted through the player too, and the window says so once it is gone.
     win.send(b":playlists Server Mix\r");
     win.wait_for("1 of ");
-    win.send(b"D");
-    win.wait_for("y deletes it there");
-    win.send(b"y");
+    // While the added song is still on its way the player refuses a second change, and the window says so.
+    until("server receives deletePlaylist request", Duration::from_secs(20), || {
+        win.send(b"D");
+        win.wait_for("y deletes it there");
+        std::thread::sleep(Duration::from_millis(300));
+        win.send(b"y");
+        std::thread::sleep(Duration::from_millis(700));
+        state.playlist_deletes.load(Ordering::SeqCst) >= 1
+    });
     win.wait_for("Deleted the playlist Server Mix");
     assert_eq!(state.playlist_deletes.load(Ordering::SeqCst), 1);
     state.stop.store(true, Ordering::SeqCst);
