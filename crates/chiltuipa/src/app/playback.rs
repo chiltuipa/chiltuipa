@@ -367,7 +367,9 @@ impl App {
             return;
         }
         let (device, exact) = self.api.chosen_output();
+        let played = self.api.now_playing().index;
         self.api.back_pressed(&device, exact);
+        self.dj.after_back(&mut self.api, played);
     }
 
     pub fn set_shuffle(&mut self, on: bool) {

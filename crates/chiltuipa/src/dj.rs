@@ -348,6 +348,13 @@ impl Dj {
         if let Some(tail) = self.mixed.iter().find(|m| m.song == playing).and_then(|m| m.tail) { take_out(api, tail); }
     }
 
+    /// After the back key. When it went to the start of the file that played, which can begin with the end of the song
+    /// before, the song that is heard begins again instead.
+    pub fn after_back(&self, api: &mut Chilpa, played: usize) {
+        if api.now_playing().index != played { return; }
+        if let Some(start) = self.second(played, 0.0) { api.seek(start); }
+    }
+
     /// Before the row with this key is played because somebody chose it. A file of ours can begin with the end of the song
     /// before it, which then must not sound: the listener's song goes back into its place. The key of the row to play.
     pub fn before_play(&mut self, api: &mut Chilpa, key: &str) -> String {
@@ -434,11 +441,20 @@ impl Dj {
         } else if self.asked.as_ref().is_some_and(|a| a.behind != playing && !self.mixed.iter().any(|m| m.is_at(a.behind) && m.is_at(playing))) {
             self.forget();
         }
-        // "Stop after this song" means the whole song.
-        let whole = self.mixed.iter().find(|m| m.song == playing).and_then(|m| if m.tail.is_some() { m.tail } else { None });
-        if let Some(tail) = whole.filter(|_| api.stop_after() == Some(playing)) { api.set_stop_after(Some(tail)); }
+        changed |= self.stop_at_its_end(api, playing);
         if changed { self.clean(); }
         changed
+    }
+
+    /// "Stop after this song" means the whole song, so the mark goes to the rest of it. The rest went when the next song took
+    /// its place: that song is the listener's again then, and the rest is there. True when the queue changed.
+    fn stop_at_its_end(&mut self, api: &mut Chilpa, playing: usize) -> bool {
+        if api.stop_after() != Some(playing) { return false; }
+        let Some(current) = self.mixed.iter().find(|m| m.song == playing && m.made.tail.is_some()) else { return false };
+        let taken = current.tail.is_none() && self.mixed.len() > 1;
+        if taken { self.start_over(api); }
+        if let Some(tail) = self.mixed.iter().find(|m| m.song == playing).and_then(|m| m.tail) { api.set_stop_after(Some(tail)); }
+        taken
     }
 
     /// When another queue plays: in the one that waits nothing of ours may be left. False when it is still the same.
@@ -599,7 +615,8 @@ impl Dj {
         let current = self.mixed.first();
         let in_time = now.playing && left >= TOO_LATE && front == Some(asked.song);
         let in_place = if asked.change { current.is_some_and(|m| m.song == playing) } else { current.is_none_or(|m| m.is_at(playing)) };
-        if !(in_time && in_place) || api.stop_after() == Some(playing) { return Err(made); }
+        // Nothing follows a song the music stops behind, and its rest has to stay.
+        if !(in_time && in_place) || self.is_last(api) { return Err(made); }
 
         let files: Vec<String> = [Some(&made.song), made.tail.as_ref()].into_iter().flatten().map(|part| part.file.display().to_string()).collect();
         // The listener may have taken it out since.

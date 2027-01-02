@@ -268,6 +268,58 @@ fn off_and_on_again_in_a_mixed_song_leaves_that_song_alone() {
     no_files_left();
 }
 
+/// Marks the second song as the last one while its file plays: when the third is in the queue, or while it is made. Either
+/// way the second is heard to its last sample, and then nothing.
+fn stops_behind_the_mixed_song(name: &str, third_is_ready: bool) {
+    let room = room(name);
+    let songs = songs(&room);
+    let without = plain(&room, &songs[..2]);
+    let _ = std::fs::remove_file(room.dir.join("chilpa-capture.raw"));
+    in_real_time();
+    let (mut api, mut dj) = (chiltuipa::services::new_facade(), Dj::default());
+    api.use_output("file:capture", false);
+    play(&mut api, &songs);
+    dj.switch_on(&mut api).unwrap();
+    until(&mut api, "the moment for the mark", |api| {
+        dj.tick(api);
+        let now = api.now_playing();
+        let (at, mixed) = (now.index, now.path.ends_with("song.wav"));
+        let words = dj.words(at);
+        mixed && if third_is_ready { words.starts_with("DJ mode, next: ") } else { words == "DJ mode, preparing the next song" }
+    });
+    let rows = queue(&mut api);
+    assert_eq!(rows.last() == Some(&songs[2]), !third_is_ready, "{rows:?}");
+    assert_eq!(rows.iter().any(|path| path.ends_with("tail.wav")), !third_is_ready, "{rows:?}");
+    let marked = api.now_playing().index;
+    assert!(api.set_stop_after(Some(marked)));
+    until(&mut api, "the music stops", |api| {
+        dj.tick(api);
+        let now = api.now_playing();
+        let (playing, path) = (now.playing, now.path.clone());
+        assert!(path != songs[2], "the music goes on behind the mark");
+        assert!(!playing || dj.is_last(api), "the mark is gone at {path}");
+        !playing
+    });
+    let stopped = Instant::now();
+    until(&mut api, "a second of silence", |api| {
+        dj.tick(api);
+        assert!(!api.now_playing().playing, "the music goes on behind the mark");
+        stopped.elapsed() > Duration::from_secs(1)
+    });
+    dj.leave(&mut api);
+    assert_eq!(queue(&mut api), songs);
+    api.stop();
+    drop(api);
+    same_sound(&heard(&room), &without);
+    no_files_left();
+}
+
+#[test]
+fn stop_after_this_song_plays_it_to_its_end_when_the_next_one_is_ready() { stops_behind_the_mixed_song("stop-ready", true); }
+
+#[test]
+fn stop_after_this_song_plays_it_to_its_end_while_the_next_one_is_made() { stops_behind_the_mixed_song("stop-made", false); }
+
 #[test]
 fn a_change_of_the_queue_and_a_step_back_leave_no_song_behind() {
     let room = room("edits");
@@ -514,6 +566,13 @@ fn the_desktops_media_controls_show_the_song_and_jump_in_it() {
     });
     let heard = place(&mut player);
     assert!(places.last().is_some_and(|place| (12..=15).contains(place)) && (12.0..16.0).contains(&heard), "{places:?}, {heard}");
+
+    // The back key starts the song again, and not its file, which begins with the end of the song before.
+    let before_it = player.api().now_playing().seconds - heard;
+    assert!(before_it > 0.5, "{before_it}");
+    ask.send(Command::Previous).unwrap();
+    player_until(&mut player, "the song from its start", |player| place(player) < 5.0);
+    assert!(player.api().now_playing().path.ends_with("song.wav") && player.api().now_playing().seconds > before_it - 0.1, "{before_it}, {:?}", player.api().now_playing());
 
     // Off: the rest of the song follows, in a file of its own.
     player.player(switch("off")).unwrap();
