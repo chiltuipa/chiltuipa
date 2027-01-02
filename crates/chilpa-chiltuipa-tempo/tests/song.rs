@@ -29,7 +29,7 @@ fn six_channels_stay_together() {
     // The same in each channel, half as loud in every second one.
     let six: Vec<f32> = one.iter().flat_map(|s| [*s, s / 2.0, *s, s / 2.0, *s, s / 2.0]).collect();
     let heard = play_in(&six, 6, steady(1.05), 4096, 1024);
-    assert!(heard.chunks_exact(6).all(|f| f[1] == f[0] / 2.0 && f[2] == f[0] && f[5] == f[1]));
+    assert!(heard.as_chunks::<6>().0.iter().all(|f| f[1] == f[0] / 2.0 && f[2] == f[0] && f[5] == f[1]));
     let struck = hits(&heard.iter().copied().step_by(6).collect::<Vec<f32>>());
     assert_eq!(struck.len(), 6, "{struck:?}");
     assert_eq!(Stretch::new(RATE, 9, steady(1.0)).err(), Some(Error::Channels(9)));
