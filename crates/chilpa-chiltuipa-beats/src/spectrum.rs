@@ -47,7 +47,7 @@ fn frames_map<T: Send>(
                 if start >= total { return None; }
                 let end = (start + chunk).min(total);
                 let f = &f;
-                Some(scope.spawn(move || {
+                Some(crate::spawn(scope, move || {
                     let mut fft = Fft::new(least);
                     let mut power = Vec::new();
                     let mut part = Vec::with_capacity(end - start);

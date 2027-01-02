@@ -120,6 +120,7 @@ pub fn read_cast_state(api: &Chilpa) -> (chilpa_chiltuipa_outputs::CastStatus, C
     (status, cast)
 }
 use super::output_watch::{Look, OutputWatch, ASKED};
+use crate::app::Playing;
 use crate::station::{Heard, Order};
 use chilpa_chiltuipa_timers::Act;
 use chilpa_chiltuipa_tui_player::{Engine, EngineError, EnqueueAt, PlayerCmd, QueueCmd};
@@ -260,6 +261,8 @@ pub struct FacadeEngine {
     last_poll: Option<Instant>,
     /// The built-in station that is the source, if one is: the player steps it and joins it again.
     station: crate::station::RadioState,
+    /// DJ mode, as in a window that plays by itself.
+    dj: crate::dj::Dj,
     /// The last line the station said, for the windows.
     station_said: String,
     /// When it said it: a window that attaches later is not told old news.
@@ -326,6 +329,7 @@ impl FacadeEngine {
         // A window handing its facade over may have left `:outputs` or `:output NAME` open;
         // `cast_open` starts `false`, so close the picker here without dropping a running or waiting speaker.
         api.cast_picker(false);
+        crate::dj::Dj::mend(&mut api);
         FacadeEngine {
             api,
             over: String::new(),
@@ -348,6 +352,7 @@ impl FacadeEngine {
             volume: (u64::MAX, 100),
             last_poll: None,
             station: crate::station::RadioState::persisting(),
+            dj: Default::default(),
             station_said: String::new(),
             station_said_at: None,
             sleep: Default::default(),
@@ -406,10 +411,29 @@ impl FacadeEngine {
         self
     }
 
+    /// Takes over DJ mode of a window that was detached.
+    pub fn with_dj(mut self, dj: crate::dj::Dj) -> Self {
+        self.dj = dj;
+        self
+    }
+
     /// The facade, for what the engine does not cover (and for tests).
     pub fn api(&mut self) -> &mut Chilpa {
         crate::services::keep();
         &mut self.api
+    }
+
+    /// What the desktop's media controls are told: the song that is heard, also when DJ mode made a file of it.
+    pub fn shown(&self) -> Playing {
+        let now = self.api.now_playing();
+        let mut shown = Playing {
+            path: now.path.clone(), title: now.title.clone(), artist: now.artist.clone(), album: now.album.clone(),
+            artwork: now.artwork_path.clone(), playing: now.playing, paused: now.paused, live: now.live,
+            seconds: now.seconds.floor(), total: now.total_seconds.floor(),
+            ..Playing::default()
+        };
+        if let Some(heard) = self.dj.heard(now.index, now.seconds) { heard.show(&mut shown); }
+        shown
     }
 
     /// What a window shows about the sound, as `app/tick.rs` collects it for a window of its own: the
@@ -616,8 +640,13 @@ impl FacadeEngine {
         self.items.clear();
         self.cursor_text = None;
         for (entry, key) in entries.into_iter().zip(keys) {
-            let TrackEntry::Track(t) = entry else { continue };
-            let Some(index) = key.rsplit(':').next().and_then(|i| i.parse::<usize>().ok()) else { continue };
+            let TrackEntry::Track(mut t) = entry else { continue };
+            let Some(index) = crate::dj::place_of(&key) else { continue };
+            match self.dj.listed(index, cursor, &t.path) {
+                crate::dj::Listed::AsItIs => {}
+                crate::dj::Listed::Song(song) => t = song.clone(),
+                crate::dj::Listed::Hidden => continue,
+            }
             let is_cursor = index == cursor;
             let is_library = matches!(u64::try_from(t.id), Ok(id) if id > 0);
             // Only the playing/cursor entry and non-library (interned) entries need text kept in memory.
@@ -637,11 +666,13 @@ impl FacadeEngine {
                 let id = self.intern_with(&t.path, Some(text.clone()));
                 (id, is_cursor.then_some(text))
             };
-            let number = old.remove(&key).unwrap_or_else(|| {
+            // The second part of a song DJ mode mixed is the same song to a window.
+            let named = key.rsplit_once(':').map_or_else(|| key.clone(), |(queue, _)| format!("{queue}:{}", self.dj.first_row(index)));
+            let number = old.remove(&named).unwrap_or_else(|| {
                 self.next_key += 1;
                 self.next_key - 1
             });
-            self.keys.insert(key.clone(), number);
+            self.keys.insert(named, number);
             if let Some(text) = text {
                 self.cursor_text = Some((index, text));
             }
@@ -736,6 +767,12 @@ impl FacadeEngine {
             Some(Order::Stop) => self.api.stop(),
             None => {}
         }
+    }
+
+    /// Goes to this place in the song that is heard.
+    fn seek_to(&mut self, seconds: f64) {
+        let second = self.dj.second(self.api.now_playing().index, seconds).unwrap_or(seconds);
+        self.api.seek(second);
     }
 
     fn say(&mut self, line: String) {
@@ -868,6 +905,7 @@ impl FacadeEngine {
             }
             QueueCmd::PlayIndex(i) => {
                 let key = self.rows.get(i).ok_or(EngineError::Failed)?.key.clone();
+                let key = self.dj.before_play(&mut self.api, &key);
                 if self.api.listen_row_action(&key, "play", "") {
                     self.let_station_go();
                     Ok(())
@@ -887,6 +925,10 @@ impl FacadeEngine {
                 self.let_station_go();
                 self.station.stop_handed();
                 self.api.clear_queue();
+                Ok(())
+            }
+            QueueCmd::SaveAs(_) if self.dj.is_in_queue() => {
+                self.say(self.dj.holds_saving().unwrap_or_default());
                 Ok(())
             }
             QueueCmd::SaveAs(name) => {
@@ -988,7 +1030,13 @@ impl Engine for FacadeEngine {
         self.refresh();
         let now = self.api.now_playing();
         let (playing, paused, now_live, seconds, total) = (now.playing, now.paused, now.live, now.seconds, now.total_seconds);
-        let (path, index, title, artist, album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
+        let (path, index, mut title, mut artist, mut album) = (now.path.clone(), now.index, now.title.clone(), now.artist.clone(), now.album.clone());
+        let heard = self.dj.heard(index, seconds);
+        let mixed = heard.is_some();
+        let (seconds, total) = heard.as_ref().map_or((seconds, total), |heard| (heard.seconds, heard.total));
+        if let Some(heard) = heard {
+            (title, artist, album) = (heard.row.title, heard.row.artist, heard.row.album);
+        }
         let raw_error = now.error.clone();
         if !path.is_empty() {
             self.last_remote_path = if path.starts_with("remote:") { path.clone() } else { String::new() };
@@ -1070,13 +1118,16 @@ impl Engine for FacadeEngine {
             rate_milli: 1000,
             volume: self.volume.1,
             shuffle: self.api.shuffle(),
-            stop_after: crate::station::is_last(&self.api),
+            stop_after: self.dj.is_last(&self.api),
             repeat,
             now_playing: current.and_then(|_| live.or_else(|| self.cursor_text.as_ref().map(|(_, t)| t.clone()))),
             texts: HashMap::new(),
             sound: {
                 let mut sound = self.read_sound();
                 sound.live = is_live;
+                if mixed {
+                    crate::dj::mark_sound(&mut sound.status, &mut sound.summary, &mut sound.processing);
+                }
                 sound.station = self.station.url().unwrap_or_default().into();
                 sound.station_name = cut(&self.station.name().unwrap_or_default()).into();
                 sound.station_public = self.station.active.as_ref().is_some_and(|a| a.station.public);
@@ -1182,6 +1233,7 @@ impl Engine for FacadeEngine {
             }
             PlayerCmd::Next => {
                 if !self.step_station(1) {
+                    self.dj.before_next(&mut self.api);
                     self.api.next_track();
                 }
             }
@@ -1189,7 +1241,9 @@ impl Engine for FacadeEngine {
             PlayerCmd::Previous => {
                 if !self.step_station(-1) {
                     let (device, exact) = self.api.chosen_output();
+                    let played = self.api.now_playing().index;
                     self.api.back_pressed(&device, exact);
+                    self.dj.after_back(&mut self.api, played);
                 }
             }
             PlayerCmd::Station { url, name, public } => {
@@ -1200,10 +1254,11 @@ impl Engine for FacadeEngine {
             PlayerCmd::Seek { .. } | PlayerCmd::SeekBy { .. } if on_a_station => {
                 self.say(chilpa_i18n::t("Cannot seek in live radio."));
             }
-            PlayerCmd::Seek { to_ms } => self.api.seek(to_ms as f64 / 1000.0),
+            PlayerCmd::Seek { to_ms } => self.seek_to(to_ms as f64 / 1000.0),
             PlayerCmd::SeekBy { by_ms } => {
+                let (seconds, total) = self.dj.heard(self.api.now_playing().index, seconds).map_or((seconds, total), |heard| (heard.seconds, heard.total));
                 let to = (seconds + by_ms as f64 / 1000.0).max(0.0);
-                self.api.seek(if total > 0.0 { to.min(total) } else { to });
+                self.seek_to(if total > 0.0 { to.min(total) } else { to });
             }
             PlayerCmd::SetVolume(v) => {
                 if self.station.cast_active() {
@@ -1238,6 +1293,10 @@ impl Engine for FacadeEngine {
                 } else {
                     self.api.set_stop_after(None);
                 }
+            }
+            PlayerCmd::Set { key, value } if key == crate::dj::KEY => {
+                let said = self.dj.switch(&mut self.api, &value).unwrap_or_else(|why| why);
+                self.say(said);
             }
             PlayerCmd::Set { key, value } => {
                 // What `:set` does in a window, for the keys of the sound path only.
@@ -1293,6 +1352,9 @@ impl Engine for FacadeEngine {
                     self.cast_pending = !id.is_empty();
                     self.api.cast_connect(&protocol, &id);
                 }
+            }
+            PlayerCmd::Shuffle(_) | PlayerCmd::Repeat(RepeatMode::One) if self.dj.holds_order().is_some() => {
+                self.say(self.dj.holds_order().unwrap_or_default());
             }
             PlayerCmd::Shuffle(on) => self.api.set_shuffle(on),
             PlayerCmd::Repeat(mode) => self.api.set_repeat(match mode {
@@ -1424,6 +1486,11 @@ impl Engine for FacadeEngine {
         let played = self.api.now_playing().playing;
         self.api.poll();
         self.sleep_look(Instant::now(), played);
+        let turn = self.dj.tick(&mut self.api);
+        self.dirty |= turn.changed;
+        if let Some(said) = turn.said {
+            self.say(said);
+        }
         if self.api.library_changed() {
             self.library_rev += 1;
             self.dirty = true;
@@ -1465,6 +1532,7 @@ impl Engine for FacadeEngine {
 impl Drop for FacadeEngine {
     /// The relay ends with the player: its address goes out of the queue before the facade saves that.
     fn drop(&mut self) {
+        self.dj.leave(&mut self.api);
         if self.station.opened || self.station.speakers_to_stop() {
             self.station.leave();
             forget_relay(&mut self.api);

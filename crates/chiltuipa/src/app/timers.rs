@@ -38,13 +38,14 @@ impl App {
         if let super::Playback::Remote(r) = &self.playback {
             r.player.model().stop_after
         } else {
-            crate::station::is_last(&self.api)
+            self.dj.is_last(&self.api)
         }
     }
 
     /// The facts for the transport line: "sleep 12 min left", "loop 1:05 to 2:10", "Stop after track".
     pub fn timers_text(&self) -> Vec<String> {
         let mut out: Vec<String> = [&self.timers.sleep, &self.timers.ab].into_iter().filter(|s| !s.is_empty()).cloned().collect();
+        out.extend(self.dj_words());
         if self.stop_after_on() {
             out.push(self.api.t("Stop after track"));
         }

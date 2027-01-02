@@ -243,6 +243,9 @@ impl App {
             self.remote_row(key, act);
             return true;
         }
+        if act == "play" {
+            return self.play_row(key);
+        }
         self.api.listen_row_action(key, act, "")
     }
 
@@ -262,6 +265,13 @@ impl App {
                 _ => self.not_yet(),
             }
             return;
+        }
+        if let Some(why) = self.dj.holds_saving().filter(|_| action == "saveNamed") {
+            self.notice = why;
+            return;
+        }
+        if action == "next" {
+            self.dj.before_next(&mut self.api);
         }
         self.api.listen_command(action, target, text);
         // The queue that was emptied may be another one than the station's.
@@ -312,6 +322,9 @@ impl App {
         if let Playback::Remote(r) = &self.playback {
             return (r.player.position() as f64 / 1000.0, self.now.total);
         }
+        if let Some(heard) = self.dj_heard() {
+            return (heard.seconds, heard.total);
+        }
         let now = self.api.now_playing();
         (now.seconds, now.total_seconds)
     }
@@ -327,7 +340,8 @@ impl App {
             }
             return;
         }
-        self.api.seek(seconds);
+        let second = self.dj.second(self.api.now_playing().index, seconds).unwrap_or(seconds);
+        self.api.seek(second);
     }
 
     pub fn next(&mut self) {
@@ -339,6 +353,7 @@ impl App {
             }
             return;
         }
+        self.dj.before_next(&mut self.api);
         self.api.next_track();
     }
 
@@ -352,12 +367,18 @@ impl App {
             return;
         }
         let (device, exact) = self.api.chosen_output();
+        let played = self.api.now_playing().index;
         self.api.back_pressed(&device, exact);
+        self.dj.after_back(&mut self.api, played);
     }
 
     pub fn set_shuffle(&mut self, on: bool) {
         if self.is_remote() {
             self.tell(vec![Cmd::Shuffle { on }]);
+            return;
+        }
+        if let Some(why) = self.dj.holds_order() {
+            self.notice = why;
             return;
         }
         self.api.set_shuffle(on);
@@ -367,6 +388,10 @@ impl App {
     pub fn set_repeat(&mut self, mode: Repeat) {
         if self.is_remote() {
             self.tell(vec![Cmd::Repeat { mode: App::remote_repeat(mode) }]);
+            return;
+        }
+        if let Some(why) = self.dj.holds_order().filter(|_| mode == Repeat::One) {
+            self.notice = why;
             return;
         }
         self.api.set_repeat(mode);
@@ -572,6 +597,11 @@ impl App {
             };
             return (self.favorite_track(id, !was), was);
         }
+        if let Some(heard) = self.dj_heard() {
+            let id = heard.row.id;
+            let was = id > 0 && self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
+            return (id > 0 && self.favorite_track(id, !was), was);
+        }
         let id = self.api.playing_track_id();
         let was = id != 0 && self.api.marks().is_some_and(|marks| marks.favorite("track", &id.to_string()));
         (self.api.like_playing(), was)
@@ -616,7 +646,7 @@ impl App {
         if let Playback::Remote(r) = &self.playback {
             return r.current_album();
         }
-        self.api.now_playing().album_id
+        self.dj_heard().map_or_else(|| self.api.now_playing().album_id, |heard| heard.row.album_id)
     }
 
     /// Plays a playlist of the library from its start; how many songs went (0: it has nothing to play).
@@ -741,9 +771,11 @@ impl App {
         }
         let (rows, keys) = self.api.listen_rows(self.api.listen_selected(), "", true);
         let station_name = self.radio.name();
+        let playing = self.api.now_playing().index;
         let items: Vec<Item> = rows
             .into_iter()
             .zip(keys)
+            .filter_map(|(entry, key)| Some((self.dj_listed(entry, &key, playing)?, key)))
             .map(|(entry, key)| {
                 let mut item = item(entry, key);
                 if let Item::Track { ref mut row, .. } = item {
@@ -761,6 +793,16 @@ impl App {
             .collect();
         let playing = self.api.listen_playing_key();
         self.show_queue(items, &playing);
+    }
+
+    /// A row of the queue with the song DJ mode made its file from; `None` for a row that is not shown.
+    fn dj_listed(&self, entry: TrackEntry, key: &str, playing: usize) -> Option<TrackEntry> {
+        let (TrackEntry::Track(row), Some(place)) = (&entry, crate::dj::place_of(key)) else { return Some(entry) };
+        match self.dj.listed(place, playing, &row.path) {
+            crate::dj::Listed::AsItIs => Some(entry),
+            crate::dj::Listed::Song(song) => Some(TrackEntry::Track(song.clone())),
+            crate::dj::Listed::Hidden => None,
+        }
     }
 
     pub(super) fn show_queue(&mut self, items: Vec<Item>, playing: &str) {
@@ -812,7 +854,15 @@ impl App {
             return self.remote_look();
         }
         let (entries, keys) = self.api.listen_rows(id, "", true);
-        let songs = entries.into_iter().zip(keys).filter_map(|(entry, key)| match entry { TrackEntry::Track(row) => Some((key, row)), _ => None }).collect();
+        let playing = self.api.now_playing().index;
+        let songs = entries
+            .into_iter()
+            .zip(keys)
+            .filter_map(|(entry, key)| match self.dj_listed(entry, &key, playing)? {
+                TrackEntry::Track(row) => Some((key, row)),
+                TrackEntry::Header(_) => None,
+            })
+            .collect();
         QueueLook { songs, playing: self.api.listen_playing_key() }
     }
 
@@ -833,9 +883,11 @@ impl App {
             return if self.now.count == 0 { (0, 0) } else { (self.now.index + 1, self.now.count) };
         }
         let places = self.api.queue_paths().len();
-        let songs = places - self.api.queue_removed().iter().take(places).filter(|gone| **gone).count();
+        // A song DJ mode mixed has two rows, and is one song.
+        let (hidden, hidden_ahead) = self.dj.hidden(&self.api);
+        let songs = places - self.api.queue_removed().iter().take(places).filter(|gone| **gone).count() - hidden;
         // From the song that plays on, itself with them.
-        let ahead = self.api.queue_order().len();
+        let ahead = self.api.queue_order().len() - hidden_ahead;
         ((songs + 1).saturating_sub(ahead).min(songs), songs)
     }
 
@@ -849,7 +901,8 @@ impl App {
         if self.is_remote() {
             return key.parse().is_ok_and(|id| self.ask_player(vec![Cmd::PlayFrom { id }]));
         }
-        self.api.listen_row_action(key, "play", "")
+        let key = self.dj.before_play(&mut self.api, key);
+        self.api.listen_row_action(&key, "play", "")
     }
 
     /// Takes rows out of a queue by their keys: those still to come of the queue that plays at once, the rest by

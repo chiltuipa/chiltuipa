@@ -298,6 +298,9 @@ msgstr "В прямом эфире радио перемотка невозмо�
 msgid "Change how often the folder is read again"
 msgstr "Изменить, как часто папка перечитывается"
 
+msgid "Changed"
+msgstr "Изменено"
+
 msgid "Check for updates, or copy a link or code"
 msgstr "Проверить обновления или скопировать ссылку или код"
 
@@ -396,6 +399,51 @@ msgid_plural "Created smart playlist \"{}\" ({} songs)."
 msgstr[0] "Умный плейлист «{}» создан ({} трек)."
 msgstr[1] "Умный плейлист «{}» создан ({} трека)."
 msgstr[2] "Умный плейлист «{}» создан ({} треков)."
+
+msgid "DJ mode"
+msgstr "Режим DJ"
+
+msgid "DJ mode cannot start: {}"
+msgstr "Режим DJ не может запуститься: {}"
+
+msgid "DJ mode cannot write its files: {}"
+msgstr "Режим DJ не может записать свои файлы: {}"
+
+msgid "DJ mode does not work on a network speaker yet."
+msgstr "Режим DJ пока не работает на сетевой колонке."
+
+msgid "DJ mode does not work while one song is repeated."
+msgstr "Режим DJ не работает, пока повторяется одна песня."
+
+msgid "DJ mode has no models, so the changes are plain. The guide says how to get them."
+msgstr "У режима DJ нет моделей, поэтому переходы простые. Как их получить, сказано в руководстве."
+
+msgid "DJ mode is off already."
+msgstr "Режим DJ уже выключен."
+
+msgid "DJ mode is off."
+msgstr "Режим DJ выключен."
+
+msgid "DJ mode is off. The song that plays goes on."
+msgstr "Режим DJ выключен. Текущая песня продолжается."
+
+msgid "DJ mode is off: {}"
+msgstr "Режим DJ выключен: {}"
+
+msgid "DJ mode is on already."
+msgstr "Режим DJ уже включён."
+
+msgid "DJ mode is on. The song that plays goes on; the next ones are mixed."
+msgstr "Режим DJ включён. Текущая песня продолжается, следующие будут сведены."
+
+msgid "DJ mode stopped because of a fault. The music goes on without it."
+msgstr "Режим DJ остановился из-за ошибки. Музыка продолжается без него."
+
+msgid "DJ mode, next: {}"
+msgstr "Режим DJ, далее: {}"
+
+msgid "DJ mode, preparing the next song"
+msgstr "Режим DJ, готовится следующая песня"
 
 msgid "Delete the open playlist, or the one under the cursor, after one question (D)"
 msgstr "Удалить открытый плейлист или тот, что под курсором, после вопроса (D)"
@@ -1456,6 +1504,9 @@ msgstr "Показать или скрыть строку с клавишами 
 msgid "Show the words of the song; follow the sung line again, or ask for other lyrics"
 msgstr "Показать текст песни; снова следовать за строкой или искать другой текст"
 
+msgid "Shuffle and repeating one song cannot be changed while DJ mode plays. :dj off ends it."
+msgstr "Пока играет режим DJ, перемешивание и повтор одной песни изменить нельзя. :dj off завершает его."
+
 msgid "Shuffle off"
 msgstr "Перемешивание выключено"
 
@@ -2017,6 +2068,9 @@ msgstr "В следующий раз программа откроется на 
 msgid "The program opens on the home page next time"
 msgstr "В следующий раз программа откроется на главной"
 
+msgid "The queue cannot be saved as a playlist while DJ mode plays. :dj off ends it after this song."
+msgstr "Пока играет режим DJ, очередь нельзя сохранить как плейлист. :dj off завершает его после этой песни."
+
 msgid "The queue could not be changed"
 msgstr "Не удалось изменить очередь"
 
@@ -2193,6 +2247,9 @@ msgstr "Команды :block genre NAME или :unblock genre NAME; B блок�
 
 msgid "Use :discover on, :discover off or :discover again"
 msgstr "Команды :discover on, :discover off или :discover again"
+
+msgid "Use :dj, :dj on or :dj off"
+msgstr "Используйте :dj, :dj on или :dj off"
 
 msgid "Use :enter play or :enter open"
 msgstr "Команды :enter play или :enter open"

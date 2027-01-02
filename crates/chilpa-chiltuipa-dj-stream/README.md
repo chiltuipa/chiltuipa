@@ -46,6 +46,10 @@ The mixer goes by the numbers of the sheet and not by these names. The beats are
 
 Sheets requiring borrowed voices (`music != 1.0`, #518) parse cleanly in the shared format and are refused with `Error::Unsupported` naming the change index and field. So is a piece that would be repeated (`repeats`) from a song that is not at its own speed there. Repeat entries and total captured audio per change are strictly capped (32 entries, 10 s per slice, 20 s total, 16M samples, 120 s clock span).
 
+## A set for a player (`set`)
+
+`set::SetMaker` is what `:dj` in `chiltuipa` uses. For each song it writes one file that begins with the change out of the song before and ends where the next change begins, and a second one with what is left of the song. A player with a queue plays the first file and behind it the next song's first file, or the second file when there is none: the files meet on the exact sample, so there is no gap either way. It also chooses the next song (the nearest tempo, albums in their order) and keeps the loudness of the set even.
+
 ## Streaming design
 
 - One small trait, `AudioSource`, abstracts decoded audio (rate, channels, optional length, `Waiting`/`Ended`/`Failed` states). Local files use `symphonia` 0.5.5 with `enable_gapless: true` (matching Chilpa's `chilpa-decode`).

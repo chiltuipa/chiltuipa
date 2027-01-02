@@ -17,6 +17,7 @@ pub mod command;
 pub mod short_command;
 mod discover;
 pub mod disk;
+mod dj;
 mod compilations;
 mod focus;
 mod ban;
@@ -112,6 +113,8 @@ pub struct App {
     /// Declared before `api` so `PlayRelay` and any speaker session shut down
     /// before `Chilpa` drops and joins its player thread.
     pub(super) radio: radio::RadioState,
+    /// DJ mode of this window's own playback (`:dj`).
+    pub(super) dj: crate::dj::Dj,
     pub api: Chilpa,
     /// Who makes the sound.
     pub playback: Playback,
@@ -428,6 +431,9 @@ impl App {
     pub fn with_playback(mut api: Chilpa, terminal: Terminal, every_key: bool, playback: Playback) -> App {
         let _keep = crate::services::Keeping::new();
         start_keys(&mut api);
+        if matches!(playback, Playback::Own) {
+            crate::dj::Dj::mend(&mut api);
+        }
         let volume_notice = volume_start::check(&mut api);
         let config = Config::load();
         // Home first, unless the albums were chosen; the same tabs follow either way.
@@ -497,6 +503,7 @@ impl App {
             radio_page: None,
             stations: crate::radio::load_stations(),
             radio: if own { radio::RadioState::persisting() } else { radio::RadioState::default() },
+            dj: Default::default(),
             radio_pictures: Default::default(),
             disk: disk::DiskThread::default(),
             album_covers: album_cover::AlbumCovers::new(if cfg!(test) { None } else { album_cover::default_store_path() }),
