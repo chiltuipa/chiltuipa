@@ -452,12 +452,12 @@ jobs:
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               --workspace --exclude chiltuipa "${extra[@]}" 2>&1 | tee logs/test.log || status=$?
             find target/debug/build/chilpa-chiltuipa-* \
-              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete || true  # Windows may still hold one
             room "the crates"
             cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
               -p chiltuipa --lib --bins "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
             find target/debug/build/chiltuipa \
-              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete
+              -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' -delete || true  # Windows may still hold one
             room "the program"
             files=(crates/chiltuipa/tests/*.rs)
             n=${#files[@]}
@@ -471,7 +471,7 @@ jobs:
               cargo nextest run --locked --no-fail-fast --retries 2 --config-file "$RUNNER_TEMP/nextest.toml" \
                 -p chiltuipa "${args[@]}" "${extra[@]}" 2>&1 | tee -a logs/test.log || status=$?
               find target/debug/build/chiltuipa \
-                -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' ! -name 'sound_path-*' -delete
+                -type f -path '*/out/*' \( -perm -u+x -o -name '*.exe' -o -name '*.pdb' \) -size +20480k ! -name '*.dylib' ! -name '*.dll' ! -name 'sound_path-*' -delete || true  # Windows may still hold one
               room "test files from $start"
             done
             exit "$status"
