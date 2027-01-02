@@ -59,6 +59,7 @@ fn swarm(app: &mut App) -> Vec<(String, String)> {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "needs the sqlite3 program")]
 fn what_moods_heard_brings_in_the_songs_that_sound_alike_and_no_others() {
     let _turn = turn_with(strangers);
     let mut app = app(true, false);
